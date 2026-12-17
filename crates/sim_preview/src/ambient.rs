@@ -10,6 +10,7 @@ use bevy::{light::NotShadowCaster, prelude::*};
 
 const GULLS: usize = 14;
 const DROPS: usize = 700;
+const CLOUDS: usize = 9;
 
 #[derive(Component)]
 pub struct Gull {
@@ -22,6 +23,8 @@ pub struct Wing(f32);
 pub struct Drop(usize);
 #[derive(Component)]
 pub struct Wetness;
+#[derive(Component)]
+pub struct CloudShadow(usize);
 #[derive(Resource)]
 pub struct Damp {
     sheet: Handle<StandardMaterial>,
@@ -160,6 +163,23 @@ pub fn build(
         level: 0.,
         snow: 0.,
     });
+    // Cloud shadows drifting across the land.
+    let shade = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.02, 0.04, 0.08, 0.2),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    let blob = meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap());
+    for k in 0..CLOUDS {
+        commands.spawn((
+            CloudShadow(k),
+            Mesh3d(blob.clone()),
+            MeshMaterial3d(shade.clone()),
+            Transform::from_xyz(0., 0.25, 0.).with_scale(Vec3::ZERO),
+            NotShadowCaster,
+        ));
+    }
     for k in 0..DROPS {
         commands.spawn((
             Drop(k),
@@ -395,5 +415,35 @@ pub fn dampen(
         } else {
             Color::srgba(0.75, 0.85, 0.95, 0.45)
         };
+    }
+}
+
+/// Shadows of clouds that slide downwind across the island, quicker in more
+/// wind and more of them in fog or rain. Positions follow the camera focus so
+/// they are always where someone is looking.
+pub fn drift_clouds(
+    feed: Res<Feed>,
+    time: Res<Time>,
+    view: Res<crate::View>,
+    mut clouds: Query<(&CloudShadow, &mut Transform)>,
+) {
+    let f = &feed.view;
+    let wind = f.weather.wind_kmh as f32;
+    let heavy = f.weather.fog || f.weather.precip;
+    let shown = if heavy { CLOUDS } else { CLOUDS / 2 };
+    let reach = (view.span * 1.6).clamp(120., 1200.);
+    let secs = time.elapsed_secs();
+    for (CloudShadow(k), mut tr) in &mut clouds {
+        if *k >= shown || view.span < 25. {
+            tr.scale = Vec3::ZERO;
+            continue;
+        }
+        let travel = secs * (1.5 + wind * 0.25) + *k as f32 * 97.;
+        // Wrap along the wind axis through the camera's neighbourhood.
+        let along = (travel % (2. * reach)) - reach;
+        let across = (unit(*k, 4.) - 0.5) * 2. * reach;
+        tr.translation = Vec3::new(view.focus.x + along, 0.25, view.focus.z + across);
+        let size = reach * (0.35 + unit(*k, 5.) * 0.3);
+        tr.scale = Vec3::new(size, 0.05, size * 0.6);
     }
 }
