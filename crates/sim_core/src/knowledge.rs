@@ -140,3 +140,70 @@ impl Sim {
         }
     }
 }
+
+#[test]
+fn conflicting_service_accounts_are_remembered_without_overwrite() {
+    let mut sim = Sim::new(42, VILLAGE);
+    sim.s.clock.now = 200;
+    let room = sim.s.data.people[0].home;
+    sim.edit(0).room = room;
+    sim.edit(1).room = room;
+    for i in [0, 1] {
+        let old_end = sim.get(i).end;
+        sim.s.clock.queue.remove(&(old_end, i));
+        let mut agent = sim.edit(i);
+        agent.act = Rest;
+        agent.start = 100;
+        agent.end = 300;
+        agent.last_chat = 0;
+        sim.s.clock.queue.insert((300, i));
+    }
+    sim.edit(0).belief = Some(Belief {
+        district: sim.s.data.district(room),
+        day: 0,
+        closed: false,
+        source: 0,
+        confidence: 100,
+        evidence: 1,
+        time: 100,
+    });
+    sim.edit(1).belief = Some(Belief {
+        district: sim.s.data.district(room),
+        day: 0,
+        closed: true,
+        source: 1,
+        confidence: 100,
+        evidence: 2,
+        time: 100,
+    });
+    sim.edit(0).bonds.get_mut(&1).unwrap().trust = 100;
+    sim.edit(0).bonds.get_mut(&1).unwrap().owed = 1;
+    sim.edit(1).bonds.get_mut(&0).unwrap().trust = 100;
+
+    sim.talk(0, 1);
+
+    let belief = sim.get(1).belief.clone().unwrap();
+    assert!(belief.closed);
+    assert_eq!(belief.source, 1);
+    assert!(
+        sim.get(1)
+            .memories
+            .iter()
+            .any(|(_, note)| note.contains("Competing account"))
+    );
+    assert_eq!(sim.s.stats.help_outcomes, 1);
+}
+
+#[test]
+fn isolation_and_direction() {
+    let mut s = Sim::new(42, 15);
+    assert_ne!(s.get(0).bonds[&1].trust, s.get(1).bonds[&0].trust);
+    for t in 360..1440 {
+        s.advance(t);
+        if (0..15).any(|i| s.get(i).belief.is_some()) {
+            assert!((0..15).any(|i| s.get(i).belief.is_none()));
+            return;
+        }
+    }
+    panic!("nobody observed")
+}

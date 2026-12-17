@@ -1,0 +1,276 @@
+//! Authored world schema and defaults. Layout resolves keys into indices.
+
+use super::*;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum Portal {
+    #[serde(rename = "ferry")]
+    Ferry,
+    #[serde(rename = "stairs")]
+    Stairs,
+    #[serde(rename = "door")]
+    Door,
+    #[serde(rename = "path")]
+    Path,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FerryService {
+    pub capacity: usize,
+    pub max_wind_kmh: u64,
+    pub fog_delay_minutes: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Room {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beds: Vec<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ferry: Option<FerryService>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<Entry>,
+    #[serde(default)]
+    pub door_x: f64,
+    pub key: String,
+    pub town: String,
+    pub outdoor: bool,
+    pub width: f64,
+    pub depth: f64,
+    pub building: String,
+    pub private: bool,
+    pub portal: Portal,
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub parent: Id,
+    pub capacity: usize,
+    pub temperature: i32,
+    pub restricted: Option<bool>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Body {
+    pub name: String,
+    pub ideal: i32,
+    pub sleep: u64,
+}
+
+// Room-local table centers used by saves predating explicit furniture.
+fn legacy_tables() -> Vec<[f64; 2]> {
+    vec![[-6., -4.], [6., -4.], [-6., 6.]]
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Object {
+    #[serde(default = "legacy_tables")]
+    pub tables: Vec<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meals: Vec<String>,
+    #[serde(skip)]
+    pub resolved_meals: Vec<Id>,
+    pub key: String,
+    pub location: String,
+    pub supply: usize,
+    #[serde(skip)]
+    pub room: Id,
+    pub name: String,
+    pub slots: usize,
+    pub minutes: u64,
+}
+
+impl Object {
+    /// Six chairs per table. Synthetic benchmark seats can exceed the physical layout.
+    pub fn chair(&self, slot: usize) -> Option<[f64; 2]> {
+        if slot >= self.slots {
+            return None;
+        }
+        let [x, y] = *self.tables.get(slot / 6)?;
+        Some([
+            x + ((slot % 3) as f64 - 1.) * 1.7,
+            y + if slot % 6 < 3 { -1.35 } else { 1.35 },
+        ])
+    }
+}
+// Optional machine embodiment is separate from personal identity and social state.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Machine {
+    pub platform: String,
+    pub onboard_compute: u64,
+    pub interfaces: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Person {
+    pub machine: Option<Machine>,
+    pub id: Id,
+    pub name: String,
+    pub age: u32,
+    pub home: Id,
+    pub job: Id,
+    pub role: String,
+    pub skill: String,
+    pub likes: String,
+    pub dislikes: String,
+    pub task: String,
+    pub goal: String,
+    pub history: String,
+    pub memory: String,
+    pub body: Id,
+    pub social: i32,
+    pub duty: i32,
+    pub community: i32,
+    pub friend: Id,
+    pub trust: i32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Landmark {
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Item {
+    pub key: String,
+    pub name: String,
+    pub category: String,
+    pub stack: usize,
+    pub hunger: i32,
+    #[serde(default)]
+    pub workplace: Option<String>,
+    #[serde(default)]
+    pub uses: usize,
+    #[serde(default)]
+    pub harvest_bonus: usize,
+    #[serde(skip)]
+    pub work_room: Option<Id>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Container {
+    pub key: String,
+    pub name: String,
+    pub category: String,
+    pub capacity: usize,
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub owner: Option<Id>,
+    #[serde(skip)]
+    pub room: Option<Id>,
+}
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceOrigin {
+    #[default]
+    Natural,
+    Manufactured,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Resource {
+    #[serde(default)]
+    pub origin: ResourceOrigin,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_capacity: Option<usize>,
+    #[serde(default)]
+    pub daily_use: usize,
+    #[serde(skip)]
+    pub destination_room: Option<Id>,
+    #[serde(skip)]
+    pub service: Option<Id>,
+    pub name: String,
+    pub site: Id,
+    pub work: Id,
+    pub kg: usize,
+    pub limit: usize,
+    pub renew: usize,
+    pub take: usize,
+    pub edible: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RecipeInput {
+    pub resource: String,
+    pub kg: usize,
+    #[serde(skip)]
+    pub resource_id: Id,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Recipe {
+    pub key: String,
+    pub workplace: String,
+    pub inputs: Vec<RecipeInput>,
+    pub output: String,
+    pub container: String,
+    #[serde(skip)]
+    pub work_room: Id,
+    #[serde(skip)]
+    pub output_item: Id,
+    #[serde(skip)]
+    pub output_container: Id,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Climate {
+    pub winter_c: i32,
+    pub summer_c: i32,
+    pub wind_min: u64,
+    pub wind_max: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Weather {
+    pub celsius: i32,
+    pub wind_kmh: u64,
+    pub fog: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Settlement {
+    pub key: String,
+    pub name: String,
+    pub origin_x: f64,
+    pub center: String,
+    pub gather: String,
+    pub visit: String,
+    pub primary: String,
+    pub backup: String,
+    pub full_slots: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Content {
+    #[serde(default)]
+    pub items: Vec<Item>,
+    #[serde(default)]
+    pub containers: Vec<Container>,
+    #[serde(default)]
+    pub recipes: Vec<Recipe>,
+    pub settlements: Vec<Settlement>,
+    #[serde(skip)]
+    pub index: Index,
+    pub climate: Climate,
+    pub population: u32,
+    pub port: String,
+    pub shore_x: f64,
+    pub span_m: f64,
+    pub landmarks: Vec<Landmark>,
+    pub resources: Vec<Resource>,
+    pub year: i32,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub region: String,
+    pub version: u32,
+    pub island: String,
+    pub rooms: Vec<Room>,
+    pub people: Vec<Person>,
+    pub bodies: Vec<Body>,
+    pub objects: Vec<Object>,
+}

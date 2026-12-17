@@ -68,3 +68,7 @@ Mutual trust now requires two positive directed opinions and counts each pair on
 ## Home meal accounting
 
 Extracted container operations and carried meal lookup to inventory.rs. Planning, start and completion now find food even after a nonfood slot. A missing carried meal no longer resets hunger. The new regression restores an active meal with a rain cape before stew and checks that direct use of the last portion during the action cannot grant duplicate relief. Locked release workspace build and 110 tests passed. The seed-42 month and year snapshots remained byte-identical to the favors checkpoint. The seed-7 month recorded 978 accepted assists, 117 hunger checks and zero invariant violations.
+
+## Kernel boundaries
+
+Split the scheduler from authored and runtime records, construction, restoration, planning, action transitions, production and weather. Replaced the record macro with ordinary Rust structs. New games and older saves share one tool condition initializer. Core release tests passed (42). Seed-42 month and year snapshots matched the corresponding pre-refactor saves.

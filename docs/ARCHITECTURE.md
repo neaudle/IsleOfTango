@@ -8,7 +8,20 @@ sim_inspector is the original lightweight egui map. sim_preview is the separate 
 
 ## Kernel navigation
 
-Start in [sim_core](../crates/sim_core/src/lib.rs) for the clock, save state and action lifecycle. Each batch finishes actions before planning and committing the next actions. For a focused change follow the relevant boundary.
+[lib.rs](../crates/sim_core/src/lib.rs) exposes the public API and owns the clock, event log and batch order. New games and restored games enter the same kernel. Start with the relevant row.
+
+| Change | Implementation | Contract |
+| --- | --- | --- |
+| Authored fields | [content](../crates/sim_core/src/content.rs) | Keep defaults and ordinal references compatible with embedded saves |
+| Runtime records | [state](../crates/sim_core/src/state.rs) | Agent components, plans, events, statistics and saved state |
+| Initial conditions | [bootstrap](../crates/sim_core/src/bootstrap.rs) | Seed a roster and inventories, then call restore |
+| Saves and invariants | [persistence](../crates/sim_core/src/persistence.rs) | Restore derived indices and occupancy, snapshot and check |
+| Daily supply and jobs | [production](../crates/sim_core/src/production.rs) | Refresh before finishing actions, try crafting before harvest |
+| Goals | [planning](../crates/sim_core/src/planning.rs) | Score after every due completion, read only during parallel evaluation |
+| Activity transitions | [actions](../crates/sim_core/src/actions.rs) | Commit plans in stable order, acquire and release reservations, apply elapsed needs |
+| Conditions | [weather](../crates/sim_core/src/weather.rs) | Sample deterministic weather and room temperatures |
+
+Focused tests live with their subsystem. [Kernel tests](../crates/sim_core/src/tests.rs) cover scheduling, shared setup and whole-roster behavior.
 
 - [Layout](../crates/sim_core/src/layout.rs) resolves content keys. [Access](../crates/sim_core/src/access.rs) gates entry and [walk](../crates/sim_core/src/walk.rs) builds movement paths.
 - [Social](../crates/sim_core/src/social.rs) selects contacts, interrupts activities on acceptance and updates directed bonds. [Knowledge](../crates/sim_core/src/knowledge.rs) owns observation, bounded memory, service reports and decision evidence. Pass the accepted event ID into sharing so the report can cite it.
