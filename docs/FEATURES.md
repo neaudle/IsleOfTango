@@ -16,6 +16,7 @@ introduced. LLM generation and explanation are intentionally excluded.
 - Weather seasonality, temperature, wind, fog and rain samples.
 - Latitude-based sunrise, sunset, twilight and lunar phase queries (`sky.rs`).
 - Semi-diurnal tide with spring and neap swing, exposed-flats flag, wind-driven wave height and sea state (`tides.rs`).
+- Precipitation kind, snow depth, ground frost, humidity and visibility by elevation (`conditions.rs`).
 - Skill families built by the work and leisure a resident actually does, with
   self-efficacy, interest, rust and a night's settling.
 - Authored leisure activities with their own venues, indoor hours and appeal to

@@ -4,7 +4,10 @@ use super::*;
 
 impl Sim {
     pub fn weather(&self) -> Weather {
-        let now = self.s.clock.now;
+        self.weather_at(self.s.clock.now)
+    }
+    /// The weather at any minute; a pure function of the seed and the clock.
+    pub fn weather_at(&self, now: Minute) -> Weather {
         let day = (now / 1440 % 365) as i32;
         let warm = 182 - (day - 182).abs();
         let c = &self.s.data.climate;
