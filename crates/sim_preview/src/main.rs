@@ -535,6 +535,17 @@ fn animate(
 
             _ => (0., 0.),
         };
+        // Seen from afar a resident would shrink to nothing, so grow them with
+        // the camera until they stay readable as a person-shaped mark.
+        let p_ = &d.people[i];
+        let base = if p_.machine.is_some() {
+            4.
+        } else if p_.body == 0 {
+            1.
+        } else {
+            1.24
+        };
+        tr.scale = Vec3::splat(base * (v.span / 90.).max(1.).powf(0.75).min(7.));
         tr.translation = p + Vec3::Y * (0.19 + h);
         tr.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
     }
