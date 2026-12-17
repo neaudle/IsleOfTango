@@ -749,7 +749,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Historical photographs or generated visual records
 - [ ] Diaries and personal archives
 - [ ] Preservation of important historical objects
-- [ ] Automatically generated village chronicles
+- [ ] Automatically generated village chronicles (first version: counts-only chronicle, see daily summaries; no narrative text)
 
 <a id="area-28"></a>
 ### 28. Emergent storytelling
@@ -824,8 +824,8 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Relationship graphs and social network visualization
 - [ ] Individual timelines
 - [ ] Village news feed (first version: observer.rs News window with census; seed 42 minute 5400)
-- [ ] Searchable event history
-- [ ] Causal event exploration
+- [ ] Searchable event history (first version: `sim_cli --search TEXT --limit N` over system, kind, detail and actor; seed 42 `--days 2 --search closed` found 504 matches and lists the last N; contrast: unmatched text finds 0; limits: substring only, one run's events)
+- [ ] Causal event exploration (first version: `sim_cli --trace ID` walks recorded parent ids and lists direct effects; seed 42 `--days 2 --trace 9000` runs Wake to Eat via four travel legs; limits: follows the first retained parent only)
 - [ ] Interesting-event notifications (first version: weighted notable-event feed in News window)
 - [ ] Automatic camera selection for interesting activities (first version: Auto camera in News window, 14 s cadence, scored from recent events)
 - [ ] Observer bookmarks for favorite characters and locations
@@ -835,7 +835,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Ecological overlays
 - [ ] Weather overlays
 - [ ] Historical map comparison
-- [ ] Daily and weekly village summaries
+- [ ] Daily and weekly village summaries (first version: `sim_cli --chronicle`, `crates/sim_cli/src/chronicle.rs`; seed 42 `--days 8 --chronicle` prints day 0-6 and one week from recorded events; contrast `--days 2` has no week line; limits: weather sampled per 12-hour chunk, no village-level prose, event-ring bounded)
 - [ ] Street history showing footfall, closures, surface changes and repairs
 
 <a id="area-31"></a>

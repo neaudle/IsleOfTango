@@ -1,0 +1,428 @@
+//! Daily and weekly village summaries, searchable event history and cause chains.
+//!
+//! Everything here is folded from the kernel's own event stream while it is
+//! still in the bounded ring. Nothing is invented: a line in the chronicle is a
+//! count of recorded events, and a trace follows the parent ids the kernel wrote.
+use crate::Result;
+use sim_core::*;
+use std::collections::{BTreeMap, HashMap};
+
+/// What the observer asked the chronicle to do.
+#[derive(Default, Clone)]
+pub(super) struct Request<'a> {
+    pub summary: bool,
+    pub search: Option<&'a str>,
+    pub trace: Option<u64>,
+    pub limit: usize,
+}
+impl Request<'_> {
+    pub(super) fn wanted(&self) -> bool {
+        self.summary || self.search.is_some() || self.trace.is_some()
+    }
+}
+
+#[derive(Default, PartialEq, Debug)]
+struct Day {
+    kinds: BTreeMap<String, u64>,
+    acts: BTreeMap<String, u64>,
+    people: BTreeMap<Id, u64>,
+    kg: u64,
+    failures: u64,
+    cold: Option<i32>,
+    warm: Option<i32>,
+    wind: u64,
+    wet: bool,
+    fog: bool,
+}
+impl Day {
+    fn total(&self) -> u64 {
+        self.kinds.values().sum()
+    }
+    fn fold(&mut self, other: &Day) {
+        for (k, v) in &other.kinds {
+            *self.kinds.entry(k.clone()).or_default() += v
+        }
+        for (k, v) in &other.acts {
+            *self.acts.entry(k.clone()).or_default() += v
+        }
+        for (k, v) in &other.people {
+            *self.people.entry(*k).or_default() += v
+        }
+        self.kg += other.kg;
+        self.failures += other.failures;
+        self.cold = match (self.cold, other.cold) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        self.warm = match (self.warm, other.warm) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        };
+        self.wind = self.wind.max(other.wind);
+        self.wet |= other.wet;
+        self.fog |= other.fog;
+    }
+}
+
+/// A recorded event kept for search and cause tracing.
+struct Record {
+    time: Minute,
+    actor: Id,
+    peer: Option<Id>,
+    system: String,
+    kind: String,
+    detail: String,
+    parents: Vec<u64>,
+}
+
+pub(super) struct Chronicle<'a> {
+    req: Request<'a>,
+    days: BTreeMap<u64, Day>,
+    seen: u64,
+    /// Only kept when a search or trace needs to look backwards.
+    index: HashMap<u64, Record>,
+    hits: Vec<u64>,
+    hit_total: u64,
+}
+
+fn clock(t: Minute) -> String {
+    format!("day {} {:02}:{:02}", t / 1440, t % 1440 / 60, t % 60)
+}
+fn top(map: &BTreeMap<String, u64>, n: usize) -> String {
+    let mut v: Vec<_> = map.iter().collect();
+    v.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    let text: Vec<_> = v.iter().take(n).map(|(k, c)| format!("{k}={c}")).collect();
+    if text.is_empty() {
+        "-".into()
+    } else {
+        text.join(" ")
+    }
+}
+
+impl<'a> Chronicle<'a> {
+    pub(super) fn new(req: Request<'a>) -> Self {
+        Self {
+            req,
+            days: BTreeMap::new(),
+            seen: 0,
+            index: HashMap::new(),
+            hits: Vec::new(),
+            hit_total: 0,
+        }
+    }
+
+    fn name(sim: &Sim, id: Id) -> &str {
+        sim.s
+            .data
+            .people
+            .get(id)
+            .map_or("(nobody)", |p| p.name.as_str())
+    }
+
+    fn line(sim: &Sim, id: u64, r: &Record) -> String {
+        let with = r
+            .peer
+            .map_or(String::new(), |p| format!(" with {}", Self::name(sim, p)));
+        format!(
+            "#{id} {} {}{with} [{}/{}] {}",
+            clock(r.time),
+            Self::name(sim, r.actor),
+            r.system,
+            r.kind,
+            r.detail
+        )
+    }
+
+    /// Fold every event appended since the previous call. Weather is sampled at
+    /// the end of each chunk, so it is a coarse reading, not a daily record.
+    pub(super) fn absorb(&mut self, sim: &Sim, prior: u64) -> Result<()> {
+        let fresh = sim.s.stats.events - prior;
+        if fresh > sim.s.events.len() as u64 {
+            return Err("history buffer exceeded".into());
+        }
+        let needle = self.req.search.map(str::to_lowercase);
+        let keep = self.req.trace.is_some() || needle.is_some();
+        for e in sim.s.events.iter().rev().take(fresh as usize).rev() {
+            let day = self.days.entry(e.time / 1440).or_default();
+            *day.kinds
+                .entry(format!("{}/{}", e.system, e.kind))
+                .or_default() += 1;
+            *day.people.entry(e.actor).or_default() += 1;
+            match (e.system.as_str(), e.kind.as_str(), &e.payload) {
+                ("activity", "complete", _) => *day.acts.entry(e.detail.clone()).or_default() += 1,
+                ("activity", "failed", _) => day.failures += 1,
+                ("resources", "harvest", Payload::Harvest { kg, .. }) => day.kg += *kg as u64,
+                _ => {}
+            }
+            if keep {
+                let r = Record {
+                    time: e.time,
+                    actor: e.actor,
+                    peer: e.peer,
+                    system: e.system.clone(),
+                    kind: e.kind.clone(),
+                    detail: e.detail.clone(),
+                    parents: e.parents.clone(),
+                };
+                if let Some(n) = &needle {
+                    let hay = format!(
+                        "{} {} {} {}",
+                        r.system,
+                        r.kind,
+                        r.detail,
+                        Self::name(sim, r.actor)
+                    )
+                    .to_lowercase();
+                    if hay.contains(n.as_str()) {
+                        self.hit_total += 1;
+                        // Keep the most recent matches; the count stays exact.
+                        self.hits.push(e.id);
+                        if self.hits.len() > self.req.limit.max(1) {
+                            self.hits.remove(0);
+                        }
+                    }
+                }
+                self.index.insert(e.id, r);
+            }
+        }
+        self.seen += fresh;
+        let w = sim.weather();
+        let day = self
+            .days
+            .entry(sim.s.clock.now.saturating_sub(1) / 1440)
+            .or_default();
+        day.cold = Some(day.cold.map_or(w.celsius, |c| c.min(w.celsius)));
+        day.warm = Some(day.warm.map_or(w.celsius, |c| c.max(w.celsius)));
+        day.wind = day.wind.max(w.wind_kmh);
+        day.wet |= w.precip;
+        day.fog |= w.fog;
+        Ok(())
+    }
+
+    fn describe(sim: &Sim, label: &str, d: &Day) {
+        let busiest = d
+            .people
+            .iter()
+            .max_by_key(|(id, n)| (**n, std::cmp::Reverse(**id)))
+            .map_or("-".to_string(), |(id, n)| {
+                format!("{} ({n} events)", Self::name(sim, *id))
+            });
+        let sky = match (d.cold, d.warm) {
+            (Some(c), Some(w)) => format!(
+                "{c}..{w}C wind<={}km/h{}{}",
+                d.wind,
+                if d.wet { " precipitation" } else { " dry" },
+                if d.fog { " fog" } else { "" }
+            ),
+            _ => "unsampled".into(),
+        };
+        println!(
+            "{label}: {} events, {} activities completed, {} failed, {} kg harvested | sky {sky}",
+            d.total(),
+            d.acts.values().sum::<u64>(),
+            d.failures,
+            d.kg
+        );
+        println!("    activities {}", top(&d.acts, 6));
+        println!("    busiest {busiest}");
+    }
+
+    pub(super) fn report(&self, sim: &Sim) {
+        println!(
+            "chronicle seed={} events={} days={}",
+            sim.s.seed,
+            self.seen,
+            self.days.len()
+        );
+        if self.req.summary {
+            let mut week = Day::default();
+            let mut start = None;
+            for (d, day) in &self.days {
+                Self::describe(sim, &format!("day {d}"), day);
+                week.fold(day);
+                let first = *start.get_or_insert(*d);
+                if (d - first) % 7 == 6 {
+                    Self::describe(sim, &format!("week of day {first}-{d}"), &week);
+                    week = Day::default();
+                    start = None;
+                }
+            }
+            if let Some(first) = start {
+                let last = self.days.keys().next_back().copied().unwrap_or(first);
+                Self::describe(sim, &format!("partial week day {first}-{last}"), &week);
+            }
+        }
+        if let Some(n) = self.req.search {
+            println!(
+                "search {n:?}: {} matches, showing the last {}",
+                self.hit_total,
+                self.hits.len()
+            );
+            for id in &self.hits {
+                println!("  {}", Self::line(sim, *id, &self.index[id]));
+            }
+        }
+        if let Some(id) = self.req.trace {
+            self.trace(sim, id)
+        }
+    }
+
+    /// Follow recorded parent ids back to the earliest retained cause.
+    fn trace(&self, sim: &Sim, id: u64) {
+        let Some(first) = self.index.get(&id) else {
+            println!("trace #{id}: no such event in this run");
+            return;
+        };
+        println!("trace #{id}");
+        let mut chain = vec![id];
+        let mut at = id;
+        let mut cursor = first;
+        while let Some(parent) = cursor
+            .parents
+            .iter()
+            .copied()
+            .find(|p| self.index.contains_key(p))
+        {
+            if chain.contains(&parent) {
+                break;
+            }
+            chain.push(parent);
+            at = parent;
+            cursor = &self.index[&at];
+        }
+        for (depth, id) in chain.iter().rev().enumerate() {
+            let r = &self.index[id];
+            println!("  {}{}", "  ".repeat(depth), Self::line(sim, *id, r));
+        }
+        let lost: Vec<_> = cursor
+            .parents
+            .iter()
+            .filter(|p| !self.index.contains_key(p))
+            .collect();
+        if !lost.is_empty() {
+            println!("  (earlier causes {lost:?} predate this run's window)");
+        }
+        let children: Vec<_> = self
+            .index
+            .iter()
+            .filter(|(_, r)| r.parents.contains(&id))
+            .map(|(c, _)| *c)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .take(10)
+            .collect();
+        for c in children {
+            println!("  caused -> {}", Self::line(sim, c, &self.index[&c]));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audit::audit_chunk;
+
+    fn chronicle<'a>(seed: u64, minutes: u64, chunk: u64, req: Request<'a>) -> Chronicle<'a> {
+        let mut sim = Sim::new(seed, 15);
+        let mut c = Chronicle::new(req);
+        let mut prior = 0;
+        while sim.s.clock.now < minutes {
+            sim.advance(minutes.min(sim.s.clock.now + chunk));
+            c.absorb(&sim, prior).unwrap();
+            prior = sim.s.stats.events;
+        }
+        assert_eq!(c.seen, sim.s.stats.events);
+        c
+    }
+
+    #[test]
+    fn every_event_lands_in_exactly_one_day() {
+        let c = chronicle(
+            42,
+            3 * 1440,
+            audit_chunk(15),
+            Request {
+                summary: true,
+                ..Request::default()
+            },
+        );
+        let total: u64 = c.days.values().map(Day::total).sum();
+        assert_eq!(total, c.seen);
+        assert!(c.days.len() >= 3);
+        let meals: u64 = c
+            .days
+            .values()
+            .map(|d| d.acts.get("Eat").copied().unwrap_or(0))
+            .sum();
+        assert!(meals > 0);
+    }
+
+    #[test]
+    fn day_counts_ignore_chunk_size() {
+        let r = Request {
+            summary: true,
+            ..Request::default()
+        };
+        let a = chronicle(7, 2 * 1440, 1440, r.clone());
+        let b = chronicle(7, 2 * 1440, 360, r);
+        for (d, day) in &a.days {
+            assert_eq!(day.kinds, b.days[d].kinds);
+            assert_eq!(day.acts, b.days[d].acts);
+            assert_eq!(day.kg, b.days[d].kg);
+        }
+    }
+
+    #[test]
+    fn search_counts_every_match_and_keeps_the_latest() {
+        let c = chronicle(
+            42,
+            2 * 1440,
+            audit_chunk(15),
+            Request {
+                search: Some("eat"),
+                limit: 5,
+                ..Request::default()
+            },
+        );
+        assert!(c.hit_total > 5);
+        assert_eq!(c.hits.len(), 5);
+        assert!(c.hits.windows(2).all(|w| w[0] < w[1]));
+        let none = chronicle(
+            42,
+            1440,
+            audit_chunk(15),
+            Request {
+                search: Some("zzzz-not-an-event"),
+                limit: 5,
+                ..Request::default()
+            },
+        );
+        assert_eq!(none.hit_total, 0);
+    }
+
+    #[test]
+    fn a_trace_ends_at_an_event_with_no_retained_cause() {
+        let probe = chronicle(
+            42,
+            2 * 1440,
+            audit_chunk(15),
+            Request {
+                trace: Some(0),
+                ..Request::default()
+            },
+        );
+        let (&child, rec) = probe
+            .index
+            .iter()
+            .filter(|(_, r)| r.parents.iter().any(|p| probe.index.contains_key(p)))
+            .max_by_key(|(id, _)| **id)
+            .expect("some event has a recorded cause");
+        let parent = rec
+            .parents
+            .iter()
+            .find(|p| probe.index.contains_key(p))
+            .unwrap();
+        assert!(*parent < child, "a cause precedes its effect");
+        assert!(probe.index[parent].time <= rec.time);
+    }
+}
