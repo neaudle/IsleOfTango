@@ -56,13 +56,24 @@ mechanism. Icons report no hunger because the kernel gives them no appetite.
 
 ## Comparing two runs
 
-`--against <report.json>` reads a `--json` report from an earlier build and lists the
-metrics that moved, biggest move first in either direction, so a kernel change is
-reviewed as a diff instead of a claim. The header says whether the two runs ended in
-the same serialised state. Metrics that measure the machine rather than the world
-(`wall advance ms` and the two per-decision timings) are kept out of that list,
-because they move on every run and bury the metrics worth reading; `--timings` lists
-them on their own.
+`--against <report.json>` reads a `--json` report from an earlier build and lists what
+moved, so a kernel change is reviewed as a diff instead of a claim. The header says
+whether the two runs ended in the same serialised state. The comparison has three
+sections:
+
+- **behaviour** the named metrics that moved, biggest move first in either direction.
+  Metrics that measure the machine rather than the world (`wall advance ms` and the
+  two per-decision timings) are kept out of that list, because they move on every run
+  and bury the metrics worth reading; `--timings` lists them on their own.
+- **findings** the findings that moved, counted per inhabitant. The metric list
+  compares totals, so a stall that moves from one inhabitant to another leaves the
+  total untouched and reads as no change; only this section shows the move. It says so
+  when either run hit the 40-finding cap, because a capped list can hide a move.
+- **life** where the focused inhabitant diverged, minute by minute. Both reports have
+  to focus the same inhabitant with `--resident`, and both have to carry a recorded
+  life, written with `--watch`, for the section to name a divergence minute. The
+  activity budget of that inhabitant is compared in every pair, with `share` naming
+  this inhabitant's share of the window.
 
 ```
 compare  earlier.json: seed 42 vs 42, 10080 vs 10080 minutes, state DIFFERENT
@@ -71,10 +82,17 @@ compare  earlier.json: seed 42 vs 42, 10080 vs 10080 minutes, state DIFFERENT
            share Wait                            0.0016      0.0122      670.9%
            crossings                           134.0000      0.0000     -100.0%
            travel max minutes                   60.0000     30.0000      -50.0%
+         findings:
+           stalled     resident 53    2 ->4   Work in room 9 for 360 minutes
+           stalled     resident 52    1 ->2   Work in room 3 for 360 minutes
+         life     resident 50: 54 of 168 recorded minutes differ, first at minute 240
+                    day    WW.....WWWWW.W.WWW.....W -> WW.....WWWWW...WWWW....W
+                    share Personal          15.9%    17.1%
 ```
 
-`Report::metrics`, `Report::diff` and `Report::diff_wall` are public, so a script can
-compare two reports without the command line.
+`Report::metrics`, `Report::diff`, `Report::diff_wall`, `Report::diff_findings` and
+`Report::diff_life` are public, so a script can compare two reports without the
+command line.
 
 ## Measurements
 

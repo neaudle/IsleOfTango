@@ -820,6 +820,65 @@ impl MetricChange {
     }
 }
 
+/// One kind of finding, owned by one inhabitant, counted in both runs. Findings are
+/// counted per resident on purpose: the total count is the same when a stall moves
+/// from one inhabitant to another, so only the per-resident view shows the move.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindingChange {
+    pub kind: String,
+    pub resident: Option<usize>,
+    pub before: u64,
+    pub after: u64,
+    /// What the kernel was doing at the time, from whichever run reports the finding.
+    pub detail: String,
+}
+
+impl FindingChange {
+    pub fn delta(&self) -> i64 {
+        self.after as i64 - self.before as i64
+    }
+
+    /// True when the finding is only in the later run.
+    pub fn is_new(&self) -> bool {
+        self.before == 0
+    }
+
+    /// True when the finding is only in the earlier run, so the change removed it.
+    pub fn is_gone(&self) -> bool {
+        self.after == 0
+    }
+}
+
+/// Where two runs of the same focused inhabitant diverged. The metric diff says the
+/// village changed; this says where one particular life changed.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LifeChange {
+    pub resident: usize,
+    /// Sampled minutes the two timelines share.
+    pub compared: u64,
+    /// How many of those minutes record a different activity.
+    pub differing: u64,
+    /// The first sampled minute at which the two lives were doing different things,
+    /// or `None` when every shared minute agrees.
+    pub divergence: Option<u64>,
+    pub day_before: String,
+    pub day_after: String,
+    pub entropy_before: f64,
+    pub entropy_after: f64,
+    /// How this inhabitant's activity budget moved, largest move first.
+    pub moves: Vec<MetricChange>,
+}
+
+impl LifeChange {
+    /// True when the two runs left this inhabitant's recorded life untouched.
+    pub fn is_identical(&self) -> bool {
+        self.differing == 0
+            && self.day_before == self.day_after
+            && self.entropy_before == self.entropy_after
+            && self.moves.is_empty()
+    }
+}
+
 /// Everything the harness knows about one inhabitant. The report only carries this
 /// for the resident named by `Config::focus`, because per-resident detail is the part
 /// of a report that identifies somebody.

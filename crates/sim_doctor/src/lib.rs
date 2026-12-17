@@ -18,9 +18,10 @@ pub use anomaly::{
     BehaviourSample, FailureLoopWatch, ReversalWatch, expected_acts, isolated, stalled, starved,
 };
 pub use metrics::{
-    Anomalies, Checks, Config, Finding, KernelCost, Memory, MetricChange, Report, ResidentRoutine,
-    RoutineHour, SettlementNeeds, Social, SocialGraph, Spread, SpreadPoint, TravelStats, evaluate,
-    fingerprint, resume_fingerprint, state_hash,
+    Anomalies, BeliefFocus, Checks, Config, Explanation, Finding, FindingChange, KernelCost,
+    LifeChange, Memory, MetricChange, Moment, Report, ResidentFocus, ResidentRoutine, RoutineHour,
+    SettlementNeeds, Social, SocialGraph, Spread, SpreadPoint, TravelStats, evaluate, fingerprint,
+    resume_fingerprint, state_hash,
 };
 pub use scenario::Scenario;
 
@@ -266,7 +267,8 @@ mod tests {
         let inspected = evaluate(&Config {
             focus: Some(3),
             ..Config::new(42, VILLAGE, 1440)
-        }).unwrap();
+        })
+        .unwrap();
         let plain = inspected.focus.as_ref().unwrap();
         assert!(plain.timeline.is_empty());
         assert_eq!(plain.watch_minutes, 0);

@@ -59,3 +59,27 @@ with `cargo run --release -p sim_doctor -- --days 7` and `--days 30` at the defa
   `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds`, so a change that
   makes any of these worse fails the suite.
 
+## Comparing two runs (`--against`)
+
+`--against <report.json>` is how a kernel change gets reviewed as a measured diff. It
+now reports three things, because the scalar diff alone hid two classes of change:
+
+- **behaviour** named metric moves, wall-clock metrics excluded.
+- **findings** moves counted per inhabitant. The metric list compares totals, so a stall
+  that moves from one resident to another reads as no change. Measured at the full
+  fixture for a week, seed 42 against seed 7: `stalled resident 53 2 -> 4` and
+  `stalled resident 52 1 -> 2`, while the stall total moves 6 to 7. Reproduce:
+  `cargo run --release -p sim_doctor -- --days 7 --watch 50 --every 60 --json > a.json`
+  then the same command with `--seed 7 --against a.json`.
+- **life** where one focused inhabitant diverged, minute by minute, plus that
+  inhabitant's activity budget. Both sides need `--resident`/`--watch`, and the section
+  says so when a side recorded no life. Measured seed 42 against seed 7 for resident 50
+  over a week: 54 of 168 recorded minutes differ, first at minute 240.
+
+## Verification status
+
+`cargo test -p sim_doctor --release --locked` passes 51 tests (39 library, 7 binary, 5
+integration). `cargo test --workspace --release` is green across the workspace, including
+the kernel and the CLI. `cargo fmt --all --check` currently reports one formatting diff in
+`crates/sim_core/src/lib.rs:1810`, which belongs to the kernel owner.
+
