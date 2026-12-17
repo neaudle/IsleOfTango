@@ -164,8 +164,8 @@ fn capture(
                 v.selected = 50;
                 v.follow = true;
                 v.inspect = true;
-                v.zoom = 19.;
-                v.span = 19.;
+                v.zoom = 22.;
+                v.span = 22.;
                 v.focus = location(&feed, 50);
                 v.yaw = (50.0 * 1.71) + 0.98;
                 v.tilt = 0.28;
