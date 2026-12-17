@@ -1,0 +1,7 @@
+key = "bay-council-permits"
+room = "bay-council"
+name = "Filing permits"
+line = "filed the day's permits and stamped the finished ones"
+stance = "desk"
+minutes = 120
+effort = 65

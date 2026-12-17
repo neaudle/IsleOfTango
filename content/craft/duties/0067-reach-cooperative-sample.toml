@@ -1,0 +1,8 @@
+key = "reach-cooperative-sample"
+room = "reach-cooperative"
+name = "Sampling the catch"
+line = "sampled and measured the catch"
+stance = "rounds"
+minutes = 85
+effort = 95
+roles = ["biologist"]

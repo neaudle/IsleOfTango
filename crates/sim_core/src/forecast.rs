@@ -66,6 +66,72 @@ impl Sim {
     }
 }
 
+/// A bulletin loses all skill on wind two days after it was issued.
+const WIND_SKILL_MIN: f64 = 2.0 * 1440.0;
+
+impl Sim {
+    /// The minute of the latest 06:00 or 18:00 bulletin.
+    pub fn bulletin_issued(&self) -> Minute {
+        ((self.s.clock.now + 360) / 720 * 720).saturating_sub(360)
+    }
+    /// The wind the latest bulletin gave for the three-hour block holding `t`.
+    /// The error grows with the lead and is fixed per bulletin, so every
+    /// resident who read it holds the same belief and it never peeks at later
+    /// weather. Past the skill limit it is the climate's middle wind.
+    pub fn wind_outlook(&self, t: Minute) -> u64 {
+        let issue = self.bulletin_issued();
+        let lead = t.saturating_sub(issue) as f64;
+        let skill = (1.0 - lead / WIND_SKILL_MIN).clamp(0.0, 1.0);
+        let c = &self.s.data.climate;
+        let mid = (c.wind_min + c.wind_max) as f64 / 2.0;
+        let truth = self.weather_at(t / 180 * 180).wind_kmh as f64;
+        let spread = 3 + (lead / 60.0 * 1.2) as u64;
+        let noise = (draw(self.s.seed, 8812, issue * 7 + t / 180) % (2 * spread + 1)) as f64
+            - spread as f64;
+        (skill * truth + (1.0 - skill) * mid + noise * skill).clamp(0.0, 100.0) as u64
+    }
+    /// The first minute in `from..=to` at which the bulletin expects wind above
+    /// `limit`, if any.
+    pub fn expected_gale(&self, from: Minute, to: Minute, limit: u64) -> Option<Minute> {
+        let mut t = from;
+        while t <= to {
+            if self.wind_outlook(t) > limit {
+                return Some(t);
+            }
+            t = (t / 180 + 1) * 180;
+        }
+        None
+    }
+}
+
+#[test]
+fn bulletin_is_fixed_between_issues_and_fades_with_lead() {
+    let mut sim = Sim::new(42, 15);
+    sim.advance(1440 + 400);
+    assert_eq!(sim.bulletin_issued(), 1440 + 360);
+    let a = sim.wind_outlook(1440 + 900);
+    sim.advance(1440 + 700);
+    assert_eq!(sim.wind_outlook(1440 + 900), a);
+    // Beyond two days the bulletin is only the climate's middle wind.
+    let c = &sim.s.data.climate;
+    let far = sim.s.clock.now + 4 * 1440;
+    assert_eq!(sim.wind_outlook(far), (c.wind_min + c.wind_max) / 2);
+    // Close in, it is usually within a few km/h of what then blows.
+    let mut close = 0;
+    for d in 0..60u64 {
+        sim.advance(2 * 1440 + d * 720);
+        let t = sim.s.clock.now + 120;
+        if sim
+            .wind_outlook(t)
+            .abs_diff(sim.weather_at(t / 180 * 180).wind_kmh)
+            <= 8
+        {
+            close += 1;
+        }
+    }
+    assert!(close >= 45, "{close}/60");
+}
+
 #[test]
 fn near_forecasts_are_sharper_than_far_ones() {
     let sim = Sim::new(42, 15);

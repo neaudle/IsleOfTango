@@ -1,0 +1,8 @@
+key = "bay-pavilion-drills"
+room = "bay-pavilion"
+name = "Leading drills"
+line = "led a group through its drills"
+stance = "rounds"
+minutes = 120
+effort = 125
+roles = ["coach"]

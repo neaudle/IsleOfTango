@@ -1,0 +1,8 @@
+key = "reach-co-op-shop-quay"
+room = "reach-co-op-shop"
+name = "Fetching deliveries"
+line = "carried the deliveries up from the quay"
+stance = "carry"
+minutes = 95
+effort = 150
+roles = ["porter"]

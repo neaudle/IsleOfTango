@@ -1,0 +1,9 @@
+key = "bay-ferry-fares"
+room = "bay-ferry"
+name = "Taking fares"
+line = "took fares at the gangway"
+stance = "counter"
+minutes = 85
+effort = 80
+from = 360
+until = 1140

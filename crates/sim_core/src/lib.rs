@@ -4,6 +4,7 @@ mod actions;
 mod bootstrap;
 mod conditions;
 mod content;
+mod duties;
 mod events;
 mod forecast;
 pub mod geography;
@@ -159,6 +160,7 @@ impl Sim {
                 self.edit(i).plan = None;
                 if !trace.is_empty() {
                     self.s.stats.decisions += 1;
+                    let heed = planning::heeded(&trace);
                     self.edit(i).scores = trace;
                     let parents = self.reason(i, &plan);
                     self.log(
@@ -170,6 +172,27 @@ impl Sim {
                         Payload::Decision(plan.clone()),
                         parents,
                     );
+                    if let Some((instead, room, wind_kmh, limit)) = heed {
+                        let d = &self.s.data;
+                        let detail = format!(
+                            "bulletin gives {wind_kmh} km/h against the ferry's {limit}: {:?} at {} gives way to {:?} at {}",
+                            instead, d.rooms[room].name, plan.act, d.rooms[plan.to].name
+                        );
+                        self.s.stats.heeded += 1;
+                        self.log(
+                            i,
+                            "weather",
+                            "heed",
+                            None,
+                            detail,
+                            Payload::Heed {
+                                instead,
+                                wind_kmh,
+                                limit,
+                            },
+                            vec![],
+                        );
+                    }
                 }
                 self.run_plan(i, plan)
             }

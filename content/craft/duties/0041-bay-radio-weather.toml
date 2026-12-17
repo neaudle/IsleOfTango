@@ -1,0 +1,7 @@
+key = "bay-radio-weather"
+room = "bay-radio"
+name = "Copying a report"
+line = "copied out and logged a weather report"
+stance = "desk"
+minutes = 85
+effort = 60

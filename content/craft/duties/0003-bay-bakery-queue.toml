@@ -1,0 +1,9 @@
+key = "bay-bakery-queue"
+room = "bay-bakery"
+name = "Serving the queue"
+line = "served the waiting queue at the bakery counter"
+stance = "counter"
+minutes = 95
+effort = 80
+from = 300
+until = 780

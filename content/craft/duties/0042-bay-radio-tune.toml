@@ -1,0 +1,7 @@
+key = "bay-radio-tune"
+room = "bay-radio"
+name = "Tuning a set"
+line = "opened and tuned a set on the bench"
+stance = "bench"
+minutes = 110
+effort = 100

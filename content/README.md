@@ -13,6 +13,7 @@ The island is a tree of small files, one thing per file. `crates/sim_core/build.
 | `resources/{natural,manufactured}/` | a harvestable stock | `site` is a landmark key, `work` and `destination` room keys |
 | `recipes/<workplace>/` | a recipe | inputs name resources, `output` an item, `container` a container |
 | `services/` | a dining counter and its menu | `location` is a room key, `meals` item keys |
+| `craft/duties/` | a kind of shift at a workplace | `room` is a workplace key; `stance` is `bench`, `counter`, `desk`, `rounds` or `carry`; `minutes`, `effort` (strain, 100 is ordinary), optional `roles`, `from`, `until`. Keep each workplace's mean near 100 minutes or the month's routine spread moves |
 | `craft/hobbies/`, `hours/`, `specialties/`, `skill-families/` | a pastime, a working hour, a learnable specialty, a skill family | residents name a pastime in `likes` |
 | `rooms/<town>/` | a room | `parent` is a room key |
 | `people/<town>/` | a resident | see below |

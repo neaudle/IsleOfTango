@@ -1,0 +1,8 @@
+key = "reach-harbor-log"
+room = "reach-harbor"
+name = "Logging vessels"
+line = "logged vessel movements"
+stance = "desk"
+minutes = 75
+effort = 60
+roles = ["harbor clerk", "dispatcher", "pilot"]

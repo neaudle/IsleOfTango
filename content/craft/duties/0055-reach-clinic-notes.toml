@@ -1,0 +1,7 @@
+key = "reach-clinic-notes"
+room = "reach-clinic"
+name = "Patient notes"
+line = "wrote up patient notes"
+stance = "desk"
+minutes = 85
+effort = 60

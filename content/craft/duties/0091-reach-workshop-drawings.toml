@@ -1,0 +1,8 @@
+key = "reach-workshop-drawings"
+room = "reach-workshop"
+name = "Checking drawings"
+line = "checked the drawings against the work"
+stance = "desk"
+minutes = 85
+effort = 60
+roles = ["engineer"]

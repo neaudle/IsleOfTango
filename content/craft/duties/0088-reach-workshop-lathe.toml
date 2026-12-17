@@ -1,0 +1,8 @@
+key = "reach-workshop-lathe"
+room = "reach-workshop"
+name = "Turning a part"
+line = "turned a part on the lathe"
+stance = "bench"
+minutes = 120
+effort = 115
+roles = ["machinist", "fitter"]

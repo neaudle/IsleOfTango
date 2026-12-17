@@ -1,0 +1,7 @@
+key = "bay-council-board"
+room = "bay-council"
+name = "Posting notices"
+line = "walked the notices out to the board and pinned them up"
+stance = "rounds"
+minutes = 60
+effort = 100

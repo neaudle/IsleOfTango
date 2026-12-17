@@ -1,0 +1,7 @@
+key = "bay-radio-watch"
+room = "bay-radio"
+name = "Keeping watch"
+line = "kept the listening watch"
+stance = "desk"
+minutes = 145
+effort = 55

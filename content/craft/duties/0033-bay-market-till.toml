@@ -1,0 +1,7 @@
+key = "bay-market-till"
+room = "bay-market"
+name = "Counting the till"
+line = "counted the till against the stock book"
+stance = "desk"
+minutes = 75
+effort = 60

@@ -1,0 +1,8 @@
+key = "reach-relay-yard-relay"
+room = "reach-relay-yard"
+name = "Testing a relay"
+line = "opened and tested a relay on the bench"
+stance = "bench"
+minutes = 120
+effort = 105
+roles = ["technician", "operator"]

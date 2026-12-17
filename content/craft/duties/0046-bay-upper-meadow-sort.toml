@@ -1,0 +1,7 @@
+key = "bay-upper-meadow-sort"
+room = "bay-upper-meadow"
+name = "Sorting berries"
+line = "sorted the berries on the tables"
+stance = "bench"
+minutes = 95
+effort = 90

@@ -1,0 +1,7 @@
+key = "bay-market-cart"
+room = "bay-market"
+name = "Mending a cart"
+line = "mended a handcart wheel"
+stance = "bench"
+minutes = 95
+effort = 110

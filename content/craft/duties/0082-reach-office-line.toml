@@ -1,0 +1,10 @@
+key = "reach-office-line"
+room = "reach-office"
+name = "Walking the survey line"
+line = "walked the survey line with the staff"
+stance = "rounds"
+minutes = 120
+effort = 115
+roles = ["surveyor"]
+from = 480
+until = 1020

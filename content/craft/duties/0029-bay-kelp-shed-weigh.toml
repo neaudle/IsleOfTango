@@ -1,0 +1,7 @@
+key = "bay-kelp-shed-weigh"
+room = "bay-kelp-shed"
+name = "Weighing the haul"
+line = "weighed and logged the haul"
+stance = "desk"
+minutes = 60
+effort = 60

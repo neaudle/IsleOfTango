@@ -1,0 +1,7 @@
+key = "bay-council-ledgers"
+room = "bay-council"
+name = "Carrying ledgers"
+line = "carried the old ledgers to the archive shelf"
+stance = "carry"
+minutes = 75
+effort = 130

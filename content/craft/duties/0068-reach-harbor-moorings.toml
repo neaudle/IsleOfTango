@@ -1,0 +1,7 @@
+key = "reach-harbor-moorings"
+room = "reach-harbor"
+name = "Checking moorings"
+line = "walked the quay checking moorings"
+stance = "rounds"
+minutes = 110
+effort = 110

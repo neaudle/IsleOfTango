@@ -1,0 +1,8 @@
+key = "reach-clinic-kit"
+room = "reach-clinic"
+name = "Checking response kit"
+line = "checked and repacked the response kit"
+stance = "bench"
+minutes = 85
+effort = 95
+roles = ["paramedic"]

@@ -1,0 +1,7 @@
+key = "reach-cafe-stores"
+room = "reach-cafe"
+name = "Carrying stores"
+line = "carried in the day's stores"
+stance = "carry"
+minutes = 75
+effort = 140

@@ -1,0 +1,7 @@
+key = "reach-relay-yard-cables"
+room = "reach-relay-yard"
+name = "Walking the cabling"
+line = "walked the yard checking the cabling"
+stance = "rounds"
+minutes = 95
+effort = 110

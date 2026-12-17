@@ -1,0 +1,10 @@
+key = "reach-cafe-range"
+room = "reach-cafe"
+name = "Cooking at the range"
+line = "cooked at the range"
+stance = "bench"
+minutes = 135
+effort = 125
+roles = ["cook", "baker"]
+from = 240
+until = 1260

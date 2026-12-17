@@ -1,0 +1,8 @@
+key = "reach-workshop-weld"
+room = "reach-workshop"
+name = "Welding a seam"
+line = "welded a seam"
+stance = "bench"
+minutes = 110
+effort = 130
+roles = ["welder", "mechanic"]

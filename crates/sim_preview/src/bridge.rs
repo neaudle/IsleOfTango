@@ -22,6 +22,8 @@ pub struct Pose {
     pub act: Act,
     pub partner: Option<Id>,
     pub hobby: Option<Id>,
+    /// The duty the current shift is spent on, while the resident is at work.
+    pub duty: Option<Id>,
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
     pub tools: usize,
     pub meals: usize,
@@ -77,6 +79,7 @@ impl Frame {
                     act: a.act,
                     partner: a.partner,
                     hobby: a.hobby,
+                    duty: a.duty.filter(|_| a.act == Act::Work),
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal"),
                     clothing: held(&s.state().data, &a.inventory, "clothing"),

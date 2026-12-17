@@ -1,0 +1,8 @@
+key = "reach-cooperative-manifest"
+room = "reach-cooperative"
+name = "Writing manifests"
+line = "dispatched loads and wrote the manifests"
+stance = "desk"
+minutes = 85
+effort = 60
+roles = ["dispatcher"]

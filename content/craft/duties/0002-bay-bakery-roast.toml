@@ -1,0 +1,8 @@
+key = "bay-bakery-roast"
+room = "bay-bakery"
+name = "Roasting grain"
+line = "roasted and ground a batch of grain"
+stance = "bench"
+minutes = 120
+effort = 110
+roles = ["roaster"]

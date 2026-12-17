@@ -1,0 +1,8 @@
+key = "reach-workshop-panel"
+room = "reach-workshop"
+name = "Wiring a panel"
+line = "wired and tested a panel"
+stance = "bench"
+minutes = 120
+effort = 100
+roles = ["electrician", "engineer"]

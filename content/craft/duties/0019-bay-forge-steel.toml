@@ -1,0 +1,7 @@
+key = "bay-forge-steel"
+room = "bay-forge"
+name = "Carrying steel"
+line = "carried reclaimed steel in from the yard"
+stance = "carry"
+minutes = 85
+effort = 150

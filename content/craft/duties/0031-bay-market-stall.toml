@@ -1,0 +1,9 @@
+key = "bay-market-stall"
+room = "bay-market"
+name = "Serving at the stall"
+line = "served customers at the stall"
+stance = "counter"
+minutes = 135
+effort = 85
+from = 360
+until = 1080

@@ -1,0 +1,8 @@
+key = "bay-upper-meadow-pick"
+room = "bay-upper-meadow"
+name = "Picking berries"
+line = "walked the rows picking berries"
+stance = "rounds"
+minutes = 135
+effort = 115
+roles = ["berry picker"]

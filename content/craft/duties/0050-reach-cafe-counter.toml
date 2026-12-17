@@ -1,0 +1,9 @@
+key = "reach-cafe-counter"
+room = "reach-cafe"
+name = "Serving the counter"
+line = "served the counter"
+stance = "counter"
+minutes = 110
+effort = 80
+from = 300
+until = 1260

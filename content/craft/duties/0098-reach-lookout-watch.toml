@@ -1,0 +1,7 @@
+key = "reach-lookout-watch"
+room = "reach-lookout"
+name = "Keeping watch"
+line = "kept watch and logged contacts"
+stance = "desk"
+minutes = 160
+effort = 55

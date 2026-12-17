@@ -1,0 +1,7 @@
+key = "reach-hall-yard-shelve"
+room = "reach-hall-yard"
+name = "Shelving books"
+line = "shelved the returned books"
+stance = "carry"
+minutes = 75
+effort = 120

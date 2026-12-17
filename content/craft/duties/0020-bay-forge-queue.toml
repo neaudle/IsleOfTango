@@ -1,0 +1,7 @@
+key = "bay-forge-queue"
+room = "bay-forge"
+name = "Writing up repairs"
+line = "wrote up the repair queue and chalked it on the board"
+stance = "desk"
+minutes = 60
+effort = 60

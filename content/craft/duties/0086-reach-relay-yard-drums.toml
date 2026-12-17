@@ -1,0 +1,7 @@
+key = "reach-relay-yard-drums"
+room = "reach-relay-yard"
+name = "Hauling cable drums"
+line = "hauled cable drums to the trench"
+stance = "carry"
+minutes = 85
+effort = 150

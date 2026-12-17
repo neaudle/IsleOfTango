@@ -1,0 +1,7 @@
+key = "reach-relay-yard-splice"
+room = "reach-relay-yard"
+name = "Splicing cable"
+line = "spliced cable at the bench"
+stance = "bench"
+minutes = 110
+effort = 100

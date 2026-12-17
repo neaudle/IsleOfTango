@@ -1,0 +1,7 @@
+key = "reach-co-op-shop-shelves"
+room = "reach-co-op-shop"
+name = "Stocking shelves"
+line = "restocked the shelves and priced goods"
+stance = "rounds"
+minutes = 95
+effort = 105

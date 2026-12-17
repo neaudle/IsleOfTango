@@ -113,6 +113,10 @@ pub struct Agent {
     pub hobby: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<Id>,
+    /// The duty the latest shift was spent on; it is the one just done once
+    /// the resident is no longer at work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duty: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trial: Option<Trial>,
     #[serde(default)]
@@ -155,6 +159,9 @@ pub struct Stats {
     pub changes: u64,
     pub transfers: u64,
     pub reroutes: u64,
+    /// Choices the weather bulletin changed.
+    #[serde(default)]
+    pub heeded: u64,
     pub interrupted: u64,
     pub declined: u64,
     #[serde(default)]

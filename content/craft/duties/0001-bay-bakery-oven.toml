@@ -1,0 +1,9 @@
+key = "bay-bakery-oven"
+room = "bay-bakery"
+name = "Tending the oven"
+line = "tended the oven and pulled the loaves"
+stance = "bench"
+minutes = 110
+effort = 130
+roles = ["baker", "roaster"]
+until = 840
