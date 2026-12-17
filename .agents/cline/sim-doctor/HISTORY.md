@@ -28,7 +28,15 @@
   745,920 resident minutes, 1.57 us evaluate and 2.78 us commit per decision.
   Observed findings: six six-hour work streaks by residents 50 to 53. Storm pack:
   0 crossings, 84 ferry suspensions, unchanged need pressure.
-- 2026-12-17: added `routine` and `bonds` to the report. `routine` is per settlement
+- 2026-12-17: added `spread`, the closure rumour's reach. Direct holders are residents
+  whose belief names itself as the source, hearsay holders name the speaker they heard
+  it from, so the split between reading the sign and hearing about it is measured
+  rather than assumed. Baseline, seed 42, one week: 70 of 70 biological residents hear
+  it, peak 70 at once, 19 second-hand, first at minute 375. The isolation pack drops
+  the hearsay peak to 16, which is the check that the metric responds to a social
+  intervention instead of reporting a constant. Recorded the kernel fact behind the
+  saturation: nothing ever clears `Agent::belief`, so the count only grows.
+
   and hour of day: asleep, working and travelling minutes plus time in the
   resident's own home and workplace, rendered as a 24-glyph day shape. `bonds` is the
   bond network at the end of the window: directed and mutual bonds, mean and peak
