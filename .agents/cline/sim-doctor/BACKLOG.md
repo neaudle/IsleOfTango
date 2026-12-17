@@ -11,14 +11,21 @@
    peak carried at once, the peak carried second-hand and a bounded spread curve.
    Measured baseline, seed 42, one week: all 70 biological residents hear it, peak 70
    at once, 19 of them second-hand, first at minute 375.
-5. `[next]` Report a per-resident activity histogram so a stalled routine is visible
-   as a shape per inhabitant, not just a settlement average.
-6. `[next]` Memory pressure: report memories and observations at capacity, which is
-   how FIFO eviction starts to lose a belief the world still depends on.
-7. `[later]` Compare two runs: `--against <report.json>` so a kernel change can be
+5. `[done]` Memory pressure: `memory` reports mean occupancy and the share of
+   resident-samples pinned at the kernel's 32 memory and 12 observation caps.
+   Measured baseline, seed 42, one week: mean 19.26 memories, 62 of 70 residents at
+   the cap at once, 24.3% of all resident-samples full.
+6. `[done]` Per-resident routine shape: `shapes` reports the three flattest residents
+   with their own 24-glyph day, their dominant activity and an activity entropy.
+7. `[next]` Compare two runs: `--against <report.json>` so a kernel change can be
    reviewed as a metric diff instead of a prose claim.
-8. `[later]` Hand these kernel observations to the mainline agent; the harness only
+8. `[next]` Hand these kernel observations to the mainline agent; the harness only
    measures them:
+   - A quarter of resident-time is spent with a full memory queue. The kernel drops the
+     oldest memory at 32 and the oldest observation at 12, and 24.3% of resident-samples
+     in the baseline week are at the memory cap, so the world is shedding its history
+     continuously. Feature bank section 8 asks for salience, forgetting by importance
+     and emotional weight, not FIFO eviction.
    - Beliefs never expire. The kernel never clears `Agent::belief`, so the closure
      rumour reaches 70 of 70 residents and `holders` grows to the whole village and
      stays there. The kernel gates the avoidance on `belief.day == now / 1440`, so the

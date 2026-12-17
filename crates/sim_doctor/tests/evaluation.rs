@@ -88,6 +88,12 @@ fn every_scenario_produces_a_full_report() {
         assert!(report.spread.ever > 0, "{pack} produced no rumour");
         assert!(report.bonds.bonds > 0, "{pack} produced no bonds");
         assert!(report.bonds.mean_partners > 0., "{pack} produced no talk");
+        assert!(report.memory.residents > 0, "{pack} has no memory to fill");
+        assert!(
+            report.memory.mean_memories > 0.,
+            "{pack} left nobody with memories"
+        );
+        assert!(report.shapes.len() <= 3, "{pack} listed too many shapes");
         assert_eq!(report.dropped_events, 0, "{pack} lost events");
         assert!(report.checks.replay_identical, "{pack} is not reproducible");
         assert!(!report.text().is_empty());

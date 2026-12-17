@@ -225,6 +225,8 @@ pub struct Report {
     pub social: Social,
     pub bonds: SocialGraph,
     pub spread: Spread,
+    pub memory: Memory,
+    pub shapes: Vec<ResidentRoutine>,
     pub anomalies: Anomalies,
     pub dropped_events: u64,
     pub findings: Vec<Finding>,
@@ -262,6 +264,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     let start_hungry: Vec<u64> = (0..residents).map(|i| sim.get(i).hungry).collect();
 
     let mut minutes = vec![BTreeMap::<Act, u64>::new(); residents];
+    let mut hours = vec![[[0u32; 24]; ACTS.len()]; residents];
     let mut last = vec![None::<BehaviourSample>; residents];
     let mut streak = vec![0u64; residents];
     let mut walking = vec![None::<u64>; residents];
@@ -333,6 +336,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             }
             let (home_room, job_room) = address[i];
             let hour = (at / 60 % 24) as usize;
+            hours[i][slot(now.act)][hour] += dt.min(u32::MAX as u64) as u32;
             let slot = &mut routine[home[i]][hour];
             slot.samples += dt;
             match now.act {
@@ -416,6 +420,73 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             hunger_total[town] as f64 / hunger_samples[town] as f64
         };
     }
+    let mut shapes: Vec<ResidentRoutine> = vec![];
+    for i in 0..residents {
+        if machine[i] {
+            continue;
+        }
+        let mut day = String::new();
+        for hour in 0..24 {
+            let total: u32 = hours[i].iter().map(|by_hour| by_hour[hour]).sum();
+            let busiest = (0..ACTS.len()).max_by_key(|a| hours[i][*a][hour]);
+            day.push(match busiest {
+                Some(a) if total > 0 => mark(ACTS[a], hours[i][a][hour], total),
+                _ => '.',
+            });
+        }
+        let week: Vec<u64> = (0..ACTS.len())
+            .map(|a| {
+                hours[i][a]
+                    .iter()
+                    .map(|minutes| *minutes as u64)
+                    .sum::<u64>()
+            })
+            .collect();
+        let total: u64 = week.iter().sum();
+        let kinds = week.iter().filter(|minutes| **minutes > 0).count() as f64;
+        let entropy = if total == 0 || kinds < 2. {
+            0.
+        } else {
+            -week
+                .iter()
+                .filter(|minutes| **minutes > 0)
+                .map(|minutes| {
+                    let share = *minutes as f64 / total as f64;
+                    share * share.ln()
+                })
+                .sum::<f64>()
+                / kinds.ln()
+        };
+        let (busiest, minutes) = week
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, minutes)| *minutes)
+            .map(|(a, minutes)| (format!("{:?}", ACTS[a]), *minutes))
+            .unwrap_or_default();
+        shapes.push(ResidentRoutine {
+            resident: i,
+            settlement: settlement[home[i]].clone(),
+            day,
+            entropy,
+            busiest,
+            busiest_share: if total == 0 {
+                0.
+            } else {
+                minutes as f64 / total as f64
+            },
+        });
+    }
+    shapes.sort_by(|a, b| {
+        a.entropy
+            .total_cmp(&b.entropy)
+            .then(a.resident.cmp(&b.resident))
+    });
+    let routine_shapes = shapes;
+    let shapes = if routine_shapes.len() > 3 {
+        routine_shapes[..3].to_vec()
+    } else {
+        routine_shapes
+    };
     let mut routine = routine
         .into_iter()
         .enumerate()
@@ -525,6 +596,8 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         social: folder.social,
         bonds,
         spread: folder.spread.finish(),
+        memory: folder.memory.finish(),
+        shapes,
         anomalies: folder.anomalies,
         failures: folder.failures,
         dropped_events: folder.dropped_events,
@@ -618,6 +691,116 @@ impl SpreadWatch {
     }
 }
 
+/// Every activity the kernel can put an inhabitant in, in one fixed order so the
+/// per-resident hour clock has a stable index.
+const ACTS: [Act; 11] = [
+    Act::Service,
+    Act::Wake,
+    Act::Travel,
+    Act::Sleep,
+    Act::Eat,
+    Act::Work,
+    Act::Rest,
+    Act::Personal,
+    Act::Talk,
+    Act::Assist,
+    Act::Wait,
+];
+
+fn slot(act: Act) -> usize {
+    ACTS.iter().position(|candidate| *candidate == act).unwrap()
+}
+
+/// How full the kernel's bounded personal memory is. The kernel keeps 32 memories
+/// and 12 observations per resident and drops the oldest, so a resident pinned at
+/// the cap is quietly losing the events that came before.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Memory {
+    pub residents: u64,
+    pub samples: u64,
+    pub at_capacity: u64,
+    pub at_observation_cap: u64,
+    pub full_share: f64,
+    pub mean_memories: f64,
+    pub mean_observations: f64,
+}
+
+/// One resident's daily shape. `day` marks the hours in which one activity owns
+/// most of that resident's minutes, and `entropy` is how evenly their window is
+/// spread over activities: 0 is a single activity, 1 is a perfectly even window.
+/// `busiest` names the activity that owns the most of the window.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ResidentRoutine {
+    pub resident: usize,
+    pub settlement: String,
+    pub day: String,
+    pub entropy: f64,
+    pub busiest: String,
+    pub busiest_share: f64,
+}
+
+/// How full the kernel's bounded personal memory is.
+#[derive(Clone, Debug, Default)]
+struct MemoryWatch {
+    machine: Vec<bool>,
+    residents: u64,
+    samples: u64,
+    full: u64,
+    full_obs: u64,
+    memories: u64,
+    observations: u64,
+    peak_full: u64,
+    peak_obs: u64,
+}
+
+impl MemoryWatch {
+    fn new(sim: &Sim, residents: usize) -> Self {
+        Self {
+            machine: (0..residents)
+                .map(|i| sim.s.data.people[i].machine.is_some())
+                .collect(),
+            ..Default::default()
+        }
+    }
+    fn fold(&mut self, sim: &Sim) {
+        let mut full = 0u64;
+        let mut full_obs = 0u64;
+        for (i, machine) in self.machine.iter().enumerate() {
+            if *machine {
+                continue;
+            }
+            let a = sim.get(i);
+            self.memories += a.memories.len() as u64;
+            self.observations += a.observations.len() as u64;
+            if a.memories.len() >= 32 {
+                full += 1
+            }
+            if a.observations.len() >= 12 {
+                full_obs += 1
+            }
+        }
+        let biological = self.machine.iter().filter(|machine| !**machine).count() as u64;
+        self.residents = biological;
+        self.samples += 1;
+        self.full += full;
+        self.full_obs += full_obs;
+        self.peak_full = self.peak_full.max(full);
+        self.peak_obs = self.peak_obs.max(full_obs);
+    }
+    fn finish(&self) -> Memory {
+        let slots = (self.residents * self.samples).max(1);
+        Memory {
+            residents: self.residents,
+            samples: self.samples,
+            at_capacity: self.peak_full,
+            at_observation_cap: self.peak_obs,
+            full_share: self.full as f64 / slots as f64,
+            mean_memories: self.memories as f64 / slots as f64,
+            mean_observations: self.observations as f64 / slots as f64,
+        }
+    }
+}
+
 /// Folds the bounded event ring after every sample. The kernel keeps the last 4,096
 /// events, so the folder counts any event the ring had to evict mid-sample and reports
 /// it instead of quietly presenting a short run.
@@ -634,6 +817,7 @@ struct Folder {
     reversals: Vec<ReversalWatch>,
     partners: Vec<BTreeSet<usize>>,
     spread: SpreadWatch,
+    memory: MemoryWatch,
     settlement: Vec<String>,
     home: Vec<usize>,
     limit: usize,
@@ -660,6 +844,7 @@ impl Folder {
             reversals: vec![ReversalWatch::default(); residents],
             partners: vec![BTreeSet::new(); residents],
             spread: SpreadWatch::new(sim, residents),
+            memory: MemoryWatch::new(sim, residents),
             settlement: settlement.to_vec(),
             home: home.to_vec(),
             limit,
@@ -668,6 +853,7 @@ impl Folder {
     fn fold(&mut self, sim: &Sim, cfg: &Config) {
         let total = sim.s.stats.events;
         self.spread.fold(sim);
+        self.memory.fold(sim);
         let next = self.next_event;
         if let Some(first) = sim.s.events.front().map(|e| e.id)
             && first > next
@@ -920,6 +1106,29 @@ impl Report {
             self.spread.peak_hearsay,
             self.spread.first_minute.unwrap_or_default(),
         );
+        let _ = writeln!(
+            out,
+            "memory   mean {} memories and {} observations per resident, {} at the memory cap at once, {:.1}% of samples full",
+            round(self.memory.mean_memories),
+            round(self.memory.mean_observations),
+            self.memory.at_capacity,
+            self.memory.full_share * 100.,
+        );
+        if !self.shapes.is_empty() {
+            let _ = writeln!(out, "shapes   flattest residents, hours 00 to 23");
+            for shape in self.shapes.iter() {
+                let _ = writeln!(
+                    out,
+                    "  resident {:>3} {:<13} entropy {:>4.2}  {:<8} {:>5.1}%  {}",
+                    shape.resident,
+                    shape.settlement,
+                    shape.entropy,
+                    shape.busiest,
+                    shape.busiest_share * 100.,
+                    shape.day,
+                );
+            }
+        }
         if !self.failures.is_empty() {
             let _ = writeln!(out, "failures");
             for (reason, count) in self.failures.iter() {
@@ -962,6 +1171,16 @@ fn round(value: f64) -> f64 {
 }
 
 /// The dominant activity of one hour, for the compact day shape.
+fn mark(act: Act, minutes: u32, total: u32) -> char {
+    match act {
+        Act::Sleep if minutes * 2 > total => 'S',
+        Act::Work if minutes * 2 > total => 'W',
+        Act::Travel if minutes * 4 > total => 'T',
+        _ => '.',
+    }
+}
+
+/// The dominant activity of one settlement hour, for the compact day shape.
 fn glyph(hour: &RoutineHour) -> char {
     if hour.samples == 0 {
         '.'
@@ -991,6 +1210,16 @@ mod tests {
             at_home: 0,
             at_work: 0,
         }
+    }
+
+    #[test]
+    fn the_resident_shape_marks_the_same_thresholds() {
+        assert_eq!(mark(Act::Sleep, 600, 1000), 'S');
+        assert_eq!(mark(Act::Work, 600, 1000), 'W');
+        assert_eq!(mark(Act::Travel, 300, 1000), 'T');
+        assert_eq!(mark(Act::Travel, 200, 1000), '.');
+        assert_eq!(mark(Act::Eat, 1000, 1000), '.');
+        assert_eq!(mark(Act::Sleep, 400, 1000), '.');
     }
 
     #[test]
