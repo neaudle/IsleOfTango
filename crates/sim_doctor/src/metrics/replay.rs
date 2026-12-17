@@ -38,8 +38,8 @@ pub(super) fn with_workers<T: Send>(
 
 fn advance_to(sim: &mut Sim, end: u64, chunk: u64, workers: usize) {
     sim.parallel = workers > 1;
-    while sim.s.clock.now < end {
-        sim.advance(sim.s.clock.now.saturating_add(chunk).min(end));
+    while sim.state().clock.now < end {
+        sim.advance(sim.state().clock.now.saturating_add(chunk).min(end));
     }
 }
 

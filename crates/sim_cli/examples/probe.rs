@@ -15,15 +15,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seed = parse(args.next(), 42)?;
     let days = parse(args.next(), 30)?;
     let mut sim = Sim::new(seed, VILLAGE);
-    let towns = sim.s.data.settlements.len();
+    let towns = sim.state().data.settlements.len();
     let services: Vec<Vec<usize>> = (0..towns)
         .map(|j| {
-            sim.s
+            sim.state()
                 .data
                 .objects
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| sim.s.data.district(o.room) == j)
+                .filter(|(_, o)| sim.state().data.district(o.room) == j)
                 .map(|(k, _)| k)
                 .collect()
         })
@@ -34,29 +34,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut failures: BTreeMap<String, u64> = BTreeMap::new();
     let mut last_id = 0u64;
     for day in 1..=days {
-        let mut min_stock = vec![usize::MAX; sim.s.stock.len()];
+        let mut min_stock = vec![usize::MAX; sim.state().stock.len()];
         for _ in 0..6 {
-            let now = sim.s.clock.now;
+            let now = sim.state().clock.now;
             sim.advance(now + 240);
             sim.check();
-            for (k, meals) in sim.s.stock.iter().enumerate() {
+            for (k, meals) in sim.state().stock.iter().enumerate() {
                 min_stock[k] = min_stock[k].min(*meals);
             }
-            for e in sim.s.events.iter().filter(|e| e.id > last_id) {
+            for e in sim.state().events.iter().filter(|e| e.id > last_id) {
                 if e.kind == "failed" {
                     *failures.entry(e.detail.clone()).or_default() += 1;
                 }
             }
-            last_id = sim.s.stats.events;
+            last_id = sim.state().stats.events;
         }
         print!("day {day:>3}");
-        for (j, t) in sim.s.data.settlements.iter().enumerate() {
+        for (j, t) in sim.state().data.settlements.iter().enumerate() {
             let local: Vec<_> = sim
-                .s
+                .state()
                 .data
                 .people
                 .iter()
-                .filter(|p| p.machine.is_none() && sim.s.data.district(p.home) == j)
+                .filter(|p| p.machine.is_none() && sim.state().data.district(p.home) == j)
                 .collect();
             let hunger: Vec<i32> = local.iter().map(|p| sim.get(p.id).hunger).collect();
             let top = *hunger.iter().max().unwrap_or(&0);
@@ -70,7 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .sum::<u64>();
             let stock: Vec<(&str, usize)> = services[j]
                 .iter()
-                .map(|&k| (sim.s.data.objects[k].name.as_str(), min_stock[k]))
+                .map(|&k| (sim.state().data.objects[k].name.as_str(), min_stock[k]))
                 .collect();
             println!(
                 "\n  {:<13} n={} peak={:>4} mean={:>4} checks={:>4} cumulative_meals={} min_stock={:?}",
@@ -84,7 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         let store: Vec<(&str, usize, usize)> = sim
-            .s
+            .state()
             .data
             .resources
             .iter()
@@ -92,14 +92,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map(|(j, r)| {
                 (
                     r.name.as_str(),
-                    sim.s.resources[j].stored,
-                    sim.s.resources[j].source,
+                    sim.state().resources[j].stored,
+                    sim.state().resources[j].source,
                 )
             })
             .collect();
         println!(
             "  store/remaining {store:?} failures={failures:?} crossings={}",
-            sim.s.stats.crossings
+            sim.state().stats.crossings
         );
     }
     println!("peak hunger {peak:?} checks {checks:?}");

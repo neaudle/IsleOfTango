@@ -8,7 +8,6 @@ fn clear_stored_tools(sim: &mut Sim) {
         for item in 0..sim.s.data.items.len() {
             if sim.s.data.items[item].category == "tool" {
                 sim.s.container_inventory[container][item] = ItemStack::default();
-                sim.s.container_inventory[container][item].uses = 0;
             }
         }
     }
@@ -22,14 +21,6 @@ fn harvest_is_routed_to_service_or_material_inventory() {
         if sim.s.data.items[item].category == "tool" {
             sim.edit(0).inventory[item].count = 0;
             sim.edit(0).inventory[item].uses = 0;
-        }
-    }
-    for container in 0..sim.s.data.containers.len() {
-        for item in 0..sim.s.data.items.len() {
-            if sim.s.data.items[item].category == "tool" {
-                sim.s.container_inventory[container][item] = ItemStack::default();
-                sim.s.container_inventory[container][item].uses = 0;
-            }
         }
     }
     let fish = sim

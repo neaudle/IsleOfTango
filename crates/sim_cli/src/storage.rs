@@ -18,16 +18,17 @@ pub(super) fn open_history(path: &str) -> Result<Connection> {
 
 pub(super) fn flush(db: &mut Connection, s: &Sim, last: u64, keep: u64, brief: bool) -> Result<()> {
     let tx = db.transaction()?;
-    if s.s.stats.events - last > s.s.events.len() as u64 {
+    if s.state().stats.events - last > s.state().events.len() as u64 {
         return Err("history buffer exceeded".into());
     }
     {
         let mut stmt = tx.prepare_cached("INSERT INTO history VALUES(?,?,?,?,?,?,?,?)")?;
-        for e in
-            s.s.events
-                .iter()
-                .rev()
-                .take((s.s.stats.events - last) as usize)
+        for e in s
+            .state()
+            .events
+            .iter()
+            .rev()
+            .take((s.state().stats.events - last) as usize)
         {
             if brief && e.kind == "choose" {
                 continue;
@@ -47,7 +48,7 @@ pub(super) fn flush(db: &mut Connection, s: &Sim, last: u64, keep: u64, brief: b
     if keep > 0 {
         tx.execute(
             "DELETE FROM history WHERE id<=?",
-            [i64::try_from(s.s.stats.events.saturating_sub(keep))?],
+            [i64::try_from(s.state().stats.events.saturating_sub(keep))?],
         )?;
     }
     tx.commit()?;
@@ -64,17 +65,19 @@ mod tests {
         let mut sim = Sim::new(42, VILLAGE);
         for minute in 1..=1440 {
             sim.advance(minute);
-            if sim.seats.iter().sum::<usize>() > 0 && sim.reserved.iter().sum::<usize>() > 0 {
+            if sim.occupied_seats().iter().sum::<usize>() > 0
+                && sim.inbound().iter().sum::<usize>() > 0
+            {
                 break;
             }
         }
         let mut restored = load(&bytes(&sim)).unwrap();
-        assert_eq!(sim.s.clock.queue, restored.s.clock.queue);
+        assert_eq!(sim.state().clock.queue, restored.state().clock.queue);
         assert_eq!(bytes(&sim), bytes(&restored));
-        assert_eq!(restored.seats, sim.seats);
-        assert_eq!(restored.reserved, sim.reserved);
-        assert!(restored.seats.iter().sum::<usize>() > 0);
-        assert!(restored.reserved.iter().sum::<usize>() > 0);
+        assert_eq!(restored.occupied_seats(), sim.occupied_seats());
+        assert_eq!(restored.inbound(), sim.inbound());
+        assert!(restored.occupied_seats().iter().sum::<usize>() > 0);
+        assert!(restored.inbound().iter().sum::<usize>() > 0);
         sim.advance(14400);
         restored.advance(14400);
         assert!(bytes(&restored) == bytes(&sim));

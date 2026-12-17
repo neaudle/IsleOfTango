@@ -206,8 +206,7 @@ impl Sim {
         {
             return false;
         }
-        self.s.container_inventory[container][item]
-            .move_one(&mut self.agents[i].inventory[item]);
+        self.s.container_inventory[container][item].move_one(&mut self.agents[i].inventory[item]);
         self.s.stats.item_taken += 1;
         self.log(
             i,
@@ -257,8 +256,7 @@ impl Sim {
         {
             return false;
         }
-        self.agents[i].inventory[item]
-            .move_one(&mut self.s.container_inventory[container][item]);
+        self.agents[i].inventory[item].move_one(&mut self.s.container_inventory[container][item]);
         self.s.stats.item_taken += 1;
         self.log(
             i,
@@ -498,10 +496,7 @@ mod tests {
             .iter()
             .position(|item| item.key == "field-kit")
             .unwrap();
-        sim.edit(0).inventory[field_kit].count = 0;
-        sim.edit(0).inventory[field_kit].uses = 0;
-        sim.edit(0).inventory[field_kit].count = 1;
-        sim.edit(0).inventory[field_kit].uses = 17;
+        sim.edit(0).inventory[field_kit] = ItemStack { count: 1, uses: 17 };
         assert!(sim.place_item(0, field_kit, backpack));
         assert_eq!(sim.s.container_inventory[backpack][field_kit].uses, 17);
         assert!(sim.take_item_from_container(0, field_kit, backpack));

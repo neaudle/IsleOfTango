@@ -10,23 +10,23 @@ use std::time::Instant;
 pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     cfg.validate()?;
     let mut sim = cfg.scenario.build(cfg.seed, cfg.people)?;
-    let residents = sim.s.data.people.len();
+    let residents = sim.state().data.people.len();
     let settlement: Vec<String> = sim
-        .s
+        .state()
         .data
         .settlements
         .iter()
         .map(|t| t.name.clone())
         .collect();
     let home: Vec<usize> = (0..residents)
-        .map(|i| sim.s.data.district(sim.s.data.people[i].home))
+        .map(|i| sim.state().data.district(sim.state().data.people[i].home))
         .collect();
     let machine: Vec<bool> = (0..residents)
-        .map(|i| sim.s.data.people[i].machine.is_some())
+        .map(|i| sim.state().data.people[i].machine.is_some())
         .collect();
     let address: Vec<(usize, usize)> = (0..residents)
         .map(|i| {
-            let p = &sim.s.data.people[i];
+            let p = &sim.state().data.people[i];
             (p.home, p.job)
         })
         .collect();
@@ -64,7 +64,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
                 let a = sim.get(i);
                 let town = home[i];
                 people[i].observe(i, &sim, at, dt, cfg.stall_minutes, &mut folder);
-                people[i].record_hour(a, &sim.s.data.people[i], at, dt, &mut routine[town]);
+                people[i].record_hour(a, &sim.state().data.people[i], at, dt, &mut routine[town]);
                 if let Some(duration) = people[i].travel(a.act, at) {
                     legs.record(i, duration);
                 }
@@ -97,7 +97,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         sim.check();
         Ok(clock.elapsed().as_millis() as u64)
     })?;
-    let stats = &sim.s.stats;
+    let stats = &sim.state().stats;
 
     for i in 0..residents {
         if machine[i] {
@@ -267,7 +267,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
                 heard_from: b.source,
                 by_hearsay: b.source != i,
                 confidence: b.confidence,
-                age_minutes: sim.s.clock.now.saturating_sub(b.time),
+                age_minutes: sim.state().clock.now.saturating_sub(b.time),
             }),
             ended_doing: format!("{:?}", a.act),
             ended_in: a.room,
@@ -279,12 +279,17 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
                 with: a.partner,
                 scores: a.scores.clone(),
                 cause: a.cause,
-                cause_event: sim.s.events.iter().find(|e| e.id == a.cause).map(|e| {
-                    format!(
-                        "{} by {} at minute {}: {}",
-                        e.kind, e.actor, e.time, e.detail
-                    )
-                }),
+                cause_event: sim
+                    .state()
+                    .events
+                    .iter()
+                    .find(|e| e.id == a.cause)
+                    .map(|e| {
+                        format!(
+                            "{} by {} at minute {}: {}",
+                            e.kind, e.actor, e.time, e.detail
+                        )
+                    }),
             },
             timeline,
             watch_minutes: step,

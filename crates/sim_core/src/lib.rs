@@ -79,21 +79,45 @@ impl Clock {
     }
 }
 pub struct Sim {
-    pub s: State,
-    pub drainage: std::sync::Arc<geography::Drainage>,
+    s: State,
+    drainage: std::sync::Arc<geography::Drainage>,
     /// Regional roads derived from relief; rebuilt on restore, never saved.
-    pub network: std::sync::Arc<geography::network::RoadNetwork>,
+    network: std::sync::Arc<geography::network::RoadNetwork>,
     fetch: Vec<Option<[u32; 8]>>,
     agents: Vec<Agent>,
-    pub present: Vec<BTreeSet<Id>>,
-    pub reserved: Vec<usize>,
+    present: Vec<BTreeSet<Id>>,
+    reserved: Vec<usize>,
     ferry_reserved: Vec<usize>,
-    pub seats: Vec<usize>,
+    seats: Vec<usize>,
     pub parallel: bool,
     pub eval_ns: u128,
     pub commit_ns: u128,
 }
 impl Sim {
+    pub fn state(&self) -> &State {
+        &self.s
+    }
+
+    pub fn occupants(&self, room: Id) -> &BTreeSet<Id> {
+        &self.present[room]
+    }
+
+    pub fn inbound(&self) -> &[usize] {
+        &self.reserved
+    }
+
+    pub fn occupied_seats(&self) -> &[usize] {
+        &self.seats
+    }
+
+    pub fn roads(&self) -> &std::sync::Arc<geography::network::RoadNetwork> {
+        &self.network
+    }
+
+    pub fn drainage(&self) -> &std::sync::Arc<geography::Drainage> {
+        &self.drainage
+    }
+
     pub fn get(&self, i: Id) -> &Agent {
         &self.agents[i]
     }

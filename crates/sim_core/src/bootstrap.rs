@@ -4,6 +4,12 @@ use super::*;
 
 impl Sim {
     pub fn new(seed: u64, n: usize) -> Self {
+        let (state, agents) = Self::initial_state(seed, n);
+        Self::restore(state, agents).expect("valid scenario")
+    }
+
+    /// Scenario authors edit these records before restore builds runtime indices.
+    pub fn initial_state(seed: u64, n: usize) -> (State, Vec<Agent>) {
         let mut data = Content::parse(layout::village_toml()).unwrap();
         assert!(n >= 15);
         data.people.truncate(n);
@@ -193,7 +199,7 @@ impl Sim {
                 }
             }
         }
-        Self::restore(
+        (
             State {
                 surfaces: vec![],
                 resources: data
@@ -216,6 +222,5 @@ impl Sim {
             },
             agents,
         )
-        .expect("valid scenario")
     }
 }

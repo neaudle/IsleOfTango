@@ -122,13 +122,13 @@ impl SpreadWatch {
         Self {
             seen: vec![false; residents],
             machine: (0..residents)
-                .map(|i| sim.s.data.people[i].machine.is_some())
+                .map(|i| sim.state().data.people[i].machine.is_some())
                 .collect(),
             ..Default::default()
         }
     }
     fn fold(&mut self, sim: &Sim) {
-        let minute = sim.s.clock.now;
+        let minute = sim.state().clock.now;
         let day = minute / 1440;
         let (mut holders, mut same_day, mut hearsay) = (0u64, 0u64, 0u64);
         for i in 0..self.seen.len() {
@@ -203,7 +203,7 @@ impl MemoryWatch {
     fn new(sim: &Sim, residents: usize) -> Self {
         Self {
             machine: (0..residents)
-                .map(|i| sim.s.data.people[i].machine.is_some())
+                .map(|i| sim.state().data.people[i].machine.is_some())
                 .collect(),
             ..Default::default()
         }
@@ -291,7 +291,7 @@ impl Folder {
         focus: Option<usize>,
     ) -> Self {
         Self {
-            next_event: sim.s.stats.events + 1,
+            next_event: sim.state().stats.events + 1,
             dropped_events: 0,
             failures: BTreeMap::new(),
             social: Social::default(),
@@ -312,16 +312,16 @@ impl Folder {
         }
     }
     fn fold(&mut self, sim: &Sim, cfg: &Config) {
-        let total = sim.s.stats.events;
+        let total = sim.state().stats.events;
         self.spread.fold(sim);
         self.memory.fold(sim);
         let next = self.next_event;
-        if let Some(first) = sim.s.events.front().map(|e| e.id)
+        if let Some(first) = sim.state().events.front().map(|e| e.id)
             && first > next
         {
             self.dropped_events += first - next
         }
-        for event in sim.s.events.iter().filter(|e| e.id >= next) {
+        for event in sim.state().events.iter().filter(|e| e.id >= next) {
             let i = event.actor;
             let focused = self.focus == Some(i);
             if event.kind == "failed" {

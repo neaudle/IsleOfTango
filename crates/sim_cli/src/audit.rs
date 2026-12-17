@@ -39,18 +39,18 @@ pub(super) struct Audit {
 impl Audit {
     pub(super) fn new(sim: &Sim) -> Self {
         Self {
-            stock: sim.s.stock.clone(),
+            stock: sim.state().stock.clone(),
             ..Self::default()
         }
     }
 
     /// Fold every event appended since the previous call.
     pub(super) fn absorb(&mut self, sim: &Sim, prior: u64) -> Result<()> {
-        let fresh = sim.s.stats.events - prior;
-        if fresh > sim.s.events.len() as u64 {
+        let fresh = sim.state().stats.events - prior;
+        if fresh > sim.state().events.len() as u64 {
             return Err("history buffer exceeded".into());
         }
-        for e in sim.s.events.iter().rev().take(fresh as usize).rev() {
+        for e in sim.state().events.iter().rev().take(fresh as usize).rev() {
             if self.seen == 0 {
                 self.first = e.time
             }
@@ -92,8 +92,8 @@ impl Audit {
                     },
                 ) => {
                     // A zero-kg harvest records an attempted delivery to no room.
-                    let room =
-                        destination.map_or("-".into(), |room| sim.s.data.rooms[room].key.clone());
+                    let room = destination
+                        .map_or("-".into(), |room| sim.state().data.rooms[room].key.clone());
                     *self.deliveries.entry(room).or_default() += *kg as u64
                 }
                 ("social", "share", _) => self.shares += 1,
@@ -101,12 +101,12 @@ impl Audit {
             }
         }
         self.seen += fresh;
-        if self.stock.len() == sim.s.stock.len() {
-            for (j, meals) in sim.s.stock.iter().enumerate() {
+        if self.stock.len() == sim.state().stock.len() {
+            for (j, meals) in sim.state().stock.iter().enumerate() {
                 self.stock[j] = self.stock[j].min(*meals)
             }
         } else {
-            self.stock = sim.s.stock.clone()
+            self.stock = sim.state().stock.clone()
         }
         self.samples += 1;
         Ok(())
@@ -114,10 +114,10 @@ impl Audit {
     pub(super) fn report(&self, sim: &Sim, chunk: u64) {
         println!(
             "audit seed={} minute={} people={} events={} folded={} window={}-{} chunk={}",
-            sim.s.seed,
-            sim.s.clock.now,
-            sim.s.data.people.len(),
-            sim.s.stats.events,
+            sim.state().seed,
+            sim.state().clock.now,
+            sim.state().data.people.len(),
+            sim.state().stats.events,
             self.seen,
             self.first,
             self.last,
@@ -132,38 +132,38 @@ impl Audit {
         );
         println!("audit delivery_kg {}", pairs(&self.deliveries));
         println!("audit meals_without_service={}", self.meals_without_service);
-        for (j, o) in sim.s.data.objects.iter().enumerate() {
+        for (j, o) in sim.state().data.objects.iter().enumerate() {
             println!(
                 "audit service key={} settlement={} slots={} meals={} stock={} min_stock={} samples={}",
                 o.key,
-                sim.s.data.settlements[sim.s.data.district(o.room)].name,
+                sim.state().data.settlements[sim.state().data.district(o.room)].name,
                 o.slots,
                 self.meals.get(&j).copied().unwrap_or_default(),
-                sim.s.stock[j],
+                sim.state().stock[j],
                 self.stock[j],
                 self.samples
             );
         }
-        for (j, r) in sim.s.data.resources.iter().enumerate() {
+        for (j, r) in sim.state().data.resources.iter().enumerate() {
             println!(
                 "audit resource name={} origin={:?} landmark={} kg={}/{} renew={} harvested={} store={}",
                 r.name,
                 r.origin,
-                sim.s.data.landmarks[r.site].name,
-                sim.s.resources[j].source,
+                sim.state().data.landmarks[r.site].name,
+                sim.state().resources[j].source,
                 r.limit,
                 r.renew,
-                sim.s.stats.harvested[j],
-                sim.s.resources[j].stored
+                sim.state().stats.harvested[j],
+                sim.state().resources[j].stored
             );
         }
-        for (j, t) in sim.s.data.settlements.iter().enumerate() {
+        for (j, t) in sim.state().data.settlements.iter().enumerate() {
             let local: Vec<_> = sim
-                .s
+                .state()
                 .data
                 .people
                 .iter()
-                .filter(|p| p.machine.is_none() && sim.s.data.district(p.home) == j)
+                .filter(|p| p.machine.is_none() && sim.state().data.district(p.home) == j)
                 .collect();
             let range = |act: Act| {
                 let counts: Vec<_> = local
@@ -198,8 +198,8 @@ impl Audit {
         }
         println!(
             "audit crossings={} reroutes={} conditions={:?}",
-            sim.s.stats.crossings,
-            sim.s.stats.reroutes,
+            sim.state().stats.crossings,
+            sim.state().stats.reroutes,
             sim.weather()
         );
     }
@@ -211,11 +211,11 @@ mod tests {
         let mut sim = Sim::new(seed, people);
         let mut audit = Audit::default();
         let mut prior = 0;
-        while sim.s.clock.now < minutes {
-            let until = minutes.min(sim.s.clock.now + chunk);
+        while sim.state().clock.now < minutes {
+            let until = minutes.min(sim.state().clock.now + chunk);
             sim.advance(until);
             audit.absorb(&sim, prior).unwrap();
-            prior = sim.s.stats.events;
+            prior = sim.state().stats.events;
         }
         (audit, sim)
     }
@@ -224,7 +224,7 @@ mod tests {
         let (audit, run) = audited(42, 15, 4320, audit_chunk(15));
         let mut plain = Sim::new(42, 15);
         plain.advance(4320);
-        assert_eq!(audit.seen, run.s.stats.events);
+        assert_eq!(audit.seen, run.state().stats.events);
         assert!(audit.first > 0 && audit.first < audit.last);
         assert!((4000..=4320).contains(&audit.last));
         let meals: u64 = (0..15).map(|i| run.get(i).counts[&Act::Eat]).sum();
@@ -235,7 +235,7 @@ mod tests {
         assert_eq!(service_meals + audit.meals_without_service, meals);
         assert_eq!(
             audit.failures.values().sum::<u64>(),
-            run.s.stats.failed,
+            run.state().stats.failed,
             "{:?}",
             audit.failures
         );
@@ -270,7 +270,7 @@ mod tests {
         let mut sim = Sim::new(42, VILLAGE);
         let mut audit = Audit::default();
         for _ in 0..4 {
-            let now = sim.s.clock.now;
+            let now = sim.state().clock.now;
             sim.advance(now + 1440);
             if audit.absorb(&sim, 0).is_err() {
                 return;

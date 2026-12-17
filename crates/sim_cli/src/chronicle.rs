@@ -112,7 +112,7 @@ impl<'a> Chronicle<'a> {
     }
 
     fn name(sim: &Sim, id: Id) -> &str {
-        sim.s
+        sim.state()
             .data
             .people
             .get(id)
@@ -136,13 +136,13 @@ impl<'a> Chronicle<'a> {
     /// Fold every event appended since the previous call. Weather is sampled at
     /// the end of each chunk, so it is a coarse reading, not a daily record.
     pub(super) fn absorb(&mut self, sim: &Sim, prior: u64) -> Result<()> {
-        let fresh = sim.s.stats.events - prior;
-        if fresh > sim.s.events.len() as u64 {
+        let fresh = sim.state().stats.events - prior;
+        if fresh > sim.state().events.len() as u64 {
             return Err("history buffer exceeded".into());
         }
         let needle = self.req.search.map(str::to_lowercase);
         let keep = self.req.trace.is_some() || needle.is_some();
-        for e in sim.s.events.iter().rev().take(fresh as usize).rev() {
+        for e in sim.state().events.iter().rev().take(fresh as usize).rev() {
             let day = self.days.entry(e.time / 1440).or_default();
             *day.kinds
                 .entry(format!("{}/{}", e.system, e.kind))
@@ -189,7 +189,7 @@ impl<'a> Chronicle<'a> {
         let w = sim.weather();
         let day = self
             .days
-            .entry(sim.s.clock.now.saturating_sub(1) / 1440)
+            .entry(sim.state().clock.now.saturating_sub(1) / 1440)
             .or_default();
         day.cold = Some(day.cold.map_or(w.celsius, |c| c.min(w.celsius)));
         day.warm = Some(day.warm.map_or(w.celsius, |c| c.max(w.celsius)));
@@ -230,7 +230,7 @@ impl<'a> Chronicle<'a> {
     pub(super) fn report(&self, sim: &Sim) {
         println!(
             "chronicle seed={} events={} days={}",
-            sim.s.seed,
+            sim.state().seed,
             self.seen,
             self.days.len()
         );
@@ -324,12 +324,12 @@ mod tests {
         let mut sim = Sim::new(seed, 15);
         let mut c = Chronicle::new(req);
         let mut prior = 0;
-        while sim.s.clock.now < minutes {
-            sim.advance(minutes.min(sim.s.clock.now + chunk));
+        while sim.state().clock.now < minutes {
+            sim.advance(minutes.min(sim.state().clock.now + chunk));
             c.absorb(&sim, prior).unwrap();
-            prior = sim.s.stats.events;
+            prior = sim.state().stats.events;
         }
-        assert_eq!(c.seen, sim.s.stats.events);
+        assert_eq!(c.seen, sim.state().stats.events);
         c
     }
 

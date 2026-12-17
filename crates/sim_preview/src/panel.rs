@@ -781,7 +781,7 @@ fn ferry_chart_point(a: Pos2, b: Pos2, t: f32) -> Pos2 {
 #[test]
 fn ferry_chart_distinguishes_boarded_crossings_from_local_walks() {
     let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    let d = &sim.s.data;
+    let d = &sim.state().data;
     let ferry = d.rooms.iter().position(|r| r.key == "bay-ferry").unwrap();
     let other = d.rooms[ferry].parent;
     assert!(crossing_uses(d, other, ferry, ferry));
