@@ -1,6 +1,8 @@
 mod audit;
+mod chronicle;
 mod storage;
 use audit::{Audit, audit_chunk};
+use chronicle::{Chronicle, Request};
 use sim_core::*;
 use std::{error::Error, fs, time::Instant};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -12,6 +14,7 @@ struct Output<'a> {
     brief: bool,
     report: bool,
     audit: bool,
+    chronicle: Request<'a>,
 }
 
 fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim> {
@@ -28,7 +31,7 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         .build()?;
     let mut io = 0.;
     // An audit reads every event, so its chunk has to fit the kernel event ring.
-    let chunk = if output.audit {
+    let chunk = if output.audit || output.chronicle.wanted() {
         audit_chunk(n)
     } else if db.is_some() {
         720
@@ -36,6 +39,10 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         1440
     };
     let mut tally = output.audit.then(|| Audit::new(&sim));
+    let mut log = output
+        .chronicle
+        .wanted()
+        .then(|| Chronicle::new(output.chronicle.clone()));
     let t = Instant::now();
     while sim.s.clock.now < end {
         let last = sim.s.stats.events;
@@ -49,6 +56,9 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         if let Some(a) = tally.as_mut() {
             a.absorb(&sim, last)?
         }
+        if let Some(c) = log.as_mut() {
+            c.absorb(&sim, last)?
+        }
         if let Some(c) = db.as_mut() {
             let t = Instant::now();
             storage::flush(c, &sim, last, output.retain, output.brief)?;
@@ -57,6 +67,9 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
     }
     if let Some(a) = &tally {
         a.report(&sim, chunk)
+    }
+    if let Some(c) = &log {
+        c.report(&sim)
     }
     let elapsed = t.elapsed().as_secs_f64().max(1e-9);
     let stats = &sim.s.stats;
@@ -187,6 +200,12 @@ fn main() -> Result<()> {
             brief: has("--brief"),
             report: has("--report"),
             audit: has("--audit"),
+            chronicle: Request {
+                summary: has("--chronicle"),
+                search: val("--search"),
+                trace: val("--trace").map(str::parse).transpose()?,
+                limit: num("--limit", 30)? as usize,
+            },
         },
     )?;
     if let Some(path) = val("--save") {

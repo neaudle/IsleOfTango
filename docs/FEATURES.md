@@ -79,6 +79,7 @@ introduced. LLM generation and explanation are intentionally excluded.
 
 - Headless CLI reports, saves, resumes, history archives and benchmarks.
 - CLI audit folding for events, failure reasons, service stock and resource flow.
+- CLI chronicle: daily and weekly summaries, event search and parent-chain traces (`--chronicle`, `--search`, `--trace`).
 - egui inspector for the map and selected resident details.
 - Bevy 3D preview with resident following, camera controls and room inspection.
 - Paused starts, fixed-minute starts and deterministic screenshot capture.

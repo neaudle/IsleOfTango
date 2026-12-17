@@ -1,5 +1,0 @@
-# Preview review at 12:30 ET
-
-Confirmed the previous review landed in 9b843de. At 2410-01-04 13:00, target/resident.png shows Bo Vale facing his Workshop bench and the inspector naming "align a winch"; there is no invented hammer. Keep this honest distinction.
-
-The next high-value check is actual carrying, not another ambience pass: HISTORY notes the one meal carrier was not visually verified. Find a real holder and its resident ID/minute using the view or trace, then capture the same resident with a pail/roll visible, and compare after the item leaves the bag. Check placement from a side angle (no body clipping, feet correctly planted); use a deterministically seeded inventory fixture only if natural trace search fails, and label it as a fixture. A stationary screenshot of trees proves setup, not sway; town.png at 12:20 also shows the smoke reading as a row of grey marbles. Lower priority than carrying; judge both motion effects with a short sequence later, not a broader visual rewrite now.
