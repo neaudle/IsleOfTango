@@ -1,5 +1,13 @@
 # Blockers (sim-doctor)
 
+- Hazard, learned the hard way: do not rewrite a source file with PowerShell
+  (`Set-Content`, `Out-File`, array indexing, `-replace`). A pipeline that indexed a
+  `$null` array wrote an empty string over `compare.rs` and destroyed uncommitted
+  work; `Get-Content`/`Set-Content` also add a UTF-8 byte order mark that the Rust
+  compiler rejects, and `>` writes UTF-16, which `std::fs::read_to_string` rejects.
+  Use the editor tool for every source edit, and `Set-Content -Encoding ASCII` only
+  for throwaway data files.
+
 - Resolved 2026-12-17: scenario packs that change content avoid the private
   `Content::resolve` by rebuilding through `Sim::restore`, which revalidates and
   rebuilds every derived lookup. A content round trip through TOML is not a usable

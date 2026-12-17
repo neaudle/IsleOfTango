@@ -28,6 +28,21 @@
   745,920 resident minutes, 1.57 us evaluate and 2.78 us commit per decision.
   Observed findings: six six-hour work streaks by residents 50 to 53. Storm pack:
   0 crossings, 84 ferry suspensions, unchanged need pressure.
+- 2026-12-17: added `Report::metrics`, `Report::diff`, `Report::diff_wall` and
+  `Report::same_state` in a new `compare` module, plus `--against <report.json>` and
+  `--timings`, so a kernel change can be reviewed as a metric diff. Two design
+  decisions came from watching real output: wall-clock metrics are excluded from the
+  behaviour diff because they moved by 64% on every run and buried the behavioural
+  change, and the diff sorts by the size of the move in either direction because a
+  collapse to zero is the change an observer came to read. Verified on a real pair:
+  storm against baseline at seed 42 for a week reports `share Wait +670.9%`,
+  `crossings 134 -> 0`, `travel max minutes -50%`, `failure partner busy +47.4%`.
+  39 release tests pass.
+- 2026-12-17: incident. A PowerShell pipeline that indexed a `$null` array wrote an
+  empty string over `compare.rs` and destroyed 300 lines that were not yet committed.
+  Recovered by rewriting the file from the design recorded in this log, and the full
+  suite confirms the rebuild. Rule recorded in `BLOCKERS.md`: never rewrite a source
+  file with PowerShell array surgery; use the editor tool.
 - 2026-12-17: added `memory` and `shapes`. `memory` reports how full the kernel's
   bounded personal memory is: the kernel drops the oldest memory at 32 and the oldest
   observation at 12, and in the baseline week 24.3% of all resident-samples sit at the
@@ -35,7 +50,7 @@
   history continuously. `shapes` reports the three flattest residents with their own
   24-glyph day, their dominant activity and an activity entropy, which makes a routine
   that has gone flat visible per inhabitant. 34 release tests pass.
-
+- 2026-12-17: added `spread`, the closure rumour's reach. Direct holders are residents
   whose belief names itself as the source, hearsay holders name the speaker they heard
   it from, so the split between reading the sign and hearing about it is measured
   rather than assumed. Baseline, seed 42, one week: 70 of 70 biological residents hear

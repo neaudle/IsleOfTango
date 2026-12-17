@@ -711,6 +711,31 @@ fn slot(act: Act) -> usize {
     ACTS.iter().position(|candidate| *candidate == act).unwrap()
 }
 
+/// One metric two runs disagree about.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MetricChange {
+    pub metric: String,
+    pub before: f64,
+    pub after: f64,
+}
+
+impl MetricChange {
+    pub fn delta(&self) -> f64 {
+        self.after - self.before
+    }
+
+    /// The move relative to the earlier run. A metric that starts at zero has no
+    /// meaningful relative move, so a value that appears from nothing reads as
+    /// infinite rather than as a lucky small percentage.
+    pub fn relative(&self) -> f64 {
+        if self.before == 0. {
+            f64::INFINITY
+        } else {
+            self.delta() / self.before.abs()
+        }
+    }
+}
+
 /// How full the kernel's bounded personal memory is. The kernel keeps 32 memories
 /// and 12 observations per resident and drops the oldest, so a resident pinned at
 /// the cap is quietly losing the events that came before.

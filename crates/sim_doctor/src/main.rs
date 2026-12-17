@@ -1,7 +1,7 @@
 //! Command line for the behavioural evaluation harness.
 
 use sim_core::VILLAGE;
-use sim_doctor::{Config, Error, Scenario, evaluate};
+use sim_doctor::{Config, Error, Report, Scenario, evaluate};
 use std::process::ExitCode;
 
 const HELP: &str = "\
@@ -9,12 +9,16 @@ sim_doctor: measure a simulated world and report behavioural findings
 
   cargo run --release -p sim_doctor -- --seed 42 --days 7 [--scenario baseline]
       [--people 74] [--chunk 15] [--workers 1] [--stall-minutes 360]
-      [--failure-loop 4] [--reversals 3] [--json] [--check] [--list]
+      [--failure-loop 4] [--reversals 3] [--against earlier.json] [--json] [--check]
+      [--list]
 
 Measured: activity budget per activity, per-settlement needs, travel legs, social
-activity, failure reasons, kernel cost, and three determinism checks.
+activity, failure reasons, kernel cost, the daily routine, the bond network, the
+closure rumour, memory pressure and three determinism checks.
 Reported: stalled residents, repeated failure loops, plan reversals, activity
 starvation and social isolation.
+--against reads a --json report from an earlier build and lists the metrics that
+moved, so a kernel change is reviewed as a diff instead of a claim.
 Anomalies and findings are diagnostics, not proof that the world is broken.
 Scenarios: baseline, newcomer, storm, outage, isolation.
 Exit code 0 is clean, 1 is findings under --check, 3 is a determinism failure and
@@ -44,7 +48,7 @@ fn main() -> ExitCode {
 
 /// Every flag the harness understands, so a typo fails loudly instead of
 /// silently running the default scenario.
-const FLAGS: [&str; 12] = [
+const FLAGS: [&str; 14] = [
     "--seed",
     "--people",
     "--days",
@@ -55,6 +59,8 @@ const FLAGS: [&str; 12] = [
     "--stall-minutes",
     "--failure-loop",
     "--reversals",
+    "--against",
+    "--timings",
     "--json",
     "--check",
 ];
@@ -103,6 +109,11 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
     } else {
         print!("{}", report.text());
     }
+    let against = value(args, "--against", "");
+    if !against.is_empty() {
+        let timings = args.iter().any(|a| a == "--timings");
+        print!("{}", compare(&report, &against, timings)?);
+    }
     let broken = !report.checks.replay_identical
         || !report.checks.worker_identical
         || !report.checks.resume_identical
@@ -116,6 +127,65 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
         return Ok(ExitCode::from(1));
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The metric diff between this run and a saved report, biggest relative move
+/// first. A kernel change should be reviewed as a list of moved metrics, not prose.
+/// Wall-clock metrics are kept out of the headline list because they move on every
+/// run; `--timings` lists them on their own.
+fn compare(report: &Report, path: &str, timings: bool) -> sim_doctor::Result<String> {
+    use std::fmt::Write;
+    let text =
+        std::fs::read_to_string(path).map_err(|e| Error(format!("cannot read {path}: {e}")))?;
+    let earlier: Report = serde_json::from_str(&text)
+        .map_err(|e| Error(format!("{path} is not a sim_doctor report: {e}")))?;
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "\ncompare  {path}: seed {} vs {}, {} vs {} minutes, state {}",
+        earlier.seed,
+        report.seed,
+        earlier.minutes,
+        report.minutes,
+        if earlier.same_state(report) {
+            "identical"
+        } else {
+            "DIFFERENT"
+        },
+    );
+    let sections = [
+        ("behaviour", earlier.diff(report)),
+        ("timings", earlier.diff_wall(report)),
+    ];
+    for (label, changes) in sections {
+        if label == "timings" && !timings {
+            continue;
+        }
+        let _ = writeln!(out, "         {label}:");
+        if changes.is_empty() {
+            let _ = writeln!(out, "           no metric moved");
+            continue;
+        }
+        let _ = writeln!(
+            out,
+            "           {:<32}{:>12}{:>12}{:>12}",
+            "metric", "before", "after", "move"
+        );
+        for change in changes.iter().take(14) {
+            let _ = writeln!(
+                out,
+                "           {:<32}{:>12.4}{:>12.4}{:>11.1}%",
+                change.metric,
+                change.before,
+                change.after,
+                change.relative() * 100.,
+            );
+        }
+        if changes.len() > 14 {
+            let _ = writeln!(out, "           and {} more", changes.len() - 14);
+        }
+    }
+    Ok(out)
 }
 
 fn value(args: &[String], key: &str, default: &str) -> String {

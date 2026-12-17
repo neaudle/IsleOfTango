@@ -3,10 +3,11 @@
 - Objective: behavioural evaluation and diagnostics tooling for the kernel, as an
   independent read-only consumer of the public kernel API.
 - Branch: `main`. Crate: `crates/sim_doctor` (new leaf crate, workspace glob `crates/*`).
-- Status: shipped and green. 33 release tests pass (`cargo test -p sim_doctor
-  --release --locked`): 25 library, 4 binary, 4 integration. Committed in
-  `Add behavioural evaluation and diagnostics harness` and the routine and bond
-  report follow-up.
+- Status: shipped and green. 39 release tests pass (`cargo test -p sim_doctor
+  --release --locked`): 31 library, 4 binary, 4 integration. Commits: `Add behavioural
+  evaluation and diagnostics harness`, `Measure the daily routine and the bond
+  network`, `Measure how the closure rumour spreads`, `Measure memory pressure and
+  per-resident routine shapes`, and the run-comparison follow-up.
 - Verified behaviour, seed 42, 74 residents, seven days: state `16d71428bdc92f28`,
   replay, worker and resume checks all identical, 23,077 completions, 8,925
   decisions, 134 crossings, 0 dropped events, 55 ms for 745,920 resident minutes,
