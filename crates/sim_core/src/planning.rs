@@ -229,7 +229,7 @@ mod tests {
             agent.mood = 0;
         }
         assert_eq!(sim.choose(0).0.act, Work);
-        sim.s.data.resources[fish].kg = sim.s.data.resources[fish].limit / 4;
+        sim.s.resources[fish].source = sim.s.data.resources[fish].limit / 4;
         assert_ne!(sim.choose(0).0.act, Work);
 
         let water = sim
@@ -242,7 +242,7 @@ mod tests {
         let water_work = sim.s.data.resources[water].work;
         sim.s.data.people[0].job = water_work;
         sim.s.data.resolve().unwrap();
-        sim.s.inventory[water] = sim.s.data.resources[water].storage_capacity.unwrap();
+        sim.s.resources[water].stored = sim.s.data.resources[water].storage_capacity.unwrap();
         assert_ne!(sim.choose(0).0.act, Work);
     }
 }

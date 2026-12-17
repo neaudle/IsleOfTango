@@ -148,7 +148,7 @@ fn print_report(sim: &Sim) {
     for (j, r) in sim.s.data.resources.iter().enumerate() {
         println!(
             "{} / {} ({:?}): {} kg remaining, {} kg harvested",
-            sim.s.data.landmarks[r.site].name, r.name, r.origin, r.kg, stats.harvested[j]
+            sim.s.data.landmarks[r.site].name, r.name, r.origin, sim.s.resources[j].source, stats.harvested[j]
         );
     }
     println!("Conditions {:?}", sim.weather());

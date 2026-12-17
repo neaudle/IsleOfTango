@@ -150,11 +150,11 @@ impl Audit {
                 r.name,
                 r.origin,
                 sim.s.data.landmarks[r.site].name,
-                r.kg,
+                sim.s.resources[j].source,
                 r.limit,
                 r.renew,
                 sim.s.stats.harvested[j],
-                sim.s.inventory.get(j).copied().unwrap_or_default()
+                sim.s.resources[j].stored
             );
         }
         for (j, t) in sim.s.data.settlements.iter().enumerate() {

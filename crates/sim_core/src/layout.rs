@@ -336,7 +336,7 @@ impl Content {
             if resource.work >= rooms.len()
                 || resource.site >= self.landmarks.len()
                 || resource.limit == 0
-                || resource.kg > resource.limit
+                || resource.initial_kg > resource.limit
                 || resource.renew > resource.limit
                 || resource.take == 0
                 || (resource.edible && resource.daily_use != 0)

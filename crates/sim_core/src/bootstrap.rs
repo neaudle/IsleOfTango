@@ -150,7 +150,6 @@ impl Sim {
                 hungry: 0,
             })
         }
-        let inventory = vec![0; data.resources.len()];
         let mut container_inventory = vec![vec![0; data.items.len()]; data.containers.len()];
         // The tool a piece of work is done with hangs in the room that work is
         // done in: content pairs the two, a tool naming the room it is a tool
@@ -202,11 +201,12 @@ impl Sim {
         Self::restore(
             State {
                 surfaces: vec![],
-                field: vec![0; data.resources.len()],
-                inventory,
+                resources: data.resources.iter().map(|r| ResourceStock {
+                    source: r.initial_kg, gathered: 0, stored: 0,
+                }).collect(),
                 container_inventory,
                 container_uses,
-                version: 2,
+                version: SAVE_VERSION,
                 seed,
                 clock: Clock::default(),
                 stock: data.supplies(n),

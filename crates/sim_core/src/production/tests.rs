@@ -67,8 +67,8 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     let water_work = sim.s.data.resources[water].work;
     let water_room = sim.s.data.resources[water].destination_room.unwrap();
     sim.harvest(0, water_work);
-    assert_eq!(sim.s.field[water], 20);
-    assert_eq!(sim.s.inventory[water], 0);
+    assert_eq!(sim.s.resources[water].gathered, 20);
+    assert_eq!(sim.s.resources[water].stored, 0);
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Harvest {
@@ -78,24 +78,24 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     ));
     assert!(sim.s.events.back().unwrap().detail.contains("bay-market"));
 
-    sim.s.field[water] = 0;
-    sim.s.inventory[water] = sim.s.data.resources[water].storage_capacity.unwrap() - 5;
+    sim.s.resources[water].gathered = 0;
+    sim.s.resources[water].stored = sim.s.data.resources[water].storage_capacity.unwrap() - 5;
     sim.harvest(0, water_work);
     assert_eq!(
-        sim.s.inventory[water] + sim.s.field[water],
+        sim.s.resources[water].stored + sim.s.resources[water].gathered,
         sim.s.data.resources[water].storage_capacity.unwrap()
     );
-    let full_store = sim.s.inventory[water];
-    let remaining_source = sim.s.data.resources[water].kg;
+    let full_store = sim.s.resources[water].stored;
+    let remaining_source = sim.s.resources[water].source;
     let event_count = sim.s.events.len();
     sim.harvest(0, water_work);
-    assert_eq!(sim.s.inventory[water], full_store);
-    assert_eq!(sim.s.field[water], 5);
-    assert_eq!(sim.s.data.resources[water].kg, remaining_source);
+    assert_eq!(sim.s.resources[water].stored, full_store);
+    assert_eq!(sim.s.resources[water].gathered, 5);
+    assert_eq!(sim.s.resources[water].source, remaining_source);
     assert_eq!(sim.s.events.len(), event_count);
     let (state, agents) = sim.snapshot();
     let restored = Sim::restore(state, agents).unwrap();
-    assert_eq!(restored.s.inventory[water], full_store);
+    assert_eq!(restored.s.resources[water].stored, full_store);
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
         .unwrap()
         .clone();
     for input in &recipe.inputs {
-        sim.s.inventory[input.resource_id] = input
+        sim.s.resources[input.resource_id].stored = input
             .kg
             .saturating_add(sim.s.data.resources[input.resource_id].daily_use);
     }
@@ -204,7 +204,7 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
     assert_eq!(sim.s.data.items[net].uses, tool_uses);
 
     for input in &recipe.inputs {
-        sim.s.inventory[input.resource_id] = input
+        sim.s.resources[input.resource_id].stored = input
             .kg
             .saturating_add(sim.s.data.resources[input.resource_id].daily_use);
     }
@@ -252,13 +252,13 @@ fn additional_resource_harvest_and_totals_persist() {
         if let Some(service) = service {
             assert!(sim.s.stock[service] > stock_before.unwrap());
         } else {
-            assert!(sim.s.field[resource] > 0);
+            assert!(sim.s.resources[resource].gathered > 0);
         }
         assert!(sim.s.stats.harvested[resource] > 0);
     }
     let (state, agents) = sim.snapshot();
     let restored = Sim::restore(state, agents).unwrap();
-    assert_eq!(restored.s.inventory, sim.s.inventory);
+    assert_eq!(restored.s.resources, sim.s.resources);
     assert_eq!(restored.s.stats.harvested, sim.s.stats.harvested);
     assert_eq!(
         restored
@@ -306,28 +306,28 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
     assert_eq!(sim.container_item_count(container, item), Some(0));
     for input in &recipe.inputs {
         let resource = &sim.s.data.resources[input.resource_id];
-        sim.s.inventory[input.resource_id] = input
+        sim.s.resources[input.resource_id].stored = input
             .kg
             .saturating_add(resource.daily_use)
             .saturating_add(5);
     }
 
-    let inputs_before = sim.s.inventory.clone();
+    let inputs_before = sim.s.resources.clone();
     let input = &recipe.inputs[0];
-    sim.s.inventory[input.resource_id] = input
+    sim.s.resources[input.resource_id].stored = input
         .kg
         .saturating_add(sim.s.data.resources[input.resource_id].daily_use)
         .saturating_sub(1);
-    let insufficient = sim.s.inventory.clone();
+    let insufficient = sim.s.resources.clone();
     assert!(!sim.recipe_ready(&recipe));
     assert!(!sim.craft_at(worker, workplace));
-    assert_eq!(sim.s.inventory, insufficient);
-    sim.s.inventory = inputs_before.clone();
+    assert_eq!(sim.s.resources, insufficient);
+    sim.s.resources = inputs_before.clone();
 
     sim.s.data.containers[container].capacity = 0;
     assert!(!sim.recipe_ready(&recipe));
     assert!(!sim.craft_at(worker, workplace));
-    assert_eq!(sim.s.inventory, inputs_before);
+    assert_eq!(sim.s.resources, inputs_before);
     sim.s.data.containers[container].capacity = 12;
 
     relocate(&mut sim, worker, workplace);
@@ -346,8 +346,8 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
     assert_eq!(sim.container_item_count(container, item), Some(1));
     for input in &recipe.inputs {
         assert_eq!(
-            sim.s.inventory[input.resource_id],
-            inputs_before[input.resource_id] - input.kg
+            sim.s.resources[input.resource_id].stored,
+            inputs_before[input.resource_id].stored - input.kg
         );
     }
     assert_eq!(
@@ -372,9 +372,9 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
             && *crafted_container == container
     ));
 
-    let inventory_after_crafting = sim.s.inventory.clone();
+    let inventory_after_crafting = sim.s.resources.clone();
     assert!(!sim.craft_at(worker, workplace));
-    assert_eq!(sim.s.inventory, inventory_after_crafting);
+    assert_eq!(sim.s.resources, inventory_after_crafting);
     assert_eq!(sim.s.stats.crafted, 1);
 
     let fish = sim
@@ -430,35 +430,27 @@ fn nonedible_inventory_consumes_at_each_day_boundary() {
         .iter()
         .position(|r| r.name == "spring water")
         .unwrap();
-    sim.s.inventory[water] = 100;
-    sim.s.data.resources[water].kg = 0;
+    sim.s.resources[water].stored = 100;
+    sim.s.resources[water].source = 0;
     sim.s.data.resources[water].renew = 0;
     sim.s.data.resources[water].daily_use = 20;
     sim.s.clock.now = 1439;
     sim.s.clock.queue.clear();
     sim.advance(4319);
-    assert_eq!(sim.s.inventory[water], 60);
+    assert_eq!(sim.s.resources[water].stored, 60);
 }
 
 #[test]
-fn legacy_state_without_material_inventory_restores_empty_stores() {
-    let (state, agents) = Sim::new(42, VILLAGE).snapshot();
-    let mut legacy: toml::Value = toml::from_str(&toml::to_string(&state).unwrap()).unwrap();
-    legacy.as_table_mut().unwrap().remove("inventory");
-    let state: State = legacy.try_into().unwrap();
-    let restored = Sim::restore(state.clone(), agents.clone()).unwrap();
-    assert_eq!(
-        restored.s.inventory,
-        vec![0; restored.s.data.resources.len()]
-    );
-    let mut malformed = state;
-    malformed.inventory = vec![0];
-    assert!(
-        Sim::restore(malformed, agents)
-            .err()
-            .unwrap()
-            .contains("incompatible state")
-    );
+fn resource_state_is_separate_from_content_and_validated() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let initial = sim.s.data.resources[0].initial_kg;
+    sim.advance(1440);
+    assert_eq!(sim.s.data.resources[0].initial_kg, initial);
+    let (mut state, agents) = sim.snapshot();
+    state.resources[0].source = state.data.resources[0].limit + 1;
+    assert!(Sim::restore(state.clone(), agents.clone()).is_err());
+    state.resources.clear();
+    assert!(Sim::restore(state, agents).is_err());
 }
 
 #[test]
@@ -474,11 +466,11 @@ fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
     let work = sim.s.data.resources[j].work;
     let worker = sim.s.data.people.iter().find(|p| p.job == work).unwrap().id;
     // Too little lying at the source to be worth a shift.
-    sim.s.field[j] = 1;
+    sim.s.resources[j].gathered = 1;
     assert!(!sim.haul(worker, work));
     // By hand a trip is HAND_KG; the shift allows as many trips as the walk lets it.
-    sim.s.field[j] = 5000;
-    sim.s.inventory[j] = 0;
+    sim.s.resources[j].gathered = 5000;
+    sim.s.resources[j].stored = 0;
     for container in 0..sim.s.data.containers.len() {
         for item in 0..sim.s.data.items.len() {
             if sim.s.data.items[item].carry_kg > 0 {
@@ -487,9 +479,9 @@ fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
         }
     }
     assert!(sim.haul(worker, work));
-    let by_hand = sim.s.inventory[j];
+    let by_hand = sim.s.resources[j].stored;
     assert!(by_hand >= HAND_KG && by_hand % HAND_KG == 0);
-    assert_eq!(sim.s.field[j] + by_hand, 5000);
+    assert_eq!(sim.s.resources[j].gathered + by_hand, 5000);
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Haul { vehicle: None, kg, .. } if *kg == by_hand
@@ -513,9 +505,9 @@ fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
         .unwrap();
     sim.s.container_inventory[cabinet][cart] = 1;
     sim.s.container_uses[cabinet][cart] = 5;
-    sim.s.inventory[j] = 0;
+    sim.s.resources[j].stored = 0;
     assert!(sim.haul(worker, work));
-    assert!(sim.s.inventory[j] > by_hand);
+    assert!(sim.s.resources[j].stored > by_hand);
     assert_eq!(sim.s.container_uses[cabinet][cart], 4);
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,

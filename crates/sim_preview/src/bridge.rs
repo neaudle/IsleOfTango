@@ -33,7 +33,6 @@ pub struct Pose {
 pub struct Frame {
     pub drainage: Arc<sim_core::geography::Drainage>,
     pub surfaces: Vec<sim_core::Surface>,
-    pub stores: Vec<usize>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
     pub temp: Vec<i32>,
@@ -51,7 +50,7 @@ pub struct Frame {
     pub reserved: Vec<usize>,
     pub seats: Vec<usize>,
     pub stock: Vec<usize>,
-    pub resources: Vec<usize>,
+    pub resources: Vec<sim_core::ResourceStock>,
 }
 fn held(d: &Content, bag: &[usize], category: &str) -> usize {
     bag.iter()
@@ -93,7 +92,6 @@ impl Frame {
         Self {
             drainage: s.drainage.clone(),
             surfaces: s.s.surfaces.clone(),
-            stores: s.s.inventory.clone(),
             seas: (0..s.s.data.landmarks.len()).map(|j| s.sea(j)).collect(),
             weather: s.weather(),
             temp: (0..s.s.data.rooms.len())
@@ -113,7 +111,7 @@ impl Frame {
             reserved: s.reserved.clone(),
             seats: s.seats.clone(),
             stock: s.s.stock.clone(),
-            resources: s.s.data.resources.iter().map(|r| r.kg).collect(),
+            resources: s.s.resources.clone(),
         }
     }
     pub fn visual_time(&self) -> f64 {
