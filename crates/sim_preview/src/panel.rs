@@ -182,7 +182,10 @@ pub fn panel(
                         focus(v, center(&d.rooms[j]), 40.);
                     }
                 }
-                ui.toggle_value(&mut v.atlas, "Island");
+                if ui.button("Island").on_hover_text("Fly out to the whole island").clicked() {
+                    v.island();
+                }
+                ui.toggle_value(&mut v.atlas, "Chart");
                 ui.toggle_value(&mut v.history, "Events");
                 {
                     let on = &mut watch.news;
@@ -237,6 +240,32 @@ pub fn panel(
     }
     if v.atlas {
         atlas(ctx, v, &feed)
+    }
+    if v.span > 3000. {
+        let p = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Background,
+            egui::Id::new("island labels"),
+        ));
+        for m in &d.landmarks {
+            if d.settlements.iter().any(|t| (m.x - t.origin_x).hypot(m.y) < 1000.) {
+                continue;
+            }
+            if let Some(c) = project(Vec3::new(m.x as f32, 0., m.y as f32)) {
+                p.circle_filled(c, 3., GOLD);
+                label(&p, c + egui::vec2(0., 12.), &m.name, C::WHITE);
+            }
+        }
+        for (name, x, y) in d
+            .settlements
+            .iter()
+            .map(|t| (&t.name, t.origin_x, 0.))
+            .chain([(&d.port, 8700., 4600.)])
+        {
+            if let Some(c) = project(Vec3::new(x as f32, 0., y as f32)) {
+                p.circle_filled(c, 5., MINT);
+                label(&p, c + egui::vec2(0., 15.), name, MINT);
+            }
+        }
     }
     v.pointer = ctx.is_pointer_over_area();
     v.keyboard = ctx.wants_keyboard_input();
