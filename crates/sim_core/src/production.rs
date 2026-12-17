@@ -13,6 +13,11 @@ const FIELD_FULL: usize = 10;
 
 impl Sim {
     pub(super) fn complete_work(&mut self, i: Id, work: Id) {
+        // At a far harvest site only the harvest is done; the workplace keeps
+        // its crafting, repairs and hauling for the days spent at its bench.
+        if let Some(job) = self.s.data.field_workplace(work) {
+            return self.harvest(i, job);
+        }
         if !self.craft_at(i, work) && !self.maintain(i, work) && !self.haul(i, work) {
             self.harvest(i, work);
         }
@@ -97,6 +102,40 @@ impl Sim {
             vec![],
         );
         true
+    }
+    /// The outpost room a resident should work at instead of their workplace:
+    /// when the shift would be spent harvesting at a far landmark and nothing
+    /// at the workplace itself (a recipe to make, a road to patch, a load to
+    /// haul) is waiting on them.
+    pub(super) fn field_trip(&self, i: Id, work: Id) -> Option<Id> {
+        let (id, r) = self
+            .s
+            .data
+            .resources
+            .iter()
+            .enumerate()
+            .find(|(_, r)| r.work == work && r.field.is_some())?;
+        let stock = &self.s.resources[id];
+        let craft = self.s.data.recipes.iter().any(|recipe| {
+            recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
+        });
+        let town = self.s.data.district(work);
+        let repair = stock.stored.saturating_sub(r.daily_use) >= 2
+            && matches!(r.key.as_str(), "basalt" | "reclaimed-steel")
+            && self
+                .s
+                .data
+                .streets()
+                .iter()
+                .zip(&self.s.surfaces)
+                .any(|(s, w)| w.wear >= 55 && s.town == town && s.road);
+        let haul = r.service.is_none() && stock.gathered >= r.take * HAUL_AT;
+        let full = r
+            .storage_capacity
+            .is_some_and(|c| stock.stored + stock.gathered >= c)
+            || (r.service.is_none() && stock.gathered >= r.take * FIELD_FULL);
+        (!craft && !repair && !haul && !full && stock.source > 0 && self.sea_closure(id).is_none())
+            .then_some(r.field?)
     }
     #[cfg(test)]
     pub(super) fn work_supply_adjustment(&self, work: Id) -> i32 {

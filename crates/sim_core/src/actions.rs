@@ -404,7 +404,7 @@ impl Sim {
             }
             Sleep => self.s.data.bodies[p.body].sleep,
             Work => {
-                assert_eq!(here, p.job);
+                assert!(here == p.job || self.s.data.field_workplace(here) == Some(p.job));
                 // The shift is spent on one of the workplace's duties, which
                 // sets how long it runs.
                 let duty = self.pick_duty(i, here);

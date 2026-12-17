@@ -50,7 +50,7 @@ fn month() {
         for k in [Travel, Sleep, Work, Eat, Personal, Talk] {
             assert!(a.counts[&k] > 0)
         }
-        assert!(a.hungry < 100);
+        assert!(a.hungry < 100, "resident {i} hungry {}", a.hungry);
         assert_eq!(a.memories.len(), 32)
     }
 }
@@ -240,4 +240,33 @@ fn residents_are_found_out_on_the_island_between_towns() {
             })
             .count();
     assert!(worn > 0, "no trail segment was walked");
+}
+#[test]
+fn basalt_is_cut_at_the_cut() {
+    // The workshop's harvest is a real trip: the worker walks the trail to the
+    // outpost room, works there, and the stone is gathered from that shift.
+    let mut s = Sim::new(42, VILLAGE);
+    let basalt =
+        s.s.data
+            .resources
+            .iter()
+            .position(|r| r.key == "basalt")
+            .unwrap();
+    let field = s.s.data.resources[basalt]
+        .field
+        .expect("Basalt Cut is an outpost");
+    let (mut shifts, mut minutes) = (0, 0u64);
+    for t in (60..=1440 * 14).step_by(10) {
+        s.advance(t);
+        for i in 0..VILLAGE {
+            let a = s.get(i);
+            if a.room == field && a.act == Act::Work {
+                shifts += 1;
+                minutes += 10;
+            }
+        }
+    }
+    let harvested = s.s.stats.harvested[basalt];
+    println!("basalt: {shifts} samples at the cut ({minutes} min), {harvested} kg harvested");
+    assert!(shifts > 0 && harvested > 0);
 }

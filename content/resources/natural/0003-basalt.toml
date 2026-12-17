@@ -8,6 +8,7 @@ limit = 18000
 renew = 0
 take = 3
 edible = false
+expedition = true
 destination = "reach-cooperative"
 storage_capacity = 1200
 daily_use = 5

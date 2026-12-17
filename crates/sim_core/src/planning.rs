@@ -108,7 +108,18 @@ impl Sim {
         } else {
             -30
         }) + self.work_supply_adjustment_for(i, p.job);
-        add(Work, p.job, work, None);
+        // A day at the far site is only for someone who can last it: fed well
+        // enough for the walk out, the shift and the walk back, and home
+        // before dark. Otherwise the shift is at the workplace.
+        let site = self
+            .field_trip(i, p.job)
+            .filter(|&field| {
+                let out = self.travel_minutes(i, a.room, field);
+                let back = self.travel_minutes(i, field, p.home);
+                a.hunger as u64 + out + 100 + back < 420 && now % 1440 + out + 100 + back < 19 * 60
+            })
+            .unwrap_or(p.job);
+        add(Work, site, work, None);
         add(Rest, p.home, a.strain / 3 + a.cold + a.fatigue / 23, None);
         // What the resident does for the pleasure of it. The island has always
         // known this hour: a body with nothing on hand goes to the room it
