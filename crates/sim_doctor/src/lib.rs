@@ -1,0 +1,245 @@
+//! Behavioural evaluation and causal diagnostics for the simulation kernel.
+//!
+//! The crate is a read-only consumer of the public kernel API. It runs a scenario the
+//! same way an observer would, measures what the inhabitants actually did, and turns
+//! the kernel's own events and needs into findings an operator can act on. Nothing
+//! here writes to authoritative state, so measuring a world never changes it.
+//!
+//! Measurement is sampled on a fixed grid and every anomaly detector is a pure
+//! function of kernel data, so a seed, a scenario and a sample grid always reproduce
+//! the same report.
+
+pub mod anomaly;
+pub mod metrics;
+pub mod scenario;
+
+pub use anomaly::{
+    BehaviourSample, FailureLoopWatch, ReversalWatch, expected_acts, isolated, stalled, starved,
+};
+pub use metrics::{
+    Anomalies, Checks, Config, Finding, KernelCost, Report, SettlementNeeds, Social, TravelStats,
+    evaluate, fingerprint, resume_fingerprint, state_hash,
+};
+pub use scenario::Scenario;
+
+use std::fmt::{self, Display, Formatter};
+
+/// A harness problem: a bad configuration, unreadable content, or a rejected restore.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Error(pub String);
+
+impl Display for Error {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<String> for Error {
+    fn from(text: String) -> Self {
+        Self(text)
+    }
+}
+
+impl From<&str> for Error {
+    fn from(text: &str) -> Self {
+        Self(text.into())
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim_core::VILLAGE;
+
+    fn week() -> Config {
+        Config::new(42, VILLAGE, 6 * 1440)
+    }
+
+    #[test]
+    fn a_week_of_the_fixture_needs_no_operator() {
+        let report = evaluate(&week()).unwrap();
+        assert_eq!(report.people, VILLAGE);
+        assert_eq!(report.settlements, 2);
+        assert!(
+            report.checks.replay_identical,
+            "the same seed stopped matching itself"
+        );
+        assert!(
+            report.checks.worker_identical,
+            "the worker count changed the world"
+        );
+        assert!(
+            report.checks.resume_identical,
+            "a save and restore changed the world"
+        );
+        assert_eq!(report.dropped_events, 0, "the sample grid lost events");
+        // The fixture chains work blocks for hours, so a handful of long unbroken
+        // work streaks is the measured baseline at this seed, not a defect.
+        assert!(
+            report.anomalies.stall_episodes <= 10,
+            "stalls grew: {:?}",
+            report.anomalies
+        );
+        assert_eq!(report.anomalies.failure_loops, 0);
+        assert_eq!(report.anomalies.isolated_residents, 0);
+        assert!(report.crossings > 0, "the weekly visit never happens");
+        assert!(
+            report.travel.minutes_max >= 36,
+            "the ferry crossing is not measured: {:?}",
+            report.travel
+        );
+        assert!(report.travel.legs > 0);
+        assert!(report.social.talk > 0 && report.social.reports > 0);
+        assert!(report.social.trust_changes > 0);
+        assert!(report.activity_share["Sleep"] > 0.1);
+        assert!(report.activity_share["Work"] > 0.05);
+        for need in report.needs.iter() {
+            assert!(
+                need.peak_hunger > 300,
+                "{} never got hungry",
+                need.settlement
+            );
+        }
+        assert!(report.kernel.evaluate_us_per_decision > 0.);
+        assert!(report.text().contains("needs"));
+        let biological: usize = report.needs.iter().map(|need| need.residents).sum();
+        assert_eq!(biological, report.people - 4, "icons do not eat here");
+        for need in report.needs.iter() {
+            assert!(need.residents > 0, "{} has no residents", need.settlement);
+        }
+    }
+
+    #[test]
+    fn a_short_window_reports_no_per_resident_findings() {
+        let report = evaluate(&Config::new(42, VILLAGE, 1440)).unwrap();
+        assert!(report.completions > 500, "one day is a busy day");
+        assert_eq!(report.anomalies.starved_residents, 0);
+        assert_eq!(report.anomalies.isolated_residents, 0);
+    }
+
+    #[test]
+    fn the_json_form_carries_the_same_report() {
+        let report = evaluate(&week()).unwrap();
+        let json = serde_json::to_string(&report).unwrap();
+        let restored: Report = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.state_hash, report.state_hash);
+        assert_eq!(restored.findings, report.findings);
+        assert!(json.contains("activity_share"));
+    }
+
+    #[test]
+    fn an_outage_shows_up_as_a_meal_shortage() {
+        let report = evaluate(&week().scenario(Scenario::Outage)).unwrap();
+        assert!(
+            report
+                .failures
+                .get("no seat or meal")
+                .is_some_and(|&count| count > 0),
+            "an empty world produced no meal shortage: {:?}",
+            report.failures
+        );
+        assert!(
+            report
+                .needs
+                .iter()
+                .map(|need| need.hunger_minutes)
+                .sum::<u64>()
+                > 0
+        );
+    }
+
+    #[test]
+    fn a_storm_shows_up_as_suspended_crossings() {
+        let report = evaluate(&week().scenario(Scenario::Storm)).unwrap();
+        assert!(
+            report
+                .failures
+                .get("ferry suspended by wind")
+                .is_some_and(|&count| count > 0),
+            "a storm produced no suspended departures: {:?}",
+            report.failures
+        );
+    }
+
+    #[test]
+    fn an_isolated_resident_is_reported() {
+        let report = evaluate(&week().scenario(Scenario::Isolation)).unwrap();
+        assert!(
+            report.anomalies.isolated_residents > 0,
+            "a bondless resident was not reported: {:?}",
+            report.anomalies
+        );
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.kind == "isolated")
+        );
+    }
+
+    #[test]
+    fn a_newcomer_still_lives_a_full_life() {
+        let report = evaluate(&week().scenario(Scenario::Newcomer)).unwrap();
+        assert!(report.completions > 1_000);
+        assert_eq!(report.dropped_events, 0);
+        assert!(report.checks.replay_identical);
+    }
+
+    #[test]
+    fn a_one_minute_grid_measures_individual_legs() {
+        let report = evaluate(&Config {
+            minutes: 2 * 1440,
+            chunk: 1,
+            ..week()
+        })
+        .unwrap();
+        assert!(report.travel.minutes_max >= report.travel.minutes_min);
+        assert!(report.travel.minutes_max > 0, "no leg was measured");
+        assert!(report.travel.longest_leg.is_some());
+        assert_eq!(report.travel.granularity_minutes, 1);
+    }
+
+    #[test]
+    fn configurations_the_kernel_cannot_run_are_rejected() {
+        assert!(Config::new(1, 14, 1440).validate().is_err());
+        assert!(Config::new(1, 15, 0).validate().is_err());
+        assert!(
+            Config {
+                chunk: 0,
+                ..Config::default()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            Config {
+                workers: 0,
+                ..Config::default()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(Config::default().validate().is_ok());
+    }
+
+    #[test]
+    fn hashes_separate_seeds_and_follow_the_state() {
+        let one = fingerprint(&week(), 1).unwrap();
+        assert_eq!(one, fingerprint(&week(), 1).unwrap());
+        assert_eq!(one, resume_fingerprint(&week()).unwrap());
+        assert_ne!(
+            one,
+            fingerprint(&Config::new(7, VILLAGE, 6 * 1440), 1).unwrap()
+        );
+        assert_eq!(
+            state_hash(&Scenario::Baseline.build(42, VILLAGE).unwrap())
+                .unwrap()
+                .len(),
+            16
+        );
+    }
+}

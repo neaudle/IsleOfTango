@@ -1,0 +1,93 @@
+//! End-to-end checks on a built release of the harness. These run the same public
+//! API the command line uses, so a passing suite means the shipped tool works.
+
+use sim_core::VILLAGE;
+use sim_doctor::{Config, Report, Scenario, evaluate};
+
+#[test]
+fn a_week_of_the_fixture_stays_inside_its_measured_bounds() {
+    let report = evaluate(&Config::new(42, VILLAGE, 7 * 1440)).unwrap();
+    assert_eq!(report.scenario, "baseline");
+    assert_eq!(report.people, VILLAGE);
+    assert!(
+        report.completions > 10_000,
+        "the fixture is not busy: {} completions",
+        report.completions
+    );
+    assert_eq!(report.dropped_events, 0);
+    assert!(report.anomalies.stall_episodes <= 20);
+    assert_eq!(report.anomalies.failure_loops, 0);
+    assert_eq!(report.anomalies.starved_residents, 0);
+    assert_eq!(report.anomalies.isolated_residents, 0);
+    assert!(report.checks.replay_identical);
+    assert!(report.checks.worker_identical);
+    assert!(report.checks.resume_identical);
+    for finding in report.findings.iter() {
+        assert_eq!(finding.kind, "stalled", "new finding kind: {finding:?}");
+    }
+    let json = serde_json::to_string(&report).unwrap();
+    let restored: Report = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored, report);
+}
+
+#[test]
+fn a_finer_sample_grid_measures_travel_in_more_detail() {
+    let coarse = evaluate(&Config::new(9, VILLAGE, 2 * 1440)).unwrap();
+    let fine = evaluate(&Config {
+        minutes: 2 * 1440,
+        chunk: 1,
+        ..Config::new(9, VILLAGE, 2 * 1440)
+    })
+    .unwrap();
+    assert_eq!(
+        coarse.travel.legs, fine.travel.legs,
+        "the sample grid changed the world"
+    );
+    assert_eq!(coarse.kernel.resident_minutes, fine.kernel.resident_minutes);
+    assert_eq!(coarse.state_hash, fine.state_hash, "state hash changed");
+    assert_eq!(coarse.travel.granularity_minutes, 15);
+    assert_eq!(fine.travel.granularity_minutes, 1);
+    assert!(
+        fine.travel.minutes_min < coarse.travel.minutes_min,
+        "a coarse grid rounds every short leg up to one whole sample: {:?} vs {:?}",
+        coarse.travel,
+        fine.travel
+    );
+    assert!(
+        fine.travel.minutes_min > 0,
+        "every leg is at least a minute"
+    );
+}
+
+#[test]
+fn every_scenario_produces_a_full_report() {
+    for pack in Scenario::all() {
+        let report = evaluate(
+            &Config {
+                minutes: 3 * 1440,
+                ..Config::new(5, VILLAGE, 3 * 1440)
+            }
+            .scenario(pack),
+        )
+        .unwrap();
+        assert_eq!(report.scenario, pack.name(), "scenario name mismatch");
+        assert_eq!(report.scenario_summary, pack.summary());
+        assert_eq!(
+            report.kernel.resident_minutes,
+            report.people as u64 * report.minutes
+        );
+        assert!(report.kernel.actions_per_1k_resident_minutes > 0.);
+        assert_eq!(report.needs.len(), report.settlements);
+        assert!(report.travel.legs > 0, "{pack} produced no travel");
+        assert!(report.social.talk > 0, "{pack} produced no conversation");
+        assert_eq!(report.dropped_events, 0, "{pack} lost events");
+        assert!(report.checks.replay_identical, "{pack} is not reproducible");
+        assert!(!report.text().is_empty());
+    }
+}
+
+#[test]
+fn a_broken_configuration_is_rejected_before_the_run() {
+    assert!(evaluate(&Config::new(1, 14, 1440)).is_err());
+    assert!(Scenario::parse("nonsense").is_err());
+}

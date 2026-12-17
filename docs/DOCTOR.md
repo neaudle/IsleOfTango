@@ -1,0 +1,65 @@
+# Behavioural evaluation
+
+`sim_doctor` runs a scenario the way an observer would and reports what the
+inhabitants actually did. It is a read-only consumer of the public kernel API, so
+measuring a world never changes it, and it never writes authoritative state.
+
+```powershell
+cargo run --release -p sim_doctor -- --seed 42 --days 7
+cargo run --release -p sim_doctor -- --scenario outage --days 3 --json
+cargo run --release -p sim_doctor -- --scenario storm --seed 7 --check
+cargo run --release -p sim_doctor -- --list
+```
+
+`--people`, `--chunk`, `--workers`, `--minutes`, `--stall-minutes`,
+`--failure-loop` and `--reversals` adjust the run and the detector thresholds. The
+default is seed 42, the full fixture, seven days, a 15 minute sample grid and one
+worker. `--json` prints the machine-readable report, `--check` exits 1 when any
+finding is present, and exit code 3 means a determinism check failed.
+
+## Measurements
+
+- **budget** minutes per activity across the whole roster. Activity minutes are
+  exact: every inhabitant is sampled on the sample grid, and each sample owns the
+  interval to the next one.
+- **needs** peak and mean hunger, peak fatigue, strain and cold, minutes above the
+  kernel's hunger threshold and unfulfilled meal checks, per settlement.
+- **travel** completed legs from kernel events, plus sampled leg minutes. Leg
+  minutes are only exact on a one minute grid, so the report names its grid.
+- **social** talks, assists, declines, interruptions, trust changes, shared reports
+  and report-driven meal reroutes.
+- **failures** completed-plan failures grouped by the kernel's own reason.
+- **kernel** wall milliseconds, resident minutes, actions per thousand resident
+  minutes, and the kernel's own evaluate and commit timing per decision.
+- **checks** three determinism probes: the same seed replayed, one worker against
+  four, and a save plus restore at the midpoint. Each compares a hash of the full
+  serialised state, so a state field that stops persisting breaks the run.
+
+## Findings
+
+Anomalies are diagnostics, not proof that the world is broken. Each finding names
+the resident index, settlement and minute.
+
+- **stalled** a resident held one activity and destination for `--stall-minutes`.
+  Sleep, icon service and the opening wake block are excluded.
+- **failure loop** `--failure-loop` consecutive plan failures by one resident.
+- **oscillating** a resident reversed between the same two plans
+  `--reversals` times.
+- **starved activity** a biological resident never attempted an expected activity.
+  Reported only for windows of two days or more, because a weekly cycle needs two
+  days to appear.
+- **isolated** a biological resident completed no conversation in the window, also
+  gated on the window length. Icons are excluded: they converse by design.
+
+The kernel keeps the last 4,096 events. The harness folds the ring after every
+sample and reports `dropped events`, which is the count it had to skip. A non-zero
+count means the sample grid is too coarse for the roster: lower `--chunk`.
+
+## Scenarios
+
+`--list` prints the packs. `baseline` is the authored fixture. `newcomer` relocates
+one resident to an unfamiliar settlement. `storm` keeps wind above the ferry
+departure limit. `outage` starts every meal service empty. `isolation` strips one
+resident of every bond. A pack prepares a fresh simulation before its first
+advance, so a run stays reproducible from its seed. Packs name residents by content
+ordinal and never reorder them, so findings stay anonymised.
