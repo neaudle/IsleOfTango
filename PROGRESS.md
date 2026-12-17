@@ -1,3 +1,18 @@
+# 17 December 2026 / Following people across days
+
+[Selected chronicles](docs/CHRONICLES.md) include a seven-day edition and a follow-up on Tao Li. The earlier reader counted activities without following decisions. Seed 7 now shows an unanswered visit by Min Wu, a return to help Tanny and a choice of fiddling over chess that was still open at the cutoff. In seed 91 the Kwons' exchange took several meetings. The year exposed duplicate drumming aliases. The planner now rejects equivalent suggestions while preserving content keys and order.
+
+| Seed | Days | Meals from inventory | Unmet hunger checks |
+| --- | ---: | ---: | ---: |
+| 7 | 7 | 42 | 3 |
+| 42 | 30 | 383 | 6 |
+| 91 | 90 | 1189 | 44 |
+| 42 | 365 | 3902 | 247 |
+
+All four release runs used 74 residents and --stories --limit 500 --report --audit. Each reported zero invariant violations. The month harvested 966 kg of groundfish. The counters served 11,304 meals across all foods. Those units cannot yet be reconciled by ingredient. The chronicle can trace packed frittata to Eva's meal across the ferry, but it cannot identify a harvest batch. The year showed net making spreading to new teachers, plus frequent repetitions of the same kinds of assistance. Physical production and politics still rarely redirect a life.
+
+Release workspace build with all targets, formatting and all 167 tests passed (91 core, 11 CLI, 56 doctor, one inspector and eight preview). The doctor monthly bounds are unchanged. Checked the seed-7 trace of event 40604 against packing event 39349. GUI work was limited to automated tests. See the food investigation below for intermediate results.
+
 # 17 December 2026 / Integrated runtime overhaul
 
 The shared tree failed to compile in inventory.rs. Checkpoint 93f90be preserves the concurrent edits. The clean c4b3f3c baseline passed 71 kernel tests. Reconciliation fixed the duplicated test block, cabinet initialization, meadow workplaces, exchange history and travel-time meal planning. See [decisions](docs/decisions/0002-state.md) for replacements and [roadmap](ROADMAP.md) for open gaps.

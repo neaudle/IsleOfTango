@@ -19,6 +19,19 @@ Build just the headless executable with `cargo build --release -p sim_cli`. The 
 
 See the [architecture guide](docs/ARCHITECTURE.md) for state ownership and execution order. Run `cargo run --release -p sim_doctor -- --seed 42 --days 7` for a behavior report.
 
+## Read the island
+
+Start with the [sample chronicles](docs/CHRONICLES.md). A week begins on day zero. The headings date the latest development in a thread. Unresolved entries reflect the end of the requested interval.
+
+```powershell
+cargo run --release -p sim_cli -- --seed 7 --days 7 --stories
+cargo run --release -p sim_cli -- --seed 7 --days 15 --follow "Tao Li"
+cargo run --release -p sim_cli -- --seed 42 --days 365 --follow "net making"
+cargo run --release -p sim_cli -- --seed 7 --days 7 --trace 40604
+```
+
+`--stories` selects one entry per category per week. `--follow` searches accounts and their locations without that weekly cap. Both show the latest 30 matches by default. Increase `--limit` for a longer retrospective. `--chronicle` gives aggregate diagnostics. Use `--search` for ordinary events including both participants and the room or town. IDs refer to the exact run. The reader sees only the interval simulated by this command. Running from the same seed for longer includes earlier evidence.
+
 ## Saving and inspecting
 
 Use trusted local v3 saves. Earlier development snapshots are incompatible. Start a fresh simulation from a seed to use the current content.

@@ -1,6 +1,7 @@
 mod audit;
 mod chronicle;
 mod storage;
+mod stories;
 use audit::{Audit, audit_chunk};
 use chronicle::{Chronicle, Request};
 use sim_core::*;
@@ -265,6 +266,8 @@ fn main() -> Result<()> {
             roads: has("--roads"),
             chronicle: Request {
                 summary: has("--chronicle"),
+                stories: has("--stories") || val("--follow").is_some(),
+                follow: val("--follow"),
                 search: val("--search"),
                 trace: val("--trace").map(str::parse).transpose()?,
                 limit: num("--limit", 30)? as usize,
