@@ -34,14 +34,157 @@ impl crate::Content {
     }
 }
 
-/// Regional relief in metres: the authored island plus seeded minor features.
+/// Regional relief in metres: the authored island (with seeded cliffs and tidal flats
+/// on its shore) plus seeded minor features and the airstrip.
 /// Features never touch the surveyed sites; `exposed_water_and_shelter` checks this.
 pub fn relief(seed: u64, x: f64, y: f64) -> f64 {
     let z = base_relief(seed, x, y);
     if z < 0. {
         return stack_relief(seed, x, y).map_or(z, |h| h.max(z));
     }
-    z + cone_relief(seed, x, y)
+    let z = z + cone_relief(seed, x, y) + lava_relief(seed, x, y);
+    airstrip(seed, x, y, z)
+}
+
+fn smooth(t: f64) -> f64 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+type Phases = [f64; 6];
+thread_local! {
+    static PHASES: std::cell::Cell<Option<(u64, Phases)>> = const { std::cell::Cell::new(None) };
+    static PLAN: std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<Cone>>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Phases of the cliff and tidal-flat patch fields, drawn once per seed and thread.
+fn phases(seed: u64) -> Phases {
+    if let Some((s, p)) = PHASES.get() {
+        if s == seed {
+            return p;
+        }
+    }
+    let p = std::array::from_fn(|i| unit(seed, 8940 + i / 3, i as u64 % 3) * std::f64::consts::TAU);
+    PHASES.set(Some((seed, p)));
+    p
+}
+
+/// A cinder cone with the facts that need the base relief, found once per seed and thread.
+struct Cone {
+    x: f64,
+    y: f64,
+    r: f64,
+    h: f64,
+    /// Where a lava flow runs: unit direction, length, half width (km).
+    flow: Option<([f64; 2], f64, f64)>,
+}
+
+fn plan(seed: u64) -> std::rc::Rc<Vec<Cone>> {
+    if let Some((s, c)) = PLAN.with_borrow(|p| p.clone()) {
+        if s == seed {
+            return c;
+        }
+    }
+    let list: Vec<Cone> = cones(seed)
+        .enumerate()
+        .filter(|(_, (x, y, _, _))| base_relief(seed, x * 1000., y * 1000.) >= 150.)
+        .map(|(i, (x, y, r, h))| {
+            let flow = (i % 3 == 0).then(|| {
+                // Flow towards the lowest ground 1.5 km out.
+                let at = |d: usize| {
+                    let g = d as f64 * std::f64::consts::FRAC_PI_4;
+                    (
+                        g,
+                        base_relief(
+                            seed,
+                            (x + 1.5 * g.sin()) * 1000.,
+                            (y - 1.5 * g.cos()) * 1000.,
+                        ),
+                    )
+                };
+                let g = (0..8)
+                    .map(at)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map_or(0., |a| a.0);
+                (
+                    [g.sin(), -g.cos()],
+                    1.5 + 0.6 * unit(seed, 8942, i as u64),
+                    0.2 + 0.1 * unit(seed, 8943, i as u64),
+                )
+            });
+            Cone { x, y, r, h, flow }
+        })
+        .collect();
+    let list = std::rc::Rc::new(list);
+    PLAN.with_borrow_mut(|p| *p = Some((seed, list.clone())));
+    list
+}
+
+/// Slowly varying seeded field in [-1, 1] (km units) that picks out stretches of coast.
+fn patches(seed: u64, id: usize, x: f64, y: f64, wave: f64) -> f64 {
+    let ph = phases(seed);
+    let p = |i: usize| ph[(id - 8940) * 3 + i];
+    let (u, v) = (x / wave, y / wave);
+    ((0.9 * u + 0.4 * v + p(0)).sin()
+        + (-0.5 * u + v + p(1)).sin()
+        + (0.3 * u - 1.1 * v + p(2)).sin())
+        / 3.
+}
+
+/// Zero inside the two harbours and their approaches, so villages keep their gentle shore.
+fn harbour_clear(x: f64, y: f64) -> f64 {
+    [0., 20.]
+        .iter()
+        .map(|p| smooth(((x - p).hypot(y) - 3.) / 1.5))
+        .fold(1., f64::min)
+}
+
+/// Stretches of sheer sea cliff (0..1) away from the harbours.
+fn cliffs(seed: u64, x: f64, y: f64) -> f64 {
+    smooth((patches(seed, 8940, x, y, 2.2) - 0.05) / 0.4) * harbour_clear(x, y)
+}
+
+/// Shallow tidal flats (0..1) in the lee of some stretches of shore.
+fn flats(seed: u64, x: f64, y: f64) -> f64 {
+    smooth((patches(seed, 8941, x, y, 1.7) - 0.15) / 0.4) * harbour_clear(x, y)
+}
+
+/// The abandoned airstrip: ground levelled between two ends (km units).
+pub const AIRSTRIP: [[f64; 2]; 2] = [[22.3, -0.8], [25.3, -0.8]];
+fn airstrip(seed: u64, x: f64, y: f64, z: f64) -> f64 {
+    let (kx, ky) = (x / 1000., y / 1000.);
+    let [a, b] = AIRSTRIP;
+    let v = [b[0] - a[0], b[1] - a[1]];
+    let t = (((kx - a[0]) * v[0] + (ky - a[1]) * v[1]) / (v[0] * v[0] + v[1] * v[1])).clamp(0., 1.);
+    let d = (kx - a[0] - v[0] * t).hypot(ky - a[1] - v[1] * t);
+    if d > 0.25 {
+        return z;
+    }
+    let level = base_relief(seed, (a[0] + b[0]) * 500., (a[1] + b[1]) * 500.);
+    z + (level - z) * (1. - smooth((d - 0.06) / 0.19))
+}
+
+/// Rough lava fields (aa flows): a tongue of rubble running downhill from some craters.
+fn lava_relief(seed: u64, x: f64, y: f64) -> f64 {
+    let (kx, ky) = (x / 1000., y / 1000.);
+    let mut sum = 0.;
+    for c in plan(seed).iter() {
+        let Some(([ax, ay], len, half)) = c.flow else {
+            continue;
+        };
+        let (u, w) = (
+            (kx - c.x) * ax + (ky - c.y) * ay,
+            ((kx - c.x) * ay - (ky - c.y) * ax).abs(),
+        );
+        let m = smooth(u / 0.3)
+            * smooth((len - u) / 0.4)
+            * smooth(1. - w / (half * (1. - 0.4 * u / len)));
+        if m > 0. {
+            let rubble = (kx * 15.).sin() * (ky * 12.5 + 1.).sin();
+            sum += m * (6. + 4. * rubble);
+        }
+    }
+    sum
 }
 
 fn unit(seed: u64, id: usize, i: u64) -> f64 {
@@ -99,7 +242,7 @@ fn stack_relief(seed: u64, x: f64, y: f64) -> Option<f64> {
 /// Cinder cones on the uplands (km units): (x, y, radius, height m). The deep
 /// crater lets the drainage model hold a tarn there.
 fn cones(seed: u64) -> impl Iterator<Item = (f64, f64, f64, f64)> {
-    const AWAY: [[f64; 2]; 8] = [
+    const AWAY: [[f64; 2]; 11] = [
         [9.5, -2.2],
         [13.6, -0.9],
         [19.2, -2.2],
@@ -108,6 +251,9 @@ fn cones(seed: u64) -> impl Iterator<Item = (f64, f64, f64, f64)> {
         [-8.7, 0.8],
         [27.7, -4.3],
         [0.5, 0.5],
+        [22.3, -0.8],
+        [23.8, -0.8],
+        [25.3, -0.8],
     ];
     (0..9u64).filter_map(move |i| {
         let x = -6. + 32. * unit(seed, 8930, i);
@@ -122,10 +268,13 @@ fn cones(seed: u64) -> impl Iterator<Item = (f64, f64, f64, f64)> {
 fn cone_relief(seed: u64, x: f64, y: f64) -> f64 {
     let (kx, ky) = (x / 1000., y / 1000.);
     let mut sum = 0.;
-    for (cx, cy, r, h) in cones(seed) {
+    // Only on ground high enough to be an upland, judged at the cone's centre.
+    for Cone {
+        x: cx, y: cy, r, h, ..
+    } in plan(seed).iter()
+    {
         let t = (kx - cx).hypot(ky - cy) / r;
-        // Only on ground high enough to be an upland, judged at the cone's centre.
-        if t >= 1. || base_relief(seed, cx * 1000., cy * 1000.) < 150. {
+        if t >= 1. {
             continue;
         }
         let rim = 0.7_f64.powf(1.3);
@@ -174,13 +323,17 @@ fn base_relief(seed: u64, x: f64, y: f64) -> f64 {
         .max(cone(-8.7, 0.8, 0.38, 0.47))
         .max(cone(27.7, -4.3, 0.8, 0.6));
     if edge < 0. {
-        return (edge * 38.).max(-480.);
+        let z = (edge * 38.).max(-480.);
+        let flat = flats(seed, x, y) * smooth((edge + 0.8) / 0.3);
+        return z + (edge.max(-0.8) * 4. - z) * flat;
     }
     let peak = cone(9.5, -2.2, 6.9, 5.4).max(0.) * 200.;
     let ridge = cone(21., -4.6, 6., 3.).max(0.) * 125.;
     let west = cone(-3., -1.8, 4., 3.).max(0.) * 145.;
     let z = (65. + peak.max(ridge).max(west)) * (1. + rough * 0.28);
-    let z = z.min(edge * (260. + 100. * rough));
+    // Sheer cliffs in places: nearly vertical within a few tens of metres of the sea.
+    let slope = 260. + 100. * rough;
+    let z = z.min(edge * (slope + (2500. - slope) * cliffs(seed, x, y)));
     // An enclosed volcanic basin at the surveyed Crater Lake landmark.
     let radius = (x - 13.6).hypot((y + 0.9) * 1.2);
     let blend = ((1.3 - radius) / 0.6).clamp(0., 1.);
@@ -268,4 +421,38 @@ fn minor_features_exist_and_spare_surveyed_sites() {
             .count();
         assert!(craters >= 1, "seed {seed}: no crater");
     }
+}
+#[test]
+fn cliffs_flats_and_the_airstrip_shape_the_shore() {
+    let mut sheer = false;
+    let mut flat = false;
+    for seed in [5, 7, 42, 91] {
+        for i in 0..400 {
+            // Walk inland from the north coast and the south passage.
+            let x = -8000. + i as f64 * 100.;
+            let mut last = relief(seed, x, -9500.);
+            for step in 1..120 {
+                let z = relief(seed, x, -9500. + step as f64 * 100.);
+                sheer |= last < 0. && z > 60.;
+                flat |= (-4. ..-0.2).contains(&z);
+                last = z;
+            }
+        }
+        let [a, b] = AIRSTRIP;
+        let line: Vec<f64> = (0..=30)
+            .map(|k| {
+                let t = k as f64 / 30.;
+                relief(
+                    seed,
+                    (a[0] + (b[0] - a[0]) * t) * 1000.,
+                    (a[1] + (b[1] - a[1]) * t) * 1000.,
+                )
+            })
+            .collect();
+        let spread = line.iter().cloned().fold(f64::MIN, f64::max)
+            - line.iter().cloned().fold(f64::MAX, f64::min);
+        assert!(spread < 0.5, "seed {seed}: airstrip varies {spread} m");
+    }
+    assert!(sheer, "no cliff within 100 m of the sea");
+    assert!(flat, "no tidal flat");
 }

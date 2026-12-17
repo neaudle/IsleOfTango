@@ -18,7 +18,12 @@ landmarks=[
 {name="Reach Relay Salvage",x=580.0,y=500.0,z=0.0},
 {name="Bay Installation Stores",x=20480.0,y=380.0,z=0.0},
 {name="Bay Tundra Patch",x=20620.0,y=-200.0,z=30.0},
-{name="Bay Radio Bench",x=20580.0,y=500.0,z=0.0}]
+{name="Bay Radio Bench",x=20580.0,y=500.0,z=0.0},
+{name="Old Airstrip",x=23800.0,y=-800.0,z=65.0},
+{name="Cape Gun Battery",x=9500.0,y=-6400.0,z=380.0},
+{name="Radar Mast Hill",x=-3300.0,y=-2000.0,z=590.0},
+{name="Magazine Tunnels",x=3300.0,y=-2500.0,z=204.0},
+{name="South Pillbox Line",x=24000.0,y=800.0,z=65.0}]
 latitude=52.35
 longitude=178.41
 region="Aleutian archipelago"
