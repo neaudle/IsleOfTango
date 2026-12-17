@@ -93,6 +93,19 @@ mod landscape_tests {
     use super::*;
 
     #[test]
+    fn land_tapers_without_moving_the_harbor() {
+        let width = |z| {
+            let (l, r) = land_limits(z).unwrap();
+            r - l
+        };
+        assert!(width(-250.) < width(350.) / 2.);
+        assert!(width(1040.) < width(350.) / 2.);
+        assert!(land_limits(1200.).is_none());
+        assert_eq!(land_limits(370.).unwrap().0, 0.);
+        assert!(visible_shore(370., true).unwrap() < 0.);
+    }
+
+    #[test]
     fn hill_footprint_clears_an_authored_envelope() {
         let radii = Vec2::new(165., 145.);
         let hill = Vec3::new(0., -20., -124.);
@@ -206,6 +219,69 @@ const REACH_SHORE: [(f32, f32); 11] = [
     (480., 0.),
 ];
 
+// Cross sections of the local 3D land, in metres relative to the shore origin.
+// The populated strip stays on land; the ends taper into uneven headlands.
+const LAND_SECTIONS: [(f32, f32, f32); 15] = [
+    (-278., 510., 675.),
+    (-242., 283., 825.),
+    (-176., 165., 1021.),
+    (-112., 64., 1137.),
+    (-28., 20., 1248.),
+    (76., 4., 1191.),
+    (178., 0., 1256.),
+    (480., 0., 1281.),
+    (552., 21., 1202.),
+    (628., 8., 1238.),
+    (723., 21., 1159.),
+    (811., 17., 1123.),
+    (898., 64., 1048.),
+    (990., 225., 939.),
+    (1063., 464., 713.),
+];
+
+pub(crate) fn land_limits(z: f32) -> Option<(f32, f32)> {
+    LAND_SECTIONS.windows(2).find_map(|rows| {
+        let [(a, l, r), (b, u, v)] = [rows[0], rows[1]];
+        (z >= a && z <= b).then(|| {
+            let f = (z - a) / (b - a);
+            (l + (u - l) * f, r + (v - r) * f)
+        })
+    })
+}
+
+pub(crate) fn land_surface(y: f32) -> Mesh {
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    for (i, &(z, left, right)) in LAND_SECTIONS.iter().enumerate() {
+        vertices.extend([[left, y, z], [right, y, z]]);
+        if i > 0 {
+            let a = 2 * i as u32 - 2;
+            indices.extend([a, a + 2, a + 1, a + 1, a + 2, a + 3]);
+        }
+    }
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
+    .with_inserted_indices(Indices::U32(indices));
+    mesh.compute_smooth_normals();
+    mesh
+}
+
+pub(crate) fn visible_shore(z: f32, reach: bool) -> Option<f32> {
+    let coast = land_limits(z)?.0;
+    let cove = if reach {
+        REACH_SHORE.windows(2).find_map(|rows| {
+            let [(a, l), (b, r)] = [rows[0], rows[1]];
+            (z >= a && z <= b).then(|| l + (r - l) * (z - a) / (b - a))
+        })
+    } else {
+        None
+    };
+    Some(coast + cove.unwrap_or(0.))
+}
+
 fn shore_band(inner: f32, outer: f32, upper_y: f32, lower_y: f32) -> Mesh {
     let mut verts = Vec::new();
     let mut indices = Vec::new();
@@ -288,6 +364,8 @@ pub fn setup(
     let cube = meshes.add(Cuboid::default());
     let reach_grass = meshes.add(shore_band(42., 0., -0.025, -0.025));
     let reach_gravel = meshes.add(shore_band(1., 6., -0.19, -1.38));
+    let land_bank = meshes.add(land_surface(-2.30));
+    let land_cover = meshes.add(land_surface(-0.05));
     let reach_tide = meshes.add(shore_band(-5., 13., -1.26, -2.88));
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     let pine = meshes.add(Cone::new(0.5, 1.0));
@@ -329,25 +407,19 @@ pub fn setup(
             SEA,
             Vec3::new(x, -3.2, 380.),
             id,
-            Vec3::new(3600., 1., 3100.),
+            Vec3::new(8000., 1., 8000.),
             None,
         );
+        let land = Vec3::new(coast, 0., 0.);
         make(
-            &cube,
-            0x7d7966,
-            Vec3::new(coast + 600., -8., 390.),
+            &land_bank,
+            0x625d53,
+            land - Vec3::new(12., 0., 7.),
             id,
-            Vec3::new(1200., 15., 1150.),
+            Vec3::new(1.023, 1., 1.020),
             None,
         );
-        make(
-            &cube,
-            0x728769,
-            Vec3::new(coast + 606., -0.42, 390.),
-            id,
-            Vec3::new(1188., 0.74, 1138.),
-            None,
-        );
+        make(&land_cover, 0x728769, land, id, Vec3::ONE, None);
         if town.key == "reach" {
             let shore = Vec3::new(coast, 0., 0.);
             make(&reach_tide, 0x414e48, shore, id, Vec3::ONE, None);
@@ -362,10 +434,11 @@ pub fn setup(
             let t = k as f32;
             let z = t * 10. - 170.;
             let b = (t * 0.14).sin();
+            let shore = coast + visible_shore(z, town.key == "reach").unwrap_or(0.);
             make(
                 &rock,
                 if k % 3 == 0 { 0x596765 } else { 0x717666 },
-                Vec3::new(coast - 4. + b * 10., -3., z),
+                Vec3::new(shore - 4. + b * 10., -3., z),
                 id,
                 Vec3::new(20. + (k % 11) as f32, 6. + 4. * b, 13. + (k % 9) as f32),
                 None,
@@ -373,7 +446,7 @@ pub fn setup(
             make(
                 &cube,
                 0x6b9393,
-                Vec3::new(coast - 36. + b * 13. - (k * 73 % 361) as f32, -2.67, z),
+                Vec3::new(shore - 36. + b * 13. - (k * 73 % 361) as f32, -2.67, z),
                 id,
                 Vec3::new(3., 0.12, 6. + b * 5.),
                 None,
@@ -400,6 +473,11 @@ pub fn setup(
                         corner + 35.,
                     ))
                 });
+            let Some((west, east)) = land_limits(pos.z) else {
+                continue;
+            };
+            let shore_margin = (pos.x - coast - west).min(coast + east - pos.x);
+            let scale = scale.min((shore_margin / 150.).clamp(0., 1.));
             if scale < 0.12 {
                 continue;
             }
@@ -418,7 +496,8 @@ pub fn setup(
                 0.,
                 (k * k * 7 % 983) as f32 - 85.,
             );
-            if d.rooms.iter().any(|r| p.distance(center(r)) < 32.)
+            if !land_limits(p.z).is_some_and(|(l, r)| p.x > coast + l + 7. && p.x < coast + r - 7.)
+                || d.rooms.iter().any(|r| p.distance(center(r)) < 32.)
                 || d.streets().iter().any(|edge| {
                     let a = world(edge.a);
                     let v = world(edge.b) - a;
