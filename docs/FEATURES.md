@@ -15,6 +15,8 @@ introduced. LLM generation and explanation are intentionally excluded.
 - Paired meal and travel activities, reservations and restore-time occupancy rebuild.
 - Weather seasonality, temperature, wind and fog samples.
 - Seasonal edible-source renewal and bounded source extraction.
+- Natural fishery and forage resources routed to local meal services.
+- Manufactured and recovered materials with explicit resource-origin labels.
 - Edible harvest routed to authored local meal counters.
 - Persistent bounded material inventory for authored nonedible resources.
 - Authored room storage pantries plus backpack and bag containers with bounded item transfer and save/restore.

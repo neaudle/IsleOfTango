@@ -30,6 +30,9 @@ pub struct Config {
     /// One inhabitant to report in detail, by content ordinal. The aggregate report is
     /// identical with and without it, so inspecting a life cannot change the world.
     pub focus: Option<usize>,
+    /// How often to write down what the focused inhabitant was doing, in simulated
+    /// minutes. Zero records nothing, which is the default.
+    pub watch_minutes: u64,
 }
 
 impl Default for Config {
@@ -45,6 +48,7 @@ impl Default for Config {
             loop_threshold: 4,
             reversal_threshold: 3,
             focus: None,
+            watch_minutes: 0,
         }
     }
 }
@@ -277,6 +281,17 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     let mut minutes = vec![BTreeMap::<Act, u64>::new(); residents];
     let mut hours = vec![[[0u32; 24]; ACTS.len()]; residents];
     let mut focus = FocusNeeds::default();
+    let mut timeline: Vec<Moment> = vec![];
+    // A long window sampled every minute would flood the report, so the recorded
+    // interval widens until the timeline fits, and the report names the interval used.
+    let step = if cfg.watch_minutes == 0 {
+        0
+    } else {
+        cfg.watch_minutes
+            .max(cfg.minutes.div_ceil(512))
+            .div_ceil(cfg.chunk)
+            .saturating_mul(cfg.chunk)
+    };
     let mut last = vec![None::<BehaviourSample>; residents];
     let mut streak = vec![0u64; residents];
     let mut walking = vec![None::<u64>; residents];
@@ -356,6 +371,18 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
                 }
                 focus.hunger_total += a.hunger as u64;
                 focus.samples += 1;
+                if step > 0 && at.is_multiple_of(step) {
+                    timeline.push(Moment {
+                        minute: at,
+                        doing: format!("{:?}", now.act),
+                        room: now.room,
+                        bound_for: now.target,
+                        hunger: a.hunger,
+                        fatigue: a.fatigue,
+                        mood: a.mood,
+                        emotion: a.emotion,
+                    });
+                }
             }
             let (home_room, job_room) = address[i];
             let hour = (at / 60 % 24) as usize;
@@ -601,6 +628,23 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             }),
             ended_doing: format!("{:?}", a.act),
             ended_in: a.room,
+            explanation: Explanation {
+                began: a.start,
+                ends: a.end,
+                doing: format!("{:?}", a.act),
+                bound_for: a.target,
+                with: a.partner,
+                scores: a.scores.clone(),
+                cause: a.cause,
+                cause_event: sim.s.events.iter().find(|e| e.id == a.cause).map(|e| {
+                    format!(
+                        "{} by {} at minute {}: {}",
+                        e.kind, e.actor, e.time, e.detail
+                    )
+                }),
+            },
+            timeline,
+            watch_minutes: step,
             completed: folder.tally.completed,
             failed: folder.tally.failed,
             talks: folder.tally.talks,
@@ -803,6 +847,12 @@ pub struct ResidentFocus {
     pub memories: usize,
     pub observations: usize,
     pub belief: Option<BeliefFocus>,
+    #[serde(default)]
+    pub explanation: Explanation,
+    #[serde(default)]
+    pub timeline: Vec<Moment>,
+    #[serde(default)]
+    pub watch_minutes: u64,
     pub ended_doing: String,
     pub ended_in: usize,
     pub completed: u64,
@@ -848,6 +898,34 @@ impl FocusNeeds {
             self.hunger_total as f64 / self.samples as f64
         }
     }
+}
+
+/// The kernel's own explanation of one inhabitant's current action, verbatim from the
+/// utility trace, plus the event the kernel says caused it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Explanation {
+    pub began: u64,
+    pub ends: u64,
+    pub doing: String,
+    pub bound_for: usize,
+    pub with: Option<usize>,
+    pub scores: String,
+    pub cause: u64,
+    pub cause_event: Option<String>,
+}
+
+/// One entry in one inhabitant's recorded afternoon: what they were doing, where, and
+/// how they were feeling.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Moment {
+    pub minute: u64,
+    pub doing: String,
+    pub room: usize,
+    pub bound_for: usize,
+    pub hunger: i32,
+    pub fatigue: i32,
+    pub mood: i32,
+    pub emotion: i32,
 }
 
 /// How full the kernel's bounded personal memory is. The kernel keeps 32 memories
@@ -1353,6 +1431,21 @@ impl Report {
                 ),
                 None => writeln!(out, "  belief     none carried"),
             };
+            let why = &focus.explanation;
+            let _ = writeln!(
+                out,
+                "  explain    {} in room {} from {} to {}, bound for {}, with {:?}",
+                why.doing, focus.ended_in, why.began, why.ends, why.bound_for, why.with,
+            );
+            let _ = writeln!(
+                out,
+                "             caused by event {}: {}",
+                why.cause,
+                why.cause_event
+                    .as_deref()
+                    .unwrap_or("outside the kernel event ring"),
+            );
+            let _ = writeln!(out, "             scores   {}", why.scores);
             let _ = writeln!(
                 out,
                 "  activity   {} completed, {} failed, {} talks, {} assists, {} trips, ended {} in room {}",
@@ -1366,6 +1459,23 @@ impl Report {
             );
             for (activity, held) in focus.activity_minutes.iter() {
                 let _ = writeln!(out, "  {activity:<12} {held:>7} minutes");
+            }
+            if !focus.timeline.is_empty() {
+                let _ = writeln!(out, "  watched every {} minutes", focus.watch_minutes);
+                for moment in focus.timeline.iter() {
+                    let _ = writeln!(
+                        out,
+                        "  minute {:>6}  {:<8} room {:>3} bound for {:>3}  hunger {:>4} fatigue {:>5} mood {:>4} emotion {:>4}",
+                        moment.minute,
+                        moment.doing,
+                        moment.room,
+                        moment.bound_for,
+                        moment.hunger,
+                        moment.fatigue,
+                        moment.mood,
+                        moment.emotion,
+                    );
+                }
             }
             for finding in focus.findings.iter() {
                 let _ = writeln!(

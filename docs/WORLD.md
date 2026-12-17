@@ -7,7 +7,8 @@ The two islands are mapped and their culture public. The perimeter protects stra
 Civilian and military engineering have different histories. Many islanders inherit powerful bodies with fast recovery and shorter typical lives (working ranges 65–80 locally and 110–130 with modern mainland care). Neither origin nor morphology prescribes identity or temperament. Each Icon has a meaningful embodied self with onboard cognition. Sharing compute by agreement does not expose private memory or confer control of another body. Administrative divisions, exact boundaries and later changes remain open.
 
 ## Simulation inventions
-Isle of Tango is the working island name requested by the user. The original 15-person fixture has grown to 42 biological adults and four Icons in Kettle Reach, with 28 biological adults in Lantern Bay. For this simulation the Kettle Reach workshop and Lantern Bay forge admit assigned staff. This local rule is provisional. The modeled ferry has 16 concurrent seats, suspends departures above 48 km/h wind and adds 12 minutes in fog. Groundfish and kelp harvest is routed to each town's primary meal service; water and basalt use bounded material inventories at their authored destinations and provisional aggregate maintenance-demand rates of 20 kg and 5 kg per day. These are local simulation assumptions, not canon. The wider population of about 4,300 is concentrated around Crosswind Harbor and remains background context. Map origin, housing, occupations, relationships and local institutions are provisional.
+Isle of Tango is the working island name requested by the user. The original 15-person fixture has grown to 42 biological adults and four Icons in Kettle Reach, with 28 biological adults in Lantern Bay. For this simulation the Kettle Reach workshop and Lantern Bay forge admit assigned staff. This local rule is provisional. The modeled ferry has 16 concurrent seats, suspends departures above 48 km/h wind and adds 12 minutes in fog. Groundfish, shellfish, kelp and wild berries are routed to authored local meal services; water, basalt, salvaged cable, reclaimed steel and reconditioned radio spares use bounded material inventories at their authored destinations and provisional demand/renewal rates. Tundra foraging, radio-spares renewal, relay-yard cable salvage, reclaimed steel at the bay installation stores and the recipes that turn materials into tools are local simulation assumptions, not canon. The wider population of about 4,300 is concentrated around Crosswind Harbor and remains background context.
+The detailed residents carry data-defined meals and equipment in owned bags or backpacks and can retrieve pantry items in settlement shops. Map origin, housing, occupations, relationships and local institutions are provisional.
 
 Tanny and Jetty are included by subsequent request. Their ages, assignments, service bays and relationships here are inventions. Spindle and Mica are original Icons. No story visits or future outcomes are scheduled. The original specification is preserved in [BRIEF.md](BRIEF.md).
 
@@ -23,13 +24,14 @@ Climate change has moderated the maritime climate. Provisional winter and summer
 
 - Keep this simulation independent of the source narrative; do not introduce its protagonists or predetermined outcomes.
 - Keep established setting separate from local inventions. Species may shape physiology, never personality or social traits.
-- Respect the historical and continuing presence of Unangax̂ communities. Do not invent supposedly authentic Indigenous customs or terminology.
+- Respect Unangax̂ history; do not invent authentic-seeming Indigenous customs or terminology.
 - Icons are autonomous persons with limitations, private memories and independent judgment, not omniscient administrators.
 - Keep institutional power grounded in people, rules, resources and permissions.
 
 See [BRIEF.md](BRIEF.md) for the full historical specification. Its setting details are subordinate to the current Project Bible summary above.
 
 ---
+
 
 
 
