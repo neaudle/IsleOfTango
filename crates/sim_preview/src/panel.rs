@@ -73,6 +73,7 @@ pub fn panel(
     mut contexts: EguiContexts,
     feed: Res<Feed>,
     mut view: ResMut<View>,
+    mut watch: ResMut<observer::Watch>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -183,6 +184,10 @@ pub fn panel(
                 }
                 ui.toggle_value(&mut v.atlas, "Island");
                 ui.toggle_value(&mut v.history, "Events");
+                {
+                    let on = &mut watch.news;
+                    ui.toggle_value(on, "News");
+                }
                 ui.toggle_value(&mut v.atmosphere, "World light")
                     .on_hover_text(
                         "Use simulated daylight and fog; turn off for constant survey lighting",

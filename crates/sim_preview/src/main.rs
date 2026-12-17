@@ -3,6 +3,7 @@ mod ambient;
 mod bridge;
 mod goods;
 mod lights;
+mod observer;
 mod panel;
 mod scene;
 mod smoke;
@@ -119,6 +120,7 @@ fn main() {
         .init_resource::<View>()
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
+        .init_resource::<observer::Watch>()
         .insert_resource(ClearColor(color(0x89a9b1)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -162,13 +164,14 @@ fn main() {
             )
                 .chain(),
         )
-        .add_systems(EguiPrimaryContextPass, panel::panel)
+        .add_systems(EguiPrimaryContextPass, (panel::panel, observer::ui).chain())
         .run();
 }
 fn capture(
     mut commands: Commands,
     mut frame: Local<u32>,
     mut v: ResMut<View>,
+    mut watch: ResMut<observer::Watch>,
     keys: Res<ButtonInput<KeyCode>>,
     mut exit: MessageWriter<AppExit>,
     feed: Res<Feed>,
@@ -213,6 +216,32 @@ fn capture(
                 .observe(save_to_disk(format!("target/seq-{:03}.png", *frame)));
         }
         if *frame == 140 {
+            exit.write(AppExit::Success);
+        }
+    }
+    if *frame == 3 && std::env::args().any(|s| s == "--list-events") {
+        let mut seen = std::collections::BTreeMap::new();
+        for e in &feed.view.events {
+            *seen.entry((e.system.clone(), e.kind.clone())).or_insert(0) += 1;
+        }
+        for ((system, kind), n) in seen {
+            println!("event {system}/{kind} x{n}");
+        }
+        exit.write(AppExit::Success);
+    }
+    // `--capture-news` opens the news feed with the auto-camera on and shoots it.
+    if std::env::args().any(|s| s == "--capture-news") {
+        if *frame == 1 {
+            watch.news = true;
+            watch.auto = true;
+            v.options[8] = false;
+        }
+        if *frame == 50 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/news.png"));
+        }
+        if *frame == 80 {
             exit.write(AppExit::Success);
         }
     }
