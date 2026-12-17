@@ -290,6 +290,12 @@ pub struct Resource {
     pub daily_use: usize,
     #[serde(skip)]
     pub destination_room: Option<Id>,
+    /// Harvest is done at the landmark itself: the worker walks out to its
+    /// outpost room, works there and walks back.
+    #[serde(default)]
+    pub expedition: bool,
+    #[serde(skip)]
+    pub field: Option<Id>,
     #[serde(skip)]
     pub service: Option<Id>,
     pub name: String,

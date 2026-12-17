@@ -116,6 +116,14 @@ impl Content {
                 resource.key = resource.name.to_ascii_lowercase().replace(' ', "-");
             }
         }
+        for resource in &mut self.resources {
+            resource.field = if resource.expedition {
+                let key = Content::outpost_key(&self.landmarks[resource.site].name);
+                self.rooms.iter().position(|r| r.key == key)
+            } else {
+                None
+            };
+        }
         let containers = keys(self.containers.iter().map(|container| &container.key))?;
         let mut index = Index {
             counters: vec![None; rooms.len()],
@@ -510,6 +518,14 @@ impl Content {
         self.index = index;
         self.index.sites = self.resolve_sites();
         self.validate_access()
+    }
+
+    /// The workplace whose harvest is done in this outpost room, if any.
+    pub fn field_workplace(&self, room: Id) -> Option<Id> {
+        self.resources
+            .iter()
+            .find(|r| r.field == Some(room))
+            .map(|r| r.work)
     }
 
     pub fn district(&self, room: Id) -> Id {

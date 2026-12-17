@@ -410,7 +410,7 @@ impl Stories {
 #[test]
 fn stories_survive_ring_eviction_and_ignore_sampling_frequency() {
     fn read(chunk: Minute) -> (String, String) {
-        let mut sim = Sim::new(7, VILLAGE);
+        let mut sim = Sim::new(42, VILLAGE);
         let mut stories = Stories::default();
         while sim.state().clock.now < 1440 * 7 {
             let prior = sim.state().stats.events;

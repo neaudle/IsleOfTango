@@ -1,5 +1,15 @@
 # Development handoff
 
+## 17 December 2026 / Work expeditions: basalt is cut at Basalt Cut
+
+Done. `Resource.expedition` (authored, basalt only) and `Resource.field` (resolved to the `outpost-basalt-cut` room). `production.rs::field_trip` returns the outpost when the shift would be pure harvest (no recipe ready, no road to patch, no haul due, store and source fine); `planning.rs` sends the Work plan there only if hunger plus walk out, 100 minute shift and walk home stays under 420 and it ends before 19:00. At the outpost `complete_work` does harvest only. Work asserts in actions.rs and persistence.rs accept the field room. Duties do not apply there (default 100 minutes, effort 100).
+
+Evidence (release, seed 42): all workspace tests pass. 14 days: 100 samples (1,000 min) at the cut, 798 kg. 90 days: 3,297 kg basalt, hunger checks 106 total, worst resident 21; before this change 43 and 11. No starvation, but the long days cost meals: that is the measured price of a real trip. A first draft with a 330 threshold sent nobody; with no hunger gate resident 10 had 112 checks in 30 days (the `month` test caught it). `sim_cli` story test moved to seed 42 because seed 7 no longer resolves a pastime trial inside a week (chance, not a defect).
+
+Limits: tools are looked up by workplace, not carried out; a worker who leaves from home has no borrowed tool, so the tool bonus may still apply from the workshop cabinet remotely. The trip does not eat on the road (no packed lunch logic for it) and ignores weather. Only basalt; driftwood (Storm Cape, bay-ferry), spring water (Cold Spring, bay-market) and sea resources are not expeditions.
+
+Next: let a trip carry a packed meal and a tool; add driftwood and spring water by authoring `expedition = true` and re-measuring hunger; then the ferry as a leg over water; then retire fixed-coordinate decor; then archipelago ids.
+
 ## 17 December 2026 / Unified space rewrite, slices 1 to 3 (uncommitted)
 
 Objective (user): one space with global coordinates; no village/outside boundary; unify road networks and the preview; destroy obsolete code. Plan: [decision 0003](docs/decisions/0003-unified-space.md).

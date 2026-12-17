@@ -13,7 +13,7 @@ Coordinates are already one island frame in metres (Lantern Bay's rooms start at
 
 ## Slices
 1. **Done.** `WorldPos`, `HOME_ISLAND`, `Position.world`; `RoadNetwork::path` (polyline of the route `distance` times); `Sim::regional_leg(settlement, landmark)` returns a `Leg` sampled anywhere along it. Tests in `sites.rs`.
-2. **Partly done** (rooms for far landmarks, trails worn as streets, hiking outings; work expeditions remain). Expedition act: a resident leaves a door, walks the regional leg (time from `regional_minutes`, pace and terrain), works at the landmark, returns. Needs a free-point location on `Agent` (`at: Option<WorldPos>` while off the room graph) and persistence that tolerates it. Replace the abstract resource-site supply with this for one resource first (Basalt Cut).
+2. **Partly done** (rooms for far landmarks, trails worn as streets, hiking outings, basalt work expeditions; other resources, packed meals and tools remain). Expedition act: a resident leaves a door, walks the regional leg (time from `regional_minutes`, pace and terrain), works at the landmark, returns. Needs a free-point location on `Agent` (`at: Option<WorldPos>` while off the room graph) and persistence that tolerates it. Replace the abstract resource-site supply with this for one resource first (Basalt Cut).
 3. Ferry becomes a leg over water between harbour rooms (position visible mid-crossing); the same mechanism later carries inter-island sea lanes.
 3b. **Done.** `Ground` and one preview ground and road style, plates removed.
 4. Preview (rest): draw residents at any `WorldPos` with one scene graph (settlement detail streams in around the camera instead of fixed plates). Retire the plate/regional seam in `terrain.rs`.
