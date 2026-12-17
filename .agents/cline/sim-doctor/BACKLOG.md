@@ -3,20 +3,21 @@
 1. `[done]` `sim_doctor` crate: measured budget, needs, travel, social, failures,
    kernel cost, three determinism checks, five anomaly detectors, five scenario
    packs, text and JSON reports, `docs/DOCTOR.md`.
-2. `[next]` Report a per-resident day profile (activity minutes per simulated hour)
-   so a stalled routine is visible as a shape, not just a count. The sample grid
-   already produces the data.
-3. `[next]` Relationship-graph metrics: distinct conversational partners per
-   resident, mutual-bond density, and the longest bond-strength gap between people
-   who share a room, which makes social stratification measurable.
-4. `[later]` Rumour spread measurement: the kernel publishes report and reroute
-   counts; add per-settlement reachability of the closure belief over time.
-5. `[later]` Memory pressure: report memories and observations at capacity, which
-   is how FIFO eviction starts to lose a belief the world still depends on.
-6. `[later]` Compare two runs: `--against <report.json>` so a kernel change can be
+2. `[done]` Per-resident day profile: `routine` reports asleep, working, travelling,
+   at-home and at-work minutes per settlement and hour, rendered as a day shape.
+3. `[done]` Relationship metrics: `bonds` reports directed and mutual bonds, mean and
+   peak trust, bondless residents and mean conversation partners.
+4. `[next]` Report a per-resident activity histogram so a stalled routine is visible
+   as a shape per inhabitant, not just a settlement average.
+5. `[next]` Rumour spread measurement: per-settlement reachability of the closure
+   belief over time, from the kernel's report and reroute events.
+6. `[later]` Memory pressure: report memories and observations at capacity, which is
+   how FIFO eviction starts to lose a belief the world still depends on.
+7. `[later]` Compare two runs: `--against <report.json>` so a kernel change can be
    reviewed as a metric diff instead of a prose claim.
-7. `[later]]` Work-block observability: the baseline week reports six residents that
-   chain work blocks for six simulated hours. That is a kernel design question
-   (utility has no fatigue-driven break), not a harness defect, so hand it to the
+8. `[later]` Work-block observability: the baseline week reports six residents that
+   chain work blocks for six simulated hours, and the day shape shows the settlement
+   working only in hours 09 to 11. Both are kernel design questions (utility has no
+   fatigue-driven break and Work wins every daytime decision), so hand them to the
    mainline agent instead of changing the kernel here.
-8. `[later]` Add a CI workflow step that runs `--check` on a one-day window.
+9. `[later]` Add a CI workflow step that runs `--check` on a one-day window.

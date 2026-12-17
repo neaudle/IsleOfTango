@@ -28,6 +28,14 @@
   745,920 resident minutes, 1.57 us evaluate and 2.78 us commit per decision.
   Observed findings: six six-hour work streaks by residents 50 to 53. Storm pack:
   0 crossings, 84 ferry suspensions, unchanged need pressure.
+- 2026-12-17: added `routine` and `bonds` to the report. `routine` is per settlement
+  and hour of day: asleep, working and travelling minutes plus time in the
+  resident's own home and workplace, rendered as a 24-glyph day shape. `bonds` is the
+  bond network at the end of the window: directed and mutual bonds, mean and peak
+  trust, bondless residents and mean conversation partners. Measured baseline, seed
+  42, seven days: Kettle Reach `SSSS.....WW..........SSS`, Lantern Bay
+  `SSSSS....WWW.........SSS`, 1,183 directed bonds, 347 mutual, mean strength 2.15,
+  peak 27, nobody bondless, 8.97 partners each. 33 release tests pass.
 - 2026-12-17: fixed four of my own test expectations against real data (the opening
   wake block is not a stall, `Wake` is now a waiting activity, per-resident findings
   need a window of two days, a coarse grid rounds short legs up), and one scenario

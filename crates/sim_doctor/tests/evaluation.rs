@@ -80,6 +80,9 @@ fn every_scenario_produces_a_full_report() {
         assert_eq!(report.needs.len(), report.settlements);
         assert!(report.travel.legs > 0, "{pack} produced no travel");
         assert!(report.social.talk > 0, "{pack} produced no conversation");
+        assert_eq!(report.routine.len(), report.settlements * 24);
+        assert!(report.bonds.bonds > 0, "{pack} produced no bonds");
+        assert!(report.bonds.mean_partners > 0., "{pack} produced no talk");
         assert_eq!(report.dropped_events, 0, "{pack} lost events");
         assert!(report.checks.replay_identical, "{pack} is not reproducible");
         assert!(!report.text().is_empty());

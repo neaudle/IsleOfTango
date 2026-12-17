@@ -22,6 +22,14 @@ finding is present, and exit code 3 means a determinism check failed.
 - **budget** minutes per activity across the whole roster. Activity minutes are
   exact: every inhabitant is sampled on the sample grid, and each sample owns the
   interval to the next one.
+- **routine** per settlement and hour of day: minutes asleep, working and
+  travelling, and minutes in the resident's own home and workplace. The text report
+  renders it as a 24-glyph day shape, where `S`, `W` and `T` mark the hours in which
+  most of the settlement is asleep, working or travelling. A sample is attributed to
+  the activity in progress when it started, so the totals add up exactly.
+- **bonds** the shape of the bond network at the end of the window: directed bonds,
+  mutual bonds, mean and peak trust, residents with no bond at all, and the mean
+  number of distinct conversation partners per biological resident.
 - **needs** peak and mean hunger, peak fatigue, strain and cold, minutes above the
   kernel's hunger threshold and unfulfilled meal checks, per settlement.
 - **travel** completed legs from kernel events, plus sampled leg minutes. Leg
