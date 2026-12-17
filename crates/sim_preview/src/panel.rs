@@ -73,6 +73,7 @@ pub fn panel(
     mut contexts: EguiContexts,
     feed: Res<Feed>,
     mut view: ResMut<View>,
+    mut watch: ResMut<observer::Watch>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -147,6 +148,13 @@ pub fn panel(
                         focus(v, center(&d.rooms[j]) + Vec3::new(150., 0., 110.), 915.)
                     }
                 }
+                if ui
+                    .button("Harbor")
+                    .on_hover_text("Frame the Kettle Reach landing")
+                    .clicked()
+                {
+                    v.harbor();
+                }
                 // Jump to what is happening now: the room with the most people
                 // doing each thing, read from the kernel's current poses.
                 for (label, acts) in [
@@ -176,6 +184,10 @@ pub fn panel(
                 }
                 ui.toggle_value(&mut v.atlas, "Island");
                 ui.toggle_value(&mut v.history, "Events");
+                {
+                    let on = &mut watch.news;
+                    ui.toggle_value(on, "News");
+                }
                 ui.toggle_value(&mut v.atmosphere, "World light")
                     .on_hover_text(
                         "Use simulated daylight and fog; turn off for constant survey lighting",

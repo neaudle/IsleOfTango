@@ -4,7 +4,7 @@
 //! presentation clock; whether it happens is read from kernel state.
 use crate::{
     bridge::*,
-    scene::{center, solar_elevation},
+    scene::{center, land_surface, solar_elevation, visible_shore},
 };
 use bevy::{light::NotShadowCaster, prelude::*};
 
@@ -111,7 +111,7 @@ pub fn build(
             });
     }
     let foam = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.95, 0.98, 1., 0.5),
+        base_color: Color::srgba(0.86, 0.94, 0.96, 0.28),
         unlit: true,
         alpha_mode: AlphaMode::Blend,
         ..default()
@@ -125,7 +125,11 @@ pub fn build(
             }
             let t = k as f32;
             let b = (t * 0.14).sin();
-            let base = Vec3::new(coast - 24. + b * 12., -2.55, t * 10. - 170.);
+            let z = t * 10. - 170.;
+            let Some(edge) = visible_shore(z, town.key == "reach") else {
+                continue;
+            };
+            let base = Vec3::new(coast + edge - 24. + b * 12., -2.55, z);
             commands.spawn((
                 Surf { base, k },
                 Mesh3d(cube.clone()),
@@ -147,13 +151,14 @@ pub fn build(
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
+    let wet_mesh = meshes.add(land_surface(0.005));
     for town in &d.settlements {
         let coast = d.shore_x as f32 + town.origin_x as f32;
         commands.spawn((
             Wetness,
-            Mesh3d(cube.clone()),
+            Mesh3d(wet_mesh.clone()),
             MeshMaterial3d(wet.clone()),
-            Transform::from_xyz(coast + 606., 0.12, 390.).with_scale(Vec3::new(1188., 0.01, 1138.)),
+            Transform::from_xyz(coast, 0., 0.),
             NotShadowCaster,
         ));
     }
