@@ -49,7 +49,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 
 - [ ] Geographically informed Aleutian climate
 - [ ] Atmospheric pressure and moving weather fronts
-- [ ] Wind direction, speed, and terrain sheltering
+- [ ] Wind direction, speed, and terrain sheltering (first version: wind.rs bearing plus upwind-relief exposure multiplier; the ferry still uses the regional speed)
 - [ ] Orographic precipitation and rain shadows
 - [ ] Temperature variation by elevation (first version: conditions.rs 6.5 C per km lapse)
 - [ ] Humidity, fog, and visibility (first version: conditions.rs humidity percent, visibility class and metres)
