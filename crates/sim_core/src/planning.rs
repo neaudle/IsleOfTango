@@ -21,18 +21,16 @@ impl Sim {
         } else {
             town.primary
         };
-        let local_population = self.s.data.index.diners[local];
-        let meal_reserve = local_population / 2;
-        let service = if preferred == town.primary
-            && self.s.stock[town.primary] <= meal_reserve
-            && self.s.stock[town.backup] > self.s.stock[town.primary]
+        // They can see a thin counter in front of them, not the exact
+        // supplies at two distant establishments.
+        let service = if self.s.data.index.counters[a.room] == Some(preferred)
+            && self.s.stock[preferred] <= self.s.data.index.diners[local] / 2
         {
-            town.backup
-        } else if preferred == town.backup
-            && self.s.stock[town.backup] <= meal_reserve
-            && self.s.stock[town.primary] > self.s.stock[town.backup]
-        {
-            town.primary
+            if preferred == town.primary {
+                town.backup
+            } else {
+                town.primary
+            }
         } else {
             preferred
         };
@@ -43,9 +41,11 @@ impl Sim {
             town.primary
         };
         let service = if waiting(service) { alternate } else { service };
+        let packed = self.carried_meal(i);
         let mut options = vec![];
         let mut add = |act, to, score, peer| {
             options.push(Plan {
+                packed: if act == Eat { packed } else { None },
                 act,
                 to,
                 score: score - if a.room == to { 0 } else { 6 },
@@ -60,13 +60,14 @@ impl Sim {
                 if bedtime { 350 } else { a.fatigue / 12 },
                 None,
             );
-            if let Some(item) = self.carried_meal(i)
-                && a.hunger >= self.s.data.items[item].hunger
-            {
-                // Use the portion already paid for before queuing again.
-                add(Eat, p.home, a.hunger / 2 + 270, None);
-            }
-            if !waiting(service) {
+            if let Some(item) = packed {
+                // Prefer a full portion, but don't buy a second meal just
+                // because the one in hand is a little larger than needed.
+                let due = a.hunger >= self.s.data.items[item].hunger
+                    || (bedtime
+                        && a.hunger + self.s.data.bodies[p.body].sleep as i32 / 3 + 25 > 430);
+                add(Eat, a.room, a.hunger / 2 + if due { 270 } else { 0 }, None);
+            } else if !waiting(service) {
                 let counter = &self.s.data.objects[service];
                 // Leave enough margin to finish breakfast after a full night's sleep.
                 let body = &self.s.data.bodies[p.body];
@@ -108,7 +109,7 @@ impl Sim {
             -30
         }) + self.work_supply_adjustment_for(i, p.job);
         add(Work, p.job, work, None);
-        add(Rest, p.home, a.strain / 4 + a.cold + a.fatigue / 23, None);
+        add(Rest, p.home, a.strain / 3 + a.cold + a.fatigue / 23, None);
         // What the resident does for the pleasure of it. The island has always
         // known this hour: a body with nothing on hand goes to the room it
         // likes, and the day's noise and the resident's own mood decide which.
@@ -140,12 +141,34 @@ impl Sim {
             .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
             .max(0) as i32;
         add(Personal, gathering, 45 + noise + a.mood + appeal, None);
+        // Look where the favor happened. The creditor may be elsewhere.
+        if (17..21).contains(&hour)
+            && a.hunger < 230
+            && a.fatigue < 900
+            && now >= a.last_chat + 115
+            && let Some((j, room, _)) = a
+                .bonds
+                .iter()
+                .filter_map(|(&j, b)| {
+                    let (room, when) = b.revisit?;
+                    (now >= when + 1440 && self.s.data.district(room) == local && room != a.room)
+                        .then_some((j, room, when))
+                })
+                .min_by_key(|&(_, _, when)| when)
+        {
+            add(
+                Personal,
+                room,
+                44 + p.community / 2 + p.duty / 4 + noise / 2,
+                Some(j),
+            );
+        }
         if let Some((j, score)) = self.contact(i) {
             add(Talk, a.room, score, Some(j))
         }
         let best = options.iter().max_by_key(|o| o.score).unwrap().clone();
         let mut trace = format!(
-            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} supplies {}/{} | {:?}",
+            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?} | {:?}",
             a.hunger,
             a.fatigue,
             a.strain,
@@ -153,8 +176,7 @@ impl Sim {
             a.mood,
             noise,
             avoid,
-            self.s.stock[town.primary],
-            self.s.stock[town.backup],
+            self.s.data.index.counters[a.room].map(|k| self.s.stock[k]),
             options
         );
         for (&k, &until) in &a.retry_meal {
@@ -174,6 +196,95 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn packed_food_does_not_pull_a_hungry_visitor_across_the_ferry() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let data = &sim.s.data;
+        let local = data.index.towns[data.district(data.people[0].home)].visit;
+        let room = data.index.towns[local].gather;
+        let meal = data
+            .items
+            .iter()
+            .position(|m| m.category == "meal")
+            .unwrap();
+        crate::tests::relocate(&mut sim, 0, room);
+        let a = sim.edit(0);
+        a.inventory[meal].count = 1;
+        a.hunger = 390;
+        let plan = sim.choose(0).0;
+        assert_eq!(plan.act, Eat);
+        assert_eq!(plan.to, room);
+        assert_eq!(plan.packed, Some(meal));
+        sim.run_plan(0, plan);
+        let end = sim.get(0).end;
+        sim.advance(end);
+        assert_eq!(sim.get(0).inventory[meal].count, 0);
+        assert!(
+            sim.state()
+                .events
+                .iter()
+                .any(|e| e.actor == 0 && e.room == room && e.kind == "use")
+        );
+    }
+    #[test]
+    fn lunch_from_an_owned_bag_uses_no_service_even_at_an_empty_counter() {
+        let (mut s, mut people) = Sim::initial_state(42, VILLAGE);
+        let counter = s.data.index.towns[0].primary;
+        let room = s.data.objects[counter].room;
+        s.stock[counter] = 0;
+        let bag = s
+            .data
+            .containers
+            .iter()
+            .position(|c| c.owner == Some(0))
+            .unwrap();
+        let meal = s
+            .data
+            .items
+            .iter()
+            .position(|m| m.key == "pantry-bread")
+            .unwrap();
+        let relief = s.data.items[meal].hunger;
+        s.container_inventory[bag][meal].count = 1;
+        people[0].room = room;
+        people[0].target = room;
+        people[0].hunger = 390;
+        let mut sim = Sim::restore(s, people).unwrap();
+        let plan = sim.choose(0).0;
+        assert_eq!(plan.packed, Some(meal));
+        assert!(sim.reason(0, &plan).is_empty());
+        sim.run_plan(0, plan);
+        assert_eq!(sim.container_item_count(bag, meal), Some(0));
+        assert_eq!(sim.get(0).seat, None);
+        let (s, people) = sim.snapshot();
+        let mut sim = Sim::restore(s, people).unwrap();
+        assert_eq!(sim.occupied_seats()[counter], 0);
+        sim.advance(25);
+        assert_eq!(sim.get(0).inventory[meal].count, 0);
+        assert_eq!(sim.get(0).hunger, 390 + 25 - relief);
+        assert_eq!(sim.state().stock[counter], 0);
+        assert!(sim.state().events.iter().any(|e| e.actor == 0
+            && matches!(
+                e.payload,
+                Payload::Activity {
+                    act: Eat,
+                    object: None,
+                    ..
+                }
+            )));
+        sim.check();
+    }
+    #[test]
+    fn distant_stock_does_not_change_a_private_meal_decision() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.edit(0).hunger = 390;
+        let first = sim.choose(0).0;
+        let counter = sim.s.data.counter(first.to);
+        sim.s.stock[counter] = 0;
+        assert_eq!(sim.choose(0).0.to, first.to);
+        crate::tests::relocate(&mut sim, 0, first.to);
+        assert_ne!(sim.choose(0).0.to, first.to);
+    }
     #[test]
     fn missed_counters_are_private_and_expire() {
         let mut sim = Sim::new(42, VILLAGE);
@@ -196,6 +307,8 @@ mod tests {
         let town = &sim.s.data.index.towns[0];
         let primary = town.primary;
         let backup = town.backup;
+        let sim_room = sim.s.data.objects[primary].room;
+        crate::tests::relocate(&mut sim, 0, sim_room);
         sim.s.stock[primary] = 0;
         sim.s.stock[backup] = 1;
         sim.edit(0).hunger = 430;

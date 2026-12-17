@@ -59,12 +59,35 @@ impl State {
 }
 
 impl Sim {
+    fn bags(&self, i: Id) -> impl Iterator<Item = Id> + '_ {
+        self.s
+            .data
+            .containers
+            .iter()
+            .enumerate()
+            .filter_map(move |(k, c)| {
+                (c.owner == Some(i) && matches!(c.category.as_str(), "bag" | "backpack"))
+                    .then_some(k)
+            })
+    }
+    pub(super) fn bag_with(&self, i: Id, item: Id) -> Option<Id> {
+        self.bags(i)
+            .find(|&k| self.s.container_inventory[k][item].count > 0)
+    }
     pub(super) fn carried_meal(&self, i: Id) -> Option<Id> {
         self.get(i)
             .inventory
             .iter()
             .zip(&self.s.data.items)
             .position(|(slot, item)| slot.count > 0 && item.category == "meal")
+            .or_else(|| {
+                self.bags(i).find_map(|k| {
+                    self.s.container_inventory[k]
+                        .iter()
+                        .zip(&self.s.data.items)
+                        .position(|(slot, item)| slot.count > 0 && item.category == "meal")
+                })
+            })
     }
 
     pub fn container_item_count(&self, container: Id, item: Id) -> Option<usize> {
@@ -93,6 +116,10 @@ impl Sim {
             .enumerate()
             .filter(|(item, _)| self.s.data.items[*item].category != "tool")
             .map(|(_, slot)| slot.count)
+            .chain(
+                self.bags(i)
+                    .flat_map(|k| self.s.container_inventory[k].iter().map(|s| s.count)),
+            )
             .sum()
     }
     /// Storage in content order. A tool stays in exactly one holder during use.
@@ -200,7 +227,9 @@ impl Sim {
         };
         let is_tool = self.s.data.items[item].category == "tool";
         if !accessible
-            || (!is_tool && self.personal_item_count(i) >= self.carried_capacity(i))
+            || (container_data.category == "storage"
+                && !is_tool
+                && self.personal_item_count(i) >= self.carried_capacity(i))
             || self.get(i).inventory[item].count >= self.s.data.items[item].stack
             || self.s.container_inventory[container][item].count == 0
         {
@@ -240,7 +269,7 @@ impl Sim {
             "backpack" | "bag" => container_data.owner == Some(i),
             _ => false,
         };
-        if !stored || self.get(i).inventory[item].count == 0 {
+        if !stored || self.get(i).inventory[item].count == 0 || self.get(i).packed == Some(item) {
             return false;
         }
         let container_capacity = container_data.capacity;
@@ -315,21 +344,29 @@ impl Sim {
         Some(item)
     }
     pub fn use_item(&mut self, i: Id, item: Id) -> bool {
-        if i >= self.agents.len() {
-            return false;
-        }
-        let Some(definition) = self.s.data.items.get(item) else {
+        let Some(relief) = self.consume_meal(i, item) else {
             return false;
         };
-        if definition.category != "meal" || self.get(i).inventory[item].count == 0 {
-            return false;
+        let a = self.edit(i);
+        a.hunger = (a.hunger - relief).max(0);
+        true
+    }
+    pub(super) fn consume_meal(&mut self, i: Id, item: Id) -> Option<i32> {
+        let definition = self.s.data.items.get(item)?;
+        if definition.category != "meal"
+            || self.agents.get(i)?.inventory[item].count == 0
+            || self.s.data.people[i].machine.is_some()
+        {
+            return None;
         }
         let name = definition.name.clone();
         let hunger = definition.hunger;
         {
             let agent = self.edit(i);
+            if agent.packed == Some(item) {
+                agent.packed = None;
+            }
             agent.inventory[item].count -= 1;
-            agent.hunger = agent.hunger.saturating_sub(hunger).max(0);
         }
         self.s.stats.item_used += 1;
         self.log(
@@ -346,7 +383,7 @@ impl Sim {
             },
             vec![],
         );
-        true
+        Some(hunger)
     }
 }
 
@@ -365,6 +402,7 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
     sim.run_plan(
         0,
         Plan {
+            packed: None,
             act: Eat,
             to: home,
             peer: None,

@@ -42,3 +42,7 @@ Regional walking times are estimates. Residents move on the room graph. Resource
 ## Social continuity
 
 actions.rs binds a session when Personal starts. Interruptions clear it. social.rs records aid and its origin on the bond and passes receptive conversations to pastimes.rs. Agent.hobby drives planning and Trial holds the previous choice and last evidence until resolution. New v3 fields default on older saves, so an in-flight legacy activity has no session credit and existing obligations lack origins.
+
+## Meals and revisits
+
+Plan.packed identifies an inventory item. The planner chooses the current room for it. Actions retrieves it from an owned bag if needed, binds Agent.packed until consumption, and emits item use plus Eat with no counter. Only Agent.seat reserves a service place. Old home plans can fall back to a carried portion. Knowledge excludes these meals from closure decisions. A Bond's revisit location and time are spent on arrival. A Personal plan with a peer is a search for that person. Arrival rechecks availability before starting a conversation.

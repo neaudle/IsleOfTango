@@ -174,13 +174,16 @@ impl Sim {
             if organic {
                 a.hunger += elapsed;
             }
-            a.fatigue += elapsed;
+            a.fatigue = Self::fatigue_after(a.fatigue, a.act, elapsed);
             if a.act == Work {
                 a.strain += elapsed
             }
             a.last_chat = now;
             a.cause = event;
         }
+        let revisit = (self.s.data.rooms[room].rule() == Entry::Public
+            && !self.s.data.rooms[room].private)
+            .then_some((room, now));
         for (x, y, feeling, old, new) in reactions {
             let a = self.edit(x);
             let bond = a.bonds.entry(y).or_insert(Bond {
@@ -189,6 +192,7 @@ impl Sim {
                 cause: 0,
                 owed: 0,
                 favor_event: None,
+                revisit: None,
             });
             bond.trust = new;
             bond.familiar += 1;
@@ -196,8 +200,10 @@ impl Sim {
             if repaying && x == helper {
                 bond.owed = 0;
                 bond.favor_event = None;
+                bond.revisit = None;
             } else if helping && !repaying && x == recipient && bond.owed == 0 {
                 bond.favor_event = Some(event);
+                bond.revisit = revisit;
                 bond.owed = 1;
             }
             if old != new {

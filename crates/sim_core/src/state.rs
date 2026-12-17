@@ -19,6 +19,9 @@ pub enum Act {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Plan {
+    /// The specific carried portion selected instead of counter service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packed: Option<Id>,
     pub act: Act,
     pub to: Id,
     pub peer: Option<Id>,
@@ -44,6 +47,9 @@ pub struct Bond {
     pub owed: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub favor_event: Option<u64>,
+    /// One opportunity to look for the helper at the original public venue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revisit: Option<(Id, Minute)>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -54,6 +60,8 @@ pub struct Agent {
     #[serde(default)]
     pub inventory: Vec<ItemStack>,
     pub seat: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packed: Option<Id>,
     pub partner: Option<Id>,
     pub room: Id,
     pub act: Act,

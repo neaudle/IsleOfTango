@@ -45,7 +45,11 @@ impl Sim {
         self.remember(i, evidence, note)
     }
     pub(super) fn reason(&mut self, i: Id, p: &Plan) -> Vec<u64> {
-        if p.act != Eat || self.s.data.primary(p.to) {
+        if p.act != Eat
+            || p.packed.is_some()
+            || self.s.data.index.counters[p.to].is_none()
+            || self.s.data.primary(p.to)
+        {
             return vec![];
         }
         let now = self.s.clock.now;

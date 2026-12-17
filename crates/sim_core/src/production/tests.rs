@@ -328,6 +328,7 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
     sim.run_plan(
         worker,
         Plan {
+            packed: None,
             act: Work,
             to: workplace,
             peer: None,

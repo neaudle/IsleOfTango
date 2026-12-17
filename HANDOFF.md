@@ -21,3 +21,18 @@ Trial rules in pastimes.rs, social.rs and actions.rs pass 86 core release tests.
 Seed 7 first week Sid adopted gardening after three sessions. Added aid relief and persistent originating favor links plus resume test. Verifying revised behavior.
 
 87 core tests passed including restored project and repayment chains. Next build CLI story selection, run multiple durations, check workspace and commit artifacts.
+CLI --stories and --follow now fold sparse event chains. Checking first output for wording, repetitions and missing context.
+First reader showed monotonous repayments and disconnected teaching in seed 91 at 90 days. Added one local return visit for public favors after a day. Next link missed connections, teaching and repayments, then rerun.
+87 core tests passed with revisits. Linked training and revisit chains in stories.rs. Next inspect 7,30,90,365-day output and run release workspace.
+First 365d run seed 42 saw net making spread from Len through Finn to two others, 332 hunger checks. Reader now prioritizes successful returns, varies trial coverage and follows reported closures. Verify reader again.
+Workspace built. Doctor monthly test failed peak hunger 629 versus bound 600 at Kettle Reach. Investigate event history and fix before final samples.
+SQLite trace showed Eva waiting for the ferry at minutes 28091 and 28260 to eat packed food at home. Prefer local service while visiting. Retest without relaxing bounds.
+Unchanged doctor month now passes. Added CLI chunk-independence and causal venue tests. Rerunning workspace.
+Release CLI and core tests pass. Current unchanged monthly checks 9 unmet, 90 days seed 91 45, year seed 42 304. Added context from earlier mutual trust losses before assistance. Recheck reader.
+164 workspace tests passed before latest user steering. Replace home-only packed meals with eating on site even at service rooms, audit related logic and rerun samples. Also correct disagreement order.
+Bound carried meals to selected inventory item at current room, independent of counter seating. Shared item consumption now emits the same payload at completion as direct use. Checking restore, closure evidence and tests.
+Portable first run passed 88 core tests, doctor routine entropy 0.75991 missed 0.76. Fixed bag access, display name, and duplicate bag space, added before-shift takeaway and local counter perception. Rerun without changing bounds.
+30 days now 355 portable meals, 1 hunger check but variety 0.75695 below bound. Found rest increased fatigue and residents could buy a second lunch before eating theirs. Corrected both, added stock privacy, visiting and bag restore tests.
+90 core tests and unchanged doctor month pass. Reader joins a packed serving to later consumption, omitting ambiguous holder changes. Verify samples and full workspace.
+
+166 release tests passed. Verified real cross-town packed lunch #39349 to #40604 seed 7. Year reader found duplicate drumming aliases. Next exclude equivalent trials and regenerate evidence. CLI changes pending commit.
