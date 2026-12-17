@@ -1,0 +1,186 @@
+//! Weather and wildlife that follow the kernel's conditions: gulls wheel over
+//! the two landings by day and fewer in fog, and rain streaks fall around the
+//! camera only while the kernel says it is raining. Motion runs on the
+//! presentation clock; whether it happens is read from kernel state.
+use crate::{
+    bridge::*,
+    scene::{center, solar_elevation},
+};
+use bevy::{light::NotShadowCaster, prelude::*};
+
+const GULLS: usize = 14;
+const DROPS: usize = 700;
+
+#[derive(Component)]
+pub struct Gull {
+    k: usize,
+    home: Vec3,
+}
+#[derive(Component)]
+pub struct Wing(f32);
+#[derive(Component)]
+pub struct Drop(usize);
+
+fn unit(k: usize, salt: f32) -> f32 {
+    ((k as f32 * 12.9898 + salt * 78.233).sin() * 43758.545)
+        .fract()
+        .abs()
+}
+
+pub fn build(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let d = &feed.data;
+    let cube = meshes.add(Cuboid::default());
+    let white = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.93, 0.94, 0.95),
+        perceptual_roughness: 1.,
+        ..default()
+    });
+    let grey = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.55, 0.6, 0.64),
+        perceptual_roughness: 1.,
+        ..default()
+    });
+    let rain = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.75, 0.85, 0.95, 0.45),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    // Landings: every harbor or ferry room, outdoors, named by the content.
+    let landings: Vec<Vec3> = d
+        .rooms
+        .iter()
+        .filter(|r| r.key.contains("harbor") || r.key.contains("ferry"))
+        .map(center)
+        .collect();
+    for k in 0..GULLS {
+        let Some(&home) = landings.get(k % landings.len().max(1)) else {
+            break;
+        };
+        commands
+            .spawn((
+                Gull { k, home },
+                Transform::from_translation(home),
+                Visibility::Hidden,
+                NotShadowCaster,
+            ))
+            .with_children(|g| {
+                g.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(white.clone()),
+                    Transform::from_scale(Vec3::new(0.35, 0.3, 1.0)),
+                ));
+                for side in [-1., 1.] {
+                    g.spawn((
+                        Wing(side),
+                        Transform::from_xyz(side * 0.15, 0.05, 0.),
+                        Visibility::default(),
+                    ))
+                    .with_children(|w| {
+                        w.spawn((
+                            Mesh3d(cube.clone()),
+                            MeshMaterial3d(grey.clone()),
+                            Transform::from_xyz(side * 0.75, 0., 0.)
+                                .with_scale(Vec3::new(1.5, 0.05, 0.5)),
+                        ));
+                    });
+                }
+            });
+    }
+    for k in 0..DROPS {
+        commands.spawn((
+            Drop(k),
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(rain.clone()),
+            Transform::default().with_scale(Vec3::new(0.03, 1.4, 0.03)),
+            Visibility::Hidden,
+            NotShadowCaster,
+        ));
+    }
+}
+
+pub fn fly(
+    feed: Res<Feed>,
+    time: Res<Time>,
+    mut gulls: Query<(&Gull, &mut Transform, &mut Visibility), Without<Wing>>,
+    mut wings: Query<(&Wing, &mut Transform), (Without<Gull>, Without<Drop>)>,
+) {
+    let f = &feed.view;
+    let day = solar_elevation(f.minute) > 0.0;
+    let secs = time.elapsed_secs();
+    for (g, mut tr, mut vis) in &mut gulls {
+        // Fog, the dark and heavy rain keep gulls on the ground.
+        let up = day && !f.weather.fog && unit(g.k, 9.) > if f.weather.precip { 0.7 } else { 0.1 };
+        vis.set_if_neq(if up {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if !up {
+            continue;
+        }
+        let speed = 0.16 + unit(g.k, 1.) * 0.14;
+        let a = secs * speed + g.k as f32 * 1.9;
+        let r = 30. + unit(g.k, 2.) * 60.;
+        let at = g.home
+            + Vec3::new(
+                a.cos() * r,
+                12. + unit(g.k, 3.) * 22. + (a * 2.3).sin() * 2.,
+                a.sin() * r * 0.7,
+            );
+        let ahead = g.home + Vec3::new((a + 0.05).cos() * r, 0., (a + 0.05).sin() * r * 0.7);
+        tr.translation = at;
+        let dir = Vec3::new(
+            ahead.x - g.home.x - a.cos() * r,
+            0.,
+            ahead.z - g.home.z - a.sin() * r * 0.7,
+        );
+        tr.rotation = Quat::from_rotation_y(dir.x.atan2(dir.z))
+            * Quat::from_rotation_z((a * 0.0).sin() * 0.2 - 0.15);
+        tr.scale = Vec3::splat(2.);
+    }
+    let flap = (secs * 6.).sin() * 0.7;
+    for (Wing(side), mut tr) in &mut wings {
+        tr.rotation = Quat::from_rotation_z(side * flap);
+    }
+}
+
+pub fn rain(
+    feed: Res<Feed>,
+    time: Res<Time>,
+    view: Res<crate::View>,
+    mut drops: Query<(&Drop, &mut Transform, &mut Visibility)>,
+) {
+    let f = &feed.view;
+    // `--force-rain` previews the streaks when the kernel's weather is dry.
+    let on = f.weather.precip || std::env::args().any(|a| a == "--force-rain");
+    let secs = time.elapsed_secs();
+    let reach = (view.span * 0.9).clamp(30., 400.);
+    let height = reach * 0.6;
+    let slant = Vec3::new(1., 0., 0.25) * (f.weather.wind_kmh as f32 * 0.02);
+    for (Drop(k), mut tr, mut vis) in &mut drops {
+        vis.set_if_neq(if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if !on {
+            continue;
+        }
+        let fall = (secs * (0.9 + unit(*k, 5.) * 0.4) + unit(*k, 6.)).fract();
+        let x = (unit(*k, 7.) - 0.5) * 2. * reach;
+        let z = (unit(*k, 8.) - 0.5) * 2. * reach;
+        tr.translation =
+            view.focus + Vec3::new(x, (1. - fall) * height, z) + slant * (1. - fall) * height * 0.3;
+        tr.scale = Vec3::new(
+            0.03 + reach * 0.0007,
+            0.7 + reach * 0.012,
+            0.03 + reach * 0.0007,
+        );
+    }
+}
