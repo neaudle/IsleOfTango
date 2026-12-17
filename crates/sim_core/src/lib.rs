@@ -3,6 +3,7 @@ mod access;
 mod actions;
 mod bootstrap;
 mod content;
+pub mod geography;
 mod inventory;
 mod knowledge;
 mod layout;
@@ -63,6 +64,7 @@ impl Clock {
 }
 pub struct Sim {
     pub s: State,
+    fetch: Vec<Option<[u32; 8]>>,
     world: World,
     ids: Vec<Entity>,
     pub present: Vec<BTreeSet<Id>>,

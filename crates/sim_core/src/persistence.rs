@@ -142,6 +142,12 @@ impl Sim {
             ids.push(world.spawn(a).id())
         }
         let sim = Self {
+            fetch: s
+                .data
+                .landmarks
+                .iter()
+                .map(|site| geography::fetch(s.seed, site))
+                .collect(),
             s,
             world,
             ids,

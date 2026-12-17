@@ -26,6 +26,7 @@ pub struct Pose {
     pub path: Vec<Id>,
 }
 pub struct Frame {
+    pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
     pub temp: Vec<i32>,
     pub minute: u64,
@@ -71,6 +72,7 @@ impl Frame {
                 })
                 .collect();
         Self {
+            seas: (0..s.s.data.landmarks.len()).map(|j| s.sea(j)).collect(),
             weather: s.weather(),
             temp: (0..s.s.data.rooms.len())
                 .map(|j| s.temperature(j))
@@ -103,6 +105,7 @@ impl Frame {
 }
 #[derive(Resource)]
 pub struct Feed {
+    pub seed: u64,
     pub data: Content,
     pub view: Arc<Frame>,
     pub input: SyncSender<Cmd>,
@@ -202,6 +205,7 @@ impl Feed {
             }
         });
         Self {
+            seed,
             data,
             view,
             input,

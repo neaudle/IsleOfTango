@@ -78,3 +78,9 @@ Split the scheduler from authored and runtime records, construction, restoration
 CLI migration, SQLite and audit work moved out of run control. Doctor separates sampling, event folding, replay, routine statistics and report presentation. Parallel checks previously enabled parallelism without fixing the pool size. The existing Rayon version is now a direct doctor dependency. Replay explicitly sets the requested pool size and restores parallel mode after loading. Invalid zero-length sample grids return errors.
 
 Locked release workspace build and 111 tests passed. Compared seed-42 day-30 JSON for resident 73 before and after with one and four workers. Only advance_ms, evaluate_us_per_decision and commit_us_per_decision varied. A four-worker CLI continuation from a pre-refactor day-15 save matched the original month bytes. The seed-7 month save and audit matched apart from timing and throughput.
+
+## 2026-12-17 / Wind exposure and the island chart
+
+[Seed 42 at minute 723](docs/screenshots/sea-access.png) shows suspended ferry departures and a closed South Shoals while Ribbon Beds stays open. SQLite recorded actor 30 losing a groundfish haul then. Seed 42 and 7 months logged 87 and 100 cancellations across 16 workers each. Seed 42 groundfish moved from 966 to 960 kg, kelp from 644 to 643 and crossings from 460 to 438. Renewal and reserves limit month-end differences. The year ran with 5,254 crossings.
+
+Locked release workspace build and 113 tests passed. Tested land/water classification for 256 seeds. A four-worker continuation from day 15 matched direct seed 42 month bytes. Added seed 8 to retain both isolation outcomes. Outage seed 5 produced 14 talks in three days with zero biological partners. The scenario test checks all-resident talk and agreement of biological contact metrics, allowing zero biological contacts in outage. Relief is regional and approximate. No physical boats, local meshes or wave dynamics added.

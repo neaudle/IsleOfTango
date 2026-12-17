@@ -116,6 +116,7 @@ impl Sim {
             0
         };
         if resource.kg <= reserve
+            || self.sea_closure(id).is_some()
             || resource
                 .storage_capacity
                 .is_some_and(|capacity| self.s.inventory[id] >= capacity)
@@ -137,10 +138,31 @@ impl Sim {
             craft_bonus
         }
     }
+    fn sea_closure(&self, id: Id) -> Option<geography::Sea> {
+        self.sea(self.s.data.resources[id].site)
+            .filter(|s| s.closed)
+    }
     fn harvest(&mut self, i: Id, work: Id) {
         let Some(j) = self.s.data.resources.iter().position(|r| r.work == work) else {
             return;
         };
+        if let Some(sea) = self.sea_closure(j) {
+            self.log(
+                i,
+                "resources",
+                "rough_seas",
+                None,
+                format!(
+                    "{} haul cancelled: {} wind {} km/h over {} m of open water",
+                    self.s.data.resources[j].name,
+                    sea.from,
+                    self.weather().wind_kmh,
+                    sea.fetch_m
+                ),
+                vec![],
+            );
+            return;
+        }
         let inventory = self.s.inventory[j];
         let tool =
             self.s
@@ -268,3 +290,41 @@ impl Sim {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn weather_window_lost_mid_shift() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let fish = sim
+        .s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == "groundfish")
+        .unwrap();
+    let work = sim.s.data.resources[fish].work;
+    let id = sim
+        .s
+        .data
+        .people
+        .iter()
+        .position(|p| p.job == work)
+        .unwrap();
+    for t in (180..14400).step_by(180) {
+        sim.s.clock.now = t - 1;
+        if sim.sea_closure(fish).is_some() {
+            continue;
+        }
+        let open = sim.work_supply_adjustment(work);
+        sim.s.clock.now = t;
+        if sim.sea_closure(fish).is_none() {
+            continue;
+        }
+        assert!(sim.work_supply_adjustment(work) < open);
+        let before = sim.s.data.resources[fish].kg;
+        sim.complete_work(id, work);
+        assert_eq!(sim.s.events.back().unwrap().kind, "rough_seas");
+        assert_eq!(before, sim.s.data.resources[fish].kg);
+        return;
+    }
+    panic!("no closing window");
+}
