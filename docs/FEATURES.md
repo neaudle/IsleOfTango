@@ -5,6 +5,9 @@ established setting facts. Reproduction, replay and all kernel behavior remain
 deterministic unless an external dependency or wall clock is deliberately
 introduced. LLM generation and explanation are intentionally excluded.
 
+This page describes local main, not unmerged work. See [WANTED.md](WANTED.md)
+for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
+
 ## Simulation kernel
 
 - Stable resident IDs and deterministic seeded scheduling.
@@ -46,7 +49,12 @@ introduced. LLM generation and explanation are intentionally excluded.
 
 ## World and content
 
-- Two detailed settlements: Kettle Reach and Lantern Bay.
+- Two detailed settlements: Kettle Reach and Lantern Bay, on one seeded island.
+- Seeded sea stacks, skerries, and upland cinder cones with crater floors.
+  Terrain also includes sea cliffs, tidal flats, and lava fields, with an
+  authored airstrip and former military sites. This is one island, not an
+  archipelago generator.
+- Wild destinations residents can walk to for open-air hobbies.
 - Keyed settlement, room, object, service and resource references.
 - Keyed material-processing recipes with same-settlement inputs and workplace storage.
 - Authored room membership, parents, doors, stairs, counters and public/private access.
@@ -89,6 +97,20 @@ introduced. LLM generation and explanation are intentionally excluded.
 - egui inspector for the map and selected resident details.
 - Bevy 3D preview with resident following, camera controls and room inspection.
 - Paused starts, fixed-minute starts and deterministic screenshot capture.
+- **Island** zooms out to the continuous 3D island; **Chart** opens the 2D map.
+  The town terrain has tapered coastlines, and Kettle Reach has a detailed
+  harbor, pier, and repair shed.
+- **News** shows notable recent events and a census; its **Auto camera** picks
+  a subject from those events. Bookmarks are session-only.
+- **Follow view** opens a fixed picture-in-picture camera for the selected
+  resident, not a second independently steerable view.
+- Furnished homes, occupied windows and chimneys, and visible work and dining
+  poses. Tools and carried meals reflect known task or inventory state. For
+  an observed home meal, see the [seed-42 trace](../.agents/claude/evidence/MEAL-JOURNEY.md).
+- Talkers face each other, and idle residents can glance and breathe. These
+  are visual cues, not new social decisions.
+- Rain, wet ground, snow, wind-driven trees and surf, seasonal vegetation
+  colors, and gulls at the landings. The gulls are ambience, not simulated residents.
 - Room roofs, upper floors, cutaways, overlays and event filtering.
 - A bounded latest-frame bridge that does not change kernel sequencing.
 - Independent presentation projections that do not feed kernel state.
