@@ -1,0 +1,270 @@
+//! Seeded, render-only Aleutian heath. No plants become inventory or path obstacles.
+use super::{CELL, X0, Y0};
+use bevy::{asset::RenderAssetUsages, light::NotShadowCaster, mesh::PrimitiveTopology, prelude::*};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Plant {
+    p: Vec3,
+    form: usize,
+    roll: f32,
+    scale: f32,
+}
+
+fn roll(seed: u64, x: usize, z: usize, salt: u64) -> f32 {
+    let mut v = seed
+        ^ (x as u64).wrapping_mul(0x9e3779b97f4a7c15)
+        ^ (z as u64).wrapping_mul(0xd1b54a32d192ed03)
+        ^ salt;
+    v = (v ^ (v >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    v = (v ^ (v >> 27)).wrapping_mul(0x94d049bb133111eb);
+    ((v ^ (v >> 31)) >> 40) as f32 / 16_777_216.
+}
+
+// The renderer's cell is split from lower-right to upper-left, not bilinear.
+fn sample(y: [f32; 4], x: f32, z: f32) -> f32 {
+    if x + z <= 1. {
+        y[0] + (y[1] - y[0]) * x + (y[2] - y[0]) * z
+    } else {
+        y[3] + (y[1] - y[3]) * (1. - z) + (y[2] - y[3]) * (1. - x)
+    }
+}
+
+fn scatter(
+    seed: u64,
+    nx: usize,
+    ny: usize,
+    pos: &[[f32; 3]],
+    green: &[f32],
+    land: &[bool],
+    accepts: impl Fn(Vec2) -> bool,
+) -> Vec<Plant> {
+    let mut plants = Vec::new();
+    for j in 0..ny - 1 {
+        for i in 0..nx - 1 {
+            let a = j * nx + i;
+            let c = [a, a + 1, a + nx, a + nx + 1];
+            if c.iter().any(|&k| !land[k] || green[k] < 0.25) {
+                continue;
+            }
+            let y = c.map(|k| pos[k][1]);
+            let span = y.into_iter().fold(f32::NEG_INFINITY, f32::max)
+                - y.into_iter().fold(f32::INFINITY, f32::min);
+            if span > CELL as f32 * 0.62 {
+                continue;
+            }
+            let moisture = roll(seed, i / 5, j / 5, 31);
+            let density = 0.035 + 0.24 * moisture * moisture;
+            if roll(seed, i, j, 97) > density {
+                continue;
+            }
+            let dominant = if moisture > 0.61 { 0 } else { 1 };
+            for k in 0..3 {
+                let salt = 101 + k * 13;
+                let (x, z) = (
+                    0.12 + 0.76 * roll(seed, i, j, salt),
+                    0.12 + 0.76 * roll(seed, i, j, salt + 1),
+                );
+                let at = Vec2::new(pos[a][0] + x * CELL as f32, pos[a][2] + z * CELL as f32);
+                if !accepts(at) {
+                    continue;
+                }
+                let mix = roll(seed, i, j, salt + 2);
+                let form = if mix < 0.08 {
+                    2
+                } else if mix < 0.24 {
+                    1 - dominant
+                } else {
+                    dominant
+                };
+                plants.push(Plant {
+                    p: Vec3::new(at.x, sample(y, x, z) - 0.12, at.y),
+                    form,
+                    roll: roll(seed, i, j, salt + 3) * std::f32::consts::TAU,
+                    scale: 0.7 + roll(seed, i, j, salt + 4) * 0.7,
+                });
+            }
+        }
+    }
+    plants
+}
+
+struct Geometry {
+    p: Vec<[f32; 3]>,
+    c: Vec<[f32; 4]>,
+}
+
+impl Geometry {
+    fn tri(&mut self, a: Vec3, b: Vec3, c: Vec3, rgb: [f32; 4]) {
+        self.p.extend([a.to_array(), b.to_array(), c.to_array()]);
+        self.c.extend([rgb; 3]);
+    }
+
+    fn plant(&mut self, plant: Plant) {
+        let Plant {
+            p,
+            form,
+            roll,
+            scale,
+        } = plant;
+        let rgb = |hex| crate::scene::color(hex).to_linear().to_f32_array();
+        if form == 1 {
+            // Low crowberry mound, dark underneath and olive on the sunward facets.
+            let top = p + Vec3::Y * 0.76 * scale;
+            for j in 0..6 {
+                let a = roll + std::f32::consts::TAU * j as f32 / 6.;
+                let b = a + std::f32::consts::TAU / 6.;
+                let rim = |v: f32| p + Vec3::new(v.cos() * 1.15, 0.13, v.sin() * 0.83) * scale;
+                self.tri(
+                    rim(a),
+                    top,
+                    rim(b),
+                    rgb(if j % 2 == 0 { 0x57653a } else { 0x6d7846 }),
+                );
+            }
+            return;
+        }
+        let petals = form == 2;
+        for j in 0..5 {
+            let a = roll + 2.39996 * j as f32;
+            let axis = Vec3::new(a.cos(), 0., a.sin());
+            let cross = Vec3::new(-axis.z, 0., axis.x);
+            let root = p + axis * (0.12 + j as f32 * 0.08) * scale;
+            let mid = root + (Vec3::Y * 0.46 + axis * 0.15) * scale;
+            let tip = root + (Vec3::Y * (0.72 + (j % 3) as f32 * 0.18) + axis * 0.58) * scale;
+            let w = cross * 0.105 * scale;
+            let green = rgb(if j % 2 == 0 { 0x829055 } else { 0x667943 });
+            self.tri(root - w, root + w, mid + w * 0.52, green);
+            self.tri(root - w, mid + w * 0.52, mid - w * 0.52, green);
+            self.tri(mid - w * 0.52, mid + w * 0.52, tip, green);
+            if petals && j < 3 {
+                let d = cross * 0.17 * scale;
+                self.tri(
+                    tip - d,
+                    tip + d,
+                    tip + Vec3::Y * 0.24 * scale,
+                    rgb(0xd3acc5),
+                );
+            }
+        }
+    }
+}
+
+/// Share the rendered ground triangles for rooting, without altering relief or
+/// road generation. World-space batches avoid an entity per tuft.
+pub(super) fn build(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    feed: &crate::Feed,
+    dims: (usize, usize),
+    pos: &[[f32; 3]],
+    green: &[f32],
+    land: &[bool],
+) {
+    if std::env::args().any(|a| a == "--no-flora") {
+        return;
+    }
+    let threshold = 68.;
+    let mut segments = Vec::new();
+    for route in &feed.network.routes {
+        segments.extend(route.points.windows(2).map(|pair| {
+            [
+                Vec2::new(pair[0][0] as f32, pair[0][1] as f32),
+                Vec2::new(pair[1][0] as f32, pair[1][1] as f32),
+            ]
+        }));
+    }
+    let clear = |p: Vec2| {
+        feed.ground.gap(p.x as f64, p.y as f64) > 16.
+            && segments.iter().all(|&[a, b]| {
+                let low = a.min(b) - Vec2::splat(threshold);
+                let high = a.max(b) + Vec2::splat(threshold);
+                if p.x < low.x || p.x > high.x || p.y < low.y || p.y > high.y {
+                    return true;
+                }
+                let v = b - a;
+                let t = ((p - a).dot(v) / v.length_squared().max(0.001)).clamp(0., 1.);
+                p.distance_squared(a + t * v) > threshold * threshold
+            })
+    };
+    let plants = scatter(feed.seed, dims.0, dims.1, pos, green, land, clear);
+    let mut tiles = std::collections::BTreeMap::new();
+    for p in plants {
+        let key = (
+            ((p.p.x as f64 - X0) / 1400.) as i32,
+            ((p.p.z as f64 - Y0) / 1400.) as i32,
+        );
+        tiles
+            .entry(key)
+            .or_insert_with(|| Geometry {
+                p: Vec::new(),
+                c: Vec::new(),
+            })
+            .plant(p);
+    }
+    let mat = materials.add(StandardMaterial {
+        cull_mode: None,
+        perceptual_roughness: 0.96,
+        ..default()
+    });
+    for batch in tiles.into_values() {
+        let mut mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, batch.p)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, batch.c);
+        mesh.compute_flat_normals();
+        commands.spawn((
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(mat.clone()),
+            Transform::default(),
+            NotShadowCaster,
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plants_are_seeded_and_respect_land_and_clearance() {
+        let n = 23;
+        let positions: Vec<_> = (0..n * n)
+            .map(|i| {
+                [
+                    (i % n) as f32 * CELL as f32,
+                    12.,
+                    (i / n) as f32 * CELL as f32,
+                ]
+            })
+            .collect();
+        let green = vec![1.; positions.len()];
+        let mut land = vec![true; positions.len()];
+        for (i, yes) in land.iter_mut().enumerate() {
+            if i % n < 5 {
+                *yes = false;
+            }
+        }
+        let run = |seed| {
+            scatter(seed, n, n, &positions, &green, &land, |at| {
+                at.y >= 4. * CELL as f32
+            })
+        };
+        let a = run(42);
+        assert!(!a.is_empty());
+        assert_eq!(a, run(42));
+        assert_ne!(a, run(43));
+        assert!(a.iter().all(|p| p.p.x >= 5. * CELL as f32
+            && p.p.z >= 4. * CELL as f32
+            && (p.p.y - 11.88).abs() < 0.001));
+    }
+
+    #[test]
+    fn sample_matches_both_rendered_triangles() {
+        let y = [0., 2., 4., 10.];
+        assert_eq!(sample(y, 0.25, 0.25), 1.5);
+        assert_eq!(sample(y, 0.75, 0.75), 6.5);
+    }
+}

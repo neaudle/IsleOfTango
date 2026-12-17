@@ -2,6 +2,9 @@
 //! drawn at world scale, blended into each settlement's detailed land plate so
 //! the camera can zoom from a room to the entire island without a seam.
 //! Presentation only: it reads `sim_core::geography::relief` and never writes.
+#[path = "flora.rs"]
+mod flora;
+
 use crate::Feed;
 use crate::scene::color;
 use bevy::asset::RenderAssetUsages;
@@ -151,6 +154,16 @@ pub fn build(
             green.push((st(0., 12., h + 2.7) * (1. - st(320., 440., h))) as f32);
         }
     }
+    flora::build(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &feed,
+        (nx, ny),
+        &pos,
+        &green,
+        &land,
+    );
     let mut idx = Vec::with_capacity((nx - 1) * (ny - 1) * 6);
     for j in 0..ny - 1 {
         for i in 0..nx - 1 {
