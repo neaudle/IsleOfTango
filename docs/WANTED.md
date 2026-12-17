@@ -51,11 +51,11 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Atmospheric pressure and moving weather fronts
 - [ ] Wind direction, speed, and terrain sheltering
 - [ ] Orographic precipitation and rain shadows
-- [ ] Temperature variation by elevation
-- [ ] Humidity, fog, and visibility
-- [ ] Rain, sleet, snow, and hail
-- [ ] Snow accumulation and melting
-- [ ] Ground freezing and thawing
+- [ ] Temperature variation by elevation (first version: conditions.rs 6.5 C per km lapse)
+- [ ] Humidity, fog, and visibility (first version: conditions.rs humidity percent, visibility class and metres)
+- [ ] Rain, sleet, snow, and hail (first version: conditions.rs precipitation kind by elevation lapse; not consumed by plans)
+- [ ] Snow accumulation and melting (first version: conditions.rs snow depth by elevation, derived from the last 30 days)
+- [ ] Ground freezing and thawing (first version: conditions.rs three-day mean temperature test; the island base climate rarely freezes at sea level)
 - [ ] Seasonal daylight variation (first version: sky.rs day length by latitude and date)
 - [ ] Sunrise, sunset, twilight, and moon phases (first version: sky.rs derives daylight, sun altitude, twilight and an 8-phase moon from latitude and clock; not yet consumed by plans or the observer)
 - [ ] Ocean currents, tides, and waves (first version: tides.rs semi-diurnal tide with spring/neap and wind-driven wave height and sea state; no currents, not yet consumed by plans)

@@ -2,6 +2,7 @@
 mod access;
 mod actions;
 mod bootstrap;
+mod conditions;
 mod content;
 pub mod geography;
 mod inventory;
@@ -25,6 +26,7 @@ pub use access::Entry;
 pub use content::*;
 use layout::Index;
 pub use skills::*;
+pub use conditions::{Precip, Visibility};
 pub use sky::{Daylight, Light, MoonPhase};
 pub use tides::{SeaState, TideState};
 pub use state::*;
