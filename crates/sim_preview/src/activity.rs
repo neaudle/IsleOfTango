@@ -1,0 +1,210 @@
+//! What a resident's hands are doing, and where they stand to do it.
+//!
+//! Everything here is read from the kernel's published poses: the act, the
+//! room, the room's trade and the resident's pastime. Nothing is stored or
+//! decided in the preview, so two viewers of the same minute see the same
+//! scene. Workers stand at the room's bench or counter, facing it, in a stable
+//! order by resident ID, instead of drifting around the room's anchor.
+use crate::{bridge::*, scene::center};
+use bevy::prelude::*;
+use sim_core::{Act, Content};
+
+#[derive(Component)]
+pub struct Arm(pub usize, pub f32);
+#[derive(Component)]
+pub struct Tool(pub usize, pub Kind);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Hammer,
+    Rod,
+    Book,
+    Cup,
+}
+
+/// Benches along a workroom's back wall, and the width each gives a worker.
+pub const BENCHES: usize = 6;
+pub fn bench_x(k: usize) -> f32 {
+    (k as f32 - (BENCHES as f32 - 1.) / 2.) * 3.1
+}
+
+type Part = (u32, Vec3, Vec3);
+/// The meshes of each hand-held implement, in the hand's local frame.
+pub fn implements() -> [(Kind, Vec<Part>); 4] {
+    [
+        (
+            Kind::Hammer,
+            vec![
+                (
+                    0x775342,
+                    Vec3::new(0., 0.05, 0.),
+                    Vec3::new(0.06, 0.42, 0.06),
+                ),
+                (
+                    0x7d8a92,
+                    Vec3::new(0., 0.27, 0.),
+                    Vec3::new(0.22, 0.12, 0.12),
+                ),
+            ],
+        ),
+        (
+            Kind::Rod,
+            vec![
+                (0x8a6a44, Vec3::new(0., 0., 0.8), Vec3::new(0.04, 0.04, 1.8)),
+                (
+                    0xe6e6dc,
+                    Vec3::new(0., -0.55, 1.7),
+                    Vec3::new(0.012, 1.1, 0.012),
+                ),
+            ],
+        ),
+        (
+            Kind::Book,
+            vec![
+                (
+                    0xf2dec0,
+                    Vec3::new(0., 0.02, 0.05),
+                    Vec3::new(0.3, 0.06, 0.22),
+                ),
+                (
+                    0x923f32,
+                    Vec3::new(0., -0.02, 0.05),
+                    Vec3::new(0.32, 0.03, 0.24),
+                ),
+            ],
+        ),
+        (
+            Kind::Cup,
+            vec![(0xd9cfb5, Vec3::new(0., 0., 0.), Vec3::new(0.12, 0.16, 0.12))],
+        ),
+    ]
+}
+
+fn hobby_domain<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
+    Some(d.hobby(a.hobby?).domain.as_str())
+}
+
+/// The implement a resident holds right now, if any.
+pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
+    match a.act {
+        Act::Eat if a.seat.is_some() => Some(Kind::Cup),
+        Act::Work | Act::Assist => match d.rooms[a.room].domain.as_deref() {
+            Some("sea") => Some(Kind::Rod),
+            Some("mind") | Some("social") => Some(Kind::Book),
+            _ => Some(Kind::Hammer),
+        },
+        Act::Personal => match hobby_domain(d, a)? {
+            "sea" => Some(Kind::Rod),
+            "mind" => Some(Kind::Book),
+            "craft" => Some(Kind::Hammer),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether the act is done standing at a fixed place in an indoor room.
+fn at_station(d: &Content, a: &Pose) -> bool {
+    let r = &d.rooms[a.room];
+    if r.outdoor || r.building == "outside" || !r.beds.is_empty() {
+        return false;
+    }
+    match a.act {
+        Act::Work | Act::Assist => true,
+        Act::Personal => a.hobby.is_some_and(|h| d.hobby(h).indoor),
+        _ => false,
+    }
+}
+
+/// The place and heading (kernel convention) of a resident working at the
+/// bench, or behind the counter of an eating house.
+pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+    let (d, poses) = (&feed.data, &feed.view.poses);
+    let a = &poses[i];
+    if !at_station(d, a) {
+        return None;
+    }
+    let rank = poses[..i]
+        .iter()
+        .filter(|b| b.room == a.room && at_station(d, b))
+        .count();
+    let r = &d.rooms[a.room];
+    let l = r.depth as f32;
+    let counter = d.objects.iter().any(|o| o.room == a.room);
+    let row = (rank / BENCHES) as f32;
+    let (x, z) = if counter {
+        (8. + ((rank % 4) as f32 - 1.5) * 1.5, 7.9 + row * 1.4)
+    } else {
+        (bench_x(rank % BENCHES), -l * 0.38 + 1.5 + row * 1.4)
+    };
+    let yaw = d.yaw(a.room) as f32;
+    let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(x, 0., z);
+    // Face the bench: local -z, which is yaw + pi in the preview's frame.
+    let facing = yaw + std::f32::consts::PI;
+    Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
+}
+
+/// Shoulder angle for one arm. Negative raises the hand forward.
+pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) -> f32 {
+    let phase = now + i as f32 * 0.37;
+    if walking {
+        return -side * (now * 11.).sin() * 0.62;
+    }
+    let right = side > 0.;
+    let tool = held(d, a);
+    match a.act {
+        Act::Work | Act::Assist => match (tool, right) {
+            (Some(Kind::Hammer), true) => -1.1 + 0.6 * (phase * 7.).sin().max(-0.4),
+            (Some(Kind::Rod), true) => -1.0 + 0.12 * (phase * 1.3).sin(),
+            (Some(Kind::Book), _) => -1.0 + 0.05 * (phase * 2.).sin(),
+            (_, false) => -0.9,
+            _ => -0.6,
+        },
+        Act::Personal => match (tool, hobby_domain(d, a)) {
+            (Some(Kind::Hammer), _) if right => -1.0 + 0.4 * (phase * 4.).sin().max(-0.5),
+            (Some(Kind::Rod), _) if right => -1.0 + 0.1 * (phase * 1.1).sin(),
+            (Some(Kind::Book), _) => -0.9,
+            (None, Some("social")) => -1.8 + 0.7 * (phase * 3. + side).sin(),
+            (None, Some("land")) => 0.3 * side * (phase * 2.).sin(),
+            _ => -0.4,
+        },
+        Act::Eat | Act::Rest if a.seat.is_some() && right => -1.05 + 0.45 * (phase * 1.7).sin(),
+        Act::Eat if a.seat.is_some() => -0.5,
+        Act::Talk => {
+            if right {
+                -0.5 + 0.5 * (phase * 2.6).sin().max(-0.2)
+            } else {
+                0.1 * (phase * 1.9).sin()
+            }
+        }
+        _ => 0.,
+    }
+}
+
+pub fn swing(
+    feed: Res<Feed>,
+    mut arms: Query<(&Arm, &mut Transform)>,
+    mut tools: Query<(&Tool, &mut Visibility)>,
+    walking: Res<Walking>,
+) {
+    let d = &feed.data;
+    let now = feed.view.visual_time() as f32;
+    for (Arm(i, side), mut tr) in &mut arms {
+        let a = &feed.view.poses[*i];
+        let w = walking.0.get(*i).copied().unwrap_or(false);
+        tr.rotation = Quat::from_rotation_x(arm(d, a, *i, *side, w, now));
+    }
+    for (Tool(i, kind), mut vis) in &mut tools {
+        let a = &feed.view.poses[*i];
+        let show = held(d, a) == Some(*kind) && !walking.0.get(*i).copied().unwrap_or(false);
+        vis.set_if_neq(if show {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+/// Which residents the movement system found walking this frame.
+#[derive(Resource, Default)]
+pub struct Walking(pub Vec<bool>);
