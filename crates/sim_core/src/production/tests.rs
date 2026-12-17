@@ -101,6 +101,7 @@ fn harvest_is_routed_to_service_or_material_inventory() {
 #[test]
 fn workplace_tools_boost_harvest_wear_and_restore() {
     let mut sim = Sim::new(42, VILLAGE);
+    clear_stored_tools(&mut sim);
     let fish = sim
         .s
         .data
@@ -109,14 +110,6 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
         .position(|resource| resource.name == "groundfish")
         .unwrap();
     let work = sim.s.data.resources[fish].work;
-    let worker = sim
-        .s
-        .data
-        .people
-        .iter()
-        .find(|person| person.job == work)
-        .unwrap()
-        .id;
     let net = sim
         .s
         .data
@@ -132,6 +125,15 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
         .find(|recipe| recipe.output_item == net)
         .unwrap()
         .output_container;
+    sim.s.data.recipes.retain(|recipe| recipe.output_item == net);
+    let worker = sim
+        .s
+        .data
+        .people
+        .iter()
+        .find(|person| person.job == work && sim.may_make(person.id, &sim.s.data.recipes[0]))
+        .unwrap()
+        .id;
     assert_eq!(sim.get(worker).inventory[net], 0);
     assert_eq!(sim.container_item_count(cabinet, net), Some(0));
     let recipe = sim
@@ -278,6 +280,7 @@ fn additional_resource_harvest_and_totals_persist() {
 #[test]
 fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
     let mut sim = Sim::new(42, VILLAGE);
+    clear_stored_tools(&mut sim);
     let recipe_id = sim
         .s
         .data

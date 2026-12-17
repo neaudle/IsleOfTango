@@ -173,7 +173,7 @@ impl Sim {
                         && cabinet.name.contains("tool") == tool_cabinet
                 })
             };
-            if let Some(cabinet) = in_room(true).or(|| in_room(false)) {
+            if let Some(cabinet) = in_room(true).or_else(|| in_room(false)) {
                 container_inventory[cabinet][item] = 1;
             }
         }

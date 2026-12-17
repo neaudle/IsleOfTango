@@ -124,3 +124,5 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 - Resource routing, inventory bounds and day-boundary depletion tests.
 - Month and year invariant runs, replay checks and scaling benchmarks.
 - Native preview screenshots for visual inspection on supported graphics hardware.
+
+Workplace tools start in local storage. Workers can take them, return them before travel and pass them during accepted help. Exchange and handover events remain separately inspectable. Berry tools and recipes are at the upper meadow. Tool identity is by item kind and holder.

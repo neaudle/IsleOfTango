@@ -3,6 +3,6 @@ name = "baker peel"
 category = "tool"
 stack = 1
 hunger = 0
-workplace = "bay-bakery"
+workplace = "bay-upper-meadow"
 uses = 170
 harvest_bonus = 1
