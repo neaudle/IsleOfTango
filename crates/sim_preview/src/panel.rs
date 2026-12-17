@@ -147,6 +147,13 @@ pub fn panel(
                         focus(v, center(&d.rooms[j]) + Vec3::new(150., 0., 110.), 915.)
                     }
                 }
+                if ui
+                    .button("Harbor")
+                    .on_hover_text("Frame the Kettle Reach landing")
+                    .clicked()
+                {
+                    v.harbor();
+                }
                 // Jump to what is happening now: the room with the most people
                 // doing each thing, read from the kernel's current poses.
                 for (label, acts) in [

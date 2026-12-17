@@ -190,6 +190,48 @@ fn approximate_aleutian_light_has_shorter_and_lower_winter_days() {
     assert!(solar_elevation(172 * 1440 + 300) > solar_elevation(300));
 }
 
+// Two small points of land shelter the landing. This is the local preview
+// shoreline, not a second geographic model: routes stay in the simulation.
+const REACH_SHORE: [(f32, f32); 11] = [
+    (178., 0.),
+    (207., -8.),
+    (230., -24.),
+    (253., -33.),
+    (277., -19.),
+    (309., -8.),
+    (342., -4.),
+    (376., -5.),
+    (410., -16.),
+    (449., -21.),
+    (480., 0.),
+];
+
+fn shore_band(inner: f32, outer: f32, upper_y: f32, lower_y: f32) -> Mesh {
+    let mut verts = Vec::new();
+    let mut indices = Vec::new();
+    for (i, &(z, x)) in REACH_SHORE.iter().enumerate() {
+        // Fade the lower shelf into the old shore at both ends.
+        let offset = if i == 0 || i + 1 == REACH_SHORE.len() {
+            0.
+        } else {
+            outer
+        };
+        verts.extend([[x + inner, upper_y, z], [x - offset, lower_y, z]]);
+        if i > 0 {
+            let a = 2 * (i as u32 - 1);
+            indices.extend([a, a + 1, a + 2, a + 1, a + 3, a + 2]);
+        }
+    }
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, verts)
+    .with_inserted_indices(Indices::U32(indices));
+    mesh.compute_smooth_normals();
+    mesh
+}
+
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -244,6 +286,9 @@ pub fn setup(
         }
     }
     let cube = meshes.add(Cuboid::default());
+    let reach_grass = meshes.add(shore_band(42., 0., -0.025, -0.025));
+    let reach_gravel = meshes.add(shore_band(1., 6., -0.19, -1.38));
+    let reach_tide = meshes.add(shore_band(-5., 13., -1.26, -2.88));
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     let pine = meshes.add(Cone::new(0.5, 1.0));
     let body = meshes.add(Capsule3d::new(0.29, 0.53));
@@ -303,8 +348,15 @@ pub fn setup(
             Vec3::new(1188., 0.74, 1138.),
             None,
         );
+        if town.key == "reach" {
+            let shore = Vec3::new(coast, 0., 0.);
+            make(&reach_tide, 0x414e48, shore, id, Vec3::ONE, None);
+            make(&reach_gravel, 0x897762, shore, id, Vec3::ONE, None);
+            make(&reach_grass, 0x728769, shore, id, Vec3::ONE, None);
+        }
         for k in 0..112 {
-            if (53..=55).contains(&k) {
+            let local_cove = town.key == "reach" && (35..=65).contains(&k);
+            if local_cove || (53..=55).contains(&k) {
                 continue;
             }
             let t = k as f32;
@@ -394,6 +446,121 @@ pub fn setup(
                 None,
             );
         }
+        if town.key == "reach" {
+            // A low boat-repair shed on the sheltered side, away from the
+            // simulated road. The painted door and paired lamps face the water.
+            let shed = Vec3::new(x + 2.5, 0., 308.);
+            make(
+                &cube,
+                0x514b42,
+                shed + Vec3::Y * 0.12,
+                id,
+                Vec3::new(24., 0.3, 28.),
+                None,
+            );
+            make(
+                &cube,
+                0xaebba9,
+                shed + Vec3::Y * 3.15,
+                id,
+                Vec3::new(19., 6., 24.),
+                None,
+            );
+            for side in [-1., 1.] {
+                make(
+                    &cube,
+                    0x35444b,
+                    shed + Vec3::new(side * 5.1, 6.9, 0.),
+                    Quat::from_rotation_z(-side * 0.22),
+                    Vec3::new(10.9, 0.32, 26.),
+                    None,
+                );
+            }
+            for i in -5..=5 {
+                let z = i as f32 * 2.;
+                make(
+                    &cube,
+                    0x889a8b,
+                    shed + Vec3::new(-9.53, 3.65, z),
+                    id,
+                    Vec3::new(0.07, 4.7, 0.12),
+                    None,
+                );
+            }
+            make(
+                &cube,
+                0x24545b,
+                shed + Vec3::new(-9.64, 2.3, 0.),
+                id,
+                Vec3::new(0.24, 4.55, 7.4),
+                None,
+            );
+            make(
+                &cube,
+                0x829e98,
+                shed + Vec3::new(-9.79, 2.32, 0.),
+                id,
+                Vec3::new(0.07, 4.55, 0.11),
+                None,
+            );
+            for side in [-1., 1.] {
+                make(
+                    &cube,
+                    0x473f36,
+                    shed + Vec3::new(-9.77, 3.55, side * 7.8),
+                    id,
+                    Vec3::new(0.14, 2.1, 3.2),
+                    None,
+                );
+                make(
+                    &cube,
+                    0xe6b875,
+                    shed + Vec3::new(-9.87, 3.55, side * 7.8),
+                    id,
+                    Vec3::new(0.1, 1.59, 2.72),
+                    None,
+                );
+            }
+            let ramp_start = Vec3::new(x + 5.5, 0.012, 322.);
+            let ramp_end = Vec3::new(x + 17., 0.012, 349.);
+            let line = ramp_end - ramp_start;
+            make(
+                &cube,
+                0x777260,
+                ramp_start.lerp(ramp_end, 0.5),
+                Quat::from_rotation_y(line.x.atan2(line.z)),
+                Vec3::new(4.8, 0.045, line.length()),
+                None,
+            );
+            let loft = shed + Vec3::new(-7., 0.05, 16.5);
+            make(&cube, 0x8a7054, loft, id, Vec3::new(14., 0.18, 6.5), None);
+            for i in 0..3 {
+                make(
+                    &cube,
+                    0x8c6441,
+                    loft + Vec3::new(i as f32 * 2.05 - 2., 0.71, 0.8),
+                    id,
+                    Vec3::new(1.62, 1.2, 1.7),
+                    None,
+                );
+            }
+            // Stone fringe placement is deliberate rather than repeating an
+            // evenly spaced wall of boulders across the waterfront.
+            for (i, &(z, bank)) in REACH_SHORE.iter().enumerate().skip(1).take(9) {
+                for j in 0..3 {
+                    let x = coast + bank - 6. - j as f32 * 2.;
+                    let w = 3. + ((i * 3 + j * 2) % 8) as f32;
+                    make(
+                        &rock,
+                        [0x535c54, 0x626861, 0x796f5e][j],
+                        Vec3::new(x, -1.9, z + j as f32 * 4.5 - 3.2),
+                        Quat::from_rotation_y((i + j) as f32 * 0.54),
+                        Vec3::new(w, 1.85 + j as f32 * 0.42, w * 0.72),
+                        None,
+                    );
+                }
+            }
+        }
         // Waterfront service apron and mooring equipment. Decorative only.
         let yard = Vec3::new(x + 40., 0., 370.);
         make(&cube, 0x687474, yard, id, Vec3::new(54., 0.13, 51.), None);
@@ -455,6 +622,28 @@ pub fn setup(
         }
         let pier = Vec3::new(x - 34., -0.26, 370.);
         make(&cube, WOOD, pier, id, Vec3::new(158., 0.8, 14.), None);
+        if town.key == "reach" {
+            for board in 0..35 {
+                make(
+                    &cube,
+                    [0xa28059, 0x9c7953, 0xa7835e, 0x977651][board % 4],
+                    pier + Vec3::new(board as f32 * 4.48 - 76.2, 0.421, 0.),
+                    id,
+                    Vec3::new(4.36, 0.06, 13.1),
+                    None,
+                );
+            }
+            for side in [-1., 1.] {
+                make(
+                    &cube,
+                    0x66534a,
+                    pier + Vec3::new(-13., 0.55, side * 6.75),
+                    id,
+                    Vec3::new(124., 0.36, 0.57),
+                    None,
+                );
+            }
+        }
         for t in 0..9 {
             for sign in [-1., 1.] {
                 make(
