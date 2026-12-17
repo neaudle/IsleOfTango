@@ -14,12 +14,42 @@ landmarks=[
 {name="South Shoals",x=-2400.0,y=6100.0,z=-14.0},
 {name="Ribbon Beds",x=23000.0,y=5100.0,z=-5.0},
 {name="Cold Spring",x=19200.0,y=-2200.0,z=82.0},
-{name="Basalt Cut",x=4900.0,y=-3200.0,z=188.0}]
+{name="Basalt Cut",x=4900.0,y=-3200.0,z=188.0},
+{name="Reach Relay Salvage",x=580.0,y=500.0,z=0.0},
+{name="Bay Installation Stores",x=20480.0,y=380.0,z=0.0}]
+items=[
+{key="groundfish-chowder",name="groundfish chowder",category="meal",stack=2,hunger=220},
+{key="kelp-bowl",name="kelp bowl",category="meal",stack=2,hunger=240},
+{key="pantry-bread",name="pantry bread",category="meal",stack=3,hunger=180},
+{key="rain-cape",name="rain cape",category="clothing",stack=1,hunger=0},
+{key="field-kit",name="field kit",category="tool",stack=1,hunger=0,uses=40,harvest_bonus=1},
+{key="groundfish-net",name="groundfish net",category="tool",stack=1,hunger=0,workplace="reach-cooperative",uses=180,harvest_bonus=3},
+{key="kelp-knife",name="kelp knife",category="tool",stack=1,hunger=0,workplace="bay-kelp-shed",uses=120,harvest_bonus=2},
+{key="spring-pump",name="spring pump",category="tool",stack=1,hunger=0,workplace="bay-market",uses=240,harvest_bonus=8},
+{key="basalt-drill",name="basalt drill",category="tool",stack=1,hunger=0,workplace="reach-workshop",uses=120,harvest_bonus=2}]
+containers=[
+{key="reach-pantry",name="Reach pantry",category="storage",capacity=24,location="reach-co-op-shop"},
+{key="bay-pantry",name="Bay pantry",category="storage",capacity=18,location="bay-market"},
+{key="reach-tool-cabinet",name="Workshop tool cabinet",category="storage",capacity=12,location="reach-workshop"},
+{key="reach-relay-cabinet",name="Relay yard tool cabinet",category="storage",capacity=12,location="reach-relay-yard"},
+{key="reach-fishery-cabinet",name="Fishery tool cabinet",category="storage",capacity=12,location="reach-cooperative"},
+{key="bay-kelp-cabinet",name="Kelp shed tool cabinet",category="storage",capacity=12,location="bay-kelp-shed"},
+{key="bay-market-cabinet",name="Market tool cabinet",category="storage",capacity=12,location="bay-market"},
+{key="bay-forge-cabinet",name="Forge tool cabinet",category="storage",capacity=12,location="bay-forge"},
+{key="eva-backpack",name="Eva's backpack",category="backpack",capacity=6,owner=0},
+{key="bea-tote",name="Bea's shopping bag",category="bag",capacity=4,owner=1}]
 resources=[
-{name="groundfish",site=4,work=4,kg=420,limit=600,renew=24,take=6,edible=true,destination="reach-cafe"},
-{name="kelp",site=5,work=44,kg=280,limit=400,renew=16,take=5,edible=true,destination="bay-bakery"},
-{name="spring water",site=6,work=42,kg=800,limit=900,renew=90,take=20,edible=false,destination="bay-market",storage_capacity=1800,daily_use=20},
-{name="basalt",site=7,work=5,kg=18000,limit=18000,renew=0,take=3,edible=false,destination="reach-cooperative",storage_capacity=1200,daily_use=5}]
+{key="groundfish",name="groundfish",site=4,work=4,kg=420,limit=600,renew=24,take=6,edible=true,destination="reach-cafe"},
+{key="kelp",name="kelp",site=5,work=44,kg=280,limit=400,renew=16,take=5,edible=true,destination="bay-bakery"},
+{key="spring-water",name="spring water",site=6,work=42,kg=800,limit=900,renew=90,take=20,edible=false,destination="bay-market",storage_capacity=1800,daily_use=20},
+{key="basalt",name="basalt",site=7,work=5,kg=18000,limit=18000,renew=0,take=3,edible=false,destination="reach-cooperative",storage_capacity=1200,daily_use=5},
+{key="salvaged-cable",name="salvaged cable",site=8,work=9,kg=600,limit=900,renew=3,take=2,edible=false,destination="reach-cooperative",storage_capacity=900,daily_use=2},
+{key="reclaimed-steel",name="reclaimed steel",site=9,work=45,kg=900,limit=1200,renew=2,take=3,edible=false,destination="bay-market",storage_capacity=900,daily_use=2}]
+recipes=[
+{key="groundfish-net",workplace="reach-cooperative",inputs=[{resource="salvaged-cable",kg=4},{resource="basalt",kg=3}],output="groundfish-net",container="reach-fishery-cabinet"},
+{key="basalt-drill",workplace="reach-workshop",inputs=[{resource="basalt",kg=12},{resource="salvaged-cable",kg=4}],output="basalt-drill",container="reach-tool-cabinet"},
+{key="kelp-knife",workplace="bay-kelp-shed",inputs=[{resource="reclaimed-steel",kg=5},{resource="spring-water",kg=2}],output="kelp-knife",container="bay-kelp-cabinet"},
+{key="spring-pump",workplace="bay-market",inputs=[{resource="reclaimed-steel",kg=10},{resource="spring-water",kg=15}],output="spring-pump",container="bay-market-cabinet"}]
 latitude=52.35
 longitude=178.41
 region="Aleutian archipelago"
@@ -28,10 +58,10 @@ island="Isle of Tango"
 year=2410
 bodies=[{name="human",ideal=21,sleep=465},{name="engineered otter",ideal=17,sleep=495},{name="engineered wolf",ideal=23,sleep=440},{name="engineered fox",ideal=18,sleep=460},{name="engineered seal",ideal=16,sleep=490},{name="engineered bear",ideal=17,sleep=510},{name="engineered lynx",ideal=20,sleep=470},{name="Icon",ideal=18,sleep=0}]
 objects=[
-{key="reach-main", location="reach-cafe", supply=2,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="counter",slots=6,minutes=35},
-{key="reach-reserve", location="reach-co-op-shop", supply=5,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="prepared meals",slots=6,minutes=25},
-{key="bay-main", location="bay-bakery", supply=1,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="bakery",slots=12,minutes=30},
-{key="bay-reserve", location="bay-market", supply=5,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="lunch",slots=12,minutes=25}]
+{key="reach-main", location="reach-cafe", meals=["groundfish-chowder","pantry-bread"], supply=2,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="counter",slots=6,minutes=35},
+{key="reach-reserve", location="reach-co-op-shop", meals=["pantry-bread","groundfish-chowder"], supply=5,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="prepared meals",slots=6,minutes=25},
+{key="bay-main", location="bay-bakery", meals=["kelp-bowl","pantry-bread"], supply=1,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="bakery",slots=12,minutes=30},
+{key="bay-reserve", location="bay-market", meals=["pantry-bread","kelp-bowl"], supply=5,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="lunch",slots=12,minutes=25}]
 [[rooms]]
 key="reach-market-walk"
 town="reach"

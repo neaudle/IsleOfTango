@@ -17,6 +17,12 @@ introduced. LLM generation and explanation are intentionally excluded.
 - Seasonal edible-source renewal and bounded source extraction.
 - Edible harvest routed to authored local meal counters.
 - Persistent bounded material inventory for authored nonedible resources.
+- Authored room storage pantries plus backpack and bag containers with bounded item transfer and save/restore.
+- Keyed resource definitions with no fixed resource-count ceiling.
+- Authored multi-input workplace recipes consume stored materials and produce persistent tools.
+- Recipe output capacity, daily-use reserves, tool durability and structured craft events.
+- Data-driven meal varieties, carried items and household/service containers.
+- Pantry, backpack and shopping-bag item transfer with capacity and ownership checks.
 - Authored water and basalt maintenance demand at day boundaries.
 - Large clock jumps apply crossed-day consumption and renewal in one refresh.
 - Meal reserves, backup-counter fallback and supply-aware work selection.
@@ -31,6 +37,7 @@ introduced. LLM generation and explanation are intentionally excluded.
 
 - Two detailed settlements: Kettle Reach and Lantern Bay.
 - Keyed settlement, room, object, service and resource references.
+- Keyed material-processing recipes with same-settlement inputs and workplace storage.
 - Authored room membership, parents, doors, stairs, counters and public/private access.
 - Household beds, dining tables and stable seat assignments.
 - Staff, household, public and closed entry rules.
@@ -39,6 +46,7 @@ introduced. LLM generation and explanation are intentionally excluded.
 - A third tiny settlement used as a layout and restore test.
 - Synthetic rosters used for scaling and benchmark validation.
 - Islands, landmarks, climate, housing, jobs and fictional 2410 context.
+- Road and street networks
 
 ## Social behavior
 
@@ -82,14 +90,3 @@ introduced. LLM generation and explanation are intentionally excluded.
 - Resource routing, inventory bounds and day-boundary depletion tests.
 - Month and year invariant runs, replay checks and scaling benchmarks.
 - Native preview screenshots for visual inspection on supported graphics hardware.
-
-## Explicit boundaries
-
-- No LLM inference, language-model planning or LLM-generated social behavior.
-- No romance or health progression system.
-- No strategic political control or military gameplay.
-- No detailed products, individual procurement, supply contracts or replacement economy.
-- No collision, hearing or line-of-sight simulation.
-- No detailed terrain mesh, acoustic model or moving-obstacle avoidance.
-- No operational rail, air or regional freight network beyond the modeled ferry.
-- No blanket cross-platform replay or wall-clock performance claim.

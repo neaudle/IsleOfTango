@@ -46,6 +46,64 @@ impl Content {
         }
         let towns = keys(self.settlements.iter().map(|t| &t.key))?;
         let rooms = keys(self.rooms.iter().map(|r| &r.key))?;
+        keys(self.containers.iter().map(|c| &c.key))?;
+        for item in &mut self.items {
+            if item.stack == 0 || item.hunger < 0 {
+                return Err(format!("invalid item definition for {}", item.name));
+            }
+            item.work_room = item
+                .workplace
+                .as_ref()
+                .map(|key| lookup(&rooms, key))
+                .transpose()?;
+            match item.category.as_str() {
+                "meal" | "clothing"
+                    if item.workplace.is_none() && item.uses == 0 && item.harvest_bonus == 0 => {}
+                "tool" if item.stack == 1 && item.uses > 0 && item.harvest_bonus > 0 => {}
+                _ => return Err(format!("invalid item definition for {}", item.name)),
+            }
+        }
+        for container in &mut self.containers {
+            if container.capacity == 0
+                || container.category.trim().is_empty()
+                || !matches!(container.category.as_str(), "storage" | "backpack" | "bag")
+            {
+                return Err(format!(
+                    "invalid container definition for {}",
+                    container.name
+                ));
+            }
+            let room = container
+                .location
+                .as_ref()
+                .map(|key| lookup(&rooms, key))
+                .transpose()?;
+            let valid_owner = container
+                .owner
+                .is_some_and(|owner| owner < self.people.len());
+            if (container.category == "storage" && (room.is_none() || container.owner.is_some()))
+                || (matches!(container.category.as_str(), "backpack" | "bag")
+                    && (room.is_some() || !valid_owner))
+                || (valid_owner
+                    && container.category != "storage"
+                    && container
+                        .owner
+                        .is_some_and(|owner| self.people[owner].machine.is_some()))
+            {
+                return Err(format!(
+                    "invalid container placement for {}",
+                    container.name
+                ));
+            }
+            container.room = room;
+        }
+        let items = keys(self.items.iter().map(|i| &i.key))?;
+        for resource in &mut self.resources {
+            if resource.key.trim().is_empty() {
+                resource.key = resource.name.to_ascii_lowercase().replace(' ', "-");
+            }
+        }
+        let containers = keys(self.containers.iter().map(|container| &container.key))?;
         let mut index = Index {
             counters: vec![None; rooms.len()],
             ..Default::default()
@@ -69,6 +127,18 @@ impl Content {
         }
         for (id, o) in self.objects.iter_mut().enumerate() {
             o.room = lookup(&rooms, &o.location)?;
+            o.resolved_meals = o
+                .meals
+                .iter()
+                .map(|key| lookup(&items, key))
+                .collect::<Result<Vec<_>, _>>()?;
+            if o.resolved_meals.is_empty()
+                || o.resolved_meals
+                    .iter()
+                    .any(|&item| self.items[item].category != "meal")
+            {
+                return Err(format!("invalid meal item for {}", o.key));
+            }
             let room = &self.rooms[o.room];
             if o.tables.is_empty()
                 || (self.people.len() <= VILLAGE && o.slots > o.tables.len() * 6)
@@ -140,9 +210,7 @@ impl Content {
             diners[index.districts[p.home]] += 1;
         }
         index.diners = diners;
-        if self.resources.len() > 4 {
-            return Err("too many resources".into());
-        }
+        let mut resource_workplaces = BTreeSet::new();
         for resource in &mut self.resources {
             if resource.work >= rooms.len()
                 || resource.site >= self.landmarks.len()
@@ -158,6 +226,12 @@ impl Content {
                     && resource.storage_capacity.is_none())
             {
                 return Err(format!("invalid resource references for {}", resource.name));
+            }
+            if !resource_workplaces.insert(resource.work) {
+                return Err(format!(
+                    "multiple resources use workplace {}",
+                    self.rooms[resource.work].key
+                ));
             }
             let destination = if let Some(key) = &resource.destination {
                 lookup(&rooms, key)?
@@ -178,6 +252,48 @@ impl Content {
             }
             resource.destination_room = Some(destination);
             resource.service = if resource.edible { service } else { None };
+        }
+        let resources = keys(self.resources.iter().map(|resource| &resource.key))?;
+        keys(self.recipes.iter().map(|recipe| &recipe.key))?;
+        for recipe in &mut self.recipes {
+            recipe.work_room = lookup(&rooms, &recipe.workplace)?;
+            recipe.output_item = lookup(&items, &recipe.output)?;
+            recipe.output_container = lookup(&containers, &recipe.container)?;
+            let output = &self.items[recipe.output_item];
+            let container = &self.containers[recipe.output_container];
+            let workplace_town = index.districts[recipe.work_room];
+            if recipe.inputs.len() < 2
+                || output.category != "tool"
+                || output.work_room != Some(recipe.work_room)
+                || container.category != "storage"
+                || container.room != Some(recipe.work_room)
+            {
+                return Err(format!("invalid recipe definition for {}", recipe.key));
+            }
+            let mut input_resources = BTreeSet::new();
+            for input in &mut recipe.inputs {
+                input.resource_id = lookup(&resources, &input.resource)?;
+                let resource = &self.resources[input.resource_id];
+                if input.kg == 0
+                    || resource.edible
+                    || resource.storage_capacity.is_none()
+                    || index.districts[resource.work] != workplace_town
+                    || !input_resources.insert(input.resource_id)
+                {
+                    return Err(format!("invalid recipe input for {}", recipe.key));
+                }
+            }
+        }
+        for item in self.items.iter().filter(|item| item.category == "tool") {
+            if item
+                .work_room
+                .is_some_and(|room| !self.resources.iter().any(|resource| resource.work == room))
+            {
+                return Err(format!(
+                    "tool {} has no matching resource workplace",
+                    item.key
+                ));
+            }
         }
         index.walks = self.build_walks()?;
         index.beds = self.build_beds(&index.walks)?;
@@ -248,7 +364,41 @@ mod tests {
             |d| d.objects[0].tables.clear(),
             |d| d.objects[0].tables[1] = [99., 0.],
             |d| d.objects[0].tables[0] = d.objects[0].tables[1],
+            |d| d.items[0].key = d.items[1].key.clone(),
+            |d| {
+                d.items
+                    .iter_mut()
+                    .find(|item| item.key == "groundfish-net")
+                    .unwrap()
+                    .workplace = Some("missing".into())
+            },
+            |d| {
+                d.items
+                    .iter_mut()
+                    .find(|item| item.key == "groundfish-net")
+                    .unwrap()
+                    .workplace = Some("reach-cafe".into())
+            },
+            |d| {
+                d.items
+                    .iter_mut()
+                    .find(|item| item.key == "groundfish-net")
+                    .unwrap()
+                    .uses = 0
+            },
+            |d| {
+                d.items
+                    .iter_mut()
+                    .find(|item| item.key == "groundfish-net")
+                    .unwrap()
+                    .harvest_bonus = 0
+            },
+            |d| d.items[0].harvest_bonus = 1,
             |d| d.resources[0].work = d.rooms.len(),
+            |d| {
+                let work = d.resources[0].work;
+                d.resources[1].work = work;
+            },
             |d| d.resources[0].daily_use = 1,
             |d| d.resources[0].destination = Some("missing".into()),
             |d| d.resources[0].destination = Some("reach-cooperative".into()),
@@ -277,6 +427,53 @@ mod tests {
     }
 
     #[test]
+    fn recipes_require_local_materials_and_workplace_storage() {
+        let data = Sim::new(42, VILLAGE).s.data;
+        assert_eq!(data.recipes.len(), 4);
+        assert!(data.recipes.iter().all(|recipe| recipe.inputs.len() >= 2));
+        for change in [
+            (|d: &mut Content| d.recipes[0].inputs[0].resource = "missing".into())
+                as fn(&mut Content),
+            |d| {
+                d.recipes[0].inputs.pop();
+            },
+            |d| d.recipes[0].inputs[0].kg = 0,
+            |d| d.recipes[0].inputs[0].resource = "reclaimed-steel".into(),
+            |d| d.recipes[0].container = "bay-forge-cabinet".into(),
+            |d| d.recipes[0].inputs[1].resource = d.recipes[0].inputs[0].resource.clone(),
+            |d| d.recipes[0].output = "pantry-bread".into(),
+            |d| {
+                d.recipes[0].workplace = "reach-relay-yard".into();
+                d.recipes[0].container = "reach-relay-cabinet".into();
+            },
+        ] {
+            let mut invalid = data.clone();
+            change(&mut invalid);
+            assert!(invalid.resolve().is_err());
+        }
+    }
+
+    #[test]
+    fn legacy_resource_keys_are_derived_from_names() {
+        let mut data = Sim::new(42, VILLAGE).s.data;
+        data.recipes.clear();
+        for resource in &mut data.resources {
+            resource.key.clear();
+        }
+        data.resolve().unwrap();
+        assert!(
+            data.resources
+                .iter()
+                .any(|resource| resource.key == "spring-water")
+        );
+        assert!(
+            data.resources
+                .iter()
+                .any(|resource| resource.key == "reclaimed-steel")
+        );
+    }
+
+    #[test]
     fn legacy_ferry_without_service_data_keeps_room_capacity() {
         let mut data = Sim::new(42, VILLAGE).s.data;
         let ferry = data
@@ -294,6 +491,8 @@ mod tests {
     #[test]
     fn legacy_resources_keep_default_local_destinations() {
         let mut data = Sim::new(42, VILLAGE).s.data;
+        data.recipes.clear();
+        data.recipes.clear();
         for resource in &mut data.resources {
             resource.destination = None;
             resource.storage_capacity = None;
@@ -316,6 +515,38 @@ mod tests {
                 assert!(resource.service.is_none());
             }
         }
+    }
+
+    #[test]
+    fn resource_catalog_exceeds_legacy_limit() {
+        let mut data = Sim::new(42, VILLAGE).s.data;
+        assert!(data.resources.len() > 4);
+        let first = data.resources[0].clone();
+        let occupied: BTreeSet<_> = data
+            .resources
+            .iter()
+            .map(|resource| resource.work)
+            .collect();
+        let work = data
+            .rooms
+            .iter()
+            .enumerate()
+            .find(|(room, _)| {
+                data.district(*room) == data.district(first.work) && !occupied.contains(room)
+            })
+            .map(|(room, _)| room)
+            .unwrap();
+        let mut additional = first;
+        additional.key = "additional-test-harvest".into();
+        additional.key = "additional-test-harvest".into();
+        additional.name = "additional test harvest".into();
+        additional.work = work;
+        additional.destination = None;
+        additional.destination_room = None;
+        additional.service = None;
+        data.resources.push(additional);
+        data.resolve().unwrap();
+        assert!(data.resources.len() > 5);
     }
 
     #[test]
