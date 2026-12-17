@@ -781,35 +781,35 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Future 3D rendering of authoritative simulation state
 - [ ] Terrain elevation shading
 - [ ] Water rendering
-- [ ] Animated waves
+- [ ] Animated waves (first version: surf strips, ambient.rs; stills only, motion unjudged)
 - [ ] Vegetation rendering
 - [ ] Building exteriors
 - [ ] Building interiors
-- [ ] Furniture and placed objects
+- [ ] Furniture and placed objects (first version: home table/stools/stove/shelf and workroom benches in scene.rs (local decor, not canon))
 - [ ] Individual character appearance
 - [ ] Character clothing and equipment
-- [ ] Movement animations
+- [ ] Movement animations (first version: limb/arm swing, idle glance, breathing; --sequence frames)
 - [ ] Physical interaction animations
-- [ ] Posture changes
-- [ ] Carried objects
+- [ ] Posture changes (first version: seated at table/stool, workers at benches, shore line-up; activity.rs)
+- [ ] Carried objects (first version: tool roll, meal pail, rain cape from Agent.inventory by category, activity.rs; verified on Eva Holt seed 42 minute 5100)
 - [ ] Vehicles and boats
-- [ ] Weather effects
+- [ ] Weather effects (first version: rain/snow streaks and wet/snow ground from kernel weather, ambient.rs; checked with --force-rain/--force-snow and seed 42 minute 1320; contrast: dry day shows none)
 - [ ] Fog and atmospheric visibility
-- [ ] Day-night lighting
-- [ ] Interior lighting
+- [ ] Day-night lighting (first version: sun elevation lighting in scene.rs)
+- [ ] Interior lighting (first version: lights.rs: window glow and light pools when dark and room occupied; seed 42 22:00; contrast: empty rooms stay dark)
 - [ ] Seasonal visual changes
 - [ ] Construction and deterioration
 - [ ] Smooth camera movement
-- [ ] Character-following camera
+- [ ] Character-following camera (first version: Follow checkbox plus the Follow view inset)
 - [ ] Seamless zoom between island and room scales
 - [ ] Building cutaway views
 - [ ] Multiple simultaneous observation views (first version: top-bar "Follow view" toggle opens a picture-in-picture over-the-shoulder camera on the selected resident, `crates/sim_preview/src/pip.rs`; checked seed 42 minute 5100 `--capture-resident 0 --pip`, Eva Holt seated at her home table; contrast: toggle off = single view. Limits: one fixed inset, no per-view tilt/zoom, not yet exercised with live clicking.)
-- [ ] Visual indication of actual ongoing activities
+- [ ] Visual indication of actual ongoing activities (first version: stations, tools, smoke, dishes from kernel stock)
 
 <a id="area-30"></a>
 ### 30. Observer interface
 
-- [ ] Selectable characters
+- [ ] Selectable characters (first version: click or dropdown, bookmarks (not persisted))
 - [ ] Character profiles
 - [ ] Current activity inspection
 - [ ] Activity progress
@@ -823,11 +823,11 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Household inspection
 - [ ] Relationship graphs and social network visualization
 - [ ] Individual timelines
-- [ ] Village news feed
+- [ ] Village news feed (first version: observer.rs News window with census; seed 42 minute 5400)
 - [ ] Searchable event history
 - [ ] Causal event exploration
-- [ ] Interesting-event notifications
-- [ ] Automatic camera selection for interesting activities
+- [ ] Interesting-event notifications (first version: weighted notable-event feed in News window)
+- [ ] Automatic camera selection for interesting activities (first version: Auto camera in News window, 14 s cadence, scored from recent events)
 - [ ] Observer bookmarks for favorite characters and locations
 - [ ] Resource flow visualization
 - [ ] Economic overlays
