@@ -1,3 +1,31 @@
+# 17 December 2026 / Why a packed lunch did not stop a morning hunger
+
+The draft lunch-packing patch was traced through the planner, the counter and the
+carried-meal path. Seed 42 over one year, 74 residents: 247 unmet hunger checks and 98
+episodes at `1dc36fc`, 306 and 122 with the patch, while the 93 kernel tests and the
+doctor's monthly bounds pass. A portion is wrapped only at the end of a counter meal
+and eaten 141 minutes later at mean hunger 247, so 295 of 306 checks land on a
+resident-day that has not wrapped anything yet, 118 of 122 episodes open before that
+day's first wrap, and none opens with a portion in hand. The patch is a transfer, not a
+supply: counter meals 138,690 to 126,784, meals out of hand 3,902 to 15,883, 75 extra
+servings a year. Counter stock (mean 216 servings at breakfast, never empty in
+350,400 counter-minutes), travel and bag capacity were each measured and none binds;
+the deficit is the overnight gap. See the [investigation](docs/investigations/hunger-2026-12-17.md).
+
+| Seed 42, one year | `1dc36fc` | with the draft patch |
+| --- | ---: | ---: |
+| Unmet hunger checks | 247 | 306 |
+| Episodes | 98 | 122 |
+| Portions wrapped | 3,904 | 15,884 |
+| Meals eaten at a counter | 138,690 | 126,784 |
+| Meals eaten out of hand | 3,902 | 15,883 |
+
+The annual diagnostic in `crates/sim_cli/examples/hunger.rs` is read-only and reproduces
+both headline counts exactly, so the pair is a matched A/B on one binary. Raw logs and
+databases stayed in the local `evidence/` directory, now git-ignored. The patch was left
+uncommitted and unmerged; it also fails `cargo fmt --all -- --check` in its own test
+block. No kernel rule changed in this pass, so the year baseline stands.
+
 # 17 December 2026 / Following people across days
 
 [Selected chronicles](docs/CHRONICLES.md) include a seven-day edition and a follow-up on Tao Li. The earlier reader counted activities without following decisions. Seed 7 now shows an unanswered visit by Min Wu, a return to help Tanny and a choice of fiddling over chess that was still open at the cutoff. In seed 91 the Kwons' exchange took several meetings. The year exposed duplicate drumming aliases. The planner now rejects equivalent suggestions while preserving content keys and order.
