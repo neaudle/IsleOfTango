@@ -1,0 +1,31 @@
+key = "cal-hill"
+
+[identity]
+name = "Cal Hill"
+age = 24
+body = "engineered-lynx"
+role = "operator"
+
+[place]
+home = "bay-pearl"
+job = "bay-radio"
+
+[personality]
+social = 23
+duty = 42
+community = 77
+trust = 8
+likes = "theater"
+dislikes = "gossip"
+
+[story]
+task = "review links"
+goal = "perform on stage"
+history = "Apprenticed nearby, now working as a operator"
+memory = "Zoe brought a map"
+
+[relations]
+friend = "zoe-hill"
+
+[craft]
+skill = "links"

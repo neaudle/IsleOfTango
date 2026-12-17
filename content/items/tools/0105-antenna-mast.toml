@@ -1,0 +1,8 @@
+key = "antenna-mast"
+name = "antenna mast"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-radio"
+uses = 220
+harvest_bonus = 3

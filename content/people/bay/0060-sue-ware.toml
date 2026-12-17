@@ -1,0 +1,31 @@
+key = "sue-ware"
+
+[identity]
+name = "Sue Ware"
+age = 51
+body = "engineered-wolf"
+role = "fitter"
+
+[place]
+home = "bay-wind"
+job = "bay-forge"
+
+[personality]
+social = 61
+duty = 55
+community = 86
+trust = 12
+likes = "hiking"
+dislikes = "gossip"
+
+[story]
+task = "clean tools"
+goal = "grow herbs"
+history = "Grew up by the spring, now a fitter"
+memory = "Mal repaired the stove"
+
+[relations]
+friend = "mal-ware"
+
+[craft]
+skill = "welding"

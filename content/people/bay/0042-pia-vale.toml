@@ -1,0 +1,31 @@
+key = "pia-vale"
+
+[identity]
+name = "Pia Vale"
+age = 49
+body = "engineered-seal"
+role = "mechanic"
+
+[place]
+home = "bay-loft"
+job = "bay-forge"
+
+[personality]
+social = 31
+duty = 49
+community = 47
+trust = 12
+likes = "gardening"
+dislikes = "smoke"
+
+[story]
+task = "test hoist"
+goal = "grow citrus"
+history = "Former seasonal worker, now working as a mechanic"
+memory = "Ana brought a map"
+
+[relations]
+friend = "ana-li"
+
+[craft]
+skill = "hoist"

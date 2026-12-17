@@ -1,0 +1,31 @@
+key = "joy-lim"
+
+[identity]
+name = "Joy Lim"
+age = 40
+body = "engineered-fox"
+role = "ferry hand"
+
+[place]
+home = "bay-cloud"
+job = "bay-ferry"
+
+[personality]
+social = 80
+duty = 94
+community = 51
+trust = 12
+likes = "chess"
+dislikes = "noise"
+
+[story]
+task = "secure gangway"
+goal = "adopt a dog"
+history = "Moved from Kettle Reach, now a ferry hand"
+memory = "Teo repaired the stove"
+
+[relations]
+friend = "teo-ware"
+
+[craft]
+skill = "navigation"

@@ -1,0 +1,31 @@
+key = "ren-aras"
+
+[identity]
+name = "Ren Aras"
+age = 65
+body = "engineered-bear"
+role = "buyer"
+
+[place]
+home = "reach-tide"
+job = "reach-co-op-shop"
+
+[personality]
+social = 60
+duty = 95
+community = 55
+trust = -6
+likes = "pottery"
+dislikes = "drums"
+
+[story]
+task = "audit orders"
+goal = "reduce waste"
+history = "Raised near the harbor, now working as a buyer"
+memory = "Dev lost a parcel"
+
+[relations]
+friend = "dev-aras"
+
+[craft]
+skill = "orders"

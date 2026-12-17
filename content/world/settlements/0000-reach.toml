@@ -1,0 +1,11 @@
+key = "reach"
+name = "Kettle Reach"
+origin_x = 0.0
+center = "reach-market-walk"
+gather = "reach-hall-yard"
+visit = "bay"
+primary = "reach-main"
+backup = "reach-reserve"
+full_slots = 18
+trail = "reach-ridge-trail"
+shore = "reach-north-point"

@@ -1,34 +1,8 @@
 use super::*;
 
-// Root fields precede array tables. Room and resident order defines persistent IDs.
-pub(super) const VILLAGE_TOML: &str = concat!(
-    include_str!("../../../content/island.toml"),
-    "\n",
-    include_str!("../../../content/bodies.toml"),
-    "\n",
-    include_str!("../../../content/items.toml"),
-    "\n",
-    include_str!("../../../content/production.toml"),
-    "\n",
-    include_str!("../../../content/services.toml"),
-    "\n",
-    include_str!("../../../content/craft.toml"),
-    "\n",
-    include_str!("../../../content/rooms/reach.toml"),
-    "\n",
-    include_str!("../../../content/rooms/bay.toml"),
-    "\n",
-    include_str!("../../../content/rooms/wild.toml"),
-    "\n",
-    include_str!("../../../content/people/reach.toml"),
-    "\n",
-    include_str!("../../../content/people/bay.toml"),
-    "\n",
-    include_str!("../../../content/people/icons.toml"),
-    "\n",
-    include_str!("../../../content/people/bay-extension.toml"),
-    "\n",
-);
+mod tree;
+// The island is assembled from the `content/` tree by key; see `tree.rs`.
+pub(super) use tree::village_toml;
 
 #[derive(Default, Clone, Debug)]
 pub struct Index {
@@ -92,7 +66,9 @@ impl Content {
             match item.category.as_str() {
                 "meal" | "clothing"
                     if item.workplace.is_none() && item.uses == 0 && item.harvest_bonus == 0 => {}
-                "tool" if item.stack == 1 && item.uses > 0 && item.harvest_bonus > 0 => {}
+                "tool" if item.stack == 1
+                    && item.uses > 0
+                    && (item.harvest_bonus > 0 || item.carry_kg > 0) => {}
                 _ => return Err(format!("invalid item definition for {}", item.name)),
             }
         }
@@ -202,8 +178,14 @@ impl Content {
             let backup = lookup(&services, &t.backup)?;
             let center = lookup(&rooms, &t.center)?;
             let gather = lookup(&rooms, &t.gather)?;
-            let trail = t.trail.as_deref().map_or(Ok(center), |k| lookup(&rooms, k))?;
-            let shore = t.shore.as_deref().map_or(Ok(center), |k| lookup(&rooms, k))?;
+            let trail = t
+                .trail
+                .as_deref()
+                .map_or(Ok(center), |k| lookup(&rooms, k))?;
+            let shore = t
+                .shore
+                .as_deref()
+                .map_or(Ok(center), |k| lookup(&rooms, k))?;
             if primary == backup
                 || t.full_slots == 0
                 || [
@@ -393,7 +375,27 @@ impl Content {
         }
         let resources = keys(self.resources.iter().map(|resource| &resource.key))?;
         keys(self.recipes.iter().map(|recipe| &recipe.key))?;
+        let mut specialty_keys = BTreeSet::new();
+        for s in &self.specialties {
+            if s.teach_minutes == 0 || !specialty_keys.insert(s.key.as_str()) {
+                return Err(format!("invalid specialty {}", s.key));
+            }
+        }
+        for p in &self.people {
+            if let Some(key) = p.specialties.iter().find(|k| !specialty_keys.contains(k.as_str())) {
+                return Err(format!("{} holds unknown specialty {key}", p.name));
+            }
+        }
         for recipe in &mut self.recipes {
+            recipe.specialty_id = match &recipe.specialty {
+                Some(key) => Some(
+                    self.specialties
+                        .iter()
+                        .position(|s| &s.key == key)
+                        .ok_or_else(|| format!("{} needs unknown specialty {key}", recipe.key))?,
+                ),
+                None => None,
+            };
             recipe.work_room = lookup(&rooms, &recipe.workplace)?;
             recipe.output_item = lookup(&items, &recipe.output)?;
             recipe.output_container = lookup(&containers, &recipe.container)?;
@@ -420,6 +422,29 @@ impl Content {
                 {
                     return Err(format!("invalid recipe input for {}", recipe.key));
                 }
+            }
+        }
+        let ingredients = self
+            .items
+            .iter()
+            .map(|item| {
+                item.ingredients
+                    .iter()
+                    .map(|key| lookup(&resources, key))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        for (item, ids) in self.items.iter_mut().zip(ingredients) {
+            item.resolved_ingredients = ids;
+            if item.category != "meal" && !item.ingredients.is_empty()
+                || item.resolved_ingredients.iter().any(|&id| !self.resources[id].edible)
+            {
+                return Err(format!("invalid ingredients for {}", item.key));
+            }
+        }
+        for o in &self.objects {
+            if !o.resolved_meals.iter().any(|&m| self.items[m].ingredients.is_empty()) {
+                return Err(format!("{} needs a menu dish that needs no harvest", o.key));
             }
         }
         for item in self.items.iter().filter(|item| item.category == "tool") {
@@ -568,7 +593,7 @@ mod tests {
     #[test]
     fn recipes_require_local_materials_and_workplace_storage() {
         let data = Sim::new(42, VILLAGE).s.data;
-        assert_eq!(data.recipes.len(), 4);
+        assert!(data.recipes.len() >= 11);
         assert!(data.recipes.iter().all(|recipe| recipe.inputs.len() >= 2));
         for change in [
             (|d: &mut Content| d.recipes[0].inputs[0].resource = "missing".into())
@@ -593,9 +618,43 @@ mod tests {
     }
 
     #[test]
+    fn dish_ingredients_must_be_edible_harvests_and_menus_keep_pantry_fare() {
+        let data = Sim::new(42, VILLAGE).s.data;
+        assert!(data.items.iter().any(|i| i.resolved_ingredients.len() == 2));
+        for change in [
+            (|d: &mut Content| {
+                let dish = d.items.iter_mut().find(|i| i.category == "meal").unwrap();
+                dish.ingredients = vec!["missing".into()];
+            }) as fn(&mut Content),
+            |d| {
+                let dish = d.items.iter_mut().find(|i| i.category == "meal").unwrap();
+                dish.ingredients = vec!["basalt".into()];
+            },
+            |d| {
+                let dish = d.items.iter_mut().find(|i| i.category == "tool").unwrap();
+                dish.ingredients = vec!["groundfish".into()];
+            },
+            |d| {
+                let bread = d.items.iter().position(|i| i.ingredients.is_empty() && i.category == "meal").unwrap();
+                let _ = bread;
+                for i in d.items.iter_mut().filter(|i| i.category == "meal") {
+                    i.ingredients = vec!["groundfish".into()];
+                }
+            },
+        ] {
+            let mut invalid = data.clone();
+            change(&mut invalid);
+            assert!(invalid.resolve().is_err());
+        }
+    }
+
+    #[test]
     fn legacy_resource_keys_are_derived_from_names() {
         let mut data = Sim::new(42, VILLAGE).s.data;
         data.recipes.clear();
+        for item in &mut data.items {
+            item.ingredients.clear();
+        }
         for resource in &mut data.resources {
             resource.key.clear();
         }
@@ -658,7 +717,7 @@ mod tests {
 
     #[test]
     fn legacy_resources_default_to_natural_origin() {
-        let mut value: toml::Value = toml::from_str(VILLAGE_TOML).unwrap();
+        let mut value: toml::Value = toml::from_str(village_toml()).unwrap();
         for resource in value["resources"].as_array_mut().unwrap() {
             resource.as_table_mut().unwrap().remove("origin");
         }

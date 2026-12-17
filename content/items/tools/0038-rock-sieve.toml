@@ -1,0 +1,8 @@
+key = "rock-sieve"
+name = "rock sieve"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-workshop"
+uses = 80
+harvest_bonus = 1

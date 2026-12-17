@@ -1,0 +1,31 @@
+key = "finn-holt"
+
+[identity]
+name = "Finn Holt"
+age = 32
+body = "human"
+role = "Grader"
+
+[place]
+home = "reach-tern"
+job = "reach-cooperative"
+
+[personality]
+social = 49
+duty = 47
+community = 61
+trust = 7
+likes = "singing"
+dislikes = "delays"
+
+[story]
+task = "tune the piano"
+goal = "lead a choir"
+history = "Left a factory job inland"
+memory = "Eva forgot a rehearsal"
+
+[relations]
+friend = "eva-holt"
+
+[craft]
+skill = "quality control"

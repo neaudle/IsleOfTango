@@ -1,0 +1,8 @@
+key = "clam-rake"
+name = "clam rake"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-harbor"
+uses = 120
+harvest_bonus = 2

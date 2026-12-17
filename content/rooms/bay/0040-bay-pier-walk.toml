@@ -1,0 +1,15 @@
+key = "bay-pier-walk"
+name = "Pier walk"
+town = "bay"
+building = "outside"
+parent = "bay-ferry"
+outdoor = true
+width = 32.0
+depth = 22.0
+portal = "path"
+private = false
+x = 20260.125
+y = 250.0
+z = 0.0
+capacity = 64
+temperature = 11

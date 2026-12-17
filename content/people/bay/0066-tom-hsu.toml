@@ -1,0 +1,31 @@
+key = "tom-hsu"
+
+[identity]
+name = "Tom Hsu"
+age = 29
+body = "engineered-seal"
+role = "ferry hand"
+
+[place]
+home = "bay-quay"
+job = "bay-ferry"
+
+[personality]
+social = 31
+duty = 74
+community = 80
+trust = 12
+likes = "poetry"
+dislikes = "clutter"
+
+[story]
+task = "secure gangway"
+goal = "grow herbs"
+history = "Worked aboard the ferry, now a ferry hand"
+memory = "El repaired the stove"
+
+[relations]
+friend = "el-hsu"
+
+[craft]
+skill = "navigation"

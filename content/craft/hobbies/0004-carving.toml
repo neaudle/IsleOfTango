@@ -1,0 +1,8 @@
+key = "carving"
+name = "carving"
+domain = "craft"
+venue = "home"
+indoor = true
+rest = 25
+social = 4
+mood = 30

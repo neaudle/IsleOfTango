@@ -1,0 +1,8 @@
+key = "weighing-scale"
+name = "weighing scale"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-co-op-shop"
+uses = 220
+harvest_bonus = 1

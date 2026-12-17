@@ -1,0 +1,31 @@
+key = "noor-aras"
+
+[identity]
+name = "Noor Aras"
+age = 34
+body = "human"
+role = "angler"
+
+[place]
+home = "reach-tide"
+job = "reach-cooperative"
+
+[personality]
+social = 91
+duty = 44
+community = 88
+trust = 8
+likes = "singing"
+dislikes = "late boats"
+
+[story]
+task = "check floats"
+goal = "lead a crew"
+history = "Former seasonal worker, now working as a angler"
+memory = "Ren helped in a storm"
+
+[relations]
+friend = "ren-aras"
+
+[craft]
+skill = "floats"

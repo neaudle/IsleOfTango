@@ -1,0 +1,31 @@
+key = "jo-dunn"
+
+[identity]
+name = "Jo Dunn"
+age = 36
+body = "human"
+role = "Medic"
+
+[place]
+home = "reach-red"
+job = "reach-clinic"
+
+[personality]
+social = 23
+duty = 51
+community = 48
+trust = 15
+likes = "chess"
+dislikes = "fiddling"
+
+[story]
+task = "check supplies"
+goal = "study sleep"
+history = "Was once a ferry steward"
+memory = "Ari brought soup"
+
+[relations]
+friend = "ari-fox"
+
+[craft]
+skill = "diagnostics"

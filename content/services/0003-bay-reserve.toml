@@ -1,0 +1,8 @@
+key = "bay-reserve"
+name = "lunch"
+location = "bay-market"
+meals = ["pantry-bread", "kelp-bowl", "berry-bake", "sunfall-flatbread", "smoked-kelp-ribbons", "berry-compote-toast", "crisped-kelp", "kelp-broth", "berry-porridge"]
+supply = 5
+tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
+slots = 12
+minutes = 25

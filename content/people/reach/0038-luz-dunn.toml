@@ -1,0 +1,31 @@
+key = "luz-dunn"
+
+[identity]
+name = "Luz Dunn"
+age = 29
+body = "engineered-bear"
+role = "librarian"
+
+[place]
+home = "reach-cove"
+job = "reach-hall-yard"
+
+[personality]
+social = 57
+duty = 43
+community = 49
+trust = 8
+likes = "jazz"
+dislikes = "static"
+
+[story]
+task = "mend books"
+goal = "write a play"
+history = "Grew up inland, now working as a librarian"
+memory = "Ash shared a crossing"
+
+[relations]
+friend = "ash-dunn"
+
+[craft]
+skill = "books"

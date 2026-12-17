@@ -1,0 +1,8 @@
+key = "dancing"
+name = "dancing"
+domain = "social"
+venue = "gather"
+indoor = false
+rest = 25
+social = 28
+mood = 42

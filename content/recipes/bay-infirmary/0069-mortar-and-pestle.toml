@@ -1,0 +1,5 @@
+key = "mortar-and-pestle"
+workplace = "bay-infirmary"
+inputs = [{ resource = "driftwood", kg = 5 }, { resource = "reclaimed-steel", kg = 3 }]
+output = "mortar-and-pestle"
+container = "bay-infirmary-cabinet"

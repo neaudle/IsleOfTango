@@ -1,0 +1,5 @@
+key = "bucket-chain"
+workplace = "bay-market"
+inputs = [{ resource = "reclaimed-steel", kg = 8 }, { resource = "tarred-rope", kg = 5 }, { resource = "spring-water", kg = 6 }]
+output = "bucket-chain"
+container = "bay-market-cabinet"

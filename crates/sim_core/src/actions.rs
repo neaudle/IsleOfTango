@@ -39,6 +39,12 @@ impl Sim {
         let machine = p.machine.is_some();
         let temp = self.temperature(to);
         let ideal = self.s.data.bodies[p.body].ideal;
+        // The tool belongs to the room whose work it does, and the next pair of
+        // hands there needs it: a resident walking out of the shop with the
+        // shop's tool leaves the work there standing idle.
+        if !machine && act == Travel && old != to {
+            self.leave_the_tool(i, old);
+        }
         if act != Wake {
             self.s.stats.completed += 1;
         }
@@ -49,7 +55,34 @@ impl Sim {
                 let menu = &self.s.data.objects[k].resolved_meals;
                 relief = Some(i32::MAX);
                 if !menu.is_empty() {
-                    let item = menu[draw(self.s.seed, i, self.s.clock.now) as usize % menu.len()];
+                    // A dish is cooked from the day's harvest, so a cook reaches for
+                    // it in proportion to how well stocked its scarcest ingredient is.
+                    // Pantry fare is always at hand (weight 2), and nothing is ever off the menu.
+                    let weight = |m: Id| {
+                        self.s.data.items[m]
+                            .resolved_ingredients
+                            .iter()
+                            .map(|&r| {
+                                let r = &self.s.data.resources[r];
+                                (r.kg * 4 / r.limit.max(1)).min(3) as u64 + 1
+                            })
+                            .min()
+                            .unwrap_or(2)
+                    };
+                    let total: u64 = menu.iter().map(|&m| weight(m)).sum();
+                    let mut pick = draw(self.s.seed, i, self.s.clock.now) as u64 % total;
+                    let item = *menu
+                        .iter()
+                        .find(|&&m| {
+                            let w = weight(m);
+                            let hit = pick < w;
+                            pick = pick.saturating_sub(w);
+                            hit
+                        })
+                        .unwrap();
+                    let food = &self.s.data.items[item];
+                    let note = format!("Ate {} at {}", food.name, self.s.data.rooms[old].name);
+                    self.log(i, "items", "ate", None, note, vec![]);
                     let food = &self.s.data.items[item];
                     relief = Some(food.hunger);
                     let reserve = self.s.data.index.diners[self.s.data.district(old)] / 2;
@@ -207,7 +240,11 @@ impl Sim {
             self.s.stats.crossings += 1;
         }
         if act == Work {
+            self.apprentice(i, to, d as u64);
             self.complete_work(i, to);
+            // The work takes its tool with it, if the tool is in the room's
+            // cabinet and the resident's hands are empty of it.
+            self.take_up_the_tool(i, to);
         }
         if self.s.data.primary(to) && act == Travel {
             self.observe(i)

@@ -1,0 +1,15 @@
+key = "reach-hall-yard"
+name = "Hall yard"
+town = "reach"
+building = "building-8"
+parent = "reach-market-walk"
+outdoor = true
+width = 36.0
+depth = 24.0
+portal = "door"
+private = false
+x = 260.125
+y = 430.0
+z = 0.0
+capacity = 64
+temperature = 11

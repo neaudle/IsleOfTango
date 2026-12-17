@@ -1,0 +1,8 @@
+key = "bandage-roller"
+name = "bandage roller"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-clinic"
+uses = 150
+harvest_bonus = 2

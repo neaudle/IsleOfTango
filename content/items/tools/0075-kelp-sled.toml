@@ -1,0 +1,10 @@
+key = "kelp-sled"
+name = "kelp sled"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-kelp-shed"
+uses = 200
+harvest_bonus = 3
+carry_kg = 90
+pace = 85

@@ -1,5 +1,0 @@
-objects=[
-{key="reach-main", location="reach-cafe", meals=["groundfish-chowder","shellfish-stew","pantry-bread"], supply=2,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="counter",slots=6,minutes=35},
-{key="reach-reserve", location="reach-co-op-shop", meals=["pantry-bread","groundfish-chowder","shellfish-stew"], supply=5,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="prepared meals",slots=6,minutes=25},
-{key="bay-main", location="bay-bakery", meals=["kelp-bowl","berry-bake","pantry-bread"], supply=1,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="bakery",slots=12,minutes=30},
-{key="bay-reserve", location="bay-market", meals=["pantry-bread","kelp-bowl","berry-bake"], supply=5,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="lunch",slots=12,minutes=25}]

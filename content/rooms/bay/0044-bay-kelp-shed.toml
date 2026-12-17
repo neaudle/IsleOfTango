@@ -1,0 +1,16 @@
+key = "bay-kelp-shed"
+name = "Kelp shed"
+town = "bay"
+building = "east-4"
+parent = "bay-ferry"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 20040.0
+y = 500.0
+z = 0.0
+capacity = 64
+temperature = 20

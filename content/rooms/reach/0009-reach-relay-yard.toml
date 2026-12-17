@@ -1,0 +1,15 @@
+key = "reach-relay-yard"
+name = "Relay yard"
+town = "reach"
+building = "building-9"
+parent = "reach-hill-path"
+outdoor = true
+width = 32.0
+depth = 22.0
+portal = "door"
+private = false
+x = 580.0
+y = 500.0
+z = 0.0
+capacity = 64
+temperature = 11

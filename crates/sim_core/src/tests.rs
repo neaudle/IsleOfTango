@@ -143,7 +143,11 @@ fn wild_places_are_walked_out_to() {
             }
         }
     }
-    println!("wild visitors {:?} minutes {:?}", visits.iter().map(|v| v.len()).collect::<Vec<_>>(), minutes);
+    println!(
+        "wild visitors {:?} minutes {:?}",
+        visits.iter().map(|v| v.len()).collect::<Vec<_>>(),
+        minutes
+    );
     assert!(minutes.iter().all(|&m| m > 0), "{minutes:?}");
 }
 #[test]

@@ -1,0 +1,12 @@
+key = "sea-salt"
+name = "sea salt"
+origin = "natural"
+site = "south-shoals"
+work = "reach-co-op-shop"
+kg = 500
+limit = 700
+renew = 10
+take = 4
+edible = false
+storage_capacity = 600
+daily_use = 2

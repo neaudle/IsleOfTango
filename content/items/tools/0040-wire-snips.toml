@@ -1,0 +1,8 @@
+key = "wire-snips"
+name = "wire snips"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-relay-yard"
+uses = 130
+harvest_bonus = 2

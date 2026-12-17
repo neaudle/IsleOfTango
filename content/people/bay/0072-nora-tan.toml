@@ -1,0 +1,31 @@
+key = "nora-tan"
+
+[identity]
+name = "Nora Tan"
+age = 57
+body = "engineered-lynx"
+role = "permit clerk"
+
+[place]
+home = "bay-sill"
+job = "bay-council"
+
+[personality]
+social = 69
+duty = 93
+community = 74
+trust = 12
+likes = "painting"
+dislikes = "crowds"
+
+[story]
+task = "check permits"
+goal = "grow herbs"
+history = "Grew up by the spring, now a permit clerk"
+memory = "Gil repaired the stove"
+
+[relations]
+friend = "gil-tan"
+
+[craft]
+skill = "filing"

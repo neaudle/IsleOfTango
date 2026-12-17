@@ -1,0 +1,8 @@
+key = "splicing-vise"
+name = "splicing vise"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-relay-yard"
+uses = 220
+harvest_bonus = 3

@@ -1,0 +1,8 @@
+key = "gavel"
+name = "council gavel"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-council"
+uses = 250
+harvest_bonus = 1

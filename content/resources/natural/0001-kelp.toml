@@ -1,0 +1,11 @@
+key = "kelp"
+name = "kelp"
+origin = "natural"
+site = "ribbon-beds"
+work = "bay-kelp-shed"
+kg = 280
+limit = 400
+renew = 16
+take = 5
+edible = true
+destination = "bay-bakery"

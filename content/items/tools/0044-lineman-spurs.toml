@@ -1,0 +1,8 @@
+key = "lineman-spurs"
+name = "lineman spurs"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-relay-yard"
+uses = 120
+harvest_bonus = 1

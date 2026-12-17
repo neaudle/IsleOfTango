@@ -1,0 +1,8 @@
+key = "fishing"
+name = "fishing"
+domain = "sea"
+venue = "shore"
+indoor = false
+rest = 30
+social = 10
+mood = 36

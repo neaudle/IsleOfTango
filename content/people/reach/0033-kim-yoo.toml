@@ -1,0 +1,31 @@
+key = "kim-yoo"
+
+[identity]
+name = "Kim Yoo"
+age = 40
+body = "engineered-otter"
+role = "surveyor"
+
+[place]
+home = "reach-skiff"
+job = "reach-office"
+
+[personality]
+social = 52
+duty = 88
+community = 85
+trust = -6
+likes = "tango"
+dislikes = "smoke"
+
+[story]
+task = "mark easements"
+goal = "qualify as a diver"
+history = "Grew up inland, now working as a surveyor"
+memory = "Jules lost a parcel"
+
+[relations]
+friend = "jules-yoo"
+
+[craft]
+skill = "easements"

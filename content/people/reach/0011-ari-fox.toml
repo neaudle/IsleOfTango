@@ -1,0 +1,31 @@
+key = "ari-fox"
+
+[identity]
+name = "Ari Fox"
+age = 46
+body = "engineered-wolf"
+role = "Dispatcher"
+
+[place]
+home = "reach-red"
+job = "reach-cooperative"
+
+[personality]
+social = 63
+duty = 34
+community = 81
+trust = -3
+likes = "baking"
+dislikes = "clutter"
+
+[story]
+task = "sort crates"
+goal = "shorten crossings"
+history = "Shares a flat with a friend"
+memory = "Jo broke a dish"
+
+[relations]
+friend = "jo-dunn"
+
+[craft]
+skill = "routing"

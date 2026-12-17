@@ -1,0 +1,5 @@
+key = "quill-pen"
+workplace = "reach-office"
+inputs = [{ resource = "paper-stock", kg = 2 }, { resource = "sea-salt", kg = 1 }]
+output = "quill-pen"
+container = "reach-office-cabinet"

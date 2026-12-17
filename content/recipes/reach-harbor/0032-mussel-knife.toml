@@ -1,0 +1,5 @@
+key = "mussel-knife"
+workplace = "reach-harbor"
+inputs = [{ resource = "basalt", kg = 3 }, { resource = "sea-salt", kg = 2 }]
+output = "mussel-knife"
+container = "reach-harbor-cabinet"

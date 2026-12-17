@@ -1,0 +1,31 @@
+key = "inez-jain"
+
+[identity]
+name = "Inez Jain"
+age = 26
+body = "engineered-seal"
+role = "cashier"
+
+[place]
+home = "reach-pine"
+job = "reach-co-op-shop"
+
+[personality]
+social = 39
+duty = 56
+community = 84
+trust = 16
+likes = "radio"
+dislikes = "drums"
+
+[story]
+task = "label shelves"
+goal = "host a music show"
+history = "Returned after training away, now working as a cashier"
+memory = "Sky brought a map"
+
+[relations]
+friend = "sky-jain"
+
+[craft]
+skill = "shelves"

@@ -1,0 +1,36 @@
+key = "tanny"
+
+[identity]
+name = "Tanny"
+age = 255
+body = "icon"
+role = "deterrence watch"
+
+[place]
+home = "reach-perch"
+job = "reach-lookout"
+
+[personality]
+social = 85
+duty = 85
+community = 94
+trust = 23
+likes = "cooking"
+dislikes = "noise"
+
+[story]
+task = "review coastal coverage"
+goal = "preserve the community kitchen"
+history = "Longtime island defender and neighbor"
+memory = "Jetty lent tools"
+
+[relations]
+friend = "jetty"
+
+[craft]
+skill = "coastal coverage"
+
+[machine]
+platform = "BSR Sunbeam / ravenlike"
+onboard_compute = 100
+interfaces = ["local voice", "island network"]

@@ -1,0 +1,8 @@
+key = "baking"
+name = "baking"
+domain = "craft"
+venue = "shop"
+indoor = true
+rest = 20
+social = 16
+mood = 26

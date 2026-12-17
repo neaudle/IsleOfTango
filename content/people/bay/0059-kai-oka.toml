@@ -1,0 +1,31 @@
+key = "kai-oka"
+
+[identity]
+name = "Kai Oka"
+age = 38
+body = "engineered-seal"
+role = "medic"
+
+[place]
+home = "bay-east"
+job = "bay-infirmary"
+
+[personality]
+social = 32
+duty = 42
+community = 55
+trust = 12
+likes = "poetry"
+dislikes = "delays"
+
+[story]
+task = "review cases"
+goal = "teach sailing"
+history = "Moved from Kettle Reach, now a medic"
+memory = "Lin carried supplies"
+
+[relations]
+friend = "lin-oka"
+
+[craft]
+skill = "triage"

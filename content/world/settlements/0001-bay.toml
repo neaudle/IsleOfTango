@@ -1,0 +1,11 @@
+key = "bay"
+name = "Lantern Bay"
+origin_x = 20000.0
+center = "bay-pier-walk"
+gather = "bay-pavilion"
+visit = "reach"
+primary = "bay-main"
+backup = "bay-reserve"
+full_slots = 12
+trail = "bay-upper-meadow"
+shore = "bay-strand"

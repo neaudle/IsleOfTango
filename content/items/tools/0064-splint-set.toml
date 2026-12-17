@@ -1,0 +1,8 @@
+key = "splint-set"
+name = "splint set"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-clinic"
+uses = 120
+harvest_bonus = 1

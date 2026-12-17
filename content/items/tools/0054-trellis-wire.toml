@@ -1,0 +1,8 @@
+key = "trellis-wire"
+name = "trellis wire"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-hall-yard"
+uses = 110
+harvest_bonus = 1

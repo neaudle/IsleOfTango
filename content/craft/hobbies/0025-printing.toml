@@ -1,0 +1,8 @@
+key = "printing"
+name = "printing"
+domain = "craft"
+venue = "shop"
+indoor = true
+rest = 25
+social = 8
+mood = 30

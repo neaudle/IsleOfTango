@@ -1,0 +1,5 @@
+key = "reach-tool-cabinet"
+name = "Workshop tool cabinet"
+category = "storage"
+capacity = 12
+location = "reach-workshop"

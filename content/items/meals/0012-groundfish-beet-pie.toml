@@ -1,0 +1,6 @@
+key = "groundfish-beet-pie"
+name = "groundfish and beet pie"
+category = "meal"
+stack = 2
+hunger = 245
+ingredients = ["groundfish", "sea-beet"]

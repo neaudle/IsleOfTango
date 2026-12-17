@@ -1,0 +1,8 @@
+key = "filing-box"
+name = "filing box"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-office"
+uses = 200
+harvest_bonus = 2

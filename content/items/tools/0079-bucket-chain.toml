@@ -1,0 +1,8 @@
+key = "bucket-chain"
+name = "bucket chain"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-market"
+uses = 180
+harvest_bonus = 4

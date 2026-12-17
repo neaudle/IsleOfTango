@@ -1,0 +1,31 @@
+key = "teo-ware"
+
+[identity]
+name = "Teo Ware"
+age = 27
+body = "engineered-bear"
+role = "permit clerk"
+
+[place]
+home = "bay-wind"
+job = "bay-council"
+
+[personality]
+social = 51
+duty = 81
+community = 84
+trust = 12
+likes = "knitting"
+dislikes = "crowds"
+
+[story]
+task = "check permits"
+goal = "open a tea room"
+history = "Worked aboard the ferry, now a permit clerk"
+memory = "Joy carried supplies"
+
+[relations]
+friend = "joy-lim"
+
+[craft]
+skill = "filing"

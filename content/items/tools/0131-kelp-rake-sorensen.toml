@@ -1,0 +1,8 @@
+key = "kelp-rake-sorensen"
+name = "Sorensen-Ito Atka kelp rake"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-kelp-shed"
+uses = 140
+harvest_bonus = 3

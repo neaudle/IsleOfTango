@@ -1,0 +1,8 @@
+key = "cooking"
+name = "cooking"
+domain = "craft"
+venue = "shop"
+indoor = true
+rest = 20
+social = 14
+mood = 30

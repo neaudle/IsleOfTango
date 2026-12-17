@@ -1,0 +1,36 @@
+key = "spindle"
+
+[identity]
+name = "Spindle"
+age = 182
+body = "icon"
+role = "harbor support"
+
+[place]
+home = "reach-dock"
+job = "reach-harbor"
+
+[personality]
+social = 39
+duty = 72
+community = 69
+trust = 11
+likes = "birding"
+dislikes = "jazz"
+
+[story]
+task = "check moorings"
+goal = "restore the breakwater"
+history = "Converted from a salvage platform"
+memory = "Nell shared a crossing"
+
+[relations]
+friend = "nell-bell"
+
+[craft]
+skill = "moorings"
+
+[machine]
+platform = "amphibious salvage frame"
+onboard_compute = 100
+interfaces = ["local voice", "island network"]

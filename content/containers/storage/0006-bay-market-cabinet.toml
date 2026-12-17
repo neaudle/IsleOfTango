@@ -1,0 +1,5 @@
+key = "bay-market-cabinet"
+name = "Market tool cabinet"
+category = "storage"
+capacity = 12
+location = "bay-market"

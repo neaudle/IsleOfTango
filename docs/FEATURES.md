@@ -87,7 +87,7 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 - Scheduled ferry crossings between settlements.
 - Shared 16-seat ferry capacity and deterministic 36-minute clear-weather crossing.
 - Preview paths, positions and room occupancy derived from the kernel.
-- Regional road network derived from the seed's relief: settlement road, landmark tracks, grades and cut-off places (`Sim::network`, `sim_cli --roads`).
+- Regional road network derived from the seed's relief: settlement road, landmark tracks, contour-following routes that merge into existing roads, graded bridges over narrow gaps, demand-weighted shortcut loops, relaxed curves, cut-off places (`Sim::network`, `sim_cli --roads`).
 
 ## Presentation
 

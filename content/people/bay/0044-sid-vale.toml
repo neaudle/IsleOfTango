@@ -1,0 +1,31 @@
+key = "sid-vale"
+
+[identity]
+name = "Sid Vale"
+age = 35
+body = "engineered-lynx"
+role = "pilot"
+
+[place]
+home = "bay-loft"
+job = "bay-ferry"
+
+[personality]
+social = 93
+duty = 87
+community = 46
+trust = -6
+likes = "rowing"
+dislikes = "drums"
+
+[story]
+task = "verify corridors"
+goal = "fly freight"
+history = "Apprenticed nearby, now working as a pilot"
+memory = "Oren missed a shift"
+
+[relations]
+friend = "oren-vale"
+
+[craft]
+skill = "corridors"

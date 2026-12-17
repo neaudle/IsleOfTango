@@ -1,0 +1,31 @@
+key = "oren-vale"
+
+[identity]
+name = "Oren Vale"
+age = 66
+body = "engineered-bear"
+role = "nurse"
+
+[place]
+home = "bay-loft"
+job = "bay-infirmary"
+
+[personality]
+social = 62
+duty = 68
+community = 80
+trust = 13
+likes = "knitting"
+dislikes = "jazz"
+
+[story]
+task = "check charts"
+goal = "learn another language"
+history = "Grew up inland, now working as a nurse"
+memory = "Pia lent tools"
+
+[relations]
+friend = "pia-vale"
+
+[craft]
+skill = "charts"

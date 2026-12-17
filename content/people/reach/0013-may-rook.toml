@@ -1,0 +1,31 @@
+key = "may-rook"
+
+[identity]
+name = "May Rook"
+age = 70
+body = "human"
+role = "Archivist"
+
+[place]
+home = "reach-quay"
+job = "reach-hall-yard"
+
+[personality]
+social = 52
+duty = 68
+community = 85
+trust = 8
+likes = "sketching"
+dislikes = "drums"
+
+[story]
+task = "index maps"
+goal = "open a gallery"
+history = "Inherited an old print shop"
+memory = "Sol donated letters"
+
+[relations]
+friend = "sol-pike"
+
+[craft]
+skill = "cataloguing"

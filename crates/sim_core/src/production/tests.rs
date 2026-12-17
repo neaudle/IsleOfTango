@@ -67,7 +67,8 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     let water_work = sim.s.data.resources[water].work;
     let water_room = sim.s.data.resources[water].destination_room.unwrap();
     sim.harvest(0, water_work);
-    assert_eq!(sim.s.inventory[water], 20);
+    assert_eq!(sim.s.field[water], 20);
+    assert_eq!(sim.s.inventory[water], 0);
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Harvest {
@@ -77,10 +78,11 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     ));
     assert!(sim.s.events.back().unwrap().detail.contains("bay-market"));
 
+    sim.s.field[water] = 0;
     sim.s.inventory[water] = sim.s.data.resources[water].storage_capacity.unwrap() - 5;
     sim.harvest(0, water_work);
     assert_eq!(
-        sim.s.inventory[water],
+        sim.s.inventory[water] + sim.s.field[water],
         sim.s.data.resources[water].storage_capacity.unwrap()
     );
     let full_store = sim.s.inventory[water];
@@ -88,6 +90,7 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     let event_count = sim.s.events.len();
     sim.harvest(0, water_work);
     assert_eq!(sim.s.inventory[water], full_store);
+    assert_eq!(sim.s.field[water], 5);
     assert_eq!(sim.s.data.resources[water].kg, remaining_source);
     assert_eq!(sim.s.events.len(), event_count);
     let (state, agents) = sim.snapshot();
@@ -247,7 +250,7 @@ fn additional_resource_harvest_and_totals_persist() {
         if let Some(service) = service {
             assert!(sim.s.stock[service] > stock_before.unwrap());
         } else {
-            assert!(sim.s.inventory[resource] > 0);
+            assert!(sim.s.field[resource] > 0);
         }
         assert!(sim.s.stats.harvested[resource] > 0);
     }
@@ -283,13 +286,16 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
         .position(|recipe| recipe.key == "groundfish-net")
         .unwrap();
     let recipe = sim.s.data.recipes[recipe_id].clone();
+    // Other tools are made in the same room; isolate this recipe.
+    sim.s.data.recipes = vec![recipe.clone()];
+    let recipe_id = 0;
     let workplace = recipe.work_room;
     let worker = sim
         .s
         .data
         .people
         .iter()
-        .find(|person| person.job == workplace)
+        .find(|person| person.job == workplace && sim.may_make(person.id, &recipe))
         .unwrap()
         .id;
     let container = recipe.output_container;
@@ -451,4 +457,66 @@ fn legacy_state_without_material_inventory_restores_empty_stores() {
             .unwrap()
             .contains("incompatible state")
     );
+}
+
+#[test]
+fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let j = sim
+        .s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == "basalt")
+        .unwrap();
+    let work = sim.s.data.resources[j].work;
+    let worker = sim.s.data.people.iter().find(|p| p.job == work).unwrap().id;
+    // Too little lying at the source to be worth a shift.
+    sim.s.field[j] = 1;
+    assert!(!sim.haul(worker, work));
+    // By hand a trip is HAND_KG; the shift allows as many trips as the walk lets it.
+    sim.s.field[j] = 5000;
+    sim.s.inventory[j] = 0;
+    for container in 0..sim.s.data.containers.len() {
+        for item in 0..sim.s.data.items.len() {
+            if sim.s.data.items[item].carry_kg > 0 {
+                sim.s.container_inventory[container][item] = 0;
+            }
+        }
+    }
+    assert!(sim.haul(worker, work));
+    let by_hand = sim.s.inventory[j];
+    assert!(by_hand >= HAND_KG && by_hand % HAND_KG == 0);
+    assert_eq!(sim.s.field[j] + by_hand, 5000);
+    assert!(matches!(
+        &sim.s.events.back().unwrap().payload,
+        Payload::Haul { vehicle: None, kg, .. } if *kg == by_hand
+    ));
+    assert_eq!(sim.s.stats.hauled, by_hand as u64);
+    // A cart in the room's cabinet carries more and wears.
+    let cart = sim
+        .s
+        .data
+        .items
+        .iter()
+        .position(|i| i.key == "hand-cart")
+        .unwrap();
+    assert_eq!(sim.s.data.items[cart].work_room, Some(work));
+    let cabinet = sim
+        .s
+        .data
+        .containers
+        .iter()
+        .position(|c| c.category == "storage" && c.room == Some(work))
+        .unwrap();
+    sim.s.container_inventory[cabinet][cart] = 1;
+    sim.s.container_uses[cabinet][cart] = 5;
+    sim.s.inventory[j] = 0;
+    assert!(sim.haul(worker, work));
+    assert!(sim.s.inventory[j] > by_hand);
+    assert_eq!(sim.s.container_uses[cabinet][cart], 4);
+    assert!(matches!(
+        &sim.s.events.back().unwrap().payload,
+        Payload::Haul { vehicle: Some(v), .. } if *v == cart
+    ));
 }

@@ -1,0 +1,31 @@
+key = "tess-pike"
+
+[identity]
+name = "Tess Pike"
+age = 39
+body = "engineered-otter"
+role = "Diver"
+
+[place]
+home = "reach-west"
+job = "reach-harbor"
+
+[personality]
+social = 45
+duty = 44
+community = 40
+trust = -11
+likes = "drums"
+dislikes = "waiting"
+
+[story]
+task = "dry gear"
+goal = "map the shoals"
+history = "Spends winters teaching"
+memory = "Ira challenged a permit"
+
+[relations]
+friend = "ira-pike"
+
+[craft]
+skill = "salvage"

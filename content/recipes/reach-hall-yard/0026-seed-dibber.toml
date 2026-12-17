@@ -1,0 +1,5 @@
+key = "seed-dibber"
+workplace = "reach-hall-yard"
+inputs = [{ resource = "basalt", kg = 3 }, { resource = "sea-salt", kg = 2 }]
+output = "seed-dibber"
+container = "reach-yard-cabinet"

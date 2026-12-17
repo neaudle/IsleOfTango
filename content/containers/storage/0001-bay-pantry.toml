@@ -1,0 +1,5 @@
+key = "bay-pantry"
+name = "Bay pantry"
+category = "storage"
+capacity = 18
+location = "bay-market"

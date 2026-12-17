@@ -1,0 +1,16 @@
+key = "reach-co-op-shop"
+name = "Co-op shop"
+town = "reach"
+building = "building-2"
+parent = "reach-market-walk"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 1.0
+private = false
+x = 260.125
+y = 100.0
+z = 0.0
+capacity = 64
+temperature = 20

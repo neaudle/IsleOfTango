@@ -1,0 +1,31 @@
+key = "leo-orr"
+
+[identity]
+name = "Leo Orr"
+age = 36
+body = "engineered-bear"
+role = "berry picker"
+
+[place]
+home = "bay-mist"
+job = "bay-upper-meadow"
+
+[personality]
+social = 52
+duty = 49
+community = 59
+trust = -3
+likes = "knitting"
+dislikes = "gossip"
+
+[story]
+task = "pick berries"
+goal = "visit the mainland"
+history = "Moved from Kettle Reach, now picks berries on the upper meadow"
+memory = "June missed a meeting"
+
+[relations]
+friend = "june-orr"
+
+[craft]
+skill = "fruit"

@@ -41,7 +41,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Optional real-world elevation data import
 - [ ] Persistent geographical changes
 - [ ] Named geographical features with local histories
-- [ ] Exploration and discovery (first version: four wild rooms 62-65 in content/rooms/wild.toml, reached by real roads that wear with use; settlements name a `trail` and a `shore` room and hobbies use venue kinds trail/shore; seed 42 21 days via test `wild_places_are_walked_out_to`: 6-9 residents and 6,000-14,700 pastime minutes per place; 14 residents out at once at minute 8300 (`--list-carriers`, `--capture-room 63/64`); contrast: before this, those hobbies were done in the town's market walk. Limits: only leisure uses them, no discovery or knowledge of places yet, rooms must be at z=0 (no grade model), distances 0.7-1.5 km)
+- [ ] Exploration and discovery (first version: four wild rooms 62-65 in content/rooms/wild/, reached by real roads that wear with use; settlements name a `trail` and a `shore` room and hobbies use venue kinds trail/shore; seed 42 21 days via test `wild_places_are_walked_out_to`: 6-9 residents and 6,000-14,700 pastime minutes per place; 14 residents out at once at minute 8300 (`--list-carriers`, `--capture-room 63/64`); contrast: before this, those hobbies were done in the town's market walk. Limits: only leisure uses them, no discovery or knowledge of places yet, rooms must be at z=0 (no grade model), distances 0.7-1.5 km)
 - [ ] Multiple islands with independent settlements
 
 <a id="area-2"></a>
@@ -96,7 +96,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 
 - [ ] Organic village layouts
 - [ ] Historically layered settlement development
-- [ ] Terrain-aware road and path placement (first version for the wider island: `geography/network.rs` plans a regional network by least-cost search over the relief, a 22.5 km settlement road under 12% grade plus tracks to each reachable landmark; seed 42 `sim_cli --days 0 --roads` lists 8 routes, 68 km, West Stack cut off as a sea stack; `sim_preview 42 --minute 5100 --capture-town 10000 -1500 34000` draws it; contrast: seed 7 leaves Needle Peak and both shoal landings unreached; limits: derived and not yet walked by residents, so no wear, traffic or repair, no bridges or fords, 200 m lattice, no loops yet)
+- [ ] Terrain-aware road and path placement (first version for the wider island: `geography/network.rs` plans a regional network by least-cost search over the relief, a 22.5 km settlement road under 12% grade plus tracks to each reachable landmark; seed 42 `sim_cli --days 0 --roads` lists 8 routes, 68 km, West Stack cut off as a sea stack; `sim_preview 42 --minute 5100 --capture-town 10000 -1500 34000` draws it; contrast: seed 7 leaves Needle Peak and both shoal landings unreached; limits: derived and not yet walked by residents, so no wear, traffic or repair, bridges over narrow gaps and demand-weighted loops now exist, no fords or tunnels, 200 m lattice relaxed into curves)
 - [ ] Residential neighborhoods
 - [ ] Commercial and industrial areas
 - [ ] Harbors and waterfront infrastructure

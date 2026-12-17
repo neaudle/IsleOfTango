@@ -1,0 +1,31 @@
+key = "sam-lim"
+
+[identity]
+name = "Sam Lim"
+age = 53
+body = "engineered-otter"
+role = "kelp grower"
+
+[place]
+home = "bay-cloud"
+job = "bay-kelp-shed"
+
+[personality]
+social = 41
+duty = 48
+community = 82
+trust = -3
+likes = "rowing"
+dislikes = "delays"
+
+[story]
+task = "inspect lines"
+goal = "organize a race"
+history = "Grew up by the spring, now a kelp grower"
+memory = "Mona missed a meeting"
+
+[relations]
+friend = "mona-lim"
+
+[craft]
+skill = "mariculture"

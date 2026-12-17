@@ -1,0 +1,31 @@
+key = "rui-lane"
+
+[identity]
+name = "Rui Lane"
+age = 24
+body = "engineered-wolf"
+role = "Operator"
+
+[place]
+home = "reach-east"
+job = "reach-relay-yard"
+
+[personality]
+social = 56
+duty = 71
+community = 36
+trust = 9
+likes = "kites"
+dislikes = "crowds"
+
+[story]
+task = "test a beacon"
+goal = "qualify as a pilot"
+history = "Grew up above a store"
+memory = "Eva loaned a compass"
+
+[relations]
+friend = "eva-holt"
+
+[craft]
+skill = "radio"

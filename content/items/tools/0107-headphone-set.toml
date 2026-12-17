@@ -1,0 +1,8 @@
+key = "headphone-set"
+name = "headphone set"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-radio"
+uses = 120
+harvest_bonus = 1

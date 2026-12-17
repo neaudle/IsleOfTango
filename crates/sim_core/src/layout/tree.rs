@@ -1,0 +1,189 @@
+//! Assemble the island from the `content/` tree.
+//!
+//! Every `.toml` file under `content/` is one thing: a resident, a room, an
+//! item, a recipe. The directory it sits in says what kind. The files are not
+//! read in sequence as one document; they are gathered by kind, and the
+//! things that refer to each other do so by key (`home = "reach-tern"`,
+//! `friend = "finn-holt"`), which this module turns into the positions the
+//! simulation indexes by. A file's position inside its kind is the order of
+//! its file name (`0042-name.toml`), which fixes persistent ids; a new thing
+//! takes the next number and nothing else has to change.
+use std::{collections::BTreeMap, sync::OnceLock};
+use toml::{Table, Value};
+
+include!(concat!(env!("OUT_DIR"), "/content_files.rs"));
+
+/// Directory prefix to the `Content` array its files fill.
+const KINDS: &[(&str, &str)] = &[
+    ("world/settlements/", "settlements"),
+    ("world/landmarks/", "landmarks"),
+    ("bodies/", "bodies"),
+    ("items/", "items"),
+    ("containers/", "containers"),
+    ("resources/", "resources"),
+    ("recipes/", "recipes"),
+    ("services/", "objects"),
+    ("craft/hobbies/", "hobby_list"),
+    ("craft/hours/", "hours"),
+    ("craft/specialties/", "specialties"),
+    ("craft/skill-families/", "skill_families"),
+    ("rooms/", "rooms"),
+    ("people/", "people"),
+];
+/// Sections a resident file groups its fields under; they are flattened.
+const PERSON_SECTIONS: &[&str] = &["identity", "place", "personality", "story", "relations", "craft"];
+
+pub(crate) fn village_toml() -> &'static str {
+    static DOC: OnceLock<String> = OnceLock::new();
+    DOC.get_or_init(|| {
+        let table = assemble(FILES).unwrap_or_else(|e| panic!("content tree: {e}"));
+        toml::to_string(&table).expect("content serialises")
+    })
+}
+
+fn keys_of(items: &[Table]) -> Result<BTreeMap<String, i64>, String> {
+    let mut map = BTreeMap::new();
+    for (i, t) in items.iter().enumerate() {
+        let key = t.get("key").and_then(Value::as_str).ok_or("entry without a key")?;
+        if map.insert(key.to_string(), i as i64).is_some() {
+            return Err(format!("duplicate key {key:?}"));
+        }
+    }
+    Ok(map)
+}
+
+/// Replace a key reference in `field` with the index it names. Integers pass.
+fn link(t: &mut Table, field: &str, map: &BTreeMap<String, i64>) -> Result<(), String> {
+    if let Some(Value::String(key)) = t.get(field) {
+        let index = *map
+            .get(key)
+            .ok_or_else(|| format!("{field} names unknown {key:?}"))?;
+        t.insert(field.into(), Value::Integer(index));
+    }
+    Ok(())
+}
+
+pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
+    let mut root = Table::new();
+    let mut kinds: BTreeMap<&str, Vec<(String, Table)>> = BTreeMap::new();
+    for (path, text) in files {
+        let table: Table = toml::from_str(text).map_err(|e| format!("{path}: {e}"))?;
+        if *path == "world/world.toml" {
+            root.extend(table);
+            continue;
+        }
+        let (_, array) = KINDS
+            .iter()
+            .find(|(prefix, _)| path.starts_with(prefix))
+            .ok_or_else(|| format!("{path}: not in a known content directory"))?;
+        let stem = path.rsplit('/').next().unwrap_or(path).to_string();
+        kinds.entry(array).or_default().push((stem, table));
+    }
+    let mut kinds: BTreeMap<&str, Vec<Table>> = kinds
+        .into_iter()
+        .map(|(array, mut list)| {
+            list.sort_by(|a, b| a.0.cmp(&b.0));
+            (array, list.into_iter().map(|(_, t)| t).collect())
+        })
+        .collect();
+    for person in kinds.entry("people").or_default() {
+        for section in PERSON_SECTIONS {
+            if let Some(Value::Table(fields)) = person.remove(*section) {
+                for (name, value) in fields {
+                    if person.insert(name.clone(), value).is_some() {
+                        return Err(format!("resident field {name:?} set twice"));
+                    }
+                }
+            }
+        }
+    }
+    let get = |kinds: &BTreeMap<&str, Vec<Table>>, array: &str| -> Vec<Table> {
+        kinds.get(array).cloned().unwrap_or_default()
+    };
+    let rooms = keys_of(&get(&kinds, "rooms")).map_err(|e| format!("rooms: {e}"))?;
+    let people = keys_of(&get(&kinds, "people")).map_err(|e| format!("people: {e}"))?;
+    let landmarks = keys_of(&get(&kinds, "landmarks")).map_err(|e| format!("landmarks: {e}"))?;
+    let bodies = keys_of(&get(&kinds, "bodies")).map_err(|e| format!("bodies: {e}"))?;
+    let shifts = keys_of(&get(&kinds, "hours")).map_err(|e| format!("hours: {e}"))?;
+    let at = |what: &str, t: &Table| {
+        format!("{what} {}", t.get("key").and_then(Value::as_str).unwrap_or("?"))
+    };
+    for room in kinds.entry("rooms").or_default() {
+        link(room, "parent", &rooms).map_err(|e| format!("{}: {e}", at("room", room)))?;
+    }
+    for container in kinds.entry("containers").or_default() {
+        link(container, "owner", &people).map_err(|e| format!("{}: {e}", at("container", container)))?;
+    }
+    for resource in kinds.entry("resources").or_default() {
+        let who = at("resource", resource);
+        link(resource, "site", &landmarks).map_err(|e| format!("{who}: {e}"))?;
+        link(resource, "work", &rooms).map_err(|e| format!("{who}: {e}"))?;
+    }
+    for (i, person) in kinds.entry("people").or_default().iter_mut().enumerate() {
+        let who = at("resident", person);
+        for (field, map) in [("home", &rooms), ("job", &rooms), ("friend", &people), ("body", &bodies)] {
+            link(person, field, map).map_err(|e| format!("{who}: {e}"))?;
+        }
+        if let Some(Value::Array(hours)) = person.get_mut("hours") {
+            for hour in hours {
+                if let Value::String(key) = hour {
+                    let index = shifts.get(key.as_str()).ok_or_else(|| format!("{who}: unknown hour {key:?}"))?;
+                    *hour = Value::Integer(*index);
+                }
+            }
+        }
+        person.insert("id".into(), Value::Integer(i as i64));
+    }
+    for array in ["people", "landmarks", "bodies"] {
+        for t in kinds.entry(array).or_default() {
+            t.remove("key");
+        }
+    }
+    for (array, list) in kinds {
+        root.insert(array.into(), Value::Array(list.into_iter().map(Value::Table).collect()));
+    }
+    Ok(root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_become_positions_in_file_name_order() {
+        let table = assemble(&[
+            ("rooms/x/0001-b.toml", "key=\"b\"\nparent=\"a\""),
+            ("rooms/x/0000-a.toml", "key=\"a\"\nparent=\"a\""),
+            ("bodies/0000-human.toml", "key=\"human\"\nname=\"human\""),
+            (
+                "people/x/0000-p.toml",
+                "key=\"p\"\n[identity]\nbody=\"human\"\n[place]\nhome=\"b\"\njob=\"a\"\n[relations]\nfriend=\"p\"",
+            ),
+        ])
+        .unwrap();
+        let rooms = table["rooms"].as_array().unwrap();
+        assert_eq!(rooms[0]["key"].as_str(), Some("a"));
+        assert_eq!(rooms[1]["parent"].as_integer(), Some(0));
+        let p = &table["people"].as_array().unwrap()[0];
+        assert_eq!(p["home"].as_integer(), Some(1));
+        assert_eq!(p["job"].as_integer(), Some(0));
+        assert_eq!(p["id"].as_integer(), Some(0));
+        assert!(p.get("key").is_none() && p.get("identity").is_none());
+    }
+
+    #[test]
+    fn stray_files_and_dangling_references_are_refused() {
+        assert!(assemble(&[("misc/0.toml", "a=1")]).unwrap_err().contains("known content directory"));
+        let dangling = [("rooms/x/0.toml", "key=\"a\"\nparent=\"nowhere\"")];
+        assert!(assemble(&dangling).unwrap_err().contains("nowhere"));
+        let twice = [("rooms/x/0.toml", "key=\"a\""), ("rooms/y/1.toml", "key=\"a\"")];
+        assert!(assemble(&twice).unwrap_err().contains("duplicate"));
+    }
+
+    #[test]
+    fn the_shipped_tree_assembles() {
+        let table = assemble(FILES).unwrap();
+        assert!(table["people"].as_array().unwrap().len() >= 74);
+        assert!(table["rooms"].as_array().unwrap().len() >= 66);
+    }
+}

@@ -47,7 +47,11 @@ fn declination(day: u64) -> f64 {
 /// Local hour angle (degrees) at which the sun centre sits `alt` degrees
 /// above the horizon, or None when it never gets that low/high that day.
 fn hour_angle(lat: f64, day: u64, alt: f64) -> Option<f64> {
-    let (l, d, a) = (lat.to_radians(), declination(day).to_radians(), alt.to_radians());
+    let (l, d, a) = (
+        lat.to_radians(),
+        declination(day).to_radians(),
+        alt.to_radians(),
+    );
     let c = (a.sin() - l.sin() * d.sin()) / (l.cos() * d.cos());
     (-1.0..=1.0).contains(&c).then(|| c.acos().to_degrees())
 }
@@ -73,15 +77,24 @@ impl Sim {
                 sunrise: None,
                 sunset: None,
                 // Sun never sets when the horizon cosine is below -1.
-                hours: if declination(day) * lat.signum() > 0.0 { 24.0 } else { 0.0 },
+                hours: if declination(day) * lat.signum() > 0.0 {
+                    24.0
+                } else {
+                    0.0
+                },
             },
         }
     }
     /// Sun elevation in degrees at the current minute (solar noon at 12:00).
     pub fn sun_altitude(&self) -> f64 {
-        let (l, d) = (self.s.data.latitude.to_radians(), declination(self.sky_day()).to_radians());
+        let (l, d) = (
+            self.s.data.latitude.to_radians(),
+            declination(self.sky_day()).to_radians(),
+        );
         let h = ((self.s.clock.now % 1440) as f64 - 720.0) / 4.0;
-        (l.sin() * d.sin() + l.cos() * d.cos() * h.to_radians().cos()).asin().to_degrees()
+        (l.sin() * d.sin() + l.cos() * d.cos() * h.to_radians().cos())
+            .asin()
+            .to_degrees()
     }
     /// Day above the horizon, twilight down to -12 degrees (nautical), else night.
     pub fn light(&self) -> Light {
@@ -97,8 +110,16 @@ impl Sim {
     }
     pub fn moon_phase(&self) -> MoonPhase {
         use MoonPhase::*;
-        [New, WaxingCrescent, FirstQuarter, WaxingGibbous, Full, WaningGibbous, LastQuarter, WaningCrescent]
-            [((self.moon_age() * 8.0 + 0.5) as usize) % 8]
+        [
+            New,
+            WaxingCrescent,
+            FirstQuarter,
+            WaxingGibbous,
+            Full,
+            WaningGibbous,
+            LastQuarter,
+            WaningCrescent,
+        ][((self.moon_age() * 8.0 + 0.5) as usize) % 8]
     }
     /// Illuminated fraction of the lunar disc, 0.0 to 1.0.
     pub fn moon_illumination(&self) -> f64 {

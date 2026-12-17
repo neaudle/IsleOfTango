@@ -1,9 +1,0 @@
-bodies=[
-{name="human",ideal=21,sleep=465},
-{name="engineered otter",ideal=17,sleep=495},
-{name="engineered wolf",ideal=23,sleep=440},
-{name="engineered fox",ideal=18,sleep=460},
-{name="engineered seal",ideal=16,sleep=490},
-{name="engineered bear",ideal=17,sleep=510},
-{name="engineered lynx",ideal=20,sleep=470},
-{name="Icon",ideal=18,sleep=0}]

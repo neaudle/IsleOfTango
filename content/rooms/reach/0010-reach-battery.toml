@@ -1,0 +1,17 @@
+key = "reach-battery"
+name = "Battery"
+town = "reach"
+building = "building-10"
+parent = "reach-relay-yard"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 700.0
+y = 500.0
+z = 0.0
+capacity = 64
+temperature = 20
+restricted = true

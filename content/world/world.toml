@@ -1,0 +1,12 @@
+# The island itself: where it is, how big, and its climate.
+version = 2
+island = "Isle of Tango"
+year = 2410
+region = "Aleutian archipelago"
+latitude = 52.35
+longitude = 178.41
+port = "Crosswind Harbor"
+shore_x = -22.5
+span_m = 40000.0
+population = 4300
+climate = { winter_c = 8, summer_c = 19, wind_min = 12, wind_max = 62 }

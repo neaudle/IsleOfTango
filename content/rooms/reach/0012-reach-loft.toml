@@ -1,0 +1,16 @@
+key = "reach-loft"
+name = "Loft"
+town = "reach"
+building = "building-8"
+parent = "reach-hall-yard"
+outdoor = false
+width = 36.0
+depth = 24.0
+portal = "stairs"
+private = true
+beds = [[-5.0, -8.5]]
+x = 260.125
+y = 430.0
+z = 4.0
+capacity = 5
+temperature = 20

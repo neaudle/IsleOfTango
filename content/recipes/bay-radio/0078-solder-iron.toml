@@ -1,0 +1,5 @@
+key = "solder-iron"
+workplace = "bay-radio"
+inputs = [{ resource = "reclaimed-steel", kg = 3 }, { resource = "radio-spares", kg = 2 }]
+output = "solder-iron"
+container = "bay-radio-cabinet"

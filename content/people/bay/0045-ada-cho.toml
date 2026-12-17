@@ -1,0 +1,31 @@
+key = "ada-cho"
+
+[identity]
+name = "Ada Cho"
+age = 52
+body = "engineered-otter"
+role = "clerk"
+
+[place]
+home = "bay-reef"
+job = "bay-council"
+
+[personality]
+social = 49
+duty = 36
+community = 79
+trust = 15
+likes = "sculpture"
+dislikes = "late boats"
+
+[story]
+task = "file clearances"
+goal = "open a studio"
+history = "Returned after training away, now working as a clerk"
+memory = "Sid shared a crossing"
+
+[relations]
+friend = "sid-vale"
+
+[craft]
+skill = "clearances"

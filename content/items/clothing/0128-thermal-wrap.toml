@@ -1,0 +1,5 @@
+key = "thermal-wrap"
+name = "Nordlund thermal wrap"
+category = "clothing"
+stack = 1
+hunger = 0

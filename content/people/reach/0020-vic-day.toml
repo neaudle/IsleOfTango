@@ -1,0 +1,31 @@
+key = "vic-day"
+
+[identity]
+name = "Vic Day"
+age = 59
+body = "engineered-lynx"
+role = "technician"
+
+[place]
+home = "reach-rime"
+job = "reach-relay-yard"
+
+[personality]
+social = 24
+duty = 51
+community = 58
+trust = 12
+likes = "poetry"
+dislikes = "static"
+
+[story]
+task = "align dishes"
+goal = "record field sounds"
+history = "Returned after training away, now working as a technician"
+memory = "Alma helped in a storm"
+
+[relations]
+friend = "alma-roy"
+
+[craft]
+skill = "dishes"

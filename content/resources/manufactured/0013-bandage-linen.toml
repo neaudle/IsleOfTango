@@ -1,0 +1,12 @@
+key = "bandage-linen"
+name = "bandage linen"
+origin = "manufactured"
+site = "reach-relay-salvage"
+work = "reach-clinic"
+kg = 90
+limit = 240
+renew = 4
+take = 2
+edible = false
+storage_capacity = 360
+daily_use = 1

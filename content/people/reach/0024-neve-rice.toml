@@ -1,0 +1,31 @@
+key = "neve-rice"
+
+[identity]
+name = "Neve Rice"
+age = 31
+body = "engineered-fox"
+role = "teacher"
+
+[place]
+home = "reach-west-2"
+job = "reach-hall-yard"
+
+[personality]
+social = 73
+duty = 57
+community = 56
+trust = 16
+likes = "cycling"
+dislikes = "smoke"
+
+[story]
+task = "mark papers"
+goal = "build a tide clock"
+history = "Apprenticed nearby, now working as a teacher"
+memory = "Hal shared a crossing"
+
+[relations]
+friend = "hal-rice"
+
+[craft]
+skill = "papers"

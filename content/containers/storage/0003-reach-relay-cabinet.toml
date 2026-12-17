@@ -1,0 +1,5 @@
+key = "reach-relay-cabinet"
+name = "Relay yard tool cabinet"
+category = "storage"
+capacity = 12
+location = "reach-relay-yard"

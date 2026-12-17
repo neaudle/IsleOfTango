@@ -1,0 +1,16 @@
+key = "bay-market"
+name = "Market"
+town = "bay"
+building = "east-2"
+parent = "bay-pier-walk"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = -1.0
+private = false
+x = 20260.125
+y = 100.0
+z = 0.0
+capacity = 64
+temperature = 20

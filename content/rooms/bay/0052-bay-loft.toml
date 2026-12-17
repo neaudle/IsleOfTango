@@ -1,0 +1,16 @@
+key = "bay-loft"
+name = "Loft"
+town = "bay"
+building = "east-8"
+parent = "bay-pavilion"
+outdoor = false
+width = 36.0
+depth = 24.0
+portal = "stairs"
+private = true
+beds = [[-5.0, -8.5], [5.0, -8.5], [0.0, -8.5]]
+x = 20260.125
+y = 430.0
+z = 4.0
+capacity = 5
+temperature = 20

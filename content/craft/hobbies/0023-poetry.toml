@@ -1,0 +1,8 @@
+key = "poetry"
+name = "writing poetry"
+domain = "social"
+venue = "home"
+indoor = true
+rest = 20
+social = 10
+mood = 28

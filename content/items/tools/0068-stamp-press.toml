@@ -1,0 +1,8 @@
+key = "stamp-press"
+name = "stamp press"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-office"
+uses = 180
+harvest_bonus = 2

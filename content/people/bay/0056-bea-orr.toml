@@ -1,0 +1,31 @@
+key = "bea-orr"
+
+[identity]
+name = "Bea Orr"
+age = 49
+body = "engineered-fox"
+role = "ferry hand"
+
+[place]
+home = "bay-mist"
+job = "bay-ferry"
+
+[personality]
+social = 81
+duty = 62
+community = 90
+trust = 12
+likes = "chess"
+dislikes = "clutter"
+
+[story]
+task = "secure gangway"
+goal = "open a tea room"
+history = "Grew up by the spring, now a ferry hand"
+memory = "Milo carried supplies"
+
+[relations]
+friend = "milo-oka"
+
+[craft]
+skill = "navigation"

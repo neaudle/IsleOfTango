@@ -1,0 +1,15 @@
+key = "bay-radio"
+name = "Radio"
+town = "bay"
+building = "east-9"
+parent = "bay-ridge"
+outdoor = true
+width = 32.0
+depth = 22.0
+portal = "door"
+private = false
+x = 20580.0
+y = 500.0
+z = 0.0
+capacity = 64
+temperature = 11

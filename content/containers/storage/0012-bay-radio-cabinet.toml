@@ -1,0 +1,5 @@
+key = "bay-radio-cabinet"
+name = "Radio room tool cabinet"
+category = "storage"
+capacity = 12
+location = "bay-radio"

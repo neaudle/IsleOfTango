@@ -1,0 +1,31 @@
+key = "wes-cho"
+
+[identity]
+name = "Wes Cho"
+age = 69
+body = "human"
+role = "fisher"
+
+[place]
+home = "bay-reef"
+job = "bay-kelp-shed"
+
+[personality]
+social = 80
+duty = 55
+community = 45
+trust = 16
+likes = "birding"
+dislikes = "crowds"
+
+[story]
+task = "mend nets"
+goal = "catalog local birds"
+history = "Raised near the harbor, now working as a fisher"
+memory = "Ada repaired a lamp"
+
+[relations]
+friend = "ada-cho"
+
+[craft]
+skill = "nets"

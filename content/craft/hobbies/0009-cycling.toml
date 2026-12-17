@@ -1,0 +1,8 @@
+key = "cycling"
+name = "cycling"
+domain = "land"
+venue = "trail"
+indoor = false
+rest = 30
+social = 8
+mood = 34

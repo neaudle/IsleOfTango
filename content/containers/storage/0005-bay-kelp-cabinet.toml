@@ -1,0 +1,5 @@
+key = "bay-kelp-cabinet"
+name = "Kelp shed tool cabinet"
+category = "storage"
+capacity = 12
+location = "bay-kelp-shed"

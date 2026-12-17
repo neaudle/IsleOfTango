@@ -1,6 +1,16 @@
 use super::*;
 impl Sim {
-    fn available(&self, j: Id) -> bool {
+    /// The help one resident agrees to give another when the island has a
+    /// thing the other's work needs and the one who asked does not have it:
+    /// the thing changes hands here, in the open, between two people who are
+    /// standing in the same room. When there is nothing to pass, accepting is
+    /// company and nothing more.
+    fn help_with_the_work(&mut self, helper: Id, recipient: Id) {
+        if self.hand_over(helper, recipient).is_some() {
+            self.s.stats.help_items += 1;
+        }
+    }
+    pub(super) fn available(&self, j: Id) -> bool {
         let a = self.get(j);
         let now = self.s.clock.now;
         matches!(a.act, Personal | Rest | Work)
@@ -172,6 +182,12 @@ impl Sim {
                 if helping { 30 } else { 16 },
             );
             self.edit(x).partner = Some(y);
+        }
+        // Accepting a help is agreeing to do the thing. Where the island has
+        // the tool the work needs and the one who asked has none, the help is
+        // the tool changing hands.
+        if helping {
+            self.help_with_the_work(helper, recipient);
         }
         self.s.events.back_mut().unwrap().payload = Payload::Exchange {
             intent: intent.into(),

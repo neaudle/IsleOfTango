@@ -1,0 +1,5 @@
+key = "rowing-skiff"
+workplace = "bay-ferry"
+inputs = [{ resource = "reclaimed-steel", kg = 8 }, { resource = "tarred-rope", kg = 5 }]
+output = "rowing-skiff"
+container = "bay-ferry-cabinet"

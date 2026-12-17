@@ -1,0 +1,8 @@
+key = "chess"
+name = "chess"
+domain = "mind"
+venue = "home"
+indoor = true
+rest = 20
+social = 16
+mood = 28

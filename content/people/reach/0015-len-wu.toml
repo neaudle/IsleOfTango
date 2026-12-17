@@ -1,0 +1,32 @@
+key = "len-wu"
+
+[identity]
+name = "Len Wu"
+age = 22
+body = "human"
+role = "net maker"
+
+[place]
+home = "reach-buoy"
+job = "reach-cooperative"
+
+[personality]
+social = 19
+duty = 26
+community = 27
+trust = 7
+likes = "jazz"
+dislikes = "smoke"
+
+[story]
+task = "splice rope"
+goal = "buy a skiff"
+history = "Returned after training away, now working as a net maker"
+memory = "Sana lent tools"
+
+[relations]
+friend = "sana-wu"
+
+[craft]
+skill = "rope"
+specialties = ["net-making"]

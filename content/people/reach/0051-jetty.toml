@@ -1,0 +1,36 @@
+key = "jetty"
+
+[identity]
+name = "Jetty"
+age = 249
+body = "icon"
+role = "rapid response"
+
+[place]
+home = "reach-apron"
+job = "reach-airstrip"
+
+[personality]
+social = 91
+duty = 94
+community = 83
+trust = 19
+likes = "flying"
+dislikes = "smoke"
+
+[story]
+task = "inspect landing approaches"
+goal = "mentor rescue pilots"
+history = "Veteran island interceptor"
+memory = "Tanny helped check a storm route"
+
+[relations]
+friend = "tanny"
+
+[craft]
+skill = "landing approaches"
+
+[machine]
+platform = "doglike interceptor"
+onboard_compute = 100
+interfaces = ["local voice", "island network"]

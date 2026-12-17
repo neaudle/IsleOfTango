@@ -83,6 +83,7 @@ fn sunbeam_visor() -> Mesh {
 /// Shrink an axis-aligned hill just enough to clear a protected room.
 /// Use the nearest point of a conservative footprint envelope so the
 /// slope cannot rise through the building or its close-follow camera.
+#[cfg(test)]
 fn hill_clearance(hill: Vec3, half_extents: Vec2, room: Vec3, margin: f32) -> f32 {
     let nearest = ((hill.xz() - room.xz()).abs() - Vec2::splat(margin)).max(Vec2::ZERO);
     (nearest / half_extents).length().min(1.)

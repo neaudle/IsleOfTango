@@ -1,0 +1,31 @@
+key = "gus-roy"
+
+[identity]
+name = "Gus Roy"
+age = 25
+body = "engineered-seal"
+role = "welder"
+
+[place]
+home = "reach-salts"
+job = "reach-workshop"
+
+[personality]
+social = 37
+duty = 83
+community = 59
+trust = 10
+likes = "comics"
+dislikes = "late boats"
+
+[story]
+task = "brace a frame"
+goal = "restore a crane"
+history = "Grew up inland, now working as a welder"
+memory = "Min repaired a lamp"
+
+[relations]
+friend = "min-wu"
+
+[craft]
+skill = "a frame"

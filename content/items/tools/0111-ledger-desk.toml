@@ -1,0 +1,8 @@
+key = "ledger-desk"
+name = "ledger desk"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-council"
+uses = 240
+harvest_bonus = 2

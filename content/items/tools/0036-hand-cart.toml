@@ -1,0 +1,9 @@
+key = "hand-cart"
+name = "hand cart"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-workshop"
+uses = 220
+carry_kg = 140
+pace = 90

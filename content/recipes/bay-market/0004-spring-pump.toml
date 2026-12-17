@@ -1,0 +1,5 @@
+key = "spring-pump"
+workplace = "bay-market"
+inputs = [{ resource = "reclaimed-steel", kg = 10 }, { resource = "spring-water", kg = 15 }]
+output = "spring-pump"
+container = "bay-market-cabinet"

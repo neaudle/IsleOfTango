@@ -1,0 +1,8 @@
+key = "swimming"
+name = "swimming"
+domain = "sea"
+venue = "shore"
+indoor = false
+rest = 30
+social = 14
+mood = 36

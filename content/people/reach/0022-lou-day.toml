@@ -1,0 +1,31 @@
+key = "lou-day"
+
+[identity]
+name = "Lou Day"
+age = 45
+body = "human"
+role = "organizer"
+
+[place]
+home = "reach-rime"
+job = "reach-hall-yard"
+
+[personality]
+social = 86
+duty = 89
+community = 57
+trust = 14
+likes = "hiking"
+dislikes = "gossip"
+
+[story]
+task = "arrange seating"
+goal = "open a reading room"
+history = "Former seasonal worker, now working as a organizer"
+memory = "Cam lent tools"
+
+[relations]
+friend = "cam-day"
+
+[craft]
+skill = "seating"

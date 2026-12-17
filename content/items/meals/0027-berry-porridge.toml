@@ -1,0 +1,6 @@
+key = "berry-porridge"
+name = "berry porridge"
+category = "meal"
+stack = 2
+hunger = 205
+ingredients = ["wild-berries"]

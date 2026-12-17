@@ -1,0 +1,15 @@
+key = "bay-ridge"
+name = "Ridge"
+town = "bay"
+building = "outside"
+parent = "bay-pier-walk"
+outdoor = true
+width = 32.0
+depth = 22.0
+portal = "path"
+private = false
+x = 20600.0
+y = 250.0
+z = 0.0
+capacity = 64
+temperature = 11

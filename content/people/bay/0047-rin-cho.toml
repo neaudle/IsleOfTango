@@ -1,0 +1,31 @@
+key = "rin-cho"
+
+[identity]
+name = "Rin Cho"
+age = 38
+body = "engineered-seal"
+role = "repairer"
+
+[place]
+home = "bay-reef"
+job = "bay-forge"
+
+[personality]
+social = 36
+duty = 74
+community = 78
+trust = -6
+likes = "printing"
+dislikes = "static"
+
+[story]
+task = "seal leaks"
+goal = "restore a press"
+history = "Former seasonal worker, now working as a repairer"
+memory = "Wes lost a parcel"
+
+[relations]
+friend = "wes-cho"
+
+[craft]
+skill = "leaks"

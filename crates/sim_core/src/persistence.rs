@@ -31,6 +31,9 @@ impl Sim {
         if s.inventory.is_empty() {
             s.inventory = vec![0; s.data.resources.len()];
         }
+        if s.field.is_empty() {
+            s.field = vec![0; s.data.resources.len()];
+        }
         if s.container_inventory.is_empty() {
             s.container_inventory = vec![vec![0; s.data.items.len()]; s.data.containers.len()];
         }
@@ -58,6 +61,7 @@ impl Sim {
         if s.version != 2
             || s.stock.len() != s.data.objects.len()
             || s.inventory.len() != s.data.resources.len()
+            || s.field.len() != s.data.resources.len()
             || agents.len() != s.data.people.len()
         {
             return Err("incompatible state".into());

@@ -1,0 +1,6 @@
+key = "shellfish-beet-broth"
+name = "shellfish and beet broth"
+category = "meal"
+stack = 2
+hunger = 200
+ingredients = ["shellfish", "sea-beet"]

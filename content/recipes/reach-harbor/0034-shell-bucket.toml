@@ -1,0 +1,5 @@
+key = "shell-bucket"
+workplace = "reach-harbor"
+inputs = [{ resource = "sea-salt", kg = 3 }, { resource = "salvaged-cable", kg = 4 }]
+output = "shell-bucket"
+container = "reach-harbor-cabinet"

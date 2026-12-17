@@ -1,0 +1,5 @@
+key = "bandage-roller"
+workplace = "reach-clinic"
+inputs = [{ resource = "bandage-linen", kg = 3 }, { resource = "salvaged-cable", kg = 2 }]
+output = "bandage-roller"
+container = "reach-clinic-cabinet"

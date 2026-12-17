@@ -1,0 +1,5 @@
+key = "pantry-bread"
+name = "saltrise pantry loaf"
+category = "meal"
+stack = 3
+hunger = 180

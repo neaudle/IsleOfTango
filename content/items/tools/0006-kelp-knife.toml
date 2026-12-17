@@ -1,0 +1,8 @@
+key = "kelp-knife"
+name = "Hanamori kelp hook-knife"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-kelp-shed"
+uses = 120
+harvest_bonus = 2

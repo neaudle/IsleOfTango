@@ -1,0 +1,8 @@
+key = "fender-set"
+name = "fender set"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-ferry"
+uses = 160
+harvest_bonus = 2

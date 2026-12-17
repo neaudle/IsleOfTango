@@ -1,0 +1,5 @@
+key = "reach-yard-cabinet"
+name = "Hall yard tool cabinet"
+category = "storage"
+capacity = 12
+location = "reach-hall-yard"

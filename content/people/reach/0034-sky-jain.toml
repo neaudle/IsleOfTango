@@ -1,0 +1,31 @@
+key = "sky-jain"
+
+[identity]
+name = "Sky Jain"
+age = 57
+body = "human"
+role = "rigger"
+
+[place]
+home = "reach-pine"
+job = "reach-harbor"
+
+[personality]
+social = 83
+duty = 37
+community = 51
+trust = 15
+likes = "calligraphy"
+dislikes = "jazz"
+
+[story]
+task = "test cables"
+goal = "make a sail"
+history = "Apprenticed nearby, now working as a rigger"
+memory = "Kim helped in a storm"
+
+[relations]
+friend = "kim-yoo"
+
+[craft]
+skill = "cables"

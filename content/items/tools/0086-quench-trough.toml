@@ -1,0 +1,8 @@
+key = "quench-trough"
+name = "quench trough"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-forge"
+uses = 200
+harvest_bonus = 1

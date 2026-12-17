@@ -1,0 +1,7 @@
+key = "field-kit"
+name = "Okafor field roll"
+category = "tool"
+stack = 1
+hunger = 0
+uses = 40
+harvest_bonus = 1

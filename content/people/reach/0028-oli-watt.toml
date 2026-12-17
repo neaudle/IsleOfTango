@@ -1,0 +1,31 @@
+key = "oli-watt"
+
+[identity]
+name = "Oli Watt"
+age = 51
+body = "engineered-fox"
+role = "cook"
+
+[place]
+home = "reach-kelp"
+job = "reach-cafe"
+
+[personality]
+social = 47
+duty = 63
+community = 54
+trust = 9
+likes = "scrabble"
+dislikes = "crowds"
+
+[story]
+task = "prepare broth"
+goal = "collect recipes"
+history = "Grew up inland, now working as a cook"
+memory = "Noor brought a map"
+
+[relations]
+friend = "noor-aras"
+
+[craft]
+skill = "broth"

@@ -4,7 +4,7 @@ use super::*;
 
 impl Sim {
     pub fn new(seed: u64, n: usize) -> Self {
-        let mut data = Content::parse(layout::VILLAGE_TOML).unwrap();
+        let mut data = Content::parse(layout::village_toml()).unwrap();
         assert!(n >= 15);
         data.people.truncate(n);
         if n >= VILLAGE {
@@ -112,6 +112,17 @@ impl Sim {
                 efficacy,
                 interest,
                 idle: [0; SKILLS],
+                known: {
+                    let mut known: Vec<Id> = data.people[i]
+                        .specialties
+                        .iter()
+                        .filter_map(|key| data.specialty_id(key))
+                        .collect();
+                    known.sort();
+                    known.dedup();
+                    known
+                },
+                lessons: BTreeMap::new(),
                 hobby,
                 retry_meal: BTreeMap::new(),
                 inventory,
@@ -143,6 +154,29 @@ impl Sim {
         }
         let inventory = vec![0; data.resources.len()];
         let mut container_inventory = vec![vec![0; data.items.len()]; data.containers.len()];
+        // The tool a piece of work is done with hangs in the room that work is
+        // done in: content pairs the two, a tool naming the room it is a tool
+        // for and a cabinet naming the room it stands in. One tool hangs in one
+        // cabinet, the room's tool cabinet where it has one, because a tool
+        // wears out when its last use is spent and a room that makes tools
+        // makes them one at a time.
+        for (item, tool) in data.items.iter().enumerate() {
+            if tool.category != "tool" {
+                continue;
+            }
+            let Some(work) = tool.work_room else { continue };
+            let in_room = |tool_cabinet: bool| {
+                (0..data.containers.len()).find(|&container| {
+                    let cabinet = &data.containers[container];
+                    cabinet.category == "storage"
+                        && cabinet.room == Some(work)
+                        && cabinet.name.contains("tool") == tool_cabinet
+                })
+            };
+            if let Some(cabinet) = in_room(true).or(|| in_room(false)) {
+                container_inventory[cabinet][item] = 1;
+            }
+        }
         for (container, stock) in container_inventory.iter_mut().enumerate() {
             if data.containers[container].key == "reach-pantry" {
                 if let Some(item) = data
@@ -170,6 +204,7 @@ impl Sim {
         Self::restore(
             State {
                 surfaces: vec![],
+                field: vec![0; data.resources.len()],
                 inventory,
                 container_inventory,
                 container_uses,

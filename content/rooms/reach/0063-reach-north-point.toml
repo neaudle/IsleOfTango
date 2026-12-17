@@ -1,0 +1,15 @@
+key = "reach-north-point"
+name = "North point"
+town = "reach"
+building = "outside"
+parent = "reach-market-walk"
+outdoor = true
+width = 44.0
+depth = 30.0
+portal = "path"
+private = false
+x = 560.0
+y = -420.0
+z = 0.0
+capacity = 64
+temperature = 11

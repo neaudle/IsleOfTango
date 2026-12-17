@@ -1,0 +1,6 @@
+key = "kelp-bowl"
+name = "Kikuyama kelp & sesame bowl, Unalaska style"
+category = "meal"
+stack = 2
+hunger = 240
+ingredients = ["kelp"]

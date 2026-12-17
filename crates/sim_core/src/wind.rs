@@ -60,7 +60,12 @@ fn terrain_shelters_and_exposes() {
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
     for d in 0..60u64 {
         sim.advance(d * 700);
-        for &(x, y) in &[(9500.0, -2200.0), (580.0, 500.0), (13600.0, -900.0), (4900.0, -3200.0)] {
+        for &(x, y) in &[
+            (9500.0, -2200.0),
+            (580.0, 500.0),
+            (13600.0, -900.0),
+            (4900.0, -3200.0),
+        ] {
             let e = sim.wind_exposure(x, y);
             lo = lo.min(e);
             hi = hi.max(e);

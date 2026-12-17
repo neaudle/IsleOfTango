@@ -1,0 +1,8 @@
+key = "trestle-set"
+name = "trestle set"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-pavilion"
+uses = 230
+harvest_bonus = 3

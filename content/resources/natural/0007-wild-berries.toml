@@ -1,0 +1,11 @@
+key = "wild-berries"
+name = "wild berries"
+origin = "natural"
+site = "bay-tundra-patch"
+work = "bay-upper-meadow"
+kg = 220
+limit = 400
+renew = 12
+take = 4
+edible = true
+destination = "bay-bakery"

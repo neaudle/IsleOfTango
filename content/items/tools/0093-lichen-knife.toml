@@ -1,0 +1,8 @@
+key = "lichen-knife"
+name = "lichen knife"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-infirmary"
+uses = 100
+harvest_bonus = 2

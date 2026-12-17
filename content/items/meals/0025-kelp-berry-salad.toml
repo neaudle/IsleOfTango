@@ -1,0 +1,6 @@
+key = "kelp-berry-salad"
+name = "kelp and berry salad"
+category = "meal"
+stack = 2
+hunger = 200
+ingredients = ["kelp", "wild-berries"]

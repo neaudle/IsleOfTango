@@ -1,0 +1,31 @@
+key = "sol-pike"
+
+[identity]
+name = "Sol Pike"
+age = 30
+body = "human"
+role = "Tutor"
+
+[place]
+home = "reach-west"
+job = "reach-hall-yard"
+
+[personality]
+social = 74
+duty = 61
+community = 77
+trust = 9
+likes = "rowing"
+dislikes = "static"
+
+[story]
+task = "mark essays"
+goal = "publish puzzles"
+history = "Came back after college"
+memory = "Tess found a lost watch"
+
+[relations]
+friend = "tess-pike"
+
+[craft]
+skill = "math"

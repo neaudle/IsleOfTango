@@ -1,0 +1,8 @@
+key = "anvil-stand"
+name = "anvil stand"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-forge"
+uses = 240
+harvest_bonus = 2

@@ -99,20 +99,23 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
 fn print_roads(sim: &Sim) {
     let net = &sim.network;
     println!(
-        "roads seed={} routes={} total={:.1} km",
+        "roads seed={} routes={} total={:.1} km bridges={}",
         sim.s.seed,
         net.routes.len(),
-        net.total_km()
+        net.total_km(),
+        net.bridge_count()
     );
     for r in &net.routes {
         println!(
-            "roads {:?} {} -> {} {:.1} km ascent {:.0} m steepest {:.0}% walk {} min",
+            "roads {:?} {} -> {} {:.1} km ascent {:.0} m steepest {:.0}% bridges {} ({:.0} m) walk {} min",
             r.class,
             r.from,
             r.to,
             r.length_m / 1000.,
             r.ascent_m,
             r.max_grade * 100.,
+            r.bridges.len(),
+            r.bridge_m,
             (r.length_m * (1. + r.ascent_m / r.length_m * 6.) / 70.) as u64
         );
     }

@@ -1,0 +1,8 @@
+key = "drying-rack"
+name = "drying rack"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-kelp-shed"
+uses = 160
+harvest_bonus = 2

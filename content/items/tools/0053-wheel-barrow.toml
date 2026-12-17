@@ -1,0 +1,10 @@
+key = "wheel-barrow"
+name = "wheel barrow"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-hall-yard"
+uses = 200
+harvest_bonus = 3
+carry_kg = 60
+pace = 100

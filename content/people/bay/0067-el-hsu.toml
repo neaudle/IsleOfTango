@@ -1,0 +1,31 @@
+key = "el-hsu"
+
+[identity]
+name = "El Hsu"
+age = 42
+body = "engineered-wolf"
+role = "radio operator"
+
+[place]
+home = "bay-quay"
+job = "bay-radio"
+
+[personality]
+social = 60
+duty = 87
+community = 47
+trust = -3
+likes = "hiking"
+dislikes = "crowds"
+
+[story]
+task = "test backup"
+goal = "visit the mainland"
+history = "Moved from Kettle Reach, now a radio operator"
+memory = "Tom missed a meeting"
+
+[relations]
+friend = "tom-hsu"
+
+[craft]
+skill = "antenna repair"

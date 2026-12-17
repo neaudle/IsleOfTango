@@ -1,0 +1,8 @@
+key = "scale-pans"
+name = "scale pans"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-market"
+uses = 220
+harvest_bonus = 1

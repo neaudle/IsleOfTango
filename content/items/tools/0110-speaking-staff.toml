@@ -1,0 +1,8 @@
+key = "speaking-staff"
+name = "speaking staff"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-council"
+uses = 220
+harvest_bonus = 2

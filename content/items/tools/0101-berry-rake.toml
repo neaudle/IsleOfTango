@@ -1,0 +1,8 @@
+key = "berry-rake"
+name = "berry rake"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-bakery"
+uses = 100
+harvest_bonus = 3
