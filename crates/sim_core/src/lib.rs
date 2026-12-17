@@ -1295,6 +1295,7 @@ mod tests {
         sim.s.inventory[water] = 100;
         sim.s.data.resources[water].kg = 0;
         sim.s.data.resources[water].renew = 0;
+        sim.s.data.resources[water].daily_use = 20;
         sim.s.clock.now = 1439;
         sim.s.day = 0;
         sim.s.clock.queue.clear();
