@@ -1,3 +1,21 @@
+# 17 December 2026 / Integrated runtime overhaul
+
+The shared tree failed to compile in inventory.rs. Checkpoint 93f90be preserves the concurrent edits. The clean c4b3f3c baseline passed 71 kernel tests. Reconciliation fixed the duplicated test block, cabinet initialization, meadow workplaces, exchange history and travel-time meal planning. See [decisions](docs/decisions/0002-state.md) for replacements and [roadmap](ROADMAP.md) for open gaps.
+
+| Seed 42, 74 residents, one worker, three days | CLI elapsed | Snapshot bytes |
+| --- | ---: | ---: |
+| Clean baseline | 23.98 ms | 1,493,024 |
+| Integrated before roster migration | 31.94 ms | 1,523,940 |
+| Final runtime | 26.20 ms | 1,766,646 |
+
+Single Windows release runs include different behavior and content. These are observations, not a controlled speed comparison. Save size increased. Kernel direct dependencies fell from four to three.
+
+A fresh month reached minute 43,200 with 101,819 completions, 346 crafts, 8,425 kg hauled, 3,800 social exchanges, two tool handovers and 19 unmet hunger checks. The three-day save resumed for 27 days on four workers and reached the same hunger and tie totals. Both runs reported zero invariant violations. A 15-resident seed-7 week also completed. The earlier integrated month had 140 unmet hunger checks. Planning before sleep now includes the walks home and to breakfast.
+
+Release verification passed with `cargo build --release --workspace --all-targets`, `cargo fmt --all -- --check` and 161 tests under `cargo test --release --workspace --no-fail-fast`. The totals were 86 kernel, 10 CLI, 56 doctor, one inspector and eight preview. GUI coverage came from automated tests. No interactive graphics session was inspected.
+
+## Historical evidence
+
 # 17 December 2026 / Initial playable simulation and live preview
 
 The repository started empty. The four Rust crates cover the headless kernel, command line and storage, a lightweight egui map and an orthographic Bevy preview. See README.md for exact commands. The current scenario supersedes the 15-person target in the original brief. It runs 16 humans, 54 engineered people and four Icons in two villages. An island of about 4,300 is background context.

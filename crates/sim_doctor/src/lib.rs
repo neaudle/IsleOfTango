@@ -420,7 +420,7 @@ mod tests {
             let scenario = Scenario::Isolation;
             let sim = scenario.build(seed, VILLAGE).unwrap();
             let outsider = sim
-                .s
+                .state()
                 .data
                 .people
                 .iter()

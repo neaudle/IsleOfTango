@@ -66,21 +66,20 @@ impl Scenario {
     }
     /// Builds the scenario ready for its first `advance`.
     pub fn build(self, seed: u64, people: usize) -> Result<Sim, Error> {
-        let mut sim = Sim::new(seed, people);
+        let (mut state, mut agents) = Sim::initial_state(seed, people);
         match self {
             Scenario::Baseline => {}
             Scenario::Storm => {
-                sim.s.data.climate.wind_min = 90;
-                sim.s.data.climate.wind_max = 99;
+                state.data.climate.wind_min = 90;
+                state.data.climate.wind_max = 99;
             }
             Scenario::Outage => {
-                for service in &mut sim.s.data.objects {
+                for service in &mut state.data.objects {
                     service.supply = 0
                 }
-                sim.s.stock.fill(0);
+                state.stock.fill(0);
             }
             Scenario::Isolation => {
-                let (mut state, mut agents) = sim.snapshot();
                 let outsider = biological(&state, &agents).last().copied().ok_or(Error(
                     "the isolation scenario needs a biological resident".into(),
                 ))?;
@@ -90,10 +89,8 @@ impl Scenario {
                 for agent in agents.iter_mut() {
                     agent.bonds.remove(&outsider);
                 }
-                return Ok(Sim::restore(state, agents)?);
             }
             Scenario::Newcomer => {
-                let (mut state, mut agents) = sim.snapshot();
                 let arrival = biological(&state, &agents).last().copied().ok_or(Error(
                     "the newcomer scenario needs a biological resident".into(),
                 ))?;
@@ -110,10 +107,9 @@ impl Scenario {
                 state.data.people[arrival].job = room;
                 agents[arrival].room = room;
                 agents[arrival].target = room;
-                return Ok(Sim::restore(state, agents)?);
             }
         }
-        Ok(sim)
+        Ok(Sim::restore(state, agents)?)
     }
 }
 
@@ -158,7 +154,7 @@ mod tests {
     fn a_storm_suspends_every_ferry_departure() {
         let mut storm = Scenario::Storm.build(7, VILLAGE).unwrap();
         let limit = storm
-            .s
+            .state()
             .data
             .rooms
             .iter()
@@ -174,12 +170,12 @@ mod tests {
     #[test]
     fn an_outage_empties_every_service() {
         let mut sim = Scenario::Outage.build(7, VILLAGE).unwrap();
-        assert!(sim.s.stock.iter().all(|&meals| meals == 0));
+        assert!(sim.state().stock.iter().all(|&meals| meals == 0));
         for minute in (0..1800).step_by(60) {
             sim.advance(minute + 60);
         }
         assert!(
-            sim.s
+            sim.state()
                 .events
                 .iter()
                 .any(|e| e.kind == "failed" && e.detail == "no seat or meal")
@@ -190,7 +186,7 @@ mod tests {
     fn an_isolated_resident_starts_without_bonds() {
         let sim = Scenario::Isolation.build(7, VILLAGE).unwrap();
         let outsider = sim
-            .s
+            .state()
             .data
             .people
             .iter()
@@ -198,7 +194,7 @@ mod tests {
             .unwrap();
         assert!(sim.get(outsider).bonds.is_empty());
         assert!(
-            (0..sim.s.data.people.len())
+            (0..sim.state().data.people.len())
                 .filter(|&j| j != outsider)
                 .all(|j| !sim.get(j).bonds.contains_key(&outsider))
         );
@@ -206,7 +202,7 @@ mod tests {
 
     #[test]
     fn a_newcomer_starts_in_an_unfamiliar_settlement() {
-        let before = Sim::new(7, VILLAGE).s;
+        let (before, _) = Sim::initial_state(7, VILLAGE);
         let arrival = before
             .data
             .people
@@ -215,8 +211,8 @@ mod tests {
             .unwrap();
         let from = before.data.district(before.data.people[arrival].home);
         let sim = Scenario::Newcomer.build(7, VILLAGE).unwrap();
-        let home = sim.s.data.people[arrival].home;
-        assert_eq!(sim.s.data.district(home), (from + 1) % 2);
+        let home = sim.state().data.people[arrival].home;
+        assert_eq!(sim.state().data.district(home), (from + 1) % 2);
         assert_eq!(sim.get(arrival).room, home);
         assert_eq!(sim.get(arrival).target, home);
     }

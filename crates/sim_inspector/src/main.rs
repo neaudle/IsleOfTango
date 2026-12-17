@@ -21,7 +21,7 @@ impl Desk {
         let mut step = 0;
         ui.horizontal(|ui| {
             ui.heading("TANGO / 2410");
-            let t = s.s.clock.now;
+            let t = s.state().clock.now;
             ui.strong(format!(
                 "Day {}   {:02}:{:02}",
                 1 + t / 1440,
@@ -42,7 +42,8 @@ impl Desk {
             ui.checkbox(&mut self.upper, "Upper floor");
             ui.label(format!(
                 "{} events   {:.0} sim s/s",
-                s.s.stats.events, self.rate
+                s.state().stats.events,
+                self.rate
             ));
         });
         if self.run {
@@ -52,11 +53,11 @@ impl Desk {
         }
         if step > 0 {
             let t = std::time::Instant::now();
-            s.advance(s.s.clock.now + step);
+            s.advance(s.state().clock.now + step);
             self.rate = step as f64 * 60.0 / t.elapsed().as_secs_f64().max(1e-9)
         }
         ui.separator();
-        let data = &s.s.data;
+        let data = &s.state().data;
         let height = ui.available_height();
         let width = ui.available_width();
         ui.horizontal_top(|ui|{
@@ -82,7 +83,7 @@ if delta.length()>0.{paint.circle_filled(c+delta/(delta.y.abs()/18.).max(delta.x
 for i in 0..data.people.len(){
 let pos=s.position(i);
 if (data.rooms[pos.surface].z>0.)!=self.upper{continue}
-let k=s.present[pos.surface].iter().take_while(|&&j|j<i).count();
+let k=s.occupants(pos.surface).iter().take_while(|&&j|j<i).count();
 let c=point(pos.xyz[0],pos.xyz[1])+if s.get(i).act==Act::Travel{Vec2::ZERO}else{vec2((k%6)as f32*12.-30.,9.+12.*(k/6)as f32)};
 let hit=ui.interact(Rect::from_center_size(c,Vec2::splat(12.)),ui.id().with(i),Sense::click());
 if hit.clicked(){self.selected=i}
@@ -91,12 +92,12 @@ paint.circle_filled(c,5.,if self.selected==i{Color32::GOLD}else if data.people[i
 ui.horizontal(|ui|{ui.strong("EVENTS");ui.checkbox(&mut self.filter,"Selected person only");
 if ui.button("Latest").clicked(){self.event=0}});
 if self.event!=0{
-if let Some(e)=s.s.events.iter().find(|e|e.id==self.event){
+if let Some(e)=s.state().events.iter().find(|e|e.id==self.event){
 ui.horizontal_wrapped(|ui|{ui.label(format!("#{} caused by",e.id));for &p in &e.parents{if ui.link(format!("#{p}")).clicked(){self.event=p}}});
 ScrollArea::vertical().id_salt("detail").max_height(65.).show(ui,|ui|{ui.label(&e.detail);});
 }else{ui.label("Outside recent history");}}
 ScrollArea::vertical().id_salt("events").show(ui,|ui|{
-for e in s.s.events.iter().rev().filter(|e|!self.filter||e.actor==self.selected||e.peer==Some(self.selected)).take(120){
+for e in s.state().events.iter().rev().filter(|e|!self.filter||e.actor==self.selected||e.peer==Some(self.selected)).take(120){
 if ui.selectable_label(e.id==self.event,format!("#{}   {}   {}   {}   {}",e.id,e.time,data.people[e.actor].name,e.kind,e.detail.split('|').next().unwrap())).clicked(){self.event=e.id}
 }});
 });
@@ -181,7 +182,7 @@ fn layout_and_step() {
     // arrived with. Resident 0 is a villager, so this is the other arm.
     desk.selected = desk
         .sim
-        .s
+        .state()
         .data
         .people
         .iter()
@@ -196,5 +197,5 @@ fn layout_and_step() {
         |ui| desk.draw(ui),
     );
     assert!(output.shapes.len() > 20);
-    assert_eq!(desk.sim.s.clock.now, 1)
+    assert_eq!(desk.sim.state().clock.now, 1)
 }

@@ -61,57 +61,63 @@ fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
 }
 impl Frame {
     fn read(s: &Sim, selected: Id) -> Self {
-        let poses =
-            s.s.data
-                .people
-                .iter()
-                .map(|p| {
-                    let a = s.get(p.id);
-                    let dest = a.plan.as_ref().map_or(a.target, |q| q.to);
-                    Pose {
-                        room: a.room,
-                        seat: a.seat,
-                        target: a.target,
-                        dest,
-                        act: a.act,
-                        partner: a.partner,
-                        hobby: a.hobby,
-                        tools: held(&s.s.data, &a.inventory, "tool"),
-                        meals: held(&s.s.data, &a.inventory, "meal"),
-                        clothing: held(&s.s.data, &a.inventory, "clothing"),
-                        start: a.start,
-                        end: a.end,
-                        path: if a.act == Act::Travel {
-                            s.s.data.route_for(p.id, a.room, dest).unwrap_or_default()
-                        } else {
-                            vec![]
-                        },
-                    }
-                })
-                .collect();
+        let poses = s
+            .state()
+            .data
+            .people
+            .iter()
+            .map(|p| {
+                let a = s.get(p.id);
+                let dest = a.plan.as_ref().map_or(a.target, |q| q.to);
+                Pose {
+                    room: a.room,
+                    seat: a.seat,
+                    target: a.target,
+                    dest,
+                    act: a.act,
+                    partner: a.partner,
+                    hobby: a.hobby,
+                    tools: held(&s.state().data, &a.inventory, "tool"),
+                    meals: held(&s.state().data, &a.inventory, "meal"),
+                    clothing: held(&s.state().data, &a.inventory, "clothing"),
+                    start: a.start,
+                    end: a.end,
+                    path: if a.act == Act::Travel {
+                        s.state()
+                            .data
+                            .route_for(p.id, a.room, dest)
+                            .unwrap_or_default()
+                    } else {
+                        vec![]
+                    },
+                }
+            })
+            .collect();
         Self {
-            drainage: s.drainage.clone(),
-            surfaces: s.s.surfaces.clone(),
-            seas: (0..s.s.data.landmarks.len()).map(|j| s.sea(j)).collect(),
+            drainage: s.drainage().clone(),
+            surfaces: s.state().surfaces.clone(),
+            seas: (0..s.state().data.landmarks.len())
+                .map(|j| s.sea(j))
+                .collect(),
             weather: s.weather(),
-            temp: (0..s.s.data.rooms.len())
+            temp: (0..s.state().data.rooms.len())
                 .map(|j| s.temperature(j))
                 .collect(),
-            minute: s.s.clock.now,
+            minute: s.state().clock.now,
             fraction: 0.,
             created: Instant::now(),
             speed: 0,
             achieved: 0.,
             cost: 0.,
-            decisions: s.s.stats.decisions,
-            total: s.s.stats.events,
+            decisions: s.state().stats.decisions,
+            total: s.state().stats.events,
             poses,
-            events: s.s.events.iter().rev().take(384).cloned().collect(),
+            events: s.state().events.iter().rev().take(384).cloned().collect(),
             focus: (selected, s.get(selected).clone()),
-            reserved: s.reserved.clone(),
-            seats: s.seats.clone(),
-            stock: s.s.stock.clone(),
-            resources: s.s.resources.clone(),
+            reserved: s.inbound().to_vec(),
+            seats: s.occupied_seats().to_vec(),
+            stock: s.state().stock.clone(),
+            resources: s.state().resources.clone(),
         }
     }
     pub fn visual_time(&self) -> f64 {
@@ -141,8 +147,8 @@ impl Feed {
     pub fn at(seed: u64, minute: u64) -> Self {
         let mut sim = Sim::new(seed, VILLAGE);
         sim.advance(minute);
-        let data = sim.s.data.clone();
-        let network = sim.network.clone();
+        let data = sim.state().data.clone();
+        let network = sim.roads().clone();
         let view = Arc::new(Frame::read(&sim, 0));
         let latest = Arc::new(Mutex::new(view.clone()));
         let output = latest.clone();
@@ -154,7 +160,7 @@ impl Feed {
             let mut last = Instant::now();
             let mut published = last;
             let mut sample = last;
-            let mut base = sim.s.clock.now as f64;
+            let mut base = sim.state().clock.now as f64;
             let mut achieved = 0.;
             let mut retry = false;
             let mut cost = 0.;
@@ -169,7 +175,7 @@ impl Feed {
                                 Cmd::Rate(v) => {
                                     speed = v;
                                     sample = Instant::now();
-                                    base = sim.s.clock.now as f64 + fraction;
+                                    base = sim.state().clock.now as f64 + fraction;
                                     achieved = 0.;
                                     last = Instant::now()
                                 }
@@ -197,13 +203,13 @@ impl Feed {
                 last = now;
                 if steps > 0 {
                     let start = Instant::now();
-                    sim.advance(sim.s.clock.now + steps);
+                    sim.advance(sim.state().clock.now + steps);
                     cost = start.elapsed().as_secs_f64() * 1e6 / steps as f64;
                 }
                 if sample.elapsed().as_secs_f64() >= 1. {
-                    achieved = (sim.s.clock.now as f64 + fraction - base) * 60.
+                    achieved = (sim.state().clock.now as f64 + fraction - base) * 60.
                         / sample.elapsed().as_secs_f64();
-                    base = sim.s.clock.now as f64 + fraction;
+                    base = sim.state().clock.now as f64 + fraction;
                     sample = Instant::now()
                 }
                 if retry || dirty || speed != 0 && published.elapsed() >= Duration::from_millis(65)
@@ -244,7 +250,7 @@ fn presentation_is_read_only() {
         a.advance(t);
         let _ = Frame::read(&a, 2);
     }
-    b.advance(a.s.clock.now);
+    b.advance(a.state().clock.now);
     assert_eq!(
         serde_json::to_vec(&a.save_view()).unwrap(),
         serde_json::to_vec(&b.save_view()).unwrap()

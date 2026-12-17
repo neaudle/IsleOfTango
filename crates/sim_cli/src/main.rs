@@ -20,12 +20,12 @@ struct Output<'a> {
 
 fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim> {
     let mut db = output.history.map(storage::open_history).transpose()?;
-    let start = sim.s.clock.now;
+    let start = sim.state().clock.now;
     if end < start {
         return Err("cannot reverse time".into());
     }
-    let n = sim.s.data.people.len();
-    let before = sim.s.stats.clone();
+    let n = sim.state().data.people.len();
+    let before = sim.state().stats.clone();
     sim.parallel = workers > 1;
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
@@ -45,9 +45,9 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         .wanted()
         .then(|| Chronicle::new(output.chronicle.clone()));
     let t = Instant::now();
-    while sim.s.clock.now < end {
-        let last = sim.s.stats.events;
-        let until = end.min(sim.s.clock.now + chunk);
+    while sim.state().clock.now < end {
+        let last = sim.state().stats.events;
+        let until = end.min(sim.state().clock.now + chunk);
         if sim.parallel {
             pool.install(|| sim.advance(until))
         } else {
@@ -73,7 +73,7 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         c.report(&sim)
     }
     let elapsed = t.elapsed().as_secs_f64().max(1e-9);
-    let stats = &sim.s.stats;
+    let stats = &sim.state().stats;
     let bytes = serde_json::to_vec(&sim.save_view())?.len();
     println!(
         "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes}",
@@ -84,7 +84,7 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         sim.eval_ns as f64 / 1e6,
         sim.commit_ns as f64 / 1e6,
         io * 1000.,
-        sim.s.clock.queue.len()
+        sim.state().clock.queue.len()
     );
     if output.report {
         print_report(&sim);
@@ -97,10 +97,10 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
 
 /// The regional road network: what the relief allows, not what residents use yet.
 fn print_roads(sim: &Sim) {
-    let net = &sim.network;
+    let net = sim.roads();
     println!(
         "roads seed={} routes={} total={:.1} km bridges={}",
-        sim.s.seed,
+        sim.state().seed,
         net.routes.len(),
         net.total_km(),
         net.bridge_count()
@@ -128,13 +128,16 @@ fn print_roads(sim: &Sim) {
 }
 
 fn print_report(sim: &Sim) {
-    let end = sim.s.clock.now;
-    let stats = &sim.s.stats;
+    let end = sim.state().clock.now;
+    let stats = &sim.state().stats;
     println!(
         "{} / {} circa {} | seed {} | minute {end} | cumulative totals\n{stats:#?}",
-        sim.s.data.settlements[0].name, sim.s.data.island, sim.s.data.year, sim.s.seed
+        sim.state().data.settlements[0].name,
+        sim.state().data.island,
+        sim.state().data.year,
+        sim.state().seed
     );
-    let data = &sim.s.data;
+    let data = &sim.state().data;
     println!(
         "{} individually scheduled, {} background",
         data.people.len(),
@@ -165,13 +168,13 @@ fn print_report(sim: &Sim) {
             _ => {}
         }
     }
-    for (j, r) in sim.s.data.resources.iter().enumerate() {
+    for (j, r) in sim.state().data.resources.iter().enumerate() {
         println!(
             "{} / {} ({:?}): {} kg remaining, {} kg harvested",
-            sim.s.data.landmarks[r.site].name,
+            sim.state().data.landmarks[r.site].name,
             r.name,
             r.origin,
-            sim.s.resources[j].source,
+            sim.state().resources[j].source,
             stats.harvested[j]
         );
     }
@@ -180,7 +183,7 @@ fn print_report(sim: &Sim) {
     let mut positive = 0;
     let mut negative = 0;
     let mut memories = 0;
-    for p in &sim.s.data.people {
+    for p in &sim.state().data.people {
         let a = sim.get(p.id);
         hunger += a.hungry;
         memories += a.memories.len();
@@ -203,7 +206,7 @@ fn print_report(sim: &Sim) {
         // own, so it keeps no pastime: there is no hour it is free in.
         let pastime = match (p.machine.is_some(), a.hobby) {
             (true, _) => "no hours of its own".to_string(),
-            (false, Some(k)) => sim.s.data.hobby(k).name.clone(),
+            (false, Some(k)) => sim.state().data.hobby(k).name.clone(),
             (false, None) => "nothing in particular".to_string(),
         };
         println!(
@@ -213,7 +216,7 @@ fn print_report(sim: &Sim) {
     }
     println!(
         "unfulfilled hunger checks={hunger} positive ties={positive} negative ties={negative} memories={memories} recent events={} invariant violations=0 (fail-fast)",
-        sim.s.events.len()
+        sim.state().events.len()
     );
 }
 fn main() -> Result<()> {
@@ -248,7 +251,7 @@ fn main() -> Result<()> {
     } else {
         Sim::new(seed, if has("--original") { 15 } else { VILLAGE })
     };
-    let end = num("--until", sim.s.clock.now + days * 1440)?;
+    let end = num("--until", sim.state().clock.now + days * 1440)?;
     let sim = run(
         sim,
         end,

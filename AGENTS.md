@@ -3,3 +3,5 @@ At task start record the current objective in HANDOFF.md. Update it immediately 
 Keep canon separate from local inventions. Never script outcomes or couple social traits to species. Keep simulation independent of presentation and private knowledge separate from truth.
 At each milestone build, test, run scenarios, investigate behavior, fix regressions, record evidence and limitations, update progress and commit coherent work when permitted. Never substitute mocks or invent results.
 When landing a user-visible slice on main, update docs/FEATURES.md in the same slice. Describe what works and its limits; record unmerged work in the agent handoff and leave broader wishlist items open in docs/WANTED.md.
+
+Use docs/ARCHITECTURE.md for module ownership. Edit detached scenarios before Sim::restore. Keep live mutation inside sim_core and emit complete event payloads. Use the same simulation rules at every camera distance. Measure before adding reduced-detail behavior.

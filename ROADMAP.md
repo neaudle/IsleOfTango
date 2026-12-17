@@ -4,7 +4,10 @@ The [master wishlist](docs/WANTED.md) holds the checklist. The milestones below 
 
 ## Current priority
 
-Follow a resident from home to the harbor through shared streets. Inspect how repeated trips change a trail, how wet weather affects travel and how workshops choose between road repairs and production. Next investigate crossings, local grades, alternate routes and encounters at junctions.
+1. Connect regional travel estimates to actual trips. Trace a worker from a permitted door to a harvest site and back, including elapsed time and cargo.
+2. Account for food consistently from harvest through serving and consumption. Current service harvests still add servings directly and daily supply resets stock.
+3. Measure larger rosters with realistic beds, rooms and services. Keep one simulation model unless profiling demonstrates a specific bottleneck. Synthetic capacity scaling does not establish island-wide fidelity.
+4. Investigate crossings, local grades, alternate routes and encounters at junctions.
 
 ## Milestones
 

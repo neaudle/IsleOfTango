@@ -17,7 +17,11 @@ cargo run --release -p sim_cli -- --bench --days 3 --workers 4
 
 Build just the headless executable with `cargo build --release -p sim_cli`. The CLI defaults to seed 42, one day and one worker. Use --original for the 15-person regression population. The current geography and rules still apply. --until is an absolute minute and overrides --days. Worker count affects evaluation only.
 
+See the [architecture guide](docs/ARCHITECTURE.md) for state ownership and execution order. Run `cargo run --release -p sim_doctor -- --seed 42 --days 7` for a behavior report.
+
 ## Saving and inspecting
+
+Use trusted local v3 saves. Earlier development snapshots are incompatible. Start a fresh simulation from a seed to use the current content.
 
 ```powershell
 cargo run --release -p sim_cli -- --days 30 --save march.save --history run.sqlite --report

@@ -119,7 +119,7 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 
 - Locked release build and workspace test workflows.
 - Seeded replay and save/resume determinism tests.
-- Migration, legacy content, content validation and restore checks.
+- Content validation, incompatible save rejection and restore checks.
 - Dining, bed, door, stair, access and ferry capacity tests.
 - Resource routing, inventory bounds and day-boundary depletion tests.
 - Month and year invariant runs, replay checks and scaling benchmarks.
@@ -130,3 +130,5 @@ Workplace tools start in local storage. Workers can take them, return them befor
 Midnight applies accumulated skill rust before actions finish, including when no resident is due at midnight.
 
 The island map and report share town centres, annex membership and resource sites. Map marker size indicates resource activity. Regional walk times are estimates. Bedtime meal decisions include travel home and to breakfast.
+
+Stored and carried tools use the same item stack and wear rules. The final use retires a tool. Harvest and haul use the same selection logic. The CLI, preview, inspector and doctor read live state through the kernel. Scenario edits happen before initialization.
