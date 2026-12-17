@@ -1,5 +1,22 @@
 use super::*;
 
+impl Content {
+    /// Used for new inventories and saves that predate persisted tool wear.
+    pub(super) fn initial_tool_uses(&self, stock: &[usize]) -> Vec<usize> {
+        self.items
+            .iter()
+            .zip(stock)
+            .map(|(item, &count)| {
+                if count > 0 && item.category == "tool" {
+                    item.uses
+                } else {
+                    0
+                }
+            })
+            .collect()
+    }
+}
+
 impl Sim {
     pub(super) fn carried_meal(&self, i: Id) -> Option<Id> {
         self.get(i)
@@ -209,5 +226,165 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
         assert_eq!(run.get(0).hunger, 300 + end as i32 - relief);
         assert_eq!(run.s.stats.item_used, 1);
         run.check();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{relocate, room};
+    #[test]
+    fn authored_meals_and_carried_items_persist_and_restore() {
+        let mut sim = Sim::new(42, VILLAGE);
+        for key in [
+            "groundfish-chowder",
+            "kelp-bowl",
+            "pantry-bread",
+            "shellfish-stew",
+            "berry-bake",
+        ] {
+            assert!(
+                sim.s
+                    .data
+                    .items
+                    .iter()
+                    .any(|item| item.key == key && item.category == "meal"),
+                "{key} must be an authored meal"
+            );
+        }
+        assert!(sim.s.data.objects.iter().all(|object| {
+            object.resolved_meals.len() >= 2
+                && object
+                    .resolved_meals
+                    .iter()
+                    .all(|&item| sim.s.data.items[item].category == "meal")
+        }));
+        let bread = sim
+            .s
+            .data
+            .items
+            .iter()
+            .position(|item| item.key == "pantry-bread")
+            .unwrap();
+        let pantry = sim
+            .s
+            .data
+            .containers
+            .iter()
+            .position(|container| container.key == "reach-pantry")
+            .unwrap();
+        let shop = room(&sim.s.data, "reach-co-op-shop");
+        relocate(&mut sim, 0, shop);
+        assert!(sim.take_item_from_container(0, bread, pantry));
+        assert_eq!(sim.get(0).inventory[bread], 1);
+        sim.edit(0).hunger = 300;
+        assert!(sim.use_item(0, bread));
+        assert_eq!(sim.get(0).inventory[bread], 0);
+        assert_eq!(sim.get(0).hunger, 120);
+        assert_eq!(sim.s.stats.item_taken, 1);
+        assert_eq!(sim.s.stats.item_used, 1);
+
+        let (state, mut agents) = sim.snapshot();
+        let restored = Sim::restore(state, agents.clone()).unwrap();
+        assert_eq!(restored.get(0).inventory, sim.get(0).inventory);
+        agents[1].inventory.clear();
+        agents[1].item_uses.clear();
+        let (state, _) = sim.snapshot();
+        let restored = Sim::restore(state, agents).unwrap();
+        assert_eq!(
+            restored.get(1).inventory,
+            vec![0; restored.s.data.items.len()]
+        );
+    }
+
+    #[test]
+    fn storage_and_personal_containers_take_place_use_and_restore() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let pantry = sim
+            .s
+            .data
+            .containers
+            .iter()
+            .position(|container| container.key == "reach-pantry")
+            .unwrap();
+        let backpack = sim
+            .s
+            .data
+            .containers
+            .iter()
+            .position(|container| container.key == "eva-backpack")
+            .unwrap();
+        let bread = sim
+            .s
+            .data
+            .items
+            .iter()
+            .position(|item| item.key == "pantry-bread")
+            .unwrap();
+        let shop = room(&sim.s.data, "reach-co-op-shop");
+        relocate(&mut sim, 0, shop);
+
+        assert_eq!(sim.container_item_count(pantry, bread), Some(6));
+        assert_eq!(sim.carried_capacity(0), 6);
+        assert!(sim.take_item_from_container(0, bread, pantry));
+        assert_eq!(sim.container_item_count(pantry, bread), Some(5));
+        assert_eq!(sim.get(0).inventory[bread], 1);
+        assert!(sim.place_item(0, bread, backpack));
+        assert_eq!(sim.get(0).inventory[bread], 0);
+        assert_eq!(sim.container_item_count(backpack, bread), Some(1));
+        assert!(sim.take_item_from_container(0, bread, backpack));
+        assert_eq!(sim.container_item_count(backpack, bread), Some(0));
+        assert_eq!(sim.get(0).inventory[bread], 1);
+
+        let field_kit = sim
+            .s
+            .data
+            .items
+            .iter()
+            .position(|item| item.key == "field-kit")
+            .unwrap();
+        sim.edit(0).inventory[field_kit] = 0;
+        sim.edit(0).item_uses[field_kit] = 0;
+        sim.edit(0).inventory[field_kit] = 1;
+        sim.edit(0).item_uses[field_kit] = 17;
+        assert!(sim.place_item(0, field_kit, backpack));
+        assert_eq!(sim.s.container_uses[backpack][field_kit], 17);
+        assert!(sim.take_item_from_container(0, field_kit, backpack));
+        assert_eq!(sim.get(0).item_uses[field_kit], 17);
+
+        sim.edit(0).hunger = 300;
+        assert!(sim.use_item(0, bread));
+        assert!(sim.get(0).hunger < 300);
+        let (state, agents) = sim.snapshot();
+        let restored = Sim::restore(state, agents).unwrap();
+        assert_eq!(restored.container_item_count(pantry, bread), Some(5));
+    }
+
+    #[test]
+    fn invalid_container_placement_is_rejected() {
+        let sim = Sim::new(42, VILLAGE);
+        let mut data = sim.s.data.clone();
+        data.containers.push(Container {
+            key: "invalid-bag".into(),
+            name: "Invalid bag".into(),
+            category: "bag".into(),
+            capacity: 2,
+            location: Some("reach-cafe".into()),
+            owner: Some(0),
+            room: None,
+        });
+        assert!(data.resolve().is_err());
+
+        let mut data = Sim::new(42, VILLAGE).s.data;
+        data.containers.push(Container {
+            key: "invalid-storage".into(),
+            name: "Invalid storage".into(),
+            category: "storage".into(),
+            capacity: 2,
+            location: None,
+            owner: None,
+            room: None,
+        });
+        assert!(data.resolve().is_err());
     }
 }

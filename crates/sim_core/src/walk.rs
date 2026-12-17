@@ -404,3 +404,37 @@ mod tests {
         assert!(d.resolve().is_err());
     }
 }
+
+#[derive(Debug)]
+pub struct Position<'a> {
+    pub settlement: &'a str,
+    pub surface: Id,
+    pub xyz: [f64; 3],
+    pub heading: f64,
+}
+impl Sim {
+    pub fn position(&self, i: Id) -> Position<'_> {
+        let a = self.get(i);
+        let data = &self.s.data;
+
+        let t = (self.s.clock.now - a.start) as f64 / (a.end - a.start) as f64;
+        let (xyz, heading) =
+            if let Some((xyz, h, _)) = data.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
+                (xyz, h)
+            } else if a.act == Travel {
+                data.leg(a.room, a.target).sample(t)
+            } else if let Some(seat) = a.seat {
+                data.dining_pose(a.room, seat, t)
+                    .map(|(xyz, h, _)| (xyz, h))
+                    .unwrap_or((data.anchor(a.room), 0.))
+            } else {
+                (data.anchor(a.room), 0.)
+            };
+        Position {
+            settlement: &data.settlements[data.district(a.room)].name,
+            surface: a.room,
+            xyz,
+            heading,
+        }
+    }
+}

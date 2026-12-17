@@ -1,0 +1,187 @@
+//! Read-only utility evaluation for one resident in the current batch.
+
+use super::*;
+
+impl Sim {
+    pub(super) fn choose(&self, i: Id) -> (Plan, String) {
+        let a = self.get(i);
+        let p = &self.s.data.people[i];
+        let now = self.s.clock.now;
+        let hour = now % 1440 / 60;
+        let noise = (draw(self.s.seed, i, now) % 45) as i32;
+        let local = self.s.data.district(a.room);
+        let towns = &self.s.data.index.towns;
+        let town = &towns[local];
+        let home = self.s.data.district(p.home);
+        let avoid = a.belief.as_ref().is_some_and(|b| {
+            b.district == local && b.day == now / 1440 && b.closed && b.confidence >= 40
+        });
+        let preferred = if avoid || noise < 12 {
+            town.backup
+        } else {
+            town.primary
+        };
+        let local_population = self.s.data.index.diners[local];
+        let meal_reserve = local_population / 2;
+        let service = if preferred == town.primary
+            && self.s.stock[town.primary] <= meal_reserve
+            && self.s.stock[town.backup] > self.s.stock[town.primary]
+        {
+            town.backup
+        } else if preferred == town.backup
+            && self.s.stock[town.backup] <= meal_reserve
+            && self.s.stock[town.primary] > self.s.stock[town.backup]
+        {
+            town.primary
+        } else {
+            preferred
+        };
+        let mut options = vec![];
+        let mut add = |act, to, score, peer| {
+            options.push(Plan {
+                act,
+                to,
+                score: score - if a.room == to { 0 } else { 6 },
+                peer,
+            })
+        };
+        if p.machine.is_none() {
+            add(
+                Sleep,
+                p.home,
+                if a.fatigue > 1030 || !(6..22).contains(&hour) && a.fatigue > 650 {
+                    350
+                } else {
+                    a.fatigue / 12
+                },
+                None,
+            );
+            if a.hunger > 250 && self.carried_meal(i).is_some() {
+                add(Eat, p.home, a.hunger / 2 + 220, None);
+            }
+            add(
+                Eat,
+                self.s.data.objects[service].room,
+                a.hunger / 2 + if a.hunger > 360 { 250 } else { 0 },
+                None,
+            );
+        } else {
+            add(
+                Service,
+                p.home,
+                if a.fatigue >= 1100 || a.strain > 500 {
+                    400
+                } else {
+                    a.fatigue / 15
+                },
+                None,
+            );
+        }
+        let work = (if (p.machine.is_some() && (hour + i as u64) % 8 < 4)
+            || (8..17).contains(&hour) && now / 1440 % 7 < 5
+        {
+            90 + p.duty / 3
+        } else {
+            -30
+        }) + self.work_supply_adjustment(p.job);
+        add(Work, p.job, work, None);
+        add(Rest, p.home, a.strain / 4 + a.cold + a.fatigue / 23, None);
+        add(
+            Personal,
+            if self.ids.len() >= VILLAGE
+                && p.machine.is_none()
+                && local == home
+                && now / 1440 % 7 >= 5
+                && (9..16).contains(&hour)
+                && noise >= 39
+                && a.hunger < 175
+            {
+                towns[town.visit].gather
+            } else if noise + p.social > 62 {
+                town.gather
+            } else {
+                p.home
+            },
+            45 + noise + a.mood,
+            None,
+        );
+        if let Some((j, score)) = self.contact(i) {
+            add(Talk, a.room, score, Some(j))
+        }
+        let best = options.iter().max_by_key(|o| o.score).unwrap().clone();
+        let trace = format!(
+            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} supplies {}/{} | {:?}",
+            a.hunger,
+            a.fatigue,
+            a.strain,
+            p.duty,
+            a.mood,
+            noise,
+            avoid,
+            self.s.stock[town.primary],
+            self.s.stock[town.backup],
+            options
+        );
+        (best, trace)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn meal_and_work_plans_respond_to_local_supply() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let town = &sim.s.data.index.towns[0];
+        let primary = town.primary;
+        let backup = town.backup;
+        sim.s.stock[primary] = 0;
+        sim.s.stock[backup] = 1;
+        sim.edit(0).hunger = 430;
+        let (meal, _) = sim.choose(0);
+        assert_eq!(meal.act, Eat);
+        assert_eq!(meal.to, sim.s.data.objects[backup].room);
+        sim.s.stock[primary] = 20;
+        sim.s.stock[backup] = 100;
+        let (meal, _) = sim.choose(0);
+        assert_eq!(meal.act, Eat);
+        assert_eq!(meal.to, sim.s.data.objects[backup].room);
+
+        let fish = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.name == "groundfish")
+            .unwrap();
+        let work = sim.s.data.resources[fish].work;
+        sim.s.data.people[0].job = work;
+        sim.s.data.resolve().unwrap();
+        sim.s.clock.now = 600;
+        sim.s.stock[primary] = 0;
+        {
+            let mut agent = sim.edit(0);
+            agent.hunger = 0;
+            agent.fatigue = 0;
+            agent.strain = 0;
+            agent.cold = 0;
+            agent.mood = 0;
+        }
+        assert_eq!(sim.choose(0).0.act, Work);
+        sim.s.data.resources[fish].kg = sim.s.data.resources[fish].limit / 4;
+        assert_ne!(sim.choose(0).0.act, Work);
+
+        let water = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.name == "spring water")
+            .unwrap();
+        let water_work = sim.s.data.resources[water].work;
+        sim.s.data.people[0].job = water_work;
+        sim.s.data.resolve().unwrap();
+        sim.s.inventory[water] = sim.s.data.resources[water].storage_capacity.unwrap();
+        assert_ne!(sim.choose(0).0.act, Work);
+    }
+}
