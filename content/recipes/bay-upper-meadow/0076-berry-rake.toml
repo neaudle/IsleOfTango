@@ -1,5 +1,5 @@
 key = "berry-rake"
-workplace = "bay-bakery"
+workplace = "bay-upper-meadow"
 inputs = [{ resource = "reclaimed-steel", kg = 4 }, { resource = "tarred-rope", kg = 3 }]
 output = "berry-rake"
-container = "bay-bakery-cabinet"
+container = "bay-upper-meadow-cabinet"

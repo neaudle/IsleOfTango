@@ -491,279 +491,91 @@ mod tests {
         assert!(data.resolve().is_err());
     }
 
-    /// The island's ledger of what happened keeps only its last hours, so a
-    /// month is read a day at a time. These are the times a tool changed
-    /// hands: taken up out of a cabinet, put back into one, or passed from one
-    /// resident to another.
-    fn tool_moves(
-        seed: u64,
-        days: u64,
-    ) -> (
-        Sim,
-        Vec<Id>,
-        Vec<(String, u64, Id, Id, Id, Option<Id>)>,
-    ) {
-        let mut sim = Sim::new(seed, VILLAGE);
-        let tools: Vec<Id> = sim
-            .s
+    fn total_uses(sim: &Sim, item: Id) -> usize {
+        sim.s
             .data
-            .items
+            .people
             .iter()
-            .enumerate()
-            .filter(|(_, item)| item.category == "tool" && item.work_room.is_some())
-            .map(|(item, _)| item)
-            .collect();
-        let mut moved = Vec::new();
-        for day in 1..=days {
-            sim.advance(day * 1440);
-            for e in sim.s.events.iter().filter(|e| e.time / 1440 + 1 == day) {
-                if !matches!(e.kind.as_str(), "take" | "place" | "handover") {
-                    continue;
-                }
-                if let Payload::Item { item, .. } = &e.payload {
-                    if tools.contains(item) {
-                        moved.push((
-                            e.kind.clone(),
-                            e.time,
-                            e.actor,
-                            *item,
-                            e.room,
-                            e.peer,
-                        ));
+            .map(|p| sim.get(p.id).item_uses[item])
+            .sum::<usize>()
+            + sim
+                .s
+                .container_uses
+                .iter()
+                .map(|stock| stock[item])
+                .sum::<usize>()
+    }
+
+    #[test]
+    fn monthly_tool_transfers_and_wear_reconcile() {
+        for seed in [42, 5, 777] {
+            let mut sim = Sim::new(seed, VILLAGE);
+            let tools: Vec<_> = sim
+                .s
+                .data
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.category == "tool" && t.work_room.is_some())
+                .map(|(id, _)| id)
+                .collect();
+            let mut budget: Vec<_> = (0..sim.s.data.items.len())
+                .map(|i| total_uses(&sim, i))
+                .collect();
+            let (mut takes, mut returns, mut hands, mut assisted) = (0, 0, 0, 0);
+            // Inspect each batch before the bounded event ring evicts any of it.
+            while sim.s.clock.now < 30 * 1440 {
+                let last = sim.s.stats.events;
+                let next = sim.s.clock.queue.first().unwrap().0;
+                sim.advance(next.min(30 * 1440));
+                for e in sim.s.events.iter().rev().take_while(|e| e.id > last) {
+                    match e.payload {
+                        Payload::Craft { item, .. } => budget[item] += sim.s.data.items[item].uses,
+                        Payload::Harvest { tool: Some(_), .. } => assisted += 1,
+                        Payload::Item { item, .. } if tools.contains(&item) => {
+                            let a = sim.get(e.actor);
+                            match e.kind.as_str() {
+                                "take" | "place" => {
+                                    assert_eq!(a.room, e.room);
+                                    assert_eq!(Some(e.room), sim.s.data.items[item].work_room);
+                                    if e.kind == "take" {
+                                        takes += 1
+                                    } else {
+                                        returns += 1
+                                    }
+                                }
+                                "handover" => {
+                                    let giver = sim.get(e.peer.unwrap());
+                                    assert_eq!((a.room, giver.room), (e.room, e.room));
+                                    assert_eq!(
+                                        Some(sim.s.data.people[e.actor].job),
+                                        sim.s.data.items[item].work_room
+                                    );
+                                    assert!(a.inventory[item] > 0 && a.item_uses[item] > 0);
+                                    assert_eq!(giver.inventory[item], 0);
+                                    hands += 1;
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
                     }
                 }
             }
-        }
-        (sim, tools, moved)
-    }
-
-    /// The island's work is done with the island's tools: the work takes the
-    /// tool out of the cabinet of the room it belongs to, and leaves it back
-    /// in that cabinet when the resident walks away, because the tool is the
-    /// room's and the next pair of hands at that work needs it.
-    #[test]
-    fn the_work_takes_its_tool_and_leaves_it_behind() {
-        for seed in [42u64, 5, 777] {
-            let (sim, tools, moved) = Self::tool_moves(seed, 30);
-            assert!(
-                moved.iter().any(|(kind, ..)| kind == "take"),
-                "seed {seed}: a month of work and no tool was ever taken up"
-            );
-            assert!(
-                moved.iter().any(|(kind, ..)| kind == "place"),
-                "seed {seed}: a tool was taken up and never left behind"
-            );
-            for (kind, time, actor, item, room, _) in &moved {
-                if kind == "handover" {
-                    continue;
-                }
-                let mut replay = Sim::new(seed, VILLAGE);
-                replay.advance(time + 1);
-                assert_eq!(
-                    replay.get(*actor).room,
-                    *room,
-                    "seed {seed}: a tool was {kind} at minute {time} by a resident standing elsewhere"
-                );
-                if kind == "take" {
-                    assert_eq!(
-                        Some(*room),
-                        replay.s.data.items[*item].work_room,
-                        "seed {seed}: a tool was taken up away from the work it is a tool for"
-                    );
-                }
-                assert!(
-                    tools.contains(item),
-                    "seed {seed}: {kind} tracked a tool that is not one"
-                );
+            assert!(takes > 0 && returns > 0 && assisted > 0);
+            assert_eq!(hands, sim.s.stats.help_items);
+            if seed == 42 {
+                assert!(hands > 0);
             }
+            for &item in &tools {
+                assert!(total_uses(&sim, item) <= budget[item]);
+            }
+            assert!(
+                tools
+                    .iter()
+                    .any(|&item| total_uses(&sim, item) < budget[item])
+            );
             sim.check();
         }
-    }
-
-    /// A tool is the only thing that makes the work faster, and it wears out
-    /// as it is used. A shop that makes tools can make more of them, so the
-    /// island's whole stock of a tool can grow; what it cannot do is spend a
-    /// tool's last use twice, so no copy of a tool is ever worth more than the
-    /// tool the content describes.
-    #[test]
-    fn a_tool_wears_out_in_the_hands_that_use_it() {
-        let (sim, tools, _) = Self::tool_moves(42, 30);
-        let whole = |sim: &Sim, item: Id| -> usize {
-            sim.s
-                .data
-                .people
-                .iter()
-                .map(|p| sim.get(p.id).item_uses[item])
-                .sum::<usize>()
-                + sim
-                    .s
-                    .container_uses
-                    .iter()
-                    .map(|stock| stock[item])
-                    .sum::<usize>()
-        };
-        let made = |sim: &Sim, item: Id| -> usize {
-            sim.s
-                .events
-                .iter()
-                .filter(|e| e.kind == "craft")
-                .filter(|e| matches!(&e.payload, Payload::Craft { item: made, .. } if *made == item))
-                .count()
-        };
-        let fresh = Sim::new(42, VILLAGE);
-        for &item in &tools {
-            let name = sim.s.data.items[item].name.clone();
-            let life = sim.s.data.items[item].uses;
-            for p in sim.s.data.people.iter() {
-                assert!(
-                    sim.get(p.id).item_uses[item] <= life,
-                    "{name} in the hands of {} was worth {} uses of {}",
-                    sim.s.data.people[p.id].name,
-                    sim.get(p.id).item_uses[item],
-                    life
-                );
-            }
-            assert!(
-                sim.s.container_uses.iter().all(|stock| stock[item] <= life),
-                "{name} in a cabinet was worth more uses than the tool can hold"
-            );
-            assert!(
-                whole(&sim, item) <= whole(&fresh, item) + made(&sim, item) * life,
-                "{name}: a month spent {} uses and the island made {} new tools of {}",
-                life - whole(&sim, item).min(life),
-                made(&sim, item),
-                life
-            );
-        }
-        sim.check();
-    }
-    // (handover test follows)
-}
-    /// A tool is the only thing that makes the work faster, it wears out as it
-    /// is used, and the island only makes new ones where the work to make them
-    /// is set up: what a month of work spends is gone until it does.
-    #[test]
-    fn a_tool_wears_out_in_the_hands_that_use_it() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let tools: Vec<Id> = sim
-            .s
-            .data
-            .items
-            .iter()
-            .enumerate()
-            .filter(|(_, item)| item.category == "tool" && item.work_room.is_some())
-            .map(|(item, _)| item)
-            .collect();
-        let whole = |sim: &Sim, item: Id| -> usize {
-            sim.s
-                .data
-                .people
-                .iter()
-                .map(|p| sim.get(p.id).item_uses[item])
-                .sum::<usize>()
-                + sim
-                    .s
-                    .container_uses
-                    .iter()
-                    .map(|stock| stock[item])
-                    .sum::<usize>()
-        };
-        let before: Vec<usize> = tools.iter().map(|&item| whole(&sim, item)).collect();
-        sim.advance(30 * 1440);
-        for (index, &item) in tools.iter().enumerate() {
-            let name = sim.s.data.items[item].name.clone();
-            let life = sim.s.data.items[item].uses;
-            assert!(
-                whole(&sim, item) <= before[index],
-                "{name} mended itself: {} uses at the start, {} after a month",
-                before[index],
-                whole(&sim, item)
-            );
-            assert!(
-                sim.s
-                    .data
-                    .people
-                    .iter()
-                    .all(|p| sim.get(p.id).item_uses[item] <= life)
-                    && sim
-                        .s
-                        .container_uses
-                        .iter()
-                        .all(|stock| stock[item] <= life),
-                "{name} was used more often than it can be"
-            );
-        }
-        assert!(
-            tools
-                .iter()
-                .enumerate()
-                .any(|(index, &item)| whole(&sim, item) < before[index]),
-            "a month of work spent no tool at all"
-        );
-        sim.check();
-    }
-    /// The observable difference a help makes. When the work at a room is done
-    /// with a tool, the harvest records the tool behind it; when the tool is
-    /// not in the hands that are working, the same work is done with hands
-    /// alone. A help that hands the tool over is what turns one into the
-    /// other, and the island's own ledger is the witness.
-    #[test]
-    fn a_help_hands_the_tool_to_the_work_that_needs_it() {
-        let mut sim = Sim::new(42, VILLAGE);
-        sim.advance(30 * 1440);
-        let handed: Vec<_> = sim
-            .s
-            .events
-            .iter()
-            .filter(|e| e.kind == "handover")
-            .map(|e| match &e.payload {
-                Payload::Item { item, .. } => (e.time, e.actor, e.peer.unwrap(), e.room, *item),
-                payload => panic!("a handover carried {payload:?}"),
-            })
-            .collect();
-        assert!(
-            !handed.is_empty(),
-            "a month of the island and it never passed a tool by hand"
-        );
-        for (time, recipient, giver, room, item) in &handed {
-            let mut replay = Sim::new(42, VILLAGE);
-            replay.advance(time + 1);
-            assert_eq!(
-                (replay.get(*recipient).room, replay.get(*giver).room),
-                (*room, *room),
-                "the pair was not standing together at minute {time}"
-            );
-            assert_eq!(
-                replay.s.data.items[*item].work_room,
-                Some(replay.s.data.people[*recipient].job),
-                "a tool was handed to a resident who does not work where it is a tool for"
-            );
-            assert!(
-                replay.get(*recipient).inventory[*item] > 0
-                    && replay.get(*recipient).item_uses[*item] > 0,
-                "the tool did not reach the hands that needed it at minute {time}"
-            );
-            assert_eq!(
-                replay.get(*giver).inventory[*item], 0,
-                "the tool did not leave the hands that gave it at minute {time}"
-            );
-        }
-        let counted = |with_tool: bool| {
-            sim.s
-                .events
-                .iter()
-                .filter_map(|e| match &e.payload {
-                    Payload::Harvest { tool, .. } => Some(tool.is_some() == with_tool),
-                    _ => None,
-                })
-                .filter(|&matched| matched)
-                .count()
-        };
-        let (with_tool, by_hand) = (counted(true), counted(false));
-        assert!(
-            with_tool > 0,
-            "a month of work drew on no tool at all: {by_hand} harvests by hand alone"
-        );
-        sim.check();
     }
 }

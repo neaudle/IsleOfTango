@@ -1,0 +1,5 @@
+key = "bay-upper-meadow-cabinet"
+name = "Meadow tool cabinet"
+category = "storage"
+capacity = 12
+location = "bay-upper-meadow"

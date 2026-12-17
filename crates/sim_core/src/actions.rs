@@ -11,6 +11,9 @@ impl Sim {
         } else {
             d
         };
+        if act == Travel && self.get(i).room != target {
+            self.leave_the_tool(i, self.get(i).room);
+        }
         self.s.clock.schedule(now + d, i);
         let mut a = self.edit(i);
         a.partner = None;
@@ -39,12 +42,6 @@ impl Sim {
         let machine = p.machine.is_some();
         let temp = self.temperature(to);
         let ideal = self.s.data.bodies[p.body].ideal;
-        // The tool belongs to the room whose work it does, and the next pair of
-        // hands there needs it: a resident walking out of the shop with the
-        // shop's tool leaves the work there standing idle.
-        if !machine && act == Travel && old != to {
-            self.leave_the_tool(i, old);
-        }
         if act != Wake {
             self.s.stats.completed += 1;
         }
