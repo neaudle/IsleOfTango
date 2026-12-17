@@ -2,6 +2,7 @@ mod activity;
 mod bridge;
 mod panel;
 mod scene;
+mod smoke;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
@@ -96,6 +97,7 @@ fn main() {
         .insert_resource(Feed::at(seed, minute))
         .init_resource::<View>()
         .init_resource::<activity::Walking>()
+        .init_resource::<smoke::Chimneys>()
         .insert_resource(ClearColor(color(0x89a9b1)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -106,7 +108,7 @@ fn main() {
             ..default()
         }))
         .add_plugins(EguiPlugin::default())
-        .add_systems(Startup, (setup, build_roads))
+        .add_systems(Startup, (setup, build_roads, smoke::build))
         .add_systems(
             Update,
             (
@@ -114,6 +116,7 @@ fn main() {
                 refresh_roads,
                 animate,
                 activity::swing,
+                smoke::rise,
                 atmosphere,
                 capture,
             )
@@ -143,6 +146,32 @@ fn capture(
         .nth(1)
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.rooms.len());
+    let town: Vec<f32> = std::env::args()
+        .skip_while(|s| s != "--capture-town")
+        .skip(1)
+        .take(3)
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    if let [x, z, span] = town[..] {
+        if *frame == 1 {
+            v.atmosphere = true;
+            v.options[8] = false;
+            v.options[10] = false;
+            v.aim = Vec3::new(x, 0., z);
+            v.focus = v.aim;
+            v.span = span;
+            v.zoom = span;
+            v.tilt = 0.75;
+        }
+        if *frame == 35 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/town.png"));
+        }
+        if *frame == 65 {
+            exit.write(AppExit::Success);
+        }
+    }
     if let Some(j) = room {
         if *frame == 1 {
             v.inspect = true;
