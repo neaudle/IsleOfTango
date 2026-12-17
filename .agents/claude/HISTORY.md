@@ -27,3 +27,9 @@
 - 2026-12-17 slice 18 "stocked counters": `goods.rs` shows one dish per 12 meals of the kernel's service stock on each eating counter, up to eight (337 meals at the Co-op shop = a full row). Bare counter = empty shelf in the kernel. Limit: the 12-meal step is arbitrary, not tied to authored supply; the empty case was not captured.
 - 2026-12-17 slice 19 "cloud shadows": nine soft shadows slide downwind near the camera focus (half shown on dry days, all in fog/rain), faster with kernel wind. Subtle and not clearly visible in the one still taken; the cloud cover itself is not kernel state.
 - 2026-12-17 WANTED pass 1 "news, census, bookmarks, auto camera" (area 30): `observer.rs` + top-bar News toggle. Village news lists notable kernel events (declined/accepted social, harvests, crafts, repairs) newest first, each a link that follows the actor; a census line says what the whole village is doing now; star buttons bookmark residents and rooms (not persisted between runs); Auto camera moves every 14 s to the resident in the most notable recent situation (events in the last 90 min, crowded rooms). Checked at seed 42 minute 5400 with `--capture-news`; the camera chose Hal Rice mid-conversation at the Co-op shop. `--list-events` prints event kinds. Limits: feed depth is the preview's 384-event window, so no daily summary yet; read-sign perception events are hidden as noise.
+
+## Slice 20: meal journey
+- `--trace-resident N [--until M]` prints act/room/bag changes with the newest kernel event (id, kind, parents).
+- Residents eating in a bed room now sit at the home table with a cup (`activity::at_table`); previously stood.
+- `--plain` capture flag: survey lighting, no name/act labels, no rain streaks.
+- Evidence: `.agents/claude/evidence/MEAL-JOURNEY.md` + three PNGs (seed 42, Eva Holt #0, m5530/5545/5565).
