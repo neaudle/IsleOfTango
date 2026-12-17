@@ -1,0 +1,17 @@
+key = "bay-forge"
+name = "Forge"
+town = "bay"
+building = "east-5"
+parent = "bay-pier-walk"
+entry = "staff"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 20480.0
+y = 380.0
+z = 0.0
+capacity = 64
+temperature = 20

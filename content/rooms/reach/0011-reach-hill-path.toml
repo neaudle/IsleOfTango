@@ -1,0 +1,15 @@
+key = "reach-hill-path"
+name = "Hill path"
+town = "reach"
+building = "outside"
+parent = "reach-market-walk"
+outdoor = true
+width = 32.0
+depth = 22.0
+portal = "path"
+private = false
+x = 600.0
+y = 250.0
+z = 0.0
+capacity = 64
+temperature = 11

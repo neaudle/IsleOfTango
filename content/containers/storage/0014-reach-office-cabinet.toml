@@ -1,0 +1,5 @@
+key = "reach-office-cabinet"
+name = "Office tool cabinet"
+category = "storage"
+capacity = 12
+location = "reach-office"

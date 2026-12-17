@@ -1,0 +1,31 @@
+key = "ash-dunn"
+
+[identity]
+name = "Ash Dunn"
+age = 60
+body = "engineered-lynx"
+role = "engineer"
+
+[place]
+home = "reach-cove"
+job = "reach-workshop"
+
+[personality]
+social = 26
+duty = 94
+community = 83
+trust = -6
+likes = "drumming"
+dislikes = "crowds"
+
+[story]
+task = "inspect pumps"
+goal = "build a waterwheel"
+history = "Former seasonal worker, now working as a engineer"
+memory = "Max missed a shift"
+
+[relations]
+friend = "max-jain"
+
+[craft]
+skill = "pumps"

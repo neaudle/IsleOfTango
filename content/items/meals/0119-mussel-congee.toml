@@ -1,0 +1,6 @@
+key = "mussel-congee"
+name = "Nakamura Amlia mussel congee"
+category = "meal"
+stack = 2
+hunger = 235
+ingredients = ["shellfish"]

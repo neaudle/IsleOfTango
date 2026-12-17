@@ -1,0 +1,31 @@
+key = "cam-day"
+
+[identity]
+name = "Cam Day"
+age = 28
+body = "engineered-otter"
+role = "steward"
+
+[place]
+home = "reach-rime"
+job = "reach-harbor"
+
+[personality]
+social = 55
+duty = 70
+community = 91
+trust = 13
+likes = "crochet"
+dislikes = "clutter"
+
+[story]
+task = "fold charts"
+goal = "learn to sail"
+history = "Raised near the harbor, now working as a steward"
+memory = "Vic brought a map"
+
+[relations]
+friend = "vic-day"
+
+[craft]
+skill = "charts"

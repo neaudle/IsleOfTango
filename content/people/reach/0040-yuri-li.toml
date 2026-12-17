@@ -1,0 +1,31 @@
+key = "yuri-li"
+
+[identity]
+name = "Yuri Li"
+age = 63
+body = "engineered-fox"
+role = "skipper"
+
+[place]
+home = "reach-beacon"
+job = "reach-harbor"
+
+[personality]
+social = 44
+duty = 81
+community = 48
+trust = -6
+likes = "carving"
+dislikes = "gossip"
+
+[story]
+task = "brief crew"
+goal = "own a trawler"
+history = "Returned after training away, now working as a skipper"
+memory = "Tao lost a parcel"
+
+[relations]
+friend = "tao-li"
+
+[craft]
+skill = "crew"

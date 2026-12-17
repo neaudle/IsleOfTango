@@ -1,0 +1,31 @@
+key = "eli-watt"
+
+[identity]
+name = "Eli Watt"
+age = 37
+body = "engineered-seal"
+role = "biologist"
+
+[place]
+home = "reach-kelp"
+job = "reach-cooperative"
+
+[personality]
+social = 34
+duty = 31
+community = 53
+trust = -6
+likes = "sketching"
+dislikes = "clutter"
+
+[story]
+task = "survey catch"
+goal = "map kelp beds"
+history = "Returned after training away, now working as a biologist"
+memory = "Ray missed a shift"
+
+[relations]
+friend = "ray-watt"
+
+[craft]
+skill = "catch"

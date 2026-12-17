@@ -1,0 +1,31 @@
+key = "zoe-hill"
+
+[identity]
+name = "Zoe Hill"
+age = 55
+body = "engineered-fox"
+role = "roaster"
+
+[place]
+home = "bay-pearl"
+job = "bay-bakery"
+
+[personality]
+social = 67
+duty = 93
+community = 44
+trust = 7
+likes = "painting"
+dislikes = "clutter"
+
+[story]
+task = "roast beans"
+goal = "learn portraiture"
+history = "Grew up inland, now working as a roaster"
+memory = "Rin helped in a storm"
+
+[relations]
+friend = "rin-cho"
+
+[craft]
+skill = "beans"

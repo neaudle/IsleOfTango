@@ -1,0 +1,8 @@
+key = "swage-block"
+name = "swage block"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-forge"
+uses = 220
+harvest_bonus = 3

@@ -1,0 +1,5 @@
+key = "insulator-hook"
+workplace = "reach-relay-yard"
+inputs = [{ resource = "salvaged-cable", kg = 3 }, { resource = "sea-salt", kg = 2 }]
+output = "insulator-hook"
+container = "reach-relay-cabinet"

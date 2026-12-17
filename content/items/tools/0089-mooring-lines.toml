@@ -1,0 +1,8 @@
+key = "mooring-lines"
+name = "mooring lines"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-ferry"
+uses = 120
+harvest_bonus = 2

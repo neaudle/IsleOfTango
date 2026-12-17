@@ -1,0 +1,31 @@
+key = "pete-kwon"
+
+[identity]
+name = "Pete Kwon"
+age = 31
+body = "engineered-fox"
+role = "fitter"
+
+[place]
+home = "bay-grove"
+job = "bay-forge"
+
+[personality]
+social = 79
+duty = 67
+community = 76
+trust = -3
+likes = "chess"
+dislikes = "gossip"
+
+[story]
+task = "clean tools"
+goal = "organize a race"
+history = "Worked aboard the ferry, now a fitter"
+memory = "Lee missed a meeting"
+
+[relations]
+friend = "lee-kwon"
+
+[craft]
+skill = "welding"

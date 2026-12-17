@@ -1,0 +1,6 @@
+key = "spiced-seaweed-broth"
+name = "Tsukino spiced seaweed broth"
+category = "meal"
+stack = 2
+hunger = 200
+ingredients = ["kelp"]

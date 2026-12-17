@@ -1,0 +1,31 @@
+key = "mona-lim"
+
+[identity]
+name = "Mona Lim"
+age = 66
+body = "engineered-lynx"
+role = "baker"
+
+[place]
+home = "bay-cloud"
+job = "bay-bakery"
+
+[personality]
+social = 70
+duty = 61
+community = 49
+trust = 12
+likes = "painting"
+dislikes = "gossip"
+
+[story]
+task = "check ovens"
+goal = "teach sailing"
+history = "Former kitchen apprentice, now a baker"
+memory = "Sam carried supplies"
+
+[relations]
+friend = "sam-lim"
+
+[craft]
+skill = "pastry"

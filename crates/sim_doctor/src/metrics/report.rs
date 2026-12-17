@@ -272,6 +272,9 @@ pub struct ResidentFocus {
     pub partners: usize,
     pub memories: usize,
     pub observations: usize,
+    /// The trades the resident works at and the pastime they came for, with
+    /// the hours of practice and the belief behind each one.
+    pub craft: String,
     pub belief: Option<BeliefFocus>,
     #[serde(default)]
     pub explanation: Explanation,

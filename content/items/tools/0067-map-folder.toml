@@ -1,0 +1,8 @@
+key = "map-folder"
+name = "map folder"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-office"
+uses = 150
+harvest_bonus = 1

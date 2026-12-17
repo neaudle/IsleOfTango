@@ -1,0 +1,31 @@
+key = "dina-yoo"
+
+[identity]
+name = "Dina Yoo"
+age = 54
+body = "engineered-bear"
+role = "porter"
+
+[place]
+home = "reach-skiff"
+job = "reach-co-op-shop"
+
+[personality]
+social = 65
+duty = 50
+community = 86
+trust = 12
+likes = "kites"
+dislikes = "gossip"
+
+[story]
+task = "move supplies"
+goal = "train for a race"
+history = "Raised near the harbor, now working as a porter"
+memory = "Eli shared a crossing"
+
+[relations]
+friend = "eli-watt"
+
+[craft]
+skill = "supplies"

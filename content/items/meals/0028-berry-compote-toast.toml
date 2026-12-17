@@ -1,0 +1,6 @@
+key = "berry-compote-toast"
+name = "berry compote on toast"
+category = "meal"
+stack = 2
+hunger = 205
+ingredients = ["wild-berries"]

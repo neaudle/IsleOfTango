@@ -1,0 +1,31 @@
+key = "ali-kwon"
+
+[identity]
+name = "Ali Kwon"
+age = 68
+body = "engineered-bear"
+role = "medic"
+
+[place]
+home = "bay-grove"
+job = "bay-infirmary"
+
+[personality]
+social = 50
+duty = 54
+community = 45
+trust = 12
+likes = "knitting"
+dislikes = "delays"
+
+[story]
+task = "review cases"
+goal = "adopt a dog"
+history = "Former kitchen apprentice, now a medic"
+memory = "Jen repaired the stove"
+
+[relations]
+friend = "jen-hsu"
+
+[craft]
+skill = "triage"

@@ -1,0 +1,16 @@
+key = "reach-dock"
+name = "Dock"
+town = "reach"
+building = "annex-15"
+parent = "reach-hill-path"
+outdoor = false
+width = 44.0
+depth = 30.0
+private = true
+portal = "door"
+door_x = 0.0
+x = 880.5
+y = 270.75
+z = 0.0
+capacity = 5
+temperature = 19

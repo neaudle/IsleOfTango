@@ -1,0 +1,8 @@
+key = "mosaics"
+name = "laying mosaics"
+domain = "craft"
+venue = "shop"
+indoor = true
+rest = 25
+social = 6
+mood = 30

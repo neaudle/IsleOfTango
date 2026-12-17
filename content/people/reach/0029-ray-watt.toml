@@ -1,0 +1,31 @@
+key = "ray-watt"
+
+[identity]
+name = "Ray Watt"
+age = 68
+body = "engineered-wolf"
+role = "dispatcher"
+
+[place]
+home = "reach-kelp"
+job = "reach-harbor"
+
+[personality]
+social = 78
+duty = 82
+community = 87
+trust = 10
+likes = "billiards"
+dislikes = "static"
+
+[story]
+task = "schedule boats"
+goal = "visit family abroad"
+history = "Apprenticed nearby, now working as a dispatcher"
+memory = "Oli lent tools"
+
+[relations]
+friend = "oli-watt"
+
+[craft]
+skill = "boats"

@@ -1,0 +1,31 @@
+key = "min-wu"
+
+[identity]
+name = "Min Wu"
+age = 56
+body = "engineered-wolf"
+role = "harbor clerk"
+
+[place]
+home = "reach-buoy"
+job = "reach-harbor"
+
+[personality]
+social = 81
+duty = 64
+community = 93
+trust = 9
+likes = "mosaics"
+dislikes = "drums"
+
+[story]
+task = "check manifests"
+goal = "digitize the ledgers"
+history = "Former seasonal worker, now working as a harbor clerk"
+memory = "Sana shared a crossing"
+
+[relations]
+friend = "sana-wu"
+
+[craft]
+skill = "manifests"

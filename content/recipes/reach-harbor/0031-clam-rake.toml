@@ -1,0 +1,5 @@
+key = "clam-rake"
+workplace = "reach-harbor"
+inputs = [{ resource = "salvaged-cable", kg = 4 }, { resource = "basalt", kg = 3 }]
+output = "clam-rake"
+container = "reach-harbor-cabinet"

@@ -1,0 +1,31 @@
+key = "hal-rice"
+
+[identity]
+name = "Hal Rice"
+age = 62
+body = "engineered-seal"
+role = "baker"
+
+[place]
+home = "reach-west-2"
+job = "reach-cafe"
+
+[personality]
+social = 42
+duty = 38
+community = 90
+trust = -6
+likes = "puzzles"
+dislikes = "noise"
+
+[story]
+task = "proof dough"
+goal = "develop a house loaf"
+history = "Grew up inland, now working as a baker"
+memory = "Lou missed a shift"
+
+[relations]
+friend = "lou-day"
+
+[craft]
+skill = "dough"

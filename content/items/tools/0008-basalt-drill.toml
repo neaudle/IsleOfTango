@@ -1,0 +1,8 @@
+key = "basalt-drill"
+name = "Vasquez-Tanaka basalt core drill"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-workshop"
+uses = 120
+harvest_bonus = 2

@@ -1,0 +1,5 @@
+key = "chisel-mizuno"
+workplace = "reach-workshop"
+inputs = [{ resource = "basalt", kg = 8 }, { resource = "salvaged-cable", kg = 2 }]
+output = "chisel-mizuno"
+container = "reach-tool-cabinet"

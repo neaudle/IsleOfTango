@@ -1,0 +1,13 @@
+key = "reclaimed-steel"
+name = "reclaimed steel"
+origin = "manufactured"
+site = "bay-installation-stores"
+work = "bay-forge"
+kg = 900
+limit = 1200
+renew = 2
+take = 3
+edible = false
+destination = "bay-market"
+storage_capacity = 900
+daily_use = 2

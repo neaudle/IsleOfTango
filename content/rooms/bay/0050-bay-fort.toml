@@ -1,0 +1,17 @@
+key = "bay-fort"
+name = "Fort"
+town = "bay"
+building = "east-10"
+parent = "bay-radio"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 20700.0
+y = 500.0
+z = 0.0
+capacity = 64
+temperature = 20
+restricted = true

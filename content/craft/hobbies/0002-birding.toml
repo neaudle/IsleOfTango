@@ -1,0 +1,8 @@
+key = "birding"
+name = "birding"
+domain = "sea"
+venue = "shore"
+indoor = false
+rest = 25
+social = 6
+mood = 28

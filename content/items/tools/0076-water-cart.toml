@@ -1,0 +1,9 @@
+key = "water-cart"
+name = "water cart"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-market"
+uses = 200
+carry_kg = 120
+pace = 95

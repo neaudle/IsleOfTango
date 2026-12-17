@@ -1,0 +1,8 @@
+key = "poultice-bowl"
+name = "poultice bowl"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-clinic"
+uses = 130
+harvest_bonus = 2

@@ -1,0 +1,8 @@
+key = "radio"
+name = "mending radios"
+domain = "social"
+venue = "home"
+indoor = true
+rest = 15
+social = 8
+mood = 24

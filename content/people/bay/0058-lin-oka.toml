@@ -1,0 +1,31 @@
+key = "lin-oka"
+
+[identity]
+name = "Lin Oka"
+age = 25
+body = "engineered-lynx"
+role = "shopkeeper"
+
+[place]
+home = "bay-east"
+job = "bay-market"
+
+[personality]
+social = 71
+duty = 88
+community = 88
+trust = -3
+likes = "painting"
+dislikes = "noise"
+
+[story]
+task = "order flour"
+goal = "organize a race"
+history = "Worked aboard the ferry, now a shopkeeper"
+memory = "Kai missed a meeting"
+
+[relations]
+friend = "kai-oka"
+
+[craft]
+skill = "pricing"

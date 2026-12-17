@@ -1,0 +1,5 @@
+key = "awning-pole"
+workplace = "bay-pavilion"
+inputs = [{ resource = "driftwood", kg = 5 }, { resource = "sailcloth", kg = 3 }]
+output = "awning-pole"
+container = "bay-pavilion-cabinet"

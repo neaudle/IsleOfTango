@@ -238,6 +238,29 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             partners: folder.partners[i].len(),
             memories: a.memories.len(),
             observations: a.observations.len(),
+            craft: {
+                let trade = sim.trade_name(i);
+                let leisure = sim.leisure_name(i);
+                let mut lines = Vec::new();
+                for domain in sim_core::Domain::ALL {
+                    let minutes = sim.practice_minutes(i, domain);
+                    if minutes > 0 {
+                        lines.push(format!(
+                            "{} {}m level {} belief {}",
+                            domain.name(),
+                            minutes,
+                            sim.skill_level(i, domain),
+                            sim.self_efficacy(i, domain)
+                        ));
+                    }
+                }
+                format!(
+                    "trade {} | leisure {} | {}",
+                    trade.unwrap_or("none"),
+                    leisure.unwrap_or("none"),
+                    lines.join(" | ")
+                )
+            },
             belief: a.belief.as_ref().map(|b| BeliefFocus {
                 district: b.district,
                 closed: b.closed,

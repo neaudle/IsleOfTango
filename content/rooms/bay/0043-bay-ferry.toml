@@ -1,0 +1,16 @@
+key = "bay-ferry"
+name = "Ferry"
+town = "bay"
+building = "outside"
+parent = "reach-harbor"
+outdoor = true
+width = 32.0
+depth = 22.0
+portal = "ferry"
+ferry = { capacity = 16, max_wind_kmh = 48, fog_delay_minutes = 12 }
+private = false
+x = 20040.0
+y = 370.0
+z = 0.0
+capacity = 64
+temperature = 11

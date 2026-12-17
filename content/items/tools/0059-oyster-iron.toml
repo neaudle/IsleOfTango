@@ -1,0 +1,8 @@
+key = "oyster-iron"
+name = "oyster iron"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-harbor"
+uses = 180
+harvest_bonus = 3

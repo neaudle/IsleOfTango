@@ -1,0 +1,31 @@
+key = "uma-bell"
+
+[identity]
+name = "Uma Bell"
+age = 60
+body = "engineered-otter"
+role = "Nurse"
+
+[place]
+home = "reach-reed"
+job = "reach-clinic"
+
+[personality]
+social = 67
+duty = 37
+community = 32
+trust = 21
+likes = "gardening"
+dislikes = "smoke"
+
+[story]
+task = "plant dill"
+goal = "retire near family"
+history = "Transferred from a larger clinic"
+memory = "Nell saved seeds"
+
+[relations]
+friend = "nell-bell"
+
+[craft]
+skill = "triage"

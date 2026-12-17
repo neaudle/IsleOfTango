@@ -1,0 +1,8 @@
+key = "stage-lamp"
+name = "stage lamp"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-pavilion"
+uses = 160
+harvest_bonus = 1

@@ -1,0 +1,5 @@
+key = "reach-fishery-cabinet"
+name = "Fishery tool cabinet"
+category = "storage"
+capacity = 12
+location = "reach-cooperative"

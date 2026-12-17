@@ -1,0 +1,31 @@
+key = "ana-li"
+
+[identity]
+name = "Ana Li"
+age = 32
+body = "engineered-wolf"
+role = "dietitian"
+
+[place]
+home = "reach-beacon"
+job = "reach-clinic"
+
+[personality]
+social = 75
+duty = 30
+community = 81
+trust = 11
+likes = "weaving"
+dislikes = "noise"
+
+[story]
+task = "plan menus"
+goal = "design better rations"
+history = "Raised near the harbor, now working as a dietitian"
+memory = "Yuri helped in a storm"
+
+[relations]
+friend = "yuri-li"
+
+[craft]
+skill = "menus"

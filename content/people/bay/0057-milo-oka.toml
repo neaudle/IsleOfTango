@@ -1,0 +1,31 @@
+key = "milo-oka"
+
+[identity]
+name = "Milo Oka"
+age = 62
+body = "engineered-otter"
+role = "radio operator"
+
+[place]
+home = "bay-east"
+job = "bay-radio"
+
+[personality]
+social = 42
+duty = 75
+community = 57
+trust = 12
+likes = "rowing"
+dislikes = "crowds"
+
+[story]
+task = "test backup"
+goal = "adopt a dog"
+history = "Former kitchen apprentice, now a radio operator"
+memory = "Bea repaired the stove"
+
+[relations]
+friend = "bea-orr"
+
+[craft]
+skill = "antenna repair"

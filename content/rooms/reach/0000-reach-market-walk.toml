@@ -1,0 +1,15 @@
+key = "reach-market-walk"
+name = "Market walk"
+town = "reach"
+building = "outside"
+parent = "reach-market-walk"
+outdoor = true
+width = 32.0
+depth = 22.0
+portal = "path"
+private = false
+x = 260.125
+y = 250.0
+z = 0.0
+capacity = 64
+temperature = 11

@@ -1,0 +1,8 @@
+key = "reach-main"
+name = "counter"
+location = "reach-cafe"
+meals = ["groundfish-chowder", "shellfish-stew", "pantry-bread", "mussel-congee", "tidepool-fritters", "aurora-fish-pie", "pan-fried-groundfish", "groundfish-beet-pie", "groundfish-cakes", "steamed-shellfish", "shellfish-fritters", "shellfish-beet-broth", "surf-and-turf-platter", "wilted-beet-greens", "beet-green-frittata"]
+supply = 2
+tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
+slots = 6
+minutes = 35

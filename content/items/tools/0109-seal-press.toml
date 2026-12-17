@@ -1,0 +1,8 @@
+key = "seal-press"
+name = "seal press"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-council"
+uses = 200
+harvest_bonus = 1

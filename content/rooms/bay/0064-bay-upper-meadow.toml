@@ -1,0 +1,15 @@
+key = "bay-upper-meadow"
+name = "Upper meadow"
+town = "bay"
+building = "outside"
+parent = "bay-ridge"
+outdoor = true
+width = 44.0
+depth = 30.0
+portal = "path"
+private = false
+x = 20900.0
+y = -700.0
+z = 0.0
+capacity = 64
+temperature = 11

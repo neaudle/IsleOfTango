@@ -1,0 +1,8 @@
+key = "berry-basket"
+name = "berry basket"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-bakery"
+uses = 90
+harvest_bonus = 2

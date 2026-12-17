@@ -1,0 +1,31 @@
+key = "june-orr"
+
+[identity]
+name = "June Orr"
+age = 23
+body = "human"
+role = "kelp grower"
+
+[place]
+home = "bay-mist"
+job = "bay-kelp-shed"
+
+[personality]
+social = 23
+duty = 36
+community = 28
+trust = 12
+likes = "radio"
+dislikes = "delays"
+
+[story]
+task = "inspect lines"
+goal = "grow herbs"
+history = "Worked aboard the ferry, now a kelp grower"
+memory = "Leo repaired the stove"
+
+[relations]
+friend = "leo-orr"
+
+[craft]
+skill = "mariculture"

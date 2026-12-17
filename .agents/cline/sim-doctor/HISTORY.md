@@ -37,7 +37,7 @@
   cap". `one_life_can_be_inspected_without_changing_the_world` asserts the focused and
   unfocused runs end in the same serialised state, which is what keeps observation out
   of the simulation. 42 release tests pass.
-
+- 2026-12-17: added `Report::metrics`, `Report::diff`, `Report::diff_wall` and
   `Report::same_state` in a new `compare` module, plus `--against <report.json>` and
   `--timings`, so a kernel change can be reviewed as a metric diff. Two design
   decisions came from watching real output: wall-clock metrics are excluded from the

@@ -1,0 +1,8 @@
+key = "mortar-and-pestle"
+name = "mortar and pestle"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-infirmary"
+uses = 200
+harvest_bonus = 2

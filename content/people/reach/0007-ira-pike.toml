@@ -1,0 +1,31 @@
+key = "ira-pike"
+
+[identity]
+name = "Ira Pike"
+age = 44
+body = "human"
+role = "Clerk"
+
+[place]
+home = "reach-west"
+job = "reach-office"
+
+[personality]
+social = 85
+duty = 88
+community = 73
+trust = -7
+likes = "pottery"
+dislikes = "noise"
+
+[story]
+task = "clear permits"
+goal = "learn glazing"
+history = "Moved here with two cousins"
+memory = "Tess missed a fee"
+
+[relations]
+friend = "tess-pike"
+
+[craft]
+skill = "mediation"

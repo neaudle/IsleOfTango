@@ -1,0 +1,8 @@
+key = "comics"
+name = "comics"
+domain = "social"
+venue = "home"
+indoor = true
+rest = 15
+social = 6
+mood = 26

@@ -1,0 +1,8 @@
+key = "painting"
+name = "painting"
+domain = "craft"
+venue = "shop"
+indoor = true
+rest = 25
+social = 6
+mood = 32

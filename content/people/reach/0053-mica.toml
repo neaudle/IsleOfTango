@@ -1,0 +1,36 @@
+key = "mica"
+
+[identity]
+name = "Mica"
+age = 117
+body = "icon"
+role = "network custodian"
+
+[place]
+home = "reach-vault"
+job = "reach-relay-yard"
+
+[personality]
+social = 54
+duty = 66
+community = 73
+trust = 7
+likes = "poetry"
+dislikes = "drums"
+
+[story]
+task = "balance relay loads"
+goal = "build a local oral archive"
+history = "Once coordinated storm traffic"
+memory = "Rui repaired a lamp"
+
+[relations]
+friend = "rui-lane"
+
+[craft]
+skill = "relay loads"
+
+[machine]
+platform = "relay crawler"
+onboard_compute = 100
+interfaces = ["local voice", "island network"]

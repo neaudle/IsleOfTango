@@ -1,0 +1,31 @@
+key = "eva-holt"
+
+[identity]
+name = "Eva Holt"
+age = 49
+body = "human"
+role = "Pilot"
+
+[place]
+home = "reach-tern"
+job = "reach-harbor"
+
+[personality]
+social = 20
+duty = 30
+community = 24
+trust = 20
+likes = "carving"
+dislikes = "static"
+
+[story]
+task = "patch a sail"
+goal = "teach coastal navigation"
+history = "Raised her brother Finn after moving east"
+memory = "Finn paid her deposit"
+
+[relations]
+friend = "finn-holt"
+
+[craft]
+skill = "tides"

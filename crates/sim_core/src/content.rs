@@ -46,7 +46,7 @@ pub struct Room {
     pub capacity: usize,
     pub temperature: i32,
     pub restricted: Option<bool>,
-    /// The skill family work here builds, named in `content/rooms/*.toml`.
+    /// The skill family work here builds, named in `content/rooms/`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain: Option<String>,
 }
@@ -121,7 +121,7 @@ pub struct Machine {
     pub interfaces: Vec<String>,
 }
 
-/// One of the island's working hours, named in `content/craft.toml`. `open`
+/// One of the island's working hours, named in `content/craft/`. `open`
 /// is the minute of the day the hour begins at, and `minutes` how long it
 /// keeps a resident away from their own time.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -153,6 +153,10 @@ pub struct Person {
     pub community: i32,
     pub friend: Id,
     pub trust: i32,
+    /// The specialties this resident arrives holding, by key in
+    /// `content/craft/`. Others learn them only from a holder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub specialties: Vec<String>,
     /// The three working hours this resident is written into, as indexes into
     /// `Content::hours`: the two shifts they work and the full day they are
     /// away for. A resident with no authored day works the island's plain one.
@@ -185,6 +189,18 @@ pub struct Item {
     pub uses: usize,
     #[serde(default)]
     pub harvest_bonus: usize,
+    /// Kilograms a trip carries when the tool is a vehicle; zero for any other tool.
+    #[serde(default)]
+    pub carry_kg: usize,
+    /// How fast a vehicle goes, in percent of a walking pace; zero means walking pace.
+    #[serde(default)]
+    pub pace: usize,
+    /// Edible harvests a meal is cooked from. A dish is only on the menu while
+    /// every one of them is above its reserve; empty means pantry fare.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ingredients: Vec<String>,
+    #[serde(skip)]
+    pub resolved_ingredients: Vec<Id>,
     #[serde(skip)]
     pub work_room: Option<Id>,
 }
@@ -251,6 +267,12 @@ pub struct Recipe {
     pub inputs: Vec<RecipeInput>,
     pub output: String,
     pub container: String,
+    /// The specialty the maker must hold, by key in `content/craft/`.
+    /// Absent: anyone working the room may make it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub specialty: Option<String>,
+    #[serde(skip)]
+    pub specialty_id: Option<Id>,
     #[serde(skip)]
     pub work_room: Id,
     #[serde(skip)]
@@ -332,13 +354,16 @@ pub struct Content {
     /// The working hours the island keeps, in content order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hours: Vec<Shift>,
+    /// Tasks only trained hands can do, in content order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub specialties: Vec<Specialty>,
     /// The skill families the island's trades belong to, by trade name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skill_families: Vec<SkillFamily>,
     /// A leisure activity by the `likes` line that names it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub hobbies: BTreeMap<String, Id>,
-    /// The skill family of each trade named in `content/people/*.toml`.
+    /// The skill family of each trade named in `content/people/`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub skill_domains: BTreeMap<String, String>,
 }

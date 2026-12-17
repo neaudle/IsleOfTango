@@ -1,0 +1,8 @@
+key = "fish-basket"
+name = "fish basket"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-cooperative"
+uses = 90
+harvest_bonus = 1

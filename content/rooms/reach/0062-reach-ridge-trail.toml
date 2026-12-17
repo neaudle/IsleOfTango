@@ -1,0 +1,15 @@
+key = "reach-ridge-trail"
+name = "Ridge trail"
+town = "reach"
+building = "outside"
+parent = "reach-hill-path"
+outdoor = true
+width = 44.0
+depth = 30.0
+portal = "path"
+private = false
+x = 1500.0
+y = -250.0
+z = 0.0
+capacity = 64
+temperature = 11

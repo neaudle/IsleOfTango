@@ -1,0 +1,9 @@
+key = "rowing-skiff"
+name = "rowing skiff"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-ferry"
+uses = 240
+carry_kg = 260
+pace = 130

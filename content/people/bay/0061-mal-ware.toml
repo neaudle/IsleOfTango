@@ -1,0 +1,31 @@
+key = "mal-ware"
+
+[identity]
+name = "Mal Ware"
+age = 64
+body = "human"
+role = "coach"
+
+[place]
+home = "bay-wind"
+job = "bay-pavilion"
+
+[personality]
+social = 90
+duty = 68
+community = 53
+trust = -3
+likes = "radio"
+dislikes = "clutter"
+
+[story]
+task = "prepare drills"
+goal = "visit the mainland"
+history = "Former kitchen apprentice, now a coach"
+memory = "Sue missed a meeting"
+
+[relations]
+friend = "sue-ware"
+
+[craft]
+skill = "athletics"

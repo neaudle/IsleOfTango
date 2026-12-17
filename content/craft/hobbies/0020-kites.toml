@@ -1,0 +1,8 @@
+key = "kites"
+name = "flying kites"
+domain = "land"
+venue = "trail"
+indoor = false
+rest = 25
+social = 12
+mood = 32

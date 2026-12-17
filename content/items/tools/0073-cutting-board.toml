@@ -1,0 +1,8 @@
+key = "cutting-board"
+name = "cutting board"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-kelp-shed"
+uses = 130
+harvest_bonus = 1

@@ -1,0 +1,12 @@
+key = "driftwood"
+name = "driftwood"
+origin = "natural"
+site = "storm-cape"
+work = "bay-ferry"
+kg = 400
+limit = 600
+renew = 8
+take = 5
+edible = false
+storage_capacity = 600
+daily_use = 3

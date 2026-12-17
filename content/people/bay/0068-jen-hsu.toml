@@ -1,0 +1,31 @@
+key = "jen-hsu"
+
+[identity]
+name = "Jen Hsu"
+age = 55
+body = "human"
+role = "shopkeeper"
+
+[place]
+home = "bay-quay"
+job = "bay-market"
+
+[personality]
+social = 89
+duty = 41
+community = 78
+trust = 12
+likes = "radio"
+dislikes = "noise"
+
+[story]
+task = "order flour"
+goal = "open a tea room"
+history = "Grew up by the spring, now a shopkeeper"
+memory = "Ali carried supplies"
+
+[relations]
+friend = "ali-kwon"
+
+[craft]
+skill = "pricing"

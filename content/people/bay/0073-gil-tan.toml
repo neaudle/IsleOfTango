@@ -1,0 +1,31 @@
+key = "gil-tan"
+
+[identity]
+name = "Gil Tan"
+age = 70
+body = "engineered-seal"
+role = "ferry hand"
+
+[place]
+home = "bay-sill"
+job = "bay-ferry"
+
+[personality]
+social = 30
+duty = 47
+community = 41
+trust = -3
+likes = "poetry"
+dislikes = "noise"
+
+[story]
+task = "secure gangway"
+goal = "visit the mainland"
+history = "Former kitchen apprentice, now a ferry hand"
+memory = "Nora missed a meeting"
+
+[relations]
+friend = "nora-tan"
+
+[craft]
+skill = "navigation"

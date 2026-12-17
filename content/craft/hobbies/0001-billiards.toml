@@ -1,0 +1,8 @@
+key = "billiards"
+name = "billiards"
+domain = "mind"
+venue = "home"
+indoor = true
+rest = 20
+social = 12
+mood = 24

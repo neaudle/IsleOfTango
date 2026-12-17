@@ -1,0 +1,6 @@
+key = "kelp-noodles"
+name = "kelp noodles"
+category = "meal"
+stack = 2
+hunger = 230
+ingredients = ["kelp"]

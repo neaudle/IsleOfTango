@@ -1,0 +1,8 @@
+key = "harbor-lamp"
+name = "harbor lamp"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-harbor"
+uses = 200
+harvest_bonus = 1

@@ -1,0 +1,16 @@
+key = "reach-cafe"
+name = "Cafe"
+town = "reach"
+building = "building-1"
+parent = "reach-market-walk"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = -1.0
+private = false
+x = 120.0
+y = 160.0
+z = 0.0
+capacity = 64
+temperature = 20

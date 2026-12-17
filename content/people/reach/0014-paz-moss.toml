@@ -1,0 +1,32 @@
+key = "paz-moss"
+
+[identity]
+name = "Paz Moss"
+age = 26
+body = "engineered-wolf"
+role = "Technician"
+
+[place]
+home = "reach-loft"
+job = "reach-relay-yard"
+
+[personality]
+social = 81
+duty = 85
+community = 52
+trust = 12
+likes = "dancing"
+dislikes = "dust"
+
+[story]
+task = "check grounding"
+goal = "design radios"
+history = "Rents the room above the hall"
+memory = "Rui kept a spare key"
+
+[relations]
+friend = "rui-lane"
+
+[craft]
+skill = "circuits"
+specialties = ["splicing"]

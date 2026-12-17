@@ -1,0 +1,31 @@
+key = "jules-yoo"
+
+[identity]
+name = "Jules Yoo"
+age = 23
+body = "engineered-lynx"
+role = "physician"
+
+[place]
+home = "reach-skiff"
+job = "reach-clinic"
+
+[personality]
+social = 21
+duty = 69
+community = 52
+trust = 13
+likes = "fishing"
+dislikes = "noise"
+
+[story]
+task = "read scans"
+goal = "study rehabilitation"
+history = "Former seasonal worker, now working as a physician"
+memory = "Dina repaired a lamp"
+
+[relations]
+friend = "dina-yoo"
+
+[craft]
+skill = "scans"

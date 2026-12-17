@@ -1,0 +1,17 @@
+key = "bay-wind"
+name = "Wind"
+town = "bay"
+building = "east-17"
+parent = "bay-ridge"
+outdoor = false
+width = 20.0
+depth = 14.0
+portal = "door"
+door_x = 0.0
+private = true
+beds = [[-5.0, -4.0], [5.0, -4.0], [0.0, -4.0]]
+x = 20571.25
+y = 170.0
+z = 0.0
+capacity = 5
+temperature = 20

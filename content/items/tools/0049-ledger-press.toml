@@ -1,0 +1,8 @@
+key = "ledger-press"
+name = "ledger press"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-co-op-shop"
+uses = 180
+harvest_bonus = 1

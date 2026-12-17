@@ -1,0 +1,5 @@
+key = "bay-infirmary-cabinet"
+name = "Infirmary tool cabinet"
+category = "storage"
+capacity = 12
+location = "bay-infirmary"

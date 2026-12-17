@@ -1,0 +1,8 @@
+key = "reach-reserve"
+name = "prepared meals"
+location = "reach-co-op-shop"
+meals = ["pantry-bread", "groundfish-chowder", "shellfish-stew", "sunfall-flatbread", "brine-pickled-roots", "smoked-groundfish-roll", "beet-flatbread", "shellfish-fritters", "groundfish-cakes"]
+supply = 5
+tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
+slots = 6
+minutes = 25

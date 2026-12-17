@@ -1,0 +1,8 @@
+key = "sailing"
+name = "sailing"
+domain = "sea"
+venue = "shore"
+indoor = false
+rest = 35
+social = 12
+mood = 38

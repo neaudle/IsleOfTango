@@ -1,0 +1,13 @@
+key = "salvaged-cable"
+name = "salvaged cable"
+origin = "manufactured"
+site = "reach-relay-salvage"
+work = "reach-relay-yard"
+kg = 600
+limit = 900
+renew = 3
+take = 2
+edible = false
+destination = "reach-cooperative"
+storage_capacity = 900
+daily_use = 2

@@ -1,0 +1,8 @@
+key = "tongs"
+name = "forge tongs"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-forge"
+uses = 180
+harvest_bonus = 2

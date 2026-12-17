@@ -1,0 +1,8 @@
+key = "tincture-still"
+name = "tincture still"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-infirmary"
+uses = 230
+harvest_bonus = 3

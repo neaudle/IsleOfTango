@@ -1,0 +1,8 @@
+key = "rowing"
+name = "rowing"
+domain = "sea"
+venue = "shore"
+indoor = false
+rest = 30
+social = 12
+mood = 36

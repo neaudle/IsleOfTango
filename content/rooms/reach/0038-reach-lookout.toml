@@ -1,0 +1,15 @@
+key = "reach-lookout"
+name = "Lookout"
+town = "reach"
+building = "annex-17"
+parent = "reach-hill-path"
+outdoor = true
+width = 44.0
+depth = 30.0
+private = false
+portal = "path"
+x = 880.5
+y = 443.75
+z = 0.0
+capacity = 60
+temperature = 11

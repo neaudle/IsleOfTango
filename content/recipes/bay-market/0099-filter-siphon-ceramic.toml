@@ -1,0 +1,5 @@
+key = "filter-siphon-ceramic"
+workplace = "bay-market"
+inputs = [{ resource = "reclaimed-steel", kg = 6 }, { resource = "spring-water", kg = 6 }]
+output = "filter-siphon-ceramic"
+container = "bay-market-cabinet"

@@ -1,0 +1,8 @@
+key = "seed-dibber"
+name = "seed dibber"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-hall-yard"
+uses = 90
+harvest_bonus = 1

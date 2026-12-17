@@ -1,0 +1,8 @@
+key = "shell-bucket"
+name = "shell bucket"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-harbor"
+uses = 150
+harvest_bonus = 2

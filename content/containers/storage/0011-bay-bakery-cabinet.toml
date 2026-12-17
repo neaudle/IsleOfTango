@@ -1,0 +1,5 @@
+key = "bay-bakery-cabinet"
+name = "Bakery tool cabinet"
+category = "storage"
+capacity = 12
+location = "bay-bakery"

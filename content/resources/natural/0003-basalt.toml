@@ -1,0 +1,13 @@
+key = "basalt"
+name = "basalt"
+origin = "natural"
+site = "basalt-cut"
+work = "reach-workshop"
+kg = 18000
+limit = 18000
+renew = 0
+take = 3
+edible = false
+destination = "reach-cooperative"
+storage_capacity = 1200
+daily_use = 5

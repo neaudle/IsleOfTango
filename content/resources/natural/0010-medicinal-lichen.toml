@@ -1,0 +1,12 @@
+key = "medicinal-lichen"
+name = "medicinal lichen"
+origin = "natural"
+site = "bay-tundra-patch"
+work = "bay-infirmary"
+kg = 120
+limit = 240
+renew = 5
+take = 2
+edible = false
+storage_capacity = 300
+daily_use = 1

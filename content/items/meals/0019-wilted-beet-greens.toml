@@ -1,0 +1,6 @@
+key = "wilted-beet-greens"
+name = "wilted beet greens"
+category = "meal"
+stack = 2
+hunger = 190
+ingredients = ["sea-beet"]

@@ -27,6 +27,14 @@ pub enum Payload {
         #[serde(default)]
         tool_container: Option<Id>,
     },
+    Haul {
+        resource: Id,
+        kg: usize,
+        trips: usize,
+        destination: Id,
+        #[serde(default)]
+        vehicle: Option<Id>,
+    },
     Craft {
         recipe: Id,
         inputs: Vec<(Id, usize)>,
@@ -158,6 +166,12 @@ pub struct Agent {
     /// night's settling is measured against.
     #[serde(default, skip_serializing_if = "is_practice")]
     pub idle: [u32; SKILLS],
+    /// Specialties the resident holds, as indexes into `Content::specialties`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub known: Vec<Id>,
+    /// Minutes of work beside a holder, toward each specialty not yet held.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub lessons: BTreeMap<Id, u32>,
     /// The leisure activity the resident spends free hours on, named by the
     /// `likes` line in content. Nothing is spent on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -178,6 +192,9 @@ pub struct Stats {
     pub harvested: Vec<usize>,
     #[serde(default)]
     pub crafted: u64,
+    /// Kilograms carried from the source of a resource to the room that uses it.
+    #[serde(default)]
+    pub hauled: u64,
     pub events: u64,
     pub decisions: u64,
     pub completed: u64,
@@ -192,6 +209,10 @@ pub struct Stats {
     pub help_outcomes: u64,
     #[serde(default)]
     pub help_declined: u64,
+    /// The times a help was the passing of a thing from one pair of hands to
+    /// another, rather than only company.
+    #[serde(default)]
+    pub help_items: u64,
     /// The practice the island's work has added up, by skill family.
     #[serde(default)]
     pub skills: SkillLedger,
@@ -203,6 +224,10 @@ pub struct State {
     pub surfaces: Vec<Surface>,
     #[serde(default)]
     pub inventory: Vec<usize>,
+    /// Kilograms of each resource lying at its source, gathered and not yet
+    /// carried to the room that uses it.
+    #[serde(default)]
+    pub field: Vec<usize>,
     #[serde(default)]
     pub container_inventory: Vec<Vec<usize>>,
     #[serde(default)]

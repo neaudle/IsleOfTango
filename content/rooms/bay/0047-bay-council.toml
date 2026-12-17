@@ -1,0 +1,16 @@
+key = "bay-council"
+name = "Council"
+town = "bay"
+building = "east-7"
+parent = "bay-pier-walk"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 20410.0
+y = 40.0
+z = 0.0
+capacity = 64
+temperature = 20

@@ -1,0 +1,8 @@
+key = "singing"
+name = "singing"
+domain = "social"
+venue = "gather"
+indoor = false
+rest = 22
+social = 26
+mood = 42

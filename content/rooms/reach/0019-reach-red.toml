@@ -1,0 +1,17 @@
+key = "reach-red"
+name = "Red"
+town = "reach"
+building = "building-19"
+parent = "reach-hill-path"
+outdoor = false
+width = 20.0
+depth = 14.0
+portal = "door"
+door_x = 0.0
+private = true
+beds = [[-5.0, -4.0], [5.0, -4.0]]
+x = 720.0
+y = 350.0
+z = 0.0
+capacity = 5
+temperature = 20

@@ -1,0 +1,8 @@
+key = "hiking"
+name = "hiking"
+domain = "land"
+venue = "trail"
+indoor = false
+rest = 35
+social = 8
+mood = 36

@@ -1,0 +1,15 @@
+key = "bay-pavilion"
+name = "Pavilion"
+town = "bay"
+building = "east-8"
+parent = "bay-pier-walk"
+outdoor = true
+width = 36.0
+depth = 24.0
+portal = "door"
+private = false
+x = 20260.125
+y = 430.0
+z = 0.0
+capacity = 64
+temperature = 11

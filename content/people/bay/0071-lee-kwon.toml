@@ -1,0 +1,31 @@
+key = "lee-kwon"
+
+[identity]
+name = "Lee Kwon"
+age = 44
+body = "engineered-otter"
+role = "coach"
+
+[place]
+home = "bay-grove"
+job = "bay-pavilion"
+
+[personality]
+social = 40
+duty = 80
+community = 43
+trust = 12
+likes = "rowing"
+dislikes = "clutter"
+
+[story]
+task = "prepare drills"
+goal = "teach sailing"
+history = "Moved from Kettle Reach, now a coach"
+memory = "Pete carried supplies"
+
+[relations]
+friend = "pete-kwon"
+
+[craft]
+skill = "athletics"

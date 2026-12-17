@@ -1,0 +1,5 @@
+key = "bay-forge-cabinet"
+name = "Forge tool cabinet"
+category = "storage"
+capacity = 12
+location = "bay-forge"

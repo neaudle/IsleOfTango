@@ -1,0 +1,6 @@
+key = "shellfish-fritters"
+name = "shellfish fritters"
+category = "meal"
+stack = 2
+hunger = 205
+ingredients = ["shellfish"]

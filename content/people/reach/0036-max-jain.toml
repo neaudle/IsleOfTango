@@ -1,0 +1,31 @@
+key = "max-jain"
+
+[identity]
+name = "Max Jain"
+age = 43
+body = "engineered-fox"
+role = "planner"
+
+[place]
+home = "reach-pine"
+job = "reach-office"
+
+[personality]
+social = 70
+duty = 75
+community = 50
+trust = 17
+likes = "baking"
+dislikes = "late boats"
+
+[story]
+task = "review leases"
+goal = "improve housing access"
+history = "Raised near the harbor, now working as a planner"
+memory = "Inez lent tools"
+
+[relations]
+friend = "inez-jain"
+
+[craft]
+skill = "leases"

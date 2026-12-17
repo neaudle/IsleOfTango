@@ -1,0 +1,32 @@
+key = "tao-li"
+
+[identity]
+name = "Tao Li"
+age = 46
+body = "human"
+role = "machinist"
+
+[place]
+home = "reach-beacon"
+job = "reach-workshop"
+
+[personality]
+social = 88
+duty = 62
+community = 82
+trust = 9
+likes = "chess"
+dislikes = "clutter"
+
+[story]
+task = "hone tools"
+goal = "teach machining"
+history = "Apprenticed nearby, now working as a machinist"
+memory = "Luz repaired a lamp"
+
+[relations]
+friend = "luz-dunn"
+
+[craft]
+skill = "tools"
+specialties = ["toolsmithing"]

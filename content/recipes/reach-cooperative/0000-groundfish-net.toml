@@ -1,0 +1,6 @@
+key = "groundfish-net"
+workplace = "reach-cooperative"
+inputs = [{ resource = "salvaged-cable", kg = 4 }, { resource = "basalt", kg = 3 }]
+output = "groundfish-net"
+container = "reach-fishery-cabinet"
+specialty = "net-making"

@@ -1,0 +1,8 @@
+key = "bellows"
+name = "bellows"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-forge"
+uses = 140
+harvest_bonus = 3

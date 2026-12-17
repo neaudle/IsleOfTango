@@ -1,0 +1,5 @@
+key = "swage-block"
+workplace = "bay-forge"
+inputs = [{ resource = "reclaimed-steel", kg = 10 }, { resource = "driftwood", kg = 4 }]
+output = "swage-block"
+container = "bay-forge-cabinet"

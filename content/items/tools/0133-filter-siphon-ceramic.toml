@@ -1,0 +1,8 @@
+key = "filter-siphon-ceramic"
+name = "ceramic filter-siphon, Mori pattern"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-market"
+uses = 150
+harvest_bonus = 5

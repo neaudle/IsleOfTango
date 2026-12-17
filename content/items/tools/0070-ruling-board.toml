@@ -1,0 +1,8 @@
+key = "ruling-board"
+name = "ruling board"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-office"
+uses = 140
+harvest_bonus = 3

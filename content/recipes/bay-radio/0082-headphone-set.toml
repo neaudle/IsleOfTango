@@ -1,0 +1,5 @@
+key = "headphone-set"
+workplace = "bay-radio"
+inputs = [{ resource = "radio-spares", kg = 2 }, { resource = "sailcloth", kg = 2 }]
+output = "headphone-set"
+container = "bay-radio-cabinet"

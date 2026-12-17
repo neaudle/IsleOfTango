@@ -97,7 +97,9 @@ fn springs_exceed_neaps() {
         }
         by_day.push(hi);
     }
-    let (mx, mn) = by_day.iter().fold((0.0f64, 9.0f64), |(a, b), &x| (a.max(x), b.min(x)));
+    let (mx, mn) = by_day
+        .iter()
+        .fold((0.0f64, 9.0f64), |(a, b), &x| (a.max(x), b.min(x)));
     assert!(mx > mn + 0.1, "{by_day:?}");
 }
 

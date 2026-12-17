@@ -1,0 +1,8 @@
+key = "lantern-hook"
+name = "lantern hook"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-council"
+uses = 160
+harvest_bonus = 1

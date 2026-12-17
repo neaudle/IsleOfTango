@@ -1,0 +1,8 @@
+key = "puzzles"
+name = "puzzles"
+domain = "mind"
+venue = "home"
+indoor = true
+rest = 18
+social = 2
+mood = 24

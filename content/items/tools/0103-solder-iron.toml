@@ -1,0 +1,8 @@
+key = "solder-iron"
+name = "solder iron"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-radio"
+uses = 160
+harvest_bonus = 2

@@ -1,0 +1,5 @@
+key = "kelp-sled"
+workplace = "bay-kelp-shed"
+inputs = [{ resource = "driftwood", kg = 8 }, { resource = "tarred-rope", kg = 4 }, { resource = "reclaimed-steel", kg = 2 }]
+output = "kelp-sled"
+container = "bay-kelp-cabinet"

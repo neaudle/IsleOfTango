@@ -1,0 +1,5 @@
+key = "steri-pot"
+workplace = "reach-clinic"
+inputs = [{ resource = "basalt", kg = 5 }, { resource = "bandage-linen", kg = 3 }, { resource = "sea-salt", kg = 2 }]
+output = "steri-pot"
+container = "reach-clinic-cabinet"

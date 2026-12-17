@@ -1,0 +1,31 @@
+key = "sana-wu"
+
+[identity]
+name = "Sana Wu"
+age = 39
+body = "engineered-fox"
+role = "paramedic"
+
+[place]
+home = "reach-buoy"
+job = "reach-clinic"
+
+[personality]
+social = 50
+duty = 45
+community = 60
+trust = -6
+likes = "swimming"
+dislikes = "jazz"
+
+[story]
+task = "stock splints"
+goal = "teach first aid"
+history = "Raised near the harbor, now working as a paramedic"
+memory = "Len missed a shift"
+
+[relations]
+friend = "len-wu"
+
+[craft]
+skill = "splints"

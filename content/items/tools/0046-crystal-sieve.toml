@@ -1,0 +1,8 @@
+key = "crystal-sieve"
+name = "crystal sieve"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-co-op-shop"
+uses = 90
+harvest_bonus = 1

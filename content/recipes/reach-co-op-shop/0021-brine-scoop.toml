@@ -1,0 +1,5 @@
+key = "brine-scoop"
+workplace = "reach-co-op-shop"
+inputs = [{ resource = "sea-salt", kg = 4 }, { resource = "basalt", kg = 2 }]
+output = "brine-scoop"
+container = "reach-shop-cabinet"

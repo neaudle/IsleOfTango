@@ -1,0 +1,8 @@
+key = "herb-press"
+name = "herb press"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-infirmary"
+uses = 150
+harvest_bonus = 2

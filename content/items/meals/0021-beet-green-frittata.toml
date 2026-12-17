@@ -1,0 +1,6 @@
+key = "beet-green-frittata"
+name = "beet green frittata"
+category = "meal"
+stack = 2
+hunger = 195
+ingredients = ["sea-beet"]

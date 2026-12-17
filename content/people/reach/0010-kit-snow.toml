@@ -1,0 +1,31 @@
+key = "kit-snow"
+
+[identity]
+name = "Kit Snow"
+age = 53
+body = "engineered-otter"
+role = "Mechanic"
+
+[place]
+home = "reach-blue"
+job = "reach-workshop"
+
+[personality]
+social = 34
+duty = 78
+community = 44
+trust = 15
+likes = "fiddling"
+dislikes = "cold"
+
+[story]
+task = "oil tools"
+goal = "train apprentices"
+history = "Used to maintain lifts"
+memory = "Bo covered a shift"
+
+[relations]
+friend = "bo-vale"
+
+[craft]
+skill = "motors"

@@ -104,7 +104,7 @@ impl Sim {
             90 + p.duty / 3
         } else {
             -30
-        }) + self.work_supply_adjustment(p.job);
+        }) + self.work_supply_adjustment_for(i, p.job);
         add(Work, p.job, work, None);
         add(Rest, p.home, a.strain / 4 + a.cold + a.fatigue / 23, None);
         // What the resident does for the pleasure of it. The island has always

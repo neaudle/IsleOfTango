@@ -1,0 +1,17 @@
+key = "reach-salts"
+name = "Salts"
+town = "reach"
+building = "annex-1"
+parent = "reach-hall-yard"
+outdoor = false
+width = 20.0
+depth = 14.0
+private = true
+beds = [[-5.0, -4.0], [5.0, -4.0]]
+portal = "door"
+door_x = 0.0
+x = 206.5
+y = 590.75
+z = 0.0
+capacity = 5
+temperature = 19

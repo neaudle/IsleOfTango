@@ -1,0 +1,13 @@
+key = "radio-spares"
+name = "reconditioned radio spares"
+origin = "manufactured"
+site = "bay-radio-bench"
+work = "bay-radio"
+kg = 60
+limit = 120
+renew = 4
+take = 2
+edible = false
+destination = "bay-market"
+storage_capacity = 300
+daily_use = 1

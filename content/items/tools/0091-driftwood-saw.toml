@@ -1,0 +1,8 @@
+key = "driftwood-saw"
+name = "driftwood saw"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-ferry"
+uses = 150
+harvest_bonus = 3

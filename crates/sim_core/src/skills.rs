@@ -14,7 +14,7 @@
 //! nothing.
 //!
 //! *Leisure* is the only unscheduled time of a day. What a resident spends it
-//! on comes from content (`content/craft.toml`), as does the venue it needs, so
+//! on comes from content (`content/craft/`), as does the venue it needs, so
 //! the island keeps no hobby table of its own. A pastime names the skill family
 //! it feeds, the kind of room it wants, and what it leaves in the body.
 //!
@@ -22,7 +22,7 @@
 //! mastery, decay on long disuse, passions weighting a pastime); The Sims
 //! (leisure plays at a venue, a hobby grows by doing it); Dwarf Fortress
 //! (occupations emerge from the labours actually done). All three treat the
-//! body as the thing that is tired, which is what `content/bodies.toml` is for.
+//! body as the thing that is tired, which is what `content/bodies/` is for.
 
 use super::*;
 
@@ -95,7 +95,7 @@ pub struct SkillLedger {
 }
 
 /// The leisure activities the island offers, and the trades of its people, are
-/// both content's business: `content/craft.toml` names the skill family each
+/// both content's business: `content/craft/` names the skill family each
 /// trade builds, so the island keeps no trade table of its own.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SkillFamily {
@@ -103,7 +103,17 @@ pub struct SkillFamily {
     pub skills: Vec<String>,
 }
 
-/// A leisure activity from `content/craft.toml`. Its venue is a kind of room in
+/// A task only trained hands can do, from `content/craft/`. Recipes name
+/// the specialty their maker must hold. A resident who lacks it learns it only
+/// by working beside a holder, for `teach_minutes` of shared work.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Specialty {
+    pub key: String,
+    pub name: String,
+    pub teach_minutes: u32,
+}
+
+/// A leisure activity from `content/craft/`. Its venue is a kind of room in
 /// the settlement content, so the island decides where its people take
 /// pleasure.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -126,7 +136,7 @@ pub struct Hobby {
 }
 
 impl Content {
-    /// The skill family of a trade named in `content/people/*.toml`.
+    /// The skill family of a trade named in `content/people/`.
     pub fn domain_of(&self, skill: &str) -> Option<Domain> {
         self.skill_domains
             .get(skill)
@@ -137,6 +147,10 @@ impl Content {
     /// craft, and no reason to leave the house.
     pub fn leisure(&self, likes: &str) -> Option<Id> {
         self.hobbies.get(likes).copied()
+    }
+    /// A specialty by its content key.
+    pub fn specialty_id(&self, key: &str) -> Option<Id> {
+        self.specialties.iter().position(|s| s.key == key)
     }
     pub fn hobby(&self, id: Id) -> &Hobby {
         &self.hobby_list[id]
@@ -150,7 +164,7 @@ impl Content {
 impl Sim {
     /// The working hours the resident is written into today: when the shift
     /// begins and how much of the day it keeps them. Content names the shifts
-    /// in `content/craft.toml`; the seventh day belongs to the resident, who
+    /// in `content/craft/`; the seventh day belongs to the resident, who
     /// keeps the third of their hours.
     pub fn workday(&self, i: Id) -> (u64, u64) {
         let data = &self.s.data;
@@ -191,6 +205,68 @@ impl Sim {
     /// drumming the resident takes up in the evening.
     pub fn leisure_of(&self, i: Id) -> Option<Id> {
         self.leisure_offer(i).map(|(hobby, ..)| hobby)
+    }
+    /// Whether the resident holds the specialty.
+    pub fn has_specialty(&self, i: Id, specialty: Id) -> bool {
+        self.get(i).known.contains(&specialty)
+    }
+    /// Names of the specialties the resident holds.
+    pub fn specialty_names(&self, i: Id) -> Vec<&str> {
+        self.get(i)
+            .known
+            .iter()
+            .map(|&s| self.s.data.specialties[s].name.as_str())
+            .collect()
+    }
+    /// Whether the resident may make this recipe.
+    pub(crate) fn may_make(&self, i: Id, recipe: &Recipe) -> bool {
+        recipe.specialty_id.is_none_or(|s| self.has_specialty(i, s))
+    }
+    /// Working in a room beside a holder teaches the specialties its recipes
+    /// need, slowly: only minutes worked with a holder present count, and the
+    /// holder loses nothing by it.
+    pub(crate) fn apprentice(&mut self, i: Id, room: Id, minutes: u64) {
+        if self.s.data.people[i].machine.is_some() {
+            return;
+        }
+        let mut wanted: Vec<Id> = self
+            .s
+            .data
+            .recipes
+            .iter()
+            .filter(|r| r.work_room == room)
+            .filter_map(|r| r.specialty_id)
+            .filter(|&s| !self.has_specialty(i, s))
+            .collect();
+        wanted.sort();
+        wanted.dedup();
+        for s in wanted {
+            let teacher = self.present[room]
+                .iter()
+                .copied()
+                .find(|&p| p != i && self.has_specialty(p, s));
+            let Some(teacher) = teacher else { continue };
+            let need = self.s.data.specialties[s].teach_minutes;
+            let learned = {
+                let mut a = self.edit(i);
+                let got = a.lessons.entry(s).or_default();
+                *got = got.saturating_add(minutes as u32);
+                *got >= need
+            };
+            if learned {
+                {
+                    let mut a = self.edit(i);
+                    a.lessons.remove(&s);
+                    a.known.push(s);
+                    a.known.sort();
+                }
+                let note = format!(
+                    "Learned {} from {}",
+                    self.s.data.specialties[s].name, self.s.data.people[teacher].name
+                );
+                self.log(i, "skills", "learned", Some(teacher), note, vec![]);
+            }
+        }
     }
     /// The skill family the resident's trade builds.
     pub fn work_domain(&self, i: Id) -> Option<Domain> {
@@ -445,5 +521,70 @@ impl Sim {
     /// the evening out at home.
     pub fn interest_of(&self, i: Id, domain: Domain) -> u32 {
         self.get(i).interest[domain.index()] as u32
+    }
+}
+
+#[cfg(test)]
+mod specialty_tests {
+    use super::*;
+
+    fn gated(sim: &Sim) -> (usize, Id) {
+        let r = sim
+            .s
+            .data
+            .recipes
+            .iter()
+            .position(|r| r.key == "splicing-vise")
+            .unwrap();
+        (r, sim.s.data.recipes[r].work_room)
+    }
+
+    #[test]
+    fn only_holders_may_make_a_gated_recipe() {
+        let sim = Sim::new(42, VILLAGE);
+        let (r, room) = gated(&sim);
+        let recipe = &sim.s.data.recipes[r];
+        let holder = sim
+            .s
+            .data
+            .people
+            .iter()
+            .position(|p| p.specialties.iter().any(|k| k == "splicing"))
+            .unwrap();
+        assert!(sim.may_make(holder, recipe));
+        let other = (0..sim.s.data.people.len())
+            .find(|&i| i != holder && sim.s.data.people[i].job == room)
+            .unwrap();
+        assert!(!sim.may_make(other, recipe));
+        // Ungated recipes stay open to everyone.
+        let open = sim.s.data.recipes.iter().find(|r| r.specialty.is_none()).unwrap();
+        assert!(sim.may_make(other, open));
+    }
+
+    #[test]
+    fn working_beside_a_holder_teaches_slowly() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (r, room) = gated(&sim);
+        let s = sim.s.data.recipes[r].specialty_id.unwrap();
+        let need = sim.s.data.specialties[s].teach_minutes as u64;
+        let holder = (0..sim.s.data.people.len())
+            .find(|&i| sim.has_specialty(i, s))
+            .unwrap();
+        let pupil = (0..sim.s.data.people.len())
+            .find(|&i| i != holder && sim.s.data.people[i].job == room && sim.s.data.people[i].machine.is_none())
+            .unwrap();
+        // Alone, nothing is learned.
+        sim.present[room].remove(&holder);
+        sim.apprentice(pupil, room, need);
+        assert!(!sim.has_specialty(pupil, s));
+        // With the holder present it takes the whole course, not one shift.
+        sim.present[room].insert(holder);
+        sim.apprentice(pupil, room, 480);
+        assert!(!sim.has_specialty(pupil, s));
+        assert_eq!(sim.get(pupil).lessons.get(&s), Some(&480));
+        sim.apprentice(pupil, room, need);
+        assert!(sim.has_specialty(pupil, s));
+        assert!(sim.get(pupil).lessons.is_empty());
+        assert!(sim.has_specialty(holder, s));
     }
 }

@@ -1,0 +1,5 @@
+key = "tincture-still"
+workplace = "bay-infirmary"
+inputs = [{ resource = "reclaimed-steel", kg = 6 }, { resource = "spring-water", kg = 5 }, { resource = "medicinal-lichen", kg = 1 }]
+output = "tincture-still"
+container = "bay-infirmary-cabinet"

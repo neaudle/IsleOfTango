@@ -1,0 +1,31 @@
+key = "dev-aras"
+
+[identity]
+name = "Dev Aras"
+age = 48
+body = "engineered-lynx"
+role = "electrician"
+
+[place]
+home = "reach-tide"
+job = "reach-workshop"
+
+[personality]
+social = 29
+duty = 76
+community = 89
+trust = 17
+likes = "sailing"
+dislikes = "jazz"
+
+[story]
+task = "inspect wiring"
+goal = "certify for high voltage"
+history = "Returned after training away, now working as a electrician"
+memory = "Neve repaired a lamp"
+
+[relations]
+friend = "neve-rice"
+
+[craft]
+skill = "wiring"

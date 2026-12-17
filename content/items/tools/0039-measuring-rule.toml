@@ -1,0 +1,8 @@
+key = "measuring-rule"
+name = "measuring rule"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-workshop"
+uses = 200
+harvest_bonus = 1

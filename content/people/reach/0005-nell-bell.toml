@@ -1,0 +1,31 @@
+key = "nell-bell"
+
+[identity]
+name = "Nell Bell"
+age = 61
+body = "human"
+role = "Buyer"
+
+[place]
+home = "reach-reed"
+job = "reach-co-op-shop"
+
+[personality]
+social = 27
+duty = 54
+community = 69
+trust = 24
+likes = "knitting"
+dislikes = "gossip"
+
+[story]
+task = "rotate stock"
+goal = "build a greenhouse"
+history = "Married Uma at sea"
+memory = "Uma covered the rent"
+
+[relations]
+friend = "uma-bell"
+
+[craft]
+skill = "accounting"

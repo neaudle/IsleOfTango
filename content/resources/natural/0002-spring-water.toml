@@ -1,0 +1,13 @@
+key = "spring-water"
+name = "spring water"
+origin = "natural"
+site = "cold-spring"
+work = "bay-market"
+kg = 800
+limit = 900
+renew = 90
+take = 20
+edible = false
+destination = "bay-market"
+storage_capacity = 1800
+daily_use = 20

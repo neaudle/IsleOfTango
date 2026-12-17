@@ -1,0 +1,5 @@
+key = "weighing-scale"
+workplace = "reach-co-op-shop"
+inputs = [{ resource = "basalt", kg = 4 }, { resource = "salvaged-cable", kg = 3 }, { resource = "paper-stock", kg = 1 }]
+output = "weighing-scale"
+container = "reach-shop-cabinet"

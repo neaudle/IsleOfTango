@@ -1,0 +1,31 @@
+key = "lio-park"
+
+[identity]
+name = "Lio Park"
+age = 28
+body = "engineered-otter"
+role = "Cook"
+
+[place]
+home = "reach-glass"
+job = "reach-cafe"
+
+[personality]
+social = 78
+duty = 64
+community = 28
+trust = 14
+likes = "rowing"
+dislikes = "clutter"
+
+[story]
+task = "try rye"
+goal = "run a bakery"
+history = "Shares a converted net shed with Bo"
+memory = "Bo fixed the oven"
+
+[relations]
+friend = "bo-vale"
+
+[craft]
+skill = "baking"

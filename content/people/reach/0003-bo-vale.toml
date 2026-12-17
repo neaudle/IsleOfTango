@@ -1,0 +1,31 @@
+key = "bo-vale"
+
+[identity]
+name = "Bo Vale"
+age = 37
+body = "engineered-wolf"
+role = "Fitter"
+
+[place]
+home = "reach-glass"
+job = "reach-workshop"
+
+[personality]
+social = 38
+duty = 81
+community = 65
+trust = -5
+likes = "chess"
+dislikes = "singing"
+
+[story]
+task = "align a winch"
+goal = "restore a launch"
+history = "Worked nights aboard a tender"
+memory = "Lio stained a chart"
+
+[relations]
+friend = "lio-park"
+
+[craft]
+skill = "welding"
