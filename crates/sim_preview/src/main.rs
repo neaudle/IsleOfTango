@@ -9,7 +9,7 @@ use bevy::{
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui};
 use bridge::*;
 use scene::*;
-use sim_core::{Act, district};
+use sim_core::Act;
 #[derive(Resource)]
 struct View {
     aim: Vec3,

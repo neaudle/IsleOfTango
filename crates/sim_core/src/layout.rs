@@ -1,0 +1,212 @@
+use super::*;
+
+#[derive(Default, Clone, Debug)]
+pub struct Index {
+    districts: Vec<Id>,
+    pub(super) counters: Vec<Option<Id>>,
+    pub(super) towns: Vec<Resolved>,
+}
+#[derive(Clone, Debug)]
+pub(super) struct Resolved {
+    pub center: Id,
+    pub gather: Id,
+    pub visit: Id,
+    pub primary: Id,
+    pub backup: Id,
+}
+
+fn keys<'a>(items: impl Iterator<Item = &'a String>) -> Result<BTreeMap<&'a str, Id>, String> {
+    let mut map = BTreeMap::new();
+    for (id, key) in items.enumerate() {
+        if key.trim().is_empty() || map.insert(key.as_str(), id).is_some() {
+            return Err(format!("empty or duplicate key {key:?}"));
+        }
+    }
+    Ok(map)
+}
+fn lookup(map: &BTreeMap<&str, Id>, key: &str) -> Result<Id, String> {
+    map.get(key)
+        .copied()
+        .ok_or_else(|| format!("unknown key {key:?}"))
+}
+
+impl Content {
+    pub fn parse(source: &str) -> Result<Self, String> {
+        let mut data: Self = toml::from_str(source).map_err(|e| e.to_string())?;
+        data.resolve()?;
+        Ok(data)
+    }
+
+    pub(super) fn resolve(&mut self) -> Result<(), String> {
+        if self.version != 2 || self.settlements.is_empty() {
+            return Err("expected v2 settlements".into());
+        }
+        let towns = keys(self.settlements.iter().map(|t| &t.key))?;
+        let rooms = keys(self.rooms.iter().map(|r| &r.key))?;
+        let mut index = Index {
+            counters: vec![None; rooms.len()],
+            ..Default::default()
+        };
+        for r in &self.rooms {
+            if r.parent >= rooms.len() {
+                return Err(format!("invalid parent for {}", r.key));
+            }
+            index.districts.push(lookup(&towns, &r.town)?);
+        }
+        for (id, o) in self.objects.iter_mut().enumerate() {
+            o.room = lookup(&rooms, &o.location)?;
+            if index.counters[o.room].replace(id).is_some()
+                || o.minutes == 0
+                || o.slots == 0
+                || o.supply.checked_mul(self.people.len()).is_none()
+            {
+                return Err(format!("invalid or overlapping service {}", o.key));
+            }
+        }
+        let services = keys(self.objects.iter().map(|o| &o.key))?;
+        for (id, t) in self.settlements.iter().enumerate() {
+            let primary = lookup(&services, &t.primary)?;
+            let backup = lookup(&services, &t.backup)?;
+            let center = lookup(&rooms, &t.center)?;
+            let gather = lookup(&rooms, &t.gather)?;
+            if primary == backup
+                || t.full_slots == 0
+                || [
+                    center,
+                    gather,
+                    self.objects[primary].room,
+                    self.objects[backup].room,
+                ]
+                .iter()
+                .any(|&r| {
+                    index.districts[r] != id
+                        || self.rooms[r].private
+                        || self.rooms[r].restricted == Some(true)
+                })
+            {
+                return Err(format!("invalid local destinations for {}", t.key));
+            }
+            index.towns.push(Resolved {
+                center,
+                gather,
+                primary,
+                backup,
+                visit: lookup(&towns, &t.visit)?,
+            });
+        }
+        if services.len() != 2 * towns.len() {
+            return Err("unassigned meal service".into());
+        }
+        for (id, p) in self.people.iter().enumerate() {
+            if p.id != id
+                || p.home >= rooms.len()
+                || p.job >= rooms.len()
+                || p.body >= self.bodies.len()
+                || p.friend >= self.people.len()
+            {
+                return Err(format!("invalid resident references for {id}"));
+            }
+        }
+        if self.resources.len() > 4
+            || self
+                .resources
+                .iter()
+                .any(|r| r.work >= rooms.len() || r.site >= self.landmarks.len())
+        {
+            return Err("invalid resource references".into());
+        }
+        self.index = index;
+        Ok(())
+    }
+
+    pub fn district(&self, room: Id) -> Id {
+        self.index.districts[room]
+    }
+    pub fn center(&self, town: Id) -> Id {
+        self.index.towns[town].center
+    }
+    pub(super) fn counter(&self, room: Id) -> Id {
+        self.index.counters[room].expect("expected meal service")
+    }
+    pub(super) fn primary(&self, room: Id) -> bool {
+        self.index.counters[room] == Some(self.index.towns[self.district(room)].primary)
+    }
+    pub(super) fn supplies(&self, n: usize) -> Vec<usize> {
+        self.objects.iter().map(|o| o.supply * n).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reject_bad_references() {
+        let data = Sim::new(42, VILLAGE).s.data;
+        for change in [
+            (|d: &mut Content| d.rooms[1].key = d.rooms[0].key.clone()) as fn(&mut Content),
+            |d| d.settlements[1].key = d.settlements[0].key.clone(),
+            |d| d.objects[0].key = d.objects[1].key.clone(),
+            |d| d.objects[0].location = "missing".into(),
+            |d| d.rooms[1].town.clear(),
+            |d| d.settlements[1].primary = d.settlements[0].primary.clone(),
+            |d| d.settlements[1].backup = "missing".into(),
+            |d| d.settlements[0].visit.clear(),
+            |d| d.rooms[2].parent = d.rooms.len(),
+            |d| d.people[0].home = d.rooms.len(),
+            |d| d.resources[0].work = d.rooms.len(),
+        ] {
+            let mut invalid = data.clone();
+            change(&mut invalid);
+            assert!(invalid.resolve().is_err());
+        }
+    }
+
+    #[test]
+    fn third_town_with_interleaved_rooms_and_shuffled_counters() {
+        let (mut state, mut agents) = Sim::new(42, VILLAGE).snapshot();
+        let d = &mut state.data;
+        let pier = d.rooms.len();
+        for (i, key) in ["pier", "annex", "diner", "shop"].iter().enumerate() {
+            let mut room = d.rooms[0].clone();
+            room.key = key.to_string();
+            if i != 1 {
+                room.town = "islet".into();
+            }
+            room.parent = if i < 2 { 0 } else { pier };
+            d.rooms.push(room);
+        }
+        d.settlements.push(Settlement {
+            key: "islet".into(),
+            name: "Islet".into(),
+            origin_x: 30000.,
+            center: "pier".into(),
+            gather: "pier".into(),
+            visit: "reach".into(),
+            primary: "hot".into(),
+            backup: "cold".into(),
+            full_slots: 4,
+        });
+        for (key, location) in [("cold", "shop"), ("hot", "diner")] {
+            let mut o = d.objects[0].clone();
+            o.key = key.into();
+            o.location = location.into();
+            d.objects.insert(1, o);
+        }
+        d.people[0].home = pier;
+        d.people[0].job = pier;
+        agents[0].room = pier;
+        agents[0].target = pier;
+        state.stock = d.supplies(VILLAGE);
+        let mut sim = Sim::restore(state, agents).unwrap();
+        assert_eq!(sim.s.data.district(pier + 1), 0);
+        assert_eq!(sim.s.data.counter(pier + 2), 1);
+        sim.advance(1440 * 3);
+        sim.check();
+        assert!(sim.get(0).counts[&Act::Eat] > 0);
+        assert_eq!(sim.get(0).belief.as_ref().unwrap().district, 2);
+        let (state, agents) = sim.snapshot();
+        let restored = Sim::restore(state, agents).unwrap();
+        assert_eq!(restored.seats, sim.seats);
+        assert_eq!(restored.s.stock, sim.s.stock);
+    }
+}

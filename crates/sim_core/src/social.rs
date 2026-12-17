@@ -1,7 +1,7 @@
 use super::*;
 impl Sim {
     pub(super) fn closed(&self, local: usize) -> bool {
-        self.s.stock[local * 2] == 0
+        self.s.stock[self.s.data.index.towns[local].primary] == 0
             || draw(self.s.seed, 901 + local, self.s.clock.now / 1440) % 5 == 0
     }
     fn remember(&mut self, i: Id, e: u64, note: String) {
@@ -16,8 +16,8 @@ impl Sim {
         }
     }
     pub(super) fn observe(&mut self, i: Id) {
-        let local = district(self.get(i).room);
-        assert!(matches!(self.get(i).room, 1 | 41));
+        let local = self.s.data.district(self.get(i).room);
+        assert!(self.s.data.primary(self.get(i).room));
         let time = self.s.clock.now;
         let closed = self.closed(local);
         let note = format!("Cafe closed = {closed}");
@@ -38,12 +38,12 @@ impl Sim {
         self.remember(i, evidence, note)
     }
     pub(super) fn reason(&mut self, i: Id, p: &Plan) -> Vec<u64> {
-        if p.act != Eat || !matches!(p.to, 2 | 42) {
+        if p.act != Eat || self.s.data.primary(p.to) {
             return vec![];
         }
         let now = self.s.clock.now;
         if let Some(b) = self.get(i).belief.clone()
-            && b.district == district(p.to)
+            && b.district == self.s.data.district(p.to)
             && b.closed
             && b.day == now / 1440
             && b.confidence >= 40
@@ -236,7 +236,7 @@ impl Sim {
             }
             if let Some(b) = self.get(x).belief.clone()
                 && b.day == now / 1440
-                && b.district == district(room)
+                && b.district == self.s.data.district(room)
                 && self.get(y).belief.as_ref().is_none_or(|k| k.day < b.day)
             {
                 let confidence = (b.confidence - 15 + self.get(y).bonds[&x].trust / 2).clamp(0, 95);

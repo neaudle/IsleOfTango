@@ -141,11 +141,9 @@ pub fn panel(
                 ui.selectable_value(&mut v.floor, 1, "Upper");
             });
             ui.horizontal_wrapped(|ui| {
-                for j in [0, 40] {
-                    if ui
-                        .button(if j == 0 { &d.settlement } else { &d.east })
-                        .clicked()
-                    {
+                for (id, town) in d.settlements.iter().enumerate() {
+                    let j = d.center(id);
+                    if ui.button(&town.name).clicked() {
                         focus(v, center(&d.rooms[j]) + Vec3::new(150., 0., 110.), 915.)
                     }
                 }
@@ -215,7 +213,7 @@ pub fn panel(
         let p = center(r);
         let Some(c) = project(p) else { continue };
         if v.options[0]
-            && district(r.parent) == district(j)
+            && d.district(r.parent) == d.district(j)
             && let Some(b) = project(center(&d.rooms[r.parent]))
         {
             painter.line_segment([b, c], (1.3, BLUE));
@@ -566,11 +564,12 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     C::WHITE,
                 )
             }
-            for (name, x, y) in [
-                (&d.settlement, 0., 0.),
-                (&d.east, 20000., 0.),
-                (&d.port, 8700., 4600.),
-            ] {
+            for (name, x, y) in d
+                .settlements
+                .iter()
+                .map(|t| (&t.name, t.origin_x, 0.))
+                .chain([(&d.port, 8700., 4600.)])
+            {
                 let c = xy(x, y);
                 p.circle_filled(c, 5., MINT);
                 label(&p, c + egui::vec2(0., 15.), name, MINT);

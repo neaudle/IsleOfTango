@@ -1,34 +1,17 @@
 # Development handoff
 
-Updated 2026-12-17 against simulation commit `f41272f` on `main`. Check `git status --short --branch` and `git log -3 --oneline` before resuming. Preserve unrelated edits.
-
 ## Current objective
 
-The next simulation task is [roadmap step 1](ROADMAP.md), replacing positional settlement and meal references. No migration work has started. The repository handoff, maintenance instructions, roadmap and architecture updates are complete. Local documentation links resolved. Check the separate preview work below before editing shared files.
+2026-12-17. Roadmap step 1 complete. Begin step 2 with stable dining seats and authored interaction anchors in sim_core, content/village.toml and the sim_preview bridge, scene and pose code. Then add door waypoints and interior routes, permissions and ferry constraints. Keep presentation independent and preserve trusted saves.
 
-## Completed and partial work
+## Working state
 
-- The deterministic kernel runs 74 residents across Kettle Reach and Lantern Bay. The CLI supports v1 JSON saves and optional SQLite history. The egui inspector and Bevy preview display the simulation. See [run instructions](README.md) and [milestone evidence](PROGRESS.md).
-- Movement is room-scale. Props lack interaction anchors. The preview retains recent events only. Use the CLI for durable history. One closure belief drives meal rerouting. Daily replenishment masks shortages and depleted stone has no replacement path.
-- The wider island remains background. Follow [world precedence and local inventions](docs/WORLD.md) when interpreting the [original brief](docs/BRIEF.md).
+74 residents, two villages. The Bevy preview and VS Code F5 launch work from the previous milestone. CLI owns durable SQLite history and now writes v2 JSON, upgrading v1 using crates/sim_cli/src/v1_layout.json. See docs/ARCHITECTURE.md for key resolution and PROGRESS.md for limitations. No known build failures. Keep canon separate per docs/WORLD.md.
 
 ## Verification
 
-Rechecked on 2026-12-17 from the repository root. Release build and all 15 tests passed. At minute 43,200 the CLI matched the [recorded month](PROGRESS.md) with 95,049 completions, 507 failed actions, 586 crossings, 203 reroutes and zero invariant violations. Visual checks and year-long results are from the previous milestone only.
+Locked release workspace build and tests passed (18). Seed 42 month matched byte for byte across v1 migration and fresh v2. Original local fixtures under target/prekeys12345.json and target/prekeys43200.json, v2 reference target/newkeys.json. Visual and year checks from earlier milestone only.
 
-```powershell
-cargo build --release --workspace --locked
-cargo test --release --workspace --locked
-cargo run --release -q -p sim_cli -- --scenario village --seed 42 --days 30 --report
-```
-
-## Next steps
-
-1. Before changing the schema, preserve a trusted v1 save mid-run and the uninterrupted seed 42 result. Use fresh paths under `target/`.
-2. Trace [v1 assumptions](docs/ARCHITECTURE.md) from `content/village.toml` through `crates/sim_core/src/lib.rs` and `social.rs`. Add a checked resolver for settlement, room and service keys. Test duplicate, missing and invalid references.
-3. Replace positional lookups across core, CLI and both clients. Migrate v1 snapshots before restore. Check active travel, meals, stock and beliefs against uninterrupted replay at the same minute.
-4. Exercise a tiny third settlement with noncontiguous room ordering in tests. Keep the default roster unchanged. Repeat release checks and investigate any seed 42 differences before marking step 1 complete.
-
-## VS Code preview launch
-
-Complete. [.vscode/launch.json](.vscode/launch.json) starts the release preview with `random`. The user pressed F5 and the preview window opened with seed 787448440. See [README](README.md) for replay. Formatting, release workspace build and all 15 tests passed. Seed 42 reached minute 43200 with 586 crossings. No preview work pending.
+    cargo build --release --workspace --locked
+    cargo test --release --workspace --locked
+    cargo run --release -q -p sim_cli -- --seed 42 --days 30 --report

@@ -65,13 +65,13 @@ let (rect,_)=ui.allocate_exact_size(vec2(ui.available_width(),height*0.62),Sense
 let paint=ui.painter_at(rect);
 let sea=Color32::from_rgb(15,37,46);let mint=Color32::from_rgb(124,219,199);
 paint.rect_filled(rect,6,sea);
-let local=district(s.get(self.selected).room);let point=|x:f64,y:f64|rect.left_top()+vec2((x as f32-20000.*local as f32+30.)*rect.width()/980.,(y as f32+15.)*rect.height()/835.);
+let local=data.district(s.get(self.selected).room);let point=|x:f64,y:f64|rect.left_top()+vec2((x as f32-data.settlements[local].origin_x as f32+30.)*rect.width()/980.,(y as f32+15.)*rect.height()/835.);
 for r in &data.rooms{
-if district(r.parent)!=local{continue}let p=&data.rooms[r.parent];
+if data.district(r.parent)!=local{continue}let p=&data.rooms[r.parent];
 if (r.z>0.)==self.upper{
 paint.line_segment([point(r.x,r.y),point(p.x,p.y)],Stroke::new(3_f32,Color32::from_gray(99)));}}
 for (j,r) in data.rooms.iter().enumerate(){
-if district(j)!=local||(r.z>0.)!=self.upper{continue}
+if data.district(j)!=local||(r.z>0.)!=self.upper{continue}
 let c=point(r.x,r.y);let area=Rect::from_center_size(c,vec2(68.,36.));
 paint.rect_filled(area,4,if r.restricted==Some(true){Color32::DARK_RED}else if j==0||j==11{sea}else{Color32::from_rgb(41,77,85)});
 paint.text(c-vec2(0.,10.),Align2::CENTER_CENTER,&r.name,FontId::proportional(12.),Color32::WHITE);

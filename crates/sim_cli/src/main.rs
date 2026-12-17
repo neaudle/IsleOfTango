@@ -3,11 +3,53 @@ use sim_core::*;
 use std::{error::Error, fs, time::Instant};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn load(bytes: &[u8]) -> Result<Sim> {
-    let (s, a): (State, Vec<Agent>) = serde_json::from_slice(bytes)?;
-    if s.version != 1 || s.data.version != 1 {
-        return Err("unsupported save".into());
+    let mut snapshot: serde_json::Value = serde_json::from_slice(bytes)?;
+    let state = &mut snapshot[0];
+    match (state["version"].as_u64(), state["data"]["version"].as_u64()) {
+        (Some(1), Some(1)) => migrate_v1(state)?,
+        (Some(2), Some(2)) => {}
+        _ => return Err("unsupported save".into()),
     }
-    Ok(Sim::restore(s, a))
+    let (s, a): (State, Vec<Agent>) = serde_json::from_value(snapshot)?;
+    Ok(Sim::restore(s, a)?)
+}
+
+// Preserve every ordinal in pending actions, beliefs, stock and event history.
+// Never infer legacy references from the current scenario.
+fn migrate_v1(state: &mut serde_json::Value) -> Result<()> {
+    use serde_json::Value;
+    let mut layout: Value = serde_json::from_str(include_str!("v1_layout.json"))?;
+    let data = &mut state["data"];
+    for (i, key) in ["settlement", "east"].iter().enumerate() {
+        layout["settlements"][i]["name"] = data[*key].take();
+    }
+    data["settlements"] = layout["settlements"].take();
+    let keys = layout["rooms"].as_array().unwrap();
+    let rooms = data["rooms"].as_array_mut().ok_or("missing rooms")?;
+    if rooms.len() != keys.len() {
+        return Err("unknown v1 room layout".into());
+    }
+    for (r, key) in rooms.iter_mut().zip(keys) {
+        r["key"] = key.clone();
+        r["town"] = key.as_str().unwrap().split_once('-').unwrap().0.into();
+    }
+    let objects = data["objects"].as_array_mut().ok_or("missing counters")?;
+    let legacy = layout["objects"].as_array().unwrap();
+    if objects.len() != legacy.len() {
+        return Err("unknown v1 counter layout".into());
+    }
+    for (o, metadata) in objects.iter_mut().zip(legacy) {
+        let room = o["room"].as_u64().ok_or("missing counter location")? as usize;
+        if keys.get(room) != Some(&metadata["location"]) {
+            return Err("invalid v1 counter location".into());
+        }
+        o.as_object_mut()
+            .unwrap()
+            .extend(metadata.as_object().unwrap().clone());
+    }
+    data["version"] = 2.into();
+    state["version"] = 2.into();
+    Ok(())
 }
 fn flush(db: &mut Connection, s: &Sim, last: u64, keep: u64, brief: bool) -> Result<()> {
     let tx = db.transaction()?;
@@ -106,18 +148,16 @@ fn run(
     if report {
         println!(
             "{} / {} circa {} | seed {} | minute {end} | cumulative totals\n{stats:#?}",
-            sim.s.data.settlement, sim.s.data.island, sim.s.data.year, sim.s.seed
+            sim.s.data.settlements[0].name, sim.s.data.island, sim.s.data.year, sim.s.seed
         );
-        for (j, name) in [&sim.s.data.settlement, &sim.s.data.east]
-            .iter()
-            .enumerate()
-        {
+        for (j, town) in sim.s.data.settlements.iter().enumerate() {
+            let name = &town.name;
             let local: Vec<_> = sim
                 .s
                 .data
                 .people
                 .iter()
-                .filter(|p| district(p.home) == j)
+                .filter(|p| sim.s.data.district(p.home) == j)
                 .collect();
             let m = local.iter().filter(|p| p.machine.is_some()).count();
             println!("{name} | {} biological + {m} Icons", local.len() - m);
@@ -202,6 +242,44 @@ mod tests {
     use super::*;
     fn bytes(s: &Sim) -> Vec<u8> {
         serde_json::to_vec(&s.snapshot()).unwrap()
+    }
+    #[test]
+    fn legacy_active_snapshot() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.advance(12345);
+        let mut old = serde_json::to_value(sim.snapshot()).unwrap();
+        let state = &mut old[0];
+        state["version"] = 1.into();
+        let data = &mut state["data"];
+        data["version"] = 1.into();
+        data["settlement"] = "Kettle Reach".into();
+        data["east"] = "Lantern Bay".into();
+        data.as_object_mut().unwrap().remove("settlements");
+        for room in data["rooms"].as_array_mut().unwrap() {
+            room.as_object_mut()
+                .unwrap()
+                .retain(|k, _| k != "key" && k != "town");
+        }
+        for (o, id) in data["objects"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .zip([1, 2, 41, 42])
+        {
+            o.as_object_mut()
+                .unwrap()
+                .retain(|k, _| !matches!(k.as_str(), "key" | "location" | "supply"));
+            o["room"] = id.into();
+        }
+        let mut restored = load(&serde_json::to_vec(&old).unwrap()).unwrap();
+        assert!(bytes(&restored) == bytes(&sim));
+        assert_eq!(restored.seats.iter().sum::<usize>(), 1);
+        assert_eq!(restored.reserved.iter().sum::<usize>(), 3);
+        sim.advance(14400);
+        restored.advance(14400);
+        assert!(bytes(&restored) == bytes(&sim));
+        old[0]["data"]["objects"][0]["room"] = 42.into();
+        assert!(load(&serde_json::to_vec(&old).unwrap()).is_err());
     }
     #[test]
     fn continuation_and_workers() {

@@ -1,16 +1,6 @@
 pub const VILLAGE: usize = 74;
-pub fn district(room: Id) -> usize {
-    usize::from(room >= 40)
-}
-fn counter(room: Id) -> usize {
-    match room {
-        1 => 0,
-        2 => 1,
-        41 => 2,
-        42 => 3,
-        _ => panic!("no meal service"),
-    }
-}
+mod layout;
+use layout::Index;
 pub type Minute = u64;
 pub type Id = usize;
 pub fn draw(seed: u64, id: Id, t: Minute) -> u64 {
@@ -88,9 +78,9 @@ fn order() {
 }
 use bevy_ecs::prelude::*;
 use rayon::prelude::*;
-macro_rules! record {($name:ident {$($field:ident:$ty:ty),*})=>{
+macro_rules! record {($name:ident {$($(#[$attr:meta])* $field:ident:$ty:ty),*})=>{
 #[derive(Clone,Debug,Serialize,Deserialize)]
-pub struct $name {$(pub $field:$ty),*}
+pub struct $name {$($(#[$attr])* pub $field:$ty),*}
 }}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Portal {
@@ -103,13 +93,17 @@ pub enum Portal {
     #[serde(rename = "path")]
     Path,
 }
-record!(Room{outdoor:bool,width:f64,depth:f64,building:String,private:bool,portal:Portal,name:String,x:f64,y:f64,z:f64,parent:Id,capacity:usize,temperature:i32,restricted:Option<bool>});
+record!(Room{key:String,town:String,outdoor:bool,width:f64,depth:f64,building:String,private:bool,portal:Portal,name:String,x:f64,y:f64,z:f64,parent:Id,capacity:usize,temperature:i32,restricted:Option<bool>});
 record!(Body {
     name: String,
     ideal: i32,
     sleep: u64
 });
 record!(Object {
+    key: String,
+    location: String,
+    supply: usize,
+    #[serde(skip)]
     room: Id,
     name: String,
     slots: usize,
@@ -166,7 +160,18 @@ record!(Weather {
     wind_kmh: u64,
     fog: bool
 });
-record!(Content{climate:Climate,population:u32,port:String,shore_x:f64,east:String,span_m:f64,landmarks:Vec<Landmark>,resources:Vec<Resource>,year:i32,latitude:f64,longitude:f64,region:String,version:u32,settlement:String,island:String,rooms:Vec<Room>,people:Vec<Person>,bodies:Vec<Body>,objects:Vec<Object>});
+record!(Settlement {
+    key: String,
+    name: String,
+    origin_x: f64,
+    center: String,
+    gather: String,
+    visit: String,
+    primary: String,
+    backup: String,
+    full_slots: usize
+});
+record!(Content{settlements:Vec<Settlement>,#[serde(skip)] index:Index,climate:Climate,population:u32,port:String,shore_x:f64,span_m:f64,landmarks:Vec<Landmark>,resources:Vec<Resource>,year:i32,latitude:f64,longitude:f64,region:String,version:u32,island:String,rooms:Vec<Room>,people:Vec<Person>,bodies:Vec<Body>,objects:Vec<Object>});
 impl Content {
     pub fn route(&self, from: Id, to: Id, home: Id) -> Option<Vec<Id>> {
         let mut q = VecDeque::from([(from, vec![])]);
@@ -262,14 +267,14 @@ pub struct Stats {
     pub declined: u64,
     pub example: Option<String>,
 }
-record!(State{version:u32,seed:u64,clock:Clock,data:Content,stats:Stats,events:VecDeque<Event>,stock:[usize;4],day:u64});
+record!(State{version:u32,seed:u64,clock:Clock,data:Content,stats:Stats,events:VecDeque<Event>,stock:Vec<usize>,day:u64});
 pub struct Sim {
     pub s: State,
     world: World,
     ids: Vec<Entity>,
     pub present: Vec<BTreeSet<Id>>,
     pub reserved: Vec<usize>,
-    pub seats: [usize; 4],
+    pub seats: Vec<usize>,
     pub parallel: bool,
     pub eval_ns: u128,
     pub commit_ns: u128,
@@ -277,12 +282,13 @@ pub struct Sim {
 impl Sim {
     pub fn new(seed: u64, n: usize) -> Self {
         let mut data: Content =
-            toml::from_str(include_str!("../../../content/village.toml")).unwrap();
+            Content::parse(include_str!("../../../content/village.toml")).unwrap();
         assert!(n >= 15);
         data.people.truncate(n);
         if n >= VILLAGE {
-            for o in &mut data.objects {
-                o.slots = if district(o.room) == 0 { 18 } else { 12 }
+            for i in 0..data.objects.len() {
+                let town = data.district(data.objects[i].room);
+                data.objects[i].slots = data.settlements[town].full_slots;
             }
         }
         for id in VILLAGE..n {
@@ -358,32 +364,54 @@ impl Sim {
         }
         Self::restore(
             State {
-                version: 1,
+                version: 2,
                 seed,
                 clock,
+                stock: data.supplies(n),
                 data,
                 stats: Stats::default(),
                 events: Default::default(),
-                stock: [n * 2, n * 5, n, n * 5],
+
                 day: 0,
             },
             agents,
         )
+        .expect("valid scenario")
     }
-    pub fn restore(s: State, agents: Vec<Agent>) -> Self {
-        assert_eq!((s.version, s.data.version), (1, 1));
+    pub fn restore(mut s: State, agents: Vec<Agent>) -> Result<Self, String> {
+        s.data.resolve()?;
+        if s.version != 2
+            || s.stock.len() != s.data.objects.len()
+            || agents.len() != s.data.people.len()
+        {
+            return Err("incompatible state".into());
+        }
+        let valid = |room: Id, act: Act| {
+            room < s.data.rooms.len() && (act != Eat || s.data.index.counters[room].is_some())
+        };
+        for a in &agents {
+            if !valid(a.room, a.act)
+                || a.target >= s.data.rooms.len()
+                || a.plan.as_ref().is_some_and(|p| !valid(p.to, p.act))
+                || a.belief
+                    .as_ref()
+                    .is_some_and(|b| b.district >= s.data.settlements.len())
+            {
+                return Err("invalid activity or belief reference".into());
+            }
+        }
         let mut world = World::new();
         let mut ids = vec![];
         let mut present = vec![BTreeSet::new(); s.data.rooms.len()];
         let mut reserved = vec![0; present.len()];
-        let mut seats = [0; 4];
+        let mut seats = vec![0; s.data.objects.len()];
         for (i, a) in agents.into_iter().enumerate() {
             present[a.room].insert(i);
             if a.act == Travel {
                 reserved[a.target] += 1
             }
             if a.act == Eat {
-                seats[counter(a.room)] += 1
+                seats[s.data.counter(a.room)] += 1
             }
             ids.push(world.spawn(a).id())
         }
@@ -399,7 +427,7 @@ impl Sim {
             commit_ns: 0,
         };
         sim.check();
-        sim
+        Ok(sim)
     }
     pub fn get(&self, i: Id) -> &Agent {
         self.world.get(self.ids[i]).unwrap()
@@ -419,7 +447,7 @@ impl Sim {
             (-90.0..=90.0).contains(&self.s.data.latitude)
                 && (-180.0..=180.0).contains(&self.s.data.longitude)
         );
-        let mut seats = [0; 4];
+        let mut seats = vec![0; self.s.data.objects.len()];
         let mut reserved = vec![0; self.present.len()];
         for i in 0..self.ids.len() {
             let a = self.get(i);
@@ -433,7 +461,7 @@ impl Sim {
                 )
             }
             if a.act == Eat {
-                seats[counter(a.room)] += 1
+                seats[self.s.data.counter(a.room)] += 1
             }
             if p.machine.is_some() {
                 assert!(a.hunger == 0 && !matches!(a.act, Eat | Sleep))
@@ -471,7 +499,7 @@ impl Sim {
             assert!(a.hunger >= 0 && a.fatigue >= 0 && a.strain >= 0 && a.memories.len() <= 32);
             assert!(self.s.data.rooms[a.room].restricted != Some(true));
             if a.act == Eat {
-                assert!(matches!(a.room, 1 | 2 | 41 | 42))
+                assert!(self.s.data.index.counters[a.room].is_some())
             }
         }
     }
@@ -490,7 +518,7 @@ impl Sim {
         let payload = if kind == "complete" {
             Payload::Activity {
                 act,
-                object: (act == Eat).then(|| counter(room)),
+                object: (act == Eat).then(|| self.s.data.counter(room)),
             }
         } else {
             Payload::Failure
@@ -538,7 +566,7 @@ impl Sim {
             assert!(self.present[old].remove(&i) && self.present[to].insert(i))
         }
         if act == Eat {
-            self.seats[counter(old)] -= 1
+            self.seats[self.s.data.counter(old)] -= 1
         }
         let p = &self.s.data.people[i];
         let machine = p.machine.is_some();
@@ -578,13 +606,13 @@ impl Sim {
             }
         }
         self.log(i, "activity", "complete", None, format!("{act:?}"), vec![]);
-        if district(old) != district(to) {
+        if self.s.data.district(old) != self.s.data.district(to) {
             self.s.stats.crossings += 1;
         }
         if act == Work {
             self.harvest(i, to)
         }
-        if matches!(to, 1 | 41) && act == Travel {
+        if self.s.data.primary(to) && act == Travel {
             self.observe(i)
         }
     }
@@ -594,8 +622,10 @@ impl Sim {
         let now = self.s.clock.now;
         let hour = now % 1440 / 60;
         let noise = (draw(self.s.seed, i, now) % 45) as i32;
-        let local = district(a.room);
-        let home = district(p.home);
+        let local = self.s.data.district(a.room);
+        let towns = &self.s.data.index.towns;
+        let town = &towns[local];
+        let home = self.s.data.district(p.home);
         let avoid = a.belief.as_ref().is_some_and(|b| {
             b.district == local && b.day == now / 1440 && b.closed && b.confidence >= 40
         });
@@ -621,7 +651,12 @@ impl Sim {
             );
             add(
                 Eat,
-                local * 40 + if avoid || noise < 12 { 2 } else { 1 },
+                self.s.data.objects[if avoid || noise < 12 {
+                    town.backup
+                } else {
+                    town.primary
+                }]
+                .room,
                 a.hunger / 2 + if a.hunger > 360 { 250 } else { 0 },
                 None,
             );
@@ -660,9 +695,9 @@ impl Sim {
                 && noise >= 39
                 && a.hunger < 175
             {
-                (1 - home) * 40 + 8
+                towns[town.visit].gather
             } else if noise + p.social > 62 {
-                local * 40 + 8
+                town.gather
             } else {
                 p.home
             },
@@ -691,7 +726,7 @@ impl Sim {
             if self.present[next].len() + self.reserved[next] >= r.capacity {
                 return self.fail(i, "full room");
             }
-            let d = if district(next) != district(here) {
+            let d = if self.s.data.district(next) != self.s.data.district(here) {
                 36.0
             } else {
                 ((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
@@ -715,10 +750,10 @@ impl Sim {
             Rest => 50,
             Personal => 65,
             Eat => {
-                let k = counter(here);
+                let k = self.s.data.counter(here);
                 let obj = &self.s.data.objects[k];
                 assert_eq!(obj.room, here);
-                if k % 2 == 0 && self.closed(district(here)) {
+                if self.s.data.primary(here) && self.closed(self.s.data.district(here)) {
                     self.observe(i);
                     return self.fail(i, "counter closed");
                 }
@@ -749,7 +784,7 @@ impl Sim {
             if self.s.day != now / 1440 {
                 self.s.day = now / 1440;
                 let n = self.ids.len();
-                self.s.stock = [n * 2, n * 5, n, n * 5];
+                self.s.stock = self.s.data.supplies(n);
                 for r in &mut self.s.data.resources {
                     r.kg = (r.kg + r.renew).min(r.limit)
                 }
@@ -812,11 +847,7 @@ impl Sim {
         let t = (self.s.clock.now - a.start) as f64 / (a.end - a.start) as f64;
         let (dx, dy, dz) = (dest.x - r.x, dest.y - r.y, dest.z - r.z);
         Position {
-            settlement: if district(a.room) == 0 {
-                &data.settlement
-            } else {
-                &data.east
-            },
+            settlement: &data.settlements[data.district(a.room)].name,
             surface: a.room,
             xyz: [r.x + t * dx, r.y + t * dy, r.z + t * dz],
             heading: dy.atan2(dx),
@@ -958,7 +989,7 @@ fn island_roster() {
         s.s.data
             .people
             .iter()
-            .filter(|p| district(p.home) == 1)
+            .filter(|p| s.s.data.district(p.home) == 1)
             .count(),
         28
     );
@@ -1019,7 +1050,7 @@ impl Sim {
         let site = r.site;
         let detail = format!("{}: {} kg, {} kg remaining", r.name, kg, r.kg);
         if r.edible {
-            self.s.stock[district(work) * 2] += kg;
+            self.s.stock[self.s.data.index.towns[self.s.data.district(work)].primary] += kg;
         }
         self.s.stats.harvested[j] += kg;
         self.log(i, "resources", "harvest", None, detail, vec![]);

@@ -109,8 +109,8 @@ pub fn setup(
         }
     };
     let id = Quat::IDENTITY;
-    for side in 0..2 {
-        let x = side as f32 * 20000.;
+    for town in &d.settlements {
+        let x = town.origin_x as f32;
         let coast = d.shore_x as f32 + x;
         make(
             &cube,
@@ -306,7 +306,7 @@ pub fn setup(
         let base = center(r);
         let v = center(&d.rooms[r.parent]) - base;
         let q = facing(d, j);
-        if district(j) == district(r.parent) && v.length() > 0. && r.z == 0. {
+        if d.district(j) == d.district(r.parent) && v.length() > 0. && r.z == 0. {
             make(
                 &cube,
                 0xbaa989,

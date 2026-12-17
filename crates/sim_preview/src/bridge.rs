@@ -39,8 +39,8 @@ pub struct Frame {
     pub events: Vec<Event>,
     pub focus: (Id, Agent),
     pub reserved: Vec<usize>,
-    pub seats: [usize; 4],
-    pub stock: [usize; 4],
+    pub seats: Vec<usize>,
+    pub stock: Vec<usize>,
     pub resources: Vec<usize>,
 }
 impl Frame {
@@ -85,8 +85,8 @@ impl Frame {
             events: s.s.events.iter().rev().take(384).cloned().collect(),
             focus: (selected, s.get(selected).clone()),
             reserved: s.reserved.clone(),
-            seats: s.seats,
-            stock: s.s.stock,
+            seats: s.seats.clone(),
+            stock: s.s.stock.clone(),
             resources: s.s.data.resources.iter().map(|r| r.kg).collect(),
         }
     }

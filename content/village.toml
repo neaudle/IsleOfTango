@@ -1,5 +1,7 @@
+settlements=[
+{key="reach", name="Kettle Reach", origin_x=0.0, center="reach-market-walk", gather="reach-hall-yard", visit="bay", primary="reach-main", backup="reach-reserve", full_slots=18},
+{key="bay", name="Lantern Bay", origin_x=20000.0, center="bay-pier-walk", gather="bay-pavilion", visit="reach", primary="bay-main", backup="bay-reserve", full_slots=12}]
 shore_x=-22.5
-east="Lantern Bay"
 span_m=40000.0
 population=4300
 climate={winter_c=8,summer_c=19,wind_min=12,wind_max=62}
@@ -21,13 +23,14 @@ resources=[
 latitude=52.35
 longitude=178.41
 region="Aleutian archipelago"
-version=1
-settlement="Kettle Reach"
+version=2
 island="Isle of Tango"
 year=2410
 bodies=[{name="human",ideal=21,sleep=465},{name="engineered otter",ideal=17,sleep=495},{name="engineered wolf",ideal=23,sleep=440},{name="engineered fox",ideal=18,sleep=460},{name="engineered seal",ideal=16,sleep=490},{name="engineered bear",ideal=17,sleep=510},{name="engineered lynx",ideal=20,sleep=470},{name="Icon",ideal=18,sleep=0}]
-objects=[{room=1,name="counter",slots=6,minutes=35},{room=2,name="prepared meals",slots=6,minutes=25},{room=41,name="bakery",slots=12,minutes=30},{room=42,name="lunch",slots=12,minutes=25}]
+objects=[{key="reach-main", location="reach-cafe", supply=2,name="counter",slots=6,minutes=35},{key="reach-reserve", location="reach-co-op-shop", supply=5,name="prepared meals",slots=6,minutes=25},{key="bay-main", location="bay-bakery", supply=1,name="bakery",slots=12,minutes=30},{key="bay-reserve", location="bay-market", supply=5,name="lunch",slots=12,minutes=25}]
 [[rooms]]
+key="reach-market-walk"
+town="reach"
 outdoor=true
 width=32.0
 depth=22.0
@@ -43,6 +46,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="reach-cafe"
+town="reach"
 outdoor=false
 width=32.0
 depth=22.0
@@ -58,6 +63,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="reach-co-op-shop"
+town="reach"
 outdoor=false
 width=32.0
 depth=22.0
@@ -73,6 +80,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="reach-harbor"
+town="reach"
 outdoor=true
 width=32.0
 depth=22.0
@@ -88,6 +97,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="reach-cooperative"
+town="reach"
 outdoor=false
 width=32.0
 depth=22.0
@@ -103,6 +114,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="reach-workshop"
+town="reach"
 outdoor=false
 width=32.0
 depth=22.0
@@ -118,6 +131,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="reach-clinic"
+town="reach"
 outdoor=false
 width=32.0
 depth=22.0
@@ -133,6 +148,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="reach-office"
+town="reach"
 outdoor=false
 width=32.0
 depth=22.0
@@ -148,6 +165,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="reach-hall-yard"
+town="reach"
 outdoor=true
 width=36.0
 depth=24.0
@@ -163,6 +182,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="reach-relay-yard"
+town="reach"
 outdoor=true
 width=32.0
 depth=22.0
@@ -178,6 +199,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="reach-battery"
+town="reach"
 outdoor=false
 width=32.0
 depth=22.0
@@ -193,6 +216,8 @@ capacity=64
 temperature=20
 restricted=true
 [[rooms]]
+key="reach-hill-path"
+town="reach"
 outdoor=true
 width=32.0
 depth=22.0
@@ -208,6 +233,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="reach-loft"
+town="reach"
 outdoor=false
 width=36.0
 depth=24.0
@@ -223,6 +250,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="reach-tern"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -238,6 +267,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="reach-glass"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -253,6 +284,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="reach-reed"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -268,6 +301,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="reach-east"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -283,6 +318,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="reach-west"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -298,6 +335,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="reach-blue"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -313,6 +352,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="reach-red"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -328,6 +369,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="reach-quay"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -343,6 +386,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="reach-buoy"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -357,6 +402,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-salts"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -371,6 +418,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-rime"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -385,6 +434,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-west-2"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -399,6 +450,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-tide"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -413,6 +466,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-kelp"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -427,6 +482,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-skiff"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -441,6 +498,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-pine"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -455,6 +514,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-cove"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -469,6 +530,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-beacon"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -483,6 +546,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-spur"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -497,6 +562,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-gull"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -511,6 +578,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-foam"
+town="reach"
 outdoor=false
 width=20.0
 depth=14.0
@@ -525,6 +594,8 @@ capacity=5
 parent=8
 temperature=19
 [[rooms]]
+key="reach-perch"
+town="reach"
 outdoor=false
 width=44.0
 depth=30.0
@@ -539,6 +610,8 @@ capacity=5
 parent=11
 temperature=19
 [[rooms]]
+key="reach-apron"
+town="reach"
 outdoor=false
 width=44.0
 depth=30.0
@@ -553,6 +626,8 @@ capacity=5
 parent=11
 temperature=19
 [[rooms]]
+key="reach-dock"
+town="reach"
 outdoor=false
 width=44.0
 depth=30.0
@@ -567,6 +642,8 @@ capacity=5
 parent=11
 temperature=19
 [[rooms]]
+key="reach-vault"
+town="reach"
 outdoor=false
 width=44.0
 depth=30.0
@@ -581,6 +658,8 @@ capacity=5
 parent=11
 temperature=19
 [[rooms]]
+key="reach-lookout"
+town="reach"
 outdoor=true
 width=44.0
 depth=30.0
@@ -595,6 +674,8 @@ capacity=60
 parent=11
 temperature=11
 [[rooms]]
+key="reach-airstrip"
+town="reach"
 outdoor=true
 width=44.0
 depth=30.0
@@ -609,6 +690,8 @@ capacity=60
 parent=11
 temperature=11
 [[rooms]]
+key="bay-pier-walk"
+town="bay"
 outdoor=true
 width=32.0
 depth=22.0
@@ -624,6 +707,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="bay-bakery"
+town="bay"
 outdoor=false
 width=32.0
 depth=22.0
@@ -639,6 +724,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="bay-market"
+town="bay"
 outdoor=false
 width=32.0
 depth=22.0
@@ -654,6 +741,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="bay-ferry"
+town="bay"
 outdoor=true
 width=32.0
 depth=22.0
@@ -669,6 +758,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="bay-kelp-shed"
+town="bay"
 outdoor=false
 width=32.0
 depth=22.0
@@ -684,6 +775,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="bay-forge"
+town="bay"
 outdoor=false
 width=32.0
 depth=22.0
@@ -699,6 +792,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="bay-infirmary"
+town="bay"
 outdoor=false
 width=32.0
 depth=22.0
@@ -714,6 +809,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="bay-council"
+town="bay"
 outdoor=false
 width=32.0
 depth=22.0
@@ -729,6 +826,8 @@ capacity=64
 temperature=20
 
 [[rooms]]
+key="bay-pavilion"
+town="bay"
 outdoor=true
 width=36.0
 depth=24.0
@@ -744,6 +843,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="bay-radio"
+town="bay"
 outdoor=true
 width=32.0
 depth=22.0
@@ -759,6 +860,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="bay-fort"
+town="bay"
 outdoor=false
 width=32.0
 depth=22.0
@@ -774,6 +877,8 @@ capacity=64
 temperature=20
 restricted=true
 [[rooms]]
+key="bay-ridge"
+town="bay"
 outdoor=true
 width=32.0
 depth=22.0
@@ -789,6 +894,8 @@ capacity=64
 temperature=11
 
 [[rooms]]
+key="bay-loft"
+town="bay"
 outdoor=false
 width=36.0
 depth=24.0
@@ -804,6 +911,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="bay-reef"
+town="bay"
 outdoor=false
 width=20.0
 depth=14.0
@@ -819,6 +928,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="bay-pearl"
+town="bay"
 outdoor=false
 width=20.0
 depth=14.0
@@ -834,6 +945,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="bay-mist"
+town="bay"
 outdoor=false
 width=20.0
 depth=14.0
@@ -849,6 +962,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="bay-east"
+town="bay"
 outdoor=false
 width=20.0
 depth=14.0
@@ -864,6 +979,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="bay-wind"
+town="bay"
 outdoor=false
 width=20.0
 depth=14.0
@@ -879,6 +996,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="bay-cloud"
+town="bay"
 outdoor=false
 width=20.0
 depth=14.0
@@ -894,6 +1013,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="bay-quay"
+town="bay"
 outdoor=false
 width=20.0
 depth=14.0
@@ -909,6 +1030,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="bay-grove"
+town="bay"
 outdoor=false
 width=20.0
 depth=14.0
@@ -924,6 +1047,8 @@ capacity=5
 temperature=20
 
 [[rooms]]
+key="bay-sill"
+town="bay"
 outdoor=false
 width=20.0
 depth=14.0

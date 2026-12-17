@@ -16,11 +16,9 @@ Early runs exhausted both edible stocks. The current cooperative reserves a quar
 
 F5 launched the release preview with random seed 787448440 visible in the window title. Numeric seed arguments still select a fixed run. The release workspace build and all 15 tests passed.
 
-## Next task
+## Keyed settlements and v1 migration, 17 December 2026
 
-See [HANDOFF.md](HANDOFF.md) for live status. The 17 December handoff review documented v1 dependencies and repeated the locked release workspace build, all 15 tests and seed 42 month. The month reproduced the totals above with 145,660 events and 38,159 decisions. No simulation code changed.
-
-Replace hard-coded district offsets and meal-service indices with explicit keyed content references and a checked loader. Add a versioned migration and a third tiny test settlement before expanding geography. Next give rooms walkable waypoints and objects stable interaction anchors. Re-run seed 42 and inspect differences.
+Locked release workspace build and 18 tests passed. The third-town test interleaves room ownership, shuffles counters and exercises dining, beliefs and restore. Seed 42 v1 snapshots saved before development at minutes 12,345 (three travelers and one diner) and 43,200 both yielded the identical v2 month as a fresh run. SHA-256 was 46A1726A365A96DC018D476B95747E78364F91A1BFF0CCF1F5FBF81A07A01964. Month totals above unchanged. No new visual check.
 
 ## Current limits
 

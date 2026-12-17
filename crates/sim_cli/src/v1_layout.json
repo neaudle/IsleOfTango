@@ -1,0 +1,112 @@
+{
+  "settlements": [
+    {
+      "key": "reach",
+      "name": "Kettle Reach",
+      "origin_x": 0.0,
+      "center": "reach-market-walk",
+      "gather": "reach-hall-yard",
+      "visit": "bay",
+      "primary": "reach-main",
+      "backup": "reach-reserve",
+      "full_slots": 18
+    },
+    {
+      "key": "bay",
+      "name": "Lantern Bay",
+      "origin_x": 20000.0,
+      "center": "bay-pier-walk",
+      "gather": "bay-pavilion",
+      "visit": "reach",
+      "primary": "bay-main",
+      "backup": "bay-reserve",
+      "full_slots": 12
+    }
+  ],
+  "rooms": [
+    "reach-market-walk",
+    "reach-cafe",
+    "reach-co-op-shop",
+    "reach-harbor",
+    "reach-cooperative",
+    "reach-workshop",
+    "reach-clinic",
+    "reach-office",
+    "reach-hall-yard",
+    "reach-relay-yard",
+    "reach-battery",
+    "reach-hill-path",
+    "reach-loft",
+    "reach-tern",
+    "reach-glass",
+    "reach-reed",
+    "reach-east",
+    "reach-west",
+    "reach-blue",
+    "reach-red",
+    "reach-quay",
+    "reach-buoy",
+    "reach-salts",
+    "reach-rime",
+    "reach-west-2",
+    "reach-tide",
+    "reach-kelp",
+    "reach-skiff",
+    "reach-pine",
+    "reach-cove",
+    "reach-beacon",
+    "reach-spur",
+    "reach-gull",
+    "reach-foam",
+    "reach-perch",
+    "reach-apron",
+    "reach-dock",
+    "reach-vault",
+    "reach-lookout",
+    "reach-airstrip",
+    "bay-pier-walk",
+    "bay-bakery",
+    "bay-market",
+    "bay-ferry",
+    "bay-kelp-shed",
+    "bay-forge",
+    "bay-infirmary",
+    "bay-council",
+    "bay-pavilion",
+    "bay-radio",
+    "bay-fort",
+    "bay-ridge",
+    "bay-loft",
+    "bay-reef",
+    "bay-pearl",
+    "bay-mist",
+    "bay-east",
+    "bay-wind",
+    "bay-cloud",
+    "bay-quay",
+    "bay-grove",
+    "bay-sill"
+  ],
+  "objects": [
+    {
+      "key": "reach-main",
+      "location": "reach-cafe",
+      "supply": 2
+    },
+    {
+      "key": "reach-reserve",
+      "location": "reach-co-op-shop",
+      "supply": 5
+    },
+    {
+      "key": "bay-main",
+      "location": "bay-bakery",
+      "supply": 1
+    },
+    {
+      "key": "bay-reserve",
+      "location": "bay-market",
+      "supply": 5
+    }
+  ]
+}
