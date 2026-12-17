@@ -79,6 +79,10 @@ pub enum Payload {
         trust: i32,
         lift: i32,
     },
+    Revisit {
+        origin: u64,
+        available: bool,
+    },
     Failure,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]

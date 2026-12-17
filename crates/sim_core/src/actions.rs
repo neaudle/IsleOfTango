@@ -3,6 +3,13 @@
 use super::*;
 
 impl Sim {
+    pub(super) fn fatigue_after(fatigue: i32, act: Act, d: i32) -> i32 {
+        if act == Rest {
+            (fatigue - d / 2).max(0)
+        } else {
+            fatigue + d
+        }
+    }
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
         let now = self.s.clock.now;
         // A body that moves slowly is simply further from everywhere.
@@ -42,8 +49,9 @@ impl Sim {
             }
             assert!(self.present[old].remove(&i) && self.present[to].insert(i))
         }
-        if act == Eat && self.s.data.index.counters[old].is_some() {
-            self.seats[self.s.data.counter(old)] -= 1;
+        let service = self.get(i).seat.map(|_| self.s.data.counter(old));
+        if let Some(k) = service {
+            self.seats[k] -= 1;
             self.edit(i).seat = None;
         }
         let p = &self.s.data.people[i];
@@ -56,7 +64,7 @@ impl Sim {
         // The seated serving was paid for on entry. Packing costs another serving.
         let mut relief = None;
         if act == Eat {
-            if let Some(k) = self.s.data.index.counters[old] {
+            if let Some(k) = service {
                 let menu = &self.s.data.objects[k].resolved_meals;
                 relief = Some(i32::MAX);
                 if !menu.is_empty() {
@@ -104,10 +112,19 @@ impl Sim {
                     let food = &self.s.data.items[item];
                     relief = Some(food.hunger);
                     let reserve = self.s.data.index.diners[self.s.data.district(old)] / 2;
+                    // Before a shift even someone without a bag can carry
+                    // one wrapped portion. A bag lets them pack at other times.
+                    let capacity = self.carried_capacity(i);
+                    let (open, work) = self.workday(i);
+                    let now = self.s.clock.now % 1440;
+                    let before_work = work > 0
+                        && now <= open
+                        && open - now <= 180
+                        && self.s.clock.now / 1440 % 7 < 5;
                     if self.s.stock[k] > reserve
                         && self.carried_meal(i).is_none()
                         && self.get(i).inventory[item].count < food.stack
-                        && self.personal_item_count(i) < self.carried_capacity(i)
+                        && self.personal_item_count(i) < capacity.max(usize::from(before_work))
                     {
                         let note =
                             format!("Packed {} at {}", food.name, self.s.data.rooms[old].name);
@@ -130,10 +147,8 @@ impl Sim {
                         );
                     }
                 }
-            } else if let Some(item) = self.carried_meal(i) {
-                relief = Some(self.s.data.items[item].hunger);
-                self.edit(i).inventory[item].count -= 1;
-                self.s.stats.item_used += 1;
+            } else if let Some(item) = self.edit(i).packed.take() {
+                relief = Some(self.consume_meal(i, item).expect("reserved meal"));
             }
         }
         {
@@ -144,7 +159,8 @@ impl Sim {
                 if !machine {
                     a.hunger += if act == Sleep { d / 3 } else { d };
                 }
-                a.fatigue += d;
+                // A break eases fatigue without replacing a night of sleep.
+                a.fatigue = Self::fatigue_after(a.fatigue, act, d);
                 a.cold = (temp - ideal).abs();
                 a.strain = (a.strain
                     + match act {
@@ -259,9 +275,7 @@ impl Sim {
             format!("{act:?}"),
             Payload::Activity {
                 act,
-                object: (act == Eat)
-                    .then_some(self.s.data.index.counters[to])
-                    .flatten(),
+                object: service,
                 hobby: session,
                 precip: self.weather().precip,
             },
@@ -351,6 +365,27 @@ impl Sim {
             self.start(i, Travel, next, d);
             return;
         }
+        if plan.act == Personal
+            && let Some(j) = plan.peer
+            && let Some(origin) = self.get(i).bonds[&j].favor_event
+        {
+            self.edit(i).bonds.get_mut(&j).unwrap().revisit = None;
+            let available = self.present[here].contains(&j) && self.available(j);
+            self.log(
+                i,
+                "social",
+                "revisit",
+                Some(j),
+                format!("looking to repay #{origin}, available {available}"),
+                Payload::Revisit { origin, available },
+                vec![origin],
+            );
+            if available {
+                return self.talk(i, j);
+            }
+            self.start(i, Personal, here, 30);
+            return;
+        }
         let d = match plan.act {
             Service => {
                 assert!(p.machine.is_some() && here == p.home);
@@ -369,11 +404,22 @@ impl Sim {
                 .filter(|(_, room, _, _)| *room == to)
                 .map_or(65, |(_, _, minutes, _)| minutes.clamp(45, 240) as u64),
             Eat => {
-                if self.s.data.index.counters[here].is_none() {
-                    assert_eq!(here, p.home);
-                    if self.carried_meal(i).is_none() {
+                if plan.packed.is_some() || self.s.data.index.counters[here].is_none() {
+                    // Legacy v3 plans for home meals have no item ID.
+                    let Some(item) = plan.packed.or_else(|| self.carried_meal(i)) else {
+                        return self.fail(i, "no carried meal");
+                    };
+                    if self.get(i).inventory[item].count == 0
+                        && let Some(k) = self.bag_with(i, item)
+                    {
+                        self.take_item_from_container(i, item, k);
+                    }
+                    if self.s.data.items[item].category != "meal"
+                        || self.get(i).inventory[item].count == 0
+                    {
                         return self.fail(i, "no carried meal");
                     }
+                    self.edit(i).packed = Some(item);
                     25
                 } else {
                     let k = self.s.data.counter(here);
@@ -504,6 +550,7 @@ mod tests {
             s.run_plan(
                 0,
                 Plan {
+                    packed: None,
                     act: Eat,
                     to: 1,
                     peer: None,
@@ -538,6 +585,7 @@ mod tests {
             s.run_plan(
                 i,
                 Plan {
+                    packed: None,
                     act: Eat,
                     to: 1,
                     peer: None,
@@ -563,6 +611,7 @@ mod tests {
         sim.run_plan(
             0,
             Plan {
+                packed: None,
                 act: Personal,
                 to: pier,
                 peer: None,
@@ -576,6 +625,7 @@ mod tests {
         sim.run_plan(
             1,
             Plan {
+                packed: None,
                 act: Personal,
                 to: harbor,
                 peer: None,
@@ -622,6 +672,7 @@ mod tests {
         sim.run_plan(
             0,
             Plan {
+                packed: None,
                 act: Personal,
                 to: pier,
                 peer: None,
@@ -654,6 +705,7 @@ mod tests {
         sim.run_plan(
             0,
             Plan {
+                packed: None,
                 act: Personal,
                 to: pier,
                 peer: None,

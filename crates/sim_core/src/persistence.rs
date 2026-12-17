@@ -28,14 +28,24 @@ impl Sim {
             return Err("incompatible state".into());
         }
         s.validate_inventories(&agents)?;
-        let valid = |id: Id, room: Id, act: Act| {
-            room < s.data.rooms.len()
-                && (act != Eat
-                    || s.data.index.counters[room].is_some()
-                    || room == s.data.people[id].home)
-        };
-        for (id, a) in agents.iter().enumerate() {
-            if !valid(id, a.room, a.act)
+        let meal = |item: Id| s.data.items.get(item).is_some_and(|m| m.category == "meal");
+        for (id, a) in agents.iter_mut().enumerate() {
+            if a.act == Eat
+                && a.room == s.data.people[id].home
+                && a.packed.is_none()
+                && a.seat.is_none()
+            {
+                // Old saves left the home meal implicit.
+                a.packed = a
+                    .inventory
+                    .iter()
+                    .enumerate()
+                    .position(|(k, x)| x.count > 0 && meal(k));
+            }
+            if a.room >= s.data.rooms.len()
+                || a.packed.is_some_and(|k| {
+                    a.act != Eat || a.seat.is_some() || !meal(k) || a.inventory[k].count == 0
+                })
                 || a.target >= s.data.rooms.len()
                 || !s.data.can_enter(id, a.room)
                 || !s.data.can_enter(id, a.target)
@@ -43,7 +53,9 @@ impl Sim {
                 || a.plan
                     .as_ref()
                     .is_some_and(|p| s.data.route_for(id, a.room, p.to).is_none())
-                || a.plan.as_ref().is_some_and(|p| !valid(id, p.to, p.act))
+                || a.plan.as_ref().is_some_and(|p| {
+                    p.to >= s.data.rooms.len() || p.packed.is_some_and(|k| p.act != Eat || !meal(k))
+                })
                 || a.belief
                     .as_ref()
                     .is_some_and(|b| b.district >= s.data.settlements.len())
@@ -72,10 +84,9 @@ impl Sim {
                     }
                 }
             }
-            if a.act == Eat && s.data.index.counters[a.room].is_some() {
+            if a.act == Eat && a.seat.is_some() && s.data.index.counters[a.room].is_some() {
                 let k = s.data.counter(a.room);
-                // Legacy saves displayed diners by resident order.
-                let slot = *a.seat.get_or_insert(seats[k]);
+                let slot = a.seat.unwrap();
                 if slot >= s.data.objects[k].slots || !occupied.insert((k, slot)) {
                     return Err("duplicate or invalid meal seat".into());
                 }
@@ -144,7 +155,7 @@ impl Sim {
                         || self.s.data.rooms[a.target].parent == a.room
                 )
             }
-            if a.act == Eat && self.s.data.index.counters[a.room].is_some() {
+            if a.act == Eat && a.seat.is_some() {
                 let k = self.s.data.counter(a.room);
                 let slot = a.seat.unwrap();
                 assert!(slot < self.s.data.objects[k].slots && occupied.insert((k, slot)));
@@ -201,12 +212,10 @@ impl Sim {
                 a.memories.len()
             );
 
-            if a.act == Eat {
-                assert!(
-                    self.s.data.index.counters[a.room].is_some()
-                        || a.room == self.s.data.people[i].home
-                )
-            } else {
+            if let Some(k) = a.packed {
+                assert!(a.act == Eat && a.seat.is_none() && a.inventory[k].count > 0);
+            }
+            if a.act != Eat {
                 assert!(a.seat.is_none())
             }
         }

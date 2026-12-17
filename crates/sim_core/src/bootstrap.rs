@@ -55,6 +55,7 @@ impl Sim {
                             familiar: 6,
                             cause: 0,
                             favor_event: None,
+                            revisit: None,
                             owed: if q.id == p.friend && p.trust > 8 {
                                 1
                             } else {
@@ -134,6 +135,7 @@ impl Sim {
                 retry_meal: BTreeMap::new(),
                 inventory,
                 seat: None,
+                packed: None,
                 partner: None,
                 room: p.home,
                 act: Wake,

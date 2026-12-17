@@ -136,3 +136,9 @@ Stored and carried tools use the same item stack and wear rules. The final use r
 ## Changing pastimes and favors
 
 A positive conversation with a trusted acquaintance can prompt a trial of their pastime. Social inclination and duty affect uptake. Three distinct practice days, enjoyment and trust decide whether it sticks. A stalled trial lapses after ten days at activity completion. Only uninterrupted leisure sessions at the chosen destination count. Icons can suggest activities but their schedules currently provide no leisure hours for trials. Assistance reduces existing strain by up to 60 before both spend half an hour helping. Repayment links to the first outstanding exchange when recorded. These rules are local inventions.
+
+## Lunch away from home
+
+Residents eat a carried meal in their current room in 25 minutes, including at an empty counter. No additional serving or dining seat is required. A traveler can unpack food from a personal bag. A counter with surplus can supply one extra serving before a weekday shift even without a bag. Bag owners can also pack at other times. The meal planner sees stock at its current counter and relies on beliefs and retries elsewhere. Sleep and rest have separate fatigue effects. Serving supply still resets daily and packaged meals do not spoil.
+
+A person who owes someone a favor can return once to the original public meeting place to look for them. They may find the person busy or absent. The planner uses remembered locations and local access, without tracking a distant person.
