@@ -74,7 +74,7 @@ paint.line_segment([point(edge[0][0],edge[0][1]),point(edge[1][0],edge[1][1])],S
 for (j,r) in data.rooms.iter().enumerate(){
 if data.district(j)!=local||(r.z>0.)!=self.upper{continue}
 let c=point(r.x,r.y);let area=Rect::from_center_size(c,vec2(68.,36.));
-paint.rect_filled(area,4,if r.restricted==Some(true){Color32::DARK_RED}else if j==0||j==11{sea}else{Color32::from_rgb(41,77,85)});
+paint.rect_filled(area,4,if !data.can_enter(self.selected,j){Color32::DARK_RED}else if r.building=="outside"{sea}else{Color32::from_rgb(41,77,85)});
 paint.text(c-vec2(0.,10.),Align2::CENTER_CENTER,&r.name,FontId::proportional(12.),Color32::WHITE);
 let p=&data.rooms[r.parent];let delta=point(p.x,p.y)-c;
 if delta.length()>0.{paint.circle_filled(c+delta/(delta.y.abs()/18.).max(delta.x.abs()/34.),3.,mint);}

@@ -234,10 +234,7 @@ pub fn panel(
                 room_hit = Some(j)
             }
             if v.options[1] || v.options[2] || v.room == Some(j) {
-                let fill = if v.options[1]
-                    && r.restricted != Some(true)
-                    && (!r.private || d.people[v.selected].home == j)
-                {
+                let fill = if v.options[1] && d.can_enter(v.selected, j) {
                     C::from_rgba_unmultiplied(66, 218, 177, 75)
                 } else {
                     C::TRANSPARENT
@@ -403,7 +400,7 @@ if let Some(j)=v.room{
 let r=&d.rooms[j];ui.heading(&r.name);
 if ui.button("Frame room").clicked(){focus(v,center(r),52.);}
 let n=f.poses.iter().filter(|a|a.room==j).count();
-ui.label(format!("{} / #{}   {:?}\n{} x {} m   elevation {} m\n{} C   private {}   restricted {}\nOccupants {n}/{}   inbound {}",r.building,j,r.portal,r.width,r.depth,r.z,f.temp[j],r.private,r.restricted.unwrap_or(false),r.capacity,f.reserved[j]));
+ui.label(format!("{} / #{}   {:?}\n{} x {} m   elevation {} m\n{} C   {:?} access\n{} / {}\nOccupants {n}/{}   inbound {}",r.building,j,r.portal,r.width,r.depth,r.z,f.temp[j],r.rule(),d.people[v.selected].name,if d.can_enter(v.selected,j){"admitted"}else{"no access"},r.capacity,f.reserved[j]));
 for (k,o) in d.objects.iter().enumerate().filter(|(_,o)|o.room==j){ui.label(format!("{} / eat {} min\n{} of {} seats in use   {} meals",o.name,o.minutes,f.seats[k],o.slots,f.stock[k]));}
 ui.weak("Ownership and object condition unavailable");
 for p in &d.people{

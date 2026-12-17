@@ -63,7 +63,7 @@ impl Frame {
                         start: a.start,
                         end: a.end,
                         path: if a.act == Act::Travel {
-                            s.s.data.route(a.room, dest, p.home).unwrap_or_default()
+                            s.s.data.route_for(p.id, a.room, dest).unwrap_or_default()
                         } else {
                             vec![]
                         },

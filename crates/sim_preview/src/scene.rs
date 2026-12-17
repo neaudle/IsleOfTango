@@ -302,7 +302,15 @@ pub fn setup(
                 0xbaa989,
                 road + v * 0.5 - Vec3::Y * 0.02,
                 Quat::from_rotation_y(v.x.atan2(v.z)),
-                Vec3::new(if r.private { 3. } else { 6. }, 0.12, v.length()),
+                Vec3::new(
+                    if r.rule() == sim_core::Entry::Household {
+                        3.
+                    } else {
+                        6.
+                    },
+                    0.12,
+                    v.length(),
+                ),
                 None,
             )
         }
@@ -508,7 +516,11 @@ pub fn setup(
                 false,
             );
             block(
-                if r.private { 0x718c9d } else { CREAM },
+                if r.rule() == sim_core::Entry::Household {
+                    0x718c9d
+                } else {
+                    CREAM
+                },
                 -w * 0.26,
                 1.21,
                 -l * 0.38,

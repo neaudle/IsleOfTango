@@ -16,6 +16,10 @@ The CLI converts trusted v1 snapshots using [frozen metadata](../crates/sim_cli/
 
 Object.tables contains room-local centers in metres. Object::chair derives six anchors per table. The kernel assigns the lowest available slot when a meal starts and releases it at completion. Agent.seat persists across save and restore. Older saves default to the original table coordinates and assign occupied seats in resident order. The preview applies room orientation and labels slots starting at one. Synthetic benchmarks can exceed the physical chair count. Sim::position and the preview share [walk links and seat paths](SPATIAL_MODEL.md). Occupancy, commitments and contact still use room membership.
 
+## Entry rules
+
+[Access resolution](../crates/sim_core/src/access.rs) uses public, household, staff and closed rules. Older content keeps its private and restricted flags. Explicit entry rules cannot override either protection. A shared home grants household access. An assigned job grants staff access only at that room. Neither grants access to closed areas. The inspector answers direct admission for the selected resident. Routing checks each intermediate room. Content validation checks required destinations from home before scheduling. Restore checks current, reserved and planned destinations. The household-only route helper has no job credential.
+
 ## Development
 
 Run cargo fmt --all, the release workspace tests, the month, and any affected benchmark. Compare saves at identical simulation minutes. Preserve seed and command inputs for regressions. See [kernel](SIMULATION.md) and [decisions](decisions/0001-kernel.md).

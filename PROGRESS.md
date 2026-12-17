@@ -28,6 +28,10 @@ Release workspace build and all 19 tests passed, including another diner leaving
 
 Release build and 22 tests passed. Covered reversible traversal, aligned door openings, stair landings, seat facing, blocked aisles and invalid geometry. Fresh and resumed seed 42 month saves matched byte for byte. Fresh and v1 continuation matched the previous month after excluding only door_x. Legacy doors remain centered, four new meal rooms have offset openings. The year reached 525,600 minutes, 1,165,166 completions and 7,720 crossings. One-day benchmark completed through 1,000 residents. Bevy --capture produced six frames. Cafe frame 235 showed the aisle, a traveler and six seated diners.
 
+## Entry rules, 17 December 2026
+
+Locked release build and 25 tests passed. New tests cover workplace and household admission, blocked routes, conflicting authoring and invalid reservations. Seed 42 month matched the preceding checkpoint after excluding two staff-only entry fields. The prior v2 save from minute 12,345 still reproduced its original month byte for byte. One-day benchmark ran through 1,000 residents. Bevy cafe capture showed public access and the selected resident's admission. Non-public cases verified by tests.
+
 ## Current limits
 
 - Room-scale movement and bounded planning. Dining seats persist for a meal. Other props are decorative. No collision, hearing or line-of-sight solver. Travel across the unloaded island is abstract. The schematic chart is not a survey.

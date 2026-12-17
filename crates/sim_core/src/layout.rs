@@ -95,11 +95,7 @@ impl Content {
                     self.objects[backup].room,
                 ]
                 .iter()
-                .any(|&r| {
-                    index.districts[r] != id
-                        || self.rooms[r].private
-                        || self.rooms[r].restricted == Some(true)
-                })
+                .any(|&r| index.districts[r] != id || self.rooms[r].rule() != Entry::Public)
             {
                 return Err(format!("invalid local destinations for {}", t.key));
             }
@@ -134,7 +130,7 @@ impl Content {
         }
         index.walks = self.build_walks()?;
         self.index = index;
-        Ok(())
+        self.validate_access()
     }
 
     pub fn district(&self, room: Id) -> Id {

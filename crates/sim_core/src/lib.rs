@@ -1,6 +1,8 @@
 pub const VILLAGE: usize = 74;
+mod access;
 mod layout;
 mod walk;
+pub use access::Entry;
 use layout::Index;
 pub use walk::{Leg, Waypoint};
 pub type Minute = u64;
@@ -95,7 +97,7 @@ pub enum Portal {
     #[serde(rename = "path")]
     Path,
 }
-record!(Room{#[serde(default)] door_x:f64,key:String,town:String,outdoor:bool,width:f64,depth:f64,building:String,private:bool,portal:Portal,name:String,x:f64,y:f64,z:f64,parent:Id,capacity:usize,temperature:i32,restricted:Option<bool>});
+record!(Room{#[serde(default,skip_serializing_if="Option::is_none")] entry:Option<Entry>,#[serde(default)] door_x:f64,key:String,town:String,outdoor:bool,width:f64,depth:f64,building:String,private:bool,portal:Portal,name:String,x:f64,y:f64,z:f64,parent:Id,capacity:usize,temperature:i32,restricted:Option<bool>});
 record!(Body {
     name: String,
     ideal: i32,
@@ -193,29 +195,6 @@ record!(Settlement {
     full_slots: usize
 });
 record!(Content{settlements:Vec<Settlement>,#[serde(skip)] index:Index,climate:Climate,population:u32,port:String,shore_x:f64,span_m:f64,landmarks:Vec<Landmark>,resources:Vec<Resource>,year:i32,latitude:f64,longitude:f64,region:String,version:u32,island:String,rooms:Vec<Room>,people:Vec<Person>,bodies:Vec<Body>,objects:Vec<Object>});
-impl Content {
-    pub fn route(&self, from: Id, to: Id, home: Id) -> Option<Vec<Id>> {
-        let mut q = VecDeque::from([(from, vec![])]);
-        let mut seen = BTreeSet::from([from]);
-        while let Some((i, path)) = q.pop_front() {
-            if i == to {
-                return Some(path);
-            }
-            for (j, r) in self.rooms.iter().enumerate() {
-                if (r.parent == i || self.rooms[i].parent == j)
-                    && !r.restricted.unwrap_or(false)
-                    && (!r.private || j == home)
-                    && seen.insert(j)
-                {
-                    let mut next = path.clone();
-                    next.push(j);
-                    q.push_back((j, next))
-                }
-            }
-        }
-        None
-    }
-}
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
     Service,
@@ -412,9 +391,15 @@ impl Sim {
         let valid = |room: Id, act: Act| {
             room < s.data.rooms.len() && (act != Eat || s.data.index.counters[room].is_some())
         };
-        for a in &agents {
+        for (id, a) in agents.iter().enumerate() {
             if !valid(a.room, a.act)
                 || a.target >= s.data.rooms.len()
+                || !s.data.can_enter(id, a.room)
+                || !s.data.can_enter(id, a.target)
+                || (a.act == Travel && !s.data.adjacent(a.room, a.target))
+                || a.plan
+                    .as_ref()
+                    .is_some_and(|p| s.data.route_for(id, a.room, p.to).is_none())
                 || a.plan.as_ref().is_some_and(|p| !valid(p.to, p.act))
                 || a.belief
                     .as_ref()
@@ -485,7 +470,7 @@ impl Sim {
         for i in 0..self.ids.len() {
             let a = self.get(i);
             let p = &self.s.data.people[i];
-            assert!(!self.s.data.rooms[a.room].private || a.room == p.home);
+            assert!(self.s.data.can_enter(i, a.room) && self.s.data.can_enter(i, a.target));
             if a.act == Travel {
                 reserved[a.target] += 1;
                 assert!(
@@ -533,7 +518,7 @@ impl Sim {
                     && self.s.clock.queue.contains(&(a.end, i))
             );
             assert!(a.hunger >= 0 && a.fatigue >= 0 && a.strain >= 0 && a.memories.len() <= 32);
-            assert!(self.s.data.rooms[a.room].restricted != Some(true));
+
             if a.act == Eat {
                 assert!(self.s.data.index.counters[a.room].is_some())
             } else {
@@ -758,7 +743,9 @@ impl Sim {
         let p = &self.s.data.people[i];
         let to = plan.to;
         if here != to {
-            let path = self.s.data.route(here, to, p.home).expect("no path");
+            let Some(path) = self.s.data.route_for(i, here, to) else {
+                return self.fail(i, "no permitted route");
+            };
             let next = path[0];
             let r = &self.s.data.rooms[next];
             let src = &self.s.data.rooms[here];

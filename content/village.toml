@@ -122,6 +122,7 @@ temperature=20
 
 [[rooms]]
 key="reach-workshop"
+entry="staff"
 town="reach"
 outdoor=false
 width=32.0
@@ -815,6 +816,7 @@ temperature=20
 
 [[rooms]]
 key="bay-forge"
+entry="staff"
 town="bay"
 outdoor=false
 width=32.0

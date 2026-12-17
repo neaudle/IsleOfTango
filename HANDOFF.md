@@ -2,7 +2,7 @@
 
 ## Current objective
 
-2026-12-17. Step 1 complete at 853e646. Step 2 dining seats at 59f397d, followed by shared door, stair and dining paths in crates/sim_core/src/walk.rs and both clients. Next centralize private, restricted and public access checks across routing and inspector overlays. Validate unreachable goals before scheduling. Then remaining furniture anchors and ferry capacity/weather. Keep simulation independent from presentation. See docs/SPATIAL_MODEL.md for spatial limits.
+2026-12-17. Step 1 at 853e646. Step 2 dining seats at 59f397d, shared walks at 1546b0a and structured permissions in crates/sim_core/src/access.rs. Workshop and forge staff access is provisional for new runs. Historical saves retain embedded permissions. Next connect remaining furniture to room paths, then implement ferry capacity and weather, preserving reservations across save/load. Keep simulation independent from presentation. See docs/SPATIAL_MODEL.md and docs/ARCHITECTURE.md.
 
 ## Working state
 
@@ -10,7 +10,7 @@
 
 ## Verification
 
-Release build and all 22 tests passed. Seed 42 fresh and resumed saves under target/walk-check match at minute 43,200. Original target/prekeys12345.json replay and fresh run equal target/diningfresh.json after removing door_x. Legacy doors remain centered. Year run and one-day benchmark through 1,000 completed. Bevy --capture checked cafe frame target/walk-check/target/tango-235.png. See PROGRESS.md.
+Release workspace build and 25 tests passed. Seed 42 month target/access-check/fresh.json matched target/walk-check/fresh.json except for two staff entry rules. Resuming target/walk-check/mid.json reproduced its prior month byte for byte. One-day benchmark through 1,000 passed. Bevy --capture verified cafe admission label target/access-check/target/tango-235.png. Year run and original v1 replay last exercised at 1546b0a. See PROGRESS.md.
 
     cargo build --release --workspace --locked
     cargo test --release --workspace --locked
