@@ -155,6 +155,7 @@ impl Sim {
                 observations: Default::default(),
                 scores: String::new(),
                 cause: 0,
+                carried: Default::default(),
                 last_chat: 0,
                 counts: Default::default(),
                 hungry: 0,
