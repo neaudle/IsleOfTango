@@ -129,6 +129,7 @@ impl Frame {
 pub struct Feed {
     pub seed: u64,
     pub data: Content,
+    pub network: Arc<sim_core::geography::network::RoadNetwork>,
     pub view: Arc<Frame>,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<Arc<Frame>>>,
@@ -143,6 +144,7 @@ impl Feed {
         let mut sim = Sim::new(seed, VILLAGE);
         sim.advance(minute);
         let data = sim.s.data.clone();
+        let network = sim.network.clone();
         let view = Arc::new(Frame::read(&sim, 0));
         let latest = Arc::new(Mutex::new(view.clone()));
         let output = latest.clone();
@@ -229,6 +231,7 @@ impl Feed {
         Self {
             seed,
             data,
+            network,
             view,
             input,
             latest,

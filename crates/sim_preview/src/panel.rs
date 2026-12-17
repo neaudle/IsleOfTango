@@ -246,19 +246,19 @@ pub fn panel(
             egui::Order::Background,
             egui::Id::new("island labels"),
         ));
-        for m in &d.landmarks {
-            if d.settlements.iter().any(|t| (m.x - t.origin_x).hypot(m.y) < 1000.) {
+        for (m,site) in d.landmarks.iter().zip(d.landmark_sites()) {
+            if site.part_of.is_some() {
                 continue;
             }
             if let Some(c) = project(Vec3::new(m.x as f32, 0., m.y as f32)) {
-                p.circle_filled(c, 3., GOLD);
+                p.circle_filled(c, if site.resources > 0 { 4. } else { 2. }, GOLD);
                 label(&p, c + egui::vec2(0., 12.), &m.name, C::WHITE);
             }
         }
         for (name, x, y) in d
-            .settlements
+            .town_sites()
             .iter()
-            .map(|t| (&t.name, t.origin_x, 0.))
+            .map(|t| (&t.name, t.at[0], t.at[1]))
             .chain([(&d.port, 8700., 4600.)])
         {
             if let Some(c) = project(Vec3::new(x as f32, 0., y as f32)) {
@@ -845,13 +845,10 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     C::WHITE,
                 );
             }
-            for m in &d.landmarks {
+            for (m,site) in d.landmarks.iter().zip(d.landmark_sites()) {
                 let c = xy(m.x, m.y);
-                p.circle_filled(c, 3., GOLD);
-                if d.settlements
-                    .iter()
-                    .any(|t| (m.x - t.origin_x).hypot(m.y) < 1000.)
-                {
+                p.circle_filled(c, if site.resources > 0 { 4. } else { 2. }, GOLD);
+                if site.part_of.is_some() {
                     continue;
                 }
                 label(
@@ -865,9 +862,9 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 )
             }
             for (name, x, y) in d
-                .settlements
+                .town_sites()
                 .iter()
-                .map(|t| (&t.name, t.origin_x, 0.))
+                .map(|t| (&t.name, t.at[0], t.at[1]))
                 .chain([(&d.port, 8700., 4600.)])
             {
                 let c = xy(x, y);

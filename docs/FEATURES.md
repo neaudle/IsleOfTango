@@ -128,3 +128,5 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 Workplace tools start in local storage. Workers can take them, return them before travel and pass them during accepted help. Exchange and handover events remain separately inspectable. Berry tools and recipes are at the upper meadow. Tool identity is by item kind and holder.
 
 Midnight applies accumulated skill rust before actions finish, including when no resident is due at midnight.
+
+The island map and report share town centres, annex membership and resource sites. Map marker size indicates resource activity. Regional walk times are estimates. Bedtime meal decisions include travel home and to breakfast.

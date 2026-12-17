@@ -7,7 +7,7 @@ impl Sim {
         let now = self.s.clock.now;
         // A body that moves slowly is simply further from everywhere.
         let d = if act == Travel {
-            d.max(1) * 100 / self.s.data.bodies[self.s.data.people[i].body].pace.max(25) as u64
+            self.paced_minutes(i, d)
         } else {
             d
         };
@@ -247,6 +247,40 @@ impl Sim {
             self.observe(i)
         }
     }
+    fn paced_minutes(&self, i: Id, duration: Minute) -> Minute {
+        (duration * 100 / self.s.data.bodies[self.s.data.people[i].body].pace.max(25) as u64).max(1)
+    }
+
+    pub(super) fn travel_minutes(&self, i: Id, mut from: Id, to: Id) -> Minute {
+        let mut total = 0;
+        for next in self.s.data.route_for(i, from, to).unwrap_or_default() {
+            total += self.paced_minutes(i, self.leg_minutes(from, next));
+            from = next;
+        }
+        total
+    }
+
+    /// Unscaled duration of a permitted leg, before applying a resident's pace.
+    pub(super) fn leg_minutes(&self, here: Id, next: Id) -> Minute {
+        let r = &self.s.data.rooms[next];
+        let src = &self.s.data.rooms[here];
+        let ferry = self.s.data.ferry_between(here, next);
+        if self.s.data.district(next) != self.s.data.district(here) {
+            36 + ferry.map_or(0, |ferry| {
+                if self.weather().fog {
+                    self.s.data.ferry_fog_delay(ferry)
+                } else {
+                    0
+                }
+            })
+        } else {
+            self.walk_minutes(here, next).unwrap_or_else(|| {
+                (((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
+                    + 1.0) as u64
+            })
+        }
+    }
+
     pub(super) fn run_plan(&mut self, i: Id, plan: Plan) {
         let current_end = self.get(i).end;
         self.s.clock.queue.remove(&(current_end, i));
@@ -259,7 +293,6 @@ impl Sim {
             };
             let next = path[0];
             let r = &self.s.data.rooms[next];
-            let src = &self.s.data.rooms[here];
             let ferry = self.s.data.ferry_between(here, next);
             let weather = self.weather();
             if let Some(ferry) = ferry {
@@ -274,21 +307,7 @@ impl Sim {
             if self.present[next].len() + self.reserved[next] >= r.capacity {
                 return self.fail(i, "full room");
             }
-            let d = if self.s.data.district(next) != self.s.data.district(here) {
-                36 + ferry.map_or(0, |ferry| {
-                    if weather.fog {
-                        self.s.data.ferry_fog_delay(ferry)
-                    } else {
-                        0
-                    }
-                })
-            } else {
-                self.walk_minutes(here, next).unwrap_or_else(|| {
-                    (((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs())
-                        / 70.0
-                        + 1.0) as u64
-                })
-            };
+            let d = self.leg_minutes(here, next);
             self.reserved[next] += 1;
             if let Some(ferry) = ferry {
                 self.ferry_reserved[ferry] += 1;
