@@ -33,3 +33,7 @@
 - Residents eating in a bed room now sit at the home table with a cup (`activity::at_table`); previously stood.
 - `--plain` capture flag: survey lighting, no name/act labels, no rain streaks.
 - Evidence: `.agents/claude/evidence/MEAL-JOURNEY.md` + three PNGs (seed 42, Eva Holt #0, m5530/5545/5565).
+
+## Slice 21: walking companions
+- Residents sent off on the same kernel leg, destination and departure minute walk abreast (0.9 m), not stacked.
+- `--scan-social` lists such parties and 3+ talkers per room. Kernel has no true group conversation (pairs only).
