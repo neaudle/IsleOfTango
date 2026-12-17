@@ -76,6 +76,24 @@ impl Default for View {
         }
     }
 }
+impl View {
+    fn harbor(&mut self) {
+        self.aim = Vec3::new(39., 0., 323.);
+        self.focus = self.aim;
+        self.zoom = 165.;
+        self.span = self.zoom;
+        self.yaw = -0.52;
+        self.tilt = 0.69;
+        self.follow = false;
+        self.inspect = false;
+        self.room = None;
+        self.roofs = true;
+        self.cut = false;
+        self.atlas = false;
+        self.options[8] = false;
+        self.options[10] = false;
+    }
+}
 fn main() {
     let seed = match std::env::args().nth(1).as_deref() {
         Some("random") => rand::random_range(1..=999_999_999),
@@ -128,7 +146,11 @@ fn capture(
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
     let roads = std::env::args().any(|s| s == "--capture-roads");
-    if chart || roads || resident.is_some() {
+    let harbor = std::env::args().any(|s| s == "--capture-harbor");
+    if chart || roads || harbor || resident.is_some() {
+        if harbor && *frame == 1 {
+            v.harbor();
+        }
         if roads && *frame == 1 {
             v.roads = true;
             v.atmosphere = false;
@@ -154,7 +176,9 @@ fn capture(
         if *frame == 35 {
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(if roads {
+                .observe(save_to_disk(if harbor {
+                    "target/harbor.png"
+                } else if roads {
                     "target/roads.png"
                 } else if chart {
                     "target/chart.png"
