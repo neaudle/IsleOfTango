@@ -131,6 +131,7 @@ fn main() {
                 lights::shine,
                 ambient::fly,
                 ambient::rain,
+                ambient::sway,
                 atmosphere,
                 capture,
             )

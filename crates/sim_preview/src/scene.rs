@@ -942,6 +942,7 @@ pub fn setup(
         }
     }
     drop(make);
+    commands.insert_resource(crate::ambient::PineMesh(pine.clone()));
     for p in &d.people {
         let raven = p
             .machine

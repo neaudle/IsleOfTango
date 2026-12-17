@@ -184,3 +184,31 @@ pub fn rain(
         );
     }
 }
+
+/// The shared pine mesh, which marks a tree that leans with the wind.
+#[derive(Resource)]
+pub struct PineMesh(pub Handle<Mesh>);
+
+pub fn sway(
+    feed: Res<Feed>,
+    time: Res<Time>,
+    view: Res<crate::View>,
+    pine: Res<PineMesh>,
+    mut trees: Query<(&Mesh3d, &mut Transform)>,
+) {
+    // Only trees you can see sway; far away the motion is invisible work.
+    if view.span > 500. {
+        return;
+    }
+    let wind = feed.view.weather.wind_kmh as f32;
+    let amp = (0.012 + wind * 0.0045).min(0.18);
+    let secs = time.elapsed_secs();
+    for (mesh, mut tr) in &mut trees {
+        if mesh.0 != pine.0 {
+            continue;
+        }
+        let phase = tr.translation.x * 0.31 + tr.translation.z * 0.17;
+        let gust = (secs * 1.3 + phase).sin() + 0.5 * (secs * 2.9 + phase * 1.7).sin();
+        tr.rotation = Quat::from_rotation_z(-gust * amp) * Quat::from_rotation_x(gust * amp * 0.4);
+    }
+}
