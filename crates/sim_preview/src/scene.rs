@@ -1267,14 +1267,21 @@ pub fn setup(
                 // What the resident carries, from the kernel's own bag: a tool
                 // roll across the back and a pail on the hip for a packed meal.
                 c.spawn((
-                    crate::activity::Pack(p.id, false),
+                    crate::activity::Pack(p.id, 0),
                     Mesh3d(cube.clone()),
                     MeshMaterial3d(mat(0x8a6a44)),
                     Transform::from_xyz(0., 1.2, -0.34),
                     Visibility::Hidden,
                 ));
                 c.spawn((
-                    crate::activity::Pack(p.id, true),
+                    crate::activity::Pack(p.id, 2),
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(mat(0xe4b93b)),
+                    Transform::from_xyz(0., 1.0, -0.28),
+                    Visibility::Hidden,
+                ));
+                c.spawn((
+                    crate::activity::Pack(p.id, 1),
                     Mesh3d(cube.clone()),
                     MeshMaterial3d(mat(0xf2dec0)),
                     Transform::from_xyz(-0.42, 0.78, 0.),

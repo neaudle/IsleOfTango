@@ -138,6 +138,11 @@ pub fn build(
     }
 }
 
+/// Whether it is raining: the kernel's word, or `--force-rain` for previews.
+pub fn raining(f: &Frame) -> bool {
+    f.weather.precip || std::env::args().any(|a| a == "--force-rain")
+}
+
 pub fn fly(
     feed: Res<Feed>,
     time: Res<Time>,
@@ -190,9 +195,25 @@ pub fn rain(
     view: Res<crate::View>,
     mut drops: Query<(&Drop, &mut Transform, &mut Visibility)>,
 ) {
+    let d = &feed.data;
+    // Roofs keep the rain off: skip any streak that would fall inside a building.
+    let roofs: Vec<(Vec3, Quat, f32, f32)> = d
+        .rooms
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| !r.outdoor && r.building != "outside" && r.z == 0.)
+        .map(|(j, r)| {
+            (
+                center(r),
+                Quat::from_rotation_y(-(d.yaw(j) as f32)),
+                r.width as f32 / 2.,
+                r.depth as f32 / 2.,
+            )
+        })
+        .collect();
     let f = &feed.view;
     // `--force-rain` previews the streaks when the kernel's weather is dry.
-    let on = f.weather.precip || std::env::args().any(|a| a == "--force-rain");
+    let on = raining(f);
     let secs = time.elapsed_secs();
     let reach = (view.span * 0.9).clamp(30., 400.);
     let height = reach * 0.6;
@@ -209,8 +230,18 @@ pub fn rain(
         let fall = (secs * (0.9 + unit(*k, 5.) * 0.4) + unit(*k, 6.)).fract();
         let x = (unit(*k, 7.) - 0.5) * 2. * reach;
         let z = (unit(*k, 8.) - 0.5) * 2. * reach;
-        tr.translation =
+        let at =
             view.focus + Vec3::new(x, (1. - fall) * height, z) + slant * (1. - fall) * height * 0.3;
+        let under_roof = roofs.iter().any(|(c, q, hw, hd)| {
+            let l = *q * (at - *c);
+            l.x.abs() < *hw && l.z.abs() < *hd
+        });
+        vis.set_if_neq(if under_roof {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+        tr.translation = at;
         tr.scale = Vec3::new(
             0.03 + reach * 0.0007,
             0.7 + reach * 0.012,

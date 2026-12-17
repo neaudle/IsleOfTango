@@ -25,6 +25,7 @@ pub struct Pose {
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
     pub tools: usize,
     pub meals: usize,
+    pub clothing: usize,
     pub start: u64,
     pub end: u64,
     pub path: Vec<Id>,
@@ -78,6 +79,7 @@ impl Frame {
                         hobby: a.hobby,
                         tools: held(&s.s.data, &a.inventory, "tool"),
                         meals: held(&s.s.data, &a.inventory, "meal"),
+                        clothing: held(&s.s.data, &a.inventory, "clothing"),
                         start: a.start,
                         end: a.end,
                         path: if a.act == Act::Travel {

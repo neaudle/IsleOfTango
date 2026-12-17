@@ -12,7 +12,7 @@ use sim_core::{Act, Content};
 #[derive(Component)]
 pub struct Arm(pub usize, pub f32);
 #[derive(Component)]
-pub struct Pack(pub usize, pub bool);
+pub struct Pack(pub usize, pub u8);
 #[derive(Component)]
 pub struct Tool(pub usize, pub Kind);
 
@@ -216,20 +216,29 @@ pub fn swing(
 pub struct Walking(pub Vec<bool>);
 
 pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visibility)>) {
-    for (Pack(i, meal), mut tr, mut vis) in &mut packs {
+    let raining = crate::ambient::raining(&feed.view);
+    let d = &feed.data;
+    for (Pack(i, kind), mut tr, mut vis) in &mut packs {
         let a = &feed.view.poses[*i];
-        let n = if *meal { a.meals } else { a.tools };
+        let outside = d.rooms[a.room].outdoor || d.rooms[a.room].building == "outside";
+        let n = match kind {
+            0 => a.tools,
+            1 => a.meals,
+            // A rain cape is worn, not carried, once it rains.
+            _ if raining && outside => a.clothing,
+            _ => 0,
+        };
         vis.set_if_neq(if n > 0 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
         let fill = (n as f32 / 3.).min(1.);
-        // A tool roll across the back; a lunch pail on the hip.
-        tr.scale = if *meal {
-            Vec3::new(0.22, 0.2 + fill * 0.12, 0.22)
-        } else {
-            Vec3::new(0.46, 0.2 + fill * 0.2, 0.16 + fill * 0.12)
+        // A tool roll across the back; a lunch pail on the hip; a cape over the shoulders.
+        tr.scale = match kind {
+            1 => Vec3::new(0.22, 0.2 + fill * 0.12, 0.22),
+            0 => Vec3::new(0.46, 0.2 + fill * 0.2, 0.16 + fill * 0.12),
+            _ => Vec3::new(0.84, 1.0, 0.12),
         };
     }
 }
