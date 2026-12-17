@@ -72,3 +72,9 @@ Extracted container operations and carried meal lookup to inventory.rs. Planning
 ## Kernel boundaries
 
 Split the scheduler from authored and runtime records, construction, restoration, planning, action transitions, production and weather. Replaced the record macro with ordinary Rust structs. New games and older saves share one tool condition initializer. Core release tests passed (42). Seed-42 month and year snapshots matched the corresponding pre-refactor saves.
+
+## Headless tool boundaries
+
+CLI migration, SQLite and audit work moved out of run control. Doctor separates sampling, event folding, replay, routine statistics and report presentation. Parallel checks previously enabled parallelism without fixing the pool size. The existing Rayon version is now a direct doctor dependency. Replay explicitly sets the requested pool size and restores parallel mode after loading. Invalid zero-length sample grids return errors.
+
+Locked release workspace build and 111 tests passed. Compared seed-42 day-30 JSON for resident 73 before and after with one and four workers. Only advance_ms, evaluate_us_per_decision and commit_us_per_decision varied. A four-worker CLI continuation from a pre-refactor day-15 save matched the original month bytes. The seed-7 month save and audit matched apart from timing and throughput.

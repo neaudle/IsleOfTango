@@ -6,3 +6,4 @@ edition="2024"
 sim_core={path="../sim_core"}
 serde={version="1",features=["derive"]}
 serde_json={version="1",features=["float_roundtrip"]}
+rayon="1"
