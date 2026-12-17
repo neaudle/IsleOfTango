@@ -71,17 +71,19 @@ impl Default for View {
     }
 }
 fn main() {
-    let seed = std::env::args()
-        .nth(1)
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(42);
+    let seed = match std::env::args().nth(1).as_deref() {
+        Some("random") => rand::random_range(1..=999_999_999),
+        Some(value) => value.parse().unwrap_or(42),
+        None => 42,
+    };
+    println!("Preview seed: {seed}");
     App::new()
         .insert_resource(Feed::new(seed))
         .init_resource::<View>()
         .insert_resource(ClearColor(color(0x89a9b1)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "Tango / Island survey".into(),
+                title: format!("Tango / Island survey - Seed {seed}"),
                 resolution: (1440, 900).into(),
                 ..default()
             }),

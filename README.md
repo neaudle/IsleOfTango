@@ -4,6 +4,8 @@ A fictional Aleutian community around 2410. There is no player objective. Watch 
 
 Use stable Rust and Cargo from the repository root. Windows builds use the MSVC C++ build tools, including for bundled SQLite. The preview needs a graphics driver supported by Bevy. No inference server, database daemon or downloaded art is needed.
 
+**VS Code** — Open the repository folder and press **F5** or choose **Isle of Tango** in Run and Debug. Each launch builds the release preview and picks a random seed. Press **Space** to start the paused simulation. To replay a run, replace `random` in [.vscode/launch.json](.vscode/launch.json) with the seed shown in the window title or terminal.
+
 ```powershell
 cargo build --workspace --release
 cargo run --release -p sim_cli -- --scenario village --seed 42 --days 30 --report

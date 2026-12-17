@@ -12,6 +12,10 @@ SQLite verified the causal chain. At minute 1667 June Orr observed the Lantern B
 
 Early runs exhausted both edible stocks. The current cooperative reserves a quarter of edible capacity and skips extraction without surplus. Daily provision still insulates residents from most shortages. After 365 days the 18,000 kg basalt deposit had only 342 kg left. Extraction does not yet trigger replacement procurement.
 
+## VS Code launch
+
+F5 launched the release preview with random seed 787448440 visible in the window title. Numeric seed arguments still select a fixed run. The release workspace build and all 15 tests passed.
+
 ## Next task
 
 See [HANDOFF.md](HANDOFF.md) for live status. The 17 December handoff review documented v1 dependencies and repeated the locked release workspace build, all 15 tests and seed 42 month. The month reproduced the totals above with 145,660 events and 38,159 decisions. No simulation code changed.

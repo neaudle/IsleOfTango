@@ -31,5 +31,4 @@ cargo run --release -q -p sim_cli -- --scenario village --seed 42 --days 30 --re
 
 ## VS Code preview launch
 
-In progress. Add a one-key release launch with a random, visible seed and preserve numeric replay. Baseline release tests passed (15).
-Added .vscode/launch.json, README instructions and random seed selection in sim_preview. Build and launch verification pending.
+Complete. [.vscode/launch.json](.vscode/launch.json) starts the release preview with `random`. The user pressed F5 and the preview window opened with seed 787448440. See [README](README.md) for replay. Formatting, release workspace build and all 15 tests passed. Seed 42 reached minute 43200 with 586 crossings. No preview work pending.
