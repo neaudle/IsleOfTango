@@ -731,14 +731,22 @@ impl Sim {
         } else {
             town.primary
         };
+        let local_population = self
+            .s
+            .data
+            .people
+            .iter()
+            .filter(|person| person.machine.is_none() && self.s.data.district(person.home) == local)
+            .count();
+        let meal_reserve = local_population / 2;
         let service = if preferred == town.primary
-            && self.s.stock[town.primary] == 0
-            && self.s.stock[town.backup] > 0
+            && self.s.stock[town.primary] <= meal_reserve
+            && self.s.stock[town.backup] > self.s.stock[town.primary]
         {
             town.backup
         } else if preferred == town.backup
-            && self.s.stock[town.backup] == 0
-            && self.s.stock[town.primary] > 0
+            && self.s.stock[town.backup] <= meal_reserve
+            && self.s.stock[town.primary] > self.s.stock[town.backup]
         {
             town.primary
         } else {
@@ -964,15 +972,19 @@ impl Sim {
             let batch = self.s.clock.next_batch(end);
             let now = self.s.clock.now;
             if self.s.day != now / 1440 {
+                let crossed = (now / 1440).saturating_sub(self.s.day);
                 self.s.day = now / 1440;
                 let n = self.ids.len();
                 self.s.stock = self.s.data.supplies(n);
                 for r in &mut self.s.data.resources {
-                    r.kg = (r.kg + r.renew).min(r.limit)
+                    for _ in 0..crossed {
+                        r.kg = (r.kg + r.renew).min(r.limit);
+                    }
                 }
                 for (j, r) in self.s.data.resources.iter().enumerate() {
                     if !r.edible {
-                        let used = r.daily_use.min(self.s.inventory[j]);
+                        let crossed = usize::try_from(crossed).unwrap_or(usize::MAX);
+                        let used = r.daily_use.saturating_mul(crossed).min(self.s.inventory[j]);
                         self.s.inventory[j] -= used;
                     }
                 }
@@ -1226,6 +1238,11 @@ mod tests {
         let (meal, _) = sim.choose(0);
         assert_eq!(meal.act, Eat);
         assert_eq!(meal.to, sim.s.data.objects[backup].room);
+        sim.s.stock[primary] = 20;
+        sim.s.stock[backup] = 100;
+        let (meal, _) = sim.choose(0);
+        assert_eq!(meal.act, Eat);
+        assert_eq!(meal.to, sim.s.data.objects[backup].room);
 
         let fish = sim
             .s
@@ -1280,7 +1297,8 @@ mod tests {
         sim.s.data.resources[water].renew = 0;
         sim.s.clock.now = 1439;
         sim.s.day = 0;
-        sim.advance(2880);
+        sim.s.clock.queue.clear();
+        sim.advance(4319);
         assert_eq!(sim.s.inventory[water], 60);
     }
 
