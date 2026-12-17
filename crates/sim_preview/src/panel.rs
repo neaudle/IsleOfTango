@@ -147,6 +147,13 @@ pub fn panel(
                         focus(v, center(&d.rooms[j]) + Vec3::new(150., 0., 110.), 915.)
                     }
                 }
+                if ui
+                    .button("Harbor")
+                    .on_hover_text("Frame the Kettle Reach landing")
+                    .clicked()
+                {
+                    v.harbor();
+                }
                 ui.toggle_value(&mut v.atlas, "Island");
                 ui.toggle_value(&mut v.history, "Events");
                 ui.toggle_value(&mut v.atmosphere, "World light")
