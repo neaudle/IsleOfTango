@@ -61,7 +61,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Ocean currents, tides, and waves (first version: tides.rs semi-diurnal tide with spring/neap and wind-driven wave height and sea state; no currents, not yet consumed by plans)
 - [ ] Storm systems and coastal exposure
 - [ ] Local microclimates
-- [ ] Weather forecasting with uncertainty
+- [ ] Weather forecasting with uncertainty (first version: forecast.rs window forecast whose skill fades to climatology by four days; no characters read it yet)
 - [ ] Character awareness of forecasts
 - [ ] Weather-dependent activities and transportation
 - [ ] Long-term climate variation
