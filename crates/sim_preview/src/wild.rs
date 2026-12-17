@@ -16,6 +16,7 @@ pub fn build(
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     let log = meshes.add(Cylinder::new(0.5, 1.0));
     let mut paint = |c: u32| materials.add(color(c));
+    let (leaf, fruit) = (paint(0x3f6b3a), paint(0xb23a3a));
     let (wood, stone, drift, post) = (
         paint(0x8b6b4a),
         paint(0x7b8078),
@@ -53,6 +54,19 @@ pub fn build(
             put(&cube, &wood, Vec3::new(-10., 0.45, 9.), id, Vec3::new(4., 0.25, 1.1));
             put(&cube, &post, Vec3::new(-11.4, 0.2, 9.), id, Vec3::new(0.3, 0.4, 0.9));
             put(&cube, &post, Vec3::new(-8.6, 0.2, 9.), id, Vec3::new(0.3, 0.4, 0.9));
+            // Where a resource is gathered, the thing gathered grows: berry
+            // bushes on a meadow someone picks, laid out around the clearing.
+            if d.resources.iter().any(|x| x.work == j && x.edible && x.name.contains("berr")) {
+                for k in 0..9 {
+                    let (a, rad) = (k as f32 * 2.4, 8. + (k % 3) as f32 * 4.);
+                    let p = Vec3::new(a.cos() * rad * 1.5, 0.7, a.sin() * rad * 0.9 - 3.);
+                    put(&rock, &leaf, p, Quat::from_rotation_y(a), Vec3::new(3.0, 1.7, 2.6));
+                    for f in 0..4 {
+                        let o = Vec3::new(((f * 3 + k) % 5) as f32 * 0.5 - 1., 0.9, ((f + k * 2) % 4) as f32 * 0.5 - 0.7);
+                        put(&rock, &fruit, p + o, id, Vec3::splat(0.35));
+                    }
+                }
+            }
             if shore {
                 // Driftwood logs and stones thrown up by the tide.
                 for (k, (x, z, a)) in [(-4., -9., 0.3), (3., -11., -0.5), (9., 8., 1.1)]
