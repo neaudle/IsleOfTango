@@ -14,3 +14,6 @@ Original Rust implementation. References informed design only. No external code,
 
 ## 2026-12-17 / Meal accounting
 [NetLogo Sugarscape 2](https://github.com/NetLogo/models/blob/main/Sample%20Models/Social%20Science/Economics/Sugarscape/Sugarscape%202%20Constant%20Growback.nlogox) separates resource acquisition, personal stock and metabolic use. Applied that distinction to takeaway and eating. Reserve policy and sleep margin are local assumptions. No NetLogo source or assets copied.
+
+## 2026-12-17 / Surface drainage and springs
+[RichDEM Priority-Flood](https://github.com/r-barnes/richdem/blob/master/include/richdem/depressions/Barnes2014.hpp) informed spill levels and routing across flats. [Flow accumulation](https://pro.arcgis.com/en/pro-app/3.0/tool-reference/spatial-analyst/flow-accumulation.htm) informed channel selection. [USGS on Dutch Harbor](https://pubs.usgs.gov/of/1995/0411/report.pdf#page=6) describes streams, lakes and shallow groundwater. [USGS on springs](https://www.usgs.gov/water-science-school/science/springs-and-water-cycle) links yield to recharge area and precipitation. Original Rust code. No source code, maps or data imported. Daily rain distribution and yield coefficients are scenario choices.

@@ -79,3 +79,8 @@ An empty counter or closed primary service records a personal deadline in Agent.
 
 ## Packed meals
 A counter deducts the seated serving on entry. On completion a diner without a meal can take one extra from stock above the local half-population reserve if their bag and item stack permit. The items/packed event identifies this second portion. Eating at home consumes inventory. Planning uses a full sleep interval as the hunger margin before the 430 threshold. The resident inspector lists carried food.
+
+## Drainage
+Sim rebuilds a 200 m grid from seed on restore and shares it read-only with the preview. Priority-Flood gives spill levels, then reverse traversal accumulates land area along steepest descents or earlier flood parents on flats. Pools show possible standing water at least 1.5 m deep. Channels start at 80 ha. The spring uses the largest local drainage within 400 m as a recharge proxy. Each midnight uses the preceding three daily rain samples and caps yield at authored renewal. No groundwater transport or dynamic lake volume. The CLI audit renew field remains the ceiling. The island chart reports the next gross increment.
+
+Meal planning now includes the counter service time in the overnight margin and prefers a carried portion once hunger reaches its food value.

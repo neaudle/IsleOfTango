@@ -10,6 +10,8 @@ Read only the sources relevant to the task. Source code and tests define current
 - [ROADMAP.md](../ROADMAP.md): planned work. [PROGRESS.md](../PROGRESS.md): completed work and measured results.
 - [HANDOFF.md](../HANDOFF.md): immediate shared task state. [STATE.md](../.agents/cline/STATE.md) and [BACKLOG.md](../.agents/cline/BACKLOG.md): this agent's continuation state.
 
+- [Wanted features](WANTED.md) covers observable goals and example experiments. [Implemented features](FEATURES.md) describes the baseline.
+
 ## Read by task
 
 | Task | Start with |

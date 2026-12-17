@@ -16,8 +16,11 @@ impl Sim {
             let n = self.ids.len();
             self.s.stock = self.s.data.supplies(n);
             for r in &mut self.s.data.resources {
-                for _ in 0..crossed {
-                    r.kg = (r.kg + r.renew).min(r.limit);
+                for day in (self.s.day - crossed + 1)..=self.s.day {
+                    let supply =
+                        self.drainage
+                            .renewal(self.s.seed, day, r, &self.s.data.landmarks[r.site]);
+                    r.kg = r.kg.saturating_add(supply).min(r.limit);
                 }
             }
             for (j, r) in self.s.data.resources.iter().enumerate() {

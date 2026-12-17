@@ -142,6 +142,7 @@ impl Sim {
             ids.push(world.spawn(a).id())
         }
         let sim = Self {
+            drainage: std::sync::Arc::new(geography::Drainage::new(s.seed)),
             fetch: s
                 .data
                 .landmarks

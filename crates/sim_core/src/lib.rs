@@ -64,6 +64,7 @@ impl Clock {
 }
 pub struct Sim {
     pub s: State,
+    pub drainage: std::sync::Arc<geography::Drainage>,
     fetch: Vec<Option<[u32; 8]>>,
     world: World,
     ids: Vec<Entity>,
