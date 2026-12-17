@@ -79,6 +79,31 @@ fn sunbeam_visor() -> Mesh {
     mesh.compute_smooth_normals();
     mesh
 }
+/// Shrink an axis-aligned hill just enough to clear a protected room.
+/// Use the nearest point of a conservative footprint envelope so the
+/// slope cannot rise through the building or its close-follow camera.
+fn hill_clearance(hill: Vec3, half_extents: Vec2, room: Vec3, margin: f32) -> f32 {
+    let nearest = ((hill.xz() - room.xz()).abs() - Vec2::splat(margin)).max(Vec2::ZERO);
+    (nearest / half_extents).length().min(1.)
+}
+
+#[cfg(test)]
+mod landscape_tests {
+    use super::*;
+
+    #[test]
+    fn hill_footprint_clears_an_authored_envelope() {
+        let radii = Vec2::new(165., 145.);
+        let hill = Vec3::new(0., -20., -124.);
+        assert_eq!(hill_clearance(hill, radii, hill, 30.), 0.);
+        assert_eq!(
+            hill_clearance(hill, radii, Vec3::new(0., 0., -336.), 30.),
+            1.
+        );
+        let scale = hill_clearance(hill, radii, Vec3::new(0., 0., 6.), 30.);
+        assert!((scale - 100. / 145.).abs() < 0.0001);
+    }
+}
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -206,12 +231,28 @@ pub fn setup(
             } else {
                 Vec3::new(x + (t - 11.) * 170., -20., -124.)
             };
+            let scale = d
+                .rooms
+                .iter()
+                .filter(|room| !room.outdoor)
+                .fold(1.0_f32, |scale, room| {
+                    let corner = Vec2::new(room.width as f32, room.depth as f32).length() * 0.5;
+                    scale.min(hill_clearance(
+                        pos,
+                        Vec2::new(165., 145.),
+                        center(room),
+                        corner + 35.,
+                    ))
+                });
+            if scale < 0.12 {
+                continue;
+            }
             make(
                 &rock,
                 if k % 2 == 0 { 0x66775b } else { 0x717f62 },
                 pos,
                 id,
-                Vec3::new(330., h * 2., 290.),
+                Vec3::new(330. * scale, h * 2. * scale.sqrt(), 290. * scale),
                 None,
             );
         }
