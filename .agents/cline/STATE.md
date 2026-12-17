@@ -3,5 +3,5 @@
 - Objective: maintain and document the project while preserving the concurrent observability agent's claimed CLI and progress files.
 - Branch: `main`
 - Working tree: mainline core, layout, content and docs are already modified plus concurrent observability CLI changes.
-- Status: committed documentation as `e77d6d1`; workspace suite passes 39 tests, and a fresh seed-42 30-day run completed with 426 crossings, 550 failures, 272 unfulfilled hunger checks and zero invariant violations.
-- Immediate next action: commit roadmap progress and remain recoverable while the concurrent sim-doctor manifest is resolved.
+- Status: competing service-account handling remains in concurrent core edits and has a focused test. The speculative recall experiment was reverted. The sim-doctor manifest currently blocks Cargo validation.
+- Immediate next action: wait for `crates/sim_doctor/Cargo.toml` to gain a target, then rerun core/workspace tests and commit only validated work.

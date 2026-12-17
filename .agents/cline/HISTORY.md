@@ -13,4 +13,5 @@
 - 2026-12-17: wired the resolved settlement diner cache into meal reserve planning, eliminating repeated resident scans. Release workspace: 39 tests green.
 - 2026-12-17: corrected `crates/sim_cli/examples/probe.rs` so each day initializes its own service-stock minimum and has no unused assignment warning. 30-day probe rerun completed and release workspace stayed green.
 - 2026-12-17: added competing service-account handling: conflicting reports are logged and remembered without silently overwriting the receiver's current belief. Added a focused core test; 30 core tests pass.
+- 2026-12-17: attempted a bounded same-day selective-recall fallback. It could not be validated because concurrent `crates/sim_doctor/Cargo.toml` has no target and blocks the workspace manifest. The experiment was reverted rather than retained without validation.
 - 2026-12-17: added separate accepted and declined mutual-help counters. Workspace validation remains blocked by a concurrent sim_doctor manifest with no targets.
