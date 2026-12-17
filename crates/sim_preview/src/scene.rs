@@ -685,6 +685,114 @@ pub fn setup(
                     block(CREAM, x, 1.01, z - 1.05, 1.44, 0.21, 0.68, 0., false, false);
                     block(WOOD, x, 1., z - 1.72, 2., 1.35, 0.12, 0., false, false);
                 }
+                // A home is lived in beyond its beds: a rug, a table with stools,
+                // a stove with its pipe, and a shelf of what the household keeps.
+                let (ex, fz) = (w / 2. - 1.4, l / 2. - 5.);
+                block(
+                    0x66849b,
+                    -w * 0.12,
+                    0.03,
+                    fz,
+                    7.5,
+                    0.05,
+                    5.2,
+                    0.,
+                    false,
+                    false,
+                );
+                block(
+                    0x4a3a30,
+                    -w * 0.12,
+                    0.4,
+                    fz,
+                    2.6,
+                    0.8,
+                    1.3,
+                    0.,
+                    false,
+                    false,
+                );
+                block(WOOD, -w * 0.12, 0.84, fz, 3.2, 0.14, 1.8, 0., false, false);
+                for (sx, sz) in [(-2.1, 0.), (2.1, 0.), (0., -1.5), (0., 1.5)] {
+                    block(
+                        0x486472,
+                        -w * 0.12 + sx,
+                        0.3,
+                        fz + sz,
+                        0.8,
+                        0.6,
+                        0.8,
+                        0.,
+                        false,
+                        false,
+                    );
+                }
+                block(
+                    CREAM,
+                    -w * 0.12 - 0.7,
+                    0.98,
+                    fz,
+                    0.7,
+                    0.14,
+                    0.7,
+                    0.,
+                    false,
+                    false,
+                );
+                block(
+                    0x2d2f33,
+                    ex,
+                    0.8,
+                    -l / 2. + 2.,
+                    1.5,
+                    1.6,
+                    1.5,
+                    0.,
+                    false,
+                    false,
+                );
+                block(
+                    0x2d2f33,
+                    ex,
+                    2.4,
+                    -l / 2. + 2.,
+                    0.3,
+                    1.8,
+                    0.3,
+                    0.,
+                    false,
+                    false,
+                );
+                block(
+                    0x7d8a92,
+                    ex - 0.2,
+                    1.75,
+                    -l / 2. + 2.,
+                    0.7,
+                    0.3,
+                    0.7,
+                    0.,
+                    false,
+                    false,
+                );
+                block(WOOD, w / 2. - 0.7, 1.3, 1.5, 0.6, 2.4, 5., 0., false, false);
+                for (k, c) in [0xb95740, 0xf1b851, 0x4d8686, 0xd9cfb5]
+                    .into_iter()
+                    .enumerate()
+                {
+                    block(
+                        c,
+                        w / 2. - 1.05,
+                        0.9 + (k % 2) as f32 * 1.1,
+                        -0.2 + k as f32 * 1.2,
+                        0.4,
+                        0.5,
+                        0.7,
+                        0.,
+                        false,
+                        false,
+                    );
+                }
             } else {
                 block(
                     CREAM,

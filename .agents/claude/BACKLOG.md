@@ -6,7 +6,7 @@ Observed deficiencies at 2410-01-04 seed 42 (baseline screenshots, main HEAD 382
 2. (smoke DONE; lit windows DONE) At island zoom the village is labels and brown lines: no readable buildings, people are
    dots. Need level-of-detail: scaled figures, building massing visible, chimney smoke,
    lit windows at night driven by room occupancy.
-3. Homes are two beds in an empty box: no table, stove, storage, personal items.
+3. Homes furnished (DONE slice 5); open: personal items per resident, objects left behind.
 4. Pastimes outdoors (dancing, fishing, kites) have an arm animation but no venue props
    (shoreline spot for fishing, circle for dancing).
 5. Talk pairs and pastime circles: DONE (slice 4). Open: groups of 3+ talkers, friends walking together.

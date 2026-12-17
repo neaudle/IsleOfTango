@@ -127,6 +127,7 @@ fn drift(feed: &Feed) -> Vec2 {
 pub fn rise(
     feed: Res<Feed>,
     time: Res<Time>,
+    view: Res<crate::View>,
     chimneys: Res<Chimneys>,
     mut puffs: Query<(
         &mut Puff,
@@ -151,7 +152,8 @@ pub fn rise(
         let Some(chimney) = chimneys.list.get(puff.chimney) else {
             continue;
         };
-        if !lit[puff.chimney] {
+        // Close in, the plume is a wall of blobs in front of the room being studied.
+        if !lit[puff.chimney] || view.span < 60. {
             tr.scale = Vec3::ZERO;
             continue;
         }
