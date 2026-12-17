@@ -8,6 +8,7 @@ measuring a world never changes it, and it never writes authoritative state.
 cargo run --release -p sim_doctor -- --seed 42 --days 7
 cargo run --release -p sim_doctor -- --scenario outage --days 3 --json
 cargo run --release -p sim_doctor -- --scenario storm --seed 7 --check
+cargo run --release -p sim_doctor -- --days 7 --scenario storm --against earlier.json
 cargo run --release -p sim_doctor -- --list
 ```
 
@@ -16,6 +17,28 @@ cargo run --release -p sim_doctor -- --list
 default is seed 42, the full fixture, seven days, a 15 minute sample grid and one
 worker. `--json` prints the machine-readable report, `--check` exits 1 when any
 finding is present, and exit code 3 means a determinism check failed.
+
+## Comparing two runs
+
+`--against <report.json>` reads a `--json` report from an earlier build and lists the
+metrics that moved, biggest move first in either direction, so a kernel change is
+reviewed as a diff instead of a claim. The header says whether the two runs ended in
+the same serialised state. Metrics that measure the machine rather than the world
+(`wall advance ms` and the two per-decision timings) are kept out of that list,
+because they move on every run and bury the metrics worth reading; `--timings` lists
+them on their own.
+
+```
+compare  earlier.json: seed 42 vs 42, 10080 vs 10080 minutes, state DIFFERENT
+         behaviour:
+           metric                                before       after        move
+           share Wait                            0.0016      0.0122      670.9%
+           crossings                           134.0000      0.0000     -100.0%
+           travel max minutes                   60.0000     30.0000      -50.0%
+```
+
+`Report::metrics`, `Report::diff` and `Report::diff_wall` are public, so a script can
+compare two reports without the command line.
 
 ## Measurements
 

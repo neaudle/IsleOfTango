@@ -10,6 +10,7 @@
 //! the same report.
 
 pub mod anomaly;
+pub mod compare;
 pub mod metrics;
 pub mod scenario;
 
@@ -17,9 +18,9 @@ pub use anomaly::{
     BehaviourSample, FailureLoopWatch, ReversalWatch, expected_acts, isolated, stalled, starved,
 };
 pub use metrics::{
-    Anomalies, Checks, Config, Finding, KernelCost, Memory, Report, ResidentRoutine, RoutineHour,
-    SettlementNeeds, Social, SocialGraph, Spread, SpreadPoint, TravelStats, evaluate, fingerprint,
-    resume_fingerprint, state_hash,
+    Anomalies, Checks, Config, Finding, KernelCost, Memory, MetricChange, Report, ResidentRoutine,
+    RoutineHour, SettlementNeeds, Social, SocialGraph, Spread, SpreadPoint, TravelStats, evaluate,
+    fingerprint, resume_fingerprint, state_hash,
 };
 pub use scenario::Scenario;
 
