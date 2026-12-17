@@ -41,6 +41,6 @@ Starts paused at 12:20 on day four after simulating from midnight January 1. Spa
 - Events filters the most recent 384 records by name, room, type and earliest minute. Select an event to follow its actor or parents. Use SQLite for longer investigations.
 - F12 writes an image under target. Run `cargo run --release -p sim_preview -- 42 --capture` for an automated overview, follow and chart capture followed by exit.
 
-See [world](docs/WORLD.md), [architecture](docs/ARCHITECTURE.md), [progress](PROGRESS.md) and [roadmap](ROADMAP.md).
+Resume development with the [handoff](HANDOFF.md) and [agent instructions](AGENTS.md). See [world](docs/WORLD.md), [architecture](docs/ARCHITECTURE.md), [progress](PROGRESS.md) and [roadmap](ROADMAP.md).
 
 [Harbor](docs/screenshots/harbor.png) | [Follow](docs/screenshots/follow.png) | [Chart](docs/screenshots/chart.png) | [Cafe](docs/screenshots/cafe.png) | [Lantern Bay](docs/screenshots/lantern.png) | [Tanny](docs/screenshots/tanny.png)

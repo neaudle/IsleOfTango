@@ -14,6 +14,8 @@ Early runs exhausted both edible stocks. The current cooperative reserves a quar
 
 ## Next task
 
+See [HANDOFF.md](HANDOFF.md) for live status. The 17 December handoff review documented v1 dependencies and repeated the locked release workspace build, all 15 tests and seed 42 month. The month reproduced the totals above with 145,660 events and 38,159 decisions. No simulation code changed.
+
 Replace hard-coded district offsets and meal-service indices with explicit keyed content references and a checked loader. Add a versioned migration and a third tiny test settlement before expanding geography. Next give rooms walkable waypoints and objects stable interaction anchors. Re-run seed 42 and inspect differences.
 
 ## Current limits

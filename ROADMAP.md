@@ -1,6 +1,8 @@
 # Roadmap
 
-1. Stabilize the two-village slice. Replace implicit service and district ordinals with explicit keyed references, validate content and version the migration.
+The [two-village baseline](PROGRESS.md) is playable. Step 1 is next. See [handoff](HANDOFF.md) for current work and verification.
+
+1. Stabilize the two-village slice. Replace [positional dependencies](docs/ARCHITECTURE.md) with keyed settlement and service references. Validate content before simulation, migrate v1 saves and check resumed replay. Prove the layout works with a third tiny test settlement and compare the default seed 42 month with the baseline.
 2. Add authored door and furniture interaction anchors, an interior walk graph, structured permissions, ferry capacity and weather-sensitive service.
 3. Build household logistics from the existing resource stocks. Track where each harvest goes and let shortages affect multiple plans.
 4. Expand subjective knowledge beyond one service fact. Add competing accounts, selective recall, mutual help outcomes, communication permissions and individual ambitions.
