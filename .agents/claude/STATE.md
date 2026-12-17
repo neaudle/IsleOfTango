@@ -14,3 +14,6 @@
 
 ## Status 2026-12-17
 Slices 1-13 are on `main` (fast-forward merged after each; `claude/living-world` equals main sans others' work). Preview modules mine: activity.rs, smoke.rs, lights.rs, ambient.rs. Capture helpers: `--capture-room N`, `--capture-town X Z SPAN`, `--capture-resident N [--close]`, `--list-carriers`, `--force-rain`.
+
+## Canon vs local inventions (preview only)
+Canon read from kernel: acts, rooms, trade/pastime, bag contents, weather, wind, occupancy. Local inventions with no authored backing: gulls, home furnishings, workroom benches/crates, chimneys, window glow, surf foam, wet sheet. They are decor and must never feed back into the kernel.

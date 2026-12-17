@@ -21,6 +21,13 @@ pub struct Wing(f32);
 #[derive(Component)]
 pub struct Drop(usize);
 #[derive(Component)]
+pub struct Wetness;
+#[derive(Resource)]
+pub struct Damp {
+    sheet: Handle<StandardMaterial>,
+    level: f32,
+}
+#[derive(Component)]
 pub struct Surf {
     base: Vec3,
     k: usize,
@@ -126,6 +133,28 @@ pub fn build(
             ));
         }
     }
+    // Wet ground: one translucent dark sheet over each town's land, whose
+    // opacity follows how wet the day has been.
+    let wet = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.07, 0.1, 0.16, 0.0),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    for town in &d.settlements {
+        let coast = d.shore_x as f32 + town.origin_x as f32;
+        commands.spawn((
+            Wetness,
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(wet.clone()),
+            Transform::from_xyz(coast + 606., 0.12, 390.).with_scale(Vec3::new(1188., 0.01, 1138.)),
+            NotShadowCaster,
+        ));
+    }
+    commands.insert_resource(Damp {
+        sheet: wet,
+        level: 0.,
+    });
     for k in 0..DROPS {
         commands.spawn((
             Drop(k),
@@ -298,5 +327,31 @@ pub fn surge(
             0.08,
             7. + (s.k * 7 % 11) as f32,
         );
+    }
+}
+
+/// Ground darkens while it rains and stays damp on a day that has had rain,
+/// easing in and out on the presentation clock.
+pub fn dampen(
+    feed: Res<Feed>,
+    time: Res<Time>,
+    mut damp: ResMut<Damp>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let f = &feed.view;
+    let today = sim_core::geography::rain_mm(feed.seed, f.minute / 1440);
+    let target = if raining(f) {
+        1.
+    } else {
+        (today as f32 / 12.).min(0.6)
+    };
+    // A fresh start shows the day as it is rather than fading in.
+    if time.elapsed_secs() < 0.3 {
+        damp.level = target;
+    }
+    let step = time.delta_secs() * 0.25;
+    damp.level += (target - damp.level).clamp(-step, step);
+    if let Some(m) = materials.get_mut(&damp.sheet) {
+        m.base_color = Color::srgba(0.07, 0.1, 0.16, damp.level * 0.3);
     }
 }
