@@ -147,6 +147,31 @@ pub fn panel(
                         focus(v, center(&d.rooms[j]) + Vec3::new(150., 0., 110.), 915.)
                     }
                 }
+                // Jump to what is happening now: the room with the most people
+                // doing each thing, read from the kernel's current poses.
+                for (label, acts) in [
+                    ("Gathering", &[Act::Personal, Act::Talk][..]),
+                    ("Working", &[Act::Work, Act::Assist][..]),
+                    ("Eating", &[Act::Eat][..]),
+                ] {
+                    let mut count = vec![0usize; d.rooms.len()];
+                    for a in &f.poses {
+                        if acts.contains(&a.act) {
+                            count[a.room] += 1;
+                        }
+                    }
+                    let best = (0..count.len()).max_by_key(|&j| count[j]).filter(|&j| count[j] > 0);
+                    if ui
+                        .add_enabled(best.is_some(), egui::Button::new(label))
+                        .on_hover_text("Frame the room where most residents are doing this now")
+                        .clicked()
+                        && let Some(j) = best
+                    {
+                        v.inspect = true;
+                        v.room = Some(j);
+                        focus(v, center(&d.rooms[j]), 40.);
+                    }
+                }
                 ui.toggle_value(&mut v.atlas, "Island");
                 ui.toggle_value(&mut v.history, "Events");
                 ui.toggle_value(&mut v.atmosphere, "World light")
