@@ -20,6 +20,11 @@ pub struct Gull {
 pub struct Wing(f32);
 #[derive(Component)]
 pub struct Drop(usize);
+#[derive(Component)]
+pub struct Surf {
+    base: Vec3,
+    k: usize,
+}
 
 fn unit(k: usize, salt: f32) -> f32 {
     ((k as f32 * 12.9898 + salt * 78.233).sin() * 43758.545)
@@ -91,6 +96,35 @@ pub fn build(
                     });
                 }
             });
+    }
+    let foam = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.95, 0.98, 1., 0.5),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    // Surf lines along the same shore the scene's rocks follow.
+    for town in &d.settlements {
+        let coast = d.shore_x as f32 + town.origin_x as f32;
+        for k in (0..112).step_by(2) {
+            if (52..=56).contains(&k) {
+                continue;
+            }
+            let t = k as f32;
+            let b = (t * 0.14).sin();
+            let base = Vec3::new(coast - 24. + b * 12., -2.55, t * 10. - 170.);
+            commands.spawn((
+                Surf { base, k },
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(foam.clone()),
+                Transform::from_translation(base).with_scale(Vec3::new(
+                    1.5,
+                    0.08,
+                    7. + (k * 7 % 11) as f32,
+                )),
+                NotShadowCaster,
+            ));
+        }
     }
     for k in 0..DROPS {
         commands.spawn((
@@ -210,5 +244,28 @@ pub fn sway(
         let phase = tr.translation.x * 0.31 + tr.translation.z * 0.17;
         let gust = (secs * 1.3 + phase).sin() + 0.5 * (secs * 2.9 + phase * 1.7).sin();
         tr.rotation = Quat::from_rotation_z(-gust * amp) * Quat::from_rotation_x(gust * amp * 0.4);
+    }
+}
+
+/// Surf running up and back along the shore, quicker and higher in more wind.
+pub fn surge(
+    feed: Res<Feed>,
+    time: Res<Time>,
+    view: Res<crate::View>,
+    mut surf: Query<(&Surf, &mut Transform)>,
+) {
+    if view.span > 1500. {
+        return;
+    }
+    let wind = feed.view.weather.wind_kmh as f32;
+    let secs = time.elapsed_secs();
+    for (s, mut tr) in &mut surf {
+        let wave = (secs * (0.5 + wind * 0.012) + s.k as f32 * 0.37).sin();
+        tr.translation = s.base + Vec3::X * wave * (4. + wind * 0.25);
+        tr.scale = Vec3::new(
+            1.5 + (wave * 0.5 + 0.5) * (1.5 + wind * 0.1),
+            0.08,
+            7. + (s.k * 7 % 11) as f32,
+        );
     }
 }

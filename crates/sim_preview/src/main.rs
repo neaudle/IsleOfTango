@@ -133,6 +133,7 @@ fn main() {
                 ambient::fly,
                 ambient::rain,
                 ambient::sway,
+                ambient::surge,
                 atmosphere,
                 capture,
             )

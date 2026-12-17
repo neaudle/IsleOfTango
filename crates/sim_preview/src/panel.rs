@@ -160,7 +160,9 @@ pub fn panel(
                             count[a.room] += 1;
                         }
                     }
-                    let best = (0..count.len()).max_by_key(|&j| count[j]).filter(|&j| count[j] > 0);
+                    let best = (0..count.len())
+                        .max_by_key(|&j| count[j])
+                        .filter(|&j| count[j] > 0);
                     if ui
                         .add_enabled(best.is_some(), egui::Button::new(label))
                         .on_hover_text("Frame the room where most residents are doing this now")
