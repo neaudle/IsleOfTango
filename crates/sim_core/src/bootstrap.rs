@@ -54,6 +54,7 @@ impl Sim {
                             trust: if q.id == p.friend { p.trust } else { 3 },
                             familiar: 6,
                             cause: 0,
+                            favor_event: None,
                             owed: if q.id == p.friend && p.trust > 8 {
                                 1
                             } else {
@@ -127,6 +128,9 @@ impl Sim {
                 },
                 lessons: BTreeMap::new(),
                 hobby,
+                session: None,
+                trial: None,
+                reconsider: 0,
                 retry_meal: BTreeMap::new(),
                 inventory,
                 seat: None,

@@ -28,6 +28,11 @@ impl Sim {
                 let bond = a.bonds.get(&j);
                 let score = 48
                     + p.social / 2
+                    + if a.trial.is_some_and(|t| t.source == j) {
+                        22
+                    } else {
+                        0
+                    }
                     + p.community / 5
                     + a.mood
                     + bond.map_or(0, |b| b.trust / 2 + b.owed * 9)
@@ -123,6 +128,34 @@ impl Sim {
             let new = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
             (x, y, feeling, old, new)
         });
+        // Splitting the load relieves accumulated strain. Both still spend
+        // the full half hour on Assist and incur its normal exertion.
+        let aid = helping.then(|| {
+            let strain_before = self.get(recipient).strain;
+            let relief = strain_before.min(60).max(0);
+            let origin = if repaying {
+                self.get(helper).bonds[&recipient].favor_event
+            } else {
+                None
+            };
+            Aid {
+                helper,
+                recipient,
+                repayment: repaying,
+                origin,
+                strain_before,
+                relief,
+            }
+        });
+        let mut parents = vec![prior];
+        if let Some(help) = &aid {
+            self.edit(recipient).strain -= help.relief;
+            if let Some(id) = help.origin
+                && id != prior
+            {
+                parents.push(id);
+            }
+        }
         let event = self.log(
             i,
             "social",
@@ -131,9 +164,10 @@ impl Sim {
             format!("{intent} about {}", self.s.data.people[recipient].task),
             Payload::Exchange {
                 intent: intent.into(),
+                aid,
                 trust_delta: reactions.map(|(_, _, _, old, new)| new - old),
             },
-            vec![prior],
+            parents,
         );
         {
             let a = self.edit(j);
@@ -154,13 +188,16 @@ impl Sim {
                 familiar: 0,
                 cause: 0,
                 owed: 0,
+                favor_event: None,
             });
             bond.trust = new;
             bond.familiar += 1;
             // One outstanding favor per direction. A return never creates a new debt.
             if repaying && x == helper {
                 bond.owed = 0;
-            } else if helping && !repaying && x == recipient {
+                bond.favor_event = None;
+            } else if helping && !repaying && x == recipient && bond.owed == 0 {
+                bond.favor_event = Some(event);
                 bond.owed = 1;
             }
             if old != new {
@@ -191,6 +228,9 @@ impl Sim {
             self.s.stats.help_items += 1;
         }
         self.share_service(i, j, room, event);
+        if !helping && matches!(intent, "question" | "appreciate") && reactions[0].2 > 0 {
+            self.consider_pastime(i, j, event);
+        }
     }
 }
 

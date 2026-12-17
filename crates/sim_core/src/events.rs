@@ -2,6 +2,15 @@
 use super::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Aid {
+    pub helper: Id,
+    pub recipient: Id,
+    pub repayment: bool,
+    pub origin: Option<u64>,
+    pub strain_before: i32,
+    pub relief: i32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
     Repair {
         section: Id,
@@ -58,9 +67,17 @@ pub enum Payload {
     Exchange {
         intent: String,
         trust_delta: [i32; 2],
+        #[serde(default)]
+        aid: Option<Aid>,
     },
     Learned {
         specialty: Id,
+    },
+    Pastime {
+        trial: Trial,
+        hobby: Id,
+        trust: i32,
+        lift: i32,
     },
     Failure,
 }
