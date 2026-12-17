@@ -27,6 +27,7 @@ struct View {
     cut: bool,
     options: [bool; 11],
     event: Option<u64>,
+    event_back: Vec<u64>,
     history: bool,
     kind: String,
     person: String,
@@ -58,6 +59,7 @@ impl Default for View {
                 false, false, false, false, false, false, false, false, true, false, true,
             ],
             event: None,
+            event_back: Vec::new(),
             history: false,
             kind: String::new(),
             person: String::new(),
@@ -113,7 +115,8 @@ fn capture(
 ) {
     *frame += 1;
     let test = std::env::args().any(|s| s == "--capture");
-    if keys.just_pressed(KeyCode::F12) || test && matches!(*frame, 55 | 115 | 170 | 235 | 300 | 370)
+    if keys.just_pressed(KeyCode::F12)
+        || test && matches!(*frame, 55 | 115 | 170 | 235 | 300 | 370 | 430)
     {
         commands
             .spawn(Screenshot::primary_window())
@@ -175,7 +178,19 @@ fn capture(
                 let _ = feed.input.try_send(Cmd::Select(50));
                 let _ = feed.input.try_send(Cmd::Rate(0));
             }
-            395 => {
+            390 => {
+                v.follow = false;
+                v.inspect = false;
+                v.history = true;
+                let _ = feed.input.try_send(Cmd::Rate(0));
+                v.event = feed.view.events.iter().find_map(|e| {
+                    e.parents
+                        .iter()
+                        .find(|&&p| feed.view.events.iter().any(|row| row.id == p))
+                        .copied()
+                });
+            }
+            455 => {
                 exit.write(AppExit::Success);
             }
             _ => {}
