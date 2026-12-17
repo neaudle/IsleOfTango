@@ -100,6 +100,11 @@ impl Report {
         put(&mut out, "strongest trust", self.bonds.strongest as f64);
         put(&mut out, "bondless", self.bonds.bondless as f64);
         put(&mut out, "partners each", self.bonds.mean_partners);
+        put(
+            &mut out,
+            "outstanding favors",
+            self.bonds.outstanding_favors as f64,
+        );
         put(&mut out, "rumour reach", self.spread.ever as f64);
         put(&mut out, "rumour peak", self.spread.peak_holders as f64);
         put(&mut out, "rumour hearsay", self.spread.peak_hearsay as f64);
@@ -113,13 +118,6 @@ impl Report {
             self.variety.one_activity as f64,
         );
         put(&mut out, "activities each", self.variety.activities_mean);
-        put(
-            &mut out,
-            "partners each median",
-            self.variety.contacts_median,
-        );
-        put(&mut out, "partners max", self.variety.contacts_max as f64);
-        put(&mut out, "quiet residents", self.variety.quiet as f64);
         put(
             &mut out,
             "partners each median",

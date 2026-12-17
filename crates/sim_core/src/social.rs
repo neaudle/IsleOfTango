@@ -53,9 +53,15 @@ impl Sim {
         let prior = b.cause;
         let until = b.end;
         let elapsed = (now - b.start) as i32;
-        let helping = self.get(i).bonds.get(&j).is_some_and(|x| x.owed > 0) || roll % 6 == 0;
+        let owes = |x, y| self.get(x).bonds.get(&y).is_some_and(|bond| bond.owed > 0);
+        let returning = owes(i, j);
+        let helping = returning || roll % 6 == 0;
+        // A strained initiator can ask for help without inspecting the peer's needs.
+        let requesting = helping && !returning && self.get(i).strain >= 120;
+        let (helper, recipient) = if requesting { (j, i) } else { (i, j) };
+        let repaying = helping && owes(helper, recipient);
         let intent = if helping {
-            if roll % 2 == 0 {
+            if !requesting {
                 "offer help"
             } else {
                 "request help"
@@ -94,7 +100,7 @@ impl Sim {
             "social",
             "accepted",
             Some(j),
-            format!("{intent} about {}", self.s.data.people[j].task),
+            format!("{intent} about {}", self.s.data.people[recipient].task),
             vec![prior],
         );
         {
@@ -136,20 +142,29 @@ impl Sim {
             let old = bond.trust;
             bond.trust = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
             bond.familiar += 1;
-            if helping {
-                bond.owed = 0
+            // One outstanding favor per direction. A return never creates a new debt.
+            if repaying && x == helper {
+                bond.owed = 0;
+            } else if helping && !repaying && x == recipient {
+                bond.owed = 1;
             }
             let new = bond.trust;
             if old != new {
                 bond.cause = event;
                 self.s.stats.changes += 1
             }
+            let memory = if helping {
+                let action = if repaying {
+                    "returned a favor to"
+                } else {
+                    "helped"
+                };
+                format!("#{helper} {action} #{recipient}, trust {old} -> {new}")
+            } else {
+                format!("{intent} with #{y}, trust {old} -> {new}")
+            };
             self.edit(x).emotion = feeling;
-            self.remember(
-                x,
-                event,
-                format!("{intent} with #{y}, trust {old} -> {new}"),
-            );
+            self.remember(x, event, memory);
             self.start(
                 x,
                 if helping { Assist } else { Talk },
@@ -167,4 +182,63 @@ impl Sim {
         };
         self.share_service(i, j, room, event);
     }
+}
+
+#[test]
+fn monthly_favors_reconcile_with_accepted_exchanges() {
+    use std::collections::BTreeSet;
+
+    fn outstanding(sim: &Sim) -> BTreeSet<(Id, Id)> {
+        let mut favors = BTreeSet::new();
+        for i in 0..VILLAGE {
+            for (&j, bond) in &sim.get(i).bonds {
+                assert!(matches!(bond.owed, 0 | 1));
+                if bond.owed == 1 {
+                    favors.insert((i, j));
+                }
+            }
+        }
+        favors
+    }
+
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut expected = outstanding(&sim);
+    let (mut offers, mut requests, mut returns, mut last) = (0, 0, 0, 0);
+    for step in 1..=120 {
+        sim.advance(step * 360);
+        for event in sim.s.events.iter().filter(|e| e.id > last) {
+            let Payload::Exchange { intent, .. } = &event.payload else {
+                continue;
+            };
+            let (helper, recipient) = match intent.as_str() {
+                "offer help" => {
+                    offers += 1;
+                    (event.actor, event.peer.unwrap())
+                }
+                "request help" => {
+                    requests += 1;
+                    (event.peer.unwrap(), event.actor)
+                }
+                _ => continue,
+            };
+            if expected.remove(&(helper, recipient)) {
+                returns += 1;
+            } else {
+                expected.insert((recipient, helper));
+            }
+        }
+        last = sim.s.stats.events;
+        assert_eq!(offers + requests, sim.s.stats.help_outcomes);
+        assert_eq!(outstanding(&sim), expected);
+        if step == 60 {
+            let (state, agents) = sim.snapshot();
+            sim = Sim::restore(state, agents).unwrap();
+            assert_eq!(outstanding(&sim), expected);
+        }
+    }
+    assert!(requests > 0 && offers > 0 && returns > 0 && sim.s.stats.help_declined > 0);
+    eprintln!(
+        "{offers} offers, {requests} requests, {returns} repayments, {} outstanding",
+        expected.len()
+    );
 }

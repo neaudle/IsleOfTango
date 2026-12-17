@@ -186,6 +186,8 @@ pub struct SocialGraph {
     pub strongest: i32,
     pub bondless: u64,
     pub mean_partners: f64,
+    #[serde(default)]
+    pub outstanding_favors: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -531,6 +533,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         let a = sim.get(i);
         bonds.bonds += a.bonds.len() as u64;
         for (j, bond) in a.bonds.iter() {
+            bonds.outstanding_favors += u64::from(bond.owed > 0);
             strength += bond.trust.max(0) as i64;
             bonds.strongest = bonds.strongest.max(bond.trust);
             if bond.trust > 0 && sim.get(*j).bonds.contains_key(&i) {
@@ -1218,6 +1221,7 @@ impl Folder {
                         self.social.interrupted += 1;
                         if let Some(peer) = event.peer {
                             self.partners[i].insert(peer);
+                            self.partners[peer].insert(i);
                         }
                     }
                     "declined" => self.social.declined += 1,
@@ -1432,13 +1436,14 @@ impl Report {
         }
         let _ = writeln!(
             out,
-            "bonds    {} directed, {} mutual, mean strength {}, strongest {}, {} bondless, {} partners each",
+            "bonds    {} directed, {} mutual, mean strength {}, strongest {}, {} bondless, {} partners each, {} outstanding favors",
             self.bonds.bonds,
             self.bonds.mutual_bonds,
             round(self.bonds.mean_strength),
             self.bonds.strongest,
             self.bonds.bondless,
             round(self.bonds.mean_partners),
+            self.bonds.outstanding_favors,
         );
         let _ = writeln!(
             out,

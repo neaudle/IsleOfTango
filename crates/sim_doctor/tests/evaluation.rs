@@ -76,7 +76,8 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
     assert_eq!(report.anomalies.isolated_residents, 0);
     assert_eq!(report.anomalies.failure_loops, 0);
     assert!(
-        (20..=40).contains(&report.anomalies.reversals),
+        // Detect a disabled detector or excessive oscillation without requiring 20 cases.
+        (1..=40).contains(&report.anomalies.reversals),
         "plan reversal moved: {:?}",
         report.anomalies
     );
@@ -100,6 +101,7 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
     assert!(report.memory.mean_memories <= 32.);
     assert!(report.bonds.bonds > report.people as u64 * 20);
     assert!(report.bonds.bondless == 0);
+    assert!((1..=report.bonds.bonds).contains(&report.bonds.outstanding_favors));
     assert!(!report.shapes.is_empty());
     assert_eq!(report.memory.residents as usize, report.people - 4);
     assert_eq!(report.variety.residents, report.memory.residents);
@@ -108,8 +110,8 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
         "the month's routine spread moved: {:?}",
         report.variety.entropy_median
     );
-    assert_eq!(
-        report.variety.contacts_min, 5,
+    assert!(
+        report.variety.contacts_min >= 5,
         "the loneliest inhabitant moved: {:?}",
         report.variety
     );

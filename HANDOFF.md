@@ -2,7 +2,7 @@
 
 ## Current objective
 
-2026-12-17 Codex on main at 0cc0330. Extracted service observations and sharing into sim_core/src/knowledge.rs. All 40 core tests passed after extraction and the month remained byte-identical (SHA-256 00F8FDC26C2B88AF40475938125D5913391E493AC5344AE8907B6E77B204FC7E). User priority at 30082eb: split content by domain and stable ID range. Full parsed TOML equality passed with tomllib across all 11 files. Core passed 40 tests and the same month hash matched after the content split. Next implement renewable directional favors in social.rs. Baseline locked release core passed 40 tests, month had 3,974 accepted conversations and 725 assists.
+2026-12-17. Verified renewable favors and two-sided partner counts. Next audit mutual trust in sim_doctor/src/metrics.rs. It currently counts a positive opinion and any return edge as mutual. Compare against both directed trust values in a real run.
 
 ## Coordination
 
@@ -12,6 +12,8 @@ Check git status, worktrees and .agents/ before editing. Preserve cline resource
 
 74 people in two villages. Keyed resources, multi-input recipes, tool wear, carried items and storage are integrated at 1e52c37. CLI audit and sim_doctor diagnostics are present. Keep simulation authoritative, knowledge private and local inventions separate from canon. See ROADMAP.md and docs/ARCHITECTURE.md.
 
+Use content/README.md for the 11 embedded TOML files and docs/ARCHITECTURE.md for module ownership. social.rs owns contact and favors, knowledge.rs owns service reports and memory. One favor per direction, recorded at acceptance. No task output from help yet.
+
 ## Verification
 
-Run cargo test --release --workspace --locked and cargo build --release --workspace --locked. Compare fresh and resumed CLI saves at identical minutes. Use a separate directory for preview captures.
+Locked release workspace build and 108 tests passed. Seed 42 month matched day-15 restore, including four-worker checks in sim_doctor. Year completed without invariant failures. See PROGRESS.md. Existing unused mut warning in sim_core container test. Run cargo test --release --workspace --locked and cargo build --release --workspace --locked.

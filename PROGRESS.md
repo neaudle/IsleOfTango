@@ -54,3 +54,11 @@ Seed 42 month: 95,196 completions, 454 crossings, 680 failures and zero invarian
 ## Knowledge and content boundaries
 
 Extracted service evidence into knowledge.rs and split the built-in scenario by domain and stable ID range. Full parsed TOML equality passed. Each change passed 40 release core tests and preserved the seed-42 30-day snapshot byte for byte (SHA-256 00F8FDC26C2B88AF40475938125D5913391E493AC5344AE8907B6E77B204FC7E).
+
+## Renewable favors and contact diagnostics
+
+Seed 42, 74 residents. Month accepted 857 offers and 80 requests, including 373 repayments. The ledger test reconciles accepted events against every directed balance at six-hour intervals and restores halfway. Before the change 725 assists left only two starting favors. Now 199, 336, 384 and 447 favors remained at days 30, 90, 180 and 365. Directed bonds grew from 2,478 at day 30 to 4,652 at day 365. No expiry is modeled.
+
+Locked release build and 108 tests passed. Month fresh and day-15-resumed SHA-256 1D4495324257ECCDC412C93BB6E44C69AAB0570DD2BEB1D11DCF27094975996F. Year took 2.39 seconds locally with 53,025 accepted encounters, 14,314 assists, 1,063 hunger checks and zero invariant violations. Month took 0.19 seconds with a 1,545,328-byte save.
+
+The isolation scenario starts without bonds. Seed 42 received one conversation over six days while seeds 7 and 19 had none for that resident. Partner counts now include invitees. The monthly check requires at least five partners (observed minimum 14) and 1?40 residents repeatedly oscillating (observed 17). Earlier checks required exactly five and at least 20 respectively. Older reports lack outstanding favor counts and deserialize them as zero.

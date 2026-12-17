@@ -24,7 +24,7 @@ pub enum Scenario {
     /// Every meal service starts each day empty. Exercises supply failure and the
     /// meal fallback.
     Outage,
-    /// One resident keeps no social bonds at all. Exercises the isolation detector.
+    /// One resident starts without social bonds at all. Exercises the isolation detector.
     Isolation,
 }
 
@@ -44,7 +44,7 @@ impl Scenario {
             Scenario::Newcomer => "one resident arrives in an unfamiliar settlement",
             Scenario::Storm => "wind suspends every ferry departure",
             Scenario::Outage => "every meal service starts each day empty",
-            Scenario::Isolation => "one resident keeps no social bonds",
+            Scenario::Isolation => "one resident starts without social bonds",
         }
     }
     pub fn all() -> [Scenario; 5] {
