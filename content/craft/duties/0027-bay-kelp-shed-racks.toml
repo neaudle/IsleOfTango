@@ -1,0 +1,7 @@
+key = "bay-kelp-shed-racks"
+room = "bay-kelp-shed"
+name = "Moving drying racks"
+line = "carried the wet racks out to the drying line"
+stance = "carry"
+minutes = 95
+effort = 150

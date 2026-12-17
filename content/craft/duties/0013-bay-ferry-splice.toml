@@ -1,0 +1,8 @@
+key = "bay-ferry-splice"
+room = "bay-ferry"
+name = "Splicing a line"
+line = "spliced and mended a worn mooring line"
+stance = "bench"
+minutes = 110
+effort = 105
+roles = ["ferry hand"]

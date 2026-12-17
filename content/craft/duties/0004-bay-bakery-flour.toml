@@ -1,0 +1,7 @@
+key = "bay-bakery-flour"
+room = "bay-bakery"
+name = "Carrying flour"
+line = "carried flour sacks up from the store"
+stance = "carry"
+minutes = 85
+effort = 150

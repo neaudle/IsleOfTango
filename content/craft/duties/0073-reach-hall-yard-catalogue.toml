@@ -1,0 +1,8 @@
+key = "reach-hall-yard-catalogue"
+room = "reach-hall-yard"
+name = "Cataloguing papers"
+line = "catalogued papers in the stacks"
+stance = "desk"
+minutes = 120
+effort = 60
+roles = ["archivist", "librarian"]

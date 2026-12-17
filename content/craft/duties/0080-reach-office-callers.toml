@@ -1,0 +1,10 @@
+key = "reach-office-callers"
+room = "reach-office"
+name = "Dealing with callers"
+line = "dealt with callers at the front"
+stance = "counter"
+minutes = 95
+effort = 80
+roles = ["clerk"]
+from = 480
+until = 1080

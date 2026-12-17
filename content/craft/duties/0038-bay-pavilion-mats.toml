@@ -1,0 +1,7 @@
+key = "bay-pavilion-mats"
+room = "bay-pavilion"
+name = "Setting out gear"
+line = "set out mats and gear for the next group"
+stance = "carry"
+minutes = 75
+effort = 130

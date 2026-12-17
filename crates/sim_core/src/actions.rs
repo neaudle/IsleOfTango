@@ -151,6 +151,11 @@ impl Sim {
                 relief = Some(self.consume_meal(i, item).expect("reserved meal"));
             }
         }
+        let effort = if act == Work {
+            self.duty_effort(i)
+        } else {
+            100
+        };
         {
             let a = self.edit(i);
             a.room = to;
@@ -164,7 +169,8 @@ impl Sim {
                 a.cold = (temp - ideal).abs();
                 a.strain = (a.strain
                     + match act {
-                        Work | Travel | Assist => d,
+                        Work => d * effort / 100,
+                        Travel | Assist => d,
                         Rest | Service | Sleep => -3 * d,
                         _ => -d / 2,
                     })
@@ -287,6 +293,7 @@ impl Sim {
         self.expire_trial(i);
         if act == Work {
             self.apprentice(i, to, d as u64);
+            self.log_duty(i, d as u64);
             self.complete_work(i, to);
             // The work takes its tool with it, if the tool is in the room's
             // cabinet and the resident's hands are empty of it.
@@ -296,7 +303,7 @@ impl Sim {
             self.observe(i)
         }
     }
-    fn paced_minutes(&self, i: Id, duration: Minute) -> Minute {
+    pub(super) fn paced_minutes(&self, i: Id, duration: Minute) -> Minute {
         (duration * 100 / self.s.data.bodies[self.s.data.people[i].body].pace.max(25) as u64).max(1)
     }
 
@@ -394,7 +401,11 @@ impl Sim {
             Sleep => self.s.data.bodies[p.body].sleep,
             Work => {
                 assert_eq!(here, p.job);
-                100
+                // The shift is spent on one of the workplace's duties, which
+                // sets how long it runs.
+                let duty = self.pick_duty(i, here);
+                self.edit(i).duty = duty;
+                duty.map_or(100, |k| self.s.data.duties[k].minutes)
             }
             Rest => 50,
             // A pastime lasts the hours the day leaves over, and no more: a

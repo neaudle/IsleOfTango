@@ -1,0 +1,8 @@
+key = "bay-ferry-log"
+room = "bay-ferry"
+name = "Writing the log"
+line = "wrote up the crossings and passenger counts"
+stance = "desk"
+minutes = 75
+effort = 60
+roles = ["pilot"]

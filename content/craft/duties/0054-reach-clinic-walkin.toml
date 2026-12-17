@@ -1,0 +1,9 @@
+key = "reach-clinic-walkin"
+room = "reach-clinic"
+name = "Walk-in patients"
+line = "saw the walk-in patients at the front"
+stance = "counter"
+minutes = 135
+effort = 85
+from = 480
+until = 1080

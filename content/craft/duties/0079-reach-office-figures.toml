@@ -1,0 +1,7 @@
+key = "reach-office-figures"
+room = "reach-office"
+name = "Reviewing figures"
+line = "reviewed survey figures against the map"
+stance = "desk"
+minutes = 110
+effort = 60

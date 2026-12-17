@@ -76,8 +76,10 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
     assert_eq!(report.anomalies.isolated_residents, 0);
     assert_eq!(report.anomalies.failure_loops, 0);
     assert!(
-        // Detect a disabled detector or excessive oscillation without requiring 20 cases.
-        (1..=40).contains(&report.anomalies.reversals),
+        // Excessive oscillation. The detector itself is covered in anomaly.rs. Before the
+        // weather bulletin the month had a few reversals from ferry suspensions that
+        // residents set out into; heeding it leaves none.
+        report.anomalies.reversals <= 40,
         "plan reversal moved: {:?}",
         report.anomalies
     );

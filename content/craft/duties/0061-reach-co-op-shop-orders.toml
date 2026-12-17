@@ -1,0 +1,8 @@
+key = "reach-co-op-shop-orders"
+room = "reach-co-op-shop"
+name = "Tallying orders"
+line = "tallied stock and wrote the orders"
+stance = "desk"
+minutes = 85
+effort = 60
+roles = ["buyer"]

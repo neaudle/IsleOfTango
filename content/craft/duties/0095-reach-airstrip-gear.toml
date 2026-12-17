@@ -1,0 +1,7 @@
+key = "reach-airstrip-gear"
+room = "reach-airstrip"
+name = "Checking response gear"
+line = "checked and repacked the response gear"
+stance = "bench"
+minutes = 95
+effort = 100

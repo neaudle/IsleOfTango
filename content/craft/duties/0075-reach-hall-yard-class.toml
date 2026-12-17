@@ -1,0 +1,10 @@
+key = "reach-hall-yard-class"
+room = "reach-hall-yard"
+name = "Teaching a class"
+line = "taught a class, walking round the benches"
+stance = "rounds"
+minutes = 120
+effort = 100
+roles = ["tutor", "teacher"]
+from = 480
+until = 1020

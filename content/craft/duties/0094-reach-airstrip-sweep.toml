@@ -1,0 +1,7 @@
+key = "reach-airstrip-sweep"
+room = "reach-airstrip"
+name = "Walking the strip"
+line = "walked the strip clearing debris"
+stance = "rounds"
+minutes = 120
+effort = 115

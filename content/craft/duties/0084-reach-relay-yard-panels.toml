@@ -1,0 +1,8 @@
+key = "reach-relay-yard-panels"
+room = "reach-relay-yard"
+name = "Watching panels"
+line = "watched the network panels"
+stance = "desk"
+minutes = 135
+effort = 55
+roles = ["operator", "network custodian"]

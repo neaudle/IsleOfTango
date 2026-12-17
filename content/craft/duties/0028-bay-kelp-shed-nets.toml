@@ -1,0 +1,7 @@
+key = "bay-kelp-shed-nets"
+room = "bay-kelp-shed"
+name = "Mending nets"
+line = "mended the torn nets"
+stance = "bench"
+minutes = 120
+effort = 100

@@ -1,0 +1,7 @@
+key = "reach-lookout-optics"
+room = "reach-lookout"
+name = "Cleaning optics"
+line = "cleaned and tested the optics"
+stance = "bench"
+minutes = 85
+effort = 95

@@ -1,0 +1,7 @@
+key = "bay-upper-meadow-baskets"
+room = "bay-upper-meadow"
+name = "Carrying baskets"
+line = "carried full baskets down to the cold store"
+stance = "carry"
+minutes = 85
+effort = 150

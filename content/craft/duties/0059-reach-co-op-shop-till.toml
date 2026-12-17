@@ -1,0 +1,10 @@
+key = "reach-co-op-shop-till"
+room = "reach-co-op-shop"
+name = "Working the till"
+line = "worked the till"
+stance = "counter"
+minutes = 135
+effort = 80
+roles = ["cashier", "grocer", "buyer"]
+from = 360
+until = 1140

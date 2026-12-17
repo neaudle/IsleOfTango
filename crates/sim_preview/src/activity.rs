@@ -86,10 +86,18 @@ fn hobby_domain<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
     Some(d.hobby(a.hobby?).domain.as_str())
 }
 
+/// How the shift's duty places the body, if the resident is at a duty.
+pub fn stance<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
+    Some(d.duties[a.duty?].stance.as_str())
+}
+
 /// The implement a resident holds right now, if any.
 pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
     match a.act {
         Act::Eat if at_table(d, a) => Some(Kind::Cup),
+        // A duty names how the hands are placed before the room's trade does.
+        Act::Work if matches!(stance(d, a), Some("desk")) => Some(Kind::Book),
+        Act::Work if matches!(stance(d, a), Some("counter" | "rounds" | "carry")) => None,
         Act::Work | Act::Assist => match d.rooms[a.room].domain.as_deref() {
             Some("sea") => Some(Kind::Rod),
             Some("mind") | Some("social") => Some(Kind::Book),
@@ -120,32 +128,90 @@ fn at_station(d: &Content, a: &Pose) -> bool {
     }
 }
 
-/// The place and heading (kernel convention) of a resident working at the
-/// bench, or behind the counter of an eating house.
-pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+/// A walk along `points` (room-local x, z) that pauses at each one; `loops`
+/// is how far round the whole circuit the walker is. Returns the place, the
+/// local direction faced and whether the body is moving.
+fn route(points: &[(f32, f32)], loops: f32) -> ((f32, f32), (f32, f32), bool) {
+    let n = points.len();
+    let u = loops.rem_euclid(1.) * n as f32;
+    let leg = (u as usize).min(n - 1);
+    let f = u - leg as f32;
+    let (a, b) = (points[leg], points[(leg + 1) % n]);
+    let dir = (b.0 - a.0, b.1 - a.1);
+    // Seven tenths of each leg is spent walking, the rest standing at its end.
+    let k = (f / 0.7).min(1.);
+    ((a.0 + dir.0 * k, a.1 + dir.1 * k), dir, f < 0.7)
+}
+
+/// The place and heading (kernel convention) of a resident working, and
+/// whether they are on their feet moving. A duty decides which: the bench on
+/// the back wall, a desk on the side wall, the front of the room for the
+/// public, or a route about the room that pauses at each stop.
+pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     let (d, poses) = (&feed.data, &feed.view.poses);
     let a = &poses[i];
     if !at_station(d, a) {
         return None;
     }
+    let kind_of = |b: &Pose| {
+        if b.act == Act::Work {
+            stance(d, b)
+        } else {
+            None
+        }
+    };
+    let kind = kind_of(a);
+    // Residents standing the same way in the same room take the next place.
     let rank = poses[..i]
         .iter()
-        .filter(|b| b.room == a.room && at_station(d, b))
+        .filter(|b| b.room == a.room && at_station(d, b) && kind_of(b) == kind)
         .count();
     let r = &d.rooms[a.room];
-    let l = r.depth as f32;
+    let (w, l) = (r.width as f32, r.depth as f32);
     let counter = d.objects.iter().any(|o| o.room == a.room);
     let row = (rank / BENCHES) as f32;
-    let (x, z) = if counter {
-        (8. + ((rank % 4) as f32 - 1.5) * 1.5, 7.9 + row * 1.4)
-    } else {
-        (bench_x(rank % BENCHES), -l * 0.38 + 1.5 + row * 1.4)
+    let phase =
+        (feed.view.visual_time() as f32 / 14. + rank as f32 * 0.31 + i as f32 * 0.07).fract();
+    // Local place, local direction faced, and whether walking.
+    let ((x, z), dir, moving) = match kind {
+        Some("desk") => (
+            (-w * 0.5 + 2.2, -l * 0.3 + (rank % 6) as f32 * 1.7),
+            (-1., 0.),
+            false,
+        ),
+        Some("counter") if !counter => (
+            (-w * 0.2 + (rank % 5) as f32 * 1.7, l * 0.12 + row * 1.4),
+            (0., 1.),
+            false,
+        ),
+        Some("rounds") => {
+            let (x0, z0) = (-w * 0.28, -l * 0.28);
+            route(
+                &[(x0, z0), (-x0, z0), (-x0, l * 0.18), (x0, l * 0.18)],
+                phase,
+            )
+        }
+        Some("carry") => {
+            let x0 = -w * 0.3 + (rank % 8) as f32 * 1.6;
+            route(&[(x0, -l * 0.3), (x0, l * 0.22)], phase)
+        }
+        _ if counter => (
+            (8. + ((rank % 4) as f32 - 1.5) * 1.5, 7.9 + row * 1.4),
+            (0., -1.),
+            false,
+        ),
+        _ => (
+            (bench_x(rank % BENCHES), -l * 0.38 + 1.5 + row * 1.4),
+            (0., -1.),
+            false,
+        ),
     };
     let yaw = d.yaw(a.room) as f32;
     let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(x, 0., z);
-    // Face the bench: local -z, which is yaw + pi in the preview's frame.
-    let facing = yaw + std::f32::consts::PI;
-    Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
+    // Facing is the yaw plus the angle of the local direction; a bench faces
+    // local -z, which is yaw + pi in the preview's frame.
+    let facing = yaw + dir.0.atan2(dir.1);
+    Some((at, std::f64::consts::FRAC_PI_2 - facing as f64, moving))
 }
 
 /// Shoulder angle for one arm. Negative raises the hand forward.

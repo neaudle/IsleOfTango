@@ -1,0 +1,8 @@
+key = "reach-clinic-diets"
+room = "reach-clinic"
+name = "Planning diets"
+line = "worked out meal plans for patients"
+stance = "desk"
+minutes = 95
+effort = 60
+roles = ["dietitian"]

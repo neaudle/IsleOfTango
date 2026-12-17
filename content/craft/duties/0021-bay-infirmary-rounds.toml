@@ -1,0 +1,8 @@
+key = "bay-infirmary-rounds"
+room = "bay-infirmary"
+name = "Ward rounds"
+line = "went round the beds checking each patient"
+stance = "rounds"
+minutes = 110
+effort = 95
+roles = ["medic", "nurse"]

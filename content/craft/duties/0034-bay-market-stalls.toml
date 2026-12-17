@@ -1,0 +1,7 @@
+key = "bay-market-stalls"
+room = "bay-market"
+name = "Rearranging stalls"
+line = "swept and rearranged the stalls"
+stance = "rounds"
+minutes = 75
+effort = 100

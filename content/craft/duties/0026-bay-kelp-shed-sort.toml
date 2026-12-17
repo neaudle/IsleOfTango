@@ -1,0 +1,7 @@
+key = "bay-kelp-shed-sort"
+room = "bay-kelp-shed"
+name = "Sorting kelp"
+line = "sorted and trimmed the kelp on the tables"
+stance = "bench"
+minutes = 135
+effort = 110

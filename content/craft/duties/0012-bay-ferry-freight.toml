@@ -1,0 +1,8 @@
+key = "bay-ferry-freight"
+room = "bay-ferry"
+name = "Loading freight"
+line = "loaded freight and sacks aboard"
+stance = "carry"
+minutes = 95
+effort = 150
+roles = ["ferry hand"]

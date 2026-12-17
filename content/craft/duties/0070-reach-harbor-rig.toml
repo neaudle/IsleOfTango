@@ -1,0 +1,8 @@
+key = "reach-harbor-rig"
+room = "reach-harbor"
+name = "Rigging and splicing"
+line = "rigged and spliced at the bench"
+stance = "bench"
+minutes = 120
+effort = 110
+roles = ["rigger", "diver", "skipper"]

@@ -131,6 +131,49 @@ pub struct Shift {
     pub minutes: u64,
 }
 
+/// One kind of thing a shift can be spent on at a workplace, named in
+/// `content/craft/duties/`. A resident picks one for each shift from the
+/// duties of their own workplace; nothing here decides what the shift yields.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Duty {
+    pub key: String,
+    /// The workplace (a room) this is done at.
+    pub room: Id,
+    pub name: String,
+    /// How it reads in a chronicle, after the resident's name.
+    pub line: String,
+    /// How the body is placed to do it: `bench`, `counter`, `desk`, `rounds`
+    /// or `carry`.
+    pub stance: String,
+    /// Minutes the shift takes when this is what it is spent on.
+    #[serde(default = "Duty::usual")]
+    pub minutes: u64,
+    /// Strain per minute in percent of an ordinary shift's.
+    #[serde(default = "Duty::level")]
+    pub effort: i32,
+    /// Roles (lower case, as written in `content/people/`) that do this;
+    /// empty means anyone posted to the workplace.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
+    /// Minute of the day it can be started from, and the minute it is over.
+    #[serde(default)]
+    pub from: u64,
+    #[serde(default = "Duty::midnight")]
+    pub until: u64,
+}
+impl Duty {
+    fn usual() -> u64 {
+        100
+    }
+    fn level() -> i32 {
+        100
+    }
+    fn midnight() -> u64 {
+        1440
+    }
+    pub const STANCES: [&'static str; 5] = ["bench", "counter", "desk", "rounds", "carry"];
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub machine: Option<Machine>,
@@ -355,6 +398,9 @@ pub struct Content {
     /// The working hours the island keeps, in content order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hours: Vec<Shift>,
+    /// The kinds of work a shift is spent on, in content order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub duties: Vec<Duty>,
     /// Tasks only trained hands can do, in content order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub specialties: Vec<Specialty>,

@@ -1,0 +1,7 @@
+key = "bay-forge-stock"
+room = "bay-forge"
+name = "Fetching stock"
+line = "fetched stock from the rack and swept up the scale"
+stance = "rounds"
+minutes = 75
+effort = 110

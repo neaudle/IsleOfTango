@@ -1,0 +1,8 @@
+key = "reach-cafe-prep"
+room = "reach-cafe"
+name = "Prepping food"
+line = "prepped vegetables and fish for the day"
+stance = "bench"
+minutes = 120
+effort = 110
+until = 780

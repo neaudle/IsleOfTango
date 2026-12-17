@@ -1,0 +1,7 @@
+key = "reach-airstrip-ready"
+room = "reach-airstrip"
+name = "Logging readiness"
+line = "logged the readiness of the crew"
+stance = "desk"
+minutes = 60
+effort = 60

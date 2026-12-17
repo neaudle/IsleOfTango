@@ -1,0 +1,7 @@
+key = "reach-airstrip-cones"
+room = "reach-airstrip"
+name = "Setting out cones"
+line = "set out cones and markers"
+stance = "carry"
+minutes = 75
+effort = 130

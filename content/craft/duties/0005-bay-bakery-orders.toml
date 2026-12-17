@@ -1,0 +1,8 @@
+key = "bay-bakery-orders"
+room = "bay-bakery"
+name = "Counting loaves"
+line = "counted the day's loaves and wrote the order for flour"
+stance = "desk"
+minutes = 75
+effort = 60
+from = 600

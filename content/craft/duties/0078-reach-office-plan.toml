@@ -1,0 +1,8 @@
+key = "reach-office-plan"
+room = "reach-office"
+name = "Drawing up a plan"
+line = "drew up a plan at the desk"
+stance = "desk"
+minutes = 135
+effort = 60
+roles = ["planner", "surveyor"]

@@ -1,0 +1,7 @@
+key = "reach-clinic-shelves"
+room = "reach-clinic"
+name = "Restocking the dispensary"
+line = "restocked the dispensary shelves"
+stance = "carry"
+minutes = 75
+effort = 125

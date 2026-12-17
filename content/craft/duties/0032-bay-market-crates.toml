@@ -1,0 +1,7 @@
+key = "bay-market-crates"
+room = "bay-market"
+name = "Unpacking crates"
+line = "unpacked the new crates and shelved them"
+stance = "carry"
+minutes = 85
+effort = 140

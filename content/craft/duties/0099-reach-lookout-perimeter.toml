@@ -1,0 +1,7 @@
+key = "reach-lookout-perimeter"
+room = "reach-lookout"
+name = "Walking the perimeter"
+line = "walked the lookout's perimeter"
+stance = "rounds"
+minutes = 95
+effort = 110

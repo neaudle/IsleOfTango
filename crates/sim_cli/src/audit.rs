@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 // The kernel ring retains the last 4,096 events, so a consumer that reads every
 // event has to advance in a chunk that stays inside that window at any roster size.
 pub(super) fn audit_chunk(people: usize) -> u64 {
-    (720 * VILLAGE as u64 / people.max(1) as u64).clamp(1, 720)
+    (360 * VILLAGE as u64 / people.max(1) as u64).clamp(1, 360)
 }
 fn pairs(counts: &BTreeMap<String, u64>) -> String {
     let text: Vec<_> = counts
@@ -197,9 +197,10 @@ impl Audit {
             );
         }
         println!(
-            "audit crossings={} reroutes={} conditions={:?}",
+            "audit crossings={} reroutes={} heeded={} conditions={:?}",
             sim.state().stats.crossings,
             sim.state().stats.reroutes,
+            sim.state().stats.heeded,
             sim.weather()
         );
     }

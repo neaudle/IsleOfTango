@@ -1,0 +1,7 @@
+key = "bay-forge-fit"
+room = "bay-forge"
+name = "Fitting a part"
+line = "filed and fitted a replacement piece"
+stance = "bench"
+minutes = 135
+effort = 105

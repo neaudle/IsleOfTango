@@ -166,7 +166,20 @@ impl Sim {
         if let Some((j, score)) = self.contact(i) {
             add(Talk, a.room, score, Some(j))
         }
-        let best = options.iter().max_by_key(|o| o.score).unwrap().clone();
+        let unheeded = options
+            .iter()
+            .enumerate()
+            .max_by_key(|&(k, o)| (o.score, std::cmp::Reverse(k)))
+            .map(|(k, _)| k)
+            .unwrap();
+        let outlook = self.heed_bulletin(i, &mut options);
+        let chosen = options
+            .iter()
+            .enumerate()
+            .max_by_key(|&(k, o)| (o.score, std::cmp::Reverse(k)))
+            .map(|(k, _)| k)
+            .unwrap();
+        let best = options[chosen].clone();
         let mut trace = format!(
             "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?} | {:?}",
             a.hunger,
@@ -189,13 +202,165 @@ impl Sim {
                 ));
             }
         }
+        if chosen != unheeded
+            && let Some((wind, limit)) = outlook
+        {
+            trace.push_str(&format!(
+                " | {HEED}{:?}|{}|{wind}|{limit}",
+                options[unheeded].act, options[unheeded].to
+            ));
+        }
         (best, trace)
     }
+
+    /// Where the bulletin changes the ferry's worth to this resident: a
+    /// crossing the bulletin expects the wind to suspend is not worth setting
+    /// out for, and a resident on the far shore with a gale expected within
+    /// five hours wants to be home before it. Returns the forecast wind and
+    /// the ferry's limit when it applied.
+    fn heed_bulletin(&self, i: Id, options: &mut [Plan]) -> Option<(u64, u64)> {
+        let a = self.get(i);
+        let home = self.s.data.people[i].home;
+        let now = self.s.clock.now;
+        let local = self.s.data.district(a.room);
+        let mut used = None;
+        for o in options.iter_mut() {
+            // A meal that is due is never worth less for the wind. Measured over
+            // a month, beating the gale home on a hungry stomach left 73 unmet
+            // meals against 6 when only the well fed hurry.
+            if o.act == Eat {
+                continue;
+            }
+            // Going home to bed is never worth less for the wind, and the
+            // well fed hurry to it.
+            let home_bound = o.to == home
+                && self.s.data.district(home) != local
+                && matches!(o.act, Sleep | Rest);
+            if home_bound && a.hunger >= HOME_HUNGER {
+                continue;
+            }
+            let homeward = home_bound;
+            if self.s.data.district(o.to) == local && !homeward {
+                continue;
+            }
+            let Some((depart, limit)) = self.ferry_leg(i, a.room, o.to) else {
+                continue;
+            };
+            if homeward {
+                if let Some(t) = self.expected_gale(depart, now + 300, limit) {
+                    o.score += 60;
+                    used = Some((self.wind_outlook(t), limit));
+                }
+            } else if let Some(t) = self.expected_gale(depart, depart, limit) {
+                o.score -= 70;
+                used = Some((self.wind_outlook(t), limit));
+            }
+        }
+        used
+    }
+
+    /// The minute the resident would board the ferry on the way to `to`, and
+    /// the wind that ferry will not sail in.
+    fn ferry_leg(&self, i: Id, from: Id, to: Id) -> Option<(Minute, u64)> {
+        let (mut at, mut t) = (from, self.s.clock.now);
+        for next in self.s.data.route_for(i, from, to)? {
+            if let Some(ferry) = self.s.data.ferry_between(at, next) {
+                return Some((t, self.s.data.ferry_max_wind(ferry)));
+            }
+            t += self.paced_minutes(i, self.leg_minutes(at, next));
+            at = next;
+        }
+        None
+    }
+}
+
+pub(super) const HEED: &str = "bulletin ";
+
+/// Reads back the note `choose` appended when the bulletin changed the pick:
+/// the act it replaced, its room, the forecast wind and the ferry's limit.
+pub(super) fn heeded(trace: &str) -> Option<(Act, Id, u64, u64)> {
+    let mut f = trace.rsplit_once(HEED)?.1.split('|');
+    let name = f.next()?;
+    let act = [
+        Service, Wake, Travel, Sleep, Eat, Work, Rest, Personal, Talk, Assist, Wait,
+    ]
+    .into_iter()
+    .find(|a| format!("{a:?}") == name)?;
+    Some((
+        act,
+        f.next()?.parse().ok()?,
+        f.next()?.parse().ok()?,
+        f.next()?.parse().ok()?,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_forecast_gale_keeps_a_resident_ashore_and_sends_a_visitor_home() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let ferry = crate::tests::room(&sim.s.data, "bay-ferry");
+        sim.s.data.rooms[ferry].ferry.as_mut().unwrap().max_wind_kmh = 0;
+        let home = sim.s.data.people[0].home;
+        let local = sim.s.data.district(home);
+        let away = sim
+            .s
+            .data
+            .index
+            .towns
+            .iter()
+            .position(|t| sim.s.data.district(t.gather) != local)
+            .map(|k| sim.s.data.index.towns[k].gather)
+            .unwrap();
+        crate::tests::relocate(&mut sim, 0, away);
+        {
+            let a = sim.edit(0);
+            a.hunger = 0;
+            a.fatigue = 700;
+            a.mood = 200;
+        }
+        // The bulletin cannot promise calm against a ferry that sails in no wind.
+        let option = |act, to| Plan {
+            packed: None,
+            act,
+            to,
+            peer: None,
+            score: 0,
+        };
+        let mut options = [option(Rest, home), option(Personal, away)];
+        let (wind, limit) = sim.heed_bulletin(0, &mut options).unwrap();
+        assert!(wind > limit);
+        assert_eq!(
+            options[0].score, 60,
+            "the one at the far shore hurries home"
+        );
+        // A resident ashore at home does not cross for pleasure.
+        let mut ashore = Sim::new(42, VILLAGE);
+        ashore.s.data.rooms[ferry]
+            .ferry
+            .as_mut()
+            .unwrap()
+            .max_wind_kmh = 0;
+        let mut options = [option(Personal, away), option(Rest, home)];
+        assert!(ashore.heed_bulletin(0, &mut options).is_some());
+        assert_eq!(options[0].score, -70);
+        assert_eq!(options[1].score, 0);
+        // A hungry visitor is not sent home by the same bulletin.
+        sim.edit(0).hunger = 400;
+        let mut options = [option(Rest, home)];
+        assert!(sim.heed_bulletin(0, &mut options).is_none());
+        // The note on a changed choice reads back.
+        assert_eq!(
+            heeded("x | bulletin Personal|12|52|48"),
+            Some((Personal, 12, 52, 48))
+        );
+        // Where the ferry sails in any wind the bulletin changes nothing.
+        let mut calm = Sim::new(42, VILLAGE);
+        crate::tests::relocate(&mut calm, 0, away);
+        calm.edit(0).hunger = 0;
+        assert!(!calm.choose(0).1.contains(HEED));
+    }
     #[test]
     fn packed_food_does_not_pull_a_hungry_visitor_across_the_ferry() {
         let mut sim = Sim::new(42, VILLAGE);
@@ -359,3 +524,5 @@ mod tests {
         assert_ne!(sim.choose(0).0.act, Work);
     }
 }
+/// Hunger above which nobody cuts the evening short to beat the wind home.
+const HOME_HUNGER: i32 = 120;

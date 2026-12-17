@@ -1,0 +1,7 @@
+key = "bay-council-notice"
+room = "bay-council"
+name = "Drafting a notice"
+line = "drafted a notice for the board"
+stance = "desk"
+minutes = 95
+effort = 65

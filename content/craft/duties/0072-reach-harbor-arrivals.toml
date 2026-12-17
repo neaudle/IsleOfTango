@@ -1,0 +1,7 @@
+key = "reach-harbor-arrivals"
+room = "reach-harbor"
+name = "Meeting arrivals"
+line = "met arrivals at the harbor office"
+stance = "counter"
+minutes = 95
+effort = 80

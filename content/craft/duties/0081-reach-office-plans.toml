@@ -1,0 +1,7 @@
+key = "reach-office-plans"
+room = "reach-office"
+name = "Carrying plans"
+line = "carried plan rolls to the archive"
+stance = "carry"
+minutes = 60
+effort = 120

@@ -1,0 +1,8 @@
+key = "bay-forge-straighten"
+room = "bay-forge"
+name = "Straightening a part"
+line = "hammered a bent part back true"
+stance = "bench"
+minutes = 120
+effort = 145
+roles = ["fitter", "mechanic", "repairer"]

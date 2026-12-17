@@ -1,0 +1,9 @@
+key = "bay-pavilion-door"
+room = "bay-pavilion"
+name = "Signing people in"
+line = "signed people in at the door"
+stance = "counter"
+minutes = 85
+effort = 75
+from = 300
+until = 1260

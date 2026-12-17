@@ -1,0 +1,10 @@
+key = "reach-hall-yard-lending"
+room = "reach-hall-yard"
+name = "Running the lending desk"
+line = "ran the lending desk"
+stance = "counter"
+minutes = 110
+effort = 75
+roles = ["librarian", "archivist"]
+from = 360
+until = 1140

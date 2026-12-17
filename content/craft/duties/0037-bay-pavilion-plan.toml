@@ -1,0 +1,7 @@
+key = "bay-pavilion-plan"
+room = "bay-pavilion"
+name = "Planning sessions"
+line = "planned the week's sessions"
+stance = "desk"
+minutes = 85
+effort = 60

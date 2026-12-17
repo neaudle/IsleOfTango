@@ -1,0 +1,7 @@
+key = "bay-radio-aerial"
+room = "bay-radio"
+name = "Checking the aerial"
+line = "climbed to check the aerial feed"
+stance = "rounds"
+minutes = 75
+effort = 125

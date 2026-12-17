@@ -299,6 +299,22 @@ impl Content {
             }
         }
         self.hobbies = hobbies;
+        let mut duty_keys = BTreeSet::new();
+        for duty in &self.duties {
+            if duty.room >= self.rooms.len()
+                || duty.key.trim().is_empty()
+                || !duty_keys.insert(duty.key.as_str())
+                || duty.name.trim().is_empty()
+                || duty.line.trim().is_empty()
+                || !Duty::STANCES.contains(&duty.stance.as_str())
+                || !(20..=240).contains(&duty.minutes)
+                || !(25..=300).contains(&duty.effort)
+                || duty.from >= duty.until
+                || duty.until > 1440
+            {
+                return Err(format!("invalid duty {}", duty.key));
+            }
+        }
         for (id, p) in self.people.iter().enumerate() {
             if p.id != id
                 || p.home >= rooms.len()

@@ -1,0 +1,7 @@
+key = "reach-lookout-report"
+room = "reach-lookout"
+name = "Writing a report"
+line = "wrote the watch report"
+stance = "desk"
+minutes = 75
+effort = 60

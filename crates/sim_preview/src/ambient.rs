@@ -377,6 +377,7 @@ pub fn dampen(
     feed: Res<Feed>,
     time: Res<Time>,
     mut damp: ResMut<Damp>,
+    paint_map: Option<ResMut<crate::terrain::GroundPaint>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let f = &feed.view;
@@ -413,6 +414,13 @@ pub fn dampen(
             0.16 + 0.8 * t,
             (level * 0.3).max(snow * 0.75),
         );
+        // The island's ground wears the same sheet (quantised so the regional
+        // mesh is repainted only when the look has visibly changed).
+        if let Some(mut p) = paint_map {
+            let mut c = m.base_color.to_linear();
+            c.alpha = (c.alpha * 40.).round() / 40.;
+            p.weather(c);
+        }
     }
     if let Some(m) = materials.get_mut(&damp.drop) {
         m.base_color = if cold {
@@ -480,6 +488,7 @@ pub fn tint(
     view: Res<crate::View>,
     seasonal: Res<Seasonal>,
     ground: Query<&MeshMaterial3d<StandardMaterial>, With<crate::terrain::Ground>>,
+    paint_map: Option<ResMut<crate::terrain::GroundPaint>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut seen: Local<Option<u64>>,
 ) {
@@ -520,16 +529,17 @@ pub fn tint(
     };
     paint(&seasonal.shrub, shrub);
     // The regional ground wears the same season as the plates: its vertex
-    // colours are midsummer, so scale them by how far the grass has moved.
+    // colours are midsummer, so `terrain::repaint` shifts its vegetation by
+    // how far the grass has moved.
     let summer = crate::scene::color(0x6c9a58).to_linear();
-    let k = |a: f32, b: f32| 1. + ((a / b.max(0.001)).clamp(0.4, 1.3) - 1.) * 0.3;
     for h in &ground {
         if let Some(m) = materials.get_mut(&h.0) {
-            m.base_color = Color::LinearRgba(LinearRgba::rgb(
-                k(grass.red, summer.red),
-                k(grass.green, summer.green),
-                k(grass.blue, summer.blue),
-            ));
+            m.base_color = Color::WHITE;
         }
+    }
+    // Beside a settlement the regional ground is repainted to the plate's own
+    // grass, so no seam shows where the detailed village meets the island.
+    if let Some(mut p) = paint_map {
+        p.season(grass, summer);
     }
 }

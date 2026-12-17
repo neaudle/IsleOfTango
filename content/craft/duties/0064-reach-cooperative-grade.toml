@@ -1,0 +1,8 @@
+key = "reach-cooperative-grade"
+room = "reach-cooperative"
+name = "Grading the catch"
+line = "graded the catch on the tables"
+stance = "bench"
+minutes = 110
+effort = 100
+roles = ["grader", "angler"]

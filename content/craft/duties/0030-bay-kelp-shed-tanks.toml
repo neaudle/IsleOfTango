@@ -1,0 +1,7 @@
+key = "bay-kelp-shed-tanks"
+room = "bay-kelp-shed"
+name = "Checking the tanks"
+line = "checked the tanks and the drying racks"
+stance = "rounds"
+minutes = 85
+effort = 100

@@ -1,0 +1,8 @@
+key = "reach-harbor-freight"
+room = "reach-harbor"
+name = "Handling freight"
+line = "handled lines and freight at the quay"
+stance = "carry"
+minutes = 95
+effort = 150
+roles = ["rigger", "harbor support", "steward"]

@@ -130,6 +130,7 @@ impl Sim {
                 lessons: BTreeMap::new(),
                 hobby,
                 session: None,
+                duty: None,
                 trial: None,
                 reconsider: 0,
                 retry_meal: BTreeMap::new(),

@@ -1,0 +1,10 @@
+key = "bay-council-window"
+room = "bay-council"
+name = "Permit window"
+line = "met residents at the permit window"
+stance = "counter"
+minutes = 120
+effort = 85
+roles = ["permit clerk", "clerk"]
+from = 480
+until = 1080

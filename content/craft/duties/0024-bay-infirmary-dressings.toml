@@ -1,0 +1,7 @@
+key = "bay-infirmary-dressings"
+room = "bay-infirmary"
+name = "Rolling bandages"
+line = "rolled bandages and boiled the instruments"
+stance = "bench"
+minutes = 95
+effort = 95

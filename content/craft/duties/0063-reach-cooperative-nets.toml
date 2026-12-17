@@ -1,0 +1,8 @@
+key = "reach-cooperative-nets"
+room = "reach-cooperative"
+name = "Mending nets"
+line = "mended nets on the bench"
+stance = "bench"
+minutes = 135
+effort = 100
+roles = ["net maker", "angler"]

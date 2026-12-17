@@ -59,6 +59,11 @@ pub enum Payload {
         #[serde(default)]
         precip: bool,
     },
+    /// A shift spent on one of the workplace's duties.
+    Duty {
+        duty: Id,
+        minutes: u64,
+    },
     Decision(Plan),
     Service {
         closed: bool,
@@ -82,6 +87,12 @@ pub enum Payload {
     Revisit {
         origin: u64,
         available: bool,
+    },
+    /// A choice the bulletin changed: what the resident gave up for it.
+    Heed {
+        instead: Act,
+        wind_kmh: u64,
+        limit: u64,
     },
     Failure,
 }

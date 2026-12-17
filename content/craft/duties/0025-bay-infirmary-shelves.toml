@@ -1,0 +1,7 @@
+key = "bay-infirmary-shelves"
+room = "bay-infirmary"
+name = "Restocking the dispensary"
+line = "restocked the dispensary shelves"
+stance = "carry"
+minutes = 75
+effort = 125

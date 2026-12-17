@@ -1,0 +1,8 @@
+key = "bay-bakery-knead"
+room = "bay-bakery"
+name = "Kneading dough"
+line = "kneaded and shaped the morning dough"
+stance = "bench"
+minutes = 135
+effort = 120
+until = 660

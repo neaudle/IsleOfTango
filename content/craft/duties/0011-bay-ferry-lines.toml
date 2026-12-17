@@ -1,0 +1,7 @@
+key = "bay-ferry-lines"
+room = "bay-ferry"
+name = "Checking lines"
+line = "walked the deck checking lines and fenders"
+stance = "rounds"
+minutes = 110
+effort = 110
