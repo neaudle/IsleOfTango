@@ -17,9 +17,9 @@ pub use anomaly::{
     BehaviourSample, FailureLoopWatch, ReversalWatch, expected_acts, isolated, stalled, starved,
 };
 pub use metrics::{
-    Anomalies, Checks, Config, Finding, KernelCost, Report, RoutineHour, SettlementNeeds, Social,
-    SocialGraph, Spread, SpreadPoint, TravelStats, evaluate, fingerprint, resume_fingerprint,
-    state_hash,
+    Anomalies, Checks, Config, Finding, KernelCost, Memory, Report, ResidentRoutine, RoutineHour,
+    SettlementNeeds, Social, SocialGraph, Spread, SpreadPoint, TravelStats, evaluate, fingerprint,
+    resume_fingerprint, state_hash,
 };
 pub use scenario::Scenario;
 
@@ -181,6 +181,26 @@ mod tests {
         let first = report.spread.first_minute.unwrap();
         let last = report.spread.last_minute.unwrap();
         assert!(first <= last && last <= report.minutes, "{first} to {last}");
+        assert_eq!(report.memory.residents as usize, biological);
+        assert!(report.memory.samples > 0);
+        assert!(report.memory.mean_memories > 0. && report.memory.mean_memories <= 32.);
+        assert!(report.memory.mean_observations <= 12.);
+        assert!(report.memory.full_share > 0., "nobody fills their memory");
+        assert!(report.memory.full_share <= 1.);
+        assert!(report.memory.at_capacity <= report.memory.residents);
+        assert!(!report.shapes.is_empty(), "nobody has a routine");
+        for shape in report.shapes.iter() {
+            assert_eq!(shape.day.len(), 24, "the day shape is not a day");
+            assert!((0. ..=1.).contains(&shape.entropy), "{shape:?}");
+            assert!((0. ..=1.).contains(&shape.busiest_share));
+        }
+        assert!(
+            report
+                .shapes
+                .windows(2)
+                .all(|pair| pair[0].entropy <= pair[1].entropy),
+            "the flattest residents are not sorted"
+        );
         for need in report.needs.iter() {
             assert!(need.residents > 0, "{} has no residents", need.settlement);
         }

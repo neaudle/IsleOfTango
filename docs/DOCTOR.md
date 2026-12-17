@@ -38,6 +38,17 @@ finding is present, and exit code 3 means a determinism check failed.
   hours and stops at 64 points. The kernel never drops a belief, so `holders` only
   ever grows; `same_day` is the count the kernel actually acts on, because the kernel
   only avoids a district when the belief is dated today.
+- **shapes** the three residents with the flattest window, each with a 24-glyph day
+  shape of their own, the activity that owns the most of their minutes, and an
+  `entropy` of their activity mix: 0 is one activity the whole time, 1 is a perfectly
+  even spread. This is how a routine that has gone flat is visible per inhabitant
+  rather than only as a settlement average.
+- **memory** how full the kernel's bounded personal memory is. The kernel keeps 32
+  memories and 12 observations per resident and drops the oldest, so the report gives
+  the mean occupancy, the peak number of residents pinned at the memory cap in one
+  sample, and the share of resident-samples that are full. A high share means the
+  kernel is dropping old memories continuously, which is the point at which FIFO
+  eviction starts to cost the world its history.
 - **needs** peak and mean hunger, peak fatigue, strain and cold, minutes above the
   kernel's hunger threshold and unfulfilled meal checks, per settlement.
 - **travel** completed legs from kernel events, plus sampled leg minutes. Leg
