@@ -202,8 +202,14 @@ impl Content {
             let backup = lookup(&services, &t.backup)?;
             let center = lookup(&rooms, &t.center)?;
             let gather = lookup(&rooms, &t.gather)?;
-            let trail = t.trail.as_deref().map_or(Ok(center), |k| lookup(&rooms, k))?;
-            let shore = t.shore.as_deref().map_or(Ok(center), |k| lookup(&rooms, k))?;
+            let trail = t
+                .trail
+                .as_deref()
+                .map_or(Ok(center), |k| lookup(&rooms, k))?;
+            let shore = t
+                .shore
+                .as_deref()
+                .map_or(Ok(center), |k| lookup(&rooms, k))?;
             if primary == backup
                 || t.full_slots == 0
                 || [
@@ -568,7 +574,7 @@ mod tests {
     #[test]
     fn recipes_require_local_materials_and_workplace_storage() {
         let data = Sim::new(42, VILLAGE).s.data;
-        assert_eq!(data.recipes.len(), 4);
+        assert_eq!(data.recipes.len(), 11);
         assert!(data.recipes.iter().all(|recipe| recipe.inputs.len() >= 2));
         for change in [
             (|d: &mut Content| d.recipes[0].inputs[0].resource = "missing".into())

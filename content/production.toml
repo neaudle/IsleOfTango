@@ -12,4 +12,11 @@ recipes=[
 {key="groundfish-net",workplace="reach-cooperative",inputs=[{resource="salvaged-cable",kg=4},{resource="basalt",kg=3}],output="groundfish-net",container="reach-fishery-cabinet"},
 {key="basalt-drill",workplace="reach-workshop",inputs=[{resource="basalt",kg=12},{resource="salvaged-cable",kg=4}],output="basalt-drill",container="reach-tool-cabinet"},
 {key="kelp-knife",workplace="bay-kelp-shed",inputs=[{resource="reclaimed-steel",kg=5},{resource="spring-water",kg=2}],output="kelp-knife",container="bay-kelp-cabinet"},
-{key="spring-pump",workplace="bay-market",inputs=[{resource="reclaimed-steel",kg=10},{resource="spring-water",kg=15}],output="spring-pump",container="bay-market-cabinet"}]
+{key="spring-pump",workplace="bay-market",inputs=[{resource="reclaimed-steel",kg=10},{resource="spring-water",kg=15}],output="spring-pump",container="bay-market-cabinet"},
+{key="longline-kuusamo",workplace="reach-cooperative",inputs=[{resource="salvaged-cable",kg=6},{resource="basalt",kg=5}],output="longline-kuusamo",container="reach-fishery-cabinet"},
+{key="trap-hoshino",workplace="reach-cooperative",inputs=[{resource="salvaged-cable",kg=3},{resource="basalt",kg=2}],output="trap-hoshino",container="reach-fishery-cabinet"},
+{key="core-bit-virtanen",workplace="reach-workshop",inputs=[{resource="basalt",kg=16},{resource="salvaged-cable",kg=5}],output="core-bit-virtanen",container="reach-tool-cabinet"},
+{key="chisel-mizuno",workplace="reach-workshop",inputs=[{resource="basalt",kg=8},{resource="salvaged-cable",kg=2}],output="chisel-mizuno",container="reach-tool-cabinet"},
+{key="kelp-rake-sorensen",workplace="bay-kelp-shed",inputs=[{resource="reclaimed-steel",kg=6},{resource="spring-water",kg=3}],output="kelp-rake-sorensen",container="bay-kelp-cabinet"},
+{key="siphon-array-amani",workplace="bay-market",inputs=[{resource="reclaimed-steel",kg=14},{resource="spring-water",kg=18}],output="siphon-array-amani",container="bay-market-cabinet"},
+{key="filter-siphon-ceramic",workplace="bay-market",inputs=[{resource="reclaimed-steel",kg=6},{resource="spring-water",kg=6}],output="filter-siphon-ceramic",container="bay-market-cabinet"}]
