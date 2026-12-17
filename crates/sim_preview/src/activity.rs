@@ -266,3 +266,33 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let facing = yaw + (-sx).atan2(-sz);
     Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
 }
+
+fn shore_pastime(d: &Content, a: &Pose) -> bool {
+    a.act == Act::Personal
+        && a.hobby.is_some_and(|h| {
+            let h = d.hobby(h);
+            !h.indoor && h.domain == "sea"
+        })
+}
+
+/// Fishing, rowing, sailing and swimming are done at the water: the resident
+/// stands on the land edge of the town's shore, facing the sea, in a line by
+/// resident order, instead of on the street the pastime's venue names.
+pub fn shore(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+    let (d, poses) = (&feed.data, &feed.view.poses);
+    let a = &poses[i];
+    if !shore_pastime(d, a) {
+        return None;
+    }
+    let town = &d.rooms[a.room].town;
+    let origin = d.settlements.iter().find(|s| &s.key == town)?.origin_x as f32;
+    let rank = poses[..i]
+        .iter()
+        .filter(|b| shore_pastime(d, b) && d.rooms[b.room].town == *town)
+        .count();
+    let anchor = d.anchor(a.room);
+    let z = anchor[1] as f32 + (rank as f32 - 2.) * 3.4;
+    let at = Vec3::new(d.shore_x as f32 + origin + 14., 0., z);
+    // Facing west, toward the water.
+    Some((at, std::f64::consts::PI))
+}

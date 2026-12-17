@@ -166,6 +166,16 @@ fn capture(
                 );
             }
         }
+        for (i, a) in feed.view.poses.iter().enumerate() {
+            if let Some(h) = a.hobby.filter(|_| a.act == Act::Personal) {
+                println!(
+                    "pastime {i} {} {} in room {}",
+                    feed.data.people[i].name,
+                    feed.data.hobby(h).name,
+                    a.room
+                );
+            }
+        }
         exit.write(AppExit::Success);
     }
     let roads = std::env::args().any(|s| s == "--capture-roads");
@@ -430,7 +440,10 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (world(point), Some(h), true);
     }
     let t = progress(f, a);
-    if let Some((at, h)) = activity::station(feed, i).or_else(|| activity::seat(feed, i)) {
+    if let Some((at, h)) = activity::station(feed, i)
+        .or_else(|| activity::seat(feed, i))
+        .or_else(|| activity::shore(feed, i))
+    {
         return (at, Some(h), false);
     }
     if let Some((point, h, walking)) = d
