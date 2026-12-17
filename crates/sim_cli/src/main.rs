@@ -252,6 +252,7 @@ mod tests {
         for r in &mut original.data.rooms {
             r.door_x = 0.;
             r.entry = None;
+            r.beds.clear();
         }
         let mut sim = Sim::restore(original, agents).unwrap();
         let mut old = serde_json::to_value(sim.snapshot()).unwrap();

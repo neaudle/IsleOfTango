@@ -76,9 +76,17 @@ fn main() {
         Some(value) => value.parse().unwrap_or(42),
         None => 42,
     };
-    println!("Preview seed: {seed}");
+    let mut args = std::env::args();
+    let minute = if args.any(|s| s == "--minute") {
+        args.next()
+            .and_then(|s| s.parse::<u64>().ok())
+            .expect("--minute requires a nonnegative integer")
+    } else {
+        3 * 1440 + 740
+    };
+    println!("Preview seed: {seed}, minute {minute}");
     App::new()
-        .insert_resource(Feed::new(seed))
+        .insert_resource(Feed::at(seed, minute))
         .init_resource::<View>()
         .insert_resource(ClearColor(color(0x89a9b1)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -243,16 +251,22 @@ fn progress(f: &Frame, a: &Pose) -> f64 {
     ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.)
 }
 fn location(feed: &Feed, i: usize) -> Vec3 {
+    sample_pose(feed, i).0
+}
+fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
     if a.act == Act::Travel {
-        return world(d.leg(a.room, a.target).sample(progress(f, a)).0);
+        let (point, h) = d.leg(a.room, a.target).sample(progress(f, a));
+        return (world(point), Some(h), true);
     }
-    if let Some(slot) = a.seat
-        && let Some((point, _, _)) = d.dining_pose(a.room, slot, progress(f, a))
+    let t = progress(f, a);
+    if let Some((point, h, walking)) = d
+        .bed_pose(i, a.act, t, (a.end - a.start) as f64)
+        .or_else(|| a.seat.and_then(|slot| d.dining_pose(a.room, slot, t)))
     {
-        return world(point);
+        return (world(point), Some(h), walking);
     }
     // Display offsets spread stationary occupants around a shared activity anchor.
     let r = &d.rooms[a.room];
@@ -264,11 +278,16 @@ fn location(feed: &Feed, i: usize) -> Vec3 {
         1.
     };
     let t = i as f32 * 2.39996;
-    world(d.anchor(a.room))
-        + Vec3::new(t.cos(), 0., t.sin()) * (1.3 + (i % 5) as f32 * 0.55) * offset
+    (
+        world(d.anchor(a.room))
+            + Vec3::new(t.cos(), 0., t.sin()) * (1.3 + (i % 5) as f32 * 0.55) * offset,
+        None,
+        false,
+    )
 }
 fn animate(
     feed: Res<Feed>,
+    mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
     v: Res<View>,
     mut people: Query<(&Figure, &mut Transform, &mut Visibility), Without<Part>>,
     mut limbs: Query<(&Limb, &mut Transform), Without<Figure>>,
@@ -295,39 +314,37 @@ fn animate(
             Visibility::Inherited
         });
     }
+    poses.clear();
+    poses.extend((0..feed.view.poses.len()).map(|i| sample_pose(&feed, i)));
     for (Figure(i), mut tr, mut vis) in &mut people {
         let i = *i;
         let a = &feed.view.poses[i];
-        let p = location(&feed, i);
+        let (p, heading, walking) = poses[i];
         *vis = if p.y > 3.9 && v.floor == 0 {
             Visibility::Hidden
         } else {
             Visibility::Inherited
         };
-        let meal = a
-            .seat
-            .and_then(|slot| d.dining_pose(a.room, slot, progress(&feed.view, a)));
-        let heading = if a.act == Act::Travel {
-            Some(d.leg(a.room, a.target).sample(progress(&feed.view, a)).1)
-        } else {
-            meal.map(|(_, heading, _)| heading)
-        };
-        let yaw = if let Some(h) = heading {
+        let yaw = if !walking && matches!(a.act, Act::Wake | Act::Sleep) && d.bed(i).is_some() {
+            d.yaw(a.room) as f32
+        } else if let Some(h) = heading {
             (std::f64::consts::FRAC_PI_2 - h) as f32
         } else if let Some(j) = a.partner {
-            let dir = location(&feed, j) - p;
+            let dir = poses[j].0 - p;
             dir.x.atan2(dir.z)
         } else {
             i as f32 * 1.71
         };
         let wave = (now * 11. + i as f32).sin();
         let (pitch, h) = match a.act {
-            Act::Eat if meal.is_some_and(|p| p.2) => (0.05, wave.abs() * 0.07),
+            _ if walking => (0.05, wave.abs() * 0.07),
+            Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
+            Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),
             Act::Work | Act::Assist => (0.18 + wave * 0.11, 0.),
             Act::Talk => (wave * 0.09, 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),
-            Act::Travel => (0.05, wave.abs() * 0.07),
+
             _ => (0., 0.),
         };
         tr.translation = p + Vec3::Y * (0.19 + h);
@@ -336,14 +353,7 @@ fn animate(
     for (l, mut tr) in &mut limbs {
         let a = &feed.view.poses[l.0];
         let angle = match a.act {
-            Act::Eat
-                if a.seat
-                    .and_then(|slot| d.dining_pose(a.room, slot, progress(&feed.view, a)))
-                    .is_some_and(|p| p.2) =>
-            {
-                l.1 * (now * 11.).sin() * 0.62
-            }
-            Act::Travel => l.1 * (now * 11.).sin() * 0.62,
+            _ if poses[l.0].2 => l.1 * (now * 11.).sin() * 0.62,
             Act::Eat | Act::Rest => -1.32,
             _ => 0.,
         };

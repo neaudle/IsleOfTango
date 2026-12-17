@@ -34,6 +34,8 @@ FROM history WHERE kind='share' ORDER BY id LIMIT 20;
 
 ## Bevy controls
 
+The preview opens paused at minute 5,060. To inspect the initial household layout, run `cargo run --release -p sim_preview -- 42 --minute 0`. Any nonnegative whole minute starts a seeded run and advances it to that point before opening the window. Add `--capture` for automated screenshots.
+
 Starts paused at 12:20 on day four after simulating from midnight January 1. Space pauses or starts at 10x. Right arrow advances one minute. The bar offers real time through 100x and uncapped execution. At 1x a clock minute takes 60 seconds. The measured rate uses simulation seconds per wall second.
 
 - Pan with WASD or the middle button. Zoom with the wheel, orbit with Q/E, tilt with up/down and reset with R.

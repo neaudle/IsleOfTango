@@ -3,6 +3,7 @@ use super::*;
 #[derive(Default, Clone, Debug)]
 pub struct Index {
     pub(super) walks: Vec<crate::walk::Link>,
+    pub(super) beds: Vec<Option<(Id, Leg)>>,
     districts: Vec<Id>,
     pub(super) counters: Vec<Option<Id>>,
     pub(super) towns: Vec<Resolved>,
@@ -52,7 +53,18 @@ impl Content {
             if r.parent >= rooms.len() {
                 return Err(format!("invalid parent for {}", r.key));
             }
-            index.districts.push(lookup(&towns, &r.town)?);
+            let town = lookup(&towns, &r.town)?;
+            let parent_town = lookup(&towns, &self.rooms[r.parent].town)?;
+            let is_ferry = matches!(r.portal, Portal::Ferry);
+            if (r.ferry.is_some() && !is_ferry)
+                || (is_ferry && town == parent_town)
+                || r.ferry.as_ref().is_some_and(|service| {
+                    service.capacity == 0 || service.fog_delay_minutes > 1440
+                })
+            {
+                return Err(format!("invalid ferry service for {}", r.key));
+            }
+            index.districts.push(town);
         }
         for (id, o) in self.objects.iter_mut().enumerate() {
             o.room = lookup(&rooms, &o.location)?;
@@ -129,12 +141,39 @@ impl Content {
             return Err("invalid resource references".into());
         }
         index.walks = self.build_walks()?;
+        index.beds = self.build_beds(&index.walks)?;
         self.index = index;
         self.validate_access()
     }
 
     pub fn district(&self, room: Id) -> Id {
         self.index.districts[room]
+    }
+    pub(super) fn ferry_between(&self, from: Id, to: Id) -> Option<Id> {
+        if self.district(from) == self.district(to) {
+            return None;
+        }
+        [from, to]
+            .into_iter()
+            .find(|&room| matches!(self.rooms[room].portal, Portal::Ferry))
+    }
+    pub(super) fn ferry_capacity(&self, room: Id) -> usize {
+        self.rooms[room]
+            .ferry
+            .as_ref()
+            .map_or(self.rooms[room].capacity, |service| service.capacity)
+    }
+    pub(super) fn ferry_max_wind(&self, room: Id) -> u64 {
+        self.rooms[room]
+            .ferry
+            .as_ref()
+            .map_or(self.climate.wind_max, |service| service.max_wind_kmh)
+    }
+    pub(super) fn ferry_fog_delay(&self, room: Id) -> u64 {
+        self.rooms[room]
+            .ferry
+            .as_ref()
+            .map_or(0, |service| service.fog_delay_minutes)
     }
     pub fn center(&self, town: Id) -> Id {
         self.index.towns[town].center
@@ -171,11 +210,43 @@ mod tests {
             |d| d.objects[0].tables[1] = [99., 0.],
             |d| d.objects[0].tables[0] = d.objects[0].tables[1],
             |d| d.resources[0].work = d.rooms.len(),
+            |d| {
+                d.rooms
+                    .iter_mut()
+                    .find(|r| r.key == "bay-ferry")
+                    .unwrap()
+                    .ferry
+                    .as_mut()
+                    .unwrap()
+                    .capacity = 0
+            },
+            |d| {
+                d.rooms[0].ferry = Some(FerryService {
+                    capacity: 1,
+                    max_wind_kmh: 48,
+                    fog_delay_minutes: 12,
+                })
+            },
         ] {
             let mut invalid = data.clone();
             change(&mut invalid);
             assert!(invalid.resolve().is_err());
         }
+    }
+
+    #[test]
+    fn legacy_ferry_without_service_data_keeps_room_capacity() {
+        let mut data = Sim::new(42, VILLAGE).s.data;
+        let ferry = data
+            .rooms
+            .iter()
+            .position(|r| r.key == "bay-ferry")
+            .unwrap();
+        data.rooms[ferry].ferry = None;
+        data.resolve().unwrap();
+        assert_eq!(data.ferry_capacity(ferry), data.rooms[ferry].capacity);
+        assert_eq!(data.ferry_max_wind(ferry), data.climate.wind_max);
+        assert_eq!(data.ferry_fog_delay(ferry), 0);
     }
 
     #[test]

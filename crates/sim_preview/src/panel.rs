@@ -420,6 +420,7 @@ ui.heading(&p.name);ui.label(format!("#{}   {} years   {}\n{} / home {}",i,p.age
 if let Some(m)=&p.machine{ui.label(&m.platform);}
 let pos=location(feed,i);ui.label(format!("{}   [{:.1}, {:.1}, {:.1}] m (display)",d.rooms[a.room].name,pos.x,pos.z,pos.y));
 ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(format!("{:?} > {}",a.act,d.rooms[f.poses[i].dest].name)));
+if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
 if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
 ui.label(format!("Plan {:?}\nTask: {}\nGoal: {}",a.plan,p.task,p.goal));
 ui.separator();

@@ -32,9 +32,21 @@ Release build and 22 tests passed. Covered reversible traversal, aligned door op
 
 Locked release build and 25 tests passed. New tests cover workplace and household admission, blocked routes, conflicting authoring and invalid reservations. Seed 42 month matched the preceding checkpoint after excluding two staff-only entry fields. The prior v2 save from minute 12,345 still reproduced its original month byte for byte. One-day benchmark ran through 1,000 residents. Bevy cafe capture showed public access and the selected resident's admission. Non-public cases verified by tests.
 
+## Household beds and selectable preview start, 17 December 2026
+
+Release build and all 27 tests passed. Covered unique assignments across 70 biological residents in 29 homes, paths and restore, missing slots and overlapping beds. Bevy seed 42 --minute 0 --capture frame 115 showed Eva and Finn in separate beds. Fresh and resumed month saves had identical SHA-256 BD3A108046046BECB6E6D880A78DEED2A86FD159B13FAE50E88D7C5510ADECA8. Only beds changed since the prior checkpoint. The original v1 continuation matched after accounting for beds, entry and door offsets. Year report matched the walking checkpoint excluding timing. One-day benchmark completed through 1,000 residents.
+
+## Ferry capacity and weather service, 17 December 2026
+
+Ferry service data now defines 16 concurrent seats, a 48 km/h departure wind limit and a 12-minute fog delay. One shared reservation count spans both directions, is rebuilt on restore, and remains held for the crossing duration. Wind suspends new departures until the next 180-minute weather sample; fog delay is fixed at departure. Older content without the optional service data retains the legacy room capacity and weather behavior.
+
+Locked release workspace build and all 31 tests passed (3 CLI, 24 core, 1 inspector, 3 preview). Focused tests cover directional competition, reservation restore/release, over-capacity restore rejection, wind suspension, fog delay and legacy content. Seed 42 fresh and 15-day-resumed month snapshots matched byte-for-byte (SHA-256 55AF332ADB2440FB2EAE7223C4FA03D448C2BE48DB8E3E063E6E493E531A96B7).
+
+Seed 42 month: 95,196 completions, 454 crossings, 680 failures and zero invariant violations. Failure details included 384 closed counters, 153 wind suspensions, 142 busy partners and one meal/seat shortage. Year: 1,158,241 completions, 5,966 crossings, 8,992 failures and zero invariant violations. Hunger threshold checks were 333 for the month and 4,717 for the year, versus 250 and 4,284 at the no-ferry-constraint baseline; continue monitoring needs under reduced travel. A three-day scaling run covered 15, 74, 100, 500 and 1,000 residents with one and four workers. Native Bevy capture ran on the RTX 3090; inspected the separate household beds and cafe interior. Temporary captures and history audit data were removed.
+
 ## Current limits
 
-- Room-scale movement and bounded planning. Dining seats persist for a meal. Other props are decorative. No collision, hearing or line-of-sight solver. Travel across the unloaded island is abstract. The schematic chart is not a survey.
+- Room-scale movement and bounded planning. Dining seats persist for a meal and beds are assigned by household. Workstations remain decorative. No collision, hearing or line-of-sight solver. Ferry capacity and sampled weather are modeled, but there is no published timetable, wave simulation or queue fairness. Travel across the unloaded island is abstract. The schematic chart is not a survey.
 - One belief topic, coarse appraisal and activity-level needs. Jobs, aid, longer ambitions and preferences have uneven depth. No romance, health progression, strategic powers, detailed logistics or inference service.
 - The live preview has a recent log only. Use the CLI for save, load and full SQLite archives. Load trusted files only. The preview has no free perspective camera or detailed skeletal animation. Main-port residents are not simulated. Tanny has a custom primitive model. Other people and Icons use placeholders.
 - Numeric timings are local single samples. See docs/PERFORMANCE.md. No blanket cross-platform replay claim.

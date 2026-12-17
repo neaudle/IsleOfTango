@@ -97,7 +97,37 @@ pub enum Portal {
     #[serde(rename = "path")]
     Path,
 }
-record!(Room{#[serde(default,skip_serializing_if="Option::is_none")] entry:Option<Entry>,#[serde(default)] door_x:f64,key:String,town:String,outdoor:bool,width:f64,depth:f64,building:String,private:bool,portal:Portal,name:String,x:f64,y:f64,z:f64,parent:Id,capacity:usize,temperature:i32,restricted:Option<bool>});
+record!(FerryService {
+    capacity: usize,
+    max_wind_kmh: u64,
+    fog_delay_minutes: u64
+});
+record!(Room {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    beds: Vec<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ferry: Option<FerryService>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    entry: Option<Entry>,
+    #[serde(default)]
+    door_x: f64,
+    key: String,
+    town: String,
+    outdoor: bool,
+    width: f64,
+    depth: f64,
+    building: String,
+    private: bool,
+    portal: Portal,
+    name: String,
+    x: f64,
+    y: f64,
+    z: f64,
+    parent: Id,
+    capacity: usize,
+    temperature: i32,
+    restricted: Option<bool>
+});
 record!(Body {
     name: String,
     ideal: i32,
@@ -275,6 +305,7 @@ pub struct Sim {
     ids: Vec<Entity>,
     pub present: Vec<BTreeSet<Id>>,
     pub reserved: Vec<usize>,
+    ferry_reserved: Vec<usize>,
     pub seats: Vec<usize>,
     pub parallel: bool,
     pub eval_ns: u128,
@@ -412,12 +443,19 @@ impl Sim {
         let mut ids = vec![];
         let mut present = vec![BTreeSet::new(); s.data.rooms.len()];
         let mut reserved = vec![0; present.len()];
+        let mut ferry_reserved = vec![0; present.len()];
         let mut seats = vec![0; s.data.objects.len()];
         let mut occupied = BTreeSet::new();
         for (i, mut a) in agents.into_iter().enumerate() {
             present[a.room].insert(i);
             if a.act == Travel {
-                reserved[a.target] += 1
+                reserved[a.target] += 1;
+                if let Some(ferry) = s.data.ferry_between(a.room, a.target) {
+                    ferry_reserved[ferry] += 1;
+                    if ferry_reserved[ferry] > s.data.ferry_capacity(ferry) {
+                        return Err("ferry capacity exceeded".into());
+                    }
+                }
             }
             if a.act == Eat {
                 let k = s.data.counter(a.room);
@@ -438,6 +476,7 @@ impl Sim {
             ids,
             present,
             reserved,
+            ferry_reserved,
             seats,
             parallel: false,
             eval_ns: 0,
@@ -467,12 +506,17 @@ impl Sim {
         let mut occupied = BTreeSet::new();
         let mut seats = vec![0; self.s.data.objects.len()];
         let mut reserved = vec![0; self.present.len()];
+        let mut ferry_reserved = vec![0; self.present.len()];
         for i in 0..self.ids.len() {
             let a = self.get(i);
             let p = &self.s.data.people[i];
             assert!(self.s.data.can_enter(i, a.room) && self.s.data.can_enter(i, a.target));
             if a.act == Travel {
                 reserved[a.target] += 1;
+                if let Some(ferry) = self.s.data.ferry_between(a.room, a.target) {
+                    ferry_reserved[ferry] += 1;
+                    assert!(ferry_reserved[ferry] <= self.s.data.ferry_capacity(ferry));
+                }
                 assert!(
                     self.s.data.rooms[a.room].parent == a.target
                         || self.s.data.rooms[a.target].parent == a.room
@@ -495,6 +539,7 @@ impl Sim {
             }
         }
         assert_eq!(reserved, self.reserved);
+        assert_eq!(ferry_reserved, self.ferry_reserved);
         assert_eq!(seats, self.seats);
         assert_eq!(self.s.clock.queue.len(), self.ids.len());
         assert_eq!(
@@ -586,6 +631,9 @@ impl Sim {
         assert_eq!(a.end, self.s.clock.now);
         if act == Travel {
             self.reserved[to] -= 1;
+            if let Some(ferry) = self.s.data.ferry_between(old, to) {
+                self.ferry_reserved[ferry] -= 1;
+            }
             assert!(self.present[old].remove(&i) && self.present[to].insert(i))
         }
         if act == Eat {
@@ -749,18 +797,38 @@ impl Sim {
             let next = path[0];
             let r = &self.s.data.rooms[next];
             let src = &self.s.data.rooms[here];
+            let ferry = self.s.data.ferry_between(here, next);
+            let weather = self.weather();
+            if let Some(ferry) = ferry {
+                if weather.wind_kmh > self.s.data.ferry_max_wind(ferry) {
+                    let delay = 180 - self.s.clock.now % 180;
+                    return self.fail_after(i, "ferry suspended by wind", delay);
+                }
+                if self.ferry_reserved[ferry] >= self.s.data.ferry_capacity(ferry) {
+                    return self.fail(i, "ferry at capacity");
+                }
+            }
             if self.present[next].len() + self.reserved[next] >= r.capacity {
                 return self.fail(i, "full room");
             }
             let d = if self.s.data.district(next) != self.s.data.district(here) {
-                36.0
+                36 + ferry.map_or(0, |ferry| {
+                    if weather.fog {
+                        self.s.data.ferry_fog_delay(ferry)
+                    } else {
+                        0
+                    }
+                })
             } else {
-                ((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
-                    + 1.0
+                (((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
+                    + 1.0) as u64
             };
             self.reserved[next] += 1;
+            if let Some(ferry) = ferry {
+                self.ferry_reserved[ferry] += 1;
+            }
             self.edit(i).plan = Some(plan);
-            self.start(i, Travel, next, d as u64);
+            self.start(i, Travel, next, d);
             return;
         }
         let d = match plan.act {
@@ -803,9 +871,12 @@ impl Sim {
         self.start(i, plan.act, to, d)
     }
     fn fail(&mut self, i: Id, reason: &str) {
+        self.fail_after(i, reason, 8)
+    }
+    fn fail_after(&mut self, i: Id, reason: &str, delay: u64) {
         self.s.stats.failed += 1;
         self.log(i, "activity", "failed", None, reason.into(), vec![]);
-        self.start(i, Wait, self.get(i).room, 8)
+        self.start(i, Wait, self.get(i).room, delay)
     }
     pub fn advance(&mut self, end: u64) {
         while self.s.clock.now < end {
@@ -877,15 +948,18 @@ impl Sim {
         let data = &self.s.data;
 
         let t = (self.s.clock.now - a.start) as f64 / (a.end - a.start) as f64;
-        let (xyz, heading) = if a.act == Travel {
-            data.leg(a.room, a.target).sample(t)
-        } else if let Some(seat) = a.seat {
-            data.dining_pose(a.room, seat, t)
-                .map(|(xyz, h, _)| (xyz, h))
-                .unwrap_or((data.anchor(a.room), 0.))
-        } else {
-            (data.anchor(a.room), 0.)
-        };
+        let (xyz, heading) =
+            if let Some((xyz, h, _)) = data.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
+                (xyz, h)
+            } else if a.act == Travel {
+                data.leg(a.room, a.target).sample(t)
+            } else if let Some(seat) = a.seat {
+                data.dining_pose(a.room, seat, t)
+                    .map(|(xyz, h, _)| (xyz, h))
+                    .unwrap_or((data.anchor(a.room), 0.))
+            } else {
+                (data.anchor(a.room), 0.)
+            };
         Position {
             settlement: &data.settlements[data.district(a.room)].name,
             surface: a.room,
@@ -898,6 +972,22 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn relocate(sim: &mut Sim, person: Id, room: Id) {
+        let old = sim.get(person).room;
+        let end = sim.get(person).end;
+        assert!(sim.s.clock.queue.remove(&(end, person)));
+        assert!(sim.present[old].remove(&person));
+        assert!(sim.present[room].insert(person));
+        let mut agent = sim.edit(person);
+        agent.room = room;
+        agent.target = room;
+        agent.plan = None;
+    }
+
+    fn room(data: &Content, key: &str) -> Id {
+        data.rooms.iter().position(|r| r.key == key).unwrap()
+    }
+
     #[test]
     fn vertical_and_locked() {
         let mut sim = Sim::new(42, 15);
@@ -970,6 +1060,122 @@ mod tests {
         assert_eq!(s.seats[0], 1);
         assert_eq!(s.s.stock[0], 0);
         assert_eq!(s.get(1).act, Wait)
+    }
+    #[test]
+    fn ferry_capacity_is_shared_restored_and_released() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let ferry = room(&sim.s.data, "bay-ferry");
+        let harbor = room(&sim.s.data, "reach-harbor");
+        let pier = room(&sim.s.data, "bay-pier-walk");
+        sim.s.data.rooms[ferry].ferry.as_mut().unwrap().capacity = 1;
+        sim.s.data.rooms[ferry].ferry.as_mut().unwrap().max_wind_kmh = 62;
+        relocate(&mut sim, 0, harbor);
+        relocate(&mut sim, 1, ferry);
+        sim.run_plan(
+            0,
+            Plan {
+                act: Personal,
+                to: pier,
+                peer: None,
+                score: 1,
+            },
+        );
+        let arrival = sim.get(0).end;
+        assert_eq!(sim.get(0).act, Travel);
+        assert_eq!(sim.get(0).target, ferry);
+        assert_eq!(sim.ferry_reserved[ferry], 1);
+        sim.run_plan(
+            1,
+            Plan {
+                act: Personal,
+                to: harbor,
+                peer: None,
+                score: 1,
+            },
+        );
+        assert_eq!(sim.get(1).act, Wait);
+        assert_eq!(sim.s.events.back().unwrap().detail, "ferry at capacity");
+
+        let (state, mut agents) = sim.snapshot();
+        let restored = Sim::restore(state.clone(), agents.clone()).unwrap();
+        assert_eq!(restored.ferry_reserved[ferry], 1);
+        agents[1].act = Travel;
+        agents[1].target = harbor;
+        assert!(
+            Sim::restore(state, agents)
+                .err()
+                .unwrap()
+                .contains("ferry capacity")
+        );
+
+        let end = sim.get(1).end;
+        assert!(sim.s.clock.queue.remove(&(end, 1)));
+        sim.s.clock.schedule(arrival + 1, 1);
+        {
+            let mut agent = sim.edit(1);
+            agent.start = 0;
+            agent.end = arrival + 1;
+            agent.target = ferry;
+        }
+        sim.advance(arrival);
+        assert_eq!(sim.ferry_reserved[ferry], 0);
+        sim.check();
+    }
+
+    #[test]
+    fn wind_suspends_departure_until_next_weather_sample() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let ferry = room(&sim.s.data, "bay-ferry");
+        let harbor = room(&sim.s.data, "reach-harbor");
+        let pier = room(&sim.s.data, "bay-pier-walk");
+        sim.s.data.rooms[ferry].ferry.as_mut().unwrap().max_wind_kmh = 0;
+        relocate(&mut sim, 0, harbor);
+        sim.run_plan(
+            0,
+            Plan {
+                act: Personal,
+                to: pier,
+                peer: None,
+                score: 1,
+            },
+        );
+        assert_eq!(sim.get(0).act, Wait);
+        assert_eq!(sim.get(0).end, 180);
+        assert_eq!(sim.ferry_reserved[ferry], 0);
+        assert_eq!(
+            sim.s.events.back().unwrap().detail,
+            "ferry suspended by wind"
+        );
+    }
+
+    #[test]
+    fn fog_delay_is_fixed_when_a_ferry_trip_starts() {
+        let seed = (0..100)
+            .find(|&seed| Sim::new(seed, VILLAGE).weather().fog)
+            .expect("a seeded sample with fog");
+        let mut sim = Sim::new(seed, VILLAGE);
+        let ferry = room(&sim.s.data, "bay-ferry");
+        let harbor = room(&sim.s.data, "reach-harbor");
+        let pier = room(&sim.s.data, "bay-pier-walk");
+        let service = sim.s.data.rooms[ferry].ferry.as_mut().unwrap();
+        service.max_wind_kmh = 62;
+        service.fog_delay_minutes = 17;
+        assert!(sim.weather().fog);
+        relocate(&mut sim, 0, harbor);
+        sim.run_plan(
+            0,
+            Plan {
+                act: Personal,
+                to: pier,
+                peer: None,
+                score: 1,
+            },
+        );
+        assert_eq!(sim.get(0).act, Travel);
+        assert_eq!(sim.get(0).end - sim.get(0).start, 53);
+        let (state, agents) = sim.snapshot();
+        let restored = Sim::restore(state, agents).unwrap();
+        assert_eq!(restored.get(0).end - restored.get(0).start, 53);
     }
     #[test]
     fn isolation_and_direction() {

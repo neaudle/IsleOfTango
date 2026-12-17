@@ -173,6 +173,77 @@ impl Content {
         }
         Ok(links)
     }
+    pub(super) fn build_beds(&self, links: &[Link]) -> Result<Vec<Option<(Id, Leg)>>, String> {
+        for r in &self.rooms {
+            for (slot, &[x, y]) in r.beds.iter().enumerate() {
+                if r.rule() != Entry::Household
+                    || !x.is_finite()
+                    || !y.is_finite()
+                    || x.abs() + 1. > r.width / 2.
+                    || y.abs() + 1.75 > r.depth / 2.
+                    || y + 1.75 > if r.z > 0. { -5. } else { 0. }
+                    || r.beds[..slot]
+                        .iter()
+                        .any(|[other, _]| (x - other).abs() < 2.)
+                {
+                    return Err(format!("invalid bed {} in {}", slot, r.key));
+                }
+            }
+        }
+        // Stable resident order allocates a separate sleeping place per household member.
+        let mut next = vec![0; self.rooms.len()];
+        let mut beds = vec![None; self.people.len()];
+        for p in &self.people {
+            let r = &self.rooms[p.home];
+            if p.machine.is_some() || r.beds.is_empty() {
+                continue;
+            }
+            let slot = next[p.home];
+            next[p.home] += 1;
+            let Some(&[x, y]) = r.beds.get(slot) else {
+                if p.id >= VILLAGE && self.people.len() > VILLAGE {
+                    continue;
+                }
+                return Err(format!("missing bed for {} in {}", p.name, r.key));
+            };
+            let link = &links[p.home];
+            let mut points = vec![link.anchor];
+            if x != 0. {
+                points.push(r.local(link.yaw, x, if r.z > 0. { -5. } else { 0. }));
+            }
+            points.push(r.local(link.yaw, x, y + 1.3));
+            beds[p.id] = Some((slot, Leg::new(points)));
+        }
+        Ok(beds)
+    }
+    pub fn bed(&self, person: Id) -> Option<Id> {
+        self.index.beds.get(person)?.as_ref().map(|(slot, _)| *slot)
+    }
+    pub fn bed_pose(
+        &self,
+        person: Id,
+        act: Act,
+        t: f64,
+        minutes: f64,
+    ) -> Option<(Waypoint, f64, bool)> {
+        if !matches!(act, Act::Sleep | Act::Wake) {
+            return None;
+        }
+        let (_, leg) = self.index.beds.get(person)?.as_ref()?;
+        let leaving = t > 0.5 || act == Act::Wake;
+        let phase = if leaving { 1. - t } else { t } * (minutes * 4.).max(4.);
+        let (point, heading) = leg.sample(phase);
+        Some((
+            point,
+            heading
+                + if leaving && phase < 1. {
+                    std::f64::consts::PI
+                } else {
+                    0.
+                },
+            phase < 1.,
+        ))
+    }
     pub fn anchor(&self, id: Id) -> Waypoint {
         self.index.walks[id].anchor
     }
@@ -280,6 +351,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn home_beds_are_unique_and_survive_restore() {
+        let sim = Sim::new(42, VILLAGE);
+        let (state, agents) = sim.snapshot();
+        let copy = Sim::restore(state, agents).unwrap();
+        let d = &sim.s.data;
+        let mut claimed = BTreeSet::new();
+        for p in &d.people {
+            let i = p.id;
+            if p.machine.is_some() {
+                assert!(d.bed(i).is_none());
+                continue;
+            }
+            let slot = d.bed(i).unwrap();
+            assert!(claimed.insert((p.home, slot)));
+            assert_eq!(copy.s.data.bed(i), Some(slot));
+            let home = &d.rooms[p.home];
+            let [x, y] = home.beds[slot];
+            let foot = home.local(d.yaw(p.home), x, y + 1.3);
+            near(sim.position(i).xyz, foot);
+            near(copy.position(i).xyz, foot);
+            near(d.bed_pose(i, Act::Sleep, 0.5, 465.).unwrap().0, foot);
+            for t in [0., 1.] {
+                let (xyz, _, walking) = d.bed_pose(i, Act::Sleep, t, 465.).unwrap();
+                assert!(walking);
+                near(xyz, d.anchor(p.home));
+            }
+        }
+        assert_eq!(claimed.len(), 70);
+    }
+    #[test]
+    fn reject_missing_or_overlapping_beds() {
+        let mut d = Sim::new(42, VILLAGE).s.data;
+        let home = d.people[0].home;
+        d.rooms[home].beds.pop();
+        assert!(d.resolve().unwrap_err().contains("missing bed"));
+        let first = d.rooms[home].beds[0];
+        d.rooms[home].beds.push(first);
+        assert!(d.resolve().unwrap_err().contains("invalid bed"));
+    }
     #[test]
     fn reject_invalid_walks() {
         let mut d = Sim::new(42, VILLAGE).s.data;

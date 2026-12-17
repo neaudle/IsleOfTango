@@ -16,9 +16,17 @@ The CLI converts trusted v1 snapshots using [frozen metadata](../crates/sim_cli/
 
 Object.tables contains room-local centers in metres. Object::chair derives six anchors per table. The kernel assigns the lowest available slot when a meal starts and releases it at completion. Agent.seat persists across save and restore. Older saves default to the original table coordinates and assign occupied seats in resident order. The preview applies room orientation and labels slots starting at one. Synthetic benchmarks can exceed the physical chair count. Sim::position and the preview share [walk links and seat paths](SPATIAL_MODEL.md). Occupancy, commitments and contact still use room membership.
 
+## Household beds
+
+Room.beds holds room-local mattress centers. The resolver assigns household members in stable resident order, skipping machines. Positions during sleep and initial wake use the shared path to the foot of the bed. A quarter minute at each applicable boundary covers approach or departure. The reservation is permanent within this static roster. Occupied homes in the default fixture have one bed per biological resident. Legacy saves with no bed layout and overflow residents in the synthetic benchmark use room anchors.
+
 ## Entry rules
 
 [Access resolution](../crates/sim_core/src/access.rs) uses public, household, staff and closed rules. Older content keeps its private and restricted flags. Explicit entry rules cannot override either protection. A shared home grants household access. An assigned job grants staff access only at that room. Neither grants access to closed areas. The inspector answers direct admission for the selected resident. Routing checks each intermediate room. Content validation checks required destinations from home before scheduling. Restore checks current, reserved and planned destinations. The household-only route helper has no job credential.
+
+## Ferry service
+
+The ferry room's optional service data defines concurrent capacity, a maximum departure wind and a fog delay. One shared reservation counter covers crossings in either direction and is rebuilt from active travel during restore. New departures above the wind limit wait until the next 180-minute weather sample; fog adds its configured minutes to the trip at departure. Conditions do not cancel or alter an in-flight crossing. Older saves without ferry service data retain the legacy room capacity, climate wind maximum and zero fog delay.
 
 ## Development
 

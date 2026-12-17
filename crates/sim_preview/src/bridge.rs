@@ -114,9 +114,9 @@ impl Feed {
             self.view = f.clone()
         }
     }
-    pub fn new(seed: u64) -> Self {
+    pub fn at(seed: u64, minute: u64) -> Self {
         let mut sim = Sim::new(seed, VILLAGE);
-        sim.advance(3 * 1440 + 740);
+        sim.advance(minute);
         let data = sim.s.data.clone();
         let view = Arc::new(Frame::read(&sim, 0));
         let latest = Arc::new(Mutex::new(view.clone()));
@@ -225,7 +225,7 @@ fn presentation_is_read_only() {
 }
 #[test]
 fn paused_step() {
-    let mut f = Feed::new(42);
+    let mut f = Feed::at(42, 3 * 1440 + 740);
     let old = f.view.minute;
     f.input.send(Cmd::Step).unwrap();
     for _ in 0..100 {
@@ -240,7 +240,7 @@ fn paused_step() {
 }
 #[test]
 fn max_can_pause_after_consumer_stall() {
-    let mut feed = Feed::new(42);
+    let mut feed = Feed::at(42, 3 * 1440 + 740);
     let first = feed.view.minute;
     let slot = feed.latest.clone();
     let guard = slot.lock().unwrap();

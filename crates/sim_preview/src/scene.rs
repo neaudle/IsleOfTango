@@ -491,46 +491,68 @@ pub fn setup(
                     true,
                 );
             }
-            block(
-                CREAM,
-                w * 0.31,
-                1.65,
-                -l * 0.37,
-                w * 0.35,
-                3.2,
-                0.2,
-                0.,
-                false,
-                true,
-            );
-            block(
-                WOOD,
-                -w * 0.26,
-                0.66,
-                -l * 0.38,
-                4.,
-                1.,
-                1.7,
-                0.,
-                false,
-                false,
-            );
-            block(
-                if r.rule() == sim_core::Entry::Household {
-                    0x718c9d
-                } else {
-                    CREAM
-                },
-                -w * 0.26,
-                1.21,
-                -l * 0.38,
-                3.9,
-                0.2,
-                1.65,
-                0.,
-                false,
-                false,
-            );
+            if !r.beds.is_empty() {
+                for &[x, y] in &r.beds {
+                    let (x, z) = (x as f32, y as f32);
+                    block(WOOD, x, 0.45, z, 2., 0.52, 3.5, 0., false, false);
+                    block(0xe8decb, x, 0.78, z, 1.9, 0.25, 3.4, 0., false, false);
+                    block(
+                        0x43727c,
+                        x,
+                        0.94,
+                        z + 0.45,
+                        1.94,
+                        0.12,
+                        2.45,
+                        0.,
+                        false,
+                        false,
+                    );
+                    block(CREAM, x, 1.01, z - 1.05, 1.44, 0.21, 0.68, 0., false, false);
+                    block(WOOD, x, 1., z - 1.72, 2., 1.35, 0.12, 0., false, false);
+                }
+            } else {
+                block(
+                    CREAM,
+                    w * 0.31,
+                    1.65,
+                    -l * 0.37,
+                    w * 0.35,
+                    3.2,
+                    0.2,
+                    0.,
+                    false,
+                    true,
+                );
+                block(
+                    WOOD,
+                    -w * 0.26,
+                    0.66,
+                    -l * 0.38,
+                    4.,
+                    1.,
+                    1.7,
+                    0.,
+                    false,
+                    false,
+                );
+                block(
+                    if r.rule() == sim_core::Entry::Household {
+                        0x718c9d
+                    } else {
+                        CREAM
+                    },
+                    -w * 0.26,
+                    1.21,
+                    -l * 0.38,
+                    3.9,
+                    0.2,
+                    1.65,
+                    0.,
+                    false,
+                    false,
+                );
+            }
             if let Some(obj) = d.objects.iter().find(|o| o.room == j) {
                 block(0xd48446, 8., 0.78, 6., 9., 1.3, 1.4, 0., false, false);
                 for k in 0..obj.slots {
