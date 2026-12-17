@@ -7,3 +7,4 @@
   Not asserted by tests: visual only. Limits: room `domain` is unauthored in content so every
   work tool defaults to the hammer; benches are decor, not kernel objects.
 - 2026-12-17 slice 2 "smoke": `smoke.rs` puts a chimney on every building and six puffs that rise only when someone is inside and it is under 16 C, or someone is eating or working there; they lean downwind using the kernel's published sea wind name and wind speed. `--capture-town X Z SPAN` shoots the settlement. Limit: puff cycle runs on wall-clock seconds, not sim minutes (decor timing); wind direction is the first landmark's.
+- 2026-12-17 review fix (from Teko's note): unnamed work draws no implement, only a plain two-handed gesture at the bench; hammer only for craft/land trades. Front-quarter capture checked.

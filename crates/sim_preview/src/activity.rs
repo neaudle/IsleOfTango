@@ -91,7 +91,9 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
         Act::Work | Act::Assist => match d.rooms[a.room].domain.as_deref() {
             Some("sea") => Some(Kind::Rod),
             Some("mind") | Some("social") => Some(Kind::Book),
-            _ => Some(Kind::Hammer),
+            Some("craft") | Some("land") => Some(Kind::Hammer),
+            // The kernel names no tool for this work, so none is drawn.
+            _ => None,
         },
         Act::Personal => match hobby_domain(d, a)? {
             "sea" => Some(Kind::Rod),
@@ -157,6 +159,8 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
             (Some(Kind::Hammer), true) => -1.1 + 0.6 * (phase * 7.).sin().max(-0.4),
             (Some(Kind::Rod), true) => -1.0 + 0.12 * (phase * 1.3).sin(),
             (Some(Kind::Book), _) => -1.0 + 0.05 * (phase * 2.).sin(),
+            // Unnamed work: both hands at the bench, a small steady motion.
+            (None, _) => -0.95 + 0.18 * (phase * 3. + side).sin(),
             (_, false) => -0.9,
             _ => -0.6,
         },
