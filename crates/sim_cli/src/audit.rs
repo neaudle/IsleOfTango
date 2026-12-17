@@ -56,7 +56,19 @@ impl Audit {
             }
             self.last = e.time;
             match (e.system.as_str(), e.kind.as_str(), &e.payload) {
-                ("activity", "complete", Payload::Activity { act, object }) => {
+                (
+                    "activity",
+                    "complete",
+                    Payload::Activity {
+                        act,
+                        object,
+                        // What the pastime was, and whether it rained on the
+                        // resident at it, is the report's business, not the
+                        // audit's: the detail line already carries the room.
+                        hobby: _,
+                        precip: _,
+                    },
+                ) => {
                     *self.acts.entry(e.detail.clone()).or_default() += 1;
                     if *act == Act::Eat {
                         if let Some(service) = object {

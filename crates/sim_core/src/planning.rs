@@ -107,25 +107,37 @@ impl Sim {
         }) + self.work_supply_adjustment(p.job);
         add(Work, p.job, work, None);
         add(Rest, p.home, a.strain / 4 + a.cold + a.fatigue / 23, None);
-        add(
-            Personal,
-            if self.ids.len() >= VILLAGE
-                && p.machine.is_none()
-                && local == home
-                && now / 1440 % 7 >= 5
-                && (9..16).contains(&hour)
-                && noise >= 39
-                && a.hunger < 175
-            {
-                towns[town.visit].gather
-            } else if noise + p.social > 62 {
-                town.gather
-            } else {
-                p.home
-            },
-            45 + noise + a.mood,
-            None,
-        );
+        // What the resident does for the pleasure of it. The island has always
+        // known this hour: a body with nothing on hand goes to the room it
+        // likes, and the day's noise and the resident's own mood decide which.
+        // A pastime the content writes a venue for is the same hour spent
+        // there, and its appeal is the body's own; the walk to it is the
+        // island's, so the body that goes abroad works up an appetite.
+        let gather = if self.ids.len() >= VILLAGE
+            && p.machine.is_none()
+            && local == home
+            && now / 1440 % 7 >= 5
+            && (9..16).contains(&hour)
+            && noise >= 39
+            && a.hunger < 175
+        {
+            towns[town.visit].gather
+        } else if noise + p.social > 62 {
+            town.gather
+        } else {
+            p.home
+        };
+        let (gathering, appeal) = self
+            .leisure_offer(i)
+            .map_or((gather, 0i64), |(_, room, _, appeal)| (room, appeal));
+        // A pastime is worth the hour it takes and no more. The appeal the body
+        // has for the venue tips the island's own leisure score; it never
+        // outranks a meal that is due or the night's sleep, because the hours
+        // left before the lamp going out are the most it is ever worth.
+        let appeal = appeal
+            .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
+            .max(0) as i32;
+        add(Personal, gathering, 45 + noise + a.mood + appeal, None);
         if let Some((j, score)) = self.contact(i) {
             add(Talk, a.room, score, Some(j))
         }

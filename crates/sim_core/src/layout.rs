@@ -12,6 +12,8 @@ pub(super) const VILLAGE_TOML: &str = concat!(
     "\n",
     include_str!("../../../content/services.toml"),
     "\n",
+    include_str!("../../../content/craft.toml"),
+    "\n",
     include_str!("../../../content/rooms/reach.toml"),
     "\n",
     include_str!("../../../content/rooms/bay.toml"),
@@ -220,6 +222,80 @@ impl Content {
         if services.len() != 2 * towns.len() {
             return Err("unassigned meal service".into());
         }
+        // What the island's trades are trades *for*, and where its people take
+        // pleasure: both come from content, so the island keeps no craft table
+        // of its own. A venue is a kind of room, resolved per settlement.
+        let mut skill_domains = BTreeMap::new();
+        for family in &self.skill_families {
+            if Domain::parse(&family.key).is_none() {
+                return Err(format!("unknown skill family {}", family.key));
+            }
+            for skill in &family.skills {
+                if skill.trim().is_empty()
+                    || skill_domains
+                        .insert(skill.clone(), family.key.clone())
+                        .is_some()
+                {
+                    return Err(format!("trade {} is in two skill families", skill));
+                }
+            }
+        }
+        self.skill_domains = skill_domains;
+        // A venue is a kind of room and the settlement keeps the room, so the
+        // island fills the address in here, once, before anyone is born into
+        // it: the room of the kind the activity wants that this settlement
+        // keeps and its people may enter.
+        let venue_rooms = &self.rooms;
+        let mut hobbies = BTreeMap::new();
+        for (id, hobby) in self.hobby_list.iter_mut().enumerate() {
+            let Some(domain) = Domain::parse(&hobby.domain) else {
+                return Err(format!(
+                    "{} builds unknown skill family {}",
+                    hobby.key, hobby.domain
+                ));
+            };
+            hobby.domain_index = domain.index();
+            let venue = match hobby.venue.as_str() {
+                "gather" => Some(0),
+                "center" => Some(1),
+                "shop" => Some(2),
+                "market" => Some(3),
+                "home" => None,
+                _ => {
+                    return Err(format!(
+                        "{} needs an unknown venue {}",
+                        hobby.key, hobby.venue
+                    ));
+                }
+            };
+            hobby.venue_room = venue
+                .map(|which| {
+                    index
+                        .towns
+                        .iter()
+                        .map(|town| {
+                            let want = [town.gather, town.center, town.backup, town.primary][which];
+                            // A room its people may not enter is no venue: the
+                            // settlement takes its pleasure in the street.
+                            if venue_rooms[want].private
+                                || venue_rooms[want].rule() != Entry::Public
+                            {
+                                town.center
+                            } else {
+                                want
+                            }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if hobby.rest == 0 || hobby.name.trim().is_empty() {
+                return Err(format!("invalid leisure activity {}", hobby.key));
+            }
+            if hobby.key.trim().is_empty() || hobbies.insert(hobby.key.clone(), id).is_some() {
+                return Err(format!("empty or duplicate leisure activity {}", hobby.key));
+            }
+        }
+        self.hobbies = hobbies;
         for (id, p) in self.people.iter().enumerate() {
             if p.id != id
                 || p.home >= rooms.len()
@@ -228,6 +304,22 @@ impl Content {
                 || p.friend >= self.people.len()
             {
                 return Err(format!("invalid resident references for {id}"));
+            }
+            // A trade names the skill family the resident works at, so it has
+            // to name a real one. A liking may name a leisure activity the
+            // island offers, and may equally name a plain liking of the
+            // resident's: a liking with no entry is nothing to plan around.
+            if !p.skill.trim().is_empty() && self.domain_of(&p.skill).is_none() {
+                return Err(format!(
+                    "resident {id} works at unknown trade {:?}",
+                    p.skill
+                ));
+            }
+            if p.hours.iter().any(|&h| h >= self.hours.len()) {
+                return Err(format!(
+                    "resident {id} works unauthored hours {:?}",
+                    p.hours
+                ));
             }
         }
         // Residents cook at home, so a settlement plans its meals for the people

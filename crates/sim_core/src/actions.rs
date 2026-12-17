@@ -5,6 +5,12 @@ use super::*;
 impl Sim {
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
         let now = self.s.clock.now;
+        // A body that moves slowly is simply further from everywhere.
+        let d = if act == Travel {
+            d.max(1) * 100 / self.s.data.bodies[self.s.data.people[i].body].pace.max(25) as u64
+        } else {
+            d
+        };
         self.s.clock.schedule(now + d, i);
         let mut a = self.edit(i);
         a.partner = None;
@@ -102,7 +108,101 @@ impl Sim {
                 a.emotion /= 2;
             }
         }
+        // What the minutes just spent leave behind in the hands, in the skill,
+        // and in the belief in it. A trade is only ever added to; the belief
+        // moves both ways, and it is the leisure of the day that builds it.
+        let family = if machine || act == Wake {
+            None
+        } else if act == Personal {
+            self.leisure_of(i)
+                .map(|k| self.s.data.hobby(k).domain_index)
+        } else {
+            self.work_domain(i).map(|d| d.index())
+        };
+        if let Some(family) = family {
+            let builds = family;
+            match act {
+                Work | Service | Assist => {
+                    self.practise(i, builds, d as u64);
+                    self.mastery(i, builds, d as u64, false);
+                }
+                Personal => {
+                    self.take_up(i, builds, d as u64);
+                    self.mastery(i, builds, d as u64, true);
+                    self.practise(i, builds, d as u64 / 4);
+                }
+                _ => self.decay(i, builds, d as u64),
+            }
+            for other in Domain::ALL {
+                if other.index() != family {
+                    self.neglect(i, other.index(), d as u64);
+                }
+            }
+        }
+        // What the minutes of a pastime leave behind is the heart, and the
+        // reach of the body for it: the weather, the warmth of the room and the
+        // crowd all decide what the minutes were worth. Tiredness is not among
+        // it: the island takes the tiredness out of a body in its sleep, and
+        // the body that is tired goes to bed.
+        if !machine && matches!(act, Rest | Personal) {
+            if let Some(hobby) = self.leisure_of(i) {
+                let (name, mood) = {
+                    let h = self.s.data.hobby(hobby);
+                    (h.name.clone(), h.mood)
+                };
+                let at_venue = self
+                    .s
+                    .data
+                    .hobby(hobby)
+                    .venue_room
+                    .iter()
+                    .any(|&venue| venue == to);
+                let body = &self.s.data.bodies[self.s.data.people[i].body];
+                let (warm, reach, ideal) = (body.warm, body.reach, body.ideal);
+                let wet = self.weather().precip && self.s.data.rooms[to].outdoor;
+                // A room that warms the body is a room worth sitting in; a room
+                // that chills it is a room the body pays for.
+                let chill = (ideal + warm - self.temperature(to)).max(0);
+                let crowd = self.present[to].len().min(6) as i32;
+                // What the pastime does to the heart is the island's own
+                // arithmetic: it moves the emotion of the day, which the
+                // resident's mood follows and forgets in its own time. A lift
+                // written straight into the mood would feed the score the next
+                // pastime is chosen on, and the island would spend its whole
+                // day on pastimes and forget to eat.
+                let lift = mood as i32 * d / 60 * (100 + 5 * crowd) / 100;
+                let cost = (if wet { 16 * d / 60 } else { 0 }
+                    + if at_venue { 0 } else { 5 * d / 60 }
+                    + chill * d / 120
+                    + if reach < 70 { 6 * d / 60 } else { 0 }) as i32;
+                self.edit(i).emotion = (self.get(i).emotion + lift - cost).clamp(-1000, 1000);
+                self.log(
+                    i,
+                    "leisure",
+                    "leisure",
+                    None,
+                    format!("{name} at the {}", self.s.data.rooms[to].name),
+                    vec![],
+                );
+                if let Some(event) = self.s.events.back_mut() {
+                    event.payload = Payload::Activity {
+                        act,
+                        object: None,
+                        hobby: Some(hobby),
+                        precip: wet,
+                    };
+                }
+            }
+        }
         self.log(i, "activity", "complete", None, format!("{act:?}"), vec![]);
+        if let Some(event) = self.s.events.back_mut() {
+            event.payload = Payload::Activity {
+                act,
+                object: self.s.data.index.counters[to],
+                hobby: None,
+                precip: false,
+            };
+        }
         if self.s.data.district(old) != self.s.data.district(to) {
             self.s.stats.crossings += 1;
         }
@@ -174,7 +274,12 @@ impl Sim {
                 100
             }
             Rest => 50,
-            Personal => 65,
+            // A pastime lasts the hours the day leaves over, and no more: a
+            // body that has to be at the mill at six goes home at ten.
+            Personal => self
+                .leisure_offer(i)
+                .filter(|(_, room, _, _)| *room == to)
+                .map_or(65, |(_, _, minutes, _)| minutes.clamp(45, 240) as u64),
             Eat => {
                 if self.s.data.index.counters[here].is_none() {
                     assert_eq!(here, p.home);

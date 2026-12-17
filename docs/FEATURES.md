@@ -13,7 +13,11 @@ introduced. LLM generation and explanation are intentionally excluded.
 - Sleep, work, rest, meals, travel, leisure, visiting and conversation.
 - Utility-based plans, graph-style travel legs and stable conflict resolution.
 - Paired meal and travel activities, reservations and restore-time occupancy rebuild.
-- Weather seasonality, temperature, wind and fog samples.
+- Weather seasonality, temperature, wind, fog and rain samples.
+- Skill families built by the work and leisure a resident actually does, with
+  self-efficacy, interest, rust and a night's settling.
+- Authored leisure activities with their own venues, indoor hours and appeal to
+  the body, taken up in the hours the day leaves over.
 - Seasonal edible-source renewal and bounded source extraction.
 - Natural fishery and forage resources routed to local meal services.
 - Manufactured and recovered materials with explicit resource-origin labels.
@@ -48,7 +52,6 @@ introduced. LLM generation and explanation are intentionally excluded.
 - A third tiny settlement used as a layout and restore test.
 - Synthetic rosters used for scaling and benchmark validation.
 - Islands, landmarks, climate, housing, jobs and fictional 2410 context.
-- Road and street networks
 
 ## Social behavior
 

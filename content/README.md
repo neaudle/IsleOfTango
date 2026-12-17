@@ -7,6 +7,7 @@
 | Geography, climate, settlements | [island](island.toml) | Landmark indices, settlement keys and named counters |
 | Physiology | [bodies](bodies.toml) | Resident body indices |
 | Meals, equipment, bags, cabinets | [items](items.toml) | Workplace keys, owner IDs and storage locations |
+| Trades, skills and pastimes | [craft](craft.toml) | Skill family keys, work keys, room kinds, and the `skill` and `likes` lines of residents |
 | Harvest and crafting | [production](production.toml) | Site and work indices, keyed destinations and recipe inputs |
 | Dining capacity and menus | [services](services.toml) | Room and meal keys |
 | Rooms | [Kettle Reach](rooms/reach.toml) 0–39, [Lantern Bay](rooms/bay.toml) 40–61 | Parent indices and entrance policy |
