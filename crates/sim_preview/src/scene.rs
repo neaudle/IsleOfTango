@@ -188,8 +188,8 @@ pub fn atmosphere(
         }
     } else {
         FogFalloff::Linear {
-            start: camera_boom + 440.,
-            end: camera_boom + 3800.,
+            start: camera_boom + 440. + span as f32 * 0.5,
+            end: camera_boom + 3800. + span as f32 * 1.2,
         }
     };
     clear.0 = sky;
@@ -401,17 +401,18 @@ pub fn setup(
         }
     };
     let id = Quat::IDENTITY;
+    // One sea slab under the whole region, so no settlement drowns in a square.
+    make(
+        &cube,
+        SEA,
+        Vec3::new(10000., -3.2, 0.),
+        id,
+        Vec3::new(160000., 1., 120000.),
+        None,
+    );
     for town in &d.settlements {
         let x = town.origin_x as f32;
         let coast = d.shore_x as f32 + x;
-        make(
-            &cube,
-            SEA,
-            Vec3::new(x, -3.2, 380.),
-            id,
-            Vec3::new(8000., 1., 8000.),
-            None,
-        );
         let land = Vec3::new(coast, 0., 0.);
         make(
             &land_bank,
@@ -451,44 +452,6 @@ pub fn setup(
                 Vec3::new(shore - 36. + b * 13. - (k * 73 % 361) as f32, -2.67, z),
                 id,
                 Vec3::new(3., 0.12, 6. + b * 5.),
-                None,
-            );
-        }
-        for k in 0..18 {
-            let t = k as f32;
-            let h = 85. + 45. * (t * 2.).sin();
-            let pos = if k < 11 {
-                Vec3::new(x + 1090., -6., t * 105. - 140.)
-            } else {
-                Vec3::new(x + (t - 11.) * 170., -20., -124.)
-            };
-            let scale = d
-                .rooms
-                .iter()
-                .filter(|room| !room.outdoor)
-                .fold(1.0_f32, |scale, room| {
-                    let corner = Vec2::new(room.width as f32, room.depth as f32).length() * 0.5;
-                    scale.min(hill_clearance(
-                        pos,
-                        Vec2::new(165., 145.),
-                        center(room),
-                        corner + 35.,
-                    ))
-                });
-            let Some((west, east)) = land_limits(pos.z) else {
-                continue;
-            };
-            let shore_margin = (pos.x - coast - west).min(coast + east - pos.x);
-            let scale = scale.min((shore_margin / 150.).clamp(0., 1.));
-            if scale < 0.12 {
-                continue;
-            }
-            make(
-                &rock,
-                if k % 2 == 0 { 0x66775b } else { 0x717f62 },
-                pos,
-                id,
-                Vec3::new(330. * scale, h * 2. * scale.sqrt(), 290. * scale),
                 None,
             );
         }
