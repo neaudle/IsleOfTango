@@ -45,7 +45,8 @@ pub fn build(
         .map(|b| {
             materials.add(StandardMaterial {
                 base_color: Color::srgba(0.86, 0.87, 0.9, 0.62 - b as f32 * 0.13),
-                unlit: true,
+                // Lit, so the plume darkens with the evening instead of glowing.
+                perceptual_roughness: 1.,
                 alpha_mode: AlphaMode::Blend,
                 ..default()
             })

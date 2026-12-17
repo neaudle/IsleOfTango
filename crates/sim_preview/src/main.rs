@@ -1,5 +1,6 @@
 mod activity;
 mod bridge;
+mod lights;
 mod panel;
 mod scene;
 mod smoke;
@@ -108,7 +109,7 @@ fn main() {
             ..default()
         }))
         .add_plugins(EguiPlugin::default())
-        .add_systems(Startup, (setup, build_roads, smoke::build))
+        .add_systems(Startup, (setup, build_roads, smoke::build, lights::build))
         .add_systems(
             Update,
             (
@@ -117,6 +118,7 @@ fn main() {
                 animate,
                 activity::swing,
                 smoke::rise,
+                lights::shine,
                 atmosphere,
                 capture,
             )
