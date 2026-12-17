@@ -1,4 +1,4 @@
-# The island in four runs
+# The island in five runs
 
 The entries below are unedited selections from the release CLI. Each heading dates the latest event. Day zero is the first day. Open plans and debts describe the state at the end of that run. Reproduce a section with `cargo run --release -p sim_cli -- --seed 7 --days 7 --stories --limit 500`, changing the seed and duration shown. Use `--trace` with the number after a hash to inspect its history.
 
@@ -66,8 +66,16 @@ The same seed, extended to 15 days with `--follow "Tao Li"`, picks up the open t
 
 **Day 363 | Changing hands**  At Pavilion, Lantern Bay, Jen Hsu passed the water cart to Lin Oka.  (#2105122)
 
+## Why the smith walked | Seed 42, three days
+
+Read from `cargo run -p sim_cli -- --seed 42 --days 3 --stories --limit 500`. This one was read from a debug build of that command, which writes the same events as the release build.
+
+**Day 2 | On errand**  Rin Cho carried 8 kg of reclaimed steel from Market to Forge, which could not work the anvil-stand without it. At 16:20 on day 2, at Forge, Sue Ware worked the bellows with 2 kg of it, and the bellows went to the Forge tool cabinet.  (#8406, #16424)
+
 ## Reading the evidence
 
 Watch the direction of the pump handovers. The same two people exchanged the same kind of equipment 105 days apart. The inventory cannot prove it was the identical pump. The teaching chain is firmer. The lesson numbered 1873349 appears twice because Finn learned from Ari before passing the skill to two other residents.
 
 The strongest short thread is the missed visit after the Kwons disagreed. The record shows a return and a repayment. It cannot establish that either person forgave the other. Many other weeks repeat the same favor pattern. The world still has far more routes to a small debt than to a lasting change at work.
+
+The walk for the forge's steel is the shortest complete thread here: a material named, a load lifted, a load put in a store and a bench that spent it. The record shows the Forge took that steel out of its own store after the load arrived. It cannot show that the bellows would not have been worked anyway.

@@ -1,6 +1,45 @@
 # Development handoff
 
-## 17 December 2026 / In progress: a demand that sends somebody for the material
+## 17 December 2026 / Done: the chronicle says why the resident walked
+
+Objective on this branch: let the chronicle tell the reason a resident went
+somewhere, on top of the committed material fetch (`1de46d3`). One small,
+readable account of the choice that asked for a material, the load lifted, the
+load put in a store and the job worked with it, joined by the request event id
+the kernel writes into the load and by the resident who carried it - not by time
+adjacency, not an invented story, not a table of metrics.
+
+Done. `crates/sim_cli/src/stories.rs` keeps each delivered load under the event
+id of the choice that asked for it, joins it to the first craft at the room the
+load arrived in that spent that very material (oldest load first, one craft per
+load, one load per craft) and renders an "On errand" story. A delivery is logged
+before `actions.rs` writes the carrier into the room reached, so the room of a
+delivery event is the room the carrier left; the story reads the source and the
+destination out of the payload (`Payload::Fetch::from`, `Payload::Deliver::to`),
+and the new test pins that the two differ for every delivery in the sample. Only
+`crates/sim_cli` changed in this pass. The kernel slice is committed as `1de46d3`
+with its four matched scenario tests and `crates/sim_cli/examples/fetch.rs`; the
+trace test that produced `evidence/f-trace.log` is not in the tree and was not
+re-added.
+
+Verification: `cargo test -p sim_cli --bins -- stories::` (2 passed, including
+the ring-eviction test that pins the reader against chunk size),
+`cargo test -p sim_cli --bins -- chronicle:: audit::` (7 passed) and
+`cargo fmt --all -- --check` clean. The citable line in
+[docs/CHRONICLES.md](docs/CHRONICLES.md) is from
+`cargo run -p sim_cli -- --seed 42 --days 3 --stories --limit 500` at the debug
+profile; no release build was made in this pass. The kernel suite was not
+re-run: it was measured at 96 passed and the matched pair at 7 kg lifted at the
+Market, delivered and spent on the tongs, before `1de46d3`.
+
+Not done, deliberately: no meal, preview, kernel, regional route or Basalt Cut
+work, no push and no second worktree touched.
+
+Next, in order: (1) a release run if a release-built chronicle sample is wanted;
+(2) leave haul thresholds, routing and preview alone; (3) a second material per
+job and a release-scale chronicle sample are follow-ups, not this slice.
+
+## 17 December 2026 / Committed: a demand that sends somebody for the material
 
 Objective on this branch: one bounded demand-to-delivery slice on top of `00ffc73`. A
 workshop recipe whose material lies in another room is worked by nobody until a resident
@@ -16,12 +55,20 @@ and `Act::Fetch` walks the permitted route out and back. `Sim::lift` moves kilog
 `gathered` at the source room, `Sim::deliver` puts them into `stored` at the bench's room,
 and the craft itself happens at the next completed work block like any other craft.
 
-Verification status: kernel tests, matched shortage/stocked/unreachable scenario tests,
-release workspace build, `cargo fmt --all -- --check`, the seed-42 month and the unchanged
-monthly doctor bounds are all recorded in [PROGRESS.md](PROGRESS.md) once run.
+Verification status: committed as `1de46d3` on `00ffc73`. The 96 kernel tests
+passed before the commit (`evidence/f-testcore.log`) and the matched scenario
+test `production::tests::a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand`
+re-ran green after it: 7 kg lifted at the Market, 7 kg in the forge's store, the
+tongs worked with 5 kg of that steel. The print-only trace test behind
+`evidence/f-trace.log` is not in the tree and was not re-added, so its line
+counts are not reproduced by any test. The seed-42 month, the release workspace
+build, `cargo fmt --all -- --check` for the kernel and the unchanged monthly
+doctor bounds were not re-run in these two passes and stay open;
+[PROGRESS.md](PROGRESS.md) records only what was measured.
 
-Next, in order: (1) record the trace and the matched comparison; (2) leave haul thresholds,
-routing and preview alone; (3) any second material is a follow-up, not this slice.
+Next, in order: (1) the seed-42 month, the release workspace build and the
+doctor bounds for this rule; (2) leave haul thresholds, routing and preview
+alone; (3) any second material is a follow-up, not this slice.
 
 ## 17 December 2026 / Hunger follow-up: the cafe beside a carried portion
 
