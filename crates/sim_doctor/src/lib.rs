@@ -416,7 +416,7 @@ mod tests {
     fn isolation_tracks_completed_contact_instead_of_initial_bonds() {
         let mut saw_isolation = false;
         let mut saw_contact = false;
-        for seed in [7, 8, 19, 42] {
+        for seed in (0..=19).chain([42]) {
             let scenario = Scenario::Isolation;
             let sim = scenario.build(seed, VILLAGE).unwrap();
             let outsider = sim

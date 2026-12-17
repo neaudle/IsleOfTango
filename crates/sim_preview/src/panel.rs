@@ -429,6 +429,9 @@ if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1))
 ui.label(format!("Plan {:?}\nTask: {}\nGoal: {}",a.plan,p.task,p.goal));
 ui.separator();
 ui.label(format!("Hunger {}   Fatigue {}   Strain {}\nThermal gap {}   Emotion {}   Mood {}\nSocial {}   Duty {}   Community {}",a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood,p.social,p.duty,p.community));
+for (item,&n) in d.items.iter().zip(&a.inventory) {
+    if n>0 && item.category=="meal" {ui.colored_label(MINT,format!("Packed for home   {n} x {}",item.name));}
+}
 ui.collapsing("Decisions",|ui|{ui.label(&a.scores);});
 for (&counter,&until) in &a.retry_meal {
     if until>f.minute && let Some(service)=d.objects.get(counter) {

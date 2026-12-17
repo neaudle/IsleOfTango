@@ -70,7 +70,13 @@ impl Sim {
                 add(
                     Eat,
                     self.s.data.objects[service].room,
-                    a.hunger / 2 + if a.hunger > 360 { 250 } else { 0 },
+                    // Avoid starting a long sleep that would leave us hungry on waking.
+                    a.hunger / 2
+                        + if a.hunger + self.s.data.bodies[p.body].sleep as i32 / 3 > 430 {
+                            250
+                        } else {
+                            0
+                        },
                     None,
                 );
             }

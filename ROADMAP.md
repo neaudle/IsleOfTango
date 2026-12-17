@@ -11,4 +11,4 @@ The [two-village baseline](PROGRESS.md) is playable. Step 2 is complete; step 3 
 
 7. Regional relief now controls marine harvesting and appears on the Island chart. Next connect catchments to freshwater and local terrain. Keep surveys, ferry approaches and simulation consequences consistent. See [research](docs/RESEARCH.md).
 
-8. Private counter retries complete. Next reconcile carried meal portions and stock accounting. Investigate replacing direct stock preferences with observed availability.
+8. Private counter retries complete. Surplus-only packed meals and overnight hunger budgeting complete. Investigate replacing direct stock preferences with observed availability.

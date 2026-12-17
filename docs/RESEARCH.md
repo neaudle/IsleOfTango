@@ -11,3 +11,6 @@ Original Rust implementation. References informed design only. No external code,
 ## 2026-12-17 / Returning to depleted sites
 
 [Individual-based foraging example in JASSS](https://www.jasss.org/23/2/7/S6-ODD.pdf#page=17) uses fading memory of patch success to steer revisits. Adapted the time-limited memory principle to failed meal trips. The 90 to 150 minute interval is a simulation choice, with no claim about human behavior. No code or model data copied.
+
+## 2026-12-17 / Meal accounting
+[NetLogo Sugarscape 2](https://github.com/NetLogo/models/blob/main/Sample%20Models/Social%20Science/Economics/Sugarscape/Sugarscape%202%20Constant%20Growback.nlogox) separates resource acquisition, personal stock and metabolic use. Applied that distinction to takeaway and eating. Reserve policy and sleep margin are local assumptions. No NetLogo source or assets copied.
