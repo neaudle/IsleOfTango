@@ -131,3 +131,6 @@ Workspace doctor failed at 78 unmet meals in Reach, bound 60. Investigating omit
 Site index and shared road network integrated. Core 86, inspector 1, preview 8 and monthly doctor passed after including bedtime travel. Removed redundant detail tiers. Next unify resource state and event writes.
 
 ResourceStock migration complete across CLI, core and preview. Source kg no longer mutates Content. Version 3 saves. Core 86 and CLI 10 passed.
+
+Events now publish complete payloads. Harvest and haul share selection and tool retirement for both held and stored tools. Running workspace regression.
+ItemStack combines wear and count. Release workspace builds, CLI 10 and core 86 pass. 3 + 27 days resumed with 19 hunger checks, no invariant violations. Doctor in progress.

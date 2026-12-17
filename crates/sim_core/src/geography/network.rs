@@ -337,7 +337,10 @@ fn search(field: &Field, sources: &[Cell], plan: Plan) -> Search {
             continue;
         }
         let at = (st % COLS, st / COLS);
-        let bridges = MOVES.iter().take(8).filter_map(|&d| field.bridge(at, d, plan));
+        let bridges = MOVES
+            .iter()
+            .take(8)
+            .filter_map(|&d| field.bridge(at, d, plan));
         let steps = MOVES.iter().filter_map(|&d| {
             let next = Field::offset(at, d.0, d.1)?;
             Some((next, field.step(at, next, d, plan)?))
@@ -855,7 +858,12 @@ mod tests {
                         (r.points[a][0] - r.points[b][0]).hypot(r.points[a][1] - r.points[b][1]);
                     assert!(span <= reach, "{} -> {} bridge {span} m", r.from, r.to);
                     let rise = (r.points[a][2] - r.points[b][2]).abs();
-                    assert!(rise / span <= r.class.grade() + 1e-9, "{} -> {} deck", r.from, r.to);
+                    assert!(
+                        rise / span <= r.class.grade() + 1e-9,
+                        "{} -> {} deck",
+                        r.from,
+                        r.to
+                    );
                 }
                 // Interior points belong to one route; only junctions are shared.
                 for p in &r.points[1..r.points.len() - 1] {

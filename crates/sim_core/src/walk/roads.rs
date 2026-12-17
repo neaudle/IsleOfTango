@@ -308,7 +308,11 @@ impl Sim {
         }) else {
             return false;
         };
-        if self.s.resources[resource].stored.saturating_sub(r.daily_use) < 2 {
+        if self.s.resources[resource]
+            .stored
+            .saturating_sub(r.daily_use)
+            < 2
+        {
             return false;
         }
         let town = self.s.data.district(work);
@@ -335,12 +339,19 @@ impl Sim {
             r.name,
             s.wear
         );
-        self.log(i, "roads", "repair", None, note, vec![]);
-        self.s.events.back_mut().unwrap().payload = Payload::Repair {
-            section: id,
-            resource,
-            kg: 2,
-        };
+        self.log(
+            i,
+            "roads",
+            "repair",
+            None,
+            note,
+            Payload::Repair {
+                section: id,
+                resource,
+                kg: 2,
+            },
+            vec![],
+        );
         true
     }
 }

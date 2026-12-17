@@ -84,7 +84,15 @@ impl Sim {
             if helping {
                 self.s.stats.help_declined += 1;
             }
-            self.log(i, "social", "declined", Some(j), intent.into(), vec![prior]);
+            self.log(
+                i,
+                "social",
+                "declined",
+                Some(j),
+                intent.into(),
+                Payload::Failure,
+                vec![prior],
+            );
             self.edit(i).emotion = -3;
             self.start(i, Wait, room, 5);
             return;
@@ -95,27 +103,7 @@ impl Sim {
         if helping {
             self.s.stats.help_outcomes += 1;
         }
-        let event = self.log(
-            i,
-            "social",
-            "accepted",
-            Some(j),
-            format!("{intent} about {}", self.s.data.people[recipient].task),
-            vec![prior],
-        );
-        {
-            let a = self.edit(j);
-            if organic {
-                a.hunger += elapsed;
-            }
-            a.fatigue += elapsed;
-            if a.act == Work {
-                a.strain += elapsed
-            }
-            a.last_chat = now;
-            a.cause = event;
-        }
-        for (x, y) in [(i, j), (j, i)] {
+        let reactions = [(i, j, old_trust), (j, i, trust)].map(|(x, y, old)| {
             let p = &self.s.data.people[x];
             let other = &self.s.data.people[y];
             let compatible = p.likes == other.likes;
@@ -132,6 +120,34 @@ impl Sim {
                 } else {
                     0
                 };
+            let new = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
+            (x, y, feeling, old, new)
+        });
+        let event = self.log(
+            i,
+            "social",
+            "accepted",
+            Some(j),
+            format!("{intent} about {}", self.s.data.people[recipient].task),
+            Payload::Exchange {
+                intent: intent.into(),
+                trust_delta: reactions.map(|(_, _, _, old, new)| new - old),
+            },
+            vec![prior],
+        );
+        {
+            let a = self.edit(j);
+            if organic {
+                a.hunger += elapsed;
+            }
+            a.fatigue += elapsed;
+            if a.act == Work {
+                a.strain += elapsed
+            }
+            a.last_chat = now;
+            a.cause = event;
+        }
+        for (x, y, feeling, old, new) in reactions {
             let a = self.edit(x);
             let bond = a.bonds.entry(y).or_insert(Bond {
                 trust: 0,
@@ -139,8 +155,7 @@ impl Sim {
                 cause: 0,
                 owed: 0,
             });
-            let old = bond.trust;
-            bond.trust = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
+            bond.trust = new;
             bond.familiar += 1;
             // One outstanding favor per direction. A return never creates a new debt.
             if repaying && x == helper {
@@ -148,7 +163,6 @@ impl Sim {
             } else if helping && !repaying && x == recipient {
                 bond.owed = 1;
             }
-            let new = bond.trust;
             if old != new {
                 bond.cause = event;
                 self.s.stats.changes += 1
@@ -173,13 +187,6 @@ impl Sim {
             );
             self.edit(x).partner = Some(y);
         }
-        self.s.events.back_mut().unwrap().payload = Payload::Exchange {
-            intent: intent.into(),
-            trust_delta: [
-                self.get(i).bonds[&j].trust - old_trust,
-                self.get(j).bonds[&i].trust - trust,
-            ],
-        };
         if helping && self.hand_over(helper, recipient).is_some() {
             self.s.stats.help_items += 1;
         }

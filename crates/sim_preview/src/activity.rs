@@ -303,7 +303,10 @@ pub fn shore(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
         return None;
     }
     // A coast the content names is a room of its own: people stand in it.
-    if d.settlements.iter().any(|t| t.shore.as_ref() == Some(&d.rooms[a.room].key)) {
+    if d.settlements
+        .iter()
+        .any(|t| t.shore.as_ref() == Some(&d.rooms[a.room].key))
+    {
         return None;
     }
     let town = &d.rooms[a.room].town;

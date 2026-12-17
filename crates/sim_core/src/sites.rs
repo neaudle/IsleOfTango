@@ -158,7 +158,10 @@ mod tests {
                 }
                 SiteId::Landmark(j) => {
                     assert_eq!(s.rooms, 0);
-                    assert_eq!(s.resources, d.resources.iter().filter(|r| r.site == j).count())
+                    assert_eq!(
+                        s.resources,
+                        d.resources.iter().filter(|r| r.site == j).count()
+                    )
                 }
             }
         }

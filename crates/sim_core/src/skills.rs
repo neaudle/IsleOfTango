@@ -264,7 +264,15 @@ impl Sim {
                     "Learned {} from {}",
                     self.s.data.specialties[s].name, self.s.data.people[teacher].name
                 );
-                self.log(i, "skills", "learned", Some(teacher), note, vec![]);
+                self.log(
+                    i,
+                    "skills",
+                    "learned",
+                    Some(teacher),
+                    note,
+                    Payload::Learned { specialty: s },
+                    vec![],
+                );
             }
         }
     }
@@ -558,7 +566,13 @@ mod specialty_tests {
             .unwrap();
         assert!(!sim.may_make(other, recipe));
         // Ungated recipes stay open to everyone.
-        let open = sim.s.data.recipes.iter().find(|r| r.specialty.is_none()).unwrap();
+        let open = sim
+            .s
+            .data
+            .recipes
+            .iter()
+            .find(|r| r.specialty.is_none())
+            .unwrap();
         assert!(sim.may_make(other, open));
     }
 
@@ -572,7 +586,11 @@ mod specialty_tests {
             .find(|&i| sim.has_specialty(i, s))
             .unwrap();
         let pupil = (0..sim.s.data.people.len())
-            .find(|&i| i != holder && sim.s.data.people[i].job == room && sim.s.data.people[i].machine.is_none())
+            .find(|&i| {
+                i != holder
+                    && sim.s.data.people[i].job == room
+                    && sim.s.data.people[i].machine.is_none()
+            })
             .unwrap();
         // Alone, nothing is learned.
         sim.present[room].remove(&holder);

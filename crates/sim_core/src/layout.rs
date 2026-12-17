@@ -67,9 +67,10 @@ impl Content {
             match item.category.as_str() {
                 "meal" | "clothing"
                     if item.workplace.is_none() && item.uses == 0 && item.harvest_bonus == 0 => {}
-                "tool" if item.stack == 1
-                    && item.uses > 0
-                    && (item.harvest_bonus > 0 || item.carry_kg > 0) => {}
+                "tool"
+                    if item.stack == 1
+                        && item.uses > 0
+                        && (item.harvest_bonus > 0 || item.carry_kg > 0) => {}
                 _ => return Err(format!("invalid item definition for {}", item.name)),
             }
         }
@@ -383,7 +384,11 @@ impl Content {
             }
         }
         for p in &self.people {
-            if let Some(key) = p.specialties.iter().find(|k| !specialty_keys.contains(k.as_str())) {
+            if let Some(key) = p
+                .specialties
+                .iter()
+                .find(|k| !specialty_keys.contains(k.as_str()))
+            {
                 return Err(format!("{} holds unknown specialty {key}", p.name));
             }
         }
@@ -438,13 +443,20 @@ impl Content {
         for (item, ids) in self.items.iter_mut().zip(ingredients) {
             item.resolved_ingredients = ids;
             if item.category != "meal" && !item.ingredients.is_empty()
-                || item.resolved_ingredients.iter().any(|&id| !self.resources[id].edible)
+                || item
+                    .resolved_ingredients
+                    .iter()
+                    .any(|&id| !self.resources[id].edible)
             {
                 return Err(format!("invalid ingredients for {}", item.key));
             }
         }
         for o in &self.objects {
-            if !o.resolved_meals.iter().any(|&m| self.items[m].ingredients.is_empty()) {
+            if !o
+                .resolved_meals
+                .iter()
+                .any(|&m| self.items[m].ingredients.is_empty())
+            {
                 return Err(format!("{} needs a menu dish that needs no harvest", o.key));
             }
         }
@@ -637,7 +649,11 @@ mod tests {
                 dish.ingredients = vec!["groundfish".into()];
             },
             |d| {
-                let bread = d.items.iter().position(|i| i.ingredients.is_empty() && i.category == "meal").unwrap();
+                let bread = d
+                    .items
+                    .iter()
+                    .position(|i| i.ingredients.is_empty() && i.category == "meal")
+                    .unwrap();
                 let _ = bread;
                 for i in d.items.iter_mut().filter(|i| i.category == "meal") {
                     i.ingredients = vec!["groundfish".into()];

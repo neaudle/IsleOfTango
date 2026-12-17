@@ -78,7 +78,7 @@ mod tests {
         sim.advance(14400);
         restored.advance(14400);
         assert!(bytes(&restored) == bytes(&sim));
-        for versions in [(1,1), (1,2), (2,2), (SAVE_VERSION,1)] {
+        for versions in [(1, 1), (1, 2), (2, 2), (SAVE_VERSION, 1)] {
             let (mut state, agents) = sim.snapshot();
             state.version = versions.0;
             state.data.version = versions.1;

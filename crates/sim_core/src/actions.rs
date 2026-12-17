@@ -12,7 +12,7 @@ impl Sim {
             d
         };
         if act == Travel && self.get(i).room != target {
-            self.leave_the_tool(i, self.get(i).room);
+            self.return_tools(i, self.get(i).room);
         }
         self.s.clock.schedule(now + d, i);
         let a = self.edit(i);
@@ -79,32 +79,52 @@ impl Sim {
                         .unwrap();
                     let food = &self.s.data.items[item];
                     let note = format!("Ate {} at {}", food.name, self.s.data.rooms[old].name);
-                    self.log(i, "items", "ate", None, note, vec![]);
+                    self.log(
+                        i,
+                        "items",
+                        "ate",
+                        None,
+                        note,
+                        Payload::Item {
+                            item,
+                            container: None,
+                            quantity: 1,
+                            used: true,
+                        },
+                        vec![],
+                    );
                     let food = &self.s.data.items[item];
                     relief = Some(food.hunger);
                     let reserve = self.s.data.index.diners[self.s.data.district(old)] / 2;
                     if self.s.stock[k] > reserve
                         && self.carried_meal(i).is_none()
-                        && self.get(i).inventory[item] < food.stack
+                        && self.get(i).inventory[item].count < food.stack
                         && self.personal_item_count(i) < self.carried_capacity(i)
                     {
                         let note =
                             format!("Packed {} at {}", food.name, self.s.data.rooms[old].name);
                         self.s.stock[k] -= 1;
-                        self.edit(i).inventory[item] += 1;
+                        self.edit(i).inventory[item].count += 1;
                         self.s.stats.item_taken += 1;
-                        self.log(i, "items", "packed", None, note, vec![]);
-                        self.s.events.back_mut().unwrap().payload = Payload::Item {
-                            item,
-                            container: None,
-                            quantity: 1,
-                            used: false,
-                        };
+                        self.log(
+                            i,
+                            "items",
+                            "packed",
+                            None,
+                            note,
+                            Payload::Item {
+                                item,
+                                container: None,
+                                quantity: 1,
+                                used: false,
+                            },
+                            vec![],
+                        );
                     }
                 }
             } else if let Some(item) = self.carried_meal(i) {
                 relief = Some(self.s.data.items[item].hunger);
-                self.edit(i).inventory[item] -= 1;
+                self.edit(i).inventory[item].count -= 1;
                 self.s.stats.item_used += 1;
             }
         }
@@ -212,27 +232,32 @@ impl Sim {
                     "leisure",
                     None,
                     format!("{name} at the {}", self.s.data.rooms[to].name),
-                    vec![],
-                );
-                if let Some(event) = self.s.events.back_mut() {
-                    event.payload = Payload::Activity {
+                    Payload::Activity {
                         act,
                         object: None,
                         hobby: Some(hobby),
                         precip: wet,
-                    };
-                }
+                    },
+                    vec![],
+                );
             }
         }
-        self.log(i, "activity", "complete", None, format!("{act:?}"), vec![]);
-        if let Some(event) = self.s.events.back_mut() {
-            event.payload = Payload::Activity {
+        self.log(
+            i,
+            "activity",
+            "complete",
+            None,
+            format!("{act:?}"),
+            Payload::Activity {
                 act,
-                object: self.s.data.index.counters[to],
-                hobby: None,
-                precip: false,
-            };
-        }
+                object: (act == Eat)
+                    .then_some(self.s.data.index.counters[to])
+                    .flatten(),
+                hobby: (act == Personal).then_some(self.get(i).hobby).flatten(),
+                precip: self.weather().precip,
+            },
+            vec![],
+        );
         if self.s.data.district(old) != self.s.data.district(to) {
             self.s.stats.crossings += 1;
         }
@@ -241,7 +266,7 @@ impl Sim {
             self.complete_work(i, to);
             // The work takes its tool with it, if the tool is in the room's
             // cabinet and the resident's hands are empty of it.
-            self.take_up_the_tool(i, to);
+            self.borrow_tool(i, to);
         }
         if self.s.data.primary(to) && act == Travel {
             self.observe(i)
@@ -382,7 +407,15 @@ impl Sim {
     }
     fn fail_after(&mut self, i: Id, reason: &str, delay: u64) {
         self.s.stats.failed += 1;
-        self.log(i, "activity", "failed", None, reason.into(), vec![]);
+        self.log(
+            i,
+            "activity",
+            "failed",
+            None,
+            reason.into(),
+            Payload::Failure,
+            vec![],
+        );
         self.start(i, Wait, self.get(i).room, delay)
     }
 }
@@ -443,11 +476,16 @@ mod tests {
         for (stock, loaded, expected) in [(100, false, 1), (1, false, 0), (100, true, 0)] {
             let mut s = Sim::new(42, VILLAGE);
             let item = s.s.data.objects[0].resolved_meals[0];
-            s.edit(0).inventory.fill(0);
+            s.edit(0).inventory.fill(ItemStack::default());
             if loaded {
-                s.edit(0).inventory[item] = s.s.data.items[item].stack;
+                s.edit(0).inventory[item].count = s.s.data.items[item].stack;
             }
-            let before = s.get(0).inventory.iter().sum::<usize>();
+            let before = s
+                .get(0)
+                .inventory
+                .iter()
+                .map(|slot| slot.count)
+                .sum::<usize>();
             let home = s.get(0).room;
             s.present[home].remove(&0);
             s.present[1].insert(0);
@@ -466,7 +504,14 @@ mod tests {
             s.s.clock.now = s.get(0).end;
             s.finish(0);
             assert_eq!(s.s.stock[0], stock - 1 - expected);
-            assert_eq!(s.get(0).inventory.iter().sum::<usize>(), before + expected);
+            assert_eq!(
+                s.get(0)
+                    .inventory
+                    .iter()
+                    .map(|slot| slot.count)
+                    .sum::<usize>(),
+                before + expected
+            );
         }
     }
     #[test]

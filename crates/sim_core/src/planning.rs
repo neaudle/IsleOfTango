@@ -181,7 +181,7 @@ mod tests {
         let (main, backup) = (town.primary, town.backup);
         let now = sim.s.clock.now;
         sim.edit(0).hunger = 900;
-        sim.edit(0).inventory.fill(0);
+        sim.edit(0).inventory.fill(ItemStack::default());
         for k in [main, backup] {
             sim.edit(0).retry_meal.insert(k, now + 100);
         }

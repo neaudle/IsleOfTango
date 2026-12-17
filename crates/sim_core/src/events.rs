@@ -1,0 +1,117 @@
+//! Publish a complete record and link it to the actor's previous cause.
+use super::*;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Payload {
+    Repair {
+        section: Id,
+        resource: Id,
+        kg: usize,
+    },
+    Item {
+        item: Id,
+        container: Option<Id>,
+        quantity: usize,
+        used: bool,
+    },
+    Harvest {
+        site: Id,
+        kg: usize,
+        #[serde(default)]
+        destination: Option<Id>,
+        #[serde(default)]
+        tool: Option<Id>,
+        #[serde(default)]
+        uses_remaining: Option<usize>,
+        #[serde(default)]
+        tool_container: Option<Id>,
+    },
+    Haul {
+        resource: Id,
+        kg: usize,
+        trips: usize,
+        destination: Id,
+        #[serde(default)]
+        vehicle: Option<Id>,
+    },
+    Craft {
+        recipe: Id,
+        inputs: Vec<(Id, usize)>,
+        item: Id,
+        container: Id,
+    },
+    Activity {
+        act: Act,
+        object: Option<Id>,
+        /// The leisure activity the resident was at, when this was leisure.
+        #[serde(default)]
+        hobby: Option<Id>,
+        /// Whether it was raining or snowing on them while they were at it.
+        #[serde(default)]
+        precip: bool,
+    },
+    Decision(Plan),
+    Service {
+        closed: bool,
+        confidence: i32,
+    },
+    Exchange {
+        intent: String,
+        trust_delta: [i32; 2],
+    },
+    Learned {
+        specialty: Id,
+    },
+    Failure,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Event {
+    pub payload: Payload,
+    pub id: u64,
+    pub time: Minute,
+    pub actor: Id,
+    pub room: Id,
+    pub peer: Option<Id>,
+    pub kind: String,
+    pub detail: String,
+    pub parents: Vec<u64>,
+    pub system: String,
+}
+impl Sim {
+    pub(super) fn log(
+        &mut self,
+        i: Id,
+        system: &str,
+        kind: &str,
+        peer: Option<Id>,
+        detail: String,
+        payload: Payload,
+        mut parents: Vec<u64>,
+    ) -> u64 {
+        let room = self.get(i).room;
+        let cause = self.get(i).cause;
+        if cause > 0 && !parents.contains(&cause) {
+            parents.push(cause)
+        }
+        let s = &mut self.s;
+        s.stats.events += 1;
+        let id = s.stats.events;
+        s.events.push_back(Event {
+            payload,
+            id,
+            time: s.clock.now,
+            actor: i,
+            room,
+            peer,
+            kind: kind.into(),
+            system: system.into(),
+            detail,
+            parents,
+        });
+        if s.events.len() > 4096 {
+            s.events.pop_front();
+        }
+        self.edit(i).cause = id;
+        id
+    }
+}
