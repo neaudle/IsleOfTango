@@ -50,3 +50,7 @@ Seed 42 month: 95,196 completions, 454 crossings, 680 failures and zero invarian
 - One belief topic, coarse appraisal and activity-level needs. Jobs, aid, longer ambitions and preferences have uneven depth. No romance, health progression, strategic powers, detailed logistics or inference service.
 - The live preview has a recent log only. Use the CLI for save, load and full SQLite archives. Load trusted files only. The preview has no free perspective camera or detailed skeletal animation. Main-port residents are not simulated. Tanny has a custom primitive model. Other people and Icons use placeholders.
 - Numeric timings are local single samples. See docs/PERFORMANCE.md. No blanket cross-platform replay claim.
+
+## Knowledge and content boundaries
+
+Extracted service evidence into knowledge.rs and split the built-in scenario by domain and stable ID range. Full parsed TOML equality passed. Each change passed 40 release core tests and preserved the seed-42 30-day snapshot byte for byte (SHA-256 00F8FDC26C2B88AF40475938125D5913391E493AC5344AE8907B6E77B204FC7E).

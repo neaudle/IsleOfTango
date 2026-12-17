@@ -1,5 +1,31 @@
 use super::*;
 
+// Root fields precede array tables. Room and resident order defines persistent IDs.
+pub(super) const VILLAGE_TOML: &str = concat!(
+    include_str!("../../../content/island.toml"),
+    "\n",
+    include_str!("../../../content/bodies.toml"),
+    "\n",
+    include_str!("../../../content/items.toml"),
+    "\n",
+    include_str!("../../../content/production.toml"),
+    "\n",
+    include_str!("../../../content/services.toml"),
+    "\n",
+    include_str!("../../../content/rooms/reach.toml"),
+    "\n",
+    include_str!("../../../content/rooms/bay.toml"),
+    "\n",
+    include_str!("../../../content/people/reach.toml"),
+    "\n",
+    include_str!("../../../content/people/bay.toml"),
+    "\n",
+    include_str!("../../../content/people/icons.toml"),
+    "\n",
+    include_str!("../../../content/people/bay-extension.toml"),
+    "\n",
+);
+
 #[derive(Default, Clone, Debug)]
 pub struct Index {
     pub(super) walks: Vec<crate::walk::Link>,
@@ -519,8 +545,7 @@ mod tests {
 
     #[test]
     fn legacy_resources_default_to_natural_origin() {
-        let mut value: toml::Value =
-            toml::from_str(include_str!("../../../content/village.toml")).unwrap();
+        let mut value: toml::Value = toml::from_str(VILLAGE_TOML).unwrap();
         for resource in value["resources"].as_array_mut().unwrap() {
             resource.as_table_mut().unwrap().remove("origin");
         }
