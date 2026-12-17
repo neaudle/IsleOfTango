@@ -4,8 +4,8 @@ mod actions;
 mod bootstrap;
 mod conditions;
 mod content;
-pub mod geography;
 mod forecast;
+pub mod geography;
 mod inventory;
 mod knowledge;
 mod layout;
@@ -25,14 +25,14 @@ mod wind;
 mod tests;
 
 pub use access::Entry;
+pub use conditions::{Precip, Visibility};
 pub use content::*;
+pub use forecast::Forecast;
 use layout::Index;
 pub use skills::*;
-pub use conditions::{Precip, Visibility};
-pub use forecast::Forecast;
 pub use sky::{Daylight, Light, MoonPhase};
-pub use tides::{SeaState, TideState};
 pub use state::*;
+pub use tides::{SeaState, TideState};
 pub use walk::{Leg, Position, Street, Surface, Waypoint};
 
 use Act::*;
@@ -76,6 +76,8 @@ impl Clock {
 pub struct Sim {
     pub s: State,
     pub drainage: std::sync::Arc<geography::Drainage>,
+    /// Regional roads derived from relief; rebuilt on restore, never saved.
+    pub network: std::sync::Arc<geography::network::RoadNetwork>,
     fetch: Vec<Option<[u32; 8]>>,
     world: World,
     ids: Vec<Entity>,

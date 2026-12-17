@@ -164,3 +164,72 @@ pub fn build(
         Ground,
     ));
 }
+
+/// The kernel's regional roads as ribbons laid on the same ground. Widths are
+/// exaggerated so a 20 km road still reads from the island-wide camera.
+/// Presentation only: the network comes from `sim_core::geography::network`.
+pub fn build_roads(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    feed: Res<Feed>,
+) {
+    use sim_core::geography::network::{Class, RoadNetwork};
+    let net = RoadNetwork::new(feed.seed, &feed.data.road_sites());
+    for (class, width, shade) in [
+        (Class::Road, 90., 0xe0c07a),
+        (Class::Shortcut, 70., 0xe0c07a),
+        (Class::Track, 55., 0xc9a373),
+    ] {
+        let mut pos: Vec<[f32; 3]> = vec![];
+        let mut idx: Vec<u32> = vec![];
+        for r in net.routes.iter().filter(|r| r.class == class) {
+            // Smooth the lattice's diagonal steps so the ribbon curves.
+            let mut p: Vec<[f64; 3]> = r.points.clone();
+            for _ in 0..3 {
+                let q = p.clone();
+                for k in 1..q.len() - 1 {
+                    for a in 0..3 {
+                        p[k][a] = 0.25 * q[k - 1][a] + 0.5 * q[k][a] + 0.25 * q[k + 1][a];
+                    }
+                }
+            }
+            let base = pos.len() as u32;
+            for k in 0..p.len() {
+                let (a, b) = (p[k.saturating_sub(1)], p[(k + 1).min(p.len() - 1)]);
+                let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+                let n = dx.hypot(dz).max(1e-6);
+                let (nx, nz) = (-dz / n * width / 2., dx / n * width / 2.);
+                let y = (p[k][2].max(2.) * RISE + 3.5) as f32;
+                pos.push([(p[k][0] + nx) as f32, y, (p[k][1] + nz) as f32]);
+                pos.push([(p[k][0] - nx) as f32, y, (p[k][1] - nz) as f32]);
+                if k + 1 < p.len() {
+                    let i = base + 2 * k as u32;
+                    idx.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
+                }
+            }
+        }
+        if pos.is_empty() {
+            continue;
+        }
+        let normals = vec![[0., 1., 0.]; pos.len()];
+        let mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_indices(Indices::U32(idx));
+        commands.spawn((
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: color(shade),
+                perceptual_roughness: 1.,
+                ..default()
+            })),
+            Transform::default(),
+            NotShadowCaster,
+            NotShadowReceiver,
+        ));
+    }
+}

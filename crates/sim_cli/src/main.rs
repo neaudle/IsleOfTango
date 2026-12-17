@@ -14,6 +14,7 @@ struct Output<'a> {
     brief: bool,
     report: bool,
     audit: bool,
+    roads: bool,
     chronicle: Request<'a>,
 }
 
@@ -88,7 +89,36 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
     if output.report {
         print_report(&sim);
     }
+    if output.roads {
+        print_roads(&sim);
+    }
     Ok(sim)
+}
+
+/// The regional road network: what the relief allows, not what residents use yet.
+fn print_roads(sim: &Sim) {
+    let net = &sim.network;
+    println!(
+        "roads seed={} routes={} total={:.1} km",
+        sim.s.seed,
+        net.routes.len(),
+        net.total_km()
+    );
+    for r in &net.routes {
+        println!(
+            "roads {:?} {} -> {} {:.1} km ascent {:.0} m steepest {:.0}% walk {} min",
+            r.class,
+            r.from,
+            r.to,
+            r.length_m / 1000.,
+            r.ascent_m,
+            r.max_grade * 100.,
+            (r.length_m * (1. + r.ascent_m / r.length_m * 6.) / 70.) as u64
+        );
+    }
+    for s in net.unreached() {
+        println!("roads cut off: {} (no passable grade from the network)", s.name);
+    }
 }
 
 fn print_report(sim: &Sim) {
@@ -200,6 +230,7 @@ fn main() -> Result<()> {
             brief: has("--brief"),
             report: has("--report"),
             audit: has("--audit"),
+            roads: has("--roads"),
             chronicle: Request {
                 summary: has("--chronicle"),
                 search: val("--search"),
