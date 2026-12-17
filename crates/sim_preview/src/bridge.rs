@@ -22,6 +22,9 @@ pub struct Pose {
     pub act: Act,
     pub partner: Option<Id>,
     pub hobby: Option<Id>,
+    /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
+    pub tools: usize,
+    pub meals: usize,
     pub start: u64,
     pub end: u64,
     pub path: Vec<Id>,
@@ -49,6 +52,13 @@ pub struct Frame {
     pub stock: Vec<usize>,
     pub resources: Vec<usize>,
 }
+fn held(d: &Content, bag: &[usize], category: &str) -> usize {
+    bag.iter()
+        .enumerate()
+        .filter(|(k, _)| d.items.get(*k).is_some_and(|i| i.category == category))
+        .map(|(_, n)| *n)
+        .sum()
+}
 impl Frame {
     fn read(s: &Sim, selected: Id) -> Self {
         let poses =
@@ -66,6 +76,8 @@ impl Frame {
                         act: a.act,
                         partner: a.partner,
                         hobby: a.hobby,
+                        tools: held(&s.s.data, &a.inventory, "tool"),
+                        meals: held(&s.s.data, &a.inventory, "meal"),
                         start: a.start,
                         end: a.end,
                         path: if a.act == Act::Travel {

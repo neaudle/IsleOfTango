@@ -1264,6 +1264,22 @@ pub fn setup(
                     MeshMaterial3d(skin.clone()),
                     Transform::from_xyz(0., 1.71, 0.).with_scale(Vec3::splat(0.57)),
                 ));
+                // What the resident carries, from the kernel's own bag: a tool
+                // roll across the back and a pail on the hip for a packed meal.
+                c.spawn((
+                    crate::activity::Pack(p.id, false),
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(mat(0x8a6a44)),
+                    Transform::from_xyz(0., 1.2, -0.34),
+                    Visibility::Hidden,
+                ));
+                c.spawn((
+                    crate::activity::Pack(p.id, true),
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(mat(0xf2dec0)),
+                    Transform::from_xyz(-0.42, 0.78, 0.),
+                    Visibility::Hidden,
+                ));
                 c.spawn((
                     Mesh3d(cube.clone()),
                     MeshMaterial3d(dark.clone()),
