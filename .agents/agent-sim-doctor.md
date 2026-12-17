@@ -58,6 +58,11 @@ with `cargo run --release -p sim_doctor -- --days 7` and `--days 30` at the defa
   /tests/evaluation.rs` pins the measured month in
   `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds`, so a change that
   makes any of these worse fails the suite.
+- Conversation is spread unevenly, and a week hides it. The `variety` rows measure the
+  spread: over a week the loneliest inhabitant talks to 1 inhabitant while the busiest
+  talks to 20 (median 9, entropy median 0.82) and 3 inhabitants have one partner or
+  none; over a month the spread narrows to 5 to 37 partners (median 25, entropy median
+  0.78) and nobody is left on their own. Reproduce with `--days 7` and `--days 30`.
 
 ## Comparing two runs (`--against`)
 
@@ -78,8 +83,8 @@ now reports three things, because the scalar diff alone hid two classes of chang
 
 ## Verification status
 
-`cargo test -p sim_doctor --release --locked` passes 51 tests (39 library, 7 binary, 5
+`cargo test -p sim_doctor --release --locked` passes 53 tests (41 library, 7 binary, 5
 integration). `cargo test --workspace --release` is green across the workspace, including
-the kernel and the CLI. `cargo fmt --all --check` currently reports one formatting diff in
-`crates/sim_core/src/lib.rs:1810`, which belongs to the kernel owner.
+the kernel and the CLI. `cargo fmt --all --check` and clippy report nothing in
+`crates/sim_doctor`.
 

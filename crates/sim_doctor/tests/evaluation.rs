@@ -102,6 +102,22 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
     assert!(report.bonds.bondless == 0);
     assert!(!report.shapes.is_empty());
     assert_eq!(report.memory.residents as usize, report.people - 4);
+    assert_eq!(report.variety.residents, report.memory.residents);
+    assert!(
+        (report.variety.entropy_median - 0.78).abs() < 0.02,
+        "the month's routine spread moved: {:?}",
+        report.variety.entropy_median
+    );
+    assert_eq!(
+        report.variety.contacts_min, 5,
+        "the loneliest inhabitant moved: {:?}",
+        report.variety
+    );
+    assert_eq!(
+        report.variety.quiet, 0,
+        "somebody lost everyone they talk to: {:?}",
+        report.variety
+    );
 }
 
 #[test]
