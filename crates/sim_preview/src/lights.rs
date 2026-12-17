@@ -19,9 +19,16 @@ pub fn build(
 ) {
     let d = &feed.data;
     let cube = meshes.add(Cuboid::default());
+    let disc = meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap());
     let lamp = materials.add(StandardMaterial {
         base_color: Color::srgb(1., 0.8, 0.45),
         unlit: true,
+        ..default()
+    });
+    let spill = materials.add(StandardMaterial {
+        base_color: Color::srgba(1., 0.74, 0.35, 0.11),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
         ..default()
     });
     for (j, r) in d.rooms.iter().enumerate() {
@@ -30,6 +37,21 @@ pub fn build(
         }
         let q = Quat::from_rotation_y(d.yaw(j) as f32);
         let (w, l) = (r.width as f32, r.depth as f32);
+        // Window light falling on the ground on both long sides, so a lit
+        // house still reads from far away.
+        for z in [-1., 1.] {
+            let at = center(r) + q * Vec3::new(0., 0.06, z * (l / 2. + 4.5));
+            commands.spawn((
+                Glow(j),
+                Mesh3d(disc.clone()),
+                MeshMaterial3d(spill.clone()),
+                Transform::from_translation(at)
+                    .with_rotation(q)
+                    .with_scale(Vec3::new(w * 0.9, 0.3, 14.)),
+                Visibility::Hidden,
+                NotShadowCaster,
+            ));
+        }
         for side in [-1., 1.] {
             for z in [-1., 1.] {
                 let at = center(r) + q * Vec3::new(side * w * 0.32, 2., z * (l / 2. + 0.36));
