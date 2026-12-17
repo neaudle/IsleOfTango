@@ -98,6 +98,8 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 - CLI chronicle: daily and weekly summaries, event search and parent-chain traces (`--chronicle`, `--search`, `--trace`).
 - egui inspector for the map and selected resident details.
 - Bevy 3D preview with resident following, camera controls and room inspection.
+- Seeded low heath and grass patches on the landscape; fruit in the upper meadow
+  follows actual berry stock, thinning with harvest and returning with regrowth.
 - Paused starts, fixed-minute starts and deterministic screenshot capture.
 - **Island** zooms out to the continuous 3D island; **Chart** opens the 2D map.
   The town terrain has tapered coastlines, and Kettle Reach has a detailed

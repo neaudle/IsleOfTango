@@ -178,7 +178,7 @@ fn main() {
                 activity::carry,
                 smoke::rise,
                 lights::shine,
-                goods::stock,
+                (goods::stock, wild::fruit_stock).chain(),
                 ambient::fly,
                 ambient::rain,
                 ambient::sway,

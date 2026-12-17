@@ -5,6 +5,96 @@ use crate::Feed;
 use crate::scene::{center, color};
 use bevy::prelude::*;
 
+const FRUIT_MARKERS: usize = 36;
+
+#[derive(Component)]
+pub(crate) struct WildFruit {
+    resource: usize,
+    rank: usize,
+    capacity: usize,
+}
+
+fn visible_markers(remaining: usize, capacity: usize) -> usize {
+    if capacity == 0 {
+        return 0;
+    }
+    (remaining.min(capacity) as u128 * FRUIT_MARKERS as u128).div_ceil(capacity as u128) as usize
+}
+
+pub(crate) fn fruit_stock(feed: Res<Feed>, mut fruit: Query<(&WildFruit, &mut Visibility)>) {
+    for (marker, mut visibility) in &mut fruit {
+        let count = feed
+            .view
+            .resources
+            .get(marker.resource)
+            .map_or(0, |stock| visible_markers(stock.source, marker.capacity));
+        let next = if marker.rank < count {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if *visibility != next {
+            *visibility = next;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fruit_markers_are_bounded_and_monotonic() {
+        assert_eq!(visible_markers(0, 400), 0);
+        assert_eq!(visible_markers(1, 400), 1);
+        assert_eq!(visible_markers(200, 400), 18);
+        assert_eq!(visible_markers(450, 400), 36);
+        assert_eq!(visible_markers(40, 0), 0);
+        let mut ranks: Vec<_> = (0..FRUIT_MARKERS).map(|n| n * 13 % FRUIT_MARKERS).collect();
+        ranks.sort();
+        assert_eq!(ranks, (0..FRUIT_MARKERS).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_real_berry_harvest_reduces_fruit_markers() {
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let resource = sim
+            .state()
+            .data
+            .resources
+            .iter()
+            .position(|r| r.key == "wild-berries")
+            .unwrap();
+        let limit = sim.state().data.resources[resource].limit;
+        let mut previous = sim.state().resources[resource];
+        let mut prior_harvest = sim.state().stats.harvested[resource];
+        for minute in (10..=14 * 1440).step_by(10) {
+            sim.advance(minute);
+            let stock = sim.state().resources[resource];
+            let (a, b) = (
+                visible_markers(previous.source, limit),
+                visible_markers(stock.source, limit),
+            );
+            let harvested = sim.state().stats.harvested[resource];
+            if harvested > prior_harvest && b < a {
+                eprintln!(
+                    "seed 42, meadow: minute {} stocked {} kg ({} markers), minute {} stocked {} kg ({} markers)",
+                    minute - 10,
+                    previous.source,
+                    a,
+                    minute,
+                    stock.source,
+                    b
+                );
+                return;
+            }
+            prior_harvest = harvested;
+            previous = stock;
+        }
+        panic!("a real berry harvest should visibly reduce the fruit");
+    }
+}
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -35,6 +125,11 @@ pub fn build(
             if r.building != "outside" || r.private {
                 continue;
             }
+            let berry_stock = d
+                .resources
+                .iter()
+                .enumerate()
+                .find(|(_, x)| x.work == j && x.key == "wild-berries");
             let at = center(r);
             let yaw = Quat::from_rotation_y(d.yaw(j) as f32);
             let mut put =
@@ -87,32 +182,6 @@ pub fn build(
                 id,
                 Vec3::new(0.3, 0.4, 0.9),
             );
-            // Where a resource is gathered, the thing gathered grows: berry
-            // bushes on a meadow someone picks, laid out around the clearing.
-            if d.resources
-                .iter()
-                .any(|x| x.work == j && x.edible && x.name.contains("berr"))
-            {
-                for k in 0..9 {
-                    let (a, rad) = (k as f32 * 2.4, 8. + (k % 3) as f32 * 4.);
-                    let p = Vec3::new(a.cos() * rad * 1.5, 0.7, a.sin() * rad * 0.9 - 3.);
-                    put(
-                        &rock,
-                        &leaf,
-                        p,
-                        Quat::from_rotation_y(a),
-                        Vec3::new(3.0, 1.7, 2.6),
-                    );
-                    for f in 0..4 {
-                        let o = Vec3::new(
-                            ((f * 3 + k) % 5) as f32 * 0.5 - 1.,
-                            0.9,
-                            ((f + k * 2) % 4) as f32 * 0.5 - 0.7,
-                        );
-                        put(&rock, &fruit, p + o, id, Vec3::splat(0.35));
-                    }
-                }
-            }
             if shore {
                 // Driftwood logs and stones thrown up by the tide.
                 for (k, (x, z, a)) in [(-4., -9., 0.3), (3., -11., -0.5), (9., 8., 1.1)]
@@ -147,6 +216,54 @@ pub fn build(
                         Quat::from_rotation_y(k as f32),
                         Vec3::new(s, 1.2, s),
                     );
+                }
+            }
+            if let Some((resource, berries)) = berry_stock {
+                // Keep these anchored to the same world ground as the picker.
+                let place = |local: Vec3| {
+                    let mut p = at + yaw * local;
+                    p.y = feed.ground.height(p.x as f64, p.z as f64) as f32 + local.y;
+                    p
+                };
+                let count = feed
+                    .view
+                    .resources
+                    .get(resource)
+                    .map_or(0, |stock| visible_markers(stock.source, berries.limit));
+                for k in 0..9 {
+                    let (a, rad) = (k as f32 * 2.4, 8. + (k % 3) as f32 * 4.);
+                    let p = Vec3::new(a.cos() * rad * 1.5, 0.7, a.sin() * rad * 0.9 - 3.);
+                    commands.spawn((
+                        Mesh3d(rock.clone()),
+                        MeshMaterial3d(leaf.clone()),
+                        Transform::from_translation(place(p))
+                            .with_rotation(yaw * Quat::from_rotation_y(a))
+                            .with_scale(Vec3::new(3.0, 1.45, 2.6)),
+                    ));
+                    for f in 0..4 {
+                        let rank = (k * 4 + f) * 13 % FRUIT_MARKERS;
+                        let o = Vec3::new(
+                            ((f * 3 + k) % 5) as f32 * 0.5 - 1.,
+                            0.79,
+                            ((f + k * 2) % 4) as f32 * 0.5 - 0.7,
+                        );
+                        let visibility = if rank < count {
+                            Visibility::Visible
+                        } else {
+                            Visibility::Hidden
+                        };
+                        commands.spawn((
+                            WildFruit {
+                                resource,
+                                rank,
+                                capacity: berries.limit,
+                            },
+                            Mesh3d(rock.clone()),
+                            MeshMaterial3d(fruit.clone()),
+                            Transform::from_translation(place(p + o)).with_scale(Vec3::splat(0.39)),
+                            visibility,
+                        ));
+                    }
                 }
             }
         }
