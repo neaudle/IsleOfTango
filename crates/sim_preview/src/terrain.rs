@@ -5,7 +5,7 @@
 use crate::scene::{color, land_limits};
 use crate::Feed;
 use bevy::asset::RenderAssetUsages;
-use bevy::light::NotShadowCaster;
+use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 
@@ -53,6 +53,9 @@ fn paint(z: f64, gap: f64) -> [f32; 4] {
     c.to_f32_array()
 }
 
+#[derive(Component)]
+pub struct Ground;
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -66,6 +69,26 @@ pub fn build(
         .iter()
         .map(|t| t.origin_x + d.shore_x)
         .collect();
+    // Wild places outside the plates, and the walks that reach them: the ground
+    // under these is kept level and dry so the road and the people stand on it.
+    let mut trails: Vec<[Vec2; 2]> = Vec::new();
+    for (j, r) in d.rooms.iter().enumerate() {
+        let c = Vec2::new(r.x as f32, r.y as f32);
+        let outside = plates.iter().all(|p| plate_gap(*p, r.x, r.y) > 0.);
+        if r.outdoor && r.building == "outside" && !r.private && outside {
+            let leg = d.leg(r.parent, j);
+            let mut last = None;
+            for k in 0..=48 {
+                let [x, y, _] = leg.sample(k as f64 / 48.).0;
+                let q = Vec2::new(x as f32, y as f32);
+                if let Some(l) = last {
+                    trails.push([l, q]);
+                }
+                last = Some(q);
+            }
+            trails.push([c, c]);
+        }
+    }
     let (nx, ny) = (
         ((X1 - X0) / CELL) as usize + 1,
         ((Y1 - Y0) / CELL) as usize + 1,
@@ -79,12 +102,31 @@ pub fn build(
                 .iter()
                 .map(|c| plate_gap(*c, x, z))
                 .fold(f64::MAX, f64::min);
-            let real = sim_core::geography::relief(seed, x, z);
+            let at = Vec2::new(x as f32, z as f32);
+            let way = trails
+                .iter()
+                .map(|[a, b]| {
+                    let v = *b - *a;
+                    let t = ((at - *a).dot(v) / v.length_squared().max(1e-6)).clamp(0., 1.);
+                    at.distance(*a + v * t) as f64
+                })
+                .fold(f64::MAX, f64::min);
+            let dry = gap == 0. || way <= 45.;
+            // The relief has detail finer than the grid: average a few samples so
+            // it reads as smooth ground, not as aliased ridges.
+            let h = CELL;
+            let mut sum = 0.;
+            for (u, v) in [-1., 0., 1.].iter().flat_map(|u| [-1., 0., 1.].map(|v| (*u, v))) {
+                sum += sim_core::geography::relief(seed, x + u * h, z + v * h);
+            }
+            let real = sum / 9.;
+            let real = if dry { real.max(2.) } else { real };
+            let gap = gap.min((way - 45.).max(0.) * 2.7);
             let y = if real < 0. {
                 // Water stays under the sea slab; only the shallows show.
                 if real > -60. { SEA_TOP as f64 + 0.15 } else { -4. }
             } else {
-                let s = (gap / BLEND).clamp(0., 1.);
+                let s = if dry { 0. } else { (gap / BLEND).clamp(0., 1.) };
                 let s = s * s * (3. - 2. * s);
                 // Hidden just under the plate, then rising to the real relief.
                 -0.6 + (real * RISE + 0.6) * s
@@ -118,5 +160,7 @@ pub fn build(
         })),
         Transform::default(),
         NotShadowCaster,
+        NotShadowReceiver,
+        Ground,
     ));
 }

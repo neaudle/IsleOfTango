@@ -18,6 +18,8 @@ pub(super) const VILLAGE_TOML: &str = concat!(
     "\n",
     include_str!("../../../content/rooms/bay.toml"),
     "\n",
+    include_str!("../../../content/rooms/wild.toml"),
+    "\n",
     include_str!("../../../content/people/reach.toml"),
     "\n",
     include_str!("../../../content/people/bay.toml"),
@@ -45,6 +47,8 @@ pub(super) struct Resolved {
     pub visit: Id,
     pub primary: Id,
     pub backup: Id,
+    pub trail: Id,
+    pub shore: Id,
 }
 
 fn keys<'a>(items: impl Iterator<Item = &'a String>) -> Result<BTreeMap<&'a str, Id>, String> {
@@ -198,11 +202,15 @@ impl Content {
             let backup = lookup(&services, &t.backup)?;
             let center = lookup(&rooms, &t.center)?;
             let gather = lookup(&rooms, &t.gather)?;
+            let trail = t.trail.as_deref().map_or(Ok(center), |k| lookup(&rooms, k))?;
+            let shore = t.shore.as_deref().map_or(Ok(center), |k| lookup(&rooms, k))?;
             if primary == backup
                 || t.full_slots == 0
                 || [
                     center,
                     gather,
+                    trail,
+                    shore,
                     self.objects[primary].room,
                     self.objects[backup].room,
                 ]
@@ -214,6 +222,8 @@ impl Content {
             index.towns.push(Resolved {
                 center,
                 gather,
+                trail,
+                shore,
                 primary,
                 backup,
                 visit: lookup(&towns, &t.visit)?,
@@ -260,6 +270,8 @@ impl Content {
                 "center" => Some(1),
                 "shop" => Some(2),
                 "market" => Some(3),
+                "trail" => Some(4),
+                "shore" => Some(5),
                 "home" => None,
                 _ => {
                     return Err(format!(
@@ -274,7 +286,14 @@ impl Content {
                         .towns
                         .iter()
                         .map(|town| {
-                            let want = [town.gather, town.center, town.backup, town.primary][which];
+                            let want = [
+                                town.gather,
+                                town.center,
+                                town.backup,
+                                town.primary,
+                                town.trail,
+                                town.shore,
+                            ][which];
                             // A room its people may not enter is no venue: the
                             // settlement takes its pleasure in the street.
                             if venue_rooms[want].private
@@ -708,6 +727,8 @@ mod tests {
             primary: "hot".into(),
             backup: "cold".into(),
             full_slots: 4,
+            trail: None,
+            shore: None,
         });
         for (key, location) in [("cold", "shop"), ("hot", "diner")] {
             let mut o = d.objects[0].clone();

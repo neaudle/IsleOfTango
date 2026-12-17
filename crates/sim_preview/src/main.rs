@@ -9,6 +9,7 @@ mod pip;
 mod scene;
 mod smoke;
 mod terrain;
+mod wild;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
@@ -161,6 +162,7 @@ fn main() {
                 goods::build,
                 pip::build,
                 terrain::build,
+                wild::build,
             ),
         )
         .add_systems(

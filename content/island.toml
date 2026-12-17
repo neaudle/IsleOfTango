@@ -1,6 +1,6 @@
 settlements=[
-{key="reach", name="Kettle Reach", origin_x=0.0, center="reach-market-walk", gather="reach-hall-yard", visit="bay", primary="reach-main", backup="reach-reserve", full_slots=18},
-{key="bay", name="Lantern Bay", origin_x=20000.0, center="bay-pier-walk", gather="bay-pavilion", visit="reach", primary="bay-main", backup="bay-reserve", full_slots=12}]
+{key="reach", name="Kettle Reach", origin_x=0.0, center="reach-market-walk", gather="reach-hall-yard", visit="bay", primary="reach-main", backup="reach-reserve", full_slots=18, trail="reach-ridge-trail", shore="reach-north-point"},
+{key="bay", name="Lantern Bay", origin_x=20000.0, center="bay-pier-walk", gather="bay-pavilion", visit="reach", primary="bay-main", backup="bay-reserve", full_slots=12, trail="bay-upper-meadow", shore="bay-strand"}]
 shore_x=-22.5
 span_m=40000.0
 population=4300
