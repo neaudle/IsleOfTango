@@ -176,8 +176,8 @@ pub struct Spread {
 }
 
 /// The shape of the bond network at the end of the window. Bond counts are
-/// directed, so a mutual pair counts twice, and strengths are the kernel's own
-/// resident-to-resident trust.
+/// directed. Mutual bonds count distinct pairs with positive trust in both
+/// directions. Mean strength uses the positive part of directed trust.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SocialGraph {
     pub bonds: u64,
@@ -527,6 +527,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         strongest: i32::MIN,
         ..Default::default()
     };
+    let mut focused_mutual = 0;
     let mut strength = 0i64;
     let mut partners = 0u64;
     for i in 0..residents {
@@ -536,8 +537,11 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             bonds.outstanding_favors += u64::from(bond.owed > 0);
             strength += bond.trust.max(0) as i64;
             bonds.strongest = bonds.strongest.max(bond.trust);
-            if bond.trust > 0 && sim.get(*j).bonds.contains_key(&i) {
-                bonds.mutual_bonds += 1
+            if i < *j && bond.trust > 0 && sim.get(*j).bonds.get(&i).is_some_and(|b| b.trust > 0) {
+                bonds.mutual_bonds += 1;
+                if cfg.focus == Some(i) || cfg.focus == Some(*j) {
+                    focused_mutual += 1;
+                }
             }
         }
         if a.bonds.is_empty() {
@@ -548,7 +552,6 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         }
     }
     let biological = needs.iter().map(|need| need.residents).sum::<usize>();
-    bonds.mutual_bonds /= 2;
     bonds.mean_strength = strength as f64 / bonds.bonds.max(1) as f64;
     bonds.mean_partners = partners as f64 / biological.max(1) as f64;
     if bonds.bonds == 0 {
@@ -602,11 +605,6 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         let a = sim.get(i);
         let (day, entropy, _, _) = profile(&hours[i]);
         let (home_room, job_room) = address[i];
-        let mutual = a
-            .bonds
-            .iter()
-            .filter(|(j, bond)| bond.trust > 0 && sim.get(**j).bonds.contains_key(&i))
-            .count();
         ResidentFocus {
             resident: i,
             settlement: settlement[home[i]].clone(),
@@ -627,7 +625,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             hunger_minutes: focus.hunger_minutes,
             unmet_meals: a.hungry - start_hungry[i],
             bonds: a.bonds.len(),
-            mutual_bonds: mutual,
+            mutual_bonds: focused_mutual,
             strongest_trust: a.bonds.values().map(|bond| bond.trust).max().unwrap_or(0),
             partners: folder.partners[i].len(),
             memories: a.memories.len(),

@@ -168,3 +168,34 @@ fn a_broken_configuration_is_rejected_before_the_run() {
     assert!(evaluate(&Config::new(1, 14, 1440)).is_err());
     assert!(Scenario::parse("nonsense").is_err());
 }
+
+#[test]
+fn mutual_trust_requires_two_positive_opinions() {
+    let mut sim = sim_core::Sim::new(42, VILLAGE);
+    sim.advance(6 * 1440);
+    let mut positive = std::collections::BTreeSet::new();
+    for i in 0..VILLAGE {
+        for (&j, bond) in &sim.get(i).bonds {
+            if bond.trust > 0 {
+                positive.insert((i, j));
+            }
+        }
+    }
+    let reciprocal: Vec<_> = positive
+        .iter()
+        .filter(|&&(i, j)| positive.contains(&(j, i)))
+        .collect();
+    assert!(reciprocal.len() < positive.len());
+    for focus in [0, VILLAGE - 1] {
+        let report = evaluate(&Config {
+            focus: Some(focus),
+            ..Config::new(42, VILLAGE, 6 * 1440)
+        })
+        .unwrap();
+        assert_eq!(report.bonds.mutual_bonds * 2, reciprocal.len() as u64);
+        assert_eq!(
+            report.focus.unwrap().mutual_bonds,
+            reciprocal.iter().filter(|pair| pair.0 == focus).count()
+        );
+    }
+}

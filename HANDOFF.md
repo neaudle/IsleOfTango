@@ -2,7 +2,7 @@
 
 ## Current objective
 
-2026-12-17. Verified renewable favors and two-sided partner counts. Next audit mutual trust in sim_doctor/src/metrics.rs. It currently counts a positive opinion and any return edge as mutual. Compare against both directed trust values in a real run.
+2026-12-17. Verified renewable favors and two-sided partner counts. Fixed mutual trust counting in sim_doctor/src/metrics.rs. Seed 42 month had 372 reciprocal positive pairs vs 628 reported. Added independent directed-edge test in tests/evaluation.rs. All 109 tests passed, report confirmed 372. Next fix home meals in sim_core/src/lib.rs. Finishing a meal checks only the first occupied inventory slot and can erase hunger without using food when equipment precedes the meal.
 
 ## Coordination
 
@@ -16,4 +16,4 @@ Use content/README.md for the 11 embedded TOML files and docs/ARCHITECTURE.md fo
 
 ## Verification
 
-Locked release workspace build and 108 tests passed. Seed 42 month matched day-15 restore, including four-worker checks in sim_doctor. Year completed without invariant failures. See PROGRESS.md. Existing unused mut warning in sim_core container test. Run cargo test --release --workspace --locked and cargo build --release --workspace --locked.
+Locked release workspace build and 109 tests passed. Seed 42 month matched day-15 restore, including four-worker checks in sim_doctor. Year completed without invariant failures. See PROGRESS.md. Existing unused mut warning in sim_core container test. Run cargo test --release --workspace --locked and cargo build --release --workspace --locked.
