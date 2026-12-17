@@ -56,9 +56,9 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Rain, sleet, snow, and hail
 - [ ] Snow accumulation and melting
 - [ ] Ground freezing and thawing
-- [ ] Seasonal daylight variation
+- [ ] Seasonal daylight variation (first version: sky.rs day length by latitude and date)
 - [ ] Sunrise, sunset, twilight, and moon phases (first version: sky.rs derives daylight, sun altitude, twilight and an 8-phase moon from latitude and clock; not yet consumed by plans or the observer)
-- [ ] Ocean currents, tides, and waves
+- [ ] Ocean currents, tides, and waves (first version: tides.rs semi-diurnal tide with spring/neap and wind-driven wave height and sea state; no currents, not yet consumed by plans)
 - [ ] Storm systems and coastal exposure
 - [ ] Local microclimates
 - [ ] Weather forecasting with uncertainty
