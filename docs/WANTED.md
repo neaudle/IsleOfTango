@@ -797,11 +797,11 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Fog and atmospheric visibility
 - [ ] Day-night lighting (first version: sun elevation lighting in scene.rs)
 - [ ] Interior lighting (first version: lights.rs: window glow and light pools when dark and room occupied; seed 42 22:00; contrast: empty rooms stay dark)
-- [ ] Seasonal visual changes
+- [ ] Seasonal visual changes (first version: grass, pines and shrubs re-tinted by the kernel's climate curve, ambient.rs `tint`; seed 42 `--minute 262900 --capture-town 440 370 700` midsummer lush green vs `--minute 394000` autumn ochre with orange shrubs vs default midwinter muted; limits: colour only, no leaf fall or snow cap, same curve as kernel temperature not a separate vegetation model)
 - [ ] Construction and deterioration
 - [ ] Smooth camera movement
 - [ ] Character-following camera (first version: Follow checkbox plus the Follow view inset)
-- [ ] Seamless zoom between island and room scales
+- [ ] Seamless zoom between island and room scales (first version: terrain.rs draws the kernel's regional relief as one 3D surface blended into each settlement plate, one sea slab, zoom to 45 km, top-bar 'Island' flies out with landmark/settlement labels; seed 42 `--capture-town 10000 -1500 34000` whole island vs `--capture-town 600 400 1800` Kettle Reach plate on the regional ground; limits: the detailed plates are compressed local inventions, so Lantern Bay's plate sits on a bay the relief shows as water at its south; ground colours are height bands, no vegetation at regional scale)
 - [ ] Building cutaway views
 - [ ] Multiple simultaneous observation views (first version: top-bar "Follow view" toggle opens a picture-in-picture over-the-shoulder camera on the selected resident, `crates/sim_preview/src/pip.rs`; checked seed 42 minute 5100 `--capture-resident 0 --pip`, Eva Holt seated at her home table; contrast: toggle off = single view. Limits: one fixed inset, no per-view tilt/zoom, not yet exercised with live clicking.)
 - [ ] Visual indication of actual ongoing activities (first version: stations, tools, smoke, dishes from kernel stock)

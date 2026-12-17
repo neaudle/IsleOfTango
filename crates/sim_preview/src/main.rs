@@ -8,6 +8,7 @@ mod panel;
 mod pip;
 mod scene;
 mod smoke;
+mod terrain;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
@@ -84,6 +85,19 @@ impl Default for View {
     }
 }
 impl View {
+    fn island(&mut self) {
+        self.aim = Vec3::new(10000., 0., 0.);
+        self.focus = self.aim;
+        self.zoom = 34000.;
+        self.span = self.zoom;
+        self.yaw = 0.;
+        self.tilt = 0.9;
+        self.follow = false;
+        self.inspect = false;
+        self.room = None;
+        self.roofs = true;
+        self.cut = false;
+    }
     fn harbor(&mut self) {
         self.aim = Vec3::new(39., 0., 323.);
         self.focus = self.aim;
@@ -146,6 +160,7 @@ fn main() {
                 ambient::build,
                 goods::build,
                 pip::build,
+                terrain::build,
             ),
         )
         .add_systems(
@@ -165,6 +180,7 @@ fn main() {
                 ambient::surge,
                 ambient::dampen,
                 ambient::drift_clouds,
+                ambient::tint,
                 pip::follow,
                 atmosphere,
                 capture,
@@ -542,7 +558,7 @@ fn control(
         }
     }
     if !v.pointer {
-        v.zoom = (v.zoom * (-scroll.delta.y.clamp(-6., 6.) * 0.16).exp()).clamp(7., 1800.)
+        v.zoom = (v.zoom * (-scroll.delta.y.clamp(-6., 6.) * 0.16).exp()).clamp(7., 45000.)
     }
     if v.follow {
         v.aim = location(&feed, v.selected);
@@ -558,6 +574,7 @@ fn control(
     v.span += (v.zoom - v.span) * alpha;
     let (mut camera, mut proj) = cam.into_inner();
     if let Projection::Orthographic(p) = &mut *proj {
+        p.far = v.span * 3. + 5000.;
         p.scaling_mode = bevy::camera::ScalingMode::FixedVertical {
             viewport_height: v.span,
         };
