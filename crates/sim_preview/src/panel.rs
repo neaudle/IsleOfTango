@@ -430,10 +430,40 @@ ui.collapsing("Beliefs",|ui|{ui.label(format!("{:?}",a.belief));});
 ui.collapsing("Memories",|ui|{for (id,note) in a.memories.iter().rev(){ui.label(format!("#{id} {note}"));}});
 ui.collapsing("Relationships",|ui|{for (&j,b) in &a.bonds{if ui.link(format!("{}   trust {:+}   met {}",d.people[j].name,b.trust,b.familiar)).clicked(){select(v,feed,j)}}});
 ui.strong("Recent events");
-for e in f.events.iter().filter(|e|e.actor==i||e.peer==Some(i)).take(8){if ui.link(format!("#{}  {}  {}",e.id,e.kind,e.detail.split('|').next().unwrap())).clicked(){v.history=true;v.event=Some(e.id)}}
+for e in f.events.iter().filter(|e|e.actor==i||e.peer==Some(i)).take(8){if ui.link(format!("#{}  {}  {}",e.id,e.kind,e.detail.split('|').next().unwrap())).clicked(){v.history=true;v.event_back.clear();v.event=Some(e.id)}}
 });});
 }
 
+impl View {
+    fn visit_event(&mut self, to: u64) {
+        const MAX_BACK: usize = 64;
+        if let Some(from) = self.event.filter(|&from| from != to) {
+            if self.event_back.len() == MAX_BACK {
+                self.event_back.remove(0);
+            }
+            self.event_back.push(from);
+        }
+        self.event = Some(to);
+    }
+}
+#[test]
+fn causal_breadcrumbs_are_bounded_and_backtracks_do_not_add_entries() {
+    let mut view = View::default();
+    for id in 1..=70 {
+        view.visit_event(id);
+    }
+    view.visit_event(70);
+    assert_eq!(view.event_back.len(), 64);
+    assert_eq!(view.event_back.first(), Some(&6));
+    view.event = view.event_back.pop();
+    assert_eq!(view.event, Some(69));
+    assert_eq!(view.event_back.len(), 63);
+}
+fn event_link(ui: &mut egui::Ui, v: &mut View, to: u64) {
+    if ui.link(format!("#{to}")).clicked() {
+        v.visit_event(to);
+    }
+}
 fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     let f = &feed.view;
@@ -456,9 +486,17 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     ui.add(egui::TextEdit::singleline(field).desired_width(88.));
                 }
                 if ui.button("Live").clicked() {
+                    v.event_back.clear();
                     v.event = None
                 }
             });
+            if v.event.is_some()
+                && ui
+                    .add_enabled(!v.event_back.is_empty(), egui::Button::new("Back"))
+                    .clicked()
+            {
+                v.event = v.event_back.pop();
+            }
             if let Some(id) = v.event {
                 if let Some(e) = f.events.iter().find(|e| e.id == id) {
                     ui.horizontal_wrapped(|ui| {
@@ -472,14 +510,37 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                             v.follow = true;
                             v.zoom = 45.;
                         }
-                        ui.label(format!("#{id} / parents"));
-                        for p in &e.parents {
-                            if ui.link(format!("#{p}")).clicked() {
-                                v.event = Some(*p)
+                        ui.strong(format!("#{id}   m{}   {}", e.time, e.kind));
+                    });
+                    ui.label(&e.detail);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Causes:");
+                        if e.parents.is_empty() {
+                            ui.weak("none recorded");
+                        }
+                        for &p in &e.parents {
+                            if f.events.iter().any(|row| row.id == p) {
+                                event_link(ui, v, p);
+                            } else {
+                                ui.weak(format!("#{p} (older than this view)"));
                             }
                         }
                     });
-                    ui.label(&e.detail);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Effects in view:");
+                        let mut effects = f
+                            .events
+                            .iter()
+                            .rev()
+                            .filter(|row| row.parents.contains(&id))
+                            .peekable();
+                        if effects.peek().is_none() {
+                            ui.weak("none in the recent log");
+                        }
+                        for row in effects {
+                            event_link(ui, v, row.id);
+                        }
+                    });
                 } else {
                     ui.label("Outside recent 384 events");
                 }
@@ -515,6 +576,7 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                         )
                         .clicked()
                     {
+                        v.event_back.clear();
                         v.event = Some(e.id)
                     }
                 }
