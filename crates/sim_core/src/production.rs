@@ -21,8 +21,13 @@ impl Sim {
     pub(super) fn refresh_supplies(&mut self, day: u64) {
         self.s.stock = self.s.data.supplies(self.agents.len());
         for (j, r) in self.s.data.resources.iter().enumerate() {
-            let supply = self.drainage.renewal(self.s.seed, day, r, &self.s.data.landmarks[r.site]);
-            self.s.resources[j].source = self.s.resources[j].source.saturating_add(supply).min(r.limit);
+            let supply = self
+                .drainage
+                .renewal(self.s.seed, day, r, &self.s.data.landmarks[r.site]);
+            self.s.resources[j].source = self.s.resources[j]
+                .source
+                .saturating_add(supply)
+                .min(r.limit);
             if !r.edible {
                 self.s.resources[j].stored = self.s.resources[j].stored.saturating_sub(r.daily_use);
             }
@@ -31,26 +36,24 @@ impl Sim {
     fn recipe_ready(&self, recipe: &Recipe) -> bool {
         let output = recipe.output_item;
         let container = recipe.output_container;
-        let has_room = self.s.container_inventory[container].iter().sum::<usize>()
+        let has_room = self.s.container_inventory[container]
+            .iter()
+            .map(|slot| slot.count)
+            .sum::<usize>()
             < self.s.data.containers[container].capacity;
-        let output_available = self.s.container_inventory[container][output] == 0;
+        let output_available = self.s.container_inventory[container][output].count == 0;
         has_room
             && output_available
             && recipe.inputs.iter().all(|input| {
                 let resource = &self.s.data.resources[input.resource_id];
-                self.s.resources[input.resource_id].stored >= input.kg.saturating_add(resource.daily_use)
+                self.s.resources[input.resource_id].stored
+                    >= input.kg.saturating_add(resource.daily_use)
             })
     }
     fn craft_at(&mut self, i: Id, work: Id) -> bool {
-        let Some(recipe_id) = self
-            .s
-            .data
-            .recipes
-            .iter()
-            .position(|recipe| {
-                recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
-            })
-        else {
+        let Some(recipe_id) = self.s.data.recipes.iter().position(|recipe| {
+            recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
+        }) else {
             return false;
         };
         let recipe = &self.s.data.recipes[recipe_id];
@@ -77,16 +80,22 @@ impl Sim {
         for &(resource, kg) in &inputs {
             self.s.resources[resource].stored -= kg;
         }
-        self.s.container_inventory[container][item] = 1;
-        self.s.container_uses[container][item] = self.s.data.items[item].uses;
+        self.s.container_inventory[container][item] = ItemStack::one(&self.s.data.items[item]);
         self.s.stats.crafted += 1;
-        self.log(i, "production", "crafted", None, detail, vec![]);
-        self.s.events.back_mut().unwrap().payload = Payload::Craft {
-            recipe: recipe_id,
-            inputs,
-            item,
-            container,
-        };
+        self.log(
+            i,
+            "production",
+            "crafted",
+            None,
+            detail,
+            Payload::Craft {
+                recipe: recipe_id,
+                inputs,
+                item,
+                container,
+            },
+            vec![],
+        );
         true
     }
     #[cfg(test)]
@@ -131,7 +140,8 @@ impl Sim {
             || resource
                 .storage_capacity
                 .is_some_and(|capacity| self.s.resources[id].stored >= capacity)
-            || (resource.service.is_none() && self.s.resources[id].gathered >= resource.take * FIELD_FULL)
+            || (resource.service.is_none()
+                && self.s.resources[id].gathered >= resource.take * FIELD_FULL)
         {
             return if craft_bonus > 0 { craft_bonus } else { -200 };
         }
@@ -151,36 +161,6 @@ impl Sim {
         }
     }
 
-    /// The best vehicle the work can be hauled with: carried by the resident
-    /// or hanging in the cabinet of the room, whichever carries more.
-    fn vehicle_for(&self, i: Id, work: Id) -> Option<(Id, Option<Id>)> {
-        self.s
-            .data
-            .items
-            .iter()
-            .enumerate()
-            .filter(|(_, item)| {
-                item.category == "tool"
-                    && item.carry_kg > 0
-                    && item.work_room.is_none_or(|room| room == work)
-            })
-            .filter_map(|(item, _)| {
-                if self.get(i).inventory[item] > 0 && self.get(i).item_uses[item] > 0 {
-                    Some((item, None))
-                } else {
-                    self.s.data.containers.iter().enumerate().find_map(
-                        |(container, definition)| {
-                            (definition.category == "storage"
-                                && definition.room == Some(work)
-                                && self.s.container_inventory[container][item] > 0
-                                && self.s.container_uses[container][item] > 0)
-                                .then_some((item, Some(container)))
-                        },
-                    )
-                }
-            })
-            .max_by_key(|(item, _)| self.s.data.items[*item].carry_kg)
-    }
     /// A shift spent carrying what the last shifts gathered to the room that
     /// needs it. A body carries `HAND_KG` a trip; a vehicle carries its own
     /// load and goes at its own pace, so what a shift moves is the trips the
@@ -217,7 +197,7 @@ impl Sim {
         if kg_here == 0 || room == 0 || (kg_here < take * HAUL_AT && !drained) {
             return false;
         }
-        let vehicle = self.vehicle_for(i, work);
+        let vehicle = self.best_tool(i, work, |t| t.carry_kg);
         let (load, pace) = vehicle.map_or((HAND_KG, 100), |(item, _)| {
             let v = &self.s.data.items[item];
             (v.carry_kg, if v.pace == 0 { 100 } else { v.pace })
@@ -242,30 +222,14 @@ impl Sim {
                 self.traffic(work, destination);
             }
         }
-        let mut worn = None;
-        if let Some((item, container)) = vehicle {
-            let remaining = if let Some(container) = container {
-                let uses = &mut self.s.container_uses[container][item];
-                *uses = uses.saturating_sub(1);
-                let r = *uses;
-                if r == 0 {
-                    self.s.container_inventory[container][item] = 0;
-                }
-                r
-            } else {
-                let uses = &mut self.edit(i).item_uses[item];
-                *uses = uses.saturating_sub(1);
-                *uses
-            };
-            self.s.stats.item_used += 1;
-            worn = Some(remaining);
-        }
-        let how = match (vehicle, worn) {
-            (Some((item, _)), Some(uses)) => format!(
+        let how = if let Some((item, cabinet)) = vehicle {
+            let uses = self.wear_tool(i, item, cabinet);
+            format!(
                 "by {} ({uses} uses remaining)",
                 self.s.data.items[item].name
-            ),
-            _ => "by hand".to_string(),
+            )
+        } else {
+            "by hand".to_string()
         };
         self.s.stats.hauled += kg as u64;
         self.log(
@@ -277,15 +241,15 @@ impl Sim {
                 "{name}: {kg} kg in {trips} trip(s) {how} to {}, {} kg still at the source",
                 self.s.data.rooms[destination].key, self.s.resources[j].gathered
             ),
+            Payload::Haul {
+                resource: j,
+                kg,
+                trips,
+                destination,
+                vehicle: vehicle.map(|(item, _)| item),
+            },
             vec![],
         );
-        self.s.events.back_mut().unwrap().payload = Payload::Haul {
-            resource: j,
-            kg,
-            trips,
-            destination,
-            vehicle: vehicle.map(|(item, _)| item),
-        };
         true
     }
     fn sea_closure(&self, id: Id) -> Option<geography::Sea> {
@@ -309,36 +273,13 @@ impl Sim {
                     self.weather().wind_kmh,
                     sea.fetch_m
                 ),
+                Payload::Failure,
                 vec![],
             );
             return;
         }
         let inventory = self.s.resources[j].stored;
-        let tool =
-            self.s
-                .data
-                .items
-                .iter()
-                .enumerate()
-                .filter(|(_, item)| {
-                    item.category == "tool" && item.work_room.is_none_or(|room| room == work)
-                })
-                .filter_map(|(item, _)| {
-                    if self.get(i).inventory[item] > 0 && self.get(i).item_uses[item] > 0 {
-                        Some((item, None))
-                    } else {
-                        self.s.data.containers.iter().enumerate().find_map(
-                            |(container, definition)| {
-                                (definition.category == "storage"
-                                    && definition.room == Some(work)
-                                    && self.s.container_inventory[container][item] > 0
-                                    && self.s.container_uses[container][item] > 0)
-                                    .then_some((item, Some(container)))
-                            },
-                        )
-                    }
-                })
-                .max_by_key(|(item, _)| self.s.data.items[*item].harvest_bonus);
+        let tool = self.best_tool(i, work, |t| t.harvest_bonus);
         let (kg, site, name, remaining, destination, service, tool) = {
             let resource = &self.s.data.resources[j];
             let reserve = if resource.edible {
@@ -346,11 +287,9 @@ impl Sim {
             } else {
                 0
             };
-            let storage = resource
-                .storage_capacity
-                .map_or(usize::MAX, |capacity| {
-                    capacity.saturating_sub(inventory + self.s.resources[j].gathered)
-                });
+            let storage = resource.storage_capacity.map_or(usize::MAX, |capacity| {
+                capacity.saturating_sub(inventory + self.s.resources[j].gathered)
+            });
             let available = self.s.resources[j].source.saturating_sub(reserve);
             let base_kg = available.min(resource.take).min(storage);
             let bonus = tool.map_or(0, |(item, _)| self.s.data.items[item].harvest_bonus);
@@ -376,20 +315,7 @@ impl Sim {
         };
         let (tool_name, uses_remaining, tool_item, tool_container) =
             if let Some((item, container)) = tool {
-                let uses_remaining = if let Some(container) = container {
-                    let uses = &mut self.s.container_uses[container][item];
-                    *uses -= 1;
-                    let remaining = *uses;
-                    if remaining == 0 {
-                        self.s.container_inventory[container][item] = 0;
-                    }
-                    remaining
-                } else {
-                    let uses = &mut self.edit(i).item_uses[item];
-                    *uses -= 1;
-                    *uses
-                };
-                self.s.stats.item_used += 1;
+                let uses_remaining = self.wear_tool(i, item, container);
                 (
                     Some(if let Some(container) = container {
                         format!(
@@ -412,8 +338,7 @@ impl Sim {
             self.s.resources[j].gathered += kg;
         }
         self.s.stats.harvested[j] += kg;
-        self.log(
-            i,
+        self.log(i,
             "resources",
             "harvest",
             None,
@@ -427,16 +352,14 @@ impl Sim {
                     self.s.data.rooms[destination].key
                 ),
             },
-            vec![],
-        );
-        self.s.events.back_mut().unwrap().payload = Payload::Harvest {
+            Payload::Harvest {
             site,
             kg,
             destination: Some(destination),
             tool: tool_item,
             uses_remaining,
             tool_container,
-        };
+        },vec![]);
     }
 }
 

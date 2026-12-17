@@ -120,7 +120,10 @@ fn print_roads(sim: &Sim) {
         );
     }
     for s in net.unreached() {
-        println!("roads cut off: {} (no passable grade from the network)", s.name);
+        println!(
+            "roads cut off: {} (no passable grade from the network)",
+            s.name
+        );
     }
 }
 
@@ -132,15 +135,32 @@ fn print_report(sim: &Sim) {
         sim.s.data.settlements[0].name, sim.s.data.island, sim.s.data.year, sim.s.seed
     );
     let data = &sim.s.data;
-    println!("{} individually scheduled, {} background",data.people.len(),data.background_population());
+    println!(
+        "{} individually scheduled, {} background",
+        data.people.len(),
+        data.background_population()
+    );
     for site in data.sites() {
         match site.id {
-            SiteId::Settlement(_) => println!("{} | {} rooms, {} residents",site.name,site.rooms,site.residents),
+            SiteId::Settlement(_) => println!(
+                "{} | {} rooms, {} residents",
+                site.name, site.rooms, site.residents
+            ),
             SiteId::Landmark(j) if site.resources > 0 => {
-                let access = data.town_sites().iter().enumerate()
-                    .filter_map(|(k,t)| sim.foot_minutes(k,j).map(|m| (m,&t.name)))
-                    .min().map_or_else(|| "no regional route".to_string(), |(m,t)| format!("{m} min from {t}"));
-                println!("{} | outpost, {} resources, {access}",site.name,site.resources);
+                let access = data
+                    .town_sites()
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(k, t)| sim.foot_minutes(k, j).map(|m| (m, &t.name)))
+                    .min()
+                    .map_or_else(
+                        || "no regional route".to_string(),
+                        |(m, t)| format!("{m} min from {t}"),
+                    );
+                println!(
+                    "{} | outpost, {} resources, {access}",
+                    site.name, site.resources
+                );
             }
             _ => {}
         }
@@ -148,7 +168,11 @@ fn print_report(sim: &Sim) {
     for (j, r) in sim.s.data.resources.iter().enumerate() {
         println!(
             "{} / {} ({:?}): {} kg remaining, {} kg harvested",
-            sim.s.data.landmarks[r.site].name, r.name, r.origin, sim.s.resources[j].source, stats.harvested[j]
+            sim.s.data.landmarks[r.site].name,
+            r.name,
+            r.origin,
+            sim.s.resources[j].source,
+            stats.harvested[j]
         );
     }
     println!("Conditions {:?}", sim.weather());

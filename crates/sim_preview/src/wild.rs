@@ -1,8 +1,8 @@
 //! The wild places residents walk out to (a ridge trail, a meadow, two bits of
 //! coast): the kernel keeps them as ordinary rooms, so the preview only has to
 //! furnish them. Everything here is local decor around a real room.
-use crate::scene::{center, color};
 use crate::Feed;
+use crate::scene::{center, color};
 use bevy::prelude::*;
 
 pub fn build(
@@ -25,7 +25,9 @@ pub fn build(
     );
     for t in &d.settlements {
         for (key, shore) in [(&t.trail, false), (&t.shore, true)] {
-            let Some(j) = key.as_ref().and_then(|k| d.rooms.iter().position(|r| &r.key == k))
+            let Some(j) = key
+                .as_ref()
+                .and_then(|k| d.rooms.iter().position(|r| &r.key == k))
             else {
                 continue;
             };
@@ -35,34 +37,78 @@ pub fn build(
             }
             let at = center(r);
             let yaw = Quat::from_rotation_y(d.yaw(j) as f32);
-            let mut put = |m: &Handle<Mesh>, mat: &Handle<StandardMaterial>, p: Vec3, q: Quat, s: Vec3| {
-                commands.spawn((
-                    Mesh3d(m.clone()),
-                    MeshMaterial3d(mat.clone()),
-                    Transform {
-                        translation: at + yaw * p,
-                        rotation: yaw * q,
-                        scale: s,
-                    },
-                ));
-            };
+            let mut put =
+                |m: &Handle<Mesh>, mat: &Handle<StandardMaterial>, p: Vec3, q: Quat, s: Vec3| {
+                    commands.spawn((
+                        Mesh3d(m.clone()),
+                        MeshMaterial3d(mat.clone()),
+                        Transform {
+                            translation: at + yaw * p,
+                            rotation: yaw * q,
+                            scale: s,
+                        },
+                    ));
+                };
             let id = Quat::IDENTITY;
             // A trail post with its sign, where the walk arrives.
-            put(&cube, &post, Vec3::new(14., 1.2, -10.), id, Vec3::new(0.3, 2.4, 0.3));
-            put(&cube, &wood, Vec3::new(14., 2.1, -10.), id, Vec3::new(2.0, 0.6, 0.15));
+            put(
+                &cube,
+                &post,
+                Vec3::new(14., 1.2, -10.),
+                id,
+                Vec3::new(0.3, 2.4, 0.3),
+            );
+            put(
+                &cube,
+                &wood,
+                Vec3::new(14., 2.1, -10.),
+                id,
+                Vec3::new(2.0, 0.6, 0.15),
+            );
             // A bench to sit on and look from.
-            put(&cube, &wood, Vec3::new(-10., 0.45, 9.), id, Vec3::new(4., 0.25, 1.1));
-            put(&cube, &post, Vec3::new(-11.4, 0.2, 9.), id, Vec3::new(0.3, 0.4, 0.9));
-            put(&cube, &post, Vec3::new(-8.6, 0.2, 9.), id, Vec3::new(0.3, 0.4, 0.9));
+            put(
+                &cube,
+                &wood,
+                Vec3::new(-10., 0.45, 9.),
+                id,
+                Vec3::new(4., 0.25, 1.1),
+            );
+            put(
+                &cube,
+                &post,
+                Vec3::new(-11.4, 0.2, 9.),
+                id,
+                Vec3::new(0.3, 0.4, 0.9),
+            );
+            put(
+                &cube,
+                &post,
+                Vec3::new(-8.6, 0.2, 9.),
+                id,
+                Vec3::new(0.3, 0.4, 0.9),
+            );
             // Where a resource is gathered, the thing gathered grows: berry
             // bushes on a meadow someone picks, laid out around the clearing.
-            if d.resources.iter().any(|x| x.work == j && x.edible && x.name.contains("berr")) {
+            if d.resources
+                .iter()
+                .any(|x| x.work == j && x.edible && x.name.contains("berr"))
+            {
                 for k in 0..9 {
                     let (a, rad) = (k as f32 * 2.4, 8. + (k % 3) as f32 * 4.);
                     let p = Vec3::new(a.cos() * rad * 1.5, 0.7, a.sin() * rad * 0.9 - 3.);
-                    put(&rock, &leaf, p, Quat::from_rotation_y(a), Vec3::new(3.0, 1.7, 2.6));
+                    put(
+                        &rock,
+                        &leaf,
+                        p,
+                        Quat::from_rotation_y(a),
+                        Vec3::new(3.0, 1.7, 2.6),
+                    );
                     for f in 0..4 {
-                        let o = Vec3::new(((f * 3 + k) % 5) as f32 * 0.5 - 1., 0.9, ((f + k * 2) % 4) as f32 * 0.5 - 0.7);
+                        let o = Vec3::new(
+                            ((f * 3 + k) % 5) as f32 * 0.5 - 1.,
+                            0.9,
+                            ((f + k * 2) % 4) as f32 * 0.5 - 0.7,
+                        );
                         put(&rock, &fruit, p + o, id, Vec3::splat(0.35));
                     }
                 }
@@ -77,12 +123,19 @@ pub fn build(
                         &log,
                         &drift,
                         Vec3::new(x, 0.3, z),
-                        Quat::from_rotation_y(a) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                        Quat::from_rotation_y(a)
+                            * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
                         Vec3::new(0.5 + k as f32 * 0.1, 5. + k as f32, 0.5),
                     );
                 }
                 for (x, z) in [(-14., -2.), (12., 2.), (6., 11.)] {
-                    put(&rock, &stone, Vec3::new(x, 0.3, z), id, Vec3::new(2.4, 1.0, 1.8));
+                    put(
+                        &rock,
+                        &stone,
+                        Vec3::new(x, 0.3, z),
+                        id,
+                        Vec3::new(2.4, 1.0, 1.8),
+                    );
                 }
             } else {
                 // A cairn on the high ground.

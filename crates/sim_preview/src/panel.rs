@@ -182,7 +182,11 @@ pub fn panel(
                         focus(v, center(&d.rooms[j]), 40.);
                     }
                 }
-                if ui.button("Island").on_hover_text("Fly out to the whole island").clicked() {
+                if ui
+                    .button("Island")
+                    .on_hover_text("Fly out to the whole island")
+                    .clicked()
+                {
                     v.island();
                 }
                 ui.toggle_value(&mut v.atlas, "Chart");
@@ -246,7 +250,7 @@ pub fn panel(
             egui::Order::Background,
             egui::Id::new("island labels"),
         ));
-        for (m,site) in d.landmarks.iter().zip(d.landmark_sites()) {
+        for (m, site) in d.landmarks.iter().zip(d.landmark_sites()) {
             if site.part_of.is_some() {
                 continue;
             }
@@ -585,7 +589,8 @@ if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1))
 ui.label(format!("Plan {:?}\nTask: {}\nGoal: {}",a.plan,p.task,p.goal));
 ui.separator();
 ui.label(format!("Hunger {}   Fatigue {}   Strain {}\nThermal gap {}   Emotion {}   Mood {}\nSocial {}   Duty {}   Community {}",a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood,p.social,p.duty,p.community));
-for (item,&n) in d.items.iter().zip(&a.inventory) {
+for (item,slot) in d.items.iter().zip(&a.inventory) {
+    let n=slot.count;
     if n>0 && item.category=="meal" {ui.colored_label(MINT,format!("Packed for home   {n} x {}",item.name));}
 }
 ui.collapsing("Decisions",|ui|{ui.label(&a.scores);});

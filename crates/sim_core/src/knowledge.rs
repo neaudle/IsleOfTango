@@ -21,11 +21,18 @@ impl Sim {
         let time = self.s.clock.now;
         let closed = self.closed(local);
         let note = format!("Cafe closed = {closed}");
-        let evidence = self.log(i, "perception", "read sign", None, note.clone(), vec![]);
-        self.s.events.back_mut().unwrap().payload = Payload::Service {
-            closed,
-            confidence: 100,
-        };
+        let evidence = self.log(
+            i,
+            "perception",
+            "read sign",
+            None,
+            note.clone(),
+            Payload::Service {
+                closed,
+                confidence: 100,
+            },
+            vec![],
+        );
         self.edit(i).belief = Some(Belief {
             district: local,
             day: time / 1440,
@@ -96,6 +103,10 @@ impl Sim {
                             "Competing account: {note}; prior account closed = {}",
                             existing.closed
                         ),
+                        Payload::Service {
+                            closed: b.closed,
+                            confidence,
+                        },
                         vec![b.evidence, event, existing.evidence],
                     );
                     self.edit(y).cause = evidence;
@@ -119,12 +130,12 @@ impl Sim {
                     "share",
                     Some(y),
                     note.clone(),
+                    Payload::Service {
+                        closed: b.closed,
+                        confidence,
+                    },
                     vec![b.evidence, event],
                 );
-                self.s.events.back_mut().unwrap().payload = Payload::Service {
-                    closed: b.closed,
-                    confidence,
-                };
                 self.edit(y).belief = Some(Belief {
                     source: x,
                     confidence,

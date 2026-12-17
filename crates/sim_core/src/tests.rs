@@ -109,7 +109,7 @@ fn island_roster() {
             .count(),
         28
     );
-    for (j,r) in s.s.data.resources.iter().enumerate() {
+    for (j, r) in s.s.data.resources.iter().enumerate() {
         assert!(s.s.resources[j].source <= r.limit);
         if r.edible {
             assert!(s.s.resources[j].source >= r.limit / 4)
@@ -168,12 +168,13 @@ fn berry_picker_works_on_the_meadow() {
         if s.get(picker).act == Act::Work && s.get(picker).room == meadow {
             worked += 10;
         }
-        harvests += s
-            .s
-            .events
-            .iter()
-            .filter(|e| e.id >= seen && e.actor == picker && e.room == meadow && e.system == "resources")
-            .count();
+        harvests +=
+            s.s.events
+                .iter()
+                .filter(|e| {
+                    e.id >= seen && e.actor == picker && e.room == meadow && e.system == "resources"
+                })
+                .count();
         seen = s.s.events.back().map_or(seen, |e| e.id + 1);
     }
     println!("berry picker worked {worked} min on the meadow, {harvests} resource events");

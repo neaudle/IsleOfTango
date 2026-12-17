@@ -57,7 +57,7 @@ impl Sim {
                     );
                 }
             }
-            let mut inventory = vec![0; data.items.len()];
+            let mut inventory = vec![ItemStack::default(); data.items.len()];
             let carried_capacity = data
                 .containers
                 .iter()
@@ -68,19 +68,18 @@ impl Sim {
                 let mut carried = 0;
                 if let Some(item) = data.items.iter().position(|item| item.key == "rain-cape") {
                     if draw(seed, i, 11) % 3 == 0 {
-                        inventory[item] = 1;
+                        inventory[item] = ItemStack::one(&data.items[item]);
                         carried += 1;
                     }
                 }
                 if carried < carried_capacity {
                     if let Some(item) = data.items.iter().position(|item| item.key == "field-kit") {
                         if draw(seed, i, 12) % 4 == 0 {
-                            inventory[item] = 1;
+                            inventory[item] = ItemStack::one(&data.items[item]);
                         }
                     }
                 }
             }
-            let item_uses = data.initial_tool_uses(&inventory);
             // A resident arrives knowing something: the trade they were
             // written with is the family they have spent hours at, and the
             // liking they were written with is the hobby they came with.
@@ -124,7 +123,6 @@ impl Sim {
                 hobby,
                 retry_meal: BTreeMap::new(),
                 inventory,
-                item_uses,
                 seat: None,
                 partner: None,
                 room: p.home,
@@ -150,7 +148,8 @@ impl Sim {
                 hungry: 0,
             })
         }
-        let mut container_inventory = vec![vec![0; data.items.len()]; data.containers.len()];
+        let mut container_inventory =
+            vec![vec![ItemStack::default(); data.items.len()]; data.containers.len()];
         // The tool a piece of work is done with hangs in the room that work is
         // done in: content pairs the two, a tool naming the room it is a tool
         // for and a cabinet naming the room it stands in. One tool hangs in one
@@ -171,7 +170,7 @@ impl Sim {
                 })
             };
             if let Some(cabinet) = in_room(true).or_else(|| in_room(false)) {
-                container_inventory[cabinet][item] = 1;
+                container_inventory[cabinet][item] = ItemStack::one(tool);
             }
         }
         for (container, stock) in container_inventory.iter_mut().enumerate() {
@@ -181,7 +180,7 @@ impl Sim {
                     .iter()
                     .position(|item| item.key == "pantry-bread")
                 {
-                    stock[item] = 6;
+                    stock[item].count = 6;
                 }
             }
             if data.containers[container].key == "bay-pantry" {
@@ -190,22 +189,23 @@ impl Sim {
                     .iter()
                     .position(|item| item.key == "pantry-bread")
                 {
-                    stock[item] = 4;
+                    stock[item].count = 4;
                 }
             }
         }
-        let container_uses = container_inventory
-            .iter()
-            .map(|stock| data.initial_tool_uses(stock))
-            .collect();
         Self::restore(
             State {
                 surfaces: vec![],
-                resources: data.resources.iter().map(|r| ResourceStock {
-                    source: r.initial_kg, gathered: 0, stored: 0,
-                }).collect(),
+                resources: data
+                    .resources
+                    .iter()
+                    .map(|r| ResourceStock {
+                        source: r.initial_kg,
+                        gathered: 0,
+                        stored: 0,
+                    })
+                    .collect(),
                 container_inventory,
-                container_uses,
                 version: SAVE_VERSION,
                 seed,
                 clock: Clock::default(),
@@ -213,7 +213,6 @@ impl Sim {
                 data,
                 stats: Stats::default(),
                 events: Default::default(),
-
             },
             agents,
         )

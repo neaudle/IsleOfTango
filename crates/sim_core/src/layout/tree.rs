@@ -31,7 +31,14 @@ const KINDS: &[(&str, &str)] = &[
     ("people/", "people"),
 ];
 /// Sections a resident file groups its fields under; they are flattened.
-const PERSON_SECTIONS: &[&str] = &["identity", "place", "personality", "story", "relations", "craft"];
+const PERSON_SECTIONS: &[&str] = &[
+    "identity",
+    "place",
+    "personality",
+    "story",
+    "relations",
+    "craft",
+];
 
 pub(crate) fn village_toml() -> &'static str {
     static DOC: OnceLock<String> = OnceLock::new();
@@ -44,7 +51,10 @@ pub(crate) fn village_toml() -> &'static str {
 fn keys_of(items: &[Table]) -> Result<BTreeMap<String, i64>, String> {
     let mut map = BTreeMap::new();
     for (i, t) in items.iter().enumerate() {
-        let key = t.get("key").and_then(Value::as_str).ok_or("entry without a key")?;
+        let key = t
+            .get("key")
+            .and_then(Value::as_str)
+            .ok_or("entry without a key")?;
         if map.insert(key.to_string(), i as i64).is_some() {
             return Err(format!("duplicate key {key:?}"));
         }
@@ -106,13 +116,17 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
     let bodies = keys_of(&get(&kinds, "bodies")).map_err(|e| format!("bodies: {e}"))?;
     let shifts = keys_of(&get(&kinds, "hours")).map_err(|e| format!("hours: {e}"))?;
     let at = |what: &str, t: &Table| {
-        format!("{what} {}", t.get("key").and_then(Value::as_str).unwrap_or("?"))
+        format!(
+            "{what} {}",
+            t.get("key").and_then(Value::as_str).unwrap_or("?")
+        )
     };
     for room in kinds.entry("rooms").or_default() {
         link(room, "parent", &rooms).map_err(|e| format!("{}: {e}", at("room", room)))?;
     }
     for container in kinds.entry("containers").or_default() {
-        link(container, "owner", &people).map_err(|e| format!("{}: {e}", at("container", container)))?;
+        link(container, "owner", &people)
+            .map_err(|e| format!("{}: {e}", at("container", container)))?;
     }
     for resource in kinds.entry("resources").or_default() {
         let who = at("resource", resource);
@@ -121,13 +135,20 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
     }
     for (i, person) in kinds.entry("people").or_default().iter_mut().enumerate() {
         let who = at("resident", person);
-        for (field, map) in [("home", &rooms), ("job", &rooms), ("friend", &people), ("body", &bodies)] {
+        for (field, map) in [
+            ("home", &rooms),
+            ("job", &rooms),
+            ("friend", &people),
+            ("body", &bodies),
+        ] {
             link(person, field, map).map_err(|e| format!("{who}: {e}"))?;
         }
         if let Some(Value::Array(hours)) = person.get_mut("hours") {
             for hour in hours {
                 if let Value::String(key) = hour {
-                    let index = shifts.get(key.as_str()).ok_or_else(|| format!("{who}: unknown hour {key:?}"))?;
+                    let index = shifts
+                        .get(key.as_str())
+                        .ok_or_else(|| format!("{who}: unknown hour {key:?}"))?;
                     *hour = Value::Integer(*index);
                 }
             }
@@ -140,7 +161,10 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
         }
     }
     for (array, list) in kinds {
-        root.insert(array.into(), Value::Array(list.into_iter().map(Value::Table).collect()));
+        root.insert(
+            array.into(),
+            Value::Array(list.into_iter().map(Value::Table).collect()),
+        );
     }
     Ok(root)
 }
@@ -173,10 +197,17 @@ mod tests {
 
     #[test]
     fn stray_files_and_dangling_references_are_refused() {
-        assert!(assemble(&[("misc/0.toml", "a=1")]).unwrap_err().contains("known content directory"));
+        assert!(
+            assemble(&[("misc/0.toml", "a=1")])
+                .unwrap_err()
+                .contains("known content directory")
+        );
         let dangling = [("rooms/x/0.toml", "key=\"a\"\nparent=\"nowhere\"")];
         assert!(assemble(&dangling).unwrap_err().contains("nowhere"));
-        let twice = [("rooms/x/0.toml", "key=\"a\""), ("rooms/y/1.toml", "key=\"a\"")];
+        let twice = [
+            ("rooms/x/0.toml", "key=\"a\""),
+            ("rooms/y/1.toml", "key=\"a\""),
+        ];
         assert!(assemble(&twice).unwrap_err().contains("duplicate"));
     }
 

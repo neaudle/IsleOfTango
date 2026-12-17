@@ -4,15 +4,16 @@ mod actions;
 mod bootstrap;
 mod conditions;
 mod content;
+mod events;
 mod forecast;
 pub mod geography;
 mod inventory;
 mod knowledge;
 mod layout;
-mod sites;
 mod persistence;
 mod planning;
 mod production;
+mod sites;
 mod skills;
 mod sky;
 mod social;
@@ -28,9 +29,11 @@ mod tests;
 pub use access::Entry;
 pub use conditions::{Precip, Visibility};
 pub use content::*;
-pub use sites::{Site, SiteId, regional_minutes};
+pub use events::{Event, Payload};
 pub use forecast::Forecast;
+pub use inventory::ItemStack;
 use layout::Index;
+pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
@@ -97,55 +100,6 @@ impl Sim {
     fn edit(&mut self, i: Id) -> &mut Agent {
         &mut self.agents[i]
     }
-    fn log(
-        &mut self,
-        i: Id,
-        system: &str,
-        kind: &str,
-        peer: Option<Id>,
-        detail: String,
-        mut parents: Vec<u64>,
-    ) -> u64 {
-        let room = self.get(i).room;
-        let cause = self.get(i).cause;
-        let act = self.get(i).act;
-        let hobby = self.get(i).hobby;
-        let payload = if kind == "complete" {
-            Payload::Activity {
-                act,
-                object: (act == Eat)
-                    .then(|| self.s.data.index.counters[room])
-                    .flatten(),
-                hobby: (act == Personal).then_some(hobby).flatten(),
-                precip: self.weather().precip,
-            }
-        } else {
-            Payload::Failure
-        };
-        if cause > 0 && !parents.contains(&cause) {
-            parents.push(cause)
-        }
-        let s = &mut self.s;
-        s.stats.events += 1;
-        let id = s.stats.events;
-        s.events.push_back(Event {
-            payload,
-            id,
-            time: s.clock.now,
-            actor: i,
-            room,
-            peer,
-            kind: kind.into(),
-            system: system.into(),
-            detail,
-            parents,
-        });
-        if s.events.len() > 4096 {
-            s.events.pop_front();
-        }
-        self.edit(i).cause = id;
-        id
-    }
     pub fn advance(&mut self, end: u64) {
         while self.s.clock.now < end {
             let previous_day = self.s.clock.now / 1440;
@@ -188,9 +142,9 @@ impl Sim {
                         "choose",
                         plan.peer,
                         format!("{:?} -> {} | {}", plan.act, plan.to, self.get(i).scores),
+                        Payload::Decision(plan.clone()),
                         parents,
                     );
-                    self.s.events.back_mut().unwrap().payload = Payload::Decision(plan.clone());
                 }
                 self.run_plan(i, plan)
             }

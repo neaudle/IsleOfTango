@@ -501,9 +501,13 @@ pub fn tint(
     };
     let blade = mix(0x7d8678, 0x6c9a58, t);
     let grass = if autumn {
-        blade.to_linear().mix(&crate::scene::color(0x9a8d52).to_linear(), turning * 0.8)
+        blade
+            .to_linear()
+            .mix(&crate::scene::color(0x9a8d52).to_linear(), turning * 0.8)
     } else {
-        blade.to_linear().mix(&crate::scene::color(0x86ab62).to_linear(), turning * 0.5)
+        blade
+            .to_linear()
+            .mix(&crate::scene::color(0x86ab62).to_linear(), turning * 0.5)
     };
     paint(&seasonal.grass, Color::LinearRgba(grass));
     for (h, c) in seasonal.pines.iter().zip([0x435f51, 0x4d705c, 0x627a51]) {

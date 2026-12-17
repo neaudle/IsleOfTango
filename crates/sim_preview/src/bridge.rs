@@ -52,11 +52,11 @@ pub struct Frame {
     pub stock: Vec<usize>,
     pub resources: Vec<sim_core::ResourceStock>,
 }
-fn held(d: &Content, bag: &[usize], category: &str) -> usize {
+fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
     bag.iter()
         .enumerate()
         .filter(|(k, _)| d.items.get(*k).is_some_and(|i| i.category == category))
-        .map(|(_, n)| *n)
+        .map(|(_, n)| n.count)
         .sum()
 }
 impl Frame {

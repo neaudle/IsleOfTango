@@ -16,81 +16,18 @@ impl Sim {
         } else if s.stats.harvested.len() != s.data.resources.len() {
             return Err("incompatible resource harvest statistics".into());
         }
-        for agent in &mut agents {
-            if agent.inventory.is_empty() {
-                agent.inventory = vec![0; s.data.items.len()];
-            } else if agent.inventory.len() != s.data.items.len() {
-                return Err("incompatible carried inventory".into());
-            }
-            if agent.item_uses.is_empty() {
-                agent.item_uses = s.data.initial_tool_uses(&agent.inventory);
-            } else if agent.item_uses.len() != s.data.items.len() {
-                return Err("incompatible carried tool condition".into());
-            }
-        }
-        if s.container_inventory.is_empty() {
-            s.container_inventory = vec![vec![0; s.data.items.len()]; s.data.containers.len()];
-        }
-        if s.container_inventory.len() != s.data.containers.len()
-            || s.container_inventory
-                .iter()
-                .any(|stock| stock.len() != s.data.items.len())
-        {
-            return Err("incompatible container inventory".into());
-        }
-        if s.container_uses.is_empty() {
-            s.container_uses = s
-                .container_inventory
-                .iter()
-                .map(|stock| s.data.initial_tool_uses(stock))
-                .collect();
-        }
-        if s.container_uses.len() != s.data.containers.len()
-            || s.container_uses
-                .iter()
-                .any(|uses| uses.len() != s.data.items.len())
-        {
-            return Err("incompatible container tool condition".into());
-        }
         if s.version != SAVE_VERSION
             || s.stock.len() != s.data.objects.len()
             || s.resources.len() != s.data.resources.len()
-            || s.resources.iter().zip(&s.data.resources).any(|(stock,r)| stock.source > r.limit)
+            || s.resources
+                .iter()
+                .zip(&s.data.resources)
+                .any(|(stock, r)| stock.source > r.limit)
             || agents.len() != s.data.people.len()
         {
             return Err("incompatible state".into());
         }
-        for (container, stock) in s.container_inventory.iter().enumerate() {
-            let uses = &s.container_uses[container];
-            if stock.iter().sum::<usize>() > s.data.containers[container].capacity {
-                return Err("container capacity exceeded".into());
-            }
-            if stock.iter().enumerate().any(|(item, &count)| {
-                (s.data.items[item].category == "tool" && count > 1)
-                    || (s.data.items[item].category != "tool" && uses[item] != 0)
-                    || uses[item] > s.data.items[item].uses
-                    || (count == 0 && uses[item] != 0)
-            }) {
-                return Err("invalid container inventory or tool condition".into());
-            }
-        }
-        for (_i, agent) in agents.iter().enumerate() {
-            if agent.item_uses.len() != s.data.items.len()
-                || agent.item_uses.iter().enumerate().any(|(item, &uses)| {
-                    (s.data.items[item].category != "tool" && uses != 0)
-                        || uses > s.data.items[item].uses
-                        || (agent.inventory[item] == 0 && uses != 0)
-                })
-            {
-                return Err("invalid carried tool condition".into());
-            }
-            if agent.inventory.iter().enumerate().any(|(item, &count)| {
-                (s.data.items[item].category == "tool" && count > 1)
-                    || (s.data.items[item].category != "tool" && count > s.data.items[item].stack)
-            }) {
-                return Err("carried inventory exceeds capacity or item limit".into());
-            }
-        }
+        s.validate_inventories(&agents)?;
         let valid = |id: Id, room: Id, act: Act| {
             room < s.data.rooms.len()
                 && (act != Eat
@@ -195,15 +132,6 @@ impl Sim {
         for i in 0..self.agents.len() {
             let a = self.get(i);
             let p = &self.s.data.people[i];
-            assert_eq!(a.inventory.len(), self.s.data.items.len());
-            assert_eq!(a.item_uses.len(), self.s.data.items.len());
-            for (item, &count) in a.inventory.iter().enumerate() {
-                let definition = &self.s.data.items[item];
-                assert!(count <= definition.stack);
-                assert!(a.item_uses[item] <= definition.uses);
-                assert!(definition.category == "tool" || a.item_uses[item] == 0);
-                assert!(count > 0 || a.item_uses[item] == 0);
-            }
             assert!(self.s.data.can_enter(i, a.room) && self.s.data.can_enter(i, a.target));
             if a.act == Travel {
                 reserved[a.target] += 1;
@@ -248,26 +176,7 @@ impl Sim {
         for (j, o) in self.s.data.objects.iter().enumerate() {
             assert!(self.seats[j] <= o.slots)
         }
-        assert_eq!(
-            self.s.container_inventory.len(),
-            self.s.data.containers.len()
-        );
-        for (container, stock) in self.s.container_inventory.iter().enumerate() {
-            assert_eq!(stock.len(), self.s.data.items.len());
-            assert!(stock.iter().sum::<usize>() <= self.s.data.containers[container].capacity);
-            assert_eq!(
-                self.s.container_uses[container].len(),
-                self.s.data.items.len()
-            );
-            for (item, &count) in stock.iter().enumerate() {
-                let definition = &self.s.data.items[item];
-                let uses = self.s.container_uses[container][item];
-                assert!(definition.category != "tool" || count <= 1);
-                assert!(uses <= definition.uses);
-                assert!(definition.category == "tool" || uses == 0);
-                assert!(count > 0 || uses == 0);
-            }
-        }
+        self.s.validate_inventories(&self.agents).unwrap();
         for (j, r) in self.s.data.resources.iter().enumerate() {
             assert!(self.s.resources[j].source <= r.limit);
             assert!(

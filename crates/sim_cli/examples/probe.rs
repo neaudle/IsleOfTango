@@ -89,7 +89,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .resources
             .iter()
             .enumerate()
-            .map(|(j, r)| (r.name.as_str(), sim.s.resources[j].stored, sim.s.resources[j].source))
+            .map(|(j, r)| {
+                (
+                    r.name.as_str(),
+                    sim.s.resources[j].stored,
+                    sim.s.resources[j].source,
+                )
+            })
             .collect();
         println!(
             "  store/remaining {store:?} failures={failures:?} crossings={}",

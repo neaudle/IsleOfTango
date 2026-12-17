@@ -2,7 +2,10 @@
 //! whatever the tree contains. Adding, moving or deleting a content file needs
 //! no Rust edit; the loader in `src/layout/tree.rs` decides what each file is
 //! from the directory it sits in.
-use std::{env, fs, path::{Path, PathBuf}};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<_> = fs::read_dir(dir)
@@ -27,11 +30,19 @@ fn main() {
     walk(&root, &mut files);
     let mut code = String::from("pub(super) const FILES: &[(&str, &str)] = &[\n");
     for file in files {
-        let rel = file.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+        let rel = file
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
         let abs = file.to_string_lossy().replace('\\', "/");
         let abs = abs.strip_prefix("//?/").unwrap_or(&abs);
         code.push_str(&format!("    ({rel:?}, include_str!({abs:?})),\n"));
     }
     code.push_str("];\n");
-    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("content_files.rs"), code).unwrap();
+    fs::write(
+        Path::new(&env::var("OUT_DIR").unwrap()).join("content_files.rs"),
+        code,
+    )
+    .unwrap();
 }
