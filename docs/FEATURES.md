@@ -14,6 +14,7 @@ introduced. LLM generation and explanation are intentionally excluded.
 - Utility-based plans, graph-style travel legs and stable conflict resolution.
 - Paired meal and travel activities, reservations and restore-time occupancy rebuild.
 - Weather seasonality, temperature, wind, fog and rain samples.
+- Latitude-based sunrise, sunset, twilight and lunar phase queries (`sky.rs`).
 - Skill families built by the work and leisure a resident actually does, with
   self-efficacy, interest, rust and a night's settling.
 - Authored leisure activities with their own venues, indoor hours and appeal to
