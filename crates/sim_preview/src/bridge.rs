@@ -1,0 +1,270 @@
+use bevy::prelude::Resource;
+use sim_core::{Act, Agent, Content, Event, Id, Sim, VILLAGE};
+use std::{
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, SyncSender},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+pub enum Cmd {
+    Rate(u32),
+    Step,
+    Select(Id),
+}
+pub struct Pose {
+    pub room: Id,
+    pub target: Id,
+    pub dest: Id,
+    pub act: Act,
+    pub partner: Option<Id>,
+    pub start: u64,
+    pub end: u64,
+    pub path: Vec<Id>,
+}
+pub struct Frame {
+    pub weather: sim_core::Weather,
+    pub temp: Vec<i32>,
+    pub minute: u64,
+    pub fraction: f64,
+    pub created: Instant,
+    pub speed: u32,
+    pub achieved: f64,
+    pub cost: f64,
+    pub decisions: u64,
+    pub total: u64,
+    pub poses: Vec<Pose>,
+    pub events: Vec<Event>,
+    pub focus: (Id, Agent),
+    pub reserved: Vec<usize>,
+    pub seats: [usize; 4],
+    pub stock: [usize; 4],
+    pub resources: Vec<usize>,
+}
+impl Frame {
+    fn read(s: &Sim, selected: Id) -> Self {
+        let poses =
+            s.s.data
+                .people
+                .iter()
+                .map(|p| {
+                    let a = s.get(p.id);
+                    let dest = a.plan.as_ref().map_or(a.target, |q| q.to);
+                    Pose {
+                        room: a.room,
+                        target: a.target,
+                        dest,
+                        act: a.act,
+                        partner: a.partner,
+                        start: a.start,
+                        end: a.end,
+                        path: if a.act == Act::Travel {
+                            s.s.data.route(a.room, dest, p.home).unwrap_or_default()
+                        } else {
+                            vec![]
+                        },
+                    }
+                })
+                .collect();
+        Self {
+            weather: s.weather(),
+            temp: (0..s.s.data.rooms.len())
+                .map(|j| s.temperature(j))
+                .collect(),
+            minute: s.s.clock.now,
+            fraction: 0.,
+            created: Instant::now(),
+            speed: 0,
+            achieved: 0.,
+            cost: 0.,
+            decisions: s.s.stats.decisions,
+            total: s.s.stats.events,
+            poses,
+            events: s.s.events.iter().rev().take(384).cloned().collect(),
+            focus: (selected, s.get(selected).clone()),
+            reserved: s.reserved.clone(),
+            seats: s.seats,
+            stock: s.s.stock,
+            resources: s.s.data.resources.iter().map(|r| r.kg).collect(),
+        }
+    }
+    pub fn visual_time(&self) -> f64 {
+        let dt = if self.speed == u32::MAX {
+            0.
+        } else {
+            self.created.elapsed().as_secs_f64() * self.speed as f64 / 60.
+        };
+        self.minute as f64 + (self.fraction + dt).min(1.)
+    }
+}
+#[derive(Resource)]
+pub struct Feed {
+    pub data: Content,
+    pub view: Arc<Frame>,
+    pub input: SyncSender<Cmd>,
+    latest: Arc<Mutex<Arc<Frame>>>,
+}
+impl Feed {
+    pub fn refresh(&mut self) {
+        if let Ok(f) = self.latest.try_lock() {
+            self.view = f.clone()
+        }
+    }
+    pub fn new(seed: u64) -> Self {
+        let mut sim = Sim::new(seed, VILLAGE);
+        sim.advance(3 * 1440 + 740);
+        let data = sim.s.data.clone();
+        let view = Arc::new(Frame::read(&sim, 0));
+        let latest = Arc::new(Mutex::new(view.clone()));
+        let output = latest.clone();
+        let (input, rx) = mpsc::sync_channel(32);
+        thread::spawn(move || {
+            let mut selected = 0;
+            let mut speed = 0;
+            let mut fraction = 0.;
+            let mut last = Instant::now();
+            let mut published = last;
+            let mut sample = last;
+            let mut base = sim.s.clock.now as f64;
+            let mut achieved = 0.;
+            let mut retry = false;
+            let mut cost = 0.;
+            loop {
+                let mut dirty = false;
+                let mut steps = 0;
+                loop {
+                    match rx.try_recv() {
+                        Ok(c) => {
+                            dirty = true;
+                            match c {
+                                Cmd::Rate(v) => {
+                                    speed = v;
+                                    sample = Instant::now();
+                                    base = sim.s.clock.now as f64 + fraction;
+                                    achieved = 0.;
+                                    last = Instant::now()
+                                }
+                                Cmd::Step => {
+                                    speed = 0;
+                                    steps += 1;
+                                    fraction = 0.
+                                }
+                                Cmd::Select(i) => selected = i,
+                            }
+                        }
+                        Err(mpsc::TryRecvError::Disconnected) => return,
+                        Err(_) => break,
+                    }
+                }
+                let now = Instant::now();
+                if speed == u32::MAX {
+                    steps += 60;
+                    fraction = 0.
+                } else {
+                    fraction += (now - last).as_secs_f64() * speed as f64 / 60.;
+                    steps += fraction.floor() as u64;
+                    fraction = fraction.fract()
+                }
+                last = now;
+                if steps > 0 {
+                    let start = Instant::now();
+                    sim.advance(sim.s.clock.now + steps);
+                    cost = start.elapsed().as_secs_f64() * 1e6 / steps as f64;
+                }
+                if sample.elapsed().as_secs_f64() >= 1. {
+                    achieved = (sim.s.clock.now as f64 + fraction - base) * 60.
+                        / sample.elapsed().as_secs_f64();
+                    base = sim.s.clock.now as f64 + fraction;
+                    sample = Instant::now()
+                }
+                if retry || dirty || speed != 0 && published.elapsed() >= Duration::from_millis(65)
+                {
+                    let mut f = Frame::read(&sim, selected);
+                    f.speed = speed;
+                    f.fraction = fraction;
+                    f.achieved = if speed == 0 { 0. } else { achieved };
+                    f.cost = cost;
+                    if let Ok(mut out) = output.try_lock() {
+                        retry = false;
+                        *out = Arc::new(f);
+                        published = Instant::now()
+                    } else {
+                        retry = true;
+                    }
+                }
+                if speed != u32::MAX {
+                    thread::sleep(Duration::from_millis(5))
+                }
+            }
+        });
+        Self {
+            data,
+            view,
+            input,
+            latest,
+        }
+    }
+}
+#[test]
+fn presentation_is_read_only() {
+    let mut a = Sim::new(42, VILLAGE);
+    let mut b = Sim::new(42, VILLAGE);
+    for t in (1..2200).step_by(29) {
+        a.advance(t);
+        let _ = Frame::read(&a, 2);
+    }
+    b.advance(a.s.clock.now);
+    assert_eq!(
+        serde_json::to_vec(&a.snapshot()).unwrap(),
+        serde_json::to_vec(&b.snapshot()).unwrap()
+    )
+}
+#[test]
+fn paused_step() {
+    let mut f = Feed::new(42);
+    let old = f.view.minute;
+    f.input.send(Cmd::Step).unwrap();
+    for _ in 0..100 {
+        thread::sleep(Duration::from_millis(5));
+        f.refresh();
+        if f.view.minute != old {
+            break;
+        }
+    }
+    assert_eq!(f.view.minute, old + 1);
+    assert_eq!(f.view.speed, 0);
+}
+#[test]
+fn max_can_pause_after_consumer_stall() {
+    let mut feed = Feed::new(42);
+    let first = feed.view.minute;
+    let slot = feed.latest.clone();
+    let guard = slot.lock().unwrap();
+    feed.input.send(Cmd::Rate(u32::MAX)).unwrap();
+    thread::sleep(Duration::from_millis(75));
+    drop(guard);
+    for _ in 0..100 {
+        feed.refresh();
+        if feed.view.minute > first {
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(feed.view.minute > first);
+    feed.input.send(Cmd::Rate(0)).unwrap();
+    for _ in 0..100 {
+        feed.refresh();
+        if feed.view.speed == 0 {
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(feed.view.speed, 0);
+    let minute = feed.view.minute;
+    thread::sleep(Duration::from_millis(20));
+    feed.refresh();
+    assert_eq!(feed.view.minute, minute);
+    assert!(feed.view.events.len() <= 384);
+}

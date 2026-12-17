@@ -1,0 +1,10 @@
+n=15 workers=1 minutes=4320 elapsed=0.00468s sim_s/s=55352681 decisions/s=146497 events/s=577231 evaluate_ms=0.92 commit_ms=2.75 sqlite_ms=0.00 queue=15 snapshot_bytes=787267
+n=15 workers=4 minutes=4320 elapsed=0.00567s sim_s/s=45712673 decisions/s=120983 events/s=476703 evaluate_ms=1.58 commit_ms=3.03 sqlite_ms=0.00 queue=15 snapshot_bytes=787267
+n=74 workers=1 minutes=4320 elapsed=0.02126s sim_s/s=12194147 decisions/s=168563 events/s=647297 evaluate_ms=4.46 commit_ms=12.81 sqlite_ms=0.00 queue=74 snapshot_bytes=1355038
+n=74 workers=4 minutes=4320 elapsed=0.02801s sim_s/s=9255424 decisions/s=127941 events/s=491302 evaluate_ms=8.89 commit_ms=14.46 sqlite_ms=0.00 queue=74 snapshot_bytes=1355038
+n=100 workers=1 minutes=4320 elapsed=0.03096s sim_s/s=8371579 decisions/s=155578 events/s=600835 evaluate_ms=6.47 commit_ms=18.66 sqlite_ms=0.00 queue=100 snapshot_bytes=1434499
+n=100 workers=4 minutes=4320 elapsed=0.03814s sim_s/s=6796585 decisions/s=126308 events/s=487797 evaluate_ms=11.85 commit_ms=19.82 sqlite_ms=0.00 queue=100 snapshot_bytes=1434499
+n=500 workers=1 minutes=4320 elapsed=0.14882s sim_s/s=1741711 decisions/s=167028 events/s=646570 evaluate_ms=32.25 commit_ms=89.78 sqlite_ms=0.00 queue=500 snapshot_bytes=2747419
+n=500 workers=4 minutes=4320 elapsed=0.16545s sim_s/s=1566650 decisions/s=150240 events/s=581582 evaluate_ms=35.21 commit_ms=100.69 sqlite_ms=0.00 queue=500 snapshot_bytes=2747419
+n=1000 workers=1 minutes=4320 elapsed=0.30109s sim_s/s=860878 decisions/s=166456 events/s=649412 evaluate_ms=66.38 commit_ms=180.54 sqlite_ms=0.00 queue=1000 snapshot_bytes=4475080
+n=1000 workers=4 minutes=4320 elapsed=0.29019s sim_s/s=893213 decisions/s=172708 events/s=673803 evaluate_ms=48.29 commit_ms=186.27 sqlite_ms=0.00 queue=1000 snapshot_bytes=4475080

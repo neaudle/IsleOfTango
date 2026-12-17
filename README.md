@@ -1,0 +1,46 @@
+# Isle of Tango
+
+A fictional Aleutian community around 2410. There is no player objective. Watch the villages, inspect decisions or run a year in the terminal.
+
+Use stable Rust and Cargo from the repository root. Windows builds use the MSVC C++ build tools, including for bundled SQLite. The preview needs a graphics driver supported by Bevy. No inference server, database daemon or downloaded art is needed.
+
+```powershell
+cargo build --workspace --release
+cargo run --release -p sim_cli -- --scenario village --seed 42 --days 30 --report
+cargo run --release -p sim_preview -- 42
+cargo run --release -p sim_inspector
+cargo test --workspace --release
+cargo run --release -p sim_cli -- --bench --days 3 --workers 4
+```
+
+Build just the headless executable with `cargo build --release -p sim_cli`. The CLI defaults to seed 42, one day and one worker. Use --original for the 15-person regression population. The current geography and rules still apply. --until is an absolute minute and overrides --days. Worker count affects evaluation only.
+
+## Saving and inspecting
+
+```powershell
+cargo run --release -p sim_cli -- --days 30 --save march.save --history run.sqlite --report
+cargo run --release -p sim_cli -- --load march.save --days 335 --report
+cargo run --release -p sim_cli -- --seed 7 --until 720 --history short.sqlite --retain 10000 --brief
+```
+
+Choose fresh file names. Saves contain content and active state. Each archive covers one invocation. --retain limits the event ID window and --brief excludes choices. Omit both for full history. To follow a report, start with the share event and look up its parent IDs.
+
+```sql
+SELECT id, minute, actor, peer, room, json_extract(json,'$.parents'), json_extract(json,'$.detail')
+FROM history WHERE kind='share' ORDER BY id LIMIT 20;
+```
+
+## Bevy controls
+
+Starts paused at 12:20 on day four after simulating from midnight January 1. Space pauses or starts at 10x. Right arrow advances one minute. The bar offers real time through 100x and uncapped execution. At 1x a clock minute takes 60 seconds. The measured rate uses simulation seconds per wall second.
+
+- Pan with WASD or the middle button. Zoom with the wheel, orbit with Q/E, tilt with up/down and reset with R.
+- Use a village button to frame a settlement. Island opens a schematic overview. Top and Iso change projection angle.
+- Click a marker or choose a resident from Inspector. Locate frames them, Follow tracks them. Click a room to see its occupants, inbound reservations and any meal counter there.
+- Ground hides upper floors. Upper includes the ground floor. Toggle roofs, cutaway and individual overlays. The camera hides roofs when inspecting or close up.
+- Events filters the most recent 384 records by name, room, type and earliest minute. Select an event to follow its actor or parents. Use SQLite for longer investigations.
+- F12 writes an image under target. Run `cargo run --release -p sim_preview -- 42 --capture` for an automated overview, follow and chart capture followed by exit.
+
+See [world](docs/WORLD.md), [architecture](docs/ARCHITECTURE.md), [progress](PROGRESS.md) and [roadmap](ROADMAP.md).
+
+[Harbor](docs/screenshots/harbor.png) | [Follow](docs/screenshots/follow.png) | [Chart](docs/screenshots/chart.png) | [Cafe](docs/screenshots/cafe.png) | [Lantern Bay](docs/screenshots/lantern.png) | [Tanny](docs/screenshots/tanny.png)

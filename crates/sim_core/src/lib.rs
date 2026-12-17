@@ -1,0 +1,1039 @@
+pub const VILLAGE: usize = 74;
+pub fn district(room: Id) -> usize {
+    usize::from(room >= 40)
+}
+fn counter(room: Id) -> usize {
+    match room {
+        1 => 0,
+        2 => 1,
+        41 => 2,
+        42 => 3,
+        _ => panic!("no meal service"),
+    }
+}
+pub type Minute = u64;
+pub type Id = usize;
+pub fn draw(seed: u64, id: Id, t: Minute) -> u64 {
+    let mut x = seed ^ (id as u64).wrapping_mul(0x9e3779b97f4a7c15) ^ t.rotate_left(23);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+    x ^ (x >> 31)
+}
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+#[derive(Default, Clone, Serialize, Deserialize, Debug)]
+pub struct Clock {
+    pub now: Minute,
+    pub queue: BTreeSet<(Minute, Id)>,
+}
+impl Clock {
+    pub fn schedule(&mut self, time: Minute, id: Id) {
+        assert!(time > self.now && self.queue.insert((time, id)))
+    }
+    pub fn next_batch(&mut self, end: Minute) -> Vec<Id> {
+        assert!(end >= self.now);
+        let mut due = vec![];
+        if let Some(&(t, _)) = self.queue.first().filter(|x| x.0 <= end) {
+            self.now = t;
+            while self.queue.first().is_some_and(|x| x.0 == t) {
+                due.push(self.queue.pop_first().unwrap().1)
+            }
+        } else {
+            self.now = end
+        }
+        due
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Payload {
+    Harvest {
+        site: Id,
+        kg: usize,
+    },
+    Activity {
+        act: Act,
+        object: Option<Id>,
+    },
+    Decision(Plan),
+    Service {
+        closed: bool,
+        confidence: i32,
+    },
+    Exchange {
+        intent: String,
+        trust_delta: [i32; 2],
+    },
+    Failure,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Event {
+    pub payload: Payload,
+    pub id: u64,
+    pub time: Minute,
+    pub actor: Id,
+    pub room: Id,
+    pub peer: Option<Id>,
+    pub kind: String,
+    pub detail: String,
+    pub parents: Vec<u64>,
+    pub system: String,
+}
+#[test]
+fn order() {
+    let mut c = Clock::default();
+    c.schedule(5, 3);
+    c.schedule(5, 1);
+    assert_eq!(c.next_batch(10), [1, 3]);
+    assert_eq!(draw(1, 2, 3), draw(1, 2, 3));
+}
+use bevy_ecs::prelude::*;
+use rayon::prelude::*;
+macro_rules! record {($name:ident {$($field:ident:$ty:ty),*})=>{
+#[derive(Clone,Debug,Serialize,Deserialize)]
+pub struct $name {$(pub $field:$ty),*}
+}}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum Portal {
+    #[serde(rename = "ferry")]
+    Ferry,
+    #[serde(rename = "stairs")]
+    Stairs,
+    #[serde(rename = "door")]
+    Door,
+    #[serde(rename = "path")]
+    Path,
+}
+record!(Room{outdoor:bool,width:f64,depth:f64,building:String,private:bool,portal:Portal,name:String,x:f64,y:f64,z:f64,parent:Id,capacity:usize,temperature:i32,restricted:Option<bool>});
+record!(Body {
+    name: String,
+    ideal: i32,
+    sleep: u64
+});
+record!(Object {
+    room: Id,
+    name: String,
+    slots: usize,
+    minutes: u64
+});
+// Optional machine embodiment is separate from personal identity and social state.
+record!(Machine {platform:String,onboard_compute:u64,interfaces:Vec<String>});
+record!(Person {
+    machine:Option<Machine>,
+    id: Id,
+    name: String,
+    age: u32,
+    home: Id,
+    job: Id,
+    role: String,
+    skill: String,
+    likes: String,
+    dislikes: String,
+    task: String,
+    goal: String,
+    history: String,
+    memory: String,
+    body: Id,
+    social: i32,
+    duty: i32,
+    community: i32,
+    friend: Id,
+    trust: i32
+});
+record!(Landmark {
+    name: String,
+    x: f64,
+    y: f64,
+    z: f64
+});
+record!(Resource {
+    name: String,
+    site: Id,
+    work: Id,
+    kg: usize,
+    limit: usize,
+    renew: usize,
+    take: usize,
+    edible: bool
+});
+record!(Climate {
+    winter_c: i32,
+    summer_c: i32,
+    wind_min: u64,
+    wind_max: u64
+});
+record!(Weather {
+    celsius: i32,
+    wind_kmh: u64,
+    fog: bool
+});
+record!(Content{climate:Climate,population:u32,port:String,shore_x:f64,east:String,span_m:f64,landmarks:Vec<Landmark>,resources:Vec<Resource>,year:i32,latitude:f64,longitude:f64,region:String,version:u32,settlement:String,island:String,rooms:Vec<Room>,people:Vec<Person>,bodies:Vec<Body>,objects:Vec<Object>});
+impl Content {
+    pub fn route(&self, from: Id, to: Id, home: Id) -> Option<Vec<Id>> {
+        let mut q = VecDeque::from([(from, vec![])]);
+        let mut seen = BTreeSet::from([from]);
+        while let Some((i, path)) = q.pop_front() {
+            if i == to {
+                return Some(path);
+            }
+            for (j, r) in self.rooms.iter().enumerate() {
+                if (r.parent == i || self.rooms[i].parent == j)
+                    && !r.restricted.unwrap_or(false)
+                    && (!r.private || j == home)
+                    && seen.insert(j)
+                {
+                    let mut next = path.clone();
+                    next.push(j);
+                    q.push_back((j, next))
+                }
+            }
+        }
+        None
+    }
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Act {
+    Service,
+    Wake,
+    Travel,
+    Sleep,
+    Eat,
+    Work,
+    Rest,
+    Personal,
+    Talk,
+    Assist,
+    Wait,
+}
+use Act::*;
+record!(Plan{act:Act,to:Id,peer:Option<Id>,score:i32});
+record!(Belief {
+    district: usize,
+    day: u64,
+    closed: bool,
+    source: Id,
+    confidence: i32,
+    evidence: u64,
+    time: u64
+});
+record!(Bond {
+    trust: i32,
+    familiar: u32,
+    cause: u64,
+    owed: i32
+});
+#[derive(Clone, Debug, Component, Serialize, Deserialize)]
+pub struct Agent {
+    pub partner: Option<Id>,
+    pub room: Id,
+    pub act: Act,
+    pub start: u64,
+    pub end: u64,
+    pub target: Id,
+    pub plan: Option<Plan>,
+    pub hunger: i32,
+    pub fatigue: i32,
+    pub strain: i32,
+    pub cold: i32,
+    pub mood: i32,
+    pub emotion: i32,
+    pub bonds: BTreeMap<Id, Bond>,
+    pub belief: Option<Belief>,
+    pub memories: VecDeque<(u64, String)>,
+    pub observations: VecDeque<u64>,
+    pub scores: String,
+    pub cause: u64,
+    pub last_chat: u64,
+    pub counts: BTreeMap<Act, u64>,
+    pub hungry: u64,
+}
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+pub struct Stats {
+    pub crossings: u64,
+    pub harvested: [usize; 4],
+    pub events: u64,
+    pub decisions: u64,
+    pub completed: u64,
+    pub failed: u64,
+    pub social: u64,
+    pub changes: u64,
+    pub transfers: u64,
+    pub reroutes: u64,
+    pub interrupted: u64,
+    pub declined: u64,
+    pub example: Option<String>,
+}
+record!(State{version:u32,seed:u64,clock:Clock,data:Content,stats:Stats,events:VecDeque<Event>,stock:[usize;4],day:u64});
+pub struct Sim {
+    pub s: State,
+    world: World,
+    ids: Vec<Entity>,
+    pub present: Vec<BTreeSet<Id>>,
+    pub reserved: Vec<usize>,
+    pub seats: [usize; 4],
+    pub parallel: bool,
+    pub eval_ns: u128,
+    pub commit_ns: u128,
+}
+impl Sim {
+    pub fn new(seed: u64, n: usize) -> Self {
+        let mut data: Content =
+            toml::from_str(include_str!("../../../content/village.toml")).unwrap();
+        assert!(n >= 15);
+        data.people.truncate(n);
+        if n >= VILLAGE {
+            for o in &mut data.objects {
+                o.slots = if district(o.room) == 0 { 18 } else { 12 }
+            }
+        }
+        for id in VILLAGE..n {
+            let mut p = data.people[id % 15].clone();
+            p.id = id;
+            p.name = format!("Resident {id}");
+            p.friend = id - 15;
+            data.people.push(p)
+        }
+        if n > VILLAGE {
+            for r in &mut data.rooms {
+                r.capacity = n
+            }
+            for o in &mut data.objects {
+                o.slots = n
+            }
+        }
+        let mut clock = Clock::default();
+        let mut agents = vec![];
+        for (i, p) in data.people.iter().enumerate() {
+            assert_eq!(p.id, i);
+            let end = if p.machine.is_some() {
+                1 + draw(seed, i, 0) % 60
+            } else {
+                360 + draw(seed, i, 0) % 101
+            };
+            clock.schedule(end, i);
+            let mut bonds = BTreeMap::new();
+            for q in &data.people {
+                if q.id != i
+                    && (q.id == p.friend
+                        || ((q.job == p.job || q.home == p.home) && q.id / VILLAGE == i / VILLAGE))
+                {
+                    bonds.insert(
+                        q.id,
+                        Bond {
+                            trust: if q.id == p.friend { p.trust } else { 3 },
+                            familiar: 6,
+                            cause: 0,
+                            owed: if q.id == p.friend && p.trust > 8 {
+                                1
+                            } else {
+                                0
+                            },
+                        },
+                    );
+                }
+            }
+            agents.push(Agent {
+                partner: None,
+                room: p.home,
+                act: Wake,
+                start: 0,
+                end,
+                target: p.home,
+                plan: None,
+                hunger: if p.machine.is_some() { 0 } else { 230 },
+                fatigue: 0,
+                strain: 0,
+                cold: 0,
+                mood: 0,
+                emotion: 0,
+                bonds,
+                belief: None,
+                memories: VecDeque::from([(0, p.history.clone()), (0, p.memory.clone())]),
+                observations: Default::default(),
+                scores: String::new(),
+                cause: 0,
+                last_chat: 0,
+                counts: Default::default(),
+                hungry: 0,
+            })
+        }
+        Self::restore(
+            State {
+                version: 1,
+                seed,
+                clock,
+                data,
+                stats: Stats::default(),
+                events: Default::default(),
+                stock: [n * 2, n * 5, n, n * 5],
+                day: 0,
+            },
+            agents,
+        )
+    }
+    pub fn restore(s: State, agents: Vec<Agent>) -> Self {
+        assert_eq!((s.version, s.data.version), (1, 1));
+        let mut world = World::new();
+        let mut ids = vec![];
+        let mut present = vec![BTreeSet::new(); s.data.rooms.len()];
+        let mut reserved = vec![0; present.len()];
+        let mut seats = [0; 4];
+        for (i, a) in agents.into_iter().enumerate() {
+            present[a.room].insert(i);
+            if a.act == Travel {
+                reserved[a.target] += 1
+            }
+            if a.act == Eat {
+                seats[counter(a.room)] += 1
+            }
+            ids.push(world.spawn(a).id())
+        }
+        let sim = Self {
+            s,
+            world,
+            ids,
+            present,
+            reserved,
+            seats,
+            parallel: false,
+            eval_ns: 0,
+            commit_ns: 0,
+        };
+        sim.check();
+        sim
+    }
+    pub fn get(&self, i: Id) -> &Agent {
+        self.world.get(self.ids[i]).unwrap()
+    }
+    fn edit(&mut self, i: Id) -> Mut<'_, Agent> {
+        self.world.get_mut(self.ids[i]).unwrap()
+    }
+    pub fn snapshot(&self) -> (State, Vec<Agent>) {
+        (
+            self.s.clone(),
+            (0..self.ids.len()).map(|i| self.get(i).clone()).collect(),
+        )
+    }
+    pub fn check(&self) {
+        assert_eq!(self.ids.len(), self.s.data.people.len());
+        assert!(
+            (-90.0..=90.0).contains(&self.s.data.latitude)
+                && (-180.0..=180.0).contains(&self.s.data.longitude)
+        );
+        let mut seats = [0; 4];
+        let mut reserved = vec![0; self.present.len()];
+        for i in 0..self.ids.len() {
+            let a = self.get(i);
+            let p = &self.s.data.people[i];
+            assert!(!self.s.data.rooms[a.room].private || a.room == p.home);
+            if a.act == Travel {
+                reserved[a.target] += 1;
+                assert!(
+                    self.s.data.rooms[a.room].parent == a.target
+                        || self.s.data.rooms[a.target].parent == a.room
+                )
+            }
+            if a.act == Eat {
+                seats[counter(a.room)] += 1
+            }
+            if p.machine.is_some() {
+                assert!(a.hunger == 0 && !matches!(a.act, Eat | Sleep))
+            }
+            if a.act == Work {
+                assert_eq!(a.room, p.job)
+            }
+            if a.act == Sleep {
+                assert_eq!(a.room, p.home)
+            }
+        }
+        assert_eq!(reserved, self.reserved);
+        assert_eq!(seats, self.seats);
+        assert_eq!(self.s.clock.queue.len(), self.ids.len());
+        assert_eq!(
+            self.present.iter().map(|x| x.len()).sum::<usize>(),
+            self.ids.len()
+        );
+        for (j, r) in self.s.data.rooms.iter().enumerate() {
+            assert!(r.width > 0.0 && r.depth > 0.0);
+            assert!(r.x.is_finite() && r.y.is_finite() && r.z.is_finite());
+            assert!(self.present[j].len() + self.reserved[j] <= r.capacity)
+        }
+        for (j, o) in self.s.data.objects.iter().enumerate() {
+            assert!(self.seats[j] <= o.slots)
+        }
+        for i in 0..self.ids.len() {
+            let a = self.get(i);
+            assert!(
+                self.present[a.room].contains(&i)
+                    && a.start <= self.s.clock.now
+                    && a.end > self.s.clock.now
+                    && self.s.clock.queue.contains(&(a.end, i))
+            );
+            assert!(a.hunger >= 0 && a.fatigue >= 0 && a.strain >= 0 && a.memories.len() <= 32);
+            assert!(self.s.data.rooms[a.room].restricted != Some(true));
+            if a.act == Eat {
+                assert!(matches!(a.room, 1 | 2 | 41 | 42))
+            }
+        }
+    }
+    fn log(
+        &mut self,
+        i: Id,
+        system: &str,
+        kind: &str,
+        peer: Option<Id>,
+        detail: String,
+        mut parents: Vec<u64>,
+    ) -> u64 {
+        let room = self.get(i).room;
+        let cause = self.get(i).cause;
+        let act = self.get(i).act;
+        let payload = if kind == "complete" {
+            Payload::Activity {
+                act,
+                object: (act == Eat).then(|| counter(room)),
+            }
+        } else {
+            Payload::Failure
+        };
+        if cause > 0 && !parents.contains(&cause) {
+            parents.push(cause)
+        }
+        let s = &mut self.s;
+        s.stats.events += 1;
+        let id = s.stats.events;
+        s.events.push_back(Event {
+            payload,
+            id,
+            time: s.clock.now,
+            actor: i,
+            room,
+            peer,
+            kind: kind.into(),
+            system: system.into(),
+            detail,
+            parents,
+        });
+        if s.events.len() > 4096 {
+            s.events.pop_front();
+        }
+        self.edit(i).cause = id;
+        id
+    }
+    fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
+        let now = self.s.clock.now;
+        self.s.clock.schedule(now + d, i);
+        let mut a = self.edit(i);
+        a.partner = None;
+        a.start = now;
+        a.end = now + d;
+        a.act = act;
+        a.target = target;
+    }
+    fn finish(&mut self, i: Id) {
+        let a = self.get(i);
+        let (act, old, to, d) = (a.act, a.room, a.target, (a.end - a.start) as i32);
+        assert_eq!(a.end, self.s.clock.now);
+        if act == Travel {
+            self.reserved[to] -= 1;
+            assert!(self.present[old].remove(&i) && self.present[to].insert(i))
+        }
+        if act == Eat {
+            self.seats[counter(old)] -= 1
+        }
+        let p = &self.s.data.people[i];
+        let machine = p.machine.is_some();
+        let temp = self.temperature(to);
+        let ideal = self.s.data.bodies[p.body].ideal;
+        if act != Wake {
+            self.s.stats.completed += 1;
+        }
+        {
+            let mut a = self.edit(i);
+            a.room = to;
+            *a.counts.entry(act).or_default() += 1;
+            if act != Wake {
+                if !machine {
+                    a.hunger += if act == Sleep { d / 3 } else { d };
+                }
+                a.fatigue += d;
+                a.cold = (temp - ideal).abs();
+                a.strain = (a.strain
+                    + match act {
+                        Work | Travel | Assist => d,
+                        Rest | Service | Sleep => -3 * d,
+                        _ => -d / 2,
+                    })
+                .max(0);
+                if act == Eat {
+                    a.hunger = 0
+                }
+                if matches!(act, Sleep | Service) {
+                    a.fatigue = 0
+                }
+                if a.hunger > 430 {
+                    a.hungry += 1
+                }
+                a.mood = (a.mood * 9 + a.emotion * 3) / 10;
+                a.emotion /= 2;
+            }
+        }
+        self.log(i, "activity", "complete", None, format!("{act:?}"), vec![]);
+        if district(old) != district(to) {
+            self.s.stats.crossings += 1;
+        }
+        if act == Work {
+            self.harvest(i, to)
+        }
+        if matches!(to, 1 | 41) && act == Travel {
+            self.observe(i)
+        }
+    }
+    fn choose(&self, i: Id) -> (Plan, String) {
+        let a = self.get(i);
+        let p = &self.s.data.people[i];
+        let now = self.s.clock.now;
+        let hour = now % 1440 / 60;
+        let noise = (draw(self.s.seed, i, now) % 45) as i32;
+        let local = district(a.room);
+        let home = district(p.home);
+        let avoid = a.belief.as_ref().is_some_and(|b| {
+            b.district == local && b.day == now / 1440 && b.closed && b.confidence >= 40
+        });
+        let mut options = vec![];
+        let mut add = |act, to, score, peer| {
+            options.push(Plan {
+                act,
+                to,
+                score: score - if a.room == to { 0 } else { 6 },
+                peer,
+            })
+        };
+        if p.machine.is_none() {
+            add(
+                Sleep,
+                p.home,
+                if a.fatigue > 1030 || !(6..22).contains(&hour) && a.fatigue > 650 {
+                    350
+                } else {
+                    a.fatigue / 12
+                },
+                None,
+            );
+            add(
+                Eat,
+                local * 40 + if avoid || noise < 12 { 2 } else { 1 },
+                a.hunger / 2 + if a.hunger > 360 { 250 } else { 0 },
+                None,
+            );
+        } else {
+            add(
+                Service,
+                p.home,
+                if a.fatigue >= 1100 || a.strain > 500 {
+                    400
+                } else {
+                    a.fatigue / 15
+                },
+                None,
+            );
+        }
+        add(
+            Work,
+            p.job,
+            if (p.machine.is_some() && (hour + i as u64) % 8 < 4)
+                || (8..17).contains(&hour) && now / 1440 % 7 < 5
+            {
+                90 + p.duty / 3
+            } else {
+                -30
+            },
+            None,
+        );
+        add(Rest, p.home, a.strain / 4 + a.cold + a.fatigue / 23, None);
+        add(
+            Personal,
+            if self.ids.len() >= VILLAGE
+                && p.machine.is_none()
+                && local == home
+                && now / 1440 % 7 >= 5
+                && (9..16).contains(&hour)
+                && noise >= 39
+                && a.hunger < 175
+            {
+                (1 - home) * 40 + 8
+            } else if noise + p.social > 62 {
+                local * 40 + 8
+            } else {
+                p.home
+            },
+            45 + noise + a.mood,
+            None,
+        );
+        if let Some((j, score)) = self.contact(i) {
+            add(Talk, a.room, score, Some(j))
+        }
+        let best = options.iter().max_by_key(|o| o.score).unwrap().clone();
+        let trace = format!(
+            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} | {:?}",
+            a.hunger, a.fatigue, a.strain, p.duty, a.mood, noise, avoid, options
+        );
+        (best, trace)
+    }
+    fn run_plan(&mut self, i: Id, plan: Plan) {
+        let here = self.get(i).room;
+        let p = &self.s.data.people[i];
+        let to = plan.to;
+        if here != to {
+            let path = self.s.data.route(here, to, p.home).expect("no path");
+            let next = path[0];
+            let r = &self.s.data.rooms[next];
+            let src = &self.s.data.rooms[here];
+            if self.present[next].len() + self.reserved[next] >= r.capacity {
+                return self.fail(i, "full room");
+            }
+            let d = if district(next) != district(here) {
+                36.0
+            } else {
+                ((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
+                    + 1.0
+            };
+            self.reserved[next] += 1;
+            self.edit(i).plan = Some(plan);
+            self.start(i, Travel, next, d as u64);
+            return;
+        }
+        let d = match plan.act {
+            Service => {
+                assert!(p.machine.is_some() && here == p.home);
+                90
+            }
+            Sleep => self.s.data.bodies[p.body].sleep,
+            Work => {
+                assert_eq!(here, p.job);
+                100
+            }
+            Rest => 50,
+            Personal => 65,
+            Eat => {
+                let k = counter(here);
+                let obj = &self.s.data.objects[k];
+                assert_eq!(obj.room, here);
+                if k % 2 == 0 && self.closed(district(here)) {
+                    self.observe(i);
+                    return self.fail(i, "counter closed");
+                }
+                if self.seats[k] >= obj.slots || self.s.stock[k] == 0 {
+                    return self.fail(i, "no seat or meal");
+                }
+                self.s.stock[k] -= 1;
+                self.seats[k] += 1;
+                obj.minutes
+            }
+            Talk => return self.talk(i, plan.peer.unwrap()),
+            _ => unreachable!(),
+        };
+        self.start(i, plan.act, to, d)
+    }
+    fn fail(&mut self, i: Id, reason: &str) {
+        self.s.stats.failed += 1;
+        self.log(i, "activity", "failed", None, reason.into(), vec![]);
+        self.start(i, Wait, self.get(i).room, 8)
+    }
+    pub fn advance(&mut self, end: u64) {
+        while self.s.clock.now < end {
+            let batch = self.s.clock.next_batch(end);
+            if batch.is_empty() {
+                break;
+            }
+            let now = self.s.clock.now;
+            if self.s.day != now / 1440 {
+                self.s.day = now / 1440;
+                let n = self.ids.len();
+                self.s.stock = [n * 2, n * 5, n, n * 5];
+                for r in &mut self.s.data.resources {
+                    r.kg = (r.kg + r.renew).min(r.limit)
+                }
+            }
+            for &i in &batch {
+                self.finish(i)
+            }
+            let t = std::time::Instant::now();
+            let evaluate = |&i: &Id| {
+                if let Some(p) = &self.get(i).plan {
+                    (p.clone(), String::new())
+                } else {
+                    self.choose(i)
+                }
+            };
+            let plans: Vec<_> = if self.parallel && batch.len() > 1 {
+                batch.par_iter().map(evaluate).collect()
+            } else {
+                batch.iter().map(evaluate).collect()
+            };
+            self.eval_ns += t.elapsed().as_nanos();
+            let t = std::time::Instant::now();
+            for (i, (plan, trace)) in batch.into_iter().zip(plans) {
+                self.edit(i).plan = None;
+                if !trace.is_empty() {
+                    self.s.stats.decisions += 1;
+                    self.edit(i).scores = trace;
+                    let parents = self.reason(i, &plan);
+                    self.log(
+                        i,
+                        "utility",
+                        "choose",
+                        plan.peer,
+                        format!("{:?} -> {} | {}", plan.act, plan.to, self.get(i).scores),
+                        parents,
+                    );
+                    self.s.events.back_mut().unwrap().payload = Payload::Decision(plan.clone());
+                }
+                self.run_plan(i, plan)
+            }
+            self.commit_ns += t.elapsed().as_nanos();
+        }
+    }
+}
+mod social;
+
+#[derive(Debug)]
+pub struct Position<'a> {
+    pub settlement: &'a str,
+    pub surface: Id,
+    pub xyz: [f64; 3],
+    pub heading: f64,
+}
+impl Sim {
+    pub fn position(&self, i: Id) -> Position<'_> {
+        let a = self.get(i);
+        let data = &self.s.data;
+        let r = &data.rooms[a.room];
+        let dest = &data.rooms[a.target];
+        let t = (self.s.clock.now - a.start) as f64 / (a.end - a.start) as f64;
+        let (dx, dy, dz) = (dest.x - r.x, dest.y - r.y, dest.z - r.z);
+        Position {
+            settlement: if district(a.room) == 0 {
+                &data.settlement
+            } else {
+                &data.east
+            },
+            surface: a.room,
+            xyz: [r.x + t * dx, r.y + t * dy, r.z + t * dz],
+            heading: dy.atan2(dx),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn vertical_and_locked() {
+        let mut sim = Sim::new(42, 15);
+        let d = &sim.s.data;
+        assert_eq!(d.route(12, 0, 12).unwrap(), [8, 0]);
+        assert!(d.route(0, 10, 12).is_none());
+        assert!(d.route(0, 13, 12).is_none());
+        for m in 360..1440 {
+            sim.advance(m);
+            let pos = sim.position(14);
+            if pos.xyz[2] > 0. && pos.xyz[2] < 4. {
+                assert_eq!(pos.xyz[0], 260.125);
+                return;
+            }
+        }
+        panic!("no stair use")
+    }
+    #[test]
+    fn compete_for_last_meal() {
+        let mut s = Sim::new(42, 15);
+        s.s.stock[0] = 1;
+        for i in 0..2 {
+            let end = s.get(i).end;
+            s.s.clock.queue.remove(&(end, i));
+            let home = s.get(i).room;
+            s.present[home].remove(&i);
+            s.present[1].insert(i);
+            s.edit(i).room = 1;
+            s.run_plan(
+                i,
+                Plan {
+                    act: Eat,
+                    to: 1,
+                    peer: None,
+                    score: 1,
+                },
+            );
+        }
+        s.check();
+        assert_eq!(s.seats[0], 1);
+        assert_eq!(s.s.stock[0], 0);
+        assert_eq!(s.get(1).act, Wait)
+    }
+    #[test]
+    fn isolation_and_direction() {
+        let mut s = Sim::new(42, 15);
+        assert_ne!(s.get(0).bonds[&1].trust, s.get(1).bonds[&0].trust);
+        for t in 360..1440 {
+            s.advance(t);
+            if (0..15).any(|i| s.get(i).belief.is_some()) {
+                assert!((0..15).any(|i| s.get(i).belief.is_none()));
+                return;
+            }
+        }
+        panic!("nobody observed")
+    }
+    #[test]
+    fn month() {
+        let mut s = Sim::new(42, 15);
+        for day in 1..=30 {
+            s.advance(1440 * day);
+            s.check()
+        }
+        assert!(
+            s.s.stats.transfers > 0
+                && s.s.stats.reroutes > 0
+                && s.s.stats.interrupted > 0
+                && s.s.stats.changes > 0
+        );
+        assert_eq!(s.s.events.len(), 4096);
+        for i in 0..15 {
+            let a = s.get(i);
+            for k in [Travel, Sleep, Work, Eat, Personal, Talk] {
+                assert!(a.counts[&k] > 0)
+            }
+            assert!(a.hungry < 100);
+            assert_eq!(a.memories.len(), 32)
+        }
+    }
+    #[test]
+    #[should_panic]
+    fn no_backdating() {
+        let mut c = Clock::default();
+        c.next_batch(10);
+        c.schedule(5, 0)
+    }
+    #[test]
+    #[should_panic]
+    fn finite() {
+        let mut s = Sim::new(42, 15);
+        s.s.data.rooms[0].x = f64::NAN;
+        s.check()
+    }
+}
+
+#[test]
+fn island_roster() {
+    let mut s = Sim::new(42, VILLAGE);
+    assert_eq!(
+        s.s.data
+            .people
+            .iter()
+            .filter(|p| p.machine.is_some())
+            .count(),
+        4
+    );
+    for day in 1..=30 {
+        s.advance(day * 1440);
+        s.check();
+    }
+    for p in &s.s.data.people {
+        let a = s.get(p.id);
+        assert!(a.counts[&Work] > 0 && a.counts[&Talk] > 0);
+        if p.machine.is_some() {
+            assert!(
+                a.counts[&Service] > 0
+                    && !a.counts.contains_key(&Eat)
+                    && !a.counts.contains_key(&Sleep)
+            );
+            assert!(a.bonds.keys().any(|&i| i < 50))
+        } else {
+            assert!(a.counts[&Eat] > 60 && a.counts[&Sleep] > 20)
+        }
+    }
+    assert!(s.s.stats.reroutes > 0);
+    assert!(s.s.stats.crossings > 0);
+    assert!(s.s.stats.harvested.iter().all(|v| *v > 0));
+    assert_eq!(
+        s.s.data
+            .people
+            .iter()
+            .filter(|p| district(p.home) == 1)
+            .count(),
+        28
+    );
+    for r in &s.s.data.resources {
+        assert!(r.kg <= r.limit);
+        if r.edible {
+            assert!(r.kg >= r.limit / 4)
+        }
+    }
+}
+
+impl Sim {
+    pub fn weather(&self) -> Weather {
+        let now = self.s.clock.now;
+        let day = (now / 1440 % 365) as i32;
+        let warm = 182 - (day - 182).abs();
+        let c = &self.s.data.climate;
+        let base = c.winter_c + (c.summer_c - c.winter_c) * warm / 182;
+        let wind = draw(self.s.seed, 8801, now / 180);
+        let wave = draw(self.s.seed, 8802, now / 360);
+        Weather {
+            celsius: base + (wave % 5) as i32 - 2
+                + if (600..1080).contains(&(now % 1440)) {
+                    1
+                } else {
+                    -1
+                },
+            wind_kmh: c.wind_min + wind % (1 + c.wind_max - c.wind_min),
+            fog: draw(self.s.seed, 8803, now / 180) % 5 == 0,
+        }
+    }
+    pub fn temperature(&self, j: Id) -> i32 {
+        let r = &self.s.data.rooms[j];
+        if r.outdoor {
+            self.weather().celsius
+        } else {
+            r.temperature
+        }
+    }
+    fn harvest(&mut self, i: Id, work: Id) {
+        let Some((j, r)) = self
+            .s
+            .data
+            .resources
+            .iter_mut()
+            .enumerate()
+            .find(|(_, r)| r.work == work)
+        else {
+            return;
+        };
+        // The local cooperative protects a spawning or regrowth reserve.
+        let reserve = if r.edible { r.limit / 4 } else { 0 };
+        let kg = r.kg.saturating_sub(reserve).min(r.take);
+        if kg == 0 {
+            return;
+        }
+        r.kg -= kg;
+        let site = r.site;
+        let detail = format!("{}: {} kg, {} kg remaining", r.name, kg, r.kg);
+        if r.edible {
+            self.s.stock[district(work) * 2] += kg;
+        }
+        self.s.stats.harvested[j] += kg;
+        self.log(i, "resources", "harvest", None, detail, vec![]);
+        self.s.events.back_mut().unwrap().payload = Payload::Harvest { site, kg };
+    }
+}
+
+#[test]
+fn temperate_seasons() {
+    let mut sim = Sim::new(42, 15);
+    let winter = sim.weather().celsius;
+    let inside = sim.temperature(1);
+    sim.advance(182 * 1440);
+    assert!(sim.weather().celsius > winter);
+    assert_eq!(sim.temperature(1), inside);
+    assert_eq!(sim.temperature(3), sim.weather().celsius);
+}

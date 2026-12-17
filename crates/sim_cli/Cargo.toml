@@ -1,0 +1,9 @@
+[package]
+name="sim_cli"
+version="0.1.0"
+edition="2024"
+[dependencies]
+sim_core={path="../sim_core"}
+serde_json={version="1",features=["float_roundtrip"]}
+rayon="1"
+rusqlite={version="0.38",features=["bundled"]}

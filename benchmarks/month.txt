@@ -1,0 +1,106 @@
+n=74 workers=1 minutes=43200 elapsed=0.22728s sim_s/s=11404330 decisions/s=167893 events/s=640878 evaluate_ms=47.39 commit_ms=138.95 sqlite_ms=0.00 queue=74 snapshot_bytes=1520664
+Kettle Reach / Isle of Tango circa 2410 | seed 42 | minute 43200 | cumulative totals
+Stats {
+    crossings: 586,
+    harvested: [
+        966,
+        644,
+        2300,
+        1494,
+    ],
+    events: 145660,
+    decisions: 38159,
+    completed: 95049,
+    failed: 507,
+    social: 4099,
+    changes: 7544,
+    transfers: 626,
+    reroutes: 203,
+    interrupted: 4099,
+    declined: 738,
+    example: Some(
+        "minute 1787: Bea Orr chose store instead of cafe after June Orr reported closure (report #4836, prior evidence 4586, decision #4871)",
+    ),
+}
+Kettle Reach | 42 biological + 4 Icons
+Lantern Bay | 28 biological + 0 Icons
+South Shoals / groundfish: 150 kg remaining, 966 kg harvested
+Ribbon Beds / kelp: 100 kg remaining, 644 kg harvested
+Cold Spring / spring water: 810 kg remaining, 2300 kg harvested
+Basalt Cut / basalt: 16506 kg remaining, 1494 kg harvested
+Conditions Weather { celsius: 6, wind_kmh: 62, fog: false }
+Eva Holt       {Wake: 1, Travel: 900, Sleep: 29, Eat: 121, Work: 78, Rest: 51, Personal: 126, Talk: 44, Assist: 10, Wait: 7} hungry_checks=4
+Finn Holt      {Wake: 1, Travel: 916, Sleep: 31, Eat: 123, Work: 65, Rest: 41, Personal: 111, Talk: 107, Assist: 22, Wait: 12} hungry_checks=0
+Lio Park       {Wake: 1, Travel: 618, Sleep: 29, Eat: 122, Work: 59, Rest: 42, Personal: 108, Talk: 127, Assist: 22, Wait: 14} hungry_checks=0
+Bo Vale        {Wake: 1, Travel: 902, Sleep: 29, Eat: 123, Work: 82, Rest: 34, Personal: 133, Talk: 77, Assist: 10, Wait: 11} hungry_checks=14
+Uma Bell       {Wake: 1, Travel: 774, Sleep: 29, Eat: 119, Work: 84, Rest: 56, Personal: 80, Talk: 93, Assist: 23, Wait: 37} hungry_checks=2
+Nell Bell      {Wake: 1, Travel: 804, Sleep: 31, Eat: 121, Work: 58, Rest: 41, Personal: 131, Talk: 76, Assist: 14, Wait: 14} hungry_checks=0
+Rui Lane       {Wake: 1, Travel: 866, Sleep: 29, Eat: 127, Work: 73, Rest: 38, Personal: 128, Talk: 88, Assist: 31, Wait: 11} hungry_checks=6
+Ira Pike       {Wake: 1, Travel: 694, Sleep: 29, Eat: 120, Work: 79, Rest: 46, Personal: 110, Talk: 113, Assist: 26, Wait: 16} hungry_checks=2
+Tess Pike      {Wake: 1, Travel: 868, Sleep: 29, Eat: 125, Work: 72, Rest: 40, Personal: 115, Talk: 87, Assist: 24, Wait: 18} hungry_checks=11
+Sol Pike       {Wake: 1, Travel: 728, Sleep: 30, Eat: 122, Work: 68, Rest: 44, Personal: 109, Talk: 131, Assist: 27, Wait: 12} hungry_checks=0
+Kit Snow       {Wake: 1, Travel: 842, Sleep: 29, Eat: 116, Work: 88, Rest: 49, Personal: 123, Talk: 44, Assist: 6, Wait: 9} hungry_checks=0
+Ari Fox        {Wake: 1, Travel: 848, Sleep: 29, Eat: 123, Work: 71, Rest: 47, Personal: 107, Talk: 120, Assist: 30, Wait: 22} hungry_checks=0
+Jo Dunn        {Wake: 1, Travel: 892, Sleep: 29, Eat: 122, Work: 81, Rest: 44, Personal: 132, Talk: 40, Assist: 6, Wait: 7} hungry_checks=3
+May Rook       {Wake: 1, Travel: 678, Sleep: 29, Eat: 122, Work: 71, Rest: 48, Personal: 111, Talk: 112, Assist: 21, Wait: 14} hungry_checks=3
+Paz Moss       {Wake: 1, Travel: 860, Sleep: 29, Eat: 121, Work: 81, Rest: 47, Personal: 117, Talk: 103, Assist: 21, Wait: 29} hungry_checks=4
+Len Wu         {Wake: 1, Travel: 1008, Sleep: 29, Eat: 123, Work: 75, Rest: 48, Personal: 130, Talk: 42, Assist: 8, Wait: 6} hungry_checks=4
+Sana Wu        {Wake: 1, Travel: 780, Sleep: 31, Eat: 121, Work: 80, Rest: 45, Personal: 111, Talk: 94, Assist: 15, Wait: 37} hungry_checks=6
+Min Wu         {Wake: 1, Travel: 716, Sleep: 29, Eat: 122, Work: 70, Rest: 47, Personal: 112, Talk: 127, Assist: 32, Wait: 25} hungry_checks=0
+Gus Roy        {Wake: 1, Travel: 778, Sleep: 29, Eat: 119, Work: 83, Rest: 43, Personal: 123, Talk: 53, Assist: 12, Wait: 12} hungry_checks=0
+Alma Roy       {Wake: 1, Travel: 658, Sleep: 29, Eat: 120, Work: 61, Rest: 46, Personal: 97, Talk: 114, Assist: 35, Wait: 29} hungry_checks=4
+Vic Day        {Wake: 1, Travel: 992, Sleep: 29, Eat: 122, Work: 81, Rest: 53, Personal: 125, Talk: 37, Assist: 14, Wait: 9} hungry_checks=0
+Cam Day        {Wake: 1, Travel: 720, Sleep: 29, Eat: 118, Work: 75, Rest: 44, Personal: 98, Talk: 112, Assist: 24, Wait: 23} hungry_checks=0
+Lou Day        {Wake: 1, Travel: 598, Sleep: 30, Eat: 120, Work: 74, Rest: 41, Personal: 109, Talk: 126, Assist: 24, Wait: 24} hungry_checks=7
+Hal Rice       {Wake: 1, Travel: 758, Sleep: 30, Eat: 126, Work: 64, Rest: 44, Personal: 107, Talk: 93, Assist: 21, Wait: 19} hungry_checks=0
+Neve Rice      {Wake: 1, Travel: 630, Sleep: 29, Eat: 123, Work: 71, Rest: 39, Personal: 126, Talk: 112, Assist: 30, Wait: 25} hungry_checks=11
+Dev Aras       {Wake: 1, Travel: 800, Sleep: 29, Eat: 120, Work: 83, Rest: 50, Personal: 123, Talk: 50, Assist: 10, Wait: 21} hungry_checks=0
+Ren Aras       {Wake: 1, Travel: 602, Sleep: 29, Eat: 116, Work: 71, Rest: 50, Personal: 92, Talk: 110, Assist: 24, Wait: 18} hungry_checks=4
+Noor Aras      {Wake: 1, Travel: 830, Sleep: 29, Eat: 119, Work: 69, Rest: 43, Personal: 95, Talk: 118, Assist: 33, Wait: 26} hungry_checks=15
+Oli Watt       {Wake: 1, Travel: 722, Sleep: 29, Eat: 123, Work: 58, Rest: 47, Personal: 98, Talk: 105, Assist: 28, Wait: 10} hungry_checks=4
+Ray Watt       {Wake: 1, Travel: 714, Sleep: 29, Eat: 121, Work: 72, Rest: 33, Personal: 130, Talk: 128, Assist: 28, Wait: 24} hungry_checks=16
+Eli Watt       {Wake: 1, Travel: 914, Sleep: 30, Eat: 119, Work: 66, Rest: 51, Personal: 91, Talk: 76, Assist: 19, Wait: 18} hungry_checks=0
+Dina Yoo       {Wake: 1, Travel: 650, Sleep: 29, Eat: 119, Work: 63, Rest: 46, Personal: 88, Talk: 128, Assist: 29, Wait: 29} hungry_checks=0
+Jules Yoo      {Wake: 1, Travel: 792, Sleep: 30, Eat: 116, Work: 75, Rest: 38, Personal: 130, Talk: 41, Assist: 11, Wait: 6} hungry_checks=9
+Kim Yoo        {Wake: 1, Travel: 710, Sleep: 29, Eat: 115, Work: 78, Rest: 47, Personal: 99, Talk: 100, Assist: 21, Wait: 13} hungry_checks=0
+Sky Jain       {Wake: 1, Travel: 750, Sleep: 30, Eat: 123, Work: 68, Rest: 47, Personal: 113, Talk: 117, Assist: 27, Wait: 32} hungry_checks=2
+Inez Jain      {Wake: 1, Travel: 726, Sleep: 29, Eat: 122, Work: 67, Rest: 44, Personal: 115, Talk: 97, Assist: 18, Wait: 9} hungry_checks=0
+Max Jain       {Wake: 1, Travel: 720, Sleep: 29, Eat: 124, Work: 78, Rest: 44, Personal: 121, Talk: 98, Assist: 29, Wait: 21} hungry_checks=4
+Ash Dunn       {Wake: 1, Travel: 800, Sleep: 29, Eat: 119, Work: 83, Rest: 35, Personal: 153, Talk: 42, Assist: 9, Wait: 7} hungry_checks=3
+Luz Dunn       {Wake: 1, Travel: 698, Sleep: 29, Eat: 120, Work: 73, Rest: 46, Personal: 92, Talk: 109, Assist: 20, Wait: 26} hungry_checks=0
+Tao Li         {Wake: 1, Travel: 664, Sleep: 30, Eat: 120, Work: 79, Rest: 37, Personal: 120, Talk: 111, Assist: 21, Wait: 38} hungry_checks=4
+Yuri Li        {Wake: 1, Travel: 769, Sleep: 30, Eat: 121, Work: 80, Rest: 48, Personal: 107, Talk: 79, Assist: 19, Wait: 11} hungry_checks=15
+Ana Li         {Wake: 1, Travel: 728, Sleep: 30, Eat: 125, Work: 76, Rest: 39, Personal: 121, Talk: 118, Assist: 17, Wait: 31} hungry_checks=1
+Pia Vale       {Wake: 1, Travel: 818, Sleep: 30, Eat: 121, Work: 74, Rest: 44, Personal: 133, Talk: 72, Assist: 10, Wait: 11} hungry_checks=4
+Oren Vale      {Wake: 1, Travel: 710, Sleep: 29, Eat: 118, Work: 82, Rest: 50, Personal: 100, Talk: 104, Assist: 21, Wait: 20} hungry_checks=4
+Sid Vale       {Wake: 1, Travel: 708, Sleep: 29, Eat: 122, Work: 78, Rest: 39, Personal: 108, Talk: 113, Assist: 31, Wait: 26} hungry_checks=3
+Ada Cho        {Wake: 1, Travel: 858, Sleep: 29, Eat: 118, Work: 74, Rest: 48, Personal: 92, Talk: 101, Assist: 22, Wait: 18} hungry_checks=8
+Wes Cho        {Wake: 1, Travel: 822, Sleep: 29, Eat: 119, Work: 78, Rest: 48, Personal: 108, Talk: 104, Assist: 30, Wait: 23} hungry_checks=4
+Rin Cho        {Wake: 1, Travel: 868, Sleep: 29, Eat: 118, Work: 77, Rest: 47, Personal: 105, Talk: 70, Assist: 17, Wait: 6} hungry_checks=0
+Zoe Hill       {Wake: 1, Travel: 632, Sleep: 29, Eat: 122, Work: 69, Rest: 49, Personal: 109, Talk: 124, Assist: 23, Wait: 13} hungry_checks=0
+Cal Hill       {Wake: 1, Travel: 908, Sleep: 30, Eat: 120, Work: 81, Rest: 41, Personal: 150, Talk: 35, Assist: 5, Wait: 10} hungry_checks=12
+Tanny          {Service: 35, Wake: 1, Travel: 686, Work: 215, Rest: 125, Personal: 81, Talk: 59, Assist: 12, Wait: 5} hungry_checks=0
+Jetty          {Service: 35, Wake: 1, Travel: 680, Work: 222, Rest: 130, Personal: 74, Talk: 53, Assist: 9, Wait: 3} hungry_checks=0
+Spindle        {Service: 35, Wake: 1, Travel: 823, Work: 217, Rest: 120, Personal: 92, Talk: 49, Assist: 3, Wait: 3} hungry_checks=0
+Mica           {Service: 35, Wake: 1, Travel: 698, Work: 232, Rest: 130, Personal: 76, Talk: 56, Assist: 7, Wait: 16} hungry_checks=0
+June Orr       {Wake: 1, Travel: 990, Sleep: 29, Eat: 124, Work: 78, Rest: 48, Personal: 132, Talk: 39, Assist: 9, Wait: 10} hungry_checks=8
+Leo Orr        {Wake: 1, Travel: 728, Sleep: 29, Eat: 124, Work: 68, Rest: 46, Personal: 100, Talk: 118, Assist: 13, Wait: 15} hungry_checks=0
+Bea Orr        {Wake: 1, Travel: 736, Sleep: 29, Eat: 122, Work: 70, Rest: 47, Personal: 107, Talk: 115, Assist: 31, Wait: 26} hungry_checks=0
+Milo Oka       {Wake: 1, Travel: 922, Sleep: 30, Eat: 120, Work: 82, Rest: 54, Personal: 95, Talk: 82, Assist: 11, Wait: 7} hungry_checks=4
+Lin Oka        {Wake: 1, Travel: 640, Sleep: 30, Eat: 121, Work: 63, Rest: 45, Personal: 102, Talk: 127, Assist: 30, Wait: 9} hungry_checks=0
+Kai Oka        {Wake: 1, Travel: 902, Sleep: 29, Eat: 124, Work: 77, Rest: 43, Personal: 121, Talk: 75, Assist: 12, Wait: 11} hungry_checks=4
+Sue Ware       {Wake: 1, Travel: 758, Sleep: 30, Eat: 127, Work: 81, Rest: 44, Personal: 114, Talk: 111, Assist: 21, Wait: 23} hungry_checks=0
+Mal Ware       {Wake: 1, Travel: 684, Sleep: 29, Eat: 124, Work: 82, Rest: 40, Personal: 123, Talk: 106, Assist: 28, Wait: 23} hungry_checks=8
+Teo Ware       {Wake: 1, Travel: 774, Sleep: 29, Eat: 116, Work: 78, Rest: 52, Personal: 91, Talk: 91, Assist: 26, Wait: 8} hungry_checks=4
+Joy Lim        {Wake: 1, Travel: 708, Sleep: 29, Eat: 124, Work: 77, Rest: 39, Personal: 115, Talk: 105, Assist: 31, Wait: 16} hungry_checks=11
+Sam Lim        {Wake: 1, Travel: 1016, Sleep: 29, Eat: 118, Work: 81, Rest: 59, Personal: 88, Talk: 78, Assist: 11, Wait: 19} hungry_checks=0
+Mona Lim       {Wake: 1, Travel: 608, Sleep: 29, Eat: 125, Work: 67, Rest: 41, Personal: 118, Talk: 119, Assist: 25, Wait: 22} hungry_checks=5
+Tom Hsu        {Wake: 1, Travel: 878, Sleep: 29, Eat: 122, Work: 78, Rest: 52, Personal: 122, Talk: 58, Assist: 7, Wait: 10} hungry_checks=0
+El Hsu         {Wake: 1, Travel: 820, Sleep: 30, Eat: 123, Work: 80, Rest: 40, Personal: 122, Talk: 97, Assist: 22, Wait: 16} hungry_checks=0
+Jen Hsu        {Wake: 1, Travel: 704, Sleep: 29, Eat: 124, Work: 52, Rest: 43, Personal: 119, Talk: 128, Assist: 35, Wait: 14} hungry_checks=8
+Ali Kwon       {Wake: 1, Travel: 642, Sleep: 29, Eat: 119, Work: 80, Rest: 51, Personal: 106, Talk: 81, Assist: 22, Wait: 13} hungry_checks=0
+Pete Kwon      {Wake: 1, Travel: 642, Sleep: 29, Eat: 123, Work: 80, Rest: 45, Personal: 108, Talk: 115, Assist: 26, Wait: 31} hungry_checks=2
+Lee Kwon       {Wake: 1, Travel: 650, Sleep: 29, Eat: 118, Work: 81, Rest: 47, Personal: 114, Talk: 72, Assist: 17, Wait: 13} hungry_checks=3
+Nora Tan       {Wake: 1, Travel: 674, Sleep: 29, Eat: 121, Work: 76, Rest: 49, Personal: 103, Talk: 111, Assist: 21, Wait: 14} hungry_checks=0
+Gil Tan        {Wake: 1, Travel: 860, Sleep: 29, Eat: 121, Work: 77, Rest: 51, Personal: 115, Talk: 59, Assist: 13, Wait: 9} hungry_checks=0
+unfulfilled hunger checks=250 positive ties=1255 negative ties=912 memories=2368 recent events=4096 invariant violations=0 (fail-fast)

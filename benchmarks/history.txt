@@ -1,0 +1,1 @@
+n=74 workers=1 minutes=43200 elapsed=1.47046s sim_s/s=1762713 decisions/s=25950 events/s=99057 evaluate_ms=49.30 commit_ms=148.52 sqlite_ms=1228.78 queue=74 snapshot_bytes=1520664

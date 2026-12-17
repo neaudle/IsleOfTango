@@ -1,0 +1,591 @@
+use super::*;
+use egui::{Color32 as C, FontId, Pos2, RichText, pos2};
+const GOLD: C = C::from_rgb(255, 208, 114);
+const MINT: C = C::from_rgb(128, 230, 207);
+const BLUE: C = C::from_rgb(120, 200, 255);
+fn label(p: &egui::Painter, at: Pos2, text: &str, c: C) {
+    let font = FontId::proportional(12.);
+    let g = p.layout_no_wrap(text.into(), font, c);
+    let rect = egui::Rect::from_center_size(at, g.size());
+    p.rect_filled(
+        rect.expand2(egui::vec2(4., 2.)),
+        3.,
+        C::from_black_alpha(175),
+    );
+    p.galley(rect.min, g, c);
+}
+fn select(v: &mut View, feed: &Feed, i: usize) {
+    v.room = None;
+    v.selected = i;
+    v.inspect = true;
+    let _ = feed.input.try_send(Cmd::Select(i));
+}
+fn focus(v: &mut View, p: Vec3, z: f32) {
+    v.follow = false;
+    v.aim = p;
+    v.zoom = z;
+    if v.focus.distance(p) > 1800. {
+        v.focus = p
+    }
+}
+fn calendar(minute: u64) -> String {
+    let mut year = 2410;
+    let mut day = minute / 1440;
+    loop {
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let days = 365 + u64::from(leap);
+        if day >= days {
+            year += 1;
+            day -= days;
+            continue;
+        }
+        for (m, len) in [
+            31,
+            28 + u64::from(leap),
+            31,
+            30,
+            31,
+            30,
+            31,
+            31,
+            30,
+            31,
+            30,
+            31,
+        ]
+        .iter()
+        .enumerate()
+        {
+            if day < *len {
+                return format!(
+                    "{year}-{:02}-{:02}   {:02}:{:02}",
+                    m + 1,
+                    day + 1,
+                    minute / 60 % 24,
+                    minute % 60
+                );
+            }
+            day -= len;
+        }
+    }
+}
+pub fn panel(
+    mut contexts: EguiContexts,
+    feed: Res<Feed>,
+    mut view: ResMut<View>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+) -> Result {
+    let ctx = contexts.ctx_mut()?;
+    let v = &mut *view;
+    let d = &feed.data;
+    let f = &feed.view;
+    let (cam, transform) = *camera;
+    let project = |x: Vec3| {
+        cam.world_to_viewport(transform, x)
+            .ok()
+            .map(|p| pos2(p.x, p.y))
+    };
+    let rate = |n| {
+        let _ = feed.input.try_send(Cmd::Rate(n));
+    };
+    egui::TopBottomPanel::top("clock")
+        .frame(
+            egui::Frame::new()
+                .fill(C::from_rgb(18, 35, 43))
+                .inner_margin(9),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("ISLE OF TANGO").strong().color(MINT));
+                ui.separator();
+                ui.strong(calendar(f.minute));
+                ui.label(format!(
+                    "{} C   {} km/h{}",
+                    f.weather.celsius,
+                    f.weather.wind_kmh,
+                    if f.weather.fog { "   fog" } else { "" }
+                ));
+                if ui
+                    .button(if f.speed == 0 { "Resume" } else { "Pause" })
+                    .clicked()
+                {
+                    rate(if f.speed == 0 { 10 } else { 0 })
+                }
+                if ui.button("+1m").clicked() {
+                    let _ = feed.input.try_send(Cmd::Step);
+                }
+                for n in [1, 5, 10, 50, 100, u32::MAX] {
+                    if ui
+                        .selectable_label(
+                            n == f.speed,
+                            if n == u32::MAX {
+                                "MAX".into()
+                            } else {
+                                format!("{n}x")
+                            },
+                        )
+                        .clicked()
+                    {
+                        rate(n)
+                    }
+                }
+                ui.separator();
+                ui.label(format!(
+                    "Actual {:.1}x   |   {} residents   |   {:.0} fps   |   {:.1} us/min",
+                    f.achieved,
+                    f.poses.len(),
+                    v.fps,
+                    f.cost
+                ));
+                ui.selectable_value(&mut v.floor, 0, "Ground");
+                ui.selectable_value(&mut v.floor, 1, "Upper");
+            });
+            ui.horizontal_wrapped(|ui| {
+                for j in [0, 40] {
+                    if ui
+                        .button(if j == 0 { &d.settlement } else { &d.east })
+                        .clicked()
+                    {
+                        focus(v, center(&d.rooms[j]) + Vec3::new(150., 0., 110.), 915.)
+                    }
+                }
+                ui.toggle_value(&mut v.atlas, "Island");
+                ui.toggle_value(&mut v.history, "Events");
+                ui.toggle_value(&mut v.inspect, "Inspector");
+                ui.checkbox(&mut v.roofs, "Roofs");
+                ui.checkbox(&mut v.cut, "Cutaway");
+                if ui.button("Top").clicked() {
+                    v.tilt = 1.57;
+                    v.yaw = 0.
+                }
+                if ui.button("Iso").clicked() {
+                    v.tilt = 0.72;
+                    v.yaw = -0.785
+                }
+                ui.menu_button("Overlays", |ui| {
+                    for (j, name) in [
+                        "Navigation",
+                        "Walkable floors",
+                        "Room bounds + IDs",
+                        "Portals",
+                        "Destinations",
+                        "Planned paths",
+                        "Conversations",
+                        "Reservations",
+                        "Names",
+                        "Relationships",
+                        "Activity",
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        ui.checkbox(&mut v.options[j], *name);
+                    }
+                    ui.weak("Collision, sensory ranges and spatial partitions are not modeled.");
+                });
+                ui.weak("WASD pan   Q/E orbit   arrows tilt   wheel zoom   R reset");
+            });
+        });
+    if v.history {
+        events(ctx, v, &feed)
+    }
+    if v.inspect {
+        inspect(ctx, v, &feed)
+    }
+    if v.atlas {
+        atlas(ctx, v, &feed)
+    }
+    v.pointer = ctx.is_pointer_over_area();
+    v.keyboard = ctx.wants_keyboard_input();
+    let click = ctx.input(|i| {
+        if !v.pointer && i.pointer.primary_clicked() {
+            i.pointer.interact_pos()
+        } else {
+            None
+        }
+    });
+    let painter = ctx
+        .layer_painter(egui::LayerId::background())
+        .with_clip_rect(ctx.available_rect());
+    let mut room_hit = None;
+    for (j, r) in d.rooms.iter().enumerate() {
+        if r.z > 0. && v.floor == 0 {
+            continue;
+        }
+        let p = center(r);
+        let Some(c) = project(p) else { continue };
+        if v.options[0]
+            && district(r.parent) == district(j)
+            && let Some(b) = project(center(&d.rooms[r.parent]))
+        {
+            painter.line_segment([b, c], (1.3, BLUE));
+        }
+        let corners = [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)]
+            .into_iter()
+            .filter_map(|(x, z)| {
+                project(
+                    p + facing(d, j)
+                        * Vec3::new(x * r.width as f32 / 2., 0., z * r.depth as f32 / 2.),
+                )
+            })
+            .collect::<Vec<_>>();
+        if corners.len() == 4 {
+            let bound = egui::Rect::from_points(&corners);
+            if click.is_some_and(|at| bound.expand(4.).contains(at)) {
+                room_hit = Some(j)
+            }
+            if v.options[1] || v.options[2] || v.room == Some(j) {
+                let fill = if v.options[1]
+                    && r.restricted != Some(true)
+                    && (!r.private || d.people[v.selected].home == j)
+                {
+                    C::from_rgba_unmultiplied(66, 218, 177, 75)
+                } else {
+                    C::TRANSPARENT
+                };
+                painter.add(egui::Shape::convex_polygon(
+                    corners,
+                    fill,
+                    (1.5, if v.room == Some(j) { GOLD } else { MINT }),
+                ));
+            }
+        }
+        if v.options[3]
+            && let Some(door) = project(p + facing(d, j) * Vec3::Z * r.depth as f32 / 2.)
+        {
+            painter.circle_filled(door, 4., GOLD);
+        }
+        if v.options[2] && !(v.floor > 0 && d.rooms.iter().any(|x| x.parent == j && x.z > r.z)) {
+            label(&painter, c, &format!("{}  {}", j, r.name), C::WHITE)
+        }
+        if v.options[7] {
+            for (k, o) in d.objects.iter().enumerate().filter(|(_, o)| o.room == j) {
+                label(
+                    &painter,
+                    c,
+                    &format!("{}  {}/{}", o.name, f.seats[k], o.slots),
+                    MINT,
+                )
+            }
+        }
+    }
+    if let Some(j) = room_hit {
+        v.room = Some(j);
+        v.inspect = true;
+        v.follow = false;
+    }
+    let mut nearest = 13.;
+    let mut hit = None;
+    let mut labels = Vec::<Pos2>::new();
+    for (i, a) in f.poses.iter().enumerate() {
+        let pos = location(&feed, i);
+        if pos.y > 3.9 && v.floor == 0 {
+            continue;
+        }
+        let Some(c) = project(
+            pos + Vec3::Y
+                * if d.people[i].machine.is_some() {
+                    5.
+                } else {
+                    1.
+                },
+        ) else {
+            continue;
+        };
+        let selected = v.selected == i && v.room.is_none();
+        let line = |p, col| {
+            if let Some(b) = project(p) {
+                painter.line_segment([c, b], (1.3, col));
+            }
+        };
+        if v.options[4] && a.room != a.dest {
+            line(center(&d.rooms[a.dest]), GOLD)
+        }
+        if v.options[5] {
+            let mut from = c;
+            for &j in &a.path {
+                if let Some(next) = project(center(&d.rooms[j])) {
+                    painter.line_segment([from, next], (2., MINT));
+                    from = next;
+                }
+            }
+        }
+        if v.options[6]
+            && let Some(j) = a.partner
+        {
+            line(location(&feed, j), C::LIGHT_GREEN)
+        }
+        if selected && v.options[9] {
+            for (&j, b) in &f.focus.1.bonds {
+                line(
+                    location(&feed, j),
+                    if b.trust < 0 { C::LIGHT_RED } else { MINT },
+                )
+            }
+        }
+        if let Some(at) = click {
+            let dist = c.distance(at);
+            if dist < nearest {
+                nearest = dist;
+                hit = Some(i)
+            }
+        }
+        if selected {
+            painter.circle_stroke(c, 10., (2., GOLD));
+        }
+        if v.span > 120. {
+            painter.circle_filled(
+                c,
+                3.4,
+                if selected {
+                    GOLD
+                } else if d.people[i].machine.is_some() {
+                    BLUE
+                } else {
+                    MINT
+                },
+            );
+        }
+        if !v.options[2]
+            && (v.options[8] || v.options[10])
+            && ctx.content_rect().contains(c)
+            && (selected
+                || labels
+                    .iter()
+                    .all(|b| (b.x - c.x).abs() > 98. || (b.y - c.y).abs() > 25.))
+        {
+            let mut txt = if v.options[8] {
+                d.people[i].name.clone()
+            } else {
+                String::new()
+            };
+            if v.options[10] {
+                txt.push_str(&format!("  {:?}", a.act))
+            }
+            label(
+                &painter,
+                c - egui::vec2(0., 17.),
+                &txt,
+                if selected { GOLD } else { C::WHITE },
+            );
+            labels.push(c)
+        }
+    }
+    if let Some(i) = hit {
+        select(v, &feed, i)
+    }
+    Ok(())
+}
+fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed) {
+    let d = &feed.data;
+    let f = &feed.view;
+    egui::SidePanel::right("detail").default_width(320.).min_width(300.).show(ctx,|ui|{
+ui.horizontal(|ui|{ui.heading("Inspect");if ui.button("Close").clicked(){v.inspect=false}});
+egui::ScrollArea::vertical().show(ui,|ui|{
+egui::ComboBox::from_id_salt("pick").selected_text(&d.people[v.selected].name).show_ui(ui,|ui|{
+for p in &d.people{if ui.selectable_label(p.id==v.selected,&p.name).clicked(){select(v,feed,p.id)}}});
+if let Some(j)=v.room{
+let r=&d.rooms[j];ui.heading(&r.name);
+if ui.button("Frame room").clicked(){focus(v,center(r),52.);}
+let n=f.poses.iter().filter(|a|a.room==j).count();
+ui.label(format!("{} / #{}   {:?}\n{} x {} m   elevation {} m\n{} C   private {}   restricted {}\nOccupants {n}/{}   inbound {}",r.building,j,r.portal,r.width,r.depth,r.z,f.temp[j],r.private,r.restricted.unwrap_or(false),r.capacity,f.reserved[j]));
+for (k,o) in d.objects.iter().enumerate().filter(|(_,o)|o.room==j){ui.label(format!("{} / eat {} min\n{} of {} seats in use   {} meals",o.name,o.minutes,f.seats[k],o.slots,f.stock[k]));}
+ui.weak("Ownership and object condition unavailable");
+for p in &d.people{if p.home==j{ui.label(format!("Home of {}",p.name));}if f.poses[p.id].room==j&&ui.link(format!("{} / {:?}",p.name,f.poses[p.id].act)).clicked(){select(v,feed,p.id)}}
+return}
+if f.focus.0!=v.selected{ui.spinner();return}
+let i=v.selected;let p=&d.people[i];let a=&f.focus.1;
+ui.horizontal(|ui|{ui.checkbox(&mut v.follow,"Follow");if ui.button("Locate").clicked(){focus(v,location(feed,i),32.)}});
+ui.heading(&p.name);ui.label(format!("#{}   {} years   {}\n{} / home {}",i,p.age,d.bodies[p.body].name,p.role,d.rooms[p.home].name));
+if let Some(m)=&p.machine{ui.label(&m.platform);}
+let pos=location(feed,i);ui.label(format!("{}   [{:.1}, {:.1}, {:.1}] m (display)",d.rooms[a.room].name,pos.x,pos.z,pos.y));
+ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(format!("{:?} > {}",a.act,d.rooms[f.poses[i].dest].name)));
+ui.label(format!("Plan {:?}\nTask: {}\nGoal: {}",a.plan,p.task,p.goal));
+ui.separator();
+ui.label(format!("Hunger {}   Fatigue {}   Strain {}\nThermal gap {}   Emotion {}   Mood {}\nSocial {}   Duty {}   Community {}",a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood,p.social,p.duty,p.community));
+ui.collapsing("Decisions",|ui|{ui.label(&a.scores);});
+ui.collapsing("Beliefs",|ui|{ui.label(format!("{:?}",a.belief));});
+ui.collapsing("Memories",|ui|{for (id,note) in a.memories.iter().rev(){ui.label(format!("#{id} {note}"));}});
+ui.collapsing("Relationships",|ui|{for (&j,b) in &a.bonds{if ui.link(format!("{}   trust {:+}   met {}",d.people[j].name,b.trust,b.familiar)).clicked(){select(v,feed,j)}}});
+ui.strong("Recent events");
+for e in f.events.iter().filter(|e|e.actor==i||e.peer==Some(i)).take(8){if ui.link(format!("#{}  {}  {}",e.id,e.kind,e.detail.split('|').next().unwrap())).clicked(){v.history=true;v.event=Some(e.id)}}
+});});
+}
+
+fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
+    let d = &feed.data;
+    let f = &feed.view;
+    egui::TopBottomPanel::bottom("events")
+        .resizable(true)
+        .default_height(202.)
+        .show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(format!(
+                    "Log   {} events / {} decisions",
+                    f.total, f.decisions
+                ));
+                for (name, field) in [
+                    ("Person", &mut v.person),
+                    ("Place", &mut v.place),
+                    ("Type", &mut v.kind),
+                    ("Minute >=", &mut v.after),
+                ] {
+                    ui.label(name);
+                    ui.add(egui::TextEdit::singleline(field).desired_width(88.));
+                }
+                if ui.button("Live").clicked() {
+                    v.event = None
+                }
+            });
+            if let Some(id) = v.event {
+                if let Some(e) = f.events.iter().find(|e| e.id == id) {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Go to room").clicked() {
+                            focus(v, center(&d.rooms[e.room]), 70.);
+                            v.room = Some(e.room);
+                            v.inspect = true;
+                        }
+                        if ui.button("Follow actor").clicked() {
+                            select(v, feed, e.actor);
+                            v.follow = true;
+                            v.zoom = 45.;
+                        }
+                        ui.label(format!("#{id} / parents"));
+                        for p in &e.parents {
+                            if ui.link(format!("#{p}")).clicked() {
+                                v.event = Some(*p)
+                            }
+                        }
+                    });
+                    ui.label(&e.detail);
+                } else {
+                    ui.label("Outside recent 384 events");
+                }
+            }
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                let matches = |s: &str, q: &str| s.to_lowercase().contains(&q.to_lowercase());
+                for e in &f.events {
+                    let actor = &d.people[e.actor].name;
+                    let room = &d.rooms[e.room].name;
+                    let who = e.peer.map_or_else(
+                        || actor.clone(),
+                        |j| format!("{actor} / {}", d.people[j].name),
+                    );
+                    if e.time < v.after.parse().unwrap_or(0)
+                        || !matches(&who, &v.person)
+                        || !matches(room, &v.place)
+                        || !matches(&e.kind, &v.kind)
+                    {
+                        continue;
+                    }
+                    if ui
+                        .selectable_label(
+                            Some(e.id) == v.event,
+                            format!(
+                                "#{}    m{}   {}   {}   {}   {}",
+                                e.id,
+                                e.time,
+                                who,
+                                room,
+                                e.kind,
+                                e.detail.split('|').next().unwrap()
+                            ),
+                        )
+                        .clicked()
+                    {
+                        v.event = Some(e.id)
+                    }
+                }
+            });
+        });
+}
+fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
+    let d = &feed.data;
+    egui::Window::new("Island chart  /  regional context")
+        .open(&mut v.atlas)
+        .resizable(false)
+        .show(ctx, |ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(670., 355.), egui::Sense::hover());
+            let p = ui.painter_at(r);
+            p.rect_filled(r, 6., C::from_rgb(29, 63, 78));
+            let xy = |x: f64, y: f64| {
+                pos2(
+                    r.left() + 20. + ((x + 10000.) * 630. / d.span_m) as f32,
+                    r.center().y + y as f32 * 0.01575,
+                )
+            };
+            let mut coast = vec![];
+            for side in [-1., 1.] {
+                for i in 0..=160 {
+                    let u = if side < 0. {
+                        i as f64 / 160.
+                    } else {
+                        1. - i as f64 / 160.
+                    };
+                    let w = (u * std::f64::consts::PI).sin().sqrt()
+                        * (5600. + 1900. * (u * 41. + side).cos() + 900. * (u * 113.).sin());
+                    coast.push(xy(u * d.span_m - 10000., side * w + (0.5 - u) * 7500.))
+                }
+            }
+            let mut mesh = egui::Mesh::default();
+            for &pt in &coast {
+                mesh.colored_vertex(pt, C::from_rgb(106, 130, 92));
+            }
+            for i in 0..160 {
+                mesh.add_triangle(i, i + 1, 321 - i);
+                mesh.add_triangle(i + 1, 320 - i, 321 - i);
+            }
+            p.add(egui::Shape::mesh(mesh));
+            for (x, y, dx) in [
+                (0., 0., -5000.),
+                (20000., 0., 6000.),
+                (8700., 4600., -1500.),
+            ] {
+                p.add(egui::Shape::convex_polygon(
+                    vec![
+                        xy(x - 250., y),
+                        xy(x + dx - 2300., 10500.),
+                        xy(x + dx + 2100., 10500.),
+                        xy(x + 250., y),
+                    ],
+                    C::from_rgb(29, 63, 78),
+                    egui::Stroke::NONE,
+                ));
+            }
+            p.circle_filled(xy(13600., -900.), 6., BLUE);
+            for m in &d.landmarks {
+                let c = xy(m.x, m.y);
+                p.circle_filled(c, 3., GOLD);
+                label(
+                    &p,
+                    c - egui::vec2(
+                        if m.x > 27500. { 12. } else { 0. },
+                        if m.z < 0. { -16. } else { 12. },
+                    ),
+                    &m.name,
+                    C::WHITE,
+                )
+            }
+            for (name, x, y) in [
+                (&d.settlement, 0., 0.),
+                (&d.east, 20000., 0.),
+                (&d.port, 8700., 4600.),
+            ] {
+                let c = xy(x, y);
+                p.circle_filled(c, 5., MINT);
+                label(&p, c + egui::vec2(0., 15.), name, MINT);
+            }
+            ui.label(format!(
+                "Schematic   /   {} km   /   ~{} regional population   /   {} simulated",
+                d.span_m / 1000.,
+                d.population,
+                f64::from(feed.view.poses.len() as u32)
+            ));
+            for (i, r) in d.resources.iter().enumerate() {
+                ui.label(format!(
+                    "{}   {} kg / {}   +{} kg/day   {}",
+                    r.name, feed.view.resources[i], r.limit, r.renew, d.landmarks[r.site].name
+                ));
+            }
+        });
+}
