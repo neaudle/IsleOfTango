@@ -32,9 +32,14 @@
 - 2026-12-17 WANTED pass 4 "contiguous island" (user: island view was disconnected and square): new terrain.rs mesh from sim_core::geography::relief (70 m cells, 1.6x relief, shallows, height-band colours, hidden under each local plate and blended over 700 m), single 160 km sea slab replacing the 8 km per-town squares, removed fake hill blobs, ortho far plane and fog scale with span, zoom to 45 km, 'Island' button flies out (old 2D chart kept as 'Chart'), labels at >3 km span, cloud shadows hidden >2.5 km. Verified island and Kettle Reach stills; tests pass.
 
 ## Slice 20: meal journey
+
 - `--trace-resident N [--until M]` prints act/room/bag changes with the newest kernel event (id, kind, parents).
 - Residents eating in a bed room now sit at the home table with a cup (`activity::at_table`); previously stood.
 - `--plain` capture flag: survey lighting, no name/act labels, no rain streaks.
 - Evidence: `.agents/claude/evidence/MEAL-JOURNEY.md` + three PNGs (seed 42, Eva Holt #0, m5530/5545/5565).
 - 2026-12-17 WANTED pass 5 "accessible geography": kernel gains optional settlement `trail`/`shore` rooms and hobby venue kinds `trail`/`shore` (layout.rs, content.rs), four wild rooms (content/rooms/wild.toml, appended after Bay so no index moves), pastimes reassigned (hiking, cycling, kites, flying -> trail; birding, fishing, rowing, sailing, swimming -> shore). Test wild_places_are_walked_out_to: all four visited over 21 days. Preview: terrain keeps wild rooms and their roads level and dry (terrain.rs), furnishes them (wild.rs: sign post, bench, cairn or driftwood), regional ground follows the season, relief averaged over 3x3 samples to remove aliasing, old shore line-up skipped for real shore rooms. Rooms need z equal to parent (walk.rs rule), so no hills.
 - 2026-12-17 WANTED pass 6 "gathering where it grows": wild-berries resource work room moved from bay-bakery (41) to bay-upper-meadow (64); Leo Orr (id 55) is now a berry picker (job 64, skill fruit). Test berry_picker_works_on_the_meadow: seed 42, 14 days: 3,600 work minutes on the meadow, 36 harvest events there. Preview: berry bushes with fruit around the meadow (wild.rs, chosen by the kernel's resource work room). Limits: fruit on the bushes is not yet tied to the berry stock; the bakery has two bakers left; only one resource moved (fish, kelp, basalt, water still harvested at their sheds).
+
+## Slice 21: walking companions
+- Residents sent off on the same kernel leg, destination and departure minute walk abreast (0.9 m), not stacked.
+- `--scan-social` lists such parties and 3+ talkers per room. Kernel has no true group conversation (pairs only).
