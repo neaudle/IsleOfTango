@@ -57,7 +57,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Snow accumulation and melting
 - [ ] Ground freezing and thawing
 - [ ] Seasonal daylight variation
-- [ ] Sunrise, sunset, twilight, and moon phases
+- [ ] Sunrise, sunset, twilight, and moon phases (first version: sky.rs derives daylight, sun altitude, twilight and an 8-phase moon from latitude and clock; not yet consumed by plans or the observer)
 - [ ] Ocean currents, tides, and waves
 - [ ] Storm systems and coastal exposure
 - [ ] Local microclimates
