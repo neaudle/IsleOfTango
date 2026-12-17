@@ -6,7 +6,7 @@ resources=[
 {key="salvaged-cable",name="salvaged cable",origin="manufactured",site=8,work=9,kg=600,limit=900,renew=3,take=2,edible=false,destination="reach-cooperative",storage_capacity=900,daily_use=2},
 {key="reclaimed-steel",name="reclaimed steel",origin="manufactured",site=9,work=45,kg=900,limit=1200,renew=2,take=3,edible=false,destination="bay-market",storage_capacity=900,daily_use=2},
 {key="shellfish",name="shellfish",origin="natural",site=4,work=3,kg=180,limit=400,renew=16,take=4,edible=true,destination="reach-cafe"},
-{key="wild-berries",name="wild berries",origin="natural",site=10,work=41,kg=220,limit=400,renew=12,take=4,edible=true,destination="bay-bakery"},
+{key="wild-berries",name="wild berries",origin="natural",site=10,work=64,kg=220,limit=400,renew=12,take=4,edible=true,destination="bay-bakery"},
 {key="radio-spares",name="reconditioned radio spares",origin="manufactured",site=11,work=49,kg=60,limit=120,renew=4,take=2,edible=false,destination="bay-market",storage_capacity=300,daily_use=1}]
 recipes=[
 {key="groundfish-net",workplace="reach-cooperative",inputs=[{resource="salvaged-cable",kg=4},{resource="basalt",kg=3}],output="groundfish-net",container="reach-fishery-cabinet"},
