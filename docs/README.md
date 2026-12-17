@@ -21,6 +21,7 @@ Read only the sources relevant to the task. Source code and tests define current
 | Preview or inspector | [ARCHITECTURE.md](ARCHITECTURE.md), then the relevant crate |
 | Performance or scaling | [PERFORMANCE.md](PERFORMANCE.md) and the matching file in `benchmarks/` |
 | Feature status | [FEATURES.md](FEATURES.md); verify consequential claims against code or tests |
+| Food, meals and hunger | [SIMULATION.md](SIMULATION.md), `crates/sim_core/src/{actions,planning,inventory}.rs`, then the [hunger investigation](investigations/hunger-2026-12-17.md) |
 | Architectural decisions | [decisions/](decisions/) |
 | Continuing work | [HANDOFF.md](../HANDOFF.md), [AGENTS.md](../AGENTS.md), then [STATE.md](../.agents/cline/STATE.md) |
 

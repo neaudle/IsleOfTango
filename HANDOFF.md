@@ -22,6 +22,38 @@ In progress (user asked for the coolest features). Baseline seed 42, 60 days: 24
 
 Done in crates/sim_preview (terrain.rs, ambient.rs, main.rs): `GroundPaint` repaints regional ground vertex colours when season or wet/snow changes so land beside a plate equals the plate; island vegetation takes the season hue; regional road ribbons rescale with zoom (`narrow_roads`) and are cut at plate edges. Verified by captures only (`--capture-town 300 500 1200|3000`, `--minute 5100|248000`), `cargo test -p sim_preview` passed. Left: plate rock rim, flat top and its own shoreline vs the 70 m relief coast still show a faint edge; sandy beach stair-steps west of the village. Two intermediate captures showed fat unmasked bands I could not reproduce after rebuilding. The sim_core changes in the tree belong to the weather task above.
 
+## 17 December 2026 / Hunger follow-up: why packed lunches do not stop hunger
+
+Done. The draft lunch-packing patch in `crates/sim_core/src/{actions,planning}.rs` is
+diagnosed and deliberately left uncommitted and unmerged: it is not a hunger fix. Seed
+42 over 365 days it raises unmet hunger checks from 247 to 306 and episodes from 98 to
+122, while the 93 kernel tests and the doctor's monthly bounds pass. The causal reason:
+a portion is wrapped only at the end of a counter meal (mean 07:00) and eaten at mean
+hunger 247, so 295 of 306 checks are counted on a resident-day that has not wrapped
+anything yet, 118 of 122 episodes open before the day's first wrap and none with a
+portion in hand. The patch adds no food: counter meals fall 138,690 to 126,784 while
+meals eaten out of hand rise 3,902 to 15,883. Counter stock, travel and bag capacity
+were each measured and none of them binds; the deficit is the overnight gap (last meal
+10 to 12 h before the episode opens). Full write-up with reproduction commands:
+[docs/investigations/hunger-2026-12-17.md](docs/investigations/hunger-2026-12-17.md).
+
+Verification is recorded there; the read-only annual diagnostic is
+`cargo run --release -p sim_cli --example hunger -- 42 365` and reproduces both headline
+counts exactly, and three patched year runs came out byte-identical. Committed on this
+branch in one commit on top of `1dc36fc`: the diagnostic, the write-up and the doc links,
+nothing under `crates/sim_core`. Release workspace all-targets build, 93 kernel tests,
+11 CLI tests and the doctor's monthly bounds all pass with the draft patch on disk;
+`cargo fmt --all -- --check` does not, because of that patch's own test block. Raw logs,
+databases and the year database stay in the now-ignored `evidence/` directory and were
+never added to git.
+
+Next, in order: (1) give the carried portion the overnight budget the counter branch
+already has, at `planning.rs:75`, then re-run the seed-42 year and require fewer than
+247 checks; (2) offer the counter option alongside a carried portion at
+`planning.rs:72-100`, which today deletes about 12,000 counter meals a year; (3) add a
+year-scale hunger bound to the doctor, since the month bounds and every kernel test
+pass with this patch. Keep the on-site meal tests and the monthly doctor bounds.
+
 ## 17 December 2026 / Living history on main
 
 Objective completed for this iteration. Read [sample chronicles](docs/CHRONICLES.md), [verification](PROGRESS.md) and [architecture](docs/ARCHITECTURE.md). The user wants autonomous work on observable lives and a continuing audit for implausible rules, especially food and travel. Prefer stories and consequences to adding detail for its own sake.
