@@ -197,6 +197,8 @@ fn capture(
     mut commands: Commands,
     mut frame: Local<u32>,
     mut last: Local<Option<(Act, usize, usize, usize, usize)>>,
+    mut seen: Local<u64>,
+    mut stamp: Local<u64>,
     mut v: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -272,6 +274,45 @@ fn capture(
             exit.write(AppExit::Success);
         }
     }
+    // `--scan-social [--until M]` runs the kernel and prints, once per minute,
+    // residents who are travelling together (same start, destination and
+    // departure) and any room where three or more are Talking.
+    if std::env::args().any(|s| s == "--scan-social") {
+        let until = std::env::args()
+            .skip_while(|s| s != "--until")
+            .nth(1)
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(u64::MAX);
+        if *frame == 2 {
+            let _ = feed.input.try_send(Cmd::Rate(1200));
+        }
+        if *stamp != feed.view.minute {
+            *stamp = feed.view.minute;
+            let poses = &feed.view.poses;
+            let mut walk = std::collections::BTreeMap::<(usize, usize, u64), Vec<usize>>::new();
+            let mut talk = std::collections::BTreeMap::<usize, Vec<usize>>::new();
+            for (k, p) in poses.iter().enumerate() {
+                if p.act == Act::Travel && p.path.len() > 1 {
+                    walk.entry((p.room, p.dest, p.start)).or_default().push(k);
+                }
+                if p.act == Act::Talk {
+                    talk.entry(p.room).or_default().push(k);
+                }
+            }
+            for (key, who) in walk.iter().filter(|(_, w)| w.len() > 1) {
+                println!(
+                    "m{} WALK together {:?} from {} to {} left m{}",
+                    feed.view.minute, who, key.0, key.1, key.2
+                );
+            }
+            for (room, who) in talk.iter().filter(|(_, w)| w.len() > 2) {
+                println!("m{} TALK group {:?} in {}", feed.view.minute, who, room);
+            }
+        }
+        if feed.view.minute >= until {
+            exit.write(AppExit::Success);
+        }
+    }
     // `--trace-resident N [--until MINUTE]` runs the kernel at full speed and
     // prints a line whenever that resident's act, room or bag changes, with the
     // newest kernel event naming them, so a journey can be read in text first.
@@ -289,6 +330,23 @@ fn capture(
         if *frame == 2 {
             let _ = feed.input.try_send(Cmd::Rate(1200));
         }
+        // Every kernel event naming them, oldest first, printed once.
+        let mut fresh: Vec<_> = feed
+            .view
+            .events
+            .iter()
+            .filter(|e| (e.actor == i || e.peer == Some(i)) && e.id > *seen)
+            .collect();
+        fresh.sort_by_key(|e| e.id);
+        for e in fresh {
+            *seen = (*seen).max(e.id);
+            if e.kind != "choose" {
+                println!(
+                    "  event #{} m{} {} actor {} peer {:?} {} parents {:?}",
+                    e.id, e.time, e.kind, e.actor, e.peer, e.detail, e.parents
+                );
+            }
+        }
         let a = &feed.view.poses[i];
         let key = (a.act, a.room, a.tools, a.meals, a.target);
         if *last != Some(key) {
@@ -297,7 +355,7 @@ fn capture(
                 .view
                 .events
                 .iter()
-                .find(|e| e.actor == i)
+                .find(|e| e.actor == i || e.peer == Some(i))
                 .map(|e| {
                     format!(
                         "#{} m{} {} {} parents {:?}",
@@ -598,7 +656,23 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let d = &feed.data;
     if a.act == Act::Travel {
         let (point, h) = d.leg(a.room, a.target).sample(progress(f, a));
-        return (world(point), Some(h), true);
+        // Residents the kernel sent off together (same leg, destination and
+        // departure minute) walk abreast rather than through one another.
+        let party: Vec<usize> = (0..f.poses.len())
+            .filter(|&k| {
+                let b = &f.poses[k];
+                b.act == Act::Travel
+                    && (b.room, b.target, b.dest, b.start) == (a.room, a.target, a.dest, a.start)
+            })
+            .collect();
+        let side = if party.len() > 1 {
+            let rank = party.iter().position(|&k| k == i).unwrap_or(0) as f32;
+            (rank - (party.len() - 1) as f32 / 2.) * 0.9
+        } else {
+            0.
+        };
+        let abreast = Vec3::new(-(h.sin() as f32), 0., h.cos() as f32) * side;
+        return (world(point) + abreast, Some(h), true);
     }
     let t = progress(f, a);
     if let Some((at, h)) = activity::station(feed, i)
