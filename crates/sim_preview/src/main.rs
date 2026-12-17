@@ -165,6 +165,7 @@ fn main() {
                 ambient::surge,
                 ambient::dampen,
                 ambient::drift_clouds,
+                ambient::tint,
                 pip::follow,
                 atmosphere,
                 capture,

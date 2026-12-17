@@ -1212,6 +1212,11 @@ pub fn setup(
         }
     }
     drop(make);
+    commands.insert_resource(crate::ambient::Seasonal {
+        grass: Some(mat(0x728769)),
+        pines: [0x435f51, 0x4d705c, 0x627a51].map(|c| Some(mat(c))),
+        shrub: Some(mat(0x70834b)),
+    });
     commands.insert_resource(crate::ambient::PineMesh(pine.clone()));
     for p in &d.people {
         let raven = p
