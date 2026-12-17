@@ -116,12 +116,31 @@ fn capture(
     feed: Res<Feed>,
 ) {
     *frame += 1;
-    if std::env::args().any(|s| s == "--capture-chart") {
-        v.atlas = true;
+    let chart = std::env::args().any(|s| s == "--capture-chart");
+    let resident = std::env::args()
+        .skip_while(|s| s != "--capture-resident")
+        .nth(1)
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&i| i < feed.data.people.len());
+    if chart || resident.is_some() {
+        v.atlas = chart;
+        if let Some(i) = resident
+            && *frame == 1
+        {
+            v.inspect = true;
+            v.follow = true;
+            v.selected = i;
+            v.zoom = 38.;
+            let _ = feed.input.try_send(Cmd::Select(i));
+        }
         if *frame == 35 {
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk("target/chart.png"));
+                .observe(save_to_disk(if chart {
+                    "target/chart.png"
+                } else {
+                    "target/resident.png"
+                }));
         }
         if *frame == 65 {
             exit.write(AppExit::Success);

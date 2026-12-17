@@ -36,6 +36,13 @@ impl Sim {
         } else {
             preferred
         };
+        let waiting = |k: Id| a.retry_meal.get(&k).is_some_and(|&until| now < until);
+        let alternate = if service == town.primary {
+            town.backup
+        } else {
+            town.primary
+        };
+        let service = if waiting(service) { alternate } else { service };
         let mut options = vec![];
         let mut add = |act, to, score, peer| {
             options.push(Plan {
@@ -59,12 +66,14 @@ impl Sim {
             if a.hunger > 250 && self.carried_meal(i).is_some() {
                 add(Eat, p.home, a.hunger / 2 + 220, None);
             }
-            add(
-                Eat,
-                self.s.data.objects[service].room,
-                a.hunger / 2 + if a.hunger > 360 { 250 } else { 0 },
-                None,
-            );
+            if !waiting(service) {
+                add(
+                    Eat,
+                    self.s.data.objects[service].room,
+                    a.hunger / 2 + if a.hunger > 360 { 250 } else { 0 },
+                    None,
+                );
+            }
         } else {
             add(
                 Service,
@@ -109,7 +118,7 @@ impl Sim {
             add(Talk, a.room, score, Some(j))
         }
         let best = options.iter().max_by_key(|o| o.score).unwrap().clone();
-        let trace = format!(
+        let mut trace = format!(
             "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} supplies {}/{} | {:?}",
             a.hunger,
             a.fatigue,
@@ -122,6 +131,16 @@ impl Sim {
             self.s.stock[town.backup],
             options
         );
+        for (&k, &until) in &a.retry_meal {
+            if until > now
+                && let Some(service) = self.s.data.objects.get(k)
+            {
+                trace.push_str(&format!(
+                    " | {} unavailable, retry after minute {until}",
+                    self.s.data.rooms[service.room].name
+                ));
+            }
+        }
         (best, trace)
     }
 }
@@ -129,6 +148,22 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn missed_counters_are_private_and_expire() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let town = &sim.s.data.index.towns[0];
+        let (main, backup) = (town.primary, town.backup);
+        let now = sim.s.clock.now;
+        sim.edit(0).hunger = 900;
+        sim.edit(0).inventory.fill(0);
+        for k in [main, backup] {
+            sim.edit(0).retry_meal.insert(k, now + 100);
+        }
+        assert_ne!(sim.choose(0).0.act, Eat);
+        assert!(sim.get(1).retry_meal.is_empty());
+        sim.s.clock.now += 100;
+        assert_eq!(sim.choose(0).0.act, Eat);
+    }
     #[test]
     fn meal_and_work_plans_respond_to_local_supply() {
         let mut sim = Sim::new(42, VILLAGE);

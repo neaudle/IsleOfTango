@@ -430,6 +430,11 @@ ui.label(format!("Plan {:?}\nTask: {}\nGoal: {}",a.plan,p.task,p.goal));
 ui.separator();
 ui.label(format!("Hunger {}   Fatigue {}   Strain {}\nThermal gap {}   Emotion {}   Mood {}\nSocial {}   Duty {}   Community {}",a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood,p.social,p.duty,p.community));
 ui.collapsing("Decisions",|ui|{ui.label(&a.scores);});
+for (&counter,&until) in &a.retry_meal {
+    if until>f.minute && let Some(service)=d.objects.get(counter) {
+        ui.colored_label(GOLD,format!("{} was unavailable. Recheck in {} min.",d.rooms[service.room].name,until-f.minute));
+    }
+}
 ui.collapsing("Beliefs",|ui|{ui.label(format!("{:?}",a.belief));});
 ui.collapsing("Memories",|ui|{for (id,note) in a.memories.iter().rev(){ui.label(format!("#{id} {note}"));}});
 ui.collapsing("Relationships",|ui|{for (&j,b) in &a.bonds{if ui.link(format!("{}   trust {:+}   met {}",d.people[j].name,b.trust,b.familiar)).clicked(){select(v,feed,j)}}});

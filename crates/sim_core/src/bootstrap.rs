@@ -84,6 +84,7 @@ impl Sim {
             }
             let item_uses = data.initial_tool_uses(&inventory);
             agents.push(Agent {
+                retry_meal: BTreeMap::new(),
                 inventory,
                 item_uses,
                 seat: None,

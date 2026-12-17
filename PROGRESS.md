@@ -84,3 +84,9 @@ Locked release workspace build and 111 tests passed. Compared seed-42 day-30 JSO
 [Seed 42 at minute 723](docs/screenshots/sea-access.png) shows suspended ferry departures and a closed South Shoals while Ribbon Beds stays open. SQLite recorded actor 30 losing a groundfish haul then. Seed 42 and 7 months logged 87 and 100 cancellations across 16 workers each. Seed 42 groundfish moved from 966 to 960 kg, kelp from 644 to 643 and crossings from 460 to 438. Renewal and reserves limit month-end differences. The year ran with 5,254 crossings.
 
 Locked release workspace build and 113 tests passed. Tested land/water classification for 256 seeds. A four-worker continuation from day 15 matched direct seed 42 month bytes. Added seed 8 to retain both isolation outcomes. Outage seed 5 produced 14 talks in three days with zero biological partners. The scenario test checks all-resident talk and agreement of biological contact metrics, allowing zero biological contacts in outage. Relief is regional and approximate. No physical boats, local meshes or wave dynamics added.
+
+## 2026-12-17 / Leaving empty counters
+
+[Resident inspector](docs/screenshots/counter-retry.png) shows Eva reconsidering the cafe in 28 minutes. Seed 5 three-day outage before and after private retry times fell from 19,557 to 1,100 no-seat-or-meal failures, 459 to 3 stalls and 70 to 17 residents flagged starved. Talks rose from 14 to 204. Seed 7 had 772 failures, 262 talks and four residents flagged starved. Seed 42 ordinary week had zero flagged starved or isolated. These are scenario observations, not guarantees.
+
+Restored the positive biological contact assertion for all scenarios and added outage bounds. Locked release build and 114 tests passed. Seed 42 year completed with 5,254 crossings. Four-worker day-15 continuation matched the direct 30-day save. Retry deadlines can outlast a restock. They apply only to the resident who tried the counter.

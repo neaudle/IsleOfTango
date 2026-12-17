@@ -7,3 +7,7 @@
 - [NOAA, Waves](https://www.noaa.gov/jetstream/ocean/waves) relates wave growth to wind, fetch and duration. We approximate exposure using eight rays, 250 m steps and a 12 km cap. The closure threshold is invented. No swell or duration model.
 
 Original Rust implementation. References informed design only. No external code, tiles or imagery redistributed.
+
+## 2026-12-17 / Returning to depleted sites
+
+[Individual-based foraging example in JASSS](https://www.jasss.org/23/2/7/S6-ODD.pdf#page=17) uses fading memory of patch success to steer revisits. Adapted the time-limited memory principle to failed meal trips. The 90 to 150 minute interval is a simulation choice, with no claim about human behavior. No code or model data copied.
