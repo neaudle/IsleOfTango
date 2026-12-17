@@ -413,19 +413,37 @@ mod tests {
     }
 
     #[test]
-    fn an_isolated_resident_is_reported() {
-        let report = evaluate(&week().scenario(Scenario::Isolation)).unwrap();
-        assert!(
-            report.anomalies.isolated_residents > 0,
-            "a bondless resident was not reported: {:?}",
-            report.anomalies
-        );
-        assert!(
-            report
-                .findings
+    fn isolation_tracks_completed_contact_instead_of_initial_bonds() {
+        let mut saw_isolation = false;
+        let mut saw_contact = false;
+        for seed in [7, 19, 42] {
+            let scenario = Scenario::Isolation;
+            let sim = scenario.build(seed, VILLAGE).unwrap();
+            let outsider = sim
+                .s
+                .data
+                .people
                 .iter()
-                .any(|finding| finding.kind == "isolated")
-        );
+                .rposition(|p| p.machine.is_none())
+                .unwrap();
+            let report = evaluate(&Config {
+                seed,
+                focus: Some(outsider),
+                ..week().scenario(scenario)
+            })
+            .unwrap();
+            let life = report.focus.unwrap();
+            let isolated = life.talks + life.assists == 0;
+            assert_eq!(life.findings.iter().any(|f| f.kind == "isolated"), isolated);
+            if isolated {
+                assert!(report.anomalies.isolated_residents > 0);
+                saw_isolation = true;
+            } else {
+                assert!(life.partners > 0, "the invited resident also has a partner");
+                saw_contact = true;
+            }
+        }
+        assert!(saw_isolation && saw_contact);
     }
 
     #[test]
