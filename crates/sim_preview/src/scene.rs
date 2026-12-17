@@ -2,6 +2,7 @@ use super::*;
 use bevy::{
     asset::RenderAssetUsages,
     mesh::{Indices, PrimitiveTopology},
+    pbr::{DistanceFog, FogFalloff},
 };
 use std::collections::HashMap;
 #[derive(Component)]
@@ -104,6 +105,91 @@ mod landscape_tests {
         assert!((scale - 100. / 145.).abs() < 0.0001);
     }
 }
+#[derive(Component)]
+pub struct IslandSun;
+
+#[derive(Component)]
+pub struct PierLight;
+
+fn solar_elevation(minute: u64) -> f32 {
+    // Approximate daylight at 53 degrees north; local clock noon is solar noon.
+    let day = (minute / 1440 % 365) as f32;
+    let hour_angle = (minute % 1440) as f32 / 1440. * std::f32::consts::TAU - std::f32::consts::PI;
+    let latitude = 53_f32.to_radians();
+    let declination = 23.44_f32.to_radians() * (std::f32::consts::TAU * (day - 80.) / 365.).sin();
+    (latitude.sin() * declination.sin() + latitude.cos() * declination.cos() * hour_angle.cos())
+        .asin()
+}
+
+fn fade(lo: f32, hi: f32, x: f32) -> f32 {
+    let t = ((x - lo) / (hi - lo)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+pub fn atmosphere(
+    feed: Res<Feed>,
+    view: Res<View>,
+    mut sun: Single<(&mut DirectionalLight, &mut Transform), With<IslandSun>>,
+    mut haze: Single<&mut DistanceFog, With<Camera3d>>,
+    mut pier_lights: Query<&mut PointLight, With<PierLight>>,
+    mut ambient: ResMut<GlobalAmbientLight>,
+    mut clear: ResMut<ClearColor>,
+    mut seen: Local<Option<(u64, bool, u32)>>,
+) {
+    let minute = if view.atmosphere {
+        feed.view.minute
+    } else {
+        172 * 1440 + 660
+    };
+    let foggy = view.atmosphere && feed.view.weather.fog;
+    let span = view.span.round() as u32;
+    if *seen == Some((minute, foggy, span)) {
+        return;
+    }
+    *seen = Some((minute, foggy, span));
+    let elevation = solar_elevation(minute);
+    let day = fade(-0.13, 0.22, elevation);
+    let dusk = fade(-0.18, -0.025, elevation) * (1. - fade(0.02, 0.39, elevation));
+    let az = (minute % 1440) as f32 / 1440. * std::f32::consts::TAU;
+    let direction = Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize();
+    let sky = color(0x384765)
+        .mix(&color(0x8aaab5), day)
+        .mix(&color(0xc89482), dusk * 0.36);
+    let (light, transform) = &mut *sun;
+    light.illuminance = day * if foggy { 2350. } else { 6700. };
+    light.color = color(0xffb17e).mix(&Color::WHITE, fade(0.03, 0.48, elevation));
+    light.shadows_enabled = day > 0.18 && !foggy;
+    **transform = Transform::from_translation(direction * 500.).looking_at(Vec3::ZERO, Vec3::Y);
+    ambient.color = color(0xa9bcf1).mix(&color(0xe3f1ff), day);
+    ambient.brightness = 395. - 75. * day;
+    for mut pier in &mut pier_lights {
+        pier.intensity = (1. - day) * 35_000.;
+    }
+    // Match the moving orthographic camera boom. Leave the immediate subject readable.
+    let camera_boom = span as f32 * 0.95 + 20.;
+    haze.color = sky;
+    haze.falloff = if foggy {
+        FogFalloff::Linear {
+            start: camera_boom + 40.,
+            end: camera_boom + 820.,
+        }
+    } else {
+        FogFalloff::Linear {
+            start: camera_boom + 440.,
+            end: camera_boom + 3800.,
+        }
+    };
+    clear.0 = sky;
+}
+
+#[test]
+fn approximate_aleutian_light_has_shorter_and_lower_winter_days() {
+    assert!(solar_elevation(720) > 0.);
+    assert!(solar_elevation(0) < -0.3);
+    assert!(solar_elevation(172 * 1440 + 720) > solar_elevation(720));
+    assert!(solar_elevation(172 * 1440 + 300) > solar_elevation(300));
+}
+
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -113,6 +199,7 @@ pub fn setup(
     let d = &feed.data;
     commands.spawn((
         Camera3d::default(),
+        DistanceFog::default(),
         Projection::Orthographic(OrthographicProjection {
             near: -3000.,
             far: 5000.,
@@ -126,6 +213,7 @@ pub fn setup(
         ..default()
     });
     commands.spawn((
+        IslandSun,
         DirectionalLight {
             illuminance: 6100.,
             shadows_enabled: true,
@@ -139,6 +227,22 @@ pub fn setup(
         }
         .build(),
     ));
+    // Warm dock fixtures make each pier legible even when the town goes dark.
+    for town in &d.settlements {
+        for z in [358., 383.] {
+            commands.spawn((
+                PierLight,
+                PointLight {
+                    intensity: 0.,
+                    color: color(0xffc07b),
+                    range: 28.,
+                    radius: 0.3,
+                    ..default()
+                },
+                Transform::from_xyz(town.origin_x as f32 + 24., 4.5, z),
+            ));
+        }
+    }
     let cube = meshes.add(Cuboid::default());
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     let pine = meshes.add(Cone::new(0.5, 1.0));
