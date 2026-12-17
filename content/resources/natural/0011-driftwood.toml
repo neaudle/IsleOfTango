@@ -8,5 +8,6 @@ limit = 600
 renew = 8
 take = 5
 edible = false
+expedition = true
 storage_capacity = 600
 daily_use = 3
