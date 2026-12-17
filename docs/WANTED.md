@@ -1,69 +1,1020 @@
-# Wanted features for a living island
+# Scope Creep Simulator ? Master feature wishlist
 
-The goal is an ordinary day worth watching without input. Start with a place or resident, notice a change, and follow its causes through the village. [Implemented features](FEATURES.md) records the baseline. The wishes below include extensions to partial systems. [Roadmap](../ROADMAP.md) sets the order of work and [progress](../PROGRESS.md) holds run evidence.
+Watch an ordinary day without intervening. Pick a resident, follow a journey and trace what changed because of it. The [roadmap](../ROADMAP.md) groups this work into eight milestones. [Implemented features](FEATURES.md) and [run evidence](../PROGRESS.md) describe what works today.
 
-Use [World](WORLD.md) and the current Project Bible for canon. These are design proposals for the local simulation. Keep the 15-person fixture for close observation alongside the larger two-village scenario. Give every resident a life that can be followed in either.
+Each checkbox describes the full scope of a capability. An open item may have a working first version. Keep simulated developments separate from [established canon](WORLD.md).
 
-## First priority / Where people walk
+## Current focus
 
-- [ ] **Shared streets.** Connect the pier, services and residential doors through junctions. Follow one worker all the way from bed to work without cutting through walls, cliffs or water.
-- [ ] **Desire paths.** Let walkers cut corners on passable ground, follow earlier tracks and compact soil. Watch a shortcut emerge over several shifts and grass reclaim it after a destination closes.
-- [ ] **Road upkeep.** Track traffic, drainage, ruts, washed shoulders and culvert blockages by segment. Show which crew spent time, tools and gravel on which repair and what work had to wait.
-- [ ] **Alternatives.** Compare a steep stairway, a longer dry road and a muddy trail by grade, load, mobility and local knowledge. Closing a bridge should reveal a detour or a real access problem.
-- [ ] **Street life.** Let overlapping journeys enable greetings, shared walks, offers of help and exchanged news. Inspect the encounter that changed a relationship.
-- [ ] **Network history.** Scrub a map of footfall, surface type, condition, travel time and repairs. Explain why a route gained or lost traffic.
+Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-used path with an abandoned one, then trace a repair to the worker, shift and materials it cost. Start with [Settlement generation](#area-4), [Transportation and logistics](#area-21), [Utilities and infrastructure](#area-22), [Observer interface](#area-30).
 
-## Next / Connect land, work and home
+## Contents
 
-### Land, sea and seasons
+- **Island and settlements** ? [Geography and terrain](#area-1) ? [Weather and climate](#area-2) ? [Ecology](#area-3) ? [Settlement generation](#area-4) ? [Buildings and interiors](#area-5)
+- **Objects and bodies** ? [Physical objects and materials](#area-6) ? [Inventory and containment](#area-7) ? [Character embodiment](#area-8) ? [Physical interactions](#area-9)
+- **People and everyday life** ? [Character cognition and decision-making](#area-10) ? [Memory and knowledge](#area-11) ? [Emotions and psychology](#area-12) ? [Relationships and social behavior](#area-13) ? [Communication and information](#area-14) ? [Domestic life](#area-15) ? [Skills, hobbies, and personal projects](#area-16)
+- **Production and public services** ? [Crafting and manufacturing](#area-17) ? [Food systems](#area-18) ? [Economy and commerce](#area-19) ? [Occupations and workplaces](#area-20) ? [Transportation and logistics](#area-21) ? [Utilities and infrastructure](#area-22) ? [Healthcare and emergency services](#area-23)
+- **Institutions and history** ? [Governance and institutions](#area-24) ? [Culture and community](#area-25) ? [Terminal Tango-specific systems](#area-26) ? [History and persistent world development](#area-27) ? [Emergent storytelling](#area-28)
+- **Observing and participating** ? [Visualization and rendering](#area-29) ? [Observer interface](#area-30) ? [Audio and ambience](#area-31) ? [Optional player interaction](#area-32)
+- **Experiments and development** ? [Simulation experimentation](#area-33) ? [Simulation architecture and performance](#area-34) ? [Content creation and extensibility](#area-35) ? [Autonomous development infrastructure](#area-36)
 
-- [ ] Join regional relief to local surveys. Generate headlands, pocket beaches, stacks, coves, bluffs, ridges and valleys. Find a site where slope or exposure rules out construction.
-- [ ] Route rain and snowmelt through wetlands, lakes, streams and falls. Compare downstream water levels, erosion and drinking water quality after the same storm on different seeds.
-- [ ] Vary wind shelter, fog, rain shadows, snow cover and daylight. Follow one household changing its heating, travel and outdoor plans across seasons.
-- [ ] Model tide, depth, currents and waves at harbor approaches. Watch fishing boats and ferries wait for different safe windows. Test landslides and volcanic hazards separately from normal weather.
+[Research library](#research-reference-library) ? [Backlog rules](#standing-instructions-for-the-backlog)
 
-### Buildings and services
+## Island and settlements
 
-- [ ] Fit maritime homes, stairs, retaining walls, drains, gardens and greenhouses to terrain. Inspect furnishings, warmth, occupants, possessions and repairs room by room.
-- [ ] Make docks, warehouses, workshops, markets, cafes, clinics, schools, public halls and offices depend on staffed hours and supplies. Follow a missed shift through a visitor's changed plans.
-- [ ] Trace generation, power distribution, heat, communications, water and sanitation to individual consumers. Follow a fault from the affected building to diagnosis, parts and restoration.
-- [ ] Let demand and land constraints drive reuse, abandonment, renovation and expansion. Compare dated footprints and ownership records, including permitted reuse of former installations.
+<a id="area-1"></a>
+### 1. Geography and terrain
 
-### Food, cargo and value
+- [ ] Procedurally generated Aleutian archipelago
+- [ ] Irregular coastlines, bays, peninsulas, and offshore islands
+- [ ] Volcanic mountains, calderas, ridgelines, and valleys
+- [ ] Geologically plausible terrain generation
+- [ ] Erosion, sediment deposition, and drainage basins
+- [ ] Rivers, streams, lakes, ponds, and wetlands
+- [ ] Waterfalls, rapids, and seasonal waterways
+- [ ] Beaches, coastal cliffs, and tidal flats
+- [ ] Ocean bathymetry and underwater terrain
+- [ ] Soil composition, fertility, and permeability
+- [ ] Terrain-dependent movement costs
+- [ ] Natural construction suitability
+- [ ] Landslides, flooding, earthquakes, and volcanic activity
+- [ ] Optional real-world elevation data import
+- [ ] Persistent geographical changes
+- [ ] Named geographical features with local histories
+- [ ] Exploration and discovery
+- [ ] Multiple islands with independent settlements
 
-- [ ] Follow one catch through landing, processing, preservation, storage, sale, cooking, sharing and waste. Reconcile quantities and expose spoilage.
-- [ ] Schedule imports and exports with real cargo, vessel space, port handling, delivery legs and weather delays. Inspect a missing part back to its shipment.
-- [ ] Let people substitute ingredients, repair tools, salvage materials and recycle waste. Compare wages, prices, ownership and mutual aid when a resource runs low.
-- [ ] Give households provisions, shopping trips, budgets and shared meals. Show who carried each item and who went without.
+<a id="area-2"></a>
+### 2. Weather and climate
 
-### Recognizable residents
+- [ ] Geographically informed Aleutian climate
+- [ ] Atmospheric pressure and moving weather fronts
+- [ ] Wind direction, speed, and terrain sheltering
+- [ ] Orographic precipitation and rain shadows
+- [ ] Temperature variation by elevation
+- [ ] Humidity, fog, and visibility
+- [ ] Rain, sleet, snow, and hail
+- [ ] Snow accumulation and melting
+- [ ] Ground freezing and thawing
+- [ ] Seasonal daylight variation
+- [ ] Sunrise, sunset, twilight, and moon phases
+- [ ] Ocean currents, tides, and waves
+- [ ] Storm systems and coastal exposure
+- [ ] Local microclimates
+- [ ] Weather forecasting with uncertainty
+- [ ] Character awareness of forecasts
+- [ ] Weather-dependent activities and transportation
+- [ ] Long-term climate variation
 
-- [ ] Connect values, fears, preferences, habits, hygiene, comfort, boredom and ambitions to competing plans. Follow the same person on a weekday, a day off and an interrupted day.
-- [ ] Give projects materials, places, practice, learning and mentors. Watch someone discover a hobby, teach a neighbor or leave a project unfinished.
-- [ ] Let affection, resentment, trust, rivalry and reciprocal obligations change whom people seek, avoid, negotiate with or help. Include jokes, quiet companionship and reconciliation.
-- [ ] Preserve private memories, secrets and mistaken accounts. Inspect a rumor through its witnesses, retellings, contradictory evidence and eventual correction. Hide unknown stock and closures from planners.
-- [ ] Give Icons and biological residents distinct bodily or maintenance constraints within canon. Keep personality independent of species and decisions efficient without per-action language model calls.
+<a id="area-3"></a>
+### 3. Ecology
 
-## Wider world / What persists across years
+- [ ] Regionally appropriate flora and fauna
+- [ ] Maritime tundra and grassland ecosystems
+- [ ] Plant growth, reproduction, and dormancy
+- [ ] Soil nutrient cycles
+- [ ] Decomposition and organic waste
+- [ ] Insect populations
+- [ ] Bird migration and nesting
+- [ ] Marine mammal populations
+- [ ] Fish populations and spawning cycles
+- [ ] Predator-prey relationships
+- [ ] Animal territories and feeding behavior
+- [ ] Individual animals where appropriate
+- [ ] Domesticated animals and pets
+- [ ] Animal personalities and learned behavior
+- [ ] Wildlife encounters with inhabitants
+- [ ] Invasive species
+- [ ] Habitat disturbance and recovery
+- [ ] Fishing pressure and population recovery
+- [ ] Environmental contamination
+- [ ] Conservation efforts
+- [ ] Ecological succession
 
-### Ecology
+<a id="area-4"></a>
+### 4. Settlement generation
 
-- [ ] Track seasonal fish, birds, marine mammals and land wildlife with feeding, breeding and migration. Connect local abundance to catches, disturbance and recovery.
-- [ ] Let tundra and maritime grassland respond to elevation, trampling, dormancy, pollution and storms. Compare a recovering shore with a busy landing over a season.
+- [ ] Organic village layouts
+- [ ] Historically layered settlement development
+- [ ] Terrain-aware road and path placement
+- [ ] Residential neighborhoods
+- [ ] Commercial and industrial areas
+- [ ] Harbors and waterfront infrastructure
+- [ ] Public squares and gathering spaces
+- [ ] Gardens and greenhouses
+- [ ] Parks and recreational areas
+- [ ] Community facilities
+- [ ] Abandoned and repurposed structures
+- [ ] Historical military remnants and infrastructure consistent with canon
+- [ ] Property boundaries
+- [ ] Land ownership and usage rights
+- [ ] Settlement expansion driven by actual demand
+- [ ] Building addresses and local place names
+- [ ] Architectural variation between construction periods
+- [ ] Informal paths formed by repeated pedestrian traffic and reclaimed through disuse
 
-### Institutions and memory
+<a id="area-5"></a>
+### 5. Buildings and interiors
 
-- [ ] Follow a visitor from sponsorship and clearance through transport and local encounters. Keep strategic restrictions and ordinary civilian movement consistent with canon.
-- [ ] Let residents debate maintenance, land use and emergency priorities. Trace whose proposal changed spending, access or labor and who disagreed.
-- [ ] Let repeated gatherings become local traditions. Track attachment to places, intergenerational differences and preservation decisions without inventing canonical history or Indigenous practices.
+- [ ] Multi-floor buildings
+- [ ] Functional room layouts
+- [ ] Doors, windows, stairs, and corridors
+- [ ] Furniture and interior decoration
+- [ ] Functional kitchens, bathrooms, and bedrooms
+- [ ] Workshops with specialized equipment
+- [ ] Shops with physical merchandise
+- [ ] Warehouses with actual stored goods
+- [ ] Building access permissions
+- [ ] Locks and keys
+- [ ] Indoor temperature and humidity
+- [ ] Heating, ventilation, and insulation
+- [ ] Indoor and outdoor lighting
+- [ ] Water and electrical connections
+- [ ] Sound transmission between rooms
+- [ ] Dirt, clutter, and cleanliness
+- [ ] Structural deterioration
+- [ ] Building maintenance and renovation
+- [ ] Construction using physical materials
+- [ ] Personalized living spaces
+- [ ] Buildings changing purpose over time
+- [ ] Building histories including owners, occupants and changes of use
 
-### Watching and experimenting
+## Objects and bodies
 
-- [ ] Zoom smoothly from island weather to a boat, building, room or person. Show carried loads, actual destinations, current intentions and the evidence behind a choice.
-- [ ] Link relationship graphs, individual timelines, building ledgers, historical maps and a village chronicle to causal events. Include ordinary successes alongside disruptions.
-- [ ] Offer economic, ecological, utility and transport layers with units and timestamps. Distinguish observer knowledge from the selected resident's beliefs.
-- [ ] Branch a save, change one condition and compare seeds, interventions and long runs. Track routine diversity, isolation, unmet needs, repeated failures, stock balance and habitat recovery.
+<a id="area-6"></a>
+### 6. Physical objects and materials
 
-## Evidence for closing a wish
+- [ ] Persistent individual item instances
+- [ ] Data-driven item definitions
+- [ ] Material composition
+- [ ] Mass, dimensions, and volume
+- [ ] Mechanical strength and flexibility
+- [ ] Thermal properties
+- [ ] Electrical properties
+- [ ] Moisture absorption
+- [ ] Corrosion and oxidation
+- [ ] Wear, damage, and degradation
+- [ ] Cleanliness and contamination
+- [ ] Temperature-dependent item behavior
+- [ ] Modular components and assemblies
+- [ ] Interchangeable parts
+- [ ] Item compatibility
+- [ ] Manufacturing quality
+- [ ] Repairability
+- [ ] Customization and modification
+- [ ] Item provenance and handmade attribution
+- [ ] Ownership history
+- [ ] Sentimental value
+- [ ] Unique handmade objects
+- [ ] Efficient aggregate representations for bulk resources
+- [ ] Material conservation
+- [ ] Thousands of meaningful item definitions over time
 
-Record the behavior, connected systems, how to see it, research and license notes, seed differences and an actual run in [Progress](../PROGRESS.md) and the [research ledger](RESEARCH.md). Include one ordinary case, a contrasting stress case, a replay check and remaining limits. Examples above are questions for observation. Leave the outcome to the model.
+<a id="area-7"></a>
+### 7. Inventory and containment
+
+- [ ] Nested containers
+- [ ] Shelves, cabinets, drawers, and lockers
+- [ ] Bags, pockets, and backpacks
+- [ ] Physical inventory locations
+- [ ] Volume and weight constraints
+- [ ] Container opening and closing
+- [ ] Liquid containers
+- [ ] Partial quantities
+- [ ] Stacking and sorting
+- [ ] Personal inventories
+- [ ] Household inventories
+- [ ] Physical commercial inventories
+- [ ] Shared equipment storage
+- [ ] Hand occupancy
+- [ ] Worn equipment
+- [ ] Item reservations
+- [ ] Ownership and access permissions
+- [ ] Lost and misplaced objects
+- [ ] Character memory of item locations
+- [ ] Individual organization preferences
+- [ ] Automatic restocking
+- [ ] Physical hauling and delivery
+
+<a id="area-8"></a>
+### 8. Character embodiment
+
+- [ ] Individual physical characteristics
+- [ ] Biological and mechanical embodiment
+- [ ] Hunger and thirst
+- [ ] Fatigue and sleep
+- [ ] Circadian rhythms
+- [ ] Nutrition and dietary preferences
+- [ ] Thermal comfort
+- [ ] Hygiene
+- [ ] Strength and endurance
+- [ ] Dexterity and coordination
+- [ ] Physical reach
+- [ ] Posture and body orientation
+- [ ] Sitting, standing, and lying down
+- [ ] Walking, running, climbing, and swimming
+- [ ] Carrying and lifting
+- [ ] Clothing and protective equipment
+- [ ] Physical exertion and recovery
+- [ ] Injury and illness
+- [ ] Medical treatment and rehabilitation
+- [ ] Aging and physical development where canon permits
+- [ ] Sensory perception
+- [ ] Individual physical habits
+- [ ] Icon-specific capabilities and limitations
+- [ ] Icon maintenance and energy requirements derived from canon
+
+<a id="area-9"></a>
+### 9. Physical interactions
+
+- [ ] Picking up and placing objects
+- [ ] Pushing, pulling, and dragging
+- [ ] Opening and closing
+- [ ] Filling and emptying
+- [ ] Pouring and transferring liquids
+- [ ] Mixing ingredients
+- [ ] Cutting and shaping
+- [ ] Fastening and joining
+- [ ] Heating and cooling
+- [ ] Cleaning and drying
+- [ ] Assembling and disassembling
+- [ ] Operating tools and appliances
+- [ ] Operating machinery
+- [ ] Wearing and removing clothing
+- [ ] Reading and writing
+- [ ] Playing musical instruments
+- [ ] Object affordances based on actual properties
+- [ ] Interaction prerequisites
+- [ ] Interaction duration
+- [ ] Physical accessibility and reachability
+- [ ] Multi-character cooperative tasks
+- [ ] Interrupted and resumed interactions
+- [ ] Failed interactions and recovery
+- [ ] Accidental damage
+
+## People and everyday life
+
+<a id="area-10"></a>
+### 10. Character cognition and decision-making
+
+- [ ] Individual personalities
+- [ ] Values and moral preferences
+- [ ] Interests and aversions
+- [ ] Short-term intentions
+- [ ] Long-term ambitions
+- [ ] Competing goals
+- [ ] Utility-based decision-making
+- [ ] Multi-stage activity planning
+- [ ] Context-dependent priorities
+- [ ] Individual risk tolerance
+- [ ] Curiosity and exploration
+- [ ] Boredom and novelty seeking
+- [ ] Attention and distraction
+- [ ] Habits and routines
+- [ ] Procrastination
+- [ ] Impulsive decisions
+- [ ] Planning mistakes
+- [ ] Incomplete knowledge
+- [ ] Incorrect beliefs
+- [ ] Subjective interpretations
+- [ ] Adaptation to unexpected circumstances
+- [ ] Task abandonment and reconsideration
+- [ ] Asking other characters for assistance
+- [ ] Delegation
+- [ ] Individual decision-making styles
+
+<a id="area-11"></a>
+### 11. Memory and knowledge
+
+- [ ] Episodic memories
+- [ ] Semantic knowledge
+- [ ] Procedural knowledge
+- [ ] Spatial memory
+- [ ] Personal histories
+- [ ] Memories associated with objects
+- [ ] Memories associated with locations
+- [ ] Memories associated with other characters
+- [ ] Emotional significance
+- [ ] Memory decay
+- [ ] Imperfect recollection
+- [ ] Contradictory accounts of events
+- [ ] Learning through observation
+- [ ] Learning through conversation
+- [ ] Learning through experimentation
+- [ ] Knowledge specialization
+- [ ] Written records and external memory
+- [ ] Information retrieval from books and documents
+- [ ] Collective community knowledge
+- [ ] Intergenerational knowledge transmission
+
+<a id="area-12"></a>
+### 12. Emotions and psychology
+
+- [ ] Mood and emotional state
+- [ ] Emotional responses to events
+- [ ] Stress and relaxation
+- [ ] Satisfaction and frustration
+- [ ] Confidence and insecurity
+- [ ] Loneliness and companionship
+- [ ] Anticipation and excitement
+- [ ] Pride in accomplishments
+- [ ] Embarrassment
+- [ ] Nostalgia
+- [ ] Grief and loss
+- [ ] Emotional regulation
+- [ ] Individual coping mechanisms
+- [ ] Attachment to places and possessions
+- [ ] Emotional associations with memories
+- [ ] Emotional influence on decisions
+- [ ] Long-term personality development
+- [ ] Meaningful individual differences without reducing personalities to stereotypes
+
+<a id="area-13"></a>
+### 13. Relationships and social behavior
+
+- [ ] Acquaintanceships
+- [ ] Friendships with varying degrees of closeness
+- [ ] Romantic relationships
+- [ ] Families and households
+- [ ] Mentorships
+- [ ] Rivalries
+- [ ] Trust and distrust
+- [ ] Respect and admiration
+- [ ] Familiarity
+- [ ] Reciprocity
+- [ ] Social obligations
+- [ ] Favors and informal debts
+- [ ] Hospitality
+- [ ] Gift giving
+- [ ] Lending and borrowing
+- [ ] Shared experiences
+- [ ] Shared meals with household members and guests
+- [ ] Shared hobbies
+- [ ] Appropriate physical affection within individual boundaries
+- [ ] Interpersonal disagreements
+- [ ] Apologies and reconciliation
+- [ ] Relationship deterioration
+- [ ] Social circles
+- [ ] Friend-of-friend introductions
+- [ ] Group formation
+- [ ] Social isolation
+- [ ] Individual boundaries
+- [ ] Reputation that differs between observers
+- [ ] Relationship development through shared activities
+
+<a id="area-14"></a>
+### 14. Communication and information
+
+- [ ] Contextual conversations
+- [ ] Conversation topics derived from recent experiences
+- [ ] Greetings and casual conversation
+- [ ] Requests and offers
+- [ ] Advice and instruction
+- [ ] Negotiation
+- [ ] Storytelling
+- [ ] Humor
+- [ ] Gossip
+- [ ] Rumors
+- [ ] Information distortion during transmission
+- [ ] Secrets and selective disclosure
+- [ ] Individual communication preferences
+- [ ] Written correspondence
+- [ ] Telephones and messaging
+- [ ] Radio communication
+- [ ] Community announcements
+- [ ] Local news
+- [ ] Noticeboards
+- [ ] Books, journals, and diaries
+- [ ] Communication failures
+- [ ] Optional generated dialogue grounded in actual simulation state
+
+<a id="area-15"></a>
+### 15. Domestic life
+
+- [ ] Sleeping and waking routines
+- [ ] Preparing tea and coffee
+- [ ] Preparing breakfast, lunch, and dinner
+- [ ] Cooking from actual ingredients
+- [ ] Washing dishes
+- [ ] Laundry
+- [ ] Bathing and personal care
+- [ ] Cleaning rooms
+- [ ] Taking out rubbish
+- [ ] Organizing belongings
+- [ ] Shopping for household supplies
+- [ ] Receiving deliveries
+- [ ] Caring for pets
+- [ ] Maintaining appliances
+- [ ] Furniture rearrangement
+- [ ] Home improvement projects
+- [ ] Hosting visitors
+- [ ] Household division of labor
+- [ ] Differences in cleanliness and organization
+- [ ] Domestic routines developing organically
+
+<a id="area-16"></a>
+### 16. Skills, hobbies, and personal projects
+
+- [ ] Individual skill progression
+- [ ] Practice and repetition
+- [ ] Skill decay
+- [ ] Transferable competencies
+- [ ] Teaching and apprenticeships
+- [ ] Cooking and baking
+- [ ] Drawing and painting
+- [ ] Photography
+- [ ] Creative writing
+- [ ] Reading
+- [ ] Music
+- [ ] Woodworking
+- [ ] Metalworking
+- [ ] Welding
+- [ ] Electronics
+- [ ] Programming
+- [ ] Mechanical repair
+- [ ] Gardening
+- [ ] Fishing
+- [ ] Hiking and outdoor recreation
+- [ ] Cycling
+- [ ] Exercise and sports
+- [ ] Collecting
+- [ ] Games and puzzles
+- [ ] Sewing and textile work
+- [ ] Model making
+- [ ] Long-term personal projects and the stories they generate
+- [ ] Unfinished projects
+- [ ] Project material acquisition
+- [ ] Experimentation and failed prototypes
+- [ ] Individual craftsmanship styles
+- [ ] Hobbies evolving into occupations
+- [ ] Clubs forming around shared interests
+
+## Production and public services
+
+<a id="area-17"></a>
+### 17. Crafting and manufacturing
+
+- [ ] Raw materials and intermediate products
+- [ ] Multi-stage production recipes
+- [ ] Alternative production methods
+- [ ] Material substitution
+- [ ] Tool requirements
+- [ ] Workspace requirements
+- [ ] Skill requirements
+- [ ] Energy requirements
+- [ ] Production duration
+- [ ] Partial completion
+- [ ] Product quality variation
+- [ ] Manufacturing tolerances where relevant
+- [ ] Defective products
+- [ ] Scrap and byproducts
+- [ ] Batch production
+- [ ] Custom orders
+- [ ] Production planning
+- [ ] Equipment setup
+- [ ] Tool wear
+- [ ] Machinery maintenance
+- [ ] Repair and refurbishment
+- [ ] Salvage and disassembly
+- [ ] Recycling
+- [ ] Reuse and repurposing
+- [ ] Local manufacturing capabilities evolving over time
+
+<a id="area-18"></a>
+### 18. Food systems
+
+- [ ] Fishing and seafood harvesting
+- [ ] Greenhouse agriculture
+- [ ] Outdoor gardening
+- [ ] Seasonal food availability
+- [ ] Imported food
+- [ ] Ingredient properties
+- [ ] Recipes and cooking techniques
+- [ ] Food preparation tools
+- [ ] Food temperature
+- [ ] Spoilage
+- [ ] Refrigeration and freezing
+- [ ] Drying, smoking, and preservation
+- [ ] Food storage
+- [ ] Nutritional composition
+- [ ] Individual taste preferences
+- [ ] Dietary restrictions
+- [ ] Portion sizes
+- [ ] Leftovers
+- [ ] Food waste
+- [ ] Recipe experimentation
+- [ ] Regional cuisine and culinary traditions
+- [ ] Restaurants and cafes
+- [ ] Community meals
+- [ ] Food shortages and substitution
+
+<a id="area-19"></a>
+### 19. Economy and commerce
+
+- [ ] Personal finances
+- [ ] Household finances and budgeting
+- [ ] Business finances
+- [ ] Wages and salaries
+- [ ] Employment contracts
+- [ ] Pricing
+- [ ] Supply and demand
+- [ ] Shops and service businesses
+- [ ] Informal exchange
+- [ ] Bartering
+- [ ] Gifts and charitable assistance
+- [ ] Loans and debts
+- [ ] Savings
+- [ ] Purchasing decisions
+- [ ] Business operating costs
+- [ ] Maintenance expenditures
+- [ ] Resource scarcity
+- [ ] Import and export markets
+- [ ] External economic dependencies
+- [ ] Cooperative ownership
+- [ ] Publicly owned services
+- [ ] Entrepreneurship
+- [ ] Business formation and closure
+- [ ] Economic specialization
+- [ ] Economic inequality where appropriate to canon
+- [ ] Community responses to economic disruptions
+
+<a id="area-20"></a>
+### 20. Occupations and workplaces
+
+- [ ] Individual employment
+- [ ] Work schedules
+- [ ] Workplace attendance
+- [ ] Physical work tasks
+- [ ] Task assignment
+- [ ] Occupational specialization
+- [ ] Workplace hierarchies
+- [ ] Management and delegation
+- [ ] Training and professional development
+- [ ] Professional relationships at work
+- [ ] Work breaks
+- [ ] Workplace interruptions
+- [ ] Equipment inspections
+- [ ] Preventative maintenance
+- [ ] Administrative duties
+- [ ] Recordkeeping
+- [ ] Workplace safety
+- [ ] Absences and replacement workers
+- [ ] Job satisfaction
+- [ ] Career changes
+- [ ] Retirement where applicable
+- [ ] Businesses adapting to labor shortages
+
+<a id="area-21"></a>
+### 21. Transportation and logistics
+
+- [ ] Pedestrian movement
+- [ ] Terrain-aware pathfinding
+- [ ] Bicycles
+- [ ] Motorcycles
+- [ ] Cars and utility vehicles
+- [ ] Trucks and cargo transport
+- [ ] Boats and fishing vessels
+- [ ] Ferries
+- [ ] Aircraft and external air connections
+- [ ] Public transportation where appropriate
+- [ ] Vehicle ownership
+- [ ] Vehicle capacities
+- [ ] Cargo loading and unloading
+- [ ] Fuel and energy consumption
+- [ ] Vehicle maintenance
+- [ ] Parking and storage
+- [ ] Transportation schedules
+- [ ] Route planning
+- [ ] Weather-related cancellations
+- [ ] Road and path obstructions
+- [ ] Delivery scheduling
+- [ ] Warehousing
+- [ ] Last-mile delivery
+- [ ] Supply chain disruptions
+- [ ] Emergency transportation
+- [ ] Inter-island transportation
+- [ ] Vehicle histories and customization
+- [ ] Route choices that respond to load, grade, surface condition and known closures
+- [ ] Street encounters between travelers with overlapping journeys
+
+<a id="area-22"></a>
+### 22. Utilities and infrastructure
+
+- [ ] Electrical generation
+- [ ] Electrical distribution networks
+- [ ] Transformers and substations
+- [ ] Energy storage
+- [ ] Electrical demand variation
+- [ ] Equipment capacity limits
+- [ ] Electrical faults and outages
+- [ ] Backup power
+- [ ] Water sources
+- [ ] Water treatment
+- [ ] Water distribution
+- [ ] Water storage
+- [ ] Wastewater collection and treatment
+- [ ] Stormwater drainage
+- [ ] Heating infrastructure
+- [ ] Fuel storage and distribution
+- [ ] Telecommunications networks
+- [ ] Radio infrastructure
+- [ ] Internet connectivity
+- [ ] Network and equipment failures
+- [ ] Waste collection
+- [ ] Recycling facilities
+- [ ] Road maintenance with assigned crews, repair materials and deferred work
+- [ ] Snow removal
+- [ ] Harbor maintenance
+- [ ] Infrastructure inspections
+- [ ] Preventative maintenance schedules
+- [ ] Spare parts dependencies
+- [ ] Cascading infrastructure failures
+- [ ] Infrastructure expansion driven by demand
+
+<a id="area-23"></a>
+### 23. Healthcare and emergency services
+
+- [ ] Clinics and medical facilities
+- [ ] Medical personnel
+- [ ] Medical supply inventories
+- [ ] Illness and injury assessment
+- [ ] Treatment and recovery
+- [ ] Preventative healthcare
+- [ ] Home care
+- [ ] Emergency medical response
+- [ ] Search and rescue
+- [ ] Maritime rescue
+- [ ] Fire detection and response
+- [ ] Emergency shelters
+- [ ] Disaster preparedness
+- [ ] Emergency supply reserves
+- [ ] Evacuation planning
+- [ ] Community assistance during emergencies
+- [ ] Specialized icon maintenance facilities
+
+## Institutions and history
+
+<a id="area-24"></a>
+### 24. Governance and institutions
+
+- [ ] Local government consistent with Terminal Tango canon
+- [ ] Community meetings
+- [ ] Public decision-making
+- [ ] Administrative offices
+- [ ] Public budgets
+- [ ] Land-use planning
+- [ ] Construction permits
+- [ ] Environmental regulations
+- [ ] Visitor permits
+- [ ] Cordon administration
+- [ ] Controlled tourism and visitor management
+- [ ] Public infrastructure planning
+- [ ] Community dispute resolution
+- [ ] Informal governance
+- [ ] Cooperative organizations
+- [ ] Cultural preservation initiatives
+- [ ] Civilian and icon institutional relationships
+- [ ] Political disagreements
+- [ ] Policy implementation and consequences
+- [ ] Institutional memory
+- [ ] Administrative inefficiencies
+- [ ] Changing public attitudes
+
+<a id="area-25"></a>
+### 25. Culture and community
+
+- [ ] Local identity
+- [ ] Regional customs
+- [ ] Community traditions emerging from repeated behavior
+- [ ] Holidays and celebrations
+- [ ] Seasonal festivals
+- [ ] Shared cultural spaces
+- [ ] Local music and art
+- [ ] Community storytelling
+- [ ] Historical preservation
+- [ ] Museums and archives
+- [ ] Cultural education
+- [ ] Informal etiquette
+- [ ] Community norms
+- [ ] Local expressions and vocabulary
+- [ ] Attitudes toward outsiders
+- [ ] Cultural exchange
+- [ ] Tourism-related tensions
+- [ ] Cultural preservation versus economic development
+- [ ] Traditions changing or disappearing
+- [ ] Cultural differences between islands
+
+<a id="area-26"></a>
+### 26. Terminal Tango-specific systems
+
+- [ ] Canon-compliant biological inhabitants
+- [ ] Canon-compliant icons
+- [ ] Individual icon histories
+- [ ] Icon-specific occupations and responsibilities
+- [ ] Mechanical and electronic maintenance
+- [ ] Long-lived perspectives on historical events
+- [ ] Differences in biological and icon perception
+- [ ] Icon relationships with inhabitants
+- [ ] Island guardianship
+- [ ] Cultural stewardship
+- [ ] Evolution of the cordon
+- [ ] External cooperative political systems
+- [ ] Sponsored visitors
+- [ ] Remote cultural exchange
+- [ ] Archipelago-wide relationships
+- [ ] External geopolitical developments
+- [ ] Explicit separation of established canon and generated history
+- [ ] Canon consistency checks and validation tools
+- [ ] Importable character profiles from the worldbuilding bible
+
+<a id="area-27"></a>
+### 27. History and persistent world development
+
+- [ ] Persistent world chronology
+- [ ] Character biographies
+- [ ] Significant item histories
+- [ ] Historical settlement maps
+- [ ] Business histories
+- [ ] Institutional histories
+- [ ] Relationship histories
+- [ ] Historical weather records
+- [ ] Population changes
+- [ ] Births and deaths where applicable
+- [ ] Immigration and emigration
+- [ ] Household formation
+- [ ] Historical economic changes
+- [ ] Technological adoption
+- [ ] Infrastructure development
+- [ ] Community responses to historical events
+- [ ] Historical photographs or generated visual records
+- [ ] Diaries and personal archives
+- [ ] Preservation of important historical objects
+- [ ] Automatically generated village chronicles
+
+<a id="area-28"></a>
+### 28. Emergent storytelling
+
+- [ ] Detection of meaningful event sequences
+- [ ] Causal relationships between events
+- [ ] Ongoing character storylines
+- [ ] Unresolved personal goals
+- [ ] Unexpected friendships
+- [ ] Mundane domestic stories
+- [ ] Pleasant and affectionate moments
+- [ ] Humorous misunderstandings
+- [ ] Occupational successes and failures
+- [ ] Community achievements
+- [ ] Material shortages and adaptations
+- [ ] Infrastructure-related disruptions
+- [ ] Multi-character conflicts and resolutions
+- [ ] Stories told from individual perspectives
+- [ ] Retrospective event summaries
+- [ ] Optional narrative generation grounded in recorded events
+- [ ] Interesting developments without artificial drama injection
+
+## Observing and participating
+
+<a id="area-29"></a>
+### 29. Visualization and rendering
+
+- [ ] Detailed 2.5D island viewer
+- [ ] Future 3D rendering of authoritative simulation state
+- [ ] Terrain elevation shading
+- [ ] Water rendering
+- [ ] Animated waves
+- [ ] Vegetation rendering
+- [ ] Building exteriors
+- [ ] Building interiors
+- [ ] Furniture and placed objects
+- [ ] Individual character appearance
+- [ ] Character clothing and equipment
+- [ ] Movement animations
+- [ ] Physical interaction animations
+- [ ] Posture changes
+- [ ] Carried objects
+- [ ] Vehicles and boats
+- [ ] Weather effects
+- [ ] Fog and atmospheric visibility
+- [ ] Day-night lighting
+- [ ] Interior lighting
+- [ ] Seasonal visual changes
+- [ ] Construction and deterioration
+- [ ] Smooth camera movement
+- [ ] Character-following camera
+- [ ] Seamless zoom between island and room scales
+- [ ] Building cutaway views
+- [ ] Multiple simultaneous observation views
+- [ ] Visual indication of actual ongoing activities
+
+<a id="area-30"></a>
+### 30. Observer interface
+
+- [ ] Selectable characters
+- [ ] Character profiles
+- [ ] Current activity inspection
+- [ ] Activity progress
+- [ ] Current intentions
+- [ ] Decision explanations
+- [ ] Character needs and physical condition
+- [ ] Inventory inspection
+- [ ] Item inspection
+- [ ] Object histories
+- [ ] Building inspection
+- [ ] Household inspection
+- [ ] Relationship graphs and social network visualization
+- [ ] Individual timelines
+- [ ] Village news feed
+- [ ] Searchable event history
+- [ ] Causal event exploration
+- [ ] Interesting-event notifications
+- [ ] Automatic camera selection for interesting activities
+- [ ] Observer bookmarks for favorite characters and locations
+- [ ] Resource flow visualization
+- [ ] Economic overlays
+- [ ] Infrastructure overlays
+- [ ] Ecological overlays
+- [ ] Weather overlays
+- [ ] Historical map comparison
+- [ ] Daily and weekly village summaries
+- [ ] Street history showing footfall, closures, surface changes and repairs
+
+<a id="area-31"></a>
+### 31. Audio and ambience
+
+- [ ] Wind and weather ambience
+- [ ] Ocean and coastal sounds
+- [ ] Wildlife sounds
+- [ ] Interior room ambience
+- [ ] Footsteps appropriate to surfaces
+- [ ] Doors and physical object interactions
+- [ ] Machinery and appliance sounds
+- [ ] Vehicle and boat sounds
+- [ ] Spatial audio
+- [ ] Sound attenuation through walls
+- [ ] Distant conversations
+- [ ] Optional character voices
+- [ ] Music originating from actual simulated sources
+- [ ] Character perception of simulated sounds
+
+<a id="area-32"></a>
+### 32. Optional player interaction
+
+- [ ] Pure observer mode as the default
+- [ ] Possibility of embodying a character
+- [ ] Direct character movement
+- [ ] Physical object interaction
+- [ ] Conversations with inhabitants
+- [ ] Participating in ordinary activities
+- [ ] Purchasing and owning objects
+- [ ] Renting or owning property
+- [ ] Employment and hobbies
+- [ ] Building and decorating
+- [ ] Traveling between islands
+- [ ] Player actions subject to the same simulation rules as NPCs
+- [ ] No special player-centric narrative assumptions
+- [ ] Ability to return to observation without disrupting the world
+
+## Experiments and development
+
+<a id="area-33"></a>
+### 33. Simulation experimentation
+
+- [ ] Deterministic seeded generation
+- [ ] Configurable initial conditions
+- [ ] Configurable population
+- [ ] Configurable resource availability
+- [ ] Configurable simulation fidelity
+- [ ] Pause and resume
+- [ ] Single-step execution
+- [ ] Variable time acceleration
+- [ ] Headless simulation
+- [ ] Save states
+- [ ] Replay
+- [ ] Branching timelines
+- [ ] Controlled interventions
+- [ ] Scenario editor
+- [ ] Parallel experimental worlds
+- [ ] Multi-seed outcome comparison
+- [ ] Long-duration unattended runs
+- [ ] Statistical analysis
+- [ ] Behavioral diversity measurements
+- [ ] Economic stability measurements
+- [ ] Ecological stability measurements
+- [ ] Detection of repetitive behavior
+- [ ] Detection of deadlocks and stranded characters
+- [ ] Detection of impossible resource states
+- [ ] Detection of emergent systemic problems
+
+<a id="area-34"></a>
+### 34. Simulation architecture and performance
+
+- [ ] Authoritative simulation state independent of rendering
+- [ ] Stable spatial interfaces
+- [ ] Deterministic random number streams
+- [ ] Event-driven updates
+- [ ] Variable subsystem update frequencies
+- [ ] Spatial indexing
+- [ ] Efficient pathfinding
+- [ ] Pathfinding caches
+- [ ] Parallelizable simulation workloads
+- [ ] Safe concurrency
+- [ ] Lazy evaluation
+- [ ] Simulation level of detail
+- [ ] Efficient off-screen simulation
+- [ ] Background settlement simulation
+- [ ] Memory profiling
+- [ ] CPU profiling
+- [ ] Performance regression testing
+- [ ] Configurable computational budgets
+- [ ] Optional local inference integration
+- [ ] Inference caching and batching
+- [ ] Graceful degradation when inference is unavailable
+- [ ] Save format versioning
+- [ ] State migration
+- [ ] Crash recovery
+- [ ] Long-running stability testing
+- [ ] Scaling from 15 inhabitants to thousands without requiring a fundamental redesign
+
+<a id="area-35"></a>
+### 35. Content creation and extensibility
+
+- [ ] Data-driven recipes
+- [ ] Data-driven activities
+- [ ] Data-driven occupations
+- [ ] Data-driven buildings
+- [ ] Data-driven furniture
+- [ ] Data-driven species
+- [ ] Data-driven vehicles
+- [ ] Data-driven cultural practices
+- [ ] Character definition editor
+- [ ] World editor
+- [ ] Building editor
+- [ ] Item catalog browser
+- [ ] Recipe dependency visualization
+- [ ] Mod support
+- [ ] Content validation
+- [ ] Dependency validation
+- [ ] Importing appropriately licensed external datasets
+- [ ] Procedural content generation
+- [ ] Research citations associated with content definitions
+
+<a id="area-36"></a>
+### 36. Autonomous development infrastructure
+
+- [ ] Shared feature backlog
+- [ ] Explicit subsystem ownership
+- [ ] Agent task claiming
+- [ ] Dependency tracking
+- [ ] Shared interface documentation
+- [ ] Independent agent worktrees
+- [ ] Integration testing
+- [ ] Automated simulation smoke tests
+- [ ] Automated viewer screenshots
+- [ ] Automated behavioral regression tests
+- [ ] Automated long-duration simulation tests
+- [ ] Research ledger
+- [ ] Licensing and attribution ledger
+- [ ] Persistent agent progress records
+- [ ] Context exhaustion recovery
+- [ ] Automated identification of simulation shortcomings
+- [ ] Periodic architecture consolidation
+- [ ] Dead code detection
+- [ ] Duplicate implementation detection
+- [ ] Token-efficient repository documentation
+- [ ] Feature completion based on demonstrated runtime behavior
+
+## Research reference library
+
+Start with these sources and extend the [research ledger](RESEARCH.md) with useful findings, decisions, links and licensing constraints. A reference is a starting point. Verify claims and permissions before using material.
+
+| Subject | Starting references |
+| --- | --- |
+| Procedural geography | Red Blob Games |
+| Real-world geography | USGS, OpenStreetMap |
+| Weather and oceanography | NOAA |
+| Regional ecology | Alaska Department of Fish and Game |
+| Items, materials, crafting | Cataclysm: DDA source code |
+| Physical logistics | OpenTTD source code |
+| Social simulation | CoMSES |
+| Computational sociology | JASSS |
+| Agent-based modeling | NetLogo |
+| Object affordances | The Sims |
+| Persistent histories | Dwarf Fortress |
+| Autonomous activities | RimWorld |
+| Autonomous ecosystems | Rain World |
+| Physical infrastructure | Workers & Resources: Soviet Republic |
+| Procedural culture | Caves of Qud |
+| Character memory | Generative Agents research paper |
+
+## Standing instructions for the backlog
+
+- This wishlist is intentionally non-exhaustive. Agents are encouraged to discover, research, propose, and implement additional features.
+- Features must not be considered complete merely because supporting types, interfaces, configuration fields, or tests exist. Completion requires functioning runtime behavior with observable consequences.
+- Prefer vertical slices that connect multiple subsystems over isolated implementations.
+- When selecting work, prioritize the most conspicuous deficiencies observed during actual simulation runs.
+- Do not introduce artificial randomness solely to make the world appear interesting. Interesting behavior should emerge from interacting systems, individual differences, environmental conditions, and historical circumstances.
+- Research real-world mechanisms and established implementations before inventing unnecessarily simplified substitutes.
+- Maintain compatibility with Terminal Tango canon and distinguish generated developments from established lore.
+- Complexity is encouraged. Disconnected complexity is not.
+
+For each completion, record a normal run and a contrasting case, the seed and time, how to inspect the consequence, replay results and remaining limits. Include quiet outcomes as well as failures.
