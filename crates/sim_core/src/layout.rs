@@ -28,6 +28,7 @@ pub(super) const VILLAGE_TOML: &str = concat!(
 
 #[derive(Default, Clone, Debug)]
 pub struct Index {
+    pub(super) streets: Vec<Street>,
     pub(super) walks: Vec<crate::walk::Link>,
     pub(super) beds: Vec<Option<(Id, Leg)>>,
     districts: Vec<Id>,
@@ -322,6 +323,7 @@ impl Content {
             }
         }
         index.walks = self.build_walks()?;
+        index.streets = self.build_streets(&mut index.walks, &index.districts);
         index.beds = self.build_beds(&index.walks)?;
         self.index = index;
         self.validate_access()

@@ -18,6 +18,7 @@ impl Sim {
         let (act, old, to, d) = (a.act, a.room, a.target, (a.end - a.start) as i32);
         assert_eq!(a.end, self.s.clock.now);
         if act == Travel {
+            self.traffic(old, to);
             self.reserved[to] -= 1;
             if let Some(ferry) = self.s.data.ferry_between(old, to) {
                 self.ferry_reserved[ferry] -= 1;
@@ -148,8 +149,11 @@ impl Sim {
                     }
                 })
             } else {
-                (((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
-                    + 1.0) as u64
+                self.walk_minutes(here, next).unwrap_or_else(|| {
+                    (((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs())
+                        / 70.0
+                        + 1.0) as u64
+                })
             };
             self.reserved[next] += 1;
             if let Some(ferry) = ferry {

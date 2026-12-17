@@ -27,6 +27,7 @@ pub struct Pose {
 }
 pub struct Frame {
     pub drainage: Arc<sim_core::geography::Drainage>,
+    pub surfaces: Vec<sim_core::Surface>,
     pub stores: Vec<usize>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
@@ -75,6 +76,7 @@ impl Frame {
                 .collect();
         Self {
             drainage: s.drainage.clone(),
+            surfaces: s.s.surfaces.clone(),
             stores: s.s.inventory.clone(),
             seas: (0..s.s.data.landmarks.len()).map(|j| s.sea(j)).collect(),
             weather: s.weather(),

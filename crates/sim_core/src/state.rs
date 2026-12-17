@@ -4,6 +4,11 @@ use super::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    Repair {
+        section: Id,
+        resource: Id,
+        kg: usize,
+    },
     Item {
         item: Id,
         container: Option<Id>,
@@ -160,6 +165,8 @@ pub struct Stats {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct State {
+    #[serde(default)]
+    pub surfaces: Vec<Surface>,
     #[serde(default)]
     pub inventory: Vec<usize>,
     #[serde(default)]

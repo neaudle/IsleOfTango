@@ -17,3 +17,9 @@ Original Rust implementation. References informed design only. No external code,
 
 ## 2026-12-17 / Surface drainage and springs
 [RichDEM Priority-Flood](https://github.com/r-barnes/richdem/blob/master/include/richdem/depressions/Barnes2014.hpp) informed spill levels and routing across flats. [Flow accumulation](https://pro.arcgis.com/en/pro-app/3.0/tool-reference/spatial-analyst/flow-accumulation.htm) informed channel selection. [USGS on Dutch Harbor](https://pubs.usgs.gov/of/1995/0411/report.pdf#page=6) describes streams, lakes and shallow groundwater. [USGS on springs](https://www.usgs.gov/water-science-school/science/springs-and-water-cycle) links yield to recharge area and precipitation. Original Rust code. No source code, maps or data imported. Daily rain distribution and yield coefficients are scenario choices.
+
+## 2026-12-17 / Roads and trails
+
+- [Helbing et al., active walkers](https://journals.aps.org/pre/abstract/10.1103/PhysRevE.56.2527) motivated reinforcing traveled ground and letting unused tracks fade. The current implementation changes speed and visibility along generated links. Free choice of shortcuts remains open.
+- [Galin et al., Procedural Generation of Roads](https://onlinelibrary.wiley.com/doi/10.1111/j.1467-8659.2009.01612.x) informed weighted path costs and obstacle avoidance. Here a visibility graph routes around oriented building footprints and discounts existing approaches. Grade is still absent.
+- [FHWA gravel road guide](https://www.fhwa.dot.gov/construction/pubs/ots15002.pdf#page=35) describes wet damage and spot repairs. Local repair quantities, material choices and thresholds are gameplay assumptions. No source code, imagery or assets copied.

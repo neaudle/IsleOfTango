@@ -1,13 +1,12 @@
 # Development handoff
 
 ## Current objective
-User wants natural shared roads, foot traffic, trail formation and maintenance. See docs/WANTED.md for requested feature list. Replace straight spokes in walk.rs and scene.rs with a shared network for actual travel. Preserve concurrent skills and agent edits, no push.
+Continue observable living-world development. User prioritized roads, trail formation and maintenance. The deduplicated master list is in docs/WANTED.md with eight milestones in ROADMAP.md. Leave the concurrent docs/FEATURES.md edit alone. No push.
 
-## 2026-12-17
-Counter portions and catchments verified. See PROGRESS.md and docs/RESEARCH.md. Reproduce seed 5 with target/release/sim_preview.exe 5 --minute 43200 --capture-chart. 117 tests passed on isolated release workspace in target/drainbase because concurrent craft changes were unfinished. Reconcile their new weather.precip with daily rain when integrated. Global counter preferences remain.
-Isolated road work under target/drainbase. Added shared approaches via visibility graph and weighted joins, persisted surface fields. Still need wear, maintenance, travel cost, rendering, tests and merge.
-Shared segment traffic now wears roads and compacts footpaths. Weather affects travel. Workshop repairs spend local material and a work shift. Checking regression runs in isolation.
-Replaced preview spokes, aligned vegetation clearance, added live Roads overlay and --capture-roads. Building isolated preview.
-Core and month passed. Doctor flagged resident 27 at 7997. Event trace shows successful leisure and conversations at yard 8, not failed travel. Investigating detector.
-User clarified master wishlist belongs in WANTED.md and ROADMAP.md only. Road capture displayed 172 compacted sections, 69 repairs. Added road tests and same-room leisure/conversation diagnostic correction.
-Validated 805 unique tasks in 36 categories, eight linked milestones and local targets. Kept docs/FEATURES.md unchanged. Road build tests passed 121 tests in isolation. Next multi-seed runs and merge.
+## 2026-12-17 / Completed
+Counter accounting, spring catchments, shared approaches and road maintenance. See PROGRESS.md, docs/ARCHITECTURE.md and docs/RESEARCH.md. Inspect via target/release/sim_preview.exe 42 --minute 21000 --capture-roads or the Roads toggle. Core files include walk/roads.rs, actions.rs, production.rs and persistence.rs. Preview uses scene.rs, panel.rs and bridge.rs.
+
+## Verification and next steps
+Isolated release build and 121 tests passed, plus three seed months, year and byte-identical parallel continuation. Concurrent uncommitted skills work in the shared tree failed cargo check with 26 errors including duplicate mood_of. Preserve its edits, .agents and docs/FEATURES.md. Recheck status and coordinate before integration. Check independent daily rain versus the pending precip flag.
+
+All three seeds converged on 172 trail sections. Next investigate routing around damaged links and new shortcuts beyond fixed hubs. The seed 42 year run exhausted stored steel and 70 sections reached maximum wear. Compare labor-only grading against patching and procurement. Local survey ground remains flat. Global counter preference remains.

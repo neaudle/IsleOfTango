@@ -4,7 +4,7 @@ use super::*;
 
 impl Sim {
     pub(super) fn complete_work(&mut self, i: Id, work: Id) {
-        if !self.craft_at(i, work) {
+        if !self.craft_at(i, work) && !self.maintain(i, work) {
             self.harvest(i, work);
         }
     }
@@ -12,6 +12,9 @@ impl Sim {
     pub(super) fn refresh_supplies(&mut self, now: Minute) {
         if self.s.day != now / 1440 {
             let crossed = (now / 1440).saturating_sub(self.s.day);
+            for day in self.s.day..now / 1440 {
+                self.weather_streets(day);
+            }
             self.s.day = now / 1440;
             let n = self.ids.len();
             self.s.stock = self.s.data.supplies(n);

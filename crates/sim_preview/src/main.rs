@@ -36,6 +36,7 @@ struct View {
     pointer: bool,
     keyboard: bool,
     fps: f32,
+    roads: bool,
     atlas: bool,
     atmosphere: bool,
 }
@@ -69,6 +70,7 @@ impl Default for View {
             pointer: false,
             keyboard: false,
             fps: 0.,
+            roads: false,
             atlas: false,
             atmosphere: true,
         }
@@ -102,8 +104,11 @@ fn main() {
             ..default()
         }))
         .add_plugins(EguiPlugin::default())
-        .add_systems(Startup, setup)
-        .add_systems(Update, (control, animate, atmosphere, capture).chain())
+        .add_systems(Startup, (setup, build_roads))
+        .add_systems(
+            Update,
+            (control, refresh_roads, animate, atmosphere, capture).chain(),
+        )
         .add_systems(EguiPrimaryContextPass, panel::panel)
         .run();
 }
@@ -122,7 +127,20 @@ fn capture(
         .nth(1)
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
-    if chart || resident.is_some() {
+    let roads = std::env::args().any(|s| s == "--capture-roads");
+    if chart || roads || resident.is_some() {
+        if roads && *frame == 1 {
+            v.roads = true;
+            v.atmosphere = false;
+            v.options[8] = false;
+            v.options[10] = false;
+            v.aim = Vec3::new(440., 0., 370.);
+            v.focus = v.aim;
+            v.span = 925.;
+            v.zoom = 925.;
+            v.tilt = 1.56;
+            v.yaw = 0.;
+        }
         v.atlas = chart;
         if let Some(i) = resident
             && *frame == 1
@@ -136,7 +154,9 @@ fn capture(
         if *frame == 35 {
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(if chart {
+                .observe(save_to_disk(if roads {
+                    "target/roads.png"
+                } else if chart {
                     "target/chart.png"
                 } else {
                     "target/resident.png"

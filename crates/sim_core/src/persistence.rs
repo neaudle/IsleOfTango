@@ -5,6 +5,11 @@ use super::*;
 impl Sim {
     pub fn restore(mut s: State, mut agents: Vec<Agent>) -> Result<Self, String> {
         s.data.resolve()?;
+        if s.surfaces.is_empty() {
+            s.surfaces.resize(s.data.streets().len(), Surface::default());
+        } else if s.surfaces.len()!=s.data.streets().len() {
+            return Err("incompatible street network".into());
+        }
         if s.stats.harvested.is_empty() {
             s.stats.harvested = vec![0; s.data.resources.len()];
         } else if s.stats.harvested.len() != s.data.resources.len() {

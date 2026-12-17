@@ -140,6 +140,7 @@ impl Sim {
             .collect();
         Self::restore(
             State {
+                surfaces: vec![],
                 inventory,
                 container_inventory,
                 container_uses,
