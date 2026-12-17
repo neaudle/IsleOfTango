@@ -1,4 +1,8 @@
 use super::*;
+use bevy::{
+    asset::RenderAssetUsages,
+    mesh::{Indices, PrimitiveTopology},
+};
 use std::collections::HashMap;
 #[derive(Component)]
 pub struct Part {
@@ -30,6 +34,50 @@ const SLATE: u32 = 0x354959;
 const PAINT: [u32; 6] = [0xb95740, 0xf1b851, 0x4d8686, 0x66849b, 0x973f39, 0xd9cfb5];
 pub fn color(c: u32) -> Color {
     Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+fn sunbeam_visor() -> Mesh {
+    // Cross-sections follow the broad brow into the downturned tip.
+    // The face is one continuous shell, not overlapping spheres.
+    let rings: [(f32, f32, f32, f32); 7] = [
+        (0.17, 2.18, 0.08, 0.08),
+        (0.26, 2.18, 0.275, 0.245),
+        (0.40, 2.14, 0.280, 0.247),
+        (0.54, 2.08, 0.242, 0.232),
+        (0.66, 2.01, 0.195, 0.210),
+        (0.75, 1.94, 0.128, 0.148),
+        (0.80, 1.91, 0.055, 0.071),
+    ];
+    const SIDES: u32 = 20;
+    let mut points = Vec::with_capacity(rings.len() * SIDES as usize + 2);
+    let mut indices = Vec::new();
+    for (z, y, rx, ry) in rings {
+        for i in 0..SIDES {
+            let (s, c) = (std::f32::consts::TAU * i as f32 / SIDES as f32).sin_cos();
+            points.push([rx * c, y + ry * s, z]);
+        }
+    }
+    let last = (rings.len() as u32 - 1) * SIDES;
+    let back = points.len() as u32;
+    points.extend([[0., 2.18, 0.14], [0., 1.91, 0.82]]);
+    for ring in 0..rings.len() as u32 - 1 {
+        for j in 0..SIDES {
+            let a = ring * SIDES + j;
+            let b = ring * SIDES + (j + 1) % SIDES;
+            indices.extend([a, b, a + SIDES, b, b + SIDES, a + SIDES]);
+        }
+    }
+    for j in 0..SIDES {
+        let next = (j + 1) % SIDES;
+        indices.extend([back, next, j, back + 1, last + j, last + next]);
+    }
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+    .with_inserted_indices(Indices::U32(indices));
+    mesh.compute_smooth_normals();
+    mesh
 }
 pub fn setup(
     mut commands: Commands,
@@ -70,6 +118,7 @@ pub fn setup(
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     let pine = meshes.add(Cone::new(0.5, 1.0));
     let body = meshes.add(Capsule3d::new(0.29, 0.53));
+    let visor = meshes.add(sunbeam_visor());
     let mut palette = HashMap::new();
     let mut mat = |c| {
         palette
@@ -630,114 +679,255 @@ pub fn setup(
                                 .with_scale(Vec3::from_array(size)),
                         ));
                     };
-                let black = 0x15252d;
-                let gun = 0x30404d;
-                let light = 0x62e5db;
-                armor(&rock, gun, [0., 1.18, 0.], [0.49, 0.73, 0.42], -0.12, 0.);
-                armor(&rock, black, [0., 1.54, 0.07], [0.65, 0.54, 0.48], 0.18, 0.);
-                armor(&cube, black, [0., 1.86, 0.12], [0.24, 0.5, 0.28], 0.31, 0.);
-                armor(&rock, black, [0., 2.1, 0.23], [0.49, 0.43, 0.56], 0., 0.);
-                armor(&pine, black, [0., 2.07, 0.59], [0.37, 0.58, 0.29], 1.85, 0.);
-                armor(&pine, black, [0., 1.96, 0.8], [0.1, 0.22, 0.14], 2.85, 0.);
-                armor(&rock, gun, [0., 0.96, -0.27], [0.39, 0.24, 0.76], -0.54, 0.);
-                for f in [-1., 1.] {
+                // Tanny's black face shield is the primary silhouette; color belongs
+                // on the helmet rim, cape and solar panels rather than on the frame.
+                let shell = 0x102426;
+                let frame = 0x293a43;
+                let mint = 0x9beac0;
+                let jade = 0x279e80;
+                let coral = 0xe0886c;
+                let solar = 0x252254;
+                let busbar = 0x807bc0;
+                armor(&rock, shell, [0., 1.26, 0.], [0.49, 1.02, 0.46], -0.09, 0.);
+                armor(
+                    &rock,
+                    frame,
+                    [0., 1.55, 0.015],
+                    [0.58, 0.61, 0.43],
+                    0.12,
+                    0.,
+                );
+                armor(&rock, shell, [0., 1.88, 0.10], [0.30, 0.67, 0.31], 0.32, 0.);
+                armor(&rock, jade, [0., 2.20, 0.15], [0.59, 0.44, 0.61], 0.12, 0.);
+                armor(&rock, mint, [0., 2.34, 0.20], [0.61, 0.20, 0.63], 0.08, 0.);
+                armor(&rock, coral, [0., 2.39, 0.13], [0.51, 0.14, 0.49], 0.09, 0.);
+                armor(&visor, shell, [0., 0., 0.], [1., 1., 1.], 0., 0.);
+                armor(&rock, jade, [0., 1.96, 0.42], [0.40, 0.075, 0.34], 0.34, 0.);
+                armor(
+                    &rock,
+                    shell,
+                    [0., 1.01, -0.20],
+                    [0.32, 0.22, 0.57],
+                    -0.32,
+                    0.,
+                );
+                for side in [-1., 1.] {
+                    // A subdued display mark, recessed in the near-black visor.
                     armor(
                         &rock,
-                        light,
-                        [f * 0.192, 2.13, 0.36],
-                        [0.06, 0.08, 0.17],
-                        0.21,
+                        jade,
+                        [side * 0.237, 2.18, 0.49],
+                        [0.038, 0.10, 0.15],
+                        0.14,
                         0.,
                     );
                     armor(
-                        &cube,
-                        0xeb9e4c,
-                        [f * 0.192, 2.18, 0.34],
-                        [0.05, 0.022, 0.2],
-                        0.18,
+                        &rock,
+                        coral,
+                        [side * 0.252, 2.17, 0.51],
+                        [0.023, 0.053, 0.090],
+                        0.14,
                         0.,
                     );
-                    for n in 0..4 {
-                        let a = n as f32;
-                        let angle = -1.02 - a * 0.41;
-                        let x = f * (0.09 + a * 0.044);
-                        let y = 2.12 + angle.cos() * 0.36;
-                        let z = 0.14 + angle.sin() * 0.36;
+                    // Thin head panels. Two rise up, while the rest trail behind.
+                    for n in 0..3 {
+                        let n = n as f32;
+                        let x = side * (0.15 + n * 0.074);
+                        let y = 2.49 - n * 0.065;
+                        let z = -0.08 - n * 0.105;
+                        let pitch: f32 = -0.40 - n * 0.34;
+                        let roll = -side * (0.18 + n * 0.13);
+                        let length = 0.61 - n * 0.020;
+                        armor(&cube, jade, [x, y, z], [0.168, length, 0.063], pitch, roll);
                         armor(
-                            &rock,
-                            if n % 2 == 0 { 0x604a90 } else { 0x443375 },
-                            [x, y, z],
-                            [0.098, 0.94, 0.158],
-                            angle,
-                            0.,
+                            &cube,
+                            solar,
+                            [x, y, z + 0.034],
+                            [0.137, length - 0.056, 0.020],
+                            pitch,
+                            roll,
                         );
-                        for b in [-0.21, 0., 0.21] {
+                        for offset in [-0.14, 0., 0.14] {
+                            let band_x = x - offset * pitch.cos() * roll.sin();
+                            let band_y = y + offset * pitch.cos() * roll.cos();
+                            let band_z = z + 0.048 + offset * pitch.sin();
                             armor(
                                 &cube,
-                                0x9686cc,
-                                [x, y + b * angle.cos(), z + b * angle.sin()],
-                                [0.094, 0.012, 0.144],
-                                angle,
-                                0.,
+                                busbar,
+                                [band_x, band_y, band_z],
+                                [0.132, 0.012, 0.012],
+                                pitch,
+                                roll,
                             );
                         }
+                        armor(
+                            &cube,
+                            coral,
+                            [x + side * 0.073, y, z],
+                            [0.018, length - 0.028, 0.073],
+                            pitch,
+                            roll,
+                        );
                     }
-                    armor(&rock, gun, [f * 0.3, 1.57, 0.], [0.26, 0.31, 0.36], 0., 0.);
+                    // Side vanes and the long mint-edged shoulder drape break up
+                    // the stock humanoid torso and keep the face readable at a distance.
+                    for n in 0..2 {
+                        let n = n as f32;
+                        let x = side * (0.27 + n * 0.055);
+                        let y = 2.06 - n * 0.25;
+                        let z = 0.003 - n * 0.04;
+                        armor(
+                            &cube,
+                            mint,
+                            [x, y, z],
+                            [0.17, 0.34, 0.065],
+                            0.23,
+                            side * 0.41,
+                        );
+                        armor(
+                            &cube,
+                            solar,
+                            [x, y, z + 0.039],
+                            [0.137, 0.274, 0.020],
+                            0.23,
+                            side * 0.41,
+                        );
+                    }
                     armor(
-                        &cube,
-                        black,
-                        [f * 0.35, 1.34, 0.],
-                        [0.13, 0.52, 0.14],
-                        -0.2,
-                        0.16 * f,
+                        &rock,
+                        mint,
+                        [side * 0.33, 1.47, 0.07],
+                        [0.245, 0.481, 0.34],
+                        -0.08,
+                        side * 0.20,
                     );
                     armor(
                         &rock,
-                        gun,
-                        [f * 0.405, 0.97, 0.15],
-                        [0.21, 0.57, 0.22],
-                        -0.49,
+                        coral,
+                        [side * 0.365, 1.52, 0.16],
+                        [0.173, 0.315, 0.225],
+                        -0.04,
+                        side * 0.23,
+                    );
+                    armor(
+                        &rock,
+                        mint,
+                        [side * 0.23, 1.02, 0.18],
+                        [0.338, 1.035, 0.19],
+                        0.05,
+                        side * 0.20,
+                    );
+                    armor(
+                        &rock,
+                        shell,
+                        [side * 0.25, 1.04, 0.207],
+                        [0.276, 0.929, 0.17],
+                        0.05,
+                        side * 0.20,
+                    );
+                    armor(
+                        &cube,
+                        frame,
+                        [side * 0.36, 1.04, -0.18],
+                        [0.44, 0.08, 0.12],
+                        0.,
+                        -side * 0.28,
+                    );
+                    for n in 0..3 {
+                        let n = n as f32;
+                        let x = side * (0.51 + n * 0.078);
+                        let y = 1.09 - n * 0.112;
+                        let z = -0.18 - n * 0.031;
+                        let roll = -side * (0.38 + n * 0.32);
+                        armor(&cube, jade, [x, y, z], [0.24, 0.48, 0.056], -0.18, roll);
+                        armor(
+                            &cube,
+                            solar,
+                            [x, y, z + 0.033],
+                            [0.203, 0.42, 0.020],
+                            -0.18,
+                            roll,
+                        );
+                        armor(
+                            &cube,
+                            busbar,
+                            [x, y, z + 0.048],
+                            [0.201, 0.012, 0.012],
+                            -0.18,
+                            roll,
+                        );
+                    }
+                    armor(
+                        &rock,
+                        frame,
+                        [side * 0.33, 1.40, -0.03],
+                        [0.17, 0.28, 0.22],
+                        0.,
+                        0.,
+                    );
+                    armor(
+                        &rock,
+                        frame,
+                        [side * 0.40, 1.16, 0.01],
+                        [0.145, 0.49, 0.158],
+                        -0.17,
+                        side * 0.18,
+                    );
+                    armor(
+                        &rock,
+                        shell,
+                        [side * 0.46, 0.88, 0.13],
+                        [0.161, 0.41, 0.175],
+                        -0.38,
                         0.,
                     );
                     for digit in 0..3 {
                         armor(
                             &pine,
-                            0x503683,
-                            [f * 0.405 + (digit as f32 - 1.) * 0.066, 0.7, 0.31],
-                            [0.077, 0.28, 0.088],
-                            2.74,
+                            shell,
+                            [side * 0.46 + (digit as f32 - 1.) * 0.049, 0.68, 0.27],
+                            [0.059, 0.20, 0.062],
+                            2.73,
                             0.,
                         );
                     }
                     armor(
                         &rock,
-                        black,
-                        [f * 0.16, 0.89, 0.065],
-                        [0.28, 0.53, 0.34],
+                        shell,
+                        [side * 0.15, 0.87, 0.04],
+                        [0.238, 0.57, 0.31],
+                        -0.23,
+                        0.,
+                    );
+                    armor(
+                        &rock,
+                        frame,
+                        [side * 0.17, 0.55, 0.06],
+                        [0.223, 0.54, 0.27],
+                        0.43,
+                        0.,
+                    );
+                    armor(
+                        &rock,
+                        shell,
+                        [side * 0.18, 0.23, -0.04],
+                        [0.196, 0.41, 0.23],
+                        -0.19,
+                        0.,
+                    );
+                    armor(
+                        &rock,
+                        mint,
+                        [side * 0.18, 0.19, 0.15],
+                        [0.217, 0.20, 0.28],
                         -0.25,
                         0.,
                     );
                     armor(
                         &rock,
-                        gun,
-                        [f * 0.17, 0.55, 0.04],
-                        [0.31, 0.57, 0.36],
-                        0.53,
-                        0.,
-                    );
-                    armor(
-                        &cube,
-                        black,
-                        [f * 0.17, 0.24, -0.062],
-                        [0.158, 0.39, 0.16],
-                        -0.21,
-                        0.,
-                    );
-                    armor(
-                        &rock,
-                        black,
-                        [f * 0.17, 0.078, 0.083],
-                        [0.26, 0.16, 0.57],
+                        shell,
+                        [side * 0.18, 0.082, 0.14],
+                        [0.245, 0.16, 0.50],
                         0.,
                         0.,
                     );
