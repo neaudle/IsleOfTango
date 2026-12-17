@@ -42,7 +42,7 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 - Meal reserves, backup-counter fallback and supply-aware work selection.
 - Exhausted sources and full material stores discourage work.
 - Ferry capacity, directional reservation sharing, wind suspension and fog delay.
-- Seeded replay, JSON save/restore and resume from trusted v2 snapshots.
+- Seeded replay, JSON save/restore and resume from trusted v3 snapshots.
 - SQLite history with bounded ring content and archive transactions.
 - Causal event parents, event filtering and public snapshot inspection.
 - Bounded memories, observations, beliefs and trust changes.
@@ -61,7 +61,7 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 - Household beds, dining tables and stable seat assignments.
 - Staff, household, public and closed entry rules.
 - Stable ordinals that preserve replay and migration behavior.
-- Active saves rebuild pending actions from end times. Version 1 saves are unsupported.
+- Active saves rebuild pending actions from end times. Older development saves are unsupported.
 - A third tiny settlement used as a layout and restore test.
 - Synthetic rosters used for scaling and benchmark validation.
 - Islands, landmarks, climate, housing, jobs and fictional 2410 context.

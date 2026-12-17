@@ -20,11 +20,11 @@ impl Sim {
 
     pub(super) fn refresh_supplies(&mut self, day: u64) {
         self.s.stock = self.s.data.supplies(self.agents.len());
-        for (j, r) in self.s.data.resources.iter_mut().enumerate() {
+        for (j, r) in self.s.data.resources.iter().enumerate() {
             let supply = self.drainage.renewal(self.s.seed, day, r, &self.s.data.landmarks[r.site]);
-            r.kg = r.kg.saturating_add(supply).min(r.limit);
+            self.s.resources[j].source = self.s.resources[j].source.saturating_add(supply).min(r.limit);
             if !r.edible {
-                self.s.inventory[j] = self.s.inventory[j].saturating_sub(r.daily_use);
+                self.s.resources[j].stored = self.s.resources[j].stored.saturating_sub(r.daily_use);
             }
         }
     }
@@ -38,7 +38,7 @@ impl Sim {
             && output_available
             && recipe.inputs.iter().all(|input| {
                 let resource = &self.s.data.resources[input.resource_id];
-                self.s.inventory[input.resource_id] >= input.kg.saturating_add(resource.daily_use)
+                self.s.resources[input.resource_id].stored >= input.kg.saturating_add(resource.daily_use)
             })
     }
     fn craft_at(&mut self, i: Id, work: Id) -> bool {
@@ -75,7 +75,7 @@ impl Sim {
                 .join(", ")
         );
         for &(resource, kg) in &inputs {
-            self.s.inventory[resource] -= kg;
+            self.s.resources[resource].stored -= kg;
         }
         self.s.container_inventory[container][item] = 1;
         self.s.container_uses[container][item] = self.s.data.items[item].uses;
@@ -123,15 +123,15 @@ impl Sim {
         } else {
             0
         };
-        if resource.service.is_none() && self.s.field[id] >= resource.take * HAUL_AT {
+        if resource.service.is_none() && self.s.resources[id].gathered >= resource.take * HAUL_AT {
             return 35 + craft_bonus;
         }
-        if resource.kg <= reserve
+        if self.s.resources[id].source <= reserve
             || self.sea_closure(id).is_some()
             || resource
                 .storage_capacity
-                .is_some_and(|capacity| self.s.inventory[id] >= capacity)
-            || (resource.service.is_none() && self.s.field[id] >= resource.take * FIELD_FULL)
+                .is_some_and(|capacity| self.s.resources[id].stored >= capacity)
+            || (resource.service.is_none() && self.s.resources[id].gathered >= resource.take * FIELD_FULL)
         {
             return if craft_bonus > 0 { craft_bonus } else { -200 };
         }
@@ -143,7 +143,7 @@ impl Sim {
             }
         } else if resource
             .storage_capacity
-            .is_some_and(|capacity| self.s.inventory[id] < capacity / 4)
+            .is_some_and(|capacity| self.s.resources[id].stored < capacity / 4)
         {
             25 + craft_bonus
         } else {
@@ -199,16 +199,16 @@ impl Sim {
             let r = &self.s.data.resources[j];
             let room = r
                 .storage_capacity
-                .map_or(usize::MAX, |c| c.saturating_sub(self.s.inventory[j]));
+                .map_or(usize::MAX, |c| c.saturating_sub(self.s.resources[j].stored));
             (
                 r.take,
-                self.s.field[j],
+                self.s.resources[j].gathered,
                 r.destination_room.unwrap_or(work),
                 room,
                 r.name.clone(),
             )
         };
-        let drained = self.s.data.resources[j].kg
+        let drained = self.s.resources[j].source
             <= if self.s.data.resources[j].edible {
                 self.s.data.resources[j].limit / 4
             } else {
@@ -235,8 +235,8 @@ impl Sim {
             return false;
         }
         let trips = kg.div_ceil(load);
-        self.s.field[j] -= kg;
-        self.s.inventory[j] += kg;
+        self.s.resources[j].gathered -= kg;
+        self.s.resources[j].stored += kg;
         for _ in 0..trips {
             if self.s.data.district(work) == self.s.data.district(destination) {
                 self.traffic(work, destination);
@@ -275,7 +275,7 @@ impl Sim {
             None,
             format!(
                 "{name}: {kg} kg in {trips} trip(s) {how} to {}, {} kg still at the source",
-                self.s.data.rooms[destination].key, self.s.field[j]
+                self.s.data.rooms[destination].key, self.s.resources[j].gathered
             ),
             vec![],
         );
@@ -313,7 +313,7 @@ impl Sim {
             );
             return;
         }
-        let inventory = self.s.inventory[j];
+        let inventory = self.s.resources[j].stored;
         let tool =
             self.s
                 .data
@@ -340,7 +340,7 @@ impl Sim {
                 })
                 .max_by_key(|(item, _)| self.s.data.items[*item].harvest_bonus);
         let (kg, site, name, remaining, destination, service, tool) = {
-            let resource = &mut self.s.data.resources[j];
+            let resource = &self.s.data.resources[j];
             let reserve = if resource.edible {
                 resource.limit / 4
             } else {
@@ -349,9 +349,9 @@ impl Sim {
             let storage = resource
                 .storage_capacity
                 .map_or(usize::MAX, |capacity| {
-                    capacity.saturating_sub(inventory + self.s.field[j])
+                    capacity.saturating_sub(inventory + self.s.resources[j].gathered)
                 });
-            let available = resource.kg.saturating_sub(reserve);
+            let available = self.s.resources[j].source.saturating_sub(reserve);
             let base_kg = available.min(resource.take).min(storage);
             let bonus = tool.map_or(0, |(item, _)| self.s.data.items[item].harvest_bonus);
             let kg = available
@@ -361,12 +361,12 @@ impl Sim {
                 return;
             }
             let tool = tool.filter(|_| kg > base_kg);
-            resource.kg -= kg;
+            self.s.resources[j].source -= kg;
             (
                 kg,
                 resource.site,
                 resource.name.clone(),
-                resource.kg,
+                self.s.resources[j].source,
                 resource
                     .destination_room
                     .expect("resolved resource destination"),
@@ -409,7 +409,7 @@ impl Sim {
         if let Some(service) = service {
             self.s.stock[service] += kg;
         } else {
-            self.s.field[j] += kg;
+            self.s.resources[j].gathered += kg;
         }
         self.s.stats.harvested[j] += kg;
         self.log(
@@ -472,10 +472,10 @@ fn weather_window_lost_mid_shift() {
             continue;
         }
         assert!(sim.work_supply_adjustment(work) < open);
-        let before = sim.s.data.resources[fish].kg;
+        let before = sim.s.resources[fish].source;
         sim.complete_work(id, work);
         assert_eq!(sim.s.events.back().unwrap().kind, "rough_seas");
-        assert_eq!(before, sim.s.data.resources[fish].kg);
+        assert_eq!(before, sim.s.resources[fish].source);
         return;
     }
     panic!("no closing window");

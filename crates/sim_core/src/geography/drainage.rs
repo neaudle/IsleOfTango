@@ -180,13 +180,13 @@ fn recharge_tracks_elapsed_rain_and_limits_pumping() {
         .collect();
     assert!(supply.iter().all(|&kg| kg <= r.renew));
     assert!(supply.iter().min() < supply.iter().max());
-    let initial = r.kg;
+    let initial = sim.s.resources[id].source;
     sim.advance(30 * 1440);
     let r = &sim.s.data.resources[id];
     assert_eq!(
-        r.kg + sim.s.stats.harvested[id],
+        sim.s.resources[id].source + sim.s.stats.harvested[id],
         initial + supply.iter().sum::<usize>()
     );
-    assert!(r.kg < r.renew);
-    assert!(sim.s.inventory[id] > 0);
+    assert!(sim.s.resources[id].source < r.renew);
+    assert!(sim.s.resources[id].stored > 0);
 }

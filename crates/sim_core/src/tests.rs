@@ -109,10 +109,10 @@ fn island_roster() {
             .count(),
         28
     );
-    for r in &s.s.data.resources {
-        assert!(r.kg <= r.limit);
+    for (j,r) in s.s.data.resources.iter().enumerate() {
+        assert!(s.s.resources[j].source <= r.limit);
         if r.edible {
-            assert!(r.kg >= r.limit / 4)
+            assert!(s.s.resources[j].source >= r.limit / 4)
         }
     }
 }

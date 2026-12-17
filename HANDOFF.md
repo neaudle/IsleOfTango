@@ -129,3 +129,5 @@ Runtime seed 42 month advanced with zero invariant violations and 140 unfulfille
 Workspace doctor failed at 78 unmet meals in Reach, bound 60. Investigating omitted travel to bed and breakfast. LOD registry has no external consumers and preview rebuilds network.
 
 Site index and shared road network integrated. Core 86, inspector 1, preview 8 and monthly doctor passed after including bedtime travel. Removed redundant detail tiers. Next unify resource state and event writes.
+
+ResourceStock migration complete across CLI, core and preview. Source kg no longer mutates Content. Version 3 saves. Core 86 and CLI 10 passed.

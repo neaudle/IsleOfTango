@@ -60,8 +60,8 @@ impl Sim {
                             .resolved_ingredients
                             .iter()
                             .map(|&r| {
-                                let r = &self.s.data.resources[r];
-                                (r.kg * 4 / r.limit.max(1)).min(3) as u64 + 1
+                                let limit = self.s.data.resources[r].limit;
+                                (self.s.resources[r].source * 4 / limit.max(1)).min(3) as u64 + 1
                             })
                             .min()
                             .unwrap_or(2)

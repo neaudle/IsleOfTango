@@ -308,7 +308,7 @@ impl Sim {
         }) else {
             return false;
         };
-        if self.s.inventory[resource].saturating_sub(r.daily_use) < 2 {
+        if self.s.resources[resource].stored.saturating_sub(r.daily_use) < 2 {
             return false;
         }
         let town = self.s.data.district(work);
@@ -326,7 +326,7 @@ impl Sim {
         else {
             return false;
         };
-        self.s.inventory[resource] -= 2;
+        self.s.resources[resource].stored -= 2;
         s.wear -= 50;
         s.repairs = s.repairs.saturating_add(1);
         let note = format!(
@@ -416,11 +416,11 @@ mod tests {
             .position(|p| p.job == work)
             .unwrap();
         sim.s.surfaces[id].wear = 80;
-        sim.s.inventory[resource] = 0;
+        sim.s.resources[resource].stored = 0;
         assert!(!sim.maintain(worker, work));
-        sim.s.inventory[resource] = 20;
+        sim.s.resources[resource].stored = 20;
         assert!(sim.maintain(worker, work));
-        assert_eq!(sim.s.inventory[resource], 18);
+        assert_eq!(sim.s.resources[resource].stored, 18);
         assert_eq!(sim.s.surfaces[id].wear, 30);
         let (state, agents) = sim.snapshot();
         let restored = Sim::restore(state, agents).unwrap();

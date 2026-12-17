@@ -245,7 +245,8 @@ pub struct Resource {
     pub name: String,
     pub site: Id,
     pub work: Id,
-    pub kg: usize,
+    #[serde(rename = "kg")]
+    pub initial_kg: usize,
     pub limit: usize,
     pub renew: usize,
     pub take: usize,

@@ -28,12 +28,6 @@ impl Sim {
                 return Err("incompatible carried tool condition".into());
             }
         }
-        if s.inventory.is_empty() {
-            s.inventory = vec![0; s.data.resources.len()];
-        }
-        if s.field.is_empty() {
-            s.field = vec![0; s.data.resources.len()];
-        }
         if s.container_inventory.is_empty() {
             s.container_inventory = vec![vec![0; s.data.items.len()]; s.data.containers.len()];
         }
@@ -58,10 +52,10 @@ impl Sim {
         {
             return Err("incompatible container tool condition".into());
         }
-        if s.version != 2
+        if s.version != SAVE_VERSION
             || s.stock.len() != s.data.objects.len()
-            || s.inventory.len() != s.data.resources.len()
-            || s.field.len() != s.data.resources.len()
+            || s.resources.len() != s.data.resources.len()
+            || s.resources.iter().zip(&s.data.resources).any(|(stock,r)| stock.source > r.limit)
             || agents.len() != s.data.people.len()
         {
             return Err("incompatible state".into());
@@ -188,7 +182,7 @@ impl Sim {
     }
     pub fn check(&self) {
         assert_eq!(self.agents.len(), self.s.data.people.len());
-        assert_eq!(self.s.inventory.len(), self.s.data.resources.len());
+        assert_eq!(self.s.resources.len(), self.s.data.resources.len());
         assert_eq!(self.s.stats.harvested.len(), self.s.data.resources.len());
         assert!(
             (-90.0..=90.0).contains(&self.s.data.latitude)
@@ -275,9 +269,10 @@ impl Sim {
             }
         }
         for (j, r) in self.s.data.resources.iter().enumerate() {
+            assert!(self.s.resources[j].source <= r.limit);
             assert!(
                 r.storage_capacity
-                    .is_none_or(|capacity| self.s.inventory[j] <= capacity)
+                    .is_none_or(|capacity| self.s.resources[j].stored <= capacity)
             );
         }
         for i in 0..self.agents.len() {

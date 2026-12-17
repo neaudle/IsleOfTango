@@ -949,12 +949,12 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 let site = &d.landmarks[r.site];
                 let mut line = format!(
                     "{}   {} / {} kg   +{} daily   /   {}",
-                    r.name, feed.view.resources[i], r.limit, r.renew, site.name
+                    r.name, feed.view.resources[i].source, r.limit, r.renew, site.name
                 );
                 if r.key == "spring-water" {
                     let yield_kg = drainage.renewal(feed.seed, day+1, r, site);
                     ui.colored_label(blue,format!("{}   {} ha   /   {} of {} kg   /   +{} kg at midnight before cap   /   {} kg stored",
-                        site.name, drainage.catchment_ha(site), feed.view.resources[i], r.limit, yield_kg, feed.view.stores[i]));
+                        site.name, drainage.catchment_ha(site), feed.view.resources[i].source, r.limit, yield_kg, feed.view.resources[i].stored));
                 } else if let Some(sea) = &feed.view.seas[r.site] {
                     line.push_str(&format!(
                         "   |   {} {} km/h   /   {:.2} km fetch   /   {}",

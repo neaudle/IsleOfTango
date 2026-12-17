@@ -218,16 +218,20 @@ pub struct Stats {
     pub skills: SkillLedger,
     pub example: Option<String>,
 }
+/// One row per resource. All three quantities are kilograms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceStock {
+    pub source: usize,
+    pub gathered: usize,
+    pub stored: usize,
+}
+
+pub const SAVE_VERSION: u32 = 3;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct State {
-    #[serde(default)]
     pub surfaces: Vec<Surface>,
-    #[serde(default)]
-    pub inventory: Vec<usize>,
-    /// Kilograms of each resource lying at its source, gathered and not yet
-    /// carried to the room that uses it.
-    #[serde(default)]
-    pub field: Vec<usize>,
+    pub resources: Vec<ResourceStock>,
     #[serde(default)]
     pub container_inventory: Vec<Vec<usize>>,
     #[serde(default)]
