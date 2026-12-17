@@ -162,6 +162,7 @@ fn main() {
                 goods::build,
                 pip::build,
                 terrain::build,
+                terrain::build_roads,
                 wild::build,
             ),
         )

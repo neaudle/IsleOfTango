@@ -79,6 +79,7 @@ introduced. LLM generation and explanation are intentionally excluded.
 - Scheduled ferry crossings between settlements.
 - Shared 16-seat ferry capacity and deterministic 36-minute clear-weather crossing.
 - Preview paths, positions and room occupancy derived from the kernel.
+- Regional road network derived from the seed's relief: settlement road, landmark tracks, grades and cut-off places (`Sim::network`, `sim_cli --roads`).
 
 ## Presentation
 
