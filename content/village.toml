@@ -16,10 +16,10 @@ landmarks=[
 {name="Cold Spring",x=19200.0,y=-2200.0,z=82.0},
 {name="Basalt Cut",x=4900.0,y=-3200.0,z=188.0}]
 resources=[
-{name="groundfish",site=4,work=4,kg=420,limit=600,renew=24,take=6,edible=true},
-{name="kelp",site=5,work=44,kg=280,limit=400,renew=16,take=5,edible=true},
-{name="spring water",site=6,work=42,kg=800,limit=900,renew=90,take=20,edible=false},
-{name="basalt",site=7,work=5,kg=18000,limit=18000,renew=0,take=3,edible=false}]
+{name="groundfish",site=4,work=4,kg=420,limit=600,renew=24,take=6,edible=true,destination="reach-cafe"},
+{name="kelp",site=5,work=44,kg=280,limit=400,renew=16,take=5,edible=true,destination="bay-bakery"},
+{name="spring water",site=6,work=42,kg=800,limit=900,renew=90,take=20,edible=false,destination="bay-market",storage_capacity=1800,daily_use=20},
+{name="basalt",site=7,work=5,kg=18000,limit=18000,renew=0,take=3,edible=false,destination="reach-cooperative",storage_capacity=1200,daily_use=5}]
 latitude=52.35
 longitude=178.41
 region="Aleutian archipelago"

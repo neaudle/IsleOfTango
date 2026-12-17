@@ -43,6 +43,8 @@ pub enum Payload {
     Harvest {
         site: Id,
         kg: usize,
+        #[serde(default)]
+        destination: Option<Id>,
     },
     Activity {
         act: Act,
@@ -193,6 +195,16 @@ record!(Landmark {
     z: f64
 });
 record!(Resource {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    destination: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    storage_capacity: Option<usize>,
+    #[serde(default)]
+    daily_use: usize,
+    #[serde(skip)]
+    destination_room: Option<Id>,
+    #[serde(skip)]
+    service: Option<Id>,
     name: String,
     site: Id,
     work: Id,
@@ -298,7 +310,7 @@ pub struct Stats {
     pub declined: u64,
     pub example: Option<String>,
 }
-record!(State{version:u32,seed:u64,clock:Clock,data:Content,stats:Stats,events:VecDeque<Event>,stock:Vec<usize>,day:u64});
+record!(State{#[serde(default)] inventory:Vec<usize>,version:u32,seed:u64,clock:Clock,data:Content,stats:Stats,events:VecDeque<Event>,stock:Vec<usize>,day:u64});
 pub struct Sim {
     pub s: State,
     world: World,
@@ -395,8 +407,10 @@ impl Sim {
                 hungry: 0,
             })
         }
+        let inventory = vec![0; data.resources.len()];
         Self::restore(
             State {
+                inventory,
                 version: 2,
                 seed,
                 clock,
@@ -413,8 +427,12 @@ impl Sim {
     }
     pub fn restore(mut s: State, agents: Vec<Agent>) -> Result<Self, String> {
         s.data.resolve()?;
+        if s.inventory.is_empty() {
+            s.inventory = vec![0; s.data.resources.len()];
+        }
         if s.version != 2
             || s.stock.len() != s.data.objects.len()
+            || s.inventory.len() != s.data.resources.len()
             || agents.len() != s.data.people.len()
         {
             return Err("incompatible state".into());
@@ -499,6 +517,7 @@ impl Sim {
     }
     pub fn check(&self) {
         assert_eq!(self.ids.len(), self.s.data.people.len());
+        assert_eq!(self.s.inventory.len(), self.s.data.resources.len());
         assert!(
             (-90.0..=90.0).contains(&self.s.data.latitude)
                 && (-180.0..=180.0).contains(&self.s.data.longitude)
@@ -553,6 +572,12 @@ impl Sim {
         }
         for (j, o) in self.s.data.objects.iter().enumerate() {
             assert!(self.seats[j] <= o.slots)
+        }
+        for (j, r) in self.s.data.resources.iter().enumerate() {
+            assert!(
+                r.storage_capacity
+                    .is_none_or(|capacity| self.s.inventory[j] <= capacity)
+            );
         }
         for i in 0..self.ids.len() {
             let a = self.get(i);
@@ -701,6 +726,24 @@ impl Sim {
         let avoid = a.belief.as_ref().is_some_and(|b| {
             b.district == local && b.day == now / 1440 && b.closed && b.confidence >= 40
         });
+        let preferred = if avoid || noise < 12 {
+            town.backup
+        } else {
+            town.primary
+        };
+        let service = if preferred == town.primary
+            && self.s.stock[town.primary] == 0
+            && self.s.stock[town.backup] > 0
+        {
+            town.backup
+        } else if preferred == town.backup
+            && self.s.stock[town.backup] == 0
+            && self.s.stock[town.primary] > 0
+        {
+            town.primary
+        } else {
+            preferred
+        };
         let mut options = vec![];
         let mut add = |act, to, score, peer| {
             options.push(Plan {
@@ -723,12 +766,7 @@ impl Sim {
             );
             add(
                 Eat,
-                self.s.data.objects[if avoid || noise < 12 {
-                    town.backup
-                } else {
-                    town.primary
-                }]
-                .room,
+                self.s.data.objects[service].room,
                 a.hunger / 2 + if a.hunger > 360 { 250 } else { 0 },
                 None,
             );
@@ -744,18 +782,14 @@ impl Sim {
                 None,
             );
         }
-        add(
-            Work,
-            p.job,
-            if (p.machine.is_some() && (hour + i as u64) % 8 < 4)
-                || (8..17).contains(&hour) && now / 1440 % 7 < 5
-            {
-                90 + p.duty / 3
-            } else {
-                -30
-            },
-            None,
-        );
+        let work = (if (p.machine.is_some() && (hour + i as u64) % 8 < 4)
+            || (8..17).contains(&hour) && now / 1440 % 7 < 5
+        {
+            90 + p.duty / 3
+        } else {
+            -30
+        }) + self.work_supply_adjustment(p.job);
+        add(Work, p.job, work, None);
         add(Rest, p.home, a.strain / 4 + a.cold + a.fatigue / 23, None);
         add(
             Personal,
@@ -781,10 +815,57 @@ impl Sim {
         }
         let best = options.iter().max_by_key(|o| o.score).unwrap().clone();
         let trace = format!(
-            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} | {:?}",
-            a.hunger, a.fatigue, a.strain, p.duty, a.mood, noise, avoid, options
+            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} supplies {}/{} | {:?}",
+            a.hunger,
+            a.fatigue,
+            a.strain,
+            p.duty,
+            a.mood,
+            noise,
+            avoid,
+            self.s.stock[town.primary],
+            self.s.stock[town.backup],
+            options
         );
         (best, trace)
+    }
+    fn work_supply_adjustment(&self, work: Id) -> i32 {
+        let Some((id, resource)) = self
+            .s
+            .data
+            .resources
+            .iter()
+            .enumerate()
+            .find(|(_, resource)| resource.work == work)
+        else {
+            return 0;
+        };
+        let reserve = if resource.edible {
+            resource.limit / 4
+        } else {
+            0
+        };
+        if resource.kg <= reserve
+            || resource
+                .storage_capacity
+                .is_some_and(|capacity| self.s.inventory[id] >= capacity)
+        {
+            return -200;
+        }
+        if let Some(service) = resource.service {
+            if self.s.stock[service] < self.s.data.people.len() {
+                40
+            } else {
+                0
+            }
+        } else if resource
+            .storage_capacity
+            .is_some_and(|capacity| self.s.inventory[id] < capacity / 4)
+        {
+            25
+        } else {
+            0
+        }
     }
     fn run_plan(&mut self, i: Id, plan: Plan) {
         let here = self.get(i).room;
@@ -881,9 +962,6 @@ impl Sim {
     pub fn advance(&mut self, end: u64) {
         while self.s.clock.now < end {
             let batch = self.s.clock.next_batch(end);
-            if batch.is_empty() {
-                break;
-            }
             let now = self.s.clock.now;
             if self.s.day != now / 1440 {
                 self.s.day = now / 1440;
@@ -892,6 +970,15 @@ impl Sim {
                 for r in &mut self.s.data.resources {
                     r.kg = (r.kg + r.renew).min(r.limit)
                 }
+                for (j, r) in self.s.data.resources.iter().enumerate() {
+                    if !r.edible {
+                        let used = r.daily_use.min(self.s.inventory[j]);
+                        self.s.inventory[j] -= used;
+                    }
+                }
+            }
+            if batch.is_empty() {
+                break;
             }
             for &i in &batch {
                 self.finish(i)
@@ -1061,6 +1148,163 @@ mod tests {
         assert_eq!(s.s.stock[0], 0);
         assert_eq!(s.get(1).act, Wait)
     }
+    #[test]
+    fn harvest_is_routed_to_service_or_material_inventory() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let fish = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.name == "groundfish")
+            .unwrap();
+        let fish_work = sim.s.data.resources[fish].work;
+        let fish_service = sim.s.data.resources[fish].service.unwrap();
+        let fish_room = sim.s.data.resources[fish].destination_room.unwrap();
+        let before = sim.s.stock[fish_service];
+        sim.harvest(0, fish_work);
+        assert_eq!(
+            sim.s.stock[fish_service],
+            before + sim.s.data.resources[fish].take
+        );
+        assert!(matches!(
+            &sim.s.events.back().unwrap().payload,
+            Payload::Harvest {
+                destination: Some(destination),
+                ..
+            } if *destination == fish_room
+        ));
+        assert!(sim.s.events.back().unwrap().detail.contains("reach-cafe"));
+
+        let water = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.name == "spring water")
+            .unwrap();
+        let water_work = sim.s.data.resources[water].work;
+        let water_room = sim.s.data.resources[water].destination_room.unwrap();
+        sim.harvest(0, water_work);
+        assert_eq!(sim.s.inventory[water], 20);
+        assert!(matches!(
+            &sim.s.events.back().unwrap().payload,
+            Payload::Harvest {
+                destination: Some(destination),
+                ..
+            } if *destination == water_room
+        ));
+        assert!(sim.s.events.back().unwrap().detail.contains("bay-market"));
+
+        sim.s.inventory[water] = sim.s.data.resources[water].storage_capacity.unwrap() - 5;
+        sim.harvest(0, water_work);
+        assert_eq!(
+            sim.s.inventory[water],
+            sim.s.data.resources[water].storage_capacity.unwrap()
+        );
+        let full_store = sim.s.inventory[water];
+        let remaining_source = sim.s.data.resources[water].kg;
+        let event_count = sim.s.events.len();
+        sim.harvest(0, water_work);
+        assert_eq!(sim.s.inventory[water], full_store);
+        assert_eq!(sim.s.data.resources[water].kg, remaining_source);
+        assert_eq!(sim.s.events.len(), event_count);
+        let (state, agents) = sim.snapshot();
+        let restored = Sim::restore(state, agents).unwrap();
+        assert_eq!(restored.s.inventory[water], full_store);
+    }
+
+    #[test]
+    fn meal_and_work_plans_respond_to_local_supply() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let town = &sim.s.data.index.towns[0];
+        let primary = town.primary;
+        let backup = town.backup;
+        sim.s.stock[primary] = 0;
+        sim.s.stock[backup] = 1;
+        sim.edit(0).hunger = 430;
+        let (meal, _) = sim.choose(0);
+        assert_eq!(meal.act, Eat);
+        assert_eq!(meal.to, sim.s.data.objects[backup].room);
+
+        let fish = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.name == "groundfish")
+            .unwrap();
+        let work = sim.s.data.resources[fish].work;
+        sim.s.data.people[0].job = work;
+        sim.s.data.resolve().unwrap();
+        sim.s.clock.now = 600;
+        sim.s.stock[primary] = 0;
+        {
+            let mut agent = sim.edit(0);
+            agent.hunger = 0;
+            agent.fatigue = 0;
+            agent.strain = 0;
+            agent.cold = 0;
+            agent.mood = 0;
+        }
+        assert_eq!(sim.choose(0).0.act, Work);
+        sim.s.data.resources[fish].kg = sim.s.data.resources[fish].limit / 4;
+        assert_ne!(sim.choose(0).0.act, Work);
+
+        let water = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.name == "spring water")
+            .unwrap();
+        let water_work = sim.s.data.resources[water].work;
+        sim.s.data.people[0].job = water_work;
+        sim.s.data.resolve().unwrap();
+        sim.s.inventory[water] = sim.s.data.resources[water].storage_capacity.unwrap();
+        assert_ne!(sim.choose(0).0.act, Work);
+    }
+
+    #[test]
+    fn nonedible_inventory_consumes_at_each_day_boundary() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let water = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.name == "spring water")
+            .unwrap();
+        sim.s.inventory[water] = 100;
+        sim.s.data.resources[water].kg = 0;
+        sim.s.data.resources[water].renew = 0;
+        sim.s.clock.now = 1439;
+        sim.s.day = 0;
+        sim.advance(2880);
+        assert_eq!(sim.s.inventory[water], 60);
+    }
+
+    #[test]
+    fn legacy_state_without_material_inventory_restores_empty_stores() {
+        let (state, agents) = Sim::new(42, VILLAGE).snapshot();
+        let mut legacy: toml::Value = toml::from_str(&toml::to_string(&state).unwrap()).unwrap();
+        legacy.as_table_mut().unwrap().remove("inventory");
+        let state: State = legacy.try_into().unwrap();
+        let restored = Sim::restore(state.clone(), agents.clone()).unwrap();
+        assert_eq!(
+            restored.s.inventory,
+            vec![0; restored.s.data.resources.len()]
+        );
+        let mut malformed = state;
+        malformed.inventory = vec![0];
+        assert!(
+            Sim::restore(malformed, agents)
+                .err()
+                .unwrap()
+                .contains("incompatible state")
+        );
+    }
+
     #[test]
     fn ferry_capacity_is_shared_restored_and_released() {
         let mut sim = Sim::new(42, VILLAGE);
@@ -1306,31 +1550,62 @@ impl Sim {
         }
     }
     fn harvest(&mut self, i: Id, work: Id) {
-        let Some((j, r)) = self
-            .s
-            .data
-            .resources
-            .iter_mut()
-            .enumerate()
-            .find(|(_, r)| r.work == work)
-        else {
+        let Some(j) = self.s.data.resources.iter().position(|r| r.work == work) else {
             return;
         };
-        // The local cooperative protects a spawning or regrowth reserve.
-        let reserve = if r.edible { r.limit / 4 } else { 0 };
-        let kg = r.kg.saturating_sub(reserve).min(r.take);
-        if kg == 0 {
-            return;
-        }
-        r.kg -= kg;
-        let site = r.site;
-        let detail = format!("{}: {} kg, {} kg remaining", r.name, kg, r.kg);
-        if r.edible {
-            self.s.stock[self.s.data.index.towns[self.s.data.district(work)].primary] += kg;
+        let inventory = self.s.inventory[j];
+        let (kg, site, name, remaining, destination, service) = {
+            let resource = &mut self.s.data.resources[j];
+            let reserve = if resource.edible {
+                resource.limit / 4
+            } else {
+                0
+            };
+            let storage = resource
+                .storage_capacity
+                .map_or(usize::MAX, |capacity| capacity.saturating_sub(inventory));
+            let kg = resource
+                .kg
+                .saturating_sub(reserve)
+                .min(resource.take)
+                .min(storage);
+            if kg == 0 {
+                return;
+            }
+            resource.kg -= kg;
+            (
+                kg,
+                resource.site,
+                resource.name.clone(),
+                resource.kg,
+                resource
+                    .destination_room
+                    .expect("resolved resource destination"),
+                resource.service,
+            )
+        };
+        if let Some(service) = service {
+            self.s.stock[service] += kg;
+        } else {
+            self.s.inventory[j] += kg;
         }
         self.s.stats.harvested[j] += kg;
-        self.log(i, "resources", "harvest", None, detail, vec![]);
-        self.s.events.back_mut().unwrap().payload = Payload::Harvest { site, kg };
+        self.log(
+            i,
+            "resources",
+            "harvest",
+            None,
+            format!(
+                "{name}: {kg} kg to {}, {remaining} kg remaining",
+                self.s.data.rooms[destination].key
+            ),
+            vec![],
+        );
+        self.s.events.back_mut().unwrap().payload = Payload::Harvest {
+            site,
+            kg,
+            destination: Some(destination),
+        };
     }
 }
 

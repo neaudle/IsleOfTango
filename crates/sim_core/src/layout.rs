@@ -132,13 +132,44 @@ impl Content {
                 return Err(format!("invalid resident references for {id}"));
             }
         }
-        if self.resources.len() > 4
-            || self
-                .resources
-                .iter()
-                .any(|r| r.work >= rooms.len() || r.site >= self.landmarks.len())
-        {
-            return Err("invalid resource references".into());
+        if self.resources.len() > 4 {
+            return Err("too many resources".into());
+        }
+        for resource in &mut self.resources {
+            if resource.work >= rooms.len()
+                || resource.site >= self.landmarks.len()
+                || resource.limit == 0
+                || resource.kg > resource.limit
+                || resource.renew > resource.limit
+                || resource.take == 0
+                || (resource.edible && resource.daily_use != 0)
+                || resource.storage_capacity == Some(0)
+                || (resource.edible && resource.storage_capacity.is_some())
+                || (resource.destination.is_some()
+                    && !resource.edible
+                    && resource.storage_capacity.is_none())
+            {
+                return Err(format!("invalid resource references for {}", resource.name));
+            }
+            let destination = if let Some(key) = &resource.destination {
+                lookup(&rooms, key)?
+            } else if resource.edible {
+                self.objects[index.towns[index.districts[resource.work]].primary].room
+            } else {
+                index.towns[index.districts[resource.work]].center
+            };
+            let service = index.counters[destination];
+            if index.districts[destination] != index.districts[resource.work]
+                || self.rooms[destination].rule() != Entry::Public
+                || (resource.edible && service.is_none())
+            {
+                return Err(format!(
+                    "invalid resource destination for {}",
+                    resource.name
+                ));
+            }
+            resource.destination_room = Some(destination);
+            resource.service = if resource.edible { service } else { None };
         }
         index.walks = self.build_walks()?;
         index.beds = self.build_beds(&index.walks)?;
@@ -210,6 +241,9 @@ mod tests {
             |d| d.objects[0].tables[1] = [99., 0.],
             |d| d.objects[0].tables[0] = d.objects[0].tables[1],
             |d| d.resources[0].work = d.rooms.len(),
+            |d| d.resources[0].daily_use = 1,
+            |d| d.resources[0].destination = Some("missing".into()),
+            |d| d.resources[0].destination = Some("reach-cooperative".into()),
             |d| {
                 d.rooms
                     .iter_mut()
@@ -247,6 +281,33 @@ mod tests {
         assert_eq!(data.ferry_capacity(ferry), data.rooms[ferry].capacity);
         assert_eq!(data.ferry_max_wind(ferry), data.climate.wind_max);
         assert_eq!(data.ferry_fog_delay(ferry), 0);
+    }
+
+    #[test]
+    fn legacy_resources_keep_default_local_destinations() {
+        let mut data = Sim::new(42, VILLAGE).s.data;
+        for resource in &mut data.resources {
+            resource.destination = None;
+            resource.storage_capacity = None;
+        }
+        data.resolve().unwrap();
+        for resource in &data.resources {
+            let destination = resource.destination_room.unwrap();
+            if resource.edible {
+                assert_eq!(
+                    Some(resource.service.unwrap()),
+                    data.index.counters[destination]
+                );
+                let primary = data.index.towns[data.district(resource.work)].primary;
+                assert_eq!(destination, data.objects[primary].room);
+            } else {
+                assert_eq!(
+                    destination,
+                    data.index.towns[data.district(resource.work)].center
+                );
+                assert!(resource.service.is_none());
+            }
+        }
     }
 
     #[test]
