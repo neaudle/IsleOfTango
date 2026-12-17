@@ -62,8 +62,8 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Storm systems and coastal exposure
 - [ ] Local microclimates
 - [ ] Weather forecasting with uncertainty (first version: forecast.rs window forecast whose skill fades to climatology by four days; no characters read it yet)
-- [ ] Character awareness of forecasts
-- [ ] Weather-dependent activities and transportation
+- [ ] Character awareness of forecasts (first version: forecast.rs 06:00/18:00 wind bulletin, `planning.rs::heed_bulletin`; seed 42 60 days wind suspensions 594 to 365 and 563 `weather/heed` events, e.g. day 59 Nora Tan rests at Sill instead of staying out when 49 km/h is expected against the ferry's 48; contrast: no bulletin means every resident walks into the closed ferry. Limits: one shared bulletin, wind only, ferry legs only, nobody hears or tells it)
+- [ ] Weather-dependent activities and transportation (first version: ferry crossings and evening homecomings follow the bulletin; sea hauls, rain and fog do not)
 - [ ] Long-term climate variation
 
 <a id="area-3"></a>

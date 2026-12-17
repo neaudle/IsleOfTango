@@ -41,7 +41,7 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 - Large clock jumps apply crossed-day consumption and renewal in one refresh.
 - Meal reserves, backup-counter fallback and supply-aware work selection.
 - Each shift is spent on one authored duty of the resident's workplace (102 across 21 workplaces, `content/craft/duties/`), chosen by role, hour and a seeded roll. The duty sets shift length and strain and logs a `work/duty` event; it does not change what production yields. The preview places workers by stance (bench, desk, front, walking rounds or carrying). Limits: no counters or desks are drawn, and outdoor workplaces keep the old spot.
-- Residents read a twice-daily weather bulletin and may avoid or hurry ferry crossings and sea hauls (`weather/heed` event). Limits: see HANDOFF.md for the measured effect.
+- Residents plan around a twice-daily wind bulletin: they skip crossings the ferry is expected to refuse and well-fed visitors head home ahead of a forecast gale (`weather/heed` event). Seed 42, 60 days: wind suspensions 594 to 365. Limits: one shared bulletin, ferries only (sea hauls, fog, rain and pastimes ignore it), nobody hears it from anyone.
 - Exhausted sources and full material stores discourage work.
 - Ferry capacity, directional reservation sharing, wind suspension and fog delay.
 - Seeded replay, JSON save/restore and resume from trusted v3 snapshots.
