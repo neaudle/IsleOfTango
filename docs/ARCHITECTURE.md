@@ -16,6 +16,8 @@ The CLI converts trusted v1 snapshots using [frozen metadata](../crates/sim_cli/
 
 Object.tables contains room-local centers in metres. Object::chair derives six anchors per table. The kernel assigns the lowest available slot when a meal starts and releases it at completion. Agent.seat persists across save and restore. Older saves default to the original table coordinates and assign occupied seats in resident order. The preview applies room orientation and labels slots starting at one. Synthetic benchmarks can exceed the physical chair count. Sim::position and the preview share [walk links and seat paths](SPATIAL_MODEL.md). Occupancy, commitments and contact still use room membership.
 
+Resolved content caches the biological diner population for each settlement. Meal planning uses that cache for reserve thresholds instead of rescanning the resident roster at each decision.
+
 ## Household beds
 
 Room.beds holds room-local mattress centers. The resolver assigns household members in stable resident order, skipping machines. Positions during sleep and initial wake use the shared path to the foot of the bed. A quarter minute at each applicable boundary covers approach or departure. The reservation is permanent within this static roster. Occupied homes in the default fixture have one bed per biological resident. Legacy saves with no bed layout and overflow residents in the synthetic benchmark use room anchors.
@@ -27,6 +29,10 @@ Room.beds holds room-local mattress centers. The resolver assigns household memb
 ## Ferry service
 
 The ferry room's optional service data defines concurrent capacity, a maximum departure wind and a fog delay. One shared reservation counter covers crossings in either direction and is rebuilt from active travel during restore. New departures above the wind limit wait until the next 180-minute weather sample; fog adds its configured minutes to the trip at departure. Conditions do not cancel or alter an in-flight crossing. Older saves without ferry service data retain the legacy room capacity, climate wind maximum and zero fog delay.
+
+## Resource delivery
+
+Resources name a local destination room by key. Edible harvest is added to that room's meal service stock; nonedible harvest is held in the per-resource `State.inventory` vector and respects its authored storage capacity. The destination and service ordinals are rebuilt from keys on restore. Old saves without destinations route food to the local primary service and material to the town center; a missing inventory vector starts empty. Empty local food stock affects meal selection and harvest-work utility. Exhausted sources and full stores reduce the work score. Each nonedible resource can name an aggregate daily demand; day-boundary refresh consumes it for every crossed day and is included in save/restore state. The current material model is bounded and coarse: it has demand and depletion but no individual procurement or replacement product loop. See [the feature inventory](FEATURES.md), which intentionally excludes LLM integration.
 
 ## Development
 

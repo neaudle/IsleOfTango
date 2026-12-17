@@ -731,13 +731,7 @@ impl Sim {
         } else {
             town.primary
         };
-        let local_population = self
-            .s
-            .data
-            .people
-            .iter()
-            .filter(|person| person.machine.is_none() && self.s.data.district(person.home) == local)
-            .count();
+        let local_population = self.s.data.index.diners[local];
         let meal_reserve = local_population / 2;
         let service = if preferred == town.primary
             && self.s.stock[town.primary] <= meal_reserve

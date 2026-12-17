@@ -6,6 +6,7 @@ pub struct Index {
     pub(super) beds: Vec<Option<(Id, Leg)>>,
     districts: Vec<Id>,
     pub(super) counters: Vec<Option<Id>>,
+    pub(super) diners: Vec<usize>,
     pub(super) towns: Vec<Resolved>,
 }
 #[derive(Clone, Debug)]
@@ -132,6 +133,13 @@ impl Content {
                 return Err(format!("invalid resident references for {id}"));
             }
         }
+        // Residents cook at home, so a settlement plans its meals for the people
+        // who live there. Icons serve frames instead of eating.
+        let mut diners = vec![0; towns.len()];
+        for p in self.people.iter().filter(|p| p.machine.is_none()) {
+            diners[index.districts[p.home]] += 1;
+        }
+        index.diners = diners;
         if self.resources.len() > 4 {
             return Err("too many resources".into());
         }
