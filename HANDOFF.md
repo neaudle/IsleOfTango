@@ -125,3 +125,7 @@ Integration passes 85 core tests. Tool deposits now precede travel and handovers
 
 Roster migration preserved three-day JSON exactly. Removed fixed v1 importer after the obsolete layout failed, retained active seat, reservation and continuation checks. Clock derives daily boundaries and rebuilds pending queue. CLI 10 and core 86 pass.
 Runtime seed 42 month advanced with zero invariant violations and 140 unfulfilled hunger checks. Doctor suite still running.
+
+Workspace doctor failed at 78 unmet meals in Reach, bound 60. Investigating omitted travel to bed and breakfast. LOD registry has no external consumers and preview rebuilds network.
+
+Site index and shared road network integrated. Core 86, inspector 1, preview 8 and monthly doctor passed after including bedtime travel. Removed redundant detail tiers. Next unify resource state and event writes.

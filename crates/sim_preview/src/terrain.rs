@@ -174,8 +174,8 @@ pub fn build_roads(
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
 ) {
-    use sim_core::geography::network::{Class, RoadNetwork};
-    let net = RoadNetwork::new(feed.seed, &feed.data.road_sites());
+    use sim_core::geography::network::Class;
+    let net = &feed.network;
     for (class, width, shade) in [
         (Class::Road, 90., 0xe0c07a),
         (Class::Shortcut, 70., 0xe0c07a),

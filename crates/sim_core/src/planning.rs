@@ -53,14 +53,11 @@ impl Sim {
             })
         };
         if p.machine.is_none() {
+            let bedtime = a.fatigue > 1030 || !(6..22).contains(&hour) && a.fatigue > 650;
             add(
                 Sleep,
                 p.home,
-                if a.fatigue > 1030 || !(6..22).contains(&hour) && a.fatigue > 650 {
-                    350
-                } else {
-                    a.fatigue / 12
-                },
+                if bedtime { 350 } else { a.fatigue / 12 },
                 None,
             );
             if let Some(item) = self.carried_meal(i)
@@ -72,7 +69,12 @@ impl Sim {
             if !waiting(service) {
                 let counter = &self.s.data.objects[service];
                 // Leave enough margin to finish breakfast after a full night's sleep.
-                let overnight = self.s.data.bodies[p.body].sleep / 3 + counter.minutes;
+                let body = &self.s.data.bodies[p.body];
+                let mut overnight = body.sleep / 3 + counter.minutes;
+                if bedtime {
+                    overnight += self.travel_minutes(i, a.room, p.home)
+                        + self.travel_minutes(i, p.home, counter.room);
+                }
 
                 add(
                     Eat,

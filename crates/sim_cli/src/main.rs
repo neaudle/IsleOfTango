@@ -116,7 +116,7 @@ fn print_roads(sim: &Sim) {
             r.max_grade * 100.,
             r.bridges.len(),
             r.bridge_m,
-            (r.length_m * (1. + r.ascent_m / r.length_m * 6.) / 70.) as u64
+            regional_minutes(r.length_m, r.ascent_m)
         );
     }
     for s in net.unreached() {
@@ -131,17 +131,19 @@ fn print_report(sim: &Sim) {
         "{} / {} circa {} | seed {} | minute {end} | cumulative totals\n{stats:#?}",
         sim.s.data.settlements[0].name, sim.s.data.island, sim.s.data.year, sim.s.seed
     );
-    for (j, town) in sim.s.data.settlements.iter().enumerate() {
-        let name = &town.name;
-        let local: Vec<_> = sim
-            .s
-            .data
-            .people
-            .iter()
-            .filter(|p| sim.s.data.district(p.home) == j)
-            .collect();
-        let m = local.iter().filter(|p| p.machine.is_some()).count();
-        println!("{name} | {} biological + {m} Icons", local.len() - m);
+    let data = &sim.s.data;
+    println!("{} individually scheduled, {} background",data.people.len(),data.background_population());
+    for site in data.sites() {
+        match site.id {
+            SiteId::Settlement(_) => println!("{} | {} rooms, {} residents",site.name,site.rooms,site.residents),
+            SiteId::Landmark(j) if site.resources > 0 => {
+                let access = data.town_sites().iter().enumerate()
+                    .filter_map(|(k,t)| sim.foot_minutes(k,j).map(|m| (m,&t.name)))
+                    .min().map_or_else(|| "no regional route".to_string(), |(m,t)| format!("{m} min from {t}"));
+                println!("{} | outpost, {} resources, {access}",site.name,site.resources);
+            }
+            _ => {}
+        }
     }
     for (j, r) in sim.s.data.resources.iter().enumerate() {
         println!(

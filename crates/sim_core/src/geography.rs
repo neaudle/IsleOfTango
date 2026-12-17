@@ -4,36 +4,6 @@ mod drainage;
 pub mod network;
 pub use drainage::{Drainage, rain_mm};
 
-impl crate::Content {
-    /// Settlement centers first, then every landmark on land that is not
-    /// already inside a settlement. These are the places the regional roads join.
-    pub fn road_sites(&self) -> Vec<(String, network::Kind, [f64; 2])> {
-        let mut sites = vec![];
-        for town in &self.settlements {
-            if let Some(r) = self.rooms.iter().find(|r| r.key == town.center) {
-                sites.push((town.name.clone(), network::Kind::Settlement, [r.x, r.y]));
-            }
-        }
-        let near = |x: f64, y: f64| sites.iter().any(|s| (s.2[0] - x).hypot(s.2[1] - y) < 1500.);
-        let landmarks: Vec<_> = self
-            .landmarks
-            .iter()
-            .filter(|l| !near(l.x, l.y))
-            .map(|l| {
-                // Fishing grounds and shoals are reached from the shore.
-                let name = if l.z < 0. {
-                    format!("{} landing", l.name)
-                } else {
-                    l.name.clone()
-                };
-                (name, network::Kind::Landmark, [l.x, l.y])
-            })
-            .collect();
-        sites.extend(landmarks);
-        sites
-    }
-}
-
 /// Regional relief in metres: the authored island (with seeded cliffs and tidal flats
 /// on its shore) plus seeded minor features and the airstrip.
 /// Features never touch the surveyed sites; `exposed_water_and_shelter` checks this.
