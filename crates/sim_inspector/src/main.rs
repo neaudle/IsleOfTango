@@ -108,6 +108,7 @@ ScrollArea::vertical().id_salt("person").show(ui,|ui|{
 ui.heading(format!("{:?} / {}",a.act,data.rooms[a.room].name));
 ui.label(format!("{}   {}   {}   Home: {}",p.age,data.bodies[p.body].name,p.role,data.rooms[p.home].name));
 ui.label(format!("{}\n{}  /  {}\nGoal: {}\nEnjoys {}   Dislikes {}",p.history,p.skill,p.task,p.goal,p.likes,p.dislikes));
+ui.label(format!("Hours spent: {}   For pleasure: {}",a.practice.iter().enumerate().max_by_key(|(_,m)|**m).filter(|(_,m)|**m>0).map_or("none yet".to_string(),|(f,m)|format!("{} {}m",sim_core::Domain::ALL[f].name(),m)),match (p.machine.is_some(),a.hobby){(true,_)=>"no hours of its own".to_string(),(false,Some(k))=>data.hobby(k).name.clone(),(false,None)=>"none in particular".to_string()}));
 ui.separator();
 if let Some(m)=&p.machine{ui.label(format!("{} / onboard compute {}",m.platform,m.onboard_compute));}ui.label(format!("Sociability {}   Duty {}   Community {}\nHunger {}   Fatigue {}   Strain {}   Thermal gap {}\nEmotion {}   Mood {}",p.social,p.duty,p.community,a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood));
 ui.label(format!("Until {}   Next: {}   {:?}",a.end,data.rooms[a.target].name,a.plan));
@@ -175,5 +176,25 @@ fn layout_and_step() {
         let output = ctx.run_ui(input, |ui| desk.draw(ui));
         assert!(output.shapes.len() > 20);
     }
+    // The panel has to tell the truth about an Icon too: it is on the island's
+    // hours all day, keeps no pastime, and the skill it shows is the one it
+    // arrived with. Resident 0 is a villager, so this is the other arm.
+    desk.selected = desk
+        .sim
+        .s
+        .data
+        .people
+        .iter()
+        .find(|p| p.machine.is_some())
+        .unwrap()
+        .id;
+    let output = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1220., 820.))),
+            ..Default::default()
+        },
+        |ui| desk.draw(ui),
+    );
+    assert!(output.shapes.len() > 20);
     assert_eq!(desk.sim.s.clock.now, 1)
 }
