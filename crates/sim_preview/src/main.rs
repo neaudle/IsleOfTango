@@ -127,6 +127,7 @@ fn main() {
                 refresh_roads,
                 animate,
                 activity::swing,
+                activity::carry,
                 smoke::rise,
                 lights::shine,
                 ambient::fly,
@@ -196,7 +197,7 @@ fn capture(
             v.zoom = 22.;
             v.span = 22.;
             v.tilt = 0.55;
-            v.yaw = feed.data.yaw(j) as f32 + std::f32::consts::PI + 0.5;
+            v.yaw = feed.data.yaw(j) as f32 + 0.5;
             v.floor = 0;
             v.options[0] = false;
         }
