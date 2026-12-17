@@ -21,6 +21,7 @@ pub struct Pose {
     pub dest: Id,
     pub act: Act,
     pub partner: Option<Id>,
+    pub hobby: Option<Id>,
     pub start: u64,
     pub end: u64,
     pub path: Vec<Id>,
@@ -64,6 +65,7 @@ impl Frame {
                         dest,
                         act: a.act,
                         partner: a.partner,
+                        hobby: a.hobby,
                         start: a.start,
                         end: a.end,
                         path: if a.act == Act::Travel {

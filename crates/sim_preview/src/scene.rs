@@ -698,34 +698,88 @@ pub fn setup(
                     false,
                     true,
                 );
-                block(
-                    WOOD,
-                    -w * 0.26,
-                    0.66,
-                    -l * 0.38,
-                    4.,
-                    1.,
-                    1.7,
-                    0.,
-                    false,
-                    false,
-                );
-                block(
-                    if r.rule() == sim_core::Entry::Household {
-                        0x718c9d
-                    } else {
-                        CREAM
-                    },
-                    -w * 0.26,
-                    1.21,
-                    -l * 0.38,
-                    3.9,
-                    0.2,
-                    1.65,
-                    0.,
-                    false,
-                    false,
-                );
+                if d.objects.iter().any(|o| o.room == j) {
+                    // An eating house keeps a single serving bench by the wall.
+                    block(
+                        WOOD,
+                        -w * 0.26,
+                        0.66,
+                        -l * 0.38,
+                        4.,
+                        1.,
+                        1.7,
+                        0.,
+                        false,
+                        false,
+                    );
+                    block(
+                        CREAM,
+                        -w * 0.26,
+                        1.21,
+                        -l * 0.38,
+                        3.9,
+                        0.2,
+                        1.65,
+                        0.,
+                        false,
+                        false,
+                    );
+                } else {
+                    // One bench per place `activity::station` offers a worker,
+                    // with what the trade leaves lying on it.
+                    for k in 0..crate::activity::BENCHES {
+                        let x = crate::activity::bench_x(k);
+                        let z = -l * 0.38;
+                        block(WOOD, x, 0.66, z, 2.6, 1., 1.4, 0., false, false);
+                        block(0x718c9d, x, 1.21, z, 2.7, 0.2, 1.5, 0., false, false);
+                        let stuff = [0x7d8a92, 0xb95740, 0xf1b851, 0x4d8686][k % 4];
+                        block(
+                            stuff,
+                            x - 0.6,
+                            1.5,
+                            z - 0.1,
+                            0.5,
+                            0.4,
+                            0.5,
+                            0.3 * k as f32,
+                            false,
+                            false,
+                        );
+                        block(0x3a2f2a, x + 0.7, 1.4, z, 0.7, 0.2, 0.4, 0., false, false);
+                    }
+                    // Stock stands against the back wall and the east wall.
+                    for k in 0..8 {
+                        let x = -w * 0.4 + k as f32 * w * 0.1;
+                        let up = 0.7 + ((k * 5) % 3) as f32 * 0.35;
+                        block(
+                            [0xa17454, 0x775342, 0xc89a5a][k % 3],
+                            x,
+                            up / 2. + 0.05,
+                            -l / 2. + 1.1,
+                            1.6,
+                            up,
+                            1.3,
+                            0.,
+                            false,
+                            false,
+                        );
+                    }
+                    for k in 0..5 {
+                        let z = -l * 0.2 + k as f32 * 2.4;
+                        block(
+                            [0x4d8686, 0x66849b, 0xa17454][k % 3],
+                            w / 2. - 1.3,
+                            0.55,
+                            z,
+                            1.1,
+                            1.1,
+                            1.1,
+                            0.,
+                            false,
+                            false,
+                        );
+                    }
+                }
             }
             if let Some(obj) = d.objects.iter().find(|o| o.room == j) {
                 block(0xd48446, 8., 0.78, 6., 9., 1.3, 1.4, 0., false, false);
@@ -1130,12 +1184,39 @@ pub fn setup(
                         Transform::from_xyz(f * 0.16, 0.36, 0.)
                             .with_scale(Vec3::new(0.21, 0.7, 0.24)),
                     ));
+                    // The arm hangs from the shoulder so it can swing, and the
+                    // right hand holds whatever the resident is working with.
                     c.spawn((
-                        Mesh3d(cube.clone()),
-                        MeshMaterial3d(coat.clone()),
-                        Transform::from_xyz(f * 0.35, 1.04, 0.)
-                            .with_scale(Vec3::new(0.17, 0.59, 0.19)),
-                    ));
+                        crate::activity::Arm(p.id, f),
+                        Transform::from_xyz(f * 0.35, 1.335, 0.),
+                        Visibility::default(),
+                    ))
+                    .with_children(|arm| {
+                        arm.spawn((
+                            Mesh3d(cube.clone()),
+                            MeshMaterial3d(coat.clone()),
+                            Transform::from_xyz(0., -0.295, 0.)
+                                .with_scale(Vec3::new(0.17, 0.59, 0.19)),
+                        ));
+                        if f > 0. {
+                            for (kind, parts) in crate::activity::implements() {
+                                arm.spawn((
+                                    crate::activity::Tool(p.id, kind),
+                                    Transform::from_xyz(0., -0.62, 0.1),
+                                    Visibility::Hidden,
+                                ))
+                                .with_children(|t| {
+                                    for (colour, at, size) in parts {
+                                        t.spawn((
+                                            Mesh3d(cube.clone()),
+                                            MeshMaterial3d(mat(colour)),
+                                            Transform::from_translation(at).with_scale(size),
+                                        ));
+                                    }
+                                });
+                            }
+                        }
+                    });
                 }
             });
     }

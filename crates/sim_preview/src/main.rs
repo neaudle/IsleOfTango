@@ -1,3 +1,4 @@
+mod activity;
 mod bridge;
 mod panel;
 mod scene;
@@ -94,6 +95,7 @@ fn main() {
     App::new()
         .insert_resource(Feed::at(seed, minute))
         .init_resource::<View>()
+        .init_resource::<activity::Walking>()
         .insert_resource(ClearColor(color(0x89a9b1)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -107,7 +109,15 @@ fn main() {
         .add_systems(Startup, (setup, build_roads))
         .add_systems(
             Update,
-            (control, refresh_roads, animate, atmosphere, capture).chain(),
+            (
+                control,
+                refresh_roads,
+                animate,
+                activity::swing,
+                atmosphere,
+                capture,
+            )
+                .chain(),
         )
         .add_systems(EguiPrimaryContextPass, panel::panel)
         .run();
@@ -128,6 +138,33 @@ fn capture(
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
     let roads = std::env::args().any(|s| s == "--capture-roads");
+    let room = std::env::args()
+        .skip_while(|s| s != "--capture-room")
+        .nth(1)
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&i| i < feed.data.rooms.len());
+    if let Some(j) = room {
+        if *frame == 1 {
+            v.inspect = true;
+            v.room = Some(j);
+            v.aim = center(&feed.data.rooms[j]);
+            v.focus = v.aim;
+            v.zoom = 22.;
+            v.span = 22.;
+            v.tilt = 0.55;
+            v.yaw = feed.data.yaw(j) as f32 + 0.4;
+            v.floor = 0;
+            v.options[0] = false;
+        }
+        if *frame == 35 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/room.png"));
+        }
+        if *frame == 65 {
+            exit.write(AppExit::Success);
+        }
+    }
     if chart || roads || resident.is_some() {
         if roads && *frame == 1 {
             v.roads = true;
@@ -329,6 +366,9 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (world(point), Some(h), true);
     }
     let t = progress(f, a);
+    if let Some((at, h)) = activity::station(feed, i) {
+        return (at, Some(h), false);
+    }
     if let Some((point, h, walking)) = d
         .bed_pose(i, a.act, t, (a.end - a.start) as f64)
         .or_else(|| a.seat.and_then(|slot| d.dining_pose(a.room, slot, t)))
@@ -355,6 +395,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
 fn animate(
     feed: Res<Feed>,
     mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
+    mut walk: ResMut<activity::Walking>,
     v: Res<View>,
     mut people: Query<(&Figure, &mut Transform, &mut Visibility), Without<Part>>,
     mut limbs: Query<(&Limb, &mut Transform), Without<Figure>>,
@@ -383,6 +424,8 @@ fn animate(
     }
     poses.clear();
     poses.extend((0..feed.view.poses.len()).map(|i| sample_pose(&feed, i)));
+    walk.0.clear();
+    walk.0.extend(poses.iter().map(|p| p.2));
     for (Figure(i), mut tr, mut vis) in &mut people {
         let i = *i;
         let a = &feed.view.poses[i];
