@@ -42,56 +42,33 @@ impl Sim {
             return vec![];
         }
         let now = self.s.clock.now;
-        let district = self.s.data.district(p.to);
-        let day = now / 1440;
-        let recalled = if let Some(b) = self.get(i).belief.clone()
-            && b.district == district
+        if let Some(b) = self.get(i).belief.clone()
+            && b.district == self.s.data.district(p.to)
             && b.closed
-            && b.day == day
+            && b.day == now / 1440
             && b.confidence >= 40
-        {
-            Some((b.source, b.evidence, b.confidence))
-        } else {
-            let observations = self.get(i).observations.clone();
-            observations.iter().rev().find_map(|&evidence| {
-                let event = self.s.events.iter().find(|event| event.id == evidence)?;
-                if event.time / 1440 != day
-                    || self.s.data.district(event.room) != district
-                {
-                    return None;
-                }
-                match event.payload {
-                    Payload::Service {
-                        closed: true,
-                        confidence,
-                    } if confidence >= 40 => Some((event.actor, evidence, confidence)),
-                    _ => None,
-                }
-            })
-        };
-        if let Some((source, evidence, _confidence)) = recalled
             && draw(self.s.seed, i, now) % 45 >= 12
         {
-            if source != i {
+            if b.source != i {
                 self.s.stats.reroutes += 1;
                 if self.s.stats.example.is_none() {
                     let original = self
                         .s
                         .events
                         .iter()
-                        .find(|e| e.id == evidence)
+                        .find(|e| e.id == b.evidence)
                         .map(|e| e.parents.first());
                     self.s.stats.example = Some(format!(
                         "minute {now}: {} chose store instead of cafe after {} reported closure (report #{}, prior evidence {:?}, decision #{})",
                         self.s.data.people[i].name,
-                        self.s.data.people[source].name,
-                        evidence,
+                        self.s.data.people[b.source].name,
+                        b.evidence,
                         original.flatten().copied().unwrap_or_default(),
                         self.s.stats.events + 1
                     ));
                 }
             }
-            return vec![evidence];
+            return vec![b.evidence];
         }
         vec![]
     }
@@ -170,6 +147,9 @@ impl Sim {
         self.edit(i).last_chat = now;
         if !accepts {
             self.s.stats.declined += 1;
+            if helping {
+                self.s.stats.help_declined += 1;
+            }
             self.log(i, "social", "declined", Some(j), intent.into(), vec![prior]);
             self.edit(i).emotion = -3;
             self.start(i, Wait, room, 5);
@@ -178,6 +158,9 @@ impl Sim {
         assert!(self.s.clock.queue.remove(&(until, j)));
         self.s.stats.interrupted += 1;
         self.s.stats.social += 1;
+        if helping {
+            self.s.stats.help_outcomes += 1;
+        }
         let event = self.log(
             i,
             "social",

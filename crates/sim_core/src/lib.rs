@@ -308,6 +308,10 @@ pub struct Stats {
     pub reroutes: u64,
     pub interrupted: u64,
     pub declined: u64,
+    #[serde(default)]
+    pub help_outcomes: u64,
+    #[serde(default)]
+    pub help_declined: u64,
     pub example: Option<String>,
 }
 record!(State{#[serde(default)] inventory:Vec<usize>,version:u32,seed:u64,clock:Clock,data:Content,stats:Stats,events:VecDeque<Event>,stock:Vec<usize>,day:u64});
@@ -1256,6 +1260,7 @@ mod tests {
             time: 100,
         });
         sim.edit(0).bonds.get_mut(&1).unwrap().trust = 100;
+        sim.edit(0).bonds.get_mut(&1).unwrap().owed = 1;
         sim.edit(1).bonds.get_mut(&0).unwrap().trust = 100;
 
         sim.talk(0, 1);
@@ -1269,6 +1274,7 @@ mod tests {
                 .iter()
                 .any(|(_, note)| note.contains("Competing account"))
         );
+        assert_eq!(sim.s.stats.help_outcomes, 1);
     }
 
     #[test]
