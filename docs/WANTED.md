@@ -797,7 +797,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Fog and atmospheric visibility
 - [ ] Day-night lighting (first version: sun elevation lighting in scene.rs)
 - [ ] Interior lighting (first version: lights.rs: window glow and light pools when dark and room occupied; seed 42 22:00; contrast: empty rooms stay dark)
-- [ ] Seasonal visual changes
+- [ ] Seasonal visual changes (first version: grass, pines and shrubs re-tinted by the kernel's climate curve, ambient.rs `tint`; seed 42 `--minute 262900 --capture-town 440 370 700` midsummer lush green vs `--minute 394000` autumn ochre with orange shrubs vs default midwinter muted; limits: colour only, no leaf fall or snow cap, same curve as kernel temperature not a separate vegetation model)
 - [ ] Construction and deterioration
 - [ ] Smooth camera movement
 - [ ] Character-following camera (first version: Follow checkbox plus the Follow view inset)

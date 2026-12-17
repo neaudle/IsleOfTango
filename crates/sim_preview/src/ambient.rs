@@ -452,3 +452,66 @@ pub fn drift_clouds(
         tr.scale = Vec3::new(size, 0.05, size * 0.6);
     }
 }
+
+/// Shared materials of the living ground cover, re-tinted by the kernel's
+/// season so the island looks different in January than in July.
+#[derive(Resource)]
+pub struct Seasonal {
+    pub grass: Option<Handle<StandardMaterial>>,
+    pub pines: [Option<Handle<StandardMaterial>>; 3],
+    pub shrub: Option<Handle<StandardMaterial>>,
+}
+fn mix(a: u32, b: u32, t: f32) -> Color {
+    Color::LinearRgba(
+        crate::scene::color(a)
+            .to_linear()
+            .mix(&crate::scene::color(b).to_linear(), t.clamp(0., 1.)),
+    )
+}
+/// Warmth 0 (midwinter) to 1 (midsummer) with the kernel's climate curve, and
+/// how far the year is into a turning season (peaks at the equinoxes).
+fn season(minute: u64) -> (f32, f32, bool) {
+    let day = (minute / 1440 % 365) as i32;
+    let t = (182 - (day - 182).abs()) as f32 / 182.;
+    (t, 4. * t * (1. - t), day > 182)
+}
+pub fn tint(
+    feed: Res<crate::Feed>,
+    view: Res<crate::View>,
+    seasonal: Res<Seasonal>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut seen: Local<Option<u64>>,
+) {
+    let minute = if view.atmosphere {
+        feed.view.minute
+    } else {
+        172 * 1440 + 660
+    };
+    let day = minute / 1440;
+    if *seen == Some(day) {
+        return;
+    }
+    *seen = Some(day);
+    let (t, turning, autumn) = season(minute);
+    let mut paint = |h: &Option<Handle<StandardMaterial>>, c: Color| {
+        if let Some(m) = h.as_ref().and_then(|h| materials.get_mut(h)) {
+            m.base_color = c;
+        }
+    };
+    let blade = mix(0x7d8678, 0x6c9a58, t);
+    let grass = if autumn {
+        blade.to_linear().mix(&crate::scene::color(0x9a8d52).to_linear(), turning * 0.8)
+    } else {
+        blade.to_linear().mix(&crate::scene::color(0x86ab62).to_linear(), turning * 0.5)
+    };
+    paint(&seasonal.grass, Color::LinearRgba(grass));
+    for (h, c) in seasonal.pines.iter().zip([0x435f51, 0x4d705c, 0x627a51]) {
+        paint(h, mix(c, 0x2f4a43, (1. - t) * 0.55));
+    }
+    let shrub = if autumn {
+        mix(0x70834b, 0xb8782f, turning)
+    } else {
+        mix(0x70834b, 0x7fa84f, turning * 0.5)
+    };
+    paint(&seasonal.shrub, shrub);
+}
