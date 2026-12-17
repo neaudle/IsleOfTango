@@ -60,6 +60,51 @@ fn a_finer_sample_grid_measures_travel_in_more_detail() {
 }
 
 #[test]
+fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
+    // A week hides what a month exposes: need pressure keeps climbing, plan
+    // reversals only ever appear in a long run, and personal memory reaches its cap.
+    // These bounds are the measured seed-42 month, so a kernel change that makes the
+    // world worse in any of those three ways fails here.
+    let report = evaluate(&Config::new(42, VILLAGE, 30 * 1440)).unwrap();
+    assert_eq!(report.minutes, 30 * 1440);
+    assert!(report.completions > 90_000, "the month is not busy");
+    assert_eq!(report.dropped_events, 0, "the sample grid lost events");
+    assert!(report.checks.replay_identical);
+    assert!(report.checks.worker_identical);
+    assert!(report.checks.resume_identical);
+    assert_eq!(report.anomalies.starved_residents, 0);
+    assert_eq!(report.anomalies.isolated_residents, 0);
+    assert_eq!(report.anomalies.failure_loops, 0);
+    assert!(
+        (20..=40).contains(&report.anomalies.reversals),
+        "plan reversal moved: {:?}",
+        report.anomalies
+    );
+    assert!(
+        report.anomalies.stall_episodes <= 60,
+        "stalls grew: {:?}",
+        report.anomalies
+    );
+    for need in report.needs.iter() {
+        assert!(
+            (450..=600).contains(&need.peak_hunger),
+            "{need:?} left the measured hunger band"
+        );
+        assert!(need.unmet_meals <= 60, "{need:?} is starving");
+    }
+    assert!(
+        report.memory.full_share > 0.5,
+        "memory stopped filling: {:?}",
+        report.memory
+    );
+    assert!(report.memory.mean_memories <= 32.);
+    assert!(report.bonds.bonds > report.people as u64 * 20);
+    assert!(report.bonds.bondless == 0);
+    assert!(!report.shapes.is_empty());
+    assert_eq!(report.memory.residents as usize, report.people - 4);
+}
+
+#[test]
 fn every_scenario_produces_a_full_report() {
     for pack in Scenario::all() {
         let report = evaluate(
