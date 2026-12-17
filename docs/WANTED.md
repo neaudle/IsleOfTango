@@ -27,12 +27,12 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 
 - [ ] Procedurally generated Aleutian archipelago
 - [ ] Irregular coastlines, bays, peninsulas, and offshore islands (first version: geography.rs seeded sea stacks and skerries off the coast, 0.1-0.4 km wide and up to about 100 m high; they keep the harbour mouths, the southern passage and the surveyed shoals open. Limits: placement ignores bathymetry, no names, and nothing yet uses them for shelter or nesting)
-- [ ] Volcanic mountains, calderas, ridgelines, and valleys (first version: geography.rs seeded cinder cones with crater floors on the uplands, kept 1.9 km from surveyed sites; the drainage model fills the craters as tarns. Limits: tarns are unnamed and not yet used by ecology or water supply; more than about nine candidates cut roads off on some seeds)
+- [ ] Volcanic mountains, calderas, ridgelines, and valleys (first version: geography.rs seeded rough lava fields running downhill from every third cone, plus seeded cinder cones with crater floors on the uplands, kept 1.9 km from surveyed sites; the drainage model fills the craters as tarns. Limits: tarns are unnamed and not yet used by ecology or water supply; more than about nine candidates cut roads off on some seeds)
 - [ ] Geologically plausible terrain generation
 - [ ] Erosion, sediment deposition, and drainage basins
 - [ ] Rivers, streams, lakes, ponds, and wetlands
 - [ ] Waterfalls, rapids, and seasonal waterways
-- [ ] Beaches, coastal cliffs, and tidal flats
+- [ ] Beaches, coastal cliffs, and tidal flats (first version: geography.rs seeded stretches of sheer sea cliff, nearly vertical within a few tens of metres of the sea, and shallow tidal shelves to 3 m deep, both kept away from the two harbours. Limits: no beaches, no tide-driven flooding of the flats, nothing walks or nests on cliffs, and cliff and flat stretches are noise patches rather than geology)
 - [ ] Ocean bathymetry and underwater terrain
 - [ ] Soil composition, fertility, and permeability
 - [ ] Terrain-dependent movement costs (first version: regional road planner charges grade quadratically and forbids water and cliffs; residents' own walking is not yet affected)

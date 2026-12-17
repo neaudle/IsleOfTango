@@ -18,6 +18,8 @@ This is a smaller fictional relative of Unalaska, about 40 km long. The [USGS de
 
 Needle Peak and Crater Lake rise between the settlements. West Stack and Storm Cape mark opposite approaches. South Shoals, Ribbon Beds, Cold Spring and Basalt Cut supply groundfish, kelp, water and stone. Two detailed maps connect across a 20 km ferry leg. The regional chart is illustrative. Four wild places lie beyond the villages, each reached on foot along a real road: Ridge trail and North point for Kettle Reach, Upper meadow and Lantern strand for Lantern Bay. Hiking, cycling, kites and flying go to the trail rooms; birding, fishing, rowing, sailing and swimming go to the shore rooms. Their positions are local inventions.
 
+Leftover military works are local inventions placed on the regional chart and not canon. Old Airstrip is a levelled gravel strip on the eastern tundra, Cape Gun Battery sits on the north cliffs, Radar Mast Hill on the western summit, Magazine Tunnels in the hillside above Kettle Reach and South Pillbox Line on the south shore of Lantern Bay. They are named landmarks with no function yet; nobody has authored who built them, which side they served or what is left inside.
+
 Climate change has moderated the maritime climate. Provisional winter and summer baselines are 8 and 19 degrees Celsius with short variations, 12 to 62 km/h winds and recurrent fog. These are fictional assumptions. They do not represent a climate forecast.
 
 # Setting guardrails
