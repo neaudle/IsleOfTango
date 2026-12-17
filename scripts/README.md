@@ -32,3 +32,17 @@ This prints the event and follows its causal parents recursively without
 modifying the database. A missing parent can mean the event was filtered,
 pruned, or belongs to an earlier invocation; use a full archive without
 `--brief` or `--retain` for the most context. Repeated parents print once.
+
+# Measure the population scaling limit
+
+```powershell
+pwsh -NoProfile -File scripts/check-scaling.ps1 -CliPath ./target/release/sim_cli.exe
+```
+
+This repeats the CLI's synthetic population benchmark (five sizes, one and
+four workers by default) and saves complete output, measured rows and medians
+under `target/scaling-checks`. The executable hash identifies exactly what ran.
+Use `-Days`, `-Trials`, `-Workers`, and `-Seed` to vary the experiment. A panic or
+partial run leaves raw logs, not a misleading summary. These are five synthetic
+sizes in a fixed world, not evidence for the maximum scale or for realistic social
+behavior at those sizes. Benchmark away from other builds if comparing timings.
