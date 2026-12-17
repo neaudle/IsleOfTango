@@ -1,5 +1,6 @@
 //! Commit plans, reserve capacity and apply elapsed activity effects.
 
+use super::planning::{WORK_END, WORK_START};
 use super::*;
 
 impl Sim {
@@ -117,9 +118,15 @@ impl Sim {
                     let capacity = self.carried_capacity(i);
                     let (open, work) = self.workday(i);
                     let now = self.s.clock.now % 1440;
+                    // The hours a portion is wrapped for are the hours the resident is
+                    // put to work in, not the shift they were written into: a shift that
+                    // opens in the small hours has no counter serving in front of it, and
+                    // a shift that runs past the island's working day is met at the last
+                    // hour of it. The written opening still decides that there is a shift.
+                    let start = open.max(WORK_START).min(WORK_END);
                     let before_work = work > 0
-                        && now <= open
-                        && open - now <= 180
+                        && now <= start
+                        && start - now <= 180
                         && self.s.clock.now / 1440 % 7 < 5;
                     if self.s.stock[k] > reserve
                         && self.carried_meal(i).is_none()
@@ -527,6 +534,130 @@ mod tests {
         }
         panic!("no overlapping meals")
     }
+    #[test]
+    fn a_shift_that_opens_before_dawn_is_worked_in_the_islands_own_hours() {
+        // Every inhabitant is written into the tide shift, which opens at half past
+        // four in the morning. The island calls for work between eight and five, and
+        // no counter serves at half past three, so the hours a portion is wrapped for
+        // used to fall while the island was asleep: whoever ate on the far side of the
+        // ferry set out for the day with nothing in hand. The written opening stands,
+        // because it is the shift that says the day has a shift to keep.
+        let sim = Sim::new(42, VILLAGE);
+        let (open, minutes) = sim.workday(0);
+        assert_eq!((open, minutes), (270, 390), "the tide shift opens at 04:30");
+        let hours = crate::planning::WORK_START / 60..crate::planning::WORK_END / 60;
+        assert!(
+            open < crate::planning::WORK_START && !hours.contains(&(open / 60)),
+            "the written shift is expected to open outside the hours work pays in"
+        );
+    }
+
+    #[test]
+    fn breakfast_before_the_working_day_wraps_a_portable_meal() {
+        // A resident with no lunch bag is given one wrapped portion only in the hours
+        // before the day starts, so those hours have to be hours they can spend at a
+        // counter. The meal is eaten at one, the portion is wrapped as it ends, and it
+        // ends before the island starts work. The seventh day keeps the island's own
+        // hours off the rule and wraps nothing.
+        for (day, wrapped) in [(0u64, 1usize), (6, 0)] {
+            let mut sim = Sim::new(42, VILLAGE);
+            // Someone with no lunch bag of their own, eating in their own village: the
+            // counter's allowance for the start of a shift is the only hour open to them.
+            let walker = 2;
+            let counter = sim.s.data.index.towns[0].backup;
+            let store = sim.s.data.objects[counter].room;
+            assert_eq!(
+                sim.carried_capacity(walker),
+                0,
+                "this resident keeps no lunch bag"
+            );
+            assert_eq!(
+                sim.state().data.district(sim.state().data.people[walker].home),
+                0,
+                "the counter stands in this resident's own village"
+            );
+            sim.advance(455 + day * 1440);
+            // The island is stood at the opening bell with nothing else on the schedule,
+            // so the seat taken here is taken in the breakfast hour and nowhere else. The
+            // portion is wrapped when the meal is done, a quarter before the working day
+            // starts.
+            let from = 420 + day * 1440;
+            assert_eq!(from / 1440, day, "the island reached the {day}th morning");
+            // The morning is taken from empty hands: what the resident already carries
+            // belongs to the night before, and a full lunch bag is the counter's own
+            // reason to wrap nothing.
+            sim.edit(walker).inventory.fill(ItemStack::default());
+            sim.s.stock[counter] = 600;
+            relocate(&mut sim, walker, store);
+            sim.s.clock.now = from;
+            sim.s.clock.queue.clear();
+            sim.run_plan(
+                walker,
+                Plan {
+                    packed: None,
+                    act: Eat,
+                    to: store,
+                    peer: None,
+                    score: 1,
+                },
+            );
+            assert_eq!(
+                sim.get(walker).act,
+                Eat,
+                "the resident is seated at the counter"
+            );
+            let end = sim.get(walker).end;
+            assert!(
+                end <= 480 + day * 1440,
+                "the meal is over by the hour the island starts work"
+            );
+            sim.advance(end);
+            // Only the meal taken at the opening bell is of interest: a resident who
+            // is still hungry after it sits down again, which is the island's business.
+            let seated = sim
+                .state()
+                .events
+                .iter()
+                .filter(|e| e.actor == walker && e.time == end && e.kind == "ate")
+                .count();
+            assert_eq!(seated, 1, "the seat taken at the opening bell was served");
+            // The portion the counter wrapped is the portion the resident carries: one
+            // item, paid for at the counter, in the hands that cross the ferry. What the
+            // counter's shelf is worth at breakfast belongs to the accounting test.
+            let wrapped_item = sim.state().events.iter().rev().find_map(|e| match &e.payload {
+                Payload::Item { item, .. }
+                    if e.kind == "packed" && e.actor == walker && e.time > from =>
+                {
+                    Some(*item)
+                }
+                _ => None,
+            });
+            assert_eq!(
+                usize::from(wrapped_item.is_some()),
+                wrapped,
+                "day {day} at the opening bell"
+            );
+            if let Some(item) = wrapped_item {
+                assert_eq!(
+                    sim.get(walker).inventory[item].count,
+                    1,
+                    "the wrapped portion is in the resident's own hands"
+                );
+            }
+            let served = sim
+                .state()
+                .events
+                .iter()
+                .filter(|e| {
+                    e.time > from
+                        && e.room == store
+                        && matches!(e.kind.as_str(), "ate" | "packed")
+                })
+                .count();
+            assert!(served >= 1 + wrapped, "the counter served the resident");
+        }
+    }
+
     #[test]
     fn takeaway_needs_surplus_space_and_an_empty_lunch_bag() {
         for (stock, loaded, expected) in [(100, false, 1), (1, false, 0), (100, true, 0)] {

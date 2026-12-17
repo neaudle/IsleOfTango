@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// The working day the island asks of every trade, in minutes past midnight.
+/// A resident is written into shifts that open at any hour, including the small
+/// hours, yet the island calls the same hours of everyone and a shift that
+/// opens outside them is worked inside them. Both the work score and the portion
+/// wrapped before a shift are measured against these hours, so the planner and
+/// the counter agree on when the resident's own day starts.
+pub const WORK_START: Minute = 480;
+pub const WORK_END: Minute = 1020;
+
 impl Sim {
     pub(super) fn choose(&self, i: Id) -> (Plan, String) {
         let a = self.get(i);
@@ -102,7 +111,7 @@ impl Sim {
             );
         }
         let work = (if (p.machine.is_some() && (hour + i as u64) % 8 < 4)
-            || (8..17).contains(&hour) && now / 1440 % 7 < 5
+            || ((WORK_START / 60)..(WORK_END / 60)).contains(&hour) && now / 1440 % 7 < 5
         {
             90 + p.duty / 3
         } else {
