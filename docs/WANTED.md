@@ -1,4 +1,4 @@
-# Scope Creep Simulator ? Master feature wishlist
+# Scope Creep Simulator — Master feature wishlist
 
 Watch an ordinary day without intervening. Pick a resident, follow a journey and trace what changed because of it. The [roadmap](../ROADMAP.md) groups this work into eight milestones. [Implemented features](FEATURES.md) and [run evidence](../PROGRESS.md) describe what works today.
 
@@ -10,15 +10,15 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 
 ## Contents
 
-- **Island and settlements** ? [Geography and terrain](#area-1) ? [Weather and climate](#area-2) ? [Ecology](#area-3) ? [Settlement generation](#area-4) ? [Buildings and interiors](#area-5)
-- **Objects and bodies** ? [Physical objects and materials](#area-6) ? [Inventory and containment](#area-7) ? [Character embodiment](#area-8) ? [Physical interactions](#area-9)
-- **People and everyday life** ? [Character cognition and decision-making](#area-10) ? [Memory and knowledge](#area-11) ? [Emotions and psychology](#area-12) ? [Relationships and social behavior](#area-13) ? [Communication and information](#area-14) ? [Domestic life](#area-15) ? [Skills, hobbies, and personal projects](#area-16)
-- **Production and public services** ? [Crafting and manufacturing](#area-17) ? [Food systems](#area-18) ? [Economy and commerce](#area-19) ? [Occupations and workplaces](#area-20) ? [Transportation and logistics](#area-21) ? [Utilities and infrastructure](#area-22) ? [Healthcare and emergency services](#area-23)
-- **Institutions and history** ? [Governance and institutions](#area-24) ? [Culture and community](#area-25) ? [Terminal Tango-specific systems](#area-26) ? [History and persistent world development](#area-27) ? [Emergent storytelling](#area-28)
-- **Observing and participating** ? [Visualization and rendering](#area-29) ? [Observer interface](#area-30) ? [Audio and ambience](#area-31) ? [Optional player interaction](#area-32)
-- **Experiments and development** ? [Simulation experimentation](#area-33) ? [Simulation architecture and performance](#area-34) ? [Content creation and extensibility](#area-35) ? [Autonomous development infrastructure](#area-36)
+- **Island and settlements** · [Geography and terrain](#area-1) · [Weather and climate](#area-2) · [Ecology](#area-3) · [Settlement generation](#area-4) · [Buildings and interiors](#area-5)
+- **Objects and bodies** · [Physical objects and materials](#area-6) · [Inventory and containment](#area-7) · [Character embodiment](#area-8) · [Physical interactions](#area-9)
+- **People and everyday life** · [Character cognition and decision-making](#area-10) · [Memory and knowledge](#area-11) · [Emotions and psychology](#area-12) · [Relationships and social behavior](#area-13) · [Communication and information](#area-14) · [Domestic life](#area-15) · [Skills, hobbies, and personal projects](#area-16)
+- **Production and public services** · [Crafting and manufacturing](#area-17) · [Food systems](#area-18) · [Economy and commerce](#area-19) · [Occupations and workplaces](#area-20) · [Transportation and logistics](#area-21) · [Utilities and infrastructure](#area-22) · [Healthcare and emergency services](#area-23)
+- **Institutions and history** · [Governance and institutions](#area-24) · [Culture and community](#area-25) · [Terminal Tango-specific systems](#area-26) · [History and persistent world development](#area-27) · [Emergent storytelling](#area-28)
+- **Observing and participating** · [Visualization and rendering](#area-29) · [Observer interface](#area-30) · [Audio and ambience](#area-31) · [Optional player interaction](#area-32)
+- **Experiments and development** · [Simulation experimentation](#area-33) · [Simulation architecture and performance](#area-34) · [Content creation and extensibility](#area-35) · [Autonomous development infrastructure](#area-36)
 
-[Research library](#research-reference-library) ? [Backlog rules](#standing-instructions-for-the-backlog)
+[Research library](#research-reference-library) · [Backlog rules](#standing-instructions-for-the-backlog)
 
 ## Island and settlements
 
