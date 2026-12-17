@@ -28,6 +28,13 @@ Focused tests live with their subsystem. [Kernel tests](../crates/sim_core/src/t
 - [Inventory](../crates/sim_core/src/inventory.rs) owns container transfers, direct use and carried meal selection. Planning, starting and finishing a home meal all query `carried_meal`. A meal removed during the action provides no further relief at completion.
 - [Simulation rules](SIMULATION.md) describe daily replenishment, production and needs. See sim_cli for archives and sim_doctor for offline diagnostics.
 
+## Headless tools
+
+- [CLI run control](../crates/sim_cli/src/main.rs) owns options, pacing and summaries. [Audit](../crates/sim_cli/src/audit.rs) consumes the bounded event ring. [Storage](../crates/sim_cli/src/storage.rs) migrates trusted saves and writes the SQLite archive.
+- [Doctor configuration and events](../crates/sim_doctor/src/metrics.rs) expose the existing public API. [Evaluation](../crates/sim_doctor/src/metrics/evaluate.rs) reads [interval samples](../crates/sim_doctor/src/metrics/evaluate/samples.rs) before advancing and folds newly emitted events afterwards. Sampled travel durations and event counts have different precision.
+- [Routine distributions](../crates/sim_doctor/src/metrics/routine.rs), [serializable reports](../crates/sim_doctor/src/metrics/report.rs), [text rendering](../crates/sim_doctor/src/metrics/render.rs) and [run comparisons](../crates/sim_doctor/src/compare.rs) are separate from the measured run.
+- [Replay](../crates/sim_doctor/src/metrics/replay.rs) validates the grid and configures explicit Rayon pools for parallel measurements. Resume checks round-trip JSON and reapply the worker setting. Exclude wall-clock timings from comparisons.
+
 ## Version 2 content and migration
 
 The [content index](../content/README.md) maps domains and ID ranges to the ordered TOML files embedded by `layout::VILLAGE_TOML`. The same document feeds startup and migration tests.
