@@ -1,6 +1,7 @@
 mod activity;
 mod ambient;
 mod bridge;
+mod goods;
 mod lights;
 mod panel;
 mod scene;
@@ -118,6 +119,7 @@ fn main() {
                 smoke::build,
                 lights::build,
                 ambient::build,
+                goods::build,
             ),
         )
         .add_systems(
@@ -130,6 +132,7 @@ fn main() {
                 activity::carry,
                 smoke::rise,
                 lights::shine,
+                goods::stock,
                 ambient::fly,
                 ambient::rain,
                 ambient::sway,
