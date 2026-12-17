@@ -8,3 +8,5 @@ The [two-village baseline](PROGRESS.md) is playable. Step 2 is complete; step 3 
 4. In progress. Expand subjective knowledge beyond one service fact. Competing accounts, selective recall and renewable directional favors are implemented; communication permissions and individual ambitions remain.
 5. In progress. Local extraction and workshop production now use keyed recipes, bounded materials and persistent tool output. Next deepen occupational task requirements and product use; then add consent-based remote presence. Keep strategic powers outside everyday personal control.
 6. Extend the regional map through measured population and transport increments. Reprofile before enabling parallelism by default. Keep render snapshots disposable and replay deterministic.
+
+7. Regional relief now controls marine harvesting and appears on the Island chart. Next investigate food-seeking after failures, then connect catchments to freshwater and local terrain. Keep surveys, ferry approaches and simulation consequences consistent. See [research](docs/RESEARCH.md).

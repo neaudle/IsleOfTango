@@ -641,48 +641,44 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     r.center().y + y as f32 * 0.01575,
                 )
             };
-            let mut coast = vec![];
-            for side in [-1., 1.] {
-                for i in 0..=160 {
-                    let u = if side < 0. {
-                        i as f64 / 160.
-                    } else {
-                        1. - i as f64 / 160.
-                    };
-                    let w = (u * std::f64::consts::PI).sin().sqrt()
-                        * (5600. + 1900. * (u * 41. + side).cos() + 900. * (u * 113.).sin());
-                    coast.push(xy(u * d.span_m - 10000., side * w + (0.5 - u) * 7500.))
-                }
+            let key = egui::Id::new(("relief", feed.seed, d.span_m.to_bits()));
+            let tex = ctx
+                .data(|data| data.get_temp::<egui::TextureHandle>(key))
+                .unwrap_or_else(|| {
+                    let tex = ctx.load_texture(
+                        "regional relief",
+                        chart_image(feed.seed, d.span_m),
+                        egui::TextureOptions::LINEAR,
+                    );
+                    ctx.data_mut(|data| data.insert_temp(key, tex.clone()));
+                    tex
+                });
+            p.image(
+                tex.id(),
+                r,
+                egui::Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+                C::WHITE,
+            );
+            if let Some(pt) = ui.ctx().pointer_hover_pos().filter(|pt| r.contains(*pt)) {
+                let x = (pt.x - r.left() - 20.) as f64 * d.span_m / 630. - 10000.;
+                let y = (pt.y - r.center().y) as f64 / 0.01575;
+                let z = sim_core::geography::relief(feed.seed, x, y);
+                label(
+                    &p,
+                    r.left_bottom() + egui::vec2(104., -15.),
+                    &format!("Estimated relief  {z:+.0} m"),
+                    C::WHITE,
+                );
             }
-            let mut mesh = egui::Mesh::default();
-            for &pt in &coast {
-                mesh.colored_vertex(pt, C::from_rgb(106, 130, 92));
-            }
-            for i in 0..160 {
-                mesh.add_triangle(i, i + 1, 321 - i);
-                mesh.add_triangle(i + 1, 320 - i, 321 - i);
-            }
-            p.add(egui::Shape::mesh(mesh));
-            for (x, y, dx) in [
-                (0., 0., -5000.),
-                (20000., 0., 6000.),
-                (8700., 4600., -1500.),
-            ] {
-                p.add(egui::Shape::convex_polygon(
-                    vec![
-                        xy(x - 250., y),
-                        xy(x + dx - 2300., 10500.),
-                        xy(x + dx + 2100., 10500.),
-                        xy(x + 250., y),
-                    ],
-                    C::from_rgb(29, 63, 78),
-                    egui::Stroke::NONE,
-                ));
-            }
-            p.circle_filled(xy(13600., -900.), 6., BLUE);
             for m in &d.landmarks {
                 let c = xy(m.x, m.y);
                 p.circle_filled(c, 3., GOLD);
+                if d.settlements
+                    .iter()
+                    .any(|t| (m.x - t.origin_x).hypot(m.y) < 1000.)
+                {
+                    continue;
+                }
                 label(
                     &p,
                     c - egui::vec2(
@@ -771,16 +767,77 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 );
             }
             ui.label(format!(
-                "Schematic   /   {} km   /   ~{} regional population   /   {} simulated",
+                "Seeded relief   /   {} km   /   ~{} regional population   /   {} simulated",
                 d.span_m / 1000.,
                 d.population,
                 f64::from(feed.view.poses.len() as u32)
             ));
             for (i, r) in d.resources.iter().enumerate() {
-                ui.label(format!(
-                    "{}   {} kg / {}   +{} kg/day   {}",
-                    r.name, feed.view.resources[i], r.limit, r.renew, d.landmarks[r.site].name
-                ));
+                let site = &d.landmarks[r.site];
+                let mut line = format!(
+                    "{}   {} / {} kg   +{} daily   /   {}",
+                    r.name, feed.view.resources[i], r.limit, r.renew, site.name
+                );
+                if let Some(sea) = &feed.view.seas[r.site] {
+                    line.push_str(&format!(
+                        "   |   {} {} km/h   /   {:.2} km fetch   /   {}",
+                        sea.from,
+                        weather.wind_kmh,
+                        sea.fetch_m as f64 / 1000.,
+                        if sea.closed {
+                            "rough seas / held"
+                        } else {
+                            "open"
+                        }
+                    ));
+                    ui.colored_label(if sea.closed { GOLD } else { MINT }, line);
+                } else {
+                    ui.label(line);
+                }
             }
         });
+}
+
+fn chart_image(seed: u64, span: f64) -> egui::ColorImage {
+    let mut pixels = Vec::with_capacity(670 * 355);
+    let mut above = [0.; 670];
+    for j in 0..355 {
+        let mut left = 0.;
+        for (i, north) in above.iter_mut().enumerate() {
+            let z = sim_core::geography::relief(
+                seed,
+                (i as f64 - 19.5) * span / 630. - 10000.,
+                (j as f64 - 177.) / 0.01575,
+            );
+            let rgb = if z < -140. {
+                [21, 51, 73]
+            } else if z < -45. {
+                [27, 76, 97]
+            } else if z < 0. {
+                [46, 111, 125]
+            } else if z < 9. {
+                [197, 181, 137]
+            } else if z < 100. {
+                [102, 140, 96]
+            } else if z < 320. {
+                [139, 151, 102]
+            } else if z < 650. {
+                [146, 129, 109]
+            } else if z < 990. {
+                [142, 144, 148]
+            } else {
+                [222, 232, 236]
+            };
+            let shade = if i == 0 || j == 0 {
+                1.
+            } else {
+                1. + ((2. * z - left - *north) / 130.).clamp(-0.38, 0.35)
+            };
+            let [r, g, b] = rgb.map(|c| (c as f64 * shade) as u8);
+            pixels.push(C::from_rgb(r, g, b));
+            *north = z;
+            left = z;
+        }
+    }
+    egui::ColorImage::new([670, 355], pixels)
 }

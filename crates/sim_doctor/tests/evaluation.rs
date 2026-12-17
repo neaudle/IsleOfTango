@@ -150,7 +150,12 @@ fn every_scenario_produces_a_full_report() {
         );
         assert!(report.spread.ever > 0, "{pack} produced no rumour");
         assert!(report.bonds.bonds > 0, "{pack} produced no bonds");
-        assert!(report.bonds.mean_partners > 0., "{pack} produced no talk");
+        // Talks include Icons. An empty pantry can occupy every biological
+        // resident while Icons still meet, so compare like populations.
+        assert_eq!(report.bonds.mean_partners, report.variety.contacts_mean);
+        if !matches!(pack, Scenario::Outage) {
+            assert!(report.bonds.mean_partners > 0., "{pack} produced no talk");
+        }
         assert!(report.memory.residents > 0, "{pack} has no memory to fill");
         assert!(
             report.memory.mean_memories > 0.,

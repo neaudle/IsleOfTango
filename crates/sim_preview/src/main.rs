@@ -116,6 +116,17 @@ fn capture(
     feed: Res<Feed>,
 ) {
     *frame += 1;
+    if std::env::args().any(|s| s == "--capture-chart") {
+        v.atlas = true;
+        if *frame == 35 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/chart.png"));
+        }
+        if *frame == 65 {
+            exit.write(AppExit::Success);
+        }
+    }
     let test = std::env::args().any(|s| s == "--capture");
     if keys.just_pressed(KeyCode::F12)
         || test && matches!(*frame, 55 | 115 | 170 | 235 | 300 | 370 | 430)

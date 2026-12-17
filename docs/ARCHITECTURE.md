@@ -68,3 +68,7 @@ Resources have keyed definitions, natural or manufactured origin, a local workpl
 ## Development
 
 Run cargo fmt --all, the release workspace tests, the month, and any affected benchmark. Compare saves at identical simulation minutes. Preserve seed and command inputs for regressions. See [kernel](SIMULATION.md) and [decisions](decisions/0001-kernel.md).
+
+## Regional exposure
+
+[Geography](../crates/sim_core/src/geography.rs) generates regional relief in metres from the world seed. Restore derives eight fetch distances per submerged landmark. Keep survey positions and seed fixed during a run. Sim::sea samples a public three-hour wind direction. Production discounts exposed marine jobs and rechecks at completion before inventory or tool use. The preview reads the same conditions through Frame and caches a relief texture. No new save fields. Existing saves can diverge from prior versions after their next decision.
