@@ -17,3 +17,6 @@ Slices 1-13 are on `main` (fast-forward merged after each; `claude/living-world`
 
 ## Canon vs local inventions (preview only)
 Canon read from kernel: acts, rooms, trade/pastime, bag contents, weather, wind, occupancy. Local inventions with no authored backing: gulls, home furnishings, workroom benches/crates, chimneys, window glow, surf foam, wet sheet. They are decor and must never feed back into the kernel.
+
+## 2026-12-17 merge pending
+Branch `claude/wanted` (commit 'Pick wild berries on the upper meadow', rebased on main 63ae321) is verified but not fast-forwarded: the main tree has someone's uncommitted edits in crates/sim_core/src/tests.rs (rustfmt of my wild test), and in crates/sim_preview/src/{terrain,main,scene}.rs (regional road ribbons). Once they commit, run `git rebase main` in C:/IsleOfTango-claude2, rerun `cargo test --release -p sim_core -p sim_preview` with CARGO_TARGET_DIR=C:/iot-claude2, then `git merge --ff-only claude/wanted` from C:/IsleOfTango.
