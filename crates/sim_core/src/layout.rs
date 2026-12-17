@@ -202,8 +202,14 @@ impl Content {
             let backup = lookup(&services, &t.backup)?;
             let center = lookup(&rooms, &t.center)?;
             let gather = lookup(&rooms, &t.gather)?;
-            let trail = t.trail.as_deref().map_or(Ok(center), |k| lookup(&rooms, k))?;
-            let shore = t.shore.as_deref().map_or(Ok(center), |k| lookup(&rooms, k))?;
+            let trail = t
+                .trail
+                .as_deref()
+                .map_or(Ok(center), |k| lookup(&rooms, k))?;
+            let shore = t
+                .shore
+                .as_deref()
+                .map_or(Ok(center), |k| lookup(&rooms, k))?;
             if primary == backup
                 || t.full_slots == 0
                 || [

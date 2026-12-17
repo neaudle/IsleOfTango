@@ -170,6 +170,7 @@ impl Sim {
             return;
         }
         let inventory = self.s.inventory[j];
+        let onsite = self.shift_split(i, work).0;
         let tool =
             self.s
                 .data
@@ -206,11 +207,10 @@ impl Sim {
                 .storage_capacity
                 .map_or(usize::MAX, |capacity| capacity.saturating_sub(inventory));
             let available = resource.kg.saturating_sub(reserve);
-            let base_kg = available.min(resource.take).min(storage);
+            let take = resource.take * onsite as usize / 100;
+            let base_kg = available.min(take).min(storage);
             let bonus = tool.map_or(0, |(item, _)| self.s.data.items[item].harvest_bonus);
-            let kg = available
-                .min(resource.take.saturating_add(bonus))
-                .min(storage);
+            let kg = available.min(take.saturating_add(bonus)).min(storage);
             if kg == 0 {
                 return;
             }

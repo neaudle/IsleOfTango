@@ -93,3 +93,7 @@ Meal planning now includes the counter service time in the overnight margin and 
 State.surfaces follows derived section order. An older snapshot starts with fresh surfaces. A nonempty incompatible count fails restore. Preserve section ordering or migrate when changing geometry. Arrivals record passages. Track compaction reduces the cost of walking, and rain and disuse reduce compaction. At midnight rain and traffic wear roads. Travel time uses equivalent distance at departure and stays fixed during a leg. After crafting has first refusal, a workshop shift can patch the worst eligible local road instead of harvesting, using two kg of surplus basalt or reclaimed steel. This abstracts the crew trip. A Repair event records the section and material.
 
 The preview uses the same links for walking, vegetation clearance, appearance and inspection. Toggle Roads and hover a section. Wear of 55 or more qualifies for repairs. A tread score of 20 marks a visible track. The status window counts both towns.
+
+## Outposts
+
+A resource whose landmark lies beyond `ANNEX_M` of its town is worked at an outpost. `Sim::shift_split` gives the shift as minutes on site and minutes walking the regional road (`foot_minutes`, body pace): on-site time is twice the walk within a six-hour day, harvest `take` scales with it, and the walk costs planning utility. A resident goes only with food for the day, a packed meal from `carried_meal` or a recent table, and eats the packed meal when the shift ends. Town work is unchanged.

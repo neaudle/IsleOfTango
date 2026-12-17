@@ -78,6 +78,19 @@ impl Sim {
                 self.s.stats.item_used += 1;
             }
         }
+        // A crew out on a long shift eats what it packed, partway through.
+        if act == Work && !machine && self.shift_split(i, old).1 > 0 {
+            if let Some(item) = self.carried_meal(i) {
+                relief = Some(self.s.data.items[item].hunger);
+                self.edit(i).inventory[item] -= 1;
+                self.s.stats.item_used += 1;
+                let note = format!(
+                    "Ate packed {} on the way out to the work at {}",
+                    self.s.data.items[item].name, self.s.data.rooms[old].name
+                );
+                self.log(i, "items", "ate", None, note, vec![]);
+            }
+        }
         {
             let mut a = self.edit(i);
             a.room = to;
@@ -271,7 +284,9 @@ impl Sim {
             Sleep => self.s.data.bodies[p.body].sleep,
             Work => {
                 assert_eq!(here, p.job);
-                100
+                // A shift at an outpost is the walk out and back on top of the work.
+                let (onsite, walk) = self.shift_split(i, here);
+                onsite + walk
             }
             Rest => 50,
             // A pastime lasts the hours the day leaves over, and no more: a

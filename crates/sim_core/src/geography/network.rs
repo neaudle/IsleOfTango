@@ -386,6 +386,44 @@ impl RoadNetwork {
         }
     }
 
+    /// Shortest way along the built roads between two named sites, as metres
+    /// of road and metres climbed. Routes join wherever they share a point, so
+    /// a junction in the middle of another route connects like any other.
+    pub fn distance(&self, from: &str, to: &str) -> Option<(f64, f64)> {
+        let key = |p: &[f64; 3]| ((p[0] * 10.).round() as i64, (p[1] * 10.).round() as i64);
+        let at = |n: &str| self.sites.iter().find(|s| s.name == n)?.reached;
+        let (start, goal) = (key(&at(from)?), key(&at(to)?));
+        let mut edges: BTreeMap<(i64, i64), Vec<((i64, i64), f64, f64)>> = BTreeMap::new();
+        for r in &self.routes {
+            for w in r.points.windows(2) {
+                let (a, b) = (key(&w[0]), key(&w[1]));
+                let m = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+                let up = (w[1][2] - w[0][2]).max(0.);
+                let down = (w[0][2] - w[1][2]).max(0.);
+                edges.entry(a).or_default().push((b, m, up));
+                edges.entry(b).or_default().push((a, m, down));
+            }
+        }
+        let mut best: BTreeMap<(i64, i64), (f64, f64)> = BTreeMap::from([(start, (0., 0.))]);
+        let mut open = BinaryHeap::from([(Reverse((0.0f64).to_bits()), start)]);
+        while let Some((Reverse(bits), here)) = open.pop() {
+            let (m, up) = best[&here];
+            if f64::from_bits(bits) > m {
+                continue;
+            }
+            if here == goal {
+                return Some((m, up));
+            }
+            for &(next, dm, dup) in edges.get(&here).into_iter().flatten() {
+                let cost = (m + dm, up + dup);
+                if best.get(&next).is_none_or(|b| cost.0 < b.0) {
+                    best.insert(next, cost);
+                    open.push((Reverse(cost.0.to_bits()), next));
+                }
+            }
+        }
+        None
+    }
     pub fn total_km(&self) -> f64 {
         self.routes.iter().map(|r| r.length_m).sum::<f64>() / 1000.
     }
@@ -455,7 +493,10 @@ mod tests {
             let cut: Vec<_> = net.unreached().iter().map(|s| s.name.clone()).collect();
             // West Stack is a sea stack; on a rough seed a steep summit or a
             // shoal's shore may also stay cut off, but most places are reached.
-            assert!(cut.contains(&"West Stack".to_string()), "seed {seed}: {cut:?}");
+            assert!(
+                cut.contains(&"West Stack".to_string()),
+                "seed {seed}: {cut:?}"
+            );
             assert!(cut.len() * 2 <= net.sites.len(), "seed {seed}: {cut:?}");
             assert!(net.sites.iter().take(2).all(|s| !cut.contains(&s.name)));
         }

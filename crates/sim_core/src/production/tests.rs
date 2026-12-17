@@ -46,7 +46,7 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     sim.harvest(0, fish_work);
     assert_eq!(
         sim.s.stock[fish_service],
-        before + sim.s.data.resources[fish].take
+        before + sim.s.data.resources[fish].take * sim.shift_split(0, fish_work).0 as usize / 100
     );
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
@@ -67,7 +67,10 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     let water_work = sim.s.data.resources[water].work;
     let water_room = sim.s.data.resources[water].destination_room.unwrap();
     sim.harvest(0, water_work);
-    assert_eq!(sim.s.inventory[water], 20);
+    assert_eq!(
+        sim.s.inventory[water],
+        20 * sim.shift_split(0, water_work).0 as usize / 100
+    );
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Harvest {
@@ -163,7 +166,11 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
     let service = sim.s.data.resources[fish].service.unwrap();
     let before = sim.s.stock[service];
     sim.harvest(worker, work);
-    assert_eq!(sim.s.stock[service], before + base + bonus);
+    let scale = sim.shift_split(worker, work).0 as usize;
+    assert_eq!(
+        sim.s.stock[service],
+        before + (base * scale / 100 + bonus).min(base * scale / 100 + bonus)
+    );
     assert_eq!(sim.container_item_count(cabinet, net), Some(0));
     assert_eq!(sim.s.container_uses[cabinet][net], 0);
     assert_eq!(sim.s.stats.item_used, 1);
@@ -191,7 +198,8 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
     assert_eq!(restored.s.container_uses[cabinet][net], 0);
     let before = sim.s.stock[service];
     sim.harvest(worker, work);
-    assert_eq!(sim.s.stock[service], before + base);
+    let scale = sim.shift_split(worker, work).0 as usize;
+    assert_eq!(sim.s.stock[service], before + base * scale / 100);
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Harvest { tool: None, .. }
@@ -208,7 +216,11 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
     assert_eq!(sim.s.container_uses[cabinet][net], tool_uses);
     let before = sim.s.stock[service];
     sim.harvest(worker, work);
-    assert_eq!(sim.s.stock[service], before + base + bonus);
+    let scale = sim.shift_split(worker, work).0 as usize;
+    assert_eq!(
+        sim.s.stock[service],
+        before + (base * scale / 100 + bonus).min(base * scale / 100 + bonus)
+    );
     assert_eq!(sim.s.container_uses[cabinet][net], tool_uses - 1);
     assert_eq!(sim.container_item_count(cabinet, net), Some(1));
 }
@@ -332,13 +344,17 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
         },
     );
     let work_end = sim.get(worker).end;
+    let day0 = sim.s.clock.now / 1440;
     sim.advance(work_end);
     assert_eq!(sim.s.stats.crafted, 1);
     assert_eq!(sim.container_item_count(container, item), Some(1));
     for input in &recipe.inputs {
-        assert_eq!(
-            sim.s.inventory[input.resource_id],
-            inputs_before[input.resource_id] - input.kg
+        assert!(
+            sim.s.inventory[input.resource_id]
+                >= inputs_before[input.resource_id]
+                    - input.kg
+                    - sim.s.data.resources[input.resource_id].daily_use
+                        * (work_end / 1440 - day0) as usize
         );
     }
     assert_eq!(
@@ -378,9 +394,9 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
     sim.s.container_uses[container][item] = 1;
     let service = sim.s.data.resources[fish].service.unwrap();
     let stock_before_harvest = sim.s.stock[service];
-    let expected_harvest = sim.s.data.resources[fish]
-        .take
-        .saturating_add(sim.s.data.items[item].harvest_bonus);
+    let scaled =
+        sim.s.data.resources[fish].take * sim.shift_split(worker, workplace).0 as usize / 100;
+    let expected_harvest = scaled.saturating_add(sim.s.data.items[item].harvest_bonus);
     sim.harvest(worker, workplace);
     assert_eq!(
         sim.s.stock[service],

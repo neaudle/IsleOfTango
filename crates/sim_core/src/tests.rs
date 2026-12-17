@@ -50,7 +50,12 @@ fn month() {
         for k in [Travel, Sleep, Work, Eat, Personal, Talk] {
             assert!(a.counts[&k] > 0)
         }
-        assert!(a.hungry < 100);
+        assert!(
+            a.hungry < 100,
+            "resident {i} hungry {} job {}",
+            a.hungry,
+            s.s.data.people[i].job
+        );
         assert_eq!(a.memories.len(), 32)
     }
 }
@@ -143,7 +148,11 @@ fn wild_places_are_walked_out_to() {
             }
         }
     }
-    println!("wild visitors {:?} minutes {:?}", visits.iter().map(|v| v.len()).collect::<Vec<_>>(), minutes);
+    println!(
+        "wild visitors {:?} minutes {:?}",
+        visits.iter().map(|v| v.len()).collect::<Vec<_>>(),
+        minutes
+    );
     assert!(minutes.iter().all(|&m| m > 0), "{minutes:?}");
 }
 #[test]
@@ -164,12 +173,13 @@ fn berry_picker_works_on_the_meadow() {
         if s.get(picker).act == Act::Work && s.get(picker).room == meadow {
             worked += 10;
         }
-        harvests += s
-            .s
-            .events
-            .iter()
-            .filter(|e| e.id >= seen && e.actor == picker && e.room == meadow && e.system == "resources")
-            .count();
+        harvests +=
+            s.s.events
+                .iter()
+                .filter(|e| {
+                    e.id >= seen && e.actor == picker && e.room == meadow && e.system == "resources"
+                })
+                .count();
         seen = s.s.events.back().map_or(seen, |e| e.id + 1);
     }
     println!("berry picker worked {worked} min on the meadow, {harvests} resource events");

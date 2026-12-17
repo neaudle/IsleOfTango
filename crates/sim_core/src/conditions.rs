@@ -131,7 +131,10 @@ fn precip_kind_follows_temperature() {
         .expect("some rain falls");
     assert_ne!(sim.precip_kind(wet, 0.0), Precip::None);
     assert_eq!(sim.precip_kind(wet, 5000.0), Precip::Snow);
-    let dry = (0..20_000u64).map(|i| i * 60).find(|&t| !sim.weather_at(t).precip).unwrap();
+    let dry = (0..20_000u64)
+        .map(|i| i * 60)
+        .find(|&t| !sim.weather_at(t).precip)
+        .unwrap();
     assert_eq!(sim.precip_kind(dry, 0.0), Precip::None);
 }
 

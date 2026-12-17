@@ -104,7 +104,19 @@ impl Sim {
             90 + p.duty / 3
         } else {
             -30
-        }) + self.work_supply_adjustment(p.job);
+        }) + self.work_supply_adjustment(p.job)
+            - (self.shift_split(i, p.job).1 / 6) as i32;
+        // Nobody sets out on a long shift they cannot feed: they go with a
+        // packed meal in the bag, or fresh from the table, or not at all.
+        let (onsite, walk) = self.shift_split(i, p.job);
+        let packed = self
+            .carried_meal(i)
+            .map_or(0, |item| self.s.data.items[item].hunger.max(0) as u64);
+        let work = if walk > 0 && (a.hunger as u64 + onsite + walk).saturating_sub(packed) > 430 {
+            work - 200
+        } else {
+            work
+        };
         add(Work, p.job, work, None);
         add(Rest, p.home, a.strain / 4 + a.cold + a.fatigue / 23, None);
         // What the resident does for the pleasure of it. The island has always
