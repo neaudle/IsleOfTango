@@ -111,7 +111,7 @@ pub struct IslandSun;
 #[derive(Component)]
 pub struct PierLight;
 
-fn solar_elevation(minute: u64) -> f32 {
+pub fn solar_elevation(minute: u64) -> f32 {
     // Approximate daylight at 53 degrees north; local clock noon is solar noon.
     let day = (minute / 1440 % 365) as f32;
     let hour_angle = (minute % 1440) as f32 / 1440. * std::f32::consts::TAU - std::f32::consts::PI;
