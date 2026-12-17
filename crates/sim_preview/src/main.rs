@@ -178,6 +178,21 @@ fn capture(
         }
         exit.write(AppExit::Success);
     }
+    // `--sequence` follows the `--capture-resident` resident for a short run at
+    // 20x and saves a frame every ten, to judge motion that a still cannot.
+    if resident.is_some() && std::env::args().any(|s| s == "--sequence") {
+        if *frame == 2 {
+            let _ = feed.input.try_send(Cmd::Rate(20));
+        }
+        if *frame >= 20 && *frame % 12 == 0 && *frame <= 120 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(format!("target/seq-{:03}.png", *frame)));
+        }
+        if *frame == 140 {
+            exit.write(AppExit::Success);
+        }
+    }
     let roads = std::env::args().any(|s| s == "--capture-roads");
     let room = std::env::args()
         .skip_while(|s| s != "--capture-room")
@@ -266,7 +281,7 @@ fn capture(
             }
             let _ = feed.input.try_send(Cmd::Select(i));
         }
-        if *frame == 35 {
+        if *frame == 35 && !std::env::args().any(|s| s == "--sequence") {
             commands
                 .spawn(Screenshot::primary_window())
                 .observe(save_to_disk(if roads {
@@ -277,7 +292,7 @@ fn capture(
                     "target/resident.png"
                 }));
         }
-        if *frame == 65 {
+        if *frame == 65 && !std::env::args().any(|s| s == "--sequence") {
             exit.write(AppExit::Success);
         }
     }
@@ -557,7 +572,8 @@ fn animate(
             let dir = poses[j].0 - p;
             dir.x.atan2(dir.z)
         } else {
-            i as f32 * 1.71
+            // Standing about, a resident glances around rather than staring one way.
+            i as f32 * 1.71 + (now * 0.35 + i as f32 * 2.3).sin() * 0.55
         };
         let wave = (now * 11. + i as f32).sin();
         let (pitch, h) = match a.act {
@@ -565,12 +581,13 @@ fn animate(
             Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),
-            Act::Work | Act::Assist => (0.18 + wave * 0.11, 0.),
-            Act::Talk => (wave * 0.09, 0.),
+            Act::Work | Act::Assist => (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.),
+            Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),
             Act::Personal if activity::seat(&feed, i).is_some() => (0.13, -0.35),
 
-            _ => (0., 0.),
+            // Breathing.
+            _ => (0., (now * 1.8 + i as f32).sin() * 0.012),
         };
         // Seen from afar a resident would shrink to nothing, so grow them with
         // the camera until they stay readable as a person-shaped mark.
