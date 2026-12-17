@@ -1,0 +1,27 @@
+settlements=[
+{key="reach", name="Kettle Reach", origin_x=0.0, center="reach-market-walk", gather="reach-hall-yard", visit="bay", primary="reach-main", backup="reach-reserve", full_slots=18},
+{key="bay", name="Lantern Bay", origin_x=20000.0, center="bay-pier-walk", gather="bay-pavilion", visit="reach", primary="bay-main", backup="bay-reserve", full_slots=12}]
+shore_x=-22.5
+span_m=40000.0
+population=4300
+climate={winter_c=8,summer_c=19,wind_min=12,wind_max=62}
+port="Crosswind Harbor"
+landmarks=[
+{name="West Stack",x=-8700.0,y=800.0,z=96.0},
+{name="Needle Peak",x=9500.0,y=-2200.0,z=1430.5},
+{name="Crater Lake",x=13600.0,y=-900.0,z=621.0},
+{name="Storm Cape",x=27700.0,y=-4300.0,z=73.0},
+{name="South Shoals",x=-2400.0,y=6100.0,z=-14.0},
+{name="Ribbon Beds",x=23000.0,y=5100.0,z=-5.0},
+{name="Cold Spring",x=19200.0,y=-2200.0,z=82.0},
+{name="Basalt Cut",x=4900.0,y=-3200.0,z=188.0},
+{name="Reach Relay Salvage",x=580.0,y=500.0,z=0.0},
+{name="Bay Installation Stores",x=20480.0,y=380.0,z=0.0},
+{name="Bay Tundra Patch",x=20620.0,y=-200.0,z=30.0},
+{name="Bay Radio Bench",x=20580.0,y=500.0,z=0.0}]
+latitude=52.35
+longitude=178.41
+region="Aleutian archipelago"
+version=2
+island="Isle of Tango"
+year=2410

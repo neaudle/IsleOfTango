@@ -16,6 +16,8 @@ Start in [sim_core](../crates/sim_core/src/lib.rs) for the clock, save state and
 
 ## Version 2 content and migration
 
+The [content index](../content/README.md) maps domains and ID ranges to the ordered TOML files embedded by `layout::VILLAGE_TOML`. The same document feeds startup and migration tests.
+
 [Layout resolution](../crates/sim_core/src/layout.rs) validates unique keys, room membership, destinations, paired local meal counters, people and resource references before simulation. Each settlement names its center, gathering place, visit destination and primary and backup services. Objects name their room and daily supply per resident. Only the built-in fixture scales seat counts for benchmarks. Room, settlement and object ordinals remain stable within embedded content. This preserves routes, active plans, private beliefs, event IDs and random streams. The derived lookup tables are rebuilt on restore. New content must go through Content::parse or Sim::restore before use.
 
 The CLI converts trusted v1 snapshots using [frozen metadata](../crates/sim_cli/src/v1_layout.json) for the original 62 rooms and four counters. Mixed versions and unknown counter layouts fail. The original embedded content, including stock and capacity overrides, survives migration. See [spatial constraints](SPATIAL_MODEL.md). Resource harvest totals are sized from embedded content. Resource origins distinguish natural sources from manufactured materials; older resource definitions default to natural.

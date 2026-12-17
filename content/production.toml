@@ -1,0 +1,15 @@
+resources=[
+{key="groundfish",name="groundfish",origin="natural",site=4,work=4,kg=420,limit=600,renew=24,take=6,edible=true,destination="reach-cafe"},
+{key="kelp",name="kelp",origin="natural",site=5,work=44,kg=280,limit=400,renew=16,take=5,edible=true,destination="bay-bakery"},
+{key="spring-water",name="spring water",origin="natural",site=6,work=42,kg=800,limit=900,renew=90,take=20,edible=false,destination="bay-market",storage_capacity=1800,daily_use=20},
+{key="basalt",name="basalt",origin="natural",site=7,work=5,kg=18000,limit=18000,renew=0,take=3,edible=false,destination="reach-cooperative",storage_capacity=1200,daily_use=5},
+{key="salvaged-cable",name="salvaged cable",origin="manufactured",site=8,work=9,kg=600,limit=900,renew=3,take=2,edible=false,destination="reach-cooperative",storage_capacity=900,daily_use=2},
+{key="reclaimed-steel",name="reclaimed steel",origin="manufactured",site=9,work=45,kg=900,limit=1200,renew=2,take=3,edible=false,destination="bay-market",storage_capacity=900,daily_use=2},
+{key="shellfish",name="shellfish",origin="natural",site=4,work=3,kg=180,limit=400,renew=16,take=4,edible=true,destination="reach-cafe"},
+{key="wild-berries",name="wild berries",origin="natural",site=10,work=41,kg=220,limit=400,renew=12,take=4,edible=true,destination="bay-bakery"},
+{key="radio-spares",name="reconditioned radio spares",origin="manufactured",site=11,work=49,kg=60,limit=120,renew=4,take=2,edible=false,destination="bay-market",storage_capacity=300,daily_use=1}]
+recipes=[
+{key="groundfish-net",workplace="reach-cooperative",inputs=[{resource="salvaged-cable",kg=4},{resource="basalt",kg=3}],output="groundfish-net",container="reach-fishery-cabinet"},
+{key="basalt-drill",workplace="reach-workshop",inputs=[{resource="basalt",kg=12},{resource="salvaged-cable",kg=4}],output="basalt-drill",container="reach-tool-cabinet"},
+{key="kelp-knife",workplace="bay-kelp-shed",inputs=[{resource="reclaimed-steel",kg=5},{resource="spring-water",kg=2}],output="kelp-knife",container="bay-kelp-cabinet"},
+{key="spring-pump",workplace="bay-market",inputs=[{resource="reclaimed-steel",kg=10},{resource="spring-water",kg=15}],output="spring-pump",container="bay-market-cabinet"}]

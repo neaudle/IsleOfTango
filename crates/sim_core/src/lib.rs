@@ -419,8 +419,7 @@ pub struct Sim {
 }
 impl Sim {
     pub fn new(seed: u64, n: usize) -> Self {
-        let mut data: Content =
-            Content::parse(include_str!("../../../content/village.toml")).unwrap();
+        let mut data = Content::parse(layout::VILLAGE_TOML).unwrap();
         assert!(n >= 15);
         data.people.truncate(n);
         if n >= VILLAGE {
