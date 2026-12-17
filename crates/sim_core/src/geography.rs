@@ -39,10 +39,8 @@ impl crate::Content {
 pub fn relief(seed: u64, x: f64, y: f64) -> f64 {
     let z = base_relief(seed, x, y);
     if z < 0. {
-        if std::env::var("NOSTACK").is_ok() { return z; }
         return stack_relief(seed, x, y).map_or(z, |h| h.max(z));
     }
-    if std::env::var("NOCONE").is_ok() { return z; }
     z + cone_relief(seed, x, y)
 }
 
