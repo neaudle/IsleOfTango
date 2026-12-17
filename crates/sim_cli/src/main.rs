@@ -114,7 +114,30 @@ fn print_report(sim: &Sim) {
         memories += a.memories.len();
         positive += a.bonds.values().filter(|b| b.trust > 0).count();
         negative += a.bonds.values().filter(|b| b.trust < 0).count();
-        println!("{:14} {:?} hungry_checks={}", p.name, a.counts, a.hungry)
+        // What the resident has made of their hours: the trade they have
+        // practised most, and the pastime they take up when the day is their
+        // own. Both are only what the resident actually did, which is the
+        // whole rule of it.
+        let trade = a
+            .practice
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, minutes)| **minutes)
+            .filter(|(_, minutes)| **minutes > 0)
+            .map_or("no trade yet".to_string(), |(family, minutes)| {
+                format!("{} ({}m)", Domain::ALL[family].name(), minutes)
+            });
+        // An Icon is on the island's hours all day and has no evening of its
+        // own, so it keeps no pastime: there is no hour it is free in.
+        let pastime = match (p.machine.is_some(), a.hobby) {
+            (true, _) => "no hours of its own".to_string(),
+            (false, Some(k)) => sim.s.data.hobby(k).name.clone(),
+            (false, None) => "nothing in particular".to_string(),
+        };
+        println!(
+            "{:14} {:?} trade={trade} pastime={pastime} hungry_checks={}",
+            p.name, a.counts, a.hungry
+        )
     }
     println!(
         "unfulfilled hunger checks={hunger} positive ties={positive} negative ties={negative} memories={memories} recent events={} invariant violations=0 (fail-fast)",
