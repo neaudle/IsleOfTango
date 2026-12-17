@@ -36,6 +36,12 @@ pub enum Payload {
     Activity {
         act: Act,
         object: Option<Id>,
+        /// The leisure activity the resident was at, when this was leisure.
+        #[serde(default)]
+        hobby: Option<Id>,
+        /// Whether it was raining or snowing on them while they were at it.
+        #[serde(default)]
+        precip: bool,
     },
     Decision(Plan),
     Service {
@@ -135,6 +141,31 @@ pub struct Agent {
     pub last_chat: u64,
     pub counts: BTreeMap<Act, u64>,
     pub hungry: u64,
+    /// Minutes of practice behind each skill family, in `Domain::ALL` order.
+    /// Practice is only ever added to: nothing spends it, so nothing here can
+    /// be spent, and a skill that goes unused for a day rusters by a little.
+    #[serde(default, skip_serializing_if = "is_practice")]
+    pub practice: [u32; SKILLS],
+    /// What the resident believes of their own skill in each family, in
+    /// hundredths. This is a belief, not an ability: it moves with what the
+    /// resident does, not with what they can do.
+    #[serde(default, skip_serializing_if = "is_practice")]
+    pub efficacy: [u16; SKILLS],
+    /// The pull each family's work holds for the resident, in hundredths.
+    #[serde(default, skip_serializing_if = "is_practice")]
+    pub interest: [u16; SKILLS],
+    /// The minutes of today spent away from each family, which is what a
+    /// night's settling is measured against.
+    #[serde(default, skip_serializing_if = "is_practice")]
+    pub idle: [u32; SKILLS],
+    /// The leisure activity the resident spends free hours on, named by the
+    /// `likes` line in content. Nothing is spent on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hobby: Option<Id>,
+}
+
+fn is_practice(empty: &[impl Default + PartialEq]) -> bool {
+    empty.iter().all(|v| *v == Default::default())
 }
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct Stats {
@@ -161,6 +192,9 @@ pub struct Stats {
     pub help_outcomes: u64,
     #[serde(default)]
     pub help_declined: u64,
+    /// The practice the island's work has added up, by skill family.
+    #[serde(default)]
+    pub skills: SkillLedger,
     pub example: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]

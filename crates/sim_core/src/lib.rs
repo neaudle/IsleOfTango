@@ -10,6 +10,7 @@ mod layout;
 mod persistence;
 mod planning;
 mod production;
+mod skills;
 mod social;
 mod state;
 mod walk;
@@ -21,6 +22,7 @@ mod tests;
 pub use access::Entry;
 pub use content::*;
 use layout::Index;
+pub use skills::*;
 pub use state::*;
 pub use walk::{Leg, Position, Street, Surface, Waypoint};
 
@@ -95,12 +97,15 @@ impl Sim {
         let room = self.get(i).room;
         let cause = self.get(i).cause;
         let act = self.get(i).act;
+        let hobby = self.get(i).hobby;
         let payload = if kind == "complete" {
             Payload::Activity {
                 act,
                 object: (act == Eat)
                     .then(|| self.s.data.index.counters[room])
                     .flatten(),
+                hobby: (act == Personal).then_some(hobby).flatten(),
+                precip: self.weather().precip,
             }
         } else {
             Payload::Failure
@@ -139,6 +144,15 @@ impl Sim {
             }
             for &i in &batch {
                 self.finish(i)
+            }
+            // A day the island slept through settles on the way in: a trade
+            // the resident never touched rusters, and the belief in it thins.
+            if self.s.clock.now / 1440 > now / 1440 {
+                for i in 0..self.s.data.people.len() {
+                    for (domain, idle) in self.get(i).idle.into_iter().enumerate() {
+                        self.settle(i, domain, idle);
+                    }
+                }
             }
             let t = std::time::Instant::now();
             let evaluate = |&i: &Id| {

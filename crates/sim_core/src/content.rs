@@ -46,6 +46,9 @@ pub struct Room {
     pub capacity: usize,
     pub temperature: i32,
     pub restricted: Option<bool>,
+    /// The skill family work here builds, named in `content/rooms/*.toml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -53,6 +56,26 @@ pub struct Body {
     pub name: String,
     pub ideal: i32,
     pub sleep: u64,
+    /// How far the body reaches, in centimetres: the work it can lay hands on.
+    #[serde(default = "full_reach")]
+    pub reach: u32,
+    /// How far it covers in a minute of walking, as a percentage of a full
+    /// stride. A body with a short pace is simply further from everywhere.
+    #[serde(default = "full_pace")]
+    pub pace: u32,
+    /// The temperature a room has to hold for this body to rest at ease.
+    #[serde(default)]
+    pub warm: i32,
+    /// The heart this body wakes up in, above or below the plain.
+    #[serde(default)]
+    pub mood: i32,
+}
+
+fn full_reach() -> u32 {
+    100
+}
+fn full_pace() -> u32 {
+    100
 }
 
 // Room-local table centers used by saves predating explicit furniture.
@@ -98,6 +121,16 @@ pub struct Machine {
     pub interfaces: Vec<String>,
 }
 
+/// One of the island's working hours, named in `content/craft.toml`. `open`
+/// is the minute of the day the hour begins at, and `minutes` how long it
+/// keeps a resident away from their own time.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Shift {
+    pub key: String,
+    pub open: u64,
+    pub minutes: u64,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub machine: Option<Machine>,
@@ -120,6 +153,15 @@ pub struct Person {
     pub community: i32,
     pub friend: Id,
     pub trust: i32,
+    /// The three working hours this resident is written into, as indexes into
+    /// `Content::hours`: the two shifts they work and the full day they are
+    /// away for. A resident with no authored day works the island's plain one.
+    #[serde(default, skip_serializing_if = "no_hours")]
+    pub hours: [usize; 3],
+}
+
+fn no_hours(hours: &[usize; 3]) -> bool {
+    hours == &[0, 0, 0]
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -230,6 +272,9 @@ pub struct Weather {
     pub celsius: i32,
     pub wind_kmh: u64,
     pub fog: bool,
+    /// Whether the sky is dropping water on the island right now.
+    #[serde(default)]
+    pub precip: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -273,4 +318,19 @@ pub struct Content {
     pub people: Vec<Person>,
     pub bodies: Vec<Body>,
     pub objects: Vec<Object>,
+    /// The leisure activities the island offers, in content order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hobby_list: Vec<Hobby>,
+    /// The working hours the island keeps, in content order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hours: Vec<Shift>,
+    /// The skill families the island's trades belong to, by trade name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skill_families: Vec<SkillFamily>,
+    /// A leisure activity by the `likes` line that names it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hobbies: BTreeMap<String, Id>,
+    /// The skill family of each trade named in `content/people/*.toml`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub skill_domains: BTreeMap<String, String>,
 }

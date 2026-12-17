@@ -1,0 +1,88 @@
+# Craft: the trades the island works at, and the pastimes it spends its free
+# hours on. A trade names the skill family it builds; a pastime names the family
+# it feeds, the kind of venue it needs, and what it leaves behind in the body.
+# Venues are kinds, not rooms, so both settlements can host the same pastime:
+# "gather" is the meeting yard, "center" the street it opens onto, "shop" the
+# public shop, "market" the public eating house, "home" the resident's own room.
+# rest/social/mood are per hour, in a thousandth of a full need.
+
+# The island's leisure activities, in the order the island lists them: a
+# resident's `likes` line names one by key.
+hobby_list = [
+{key="baking",name="baking",domain="craft",venue="shop",indoor=true,rest=20,social=16,mood=26},
+{key="billiards",name="billiards",domain="mind",venue="home",indoor=true,rest=20,social=12,mood=24},
+{key="birding",name="birding",domain="sea",venue="center",indoor=false,rest=25,social=6,mood=28},
+{key="calligraphy",name="calligraphy",domain="craft",venue="home",indoor=true,rest=20,social=4,mood=26},
+{key="carving",name="carving",domain="craft",venue="home",indoor=true,rest=25,social=4,mood=30},
+{key="chess",name="chess",domain="mind",venue="home",indoor=true,rest=20,social=16,mood=28},
+{key="comics",name="comics",domain="social",venue="home",indoor=true,rest=15,social=6,mood=26},
+{key="cooking",name="cooking",domain="craft",venue="shop",indoor=true,rest=20,social=14,mood=30},
+{key="crochet",name="crochet",domain="craft",venue="home",indoor=true,rest=18,social=8,mood=26},
+{key="cycling",name="cycling",domain="land",venue="center",indoor=false,rest=30,social=8,mood=34},
+{key="dancing",name="dancing",domain="social",venue="gather",indoor=false,rest=25,social=28,mood=42},
+{key="drumming",name="drumming",domain="social",venue="gather",indoor=false,rest=25,social=24,mood=40},
+{key="drums",name="drumming",domain="social",venue="gather",indoor=false,rest=25,social=24,mood=40},
+{key="fiddling",name="fiddling",domain="social",venue="gather",indoor=false,rest=22,social=22,mood=36},
+{key="fishing",name="fishing",domain="sea",venue="center",indoor=false,rest=30,social=10,mood=36},
+{key="flying",name="flying",domain="land",venue="center",indoor=false,rest=35,social=6,mood=38},
+{key="gardening",name="gardening",domain="land",venue="center",indoor=false,rest=30,social=10,mood=34},
+{key="hiking",name="hiking",domain="land",venue="center",indoor=false,rest=35,social=8,mood=36},
+{key="jazz",name="listening to jazz",domain="social",venue="gather",indoor=false,rest=22,social=20,mood=34},
+{key="knitting",name="knitting",domain="craft",venue="home",indoor=true,rest=18,social=10,mood=28},
+{key="kites",name="flying kites",domain="land",venue="center",indoor=false,rest=25,social=12,mood=32},
+{key="mosaics",name="laying mosaics",domain="craft",venue="shop",indoor=true,rest=25,social=6,mood=30},
+{key="painting",name="painting",domain="craft",venue="shop",indoor=true,rest=25,social=6,mood=32},
+{key="poetry",name="writing poetry",domain="social",venue="home",indoor=true,rest=20,social=10,mood=28},
+{key="pottery",name="throwing pottery",domain="craft",venue="shop",indoor=true,rest=25,social=8,mood=32},
+{key="printing",name="printing",domain="craft",venue="shop",indoor=true,rest=25,social=8,mood=30},
+{key="puzzles",name="puzzles",domain="mind",venue="home",indoor=true,rest=18,social=2,mood=24},
+{key="radio",name="mending radios",domain="social",venue="home",indoor=true,rest=15,social=8,mood=24},
+{key="rowing",name="rowing",domain="sea",venue="center",indoor=false,rest=30,social=12,mood=36},
+{key="sailing",name="sailing",domain="sea",venue="center",indoor=false,rest=35,social=12,mood=38},
+{key="sculpture",name="carving stone",domain="craft",venue="shop",indoor=true,rest=25,social=10,mood=32},
+{key="scrabble",name="word games",domain="mind",venue="home",indoor=true,rest=18,social=14,mood=26},
+{key="sewing",name="sewing",domain="craft",venue="home",indoor=true,rest=18,social=10,mood=26},
+{key="singing",name="singing",domain="social",venue="gather",indoor=false,rest=22,social=26,mood=42},
+{key="sketching",name="sketching",domain="craft",venue="shop",indoor=true,rest=22,social=4,mood=28},
+{key="swimming",name="swimming",domain="sea",venue="center",indoor=false,rest=30,social=14,mood=36},
+{key="tango",name="dancing tango",domain="social",venue="gather",indoor=false,rest=25,social=30,mood=44},
+{key="theater",name="playing theater",domain="social",venue="gather",indoor=false,rest=28,social=30,mood=42},
+{key="weaving",name="weaving",domain="craft",venue="home",indoor=true,rest=20,social=8,mood=28},
+]
+
+# The island's working hours. A resident is written into the two shifts they
+# work and the hour they keep on the seventh day, by index into this list.
+# `open` is the minute of the day the shift begins at, `minutes` how long it
+# keeps a resident away from their own time. A resident with no authored shift
+# works the first hour here and keeps the last one on their day off.
+hours = [
+{key="tide",open=270,minutes=390},
+{key="day",open=480,minutes=480},
+{key="evening",open=900,minutes=420},
+{key="night",open=1140,minutes=420},
+{key="off",open=540,minutes=180},
+]
+
+[[skill_families]]
+key = "sea"
+skills = ["boats", "catch", "charts", "corridors", "coastal coverage", "clearances", "landing approaches", "mariculture", "moorings", "navigation", "nets", "salvage", "tides", "leaks"]
+
+[[skill_families]]
+key = "land"
+skills = ["athletics", "beans", "fruit", "trails", "pumps", "motors", "floats", "rope", "relay loads"]
+
+[[skill_families]]
+key = "craft"
+skills = ["accounting", "baking", "broth", "cables", "circuits", "dough", "easements", "hoist", "leases", "links", "manifests", "pastry", "pricing", "quality control", "routing", "seating", "shelves", "supplies", "tools", "welding", "wiring", "antenna repair", "dishes"]
+
+[[skill_families]]
+key = "care"
+skills = ["crew", "diagnostics", "splints", "triage"]
+
+[[skill_families]]
+key = "mind"
+skills = ["books", "cataloguing", "filing", "math", "papers", "scans", "orders"]
+
+[[skill_families]]
+key = "social"
+skills = ["a frame", "mediation", "menus", "radio"]

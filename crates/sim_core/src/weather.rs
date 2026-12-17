@@ -20,6 +20,10 @@ impl Sim {
                 },
             wind_kmh: c.wind_min + wind % (1 + c.wind_max - c.wind_min),
             fog: draw(self.s.seed, 8803, now / 180) % 5 == 0,
+            // The wet hours come round with the weather systems, which turn a
+            // good deal slower than the wind does: a wet day is not a wet
+            // minute, and the island's people can plan around the rain.
+            precip: draw(self.s.seed, 8804, now / 240) % 100 < 34,
         }
     }
     pub fn temperature(&self, j: Id) -> i32 {

@@ -18,8 +18,9 @@ sim_inspector is the original lightweight egui map. sim_preview is the separate 
 | Saves and invariants | [persistence](../crates/sim_core/src/persistence.rs) | Restore derived indices and occupancy, snapshot and check |
 | Daily supply and jobs | [production](../crates/sim_core/src/production.rs) | Refresh before finishing actions, try crafting before harvest |
 | Goals | [planning](../crates/sim_core/src/planning.rs) | Score after every due completion, read only during parallel evaluation |
+| Skill and leisure | [skills](../crates/sim_core/src/skills.rs) | Practice, self-efficacy, interest and rust by skill family, the pastime the content authors, and the working day the resident keeps |
 | Activity transitions | [actions](../crates/sim_core/src/actions.rs) | Commit plans in stable order, acquire and release reservations, apply elapsed needs |
-| Conditions | [weather](../crates/sim_core/src/weather.rs) | Sample deterministic weather and room temperatures |
+| Conditions | [weather](../crates/sim_core/src/weather.rs) | Sample deterministic weather, rain and room temperatures |
 
 Focused tests live with their subsystem. [Kernel tests](../crates/sim_core/src/tests.rs) cover scheduling, shared setup and whole-roster behavior.
 
