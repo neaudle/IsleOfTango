@@ -518,6 +518,22 @@ mod tests {
     }
 
     #[test]
+    fn legacy_resources_default_to_natural_origin() {
+        let mut value: toml::Value =
+            toml::from_str(include_str!("../../../content/village.toml")).unwrap();
+        for resource in value["resources"].as_array_mut().unwrap() {
+            resource.as_table_mut().unwrap().remove("origin");
+        }
+        let mut data: Content = value.try_into().unwrap();
+        data.resolve().unwrap();
+        assert!(
+            data.resources
+                .iter()
+                .all(|resource| resource.origin == ResourceOrigin::Natural)
+        );
+    }
+
+    #[test]
     fn resource_catalog_exceeds_legacy_limit() {
         let mut data = Sim::new(42, VILLAGE).s.data;
         assert!(data.resources.len() > 4);

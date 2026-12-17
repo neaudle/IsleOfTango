@@ -26,9 +26,27 @@ peaks, bond and conversation counts, the belief they carry and whom they heard i
 and how long ago, their memory and observation occupancy, how many plans they
 completed and failed, and only the findings that name them.
 
+It also prints `explain`, which is the kernel's own utility trace for what that
+inhabitant is doing right now: the needs, duty, mood and noise that fed the decision,
+every candidate plan with its score, and the event the kernel says caused the action.
+The harness copies that trace, so the report shows why Sleep beat Work instead of
+leaving an observer to guess.
+
 ```powershell
 cargo run --release -p sim_doctor -- --days 7 --resident 52
+cargo run --release -p sim_doctor -- --days 1 --watch 12 --every 15
 ```
+
+`--watch <index>` implies `--resident` and adds a `timeline`: what that inhabitant was
+doing, where, and how they were feeling, sampled every `--every` simulated minutes
+(60 by default). A long window sampled every minute would flood the report, so the
+recorded interval grows to fit at most 512 rows and rounds up to a multiple of
+the simulation chunk. The report names the interval it used.
+
+The kernel recomputes needs when an activity completes, so a sampled moment carries
+the needs as of the last completion. A sleeping resident therefore shows an unchanged
+hunger for the whole nap, which is the kernel working as designed rather than a stalled
+sample.
 
 The block is the only part of a report that identifies an inhabitant, so the default
 report omits it and every aggregate is measured identically with and without it.

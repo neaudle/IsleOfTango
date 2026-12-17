@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut failures: BTreeMap<String, u64> = BTreeMap::new();
     let mut last_id = 0u64;
     for day in 1..=days {
-        let mut min_stock = sim.s.stock.clone();
+        let mut min_stock = vec![usize::MAX; sim.s.stock.len()];
         for _ in 0..6 {
             let now = sim.s.clock.now;
             sim.advance(now + 240);

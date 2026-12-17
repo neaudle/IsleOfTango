@@ -246,6 +246,79 @@ mod tests {
     }
 
     #[test]
+    fn a_life_can_be_watched_without_blowing_up_the_report() {
+        let report = evaluate(&Config {
+            focus: Some(3),
+            watch_minutes: 16,
+            ..Config::new(42, VILLAGE, 1440)
+        })
+        .unwrap();
+        let one = report.focus.clone().unwrap();
+        assert_eq!(one.timeline.len(), 48);
+        assert_eq!(one.watch_minutes, 30);
+        for pair in one.timeline.windows(2) {
+            assert!(
+                pair[1].minute > pair[0].minute,
+                "the timeline went back in time"
+            );
+        }
+        assert!(report.text().contains("watched every 30 minutes"));
+        let inspected = evaluate(&Config {
+            focus: Some(3),
+            ..Config::new(42, VILLAGE, 1440)
+        }).unwrap();
+        let plain = inspected.focus.as_ref().unwrap();
+        assert!(plain.timeline.is_empty());
+        assert_eq!(plain.watch_minutes, 0);
+        let mut old_report = serde_json::to_value(&inspected).unwrap();
+        let old_focus = old_report["focus"].as_object_mut().unwrap();
+        for key in ["explanation", "timeline", "watch_minutes"] {
+            old_focus.remove(key);
+        }
+        assert!(serde_json::from_value::<Report>(old_report).is_ok());
+        // A month sampled every minute would be 43,200 rows, so the interval widens.
+        let long = evaluate(&Config {
+            focus: Some(3),
+            watch_minutes: 1,
+            ..Config::new(42, VILLAGE, 30 * 1440)
+        })
+        .unwrap();
+        let long = long.focus.clone().unwrap();
+        assert!(long.watch_minutes > 1, "the interval did not widen");
+        assert!(
+            long.timeline.len() <= 600,
+            "{} timeline points",
+            long.timeline.len()
+        );
+    }
+
+    #[test]
+    fn the_kernel_explains_the_focused_inhabitants_current_action() {
+        let report = evaluate(&Config {
+            focus: Some(12),
+            ..Config::new(42, VILLAGE, 1440)
+        })
+        .unwrap();
+        let why = &report.focus.clone().unwrap().explanation;
+        assert!(
+            !why.scores.is_empty(),
+            "the kernel published no utility trace"
+        );
+        assert!(
+            why.scores.contains("Plan {"),
+            "the trace names no candidate plans: {why:?}"
+        );
+        assert!(
+            why.scores.contains("hunger"),
+            "the trace has no needs: {why:?}"
+        );
+        assert!(why.began <= 1440, "{why:?} began after the window");
+        assert!(why.ends > why.began, "{why:?} has no duration");
+        assert!(!why.doing.is_empty());
+        assert!(report.text().contains("caused by event"));
+    }
+
+    #[test]
     fn a_focus_outside_the_fixture_is_rejected() {
         let error = Config {
             focus: Some(VILLAGE),
