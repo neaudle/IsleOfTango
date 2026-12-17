@@ -146,3 +146,5 @@ A person who owes someone a favor can return once to the original public meeting
 ## Reading connected events
 
 The [CLI](../README.md#read-the-island) follows a person, place, activity or item name through selected events. Stories include opposing reactions, earlier disagreements, missed attempts to repay help, transmitted closure reports used in meal plans, changing interests, tool handovers, lessons and packed food eaten elsewhere. Exact IDs lead back to the event history. A decline in trust does not prove a grudge. Help about a task does not establish that the work was completed. The same tool type may represent different copies. Reports use templates and have no effect on resident knowledge.
+
+A walk for a material is told as one errand: the choice that asked for it by name, the load lifted at the room that had it, the load put in a store and the job worked with it afterwards. The three are joined by the event id of the choice, which the kernel writes into the load, and by the material the job took out of that store. The story says the bench spent the material it was sent for. It does not say the job would not have been worked without the walk.
