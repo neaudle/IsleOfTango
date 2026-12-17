@@ -164,6 +164,7 @@ pub fn panel(
                     v.tilt = 0.72;
                     v.yaw = -0.785
                 }
+                ui.toggle_value(&mut v.roads, "Roads");
                 ui.menu_button("Overlays", |ui| {
                     for (j, name) in [
                         "Navigation",
@@ -209,6 +210,92 @@ pub fn panel(
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
+    if v.roads {
+        let mut hover = None;
+        let mut closest = 12.;
+        let mut busy = 0;
+        let mut repairs = 0;
+        let mut worn = 0;
+        let mut trails = 0;
+        let mut longest = 0;
+        for (id, edge) in d.streets().iter().enumerate() {
+            let s = f.surfaces[id];
+            repairs += s.repairs;
+            if edge.road && s.wear >= 55 {
+                worn += 1;
+            }
+            if !edge.road && s.tread >= 20 {
+                trails += 1;
+            }
+            if s.passes > longest {
+                longest = s.passes;
+                busy = id;
+            }
+            let (Some(a), Some(b)) = (project(world(edge.a)), project(world(edge.b))) else {
+                continue;
+            };
+            let tint = if edge.road {
+                if s.wear >= 55 {
+                    C::from_rgb(244, 115, 74)
+                } else {
+                    C::from_rgb(201, 207, 200)
+                }
+            } else if s.tread >= 20 {
+                GOLD
+            } else {
+                C::from_rgb(99, 127, 95)
+            };
+            painter.line_segment(
+                [a, b],
+                (
+                    if edge.road {
+                        3.
+                    } else {
+                        1. + s.tread as f32 / 80.
+                    },
+                    tint,
+                ),
+            );
+            if let Some(pt) = ctx.pointer_hover_pos() {
+                let line = b - a;
+                let dist = pt.distance(
+                    a + line * ((pt - a).dot(line) / line.length_sq().max(0.01)).clamp(0., 1.),
+                );
+                if dist < closest {
+                    closest = dist;
+                    hover = Some(id);
+                }
+            }
+        }
+        if !d.streets().is_empty() {
+            let id = hover.unwrap_or(busy);
+            let edge = &d.streets()[id];
+            let s = f.surfaces[id];
+            if let (Some(a), Some(b)) = (project(world(edge.a)), project(world(edge.b))) {
+                painter.line_segment([a, b], (4., MINT));
+            }
+            egui::Window::new("Roads and trails")
+                .resizable(false)
+                .default_pos(pos2(16., 96.))
+                .show(ctx, |ui| {
+                    ui.label(format!("Both villages   /   {trails} worn trail sections"));
+                    ui.label(format!("{worn} awaiting repair   /   {repairs} patched"));
+                    ui.colored_label(GOLD, "Gold trail   /   rust damaged road");
+                    ui.separator();
+                    ui.colored_label(
+                        MINT,
+                        format!("{}   /   #{}", d.settlements[edge.town].name, id + 1),
+                    );
+                    ui.label(format!("{} passages   /   {} today", s.passes, s.today));
+                    ui.label(if edge.road {
+                        format!("Road wear {}%   /   {} repairs", s.wear, s.repairs)
+                    } else {
+                        format!("Trail compaction {}%", s.tread)
+                    });
+                    ui.weak("Hover a section to inspect it");
+                });
+        }
+    }
     let mut room_hit = None;
     for (j, r) in d.rooms.iter().enumerate() {
         if r.z > 0. && v.floor == 0 {

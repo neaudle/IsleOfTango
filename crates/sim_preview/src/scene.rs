@@ -366,14 +366,14 @@ pub fn setup(
                 0.,
                 (k * k * 7 % 983) as f32 - 85.,
             );
-            if d.rooms.iter().any(|r| {
-                let a = center(r);
-                let v = center(&d.rooms[r.parent]) - a;
-                p.distance(a) < 32.
-                    || p.distance(
-                        a + v * ((p - a).dot(v) / v.length_squared().max(1.)).clamp(0., 1.),
-                    ) < 8.
-            }) {
+            if d.rooms.iter().any(|r| p.distance(center(r)) < 32.)
+                || d.streets().iter().any(|edge| {
+                    let a = world(edge.a);
+                    let v = world(edge.b) - a;
+                    p.distance(a + v * ((p - a).dot(v) / v.length_squared().max(1.)).clamp(0., 1.))
+                        < 6.
+                })
+            {
                 continue;
             }
             let h = 3. + (k % 9) as f32;
@@ -487,27 +487,7 @@ pub fn setup(
     }
     for (j, r) in d.rooms.iter().enumerate() {
         let base = center(r);
-        let road = world(d.door(j).unwrap_or(d.anchor(j)));
-        let v = world(d.anchor(r.parent)) - road;
         let q = facing(d, j);
-        if d.district(j) == d.district(r.parent) && v.length() > 0. && r.z == 0. {
-            make(
-                &cube,
-                0xbaa989,
-                road + v * 0.5 - Vec3::Y * 0.02,
-                Quat::from_rotation_y(v.x.atan2(v.z)),
-                Vec3::new(
-                    if r.rule() == sim_core::Entry::Household {
-                        3.
-                    } else {
-                        6.
-                    },
-                    0.12,
-                    v.length(),
-                ),
-                None,
-            )
-        }
         if r.building == "outside" {
             continue;
         }
@@ -1158,5 +1138,84 @@ pub fn setup(
                     ));
                 }
             });
+    }
+}
+
+#[derive(Component)]
+pub struct Pavement(usize);
+
+pub fn build_roads(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    feed: Res<Feed>,
+) {
+    let cube = meshes.add(Cuboid::default());
+    let shoulder = materials.add(color(0x82765b));
+    for (id, street) in feed.data.streets().iter().enumerate() {
+        let (a, b) = (world(street.a), world(street.b));
+        let v = b - a;
+        let mut transform = Transform {
+            translation: (a + b) * 0.5 - Vec3::Y * 0.02,
+            rotation: Quat::from_rotation_y(v.x.atan2(v.z)),
+            scale: Vec3::new(6.4, 0.10, v.length() + 1.2),
+        };
+        if street.road {
+            commands.spawn((
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(shoulder.clone()),
+                transform,
+            ));
+        }
+        transform.translation.y += if street.road { 0.027 } else { 0.008 };
+        commands.spawn((
+            Pavement(id),
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(materials.add(color(0xb5aa91))),
+            transform,
+        ));
+    }
+}
+
+pub fn refresh_roads(
+    feed: Res<Feed>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut surfaces: Query<(&Pavement, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
+    mut last: Local<Option<u64>>,
+) {
+    if *last == Some(feed.view.minute) {
+        return;
+    }
+    *last = Some(feed.view.minute);
+    for (&Pavement(id), mut transform, material) in &mut surfaces {
+        let s = feed.view.surfaces[id];
+        let road = feed.data.streets()[id].road;
+        let (width, tint) = if road {
+            (
+                5.2,
+                if s.wear >= 55 {
+                    0x90654b
+                } else if s.wear >= 30 {
+                    0xab9676
+                } else {
+                    0xc0b39a
+                },
+            )
+        } else {
+            (
+                0.36 + 0.026 * s.tread as f32,
+                if s.tread >= 65 {
+                    0xc7aa79
+                } else if s.tread >= 20 {
+                    0x9a875f
+                } else {
+                    0x757b50
+                },
+            )
+        };
+        transform.scale.x = width;
+        if let Some(m) = materials.get_mut(&material.0) {
+            m.base_color = color(tint);
+        }
     }
 }

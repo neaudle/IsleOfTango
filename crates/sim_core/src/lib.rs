@@ -22,7 +22,7 @@ pub use access::Entry;
 pub use content::*;
 use layout::Index;
 pub use state::*;
-pub use walk::{Leg, Position, Waypoint};
+pub use walk::{Leg, Position, Street, Surface, Waypoint};
 
 use Act::*;
 use bevy_ecs::prelude::{Component, Entity, Mut, World};

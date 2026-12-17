@@ -96,3 +96,9 @@ Restored the positive biological contact assertion for all scenarios and added o
 
 ## 2026-12-17 / Catchments
 [Seed 5 after 30 days](docs/screenshots/drainage.png) had 27 kg at Cold Spring and 1,622 stored after harvesting 2,239. Seed 42 had 618 left and 2,397 harvested. Seed 5 direct and day-15 resumed with four workers matched byte for byte. Verified the pool under Crater Lake after correcting a dry landmark. Lunch timing now respects serving size and leaves time for breakfast. The doctor checks positive hunger and the same upper bound without demanding at least 450. Locked release workspace build and 117 tests passed on 3269580 plus these changes isolated from concurrent craft edits.
+
+## 2026-12-17 / Shared approaches and maintenance
+
+[Seed 42, minute 21000](docs/screenshots/roads.png) showed 172 established trail sections, 20 roads due and 69 repairs. Use target/release/sim_preview.exe 42 --minute 21000 --capture-roads. After 30 days seeds 5, 7 and 42 recorded 279, 247 and 266 repairs respectively, with 2, 52 and 2 pending. All three reached 172 trail sections, suggesting limited route diversity. The 343 sections are generated from the settlement plan. Wear and compaction depend on traffic and weather. The day-15 save resumed with four workers matched direct seed 42 day 30 byte for byte. The year reached 3,114 repairs, 113 due and 70 at maximum wear with no steel in storage. Investigate routine grading, material imports and alternate routes.
+
+The week diagnostic flagged resident 27 at minute 7997. The trace showed successful leisure and conversation at the same hall. Excluded only that same-place alternation from reversal detection and added a regression test. All 121 locked release tests passed on the isolated road changes. Concurrent uncommitted hobby work prevented shared workspace compilation at the time of verification.

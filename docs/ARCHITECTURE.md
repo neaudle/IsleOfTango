@@ -84,3 +84,11 @@ A counter deducts the seated serving on entry. On completion a diner without a m
 Sim rebuilds a 200 m grid from seed on restore and shares it read-only with the preview. Priority-Flood gives spill levels, then reverse traversal accumulates land area along steepest descents or earlier flood parents on flats. Pools show possible standing water at least 1.5 m deep. Channels start at 80 ha. The spring uses the largest local drainage within 400 m as a recharge proxy. Each midnight uses the preceding three daily rain samples and caps yield at authored renewal. No groundwater transport or dynamic lake volume. The CLI audit renew field remains the ceiling. The island chart reports the next gross increment.
 
 Meal planning now includes the counter service time in the overnight margin and prefers a carried portion once hunger reaches its food value.
+
+## Local street network
+
+[Roads](../crates/sim_core/src/walk/roads.rs) builds shared approaches inside the existing access graph. Civic destinations connect first. Other doors can join earlier approaches to the same hub, with existing lengths weighted at 0.38. A visibility graph searches corners of padded oriented footprints. Links are split into sections of up to 32 m, with separate door aprons. Inward and outward legs follow identical points in reverse. Interior and ferry rules remain independent. The room graph still selects the hub. There is no live shortcut search or grade model.
+
+State.surfaces follows derived section order. An older snapshot starts with fresh surfaces. A nonempty incompatible count fails restore. Preserve section ordering or migrate when changing geometry. Arrivals record passages. Track compaction reduces the cost of walking, and rain and disuse reduce compaction. At midnight rain and traffic wear roads. Travel time uses equivalent distance at departure and stays fixed during a leg. After crafting has first refusal, a workshop shift can patch the worst eligible local road instead of harvesting, using two kg of surplus basalt or reclaimed steel. This abstracts the crew trip. A Repair event records the section and material.
+
+The preview uses the same links for walking, vegetation clearance, appearance and inspection. Toggle Roads and hover a section. Wear of 55 or more qualifies for repairs. A tread score of 20 marks a visible track. The status window counts both towns.

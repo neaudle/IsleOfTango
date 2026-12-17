@@ -49,7 +49,14 @@ impl ReversalWatch {
             && self.recent[0] == self.recent[2]
             && self.recent[1] == self.recent[3]
             && self.recent[0] != self.recent[1];
-        if reversal {
+        // Alternating leisure and conversation in one place is ordinary social time.
+        let social_break = reversal
+            && self.recent[0].1 == self.recent[1].1
+            && matches!(
+                (self.recent[0].0, self.recent[1].0),
+                (Act::Talk, Act::Personal) | (Act::Personal, Act::Talk)
+            );
+        if reversal && !social_break {
             self.recent.clear();
             self.reversals += 1;
             return self.reversals == limit;
@@ -161,6 +168,15 @@ mod tests {
             watch.reversals, 2,
             "a fresh episode needs a new full alternation"
         );
+    }
+
+    #[test]
+    fn conversations_during_leisure_are_not_route_reversals() {
+        let mut watch = ReversalWatch::default();
+        for act in [Personal, Talk, Personal, Talk] {
+            assert!(!watch.completed(act, 7, 1));
+        }
+        assert_eq!(watch.reversals, 0);
     }
 
     #[test]
