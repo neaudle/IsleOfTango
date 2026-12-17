@@ -45,7 +45,7 @@ impl Sim {
             .map(|container| container.capacity)
             .sum()
     }
-    fn personal_item_count(&self, i: Id) -> usize {
+    pub(super) fn personal_item_count(&self, i: Id) -> usize {
         self.get(i)
             .inventory
             .iter()

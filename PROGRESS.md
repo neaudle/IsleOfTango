@@ -90,3 +90,6 @@ Locked release workspace build and 113 tests passed. Tested land/water classific
 [Resident inspector](docs/screenshots/counter-retry.png) shows Eva reconsidering the cafe in 28 minutes. Seed 5 three-day outage before and after private retry times fell from 19,557 to 1,100 no-seat-or-meal failures, 459 to 3 stalls and 70 to 17 residents flagged starved. Talks rose from 14 to 204. Seed 7 had 772 failures, 262 talks and four residents flagged starved. Seed 42 ordinary week had zero flagged starved or isolated. These are scenario observations, not guarantees.
 
 Restored the positive biological contact assertion for all scenarios and added outage bounds. Locked release build and 114 tests passed. Seed 42 year completed with 5,254 crossings. Four-worker day-15 continuation matched the direct 30-day save. Retry deadlines can outlast a restock. They apply only to the resident who tried the counter.
+
+## 2026-12-17 / Carrying lunch
+[Minute 430](docs/screenshots/packed.png) shows Eva carrying chowder from the cafe. Only two residents have bags. Seed 42 month home meals fell from 3,506 to 24. Initial stock correction exposed 209 hunger threshold crossings at Reach. Budgeting for overnight hunger reduced that to 57, with 45 at Bay. Locked release build and all 115 tests passed, including the expanded isolation seed sample, outages and resumed replay.

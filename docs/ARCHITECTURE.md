@@ -76,3 +76,6 @@ Run cargo fmt --all, the release workspace tests, the month, and any affected be
 ## Private meal retries
 
 An empty counter or closed primary service records a personal deadline in Agent.retry_meal. Full seats alone still permit a quick retry. Planning checks the alternate, then leaves other goals and carried meals available. Decisions and the inspector expose active deadlines. Old saves default to an empty map. Existing stock scoring still reads local totals directly.
+
+## Packed meals
+A counter deducts the seated serving on entry. On completion a diner without a meal can take one extra from stock above the local half-population reserve if their bag and item stack permit. The items/packed event identifies this second portion. Eating at home consumes inventory. Planning uses a full sleep interval as the hunger margin before the 430 threshold. The resident inspector lists carried food.

@@ -35,32 +35,39 @@ impl Sim {
         if act != Wake {
             self.s.stats.completed += 1;
         }
-        let eat_update = if act == Eat {
-            if let Some(counter) = self.s.data.index.counters[old] {
-                let object = &self.s.data.objects[counter];
-                if let Some(&item) = (!object.resolved_meals.is_empty()).then(|| {
-                    let choice = draw(self.s.seed, i, self.s.clock.now) as usize
-                        % object.resolved_meals.len();
-                    &object.resolved_meals[choice]
-                }) {
-                    let hunger = self.s.data.items[item].hunger;
-                    let stack = self.s.data.items[item].stack;
-                    let add = self.get(i).inventory[item] < stack;
-                    Some((Some(item), hunger, add))
-                } else {
-                    Some((None, i32::MAX, false))
+        // The seated serving was paid for on entry. Packing costs another serving.
+        let mut relief = None;
+        if act == Eat {
+            if let Some(k) = self.s.data.index.counters[old] {
+                let menu = &self.s.data.objects[k].resolved_meals;
+                relief = Some(i32::MAX);
+                if !menu.is_empty() {
+                    let item = menu[draw(self.s.seed, i, self.s.clock.now) as usize % menu.len()];
+                    let food = &self.s.data.items[item];
+                    relief = Some(food.hunger);
+                    let reserve = self.s.data.index.diners[self.s.data.district(old)] / 2;
+                    if self.s.stock[k] > reserve
+                        && self.carried_meal(i).is_none()
+                        && self.get(i).inventory[item] < food.stack
+                        && self.personal_item_count(i) < self.carried_capacity(i)
+                    {
+                        let note =
+                            format!("Packed {} at {}", food.name, self.s.data.rooms[old].name);
+                        self.s.stock[k] -= 1;
+                        self.edit(i).inventory[item] += 1;
+                        self.s.stats.item_taken += 1;
+                        self.log(i, "items", "packed", None, note, vec![]);
+                        self.s.events.back_mut().unwrap().payload = Payload::Item {
+                            item,
+                            container: None,
+                            quantity: 1,
+                            used: false,
+                        };
+                    }
                 }
-            } else {
-                self.carried_meal(i)
-                    .map(|item| (Some(item), self.s.data.items[item].hunger, false))
-            }
-        } else {
-            None
-        };
-        if let Some((Some(_), _, add)) = eat_update {
-            if add {
-                self.s.stats.item_taken += 1;
-            } else {
+            } else if let Some(item) = self.carried_meal(i) {
+                relief = Some(self.s.data.items[item].hunger);
+                self.edit(i).inventory[item] -= 1;
                 self.s.stats.item_used += 1;
             }
         }
@@ -81,17 +88,8 @@ impl Sim {
                         _ => -d / 2,
                     })
                 .max(0);
-                if let Some((item, hunger, add)) = eat_update {
-                    if let Some(item) = item {
-                        a.hunger = a.hunger.saturating_sub(hunger).max(0);
-                        if add {
-                            a.inventory[item] += 1;
-                        } else {
-                            a.inventory[item] -= 1;
-                        }
-                    } else {
-                        a.hunger = 0;
-                    }
+                if let Some(hunger) = relief {
+                    a.hunger = a.hunger.saturating_sub(hunger).max(0);
                 }
                 if matches!(act, Sleep | Service) {
                     a.fatigue = 0
@@ -277,6 +275,37 @@ mod tests {
             }
         }
         panic!("no overlapping meals")
+    }
+    #[test]
+    fn takeaway_needs_surplus_space_and_an_empty_lunch_bag() {
+        for (stock, loaded, expected) in [(100, false, 1), (1, false, 0), (100, true, 0)] {
+            let mut s = Sim::new(42, VILLAGE);
+            let item = s.s.data.objects[0].resolved_meals[0];
+            s.edit(0).inventory.fill(0);
+            if loaded {
+                s.edit(0).inventory[item] = s.s.data.items[item].stack;
+            }
+            let before = s.get(0).inventory.iter().sum::<usize>();
+            let home = s.get(0).room;
+            s.present[home].remove(&0);
+            s.present[1].insert(0);
+            s.edit(0).room = 1;
+            s.s.stock[0] = stock;
+            s.run_plan(
+                0,
+                Plan {
+                    act: Eat,
+                    to: 1,
+                    peer: None,
+                    score: 1,
+                },
+            );
+            assert_eq!(s.get(0).act, Eat);
+            s.s.clock.now = s.get(0).end;
+            s.finish(0);
+            assert_eq!(s.s.stock[0], stock - 1 - expected);
+            assert_eq!(s.get(0).inventory.iter().sum::<usize>(), before + expected);
+        }
     }
     #[test]
     fn compete_for_last_meal() {
