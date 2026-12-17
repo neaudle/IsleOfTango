@@ -1,6 +1,7 @@
 //! Regional relief in metres. Local building and landing surveys take precedence.
 use crate::{Landmark, draw};
 mod drainage;
+pub mod ground;
 pub mod network;
 pub use drainage::{Drainage, rain_mm};
 

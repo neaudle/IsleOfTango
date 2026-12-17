@@ -94,19 +94,6 @@ mod landscape_tests {
     use super::*;
 
     #[test]
-    fn land_tapers_without_moving_the_harbor() {
-        let width = |z| {
-            let (l, r) = land_limits(z).unwrap();
-            r - l
-        };
-        assert!(width(-250.) < width(350.) / 2.);
-        assert!(width(1040.) < width(350.) / 2.);
-        assert!(land_limits(1200.).is_none());
-        assert_eq!(land_limits(370.).unwrap().0, 0.);
-        assert!(visible_shore(370., true).unwrap() < 0.);
-    }
-
-    #[test]
     fn hill_footprint_clears_an_authored_envelope() {
         let radii = Vec2::new(165., 145.);
         let hill = Vec3::new(0., -20., -124.);
@@ -204,111 +191,6 @@ fn approximate_aleutian_light_has_shorter_and_lower_winter_days() {
     assert!(solar_elevation(172 * 1440 + 300) > solar_elevation(300));
 }
 
-// Two small points of land shelter the landing. This is the local preview
-// shoreline, not a second geographic model: routes stay in the simulation.
-const REACH_SHORE: [(f32, f32); 11] = [
-    (178., 0.),
-    (207., -8.),
-    (230., -24.),
-    (253., -33.),
-    (277., -19.),
-    (309., -8.),
-    (342., -4.),
-    (376., -5.),
-    (410., -16.),
-    (449., -21.),
-    (480., 0.),
-];
-
-// Cross sections of the local 3D land, in metres relative to the shore origin.
-// The populated strip stays on land; the ends taper into uneven headlands.
-const LAND_SECTIONS: [(f32, f32, f32); 15] = [
-    (-278., 510., 675.),
-    (-242., 283., 825.),
-    (-176., 165., 1021.),
-    (-112., 64., 1137.),
-    (-28., 20., 1248.),
-    (76., 4., 1191.),
-    (178., 0., 1256.),
-    (480., 0., 1281.),
-    (552., 21., 1202.),
-    (628., 8., 1238.),
-    (723., 21., 1159.),
-    (811., 17., 1123.),
-    (898., 64., 1048.),
-    (990., 225., 939.),
-    (1063., 464., 713.),
-];
-
-pub(crate) fn land_limits(z: f32) -> Option<(f32, f32)> {
-    LAND_SECTIONS.windows(2).find_map(|rows| {
-        let [(a, l, r), (b, u, v)] = [rows[0], rows[1]];
-        (z >= a && z <= b).then(|| {
-            let f = (z - a) / (b - a);
-            (l + (u - l) * f, r + (v - r) * f)
-        })
-    })
-}
-
-pub(crate) fn land_surface(y: f32) -> Mesh {
-    let mut vertices = Vec::new();
-    let mut indices = Vec::new();
-    for (i, &(z, left, right)) in LAND_SECTIONS.iter().enumerate() {
-        vertices.extend([[left, y, z], [right, y, z]]);
-        if i > 0 {
-            let a = 2 * i as u32 - 2;
-            indices.extend([a, a + 2, a + 1, a + 1, a + 2, a + 3]);
-        }
-    }
-    let mut mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
-    .with_inserted_indices(Indices::U32(indices));
-    mesh.compute_smooth_normals();
-    mesh
-}
-
-pub(crate) fn visible_shore(z: f32, reach: bool) -> Option<f32> {
-    let coast = land_limits(z)?.0;
-    let cove = if reach {
-        REACH_SHORE.windows(2).find_map(|rows| {
-            let [(a, l), (b, r)] = [rows[0], rows[1]];
-            (z >= a && z <= b).then(|| l + (r - l) * (z - a) / (b - a))
-        })
-    } else {
-        None
-    };
-    Some(coast + cove.unwrap_or(0.))
-}
-
-fn shore_band(inner: f32, outer: f32, upper_y: f32, lower_y: f32) -> Mesh {
-    let mut verts = Vec::new();
-    let mut indices = Vec::new();
-    for (i, &(z, x)) in REACH_SHORE.iter().enumerate() {
-        // Fade the lower shelf into the old shore at both ends.
-        let offset = if i == 0 || i + 1 == REACH_SHORE.len() {
-            0.
-        } else {
-            outer
-        };
-        verts.extend([[x + inner, upper_y, z], [x - offset, lower_y, z]]);
-        if i > 0 {
-            let a = 2 * (i as u32 - 1);
-            indices.extend([a, a + 1, a + 2, a + 1, a + 3, a + 2]);
-        }
-    }
-    let mut mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, verts)
-    .with_inserted_indices(Indices::U32(indices));
-    mesh.compute_smooth_normals();
-    mesh
-}
-
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -365,11 +247,6 @@ pub fn setup(
         }
     }
     let cube = meshes.add(Cuboid::default());
-    let reach_grass = meshes.add(shore_band(42., 0., -0.025, -0.025));
-    let reach_gravel = meshes.add(shore_band(1., 6., -0.19, -1.38));
-    let land_bank = meshes.add(land_surface(-2.30));
-    let land_cover = meshes.add(land_surface(-0.05));
-    let reach_tide = meshes.add(shore_band(-5., 13., -1.26, -2.88));
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     let pine = meshes.add(Cone::new(0.5, 1.0));
     let body = meshes.add(Capsule3d::new(0.29, 0.53));
@@ -413,56 +290,14 @@ pub fn setup(
     );
     for town in &d.settlements {
         let x = town.origin_x as f32;
-        let coast = d.shore_x as f32 + x;
-        let land = Vec3::new(coast, 0., 0.);
-        make(
-            &land_bank,
-            0x625d53,
-            land - Vec3::new(12., 0., 7.),
-            id,
-            Vec3::new(1.023, 1., 1.020),
-            None,
-        );
-        make(&land_cover, 0x728769, land, id, Vec3::ONE, None);
-        if town.key == "reach" {
-            let shore = Vec3::new(coast, 0., 0.);
-            make(&reach_tide, 0x414e48, shore, id, Vec3::ONE, None);
-            make(&reach_gravel, 0x897762, shore, id, Vec3::ONE, None);
-            make(&reach_grass, 0x728769, shore, id, Vec3::ONE, None);
-        }
-        for k in 0..112 {
-            let local_cove = town.key == "reach" && (35..=65).contains(&k);
-            if local_cove || (53..=55).contains(&k) {
-                continue;
-            }
-            let t = k as f32;
-            let z = t * 10. - 170.;
-            let b = (t * 0.14).sin();
-            let shore = coast + visible_shore(z, town.key == "reach").unwrap_or(0.);
-            make(
-                &rock,
-                if k % 3 == 0 { 0x596765 } else { 0x717666 },
-                Vec3::new(shore - 4. + b * 10., -3., z),
-                id,
-                Vec3::new(20. + (k % 11) as f32, 6. + 4. * b, 13. + (k % 9) as f32),
-                None,
-            );
-            make(
-                &cube,
-                0x6b9393,
-                Vec3::new(shore - 36. + b * 13. - (k * 73 % 361) as f32, -2.67, z),
-                id,
-                Vec3::new(3., 0.12, 6. + b * 5.),
-                None,
-            );
-        }
         for k in 0..390 {
             let p = Vec3::new(
                 x + 15. + (k * 281 % 961) as f32,
                 0.,
                 (k * k * 7 % 983) as f32 - 85.,
             );
-            if !land_limits(p.z).is_some_and(|(l, r)| p.x > coast + l + 7. && p.x < coast + r - 7.)
+            let p = Vec3::new(p.x, feed.ground.height(p.x as f64, p.z as f64) as f32, p.z);
+            if p.y < 2.
                 || d.rooms.iter().any(|r| p.distance(center(r)) < 32.)
                 || d.streets().iter().any(|edge| {
                     let a = world(edge.a);
@@ -588,22 +423,6 @@ pub fn setup(
                     Vec3::new(1.62, 1.2, 1.7),
                     None,
                 );
-            }
-            // Stone fringe placement is deliberate rather than repeating an
-            // evenly spaced wall of boulders across the waterfront.
-            for (i, &(z, bank)) in REACH_SHORE.iter().enumerate().skip(1).take(9) {
-                for j in 0..3 {
-                    let x = coast + bank - 6. - j as f32 * 2.;
-                    let w = 3. + ((i * 3 + j * 2) % 8) as f32;
-                    make(
-                        &rock,
-                        [0x535c54, 0x626861, 0x796f5e][j],
-                        Vec3::new(x, -1.9, z + j as f32 * 4.5 - 3.2),
-                        Quat::from_rotation_y((i + j) as f32 * 0.54),
-                        Vec3::new(w, 1.85 + j as f32 * 0.42, w * 0.72),
-                        None,
-                    );
-                }
             }
         }
         // Waterfront service apron and mooring equipment. Decorative only.
@@ -1607,11 +1426,10 @@ pub fn build_roads(
     for (id, street) in feed.data.streets().iter().enumerate() {
         let (a, b) = (world(street.a), world(street.b));
         let v = b - a;
-        let mut transform = Transform {
-            translation: (a + b) * 0.5 - Vec3::Y * 0.02,
-            rotation: Quat::from_rotation_y(v.x.atan2(v.z)),
-            scale: Vec3::new(6.4, 0.10, v.length() + 1.2),
-        };
+        // Streets and regional trails alike lie along the ground, slope and all.
+        let mut transform = Transform::from_translation((a + b) * 0.5 - Vec3::Y * 0.02)
+            .looking_to(v.normalize_or_zero(), Vec3::Y);
+        transform.scale = Vec3::new(6.4, 0.10, v.length() + 1.2);
         if street.road {
             commands.spawn((
                 Mesh3d(cube.clone()),
@@ -1631,14 +1449,18 @@ pub fn build_roads(
 
 pub fn refresh_roads(
     feed: Res<Feed>,
+    view: Res<crate::View>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut surfaces: Query<(&Pavement, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
-    mut last: Local<Option<u64>>,
+    mut last: Local<Option<(u64, i32)>>,
 ) {
-    if *last == Some(feed.view.minute) {
+    // Far out every road widens so it still reads, whatever town it is in.
+    let far = crate::terrain::road_width(view.span);
+    let step = (far.max(1.).ln() / 1.12f32.ln()).round() as i32;
+    if *last == Some((feed.view.minute, step)) {
         return;
     }
-    *last = Some(feed.view.minute);
+    *last = Some((feed.view.minute, step));
     for (&Pavement(id), mut transform, material) in &mut surfaces {
         let s = feed.view.surfaces[id];
         let road = feed.data.streets()[id].road;
@@ -1665,7 +1487,7 @@ pub fn refresh_roads(
                 },
             )
         };
-        transform.scale.x = width;
+        transform.scale.x = width.max(far * if road { 0.6 } else { 0.3 });
         if let Some(m) = materials.get_mut(&material.0) {
             m.base_color = color(tint);
         }

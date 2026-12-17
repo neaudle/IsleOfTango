@@ -194,3 +194,50 @@ fn midnight_settles_idle_time_even_between_batches() {
     sim.advance(2880);
     assert_eq!(sim.get(0).practice[0], 380);
 }
+#[test]
+fn residents_are_found_out_on_the_island_between_towns() {
+    // Far landmarks are rooms joined by regional trails, so a walker can be
+    // anywhere along the way, not only inside a settlement.
+    let mut s = Sim::new(42, VILLAGE);
+    let trails: Vec<Id> = (0..s.s.data.rooms.len())
+        .filter(|&j| matches!(s.s.data.rooms[j].portal, Portal::Trail))
+        .collect();
+    assert!(trails.len() >= 5, "{} outposts", trails.len());
+    let centres: Vec<[f64; 2]> = s.s.data.town_sites().iter().map(|t| t.at).collect();
+    let mut remote = 0;
+    let mut at_outpost = 0;
+    let mut farthest = 0f64;
+    for t in (60..=1440 * 28).step_by(10) {
+        s.advance(t);
+        for i in 0..VILLAGE {
+            let p = s.position(i);
+            let near = centres
+                .iter()
+                .map(|c| (c[0] - p.xyz[0]).hypot(c[1] - p.xyz[1]))
+                .fold(f64::MAX, f64::min);
+            if near > 1500. {
+                remote += 1;
+                farthest = farthest.max(near);
+            }
+            if trails.contains(&s.get(i).room) {
+                at_outpost += 1;
+            }
+        }
+    }
+    println!("remote samples {remote}, at outposts {at_outpost}, farthest {farthest:.0} m");
+    assert!(remote > 0 && at_outpost > 0);
+    // The trail is worn like any street.
+    let worn =
+        s.s.data
+            .streets()
+            .iter()
+            .zip(&s.s.surfaces)
+            .filter(|(street, surface)| {
+                surface.passes > 0
+                    && centres
+                        .iter()
+                        .all(|c| (c[0] - street.a[0]).hypot(c[1] - street.a[1]) > 1500.)
+            })
+            .count();
+    assert!(worn > 0, "no trail segment was walked");
+}

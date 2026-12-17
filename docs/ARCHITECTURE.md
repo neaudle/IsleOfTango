@@ -24,7 +24,7 @@ A live Sim has one writer. Read `state()` for world records, `get(id)` for a res
 | Concern | Kernel modules and rules |
 | --- | --- |
 | Content | `build.rs` embeds the tree. `layout/tree.rs` resolves file keys. `layout.rs` validates references and builds lookup tables. `content.rs` holds definitions. |
-| Space | `sites.rs` builds the place index. `geography/` owns drainage and regional roads. `access.rs`, `walk.rs` and `walk/roads.rs` own permitted routes, physical paths and street condition. See [spatial model](SPATIAL_MODEL.md). |
+| Space | `geography/ground.rs` is the one ground; `outposts.rs` makes far landmarks rooms joined by regional trails; `walk.rs` has `WorldPos`. `sites.rs` builds the place index. `geography/` owns drainage and regional roads. `access.rs`, `walk.rs` and `walk/roads.rs` own permitted routes, physical paths and street condition. See [spatial model](SPATIAL_MODEL.md). |
 | Decisions | `planning.rs` scores options. `actions.rs` checks, starts and finishes them. Bedtime meal estimates use permitted routes and the same pace and leg durations as movement. |
 | People | `social.rs` handles consent, favors and trust. `knowledge.rs` handles observation, reports and evidence. `skills.rs` handles practice, teaching and leisure. |
 | Goods | `inventory.rs` owns transfers and tool wear. Each ItemStack holds count and remaining uses. `production.rs` tries crafting, maintenance, hauling and harvest in order. `duties.rs` picks what a shift is spent on from the authored duties of the resident's workplace (role, hour, not the one just done). The pick sets shift length, strain and the `work/duty` event, never what production yields. ResourceStock separates source, gathered and stored kilograms. Counter servings are a separate unit. |
@@ -35,7 +35,7 @@ A live Sim has one writer. Read `state()` for world records, `get(id)` for a res
 
 Each scheduled resident follows the same rules at every location and zoom. Each site reports what is actually present. A landmark within 1,500 metres of a town centre uses the nearest town as its regional road endpoint. Geographic X points east, Y south and Z up, in metres. The preview maps these to Bevy X, Z and Y.
 
-Regional walking times are estimates. Residents move on the room graph. Resource sites can supply work without a simulated expedition. Of the 4,300 islanders, 74 have schedules and 4,226 are a headcount. No camera-driven simulation tiers exist.
+Regional walking times are estimates. Residents move on the room graph, which now reaches far landmarks over trails. Resource sites can supply work without a simulated expedition. Of the 4,300 islanders, 74 have schedules and 4,226 are a headcount. No camera-driven simulation tiers exist.
 
 `sim_preview/src/bridge.rs` owns Sim on a worker thread. It shares immutable roads and drainage and publishes a latest frame. Render frames can be skipped without skipping actions. The inspector uses egui. The CLI optionally archives SQLite history and the doctor measures behavior offline. Neither the camera nor archive changes a decision.
 
@@ -45,7 +45,7 @@ actions.rs binds a session when Personal starts. Interruptions clear it. social.
 
 ## Meals and revisits
 
-Plan.packed identifies an inventory item. The planner chooses the current room for it. Actions retrieves it from an owned bag if needed, binds Agent.packed until consumption, and emits item use plus Eat with no counter. Only Agent.seat reserves a service place. Old home plans can fall back to a carried portion. Knowledge excludes these meals from closure decisions. A Bond's revisit location and time are spent on arrival. A Personal plan with a peer is a search for that person. Arrival rechecks availability before starting a conversation.
+Plan.packed identifies an inventory item. The planner chooses the current room for it. Actions retrieves it from an owned bag if needed, binds Agent.packed until consumption, and emits item use plus Eat with no counter. A portion in hand is also the only meal its carrier is offered: the counter is scored beside it only when the hands are empty, and offering it to fed hands measured 144 more hunger checks a year ([hunger investigation](investigations/hunger-counter-2026-12-17.md)). Only Agent.seat reserves a service place. Old home plans can fall back to a carried portion. Knowledge excludes these meals from closure decisions. A Bond's revisit location and time are spent on arrival. A Personal plan with a peer is a search for that person. Arrival rechecks availability before starting a conversation.
 
 ## Reading history
 

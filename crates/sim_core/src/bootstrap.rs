@@ -11,6 +11,10 @@ impl Sim {
     /// Scenario authors edit these records before restore builds runtime indices.
     pub fn initial_state(seed: u64, n: usize) -> (State, Vec<Agent>) {
         let mut data = Content::parse(layout::village_toml()).unwrap();
+        let network = geography::network::RoadNetwork::new(seed, &data.road_sites());
+        let ground = geography::ground::Ground::new(seed, &data);
+        data.add_outposts(&network, &ground);
+        data.resolve().unwrap();
         assert!(n >= 15);
         data.people.truncate(n);
         if n >= VILLAGE {

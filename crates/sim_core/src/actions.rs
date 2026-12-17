@@ -321,6 +321,10 @@ impl Sim {
         let r = &self.s.data.rooms[next];
         let src = &self.s.data.rooms[here];
         let ferry = self.s.data.ferry_between(here, next);
+        if matches!(r.portal, Portal::Trail) || matches!(src.portal, Portal::Trail) {
+            let leg = self.s.data.leg(here, next);
+            return regional_minutes(leg.length(), leg.ascent());
+        }
         if self.s.data.district(next) != self.s.data.district(here) {
             36 + ferry.map_or(0, |ferry| {
                 if self.weather().fog {

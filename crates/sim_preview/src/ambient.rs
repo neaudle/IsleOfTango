@@ -4,7 +4,7 @@
 //! presentation clock; whether it happens is read from kernel state.
 use crate::{
     bridge::*,
-    scene::{center, land_surface, solar_elevation, visible_shore},
+    scene::{center, solar_elevation},
 };
 use bevy::{light::NotShadowCaster, prelude::*};
 
@@ -21,8 +21,6 @@ pub struct Gull {
 pub struct Wing(f32);
 #[derive(Component)]
 pub struct Drop(usize);
-#[derive(Component)]
-pub struct Wetness;
 #[derive(Component)]
 pub struct CloudShadow(usize);
 #[derive(Resource)]
@@ -110,58 +108,14 @@ pub fn build(
                 }
             });
     }
-    let foam = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.86, 0.94, 0.96, 0.28),
-        unlit: true,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
-    // Surf lines along the same shore the scene's rocks follow.
-    for town in &d.settlements {
-        let coast = d.shore_x as f32 + town.origin_x as f32;
-        for k in (0..112).step_by(2) {
-            if (52..=56).contains(&k) {
-                continue;
-            }
-            let t = k as f32;
-            let b = (t * 0.14).sin();
-            let z = t * 10. - 170.;
-            let Some(edge) = visible_shore(z, town.key == "reach") else {
-                continue;
-            };
-            let base = Vec3::new(coast + edge - 24. + b * 12., -2.55, z);
-            commands.spawn((
-                Surf { base, k },
-                Mesh3d(cube.clone()),
-                MeshMaterial3d(foam.clone()),
-                Transform::from_translation(base).with_scale(Vec3::new(
-                    1.5,
-                    0.08,
-                    7. + (k * 7 % 11) as f32,
-                )),
-                NotShadowCaster,
-            ));
-        }
-    }
-    // Wet ground: one translucent dark sheet over each town's land, whose
-    // opacity follows how wet the day has been.
+    // Wet ground: the ground mesh itself darkens (`terrain::repaint`); this
+    // material only carries how wet the day has been.
     let wet = materials.add(StandardMaterial {
         base_color: Color::srgba(0.07, 0.1, 0.16, 0.0),
         unlit: true,
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
-    let wet_mesh = meshes.add(land_surface(0.005));
-    for town in &d.settlements {
-        let coast = d.shore_x as f32 + town.origin_x as f32;
-        commands.spawn((
-            Wetness,
-            Mesh3d(wet_mesh.clone()),
-            MeshMaterial3d(wet.clone()),
-            Transform::from_xyz(coast, 0., 0.),
-            NotShadowCaster,
-        ));
-    }
     commands.insert_resource(Damp {
         sheet: wet,
         drop: rain.clone(),

@@ -11,6 +11,7 @@ pub mod geography;
 mod inventory;
 mod knowledge;
 mod layout;
+mod outposts;
 mod pastimes;
 mod persistence;
 mod planning;
@@ -40,7 +41,7 @@ pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
 pub use tides::{SeaState, TideState};
-pub use walk::{Leg, Position, Street, Surface, Waypoint};
+pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, Waypoint, WorldPos};
 
 use Act::*;
 use rayon::prelude::*;

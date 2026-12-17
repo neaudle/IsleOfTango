@@ -7,6 +7,8 @@ pub struct Street {
     pub b: Waypoint,
     pub town: Id,
     pub road: bool,
+    /// Part of a regional trail between places, not a street inside a town.
+    pub trail: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -145,7 +147,11 @@ impl Content {
             let mut children: Vec<_> = (0..links.len())
                 .filter(|&i| {
                     let r = &self.rooms[i];
-                    i != parent && r.parent == parent && r.z == 0. && districts[i] == town
+                    i != parent
+                        && r.parent == parent
+                        && r.z == 0.
+                        && districts[i] == town
+                        && !matches!(r.portal, Portal::Trail)
                 })
                 .collect();
             // Establish civic streets first, then attach homes in increasing distance.
@@ -223,6 +229,7 @@ impl Content {
                             b: end,
                             town,
                             road,
+                            trail: false,
                         });
                         if point != start || link.door.is_none() {
                             joins.push(Join {
@@ -241,6 +248,7 @@ impl Content {
                         b: start,
                         town,
                         road,
+                        trail: false,
                     });
                 }
                 for &id in &route {
@@ -251,6 +259,29 @@ impl Content {
                 points.reverse();
                 link.inward = Leg::new(points);
             }
+        }
+        // Regional trails are streets too: the same ground, worn by the same
+        // feet, however far from a door it lies.
+        for (id, r) in self.rooms.iter().enumerate() {
+            if !matches!(r.portal, Portal::Trail) || r.trail.len() < 2 {
+                continue;
+            }
+            let leg = links[id].outward.points().to_vec();
+            let mut route = vec![];
+            for w in leg.windows(2) {
+                if w[0] == w[1] {
+                    continue;
+                }
+                route.push(streets.len());
+                streets.push(Street {
+                    a: w[0],
+                    b: w[1],
+                    town: districts[id],
+                    road: false,
+                    trail: true,
+                });
+            }
+            links[id].segments = route;
         }
         streets
     }

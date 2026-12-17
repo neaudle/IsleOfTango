@@ -3,7 +3,7 @@
 //! the camera can zoom from a room to the entire island without a seam.
 //! Presentation only: it reads `sim_core::geography::relief` and never writes.
 use crate::Feed;
-use crate::scene::{color, land_limits};
+use crate::scene::color;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -13,24 +13,7 @@ const X0: f64 = -11000.;
 const X1: f64 = 31000.;
 const Y0: f64 = -14000.;
 const Y1: f64 = 12000.;
-const CELL: f64 = 70.;
-/// Vertical exaggeration so ridges read from a high oblique camera.
-const RISE: f64 = 1.6;
-/// Distance over which the regional ground rises from the settlement plate.
-const BLEND: f64 = 700.;
-const SEA_TOP: f32 = -2.7;
-
-/// Distance from a point to the settlement's land plate (0 inside it).
-fn plate_gap(coast: f64, x: f64, z: f64) -> f64 {
-    let (px, pz) = (x - coast, z);
-    // Distance to the vertical extent first, then to the section's x limits.
-    let zc = pz.clamp(-278., 1063.);
-    let dz = pz - zc;
-    let (l, r) = land_limits(zc as f32).map_or((0., 0.), |(l, r)| (l as f64, r as f64));
-    let dx = (l - px).max(px - r).max(0.);
-    dx.hypot(dz)
-}
-
+const CELL: f64 = 40.;
 /// Ground colour away from any settlement, and how strongly the settlement's
 /// own grass shows through (1 beside a plate, 0 well away from it).
 fn paint(z: f64, gap: f64) -> ([f32; 4], f32) {
@@ -135,33 +118,7 @@ pub fn build(
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
 ) {
-    let d = &feed.data;
-    let seed = feed.seed;
-    let plates: Vec<f64> = d
-        .settlements
-        .iter()
-        .map(|t| t.origin_x + d.shore_x)
-        .collect();
-    // Wild places outside the plates, and the walks that reach them: the ground
-    // under these is kept level and dry so the road and the people stand on it.
-    let mut trails: Vec<[Vec2; 2]> = Vec::new();
-    for (j, r) in d.rooms.iter().enumerate() {
-        let c = Vec2::new(r.x as f32, r.y as f32);
-        let outside = plates.iter().all(|p| plate_gap(*p, r.x, r.y) > 0.);
-        if r.outdoor && r.building == "outside" && !r.private && outside {
-            let leg = d.leg(r.parent, j);
-            let mut last = None;
-            for k in 0..=48 {
-                let [x, y, _] = leg.sample(k as f64 / 48.).0;
-                let q = Vec2::new(x as f32, y as f32);
-                if let Some(l) = last {
-                    trails.push([l, q]);
-                }
-                last = Some(q);
-            }
-            trails.push([c, c]);
-        }
-    }
+    let ground = &feed.ground;
     let (nx, ny) = (
         ((X1 - X0) / CELL) as usize + 1,
         ((Y1 - Y0) / CELL) as usize + 1,
@@ -171,59 +128,27 @@ pub fn build(
     let mut near = Vec::with_capacity(nx * ny);
     let mut land = Vec::with_capacity(nx * ny);
     let mut green = Vec::with_capacity(nx * ny);
+    let st = |a: f64, b: f64, x: f64| {
+        let t = ((x - a) / (b - a)).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
     for j in 0..ny {
         for i in 0..nx {
             let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
-            let gap = plates
-                .iter()
-                .map(|c| plate_gap(*c, x, z))
-                .fold(f64::MAX, f64::min);
-            let at = Vec2::new(x as f32, z as f32);
-            let way = trails
-                .iter()
-                .map(|[a, b]| {
-                    let v = *b - *a;
-                    let t = ((at - *a).dot(v) / v.length_squared().max(1e-6)).clamp(0., 1.);
-                    at.distance(*a + v * t) as f64
-                })
-                .fold(f64::MAX, f64::min);
-            let dry = gap == 0. || way <= 45.;
-            // The relief has detail finer than the grid: average a few samples so
-            // it reads as smooth ground, not as aliased ridges.
-            let h = CELL;
-            let mut sum = 0.;
-            for (u, v) in [-1., 0., 1.]
-                .iter()
-                .flat_map(|u| [-1., 0., 1.].map(|v| (*u, v)))
-            {
-                sum += sim_core::geography::relief(seed, x + u * h, z + v * h);
-            }
-            let real = sum / 9.;
-            let real = if dry { real.max(2.) } else { real };
-            let gap = gap.min((way - 45.).max(0.) * 2.7);
-            let y = if real < 0. {
-                // Water stays under the sea slab; only the shallows show.
-                if real > -60. {
-                    SEA_TOP as f64 + 0.15
-                } else {
-                    -4.
-                }
-            } else {
-                let s = if dry { 0. } else { (gap / BLEND).clamp(0., 1.) };
-                let s = s * s * (3. - 2. * s);
-                // Hidden just under the plate, then rising to the real relief.
-                -0.6 + (real * RISE + 0.6) * s
-            };
+            let h = ground.height(x, z);
+            // Deep water stays under the sea slab; only the shallows show.
+            let y = h.max(-4.);
             pos.push([x as f32, y as f32, z as f32]);
-            let (far, w) = paint(real, gap);
+            // Levelled ground wears the settlement's grass; far from it the
+            // palette follows the height.
+            let gap = ground.gap(x, z);
+            // The sea's surface sits just under the datum, so ground between
+            // the two is wet beach, not water.
+            let (far, w) = paint(h + 2.7, gap);
             col.push(far);
             near.push(w);
-            land.push(real >= 0.);
-            let st = |a: f64, b: f64, x: f64| {
-                let t = ((x - a) / (b - a)).clamp(0., 1.);
-                t * t * (3. - 2. * t)
-            };
-            green.push((st(0., 12., real) * (1. - st(320., 440., real))) as f32);
+            land.push(h > -2.7);
+            green.push((st(0., 12., h + 2.7) * (1. - st(320., 440., h))) as f32);
         }
     }
     let mut idx = Vec::with_capacity((nx - 1) * (ny - 1) * 6);
@@ -268,57 +193,39 @@ pub fn build(
     ));
 }
 
-/// The kernel's regional roads as ribbons laid on the same ground. Far out
-/// their width is exaggerated so a 20 km road still reads; close in they
-/// shrink to a real road's width, and they stop at a settlement's plate where
-/// the village's own paths take over. Presentation only: the network comes
-/// from `sim_core::geography::network`.
+/// The kernel's road network as ribbons laid on the one ground. Far out their
+/// width is exaggerated so a 20 km road still reads; close in they shrink to a
+/// real road's width. Streets inside a settlement and trails far from one are
+/// drawn by the same code (`scene::build_roads`) and widen the same way.
+/// Presentation only: the network comes from `sim_core::geography::network`.
 #[derive(Component)]
 pub struct Ribbon(sim_core::geography::network::Class);
 
+/// The smoothed routes with their heights on the ground, kept so a re-cut for a
+/// new zoom does not sample the relief again.
+#[derive(Resource)]
+pub struct Paths(Vec<(sim_core::geography::network::Class, Vec<Vec<[f64; 3]>>)>);
+
 /// Ribbon width for a camera span: a believable road up close, readable afar.
-fn road_width(span: f32) -> f32 {
-    (span * 0.0026).clamp(6., 90.)
+pub fn road_width(span: f32) -> f32 {
+    (span * 0.0026).clamp(0., 90.)
 }
 
-fn ribbon(feed: &Feed, class: sim_core::geography::network::Class, width: f64) -> Option<Mesh> {
-    let d = &feed.data;
-    let plates: Vec<f64> = d
-        .settlements
-        .iter()
-        .map(|t| t.origin_x + d.shore_x)
-        .collect();
+fn ribbon(paths: &Paths, class: sim_core::geography::network::Class, width: f64) -> Option<Mesh> {
     let mut pos: Vec<[f32; 3]> = vec![];
     let mut idx: Vec<u32> = vec![];
-    for r in feed.network.routes.iter().filter(|r| r.class == class) {
-        // Smooth the lattice's diagonal steps so the ribbon curves.
-        let mut p: Vec<[f64; 3]> = r.points.clone();
-        for _ in 0..3 {
-            let q = p.clone();
-            for k in 1..q.len() - 1 {
-                for a in 0..3 {
-                    p[k][a] = 0.25 * q[k - 1][a] + 0.5 * q[k][a] + 0.25 * q[k + 1][a];
-                }
-            }
+    for (c, routes) in &paths.0 {
+        if *c != class {
+            continue;
         }
-        // Keep only the stretches outside every settlement plate.
-        let outside = |q: &[f64; 3]| plates.iter().all(|c| plate_gap(*c, q[0], q[1]) > 0.);
-        let mut runs: Vec<Vec<[f64; 3]>> = vec![vec![]];
-        for q in &p {
-            if outside(q) {
-                runs.last_mut().unwrap().push(*q);
-            } else if !runs.last().unwrap().is_empty() {
-                runs.push(vec![]);
-            }
-        }
-        for p in runs.iter().filter(|r| r.len() > 1) {
+        for p in routes {
             let base = pos.len() as u32;
             for k in 0..p.len() {
                 let (a, b) = (p[k.saturating_sub(1)], p[(k + 1).min(p.len() - 1)]);
                 let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
                 let n = dx.hypot(dz).max(1e-6);
                 let (nx, nz) = (-dz / n * width / 2., dx / n * width / 2.);
-                let y = (p[k][2].max(2.) * RISE + 3.5) as f32;
+                let y = (p[k][2] + 0.3 + width * 0.04) as f32;
                 pos.push([(p[k][0] + nx) as f32, y, (p[k][1] + nz) as f32]);
                 pos.push([(p[k][0] - nx) as f32, y, (p[k][1] - nz) as f32]);
                 if k + 1 < p.len() {
@@ -358,8 +265,32 @@ pub fn build_roads(
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
 ) {
+    let mut all = vec![];
+    for (class, _, _) in CLASSES {
+        let mut routes = vec![];
+        for r in feed.network.routes.iter().filter(|r| r.class == class) {
+            // Smooth the lattice's diagonal steps so the ribbon curves.
+            let mut p: Vec<[f64; 3]> = r.points.clone();
+            for _ in 0..3 {
+                let q = p.clone();
+                for k in 1..q.len().saturating_sub(1) {
+                    for a in 0..3 {
+                        p[k][a] = 0.25 * q[k - 1][a] + 0.5 * q[k][a] + 0.25 * q[k + 1][a];
+                    }
+                }
+            }
+            // Lay it on the shared ground; over water it keeps its deck height.
+            for q in &mut p {
+                let h = feed.ground.height(q[0], q[1]);
+                q[2] = if h >= 0. { h } else { q[2].max(0.) };
+            }
+            routes.push(p);
+        }
+        all.push((class, routes));
+    }
+    let paths = Paths(all);
     for (class, scale, shade) in CLASSES {
-        let Some(mesh) = ribbon(&feed, class, road_width(34000.) as f64 * scale) else {
+        let Some(mesh) = ribbon(&paths, class, road_width(34000.) as f64 * scale) else {
             continue;
         };
         commands.spawn((
@@ -375,17 +306,19 @@ pub fn build_roads(
             Ribbon(class),
         ));
     }
+    commands.insert_resource(paths);
 }
 
 /// Re-cut the ribbons when the camera has moved a noticeable step in scale.
 pub fn narrow_roads(
     view: Res<crate::View>,
-    feed: Res<Feed>,
+    paths: Option<Res<Paths>>,
     mut meshes: ResMut<Assets<Mesh>>,
     ribbons: Query<(&Ribbon, &Mesh3d)>,
     mut cut: Local<Option<i32>>,
 ) {
-    let width = road_width(view.span);
+    let Some(paths) = paths else { return };
+    let width = road_width(view.span).max(2.);
     let step = (width.ln() / 1.12f32.ln()).round() as i32;
     if *cut == Some(step) {
         return;
@@ -394,7 +327,7 @@ pub fn narrow_roads(
     let width = 1.12f32.powi(step) as f64;
     for (Ribbon(class), mesh) in &ribbons {
         let scale = CLASSES.iter().find(|c| c.0 == *class).map_or(1., |c| c.1);
-        if let Some(m) = ribbon(&feed, *class, width * scale) {
+        if let Some(m) = ribbon(&paths, *class, width * scale) {
             let _ = meshes.insert(&mesh.0, m);
         }
     }

@@ -1,7 +1,7 @@
 key = "hiking"
 name = "hiking"
 domain = "land"
-venue = "trail"
+venue = "outing"
 indoor = false
 rest = 35
 social = 8

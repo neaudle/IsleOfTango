@@ -137,6 +137,8 @@ pub struct Feed {
     pub seed: u64,
     pub data: Content,
     pub network: Arc<sim_core::geography::network::RoadNetwork>,
+    /// The one ground every thing in the scene stands on.
+    pub ground: Arc<sim_core::geography::ground::Ground>,
     pub view: Arc<Frame>,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<Arc<Frame>>>,
@@ -235,10 +237,12 @@ impl Feed {
                 }
             }
         });
+        let ground = Arc::new(sim_core::geography::ground::Ground::new(seed, &data));
         Self {
             seed,
             data,
             network,
+            ground,
             view,
             input,
             latest,

@@ -711,12 +711,21 @@ impl RoadNetwork {
     /// of road and metres climbed. Routes join wherever they share a point, so
     /// a junction in the middle of another route connects like any other.
     pub fn distance(&self, from: &str, to: &str) -> Option<(f64, f64)> {
+        self.path(from, to).map(|(m, up, _)| (m, up))
+    }
+
+    /// The same shortest way as `distance`, plus the polyline walked, in
+    /// island metres from the first site's road end to the second's.
+    pub fn path(&self, from: &str, to: &str) -> Option<(f64, f64, Vec<[f64; 3]>)> {
         let at = |n: &str| self.sites.iter().find(|s| s.name == n)?.reached;
         let (start, goal) = (key(&at(from)?), key(&at(to)?));
         let mut edges: BTreeMap<(i64, i64), Vec<((i64, i64), f64, f64)>> = BTreeMap::new();
+        let mut at_key: BTreeMap<(i64, i64), [f64; 3]> = BTreeMap::new();
         for r in &self.routes {
             for w in r.points.windows(2) {
                 let (a, b) = (key(&w[0]), key(&w[1]));
+                at_key.insert(a, w[0]);
+                at_key.insert(b, w[1]);
                 let m = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
                 let up = (w[1][2] - w[0][2]).max(0.);
                 let down = (w[0][2] - w[1][2]).max(0.);
@@ -725,6 +734,7 @@ impl RoadNetwork {
             }
         }
         let mut best: BTreeMap<(i64, i64), (f64, f64)> = BTreeMap::from([(start, (0., 0.))]);
+        let mut before: BTreeMap<(i64, i64), (i64, i64)> = BTreeMap::new();
         let mut open = BinaryHeap::from([(Reverse((0.0f64).to_bits()), start)]);
         while let Some((Reverse(bits), here)) = open.pop() {
             let (m, up) = best[&here];
@@ -732,12 +742,20 @@ impl RoadNetwork {
                 continue;
             }
             if here == goal {
-                return Some((m, up));
+                let mut points = vec![at_key[&goal]];
+                let mut k = goal;
+                while let Some(&prev) = before.get(&k) {
+                    points.push(at_key[&prev]);
+                    k = prev;
+                }
+                points.reverse();
+                return Some((m, up, points));
             }
             for &(next, dm, dup) in edges.get(&here).into_iter().flatten() {
                 let cost = (m + dm, up + dup);
                 if best.get(&next).is_none_or(|b| cost.0 < b.0) {
                     best.insert(next, cost);
+                    before.insert(next, here);
                     open.push((Reverse(cost.0.to_bits()), next));
                 }
             }
