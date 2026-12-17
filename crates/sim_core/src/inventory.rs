@@ -255,10 +255,10 @@ impl Sim {
         let name = self.s.data.items[item].name.clone();
         let giver = self.s.data.people[from].name.clone();
         let uses = self.get(from).item_uses[item];
-        let mut from_agent = self.edit(from);
+        let from_agent = self.edit(from);
         from_agent.inventory[item] -= 1;
         from_agent.item_uses[item] = 0;
-        let mut to_agent = self.edit(to);
+        let to_agent = self.edit(to);
         to_agent.inventory[item] += 1;
         to_agent.item_uses[item] = uses;
         self.s.stats.item_taken += 1;
@@ -279,7 +279,7 @@ impl Sim {
         Some(item)
     }
     pub fn use_item(&mut self, i: Id, item: Id) -> bool {
-        if i >= self.ids.len() {
+        if i >= self.agents.len() {
             return false;
         }
         let Some(definition) = self.s.data.items.get(item) else {
@@ -291,7 +291,7 @@ impl Sim {
         let name = definition.name.clone();
         let hunger = definition.hunger;
         {
-            let mut agent = self.edit(i);
+            let agent = self.edit(i);
             agent.inventory[item] -= 1;
             agent.hunger = agent.hunger.saturating_sub(hunger).max(0);
         }

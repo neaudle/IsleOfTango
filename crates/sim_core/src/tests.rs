@@ -10,7 +10,7 @@ pub(super) fn relocate(sim: &mut Sim, person: Id, room: Id) {
     }
     assert!(sim.present[old].remove(&person));
     assert!(sim.present[room].insert(person));
-    let mut agent = sim.edit(person);
+    let agent = sim.edit(person);
     agent.room = room;
     agent.act = Rest;
     agent.start = now;
@@ -178,4 +178,18 @@ fn berry_picker_works_on_the_meadow() {
     }
     println!("berry picker worked {worked} min on the meadow, {harvests} resource events");
     assert!(worked > 0 && harvests > 0);
+}
+
+#[test]
+fn midnight_settles_idle_time_even_between_batches() {
+    let mut sim = Sim::new(42, VILLAGE);
+    sim.s.clock.queue.clear();
+    sim.edit(0).practice[0] = 500;
+    sim.edit(0).idle[0] = 480;
+    sim.advance(1439);
+    assert_eq!(sim.get(0).practice[0], 500);
+    sim.advance(1440);
+    assert_eq!(sim.get(0).practice[0], 380);
+    sim.advance(2880);
+    assert_eq!(sim.get(0).practice[0], 380);
 }

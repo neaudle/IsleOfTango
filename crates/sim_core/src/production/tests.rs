@@ -435,7 +435,6 @@ fn nonedible_inventory_consumes_at_each_day_boundary() {
     sim.s.data.resources[water].renew = 0;
     sim.s.data.resources[water].daily_use = 20;
     sim.s.clock.now = 1439;
-    sim.s.day = 0;
     sim.s.clock.queue.clear();
     sim.advance(4319);
     assert_eq!(sim.s.inventory[water], 60);

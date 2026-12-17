@@ -58,7 +58,7 @@ pub fn resume_fingerprint(cfg: &Config) -> Result<String, Error> {
         let mut sim = cfg.scenario.build(cfg.seed, cfg.people)?;
         let split = cfg.minutes / 2 / cfg.chunk * cfg.chunk;
         advance_to(&mut sim, split, cfg.chunk, cfg.workers);
-        let text = serde_json::to_string(&sim.snapshot()).map_err(|e| Error(e.to_string()))?;
+        let text = serde_json::to_string(&sim.save_view()).map_err(|e| Error(e.to_string()))?;
         let (state, agents) =
             serde_json::from_str::<(sim_core::State, Vec<sim_core::Agent>)>(&text)
                 .map_err(|e| Error(e.to_string()))?;

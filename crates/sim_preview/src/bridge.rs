@@ -245,8 +245,8 @@ fn presentation_is_read_only() {
     }
     b.advance(a.s.clock.now);
     assert_eq!(
-        serde_json::to_vec(&a.snapshot()).unwrap(),
-        serde_json::to_vec(&b.snapshot()).unwrap()
+        serde_json::to_vec(&a.save_view()).unwrap(),
+        serde_json::to_vec(&b.save_view()).unwrap()
     )
 }
 #[test]

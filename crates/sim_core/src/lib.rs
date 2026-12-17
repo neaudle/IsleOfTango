@@ -38,7 +38,6 @@ pub use tides::{SeaState, TideState};
 pub use walk::{Leg, Position, Street, Surface, Waypoint};
 
 use Act::*;
-use bevy_ecs::prelude::{Component, Entity, Mut, World};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -55,6 +54,7 @@ pub fn draw(seed: u64, id: Id, t: Minute) -> u64 {
 #[derive(Default, Clone, Serialize, Deserialize, Debug)]
 pub struct Clock {
     pub now: Minute,
+    #[serde(skip)]
     pub queue: BTreeSet<(Minute, Id)>,
 }
 impl Clock {
@@ -81,8 +81,7 @@ pub struct Sim {
     /// Regional roads derived from relief; rebuilt on restore, never saved.
     pub network: std::sync::Arc<geography::network::RoadNetwork>,
     fetch: Vec<Option<[u32; 8]>>,
-    world: World,
-    ids: Vec<Entity>,
+    agents: Vec<Agent>,
     pub present: Vec<BTreeSet<Id>>,
     pub reserved: Vec<usize>,
     ferry_reserved: Vec<usize>,
@@ -93,10 +92,10 @@ pub struct Sim {
 }
 impl Sim {
     pub fn get(&self, i: Id) -> &Agent {
-        self.world.get(self.ids[i]).unwrap()
+        &self.agents[i]
     }
-    fn edit(&mut self, i: Id) -> Mut<'_, Agent> {
-        self.world.get_mut(self.ids[i]).unwrap()
+    fn edit(&mut self, i: Id) -> &mut Agent {
+        &mut self.agents[i]
     }
     fn log(
         &mut self,
@@ -149,23 +148,18 @@ impl Sim {
     }
     pub fn advance(&mut self, end: u64) {
         while self.s.clock.now < end {
+            let previous_day = self.s.clock.now / 1440;
             let batch = self.s.clock.next_batch(end);
-            let now = self.s.clock.now;
-            self.refresh_supplies(now);
+            for day in previous_day..self.s.clock.now / 1440 {
+                self.weather_streets(day);
+                self.refresh_supplies(day + 1);
+                self.settle_skills();
+            }
             if batch.is_empty() {
                 break;
             }
             for &i in &batch {
                 self.finish(i)
-            }
-            // A day the island slept through settles on the way in: a trade
-            // the resident never touched rusters, and the belief in it thins.
-            if self.s.clock.now / 1440 > now / 1440 {
-                for i in 0..self.s.data.people.len() {
-                    for (domain, idle) in self.get(i).idle.into_iter().enumerate() {
-                        self.settle(i, domain, idle);
-                    }
-                }
             }
             let t = std::time::Instant::now();
             let evaluate = |&i: &Id| {

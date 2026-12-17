@@ -4540,7 +4540,6 @@ dependencies = [
 name = "sim_core"
 version = "0.1.0"
 dependencies = [
- "bevy_ecs",
  "rayon",
  "serde",
  "toml",

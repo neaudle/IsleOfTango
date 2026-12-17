@@ -28,7 +28,6 @@ impl Sim {
                 o.slots = n
             }
         }
-        let mut clock = Clock::default();
         let mut agents = vec![];
         for (i, p) in data.people.iter().enumerate() {
             assert_eq!(p.id, i);
@@ -37,7 +36,6 @@ impl Sim {
             } else {
                 360 + draw(seed, i, 0) % 101
             };
-            clock.schedule(end, i);
             let mut bonds = BTreeMap::new();
             for q in &data.people {
                 if q.id != i
@@ -210,13 +208,12 @@ impl Sim {
                 container_uses,
                 version: 2,
                 seed,
-                clock,
+                clock: Clock::default(),
                 stock: data.supplies(n),
                 data,
                 stats: Stats::default(),
                 events: Default::default(),
 
-                day: 0,
             },
             agents,
         )

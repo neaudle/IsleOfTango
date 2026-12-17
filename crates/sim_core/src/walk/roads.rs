@@ -262,7 +262,7 @@ impl Sim {
         if ids.is_empty() {
             return None;
         }
-        let rain = geography::rain_mm(self.s.seed, self.s.day) as f64;
+        let rain = geography::rain_mm(self.s.seed, self.s.clock.now / 1440) as f64;
         let mut equivalent_m = 0.;
         for &id in ids {
             let edge = &self.s.data.streets()[id];
