@@ -18,7 +18,8 @@ pub use anomaly::{
 };
 pub use metrics::{
     Anomalies, Checks, Config, Finding, KernelCost, Report, RoutineHour, SettlementNeeds, Social,
-    SocialGraph, TravelStats, evaluate, fingerprint, resume_fingerprint, state_hash,
+    SocialGraph, Spread, SpreadPoint, TravelStats, evaluate, fingerprint, resume_fingerprint,
+    state_hash,
 };
 pub use scenario::Scenario;
 
@@ -155,6 +156,31 @@ mod tests {
         assert!(report.bonds.mean_partners > 1.);
         let biological: usize = report.needs.iter().map(|need| need.residents).sum();
         assert_eq!(biological, report.people - 4, "icons do not eat here");
+        assert_eq!(report.spread.residents as usize, biological);
+        assert_eq!(
+            report.spread.ever, report.spread.residents,
+            "the closure rumour stops short of the whole village"
+        );
+        assert!(
+            report.spread.peak_hearsay > 0,
+            "the rumour only ever spreads by direct observation"
+        );
+        assert!(report.spread.peak_holders >= report.spread.peak_same_day);
+        assert!(report.spread.peak_holders <= report.spread.residents);
+        assert!(report.spread.curve.len() <= 64, "the curve grew unbounded");
+        for pair in report.spread.curve.windows(2) {
+            assert!(
+                pair[1].minute > pair[0].minute,
+                "the curve went back in time"
+            );
+            assert!(
+                pair[1].holders >= pair[0].holders,
+                "the curve lost holders: {pair:?}"
+            );
+        }
+        let first = report.spread.first_minute.unwrap();
+        let last = report.spread.last_minute.unwrap();
+        assert!(first <= last && last <= report.minutes, "{first} to {last}");
         for need in report.needs.iter() {
             assert!(need.residents > 0, "{} has no residents", need.settlement);
         }

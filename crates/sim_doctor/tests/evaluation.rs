@@ -81,6 +81,11 @@ fn every_scenario_produces_a_full_report() {
         assert!(report.travel.legs > 0, "{pack} produced no travel");
         assert!(report.social.talk > 0, "{pack} produced no conversation");
         assert_eq!(report.routine.len(), report.settlements * 24);
+        assert!(
+            report.spread.residents > 0,
+            "{pack} has no residents to hear it"
+        );
+        assert!(report.spread.ever > 0, "{pack} produced no rumour");
         assert!(report.bonds.bonds > 0, "{pack} produced no bonds");
         assert!(report.bonds.mean_partners > 0., "{pack} produced no talk");
         assert_eq!(report.dropped_events, 0, "{pack} lost events");

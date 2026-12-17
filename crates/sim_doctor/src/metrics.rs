@@ -135,6 +135,32 @@ pub struct RoutineHour {
     pub at_work: u64,
 }
 
+/// How far the closure rumour had spread at one point in the window. `holders`
+/// counts residents that currently carry a belief, `same_day` the ones whose
+/// belief is dated today, and `hearsay` the ones that heard it from somebody else.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SpreadPoint {
+    pub minute: u64,
+    pub holders: u64,
+    pub same_day: u64,
+    pub hearsay: u64,
+}
+
+/// The spread of the closure rumour across the window. `curve` is sampled at most
+/// once every three simulated hours, so a long run cannot grow the report without
+/// bound.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Spread {
+    pub residents: u64,
+    pub ever: u64,
+    pub peak_holders: u64,
+    pub peak_same_day: u64,
+    pub peak_hearsay: u64,
+    pub first_minute: Option<u64>,
+    pub last_minute: Option<u64>,
+    pub curve: Vec<SpreadPoint>,
+}
+
 /// The shape of the bond network at the end of the window. Bond counts are
 /// directed, so a mutual pair counts twice, and strengths are the kernel's own
 /// resident-to-resident trust.
@@ -198,6 +224,7 @@ pub struct Report {
     pub travel: TravelStats,
     pub social: Social,
     pub bonds: SocialGraph,
+    pub spread: Spread,
     pub anomalies: Anomalies,
     pub dropped_events: u64,
     pub findings: Vec<Finding>,
@@ -323,7 +350,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         }
         sim.advance(end);
         folder.fold(&sim, cfg);
-        if end % 720 == 0 {
+        if end.is_multiple_of(720) {
             sim.check()
         }
         at = end;
@@ -497,6 +524,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         travel: folder.travel,
         social: folder.social,
         bonds,
+        spread: folder.spread.finish(),
         anomalies: folder.anomalies,
         failures: folder.failures,
         dropped_events: folder.dropped_events,
@@ -504,6 +532,90 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         findings_truncated: folder.truncated,
         checks,
     })
+}
+
+/// Tracks how the closure rumour moves through the village. A belief is the
+/// kernel's own: a resident whose belief names themselves as its source read the
+/// sign, and any other source names the resident they heard it from.
+#[derive(Clone, Debug, Default)]
+struct SpreadWatch {
+    seen: Vec<bool>,
+    machine: Vec<bool>,
+    minute: u64,
+    peak: u64,
+    peak_same_day: u64,
+    peak_hearsay: u64,
+    first: Option<u64>,
+    last: Option<u64>,
+    curve: Vec<SpreadPoint>,
+}
+
+impl SpreadWatch {
+    fn new(sim: &Sim, residents: usize) -> Self {
+        Self {
+            seen: vec![false; residents],
+            machine: (0..residents)
+                .map(|i| sim.s.data.people[i].machine.is_some())
+                .collect(),
+            ..Default::default()
+        }
+    }
+    fn fold(&mut self, sim: &Sim) {
+        let minute = sim.s.clock.now;
+        let day = minute / 1440;
+        let (mut holders, mut same_day, mut hearsay) = (0u64, 0u64, 0u64);
+        for i in 0..self.seen.len() {
+            if self.machine[i] {
+                continue;
+            }
+            let Some(belief) = sim.get(i).belief.as_ref() else {
+                continue;
+            };
+            self.seen[i] = true;
+            holders += 1;
+            if belief.day == day {
+                same_day += 1
+            }
+            if belief.source != i {
+                hearsay += 1
+            }
+        }
+        self.peak = self.peak.max(holders);
+        self.peak_same_day = self.peak_same_day.max(same_day);
+        self.peak_hearsay = self.peak_hearsay.max(hearsay);
+        if holders > 0 {
+            if self.first.is_none() {
+                self.first = Some(minute)
+            }
+            self.last = Some(minute)
+        }
+        let fresh = minute / 180 != self.minute / 180;
+        self.minute = minute;
+        let changed = self
+            .curve
+            .last()
+            .is_none_or(|point| point.holders != holders);
+        if (self.curve.is_empty() || (fresh && changed)) && self.curve.len() < 64 {
+            self.curve.push(SpreadPoint {
+                minute,
+                holders,
+                same_day,
+                hearsay,
+            })
+        }
+    }
+    fn finish(&self) -> Spread {
+        Spread {
+            residents: self.machine.iter().filter(|machine| !**machine).count() as u64,
+            ever: self.seen.iter().filter(|seen| **seen).count() as u64,
+            peak_holders: self.peak,
+            peak_same_day: self.peak_same_day,
+            peak_hearsay: self.peak_hearsay,
+            first_minute: self.first,
+            last_minute: self.last,
+            curve: self.curve.clone(),
+        }
+    }
 }
 
 /// Folds the bounded event ring after every sample. The kernel keeps the last 4,096
@@ -521,6 +633,7 @@ struct Folder {
     loops: Vec<FailureLoopWatch>,
     reversals: Vec<ReversalWatch>,
     partners: Vec<BTreeSet<usize>>,
+    spread: SpreadWatch,
     settlement: Vec<String>,
     home: Vec<usize>,
     limit: usize,
@@ -546,6 +659,7 @@ impl Folder {
             loops: vec![FailureLoopWatch::default(); residents],
             reversals: vec![ReversalWatch::default(); residents],
             partners: vec![BTreeSet::new(); residents],
+            spread: SpreadWatch::new(sim, residents),
             settlement: settlement.to_vec(),
             home: home.to_vec(),
             limit,
@@ -553,6 +667,7 @@ impl Folder {
     }
     fn fold(&mut self, sim: &Sim, cfg: &Config) {
         let total = sim.s.stats.events;
+        self.spread.fold(sim);
         let next = self.next_event;
         if let Some(first) = sim.s.events.front().map(|e| e.id)
             && first > next
@@ -795,6 +910,15 @@ impl Report {
             self.bonds.strongest,
             self.bonds.bondless,
             round(self.bonds.mean_partners),
+        );
+        let _ = writeln!(
+            out,
+            "rumour   {} of {} residents carried the closure belief, peak {} at once and {} of them by hearsay, first at minute {}",
+            self.spread.ever,
+            self.spread.residents,
+            self.spread.peak_holders,
+            self.spread.peak_hearsay,
+            self.spread.first_minute.unwrap_or_default(),
         );
         if !self.failures.is_empty() {
             let _ = writeln!(out, "failures");

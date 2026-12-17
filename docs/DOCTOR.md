@@ -30,6 +30,14 @@ finding is present, and exit code 3 means a determinism check failed.
 - **bonds** the shape of the bond network at the end of the window: directed bonds,
   mutual bonds, mean and peak trust, residents with no bond at all, and the mean
   number of distinct conversation partners per biological resident.
+- **rumour** how far the closure belief spread. A resident who carries the belief
+  and names themselves as its source read the sign; a resident who names somebody
+  else heard it from them. The report gives the count that ever carried it, the peak
+  carried at once, the peak of those that had it second-hand, and the first minute
+  anybody heard it. `curve` samples the spread at most once every three simulated
+  hours and stops at 64 points. The kernel never drops a belief, so `holders` only
+  ever grows; `same_day` is the count the kernel actually acts on, because the kernel
+  only avoids a district when the belief is dated today.
 - **needs** peak and mean hunger, peak fatigue, strain and cold, minutes above the
   kernel's hunger threshold and unfulfilled meal checks, per settlement.
 - **travel** completed legs from kernel events, plus sampled leg minutes. Leg
