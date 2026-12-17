@@ -116,3 +116,33 @@ fn island_roster() {
         }
     }
 }
+#[test]
+fn wild_places_are_walked_out_to() {
+    // The ridge, meadow and shores are rooms like any other: residents choose
+    // them for the open-air hobbies and walk there along real legs.
+    let mut s = Sim::new(42, VILLAGE);
+    let wild: Vec<Id> = (0..s.s.data.rooms.len())
+        .filter(|&j| {
+            ["ridge-trail", "north-point", "upper-meadow", "strand"]
+                .iter()
+                .any(|k| s.s.data.rooms[j].key.ends_with(k))
+        })
+        .collect();
+    assert_eq!(wild.len(), 4);
+    let mut visits = vec![std::collections::BTreeSet::new(); wild.len()];
+    let mut minutes = vec![0u32; wild.len()];
+    for t in (60..=1440 * 21).step_by(10) {
+        s.advance(t);
+        for i in 0..VILLAGE {
+            let a = s.get(i);
+            if a.act == Act::Personal
+                && let Some(k) = wild.iter().position(|&j| j == a.room)
+            {
+                visits[k].insert(i);
+                minutes[k] += 10;
+            }
+        }
+    }
+    println!("wild visitors {:?} minutes {:?}", visits.iter().map(|v| v.len()).collect::<Vec<_>>(), minutes);
+    assert!(minutes.iter().all(|&m| m > 0), "{minutes:?}");
+}

@@ -479,6 +479,7 @@ pub fn tint(
     feed: Res<crate::Feed>,
     view: Res<crate::View>,
     seasonal: Res<Seasonal>,
+    ground: Query<&MeshMaterial3d<StandardMaterial>, With<crate::terrain::Ground>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut seen: Local<Option<u64>>,
 ) {
@@ -514,4 +515,17 @@ pub fn tint(
         mix(0x70834b, 0x7fa84f, turning * 0.5)
     };
     paint(&seasonal.shrub, shrub);
+    // The regional ground wears the same season as the plates: its vertex
+    // colours are midsummer, so scale them by how far the grass has moved.
+    let summer = crate::scene::color(0x6c9a58).to_linear();
+    let k = |a: f32, b: f32| 1. + ((a / b.max(0.001)).clamp(0.4, 1.3) - 1.) * 0.3;
+    for h in &ground {
+        if let Some(m) = materials.get_mut(&h.0) {
+            m.base_color = Color::LinearRgba(LinearRgba::rgb(
+                k(grass.red, summer.red),
+                k(grass.green, summer.green),
+                k(grass.blue, summer.blue),
+            ));
+        }
+    }
 }

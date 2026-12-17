@@ -41,7 +41,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Optional real-world elevation data import
 - [ ] Persistent geographical changes
 - [ ] Named geographical features with local histories
-- [ ] Exploration and discovery
+- [ ] Exploration and discovery (first version: four wild rooms 62-65 in content/rooms/wild.toml, reached by real roads that wear with use; settlements name a `trail` and a `shore` room and hobbies use venue kinds trail/shore; seed 42 21 days via test `wild_places_are_walked_out_to`: 6-9 residents and 6,000-14,700 pastime minutes per place; 14 residents out at once at minute 8300 (`--list-carriers`, `--capture-room 63/64`); contrast: before this, those hobbies were done in the town's market walk. Limits: only leisure uses them, no discovery or knowledge of places yet, rooms must be at z=0 (no grade model), distances 0.7-1.5 km)
 - [ ] Multiple islands with independent settlements
 
 <a id="area-2"></a>

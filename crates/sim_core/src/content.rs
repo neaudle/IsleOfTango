@@ -288,6 +288,14 @@ pub struct Settlement {
     pub primary: String,
     pub backup: String,
     pub full_slots: usize,
+    /// A wild place the settlement's people walk out to for open-air hobbies
+    /// on foot: a ridge, a meadow. Absent in older content: they use the center.
+    #[serde(default)]
+    pub trail: Option<String>,
+    /// A stretch of coast the settlement's people go down to for the sea's
+    /// hobbies. Absent in older content: they use the center.
+    #[serde(default)]
+    pub shore: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
