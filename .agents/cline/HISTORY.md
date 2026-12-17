@@ -10,3 +10,4 @@
 - 2026-12-17: tested maintenance demand at 100/50 kg and 60/30 kg water/basalt per day. Both were rejected as regressions (month hunger checks rose to 309 and 323); retained validated baseline 20/5 kg and recorded the saturation case as blocked pending work-tied demand or export. Final baseline workspace suite: 39 tests green.
 - 2026-12-17: documented the implemented feature inventory in `docs/FEATURES.md`, explicitly excluding LLM integration, and updated the architecture and roadmap logistics state. `cargo test -p sim_core --release --locked` passed 29 release tests.
 - 2026-12-17: wired the resolved settlement diner cache into meal reserve planning, eliminating repeated resident scans. Release workspace: 39 tests green.
+- 2026-12-17: corrected `crates/sim_cli/examples/probe.rs` so each day initializes its own service-stock minimum and has no unused assignment warning. 30-day probe rerun completed and release workspace stayed green.
