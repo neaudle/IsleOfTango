@@ -89,7 +89,7 @@ fn hobby_domain<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
 /// The implement a resident holds right now, if any.
 pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
     match a.act {
-        Act::Eat if a.seat.is_some() => Some(Kind::Cup),
+        Act::Eat if at_table(d, a) => Some(Kind::Cup),
         Act::Work | Act::Assist => match d.rooms[a.room].domain.as_deref() {
             Some("sea") => Some(Kind::Rod),
             Some("mind") | Some("social") => Some(Kind::Book),
@@ -174,8 +174,8 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
             (None, Some("land")) => 0.3 * side * (phase * 2.).sin(),
             _ => -0.4,
         },
-        Act::Eat | Act::Rest if a.seat.is_some() && right => -1.05 + 0.45 * (phase * 1.7).sin(),
-        Act::Eat if a.seat.is_some() => -0.5,
+        Act::Eat | Act::Rest if at_table(d, a) && right => -1.05 + 0.45 * (phase * 1.7).sin(),
+        Act::Eat if at_table(d, a) => -0.5,
         Act::Talk => {
             if right {
                 -0.5 + 0.5 * (phase * 2.6).sin().max(-0.2)
@@ -243,15 +243,24 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
     }
 }
 
-/// Whether the resident is at home doing a pastime that is done sitting down.
+/// Eating at a counter seat the kernel assigned, or at the household table.
+pub fn at_table(d: &Content, a: &Pose) -> bool {
+    a.seat.is_some() || (a.act == Act::Eat && !d.rooms[a.room].beds.is_empty())
+}
+
+/// Whether the resident is at home doing something done sitting at the
+/// household table: a seated pastime, or a meal eaten at home.
 fn seated_pastime(d: &Content, a: &Pose) -> bool {
     let r = &d.rooms[a.room];
     !r.beds.is_empty()
-        && a.act == Act::Personal
-        && a.hobby.is_some_and(|h| {
-            let h = d.hobby(h);
-            h.indoor && matches!(h.domain.as_str(), "mind" | "craft")
-        })
+        && match a.act {
+            Act::Eat => true,
+            Act::Personal => a.hobby.is_some_and(|h| {
+                let h = d.hobby(h);
+                h.indoor && matches!(h.domain.as_str(), "mind" | "craft")
+            }),
+            _ => false,
+        }
 }
 
 /// A stool at the household table, turned to face it, for a seated pastime.
