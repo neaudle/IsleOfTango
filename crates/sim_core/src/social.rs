@@ -42,33 +42,56 @@ impl Sim {
             return vec![];
         }
         let now = self.s.clock.now;
-        if let Some(b) = self.get(i).belief.clone()
-            && b.district == self.s.data.district(p.to)
+        let district = self.s.data.district(p.to);
+        let day = now / 1440;
+        let recalled = if let Some(b) = self.get(i).belief.clone()
+            && b.district == district
             && b.closed
-            && b.day == now / 1440
+            && b.day == day
             && b.confidence >= 40
+        {
+            Some((b.source, b.evidence, b.confidence))
+        } else {
+            let observations = self.get(i).observations.clone();
+            observations.iter().rev().find_map(|&evidence| {
+                let event = self.s.events.iter().find(|event| event.id == evidence)?;
+                if event.time / 1440 != day
+                    || self.s.data.district(event.room) != district
+                {
+                    return None;
+                }
+                match event.payload {
+                    Payload::Service {
+                        closed: true,
+                        confidence,
+                    } if confidence >= 40 => Some((event.actor, evidence, confidence)),
+                    _ => None,
+                }
+            })
+        };
+        if let Some((source, evidence, _confidence)) = recalled
             && draw(self.s.seed, i, now) % 45 >= 12
         {
-            if b.source != i {
+            if source != i {
                 self.s.stats.reroutes += 1;
                 if self.s.stats.example.is_none() {
                     let original = self
                         .s
                         .events
                         .iter()
-                        .find(|e| e.id == b.evidence)
+                        .find(|e| e.id == evidence)
                         .map(|e| e.parents.first());
                     self.s.stats.example = Some(format!(
                         "minute {now}: {} chose store instead of cafe after {} reported closure (report #{}, prior evidence {:?}, decision #{})",
                         self.s.data.people[i].name,
-                        self.s.data.people[b.source].name,
-                        b.evidence,
+                        self.s.data.people[source].name,
+                        evidence,
                         original.flatten().copied().unwrap_or_default(),
                         self.s.stats.events + 1
                     ));
                 }
             }
-            return vec![b.evidence];
+            return vec![evidence];
         }
         vec![]
     }
@@ -237,10 +260,40 @@ impl Sim {
             if let Some(b) = self.get(x).belief.clone()
                 && b.day == now / 1440
                 && b.district == self.s.data.district(room)
-                && self.get(y).belief.as_ref().is_none_or(|k| k.day < b.day)
             {
                 let confidence = (b.confidence - 15 + self.get(y).bonds[&x].trust / 2).clamp(0, 95);
                 let note = format!("Cafe closed = {} confidence {confidence}", b.closed);
+                if let Some(existing) = self.get(y).belief.clone()
+                    && existing.district == b.district
+                    && existing.day == b.day
+                    && existing.closed != b.closed
+                {
+                    let evidence = self.log(
+                        x,
+                        "social",
+                        "share",
+                        Some(y),
+                        format!(
+                            "Competing account: {note}; prior account closed = {}",
+                            existing.closed
+                        ),
+                        vec![b.evidence, event, existing.evidence],
+                    );
+                    self.edit(y).cause = evidence;
+                    self.remember(
+                        y,
+                        evidence,
+                        format!(
+                            "Competing account: {note}; prior account closed = {}",
+                            existing.closed
+                        ),
+                    );
+                    self.s.stats.transfers += 1;
+                    break;
+                }
+                if self.get(y).belief.as_ref().is_some_and(|k| k.day >= b.day) {
+                    continue;
+                }
                 let evidence = self.log(
                     x,
                     "social",
