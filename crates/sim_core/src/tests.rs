@@ -146,3 +146,32 @@ fn wild_places_are_walked_out_to() {
     println!("wild visitors {:?} minutes {:?}", visits.iter().map(|v| v.len()).collect::<Vec<_>>(), minutes);
     assert!(minutes.iter().all(|&m| m > 0), "{minutes:?}");
 }
+#[test]
+fn berry_picker_works_on_the_meadow() {
+    // Wild berries are gathered where they grow: the picker's job room is the
+    // upper meadow, and the harvest is logged there rather than in the bakery.
+    let mut s = Sim::new(42, VILLAGE);
+    let meadow = (0..s.s.data.rooms.len())
+        .find(|&j| s.s.data.rooms[j].key == "bay-upper-meadow")
+        .unwrap();
+    let picker = (0..VILLAGE)
+        .find(|&i| s.s.data.people[i].role == "berry picker")
+        .unwrap();
+    assert_eq!(s.s.data.people[picker].job, meadow);
+    let (mut worked, mut harvests, mut seen) = (0, 0, 0);
+    for t in (60..=1440 * 14).step_by(10) {
+        s.advance(t);
+        if s.get(picker).act == Act::Work && s.get(picker).room == meadow {
+            worked += 10;
+        }
+        harvests += s
+            .s
+            .events
+            .iter()
+            .filter(|e| e.id >= seen && e.actor == picker && e.room == meadow && e.system == "resources")
+            .count();
+        seen = s.s.events.back().map_or(seen, |e| e.id + 1);
+    }
+    println!("berry picker worked {worked} min on the meadow, {harvests} resource events");
+    assert!(worked > 0 && harvests > 0);
+}
