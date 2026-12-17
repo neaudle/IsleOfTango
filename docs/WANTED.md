@@ -803,7 +803,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Character-following camera
 - [ ] Seamless zoom between island and room scales
 - [ ] Building cutaway views
-- [ ] Multiple simultaneous observation views
+- [ ] Multiple simultaneous observation views (first version: top-bar "Follow view" toggle opens a picture-in-picture over-the-shoulder camera on the selected resident, `crates/sim_preview/src/pip.rs`; checked seed 42 minute 5100 `--capture-resident 0 --pip`, Eva Holt seated at her home table; contrast: toggle off = single view. Limits: one fixed inset, no per-view tilt/zoom, not yet exercised with live clicking.)
 - [ ] Visual indication of actual ongoing activities
 
 <a id="area-30"></a>

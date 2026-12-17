@@ -143,7 +143,7 @@ pub fn atmosphere(
     feed: Res<Feed>,
     view: Res<View>,
     mut sun: Single<(&mut DirectionalLight, &mut Transform), With<IslandSun>>,
-    mut haze: Single<&mut DistanceFog, With<Camera3d>>,
+    mut haze: Single<&mut DistanceFog, With<crate::pip::MainCam>>,
     mut pier_lights: Query<&mut PointLight, With<PierLight>>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut clear: ResMut<ClearColor>,
@@ -317,6 +317,8 @@ pub fn setup(
     let d = &feed.data;
     commands.spawn((
         Camera3d::default(),
+        crate::pip::MainCam,
+        bevy_egui::PrimaryEguiContext,
         DistanceFog::default(),
         Projection::Orthographic(OrthographicProjection {
             near: -3000.,

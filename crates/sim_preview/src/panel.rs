@@ -74,7 +74,7 @@ pub fn panel(
     feed: Res<Feed>,
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
-    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let v = &mut *view;
@@ -187,6 +187,7 @@ pub fn panel(
                 {
                     let on = &mut watch.news;
                     ui.toggle_value(on, "News");
+                    ui.toggle_value(&mut watch.pip, "Follow view");
                 }
                 ui.toggle_value(&mut v.atmosphere, "World light")
                     .on_hover_text(
