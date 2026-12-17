@@ -1,5 +1,19 @@
 # Development handoff
 
+## 17 December 2026 / Unified space rewrite, slices 1 to 3 (uncommitted)
+
+Objective (user): one space with global coordinates; no village/outside boundary; unify road networks and the preview; destroy obsolete code. Plan: [decision 0003](docs/decisions/0003-unified-space.md).
+
+Done:
+- `WorldPos`/`HOME_ISLAND`/`Position.world`, `RoadNetwork::path`, `Sim::regional_leg` (slice 1).
+- `geography/ground.rs`: one `Ground` (flat foundations under rooms and non-trail streets, 300 m blend, smoothed relief beyond). `outposts.rs`: every far landmark becomes a `Portal::Trail` room (key `outpost-<slug>`), `Room.trail` holds the road polyline on `Ground`; added in `Sim::initial_state` (needs the seed), saved with rooms. walk.rs builds the leg from it, `leg_minutes` uses `regional_minutes`, roads.rs turns trail legs into `Street { trail: true }` so they wear. Hiking venue is now `outing` (nearest outpost per town).
+- Preview: deleted LAND_SECTIONS, REACH_SHORE, land_surface, shore bands, surf lines, wet sheet, plate-gap logic, regional/plate road cut. terrain.rs builds one 40 m ground from `Feed.ground`; ribbons and street cubes both widen with zoom; street cubes follow slope; shore stances find the waterline from `Ground`.
+- Evidence (release): sim_core 99 tests, full workspace green including doctor, sim_cli story test. New test `residents_are_found_out_on_the_island_between_towns`: hikers reach outposts and wear trail streets. Captures at span 400, 1500, 20000 looked right (target/town.png via `--capture-town 300 500 <span>`).
+
+Known issues / limits: mountains show a faint grid shading at far zoom (not chased; try more smoothing or a finer mesh near peaks). Hand-placed decor (Reach shed, apron, piers, `ambient` wave/rock details) still uses fixed coordinates and ignores `Ground`; the sea decor rocks and surf are gone. Ferry is still a 36 minute jump and sea hauls are abstract. Only hiking visits outposts. Trail time ignores weather and load. `Sim::regional_leg` is now redundant with trail rooms (kept, tested). HANDOFF.md still has a stale `UU` index entry from before this session.
+
+Next: (1) work expeditions: make harvest happen at the outpost room (Basalt Cut first) with real round trips, re-baseline doctor. (2) ferry as a leg over water. (3) retire remaining fixed-coordinate decor in scene.rs/ambient.rs by placing from `Ground` and room data. (4) archipelago: island anchors and `(island, room)` ids.
+
 ## 17 December 2026 / Work duties: merged to main together with the weather bulletin and terrain edits
 
 User: "everyone just stands at a counter", then "there should be a variety of different types of work". Work was one flat 100 minute `Act::Work`; only resource workplaces did anything distinct.
@@ -25,6 +39,44 @@ Limits and next: sea hauls are NOT affected (`rough_seas` still 227 to 254 per 6
 ## 17 December 2026 / Preview village-to-island seam (separate objective, uncommitted)
 
 Done in crates/sim_preview (terrain.rs, ambient.rs, main.rs): `GroundPaint` repaints regional ground vertex colours when season or wet/snow changes so land beside a plate equals the plate; island vegetation takes the season hue; regional road ribbons rescale with zoom (`narrow_roads`) and are cut at plate edges. Verified by captures only (`--capture-town 300 500 1200|3000`, `--minute 5100|248000`), `cargo test -p sim_preview` passed. Left: plate rock rim, flat top and its own shoreline vs the 70 m relief coast still show a faint edge; sandy beach stair-steps west of the village. Two intermediate captures showed fat unmasked bands I could not reproduce after rebuilding. The sim_core changes in the tree belong to the weather task above.
+
+## 17 December 2026 / Hunger follow-up: the cafe beside a carried portion
+
+Done. The second recommendation of the [packing-window note](docs/investigations/hunger-2026-12-17.md)
+was implemented and measured, and is deliberately left unmerged: letting a resident
+with a portion in hand consider a stocked, open and reachable counter meal
+(`planning.rs:70-91`) costs hunger, not saves it. Seed 42: the month goes from 6
+unmet checks to 14, the year from 247 checks and 98 episodes to 391 and 160, with
+1,783 more ferry departures suspended by wind, while all 167 workspace tests and
+the doctor's monthly bounds pass. The premise does not survive the checkout - the
+~12,000 counter meals the note blames on packing belong to the rejected
+window patch; this tree wraps 3,904 portions, eats 3,902 and the counter branch is
+already open whenever `carried_meal` finds nothing, so the edit moved counter meals
+by -258. The added option is nearly dead: a fed body only crosses the counter's
+overnight budget inside `240 < hunger < 250`, so the option mostly ties with the
+portion and wins the tie by arriving last, buying a second meal at low hunger and
+leaving the portion in the bag. The portion is still spent at hunger 238 against a
+line of 430, and 391 of 391 checks still land on a day with no portion wrapped yet.
+Full write-up with reproduction commands:
+[docs/investigations/hunger-counter-2026-12-17.md](docs/investigations/hunger-counter-2026-12-17.md).
+
+Committed on this branch on top of `36815ad`: the new kernel regression
+`planning::tests::a_portion_in_hand_is_the_only_meal_its_carrier_is_offered`, the
+write-up and the doc links; no rule under `crates/sim_core/src` changed. The
+regression passes on the committed rule and fails with the tested patch applied
+(`evidence/cline-hunger/counter-alongside-planning.patch`, uncommitted like the
+rest of `evidence/`). Locked release build with all targets,
+`cargo fmt --all -- --check`, 168 workspace tests, the seed-42 month (6 checks,
+peak 237 and 240, 0 invariant violations) and the seed-42 year (247 checks, 98
+episodes, 3,904 portions, 138,690 counter meals) all pass on the committed tree,
+byte-for-byte the recorded baseline. A second seed was skipped: the task asked
+for one only if the year improved, and it did not.
+
+Next, in order: (1) the first recommendation, the overnight budget for a carried
+portion at `planning.rs:66-68`, which is where the morning deficit lives; (2) the
+year-scale hunger bound for the doctor, since the month bounds and every kernel
+test pass with both rejected patches; (3) keep the on-site meal tests and the
+monthly doctor bounds.
 
 ## 17 December 2026 / Hunger follow-up: why packed lunches do not stop hunger
 

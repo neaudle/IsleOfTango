@@ -24,6 +24,8 @@ pub(super) struct Resolved {
     pub backup: Id,
     pub trail: Id,
     pub shore: Id,
+    /// The nearest far place a trail leads to, or the center without one.
+    pub outing: Id,
 }
 
 fn keys<'a>(items: impl Iterator<Item = &'a String>) -> Result<BTreeMap<&'a str, Id>, String> {
@@ -203,11 +205,24 @@ impl Content {
             {
                 return Err(format!("invalid local destinations for {}", t.key));
             }
+            let from = &self.rooms[center];
+            let outing = (0..self.rooms.len())
+                .filter(|&r| {
+                    matches!(self.rooms[r].portal, Portal::Trail)
+                        && index.districts[r] == id
+                        && self.rooms[r].rule() == Entry::Public
+                })
+                .min_by(|&a, &b| {
+                    let far = |r: Id| (self.rooms[r].x - from.x).hypot(self.rooms[r].y - from.y);
+                    far(a).total_cmp(&far(b))
+                })
+                .unwrap_or(center);
             index.towns.push(Resolved {
                 center,
                 gather,
                 trail,
                 shore,
+                outing,
                 primary,
                 backup,
                 visit: lookup(&towns, &t.visit)?,
@@ -256,6 +271,7 @@ impl Content {
                 "market" => Some(3),
                 "trail" => Some(4),
                 "shore" => Some(5),
+                "outing" => Some(6),
                 "home" => None,
                 _ => {
                     return Err(format!(
@@ -277,6 +293,7 @@ impl Content {
                                 town.primary,
                                 town.trail,
                                 town.shore,
+                                town.outing,
                             ][which];
                             // A room its people may not enter is no venue: the
                             // settlement takes its pleasure in the street.

@@ -12,6 +12,9 @@ pub enum Portal {
     Door,
     #[serde(rename = "path")]
     Path,
+    /// A far place joined to its parent by a regional trail, not a local street.
+    #[serde(rename = "trail")]
+    Trail,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FerryService {
@@ -49,6 +52,10 @@ pub struct Room {
     /// The skill family work here builds, named in `content/rooms/`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain: Option<String>,
+    /// For a `Trail` room: the ground walked from the parent's anchor to this
+    /// room's, in island metres. Rooms are saved, so the walk persists.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trail: Vec<[f64; 3]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

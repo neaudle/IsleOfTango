@@ -4,6 +4,9 @@ pub use roads::{Street, Surface};
 
 pub type Waypoint = [f64; 3];
 
+/// The only island the content describes so far. Namespacing starts here.
+pub const HOME_ISLAND: u16 = 0;
+
 #[derive(Clone, Debug)]
 pub(super) struct Link {
     yaw: f64,
@@ -23,7 +26,8 @@ pub struct Leg {
 }
 
 impl Leg {
-    fn new(points: Vec<Waypoint>) -> Self {
+    /// A leg along any polyline; distances are measured in 3D metres.
+    pub fn new(points: Vec<Waypoint>) -> Self {
         let mut distances = vec![0.];
         for pair in points.windows(2) {
             let [a, b] = [pair[0], pair[1]];
@@ -38,6 +42,17 @@ impl Leg {
     pub fn remaining(&self, t: f64) -> &[Waypoint] {
         let distance = self.distance(t);
         &self.points[self.distances.partition_point(|&d| d <= distance)..]
+    }
+    /// Total length in metres.
+    pub fn length(&self) -> f64 {
+        *self.distances.last().unwrap()
+    }
+    /// Metres climbed along the leg, counting only the way up.
+    pub fn ascent(&self) -> f64 {
+        self.points
+            .windows(2)
+            .map(|w| (w[1][2] - w[0][2]).max(0.))
+            .sum()
     }
     pub fn points(&self) -> &[Waypoint] {
         &self.points
@@ -72,6 +87,7 @@ impl Content {
         for (id, r) in self.rooms.iter().enumerate() {
             let parent = &self.rooms[r.parent];
             let stairs = matches!(r.portal, Portal::Stairs);
+            let trail = matches!(r.portal, Portal::Trail);
             let lower = self
                 .rooms
                 .iter()
@@ -111,7 +127,7 @@ impl Content {
                         || r.z - parent.z != 4.
                         || r.depth <= 10.
                         || parent.depth <= 10.))
-                || (!stairs && r.z != parent.z)
+                || (!stairs && !trail && r.z != parent.z)
             {
                 return Err(format!("invalid portal geometry for {}", r.key));
             }
@@ -143,6 +159,11 @@ impl Content {
                     lower.local(0., 0., 5.),
                     lower.local(0., 3., 5.),
                 ]);
+            }
+            if matches!(r.portal, Portal::Trail) && r.trail.len() >= 2 {
+                // Regional ground, walked from the parent out to this room.
+                points = r.trail.iter().rev().copied().collect();
+                points[0] = link.anchor;
             }
             points.push(links[r.parent].anchor);
             links[id].outward = Leg::new(points.clone());
@@ -415,6 +436,8 @@ pub struct Position<'a> {
     pub surface: Id,
     pub xyz: [f64; 3],
     pub heading: f64,
+    /// The same point in the shared frame that every island's coordinates use.
+    pub world: WorldPos,
 }
 impl Sim {
     pub fn position(&self, i: Id) -> Position<'_> {
@@ -439,6 +462,31 @@ impl Sim {
             surface: a.room,
             xyz,
             heading,
+            world: WorldPos::on(HOME_ISLAND, xyz),
         }
+    }
+}
+
+/// A point anywhere in the world: which island, then metres in that island's
+/// frame (x east, y north, z up). Rooms, legs and roads already share one frame
+/// per island, so this is the type a resident's position is reported in whether
+/// they are in a room, on a street, on a regional road or, later, between islands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorldPos {
+    pub island: u16,
+    pub xyz: [f64; 3],
+}
+
+impl WorldPos {
+    pub fn on(island: u16, xyz: [f64; 3]) -> Self {
+        Self { island, xyz }
+    }
+    /// Straight-line metres, or `None` across islands until the archipelago
+    /// frame (each island's anchor in latitude and longitude) exists.
+    pub fn distance(&self, other: &Self) -> Option<f64> {
+        (self.island == other.island).then(|| {
+            let [a, b] = [self.xyz, other.xyz];
+            (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2])
+        })
     }
 }

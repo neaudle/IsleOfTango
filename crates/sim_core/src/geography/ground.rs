@@ -1,0 +1,103 @@
+//! One ground for the whole island, in metres.
+//!
+//! Regional relief is the natural land. A settlement is built on a flat
+//! foundation at floor level around every room and street its people use, and
+//! the relief takes over with a smooth rise over `BLEND` metres. The same
+//! height answers for a doorstep, a regional trail and a summit, so nothing is
+//! "inside a village" or "outside" one: there is only distance from where
+//! people have levelled the ground.
+use super::relief;
+use crate::{Content, Portal};
+use std::collections::BTreeMap;
+
+/// Distance over which the relief rises from a foundation to its natural height.
+pub const BLEND: f64 = 300.;
+/// Beyond this distance from any foundation the ground is wholly natural.
+pub const REACH: f64 = 600.;
+const BUCKET: f64 = REACH;
+/// The relief has detail finer than any map cell: average a few samples.
+const SMOOTH: f64 = 70.;
+
+struct Foundation {
+    a: [f64; 2],
+    b: [f64; 2],
+    r: f64,
+}
+
+pub struct Ground {
+    seed: u64,
+    grid: BTreeMap<(i64, i64), Vec<Foundation>>,
+}
+
+fn cell(x: f64, y: f64) -> (i64, i64) {
+    ((x / BUCKET).floor() as i64, (y / BUCKET).floor() as i64)
+}
+
+impl Ground {
+    pub fn new(seed: u64, d: &Content) -> Self {
+        let mut grid: BTreeMap<(i64, i64), Vec<Foundation>> = BTreeMap::new();
+        let mut put = |f: Foundation| {
+            let (cx, cy) = cell((f.a[0] + f.b[0]) / 2., (f.a[1] + f.b[1]) / 2.);
+            grid.entry((cx, cy)).or_default().push(f);
+        };
+        for r in d
+            .rooms
+            .iter()
+            .filter(|r| !matches!(r.portal, Portal::Trail))
+        {
+            put(Foundation {
+                a: [r.x, r.y],
+                b: [r.x, r.y],
+                r: r.width.hypot(r.depth) / 2. + 6.,
+            });
+        }
+        for s in d.streets().iter().filter(|s| !s.trail) {
+            put(Foundation {
+                a: [s.a[0], s.a[1]],
+                b: [s.b[0], s.b[1]],
+                r: 8.,
+            });
+        }
+        Self { seed, grid }
+    }
+
+    /// Metres from the nearest levelled ground, 0 on it, capped at `REACH`.
+    pub fn gap(&self, x: f64, y: f64) -> f64 {
+        let (cx, cy) = cell(x, y);
+        let mut best = REACH;
+        for i in cx - 1..=cx + 1 {
+            for j in cy - 1..=cy + 1 {
+                for f in self.grid.get(&(i, j)).into_iter().flatten() {
+                    let v = [f.b[0] - f.a[0], f.b[1] - f.a[1]];
+                    let l = (v[0] * v[0] + v[1] * v[1]).max(1e-9);
+                    let t = (((x - f.a[0]) * v[0] + (y - f.a[1]) * v[1]) / l).clamp(0., 1.);
+                    let d = (x - f.a[0] - v[0] * t).hypot(y - f.a[1] - v[1] * t) - f.r;
+                    best = best.min(d.max(0.));
+                }
+            }
+        }
+        best
+    }
+
+    /// Natural relief averaged over a small neighbourhood.
+    pub fn natural(&self, x: f64, y: f64) -> f64 {
+        let mut sum = 0.;
+        for u in [-1., 0., 1.] {
+            for v in [-1., 0., 1.] {
+                sum += relief(self.seed, x + u * SMOOTH, y + v * SMOOTH);
+            }
+        }
+        sum / 9.
+    }
+
+    /// Ground height in metres; negative is below the sea's surface datum.
+    pub fn height(&self, x: f64, y: f64) -> f64 {
+        let gap = self.gap(x, y);
+        if gap <= 0. {
+            return 0.;
+        }
+        let s = (gap / BLEND).clamp(0., 1.);
+        let s = s * s * (3. - 2. * s);
+        self.natural(x, y) * s
+    }
+}
