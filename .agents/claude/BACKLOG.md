@@ -9,8 +9,7 @@ Observed deficiencies at 2410-01-04 seed 42 (baseline screenshots, main HEAD 382
 3. Homes are two beds in an empty box: no table, stove, storage, personal items.
 4. Pastimes outdoors (dancing, fishing, kites) have an arm animation but no venue props
    (shoreline spot for fishing, circle for dancing).
-5. Talk pairs: arms gesture, but pairs do not stand at conversational distance in a facing
-   pair (partner facing exists; spacing does not).
+5. Talk pairs and pastime circles: DONE (slice 4). Open: groups of 3+ talkers, friends walking together.
 6. Carrying: no item shown in hand for packed meals / harvest deliveries (read Agent.inventory).
 7. Weather: wind sway on grass, rain streaks, puddles from drainage grid, snow cover.
 8. Observer tools: "jump to interesting event", relationship overlay, path overlay for selected.

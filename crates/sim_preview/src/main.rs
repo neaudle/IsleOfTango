@@ -407,21 +407,54 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (world(point), Some(h), walking);
     }
     // Display offsets spread stationary occupants around a shared activity anchor.
-    let r = &d.rooms[a.room];
-    let offset = if r.building == "outside" {
-        5.
-    } else if r.z > 0. {
-        0.2
-    } else {
-        1.
-    };
-    let t = i as f32 * 2.39996;
-    (
+    let spot = |k: usize| {
+        let r = &d.rooms[a.room];
+        let offset = if r.building == "outside" {
+            5.
+        } else if r.z > 0. {
+            0.2
+        } else {
+            1.
+        };
+        let t = k as f32 * 2.39996;
         world(d.anchor(a.room))
-            + Vec3::new(t.cos(), 0., t.sin()) * (1.3 + (i % 5) as f32 * 0.55) * offset,
-        None,
-        false,
-    )
+            + Vec3::new(t.cos(), 0., t.sin()) * (1.3 + (k % 5) as f32 * 0.55) * offset
+    };
+    // Two residents who are talking to each other stand a pace apart, face to
+    // face, at the place the lower-numbered of them would have stood.
+    if a.act == Act::Talk
+        && let Some(j) = a.partner
+        && let Some(b) = f.poses.get(j)
+        && b.act == Act::Talk
+        && b.partner == Some(i)
+        && b.room == a.room
+    {
+        let lead = spot(i.min(j));
+        if i < j {
+            return (lead, None, false);
+        }
+        let t = i.min(j) as f32 * 1.13;
+        return (lead + Vec3::new(t.cos(), 0., t.sin()) * 1.15, None, false);
+    }
+    // Pastimes shared in one room form a ring around its anchor, everyone
+    // turned to the middle, as dancers and listeners do.
+    let sharing = |b: &Pose| b.act == Act::Personal && b.hobby.is_some() && b.room == a.room;
+    if sharing(a) {
+        let crowd: Vec<usize> = (0..f.poses.len())
+            .filter(|&k| sharing(&f.poses[k]))
+            .collect();
+        if crowd.len() > 2 {
+            let n = crowd.iter().position(|&k| k == i).unwrap_or(0);
+            let r = &d.rooms[a.room];
+            let outside = r.building == "outside";
+            let radius = (1.6 + crowd.len() as f32 * 0.34).min(if outside { 7. } else { 4.5 });
+            let th = n as f32 / crowd.len() as f32 * std::f32::consts::TAU;
+            let at = world(d.anchor(a.room)) + Vec3::new(th.cos(), 0., th.sin()) * radius;
+            let psi = (-th.cos()).atan2(-th.sin());
+            return (at, Some(std::f64::consts::FRAC_PI_2 - psi as f64), false);
+        }
+    }
+    (spot(i), None, false)
 }
 fn animate(
     feed: Res<Feed>,
