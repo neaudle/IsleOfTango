@@ -11,3 +11,6 @@
 - Verify visually: `sim_preview.exe 42 --minute 5100 --capture-room 5` writes target/room.png;
   `--capture` writes target/tango-*.png; `--capture-resident N`.
 - Next: see BACKLOG.md.
+
+## Status 2026-12-17
+Slices 1-13 are on `main` (fast-forward merged after each; `claude/living-world` equals main sans others' work). Preview modules mine: activity.rs, smoke.rs, lights.rs, ambient.rs. Capture helpers: `--capture-room N`, `--capture-town X Z SPAN`, `--capture-resident N [--close]`, `--list-carriers`, `--force-rain`.
