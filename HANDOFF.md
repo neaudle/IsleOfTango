@@ -2,7 +2,7 @@
 
 ## Current objective
 
-2026-12-17. Verified renewable favors and two-sided partner counts. Fixed mutual trust counting in sim_doctor/src/metrics.rs. Seed 42 month had 372 reciprocal positive pairs vs 628 reported. Added independent directed-edge test in tests/evaluation.rs. All 109 tests passed, report confirmed 372. Next fix home meals in sim_core/src/lib.rs. Finishing a meal checks only the first occupied inventory slot and can erase hunger without using food when equipment precedes the meal.
+2026-12-17. Verified inventory extraction and home meal accounting after the content and social changes. Next audit service meals in sim_core/src/lib.rs (finish, eat_update). One stock unit currently reduces hunger and can add a carried portion. Check intended serving sizes, bag limits and legacy counter behavior before changing stock accounting. Preserve the home-meal test in inventory.rs.
 
 ## Coordination
 
@@ -16,4 +16,6 @@ Use content/README.md for the 11 embedded TOML files and docs/ARCHITECTURE.md fo
 
 ## Verification
 
-Locked release workspace build and 109 tests passed. Seed 42 month matched day-15 restore, including four-worker checks in sim_doctor. Year completed without invariant failures. See PROGRESS.md. Existing unused mut warning in sim_core container test. Run cargo test --release --workspace --locked and cargo build --release --workspace --locked.
+Locked release workspace build and 110 tests passed. Seed 42 month and year matched pre-inventory-refactor saves. Month matched day-15 restore. sim_doctor checks one and four workers. Seed 7 month also passed invariants. See PROGRESS.md for hashes and behavioral measurements.
+
+Run cargo test --release --workspace --locked and cargo build --release --workspace --locked. For observations run target/release/sim_doctor.exe --seed 42 --days 30 and target/release/sim_cli.exe --seed 42 --days 365 --report.

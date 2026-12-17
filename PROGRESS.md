@@ -64,3 +64,7 @@ Locked release build and 108 tests passed. Month fresh and day-15-resumed SHA-25
 The isolation scenario starts without bonds. Seed 42 received one conversation over six days while seeds 7 and 19 had none for that resident. Partner counts now include invitees. The monthly check requires at least five partners (observed minimum 14) and 1?40 residents repeatedly oscillating (observed 17). Earlier checks required exactly five and at least 20 respectively. Older reports lack outstanding favor counts and deserialize them as zero.
 
 Mutual trust now requires two positive directed opinions and counts each pair once. The seed-42 month report matched 372 pairs independently counted from the snapshot (previous report 628). The focused view uses the same pass. Locked workspace release build and 109 tests passed.
+
+## Home meal accounting
+
+Extracted container operations and carried meal lookup to inventory.rs. Planning, start and completion now find food even after a nonfood slot. A missing carried meal no longer resets hunger. The new regression restores an active meal with a rain cape before stew and checks that direct use of the last portion during the action cannot grant duplicate relief. Locked release workspace build and 110 tests passed. The seed-42 month and year snapshots remained byte-identical to the favors checkpoint. The seed-7 month recorded 978 accepted assists, 117 hunger checks and zero invariant violations.

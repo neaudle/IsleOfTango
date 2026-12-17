@@ -1,5 +1,6 @@
 pub const VILLAGE: usize = 74;
 mod access;
+mod inventory;
 mod layout;
 mod walk;
 pub use access::Entry;
@@ -773,170 +774,6 @@ impl Sim {
     pub fn get(&self, i: Id) -> &Agent {
         self.world.get(self.ids[i]).unwrap()
     }
-    pub fn container_item_count(&self, container: Id, item: Id) -> Option<usize> {
-        self.s
-            .container_inventory
-            .get(container)?
-            .get(item)
-            .copied()
-    }
-    pub fn carried_capacity(&self, i: Id) -> usize {
-        self.s
-            .data
-            .containers
-            .iter()
-            .filter(|container| {
-                container.owner == Some(i)
-                    && matches!(container.category.as_str(), "backpack" | "bag")
-            })
-            .map(|container| container.capacity)
-            .sum()
-    }
-    fn personal_item_count(&self, i: Id) -> usize {
-        self.get(i)
-            .inventory
-            .iter()
-            .enumerate()
-            .filter(|(item, _)| self.s.data.items[*item].category != "tool")
-            .map(|(_, count)| count)
-            .sum()
-    }
-    pub fn take_item_from_container(&mut self, i: Id, item: Id, container: Id) -> bool {
-        if item >= self.s.data.items.len() || container >= self.s.data.containers.len() {
-            return false;
-        }
-        let container_data = match self.s.data.containers.get(container) {
-            Some(container) => container,
-            None => return false,
-        };
-        let accessible = match container_data.category.as_str() {
-            "storage" => {
-                container_data.room == Some(self.get(i).room)
-                    && self.s.data.can_enter(i, self.get(i).room)
-            }
-            "backpack" | "bag" => container_data.owner == Some(i),
-            _ => false,
-        };
-        let is_tool = self.s.data.items[item].category == "tool";
-        if !accessible
-            || (!is_tool && self.personal_item_count(i) >= self.carried_capacity(i))
-            || self.get(i).inventory[item] >= self.s.data.items[item].stack
-            || self.s.container_inventory[container][item] == 0
-        {
-            return false;
-        }
-        let uses = if is_tool {
-            self.s.container_uses[container][item]
-        } else {
-            0
-        };
-        self.s.container_inventory[container][item] -= 1;
-        self.edit(i).inventory[item] += 1;
-        if is_tool {
-            self.s.container_uses[container][item] = 0;
-            self.edit(i).item_uses[item] = uses;
-        }
-        self.s.stats.item_taken += 1;
-        self.log(
-            i,
-            "items",
-            "take",
-            None,
-            format!(
-                "{}: taken {}",
-                self.s.data.containers[container].name, self.s.data.items[item].name
-            ),
-            vec![],
-        );
-        self.s.events.back_mut().unwrap().payload = Payload::Item {
-            item,
-            container: Some(container),
-            quantity: 1,
-            used: false,
-        };
-        true
-    }
-    pub fn place_item(&mut self, i: Id, item: Id, container: Id) -> bool {
-        if item >= self.s.data.items.len() || container >= self.s.data.containers.len() {
-            return false;
-        }
-        let container_data = match self.s.data.containers.get(container) {
-            Some(container) => container,
-            None => return false,
-        };
-        let stored = match container_data.category.as_str() {
-            "storage" => container_data.room == Some(self.get(i).room),
-            "backpack" | "bag" => container_data.owner == Some(i),
-            _ => false,
-        };
-        if !stored || self.get(i).inventory.get(item).copied().unwrap_or_default() == 0 {
-            return false;
-        }
-        let container_capacity = container_data.capacity;
-        let container_name = container_data.name.clone();
-        let item_name = self.s.data.items[item].name.clone();
-        let is_tool = self.s.data.items[item].category == "tool";
-        let total: usize = self.s.container_inventory[container].iter().sum();
-        if total >= container_capacity
-            || (is_tool && self.s.container_inventory[container][item] > 0)
-        {
-            return false;
-        }
-        let uses = if is_tool {
-            self.get(i).item_uses[item]
-        } else {
-            0
-        };
-        self.s.container_inventory[container][item] += 1;
-        self.edit(i).inventory[item] -= 1;
-        if is_tool {
-            self.edit(i).item_uses[item] = 0;
-            self.s.container_uses[container][item] = uses;
-        }
-        self.s.stats.item_taken += 1;
-        self.log(
-            i,
-            "items",
-            "place",
-            None,
-            format!("{container_name}: placed {item_name}"),
-            vec![],
-        );
-        self.s.events.back_mut().unwrap().payload = Payload::Item {
-            item,
-            container: Some(container),
-            quantity: 1,
-            used: false,
-        };
-        true
-    }
-    pub fn use_item(&mut self, i: Id, item: Id) -> bool {
-        if i >= self.ids.len() {
-            return false;
-        }
-        let Some(definition) = self.s.data.items.get(item) else {
-            return false;
-        };
-        if definition.category != "meal" || self.get(i).inventory[item] == 0 {
-            return false;
-        }
-        let name = definition.name.clone();
-        let hunger = definition.hunger;
-        {
-            let mut agent = self.edit(i);
-            agent.inventory[item] -= 1;
-            agent.hunger = agent.hunger.saturating_sub(hunger).max(0);
-        }
-        self.s.stats.item_used += 1;
-        self.log(i, "items", "use", None, format!("consumed {name}"), vec![]);
-        self.s.events.back_mut().unwrap().payload = Payload::Item {
-            item,
-            container: None,
-            quantity: 1,
-            used: true,
-        };
-        true
-    }
     fn edit(&mut self, i: Id) -> Mut<'_, Agent> {
         self.world.get_mut(self.ids[i]).unwrap()
     }
@@ -1161,27 +998,17 @@ impl Sim {
                     Some((None, i32::MAX, false))
                 }
             } else {
-                let item = self
-                    .get(i)
-                    .inventory
-                    .iter()
-                    .enumerate()
-                    .find(|(_, count)| **count > 0)
-                    .filter(|(item, _)| self.s.data.items[*item].category == "meal")
-                    .map(|(item, _)| item);
-                item.map(|item| (Some(item), self.s.data.items[item].hunger, false))
-                    .or(Some((None, i32::MAX, false)))
+                self.carried_meal(i)
+                    .map(|item| (Some(item), self.s.data.items[item].hunger, false))
             }
         } else {
             None
         };
-        if let Some((item, _, add)) = eat_update {
-            if let Some(_) = item {
-                if add {
-                    self.s.stats.item_taken += 1;
-                } else {
-                    self.s.stats.item_used += 1;
-                }
+        if let Some((Some(_), _, add)) = eat_update {
+            if add {
+                self.s.stats.item_taken += 1;
+            } else {
+                self.s.stats.item_used += 1;
             }
         }
         {
@@ -1203,14 +1030,11 @@ impl Sim {
                 .max(0);
                 if let Some((item, hunger, add)) = eat_update {
                     if let Some(item) = item {
-                        a.hunger = if add {
-                            a.hunger.saturating_sub(hunger).max(0)
-                        } else {
-                            a.inventory[item] -= 1;
-                            a.hunger.saturating_sub(hunger).max(0)
-                        };
+                        a.hunger = a.hunger.saturating_sub(hunger).max(0);
                         if add {
                             a.inventory[item] += 1;
+                        } else {
+                            a.inventory[item] -= 1;
                         }
                     } else {
                         a.hunger = 0;
@@ -1292,12 +1116,7 @@ impl Sim {
                 },
                 None,
             );
-            if a.hunger > 250
-                && a.inventory
-                    .iter()
-                    .enumerate()
-                    .any(|(item, &count)| count > 0 && self.s.data.items[item].category == "meal")
-            {
+            if a.hunger > 250 && self.carried_meal(i).is_some() {
                 add(Eat, p.home, a.hunger / 2 + 220, None);
             }
             add(
@@ -1535,15 +1354,7 @@ impl Sim {
             Eat => {
                 if self.s.data.index.counters[here].is_none() {
                     assert_eq!(here, p.home);
-                    if !self
-                        .get(i)
-                        .inventory
-                        .iter()
-                        .enumerate()
-                        .any(|(item, &count)| {
-                            count > 0 && self.s.data.items[item].category == "meal"
-                        })
-                    {
+                    if self.carried_meal(i).is_none() {
                         return self.fail(i, "no carried meal");
                     }
                     25
@@ -2472,7 +2283,7 @@ mod tests {
 
     #[test]
     fn invalid_container_placement_is_rejected() {
-        let mut sim = Sim::new(42, VILLAGE);
+        let sim = Sim::new(42, VILLAGE);
         let mut data = sim.s.data.clone();
         data.containers.push(Container {
             key: "invalid-bag".into(),

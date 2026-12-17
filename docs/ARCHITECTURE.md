@@ -12,6 +12,7 @@ Start in [sim_core](../crates/sim_core/src/lib.rs) for the clock, save state and
 
 - [Layout](../crates/sim_core/src/layout.rs) resolves content keys. [Access](../crates/sim_core/src/access.rs) gates entry and [walk](../crates/sim_core/src/walk.rs) builds movement paths.
 - [Social](../crates/sim_core/src/social.rs) selects contacts, interrupts activities on acceptance and updates directed bonds. [Knowledge](../crates/sim_core/src/knowledge.rs) owns observation, bounded memory, service reports and decision evidence. Pass the accepted event ID into sharing so the report can cite it.
+- [Inventory](../crates/sim_core/src/inventory.rs) owns container transfers, direct use and carried meal selection. Planning, starting and finishing a home meal all query `carried_meal`. A meal removed during the action provides no further relief at completion.
 - [Simulation rules](SIMULATION.md) describe daily replenishment, production and needs. See sim_cli for archives and sim_doctor for offline diagnostics.
 
 ## Version 2 content and migration
