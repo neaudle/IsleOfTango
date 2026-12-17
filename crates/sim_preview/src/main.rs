@@ -138,6 +138,7 @@ fn main() {
                 ambient::sway,
                 ambient::surge,
                 ambient::dampen,
+                ambient::drift_clouds,
                 atmosphere,
                 capture,
             )
