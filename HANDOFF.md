@@ -14,9 +14,13 @@ Next: look at it in sim_preview and tune places. Let a duty depend on what the w
 
 Tree note: mid-session the tree was reset with `git stash` and later restored. The weather and preview terrain edits below are another objective's; `cargo fmt --all` touched them for formatting only.
 
-## 17 December 2026 / Current objective: residents plan around the weather bulletin
+## 17 December 2026 / Residents plan around the weather bulletin (done, on main)
 
-In progress (user asked for the coolest features). Baseline seed 42, 60 days: 249 `rough_seas` haul cancellations and 594 `ferry suspended by wind` failures because nobody anticipates wind. Plan: forecast.rs gets a 06:00/18:00 bulletin with lead-time error, planning.rs lets residents avoid or hurry ferry crossings and sea hauls on it, and a `weather/heed` event records the changed choice. Compare counts before/after and update this entry with the result.
+Done. `forecast.rs` issues a bulletin at 06:00 and 18:00 (`bulletin_issued`, `wind_outlook`, `expected_gale`). Its wind for a three-hour block is the true wind plus a seeded error fixed per bulletin that grows with lead and fades to the climate's middle wind by 48 h. `planning.rs::heed_bulletin` reads it for ferry legs only: a crossing the bulletin expects the ferry to refuse is worth 70 less (a due meal, `Eat`, is exempt), and a resident on the far shore with hunger under 120 gets +60 for resting at home, or sleeping there after 18:00, if a gale is expected within five hours. When that flips the choice the commit logs `weather/heed` (`Payload::Heed`, `stats.heeded`); `choose` appends ` | bulletin Act|room|wind|limit` to its trace and `lib.rs` reads it back with `planning::heeded`.
+
+Evidence, seed 42, 60 days (release): `ferry suspended by wind` failures 594 to 365, `heed` events 563. Year audit: 3,190 heeded choices, hungry checks 57 and 142 (earlier 247 total). Monthly doctor bounds hold; unmet meals 9 and 6. Measured traps: an unconditional hurry-home boost gave Lantern Bay 73 unmet meals (bound 60), which is why it needs hunger under 120; the first version also sent residents to sleep at 11:00. The reversal count in the doctor month went from a few to 0 because the ferry back-and-forth that caused them is mostly gone, so `evaluation.rs` now bounds it with `<= 40` (the detector is tested in anomaly.rs).
+
+Limits and next: sea hauls are NOT affected (`rough_seas` still 227 to 254 per 60 days, because planning already reads the true sea state when a resident stands in the district). The bulletin is one shared belief, not read, heard or misheard by individuals, and nobody tells a neighbour. Fog delays, rain gear and outdoor pastimes ignore it. Next: make people hear it (radio at home, a notice at the quay, gossip), let hauls use it for the open-sea crew, and make a resident who has just been turned back at the ferry remember it for the block.
 
 ## 17 December 2026 / Preview village-to-island seam (separate objective, uncommitted)
 
