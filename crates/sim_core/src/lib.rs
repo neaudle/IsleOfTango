@@ -19,6 +19,7 @@ mod state;
 mod tides;
 mod walk;
 mod weather;
+mod wind;
 
 #[cfg(test)]
 mod tests;
