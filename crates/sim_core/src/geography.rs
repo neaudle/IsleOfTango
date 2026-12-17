@@ -1,5 +1,7 @@
 //! Regional relief in metres. Local building and landing surveys take precedence.
 use crate::{Landmark, draw};
+mod drainage;
+pub use drainage::{Drainage, rain_mm};
 
 pub fn relief(seed: u64, x: f64, y: f64) -> f64 {
     let (x, y) = (x / 1000., y / 1000.);
@@ -42,7 +44,12 @@ pub fn relief(seed: u64, x: f64, y: f64) -> f64 {
     let ridge = cone(21., -4.6, 6., 3.).max(0.) * 125.;
     let west = cone(-3., -1.8, 4., 3.).max(0.) * 145.;
     let z = (65. + peak.max(ridge).max(west)) * (1. + rough * 0.28);
-    z.min(edge * (260. + 100. * rough))
+    let z = z.min(edge * (260. + 100. * rough));
+    // An enclosed volcanic basin at the surveyed Crater Lake landmark.
+    let radius = (x - 13.6).hypot((y + 0.9) * 1.2);
+    let blend = ((1.3 - radius) / 0.6).clamp(0., 1.);
+    let bowl = 560. + 140. * radius.min(0.65) + rough * 6.;
+    z + (bowl - z) * blend
 }
 
 #[derive(Debug, PartialEq)]

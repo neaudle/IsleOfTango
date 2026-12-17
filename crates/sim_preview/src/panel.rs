@@ -667,6 +667,17 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 egui::Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
                 C::WHITE,
             );
+            let drainage = &feed.view.drainage;
+            let day = feed.view.minute / 1440;
+            let rain = sim_core::geography::rain_mm(feed.seed, day);
+            let blue = C::from_rgb(97, 208, 235);
+            for ((x,y),(u,w),cells) in drainage.channels() {
+                let width = (cells as f32 / 55.).sqrt().clamp(0.7,2.5);
+                p.line_segment([xy(x,y),xy(u,w)], (width,blue));
+            }
+            for (x,y) in drainage.pools() {
+                p.rect_filled(egui::Rect::from_center_size(xy(x,y),egui::vec2(3.2,3.2)),0.,C::from_rgb(52,161,200));
+            }
             if let Some(pt) = ui.ctx().pointer_hover_pos().filter(|pt| r.contains(*pt)) {
                 let x = (pt.x - r.left() - 20.) as f64 * d.span_m / 630. - 10000.;
                 let y = (pt.y - r.center().y) as f64 / 0.01575;
@@ -780,13 +791,18 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 d.population,
                 f64::from(feed.view.poses.len() as u32)
             ));
+            ui.colored_label(blue, format!("Streams and pools   /   200 m grid   /   {rain} mm of rain today"));
             for (i, r) in d.resources.iter().enumerate() {
                 let site = &d.landmarks[r.site];
                 let mut line = format!(
                     "{}   {} / {} kg   +{} daily   /   {}",
                     r.name, feed.view.resources[i], r.limit, r.renew, site.name
                 );
-                if let Some(sea) = &feed.view.seas[r.site] {
+                if r.key == "spring-water" {
+                    let yield_kg = drainage.renewal(feed.seed, day+1, r, site);
+                    ui.colored_label(blue,format!("{}   {} ha   /   {} of {} kg   /   +{} kg at midnight before cap   /   {} kg stored",
+                        site.name, drainage.catchment_ha(site), feed.view.resources[i], r.limit, yield_kg, feed.view.stores[i]));
+                } else if let Some(sea) = &feed.view.seas[r.site] {
                     line.push_str(&format!(
                         "   |   {} {} km/h   /   {:.2} km fetch   /   {}",
                         sea.from,

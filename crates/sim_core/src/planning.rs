@@ -63,16 +63,22 @@ impl Sim {
                 },
                 None,
             );
-            if a.hunger > 250 && self.carried_meal(i).is_some() {
-                add(Eat, p.home, a.hunger / 2 + 220, None);
+            if let Some(item) = self.carried_meal(i)
+                && a.hunger >= self.s.data.items[item].hunger
+            {
+                // Use the portion already paid for before queuing again.
+                add(Eat, p.home, a.hunger / 2 + 270, None);
             }
             if !waiting(service) {
+                let counter = &self.s.data.objects[service];
+                // Leave enough margin to finish breakfast after a full night's sleep.
+                let overnight = self.s.data.bodies[p.body].sleep / 3 + counter.minutes;
+
                 add(
                     Eat,
-                    self.s.data.objects[service].room,
-                    // Avoid starting a long sleep that would leave us hungry on waking.
+                    counter.room,
                     a.hunger / 2
-                        + if a.hunger + self.s.data.bodies[p.body].sleep as i32 / 3 > 430 {
+                        + if i64::from(a.hunger) + overnight as i64 > 430 {
                             250
                         } else {
                             0
