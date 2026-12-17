@@ -587,6 +587,45 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
             });
         });
 }
+fn crossing_uses(d: &sim_core::Content, from: usize, to: usize, ferry: usize) -> bool {
+    // Match the kernel's reservation key, but use only published active legs.
+    d.district(from) != d.district(to)
+        && [from, to]
+            .into_iter()
+            .find(|&i| matches!(d.rooms[i].portal, sim_core::Portal::Ferry))
+            == Some(ferry)
+}
+
+fn sailing_progress(start: u64, end: u64, now: f64) -> f32 {
+    ((now - start as f64) / end.saturating_sub(start).max(1) as f64).clamp(0., 1.) as f32
+}
+
+fn ferry_chart_point(a: Pos2, b: Pos2, t: f32) -> Pos2 {
+    // Schematic sea lane bows towards open water, rather than crossing the mountains.
+    a + (b - a) * t
+        + egui::vec2(
+            0.,
+            (b.x - a.x).abs() * 0.41 * (std::f32::consts::PI * t).sin(),
+        )
+}
+
+#[test]
+fn ferry_chart_distinguishes_boarded_crossings_from_local_walks() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = &sim.s.data;
+    let ferry = d.rooms.iter().position(|r| r.key == "bay-ferry").unwrap();
+    let other = d.rooms[ferry].parent;
+    assert!(crossing_uses(d, other, ferry, ferry));
+    assert!(crossing_uses(d, ferry, other, ferry));
+    assert!(!crossing_uses(d, ferry, ferry, ferry));
+    assert_eq!(sailing_progress(100, 136, 118.), 0.5);
+    assert_eq!(sailing_progress(100, 136, 99.), 0.);
+    assert_eq!(sailing_progress(100, 136, 200.), 1.);
+    let (a, b) = (pos2(0., 10.), pos2(100., 10.));
+    assert_eq!(ferry_chart_point(a, b, 0.), a);
+    assert!((ferry_chart_point(a, b, 1.).y - b.y).abs() < 0.001);
+    assert!(ferry_chart_point(a, b, 0.5).y > 45.);
+}
 fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     egui::Window::new("Island chart  /  regional context")
@@ -663,6 +702,73 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 let c = xy(x, y);
                 p.circle_filled(c, 5., MINT);
                 label(&p, c + egui::vec2(0., 15.), name, MINT);
+            }
+            let weather = &feed.view.weather;
+            let now = feed.view.visual_time();
+            for (id, room) in d.rooms.iter().enumerate().filter(|(id, room)| {
+                matches!(room.portal, sim_core::Portal::Ferry)
+                    && d.district(room.parent) != d.district(*id)
+            }) {
+                let remote = &d.rooms[room.parent];
+                let (a, b) = (xy(room.x, room.y), xy(remote.x, remote.y));
+                let (capacity, limit, delay) =
+                    room.ferry
+                        .as_ref()
+                        .map_or((room.capacity, d.climate.wind_max, 0), |service| {
+                            (
+                                service.capacity,
+                                service.max_wind_kmh,
+                                service.fog_delay_minutes,
+                            )
+                        });
+                let suspended = weather.wind_kmh > limit;
+                let tint = if suspended {
+                    C::from_rgb(255, 151, 129)
+                } else {
+                    BLUE
+                };
+                let lane = (0..=24)
+                    .map(|i| ferry_chart_point(a, b, i as f32 / 24.))
+                    .collect();
+                p.add(egui::Shape::line(
+                    lane,
+                    egui::Stroke::new(1.5_f32, tint.gamma_multiply(0.70)),
+                ));
+                let mut aboard = 0;
+                for trip in feed.view.poses.iter().filter(|trip| {
+                    trip.act == Act::Travel && crossing_uses(d, trip.room, trip.target, id)
+                }) {
+                    aboard += 1;
+                    let progress = sailing_progress(trip.start, trip.end, now);
+                    let t = if trip.room == id {
+                        progress
+                    } else {
+                        1. - progress
+                    };
+                    let point = ferry_chart_point(a, b, t);
+                    p.circle_filled(point, 4., GOLD);
+                    p.circle_stroke(point, 4., egui::Stroke::new(1_f32, C::from_gray(30)));
+                }
+                let status = if suspended {
+                    format!(
+                        "departures suspended (wind {} / {} km/h)",
+                        weather.wind_kmh, limit
+                    )
+                } else if aboard >= capacity {
+                    "at capacity".to_owned()
+                } else if weather.fog && delay > 0 {
+                    format!("open (+{delay} min for new crossings in fog)")
+                } else {
+                    "open".to_owned()
+                };
+                ui.colored_label(
+                    tint,
+                    format!(
+                        "{} / {} ferry: {status} | {aboard}/{capacity} crossing",
+                        d.settlements[d.district(room.parent)].name,
+                        d.settlements[d.district(id)].name
+                    ),
+                );
             }
             ui.label(format!(
                 "Schematic   /   {} km   /   ~{} regional population   /   {} simulated",
