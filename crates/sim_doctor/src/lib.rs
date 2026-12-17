@@ -17,8 +17,8 @@ pub use anomaly::{
     BehaviourSample, FailureLoopWatch, ReversalWatch, expected_acts, isolated, stalled, starved,
 };
 pub use metrics::{
-    Anomalies, Checks, Config, Finding, KernelCost, Report, SettlementNeeds, Social, TravelStats,
-    evaluate, fingerprint, resume_fingerprint, state_hash,
+    Anomalies, Checks, Config, Finding, KernelCost, Report, RoutineHour, SettlementNeeds, Social,
+    SocialGraph, TravelStats, evaluate, fingerprint, resume_fingerprint, state_hash,
 };
 pub use scenario::Scenario;
 
@@ -106,6 +106,53 @@ mod tests {
         }
         assert!(report.kernel.evaluate_us_per_decision > 0.);
         assert!(report.text().contains("needs"));
+        assert_eq!(report.routine.len(), report.settlements * 24);
+        for need in report.needs.iter() {
+            let day: Vec<&RoutineHour> = report
+                .routine
+                .iter()
+                .filter(|hour| hour.settlement == need.settlement)
+                .collect();
+            assert_eq!(day.len(), 24);
+            let share =
+                |hour: &RoutineHour, minutes: u64| minutes as f64 / hour.samples.max(1) as f64;
+            let asleep: Vec<f64> = day.iter().map(|hour| share(hour, hour.asleep)).collect();
+            let working: Vec<f64> = day.iter().map(|hour| share(hour, hour.working)).collect();
+            let peak = |share: &[f64]| {
+                share
+                    .iter()
+                    .enumerate()
+                    .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+                    .map(|(hour, _)| hour)
+                    .unwrap()
+            };
+            let asleep_at = peak(&asleep);
+            assert!(
+                (asleep_at < 8 || asleep_at > 20) && asleep[asleep_at] > 0.5,
+                "{} is most awake at {asleep_at}: {asleep:?}",
+                need.settlement
+            );
+            let working_at = peak(&working);
+            assert!(
+                (8..17).contains(&working_at) && working[working_at] > 0.3,
+                "{} is most working at {working_at}: {working:?}",
+                need.settlement
+            );
+            assert!(
+                day.iter()
+                    .map(|hour| share(hour, hour.at_home))
+                    .sum::<f64>()
+                    > 6.,
+                "{} spends under six hours a day at home",
+                need.settlement
+            );
+        }
+        assert!(report.bonds.bonds > 100, "the village has no bonds");
+        assert!(report.bonds.mutual_bonds > 50, "no bond is mutual");
+        assert!(report.bonds.mean_strength > 0.);
+        assert!(report.bonds.strongest >= 8);
+        assert_eq!(report.bonds.bondless, 0, "someone has no bonds at all");
+        assert!(report.bonds.mean_partners > 1.);
         let biological: usize = report.needs.iter().map(|need| need.residents).sum();
         assert_eq!(biological, report.people - 4, "icons do not eat here");
         for need in report.needs.iter() {

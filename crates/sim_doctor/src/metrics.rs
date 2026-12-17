@@ -10,7 +10,7 @@ use crate::anomaly::{self, BehaviourSample, FailureLoopWatch, ReversalWatch};
 use crate::scenario::Scenario;
 use serde::{Deserialize, Serialize};
 use sim_core::{Act, Payload, Sim, VILLAGE};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 /// What to run and how finely to observe it.
@@ -121,6 +121,33 @@ pub struct Social {
     pub reroutes: u64,
 }
 
+/// Shape of a settlement's day, sampled one hour at a time. Minutes are summed
+/// across every resident, so a share is the minutes divided by the samples.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RoutineHour {
+    pub settlement: String,
+    pub hour: u32,
+    pub samples: u64,
+    pub asleep: u64,
+    pub working: u64,
+    pub travelling: u64,
+    pub at_home: u64,
+    pub at_work: u64,
+}
+
+/// The shape of the bond network at the end of the window. Bond counts are
+/// directed, so a mutual pair counts twice, and strengths are the kernel's own
+/// resident-to-resident trust.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SocialGraph {
+    pub bonds: u64,
+    pub mutual_bonds: u64,
+    pub mean_strength: f64,
+    pub strongest: i32,
+    pub bondless: u64,
+    pub mean_partners: f64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Anomalies {
     pub stall_episodes: u64,
@@ -166,9 +193,11 @@ pub struct Report {
     pub failures: BTreeMap<String, u64>,
     pub activity_minutes: BTreeMap<String, u64>,
     pub activity_share: BTreeMap<String, f64>,
+    pub routine: Vec<RoutineHour>,
     pub needs: Vec<SettlementNeeds>,
     pub travel: TravelStats,
     pub social: Social,
+    pub bonds: SocialGraph,
     pub anomalies: Anomalies,
     pub dropped_events: u64,
     pub findings: Vec<Finding>,
@@ -195,6 +224,12 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     let machine: Vec<bool> = (0..residents)
         .map(|i| sim.s.data.people[i].machine.is_some())
         .collect();
+    let address: Vec<(usize, usize)> = (0..residents)
+        .map(|i| {
+            let p = &sim.s.data.people[i];
+            (p.home, p.job)
+        })
+        .collect();
     let start_counts: Vec<BTreeMap<Act, u64>> =
         (0..residents).map(|i| sim.get(i).counts.clone()).collect();
     let start_hungry: Vec<u64> = (0..residents).map(|i| sim.get(i).hungry).collect();
@@ -207,6 +242,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     let mut longest = 0u64;
     let mut longest_by = usize::MAX;
     let mut needs = vec![SettlementNeeds::default(); settlement.len()];
+    let mut routine = vec![vec![RoutineHour::default(); 24]; settlement.len()];
     let mut hunger_total = vec![0u64; settlement.len()];
     let mut hunger_samples = vec![0u64; settlement.len()];
     let limit = 40;
@@ -267,6 +303,22 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
                 }
                 hunger_total[town] += a.hunger as u64;
                 hunger_samples[town] += 1;
+            }
+            let (home_room, job_room) = address[i];
+            let hour = (at / 60 % 24) as usize;
+            let slot = &mut routine[home[i]][hour];
+            slot.samples += dt;
+            match now.act {
+                Act::Sleep => slot.asleep += dt,
+                Act::Work => slot.working += dt,
+                Act::Travel => slot.travelling += dt,
+                _ => {}
+            }
+            if now.room == home_room {
+                slot.at_home += dt
+            }
+            if now.room == job_room {
+                slot.at_work += dt
             }
         }
         sim.advance(end);
@@ -337,6 +389,50 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             hunger_total[town] as f64 / hunger_samples[town] as f64
         };
     }
+    let mut routine = routine
+        .into_iter()
+        .enumerate()
+        .flat_map(|(town, hours)| {
+            let name = settlement[town].clone();
+            hours.into_iter().map(move |mut slot| {
+                slot.settlement = name.clone();
+                slot
+            })
+        })
+        .collect::<Vec<_>>();
+    for (index, slot) in routine.iter_mut().enumerate() {
+        slot.hour = (index % 24) as u32;
+    }
+    let mut bonds = SocialGraph {
+        strongest: i32::MIN,
+        ..Default::default()
+    };
+    let mut strength = 0i64;
+    let mut partners = 0u64;
+    for i in 0..residents {
+        let a = sim.get(i);
+        bonds.bonds += a.bonds.len() as u64;
+        for (j, bond) in a.bonds.iter() {
+            strength += bond.trust.max(0) as i64;
+            bonds.strongest = bonds.strongest.max(bond.trust);
+            if bond.trust > 0 && sim.get(*j).bonds.contains_key(&i) {
+                bonds.mutual_bonds += 1
+            }
+        }
+        if a.bonds.is_empty() {
+            bonds.bondless += 1
+        }
+        if !machine[i] {
+            partners += folder.partners[i].len() as u64
+        }
+    }
+    let biological = needs.iter().map(|need| need.residents).sum::<usize>();
+    bonds.mutual_bonds /= 2;
+    bonds.mean_strength = strength as f64 / bonds.bonds.max(1) as f64;
+    bonds.mean_partners = partners as f64 / biological.max(1) as f64;
+    if bonds.bonds == 0 {
+        bonds.strongest = 0
+    }
     let mut activity_minutes = BTreeMap::new();
     let mut activity_share = BTreeMap::new();
     let mut spent = 0;
@@ -396,9 +492,11 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         crossings: stats.crossings,
         activity_minutes,
         activity_share,
+        routine,
         needs,
         travel: folder.travel,
         social: folder.social,
+        bonds,
         anomalies: folder.anomalies,
         failures: folder.failures,
         dropped_events: folder.dropped_events,
@@ -422,6 +520,7 @@ struct Folder {
     truncated: bool,
     loops: Vec<FailureLoopWatch>,
     reversals: Vec<ReversalWatch>,
+    partners: Vec<BTreeSet<usize>>,
     settlement: Vec<String>,
     home: Vec<usize>,
     limit: usize,
@@ -446,6 +545,7 @@ impl Folder {
             truncated: false,
             loops: vec![FailureLoopWatch::default(); residents],
             reversals: vec![ReversalWatch::default(); residents],
+            partners: vec![BTreeSet::new(); residents],
             settlement: settlement.to_vec(),
             home: home.to_vec(),
             limit,
@@ -479,7 +579,12 @@ impl Folder {
             }
             let Payload::Activity { act, .. } = event.payload.clone() else {
                 match event.kind.as_str() {
-                    "accepted" => self.social.interrupted += 1,
+                    "accepted" => {
+                        self.social.interrupted += 1;
+                        if let Some(peer) = event.peer {
+                            self.partners[i].insert(peer);
+                        }
+                    }
                     "declined" => self.social.declined += 1,
                     "share" => self.social.reports += 1,
                     _ => {}
@@ -668,6 +773,29 @@ impl Report {
                 need.unmet_meals,
             );
         }
+        let _ = writeln!(
+            out,
+            "routine   hours 00 to 23: S most asleep, W most working, T travelling, . ordinary"
+        );
+        for need in self.needs.iter() {
+            let day: String = self
+                .routine
+                .iter()
+                .filter(|hour| hour.settlement == need.settlement)
+                .map(glyph)
+                .collect();
+            let _ = writeln!(out, "  {:<13} {day}", need.settlement);
+        }
+        let _ = writeln!(
+            out,
+            "bonds    {} directed, {} mutual, mean strength {}, strongest {}, {} bondless, {} partners each",
+            self.bonds.bonds,
+            self.bonds.mutual_bonds,
+            round(self.bonds.mean_strength),
+            self.bonds.strongest,
+            self.bonds.bondless,
+            round(self.bonds.mean_partners),
+        );
         if !self.failures.is_empty() {
             let _ = writeln!(out, "failures");
             for (reason, count) in self.failures.iter() {
@@ -707,4 +835,47 @@ fn yes(check: bool) -> &'static str {
 
 fn round(value: f64) -> f64 {
     (value * 100.).round() / 100.
+}
+
+/// The dominant activity of one hour, for the compact day shape.
+fn glyph(hour: &RoutineHour) -> char {
+    if hour.samples == 0 {
+        '.'
+    } else if hour.asleep * 2 > hour.samples {
+        'S'
+    } else if hour.working * 2 > hour.samples {
+        'W'
+    } else if hour.travelling * 4 > hour.samples {
+        'T'
+    } else {
+        '.'
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hour(asleep: u64, working: u64, travelling: u64, samples: u64) -> RoutineHour {
+        RoutineHour {
+            settlement: "Kettle Reach".into(),
+            hour: 3,
+            samples,
+            asleep,
+            working,
+            travelling,
+            at_home: 0,
+            at_work: 0,
+        }
+    }
+
+    #[test]
+    fn the_day_shape_shows_the_dominant_activity() {
+        assert_eq!(glyph(&hour(600, 0, 0, 1000)), 'S');
+        assert_eq!(glyph(&hour(100, 600, 0, 1000)), 'W');
+        assert_eq!(glyph(&hour(100, 100, 300, 1000)), 'T');
+        assert_eq!(glyph(&hour(100, 100, 100, 1000)), '.');
+        assert_eq!(glyph(&hour(0, 0, 0, 0)), '.');
+        assert_eq!(glyph(&hour(400, 1200, 0, 2000)), 'W', "the largest wins");
+    }
 }
