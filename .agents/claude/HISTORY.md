@@ -37,3 +37,7 @@
 - `--plain` capture flag: survey lighting, no name/act labels, no rain streaks.
 - Evidence: `.agents/claude/evidence/MEAL-JOURNEY.md` + three PNGs (seed 42, Eva Holt #0, m5530/5545/5565).
 - 2026-12-17 WANTED pass 5 "accessible geography": kernel gains optional settlement `trail`/`shore` rooms and hobby venue kinds `trail`/`shore` (layout.rs, content.rs), four wild rooms (content/rooms/wild.toml, appended after Bay so no index moves), pastimes reassigned (hiking, cycling, kites, flying -> trail; birding, fishing, rowing, sailing, swimming -> shore). Test wild_places_are_walked_out_to: all four visited over 21 days. Preview: terrain keeps wild rooms and their roads level and dry (terrain.rs), furnishes them (wild.rs: sign post, bench, cairn or driftwood), regional ground follows the season, relief averaged over 3x3 samples to remove aliasing, old shore line-up skipped for real shore rooms. Rooms need z equal to parent (walk.rs rule), so no hills.
+
+## Slice 21: walking companions
+- Residents sent off on the same kernel leg, destination and departure minute walk abreast (0.9 m), not stacked.
+- `--scan-social` lists such parties and 3+ talkers per room. Kernel has no true group conversation (pairs only).
