@@ -14,6 +14,7 @@ mod skills;
 mod sky;
 mod social;
 mod state;
+mod tides;
 mod walk;
 mod weather;
 
@@ -25,6 +26,7 @@ pub use content::*;
 use layout::Index;
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
+pub use tides::{SeaState, TideState};
 pub use state::*;
 pub use walk::{Leg, Position, Street, Surface, Waypoint};
 
