@@ -156,6 +156,17 @@ fn capture(
         .nth(1)
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
+    if *frame == 1 && std::env::args().any(|s| s == "--list-carriers") {
+        for (i, a) in feed.view.poses.iter().enumerate() {
+            if a.tools + a.meals > 0 {
+                println!(
+                    "resident {i} {} room {} {:?} tools {} meals {}",
+                    feed.data.people[i].name, a.room, a.act, a.tools, a.meals
+                );
+            }
+        }
+        exit.write(AppExit::Success);
+    }
     let roads = std::env::args().any(|s| s == "--capture-roads");
     let room = std::env::args()
         .skip_while(|s| s != "--capture-room")
@@ -231,6 +242,13 @@ fn capture(
             v.follow = true;
             v.selected = i;
             v.zoom = 38.;
+            if std::env::args().any(|a| a == "--close") {
+                v.zoom = 7.;
+                v.span = 7.;
+                v.tilt = 0.25;
+                v.yaw = 1.2 + std::f32::consts::PI;
+                v.roofs = false;
+            }
             let _ = feed.input.try_send(Cmd::Select(i));
         }
         if *frame == 35 {
