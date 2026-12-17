@@ -42,6 +42,8 @@ pub struct Bond {
     pub familiar: u32,
     pub cause: u64,
     pub owed: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favor_event: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -101,6 +103,23 @@ pub struct Agent {
     /// `likes` line in content. Nothing is spent on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hobby: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trial: Option<Trial>,
+    #[serde(default)]
+    pub reconsider: Minute,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Trial {
+    pub source: Id,
+    pub previous: Id,
+    pub started: Minute,
+    pub last_day: Option<u64>,
+    pub visits: u8,
+    pub enjoyment: i32,
+    pub root: u64,
+    pub last: u64,
 }
 
 fn is_practice(empty: &[impl Default + PartialEq]) -> bool {

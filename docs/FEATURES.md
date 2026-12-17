@@ -132,3 +132,7 @@ Midnight applies accumulated skill rust before actions finish, including when no
 The island map and report share town centres, annex membership and resource sites. Map marker size indicates resource activity. Regional walk times are estimates. Bedtime meal decisions include travel home and to breakfast.
 
 Stored and carried tools use the same item stack and wear rules. The final use retires a tool. Harvest and haul use the same selection logic. The CLI, preview, inspector and doctor read live state through the kernel. Scenario edits happen before initialization.
+
+## Changing pastimes and favors
+
+A positive conversation with a trusted acquaintance can prompt a trial of their pastime. Social inclination and duty affect uptake. Three distinct practice days, enjoyment and trust decide whether it sticks. A stalled trial lapses after ten days at activity completion. Only uninterrupted leisure sessions at the chosen destination count. Icons can suggest activities but their schedules currently provide no leisure hours for trials. Assistance reduces existing strain by up to 60 before both spend half an hour helping. Repayment links to the first outstanding exchange when recorded. These rules are local inventions.

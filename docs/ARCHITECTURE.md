@@ -38,3 +38,7 @@ Each scheduled resident follows the same rules at every location and zoom. Each 
 Regional walking times are estimates. Residents move on the room graph. Resource sites can supply work without a simulated expedition. Of the 4,300 islanders, 74 have schedules and 4,226 are a headcount. No camera-driven simulation tiers exist.
 
 `sim_preview/src/bridge.rs` owns Sim on a worker thread. It shares immutable roads and drainage and publishes a latest frame. Render frames can be skipped without skipping actions. The inspector uses egui. The CLI optionally archives SQLite history and the doctor measures behavior offline. Neither the camera nor archive changes a decision.
+
+## Social continuity
+
+actions.rs binds a session when Personal starts. Interruptions clear it. social.rs records aid and its origin on the bond and passes receptive conversations to pastimes.rs. Agent.hobby drives planning and Trial holds the previous choice and last evidence until resolution. New v3 fields default on older saves, so an in-flight legacy activity has no session credit and existing obligations lack origins.

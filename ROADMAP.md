@@ -4,6 +4,10 @@ The [master wishlist](docs/WANTED.md) holds the checklist. The milestones below 
 
 ## Current priority
 
+Follow individual choices, mutual aid and changes of routine across weeks. Evaluate sample chronicles for repetition and unexplained consequences. Prioritize physical work below where it changes those stories.
+
+## Supporting investigations
+
 1. Connect regional travel estimates to actual trips. Trace a worker from a permitted door to a harvest site and back, including elapsed time and cargo.
 2. Account for food consistently from harvest through serving and consumption. Current service harvests still add servings directly and daily supply resets stock.
 3. Measure larger rosters with realistic beds, rooms and services. Keep one simulation model unless profiling demonstrates a specific bottleneck. Synthetic capacity scaling does not establish island-wide fidelity.

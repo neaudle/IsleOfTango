@@ -14,6 +14,14 @@ impl Sim {
         if act == Travel && self.get(i).room != target {
             self.return_tools(i, self.get(i).room);
         }
+        let session = if act == Personal {
+            self.leisure_offer(i)
+                .filter(|(_, room, ..)| *room == target)
+                .map(|(h, ..)| h)
+        } else {
+            None
+        };
+        self.edit(i).session = session;
         self.s.clock.schedule(now + d, i);
         let a = self.edit(i);
         a.partner = None;
@@ -161,11 +169,11 @@ impl Sim {
         // What the minutes just spent leave behind in the hands, in the skill,
         // and in the belief in it. A trade is only ever added to; the belief
         // moves both ways, and it is the leisure of the day that builds it.
+        let session = self.edit(i).session.take();
         let family = if machine || act == Wake {
             None
         } else if act == Personal {
-            self.leisure_of(i)
-                .map(|k| self.s.data.hobby(k).domain_index)
+            session.map(|k| self.s.data.hobby(k).domain_index)
         } else {
             self.work_domain(i).map(|d| d.index())
         };
@@ -194,8 +202,8 @@ impl Sim {
         // crowd all decide what the minutes were worth. Tiredness is not among
         // it: the island takes the tiredness out of a body in its sleep, and
         // the body that is tired goes to bed.
-        if !machine && matches!(act, Rest | Personal) {
-            if let Some(hobby) = self.leisure_of(i) {
+        if !machine {
+            if let Some(hobby) = session {
                 let (name, mood) = {
                     let h = self.s.data.hobby(hobby);
                     (h.name.clone(), h.mood)
@@ -240,6 +248,7 @@ impl Sim {
                     },
                     vec![],
                 );
+                self.record_visit(i, lift - cost);
             }
         }
         self.log(
@@ -253,7 +262,7 @@ impl Sim {
                 object: (act == Eat)
                     .then_some(self.s.data.index.counters[to])
                     .flatten(),
-                hobby: (act == Personal).then_some(self.get(i).hobby).flatten(),
+                hobby: session,
                 precip: self.weather().precip,
             },
             vec![],
@@ -261,6 +270,7 @@ impl Sim {
         if self.s.data.district(old) != self.s.data.district(to) {
             self.s.stats.crossings += 1;
         }
+        self.expire_trial(i);
         if act == Work {
             self.apprentice(i, to, d as u64);
             self.complete_work(i, to);

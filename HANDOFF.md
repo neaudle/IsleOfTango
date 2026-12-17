@@ -15,3 +15,9 @@ Read [architecture](docs/ARCHITECTURE.md) and [decisions](docs/decisions/0002-st
 3. Profile realistic population growth before changing simulation resolution. Only 74 residents are active. Synthetic benchmarks override capacities. Tool stacks still identify copies by kind and holder. Resource flows and stock are inspectable but a full economy is open.
 
 Keep the broader [wishlist](docs/WANTED.md) open. No canon or authored population expansion was attempted.
+2026-12-17 active objective: investigate multiple seeds, develop persistent social stories and readable evidence-linked chronicles, evaluate and commit samples.
+Baseline 7/7d generic accepted exchanges, 42/30d fixed pastimes and 19 hunger checks, 91/14d Spindle shellfish deliveries. In progress binding leisure at start and trying peers pastimes in sim_core.
+Trial rules in pastimes.rs, social.rs and actions.rs pass 86 core release tests. Next inspect outcomes and expose linked favor histories.
+Seed 7 first week Sid adopted gardening after three sessions. Added aid relief and persistent originating favor links plus resume test. Verifying revised behavior.
+
+87 core tests passed including restored project and repayment chains. Next build CLI story selection, run multiple durations, check workspace and commit artifacts.
