@@ -83,7 +83,36 @@ impl Sim {
                 }
             }
             let item_uses = data.initial_tool_uses(&inventory);
+            // A resident arrives knowing something: the trade they were
+            // written with is the family they have spent hours at, and the
+            // liking they were written with is the hobby they came with.
+            let leisure = data.people[i].likes.trim();
+            let hobby = if leisure.is_empty() {
+                None
+            } else {
+                data.leisure(leisure)
+            };
+            let mut practice = [0; SKILLS];
+            let mut efficacy = [0; SKILLS];
+            let mut interest = [0; SKILLS];
+            let trade = data.people[i].skill.trim();
+            for (domain, points) in [
+                data.domain_of(trade).map(|d| (d.index(), 5000)),
+                hobby.map(|k| (data.hobby(k).domain_index, 2000)),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                practice[domain] += points;
+                efficacy[domain] += 260;
+                interest[domain] += 500;
+            }
             agents.push(Agent {
+                practice,
+                efficacy,
+                interest,
+                idle: [0; SKILLS],
+                hobby,
                 retry_meal: BTreeMap::new(),
                 inventory,
                 item_uses,
