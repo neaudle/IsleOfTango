@@ -1,3 +1,35 @@
+# 17 December 2026 / A carried portion still keeps the cafe out of the day
+
+The second recommendation of the [packing-window investigation](docs/investigations/hunger-2026-12-17.md)
+was implemented and measured, not merged. Offering a stocked, open and reachable
+counter meal beside a portion in hand (`planning.rs:70-91`) took the seed-42 month
+from 6 unmet hunger checks to 14 and the year from 247 checks and 98 episodes to
+391 and 160, while the 92 kernel tests and the doctor's monthly bounds passed.
+Nothing about the counter was being deleted here: this tree wraps 3,904 portions,
+eats 3,902 and already offers the counter whenever the hands are empty, so the
+edit moved counter meals by -258. A fed body reaches the counter's overnight budget
+only inside `240 < hunger < 250`, so the added option ties with the portion, wins
+ties by arriving last, buys a second meal at low hunger and leaves the portion in
+the bag; 1,783 more ferry departures were suspended by wind on the extra walking.
+See the [write-up](docs/investigations/hunger-counter-2026-12-17.md).
+
+| Seed 42 | month | month, tested | year | year, tested |
+| --- | ---: | ---: | ---: | ---: |
+| Unmet hunger checks | 6 | 14 | 247 | 391 |
+| Episodes | | | 98 | 160 |
+| Meals eaten at a counter | | | 138,690 | 138,432 |
+| Openings at 07:00-09:59 | | | 79 | 128 |
+| Ferry refused by wind | | | 2,884 | 4,667 |
+
+Committed: the kernel regression that pins the kept rule, the write-up and the doc
+links. Locked release workspace build with all targets, `cargo fmt --all -- --check`
+and 168 tests (92 kernel, 11 CLI, 56 doctor, one inspector, eight preview) passed,
+with the seed-42 month at 6 unmet checks and zero invariant violations and the
+seed-42 year reproducing 247 checks and 98 episodes exactly. The tested rule is
+kept as a local, git-ignored patch under `evidence/`; no build artifact, database
+or log was committed, and no remote was contacted. The annual deficit is still the
+overnight gap, which is the first recommendation's job.
+
 # 17 December 2026 / Why a packed lunch did not stop a morning hunger
 
 The draft lunch-packing patch was traced through the planner, the counter and the
