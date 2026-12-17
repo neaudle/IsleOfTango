@@ -241,6 +241,7 @@ pub struct Report {
     pub spread: Spread,
     pub memory: Memory,
     pub shapes: Vec<ResidentRoutine>,
+    pub variety: Variety,
     pub anomalies: Anomalies,
     pub dropped_events: u64,
     pub findings: Vec<Finding>,
@@ -491,6 +492,16 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             .then(a.resident.cmp(&b.resident))
     });
     let routine_shapes = shapes;
+    let mut activity_counts: Vec<u64> = vec![];
+    let mut contact_counts: Vec<u64> = vec![];
+    for i in 0..residents {
+        if machine[i] {
+            continue;
+        }
+        activity_counts.push(minutes[i].len() as u64);
+        contact_counts.push(folder.partners[i].len() as u64);
+    }
+    let variety = variety(&routine_shapes, &activity_counts, &contact_counts);
     let shapes = if routine_shapes.len() > 3 {
         routine_shapes[..3].to_vec()
     } else {
@@ -681,6 +692,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         spread: folder.spread.finish(),
         memory: folder.memory.finish(),
         shapes,
+        variety,
         anomalies: folder.anomalies,
         failures: folder.failures,
         dropped_events: folder.dropped_events,
@@ -1013,6 +1025,33 @@ pub struct ResidentRoutine {
     pub entropy: f64,
     pub busiest: String,
     pub busiest_share: f64,
+}
+
+/// How varied the village's routines are and how widely conversation is spread. A
+/// mean hides a village where half the inhabitants are isolated, so the tails are
+/// measured as well: the flattest and the busiest inhabitant, and how many inhabitants
+/// have almost nobody to talk to.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Variety {
+    pub residents: u64,
+    /// Mean and median activity entropy. Zero is a single activity, one is a window
+    /// spread evenly over activities.
+    pub entropy_mean: f64,
+    pub entropy_median: f64,
+    pub entropy_min: f64,
+    pub entropy_max: f64,
+    /// Inhabitants whose whole window is one activity.
+    pub one_activity: u64,
+    pub activities_mean: f64,
+    pub activities_min: u64,
+    pub activities_max: u64,
+    /// Distinct conversation partners per biological inhabitant.
+    pub contacts_mean: f64,
+    pub contacts_median: f64,
+    pub contacts_min: u64,
+    pub contacts_max: u64,
+    /// Inhabitants with one conversation partner or none.
+    pub quiet: u64,
 }
 
 /// How full the kernel's bounded personal memory is.
@@ -1418,6 +1457,26 @@ impl Report {
             self.memory.at_capacity,
             self.memory.full_share * 100.,
         );
+        let _ = writeln!(
+            out,
+            "variety  entropy mean {} median {} (min {} max {}), {} of {} on one activity",
+            round(self.variety.entropy_mean),
+            round(self.variety.entropy_median),
+            round(self.variety.entropy_min),
+            round(self.variety.entropy_max),
+            self.variety.one_activity,
+            self.variety.residents,
+        );
+        let _ = writeln!(
+            out,
+            "         {} activities each, {} partners each (min {} median {} max {}), {} on their own",
+            round(self.variety.activities_mean),
+            round(self.variety.contacts_mean),
+            self.variety.contacts_min,
+            round(self.variety.contacts_median),
+            self.variety.contacts_max,
+            self.variety.quiet,
+        );
         if !self.shapes.is_empty() {
             let _ = writeln!(out, "shapes   flattest residents, hours 00 to 23");
             for shape in self.shapes.iter() {
@@ -1577,6 +1636,81 @@ impl Report {
     }
 }
 
+/// The spread of routine variety and conversation across the village. A mean alone
+/// hides a village where half the inhabitants are isolated, so the tails are kept.
+fn variety(shapes: &[ResidentRoutine], activities: &[u64], contacts: &[u64]) -> Variety {
+    let entropies: Vec<f64> = shapes.iter().map(|shape| shape.entropy).collect();
+    Variety {
+        residents: shapes.len() as u64,
+        entropy_mean: mean(&entropies),
+        entropy_median: median(&entropies),
+        entropy_min: least(&entropies),
+        entropy_max: most(&entropies),
+        one_activity: entropies.iter().filter(|entropy| **entropy == 0.).count() as u64,
+        activities_mean: mean(
+            &activities
+                .iter()
+                .map(|count| *count as f64)
+                .collect::<Vec<_>>(),
+        ),
+        activities_min: activities.iter().copied().min().unwrap_or_default(),
+        activities_max: activities.iter().copied().max().unwrap_or_default(),
+        contacts_mean: mean(
+            &contacts
+                .iter()
+                .map(|count| *count as f64)
+                .collect::<Vec<_>>(),
+        ),
+        contacts_median: median(
+            &contacts
+                .iter()
+                .map(|count| *count as f64)
+                .collect::<Vec<_>>(),
+        ),
+        contacts_min: contacts.iter().copied().min().unwrap_or_default(),
+        contacts_max: contacts.iter().copied().max().unwrap_or_default(),
+        quiet: contacts.iter().filter(|count| **count <= 1).count() as u64,
+    }
+}
+
+fn mean(values: &[f64]) -> f64 {
+    if values.is_empty() {
+        0.
+    } else {
+        values.iter().sum::<f64>() / values.len() as f64
+    }
+}
+
+fn median(values: &[f64]) -> f64 {
+    if values.is_empty() {
+        return 0.;
+    }
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let middle = sorted.len() / 2;
+    if sorted.len() % 2 == 1 {
+        sorted[middle]
+    } else {
+        (sorted[middle - 1] + sorted[middle]) / 2.
+    }
+}
+
+fn least(values: &[f64]) -> f64 {
+    values
+        .iter()
+        .copied()
+        .min_by(|a, b| a.total_cmp(b))
+        .unwrap_or(0.)
+}
+
+fn most(values: &[f64]) -> f64 {
+    values
+        .iter()
+        .copied()
+        .max_by(|a, b| a.total_cmp(b))
+        .unwrap_or(0.)
+}
+
 fn yes(check: bool) -> &'static str {
     if check { "identical" } else { "DIFFERENT" }
 }
@@ -1684,6 +1818,46 @@ mod tests {
         assert_eq!(mark(Act::Travel, 200, 1000), '.');
         assert_eq!(mark(Act::Eat, 1000, 1000), '.');
         assert_eq!(mark(Act::Sleep, 400, 1000), '.');
+    }
+
+    #[test]
+    fn a_distribution_reports_its_tails() {
+        let shapes: Vec<ResidentRoutine> = [0.2, 0.6, 1.0]
+            .into_iter()
+            .map(|entropy| ResidentRoutine {
+                resident: 0,
+                settlement: String::new(),
+                day: String::new(),
+                entropy,
+                busiest: String::new(),
+                busiest_share: 0.,
+            })
+            .collect();
+        let spread = variety(&shapes, &[2, 5, 9], &[0, 1, 9]);
+        assert_eq!(spread.residents, 3);
+        assert_eq!((spread.entropy_min, spread.entropy_max), (0.2, 1.0));
+        assert_eq!(spread.entropy_median, 0.6);
+        assert!((spread.entropy_mean - 0.6).abs() < 1e-9);
+        assert_eq!((spread.activities_min, spread.activities_max), (2, 9));
+        assert!((spread.activities_mean - 16. / 3.).abs() < 1e-9);
+        assert_eq!((spread.contacts_min, spread.contacts_max), (0, 9));
+        assert_eq!(spread.contacts_median, 1.);
+        assert_eq!(spread.quiet, 2, "one partner or none is a quiet inhabitant");
+        assert_eq!(spread.one_activity, 0);
+        let empty = variety(&[], &[], &[]);
+        assert_eq!(empty, Variety::default(), "an empty village reports zero");
+    }
+
+    #[test]
+    fn a_median_finds_the_middle_of_an_unsorted_window() {
+        assert_eq!(median(&[]), 0.);
+        assert_eq!(median(&[7.]), 7.);
+        assert_eq!(median(&[3., 1., 2.]), 2.);
+        assert_eq!(median(&[4., 1., 3., 2.]), 2.5);
+        assert_eq!(mean(&[]), 0.);
+        assert_eq!(mean(&[2., 4.]), 3.);
+        assert_eq!((least(&[]), most(&[])), (0., 0.));
+        assert_eq!((least(&[3., -1., 9.]), most(&[3., -1., 9.])), (-1., 9.));
     }
 
     #[test]

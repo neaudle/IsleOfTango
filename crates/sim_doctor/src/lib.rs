@@ -20,8 +20,8 @@ pub use anomaly::{
 pub use metrics::{
     Anomalies, BeliefFocus, Checks, Config, Explanation, Finding, FindingChange, KernelCost,
     LifeChange, Memory, MetricChange, Moment, Report, ResidentFocus, ResidentRoutine, RoutineHour,
-    SettlementNeeds, Social, SocialGraph, Spread, SpreadPoint, TravelStats, evaluate, fingerprint,
-    resume_fingerprint, state_hash,
+    SettlementNeeds, Social, SocialGraph, Spread, SpreadPoint, TravelStats, Variety, evaluate,
+    fingerprint, resume_fingerprint, state_hash,
 };
 pub use scenario::Scenario;
 
@@ -131,7 +131,7 @@ mod tests {
             };
             let asleep_at = peak(&asleep);
             assert!(
-                (asleep_at < 8 || asleep_at > 20) && asleep[asleep_at] > 0.5,
+                !(8..=20).contains(&asleep_at) && asleep[asleep_at] > 0.5,
                 "{} is most awake at {asleep_at}: {asleep:?}",
                 need.settlement
             );
@@ -157,6 +157,33 @@ mod tests {
         assert_eq!(report.bonds.bondless, 0, "someone has no bonds at all");
         assert!(report.bonds.mean_partners > 1.);
         let biological: usize = report.needs.iter().map(|need| need.residents).sum();
+        assert_eq!(report.variety.residents, biological as u64);
+        assert!(
+            (0.7..=1.).contains(&report.variety.entropy_median),
+            "the village went monotone: {:?}",
+            report.variety
+        );
+        assert!(report.variety.entropy_min <= report.variety.entropy_median);
+        assert!(report.variety.entropy_median <= report.variety.entropy_max);
+        assert_eq!(report.variety.one_activity, 0);
+        assert!(
+            report.variety.activities_min >= 5,
+            "one inhabitant only does a few things: {:?}",
+            report.variety
+        );
+        assert!(
+            report.variety.contacts_min >= 1,
+            "one inhabitant is alone all week: report the isolation finding"
+        );
+        assert!(report.variety.contacts_max > report.variety.contacts_min);
+        assert!(report.variety.contacts_median >= 5., "nobody keeps company");
+        assert!(
+            report.variety.quiet * 20 <= report.variety.residents,
+            "{} of {} inhabitant has almost nobody to talk to",
+            report.variety.quiet,
+            report.variety.residents
+        );
+        assert!(report.text().contains("variety"));
         assert_eq!(biological, report.people - 4, "icons do not eat here");
         assert_eq!(report.spread.residents as usize, biological);
         assert_eq!(

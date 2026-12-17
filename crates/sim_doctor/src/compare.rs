@@ -105,6 +105,28 @@ impl Report {
         put(&mut out, "rumour hearsay", self.spread.peak_hearsay as f64);
         put(&mut out, "mean memories", self.memory.mean_memories);
         put(&mut out, "memory full share", self.memory.full_share);
+        put(&mut out, "entropy mean", self.variety.entropy_mean);
+        put(&mut out, "entropy median", self.variety.entropy_median);
+        put(
+            &mut out,
+            "one activity residents",
+            self.variety.one_activity as f64,
+        );
+        put(&mut out, "activities each", self.variety.activities_mean);
+        put(
+            &mut out,
+            "partners each median",
+            self.variety.contacts_median,
+        );
+        put(&mut out, "partners max", self.variety.contacts_max as f64);
+        put(&mut out, "quiet residents", self.variety.quiet as f64);
+        put(
+            &mut out,
+            "partners each median",
+            self.variety.contacts_median,
+        );
+        put(&mut out, "partners max", self.variety.contacts_max as f64);
+        put(&mut out, "quiet residents", self.variety.quiet as f64);
         put(&mut out, "stalls", self.anomalies.stall_episodes as f64);
         put(
             &mut out,
@@ -332,6 +354,8 @@ mod tests {
             "bonds",
             "rumour reach",
             "mean memories",
+            "entropy mean",
+            "partners each median",
             "stalls",
             "resume identical",
             "wall advance ms",

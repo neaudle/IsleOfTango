@@ -120,6 +120,12 @@ command line.
   `entropy` of their activity mix: 0 is one activity the whole time, 1 is a perfectly
   even spread. This is how a routine that has gone flat is visible per inhabitant
   rather than only as a settlement average.
+- **variety** the spread of routine variety and conversation over the whole village,
+  not only its flattest members: activity entropy as mean, median, minimum and maximum,
+  how many inhabitants spend the window on one activity, how many activities each
+  inhabitant uses, and the same shape for conversation partners, including how many
+  inhabitants have one partner or none. A mean alone hides a village where a tenth of
+  the people are isolated, so the tails are published too.
 - **memory** how full the kernel's bounded personal memory is. The kernel keeps 32
   memories and 12 observations per resident and drops the oldest, so the report gives
   the mean occupancy, the peak number of residents pinned at the memory cap in one
