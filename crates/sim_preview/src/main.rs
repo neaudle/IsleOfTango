@@ -430,7 +430,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (world(point), Some(h), true);
     }
     let t = progress(f, a);
-    if let Some((at, h)) = activity::station(feed, i) {
+    if let Some((at, h)) = activity::station(feed, i).or_else(|| activity::seat(feed, i)) {
         return (at, Some(h), false);
     }
     if let Some((point, h, walking)) = d
@@ -551,6 +551,7 @@ fn animate(
             Act::Work | Act::Assist => (0.18 + wave * 0.11, 0.),
             Act::Talk => (wave * 0.09, 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),
+            Act::Personal if activity::seat(&feed, i).is_some() => (0.13, -0.35),
 
             _ => (0., 0.),
         };

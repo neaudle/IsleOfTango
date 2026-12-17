@@ -233,3 +233,36 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
         };
     }
 }
+
+/// Whether the resident is at home doing a pastime that is done sitting down.
+fn seated_pastime(d: &Content, a: &Pose) -> bool {
+    let r = &d.rooms[a.room];
+    !r.beds.is_empty()
+        && a.act == Act::Personal
+        && a.hobby.is_some_and(|h| {
+            let h = d.hobby(h);
+            h.indoor && matches!(h.domain.as_str(), "mind" | "craft")
+        })
+}
+
+/// A stool at the household table, turned to face it, for a seated pastime.
+pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+    let (d, poses) = (&feed.data, &feed.view.poses);
+    let a = &poses[i];
+    if !seated_pastime(d, a) {
+        return None;
+    }
+    let rank = poses[..i]
+        .iter()
+        .filter(|b| b.room == a.room && seated_pastime(d, b))
+        .count();
+    const STOOLS: [(f32, f32); 4] = [(-2.1, 0.), (2.1, 0.), (0., -1.5), (0., 1.5)];
+    let (sx, sz) = STOOLS[rank % 4];
+    let r = &d.rooms[a.room];
+    let (w, l) = (r.width as f32, r.depth as f32);
+    let table = Vec3::new(-w * 0.12, 0., l / 2. - 5.);
+    let yaw = d.yaw(a.room) as f32;
+    let at = center(r) + Quat::from_rotation_y(yaw) * (table + Vec3::new(sx, 0., sz));
+    let facing = yaw + (-sx).atan2(-sz);
+    Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
+}
