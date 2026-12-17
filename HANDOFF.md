@@ -1,5 +1,43 @@
 # Development handoff
 
+## 17 December 2026 / Hunger follow-up: the cafe beside a carried portion
+
+Done. The second recommendation of the [packing-window note](docs/investigations/hunger-2026-12-17.md)
+was implemented and measured, and is deliberately left unmerged: letting a resident
+with a portion in hand consider a stocked, open and reachable counter meal
+(`planning.rs:70-91`) costs hunger, not saves it. Seed 42: the month goes from 6
+unmet checks to 14, the year from 247 checks and 98 episodes to 391 and 160, with
+1,783 more ferry departures suspended by wind, while all 167 workspace tests and
+the doctor's monthly bounds pass. The premise does not survive the checkout - the
+~12,000 counter meals the note blames on packing belong to the rejected
+window patch; this tree wraps 3,904 portions, eats 3,902 and the counter branch is
+already open whenever `carried_meal` finds nothing, so the edit moved counter meals
+by -258. The added option is nearly dead: a fed body only crosses the counter's
+overnight budget inside `240 < hunger < 250`, so the option mostly ties with the
+portion and wins the tie by arriving last, buying a second meal at low hunger and
+leaving the portion in the bag. The portion is still spent at hunger 238 against a
+line of 430, and 391 of 391 checks still land on a day with no portion wrapped yet.
+Full write-up with reproduction commands:
+[docs/investigations/hunger-counter-2026-12-17.md](docs/investigations/hunger-counter-2026-12-17.md).
+
+Committed on this branch on top of `36815ad`: the new kernel regression
+`planning::tests::a_portion_in_hand_is_the_only_meal_its_carrier_is_offered`, the
+write-up and the doc links; no rule under `crates/sim_core/src` changed. The
+regression passes on the committed rule and fails with the tested patch applied
+(`evidence/cline-hunger/counter-alongside-planning.patch`, uncommitted like the
+rest of `evidence/`). Locked release build with all targets,
+`cargo fmt --all -- --check`, 168 workspace tests, the seed-42 month (6 checks,
+peak 237 and 240, 0 invariant violations) and the seed-42 year (247 checks, 98
+episodes, 3,904 portions, 138,690 counter meals) all pass on the committed tree,
+byte-for-byte the recorded baseline. A second seed was skipped: the task asked
+for one only if the year improved, and it did not.
+
+Next, in order: (1) the first recommendation, the overnight budget for a carried
+portion at `planning.rs:66-68`, which is where the morning deficit lives; (2) the
+year-scale hunger bound for the doctor, since the month bounds and every kernel
+test pass with both rejected patches; (3) keep the on-site meal tests and the
+monthly doctor bounds.
+
 ## 17 December 2026 / Hunger follow-up: why packed lunches do not stop hunger
 
 Done. The draft lunch-packing patch in `crates/sim_core/src/{actions,planning}.rs` is

@@ -227,6 +227,65 @@ mod tests {
         );
     }
     #[test]
+    fn a_portion_in_hand_is_the_only_meal_its_carrier_is_offered() {
+        // A portion in hand cancels the counter offer. Offering the counter
+        // beside it was measured on this tree: the seed-42 month went from 6
+        // unmet hunger checks to 14 and the year from 247 checks and 98 episodes
+        // to 391 and 160, with 1,783 more ferry departures suspended by wind,
+        // while the portion was still spent mid-morning at hunger 238 against a
+        // line of 430 and every check landed on a day with no portion wrapped
+        // yet. See docs/investigations/hunger-counter-2026-12-17.md.
+        let mut sim = Sim::new(42, VILLAGE);
+        let (meal, relief, overnight) = {
+            let data = &sim.s.data;
+            let meal = data
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| m.category == "meal")
+                .max_by_key(|(_, m)| m.hunger)
+                .unwrap()
+                .0;
+            let body = &data.bodies[data.people[0].body];
+            let town = &data.index.towns[data.district(data.people[0].home)];
+            (
+                meal,
+                data.items[meal].hunger,
+                (body.sleep / 3 + data.objects[town.primary].minutes) as i64,
+            )
+        };
+        // An evening that already owes a breakfast: the full portion in hand is
+        // a minute short of being due, while a counter meal across the night is.
+        let hunger = (0..relief)
+            .rev()
+            .find(|&h| i64::from(h) + overnight > 430)
+            .expect("an evening that owes a breakfast");
+        let room = sim.get(0).room;
+        {
+            let a = sim.edit(0);
+            a.inventory.fill(ItemStack::default());
+            a.inventory[meal].count = 1;
+            (a.hunger, a.fatigue, a.strain, a.cold, a.mood) = (hunger, 0, 0, 0, 0);
+        }
+        let (plan, trace) = sim.choose(0);
+        assert_eq!(
+            (plan.act, plan.packed, plan.to),
+            (Eat, Some(meal), room),
+            "{trace}"
+        );
+        assert_eq!(
+            trace.matches("act: Eat").count(),
+            1,
+            "a portion in hand leaves the counter off the offer: {trace}"
+        );
+        // Empty the same hands and the breakfast the evening owes is offered.
+        sim.edit(0).inventory.fill(ItemStack::default());
+        let (plan, trace) = sim.choose(0);
+        assert_eq!((plan.act, plan.packed), (Eat, None), "{trace}");
+        assert_ne!(plan.to, room, "{trace}");
+        assert_eq!(trace.matches("act: Eat").count(), 1, "{trace}");
+    }
+    #[test]
     fn lunch_from_an_owned_bag_uses_no_service_even_at_an_empty_counter() {
         let (mut s, mut people) = Sim::initial_state(42, VILLAGE);
         let counter = s.data.index.towns[0].primary;

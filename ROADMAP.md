@@ -12,6 +12,7 @@ Follow individual choices, mutual aid and changes of routine across weeks. Evalu
 2. Account for food consistently from harvest through serving and consumption. Current service harvests still add servings directly and daily supply resets stock.
 3. Measure larger rosters with realistic beds, rooms and services. Keep one simulation model unless profiling demonstrates a specific bottleneck. Synthetic capacity scaling does not establish island-wide fidelity.
 4. Investigate crossings, local grades, alternate routes and encounters at junctions.
+5. Give a carried portion the overnight budget a counter meal is given, then bound hunger at year scale in the doctor. Two measured attempts to relieve morning hunger by moving meals around failed: [the packing window](docs/investigations/hunger-2026-12-17.md) cost 59 checks and [the counter beside a portion](docs/investigations/hunger-counter-2026-12-17.md) 144, both invisible to the monthly bounds and every kernel test.
 
 ## Milestones
 
