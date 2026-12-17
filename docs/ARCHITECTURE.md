@@ -46,3 +46,7 @@ actions.rs binds a session when Personal starts. Interruptions clear it. social.
 ## Meals and revisits
 
 Plan.packed identifies an inventory item. The planner chooses the current room for it. Actions retrieves it from an owned bag if needed, binds Agent.packed until consumption, and emits item use plus Eat with no counter. Only Agent.seat reserves a service place. Old home plans can fall back to a carried portion. Knowledge excludes these meals from closure decisions. A Bond's revisit location and time are spent on arrival. A Personal plan with a peer is a search for that person. Arrival rechecks availability before starting a conversation.
+
+## Reading history
+
+sim_cli/src/chronicle.rs feeds optional stories.rs from each verified ring interval. The reader groups typed events by originating exchange, tracks successive lessons by teacher and specialty, and associates uninterrupted packed item custody by actor and item. An earlier disagreement supplies context when the same pair helps later. Display IDs include supporting events, while Event.parents retains the kernel's causal evidence. The observer can see multiple private perspectives. Its text never enters a plan or save. For archived payloads use the existing full SQLite history.

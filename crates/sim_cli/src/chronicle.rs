@@ -2,7 +2,7 @@
 //!
 //! Everything here is folded from the kernel's own event stream while it is
 //! still in the bounded ring. Nothing is invented: a line in the chronicle is a
-//! count of recorded events, and a trace follows the parent ids the kernel wrote.
+//! count or an account drawn from recorded events, with parent IDs for tracing.
 use crate::Result;
 use sim_core::*;
 use std::collections::{BTreeMap, HashMap};
@@ -11,13 +11,15 @@ use std::collections::{BTreeMap, HashMap};
 #[derive(Default, Clone)]
 pub(super) struct Request<'a> {
     pub summary: bool,
+    pub stories: bool,
+    pub follow: Option<&'a str>,
     pub search: Option<&'a str>,
     pub trace: Option<u64>,
     pub limit: usize,
 }
 impl Request<'_> {
     pub(super) fn wanted(&self) -> bool {
-        self.summary || self.search.is_some() || self.trace.is_some()
+        self.stories || self.summary || self.search.is_some() || self.trace.is_some()
     }
 }
 
@@ -83,6 +85,7 @@ pub(super) struct Chronicle<'a> {
     index: HashMap<u64, Record>,
     hits: Vec<u64>,
     hit_total: u64,
+    stories: crate::stories::Stories,
 }
 
 fn clock(t: Minute) -> String {
@@ -108,6 +111,7 @@ impl<'a> Chronicle<'a> {
             index: HashMap::new(),
             hits: Vec::new(),
             hit_total: 0,
+            stories: Default::default(),
         }
     }
 
@@ -143,6 +147,9 @@ impl<'a> Chronicle<'a> {
         let needle = self.req.search.map(str::to_lowercase);
         let keep = self.req.trace.is_some() || needle.is_some();
         for e in sim.state().events.iter().rev().take(fresh as usize).rev() {
+            if self.req.stories {
+                self.stories.observe(e);
+            }
             let day = self.days.entry(e.time / 1440).or_default();
             *day.kinds
                 .entry(format!("{}/{}", e.system, e.kind))
@@ -166,11 +173,14 @@ impl<'a> Chronicle<'a> {
                 };
                 if let Some(n) = &needle {
                     let hay = format!(
-                        "{} {} {} {}",
+                        "{} {} {} {} {} {} {}",
                         r.system,
                         r.kind,
                         r.detail,
-                        Self::name(sim, r.actor)
+                        Self::name(sim, r.actor),
+                        r.peer.map_or("", |i| Self::name(sim, i)),
+                        sim.state().data.rooms[e.room].name,
+                        sim.state().data.settlements[sim.state().data.district(e.room)].name
                     )
                     .to_lowercase();
                     if hay.contains(n.as_str()) {
@@ -234,6 +244,12 @@ impl<'a> Chronicle<'a> {
             self.seen,
             self.days.len()
         );
+        if self.req.stories {
+            print!(
+                "{}",
+                self.stories.render(sim, self.req.follow, self.req.limit)
+            );
+        }
         if self.req.summary {
             let mut week = Day::default();
             let mut start = None;

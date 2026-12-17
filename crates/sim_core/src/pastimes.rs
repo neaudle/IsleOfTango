@@ -13,7 +13,8 @@ impl Sim {
         if a.trial.is_some()
             || self.get(j).trial.is_some()
             || now < a.reconsider
-            || hobby == previous
+            // Authored keys may be synonyms, e.g. drums and drumming.
+            || self.s.data.hobby(hobby).name==self.s.data.hobby(previous).name
             || self.free_minutes(i) == 0
             || bond.trust < 4
             || bond.familiar < 2
@@ -104,6 +105,23 @@ impl Sim {
             a.reconsider = now + 21 * 1440;
         }
         self.remember(i, id, format!("{kind}: {detail}"));
+    }
+}
+
+#[test]
+fn aliases_do_not_start_a_trial() {
+    let (mut s, mut people) = Sim::initial_state(42, VILLAGE);
+    let j = s.data.people[0].friend;
+    people[0].hobby = Some(s.data.leisure("drums").unwrap());
+    people[j].hobby = Some(s.data.leisure("drumming").unwrap());
+    assert_ne!(people[0].hobby, people[j].hobby);
+    s.data.people[0].social = 100;
+    people[0].bonds.get_mut(&j).unwrap().trust = 30;
+    let mut sim = Sim::restore(s, people).unwrap();
+    for minute in 0..100 {
+        sim.s.clock.now = minute;
+        sim.consider_pastime(0, j, 1);
+        assert!(sim.get(0).trial.is_none());
     }
 }
 

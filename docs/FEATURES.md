@@ -142,3 +142,7 @@ A positive conversation with a trusted acquaintance can prompt a trial of their 
 Residents eat a carried meal in their current room in 25 minutes, including at an empty counter. No additional serving or dining seat is required. A traveler can unpack food from a personal bag. A counter with surplus can supply one extra serving before a weekday shift even without a bag. Bag owners can also pack at other times. The meal planner sees stock at its current counter and relies on beliefs and retries elsewhere. Sleep and rest have separate fatigue effects. Serving supply still resets daily and packaged meals do not spoil.
 
 A person who owes someone a favor can return once to the original public meeting place to look for them. They may find the person busy or absent. The planner uses remembered locations and local access, without tracking a distant person.
+
+## Reading connected events
+
+The [CLI](../README.md#read-the-island) follows a person, place, activity or item name through selected events. Stories include opposing reactions, earlier disagreements, missed attempts to repay help, transmitted closure reports used in meal plans, changing interests, tool handovers, lessons and packed food eaten elsewhere. Exact IDs lead back to the event history. A decline in trust does not prove a grudge. Help about a task does not establish that the work was completed. The same tool type may represent different copies. Reports use templates and have no effect on resident knowledge.
