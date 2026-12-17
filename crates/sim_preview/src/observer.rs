@@ -13,6 +13,7 @@ pub struct Watch {
     pub marks: Vec<usize>,
     pub rooms: Vec<usize>,
     pub auto: bool,
+    pub pip: bool,
     /// Real seconds at which the auto-camera may move again.
     next: f32,
 }
