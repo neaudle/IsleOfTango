@@ -389,7 +389,15 @@ let n=f.poses.iter().filter(|a|a.room==j).count();
 ui.label(format!("{} / #{}   {:?}\n{} x {} m   elevation {} m\n{} C   private {}   restricted {}\nOccupants {n}/{}   inbound {}",r.building,j,r.portal,r.width,r.depth,r.z,f.temp[j],r.private,r.restricted.unwrap_or(false),r.capacity,f.reserved[j]));
 for (k,o) in d.objects.iter().enumerate().filter(|(_,o)|o.room==j){ui.label(format!("{} / eat {} min\n{} of {} seats in use   {} meals",o.name,o.minutes,f.seats[k],o.slots,f.stock[k]));}
 ui.weak("Ownership and object condition unavailable");
-for p in &d.people{if p.home==j{ui.label(format!("Home of {}",p.name));}if f.poses[p.id].room==j&&ui.link(format!("{} / {:?}",p.name,f.poses[p.id].act)).clicked(){select(v,feed,p.id)}}
+for p in &d.people{
+    if p.home==j{ui.label(format!("Home of {}",p.name));}
+    let pose=&f.poses[p.id];
+    if pose.room==j{
+        let mut label=format!("{} / {:?}",p.name,pose.act);
+        if let Some(slot)=pose.seat{label.push_str(&format!(" / seat {}",slot+1));}
+        if ui.link(label).clicked(){select(v,feed,p.id)}
+    }
+}
 return}
 if f.focus.0!=v.selected{ui.spinner();return}
 let i=v.selected;let p=&d.people[i];let a=&f.focus.1;
@@ -398,6 +406,7 @@ ui.heading(&p.name);ui.label(format!("#{}   {} years   {}\n{} / home {}",i,p.age
 if let Some(m)=&p.machine{ui.label(&m.platform);}
 let pos=location(feed,i);ui.label(format!("{}   [{:.1}, {:.1}, {:.1}] m (display)",d.rooms[a.room].name,pos.x,pos.z,pos.y));
 ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(format!("{:?} > {}",a.act,d.rooms[f.poses[i].dest].name)));
+if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
 ui.label(format!("Plan {:?}\nTask: {}\nGoal: {}",a.plan,p.task,p.goal));
 ui.separator();
 ui.label(format!("Hunger {}   Fatigue {}   Strain {}\nThermal gap {}   Emotion {}   Mood {}\nSocial {}   Duty {}   Community {}",a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood,p.social,p.duty,p.community));

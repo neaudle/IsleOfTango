@@ -12,6 +12,10 @@ sim_inspector is the original lightweight egui map. sim_preview is the separate 
 
 The CLI converts trusted v1 snapshots using [frozen metadata](../crates/sim_cli/src/v1_layout.json) for the original 62 rooms and four counters. Mixed versions and unknown counter layouts fail. The original embedded content, including stock and capacity overrides, survives migration. See [spatial constraints](SPATIAL_MODEL.md). Resources still have four harvest totals.
 
+## Dining anchors
+
+Object.tables contains room-local centers in metres. Object::chair derives six anchors per table. The kernel assigns the lowest available slot when a meal starts and releases it at completion. Agent.seat persists across save and restore. Older saves default to the original table coordinates and assign occupied seats in resident order. The preview applies room orientation and labels slots starting at one. Synthetic benchmarks can exceed the physical chair count. The authoritative room position still describes room-scale movement.
+
 ## Development
 
 Run cargo fmt --all, the release workspace tests, the month, and any affected benchmark. Compare saves at identical simulation minutes. Preserve seed and command inputs for regressions. See [kernel](SIMULATION.md) and [decisions](decisions/0001-kernel.md).

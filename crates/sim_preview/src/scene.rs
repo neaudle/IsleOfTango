@@ -10,14 +10,9 @@ pub struct Part {
 pub struct Figure(pub usize);
 #[derive(Component)]
 pub struct Limb(pub usize, pub f32);
-pub fn chair(slot: usize) -> Vec3 {
-    let lane = slot / 6;
-    Vec3::new([-6., 6., -6.][lane], 0., if lane == 2 { 6. } else { -4. })
-        + Vec3::new(
-            (slot % 3) as f32 * 1.7 - 1.7,
-            0.,
-            if slot % 6 < 3 { -1.35 } else { 1.35 },
-        )
+pub fn chair(obj: &sim_core::Object, slot: usize) -> Vec3 {
+    let [x, y] = obj.chair(slot).expect("physical dining seat");
+    Vec3::new(x as f32, 0., y as f32)
 }
 pub fn center(r: &sim_core::Room) -> Vec3 {
     Vec3::new(r.x as f32, r.z as f32, r.y as f32)
@@ -521,7 +516,7 @@ pub fn setup(
             if let Some(obj) = d.objects.iter().find(|o| o.room == j) {
                 block(0xd48446, 8., 0.78, 6., 9., 1.3, 1.4, 0., false, false);
                 for k in 0..obj.slots {
-                    let s = chair(k);
+                    let s = chair(obj, k);
                     block(0x486472, s.x, 0.46, s.z, 0.84, 0.56, 0.81, 0., false, false);
                     if k % 6 == 0 {
                         block(

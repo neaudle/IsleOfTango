@@ -27,7 +27,11 @@ version=2
 island="Isle of Tango"
 year=2410
 bodies=[{name="human",ideal=21,sleep=465},{name="engineered otter",ideal=17,sleep=495},{name="engineered wolf",ideal=23,sleep=440},{name="engineered fox",ideal=18,sleep=460},{name="engineered seal",ideal=16,sleep=490},{name="engineered bear",ideal=17,sleep=510},{name="engineered lynx",ideal=20,sleep=470},{name="Icon",ideal=18,sleep=0}]
-objects=[{key="reach-main", location="reach-cafe", supply=2,name="counter",slots=6,minutes=35},{key="reach-reserve", location="reach-co-op-shop", supply=5,name="prepared meals",slots=6,minutes=25},{key="bay-main", location="bay-bakery", supply=1,name="bakery",slots=12,minutes=30},{key="bay-reserve", location="bay-market", supply=5,name="lunch",slots=12,minutes=25}]
+objects=[
+{key="reach-main", location="reach-cafe", supply=2,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="counter",slots=6,minutes=35},
+{key="reach-reserve", location="reach-co-op-shop", supply=5,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="prepared meals",slots=6,minutes=25},
+{key="bay-main", location="bay-bakery", supply=1,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="bakery",slots=12,minutes=30},
+{key="bay-reserve", location="bay-market", supply=5,tables=[[-6.0,-4.0],[6.0,-4.0],[-6.0,6.0]],name="lunch",slots=12,minutes=25}]
 [[rooms]]
 key="reach-market-walk"
 town="reach"

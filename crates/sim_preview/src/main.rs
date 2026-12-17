@@ -130,8 +130,15 @@ fn capture(
                 v.atlas = false;
                 v.history = false;
                 v.inspect = true;
-                v.room = Some(1);
-                v.aim = center(&feed.data.rooms[1]);
+                let cafe = feed
+                    .data
+                    .objects
+                    .iter()
+                    .find(|o| o.key == "reach-main")
+                    .unwrap()
+                    .room;
+                v.room = Some(cafe);
+                v.aim = center(&feed.data.rooms[cafe]);
                 v.options[0] = false;
                 v.zoom = 37.;
                 v.floor = 0;
@@ -233,12 +240,6 @@ fn control(
         .looking_at(v.focus, Vec3::Y)
 }
 // Display offsets spread occupants around an otherwise shared activity anchor.
-fn seat(f: &Frame, i: usize) -> usize {
-    f.poses[..i]
-        .iter()
-        .filter(|p| p.room == f.poses[i].room && p.act == Act::Eat)
-        .count()
-}
 fn location(feed: &Feed, i: usize) -> Vec3 {
     let f = &feed.view;
     let a = &f.poses[i];
@@ -253,7 +254,11 @@ fn location(feed: &Feed, i: usize) -> Vec3 {
     if a.room == a.target {
         if a.act == Act::Eat {
             return center(&feed.data.rooms[a.room])
-                + facing(&feed.data, a.room) * chair(seat(f, i));
+                + facing(&feed.data, a.room)
+                    * chair(
+                        feed.data.objects.iter().find(|o| o.room == a.room).unwrap(),
+                        a.seat.unwrap(),
+                    );
         }
         return point(a.room);
     }
@@ -318,7 +323,7 @@ fn animate(
         let yaw = if a.act == Act::Eat {
             let dir = facing(d, a.room) * Vec3::Z;
             dir.x.atan2(dir.z)
-                + if seat(&feed.view, i) % 6 < 3 {
+                + if a.seat.unwrap() % 6 < 3 {
                     0.
                 } else {
                     std::f32::consts::PI

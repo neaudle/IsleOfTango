@@ -55,6 +55,22 @@ impl Content {
         }
         for (id, o) in self.objects.iter_mut().enumerate() {
             o.room = lookup(&rooms, &o.location)?;
+            let room = &self.rooms[o.room];
+            if o.tables.is_empty()
+                || (self.people.len() <= VILLAGE && o.slots > o.tables.len() * 6)
+                || self.settlements[index.districts[o.room]].full_slots > o.tables.len() * 6
+                || o.tables.iter().enumerate().any(|(i, &[x, y])| {
+                    !x.is_finite()
+                        || !y.is_finite()
+                        || x.abs() + 2.65 > room.width / 2.
+                        || y.abs() + 1.8 > room.depth / 2.
+                        || o.tables[..i]
+                            .iter()
+                            .any(|[a, b]| (a - x).abs() < 5.3 && (b - y).abs() < 3.6)
+                })
+            {
+                return Err(format!("invalid dining layout for {}", o.key));
+            }
             if index.counters[o.room].replace(id).is_some()
                 || o.minutes == 0
                 || o.slots == 0
@@ -153,6 +169,9 @@ mod tests {
             |d| d.settlements[0].visit.clear(),
             |d| d.rooms[2].parent = d.rooms.len(),
             |d| d.people[0].home = d.rooms.len(),
+            |d| d.objects[0].tables.clear(),
+            |d| d.objects[0].tables[1] = [99., 0.],
+            |d| d.objects[0].tables[0] = d.objects[0].tables[1],
             |d| d.resources[0].work = d.rooms.len(),
         ] {
             let mut invalid = data.clone();

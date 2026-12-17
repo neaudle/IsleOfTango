@@ -2,7 +2,7 @@
 
 ## Current objective
 
-2026-12-17. Roadmap step 1 complete. Begin step 2 with stable dining seats and authored interaction anchors in sim_core, content/village.toml and the sim_preview bridge, scene and pose code. Then add door waypoints and interior routes, permissions and ferry constraints. Keep presentation independent and preserve trusted saves.
+2026-12-17. Step 1 complete at 853e646. Step 2 dining anchors complete in sim_core, content/village.toml and sim_preview. Next author door waypoints and interior routes. Reconcile room-local rotation in scene.rs with kernel coordinates and test upper floors and access before changing travel durations. Then address remaining furniture, permissions and ferry constraints. Keep presentation independent and preserve trusted saves.
 
 ## Working state
 
@@ -10,7 +10,7 @@
 
 ## Verification
 
-Locked release workspace build and tests passed (18). Seed 42 month matched byte for byte across v1 migration and fresh v2. Original local fixtures under target/prekeys12345.json and target/prekeys43200.json, v2 reference target/newkeys.json. Visual and year checks from earlier milestone only.
+Locked release workspace build and tests passed (19). Seed 42 month matched byte for byte across v1 migration and fresh v2. Original local fixtures under target/prekeys12345.json and target/prekeys43200.json, pre-seat v2 reference target/newkeys.json. Latest target/diningfresh.json and target/diningresume.json match. One-day benchmark passed through 1000 residents. Seed 42 Bevy --capture verified six diners and distinct inspector seat numbers in target/inspector-check/target/tango-235.png. Year checks from earlier milestone only.
 
     cargo build --release --workspace --locked
     cargo test --release --workspace --locked

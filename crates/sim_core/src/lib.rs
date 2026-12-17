@@ -99,7 +99,13 @@ record!(Body {
     ideal: i32,
     sleep: u64
 });
+// Room-local table centers used by saves predating explicit furniture.
+fn legacy_tables() -> Vec<[f64; 2]> {
+    vec![[-6., -4.], [6., -4.], [-6., 6.]]
+}
 record!(Object {
+    #[serde(default="legacy_tables")]
+    tables:Vec<[f64;2]>,
     key: String,
     location: String,
     supply: usize,
@@ -109,6 +115,19 @@ record!(Object {
     slots: usize,
     minutes: u64
 });
+impl Object {
+    /// Six chairs per table. Synthetic benchmark seats can exceed the physical layout.
+    pub fn chair(&self, slot: usize) -> Option<[f64; 2]> {
+        if slot >= self.slots {
+            return None;
+        }
+        let [x, y] = *self.tables.get(slot / 6)?;
+        Some([
+            x + ((slot % 3) as f64 - 1.) * 1.7,
+            y + if slot % 6 < 3 { -1.35 } else { 1.35 },
+        ])
+    }
+}
 // Optional machine embodiment is separate from personal identity and social state.
 record!(Machine {platform:String,onboard_compute:u64,interfaces:Vec<String>});
 record!(Person {
@@ -228,6 +247,7 @@ record!(Bond {
 });
 #[derive(Clone, Debug, Component, Serialize, Deserialize)]
 pub struct Agent {
+    pub seat: Option<usize>,
     pub partner: Option<Id>,
     pub room: Id,
     pub act: Act,
@@ -338,6 +358,7 @@ impl Sim {
                 }
             }
             agents.push(Agent {
+                seat: None,
                 partner: None,
                 room: p.home,
                 act: Wake,
@@ -405,13 +426,22 @@ impl Sim {
         let mut present = vec![BTreeSet::new(); s.data.rooms.len()];
         let mut reserved = vec![0; present.len()];
         let mut seats = vec![0; s.data.objects.len()];
-        for (i, a) in agents.into_iter().enumerate() {
+        let mut occupied = BTreeSet::new();
+        for (i, mut a) in agents.into_iter().enumerate() {
             present[a.room].insert(i);
             if a.act == Travel {
                 reserved[a.target] += 1
             }
             if a.act == Eat {
-                seats[s.data.counter(a.room)] += 1
+                let k = s.data.counter(a.room);
+                // Legacy saves displayed diners by resident order.
+                let slot = *a.seat.get_or_insert(seats[k]);
+                if slot >= s.data.objects[k].slots || !occupied.insert((k, slot)) {
+                    return Err("duplicate or invalid meal seat".into());
+                }
+                seats[k] += 1
+            } else if a.seat.is_some() {
+                return Err("seat outside meal".into());
             }
             ids.push(world.spawn(a).id())
         }
@@ -447,6 +477,7 @@ impl Sim {
             (-90.0..=90.0).contains(&self.s.data.latitude)
                 && (-180.0..=180.0).contains(&self.s.data.longitude)
         );
+        let mut occupied = BTreeSet::new();
         let mut seats = vec![0; self.s.data.objects.len()];
         let mut reserved = vec![0; self.present.len()];
         for i in 0..self.ids.len() {
@@ -461,7 +492,10 @@ impl Sim {
                 )
             }
             if a.act == Eat {
-                seats[self.s.data.counter(a.room)] += 1
+                let k = self.s.data.counter(a.room);
+                let slot = a.seat.unwrap();
+                assert!(slot < self.s.data.objects[k].slots && occupied.insert((k, slot)));
+                seats[k] += 1
             }
             if p.machine.is_some() {
                 assert!(a.hunger == 0 && !matches!(a.act, Eat | Sleep))
@@ -500,6 +534,8 @@ impl Sim {
             assert!(self.s.data.rooms[a.room].restricted != Some(true));
             if a.act == Eat {
                 assert!(self.s.data.index.counters[a.room].is_some())
+            } else {
+                assert!(a.seat.is_none())
             }
         }
     }
@@ -566,7 +602,8 @@ impl Sim {
             assert!(self.present[old].remove(&i) && self.present[to].insert(i))
         }
         if act == Eat {
-            self.seats[self.s.data.counter(old)] -= 1
+            self.seats[self.s.data.counter(old)] -= 1;
+            self.edit(i).seat = None;
         }
         let p = &self.s.data.people[i];
         let machine = p.machine.is_some();
@@ -760,9 +797,16 @@ impl Sim {
                 if self.seats[k] >= obj.slots || self.s.stock[k] == 0 {
                     return self.fail(i, "no seat or meal");
                 }
+                let minutes = obj.minutes;
+                let taken: BTreeSet<_> = self.present[here]
+                    .iter()
+                    .filter_map(|&j| self.get(j).seat)
+                    .collect();
+                let slot = (0..obj.slots).find(|s| !taken.contains(s)).unwrap();
+                self.edit(i).seat = Some(slot);
                 self.s.stock[k] -= 1;
                 self.seats[k] += 1;
-                obj.minutes
+                minutes
             }
             Talk => return self.talk(i, plan.peer.unwrap()),
             _ => unreachable!(),
@@ -874,6 +918,36 @@ mod tests {
             }
         }
         panic!("no stair use")
+    }
+    #[test]
+    fn diners_keep_their_seats_after_departure_and_restore() {
+        let mut sim = Sim::new(42, VILLAGE);
+        for minute in 1..2880 {
+            let prior: Vec<_> = (0..VILLAGE)
+                .filter_map(|i| {
+                    let a = sim.get(i);
+                    a.seat.map(|slot| (i, a.room, slot, a.end))
+                })
+                .collect();
+            sim.advance(minute);
+            for &(i, room, slot, end) in &prior {
+                if end > minute
+                    && prior
+                        .iter()
+                        .any(|&(_, r, s, t)| r == room && s < slot && t == minute)
+                {
+                    assert_eq!(sim.get(i).seat, Some(slot));
+                    let (state, agents) = sim.snapshot();
+                    let copy = Sim::restore(state.clone(), agents.clone()).unwrap();
+                    assert_eq!(copy.get(i).seat, Some(slot));
+                    let mut invalid = agents;
+                    invalid[i].seat = Some(usize::MAX);
+                    assert!(Sim::restore(state, invalid).is_err());
+                    return;
+                }
+            }
+        }
+        panic!("no overlapping meals")
     }
     #[test]
     fn compete_for_last_meal() {

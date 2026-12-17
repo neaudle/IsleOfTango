@@ -248,6 +248,9 @@ mod tests {
         let mut sim = Sim::new(42, VILLAGE);
         sim.advance(12345);
         let mut old = serde_json::to_value(sim.snapshot()).unwrap();
+        for a in old[1].as_array_mut().unwrap() {
+            a.as_object_mut().unwrap().remove("seat");
+        }
         let state = &mut old[0];
         state["version"] = 1.into();
         let data = &mut state["data"];
@@ -268,7 +271,7 @@ mod tests {
         {
             o.as_object_mut()
                 .unwrap()
-                .retain(|k, _| !matches!(k.as_str(), "key" | "location" | "supply"));
+                .retain(|k, _| !matches!(k.as_str(), "key" | "location" | "supply" | "tables"));
             o["room"] = id.into();
         }
         let mut restored = load(&serde_json::to_vec(&old).unwrap()).unwrap();

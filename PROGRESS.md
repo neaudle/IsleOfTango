@@ -20,9 +20,13 @@ F5 launched the release preview with random seed 787448440 visible in the window
 
 Locked release workspace build and 18 tests passed. The third-town test interleaves room ownership, shuffles counters and exercises dining, beliefs and restore. Seed 42 v1 snapshots saved before development at minutes 12,345 (three travelers and one diner) and 43,200 both yielded the identical v2 month as a fresh run. SHA-256 was 46A1726A365A96DC018D476B95747E78364F91A1BFF0CCF1F5FBF81A07A01964. Month totals above unchanged. No new visual check.
 
+## Stable dining seats, 17 December 2026
+
+Release workspace build and all 19 tests passed, including another diner leaving and a restore during a meal. Fresh seed 42 and v1 minute 12,345 continuation produced identical month saves (SHA-256 A979240F8A2C326C0C21412F9486895F83E7135D1F4A8CB6C4E4AA9021A843F9). Removing the new tables and seat fields matched the entire previous v2 snapshot. One-day benchmark completed for 15 to 1,000 residents with one and four workers. Bevy seed 42 capture showed six seated diners at the cafe and the inspector showed six distinct seat numbers.
+
 ## Current limits
 
-- Room-scale movement and bounded planning. Props are decorative. Seats are visual ranks among active diners and may change when another diner leaves. No collision, hearing or line-of-sight solver. Travel across the unloaded island is abstract. The schematic chart is not a survey.
+- Room-scale movement and bounded planning. Dining seats persist for a meal. Other props are decorative. No collision, hearing or line-of-sight solver. Travel across the unloaded island is abstract. The schematic chart is not a survey.
 - One belief topic, coarse appraisal and activity-level needs. Jobs, aid, longer ambitions and preferences have uneven depth. No romance, health progression, strategic powers, detailed logistics or inference service.
 - The live preview has a recent log only. Use the CLI for save, load and full SQLite archives. Load trusted files only. The preview has no free perspective camera or detailed skeletal animation. Main-port residents are not simulated. Tanny has a custom primitive model. Other people and Icons use placeholders.
 - Numeric timings are local single samples. See docs/PERFORMANCE.md. No blanket cross-platform replay claim.

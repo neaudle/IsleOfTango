@@ -15,6 +15,7 @@ pub enum Cmd {
     Select(Id),
 }
 pub struct Pose {
+    pub seat: Option<usize>,
     pub room: Id,
     pub target: Id,
     pub dest: Id,
@@ -54,6 +55,7 @@ impl Frame {
                     let dest = a.plan.as_ref().map_or(a.target, |q| q.to);
                     Pose {
                         room: a.room,
+                        seat: a.seat,
                         target: a.target,
                         dest,
                         act: a.act,
