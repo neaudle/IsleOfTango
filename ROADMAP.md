@@ -1,16 +1,35 @@
 # Roadmap
 
-[Wanted features](docs/WANTED.md) tracks the living-world goals. Current priority is shared roads, foot traffic, trail formation and upkeep.
+The [master wishlist](docs/WANTED.md) holds the checklist. The milestones below describe what an observer should be able to see. Work can span several milestones. The [two-village baseline](PROGRESS.md) already exercises parts of each. See the [handoff](HANDOFF.md) for the active build.
 
-The [two-village baseline](PROGRESS.md) is playable. Step 2 is complete; step 3 is in progress. See [handoff](HANDOFF.md) for current work and verification.
+## Current priority
 
-1. Completed in v2. Stabilize the two-village slice. Replace [positional dependencies](docs/ARCHITECTURE.md) with keyed settlement and service references. Validate content before simulation, migrate v1 saves and check resumed replay. Prove the layout works with a third tiny test settlement and compare the default seed 42 month with the baseline.
-2. Dining anchors and interior links through doors, stairs and table aisles complete. Public, household, staff and closed entry rules complete. Home bed anchors and ferry capacity/weather service complete. Extend workstation anchors alongside occupational constraints in step 5.
-3. In progress for the expanded resource catalog. Route natural edible harvests and nonedible natural/manufactured materials to authored local destinations, persist bounded inventories and origin labels, consume authored daily material use, and let local stock affect work, meal and recipe plans. Continue verifying seed-42 month/year behavior and shortages. Procurement remains deferred until demand is defined for each additional material type.
-4. In progress. Expand subjective knowledge beyond one service fact. Competing accounts, selective recall and renewable directional favors are implemented; communication permissions and individual ambitions remain.
-5. In progress. Local extraction and workshop production now use keyed recipes, bounded materials and persistent tool output. Next deepen occupational task requirements and product use; then add consent-based remote presence. Keep strategic powers outside everyday personal control.
-6. Extend the regional map through measured population and transport increments. Reprofile before enabling parallelism by default. Keep render snapshots disposable and replay deterministic.
+Follow a resident from home to the harbor through shared streets. Inspect how repeated trips change a trail, how wet weather affects travel and how workshops choose between road repairs and production. Next investigate crossings, local grades, alternate routes and encounters at junctions.
 
-7. Regional relief now controls marine harvesting and appears on the Island chart. Catchments now influence spring yield. Next connect terrain to local streets. Keep surveys, ferry approaches and simulation consequences consistent. See [research](docs/RESEARCH.md).
+## Milestones
 
-8. Private counter retries complete. Surplus-only packed meals and overnight hunger budgeting complete. Investigate replacing direct stock preferences with observed availability.
+| Milestone | Observable outcome | Wishlist areas |
+| --- | --- | --- |
+| M1 — A believable island | Convincing terrain, coastline, weather, and a recognizable village | [Geography and terrain](docs/WANTED.md#area-1) ? [Weather and climate](docs/WANTED.md#area-2) ? [Ecology](docs/WANTED.md#area-3) ? [Settlement generation](docs/WANTED.md#area-4) ? [Buildings and interiors](docs/WANTED.md#area-5) |
+| M2 — Physical inhabitants | Characters move through buildings, manipulate objects, and perform ordinary activities | [Physical objects and materials](docs/WANTED.md#area-6) ? [Inventory and containment](docs/WANTED.md#area-7) ? [Character embodiment](docs/WANTED.md#area-8) ? [Physical interactions](docs/WANTED.md#area-9) |
+| M3 — Daily life | Characters cook, work, socialize, sleep, clean, and pursue hobbies | [Domestic life](docs/WANTED.md#area-15) ? [Skills, hobbies, and personal projects](docs/WANTED.md#area-16) ? [Food systems](docs/WANTED.md#area-18) ? [Occupations and workplaces](docs/WANTED.md#area-20) |
+| M4 — Material society | Goods are produced, transported, consumed, maintained, and exchanged | [Crafting and manufacturing](docs/WANTED.md#area-17) ? [Economy and commerce](docs/WANTED.md#area-19) ? [Transportation and logistics](docs/WANTED.md#area-21) |
+| M5 — Individual lives | Characters develop skills, memories, relationships, possessions, and personal projects | [Character cognition and decision-making](docs/WANTED.md#area-10) ? [Memory and knowledge](docs/WANTED.md#area-11) ? [Emotions and psychology](docs/WANTED.md#area-12) ? [Relationships and social behavior](docs/WANTED.md#area-13) ? [Communication and information](docs/WANTED.md#area-14) |
+| M6 — Interdependent village | Weather, infrastructure, economics, and social behavior meaningfully affect one another | [Utilities and infrastructure](docs/WANTED.md#area-22) ? [Healthcare and emergency services](docs/WANTED.md#area-23) ? [Governance and institutions](docs/WANTED.md#area-24) |
+| M7 — Living history | The village changes over months and years, accumulating its own culture and history | [Culture and community](docs/WANTED.md#area-25) ? [History and persistent world development](docs/WANTED.md#area-27) ? [Emergent storytelling](docs/WANTED.md#area-28) |
+| M8 — Archipelago | Multiple communities interact through transportation, commerce, culture, and governance | [Terminal Tango-specific systems](docs/WANTED.md#area-26) ? [Transportation and logistics](docs/WANTED.md#area-21) |
+
+Across all milestones, improve [Visualization and rendering](docs/WANTED.md#area-29), [Observer interface](docs/WANTED.md#area-30), [Audio and ambience](docs/WANTED.md#area-31), [Optional player interaction](docs/WANTED.md#area-32), [Simulation experimentation](docs/WANTED.md#area-33), [Simulation architecture and performance](docs/WANTED.md#area-34), [Content creation and extensibility](docs/WANTED.md#area-35), [Autonomous development infrastructure](docs/WANTED.md#area-36).
+
+## Implementation sequence
+
+1. Keep the v2 keyed settlement references, migration coverage, third-settlement fixture and resumed replay checks. Compare the 15-person fixture and the 74-resident villages before scaling.
+2. Extend door, stair, seat, bed and access rules to workstations. Keep ferry capacity, weather, marine exposure and catchment constraints consistent with local surveys.
+3. Extend bounded stores, local harvests and workshop recipes to physical procurement as material demand becomes clear. Measure shortages over a month and year.
+4. Replace global stock preferences with observations. Extend private counter retries, competing reports and renewable favors to communication permissions and individual ambitions.
+5. Deepen occupational requirements, maintenance and product use. Explore consent-based remote presence while keeping strategic powers outside everyday control.
+6. Expand regional population and transport in measured increments. Profile before enabling parallel work by default. Keep the simulation independent of the viewer.
+
+## Milestone review
+
+Build, run the tests and observe normal and unusual conditions. Record sources in the [research ledger](docs/RESEARCH.md), evidence in [progress](PROGRESS.md) and the next investigation in the [handoff](HANDOFF.md).
