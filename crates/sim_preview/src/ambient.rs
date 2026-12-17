@@ -439,7 +439,7 @@ pub fn drift_clouds(
     let reach = (view.span * 1.6).clamp(120., 1200.);
     let secs = time.elapsed_secs();
     for (CloudShadow(k), mut tr) in &mut clouds {
-        if *k >= shown || view.span < 25. {
+        if *k >= shown || view.span < 25. || view.span > 2500. {
             tr.scale = Vec3::ZERO;
             continue;
         }
