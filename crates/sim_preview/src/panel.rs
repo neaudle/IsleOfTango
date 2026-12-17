@@ -149,6 +149,10 @@ pub fn panel(
                 }
                 ui.toggle_value(&mut v.atlas, "Island");
                 ui.toggle_value(&mut v.history, "Events");
+                ui.toggle_value(&mut v.atmosphere, "World light")
+                    .on_hover_text(
+                        "Use simulated daylight and fog; turn off for constant survey lighting",
+                    );
                 ui.toggle_value(&mut v.inspect, "Inspector");
                 ui.checkbox(&mut v.roofs, "Roofs");
                 ui.checkbox(&mut v.cut, "Cutaway");
