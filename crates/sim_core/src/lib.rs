@@ -1649,6 +1649,7 @@ impl Sim {
         }
     }
 }
+mod knowledge;
 mod social;
 
 #[derive(Debug)]

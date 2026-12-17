@@ -6,6 +6,14 @@ sim_cli runs without renderer, graphical resources or database requirements. It 
 
 sim_inspector is the original lightweight egui map. sim_preview is the separate Bevy 3D client. Its bridge moves one Sim into a private owner thread. A bounded command queue carries rate, step and inspection focus. A single latest immutable Arc contains action segments, counters, recent events, selected details and weather. The producer only attempts a nonblocking swap. The client may skip published frames without skipping kernel events. Content is copied once. Scene meshes and the palette are created once. Character transforms interpolate the active segment and visibility follows camera state. Simulation minutes are paced by monotonic time independently of Bevy frames. Max advances in 60-minute chunks. The bridge is absent in headless runs.
 
+## Kernel navigation
+
+Start in [sim_core](../crates/sim_core/src/lib.rs) for the clock, save state and action lifecycle. Each batch finishes actions before planning and committing the next actions. For a focused change follow the relevant boundary.
+
+- [Layout](../crates/sim_core/src/layout.rs) resolves content keys. [Access](../crates/sim_core/src/access.rs) gates entry and [walk](../crates/sim_core/src/walk.rs) builds movement paths.
+- [Social](../crates/sim_core/src/social.rs) selects contacts, interrupts activities on acceptance and updates directed bonds. [Knowledge](../crates/sim_core/src/knowledge.rs) owns observation, bounded memory, service reports and decision evidence. Pass the accepted event ID into sharing so the report can cite it.
+- [Simulation rules](SIMULATION.md) describe daily replenishment, production and needs. See sim_cli for archives and sim_doctor for offline diagnostics.
+
 ## Version 2 content and migration
 
 [Layout resolution](../crates/sim_core/src/layout.rs) validates unique keys, room membership, destinations, paired local meal counters, people and resource references before simulation. Each settlement names its center, gathering place, visit destination and primary and backup services. Objects name their room and daily supply per resident. Only the built-in fixture scales seat counts for benchmarks. Room, settlement and object ordinals remain stable within embedded content. This preserves routes, active plans, private beliefs, event IDs and random streams. The derived lookup tables are rebuilt on restore. New content must go through Content::parse or Sim::restore before use.
@@ -32,7 +40,7 @@ The ferry room's optional service data defines concurrent capacity, a maximum de
 
 ## Resource delivery
 
-Resources have keyed definitions, natural or manufactured origin, a local workplace and destination. Edible harvest is added to that room's meal service stock; nonedible harvest is held in the per-resource `State.inventory` vector and respects its authored storage capacity. The destination and service ordinals are rebuilt from keys on restore. Old saves without destinations route food to the local primary service and material to the town center; a missing inventory vector starts empty. Empty local food stock affects meal selection and harvest-work utility. Exhausted sources and full stores reduce the work score. Each nonedible resource can name an aggregate daily demand; day-boundary refresh consumes it for every crossed day and is included in save/restore state. The current material model is bounded and coarse: it has demand and depletion but no individual procurement or replacement product loop. See [the feature inventory](FEATURES.md), which intentionally excludes LLM integration.
+Resources have keyed definitions, natural or manufactured origin, a local workplace and destination. Edible harvest is added to that room's meal service stock; nonedible harvest is held in the per-resource `State.inventory` vector and respects its authored storage capacity. The destination and service ordinals are rebuilt from keys on restore. Old saves without destinations route food to the local primary service and material to the town center; a missing inventory vector starts empty. Empty local food stock affects meal selection and harvest-work utility. Exhausted sources and full stores reduce the work score. Each nonedible resource can name an aggregate daily demand; day-boundary refresh consumes it for every crossed day and is included in save/restore state. Recipes consume surplus above the daily reserve. Worn tools can be replaced from local production. Individual material procurement remains open. See [the feature inventory](FEATURES.md), which intentionally excludes LLM integration.
 
 ## Development
 
