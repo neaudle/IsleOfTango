@@ -18,7 +18,8 @@ closure rumour, memory pressure and three determinism checks.
 Reported: stalled residents, repeated failure loops, plan reversals, activity
 starvation and social isolation.
 --against reads a --json report from an earlier build and lists the metrics that
-moved, so a kernel change is reviewed as a diff instead of a claim.
+moved, the findings that moved between inhabitants, and where the focused inhabitant's
+recorded life diverged, so a kernel change is reviewed as a diff instead of a claim.
 Anomalies and findings are diagnostics, not proof that the world is broken.
 Scenarios: baseline, newcomer, storm, outage, isolation.
 Exit code 0 is clean, 1 is findings under --check, 3 is a determinism failure and
@@ -212,7 +213,90 @@ fn compare(report: &Report, path: &str, timings: bool) -> sim_doctor::Result<Str
             let _ = writeln!(out, "           and {} more", changes.len() - 14);
         }
     }
+    let findings = earlier.diff_findings(report);
+    let _ = writeln!(out, "         findings:");
+    if findings.is_empty() {
+        let _ = writeln!(out, "           no finding moved");
+    } else {
+        if earlier.findings_truncated || report.findings_truncated {
+            let _ = writeln!(
+                out,
+                "           the finding list is capped in one run, so a move can hide"
+            );
+        }
+        for change in findings.iter().take(14) {
+            let _ = writeln!(
+                out,
+                "           {:<12}{:<12}{:>4} ->{:<4}{}",
+                change.kind,
+                match change.resident {
+                    Some(resident) => format!("resident {resident}"),
+                    None => "village".into(),
+                },
+                change.before,
+                change.after,
+                clip(&change.detail, 44),
+            );
+        }
+        if findings.len() > 14 {
+            let _ = writeln!(out, "           and {} more", findings.len() - 14);
+        }
+    }
+    if let Some(life) = earlier.diff_life(report) {
+        let _ = match (life.compared, life.divergence) {
+            (0, _) => writeln!(
+                out,
+                "         life     resident {}: neither run recorded a life, so run both sides with --watch",
+                life.resident,
+            ),
+            (_, Some(minute)) => writeln!(
+                out,
+                "         life     resident {}: {} of {} recorded minutes differ, first at minute {minute}",
+                life.resident, life.differing, life.compared,
+            ),
+            (_, None) => writeln!(
+                out,
+                "         life     resident {}: all {} recorded minutes agree",
+                life.resident, life.compared,
+            ),
+        };
+        if life.day_before != life.day_after {
+            let _ = writeln!(
+                out,
+                "                    day    {} -> {}",
+                life.day_before, life.day_after
+            );
+        }
+        if life.entropy_before != life.entropy_after {
+            let _ = writeln!(
+                out,
+                "                    entropy {:>4.2} -> {:<4.2}",
+                life.entropy_before, life.entropy_after
+            );
+        }
+        for change in life.moves.iter().take(6) {
+            let _ = writeln!(
+                out,
+                "                    {:<20}{:>8.1}%{:>8.1}%",
+                change.metric,
+                change.before * 100.,
+                change.after * 100.,
+            );
+        }
+    }
     Ok(out)
+}
+
+/// A detail long enough to explain a finding, short enough to keep the row one line.
+fn clip(text: &str, width: usize) -> String {
+    if text.len() <= width {
+        return text.into();
+    }
+    let mut cut = width;
+    while !text.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    format!("{}...", &text[..cut])
 }
 
 fn value(args: &[String], key: &str, default: &str) -> String {
@@ -263,5 +347,55 @@ mod tests {
         for pack in Scenario::all() {
             assert_eq!(Scenario::parse(pack.name()).unwrap(), pack);
         }
+    }
+
+    #[test]
+    fn a_detail_is_clipped_on_a_character_boundary() {
+        assert_eq!(clip("Work in room 3", 44), "Work in room 3");
+        assert_eq!(clip("abdc", 10), "abdc");
+        assert_eq!(clip("Work in room 38 for 360 minutes", 10), "Work in ro...");
+        assert_eq!(clip("ferry f\u{a9}re", 20), "ferry f\u{a9}re");
+        let cut = clip("ferry f\u{a9}re route", 10);
+        assert!(cut.ends_with("..."), "{cut}");
+        assert!(cut.starts_with("ferry f"), "{cut}");
+        assert!(!cut.ends_with("\u{a9}..."), "a cut accent is not a detail");
+    }
+
+    #[test]
+    fn a_saved_report_compares_against_a_new_run() {
+        let earlier = evaluate(&Config::new(5, 20, 240)).unwrap();
+        let path = std::env::temp_dir().join(format!(
+            "sim_doctor_compare_{}_{}.json",
+            std::process::id(),
+            file!().len()
+        ));
+        std::fs::write(&path, serde_json::to_string(&earlier).unwrap()).unwrap();
+        let args = [
+            "--minutes".to_string(),
+            "240".to_string(),
+            "--people".to_string(),
+            "20".to_string(),
+            "--chunk".to_string(),
+            "20".to_string(),
+            "--resident".to_string(),
+            "3".to_string(),
+            "--against".to_string(),
+            path.to_string_lossy().into_owned(),
+        ];
+        assert_eq!(run(&args).ok().unwrap(), ExitCode::SUCCESS);
+        let missing = ["--against".to_string(), "no-such-report.json".to_string()];
+        let error = run(&missing).err().unwrap().to_string();
+        assert!(error.contains("cannot read"), "{error}");
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn a_broken_report_is_named_not_guessed() {
+        let path = std::env::temp_dir().join(format!("sim_doctor_broken_{}.json", file!().len()));
+        std::fs::write(&path, "{\"seed\": 1}").unwrap();
+        let args = ["--against".to_string(), path.to_string_lossy().into_owned()];
+        let error = run(&args).err().unwrap().to_string();
+        assert!(error.contains("not a sim_doctor report"), "{error}");
+        std::fs::remove_file(&path).ok();
     }
 }
