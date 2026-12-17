@@ -208,6 +208,57 @@ mod tests {
     }
 
     #[test]
+    fn one_life_can_be_inspected_without_changing_the_world() {
+        let plain = evaluate(&Config::new(42, VILLAGE, 720)).unwrap();
+        assert!(plain.focus.is_none(), "a plain report names nobody");
+        let focused = evaluate(&Config {
+            focus: Some(5),
+            ..Config::new(42, VILLAGE, 720)
+        })
+        .unwrap();
+        assert!(
+            focused.same_state(&plain),
+            "inspecting one life changed the world"
+        );
+        let one = focused.focus.clone().unwrap();
+        assert_eq!(one.resident, 5);
+        assert!(!one.settlement.is_empty());
+        assert_eq!(one.day.len(), 24, "the day shape is not a day");
+        assert!((0. ..=1.).contains(&one.entropy));
+        assert!(one.completed > 0, "resident 5 did nothing all window");
+        assert_eq!(one.memories.min(32), one.memories, "memory passed its cap");
+        assert_eq!(
+            one.observations.min(12),
+            one.observations,
+            "observations passed their cap"
+        );
+        assert_eq!(
+            one.findings
+                .iter()
+                .filter(|f| f.resident != Some(5))
+                .count(),
+            0,
+            "the report blamed somebody else for this life"
+        );
+        assert!(focused.text().contains("resident 5 "));
+        let json = serde_json::to_string(&focused).unwrap();
+        assert_eq!(serde_json::from_str::<Report>(&json).unwrap(), focused);
+    }
+
+    #[test]
+    fn a_focus_outside_the_fixture_is_rejected() {
+        let error = Config {
+            focus: Some(VILLAGE),
+            ..Config::new(42, VILLAGE, 600)
+        }
+        .validate()
+        .err()
+        .unwrap()
+        .to_string();
+        assert!(error.contains("outside"), "{error}");
+    }
+
+    #[test]
     fn a_short_window_reports_no_per_resident_findings() {
         let report = evaluate(&Config::new(42, VILLAGE, 1440)).unwrap();
         assert!(report.completions > 500, "one day is a busy day");

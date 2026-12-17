@@ -18,6 +18,24 @@ default is seed 42, the full fixture, seven days, a 15 minute sample grid and on
 worker. `--json` prints the machine-readable report, `--check` exits 1 when any
 finding is present, and exit code 3 means a determinism check failed.
 
+## Inspecting one life
+
+`--resident <index>` adds a `resident` block for one inhabitant, by content ordinal:
+their settlement, home and work room, their own 24-glyph day, activity entropy, need
+peaks, bond and conversation counts, the belief they carry and whom they heard it from
+and how long ago, their memory and observation occupancy, how many plans they
+completed and failed, and only the findings that name them.
+
+```powershell
+cargo run --release -p sim_doctor -- --days 7 --resident 52
+```
+
+The block is the only part of a report that identifies an inhabitant, so the default
+report omits it and every aggregate is measured identically with and without it.
+`one_life_can_be_inspected_without_changing_the_world` asserts that the two runs end in
+the same serialised state, so inspecting a life can never become a simulation
+mechanism. Icons report no hunger because the kernel gives them no appetite.
+
 ## Comparing two runs
 
 `--against <report.json>` reads a `--json` report from an earlier build and lists the

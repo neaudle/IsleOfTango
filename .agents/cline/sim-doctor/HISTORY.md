@@ -28,7 +28,16 @@
   745,920 resident minutes, 1.57 us evaluate and 2.78 us commit per decision.
   Observed findings: six six-hour work streaks by residents 50 to 53. Storm pack:
   0 crossings, 84 ferry suspensions, unchanged need pressure.
-- 2026-12-17: added `Report::metrics`, `Report::diff`, `Report::diff_wall` and
+- 2026-12-17: added `--resident <index>` and `Report::focus`: one inhabitant's own day
+  shape, activity entropy, need peaks, bond and conversation counts, the belief they
+  carry with its source and age in minutes, memory and observation occupancy, their own
+  completed and failed plan counts, and only the findings that name them. Two defects
+  came out of reading the real output: the block printed a hunger line for icons, which
+  the kernel gives no appetite, and the memory sentence read "below cap at the memory
+  cap". `one_life_can_be_inspected_without_changing_the_world` asserts the focused and
+  unfocused runs end in the same serialised state, which is what keeps observation out
+  of the simulation. 42 release tests pass.
+
   `Report::same_state` in a new `compare` module, plus `--against <report.json>` and
   `--timings`, so a kernel change can be reviewed as a metric diff. Two design
   decisions came from watching real output: wall-clock metrics are excluded from the
