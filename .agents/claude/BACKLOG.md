@@ -11,6 +11,6 @@ Observed deficiencies at 2410-01-04 seed 42 (baseline screenshots, main HEAD 382
    (shoreline spot for fishing, circle for dancing).
 5. Talk pairs and pastime circles: DONE (slice 4). Open: groups of 3+ talkers, friends walking together.
 6. Carrying: no item shown in hand for packed meals / harvest deliveries (read Agent.inventory).
-7. Weather: rain streaks + gulls DONE (slice 6). Open: wind sway on trees, puddles from drainage grid, snow cover, wave surf.
+7. Weather: rain streaks + gulls DONE (slice 6). Wind sway, surf, wet ground and snow DONE (slices 7,10,16,17). Open: puddles at drainage pools, snow drifts, kernel snow depth.
 8. Observer tools: jump buttons DONE (unclicked); open: "jump to interesting event", relationship overlay, path overlay for selected.
 9. Hobby is not in the egui preview panel (only sim_inspector); show tool/pastime.
