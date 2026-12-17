@@ -1,5 +1,28 @@
 # Development handoff
 
+## 17 December 2026 / In progress: a demand that sends somebody for the material
+
+Objective on this branch: one bounded demand-to-delivery slice on top of `00ffc73`. A
+workshop recipe whose material lies in another room is worked by nobody until a resident
+who is allowed to make it asks for the missing material by name, walks to the room that
+holds it, carries a finite hand-load back and puts it in the store, so the deferred job can
+be worked. Existing rooms, existing hand-haul limits, existing recipes; no regional paths,
+no meal rules, no player interface, no new UI.
+
+Design as implemented: the request is read from live state only (`production.rs`:
+`deferred_job`, `material_request`), the choice is one more option in `planning.rs` worth
+the work it unblocks, the load rides in `Agent.fetch` (one record, not a second inventory),
+and `Act::Fetch` walks the permitted route out and back. `Sim::lift` moves kilograms from
+`gathered` at the source room, `Sim::deliver` puts them into `stored` at the bench's room,
+and the craft itself happens at the next completed work block like any other craft.
+
+Verification status: kernel tests, matched shortage/stocked/unreachable scenario tests,
+release workspace build, `cargo fmt --all -- --check`, the seed-42 month and the unchanged
+monthly doctor bounds are all recorded in [PROGRESS.md](PROGRESS.md) once run.
+
+Next, in order: (1) record the trace and the matched comparison; (2) leave haul thresholds,
+routing and preview alone; (3) any second material is a follow-up, not this slice.
+
 ## 17 December 2026 / Hunger follow-up: the cafe beside a carried portion
 
 Done. The second recommendation of the [packing-window note](docs/investigations/hunger-2026-12-17.md)

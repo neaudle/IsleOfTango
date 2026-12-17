@@ -1,5 +1,5 @@
 use super::*;
-use crate::tests::relocate;
+use crate::tests::{relocate, room};
 fn clear_stored_tools(sim: &mut Sim) {
     for container in 0..sim.s.data.containers.len() {
         if sim.s.data.containers[container].category != "storage" {
@@ -508,4 +508,226 @@ fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
         &sim.s.events.back().unwrap().payload,
         Payload::Haul { vehicle: Some(v), .. } if *v == cart
     ));
+}
+
+/// The forge, its steel and the hands that work it. The tongs on the forge's
+/// list need 5 kg of reclaimed steel and the day's use 2 kg more; the forge's
+/// own store holds `stock` kg of it and `pile` kg lies at the market, which is
+/// where the forge's own hauling leaves it. `open` says whether the market
+/// admits the smith. The body's own needs are levelled so these scenarios
+/// measure the material, not the appetite.
+fn forge(stock: usize, pile: usize, open: bool) -> (Sim, Id, [Id; 3]) {
+    let mut sim = Sim::new(42, VILLAGE);
+    let (forge, market) = (
+        room(&sim.s.data, "bay-forge"),
+        room(&sim.s.data, "bay-market"),
+    );
+    let steel = resource(&sim, "reclaimed-steel");
+    let driftwood = resource(&sim, "driftwood");
+    let smith = sim
+        .s
+        .data
+        .people
+        .iter()
+        .find(|p| p.job == forge)
+        .unwrap()
+        .id;
+    sim.advance(540);
+    // A forge with a shelf full of finished tools has no deferred job to ask
+    // after, so the scenario's shelf starts empty.
+    clear_stored_tools(&mut sim);
+    sim.s.resources[steel].stored = stock;
+    sim.s.resources[steel].gathered = pile;
+    sim.s.resources[driftwood].stored = sim.s.data.resources[driftwood].daily_use + 2;
+    sim.s.data.rooms[market].entry = Some(if open { Entry::Public } else { Entry::Staff });
+    relocate(&mut sim, smith, forge);
+    let body = sim.edit(smith);
+    (body.hunger, body.fatigue, body.strain, body.cold, body.mood) = (0, 0, 0, 0, 0);
+    (sim, smith, [forge, market, steel])
+}
+
+fn resource(sim: &Sim, key: &str) -> Id {
+    sim.s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == key)
+        .unwrap()
+}
+
+/// The details the island logged for one resident under one kind of event,
+/// after a scenario began.
+fn logged(sim: &Sim, kind: &str, actor: Id, since: u64) -> Vec<String> {
+    sim.state()
+        .events
+        .iter()
+        .filter(|e| e.kind == kind && e.actor == actor && e.id > since)
+        .map(|e| e.detail.clone())
+        .collect()
+}
+
+/// Walk one resident along the island's own routes until they stand in `room`,
+/// minute by minute through the kernel's own scheduler.
+fn walk_to(sim: &mut Sim, i: Id, room: Id, minutes: u64) -> bool {
+    let stop = sim.state().clock.now + minutes;
+    while sim.get(i).room != room && sim.state().clock.now < stop {
+        let next = sim.get(i).end.max(sim.state().clock.now + 1).min(stop);
+        sim.advance(next);
+    }
+    sim.get(i).room == room
+}
+
+/// The forge's one deferred job for these scenarios: the tongs recipe, the
+/// tool it makes, and the shelf the finished tool hangs on.
+fn the_tongs(sim: &Sim) -> (Id, Id, Id) {
+    let (id, recipe) = sim
+        .s
+        .data
+        .recipes
+        .iter()
+        .enumerate()
+        .find(|(_, recipe)| recipe.key == "tongs")
+        .unwrap();
+    (id, recipe.output_item, recipe.output_container)
+}
+
+/// The matched pair: the same forge, the same smith, the same steel lying at
+/// the market. Only the forge's own store differs, and only the shortage sends
+/// anybody walking.
+#[test]
+fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
+    let (mut sim, smith, [forge, market, steel]) = forge(0, 8, true);
+    let (seen, brought) = (sim.state().stats.events, sim.state().stats.fetched);
+    // The bench is short by exactly what the tongs and the day's use need, and
+    // the steel that would cover it lies at the market.
+    let asked = sim
+        .material_request(smith)
+        .expect("the forge asks for its steel");
+    assert_eq!(
+        (asked.resource, asked.kg, asked.from, asked.to),
+        (steel, 7, market, forge),
+        "the ask names the material, the amount, the source and the job"
+    );
+    let (plan, trace) = sim.choose(smith);
+    assert_eq!((plan.act, plan.to), (Act::Fetch, market), "{trace}");
+    sim.run_plan(smith, plan);
+    assert_eq!(sim.get(smith).act, Travel);
+    assert_eq!(
+        sim.get(smith).carried.map(|load| load.kg),
+        Some(7),
+        "the ask is written down the moment they set out"
+    );
+    // The walk to the market, and the load lifted there.
+    assert!(walk_to(&mut sim, smith, market, 600));
+    assert_eq!(sim.s.resources[steel].gathered, 1, "the pile is finite");
+    let lifted = logged(&sim, "fetch", smith, seen);
+    assert!(
+        lifted.iter().any(|d| d.contains("7 kg lifted")),
+        "{lifted:?}"
+    );
+    // A load in hand survives a save and a restore.
+    let (state, agents) = sim.snapshot();
+    let mut sim = Sim::restore(state, agents).unwrap();
+    assert_eq!(sim.get(smith).carried.map(|load| load.kg), Some(7));
+    // The walk back, the delivery, and the job that could not be worked.
+    assert!(walk_to(&mut sim, smith, forge, 600));
+    assert_eq!(sim.get(smith).carried, None);
+    assert_eq!(sim.s.resources[steel].stored, 7);
+    assert_eq!(sim.state().stats.fetched - brought, 7);
+    let delivered = logged(&sim, "deliver", smith, seen);
+    assert!(
+        delivered.iter().any(|d| d.contains("7 kg carried")),
+        "{delivered:?}"
+    );
+    let (_, tongs, cabinet) = the_tongs(&sim);
+    assert_eq!(sim.container_item_count(cabinet, tongs), Some(0));
+    let crafted = sim.state().stats.crafted;
+    // The job is worked by whoever next works the bench: the steel only opens
+    // the door, it does not do the work.
+    let mut made = vec![];
+    for _ in 0..144 {
+        sim.advance(sim.state().clock.now + 10);
+        if sim.container_item_count(cabinet, tongs) == Some(1) {
+            made = sim
+                .state()
+                .events
+                .iter()
+                .filter(|e| e.kind == "crafted" && e.detail.contains("tongs"))
+                .map(|e| e.detail.clone())
+                .collect();
+            break;
+        }
+    }
+    assert!(
+        sim.state().stats.crafted > crafted,
+        "the forge works something after the steel arrives"
+    );
+    assert_eq!(
+        sim.container_item_count(cabinet, tongs),
+        Some(1),
+        "the tongs the steel was fetched for are made"
+    );
+    assert!(!made.is_empty(), "the deferred job is worked by the forge");
+}
+
+#[test]
+fn a_stocked_store_keeps_the_smith_at_the_bench() {
+    let (mut sim, smith, [_, _, _]) = forge(7, 8, true);
+    let seen = sim.state().stats.events;
+    assert!(
+        sim.material_request(smith).is_none(),
+        "the store already holds what the tongs need"
+    );
+    let (_, trace) = sim.choose(smith);
+    assert!(!trace.contains("act: Fetch"), "{trace}");
+    sim.advance(sim.state().clock.now + 1440);
+    for kind in ["fetch", "deliver"] {
+        let trips = logged(&sim, kind, smith, seen);
+        assert!(
+            trips.is_empty(),
+            "a stocked store sends nobody walking: {trips:?}"
+        );
+    }
+}
+
+#[test]
+fn a_stock_behind_a_locked_door_is_left_where_it_lies() {
+    let (mut sim, smith, [_, _, steel]) = forge(0, 8, false);
+    let seen = sim.state().stats.events;
+    assert_eq!(sim.s.resources[steel].stored, 0, "the bench is short");
+    assert!(
+        sim.material_request(smith).is_none(),
+        "the smith may not walk into the market"
+    );
+    let (_, trace) = sim.choose(smith);
+    assert!(!trace.contains("act: Fetch"), "{trace}");
+    sim.advance(sim.state().clock.now + 1440);
+    for kind in ["fetch", "deliver"] {
+        let trips = logged(&sim, kind, smith, seen);
+        assert!(
+            trips.is_empty(),
+            "a stock the smith may not enter is left there: {trips:?}"
+        );
+    }
+}
+
+#[test]
+fn a_source_that_came_empty_is_a_trip_spent() {
+    let (mut sim, smith, [_, market, steel]) = forge(0, 8, true);
+    let (seen, brought) = (sim.state().stats.events, sim.state().stats.fetched);
+    let plan = sim.choose(smith).0;
+    assert_eq!(plan.act, Act::Fetch);
+    sim.run_plan(smith, plan);
+    // The last of the pile is hauled away while the smith is walking.
+    sim.s.resources[steel].gathered = 0;
+    let stored = sim.s.resources[steel].stored;
+    assert!(walk_to(&mut sim, smith, market, 600));
+    assert_eq!(sim.get(smith).carried, None, "nothing was lifted");
+    assert_eq!(sim.state().stats.fetched - brought, 0);
+    assert_eq!(sim.s.resources[steel].stored, stored);
+    let failed = logged(&sim, "failed", smith, seen);
+    assert!(
+        failed.iter().any(|d| d.contains("nothing lying at the")),
+        "{failed:?}"
+    );
 }

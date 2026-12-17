@@ -4,9 +4,11 @@ use sim_core::*;
 use std::collections::BTreeMap;
 
 // The kernel ring retains the last 4,096 events, so a consumer that reads every
-// event has to advance in a chunk that stays inside that window at any roster size.
+// event has to advance in a chunk that stays inside that window at any roster
+// size. Eight hours is the busiest day's worth of events the island has been
+// measured to write at the full roster, material walks included.
 pub(super) fn audit_chunk(people: usize) -> u64 {
-    (720 * VILLAGE as u64 / people.max(1) as u64).clamp(1, 720)
+    (480 * VILLAGE as u64 / people.max(1) as u64).clamp(1, 480)
 }
 fn pairs(counts: &BTreeMap<String, u64>) -> String {
     let text: Vec<_> = counts
