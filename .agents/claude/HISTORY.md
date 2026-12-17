@@ -26,3 +26,9 @@
 - 2026-12-17 slice 17 "snow": at or below 1 C precipitation is drawn as slow white flakes and snow settles on the ground sheet (0.015/s while it falls) and melts above freezing (0.02/s). `--force-snow` previews it. Limit: seed-42 winter is 7-11 C so the kernel never gives snow in the first days; a new preview starts with 40% (dry) or 80% (falling) cover when already freezing, which is a guess, not kernel state; the cover is a uniform sheet, not drifts.
 - 2026-12-17 slice 18 "stocked counters": `goods.rs` shows one dish per 12 meals of the kernel's service stock on each eating counter, up to eight (337 meals at the Co-op shop = a full row). Bare counter = empty shelf in the kernel. Limit: the 12-meal step is arbitrary, not tied to authored supply; the empty case was not captured.
 - 2026-12-17 slice 19 "cloud shadows": nine soft shadows slide downwind near the camera focus (half shown on dry days, all in fog/rain), faster with kernel wind. Subtle and not clearly visible in the one still taken; the cloud cover itself is not kernel state.
+
+## Slice 20: meal journey (local commit 165c639, not merged to main per Teko's instruction)
+- `--trace-resident N [--until M]` prints act/room/bag changes with the newest kernel event (id, kind, parents).
+- Residents eating in a bed room now sit at the home table with a cup (`activity::at_table`); previously stood.
+- `--plain` capture flag: survey lighting, no name/act labels, no rain streaks.
+- Evidence: `.agents/claude/evidence/MEAL-JOURNEY.md` + three PNGs (seed 42, Eva Holt #0, m5530/5545/5565).
