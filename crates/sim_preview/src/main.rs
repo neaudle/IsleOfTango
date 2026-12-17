@@ -3,6 +3,7 @@ mod ambient;
 mod bridge;
 mod goods;
 mod lights;
+mod observer;
 mod panel;
 mod scene;
 mod smoke;
@@ -81,6 +82,24 @@ impl Default for View {
         }
     }
 }
+impl View {
+    fn harbor(&mut self) {
+        self.aim = Vec3::new(39., 0., 323.);
+        self.focus = self.aim;
+        self.zoom = 165.;
+        self.span = self.zoom;
+        self.yaw = -0.52;
+        self.tilt = 0.69;
+        self.follow = false;
+        self.inspect = false;
+        self.room = None;
+        self.roofs = true;
+        self.cut = false;
+        self.atlas = false;
+        self.options[8] = false;
+        self.options[10] = false;
+    }
+}
 fn main() {
     let seed = match std::env::args().nth(1).as_deref() {
         Some("random") => rand::random_range(1..=999_999_999),
@@ -101,6 +120,7 @@ fn main() {
         .init_resource::<View>()
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
+        .init_resource::<observer::Watch>()
         .insert_resource(ClearColor(color(0x89a9b1)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -144,7 +164,7 @@ fn main() {
             )
                 .chain(),
         )
-        .add_systems(EguiPrimaryContextPass, panel::panel)
+        .add_systems(EguiPrimaryContextPass, (panel::panel, observer::ui).chain())
         .run();
 }
 fn capture(
@@ -152,6 +172,7 @@ fn capture(
     mut frame: Local<u32>,
     mut last: Local<Option<(Act, usize, usize, usize, usize)>>,
     mut v: ResMut<View>,
+    mut watch: ResMut<observer::Watch>,
     keys: Res<ButtonInput<KeyCode>>,
     mut exit: MessageWriter<AppExit>,
     feed: Res<Feed>,
@@ -246,6 +267,32 @@ fn capture(
             exit.write(AppExit::Success);
         }
     }
+    if *frame == 3 && std::env::args().any(|s| s == "--list-events") {
+        let mut seen = std::collections::BTreeMap::new();
+        for e in &feed.view.events {
+            *seen.entry((e.system.clone(), e.kind.clone())).or_insert(0) += 1;
+        }
+        for ((system, kind), n) in seen {
+            println!("event {system}/{kind} x{n}");
+        }
+        exit.write(AppExit::Success);
+    }
+    // `--capture-news` opens the news feed with the auto-camera on and shoots it.
+    if std::env::args().any(|s| s == "--capture-news") {
+        if *frame == 1 {
+            watch.news = true;
+            watch.auto = true;
+            v.options[8] = false;
+        }
+        if *frame == 50 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/news.png"));
+        }
+        if *frame == 80 {
+            exit.write(AppExit::Success);
+        }
+    }
     let roads = std::env::args().any(|s| s == "--capture-roads");
     let room = std::env::args()
         .skip_while(|s| s != "--capture-room")
@@ -300,7 +347,11 @@ fn capture(
             exit.write(AppExit::Success);
         }
     }
-    if chart || roads || resident.is_some() {
+    let harbor = std::env::args().any(|s| s == "--capture-harbor");
+    if chart || roads || harbor || resident.is_some() {
+        if harbor && *frame == 1 {
+            v.harbor();
+        }
         if roads && *frame == 1 {
             v.roads = true;
             v.atmosphere = false;
@@ -343,7 +394,9 @@ fn capture(
         if *frame == 35 && !std::env::args().any(|s| s == "--sequence") {
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(if roads {
+                .observe(save_to_disk(if harbor {
+                    "target/harbor.png"
+                } else if roads {
                     "target/roads.png"
                 } else if chart {
                     "target/chart.png"
