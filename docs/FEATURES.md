@@ -109,6 +109,8 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 - Furnished homes, occupied windows and chimneys, and visible work and dining
   poses. Tools and carried meals reflect known task or inventory state. For
   an observed home meal, see the [seed-42 trace](../.agents/claude/evidence/MEAL-JOURNEY.md).
+- Residents who depart on the same leg can appear side by side. This renders
+  matching journeys; it does not create shared plans or group conversations.
 - Talkers face each other, and idle residents can glance and breathe. These
   are visual cues, not new social decisions.
 - Rain, wet ground, snow, wind-driven trees and surf, seasonal vegetation
