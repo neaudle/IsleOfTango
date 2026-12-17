@@ -120,14 +120,17 @@ impl Sim {
                 return Err("invalid activity or belief reference".into());
             }
         }
-        let mut world = World::new();
-        let mut ids = vec![];
         let mut present = vec![BTreeSet::new(); s.data.rooms.len()];
         let mut reserved = vec![0; present.len()];
         let mut ferry_reserved = vec![0; present.len()];
         let mut seats = vec![0; s.data.objects.len()];
         let mut occupied = BTreeSet::new();
-        for (i, mut a) in agents.into_iter().enumerate() {
+        s.clock.queue.clear();
+        for (i, a) in agents.iter_mut().enumerate() {
+            if a.start > s.clock.now || a.end <= s.clock.now {
+                return Err(format!("invalid activity times for resident {i}"));
+            }
+            s.clock.schedule(a.end, i);
             present[a.room].insert(i);
             if a.act == Travel {
                 reserved[a.target] += 1;
@@ -149,7 +152,6 @@ impl Sim {
             } else if a.seat.is_some() {
                 return Err("seat outside meal".into());
             }
-            ids.push(world.spawn(a).id())
         }
         let sim = Self {
             drainage: std::sync::Arc::new(geography::Drainage::new(s.seed)),
@@ -164,8 +166,7 @@ impl Sim {
                 .map(|site| geography::fetch(s.seed, site))
                 .collect(),
             s,
-            world,
-            ids,
+            agents,
             present,
             reserved,
             ferry_reserved,
@@ -177,14 +178,16 @@ impl Sim {
         sim.check();
         Ok(sim)
     }
+    /// Borrow the save representation for serialization without cloning the island.
+    pub fn save_view(&self) -> (&State, &[Agent]) {
+        (&self.s, &self.agents)
+    }
+
     pub fn snapshot(&self) -> (State, Vec<Agent>) {
-        (
-            self.s.clone(),
-            (0..self.ids.len()).map(|i| self.get(i).clone()).collect(),
-        )
+        (self.s.clone(), self.agents.clone())
     }
     pub fn check(&self) {
-        assert_eq!(self.ids.len(), self.s.data.people.len());
+        assert_eq!(self.agents.len(), self.s.data.people.len());
         assert_eq!(self.s.inventory.len(), self.s.data.resources.len());
         assert_eq!(self.s.stats.harvested.len(), self.s.data.resources.len());
         assert!(
@@ -195,7 +198,7 @@ impl Sim {
         let mut seats = vec![0; self.s.data.objects.len()];
         let mut reserved = vec![0; self.present.len()];
         let mut ferry_reserved = vec![0; self.present.len()];
-        for i in 0..self.ids.len() {
+        for i in 0..self.agents.len() {
             let a = self.get(i);
             let p = &self.s.data.people[i];
             assert_eq!(a.inventory.len(), self.s.data.items.len());
@@ -238,10 +241,10 @@ impl Sim {
         assert_eq!(reserved, self.reserved);
         assert_eq!(ferry_reserved, self.ferry_reserved);
         assert_eq!(seats, self.seats);
-        assert_eq!(self.s.clock.queue.len(), self.ids.len());
+        assert_eq!(self.s.clock.queue.len(), self.agents.len());
         assert_eq!(
             self.present.iter().map(|x| x.len()).sum::<usize>(),
-            self.ids.len()
+            self.agents.len()
         );
         for (j, r) in self.s.data.rooms.iter().enumerate() {
             assert!(r.width > 0.0 && r.depth > 0.0);
@@ -277,7 +280,7 @@ impl Sim {
                     .is_none_or(|capacity| self.s.inventory[j] <= capacity)
             );
         }
-        for i in 0..self.ids.len() {
+        for i in 0..self.agents.len() {
             let a = self.get(i);
             assert!(
                 self.present[a.room].contains(&i)

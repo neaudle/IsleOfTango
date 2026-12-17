@@ -275,7 +275,6 @@ impl<'a> Chronicle<'a> {
         };
         println!("trace #{id}");
         let mut chain = vec![id];
-        let mut at = id;
         let mut cursor = first;
         while let Some(parent) = cursor
             .parents
@@ -287,8 +286,7 @@ impl<'a> Chronicle<'a> {
                 break;
             }
             chain.push(parent);
-            at = parent;
-            cursor = &self.index[&at];
+            cursor = &self.index[&parent];
         }
         for (depth, id) in chain.iter().rev().enumerate() {
             let r = &self.index[id];

@@ -5,7 +5,7 @@ impl Sim {
             || draw(self.s.seed, 901 + local, self.s.clock.now / 1440) % 5 == 0
     }
     pub(super) fn remember(&mut self, i: Id, e: u64, note: String) {
-        let mut a = self.edit(i);
+        let a = self.edit(i);
         a.memories.push_back((e, note));
         if a.memories.len() > 32 {
             a.memories.pop_front();
@@ -151,7 +151,7 @@ fn conflicting_service_accounts_are_remembered_without_overwrite() {
     for i in [0, 1] {
         let old_end = sim.get(i).end;
         sim.s.clock.queue.remove(&(old_end, i));
-        let mut agent = sim.edit(i);
+        let agent = sim.edit(i);
         agent.act = Rest;
         agent.start = 100;
         agent.end = 300;

@@ -248,14 +248,14 @@ impl Sim {
             let Some(teacher) = teacher else { continue };
             let need = self.s.data.specialties[s].teach_minutes;
             let learned = {
-                let mut a = self.edit(i);
+                let a = self.edit(i);
                 let got = a.lessons.entry(s).or_default();
                 *got = got.saturating_add(minutes as u32);
                 *got >= need
             };
             if learned {
                 {
-                    let mut a = self.edit(i);
+                    let a = self.edit(i);
                     a.lessons.remove(&s);
                     a.known.push(s);
                     a.known.sort();
@@ -440,7 +440,7 @@ impl Sim {
         }
         let level = self.skill_level(i, Domain::ALL[domain]) as u64;
         let points = minutes * SPEND_PER_MINUTE * 10 / (6 + level);
-        let mut a = self.edit(i);
+        let a = self.edit(i);
         a.practice[domain] = (a.practice[domain] as u64 + points).min(PRACTICE_CAP) as u32;
         self.s.stats.skills.gained[domain] += minutes;
     }
@@ -462,7 +462,7 @@ impl Sim {
             }
         }
         gain += (self.mood_of(i) / 40).clamp(-12, 12) * minutes as i64 / 60;
-        let mut a = self.edit(i);
+        let a = self.edit(i);
         a.efficacy[domain] =
             (a.efficacy[domain] as i64 + gain).clamp(0, EFFICACY_MAX as i64) as u16;
     }
@@ -487,33 +487,34 @@ impl Sim {
         let lost = minutes as i64
             * (2 * (EFFICACY_MAX as i64 - belief) + self.practice_minutes(i, family) as i64 / 50)
             / 30_000;
-        let mut a = self.edit(i);
+        let a = self.edit(i);
         a.efficacy[domain] = (a.efficacy[domain] as i64 - lost).max(0) as u16;
         a.idle[domain] = a.idle[domain].saturating_add(minutes as u32);
         self.s.stats.skills.spent[domain] += minutes;
     }
-    /// The night's settling, per family: a trade the resident never touched
-    /// rusters a little, and a belief in it thins with it.
-    pub(crate) fn settle(&mut self, i: Id, domain: usize, idle: u32) {
-        let days = (idle / 480).min(7) as u32;
-        if days == 0 {
-            return;
+    /// Settle accumulated idle time once at each midnight, before finishing actions.
+    pub(super) fn settle_skills(&mut self) {
+        for a in &mut self.agents {
+            for (domain, idle) in a.idle.iter_mut().enumerate() {
+                let blocks = (*idle / 480).min(7);
+                if blocks > 0 {
+                    a.practice[domain] = a.practice[domain].saturating_sub(blocks * 120);
+                    a.efficacy[domain] = a.efficacy[domain].saturating_sub((blocks * 8) as u16);
+                    *idle = 0;
+                }
+            }
         }
-        let mut a = self.edit(i);
-        a.practice[domain] = a.practice[domain].saturating_sub(days * 120);
-        a.efficacy[domain] = a.efficacy[domain].saturating_sub((days * 8) as u16);
-        a.idle[domain] = 0;
     }
     /// The interest a leisure activity holds grows while the resident is at it,
     /// and thins while they are not: a hobby taken up opens a venue up, and a
     /// hobby left off stops calling them out of the house.
     pub(crate) fn take_up(&mut self, i: Id, domain: usize, minutes: u64) {
-        let mut a = self.edit(i);
+        let a = self.edit(i);
         a.interest[domain] =
             (a.interest[domain] as i64 + minutes as i64 / 2).clamp(0, EFFICACY_MAX as i64) as u16;
     }
     pub(crate) fn neglect(&mut self, i: Id, domain: usize, minutes: u64) {
-        let mut a = self.edit(i);
+        let a = self.edit(i);
         a.interest[domain] = (a.interest[domain] as i64 - minutes as i64 / 12).max(0) as u16;
     }
     /// Interest in a skill family is not a wish: the more of it the resident

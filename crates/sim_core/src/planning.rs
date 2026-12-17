@@ -113,7 +113,7 @@ impl Sim {
         // A pastime the content writes a venue for is the same hour spent
         // there, and its appeal is the body's own; the walk to it is the
         // island's, so the body that goes abroad works up an appetite.
-        let gather = if self.ids.len() >= VILLAGE
+        let gather = if self.agents.len() >= VILLAGE
             && p.machine.is_none()
             && local == home
             && now / 1440 % 7 >= 5
@@ -219,7 +219,7 @@ mod tests {
         sim.s.clock.now = 600;
         sim.s.stock[primary] = 0;
         {
-            let mut agent = sim.edit(0);
+            let agent = sim.edit(0);
             agent.hunger = 0;
             agent.fatigue = 0;
             agent.strain = 0;

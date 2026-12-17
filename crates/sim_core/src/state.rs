@@ -117,7 +117,7 @@ pub struct Bond {
     pub owed: i32,
 }
 
-#[derive(Clone, Debug, Component, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
     /// Personal observations of empty meal counters, keyed by service ID.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -239,5 +239,4 @@ pub struct State {
     pub stats: Stats,
     pub events: VecDeque<Event>,
     pub stock: Vec<usize>,
-    pub day: u64,
 }

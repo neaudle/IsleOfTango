@@ -241,8 +241,8 @@ mod tests {
         );
         assert!(audit.deliveries.values().sum::<u64>() > 0);
         assert_eq!(
-            serde_json::to_vec(&run.snapshot()).unwrap(),
-            serde_json::to_vec(&plain.snapshot()).unwrap()
+            serde_json::to_vec(&run.save_view()).unwrap(),
+            serde_json::to_vec(&plain.save_view()).unwrap()
         );
     }
     #[test]

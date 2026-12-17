@@ -18,29 +18,13 @@ impl Sim {
         }
     }
 
-    pub(super) fn refresh_supplies(&mut self, now: Minute) {
-        if self.s.day != now / 1440 {
-            let crossed = (now / 1440).saturating_sub(self.s.day);
-            for day in self.s.day..now / 1440 {
-                self.weather_streets(day);
-            }
-            self.s.day = now / 1440;
-            let n = self.ids.len();
-            self.s.stock = self.s.data.supplies(n);
-            for r in &mut self.s.data.resources {
-                for day in (self.s.day - crossed + 1)..=self.s.day {
-                    let supply =
-                        self.drainage
-                            .renewal(self.s.seed, day, r, &self.s.data.landmarks[r.site]);
-                    r.kg = r.kg.saturating_add(supply).min(r.limit);
-                }
-            }
-            for (j, r) in self.s.data.resources.iter().enumerate() {
-                if !r.edible {
-                    let crossed = usize::try_from(crossed).unwrap_or(usize::MAX);
-                    let used = r.daily_use.saturating_mul(crossed).min(self.s.inventory[j]);
-                    self.s.inventory[j] -= used;
-                }
+    pub(super) fn refresh_supplies(&mut self, day: u64) {
+        self.s.stock = self.s.data.supplies(self.agents.len());
+        for (j, r) in self.s.data.resources.iter_mut().enumerate() {
+            let supply = self.drainage.renewal(self.s.seed, day, r, &self.s.data.landmarks[r.site]);
+            r.kg = r.kg.saturating_add(supply).min(r.limit);
+            if !r.edible {
+                self.s.inventory[j] = self.s.inventory[j].saturating_sub(r.daily_use);
             }
         }
     }

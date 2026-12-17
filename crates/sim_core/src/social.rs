@@ -104,7 +104,7 @@ impl Sim {
             vec![prior],
         );
         {
-            let mut a = self.edit(j);
+            let a = self.edit(j);
             if organic {
                 a.hunger += elapsed;
             }
@@ -132,7 +132,7 @@ impl Sim {
                 } else {
                     0
                 };
-            let mut a = self.edit(x);
+            let a = self.edit(x);
             let bond = a.bonds.entry(y).or_insert(Bond {
                 trust: 0,
                 familiar: 0,

@@ -1,55 +1,10 @@
-//! Trusted save migration and the optional SQLite event archive.
+//! Trusted local saves and the optional SQLite event archive.
 use crate::Result;
 use rusqlite::{Connection, params};
 use sim_core::*;
 pub(super) fn load(bytes: &[u8]) -> Result<Sim> {
-    let mut snapshot: serde_json::Value = serde_json::from_slice(bytes)?;
-    let state = &mut snapshot[0];
-    match (state["version"].as_u64(), state["data"]["version"].as_u64()) {
-        (Some(1), Some(1)) => migrate_v1(state)?,
-        (Some(2), Some(2)) => {}
-        _ => return Err("unsupported save".into()),
-    }
-    let (s, a): (State, Vec<Agent>) = serde_json::from_value(snapshot)?;
-    Ok(Sim::restore(s, a)?)
-}
-
-// Preserve every ordinal in pending actions, beliefs, stock and event history.
-// Never infer legacy references from the current scenario.
-fn migrate_v1(state: &mut serde_json::Value) -> Result<()> {
-    use serde_json::Value;
-    let mut layout: Value = serde_json::from_str(include_str!("v1_layout.json"))?;
-    let data = &mut state["data"];
-    for (i, key) in ["settlement", "east"].iter().enumerate() {
-        layout["settlements"][i]["name"] = data[*key].take();
-    }
-    data["settlements"] = layout["settlements"].take();
-    let keys = layout["rooms"].as_array().unwrap();
-    let rooms = data["rooms"].as_array_mut().ok_or("missing rooms")?;
-    if rooms.len() != keys.len() {
-        return Err("unknown v1 room layout".into());
-    }
-    for (r, key) in rooms.iter_mut().zip(keys) {
-        r["key"] = key.clone();
-        r["town"] = key.as_str().unwrap().split_once('-').unwrap().0.into();
-    }
-    let objects = data["objects"].as_array_mut().ok_or("missing counters")?;
-    let legacy = layout["objects"].as_array().unwrap();
-    if objects.len() != legacy.len() {
-        return Err("unknown v1 counter layout".into());
-    }
-    for (o, metadata) in objects.iter_mut().zip(legacy) {
-        let room = o["room"].as_u64().ok_or("missing counter location")? as usize;
-        if keys.get(room) != Some(&metadata["location"]) {
-            return Err("invalid v1 counter location".into());
-        }
-        o.as_object_mut()
-            .unwrap()
-            .extend(metadata.as_object().unwrap().clone());
-    }
-    data["version"] = 2.into();
-    state["version"] = 2.into();
-    Ok(())
+    let (state, agents) = serde_json::from_slice(bytes)?;
+    Ok(Sim::restore(state, agents)?)
 }
 
 pub(super) fn open_history(path: &str) -> Result<Connection> {
@@ -102,60 +57,20 @@ pub(super) fn flush(db: &mut Connection, s: &Sim, last: u64, keep: u64, brief: b
 mod tests {
     use super::*;
     fn bytes(s: &Sim) -> Vec<u8> {
-        serde_json::to_vec(&s.snapshot()).unwrap()
+        serde_json::to_vec(&s.save_view()).unwrap()
     }
     #[test]
-    fn legacy_active_snapshot() {
+    fn active_snapshot_rebuilds_occupancy_and_schedule() {
         let mut sim = Sim::new(42, VILLAGE);
-        sim.advance(12345);
-        // The old preview centered all doorways.
-        let (mut original, agents) = sim.snapshot();
-        for r in &mut original.data.rooms {
-            r.door_x = 0.;
-            r.entry = None;
-            r.beds.clear();
-        }
-        let mut sim = Sim::restore(original, agents).unwrap();
-        let mut old = serde_json::to_value(sim.snapshot()).unwrap();
-        for a in old[1].as_array_mut().unwrap() {
-            a.as_object_mut().unwrap().remove("seat");
-        }
-        let state = &mut old[0];
-        state["version"] = 1.into();
-        let data = &mut state["data"];
-        data["version"] = 1.into();
-        data["settlement"] = "Kettle Reach".into();
-        data["east"] = "Lantern Bay".into();
-        data.as_object_mut().unwrap().remove("settlements");
-        for room in data["rooms"].as_array_mut().unwrap() {
-            room.as_object_mut()
-                .unwrap()
-                .retain(|k, _| k != "key" && k != "town" && k != "door_x");
-        }
-        for (o, id) in data["objects"]
-            .as_array_mut()
-            .unwrap()
-            .iter_mut()
-            .zip([1, 2, 41, 42])
-        {
-            o.as_object_mut()
-                .unwrap()
-                .retain(|k, _| !matches!(k.as_str(), "key" | "location" | "supply" | "tables"));
-            o["room"] = id.into();
-        }
-        let mut restored = load(&serde_json::to_vec(&old).unwrap()).unwrap();
-        // A v1 save carries no seat field, so restore re-derives dining slots in
-        // resident order. Every other byte must match at the restore boundary.
-        let without_seats = |s: &Sim| {
-            let mut v = serde_json::to_value(s.snapshot()).unwrap();
-            for a in v[1].as_array_mut().unwrap() {
-                a.as_object_mut().unwrap().remove("seat");
+        for minute in 1..=1440 {
+            sim.advance(minute);
+            if sim.seats.iter().sum::<usize>() > 0 && sim.reserved.iter().sum::<usize>() > 0 {
+                break;
             }
-            serde_json::to_vec(&v).unwrap()
-        };
-        assert!(without_seats(&restored) == without_seats(&sim));
-        // Occupancy and inbound reservations survive the migration; only the
-        // seat indices are re-derived.
+        }
+        let mut restored = load(&bytes(&sim)).unwrap();
+        assert_eq!(sim.s.clock.queue, restored.s.clock.queue);
+        assert_eq!(bytes(&sim), bytes(&restored));
         assert_eq!(restored.seats, sim.seats);
         assert_eq!(restored.reserved, sim.reserved);
         assert!(restored.seats.iter().sum::<usize>() > 0);
@@ -163,8 +78,12 @@ mod tests {
         sim.advance(14400);
         restored.advance(14400);
         assert!(bytes(&restored) == bytes(&sim));
-        old[0]["data"]["objects"][0]["room"] = 42.into();
-        assert!(load(&serde_json::to_vec(&old).unwrap()).is_err());
+        for versions in [(1,1), (1,2), (2,1)] {
+            let (mut state, agents) = sim.snapshot();
+            state.version = versions.0;
+            state.data.version = versions.1;
+            assert!(load(&serde_json::to_vec(&(state, agents)).unwrap()).is_err());
+        }
     }
     #[test]
     fn continuation_and_workers() {

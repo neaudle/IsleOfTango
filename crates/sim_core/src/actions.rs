@@ -15,7 +15,7 @@ impl Sim {
             self.leave_the_tool(i, self.get(i).room);
         }
         self.s.clock.schedule(now + d, i);
-        let mut a = self.edit(i);
+        let a = self.edit(i);
         a.partner = None;
         a.start = now;
         a.end = now + d;
@@ -109,7 +109,7 @@ impl Sim {
             }
         }
         {
-            let mut a = self.edit(i);
+            let a = self.edit(i);
             a.room = to;
             *a.counts.entry(act).or_default() += 1;
             if act != Wake {
@@ -527,7 +527,7 @@ mod tests {
         assert!(sim.s.clock.queue.remove(&(end, 1)));
         sim.s.clock.schedule(arrival + 1, 1);
         {
-            let mut agent = sim.edit(1);
+            let agent = sim.edit(1);
             agent.start = 0;
             agent.end = arrival + 1;
             agent.target = ferry;

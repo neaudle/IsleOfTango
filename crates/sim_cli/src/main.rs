@@ -74,7 +74,7 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
     }
     let elapsed = t.elapsed().as_secs_f64().max(1e-9);
     let stats = &sim.s.stats;
-    let bytes = serde_json::to_vec(&sim.snapshot())?.len();
+    let bytes = serde_json::to_vec(&sim.save_view())?.len();
     println!(
         "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes}",
         end - start,
@@ -244,7 +244,7 @@ fn main() -> Result<()> {
     )?;
     if let Some(path) = val("--save") {
         use std::io::Write;
-        let bytes = serde_json::to_vec(&sim.snapshot())?;
+        let bytes = serde_json::to_vec(&sim.save_view())?;
         fs::File::create_new(path)?.write_all(&bytes)?
     }
     Ok(())

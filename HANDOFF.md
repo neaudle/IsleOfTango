@@ -122,3 +122,6 @@ Repository cleanup (2026-12-17): remove stale documentation and dead code. After
 
 93f90be preserves all main edits. Baseline 71 pass. Repaired duplicate inventory tests and cabinet fallback. 78 failures traced to berry tools. Moved tools, cabinet and recipes to harvest room.
 Integration passes 85 core tests. Tool deposits now precede travel and handovers retain separate exchange events. Next remove kernel ECS and unify daily updates.
+
+Roster migration preserved three-day JSON exactly. Removed fixed v1 importer after the obsolete layout failed, retained active seat, reservation and continuation checks. Clock derives daily boundaries and rebuilds pending queue. CLI 10 and core 86 pass.
+Runtime seed 42 month advanced with zero invariant violations and 140 unfulfilled hunger checks. Doctor suite still running.
