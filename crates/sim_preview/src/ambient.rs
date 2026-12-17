@@ -277,7 +277,7 @@ pub fn rain(
         .collect();
     let f = &feed.view;
     // `--force-rain` previews the streaks when the kernel's weather is dry.
-    let on = raining(f);
+    let on = raining(f) && !std::env::args().any(|a| a == "--plain");
     let secs = time.elapsed_secs();
     let reach = (view.span * 0.9).clamp(30., 400.);
     let height = reach * 0.6;

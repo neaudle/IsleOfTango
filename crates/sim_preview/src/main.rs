@@ -170,6 +170,7 @@ fn main() {
 fn capture(
     mut commands: Commands,
     mut frame: Local<u32>,
+    mut last: Local<Option<(Act, usize, usize, usize, usize)>>,
     mut v: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -242,6 +243,53 @@ fn capture(
                 .observe(save_to_disk("target/news.png"));
         }
         if *frame == 80 {
+            exit.write(AppExit::Success);
+        }
+    }
+    // `--trace-resident N [--until MINUTE]` runs the kernel at full speed and
+    // prints a line whenever that resident's act, room or bag changes, with the
+    // newest kernel event naming them, so a journey can be read in text first.
+    let trace = std::env::args()
+        .skip_while(|s| s != "--trace-resident")
+        .nth(1)
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&i| i < feed.data.people.len());
+    if let Some(i) = trace {
+        let until = std::env::args()
+            .skip_while(|s| s != "--until")
+            .nth(1)
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(u64::MAX);
+        if *frame == 2 {
+            let _ = feed.input.try_send(Cmd::Rate(1200));
+        }
+        let a = &feed.view.poses[i];
+        let key = (a.act, a.room, a.tools, a.meals, a.target);
+        if *last != Some(key) {
+            *last = Some(key);
+            let recent = feed
+                .view
+                .events
+                .iter()
+                .find(|e| e.actor == i)
+                .map(|e| {
+                    format!(
+                        "#{} m{} {} {} parents {:?}",
+                        e.id, e.time, e.kind, e.detail, e.parents
+                    )
+                })
+                .unwrap_or_default();
+            println!(
+                "m{} {:?} in {} -> {} meals {} tools {} | {recent}",
+                feed.view.minute,
+                a.act,
+                feed.data.rooms[a.room].name,
+                feed.data.rooms[a.target].name,
+                a.meals,
+                a.tools
+            );
+        }
+        if feed.view.minute >= until {
             exit.write(AppExit::Success);
         }
     }
@@ -324,6 +372,12 @@ fn capture(
             v.follow = true;
             v.selected = i;
             v.zoom = 38.;
+            // `--plain`: survey lighting, no name labels, no rain streaks.
+            if std::env::args().any(|a| a == "--plain") {
+                v.atmosphere = false;
+                v.options[8] = false;
+                v.options[10] = false;
+            }
             if std::env::args().any(|a| a == "--close") {
                 v.zoom = 7.;
                 v.span = 7.;
