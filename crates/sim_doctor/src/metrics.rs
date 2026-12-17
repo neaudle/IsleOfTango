@@ -27,6 +27,9 @@ pub struct Config {
     pub stall_minutes: u64,
     pub loop_threshold: usize,
     pub reversal_threshold: u64,
+    /// One inhabitant to report in detail, by content ordinal. The aggregate report is
+    /// identical with and without it, so inspecting a life cannot change the world.
+    pub focus: Option<usize>,
 }
 
 impl Default for Config {
@@ -41,6 +44,7 @@ impl Default for Config {
             stall_minutes: 360,
             loop_threshold: 4,
             reversal_threshold: 3,
+            focus: None,
         }
     }
 }
@@ -73,6 +77,12 @@ impl Config {
         }
         if self.loop_threshold == 0 || self.reversal_threshold == 0 {
             return Err(Error("anomaly thresholds must be positive".into()));
+        }
+        if self.focus.is_some_and(|i| i >= self.people) {
+            return Err(Error(format!(
+                "resident {:?} is outside a {} resident fixture",
+                self.focus, self.people
+            )));
         }
         Ok(())
     }
@@ -231,6 +241,7 @@ pub struct Report {
     pub dropped_events: u64,
     pub findings: Vec<Finding>,
     pub findings_truncated: bool,
+    pub focus: Option<ResidentFocus>,
     pub checks: Checks,
 }
 
@@ -265,6 +276,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
 
     let mut minutes = vec![BTreeMap::<Act, u64>::new(); residents];
     let mut hours = vec![[[0u32; 24]; ACTS.len()]; residents];
+    let mut focus = FocusNeeds::default();
     let mut last = vec![None::<BehaviourSample>; residents];
     let mut streak = vec![0u64; residents];
     let mut walking = vec![None::<u64>; residents];
@@ -276,7 +288,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     let mut hunger_total = vec![0u64; settlement.len()];
     let mut hunger_samples = vec![0u64; settlement.len()];
     let limit = 40;
-    let mut folder = Folder::new(&sim, &settlement, &home, residents, limit);
+    let mut folder = Folder::new(&sim, &settlement, &home, residents, limit, cfg.focus);
     sim.parallel = cfg.workers > 1;
     let clock = Instant::now();
 
@@ -333,6 +345,17 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
                 }
                 hunger_total[town] += a.hunger as u64;
                 hunger_samples[town] += 1;
+            }
+            if cfg.focus == Some(i) {
+                focus.peak_hunger = focus.peak_hunger.max(a.hunger);
+                focus.peak_fatigue = focus.peak_fatigue.max(a.fatigue);
+                focus.peak_strain = focus.peak_strain.max(a.strain);
+                focus.peak_cold = focus.peak_cold.max(a.cold);
+                if a.hunger > 430 {
+                    focus.hunger_minutes += dt
+                }
+                focus.hunger_total += a.hunger as u64;
+                focus.samples += 1;
             }
             let (home_room, job_room) = address[i];
             let hour = (at / 60 % 24) as usize;
@@ -425,55 +448,14 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         if machine[i] {
             continue;
         }
-        let mut day = String::new();
-        for hour in 0..24 {
-            let total: u32 = hours[i].iter().map(|by_hour| by_hour[hour]).sum();
-            let busiest = (0..ACTS.len()).max_by_key(|a| hours[i][*a][hour]);
-            day.push(match busiest {
-                Some(a) if total > 0 => mark(ACTS[a], hours[i][a][hour], total),
-                _ => '.',
-            });
-        }
-        let week: Vec<u64> = (0..ACTS.len())
-            .map(|a| {
-                hours[i][a]
-                    .iter()
-                    .map(|minutes| *minutes as u64)
-                    .sum::<u64>()
-            })
-            .collect();
-        let total: u64 = week.iter().sum();
-        let kinds = week.iter().filter(|minutes| **minutes > 0).count() as f64;
-        let entropy = if total == 0 || kinds < 2. {
-            0.
-        } else {
-            -week
-                .iter()
-                .filter(|minutes| **minutes > 0)
-                .map(|minutes| {
-                    let share = *minutes as f64 / total as f64;
-                    share * share.ln()
-                })
-                .sum::<f64>()
-                / kinds.ln()
-        };
-        let (busiest, minutes) = week
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, minutes)| *minutes)
-            .map(|(a, minutes)| (format!("{:?}", ACTS[a]), *minutes))
-            .unwrap_or_default();
+        let (day, entropy, busiest, busiest_share) = profile(&hours[i]);
         shapes.push(ResidentRoutine {
             resident: i,
             settlement: settlement[home[i]].clone(),
             day,
             entropy,
             busiest,
-            busiest_share: if total == 0 {
-                0.
-            } else {
-                minutes as f64 / total as f64
-            },
+            busiest_share,
         });
     }
     shapes.sort_by(|a, b| {
@@ -575,6 +557,63 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         worker_identical: fingerprint(cfg, 4)? == single,
         resume_identical: resume_fingerprint(cfg)? == state_hash,
     };
+    let focus = cfg.focus.map(|i| {
+        let a = sim.get(i);
+        let (day, entropy, _, _) = profile(&hours[i]);
+        let (home_room, job_room) = address[i];
+        let mutual = a
+            .bonds
+            .iter()
+            .filter(|(j, bond)| bond.trust > 0 && sim.get(**j).bonds.contains_key(&i))
+            .count();
+        ResidentFocus {
+            resident: i,
+            settlement: settlement[home[i]].clone(),
+            is_icon: machine[i],
+            home_room,
+            work_room: job_room,
+            activity_minutes: minutes[i]
+                .iter()
+                .map(|(act, held)| (format!("{act:?}"), *held))
+                .collect(),
+            day,
+            entropy,
+            peak_hunger: focus.peak_hunger,
+            mean_hunger: focus.mean_hunger(),
+            peak_fatigue: focus.peak_fatigue,
+            peak_strain: focus.peak_strain,
+            peak_cold: focus.peak_cold,
+            hunger_minutes: focus.hunger_minutes,
+            unmet_meals: a.hungry - start_hungry[i],
+            bonds: a.bonds.len(),
+            mutual_bonds: mutual,
+            strongest_trust: a.bonds.values().map(|bond| bond.trust).max().unwrap_or(0),
+            partners: folder.partners[i].len(),
+            memories: a.memories.len(),
+            observations: a.observations.len(),
+            belief: a.belief.as_ref().map(|b| BeliefFocus {
+                district: b.district,
+                closed: b.closed,
+                heard_from: b.source,
+                by_hearsay: b.source != i,
+                confidence: b.confidence,
+                age_minutes: sim.s.clock.now.saturating_sub(b.time),
+            }),
+            ended_doing: format!("{:?}", a.act),
+            ended_in: a.room,
+            completed: folder.tally.completed,
+            failed: folder.tally.failed,
+            talks: folder.tally.talks,
+            assists: folder.tally.assists,
+            travelled: folder.tally.travelled,
+            findings: folder
+                .findings
+                .iter()
+                .filter(|finding| finding.resident == Some(i))
+                .cloned()
+                .collect(),
+        }
+    });
     Ok(Report {
         scenario: cfg.scenario.name().into(),
         scenario_summary: cfg.scenario.summary().into(),
@@ -603,6 +642,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         dropped_events: folder.dropped_events,
         findings: folder.findings,
         findings_truncated: folder.truncated,
+        focus,
         checks,
     })
 }
@@ -736,6 +776,80 @@ impl MetricChange {
     }
 }
 
+/// Everything the harness knows about one inhabitant. The report only carries this
+/// for the resident named by `Config::focus`, because per-resident detail is the part
+/// of a report that identifies somebody.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ResidentFocus {
+    pub resident: usize,
+    pub settlement: String,
+    pub is_icon: bool,
+    pub home_room: usize,
+    pub work_room: usize,
+    pub activity_minutes: BTreeMap<String, u64>,
+    pub day: String,
+    pub entropy: f64,
+    pub peak_hunger: i32,
+    pub mean_hunger: f64,
+    pub peak_fatigue: i32,
+    pub peak_strain: i32,
+    pub peak_cold: i32,
+    pub hunger_minutes: u64,
+    pub unmet_meals: u64,
+    pub bonds: usize,
+    pub mutual_bonds: usize,
+    pub strongest_trust: i32,
+    pub partners: usize,
+    pub memories: usize,
+    pub observations: usize,
+    pub belief: Option<BeliefFocus>,
+    pub ended_doing: String,
+    pub ended_in: usize,
+    pub completed: u64,
+    pub failed: u64,
+    pub talks: u64,
+    pub assists: u64,
+    pub travelled: u64,
+    pub findings: Vec<Finding>,
+}
+
+/// What one inhabitant currently believes about the closure, with the age of that
+/// belief in minutes. The kernel never clears a belief, so age is how an observer tells
+/// a belief that is still live from one that is only carried.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BeliefFocus {
+    pub district: usize,
+    pub closed: bool,
+    pub heard_from: usize,
+    pub by_hearsay: bool,
+    pub confidence: i32,
+    pub age_minutes: u64,
+}
+
+/// The need history of the one focused inhabitant. The report carries no per-resident
+/// needs for anybody else, because a report that names a life should be a deliberate
+/// act.
+#[derive(Clone, Debug, Default)]
+struct FocusNeeds {
+    peak_hunger: i32,
+    peak_fatigue: i32,
+    peak_strain: i32,
+    peak_cold: i32,
+    hunger_minutes: u64,
+    hunger_total: u64,
+    samples: u64,
+}
+
+impl FocusNeeds {
+    fn mean_hunger(&self) -> f64 {
+        if self.samples == 0 {
+            0.
+        } else {
+            self.hunger_total as f64 / self.samples as f64
+        }
+    }
+}
+
 /// How full the kernel's bounded personal memory is. The kernel keeps 32 memories
 /// and 12 observations per resident and drops the oldest, so a resident pinned at
 /// the cap is quietly losing the events that came before.
@@ -826,6 +940,16 @@ impl MemoryWatch {
     }
 }
 
+/// One inhabitant's own event tally, from the kernel's bounded event ring.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct FocusTally {
+    completed: u64,
+    failed: u64,
+    talks: u64,
+    assists: u64,
+    travelled: u64,
+}
+
 /// Folds the bounded event ring after every sample. The kernel keeps the last 4,096
 /// events, so the folder counts any event the ring had to evict mid-sample and reports
 /// it instead of quietly presenting a short run.
@@ -841,6 +965,8 @@ struct Folder {
     loops: Vec<FailureLoopWatch>,
     reversals: Vec<ReversalWatch>,
     partners: Vec<BTreeSet<usize>>,
+    focus: Option<usize>,
+    tally: FocusTally,
     spread: SpreadWatch,
     memory: MemoryWatch,
     settlement: Vec<String>,
@@ -855,6 +981,7 @@ impl Folder {
         home: &[usize],
         residents: usize,
         limit: usize,
+        focus: Option<usize>,
     ) -> Self {
         Self {
             next_event: sim.s.stats.events + 1,
@@ -868,6 +995,8 @@ impl Folder {
             loops: vec![FailureLoopWatch::default(); residents],
             reversals: vec![ReversalWatch::default(); residents],
             partners: vec![BTreeSet::new(); residents],
+            focus,
+            tally: FocusTally::default(),
             spread: SpreadWatch::new(sim, residents),
             memory: MemoryWatch::new(sim, residents),
             settlement: settlement.to_vec(),
@@ -887,7 +1016,11 @@ impl Folder {
         }
         for event in sim.s.events.iter().filter(|e| e.id >= next) {
             let i = event.actor;
+            let focused = self.focus == Some(i);
             if event.kind == "failed" {
+                if focused {
+                    self.tally.failed += 1
+                }
                 *self.failures.entry(event.detail.clone()).or_default() += 1;
                 if self.loops[i].failed(cfg.loop_threshold) {
                     self.anomalies.failure_loops += 1;
@@ -918,6 +1051,15 @@ impl Folder {
                 continue;
             };
             self.loops[i].completed();
+            if focused {
+                self.tally.completed += 1;
+                match act {
+                    Act::Talk => self.tally.talks += 1,
+                    Act::Assist => self.tally.assists += 1,
+                    Act::Travel => self.tally.travelled += 1,
+                    _ => {}
+                }
+            }
             if self.reversals[i].completed(act, event.room, cfg.reversal_threshold) {
                 self.anomalies.reversals += 1;
                 self.note(
@@ -1154,6 +1296,85 @@ impl Report {
                 );
             }
         }
+        if let Some(focus) = self.focus.as_ref() {
+            let _ = writeln!(
+                out,
+                "resident {} {} {}  home room {}  work room {}",
+                focus.resident,
+                focus.settlement,
+                if focus.is_icon { "icon" } else { "resident" },
+                focus.home_room,
+                focus.work_room,
+            );
+            let _ = writeln!(out, "  day        {}", focus.day);
+            let _ = writeln!(
+                out,
+                "  routine    entropy {:>4.2}  {} of 32 memories and {} of 12 observations kept",
+                focus.entropy, focus.memories, focus.observations,
+            );
+            let _ = if focus.is_icon {
+                writeln!(
+                    out,
+                    "  needs      icons carry no hunger; fatigue {} strain {} cold {}",
+                    focus.peak_fatigue, focus.peak_strain, focus.peak_cold,
+                )
+            } else {
+                writeln!(
+                    out,
+                    "  needs      peak hunger {} (mean {}), {} hunger minutes, {} unmet meals, peak fatigue {} strain {} cold {}",
+                    focus.peak_hunger,
+                    round(focus.mean_hunger),
+                    focus.hunger_minutes,
+                    focus.unmet_meals,
+                    focus.peak_fatigue,
+                    focus.peak_strain,
+                    focus.peak_cold,
+                )
+            };
+            let _ = writeln!(
+                out,
+                "  social     {} bonds, {} mutual, strongest trust {}, {} conversation partners",
+                focus.bonds, focus.mutual_bonds, focus.strongest_trust, focus.partners,
+            );
+            let _ = match focus.belief.as_ref() {
+                Some(belief) => writeln!(
+                    out,
+                    "  belief     district {} closed = {} heard from {} ({}), confidence {}, {} minutes old",
+                    belief.district,
+                    belief.closed,
+                    belief.heard_from,
+                    if belief.by_hearsay {
+                        "second hand"
+                    } else {
+                        "their own eyes"
+                    },
+                    belief.confidence,
+                    belief.age_minutes,
+                ),
+                None => writeln!(out, "  belief     none carried"),
+            };
+            let _ = writeln!(
+                out,
+                "  activity   {} completed, {} failed, {} talks, {} assists, {} trips, ended {} in room {}",
+                focus.completed,
+                focus.failed,
+                focus.talks,
+                focus.assists,
+                focus.travelled,
+                focus.ended_doing,
+                focus.ended_in,
+            );
+            for (activity, held) in focus.activity_minutes.iter() {
+                let _ = writeln!(out, "  {activity:<12} {held:>7} minutes");
+            }
+            for finding in focus.findings.iter() {
+                let _ = writeln!(
+                    out,
+                    "  {:<11} minute {:>7}  {}",
+                    finding.kind, finding.minute, finding.detail,
+                );
+            }
+        }
         if !self.failures.is_empty() {
             let _ = writeln!(out, "failures");
             for (reason, count) in self.failures.iter() {
@@ -1193,6 +1414,55 @@ fn yes(check: bool) -> &'static str {
 
 fn round(value: f64) -> f64 {
     (value * 100.).round() / 100.
+}
+
+/// One inhabitant's day shape, activity entropy and dominant activity, from the
+/// minutes they spent in each activity in each hour. Shared by the flattest-resident
+/// list and by `--resident`, so the two cannot drift apart.
+fn profile(hours: &[[u32; 24]; ACTS.len()]) -> (String, f64, String, f64) {
+    let mut day = String::new();
+    for hour in 0..24 {
+        let total: u32 = hours.iter().map(|by_hour| by_hour[hour]).sum();
+        let busiest = (0..ACTS.len()).max_by_key(|a| hours[*a][hour]);
+        day.push(match busiest {
+            Some(a) if total > 0 => mark(ACTS[a], hours[a][hour], total),
+            _ => '.',
+        });
+    }
+    let week: Vec<u64> = (0..ACTS.len())
+        .map(|a| hours[a].iter().map(|minutes| *minutes as u64).sum())
+        .collect();
+    let total: u64 = week.iter().sum();
+    let kinds = week.iter().filter(|minutes| **minutes > 0).count() as f64;
+    let entropy = if total == 0 || kinds < 2. {
+        0.
+    } else {
+        -week
+            .iter()
+            .filter(|minutes| **minutes > 0)
+            .map(|minutes| {
+                let share = *minutes as f64 / total as f64;
+                share * share.ln()
+            })
+            .sum::<f64>()
+            / kinds.ln()
+    };
+    let (busiest, minutes) = week
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, minutes)| *minutes)
+        .map(|(a, minutes)| (format!("{:?}", ACTS[a]), *minutes))
+        .unwrap_or_default();
+    (
+        day,
+        entropy,
+        busiest,
+        if total == 0 {
+            0.
+        } else {
+            minutes as f64 / total as f64
+        },
+    )
 }
 
 /// The dominant activity of one hour, for the compact day shape.

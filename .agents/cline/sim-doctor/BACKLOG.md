@@ -17,8 +17,20 @@
    the cap at once, 24.3% of all resident-samples full.
 6. `[done]` Per-resident routine shape: `shapes` reports the three flattest residents
    with their own 24-glyph day, their dominant activity and an activity entropy.
-7. `[next]` Compare two runs: `--against <report.json>` so a kernel change can be
-   reviewed as a metric diff instead of a prose claim.
+7. `[done]` Long-run soak: `a_month_of_autonomous_simulation_stays_inside_its_measured
+   _bounds` pins the measured seed-42 month. A month exposes what a week hides: 24 plan
+   reversals and 35 stalls appear, peak hunger moves 440 to 531, unmet meals per
+   settlement move 5 to 32, the longest trip moves 60 to 90 minutes, and 81.8% of
+   resident-samples sit at the memory cap against 24.3% after a week.
+8. `[done]` Kernel observations handed over in
+   `.agents/agent-sim-doctor.md` under "Measured for the kernel owner": memory at the
+   cap, beliefs that never expire, work with no fatigue-driven break, and long-run
+   drift, each with the command that reproduces it.
+9. `[skipped]` A CI workflow that runs `--check` on a one-day window. Deliberate: the
+   repository has no `.github/` and `cargo test --workspace` already runs the harness,
+   so this would be new shared infrastructure for another agent to own.
+10. `[next]` Per-resident hour profiles for every inhabitant, not only the three
+    flattest, behind a `--resident <index>` flag so an observer can inspect one life.
 8. `[next]` Hand these kernel observations to the mainline agent; the harness only
    measures them:
    - A quarter of resident-time is spent with a full memory queue. The kernel drops the

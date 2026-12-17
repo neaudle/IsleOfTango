@@ -10,7 +10,7 @@ sim_doctor: measure a simulated world and report behavioural findings
   cargo run --release -p sim_doctor -- --seed 42 --days 7 [--scenario baseline]
       [--people 74] [--chunk 15] [--workers 1] [--stall-minutes 360]
       [--failure-loop 4] [--reversals 3] [--against earlier.json] [--json] [--check]
-      [--list]
+      [--resident 50] [--list]
 
 Measured: activity budget per activity, per-settlement needs, travel legs, social
 activity, failure reasons, kernel cost, the daily routine, the bond network, the
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
 
 /// Every flag the harness understands, so a typo fails loudly instead of
 /// silently running the default scenario.
-const FLAGS: [&str; 14] = [
+const FLAGS: [&str; 15] = [
     "--seed",
     "--people",
     "--days",
@@ -61,6 +61,7 @@ const FLAGS: [&str; 14] = [
     "--reversals",
     "--against",
     "--timings",
+    "--resident",
     "--json",
     "--check",
 ];
@@ -92,6 +93,13 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
         stall_minutes: number("--stall-minutes", 360)?,
         loop_threshold: number("--failure-loop", 4)? as usize,
         reversal_threshold: number("--reversals", 3)?,
+        focus: match value(args, "--resident", "").as_str() {
+            "" => None,
+            text => Some(
+                text.parse()
+                    .map_err(|_| Error(format!("--resident needs a number, not {text:?}")))?,
+            ),
+        },
     };
     config.validate()?;
     if config.chunk > 1 {
