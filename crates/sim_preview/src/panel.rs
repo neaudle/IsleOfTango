@@ -212,11 +212,12 @@ pub fn panel(
         }
         let p = center(r);
         let Some(c) = project(p) else { continue };
-        if v.options[0]
-            && d.district(r.parent) == d.district(j)
-            && let Some(b) = project(center(&d.rooms[r.parent]))
-        {
-            painter.line_segment([b, c], (1.3, BLUE));
+        if v.options[0] && d.district(r.parent) == d.district(j) && j != r.parent {
+            for pair in d.leg(j, r.parent).points().windows(2) {
+                if let (Some(a), Some(b)) = (project(world(pair[0])), project(world(pair[1]))) {
+                    painter.line_segment([a, b], (1.3, BLUE));
+                }
+            }
         }
         let corners = [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)]
             .into_iter()
@@ -249,7 +250,7 @@ pub fn panel(
             }
         }
         if v.options[3]
-            && let Some(door) = project(p + facing(d, j) * Vec3::Z * r.depth as f32 / 2.)
+            && let Some(door) = d.door(j).and_then(|xyz| project(world(xyz)))
         {
             painter.circle_filled(door, 4., GOLD);
         }
@@ -300,12 +301,28 @@ pub fn panel(
             line(center(&d.rooms[a.dest]), GOLD)
         }
         if v.options[5] {
-            let mut from = c;
-            for &j in &a.path {
-                if let Some(next) = project(center(&d.rooms[j])) {
-                    painter.line_segment([from, next], (2., MINT));
-                    from = next;
+            if let Some(slot) = a.seat
+                && let Some(path) = d.seat_path(a.room, slot)
+            {
+                for pair in path.points().windows(2) {
+                    if let (Some(start), Some(end)) =
+                        (project(world(pair[0])), project(world(pair[1])))
+                    {
+                        painter.line_segment([start, end], (1.3, MINT));
+                    }
                 }
+            }
+            let mut from = c;
+            let mut room = a.room;
+            for &j in &a.path {
+                let t = if room == a.room { progress(f, a) } else { 0. };
+                for &xyz in d.leg(room, j).remaining(t) {
+                    if let Some(next) = project(world(xyz)) {
+                        painter.line_segment([from, next], (2., MINT));
+                        from = next;
+                    }
+                }
+                room = j;
             }
         }
         if v.options[6]

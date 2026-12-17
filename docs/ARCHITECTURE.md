@@ -14,7 +14,7 @@ The CLI converts trusted v1 snapshots using [frozen metadata](../crates/sim_cli/
 
 ## Dining anchors
 
-Object.tables contains room-local centers in metres. Object::chair derives six anchors per table. The kernel assigns the lowest available slot when a meal starts and releases it at completion. Agent.seat persists across save and restore. Older saves default to the original table coordinates and assign occupied seats in resident order. The preview applies room orientation and labels slots starting at one. Synthetic benchmarks can exceed the physical chair count. The authoritative room position still describes room-scale movement.
+Object.tables contains room-local centers in metres. Object::chair derives six anchors per table. The kernel assigns the lowest available slot when a meal starts and releases it at completion. Agent.seat persists across save and restore. Older saves default to the original table coordinates and assign occupied seats in resident order. The preview applies room orientation and labels slots starting at one. Synthetic benchmarks can exceed the physical chair count. Sim::position and the preview share [walk links and seat paths](SPATIAL_MODEL.md). Occupancy, commitments and contact still use room membership.
 
 ## Development
 

@@ -247,6 +247,12 @@ mod tests {
     fn legacy_active_snapshot() {
         let mut sim = Sim::new(42, VILLAGE);
         sim.advance(12345);
+        // The old preview centered all doorways.
+        let (mut original, agents) = sim.snapshot();
+        for r in &mut original.data.rooms {
+            r.door_x = 0.;
+        }
+        let mut sim = Sim::restore(original, agents).unwrap();
         let mut old = serde_json::to_value(sim.snapshot()).unwrap();
         for a in old[1].as_array_mut().unwrap() {
             a.as_object_mut().unwrap().remove("seat");
@@ -261,7 +267,7 @@ mod tests {
         for room in data["rooms"].as_array_mut().unwrap() {
             room.as_object_mut()
                 .unwrap()
-                .retain(|k, _| k != "key" && k != "town");
+                .retain(|k, _| k != "key" && k != "town" && k != "door_x");
         }
         for (o, id) in data["objects"]
             .as_array_mut()

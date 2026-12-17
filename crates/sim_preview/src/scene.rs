@@ -17,17 +17,11 @@ pub fn chair(obj: &sim_core::Object, slot: usize) -> Vec3 {
 pub fn center(r: &sim_core::Room) -> Vec3 {
     Vec3::new(r.x as f32, r.z as f32, r.y as f32)
 }
+pub fn world([x, y, z]: sim_core::Waypoint) -> Vec3 {
+    Vec3::new(x as f32, z as f32, y as f32)
+}
 pub fn facing(d: &sim_core::Content, j: usize) -> Quat {
-    let r = &d.rooms[j];
-    if r.z > 0.
-        || d.rooms
-            .iter()
-            .any(|other| other.parent == j && other.z > 0.)
-    {
-        return Quat::IDENTITY;
-    }
-    let v = center(&d.rooms[r.parent]) - center(r);
-    Quat::from_rotation_y(v.x.atan2(v.z))
+    Quat::from_rotation_y(d.yaw(j) as f32)
 }
 const SEA: u32 = 0x245464;
 const WOOD: u32 = 0xa17454;
@@ -299,14 +293,15 @@ pub fn setup(
     }
     for (j, r) in d.rooms.iter().enumerate() {
         let base = center(r);
-        let v = center(&d.rooms[r.parent]) - base;
+        let road = world(d.door(j).unwrap_or(d.anchor(j)));
+        let v = world(d.anchor(r.parent)) - road;
         let q = facing(d, j);
         if d.district(j) == d.district(r.parent) && v.length() > 0. && r.z == 0. {
             make(
                 &cube,
                 0xbaa989,
-                base + v * 0.5 - Vec3::Y * 0.02,
-                q,
+                road + v * 0.5 - Vec3::Y * 0.02,
+                Quat::from_rotation_y(v.x.atan2(v.z)),
                 Vec3::new(if r.private { 3. } else { 6. }, 0.12, v.length()),
                 None,
             )
@@ -397,14 +392,21 @@ pub fn setup(
             }
         } else {
             block(paint, 0., h / 2., -l / 2., w, h, 0.36, 0., false, true);
-            let gap = if tall { 12. } else { 3. };
+            let gap = if d.door(j).is_none() {
+                0.
+            } else if tall {
+                12.
+            } else {
+                3.
+            };
+            let offset = r.door_x as f32;
             for sign in [-1., 1.] {
                 block(
                     paint,
-                    sign * (w + gap) / 4.,
+                    sign * (w + gap) / 4. + offset / 2.,
                     h / 2.,
                     l / 2.,
-                    (w - gap) / 2.,
+                    (w - gap) / 2. - sign * offset,
                     h,
                     0.35,
                     0.,
@@ -412,18 +414,20 @@ pub fn setup(
                     true,
                 );
                 block(paint, sign * w / 2., h / 2., 0., 0.4, h, l, 0., false, true);
-                block(
-                    CREAM,
-                    sign * gap / 2.,
-                    h / 2.,
-                    l / 2.,
-                    0.3,
-                    h,
-                    0.55,
-                    0.,
-                    false,
-                    true,
-                );
+                if gap > 0. {
+                    block(
+                        CREAM,
+                        offset + sign * gap / 2.,
+                        h / 2.,
+                        l / 2.,
+                        0.3,
+                        h,
+                        0.55,
+                        0.,
+                        false,
+                        true,
+                    );
+                }
                 for z in [-1., 1.] {
                     block(
                         CREAM,
@@ -465,18 +469,20 @@ pub fn setup(
                     )
                 }
             }
-            block(
-                WOOD,
-                -gap / 2. + 0.12,
-                1.45,
-                l / 2. - 1.3,
-                0.15,
-                2.8,
-                2.7,
-                0.,
-                false,
-                true,
-            );
+            if gap > 0. {
+                block(
+                    WOOD,
+                    offset - gap / 2. + 0.12,
+                    1.45,
+                    l / 2. - 1.3,
+                    0.15,
+                    2.8,
+                    2.7,
+                    0.,
+                    false,
+                    true,
+                );
+            }
             block(
                 CREAM,
                 w * 0.31,

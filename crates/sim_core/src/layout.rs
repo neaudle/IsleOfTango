@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Default, Clone, Debug)]
 pub struct Index {
+    pub(super) walks: Vec<crate::walk::Link>,
     districts: Vec<Id>,
     pub(super) counters: Vec<Option<Id>>,
     pub(super) towns: Vec<Resolved>,
@@ -131,6 +132,7 @@ impl Content {
         {
             return Err("invalid resource references".into());
         }
+        index.walks = self.build_walks()?;
         self.index = index;
         Ok(())
     }

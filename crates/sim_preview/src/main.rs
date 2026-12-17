@@ -239,44 +239,33 @@ fn control(
     *camera = Transform::from_translation(v.focus + dir * (v.span * 0.95 + 20.))
         .looking_at(v.focus, Vec3::Y)
 }
-// Display offsets spread occupants around an otherwise shared activity anchor.
+fn progress(f: &Frame, a: &Pose) -> f64 {
+    ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.)
+}
 fn location(feed: &Feed, i: usize) -> Vec3 {
     let f = &feed.view;
     let a = &f.poses[i];
-    let point = |j: usize| {
-        let r = &feed.data.rooms[j];
-        let p = center(r);
-        let offset = if r.building == "outside" { 5. } else { 1. };
-        let t = i as f32 * 2.39996;
-        p + Vec3::new(t.cos(), 0., t.sin()) * (1.3 + (i % 5) as f32 * 0.55) * offset
-    };
-    let t = ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.) as f32;
-    if a.room == a.target {
-        if a.act == Act::Eat {
-            return center(&feed.data.rooms[a.room])
-                + facing(&feed.data, a.room)
-                    * chair(
-                        feed.data.objects.iter().find(|o| o.room == a.room).unwrap(),
-                        a.seat.unwrap(),
-                    );
-        }
-        return point(a.room);
+    let d = &feed.data;
+    if a.act == Act::Travel {
+        return world(d.leg(a.room, a.target).sample(progress(f, a)).0);
     }
-    let r = &feed.data.rooms[a.room];
-    let dest = &feed.data.rooms[a.target];
-    let x = center(r);
-    let y = center(dest);
-    if r.z != dest.z {
-        let s = if r.z == 0. { t } else { 1. - t };
-        return Vec3::new(x.x, s * 4., x.z + 4. - s * 8.);
+    if let Some(slot) = a.seat
+        && let Some((point, _, _)) = d.dining_pose(a.room, slot, progress(f, a))
+    {
+        return world(point);
     }
-    if t < 0.08 {
-        point(a.room).lerp(x, t / 0.08)
-    } else if t > 0.92 {
-        y.lerp(point(a.target), (t - 0.92) / 0.08)
+    // Display offsets spread stationary occupants around a shared activity anchor.
+    let r = &d.rooms[a.room];
+    let offset = if r.building == "outside" {
+        5.
+    } else if r.z > 0. {
+        0.2
     } else {
-        x.lerp(y, (t - 0.08) / 0.84)
-    }
+        1.
+    };
+    let t = i as f32 * 2.39996;
+    world(d.anchor(a.room))
+        + Vec3::new(t.cos(), 0., t.sin()) * (1.3 + (i % 5) as f32 * 0.55) * offset
 }
 fn animate(
     feed: Res<Feed>,
@@ -315,26 +304,25 @@ fn animate(
         } else {
             Visibility::Inherited
         };
-        let dir = if let Some(j) = a.partner {
-            location(&feed, j) - p
+        let meal = a
+            .seat
+            .and_then(|slot| d.dining_pose(a.room, slot, progress(&feed.view, a)));
+        let heading = if a.act == Act::Travel {
+            Some(d.leg(a.room, a.target).sample(progress(&feed.view, a)).1)
         } else {
-            center(&d.rooms[a.target]) - center(&d.rooms[a.room])
+            meal.map(|(_, heading, _)| heading)
         };
-        let yaw = if a.act == Act::Eat {
-            let dir = facing(d, a.room) * Vec3::Z;
-            dir.x.atan2(dir.z)
-                + if a.seat.unwrap() % 6 < 3 {
-                    0.
-                } else {
-                    std::f32::consts::PI
-                }
-        } else if dir.length() > 0.1 {
+        let yaw = if let Some(h) = heading {
+            (std::f64::consts::FRAC_PI_2 - h) as f32
+        } else if let Some(j) = a.partner {
+            let dir = location(&feed, j) - p;
             dir.x.atan2(dir.z)
         } else {
             i as f32 * 1.71
         };
         let wave = (now * 11. + i as f32).sin();
         let (pitch, h) = match a.act {
+            Act::Eat if meal.is_some_and(|p| p.2) => (0.05, wave.abs() * 0.07),
             Act::Sleep | Act::Wake => (1.57, 0.36),
             Act::Work | Act::Assist => (0.18 + wave * 0.11, 0.),
             Act::Talk => (wave * 0.09, 0.),
@@ -348,6 +336,13 @@ fn animate(
     for (l, mut tr) in &mut limbs {
         let a = &feed.view.poses[l.0];
         let angle = match a.act {
+            Act::Eat
+                if a.seat
+                    .and_then(|slot| d.dining_pose(a.room, slot, progress(&feed.view, a)))
+                    .is_some_and(|p| p.2) =>
+            {
+                l.1 * (now * 11.).sin() * 0.62
+            }
             Act::Travel => l.1 * (now * 11.).sin() * 0.62,
             Act::Eat | Act::Rest => -1.32,
             _ => 0.,

@@ -2,7 +2,7 @@
 
 ## Current objective
 
-2026-12-17. Step 1 complete at 853e646. Step 2 dining anchors complete in sim_core, content/village.toml and sim_preview. Next author door waypoints and interior routes. Reconcile room-local rotation in scene.rs with kernel coordinates and test upper floors and access before changing travel durations. Then address remaining furniture, permissions and ferry constraints. Keep presentation independent and preserve trusted saves.
+2026-12-17. Step 1 complete at 853e646. Step 2 dining seats at 59f397d, followed by shared door, stair and dining paths in crates/sim_core/src/walk.rs and both clients. Next centralize private, restricted and public access checks across routing and inspector overlays. Validate unreachable goals before scheduling. Then remaining furniture anchors and ferry capacity/weather. Keep simulation independent from presentation. See docs/SPATIAL_MODEL.md for spatial limits.
 
 ## Working state
 
@@ -10,7 +10,7 @@
 
 ## Verification
 
-Locked release workspace build and tests passed (19). Seed 42 month matched byte for byte across v1 migration and fresh v2. Original local fixtures under target/prekeys12345.json and target/prekeys43200.json, pre-seat v2 reference target/newkeys.json. Latest target/diningfresh.json and target/diningresume.json match. One-day benchmark passed through 1000 residents. Seed 42 Bevy --capture verified six diners and distinct inspector seat numbers in target/inspector-check/target/tango-235.png. Year checks from earlier milestone only.
+Release build and all 22 tests passed. Seed 42 fresh and resumed saves under target/walk-check match at minute 43,200. Original target/prekeys12345.json replay and fresh run equal target/diningfresh.json after removing door_x. Legacy doors remain centered. Year run and one-day benchmark through 1,000 completed. Bevy --capture checked cafe frame target/walk-check/target/tango-235.png. See PROGRESS.md.
 
     cargo build --release --workspace --locked
     cargo test --release --workspace --locked

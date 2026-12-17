@@ -66,10 +66,11 @@ let paint=ui.painter_at(rect);
 let sea=Color32::from_rgb(15,37,46);let mint=Color32::from_rgb(124,219,199);
 paint.rect_filled(rect,6,sea);
 let local=data.district(s.get(self.selected).room);let point=|x:f64,y:f64|rect.left_top()+vec2((x as f32-data.settlements[local].origin_x as f32+30.)*rect.width()/980.,(y as f32+15.)*rect.height()/835.);
-for r in &data.rooms{
-if data.district(r.parent)!=local{continue}let p=&data.rooms[r.parent];
+for (j,r) in data.rooms.iter().enumerate(){
+if data.district(j)!=local||data.district(r.parent)!=local||j==r.parent{continue}
 if (r.z>0.)==self.upper{
-paint.line_segment([point(r.x,r.y),point(p.x,p.y)],Stroke::new(3_f32,Color32::from_gray(99)));}}
+for edge in data.leg(j,r.parent).points().windows(2){
+paint.line_segment([point(edge[0][0],edge[0][1]),point(edge[1][0],edge[1][1])],Stroke::new(3_f32,Color32::from_gray(99)));}}}
 for (j,r) in data.rooms.iter().enumerate(){
 if data.district(j)!=local||(r.z>0.)!=self.upper{continue}
 let c=point(r.x,r.y);let area=Rect::from_center_size(c,vec2(68.,36.));
@@ -82,7 +83,7 @@ for i in 0..data.people.len(){
 let pos=s.position(i);
 if (data.rooms[pos.surface].z>0.)!=self.upper{continue}
 let k=s.present[pos.surface].iter().take_while(|&&j|j<i).count();
-let c=point(pos.xyz[0],pos.xyz[1])+vec2((k%6)as f32*12.-30.,9.+12.*(k/6)as f32);
+let c=point(pos.xyz[0],pos.xyz[1])+if s.get(i).act==Act::Travel{Vec2::ZERO}else{vec2((k%6)as f32*12.-30.,9.+12.*(k/6)as f32)};
 let hit=ui.interact(Rect::from_center_size(c,Vec2::splat(12.)),ui.id().with(i),Sense::click());
 if hit.clicked(){self.selected=i}
 hit.on_hover_text(&data.people[i].name);

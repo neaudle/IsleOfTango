@@ -24,6 +24,10 @@ Locked release workspace build and 18 tests passed. The third-town test interlea
 
 Release workspace build and all 19 tests passed, including another diner leaving and a restore during a meal. Fresh seed 42 and v1 minute 12,345 continuation produced identical month saves (SHA-256 A979240F8A2C326C0C21412F9486895F83E7135D1F4A8CB6C4E4AA9021A843F9). Removing the new tables and seat fields matched the entire previous v2 snapshot. One-day benchmark completed for 15 to 1,000 residents with one and four workers. Bevy seed 42 capture showed six seated diners at the cafe and the inspector showed six distinct seat numbers.
 
+## Door, stair and dining paths, 17 December 2026
+
+Release build and 22 tests passed. Covered reversible traversal, aligned door openings, stair landings, seat facing, blocked aisles and invalid geometry. Fresh and resumed seed 42 month saves matched byte for byte. Fresh and v1 continuation matched the previous month after excluding only door_x. Legacy doors remain centered, four new meal rooms have offset openings. The year reached 525,600 minutes, 1,165,166 completions and 7,720 crossings. One-day benchmark completed through 1,000 residents. Bevy --capture produced six frames. Cafe frame 235 showed the aisle, a traveler and six seated diners.
+
 ## Current limits
 
 - Room-scale movement and bounded planning. Dining seats persist for a meal. Other props are decorative. No collision, hearing or line-of-sight solver. Travel across the unloaded island is abstract. The schematic chart is not a survey.

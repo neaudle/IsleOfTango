@@ -1,6 +1,8 @@
 pub const VILLAGE: usize = 74;
 mod layout;
+mod walk;
 use layout::Index;
+pub use walk::{Leg, Waypoint};
 pub type Minute = u64;
 pub type Id = usize;
 pub fn draw(seed: u64, id: Id, t: Minute) -> u64 {
@@ -93,7 +95,7 @@ pub enum Portal {
     #[serde(rename = "path")]
     Path,
 }
-record!(Room{key:String,town:String,outdoor:bool,width:f64,depth:f64,building:String,private:bool,portal:Portal,name:String,x:f64,y:f64,z:f64,parent:Id,capacity:usize,temperature:i32,restricted:Option<bool>});
+record!(Room{#[serde(default)] door_x:f64,key:String,town:String,outdoor:bool,width:f64,depth:f64,building:String,private:bool,portal:Portal,name:String,x:f64,y:f64,z:f64,parent:Id,capacity:usize,temperature:i32,restricted:Option<bool>});
 record!(Body {
     name: String,
     ideal: i32,
@@ -886,15 +888,22 @@ impl Sim {
     pub fn position(&self, i: Id) -> Position<'_> {
         let a = self.get(i);
         let data = &self.s.data;
-        let r = &data.rooms[a.room];
-        let dest = &data.rooms[a.target];
+
         let t = (self.s.clock.now - a.start) as f64 / (a.end - a.start) as f64;
-        let (dx, dy, dz) = (dest.x - r.x, dest.y - r.y, dest.z - r.z);
+        let (xyz, heading) = if a.act == Travel {
+            data.leg(a.room, a.target).sample(t)
+        } else if let Some(seat) = a.seat {
+            data.dining_pose(a.room, seat, t)
+                .map(|(xyz, h, _)| (xyz, h))
+                .unwrap_or((data.anchor(a.room), 0.))
+        } else {
+            (data.anchor(a.room), 0.)
+        };
         Position {
             settlement: &data.settlements[data.district(a.room)].name,
             surface: a.room,
-            xyz: [r.x + t * dx, r.y + t * dy, r.z + t * dz],
-            heading: dy.atan2(dx),
+            xyz,
+            heading,
         }
     }
 }
