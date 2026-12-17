@@ -37,6 +37,7 @@ struct View {
     keyboard: bool,
     fps: f32,
     atlas: bool,
+    atmosphere: bool,
 }
 impl Default for View {
     fn default() -> Self {
@@ -69,6 +70,7 @@ impl Default for View {
             keyboard: false,
             fps: 0.,
             atlas: false,
+            atmosphere: true,
         }
     }
 }
@@ -101,7 +103,7 @@ fn main() {
         }))
         .add_plugins(EguiPlugin::default())
         .add_systems(Startup, setup)
-        .add_systems(Update, (control, animate, capture).chain())
+        .add_systems(Update, (control, animate, atmosphere, capture).chain())
         .add_systems(EguiPrimaryContextPass, panel::panel)
         .run();
 }
