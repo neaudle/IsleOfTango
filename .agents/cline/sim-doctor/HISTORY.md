@@ -1,0 +1,34 @@
+# History (sim-doctor)
+
+- 2026-12-17: read `HANDOFF.md`, `ROADMAP.md`, `PROGRESS.md`, `docs/ARCHITECTURE.md`
+  and the kernel; confirmed the `observability`, `tools` and mainline `cline` agents
+  held `sim_cli/src/main.rs`, `content/village.toml`, `sim_core/**` and the shared
+  progress files. Chose independent work: a new leaf crate that only reads the
+  public kernel API.
+- 2026-12-17: added `crates/sim_doctor`, a behavioural evaluation and diagnostics
+  harness (roadmap items 23, 27 and 28).
+  - `anomaly.rs` pure detectors: stall streak, consecutive failure loop, plan
+    reversal, activity starvation, social isolation, plus unit tests.
+  - `metrics.rs` `evaluate` runs a scenario and samples every resident on a fixed
+    grid: activity minutes, per-settlement needs and hunger minutes, travel legs
+    and sampled leg minutes, social activity, failure reasons, kernel timing and
+    throughput, and three determinism checks (same-seed replay, one worker against
+    four, save plus restore at the midpoint) compared by a state hash.
+  - `scenario.rs` scenario packs: baseline, newcomer, storm, outage, isolation.
+  - `main.rs` command line (`--seed --days --minutes --people --chunk --workers
+    --scenario --stall-minutes --failure-loop --reversals --json --check --list`),
+    exit codes 0, 1, 2, 3.
+  - `tests/evaluation.rs` four integration tests over real runs; `docs/DOCTOR.md`
+    documents every metric and finding.
+- 2026-12-17: validation. `cargo test -p sim_doctor --release` passed 32 tests
+  (24 library, 4 binary, 4 integration). `cargo fmt --all --check` clean; clippy
+  reports only the two style lints the kernel already reports. Measured baseline,
+  seed 42, 74 residents, seven days: state `16d71428bdc92f28`, all three determinism
+  checks identical, 23,077 completions, 134 crossings, 0 dropped events, 55 ms per
+  745,920 resident minutes, 1.57 us evaluate and 2.78 us commit per decision.
+  Observed findings: six six-hour work streaks by residents 50 to 53. Storm pack:
+  0 crossings, 84 ferry suspensions, unchanged need pressure.
+- 2026-12-17: fixed four of my own test expectations against real data (the opening
+  wake block is not a stall, `Wake` is now a waiting activity, per-resident findings
+  need a window of two days, a coarse grid rounds short legs up), and one scenario
+  defect (the outage pack must also zero starting stock).

@@ -4547,6 +4547,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim_doctor"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sim_core",
+]
+
+[[package]]
 name = "sim_inspector"
 version = "0.1.0"
 dependencies = [
