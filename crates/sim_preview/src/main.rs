@@ -5,6 +5,7 @@ mod goods;
 mod lights;
 mod observer;
 mod panel;
+mod pip;
 mod scene;
 mod smoke;
 use bevy::{
@@ -131,6 +132,10 @@ fn main() {
             ..default()
         }))
         .add_plugins(EguiPlugin::default())
+        .insert_resource(bevy_egui::EguiGlobalSettings {
+            auto_create_primary_context: false,
+            ..default()
+        })
         .add_systems(
             Startup,
             (
@@ -140,6 +145,7 @@ fn main() {
                 lights::build,
                 ambient::build,
                 goods::build,
+                pip::build,
             ),
         )
         .add_systems(
@@ -159,6 +165,7 @@ fn main() {
                 ambient::surge,
                 ambient::dampen,
                 ambient::drift_clouds,
+                pip::follow,
                 atmosphere,
                 capture,
             )
@@ -244,6 +251,9 @@ fn capture(
         if *frame == 80 {
             exit.write(AppExit::Success);
         }
+    }
+    if *frame == 1 && std::env::args().any(|s| s == "--pip") {
+        watch.pip = true;
     }
     let roads = std::env::args().any(|s| s == "--capture-roads");
     let room = std::env::args()
@@ -445,7 +455,7 @@ fn control(
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     time: Res<Time>,
-    cam: Single<(&mut Transform, &mut Projection), With<Camera3d>>,
+    cam: Single<(&mut Transform, &mut Projection), With<pip::MainCam>>,
 ) {
     feed.refresh();
     let dt = time.delta_secs().min(0.1);
