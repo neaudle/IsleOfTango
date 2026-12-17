@@ -7,7 +7,7 @@ use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::Act;
 use std::collections::HashMap;
 
-const PUFFS: usize = 6;
+const PUFFS: usize = 12;
 const HEATING_BELOW: i32 = 16;
 
 #[derive(Component)]
@@ -44,7 +44,7 @@ pub fn build(
     let shades: Vec<_> = (0..4)
         .map(|b| {
             materials.add(StandardMaterial {
-                base_color: Color::srgba(0.86, 0.87, 0.9, 0.62 - b as f32 * 0.13),
+                base_color: Color::srgba(0.86, 0.87, 0.9, 0.42 - b as f32 * 0.09),
                 // Lit, so the plume darkens with the evening instead of glowing.
                 perceptual_roughness: 1.,
                 alpha_mode: AlphaMode::Blend,
@@ -166,7 +166,7 @@ pub fn rise(
                 age * 9.,
                 wind.y * strength * age * age * 3. + wob,
             );
-        tr.scale = Vec3::splat(0.9 + age * 3.4);
+        tr.scale = Vec3::splat(0.8 + age * 4.6);
         let bucket = ((age * 4.) as usize).min(3);
         if bucket != puff.bucket {
             puff.bucket = bucket;
