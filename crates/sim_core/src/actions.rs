@@ -186,9 +186,13 @@ impl Sim {
                     assert_eq!(obj.room, here);
                     if self.s.data.primary(here) && self.closed(self.s.data.district(here)) {
                         self.observe(i);
+                        self.defer_counter(i, k);
                         return self.fail(i, "counter closed");
                     }
                     if self.seats[k] >= obj.slots || self.s.stock[k] == 0 {
+                        if self.s.stock[k] == 0 {
+                            self.defer_counter(i, k);
+                        }
                         return self.fail(i, "no seat or meal");
                     }
                     let minutes = obj.minutes;
@@ -207,6 +211,11 @@ impl Sim {
             _ => unreachable!(),
         };
         self.start(i, plan.act, to, d)
+    }
+    fn defer_counter(&mut self, i: Id, k: Id) {
+        let now = self.s.clock.now;
+        let until = now + 90 + draw(self.s.seed, i, now) % 61;
+        self.edit(i).retry_meal.insert(k, until);
     }
     pub(super) fn fail(&mut self, i: Id, reason: &str) {
         self.fail_after(i, reason, 8)

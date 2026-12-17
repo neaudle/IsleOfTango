@@ -100,6 +100,9 @@ pub struct Bond {
 
 #[derive(Clone, Debug, Component, Serialize, Deserialize)]
 pub struct Agent {
+    /// Personal observations of empty meal counters, keyed by service ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub retry_meal: BTreeMap<Id, Minute>,
     #[serde(default)]
     pub inventory: Vec<usize>,
     #[serde(default)]
