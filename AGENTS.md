@@ -27,7 +27,7 @@ All choice goes through `crates/sim_core/src/decide.rs`; nothing else scores opt
 1. `Sim::choose(i)` builds a `Ctx` (body, hour, `Needs`, the counter they would eat at).
    A workshop job in hand or a queued `agent.plan` is a standing order and is returned unweighed.
 2. Every `Provider` in `PROVIDERS` offers options through `Offers::add(need, act, to, score, peer)`:
-   `Body`, `Shift`, `Haulage`, `Repose`, `Leisure`, `Company`, `Errands`, `Chores`.
+   `Body`, `Shift`, `Haulage`, `Repose`, `Leisure`, `Festival`, `Company`, `Errands`, `Chores`.
    Chores, errands and talk put forward up to three options each.
 3. Every `Bias` in `BIASES` returns a nudge per option, written on the option's `Reason` by name:
    `Urgency` (needs), `Temperament` (personality), `Bonds` (relationships), `Memory`,

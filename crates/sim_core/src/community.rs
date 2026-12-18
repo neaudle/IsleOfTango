@@ -348,23 +348,6 @@ impl Sim {
             self.s.stats.changes += 1;
         }
     }
-
-    /// The feast evening pulls a free resident to the gathering room.
-    pub(super) fn festival_pull(&self, i: Id, local: Id) -> Option<(Id, i32)> {
-        let a = self.get(i);
-        let now = self.s.clock.now;
-        if self.festival_on(now / 1440).is_none()
-            || !(17..21).contains(&(now % 1440 / 60))
-            || a.hunger >= 250
-            || a.fatigue >= 900
-            || self.s.data.people[i].machine.is_some()
-            || a.festival == now / 1440 + 1
-        {
-            return None;
-        }
-        let town = &self.s.data.index.towns[local];
-        Some((town.gather, 90 + self.s.data.people[i].social / 3))
-    }
 }
 
 #[cfg(test)]
