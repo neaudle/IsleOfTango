@@ -13,6 +13,38 @@ pub struct Part {
 }
 #[derive(Component)]
 pub struct Figure(pub usize);
+/// The disc a resident stands on; its colour is what they are doing.
+#[derive(Component)]
+pub struct Base(pub usize);
+/// Paint each resident's base in the style module's colour for their current
+/// act, so work, meals, talk, rest and sleep read from across the village.
+pub fn show_activity(
+    feed: Res<Feed>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut bases: Query<(&Base, &mut MeshMaterial3d<StandardMaterial>)>,
+    mut inks: Local<HashMap<u32, Handle<StandardMaterial>>>,
+) {
+    for (Base(i), mut m) in &mut bases {
+        let Some(p) = feed.view.poses.get(*i) else {
+            continue;
+        };
+        let c = crate::style::activity(p.act);
+        let h = inks
+            .entry(c)
+            .or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    base_color: color(c),
+                    emissive: color(c).to_linear() * 0.6,
+                    perceptual_roughness: 0.9,
+                    ..default()
+                })
+            })
+            .clone();
+        if m.0 != h {
+            m.0 = h;
+        }
+    }
+}
 #[derive(Component)]
 pub struct Limb(pub usize, pub f32);
 pub fn chair(obj: &sim_core::Object, slot: usize) -> Vec3 {
@@ -1646,9 +1678,10 @@ pub fn setup(
                 // A pawn's base in the coat colour: from across the village a
                 // resident is a bright dot before the body resolves.
                 c.spawn((
+                    Base(p.id),
                     Mesh3d(rock.clone()),
                     MeshMaterial3d(coat.clone()),
-                    Transform::from_xyz(0., 0.04, 0.).with_scale(Vec3::new(1.25, 0.05, 1.25)),
+                    Transform::from_xyz(0., 0.04, 0.).with_scale(Vec3::new(1.7, 0.05, 1.7)),
                     bevy::light::NotShadowCaster,
                 ));
                 c.spawn((
