@@ -1,18 +1,32 @@
-# Space and scale
+# How residents move around the island
 
-The model uses an island frame in metres, anchored by latitude and longitude. Room keys and town membership are explicit. In the default fixture Kettle Reach occupies rooms 0 through 39. Lantern Bay occupies rooms 40 through 61, offset 20,000 metres. Room indices persist across saves. X and Y are horizontal, Z is floor elevation. Private homes admit household members, and strategic compounds are closed. Parent links encode undirected paths, doors, stairs or the harbor crossing. Each leg reserves one arrival place. The traveler remains assigned to the origin until completion, and an actor in transit cannot accept a conversation.
+## Rooms and routes
 
-Ground floors and upper lofts share coordinates. Vertical movement uses an explicit 4 m connection. Local times use Manhattan distance with an extra vertical cost and integer minutes. A ferry journey takes 36 minutes in clear conditions. Weekend leisure can lead residents to visit the other village. Crossing represents scheduled travel abstractly. The authored service has 16 concurrent seats, suspends new departures above 48 km/h wind and adds 12 minutes in fog. Capacity is shared in both directions. Wind is checked at departure, and the trip duration is fixed once underway. Suspended travelers wait until the next 180-minute weather sample. These values are provisional local simulation assumptions, not established setting facts.
+The island has a coordinate system in metres anchored by latitude and longitude. X and Y mark horizontal position, and Z marks elevation. Each room has a key and belongs to a settlement. Room indices persist across saves.
 
-World data defines footprints, shoreline offset, room anchors and dimensions. Preview geometry derives walls and doors from these measurements. Dining tables, chairs and household beds use shared room-local anchors. Bed paths approach from the foot and avoid the upper stair opening. Stair landings follow the 8 m run between levels. Other furniture, docks, moored vessels, rocks, trees, terrain contours and windows are illustrative. The atlas is a regional sketch. The preview draws one ground for the whole island from `geography::ground`: flat foundations under every room and street, the seeded relief beyond, one smooth blend between. There are no separate village plates. Cameras, facing at rest, body tints, walking cycles and small visual offsets to separate occupants do not feed back into the simulation.
+A resident follows links between rooms. A link can be a doorway, stairs, a path, or a ferry crossing. For each leg the resident reserves a place at the destination and stays assigned to the origin room until arrival. Residents in transit cannot accept a conversation. Room access still applies along the route. For example, private homes admit members of the household.
 
-To expand to the archipelago, namespace room references by island, and transform per-island coordinates into a camera-relative frame. Each settlement currently requires two meal services. Entering a room uses its anchor and access graph. The renderer has no authoritative wall collision, acoustic model or line of sight.
+Outlying landmarks with a road connection become outdoor destinations. Their paths follow the mapped roads and their walking times depend on distance and climb. Walkers wear these trails like local streets. The preview can show where a resident is along a trail while the simulation tracks the current leg.
 
-## One ground, trails as streets
-`geography::ground::Ground` gives a height in metres at any point. Rooms and local streets stand on flat foundations, and relief takes over within 300 m. `Content::add_outposts` (outposts.rs) turns every landmark away from a town into an outdoor `Portal::Trail` room, parented to the nearest town centre by road and carrying the road polyline as `Room.trail`, laid on `Ground`. Its leg is that polyline, its walking time is `regional_minutes` of the leg's length and climb, and its segments are `Street`s flagged `trail`, so walkers wear them like any path. Hiking now goes to these rooms (venue `outing`). `Position.world` reports `WorldPos { island, xyz }` anywhere along them.
+## Ferries
 
-## Interior movement
+The two crossings have their own settings in the room data. Seats are shared across both directions on each crossing.
 
-[Walk links](../crates/sim_core/src/walk.rs) are rebuilt with the content index. Each parent edge has a path in each direction. Closed buildings use a local X offset along the front wall, a point 3 m inside, the threshold, and an outside approach. Earlier saves use centered doors. Room yaw rotates local +Y toward the parent except for stacked floors. Stair paths follow the opening and leave via a side aisle on the lower floor. Each table row joins a central aisle. The meal reservation includes up to 30 seconds of walking at each end. Benchmarks can have more reservations than modeled chairs.
+| Crossing | Clear-weather time | Seats | Authored fog delay |
+| --- | ---: | ---: | ---: |
+| Kettle Reach to Lantern Bay | 36 min | 16 | 12 min |
+| Kittiwake crossing | 24 min | 8 | 15 min |
 
-The kernel and preview sample by cumulative 3D distance within the existing action time. No change to route costs or the order of events. The Bevy path overlay shows the remaining journey and the reserved seat path. These are fixed links. They do not handle movable obstacles, all decorative props, or avoidance between walkers.
+Both stop new departures above 48 km/h wind. Travelers turned back by wind can retry at the next three-hour weather sample. The simulation checks conditions at departure and keeps the resulting trip time once the ferry is underway. A lit lighthouse can reduce the fog delay. These are simulation settings.
+
+## What the preview draws
+
+Room data sets footprints, anchors, and dimensions that the preview uses to place walls, doors, and some furniture. The island terrain blends flat room and street foundations into the surrounding relief. Trees, rocks, and many props are illustrative.
+
+Indoors, walk paths use fixed links between destinations. A resident can approach a bed from the foot, take the stairs around the loft opening, or follow an aisle to a reserved dining seat. The preview’s path overlay shows the remaining walk and any reserved seat path. These paths do not handle movable obstacles or walkers avoiding each other. Camera position and small visual offsets do not affect simulation choices.
+
+## Source
+
+- [Room access and ferry settings](../crates/sim_core/src/layout.rs) and [trip execution and ferry tests](../crates/sim_core/src/actions.rs)
+- [Bay ferry](../content/rooms/bay/0043-bay-ferry.toml) and [Kittiwake ferry](../content/rooms/kittiwake/0075-kitt-ferry.toml)
+- [Outlying trails](../crates/sim_core/src/outposts.rs), [terrain](../crates/sim_core/src/geography/ground.rs), and [indoor walk links](../crates/sim_core/src/walk.rs)
