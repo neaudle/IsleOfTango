@@ -1,5 +1,6 @@
 mod audit;
 mod chronicle;
+mod follow;
 mod logbook;
 mod social;
 mod storage;
@@ -254,6 +255,10 @@ fn main() -> Result<()> {
     } else {
         Sim::new(seed, if has("--original") { 15 } else { VILLAGE })
     };
+    // A follow that names a resident tells their days; any other follow
+    // filters the stories as before.
+    let explicit = has("--stories") || has("--logbook") || has("--social");
+    let narrate = !explicit && val("--follow").is_some_and(|n| follow::resident(&sim, n).is_some());
     let end = num("--until", sim.state().clock.now + days * 1440)?;
     let sim = run(
         sim,
@@ -268,7 +273,8 @@ fn main() -> Result<()> {
             roads: has("--roads"),
             chronicle: Request {
                 summary: has("--chronicle"),
-                stories: has("--stories") || (!has("--logbook") && val("--follow").is_some()),
+                stories: has("--stories") || (!has("--logbook") && !narrate && val("--follow").is_some()),
+                narrate,
                 logbook: has("--logbook"),
                 social: has("--social"),
                 follow: val("--follow"),

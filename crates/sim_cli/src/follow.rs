@@ -1,0 +1,354 @@
+//! One resident's life, told as a day: where they went, what they chose and
+//! why, who they met and what went wrong.
+//!
+//! Everything is folded from the kernel's event stream. The "why" of each
+//! beat is the structured `Reason` the decision core attaches to the plan it
+//! took; nothing here re-derives a motive. Repeated activity collapses.
+use sim_core::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+struct Note {
+    key: String,
+    text: String,
+    count: u32,
+    bad: bool,
+}
+
+struct Beat {
+    time: Minute,
+    head: String,
+    why: String,
+    legs: u32,
+    arrived: Minute,
+    done: Minute,
+    repeats: u32,
+    notes: Vec<Note>,
+}
+
+#[derive(Default)]
+struct Tally {
+    decisions: u32,
+    legs: u32,
+    wages: u32,
+    wrong: u32,
+    met: BTreeSet<String>,
+    needs: BTreeMap<String, u32>,
+}
+
+pub(super) struct Follow {
+    needle: String,
+    who: Option<Id>,
+    beats: Vec<Beat>,
+    days: BTreeMap<u64, Tally>,
+}
+
+fn hm(t: Minute) -> String {
+    format!("{:02}:{:02}", t % 1440 / 60, t % 60)
+}
+
+/// The resident a follow request names, if it names one.
+pub(super) fn resident(sim: &Sim, needle: &str) -> Option<Id> {
+    let n = needle.to_lowercase();
+    let people = &sim.state().data.people;
+    people
+        .iter()
+        .find(|p| p.name.to_lowercase() == n)
+        .or_else(|| people.iter().find(|p| p.name.to_lowercase().contains(&n)))
+        .map(|p| p.id)
+}
+
+fn feeling(need: Need, urgency: i32) -> String {
+    let very = if urgency >= 75 {
+        "badly "
+    } else if urgency >= 40 {
+        ""
+    } else {
+        "a little "
+    };
+    match need {
+        Need::Food => format!("{very}hungry"),
+        Need::Sleep => format!("{very}tired"),
+        Need::Ease => format!("{very}worn and wanting ease"),
+        Need::Purpose => "work to be done".to_string(),
+        Need::Company => format!("{very}wanting company"),
+        Need::Play => format!("{very}wanting some time of their own"),
+        other => format!("{other:?} pressing").to_lowercase(),
+    }
+}
+
+fn deed(act: Act, place: &str, peer: Option<&str>) -> String {
+    let with = peer.unwrap_or("someone");
+    match act {
+        Act::Eat => format!("went to eat at {place}"),
+        Act::Sleep => format!("turned in at {place}"),
+        Act::Work => format!("went to work at {place}"),
+        Act::Rest => format!("rested at {place}"),
+        Act::Personal => format!("took time of their own at {place}"),
+        Act::Talk => format!("sought out {with} at {place}"),
+        Act::Assist => format!("went to help {with} at {place}"),
+        Act::Wait => format!("waited at {place}"),
+        Act::Fetch => format!("went to fetch materials via {place}"),
+        Act::Supply => format!("went for station parts via {place}"),
+        other => format!("{other:?} at {place}").to_lowercase(),
+    }
+}
+
+fn reasoning(why: &Reason) -> String {
+    let mut s = format!(
+        "{} ({}%), offered by {}",
+        feeling(why.need, why.urgency),
+        why.urgency.clamp(0, 100),
+        why.provider
+    );
+    let up = why.factors.iter().filter(|f| f.1 > 0).max_by_key(|f| f.1);
+    let down = why.factors.iter().filter(|f| f.1 < 0).min_by_key(|f| f.1);
+    if let Some((n, d)) = up {
+        s.push_str(&format!("; {n} counted for it ({d:+})"));
+    }
+    if let Some((n, d)) = down {
+        s.push_str(&format!("; {n} counted against ({d:+})"));
+    }
+    if why.committed {
+        s.push_str("; carrying on with what they had set out to do");
+    }
+    if let Some(n) = why.interrupted {
+        s.push_str(&format!("; dropped {n:?} for this").to_lowercase());
+    }
+    s
+}
+
+impl Follow {
+    pub fn new(needle: &str) -> Self {
+        Self {
+            needle: needle.to_string(),
+            who: None,
+            beats: vec![],
+            days: BTreeMap::new(),
+        }
+    }
+
+    fn name(sim: &Sim, id: Id) -> String {
+        sim.state()
+            .data
+            .people
+            .get(id)
+            .map_or("somebody".to_string(), |p| p.name.clone())
+    }
+
+    fn place(sim: &Sim, room: Id) -> String {
+        let data = &sim.state().data;
+        data.rooms.get(room).map_or("somewhere".to_string(), |r| {
+            if r.town.is_empty() {
+                r.name.clone()
+            } else {
+                format!("{}, {}", r.name, r.town)
+            }
+        })
+    }
+
+    fn note(&mut self, e: &Event, text: String, bad: bool) {
+        if self.beats.is_empty() {
+            self.beats.push(Beat {
+                time: e.time,
+                head: "The day so far".into(),
+                why: String::new(),
+                legs: 0,
+                arrived: e.time,
+                done: e.time,
+                repeats: 1,
+                notes: vec![],
+            });
+        }
+        let beat = self.beats.last_mut().unwrap();
+        beat.done = beat.done.max(e.time);
+        let key = format!("{}/{}", e.system, e.kind);
+        if let Some(n) = beat.notes.iter_mut().find(|n| n.key == key) {
+            n.count += 1;
+            n.text = text;
+        } else {
+            beat.notes.push(Note { key, text, count: 1, bad });
+        }
+        if bad {
+            self.days.entry(e.time / 1440).or_default().wrong += 1;
+        }
+    }
+
+    pub fn observe(&mut self, sim: &Sim, e: &Event) {
+        if self.who.is_none() {
+            self.who = resident(sim, &self.needle);
+        }
+        let Some(me) = self.who else { return };
+        let mine = e.actor == me;
+        if !mine && e.peer != Some(me) {
+            return;
+        }
+        let my_name = Self::name(sim, me);
+        let other = if mine { e.peer } else { Some(e.actor) }.filter(|p| *p != me);
+        let day = self.days.entry(e.time / 1440).or_default();
+        if let Some(o) = other {
+            day.met.insert(Self::name(sim, o));
+        }
+        if !mine {
+            // Someone else's event that names the followed resident.
+            let them = Self::name(sim, e.actor);
+            match (&e.payload, e.system.as_str()) {
+                (Payload::Decision(plan), _) => {
+                    let text = match plan.act {
+                        Act::Talk => format!("{them} came looking for a word"),
+                        Act::Assist => format!("{them} came to lend a hand"),
+                        a => format!("{them} came over ({a:?})").to_lowercase(),
+                    };
+                    self.note(e, text, false)
+                }
+                _ => self.note(e, format!("{them}: {} ({})", e.detail, e.kind), false),
+            }
+            return;
+        }
+        match (e.system.as_str(), e.kind.as_str(), &e.payload) {
+            ("utility", "choose", Payload::Decision(plan)) => {
+                day.decisions += 1;
+                let peer = plan.peer.map(|p| Self::name(sim, p));
+                let head = deed(plan.act, &Self::place(sim, plan.to), peer.as_deref());
+                let why = plan.why.as_ref().map(reasoning).unwrap_or_default();
+                if let Some(r) = &plan.why {
+                    *day.needs.entry(format!("{:?}", r.need).to_lowercase()).or_default() += 1;
+                }
+                if let Some(last) = self.beats.last_mut() {
+                    let clean = last.notes.iter().all(|n| !n.bad);
+                    if last.head == head && clean && last.time / 1440 == e.time / 1440 {
+                        last.repeats += 1;
+                        last.done = e.time;
+                        return;
+                    }
+                }
+                self.beats.push(Beat {
+                    time: e.time,
+                    head,
+                    why,
+                    legs: 0,
+                    arrived: e.time,
+                    done: e.time,
+                    repeats: 1,
+                    notes: vec![],
+                });
+            }
+            ("activity", "complete", _) => {
+                let travel = e.detail == "Travel";
+                if travel {
+                    day.legs += 1;
+                }
+                if let Some(b) = self.beats.last_mut() {
+                    b.done = e.time;
+                    if travel {
+                        b.legs += 1;
+                        b.arrived = e.time;
+                    }
+                }
+            }
+            ("economy", "wage", _) => day.wages += 1,
+            ("objects", "take" | "place", _) => {}
+            (system, kind, _) => {
+                let low = format!("{kind} {}", e.detail).to_lowercase();
+                let bad = system == "anomaly"
+                    || ["fail", "refus", "declin", "denied", "nothing to", "gave way", "closed = true",
+                        "turned back", "lost", "broke", "hungry", "short", "missed", "stranded"]
+                        .iter()
+                        .any(|w| low.contains(w));
+                let detail = e.detail.strip_prefix(&my_name).unwrap_or(&e.detail).trim();
+                let text = match (system, kind) {
+                    ("social", k) => format!(
+                        "{} with {} ({k})",
+                        detail,
+                        other.map_or("someone".to_string(), |o| Self::name(sim, o))
+                    ),
+                    ("activity", "failed") => format!("it went wrong: {detail}"),
+                    ("weather", _) => format!("weather {kind} {detail}"),
+                    ("perception", _) => format!("noticed: {detail}"),
+                    _ => detail.to_string(),
+                };
+                self.note(e, text, bad)
+            }
+        }
+    }
+
+    pub fn render(&self, sim: &Sim) -> String {
+        let Some(me) = self.who else {
+            return format!("No resident matches {:?}.\n", self.needle);
+        };
+        let p = &sim.state().data.people[me];
+        let mut out = format!("\n# Following {}\n", p.name);
+        let mut day = u64::MAX;
+        for b in &self.beats {
+            let d = b.time / 1440;
+            if d != day {
+                day = d;
+                let t = self.days.get(&d);
+                out.push_str(&format!("\n## Day {d}\n"));
+                if let Some(t) = t {
+                    let mut needs: Vec<_> = t.needs.iter().collect();
+                    needs.sort_by(|a, b| b.1.cmp(a.1));
+                    let needs: Vec<_> = needs.iter().take(3).map(|(k, v)| format!("{k} x{v}")).collect();
+                    let met: Vec<_> = t.met.iter().cloned().collect();
+                    out.push_str(&format!(
+                        "{} choices (mostly {}), {} stretches on foot, paid {} times, {} went wrong. Met: {}.\n\n",
+                        t.decisions,
+                        if needs.is_empty() { "-".into() } else { needs.join(", ") },
+                        t.legs,
+                        t.wages,
+                        t.wrong,
+                        if met.is_empty() { "nobody".into() } else { met.join(", ") },
+                    ));
+                }
+            }
+            let mut line = format!("{}  {}", hm(b.time), capital(&b.head));
+            if b.repeats > 1 {
+                line.push_str(&format!(" (chose it {} times running, until {})", b.repeats, hm(b.done)));
+            }
+            if !b.why.is_empty() {
+                line.push_str(&format!(" — {}", b.why));
+            }
+            line.push('.');
+            if b.legs > 0 {
+                line.push_str(&format!(
+                    " Walked {} stretch{}, there by {}.",
+                    b.legs,
+                    if b.legs == 1 { "" } else { "es" },
+                    hm(b.arrived)
+                ));
+            }
+            out.push_str(&line);
+            out.push('\n');
+            for n in &b.notes {
+                let mark = if n.bad { "!" } else { "·" };
+                let times = if n.count > 1 { format!(" (x{}, last shown)", n.count) } else { String::new() };
+                out.push_str(&format!("         {mark} {}{times}\n", capital(&n.text)));
+            }
+        }
+        // Where the telling leaves them.
+        let a = sim.get(me);
+        let n = sim.needs(me);
+        out.push_str(&format!(
+            "\n## Now ({})\nAt {}. Needs: food {} sleep {} ease {} purpose {} company {} play {}.\n",
+            hm(sim.state().clock.now),
+            Self::place(sim, a.room),
+            n.food, n.sleep, n.ease, n.purpose, n.company, n.play
+        ));
+        if let Some(g) = a.intention {
+            out.push_str(&format!(
+                "Holding to: {} since {} ({} steps carried on).\n",
+                deed(g.act, &Self::place(sim, g.to), None),
+                hm(g.since),
+                g.steps
+            ));
+        }
+        if let Some(w) = sim.why(me) {
+            out.push_str(&format!("Last reason: {w}.\n"));
+        }
+        out
+    }
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+}

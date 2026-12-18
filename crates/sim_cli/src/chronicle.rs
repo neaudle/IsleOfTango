@@ -15,6 +15,8 @@ pub(super) struct Request<'a> {
     pub logbook: bool,
     pub social: bool,
     pub follow: Option<&'a str>,
+    /// Tell the followed resident's days as a narrative.
+    pub narrate: bool,
     pub search: Option<&'a str>,
     pub trace: Option<u64>,
     pub limit: usize,
@@ -22,6 +24,7 @@ pub(super) struct Request<'a> {
 impl Request<'_> {
     pub(super) fn wanted(&self) -> bool {
         self.stories
+            || self.narrate
             || self.logbook
             || self.social
             || self.summary
@@ -94,6 +97,7 @@ pub(super) struct Chronicle<'a> {
     hit_total: u64,
     stories: crate::stories::Stories,
     logbook: Option<crate::logbook::Logbook>,
+    life: Option<crate::follow::Follow>,
     social: Option<crate::social::Social>,
 }
 
@@ -117,6 +121,7 @@ impl<'a> Chronicle<'a> {
             .logbook
             .then(|| crate::logbook::Logbook::new(req.follow, req.limit));
         Self {
+            life: req.narrate.then(|| crate::follow::Follow::new(req.follow.unwrap_or_default())),
             social: req.social.then(Default::default),
             req,
             logbook,
@@ -166,6 +171,9 @@ impl<'a> Chronicle<'a> {
             }
             if let Some(logbook) = &mut self.logbook {
                 logbook.observe(sim, e);
+            }
+            if let Some(life) = &mut self.life {
+                life.observe(sim, e);
             }
             if let Some(social) = &mut self.social {
                 social.observe(e);
@@ -272,6 +280,9 @@ impl<'a> Chronicle<'a> {
         }
         if let Some(logbook) = &self.logbook {
             print!("{}", logbook.render());
+        }
+        if let Some(life) = &self.life {
+            print!("{}", life.render(sim));
         }
         if let Some(social) = &self.social {
             print!("{}", social.render(sim, self.req.follow, self.req.limit));
