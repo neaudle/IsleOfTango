@@ -7,8 +7,8 @@ Read only the sources relevant to the task. Source code and tests define current
 - [WORLD.md](WORLD.md): current setting and simulation-specific inventions. Project Bible v073 supersedes older setting details.
 - [BRIEF.md](BRIEF.md): preserved original specification and historical requirements, not a current implementation checklist.
 - Implementation docs describe current behavior but defer to code and tests when stale.
-- [ROADMAP.md](../ROADMAP.md): planned work. [PROGRESS.md](../PROGRESS.md): completed work and measured results.
-- [HANDOFF.md](../HANDOFF.md): immediate shared task state. [STATE.md](../.agents/cline/STATE.md) and [BACKLOG.md](../.agents/cline/BACKLOG.md): this agent's continuation state.
+- [ROADMAP.md](../ROADMAP.md): planned work. [PROGRESS.md](../PROGRESS.md): index of current and historical results.
+- [HANDOFF.md](../HANDOFF.md): immediate shared task state.
 
 - [Objects and chores](OBJECTS.md). [Wanted features](WANTED.md) covers observable goals and example experiments. [Implemented features](FEATURES.md) describes the baseline.
 
@@ -25,6 +25,6 @@ Read only the sources relevant to the task. Source code and tests define current
 | Food, meals and hunger | [SIMULATION.md](SIMULATION.md), `crates/sim_core/src/{actions,planning,inventory}.rs`, then the [packing-window](investigations/hunger-2026-12-17.md) and [counter-alongside](investigations/hunger-counter-2026-12-17.md) hunger investigations |
 | Social life (quarrels, news, friendships) | [SOCIAL.md](SOCIAL.md), then `crates/sim_core/src/{affairs,social}.rs` |
 | Architectural decisions | [decisions/](decisions/) |
-| Continuing work | [HANDOFF.md](../HANDOFF.md), [AGENTS.md](../AGENTS.md), then [STATE.md](../.agents/cline/STATE.md) |
+| Continuing work | [HANDOFF.md](../HANDOFF.md), [AGENTS.md](../AGENTS.md) |
 
 Avoid copying implementation detail between these files. Put each detail in its owning reference and link to it from summaries.
