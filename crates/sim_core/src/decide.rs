@@ -101,7 +101,7 @@ pub(crate) trait Bias: Sync {
 
 /// Every provider, in the order their options are listed. Order breaks ties.
 pub(crate) static PROVIDERS: &[&dyn Provider] = &[
-    &Body, &Shift, &Haulage, &Repose, &Leisure, &Company, &Errands, &Chores,
+    &Body, &Shift, &Haulage, &Repose, &Leisure, &Festival, &Company, &Errands, &Chores,
 ];
 
 /// Every bias, applied in order.
@@ -298,9 +298,28 @@ impl Provider for Leisure {
         {
             out.add(Need::Company, Personal, town.gather, 60 + noise + p.social / 4, None);
         }
-        if let Some((room, score)) = sim.festival_pull(i, cx.local) {
-            out.add(Need::Company, Personal, room, score + noise, None);
+    }
+}
+
+/// The feast evening pulls a free resident to the gathering room.
+struct Festival;
+impl Provider for Festival {
+    fn name(&self) -> &'static str {
+        "festival"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let (a, p, day) = (cx.a, cx.p, cx.now / 1440);
+        if sim.festival_on(day).is_none()
+            || !(17..21).contains(&cx.hour)
+            || a.hunger >= 250
+            || a.fatigue >= 900
+            || p.machine.is_some()
+            || a.festival == day + 1
+        {
+            return;
         }
+        let room = sim.s.data.index.towns[cx.local].gather;
+        out.add(Need::Company, Personal, room, 90 + p.social / 3 + cx.noise, None);
     }
 }
 
