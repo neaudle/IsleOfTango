@@ -177,6 +177,7 @@ impl Stories {
                 }
                 e.id
             }
+            Payload::Decision(p) if second_thoughts(p) => e.id,
             Payload::Recovered { .. }
             | Payload::Birthday { .. }
             | Payload::Season { .. }
@@ -491,6 +492,34 @@ impl Stories {
                 // kernel wrote as standing on that very help. Both rooms are
                 // the kernel's own record - of where the help was done and of
                 // where the choice to go back for the helper was made.
+                // A need gone unmet long enough to pull a resident off what
+                // they had set themselves to: told from the kernel's own
+                // reason on the choice, which names what was dropped.
+                Payload::Decision(p) if second_thoughts(p) => {
+                    let w = p.why.as_ref().unwrap();
+                    let dropped = match w.interrupted {
+                        Some(sim_core::Need::Purpose) => "their work",
+                        Some(sim_core::Need::Company) => "the company they were keeping",
+                        Some(sim_core::Need::Order) => "the housework",
+                        Some(sim_core::Need::Ease) => "their rest",
+                        _ => "what they were about",
+                    };
+                    let sought = match w.need {
+                        sim_core::Need::Company => "went looking for company",
+                        sim_core::Need::Order => "turned to the house instead",
+                        sim_core::Need::Ease => "went to put their feet up",
+                        _ => "took the hour for themselves",
+                    };
+                    (
+                        "Second thoughts",
+                        w.urgency.max(0) as u64,
+                        format!(
+                            "On day {day} at {at}, {who} left {dropped} and {sought} at {}.{}",
+                            d.rooms[p.to].name,
+                            reckoning(p)
+                        ),
+                    )
+                }
                 Payload::Decision(p)
                     if p.act == Act::Personal
                         && p.peer.is_some()
@@ -1957,4 +1986,16 @@ fn reckoning(p: &sim_core::Plan) -> String {
         .as_ref()
         .map(|w| format!(" As they weighed it: {}.", w.explain()))
         .unwrap_or_default()
+}
+
+/// A choice where an unmet need, grown pressing, pulled the resident off an
+/// intention they held: the kernel's reason names both.
+fn second_thoughts(p: &sim_core::Plan) -> bool {
+    use sim_core::Need::*;
+    p.peer.is_none()
+        && p.why.as_ref().is_some_and(|w| {
+            matches!(w.need, Company | Play | Order | Ease)
+                && matches!(w.interrupted, Some(n) if n != w.need)
+                && w.factors.iter().any(|(n, d)| n == "urgency" && *d >= 12)
+        })
 }
