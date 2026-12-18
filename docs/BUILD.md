@@ -10,6 +10,8 @@ python scripts/verify.py status
 
 The first command runs the named kernel test. `check` runs formatting and static checks without executing tests. `status` shows the latest result for each tier. See [contributor instructions](../AGENTS.md) for the verification policy.
 
+**Docs-only patches:** if Rust is unchanged and `check` fails on an existing workspace format error, report it as a baseline failure and do not reformat unrelated source in the doc patch. Say that you ran a Markdown/diff check, not a passing Cargo check. Patches that change source still need `check` to pass.
+
 ## Verification tiers
 
 Run these from any worktree root. Agents pick the cheapest tier that covers the change ([AGENTS.md](../AGENTS.md)).
