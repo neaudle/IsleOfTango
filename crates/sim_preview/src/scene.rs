@@ -260,8 +260,8 @@ pub fn setup(
                 PierLight,
                 PointLight {
                     intensity: 0.,
-                    color: color(0xffc07b),
-                    range: 28.,
+                    color: crate::style::raw(crate::style::LAMP),
+                    range: 34.,
                     radius: 0.3,
                     ..default()
                 },

@@ -98,7 +98,7 @@ pub fn build(
             ),
         ),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgba(0.24, 0.52, 0.58, 0.92),
+            base_color: crate::style::raw(crate::style::FRESH_WATER).with_alpha(0.92),
             perceptual_roughness: 0.12,
             reflectance: 0.6,
             alpha_mode: AlphaMode::Blend,
