@@ -47,6 +47,26 @@ pub fn show_activity(
 }
 #[derive(Component)]
 pub struct Limb(pub usize, pub f32);
+/// A beast-folk part that idles: `amp` is the side-to-side (tail) and
+/// up-down (head) travel about `home`, phased by the resident's id.
+#[derive(Component)]
+pub struct Sway {
+    pub id: usize,
+    pub amp: [f32; 2],
+    pub home: Vec3,
+}
+pub fn sway(time: Res<Time>, mut parts: Query<(&Sway, &mut Transform)>) {
+    let now = time.elapsed_secs();
+    for (s, mut tr) in &mut parts {
+        let phase = s.id as f32 * 1.37;
+        tr.translation = s.home
+            + Vec3::new(
+                (now * 2.1 + phase).sin() * s.amp[0],
+                (now * 1.6 + phase).sin() * s.amp[1],
+                0.,
+            );
+    }
+}
 pub fn chair(obj: &sim_core::Object, slot: usize) -> Vec3 {
     let [x, y] = obj.chair(slot).expect("physical dining seat");
     Vec3::new(x as f32, 0., y as f32)
@@ -1689,6 +1709,7 @@ pub fn setup(
             ))
             .with_children(|c| {
                 if beast {
+                    let idle = std::cell::Cell::new([0f32; 2]);
                     let mut part = |mesh: &Handle<Mesh>,
                                     m: &Handle<StandardMaterial>,
                                     at: [f32; 3],
@@ -1697,6 +1718,11 @@ pub fn setup(
                         c.spawn((
                             Mesh3d(mesh.clone()),
                             MeshMaterial3d(m.clone()),
+                            Sway {
+                                id: p.id,
+                                amp: idle.get(),
+                                home: at.into(),
+                            },
                             Transform::from_translation(at.into())
                                 .with_rotation(rot)
                                 .with_scale(size.into()),
@@ -1706,6 +1732,7 @@ pub fn setup(
                     // Stocky body with a contrasting belly.
                     part(&ball, &coat, [0., 0.98, 0.], [0.86, 0.92, 0.76], id);
                     part(&ball, &accent, [0., 0.92, 0.13], [0.64, 0.72, 0.58], id);
+                    idle.set([0., 0.025]);
                     // Oversized head, pale muzzle, nose and large eyes.
                     part(&ball, &coat, [0., 1.78, 0.04], [1.04, 0.96, 0.98], id);
                     part(&ball, &accent, [0., 1.63, 0.42], [0.52, 0.36, 0.44], id);
@@ -1743,6 +1770,7 @@ pub fn setup(
                             );
                         }
                     }
+                    idle.set([0., 0.]);
                     // Fluffy ruff round the neck and tufts on the crown.
                     for k in 0..8 {
                         let a = k as f32 * std::f32::consts::TAU / 8.;
@@ -1754,6 +1782,7 @@ pub fn setup(
                             id,
                         );
                     }
+                    idle.set([0., 0.025]);
                     for (k, x) in [-0.16, 0., 0.16].into_iter().enumerate() {
                         part(
                             &ball,
@@ -1767,6 +1796,7 @@ pub fn setup(
                     for k in 0..tail_len {
                         let t = k as f32 / (tail_len - 1) as f32;
                         let s = 0.42 - 0.2 * t;
+                        idle.set([0.26 * t * t, 0.03 * t]);
                         let reach = 0.22 * tail_len as f32;
                         part(
                             &ball,
