@@ -174,6 +174,13 @@ fn detail(x: f64, z: f64, h: f64, gap: f64) -> f64 {
 }
 
 static HARBOURS: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+// A demonstrated coarse-mesh collision at Bay Quay: refine around its
+// authored position so the existing level foundation appears in the mesh.
+static HOUSE_PATCH: std::sync::OnceLock<(f64, f64)> = std::sync::OnceLock::new();
+pub fn refine_house(x: f64, z: f64) {
+    let _ = HOUSE_PATCH.set((x, z));
+}
+
 
 /// The hand-placed piers (`scene::setup`) stand 113 m out from their quay at
 /// z = 370. The kernel's ground has no slip there, so the preview digs one:
@@ -220,13 +227,20 @@ pub fn patches(g: &sim_core::geography::ground::Ground) -> Vec<Patch> {
     let Some(origins) = HARBOURS.get() else {
         return vec![];
     };
-    origins
+    let mut windows: Vec<(f64, f64, f64, f64)> = origins
         .iter()
-        .map(|&ox| {
-            let i0 = ((ox - 200. - X0) / CELL).floor() as usize;
-            let i1 = ((ox + 20. - X0) / CELL).ceil() as usize;
-            let j0 = ((300. - Y0) / CELL).floor() as usize;
-            let j1 = ((440. - Y0) / CELL).ceil() as usize;
+        .map(|&ox| (ox - 200., ox + 20., 300., 440.))
+        .collect();
+    if let Some(&(x, z)) = HOUSE_PATCH.get() {
+        windows.push((x - 60., x + 60., z - 60., z + 60.));
+    }
+    windows
+        .into_iter()
+        .map(|(left, right, top, bottom)| {
+            let i0 = ((left - X0) / CELL).floor() as usize;
+            let i1 = ((right - X0) / CELL).ceil() as usize;
+            let j0 = ((top - Y0) / CELL).floor() as usize;
+            let j1 = ((bottom - Y0) / CELL).ceil() as usize;
             let (na, nb) = ((i1 - i0) * SUB, (j1 - j0) * SUB);
             let (x0, z0) = (X0 + i0 as f64 * CELL, Y0 + j0 as f64 * CELL);
             let lattice =
@@ -249,7 +263,24 @@ pub fn patches(g: &sim_core::geography::ground::Ground) -> Vec<Patch> {
                         let (p01, p11) = (lattice(i0 + ci, j0 + cj1), lattice(i0 + ci1, j0 + cj1));
                         (p00 * (1. - fx) + p10 * fx) * (1. - fz) + (p01 * (1. - fx) + p11 * fx) * fz
                     } else {
-                        surface(g, x, z)
+                        // Blend the fine surface back to the coarse triangles at
+                        // the window edge, including their slope, to avoid a seam.
+                        let ci = a / SUB;
+                        let cj = b / SUB;
+                        let u = (a % SUB) as f64 / SUB as f64;
+                        let v = (b % SUB) as f64 / SUB as f64;
+                        let (h00, h10, h01, h11) = (
+                            lattice(i0 + ci, j0 + cj), lattice(i0 + ci + 1, j0 + cj),
+                            lattice(i0 + ci, j0 + cj + 1), lattice(i0 + ci + 1, j0 + cj + 1),
+                        );
+                        let coarse = if u + v <= 1. {
+                            h00 * (1. - u - v) + h10 * u + h01 * v
+                        } else {
+                            h11 * (u + v - 1.) + h10 * (1. - v) + h01 * (1. - u)
+                        };
+                        let edge_distance = a.min(na-a).min(b).min(nb-b) as f64 * PATCH_STEP;
+                        let blend = smooth(0., 30., edge_distance);
+                        coarse + (surface(g, x, z) - coarse) * blend
                     });
                 }
             }

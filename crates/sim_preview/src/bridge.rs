@@ -161,6 +161,9 @@ impl Feed {
                 .map(|t| t.origin_x)
                 .collect::<Vec<_>>(),
         );
+        if let Some(room) = data.rooms.iter().find(|r| r.key == "bay-quay") {
+            crate::terrain::refine_house(room.x, room.y);
+        }
         let network = sim.roads().clone();
         let view = Arc::new(Frame::read(&sim, 0));
         let latest = Arc::new(Mutex::new(view.clone()));

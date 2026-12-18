@@ -548,7 +548,7 @@ fn capture(
             v.tilt = 0.75;
             if !pick.is_empty() {
                 v.yaw = pick.get(3).and_then(|s| s.parse().ok()).unwrap_or(-0.6);
-                v.tilt = 0.8;
+                v.tilt = if std::env::args().any(|s| s == "--low-oblique") { 0.25 } else { 0.8 };
             }
         }
         if *frame == 35 {
