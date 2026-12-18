@@ -3,6 +3,10 @@
 use super::*;
 use crate::chores::*;
 
+/// Extra need for the cook chore when the larder is empty near a mealtime
+/// (halved with a single portion left). The shared formula halves it again.
+const EMPTY_LARDER_BOOST: i32 = 200;
+
 impl Sim {
     /// Every chore this resident could do now, the most wanted first. Empty
     /// when nothing needs doing or the day gives no room for it.
@@ -88,10 +92,22 @@ impl Sim {
                     }
                     // Close to a mealtime the kitchen is worth more.
                     let near_meal = matches!(minute / 60, 5..=7 | 16..=19);
+                    // EMPTY LARDER BOOST: in the hour before breakfast (05:00-07:59)
+                    // or supper (16:00-19:59) a bare or nearly bare larder makes
+                    // cooking the thing to do, so a home meal is there to compete
+                    // with the cafe. It stays below a due meal and the shift.
+                    let boost = match (near_meal, ready) {
+                        (true, 0) => EMPTY_LARDER_BOOST,
+                        (true, 1) => EMPTY_LARDER_BOOST / 2,
+                        _ => 0,
+                    };
                     (
                         home,
                         None,
-                        wanted as i32 * 12 + if near_meal { 18 } else { 0 } + a.hunger / 12,
+                        wanted as i32 * 12
+                            + if near_meal { 18 } else { 0 }
+                            + a.hunger / 12
+                            + boost,
                     )
                 }
                 "sweep" => {

@@ -1605,6 +1605,50 @@ mod tests {
         assert!(plan.why.as_ref().unwrap().base >= 390 / 2 + 250, "{trace}");
     }
 
+    /// A resident at home on a workday at `hour`, the larder empty, the
+    /// groceries for every cook chore in the cupboard, the house clean.
+    fn home_meal_cook_scene(hour: u64, hunger: i32) -> (Sim, Id) {
+        let (mut sim, i, _) = home_meal_scene(false, |sim, i| sim.s.data.people[i].home);
+        let home = sim.s.data.people[i].home;
+        let cupboard = sim.cupboard(home).expect("a cupboard for the groceries");
+        let wanted: Vec<(Id, usize)> = sim
+            .s
+            .data
+            .chores
+            .iter()
+            .filter(|c| c.kind == "cook")
+            .flat_map(|c| c.consumes.iter().map(|x| (x.item_id, x.count)))
+            .collect();
+        for (item, count) in wanted {
+            let slot = &mut sim.s.container_inventory[cupboard][item];
+            slot.count = slot.count.max(count + 2);
+        }
+        sim.s.upkeep.remove(&home);
+        sim.s.clock.now = hour * 60;
+        sim.edit(i).hunger = hunger;
+        (sim, i)
+    }
+
+    #[test]
+    fn home_meal_cook_before_supper_with_empty_larder() {
+        let (sim, i) = home_meal_cook_scene(17, 200);
+        assert!(sim.s.clock.now / 1440 % 7 < 5, "a workday");
+        let home = sim.s.data.people[i].home;
+        assert_eq!(sim.meals_ready(home), 0);
+        let (plan, trace, _, _) = sim.choose(i);
+        let k = plan.chore.unwrap_or_else(|| panic!("a chore was chosen: {trace}"));
+        assert_eq!(sim.s.data.chores[k].kind, "cook", "{trace}");
+        assert_eq!(plan.to, home, "{trace}");
+    }
+
+    #[test]
+    fn home_meal_cook_does_not_beat_a_due_meal() {
+        let (sim, i) = home_meal_cook_scene(17, 420);
+        let (plan, trace, _, _) = sim.choose(i);
+        assert_eq!(plan.act, Eat, "{trace}");
+        assert!(plan.chore.is_none(), "{trace}");
+    }
+
     #[test]
     fn home_meal_walked_home_is_taken_from_the_larder() {
         let (mut sim, i, meal) = home_meal_scene(true, home_meal_near);
