@@ -861,11 +861,13 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
     // Every help the reader can tell is a half hour the kernel wrote at that
     // bench, in the helper's own hands, and caused by the help itself.
     let mut told = 0;
+    let mut bench_name = String::new();
     for hand in stories.hands.values() {
         let Some(told_at_bench) = stories.bench_help(d, hand) else {
             continue;
         };
         told += 1;
+        bench_name = d.rooms[hand.asked.room].name.clone();
         let Payload::Exchange { aid: Some(aid), .. } = &hand.asked.payload else {
             continue;
         };
@@ -920,7 +922,7 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
         );
     }
     // The same help is told to the two residents it happened between.
-    let pair = stories.render(&sim, Some("harbor"), 60);
+    let pair = stories.render(&sim, Some(&bench_name), 60);
     assert!(
         pair.contains("A hand at the bench"),
         "it is told where it happened: {pair}"

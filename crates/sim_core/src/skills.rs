@@ -392,6 +392,7 @@ impl Sim {
         let now = self.s.clock.now % 1440;
         let harbor = self.s.data.rooms[water].parent;
         !self.rough_water(water, self.ready_boat_for(harbor, true))
+            && !self.bulletin_warns_of_sea(i, out + 60 + back)
             && self.boat_free_at(harbor)
             && self.get(i).hunger as u64 + out + 60 + back < 380
             && now + out + 60 + back <= 21 * 60
