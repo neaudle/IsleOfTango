@@ -16,6 +16,7 @@ pub enum Cmd {
 }
 pub struct Pose {
     pub seat: Option<usize>,
+    pub boat: Option<u32>,
     pub room: Id,
     pub target: Id,
     pub dest: Id,
@@ -74,11 +75,12 @@ impl Frame {
                 Pose {
                     room: a.room,
                     seat: a.seat,
+                    boat: a.boat,
                     target: a.target,
                     dest,
                     act: a.act,
                     partner: a.partner,
-                    hobby: a.hobby,
+                    hobby: a.session,
                     duty: a.duty.filter(|_| a.act == Act::Work),
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal"),

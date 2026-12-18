@@ -233,6 +233,10 @@ mod sea_tests {
             for i in 0..VILLAGE {
                 let a = sim.get(i);
                 if sea.contains(&a.room) {
+                    assert!(
+                        a.boat.is_some(),
+                        "resident {i} is offshore without a vessel"
+                    );
                     *samples.entry(format!("{:?}", a.act)).or_default() += 1;
                     went.insert(i);
                     afloat += 1;
