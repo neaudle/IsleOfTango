@@ -33,11 +33,11 @@ Test tiers compile once with `cargo test --no-run` and launch the test executabl
 powershell -NoProfile -File scripts/new-worktree.ps1 -Name my-task -Branch claude/my-task
 ```
 
-Creates `../IsleOfTango-my-task` from `main` and seeds its `target\` from the current checkout. Seeding saves little for the headless crates (the workspace crates always rebuild) but removes the ~220 s Bevy build from a first `integration` run. Keep one `target\` per worktree. Remove finished worktrees (`git worktree remove`) so their targets do not accumulate; a headless target is ~0.75 GB, with graphics ~7 GB.
+Creates `Worktrees\Game\my-task` beside the main checkout (standard layout: `<project>\Game` and `<project>\Worktrees\Game`; on a plain clone it falls back to a sibling `IsleOfTango-my-task`) from `main` and seeds its `target\` from the main checkout. Seeding saves little for the headless crates (the workspace crates always rebuild) but removes the ~220 s Bevy build from a first `integration` run. Keep one `target\` per worktree. Remove finished worktrees (`git worktree remove`) so their targets do not accumulate; a headless target is ~0.75 GB, with graphics ~7 GB.
 
 ## Integration batching
 
-Use a dedicated integration worktree and keep targets private. Land routine reviewed changes on local main with focused verification. Reuse valid evidence for unchanged code; do not rerun it during review. Run one integration check on the combined snapshot after six deferred landings or two hours from the first deferral, whichever comes first. Run a broader check before landing when a risky save, replay, scheduling, or crate-contract change cannot be covered by focused verification. Do not run full per merge. Track the tested commit and publish a follow-up for any deferred check. On failure, narrow the suspect range and prioritize a focused fix rather than repeatedly running full.
+Land routine reviewed changes on local main with focused verification. Reuse valid evidence for unchanged code; do not rerun it during review. Run one `integration` check on the combined snapshot after several deferred landings (the runner counts them: six landings or two hours), and before landing a risky save, replay, scheduling, or crate-contract change that focused verification cannot cover. Do not run `full` per merge. On failure, narrow the suspect range and prioritize a focused fix rather than repeatedly running `full`.
 
 ## Historical build measurements
 
