@@ -25,7 +25,7 @@ impl Outcome {
     pub fn of(system: &str, kind: &str) -> Self {
         match (system, kind) {
             ("activity" | "chore", "failed") | ("chore", "broken") | ("vessel", "fault") | ("errand", "thin") => Outcome::Failed,
-            ("social", "declined" | "quarrel") => Outcome::Refused,
+            ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
             ("social", "stranded") | ("resources", "rough_seas") | ("work", "dark") | ("weather", "heed" | "damage" | "battered" | "spoiled") | ("health", "ill") => Outcome::Hindered,
             _ => Outcome::Fine,
         }
@@ -52,6 +52,14 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    /// One resident's private standing of another moved: by hearsay
+    /// (`teller` to `hearer`), or on their own account when the two are the same.
+    Standing {
+        teller: Id,
+        hearer: Id,
+        about: Id,
+        shift: i32,
+    },
     Postcard {
         sender: Id,
         thing: u32,

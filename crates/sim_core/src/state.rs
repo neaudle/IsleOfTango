@@ -363,6 +363,15 @@ pub struct Tiding {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Bond {
     pub trust: i32,
+    /// What this side thinks of the other, much of it hearsay. -40..40.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub respect: i32,
+    /// What this side holds against the other. 0..40.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rivalry: i32,
+    /// Since when this side will not sit with the other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feud: Option<Minute>,
     /// When the favor this side owes was done; meaningful while `owed` is 1.
     #[serde(default)]
     pub owed_at: Minute,
@@ -705,4 +714,8 @@ pub struct State {
     /// The island's memory of its own notable moments; see `history`.
     #[serde(default, skip_serializing_if = "History::is_empty")]
     pub history: History,
+}
+
+fn is_zero(x: &i32) -> bool {
+    *x == 0
 }

@@ -88,6 +88,7 @@ impl Sim {
                 vec![prior],
             );
             self.edit(i).emotion = -3;
+            self.snub(i, j);
             if amending {
                 // A turned-down apology starts the waiting again.
                 let b = self.edit(i).bonds.get_mut(&j).unwrap();
@@ -101,6 +102,7 @@ impl Sim {
         assert!(self.s.clock.queue.remove(&(until, j)));
         self.s.stats.interrupted += 1;
         self.s.stats.social += 1;
+        self.confide(i, j);
         if helping {
             self.s.stats.help_outcomes += 1;
         }

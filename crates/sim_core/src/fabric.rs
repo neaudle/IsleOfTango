@@ -1,0 +1,129 @@
+//! The social fabric: what each resident privately makes of every other.
+//!
+//! Standing is per observer and never read back as truth. It lives on the
+//! observer's own [`Bond`]: `trust` (can I rely on them), `respect` (what I
+//! think of them, much of it hearsay), `rivalry` (what I hold against them)
+//! and `owed` (what I owe them). Opinions travel only along talk that was
+//! accepted: the teller's view of a third person, bent in the telling and
+//! weighed by how far the hearer trusts the teller. Rivalry past a threshold
+//! hardens into a feud, which keeps the two out of each other's rooms until
+//! direct dealings wear it down again.
+use super::*;
+
+/// Rivalry at which a grudge hardens into a feud, and below which it is put down.
+const FEUD_AT: i32 = 20;
+const MEND_AT: i32 = 8;
+
+impl Sim {
+    /// What `x` privately makes of `y`, about -100..100. Differs per observer.
+    pub fn regard(&self, x: Id, y: Id) -> i32 {
+        self.get(x).bonds.get(&y).map_or(0, |b| {
+            b.trust + b.respect - b.rivalry
+                + if b.friends.is_some() { 15 } else { 0 }
+                + if b.owed > 0 { 6 } else { 0 }
+                - if b.rift.is_some() { 25 } else { 0 }
+                - if b.feud.is_some() { 20 } else { 0 }
+        })
+    }
+
+    /// Whether `x` is feuding with `y`, on `x`'s own account.
+    pub fn feuding(&self, x: Id, y: Id) -> bool {
+        self.get(x).bonds.get(&y).is_some_and(|b| b.feud.is_some())
+    }
+
+    /// `helped` was done a good turn by `helper`: respect rises, a grudge
+    /// eases. For aid given outside ordinary talk (storms, rescues, loans).
+    #[allow(dead_code)]
+    pub(crate) fn fabric_owe(&mut self, helped: Id, helper: Id, amount: i32) {
+        let b = self.edit(helped).bonds.entry(helper).or_default();
+        b.respect = (b.respect + amount).clamp(-40, 40);
+        b.rivalry = (b.rivalry - amount).max(0);
+        self.settle(helped, helper);
+    }
+
+    /// `x` was turned away by `y`: it rankles.
+    pub(super) fn snub(&mut self, x: Id, y: Id) {
+        if let Some(b) = self.edit(x).bonds.get_mut(&y) {
+            b.rivalry = (b.rivalry + 2).min(40);
+            b.respect = (b.respect - 1).max(-40);
+        }
+        self.settle(x, y);
+    }
+
+    /// Open or close `x`'s feud with `y` as the grudge crosses its bounds.
+    fn settle(&mut self, x: Id, y: Id) {
+        let now = self.s.clock.now;
+        let Some(b) = self.get(x).bonds.get(&y) else { return };
+        let (rivalry, feud) = (b.rivalry, b.feud);
+        if feud.is_none() && rivalry >= FEUD_AT {
+            self.edit(x).bonds.get_mut(&y).unwrap().feud = Some(now);
+            self.log(x, "social", "feud", Some(y), "will not sit with them".into(),
+                Payload::Standing { teller: x, hearer: x, about: y, shift: -rivalry }, vec![]);
+        } else if feud.is_some() && rivalry <= MEND_AT {
+            self.edit(x).bonds.get_mut(&y).unwrap().feud = None;
+            self.log(x, "social", "mend", Some(y), "lets the grudge go".into(),
+                Payload::Standing { teller: x, hearer: x, about: y, shift: rivalry }, vec![]);
+        }
+    }
+
+    /// An accepted talk between `i` and `j`. Dealing face to face wears a
+    /// grudge down; then one of them may say what they think of a third.
+    pub(super) fn confide(&mut self, i: Id, j: Id) {
+        let now = self.s.clock.now;
+        for (x, y) in [(i, j), (j, i)] {
+            if let Some(b) = self.edit(x).bonds.get_mut(&y) {
+                b.rivalry = (b.rivalry - 2).max(0);
+                b.respect = (b.respect + 1).min(40);
+            }
+            self.settle(x, y);
+        }
+        let roll = draw(self.s.seed, i * 613 + j, now + 21);
+        if roll % 100 >= 45 {
+            return;
+        }
+        let (teller, hearer) = if roll & 256 == 0 { (i, j) } else { (j, i) };
+        // The teller speaks of whoever weighs most on their mind, and only of
+        // someone the hearer also knows.
+        let Some((about, view)) = self
+            .get(teller)
+            .bonds
+            .iter()
+            .filter(|(k, _)| **k != hearer && self.get(hearer).bonds.contains_key(k))
+            .map(|(k, b)| (*k, b.trust / 2 + b.respect - b.rivalry - if b.rift.is_some() { 12 } else { 0 }))
+            .filter(|(_, v)| v.abs() >= 6)
+            .max_by_key(|(k, v)| (v.abs(), std::cmp::Reverse(*k)))
+        else {
+            return;
+        };
+        // Bent in the telling: a little noise, and ill news grows.
+        let garble = (draw(self.s.seed, teller * 977 + about, now + 23) % 7) as i32 - 3;
+        let told = view / 3 + garble + if view < 0 { -1 } else { 0 };
+        // Weighed by the hearer's trust in the teller; a distrusted teller is
+        // heard against themselves.
+        let credence = self.get(hearer).bonds.get(&teller).map_or(0, |b| b.trust);
+        let mut shift = told * (credence + 20).clamp(-20, 60) / 60;
+        let loyal = self.friends(hearer, about);
+        if loyal && shift < 0 {
+            // Ill talk of a friend lands on the teller instead.
+            let b = self.edit(hearer).bonds.entry(teller).or_default();
+            b.respect = (b.respect - 2).max(-40);
+            b.rivalry = (b.rivalry + 2).min(40);
+            self.settle(hearer, teller);
+            shift = 0;
+        }
+        if shift == 0 {
+            return;
+        }
+        let b = self.edit(hearer).bonds.get_mut(&about).unwrap();
+        b.respect = (b.respect + shift).clamp(-40, 40);
+        if shift < 0 {
+            b.rivalry = (b.rivalry - shift / 2).min(40);
+        }
+        if shift.abs() >= 3 {
+            self.log(teller, "social", "gossip", Some(hearer),
+                if shift > 0 { "speaks well of another" } else { "speaks ill of another" }.into(),
+                Payload::Standing { teller, hearer, about, shift }, vec![]);
+        }
+        self.settle(hearer, about);
+    }
+}

@@ -109,7 +109,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
 
 /// Every bias, applied in order.
 pub(crate) static BIASES: &[&dyn Bias] =
-    &[&Urgency, &Temperament, &Bonds, &Memory, &Commitment, &Agenda, &Lore, &Foreboding];
+    &[&Urgency, &Temperament, &Bonds, &Standing, &Memory, &Commitment, &Agenda, &Lore, &Foreboding];
 
 fn need_of(o: &Plan) -> Need {
     o.why.as_ref().map_or(Need::Play, |w| w.need)
@@ -595,6 +595,32 @@ impl Bias for Bonds {
         } else {
             (b.trust / 20).clamp(-4, 4)
         }
+    }
+}
+
+/// What the resident privately makes of others: respect draws them to
+/// company, and a feud keeps them from the other and from any room they are in.
+struct Standing;
+impl Bias for Standing {
+    fn name(&self) -> &'static str {
+        "standing"
+    }
+    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        let mut d = 0;
+        if let Some(b) = o.peer.and_then(|j| cx.a.bonds.get(&j)) {
+            d += (b.respect / 8).clamp(-5, 5);
+            if b.feud.is_some() {
+                d -= 40;
+            }
+        }
+        if o.to != cx.a.room
+            && cx.a.bonds.iter().any(|(k, b)| {
+                b.feud.is_some() && Some(*k) != o.peer && sim.get(*k).room == o.to
+            })
+        {
+            d -= 12;
+        }
+        d
     }
 }
 
