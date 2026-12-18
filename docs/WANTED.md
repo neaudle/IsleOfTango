@@ -2,7 +2,7 @@
 
 Watch an ordinary day without intervening. Pick a resident, follow a journey and trace what changed because of it. The [roadmap](../ROADMAP.md) groups this work into eight milestones. [Implemented features](FEATURES.md) and [run evidence](../PROGRESS.md) describe what works today.
 
-Each checkbox describes the full scope of a capability. An open item may have a working first version. Keep simulated developments separate from [established canon](WORLD.md).
+Each checkbox covers the full capability. An open item can already have a working first version. Where that exists, use the linked guide to see what you can observe today and what remains open. Keep simulated developments separate from [established canon](WORLD.md).
 
 ## Current focus
 
@@ -96,7 +96,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 
 - [ ] Organic village layouts
 - [ ] Historically layered settlement development
-- [ ] Terrain-aware road and path placement (first version for the wider island: `geography/network.rs` plans a regional network by least-cost search over the relief, a 22.5 km settlement road under 12% grade plus tracks to each reachable landmark; seed 42 `sim_cli --days 0 --roads` lists 8 routes, 68 km, West Stack cut off as a sea stack; `sim_preview 42 --minute 5100 --capture-town 10000 -1500 34000` draws it; contrast: seed 7 leaves Needle Peak and both shoal landings unreached; limits: derived and not yet walked by residents, so no wear, traffic or repair, bridges over narrow gaps and demand-weighted loops now exist, no fords or tunnels, 200 m lattice relaxed into curves)
+- [ ] Terrain-aware road and path placement. The regional planner builds roads and tracks using terrain costs. Residents already walk some regional trails, and their use affects wear. See [map and movement](SPATIAL_MODEL.md). For a route comparison, run `sim_cli --seed 42 --days 0 --roads` and repeat with seed 7. Fords and tunnels remain open.
 - [ ] Residential neighborhoods
 - [ ] Commercial and industrial areas
 - [ ] Harbors and waterfront infrastructure
@@ -573,8 +573,8 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Motorcycles
 - [ ] Cars and utility vehicles
 - [ ] Trucks and cargo transport
-- [ ] Boats and fishing vessels (first version: outposts.rs sea rooms over South Shoals and Ribbon Beds, reached by a timed water leg from the harbor; fishing crews and evening sailors go out in calm seas. Limits: no individual vessels, owners, wear, crews, skill gates or preview boats; two grounds only; see FEATURES.md)
-- [ ] Ferries
+- [ ] Boats and fishing vessels. Fishing crews and evening sailors can already take individual boats to sea when conditions allow. The preview can show a boat on an offshore leg. See [the feature inventory](FEATURES.md) for the implemented limits. Keep broader vessel ownership, crewing, and transport behavior on the wishlist.
+- [ ] Ferries. The [current crossings](SPATIAL_MODEL.md#ferries) have shared seats, wind suspensions, and fog delays. The broader transport wishlist below includes schedules, cargo, and connections between islands.
 - [ ] Aircraft and external air connections
 - [ ] Public transportation where appropriate
 - [ ] Vehicle ownership
