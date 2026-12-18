@@ -208,6 +208,7 @@ impl Sim {
                 owner: Owner::Nobody,
                 loan: None,
                 handler: None,
+                parts: vec![],
             })
             .collect();
         let implement = data.implement_kind();
@@ -224,6 +225,7 @@ impl Sim {
                 owner,
                 loan: None,
                 handler: None,
+                parts: vec![],
             };
         // The tool a piece of work is done with hangs in the room that work is
         // done in: content pairs the two, a tool naming the room it is a tool

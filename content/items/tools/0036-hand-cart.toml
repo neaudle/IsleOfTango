@@ -5,5 +5,11 @@ stack = 1
 hunger = 0
 workplace = "reach-workshop"
 uses = 220
-carry_kg = 140
+carry_kg = 80
 pace = 90
+[[components]]
+name = "axle"
+abilities = [{ kind = "carry", value = 60 }]
+life = 8
+fault = "the axle pin sheared under a full load"
+mend = { resource = "driftwood", kg = 5 }

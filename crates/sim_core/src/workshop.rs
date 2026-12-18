@@ -6,7 +6,259 @@ impl Sim {
         self.s.data.rooms.iter().position(|r| r.key == key)
     }
 
+    /// Every use of a tool is a use of each of its parts. A part that reaches
+    /// zero fails there and then, in the hands of whoever was using it.
+    pub(super) fn wear_parts(&mut self, who: Id, serial: u32, uses: i32) {
+        let lives: Vec<i32> = match self.item_of(serial) {
+            Some(item) if !item.components.is_empty() => {
+                item.components.iter().map(|c| c.life as i32).collect()
+            }
+            _ => return,
+        };
+        let Some(r) = self.things.record(serial) else {
+            return;
+        };
+        let mut parts = r.parts;
+        if parts.len() != lives.len() {
+            parts = lives;
+        }
+        let mut failed = vec![];
+        for (k, left) in parts.iter_mut().enumerate() {
+            if *left > 0 {
+                *left = (*left - uses).max(0);
+                if *left == 0 {
+                    failed.push(k);
+                }
+            }
+        }
+        self.things
+            .set::<crate::things::Parts>(serial, |p| p.0 = parts);
+        for k in failed {
+            self.part_failed(who, serial, k);
+        }
+    }
+
+    fn part_lost(&self, item: Id, part: usize) -> [usize; 2] {
+        let item = &self.s.data.items[item];
+        [
+            item.part_ability(part, ItemAbilityKind::Harvest),
+            item.part_ability(part, ItemAbilityKind::Carry),
+        ]
+    }
+
+    /// The part gave out mid-shift. The event says whose shift, which part,
+    /// how it went, what each later shift now loses and what the crew is left
+    /// to work with; the worker then walks it to the bench if they can.
+    fn part_failed(&mut self, who: Id, serial: u32, part: usize) {
+        let Some(item) = self.thing_item(serial) else {
+            return;
+        };
+        let c = self.s.data.items[item].components[part].clone();
+        let lost = self.part_lost(item, part);
+        let name = self.things.name(serial);
+        let room = self.get(who).room;
+        let going = self.carry_to_bench(who, serial);
+        let kind = if lost[0] > 0 {
+            ItemAbilityKind::Harvest
+        } else {
+            ItemAbilityKind::Carry
+        };
+        let fallback = match self.best_tool(who, room, kind) {
+            Some(t) if t == serial => "what is left of it still works".to_string(),
+            Some(t) => format!("the crew falls back on {}", self.things.name(t)),
+            None => "there is nothing else to do the job with".to_string(),
+        };
+        let cost = match lost {
+            [0, 0] => "no lost output".to_string(),
+            [h, 0] => format!("{h} kg off every harvest"),
+            [0, kg] => format!("{kg} kg off every load"),
+            [h, kg] => format!("{h} kg off every harvest and {kg} kg off every load"),
+        };
+        let worker = self.s.data.people[who].name.clone();
+        let trip = if going {
+            format!("{worker} left the shift to carry it to the workshop bench")
+        } else {
+            "it hangs broken until someone can take it to the bench".to_string()
+        };
+        self.log(
+            who,
+            "workshop",
+            "part_failed",
+            None,
+            format!(
+                "the {} of {name} gave out in {worker}'s hands ({} after {} uses), costing {cost}; {fallback}; {trip}",
+                c.name, c.fault, c.life
+            ),
+            Payload::Part {
+                thing: serial,
+                item,
+                part,
+                act: PartAct::Failed,
+                lost,
+            },
+            vec![],
+        );
+    }
+
+    /// Start the walk to the bench with a tool of the resident's own workplace.
+    fn carry_to_bench(&mut self, i: Id, thing: u32) -> bool {
+        let job = self.s.data.people[i].job;
+        let (Some(prep), Some(_), Some(r)) = (
+            self.workshop_room("reach-prep-room"),
+            self.workshop_room("reach-repair-room"),
+            self.thing(thing),
+        ) else {
+            return false;
+        };
+        if self.get(i).workshop_task.is_some()
+            || r.owner != Owner::Workplace(job)
+            || r.loan.is_some()
+            || self.spoken_for(thing)
+            || self.s.data.route_for(i, self.get(i).room, prep).is_none()
+        {
+            return false;
+        }
+        let cabinet = match r.place {
+            Place::Stored(c) => {
+                if self.s.data.containers[c].room != Some(job) || !self.take_thing(i, thing, c) {
+                    return false;
+                }
+                c
+            }
+            Place::Carried(w) if w == i => match self.cabinets(job).first() {
+                Some(&c) => c,
+                None => return false,
+            },
+            _ => return false,
+        };
+        self.edit(i).workshop_task = Some(WorkshopTask {
+            thing,
+            cabinet,
+            stage: WorkshopStage::ToPrep,
+        });
+        true
+    }
+
+    fn failed_parts(&self, thing: u32) -> Vec<usize> {
+        self.thing(thing).map_or(vec![], |r| {
+            r.parts
+                .iter()
+                .enumerate()
+                .filter(|&(_, &left)| left <= 0)
+                .map(|(k, _)| k)
+                .collect()
+        })
+    }
+
+    /// A broken tool left hanging at the end of a shift goes to the bench with
+    /// whoever of its own crew just finished.
+    fn collect_broken(&mut self, i: Id, work: Id) {
+        if self.s.data.people[i].job != work || self.get(i).room != work {
+            return;
+        }
+        let broken = self.cabinets(work).into_iter().find_map(|c| {
+            self.things_at(Place::Stored(c))
+                .into_iter()
+                .find(|&t| !self.failed_parts(t).is_empty())
+        });
+        if let Some(t) = broken
+            && self.carry_to_bench(i, t)
+        {
+            let note = format!(
+                "{} took the broken {} off its hook to carry it to the workshop bench",
+                self.s.data.people[i].name,
+                self.things.name(t)
+            );
+            self.log(
+                i,
+                "workshop",
+                "to_bench",
+                None,
+                note,
+                Payload::Workshop {
+                    thing: t,
+                    stage: WorkshopStage::ToPrep,
+                    peer: None,
+                },
+                vec![],
+            );
+        }
+    }
+
+    /// Mend one failed part at the bench. A proper repair takes its material
+    /// out of the island's stores; without it the part is only lashed up.
+    fn mend_part(&mut self, i: Id, thing: u32, part: usize) {
+        let Some(item) = self.thing_item(thing) else {
+            return;
+        };
+        let c = self.s.data.items[item].components[part].clone();
+        let name = self.things.name(thing);
+        let worker = self.s.data.people[i].name.clone();
+        let source = c.mend.as_ref().and_then(|m| {
+            self.s
+                .data
+                .resources
+                .iter()
+                .position(|r| r.key == m.resource)
+                .map(|j| (j, m.kg))
+        });
+        let (life, act, detail) = match source {
+            Some((j, kg)) if self.s.resources[j].stored >= kg => {
+                self.s.resources[j].stored -= kg;
+                (
+                    c.life as i32,
+                    PartAct::Mended { kg },
+                    format!(
+                        "{worker} spent a bench shift mending the {} of {name} with {kg} kg of {} from the stores: good for {} more uses",
+                        c.name, self.s.data.resources[j].name, c.life
+                    ),
+                )
+            }
+            Some((j, kg)) => {
+                let life = (c.life as i32 / 2).max(1);
+                (
+                    life,
+                    PartAct::Bodged,
+                    format!(
+                        "{worker} found no {kg} kg of {} in the stores and lashed the {} of {name} together: {life} uses before it goes again",
+                        self.s.data.resources[j].name, c.name
+                    ),
+                )
+            }
+            None => (
+                c.life as i32,
+                PartAct::Mended { kg: 0 },
+                format!(
+                    "{worker} spent a bench shift mending the {} of {name}: good for {} more uses",
+                    c.name, c.life
+                ),
+            ),
+        };
+        self.things.set::<crate::things::Parts>(thing, |p| {
+            if let Some(left) = p.0.get_mut(part) {
+                *left = life;
+            }
+        });
+        let lost = self.part_lost(item, part);
+        self.log(
+            i,
+            "workshop",
+            "part_mended",
+            None,
+            detail,
+            Payload::Part {
+                thing,
+                item,
+                part,
+                act,
+                lost,
+            },
+            vec![],
+        );
+    }
+
     pub(super) fn begin_workshop_repair(&mut self, i: Id, work: Id) {
+        self.collect_broken(i, work);
         if self.get(i).workshop_task.is_some()
             || self.workshop_room("reach-workshop") != Some(work)
             || self.s.data.people[i].job != work
@@ -73,15 +325,20 @@ impl Sim {
 
     pub(super) fn workshop_plan(&self, i: Id) -> Option<Plan> {
         let task = self.get(i).workshop_task?;
-        let key = match task.stage {
-            WorkshopStage::ToPrep | WorkshopStage::Preparing => "reach-prep-room",
-            WorkshopStage::ToRepair | WorkshopStage::Repairing => "reach-repair-room",
-            WorkshopStage::ToStore => "reach-workshop",
+        // The mended tool goes home to the room whose cabinet it came from.
+        let to = match task.stage {
+            WorkshopStage::ToPrep | WorkshopStage::Preparing => {
+                self.workshop_room("reach-prep-room")?
+            }
+            WorkshopStage::ToRepair | WorkshopStage::Repairing => {
+                self.workshop_room("reach-repair-room")?
+            }
+            WorkshopStage::ToStore => self.s.data.containers.get(task.cabinet)?.room?,
         };
         Some(Plan {
             packed: None,
             act: Personal,
-            to: self.workshop_room(key)?,
+            to,
             peer: None,
             score: 0,
             errand: None,
@@ -131,7 +388,11 @@ impl Sim {
                     },
                     vec![],
                 );
-                self.start(i, Wait, plan.to, 30);
+                // Refitting a failed part is most of a bench shift; an
+                // inspection or a touch-up is half an hour.
+                let long = stage == WorkshopStage::Repairing
+                    && !self.failed_parts(task.thing).is_empty();
+                self.start(i, Wait, plan.to, if long { 120 } else { 30 });
             }
             WorkshopStage::ToStore => {
                 let destination = std::iter::once(task.cabinet)
@@ -160,6 +421,15 @@ impl Sim {
                     .is_none_or(|r| r.place != Place::Carried(i))
                 {
                     self.edit(i).workshop_task = None;
+                    return;
+                }
+                let failed = self.failed_parts(task.thing);
+                if !failed.is_empty() {
+                    for k in failed {
+                        self.mend_part(i, task.thing, k);
+                    }
+                    self.s.stats.mended += 1;
+                    self.edit(i).workshop_task.as_mut().unwrap().stage = WorkshopStage::ToStore;
                     return;
                 }
                 let gain = self

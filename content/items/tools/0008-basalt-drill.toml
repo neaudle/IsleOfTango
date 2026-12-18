@@ -6,3 +6,15 @@ hunger = 0
 workplace = "reach-workshop"
 uses = 120
 harvest_bonus = 2
+[[components]]
+name = "core bit"
+abilities = [{ kind = "harvest", value = 2 }]
+life = 7
+fault = "the bit glazed over and stopped biting"
+mend = { resource = "basalt", kg = 4 }
+[[components]]
+name = "bow string"
+abilities = [{ kind = "harvest", value = 1 }]
+life = 11
+fault = "the bow string frayed through"
+mend = { resource = "kelp", kg = 1 }

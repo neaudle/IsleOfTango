@@ -462,6 +462,7 @@ impl Sim {
             owner: Owner::Person(sender),
             loan: None,
             handler: None,
+            parts: vec![],
         });
         self.handle(thing, carrier);
         let accepted = self.log(

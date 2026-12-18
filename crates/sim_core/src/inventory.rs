@@ -284,18 +284,21 @@ mod tests {
     }
 
     #[test]
-    fn a_worn_tool_loses_a_component_ability_and_the_wear_survives_restore() {
+    fn a_failed_part_loses_its_ability_and_the_wear_survives_restore() {
         let mut sim = Sim::new(42, VILLAGE);
         let net = item(&sim, "groundfish-net");
         let cabinet = container(&sim, "reach-fishery-cabinet");
-        assert_eq!(
-            sim.s.data.items[net].ability(ItemAbilityKind::Harvest, 21),
-            3
-        );
-        let tool = hang(&mut sim, cabinet, net, 20);
+        assert_eq!(sim.s.data.items[net].ability(ItemAbilityKind::Harvest, &[]), 3);
+        let tool = hang(&mut sim, cabinet, net, 100);
+        sim.things
+            .set::<crate::things::Parts>(tool, |p| p.0 = vec![1]);
+        let who = sim.s.data.people[0].id;
+        sim.wear_tool(who, tool, 1);
+        assert!(sim.s.events.iter().any(|e| e.kind == "part_failed"
+            && matches!(e.payload, Payload::Part { thing, part: 0, .. } if thing == tool)));
         let (state, agents) = sim.snapshot();
         let restored = Sim::restore(state, agents).unwrap();
-        assert_eq!(restored.thing(tool).unwrap().left, 20);
+        assert_eq!(restored.thing(tool).unwrap().parts, vec![0]);
         assert_eq!(restored.tool_ability(tool, ItemAbilityKind::Harvest), 1);
     }
 

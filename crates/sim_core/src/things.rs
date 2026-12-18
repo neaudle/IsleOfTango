@@ -120,8 +120,14 @@ pub struct ThingRecord {
     /// The last resident to put it somewhere: the one who knows where it is.
     #[serde(default)]
     pub handler: Option<Id>,
+    /// Uses left in each authored part of the item, in authored order. Empty
+    /// means every part is as it was made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<i32>,
 }
 
+#[derive(Component, Clone)]
+pub(super) struct Parts(pub(super) Vec<i32>);
 #[derive(Component, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Serial(pub(super) u32);
 #[derive(Component, Clone, Copy)]
@@ -178,6 +184,7 @@ impl Things {
                 Owned(r.owner),
                 Lent(r.loan),
                 Handled(r.handler),
+                Parts(r.parts.clone()),
             ))
             .id();
         self.index.insert(r.serial, e);
@@ -212,6 +219,7 @@ impl Things {
             owner: w.get::<Owned>(e)?.0,
             loan: w.get::<Lent>(e)?.0,
             handler: w.get::<Handled>(e)?.0,
+            parts: w.get::<Parts>(e)?.0.clone(),
         })
     }
     pub(super) fn name(&self, serial: u32) -> String {

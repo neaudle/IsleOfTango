@@ -393,21 +393,28 @@ pub enum ItemAbilityKind {
     Carry,
 }
 
-/// A wear-triggered fault disables its component's abilities at or below this
-/// number of remaining uses. It is derived from the individual tool's wear.
+/// What mending a failed part takes out of the island's stores.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ItemFault {
-    pub name: String,
-    pub at_uses: usize,
+pub struct Mend {
+    /// Key of the stored resource the repair is made from.
+    pub resource: String,
+    pub kg: usize,
 }
 
+/// A part of a tool that wears on its own clock. Each use of the tool takes
+/// one use from every part; a part at zero has failed: it contributes no
+/// abilities until it is mended, while the rest of the tool carries on.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ItemComponent {
     pub name: String,
     #[serde(default)]
     pub abilities: Vec<ItemAbility>,
-    #[serde(default)]
-    pub faults: Vec<ItemFault>,
+    /// Uses a fresh part lasts.
+    pub life: usize,
+    /// How the part goes wrong, in the words of the people who use it.
+    pub fault: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mend: Option<Mend>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -468,18 +475,30 @@ impl Item {
     pub fn can(&self, function: &str) -> bool {
         self.functions.iter().any(|f| f == function)
     }
-    /// Current benefit, accounting for faults on this particular tool.
-    pub fn ability(&self, kind: ItemAbilityKind, uses: usize) -> usize {
+    /// Current benefit given the uses left in each part of this particular
+    /// tool. A part the slice does not cover is fresh.
+    pub fn ability(&self, kind: ItemAbilityKind, parts: &[i32]) -> usize {
         let base = match kind {
             ItemAbilityKind::Harvest => self.harvest_bonus,
             ItemAbilityKind::Carry => self.carry_kg,
         };
         self.components
             .iter()
-            .filter(|c| !c.faults.iter().any(|f| uses <= f.at_uses))
-            .flat_map(|c| &c.abilities)
+            .enumerate()
+            .filter(|(k, _)| parts.get(*k).is_none_or(|&left| left > 0))
+            .flat_map(|(_, c)| &c.abilities)
             .filter(|a| a.kind == kind)
             .fold(base, |sum, a| sum.saturating_add(a.value))
+    }
+    /// What one part adds when it is sound.
+    pub fn part_ability(&self, part: usize, kind: ItemAbilityKind) -> usize {
+        self.components.get(part).map_or(0, |c| {
+            c.abilities
+                .iter()
+                .filter(|a| a.kind == kind)
+                .map(|a| a.value)
+                .sum()
+        })
     }
 }
 

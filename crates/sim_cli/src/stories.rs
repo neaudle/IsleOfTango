@@ -35,6 +35,9 @@ pub(super) struct Stories {
     /// Each event's actor and parents, so a join can follow the kernel's own
     /// cause link across the one event it logged in between.
     causes: BTreeMap<u64, (Id, Vec<u64>)>,
+    /// Each part failure, and the mending that later answered it, by thing
+    /// and part: the kernel's own events, joined on the tool they name.
+    parts: Vec<(Event, Option<Event>)>,
 }
 
 /// One resident's half hour of help at a bench, told from the events the kernel
@@ -71,6 +74,20 @@ impl Stories {
         // The kernel's own cause links, kept for as long as the ring keeps the
         // events they join.
         self.causes.insert(e.id, (e.actor, e.parents.clone()));
+        if let Payload::Part {
+            thing, part, act, ..
+        } = &e.payload
+        {
+            if *act == sim_core::PartAct::Failed {
+                self.parts.push((e.clone(), None));
+            } else if let Some(open) = self.parts.iter_mut().rev().find(|(f, m)| {
+                m.is_none()
+                    && matches!(&f.payload, Payload::Part { thing: t, part: p, .. }
+                        if t == thing && p == part)
+            }) {
+                open.1 = Some(e.clone());
+            }
+        }
         if let Some(first) = self.causes.keys().next().copied()
             && e.id > first + 4096
         {
@@ -988,6 +1005,37 @@ impl Stories {
             }
         }
         let mut rows: Vec<_> = selected.into_values().collect();
+        for (failed, mended) in &self.parts {
+            let mut story = format!("At {}, {}.", place(failed), failed.detail);
+            let mut ids = format!("#{}", failed.id);
+            let mut last = failed.id;
+            match mended {
+                Some(m) => {
+                    let hours = (m.time - failed.time) as f64 / 60.0;
+                    write!(
+                        story,
+                        " {hours:.1} hours later {}; the walk and the bench were {}'s own time.",
+                        m.detail,
+                        name(m.actor)
+                    )
+                    .unwrap();
+                    write!(ids, ", #{}", m.id).unwrap();
+                    last = m.id;
+                }
+                None => story.push_str(" It has not been mended yet."),
+            }
+            if !needle.is_empty() && !story.to_lowercase().contains(&needle) {
+                continue;
+            }
+            rows.push((
+                Default::default(),
+                last,
+                format!(
+                    "**Day {} | Broken part**  {story}  ({ids})",
+                    failed.time / 1440
+                ),
+            ));
+        }
         rows.sort_by_key(|r| r.1);
         let mut out = String::new();
         for (_, _, row) in rows.iter().skip(rows.len().saturating_sub(limit)) {

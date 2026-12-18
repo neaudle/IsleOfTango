@@ -163,6 +163,7 @@ impl Sim {
                 owner,
                 loan: None,
                 handler: None,
+                parts: vec![],
             });
         };
         for home in homes {

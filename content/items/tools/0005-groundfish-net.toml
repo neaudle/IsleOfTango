@@ -9,4 +9,12 @@ harvest_bonus = 1
 [[components]]
 name = "netting"
 abilities = [{ kind = "harvest", value = 2 }]
-faults = [{ name = "torn mesh", at_uses = 20 }]
+life = 9
+fault = "the mesh tore on the rocks"
+mend = { resource = "kelp", kg = 3 }
+[[components]]
+name = "float line"
+abilities = [{ kind = "harvest", value = 1 }]
+life = 14
+fault = "the float line parted"
+mend = { resource = "driftwood", kg = 2 }

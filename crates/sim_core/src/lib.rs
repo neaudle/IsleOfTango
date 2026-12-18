@@ -42,7 +42,7 @@ mod tests;
 pub use access::Entry;
 pub use conditions::{Precip, Visibility};
 pub use content::*;
-pub use events::{Aid, ChoreStage, Event, Over, Payload, Supply};
+pub use events::{Aid, ChoreStage, Event, Over, PartAct, Payload, Supply};
 pub use forecast::Forecast;
 pub use inventory::ItemStack;
 use layout::Index;

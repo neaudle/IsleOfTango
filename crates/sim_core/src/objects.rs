@@ -207,6 +207,7 @@ impl Sim {
             owner,
             loan: None,
             handler: None,
+            parts: vec![],
         };
         self.things.add(record)
     }
@@ -233,7 +234,7 @@ impl Sim {
     /// The benefit of a tool as it is now worn.
     pub(super) fn tool_ability(&self, serial: u32, kind: ItemAbilityKind) -> usize {
         match (self.item_of(serial), self.things.record(serial)) {
-            (Some(item), Some(r)) => item.ability(kind, r.left.max(0) as usize),
+            (Some(item), Some(r)) if r.left > 0 => item.ability(kind, &r.parts),
             _ => 0,
         }
     }
@@ -260,6 +261,8 @@ impl Sim {
             );
             self.log_object(who, None, "broke", serial, r.place, ObjectAct::Broke, note);
             self.things.remove(serial);
+        } else {
+            self.wear_parts(who, serial, uses);
         }
         left
     }

@@ -75,9 +75,9 @@ impl Content {
             if item.components.iter().any(|c| {
                 c.name.trim().is_empty()
                     || c.abilities.iter().any(|a| a.value == 0)
-                    || c.faults
-                        .iter()
-                        .any(|f| f.name.trim().is_empty() || f.at_uses >= item.uses)
+                    || c.life == 0
+                    || c.fault.trim().is_empty()
+                    || c.mend.as_ref().is_some_and(|m| m.kg == 0)
             }) || (!item.components.is_empty() && !item.is_individual())
             {
                 return Err(format!("invalid item components for {}", item.name));
@@ -91,8 +91,8 @@ impl Content {
                 "tool"
                     if item.stack == 1
                         && item.uses > 0
-                        && (item.ability(ItemAbilityKind::Harvest, item.uses) > 0
-                            || item.ability(ItemAbilityKind::Carry, item.uses) > 0
+                        && (item.ability(ItemAbilityKind::Harvest, &[]) > 0
+                            || item.ability(ItemAbilityKind::Carry, &[]) > 0
                             || !item.functions.is_empty()) => {}
                 "equipment" if item.stack == 1 && item.uses > 0 && !item.functions.is_empty() => {}
                 _ => return Err(format!("invalid item definition for {}", item.name)),

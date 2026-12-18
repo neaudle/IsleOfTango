@@ -19,12 +19,31 @@ pub enum ChoreStage {
     Abandoned,
     Failed,
 }
+/// What happened to a tool's part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PartAct {
+    /// It gave out in the worker's hands.
+    Failed,
+    /// Mended properly, with this many kilograms from the stores.
+    Mended { kg: usize },
+    /// The stores had nothing to mend it with: lashed up to half its life.
+    Bodged,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
     Postcard {
         sender: Id,
         thing: u32,
         recipient: Id,
+    },
+    /// One part of one tool failed in use, or was mended. `lost` is what the
+    /// part adds when sound: harvest kilograms, then carried kilograms.
+    Part {
+        thing: u32,
+        item: Id,
+        part: usize,
+        act: PartAct,
+        lost: [usize; 2],
     },
     Workshop {
         thing: u32,
