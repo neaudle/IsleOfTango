@@ -17,6 +17,7 @@
 //! into curves wherever that keeps the road on land within its grade. The
 //! result is derived state, rebuilt identically on restore, so it adds nothing
 //! to a save and changes no resident's behaviour.
+use super::drainage::{CHANNEL_CELLS, Drainage, POOL_CM};
 use super::relief;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
@@ -43,33 +44,99 @@ const NONE: u32 = u32::MAX;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Settlement,
+    /// A settlement entered on foot, such as a lighthouse: a trail reaches it.
+    Station,
     Landmark,
+}
+
+impl Kind {
+    /// Settlements are joined by service road, everything else by foot trail.
+    fn class(self) -> Class {
+        if self == Kind::Settlement {
+            Class::Road
+        } else {
+            Class::Track
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
-    /// Joins settlements. Gentle grades only.
+    /// A service road joining settlements. Gentle grades, wide curves.
     Road,
-    /// A spur to a landmark. May climb harder.
+    /// A foot trail to a landmark or station. Climbs harder, hugs the ground.
     Track,
     /// Built later because the network forced a long detour.
     Shortcut,
 }
 
+/// The design values of a class of way. They are game rules for a fictional
+/// island, not a construction standard: what matters is that a trail and a
+/// service road differ, and that both are checked the same way.
+#[derive(Clone, Copy, Debug)]
+pub struct Standard {
+    /// Hard limit on the grade between lattice points.
+    pub grade: f64,
+    /// Grade at which the price of a step has doubled again: a soft preference
+    /// for easy ground below the hard limit.
+    pub knee: f64,
+    /// Cross slope at which a bench cut costs as much as the distance itself.
+    /// A road needs a wide cut and fill, a trail only a narrow tread.
+    pub bench: f64,
+    /// Price weight of crossing a surface channel: dearer for a road, which
+    /// needs a culvert, than for a trail, which can ford a trickle.
+    pub ford: f64,
+    /// Price weight of flooded ground.
+    pub bog: f64,
+    /// Longest water gap bridged, in lattice cells.
+    pub span: u8,
+    /// Steepest rise over run across any 100 m, on the ground as walked.
+    pub pitch: f64,
+    /// Steepest rise over run across any 500 m.
+    pub sustained: f64,
+    /// Largest channel crossed, in drainage cells of catchment.
+    pub max_channel_cells: u32,
+    /// Most flooded ground on one way, in metres.
+    pub max_pool_m: f64,
+    /// Rounds of smoothing: a road is drawn to a gentler curve than a trail.
+    pub smoothing: usize,
+}
+
 impl Class {
-    fn grade(self) -> f64 {
-        if self == Class::Track {
-            TRACK_GRADE
-        } else {
-            ROAD_GRADE
+    pub fn standard(self) -> Standard {
+        match self {
+            Class::Track => Standard {
+                grade: TRACK_GRADE,
+                knee: 0.09,
+                bench: 0.35,
+                ford: 0.6,
+                bog: 3.,
+                span: TRACK_SPAN,
+                pitch: TRACK_GRADE,
+                sustained: 0.14,
+                max_channel_cells: 300,
+                max_pool_m: 600.,
+                smoothing: 4,
+            },
+            Class::Road | Class::Shortcut => Standard {
+                grade: ROAD_GRADE,
+                knee: 0.06,
+                bench: 0.2,
+                ford: 1.2,
+                bog: 4.,
+                span: ROAD_SPAN,
+                // Between lattice points the ground can be a little steeper
+                // than the grade of the line drawn through them.
+                pitch: ROAD_GRADE * 1.5,
+                sustained: 0.1,
+                max_channel_cells: 300,
+                max_pool_m: 300.,
+                smoothing: 12,
+            },
         }
     }
-    fn span(self) -> u8 {
-        if self == Class::Track {
-            TRACK_SPAN
-        } else {
-            ROAD_SPAN
-        }
+    fn grade(self) -> f64 {
+        self.standard().grade
     }
 }
 
@@ -155,21 +222,45 @@ struct Field {
     main: Vec<bool>,
     /// Cells already carrying road.
     road: Vec<bool>,
+    /// The same drainage the rest of the island uses, derived from the seed.
+    drain: Drainage,
+    /// Price of the wet ground in each cell, as a weight on a plain step:
+    /// channel catchment and flooded depth, before a class scales them.
+    channel: Vec<u32>,
+    pool: Vec<i32>,
 }
 
-#[derive(Clone, Copy)]
-struct Plan {
-    grade: f64,
-    span: u8,
+type Plan = Standard;
+
+/// How much worse than dry ground is standing in a channel of this catchment.
+fn channel_load(cells: u32) -> f64 {
+    if cells == 0 {
+        0.
+    } else {
+        (1. + f64::from(cells) / f64::from(CHANNEL_CELLS)).ln()
+    }
+}
+
+/// How much worse than dry ground is flooded ground of this depth.
+fn pool_load(cm: i32) -> f64 {
+    if cm < POOL_CM {
+        0.
+    } else {
+        1. + f64::from(cm.min(600)) / 300.
+    }
 }
 
 impl Field {
     fn new(seed: u64) -> Self {
         let mut z = Vec::with_capacity(COLS * ROWS);
+        let drain = Drainage::new(seed);
+        let (mut channel, mut pool) = (vec![], vec![]);
         for y in 0..ROWS {
             for x in 0..COLS {
                 let [px, py] = centre((x, y));
                 z.push(relief(seed, px, py));
+                channel.push(drain.channel_cells(px, py));
+                pool.push(drain.pool_cm(px, py));
             }
         }
         let main = Self::mainland(&z);
@@ -178,7 +269,54 @@ impl Field {
             z,
             main,
             road: vec![false; COLS * ROWS],
+            drain,
+            channel,
+            pool,
         }
+    }
+    /// Price weight of the wet ground at a point, for a class of way.
+    fn load_at(&self, x: f64, y: f64, plan: Plan) -> f64 {
+        plan.ford * channel_load(self.drain.channel_cells(x, y))
+            + plan.bog * pool_load(self.drain.pool_cm(x, y))
+    }
+    /// Wet ground a straight chord passes over, in weighted metres. Water is
+    /// not wet ground here: a deck has its own price.
+    fn burden(&self, a: [f64; 3], b: [f64; 3], plan: Plan) -> f64 {
+        let run = (a[0] - b[0]).hypot(a[1] - b[1]);
+        let n = (run / 20.).ceil().max(1.) as usize;
+        (0..n)
+            .map(|k| {
+                let t = (k as f64 + 0.5) / n as f64;
+                let (x, y) = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+                self.load_at(x, y, plan) * run / n as f64
+            })
+            .sum()
+    }
+    /// Is every 40 m of a straight chord on land?
+    fn dry(&self, a: [f64; 3], b: [f64; 3]) -> bool {
+        let run = (a[0] - b[0]).hypot(a[1] - b[1]);
+        let n = ((run / 40.).ceil() as usize).max(1);
+        (1..n).all(|k| {
+            let t = k as f64 / n as f64;
+            relief(
+                self.seed,
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+            ) >= 1.
+        })
+    }
+    /// Steepest rise over run across any 100 m of a straight chord, on the
+    /// real relief rather than the lattice's.
+    fn pitch(&self, a: [f64; 3], b: [f64; 3]) -> f64 {
+        let run = (a[0] - b[0]).hypot(a[1] - b[1]).max(1.);
+        let n = ((run / 100.).ceil() as usize).max(1);
+        let h = |k: usize| {
+            let t = k as f64 / n as f64;
+            relief(self.seed, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        };
+        (0..n)
+            .map(|k| (h(k + 1) - h(k)).abs() / (run / n as f64))
+            .fold(0., f64::max)
     }
     /// The largest 8-connected body of dry cells.
     fn mainland(z: &[f64]) -> Vec<bool> {
@@ -291,7 +429,15 @@ impl Field {
         let (gx, gy) = self.gradient(a);
         let (ux, uy) = (f64::from(d.0) * CELL / run, f64::from(d.1) * CELL / run);
         let across = (-gx * uy + gy * ux).abs();
-        let price = 1. + (grade / 0.06).powi(2) + (across / 0.2).powi(2) + wet;
+        // Entering a channel or a pool is dearer the bigger the channel or the
+        // deeper the pool, so a crossing finds the narrow point and a road
+        // keeps out of bogs. Existing road is already built across them.
+        let wetness = if self.road[idx(b)] {
+            0.
+        } else {
+            plan.ford * channel_load(self.channel[idx(b)]) + plan.bog * pool_load(self.pool[idx(b)])
+        };
+        let price = 1. + (grade / plan.knee).powi(2) + (across / plan.bench).powi(2) + wet + wetness;
         Some(run * price * reuse)
     }
 }
@@ -388,6 +534,8 @@ fn demand(a: Kind, b: Kind) -> f64 {
     match (a, b) {
         (Kind::Settlement, Kind::Settlement) => 4.,
         (Kind::Landmark, Kind::Landmark) => 0.5,
+        (Kind::Station, Kind::Station) => 1.,
+        (Kind::Settlement, Kind::Station) | (Kind::Station, Kind::Settlement) => 2.,
         _ => 1.,
     }
 }
@@ -406,13 +554,7 @@ impl RoadNetwork {
             .find(|p| p.1 == Kind::Settlement)
             .and_then(|p| cell_of(p.2))
             .filter(|c| field.land(*c));
-        let reach = |class: Class| {
-            let plan = Plan {
-                grade: class.grade(),
-                span: class.span(),
-            };
-            search(&field, home.as_slice(), plan)
-        };
+        let reach = |class: Class| search(&field, home.as_slice(), class.standard());
         let (by_road, by_track) = (reach(Class::Road), reach(Class::Track));
         for (name, kind, at) in places {
             let cell = nearest_land(
@@ -447,16 +589,8 @@ impl RoadNetwork {
         joined[first] = true;
         // Join in order of how cheaply each site reaches the network, so the
         // trunk forms between settlements before spurs hang off it.
-        for pass in [Kind::Settlement, Kind::Landmark] {
-            let class = if pass == Kind::Settlement {
-                Class::Road
-            } else {
-                Class::Track
-            };
-            let plan = Plan {
-                grade: class.grade(),
-                span: class.span(),
-            };
+        for class in [Class::Road, Class::Track] {
+            let plan = class.standard();
             loop {
                 let sources: Vec<Cell> = (0..COLS * ROWS)
                     .filter(|&i| field.road[i])
@@ -464,7 +598,7 @@ impl RoadNetwork {
                     .collect();
                 let found = search(&field, &sources, plan);
                 let next = (0..places.len())
-                    .filter(|&i| !joined[i] && places[i].1 == pass)
+                    .filter(|&i| !joined[i] && places[i].1.class() == class)
                     .filter_map(|i| Some((found.price(cells[i]?)?, i, cells[i]?)))
                     .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
                 let Some((_, i, c)) = next else { break };
@@ -613,10 +747,7 @@ impl RoadNetwork {
         cells: &[Option<Cell>],
     ) {
         let ids: Vec<usize> = (0..places.len()).filter(|&i| cells[i].is_some()).collect();
-        let plan = Plan {
-            grade: ROAD_GRADE,
-            span: ROAD_SPAN,
-        };
+        let plan = Class::Shortcut.standard();
         for _ in 0..4 {
             let mut best: Option<(f64, Vec<Cell>)> = None;
             for (n, &i) in ids.iter().enumerate() {
@@ -637,6 +768,18 @@ impl RoadNetwork {
                     let s = found.get_or_insert_with(|| search(field, &[a], plan));
                     let Some(price) = s.price(b) else { continue };
                     let path = s.trace(b);
+                    // A shortcut that would be too steep, or ford a big river
+                    // or run through a bog, is not worth its saving.
+                    let walked: Vec<[f64; 3]> = path
+                        .iter()
+                        .map(|&c| {
+                            let [x, y] = centre(c);
+                            [x, y, field.at(c)]
+                        })
+                        .collect();
+                    if plan.admits(&audit(field.seed, &field.drain, &walked)).is_err() {
+                        continue;
+                    }
                     let new: f64 = path
                         .windows(2)
                         .map(|w| {
@@ -674,33 +817,56 @@ impl RoadNetwork {
             fixed.insert(key(&r.points[0]));
             fixed.insert(key(r.points.last().unwrap()));
         }
-        let land = |x: f64, y: f64| relief(field.seed, x, y) >= 1.;
         for r in &mut self.routes {
-            let limit = r.class.grade();
+            let plan = r.class.standard();
             let mut pinned: Vec<bool> = r.points.iter().map(|p| fixed.contains(&key(p))).collect();
             for &(a, b) in &r.bridges {
                 pinned[a..=b].fill(true);
             }
-            let dry = |u: &[f64; 3], v: &[f64; 3]| land((u[0] + v[0]) / 2., (u[1] + v[1]) / 2.);
-            let steep = |u: &[f64; 3], v: &[f64; 3]| {
+            // What a chord costs to walk and build: its length, made dearer by
+            // the steepest 100 m on the real relief and by the wet ground it
+            // crosses. `None` if it leaves the land or exceeds the hard grade.
+            let cost = |u: [f64; 3], v: [f64; 3]| -> Option<f64> {
                 let run = (u[0] - v[0]).hypot(u[1] - v[1]).max(1.);
-                (u[2] - v[2]).abs() / run > limit
+                if (u[2] - v[2]).abs() / run > plan.grade || !field.dry(u, v) {
+                    return None;
+                }
+                let pitch = field.pitch(u, v);
+                Some(run * (1. + (pitch / plan.knee).powi(2)) + field.burden(u, v, plan))
             };
-            for _ in 0..8 {
+            for _ in 0..plan.smoothing {
                 for k in 1..r.points.len() - 1 {
                     if pinned[k] {
                         continue;
                     }
                     let (a, p, b) = (r.points[k - 1], r.points[k], r.points[k + 1]);
-                    let (x, y) = (
+                    let here = cost(a, p)
+                        .zip(cost(p, b))
+                        .map_or(f64::INFINITY, |(x, y)| x + y);
+                    let s = [
                         0.5 * p[0] + 0.25 * (a[0] + b[0]),
                         0.5 * p[1] + 0.25 * (a[1] + b[1]),
-                    );
-                    let q = [x, y, relief(field.seed, x, y)];
-                    if q[2] >= 1. && dry(&a, &q) && dry(&q, &b) && !steep(&a, &q) && !steep(&q, &b)
-                    {
-                        r.points[k] = q;
+                    ];
+                    let run = (b[0] - a[0]).hypot(b[1] - a[1]).max(1.);
+                    let n = [-(b[1] - a[1]) / run, (b[0] - a[0]) / run];
+                    // The smoothed point first, then it nudged either side across
+                    // the line: a road moves along the contour to a bench or round
+                    // a wet hollow rather than only straightening.
+                    let mut best = (here, p);
+                    for off in [0., 60., -60., 120., -120.] {
+                        let (x, y) = (s[0] + n[0] * off, s[1] + n[1] * off);
+                        let z = relief(field.seed, x, y);
+                        let q = [x, y, z];
+                        if z < 1. {
+                            continue;
+                        }
+                        if let Some(c) = cost(a, q).zip(cost(q, b)).map(|(x, y)| x + y) {
+                            if c < best.0 - 1e-6 {
+                                best = (c, q);
+                            }
+                        }
                     }
+                    r.points[k] = best.1;
                 }
             }
             r.measure();
@@ -733,12 +899,19 @@ impl RoadNetwork {
                 edges.entry(b).or_default().push((a, m, down));
             }
         }
+        // The walk that takes the least time, not the fewest metres: a climb
+        // costs as much as `CLIMB_M` metres of level road per metre climbed:
+        // `regional_minutes` charges 0.1 min per metre climbed and 0.012 min
+        // per metre walked, so a shorter way over a hill does not beat a
+        // slightly longer one round it.
+        const CLIMB_M: f64 = 0.1 / 0.012;
+        let time = |m: f64, up: f64| m + up * CLIMB_M;
         let mut best: BTreeMap<(i64, i64), (f64, f64)> = BTreeMap::from([(start, (0., 0.))]);
         let mut before: BTreeMap<(i64, i64), (i64, i64)> = BTreeMap::new();
         let mut open = BinaryHeap::from([(Reverse((0.0f64).to_bits()), start)]);
         while let Some((Reverse(bits), here)) = open.pop() {
             let (m, up) = best[&here];
-            if f64::from_bits(bits) > m {
+            if f64::from_bits(bits) > time(m, up) + 1e-9 {
                 continue;
             }
             if here == goal {
@@ -753,10 +926,11 @@ impl RoadNetwork {
             }
             for &(next, dm, dup) in edges.get(&here).into_iter().flatten() {
                 let cost = (m + dm, up + dup);
-                if best.get(&next).is_none_or(|b| cost.0 < b.0) {
+                let t = time(cost.0, cost.1);
+                if best.get(&next).is_none_or(|b| t < time(b.0, b.1)) {
                     best.insert(next, cost);
                     before.insert(next, here);
-                    open.push((Reverse(cost.0.to_bits()), next));
+                    open.push((Reverse(t.to_bits()), next));
                 }
             }
         }
@@ -784,6 +958,149 @@ impl RoadNetwork {
             })
             .collect()
     }
+}
+
+/// What a walker meets on a polyline, read from the ground and the drainage
+/// rather than from how the road was planned. It is the same yardstick for the
+/// built network, a straight chord and a candidate shortcut.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Audit {
+    pub length_m: f64,
+    /// Straight-line distance between the ends.
+    pub straight_m: f64,
+    pub ascent_m: f64,
+    /// Steepest rise over run across any 100 m of ground (decks excluded).
+    pub pitch: f64,
+    /// Steepest rise over run across any 500 m of ground.
+    pub sustained: f64,
+    /// Separate stretches over open water.
+    pub bridges: usize,
+    /// Separate stretches that run through a surface channel, and their total
+    /// length, and the catchment of the biggest one in drainage cells.
+    pub crossings: usize,
+    pub channel_m: f64,
+    pub biggest_cells: u32,
+    /// Metres on flooded ground (a drainage pool).
+    pub pool_m: f64,
+}
+
+impl Audit {
+    pub fn detour(&self) -> f64 {
+        self.length_m / self.straight_m.max(1.)
+    }
+}
+
+/// Why a way is turned down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// Too steep over 100 m.
+    Steep,
+    /// Too much climbing sustained over 500 m.
+    Sustained,
+    /// Fords a channel bigger than the class allows.
+    River,
+    /// Runs too far over flooded ground.
+    Bog,
+}
+
+impl Standard {
+    /// Does a way meet the standard? A straight shortcut up a hillside or across
+    /// a bog fails here whatever its length saves.
+    pub fn admits(&self, a: &Audit) -> Result<(), Fault> {
+        if a.pitch > self.pitch {
+            Err(Fault::Steep)
+        } else if a.sustained > self.sustained {
+            Err(Fault::Sustained)
+        } else if a.biggest_cells > self.max_channel_cells {
+            Err(Fault::River)
+        } else if a.pool_m > self.max_pool_m {
+            Err(Fault::Bog)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Audit a polyline of island metres. Heights come from the relief, except over
+/// water where the deck is the straight line between its abutments.
+pub fn audit(seed: u64, drain: &Drainage, points: &[[f64; 3]]) -> Audit {
+    const STEP_M: f64 = 20.;
+    let mut a = Audit::default();
+    let (Some(first), Some(last)) = (points.first(), points.last()) else {
+        return a;
+    };
+    a.straight_m = (first[0] - last[0]).hypot(first[1] - last[1]);
+    // Resample the line every 20 m: (distance, ground height, wet, channel cells, pool).
+    let mut samples: Vec<(f64, f64, bool, u32, i32)> = vec![];
+    let mut at = 0.;
+    for w in points.windows(2) {
+        let run = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+        let n = (run / STEP_M).ceil().max(1.) as usize;
+        for k in 0..n {
+            let t = k as f64 / n as f64;
+            let (x, y) = (
+                w[0][0] + (w[1][0] - w[0][0]) * t,
+                w[0][1] + (w[1][1] - w[0][1]) * t,
+            );
+            let z = relief(seed, x, y);
+            samples.push((
+                at + run * t,
+                z,
+                z < 1.,
+                drain.channel_cells(x, y),
+                drain.pool_cm(x, y),
+            ));
+        }
+        at += run;
+    }
+    samples.push((at, last[2], false, 0, 0));
+    a.length_m = at;
+    let dry = |s: &(f64, f64, bool, u32, i32)| !s.2;
+    for w in samples.windows(2) {
+        let run = w[1].0 - w[0].0;
+        if dry(&w[0]) && dry(&w[1]) {
+            a.ascent_m += (w[1].1 - w[0].1).max(0.);
+        }
+        if w[0].3 > 0 && !w[0].2 {
+            a.channel_m += run;
+        }
+        if w[0].4 >= POOL_CM && !w[0].2 {
+            a.pool_m += run;
+        }
+    }
+    let mut was = (false, false);
+    for s in &samples {
+        let (water, stream) = (s.2, s.3 > 0 && !s.2);
+        if water && !was.0 {
+            a.bridges += 1;
+        }
+        if stream && !was.1 {
+            a.crossings += 1;
+        }
+        if !s.2 {
+            a.biggest_cells = a.biggest_cells.max(s.3);
+        }
+        was = (water, stream);
+    }
+    let climb = |window: f64| {
+        let mut best = 0f64;
+        for (i, s) in samples.iter().enumerate().filter(|(_, s)| dry(s)) {
+            // The first sample at least `window` further on; both ends must be ground.
+            if let Some(e) = samples[i..].iter().find(|e| e.0 - s.0 >= window) {
+                let all_dry = samples[i..]
+                    .iter()
+                    .take_while(|x| x.0 <= e.0)
+                    .all(|x| !x.2);
+                if all_dry {
+                    best = best.max((e.1 - s.1).abs() / (e.0 - s.0));
+                }
+            }
+        }
+        best
+    };
+    a.pitch = climb(100.);
+    a.sustained = climb(500.);
+    a
 }
 
 impl Route {
@@ -819,6 +1136,36 @@ mod tests {
     fn sim_net(seed: u64) -> RoadNetwork {
         let sim = crate::Sim::new(seed, crate::VILLAGE);
         (*sim.network).clone()
+    }
+
+    /// Prints the route report used in docs; `RUST_TEST_NOCAPTURE=1` shows it.
+    #[test]
+    fn route_report() {
+        for seed in [5, 7, 42] {
+            let sim = crate::Sim::new(seed, crate::VILLAGE);
+            let net = sim.roads();
+            let d = sim.drainage();
+            eprintln!(
+                "seed {seed}: {} routes {:.1} km, {} bridges, unreached {:?}",
+                net.routes.len(),
+                net.total_km(),
+                net.bridge_count(),
+                net.unreached().iter().map(|s| &s.name).collect::<Vec<_>>()
+            );
+            for (a, b) in [
+                ("Lantern Bay", "Storm Cape Light"),
+                ("Kettle Reach", "Lantern Bay"),
+            ] {
+                let Some((m, up, pts)) = net.path(a, b) else {
+                    eprintln!("  {a} -> {b}: NO PATH");
+                    continue;
+                };
+                eprintln!("  {a} -> {b}: path {m:.0} m up {up:.0} m {:?}", audit(seed, d, &pts));
+                let chord = [pts[0], *pts.last().unwrap()];
+                eprintln!("    straight chord {:?}", audit(seed, d, &chord));
+            }
+        }
+        panic!("report only");
     }
 
     fn over_water(r: &Route, k: usize) -> bool {

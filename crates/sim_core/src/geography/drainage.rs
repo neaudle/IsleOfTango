@@ -6,6 +6,10 @@ use std::{cmp::Reverse, collections::BinaryHeap};
 const W: usize = 211;
 const H: usize = 121;
 const STEP: f64 = 200.;
+/// Catchment, in grid cells, from which a flow line counts as a channel.
+pub const CHANNEL_CELLS: u32 = 20;
+/// Pit depth, in centimetres, from which flooded ground counts as a pool.
+pub const POOL_CM: i32 = 150;
 
 fn point(i: usize) -> (f64, f64) {
     (
@@ -89,15 +93,50 @@ impl Drainage {
     pub fn channels(&self) -> impl Iterator<Item = ((f64, f64), (f64, f64), u32)> + '_ {
         self.area.iter().enumerate().filter_map(|(i, &n)| {
             let j = self.downstream[i];
-            (n >= 20 && i != j).then(|| (point(i), point(j), n))
+            (n >= CHANNEL_CELLS && i != j).then(|| (point(i), point(j), n))
         })
+    }
+
+    /// The four grid points around a position, as indices; none off the grid.
+    fn around(x: f64, y: f64) -> impl Iterator<Item = usize> {
+        let (u, v) = ((x + 11000.) / STEP, (y + 13000.) / STEP);
+        let (x0, y0) = (u.floor() as i64, v.floor() as i64);
+        [(0, 0), (1, 0), (0, 1), (1, 1)]
+            .into_iter()
+            .filter_map(move |(dx, dy)| {
+                let (cx, cy) = (x0 + dx, y0 + dy);
+                ((0..W as i64).contains(&cx) && (0..H as i64).contains(&cy))
+                    .then(|| cy as usize * W + cx as usize)
+            })
+    }
+
+    /// Catchment, in grid cells, of the strongest surface channel within one
+    /// grid cell of a position, or 0 where the ground is not a channel. A road
+    /// that crosses where this is small crosses a trickle; where it is large,
+    /// a river. The grid is 200 m, so this is a corridor, not a bank line.
+    pub fn channel_cells(&self, x: f64, y: f64) -> u32 {
+        Self::around(x, y)
+            .filter(|&i| self.downstream[i] != i)
+            .map(|i| self.area[i])
+            .filter(|&n| n >= CHANNEL_CELLS)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Depth in centimetres of the deepest pit the priority-flood filled near a
+    /// position: standing water or bog that a road should not cross.
+    pub fn pool_cm(&self, x: f64, y: f64) -> i32 {
+        Self::around(x, y)
+            .map(|i| self.depth_cm[i])
+            .max()
+            .unwrap_or(0)
     }
 
     pub fn pools(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
         self.depth_cm
             .iter()
             .enumerate()
-            .filter_map(|(i, &d)| (d >= 150).then(|| point(i)))
+            .filter_map(|(i, &d)| (d >= POOL_CM).then(|| point(i)))
     }
 
     // Snap to the strongest local drainage within two cells of the surveyed spring.

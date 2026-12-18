@@ -104,7 +104,19 @@ impl Content {
             .filter(|s| s.part_of.is_none())
             .map(|s| {
                 let kind = match s.id {
-                    SiteId::Settlement(_) => Kind::Settlement,
+                    // A settlement whose centre is entered on foot by an
+                    // authored trail room is reached by a foot trail, not a
+                    // service road.
+                    SiteId::Settlement(k) => {
+                        let on_foot = self.rooms.iter().any(|r| {
+                            r.key == self.settlements[k].center && matches!(r.portal, Portal::Trail)
+                        });
+                        if on_foot {
+                            Kind::Station
+                        } else {
+                            Kind::Settlement
+                        }
+                    }
                     SiteId::Landmark(_) => Kind::Landmark,
                 };
                 (self.road_name(s), kind, s.at)

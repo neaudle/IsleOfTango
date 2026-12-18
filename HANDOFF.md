@@ -1,5 +1,9 @@
 # Development handoff
 
+## 18 December 2026 / Road and trail routing realism (branch claude/road-routing-20261218, worktree C:\Users\you\IsleOfTango-sonnet-road-routing)
+
+Objective: a bounded civil-engineering-style pass on `geography/network.rs` (one authoritative graph for residents and preview). Target connection: Lantern Bay to Storm Cape Light (the station trail the supply depot walk uses). Service roads vs foot trails (trails more permissive on grade, tighter geometry), contour benches/saddles, wet/sea avoidance, purposeful crossings at narrow drainage points, no gratuitous detours, reachability and bad-shortcut rejection verified. Not touching supply/chores. No push, no main. Status: started; baseline measurement first.
+
 ## 18 December 2026 / LightInspection port (review worktree, detached from 3e924e5)
 
 Main had no keeper observation. Added `inspect_duty_part` (supply.rs): a kept lamp shift tells `work/seen` (`Payload::Seen`, uses left of made, read from the registry thing's durability) just before `spend_duty_part` wears it. No order, move or mend. Test `the_keeper_tells_the_lamp_condition_seen_before_the_shift_wears_it` passes. Not done: docs/FEATURES.md line (left to the landing slice).
