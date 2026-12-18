@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// The minutes a resident stands still for when the plan they were walking
+/// comes apart on them: a room that turned out full, an order the hand that
+/// carried it had already filled. One number for all of them, so a keeper's
+/// day does not depend on which hand found the plan had nothing left in it.
+const FAIL_PAUSE: u64 = 8;
+
 impl Sim {
     pub(super) fn fatigue_after(fatigue: i32, act: Act, d: i32) -> i32 {
         if act == Rest {
@@ -64,8 +70,12 @@ impl Sim {
                 self.deliver(i);
             }
             // A part carried for a station's order is put on that station's own
-            // shelf, once, whoever walks it over.
-            if self.get(i).order.is_some_and(|line| line.to == to) {
+            // shelf, once, whoever walks it over - and by one hand only: when
+            // the walk was the order's own plan, that plan is what fills it.
+            let a = self.get(i);
+            if a.order.is_some_and(|line| line.to == to)
+                && !a.plan.as_ref().is_some_and(|plan| plan.act == Supply)
+            {
                 self.fill_order(i);
             }
         }
@@ -604,6 +614,12 @@ impl Sim {
                 self.lift_order(i);
             } else if carried.is_some_and(|line| line.to == to) {
                 self.fill_order(i);
+                // Putting the lamp down, or keeping it because the shelf is
+                // full, ends this plan: the keeper goes back on the island's
+                // clock for the standing pause the island already gave that
+                // minute, so the walk costs them the minute of setting the lamp
+                // down and not the rest of their day.
+                self.start(i, Wait, to, FAIL_PAUSE);
             } else {
                 self.fail(i, "no station order to walk");
             }
@@ -721,7 +737,7 @@ impl Sim {
         self.edit(i).retry_meal.insert(k, until);
     }
     pub(super) fn fail(&mut self, i: Id, reason: &str) {
-        self.fail_after(i, reason, 8)
+        self.fail_after(i, reason, FAIL_PAUSE)
     }
     fn fail_after(&mut self, i: Id, reason: &str, delay: u64) {
         self.s.stats.failed += 1;
