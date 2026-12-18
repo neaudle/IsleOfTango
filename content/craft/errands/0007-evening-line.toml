@@ -1,0 +1,11 @@
+key = "evening-line"
+name = "An evening line"
+line = "dropped a hand line off the rocks at the turn of the tide"
+thin = "dropped a hand line off the rocks and drew up only kelp"
+domain = "sea"
+venue = "shore"
+minutes = 75
+mood = 44
+indoor = false
+from = 900
+weight = "none"

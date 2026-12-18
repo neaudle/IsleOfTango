@@ -26,6 +26,9 @@ pub struct Plan {
     pub to: Id,
     pub peer: Option<Id>,
     pub score: i32,
+    /// The small adventure or task this outing is for, if it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errand: Option<Id>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -82,6 +85,9 @@ pub struct Agent {
     pub scores: String,
     pub cause: u64,
     pub last_chat: u64,
+    /// The issue minute of the newest weather bulletin this resident has heard.
+    #[serde(default)]
+    pub heard: u64,
     pub counts: BTreeMap<Act, u64>,
     pub hungry: u64,
     /// Minutes of practice behind each skill family, in `Domain::ALL` order.
@@ -121,6 +127,12 @@ pub struct Agent {
     pub trial: Option<Trial>,
     #[serde(default)]
     pub reconsider: Minute,
+    /// The errand being done now; settled when the outing finishes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errand: Option<Id>,
+    /// Errands done: how many times, and when last, by errand.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub errands: BTreeMap<Id, (u32, Minute)>,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Trial {

@@ -329,6 +329,7 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
         worker,
         Plan {
             packed: None,
+            errand: None,
             act: Work,
             to: workplace,
             peer: None,

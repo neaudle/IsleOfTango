@@ -1,0 +1,11 @@
+key = "tide-pools"
+name = "Tide-pool walk"
+line = "waded the low pools and filled a pail with mussels and weed"
+thin = "waded the pools but the tide had stripped them bare"
+domain = "sea"
+venue = "shore"
+minutes = 60
+mood = 38
+indoor = false
+low_tide = true
+weight = "duty"

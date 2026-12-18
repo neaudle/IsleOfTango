@@ -1,0 +1,10 @@
+key = "pot-for-a-neighbour"
+name = "Pot for a neighbour"
+line = "carried a covered pot of stew across to a neighbour who had been ailing"
+thin = "knocked at a neighbour who was out, and brought the pot home again"
+domain = "care"
+venue = "center"
+minutes = 45
+mood = 34
+indoor = false
+weight = "community"

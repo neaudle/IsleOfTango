@@ -1,0 +1,11 @@
+key = "mending-before-a-blow"
+name = "Mending at home"
+line = "sat up mending a net and a loose shingle before the weather turned"
+thin = "tried to patch the roof but the shingle split and had to wait"
+domain = "craft"
+venue = "home"
+minutes = 80
+mood = 24
+indoor = true
+storm = true
+weight = "duty"

@@ -340,6 +340,61 @@ impl Content {
                 return Err(format!("invalid duty {}", duty.key));
             }
         }
+        let mut errand_keys = BTreeSet::new();
+        for errand in &mut self.errands {
+            let Some(domain) = Domain::parse(&errand.domain) else {
+                return Err(format!("errand {} builds unknown skill family", errand.key));
+            };
+            errand.domain_index = domain.index();
+            let which = match errand.venue.as_str() {
+                "gather" => Some(0),
+                "center" => Some(1),
+                "shop" => Some(2),
+                "market" => Some(3),
+                "trail" => Some(4),
+                "shore" => Some(5),
+                "outing" => Some(6),
+                "home" => None,
+                _ => return Err(format!("errand {} needs an unknown venue", errand.key)),
+            };
+            errand.venue_room = which
+                .map(|which| {
+                    index
+                        .towns
+                        .iter()
+                        .map(|town| {
+                            let want = [
+                                town.gather,
+                                town.center,
+                                town.backup,
+                                town.primary,
+                                town.trail,
+                                town.shore,
+                                town.outing,
+                            ][which];
+                            if self.rooms[want].private || self.rooms[want].rule() != Entry::Public
+                            {
+                                town.center
+                            } else {
+                                want
+                            }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if errand.key.trim().is_empty()
+                || !errand_keys.insert(errand.key.clone())
+                || errand.name.trim().is_empty()
+                || errand.line.trim().is_empty()
+                || errand.thin.trim().is_empty()
+                || !Errand::WEIGHTS.contains(&errand.weight.as_str())
+                || !(20..=240).contains(&errand.minutes)
+                || !(0..=100).contains(&errand.mood)
+                || errand.from >= 1380
+            {
+                return Err(format!("invalid errand {}", errand.key));
+            }
+        }
         for (id, p) in self.people.iter().enumerate() {
             if p.id != id
                 || p.home >= rooms.len()
