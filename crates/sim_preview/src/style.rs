@@ -27,6 +27,13 @@ pub const COATS: [u32; 7] = [
     0xf2643c, 0x0f7f9c, 0xf5b02e, 0xb0365c, 0x7a4fc0, 0x3c5fd0, 0xf4ead2,
 ];
 
+/// Light that people make: window panes, the spill under them, pier lamps.
+/// The only warm things left on the island after dark.
+pub const LAMP: u32 = 0xffc866;
+pub const LAMP_SPILL_ALPHA: f32 = 0.16;
+/// Fresh water shares the sea's shallow teal so streams and coves read as one.
+pub const FRESH_WATER: u32 = 0x3fa3a0;
+
 /// An authored hex colour, graded into the island palette.
 pub fn color(c: u32) -> Color {
     let mut k = Oklcha::from(Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8));

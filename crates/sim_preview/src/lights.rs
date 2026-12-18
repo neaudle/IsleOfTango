@@ -21,12 +21,13 @@ pub fn build(
     let cube = meshes.add(Cuboid::default());
     let disc = meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap());
     let lamp = materials.add(StandardMaterial {
-        base_color: Color::srgb(1., 0.8, 0.45),
+        base_color: crate::style::raw(crate::style::LAMP),
         unlit: true,
         ..default()
     });
     let spill = materials.add(StandardMaterial {
-        base_color: Color::srgba(1., 0.74, 0.35, 0.11),
+        base_color: crate::style::raw(crate::style::LAMP)
+            .with_alpha(crate::style::LAMP_SPILL_ALPHA),
         unlit: true,
         alpha_mode: AlphaMode::Blend,
         ..default()
