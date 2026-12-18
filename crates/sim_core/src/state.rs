@@ -282,6 +282,14 @@ pub struct Intention {
     pub steps: u32,
 }
 
+/// One step of the small plan a resident follows after what they are doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Step {
+    pub need: Need,
+    pub act: Act,
+    pub to: Id,
+}
+
 /// The option the wind bulletin talked a resident out of at a decision: what
 /// they would otherwise have done and where, the wind the bulletin gave, and
 /// the ferry's limit it was over.
@@ -418,6 +426,13 @@ pub struct Agent {
     /// How many intentions this resident has dropped for something else.
     #[serde(default)]
     pub interruptions: u64,
+    /// What comes after the present activity, next step first: back to the
+    /// bench once the material is fetched, home after a day abroad.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agenda: Vec<Step>,
+    /// The minute the agenda was drawn up; it lapses rather than nags.
+    #[serde(default)]
+    pub agenda_since: Minute,
     /// The material a deferred job at this resident's own bench is waiting on,
     /// asked for by name and carried by hand from the room that has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

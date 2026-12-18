@@ -20,6 +20,10 @@ use super::*;
 const WEIGHED: usize = 4;
 /// An intention older than this is a habit of the morning, not a commitment.
 const INTENT_MINUTES: Minute = 360;
+/// A plan not taken up in this long is forgotten.
+const AGENDA_MINUTES: Minute = 300;
+/// How many options one provider may put forward of a kind.
+const OFFERS: usize = 3;
 
 /// What a resident knows at the moment of deciding. Built once per decision
 /// and shared by every provider and bias.
@@ -101,7 +105,8 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
 ];
 
 /// Every bias, applied in order.
-pub(crate) static BIASES: &[&dyn Bias] = &[&Temperament, &Bonds, &Memory, &Commitment];
+pub(crate) static BIASES: &[&dyn Bias] =
+    &[&Urgency, &Temperament, &Bonds, &Memory, &Commitment, &Agenda];
 
 fn need_of(o: &Plan) -> Need {
     o.why.as_ref().map_or(Need::Play, |w| w.need)
@@ -340,7 +345,7 @@ impl Provider for Errands {
         "errands"
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        if let Some((k, room, appeal)) = sim.errand_offer(cx.i) {
+        for (k, room, appeal) in sim.errand_offers(cx.i).into_iter().take(OFFERS) {
             out.add(Need::Play, Personal, room, 45 + cx.noise + cx.a.mood + appeal, None)
                 .errand = Some(k);
         }
@@ -354,10 +359,52 @@ impl Provider for Chores {
         "chores"
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        if let Some(o) = sim.chore_offer(cx.i) {
+        for o in sim.chore_offers(cx.i).into_iter().take(OFFERS) {
             out.add(Need::Order, Personal, o.room, o.score, o.peer).chore = Some(o.chore);
         }
     }
+}
+
+/// The needs themselves: the longer one has gone unmet the more anything
+/// that serves it is worth, and steeply so near the top. Food, sleep and
+/// work keep their own clocks in their providers; this is what makes the
+/// lonely seek company, the low seek play, and a dirty house get swept.
+struct Urgency;
+impl Bias for Urgency {
+    fn name(&self) -> &'static str {
+        "urgency"
+    }
+    fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        if cx.p.machine.is_some() {
+            return 0;
+        }
+        match need_of(o) {
+            n @ (Need::Company | Need::Play | Need::Order | Need::Ease) => {
+                let u = cx.needs.of(n);
+                u * u / 700
+            }
+            _ => 0,
+        }
+    }
+}
+
+/// The small plan: the next step of the agenda is worth more than a fresh idea.
+struct Agenda;
+impl Bias for Agenda {
+    fn name(&self) -> &'static str {
+        "plan"
+    }
+    fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        match cx.a.agenda.first() {
+            Some(s) if cx.now < cx.a.agenda_since + AGENDA_MINUTES && is_step(s, o) => 15,
+            _ => 0,
+        }
+    }
+}
+
+fn is_step(s: &Step, o: &Plan) -> bool {
+    // A shift is a shift, at the bench or the far site.
+    s.act == o.act && (s.to == o.to || o.act == Work)
 }
 
 /// Who the resident is: the sociable lean to company, the dutiful to work
@@ -462,9 +509,12 @@ impl Sim {
             sleep: pct(a.fatigue, 1030),
             ease: pct(a.strain / 3 + a.cold, 200),
             purpose: if on_shift { pct(60 + p.duty / 3, 100) } else { 10 },
-            company: pct(((now.saturating_sub(a.last_chat)) / 6) as i32 + p.social / 2, 300),
+            company: pct((now.saturating_sub(a.last_chat) / 4).min(600) as i32 + p.social, 300),
             play: pct(100 - a.mood, 200),
-            order: 0,
+            order: {
+                let up = self.upkeep(p.home);
+                pct(up.dirt + up.dishes * 9, 150)
+            },
         }
     }
 
@@ -478,9 +528,21 @@ impl Sim {
         let Some(why) = &plan.why else { return };
         let now = self.s.clock.now;
         let duty = self.s.data.people[i].duty;
+        let follow_ups = self.follow_ups(i, plan);
         let a = self.edit(i);
         if why.interrupted.is_some() {
             a.interruptions += 1;
+        }
+        // The agenda: a step taken is struck off; anything but the body's
+        // own business taken instead means the plan is dropped.
+        if a.agenda.first().is_some_and(|s| is_step(s, plan)) {
+            a.agenda.remove(0);
+        } else if !matches!(why.need, Need::Food | Need::Sleep | Need::Ease) {
+            a.agenda.clear();
+        }
+        if a.agenda.is_empty() {
+            a.agenda = follow_ups;
+            a.agenda_since = now;
         }
         a.intention = Some(match a.intention {
             Some(g) if why.committed => Intention { steps: g.steps + 1, ..g },
@@ -494,6 +556,28 @@ impl Sim {
                 steps: 0,
             },
         });
+    }
+
+    /// What a choice commits the resident to afterwards: the plan it opens.
+    fn follow_ups(&self, i: Id, plan: &Plan) -> Vec<Step> {
+        let d = &self.s.data;
+        let p = &d.people[i];
+        if p.machine.is_some() {
+            return vec![];
+        }
+        let now = self.s.clock.now;
+        let on_shift = (8..16).contains(&(now % 1440 / 60)) && now / 1440 % 7 < 5;
+        let work = Step { need: Need::Purpose, act: Work, to: p.job };
+        let home = Step { need: Need::Ease, act: Rest, to: p.home };
+        match plan.act {
+            // The material is for the bench, the part for the station.
+            Act::Fetch | Act::Supply => vec![work],
+            // A meal in working hours is a break, not the end of the day.
+            Eat if on_shift => vec![work],
+            // A day abroad ends at home.
+            Personal if d.district(plan.to) != d.district(p.home) => vec![home],
+            _ => vec![],
+        }
     }
 
     fn context(&self, i: Id) -> Ctx<'_> {
@@ -560,6 +644,25 @@ impl Sim {
     /// best first, and what the bulletin talked the resident out of, if it
     /// changed the pick: the observer's account of why.
     pub(super) fn choose(&self, i: Id) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
+        // Standing orders are not weighed: a workshop job in hand and a step
+        // already queued are carried out, and say so.
+        let standing = |provider: &str, mut plan: Plan| {
+            let base = plan.score;
+            plan.why.get_or_insert_with(|| Reason {
+                provider: provider.into(),
+                need: Need::Purpose,
+                base,
+                committed: true,
+                ..Reason::default()
+            });
+            (plan, String::new(), vec![], None)
+        };
+        if let Some(plan) = self.workshop_plan(i) {
+            return standing("workshop", plan);
+        }
+        if let Some(plan) = self.get(i).plan.clone() {
+            return standing("queued", plan);
+        }
         let cx = self.context(i);
         let (a, p, now) = (cx.a, cx.p, cx.now);
         let mut out = Offers { cx: &cx, provider: "", options: vec![] };

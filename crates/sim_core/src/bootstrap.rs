@@ -121,6 +121,8 @@ impl Sim {
                 workshop_task: None,
                 intention: None,
                 interruptions: 0,
+                agenda: vec![],
+                agenda_since: 0,
                 money: 0,
                 practice,
                 efficacy,

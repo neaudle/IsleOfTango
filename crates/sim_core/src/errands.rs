@@ -25,7 +25,17 @@ impl Sim {
     /// room it is done in, and how much they want it (in the same scale as a
     /// pastime's appeal). None when nothing is worth the hour, or the body
     /// cannot last it.
+    #[cfg(test)]
     pub(super) fn errand_offer(&self, i: Id) -> Option<(Id, Id, i32)> {
+        self.errand_offers(i).into_iter().next()
+    }
+
+    /// Every errand worth the hour right now, the most wanted first.
+    pub(super) fn errand_offers(&self, i: Id) -> Vec<(Id, Id, i32)> {
+        self.errand_candidates(i).unwrap_or_default()
+    }
+
+    fn errand_candidates(&self, i: Id) -> Option<Vec<(Id, Id, i32)>> {
         let data = &self.s.data;
         let p = &data.people[i];
         if p.machine.is_some() || data.errands.is_empty() {
@@ -61,7 +71,7 @@ impl Sim {
             430u64.saturating_sub(body.sleep / 3 + counter.minutes)
         };
         let heard = a.heard >= self.bulletin_issued() && self.bulletin_issued() > 0;
-        let mut best: Option<(Id, Id, i32)> = None;
+        let mut all: Vec<(Id, Id, i32)> = vec![];
         for (k, e) in data.errands.iter().enumerate() {
             if minute < e.from {
                 continue;
@@ -139,11 +149,12 @@ impl Sim {
             let appeal = appeal
                 .min((1260i64.saturating_sub(minute as i64) / 2).max(0))
                 .max(0) as i32;
-            if best.is_none_or(|(_, _, b)| appeal > b) {
-                best = Some((k, room, appeal));
+            if appeal > 8 {
+                all.push((k, room, appeal));
             }
         }
-        best.filter(|&(_, _, appeal)| appeal > 8)
+        all.sort_by_key(|&(_, _, appeal)| std::cmp::Reverse(appeal));
+        Some(all)
     }
 
     /// The one serving two residents eat off one pair of hands at the place a

@@ -161,15 +161,7 @@ impl Sim {
                 self.finish(i)
             }
             let t = std::time::Instant::now();
-            let evaluate = |&i: &Id| {
-                if let Some(p) = self.workshop_plan(i) {
-                    (p, String::new(), vec![], None)
-                } else if let Some(p) = &self.get(i).plan {
-                    (p.clone(), String::new(), vec![], None)
-                } else {
-                    self.choose(i)
-                }
-            };
+            let evaluate = |&i: &Id| self.choose(i);
             let plans: Vec<_> = if self.parallel && batch.len() > 1 {
                 batch.par_iter().map(evaluate).collect()
             } else {
