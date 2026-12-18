@@ -1,5 +1,9 @@
 # Development handoff
 
+## Verification policy update
+
+Objective: remove mandatory smoke runs for docs-only and other light changes. Updated AGENTS.md and docs/BUILD.md to use focused checks for documentation and small, localized code changes. Smoke is reserved for changes that affect shared behavior or need broad regression coverage. Reviewed both rules for consistency and ran git diff --check.
+
 ## README quick start
 
 Objective: simplify the root README into a run guide with more tango and humor. Root README rewritten around the preview, VS Code, and two CLI examples. Included the intentional scope creep line. README links and diff passed validation. The static check passed on the first draft. The rebuilt CLI emitted Fulmar voyages and repairs with the documented filter. Preview inputs were checked against source and VS Code configuration. Both terminal examples and the Fulmar filter ran successfully. Smoke passed all 197 tests. The graphical launch was checked against source and configuration. No follow-up is pending for this documentation slice.
