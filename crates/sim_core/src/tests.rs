@@ -100,6 +100,49 @@ fn parallel_batch_parity(people: usize, end: Minute) -> usize {
     largest
 }
 
+/// Road-network figures that must not depend on the thread count.
+fn derived_geography_roads(sim: &Sim) -> (usize, u64, usize, Vec<(String, String, u64)>) {
+    let n = &sim.network;
+    (
+        n.routes.len(),
+        n.total_km().to_bits(),
+        n.bridge_count(),
+        n.routes
+            .iter()
+            .map(|r| (r.from.clone(), r.to.clone(), r.length_m.to_bits()))
+            .collect(),
+    )
+}
+
+fn derived_geography_in_pool(threads: usize) -> Sim {
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+    pool.install(|| Sim::new(42, VILLAGE))
+}
+
+#[test]
+fn derived_geography_matches_across_thread_counts() {
+    let wide = derived_geography_in_pool(4);
+    let narrow = derived_geography_in_pool(1);
+    assert!(!wide.network.routes.is_empty());
+    assert_eq!(derived_geography_roads(&wide), derived_geography_roads(&narrow));
+    assert_eq!(wide.fetch, narrow.fetch);
+    assert_eq!(wide.fetch.len(), wide.s.data.landmarks.len());
+    // Landmark order: each entry is the fetch of the landmark at the same index.
+    for (i, site) in wide.s.data.landmarks.iter().enumerate() {
+        assert_eq!(wide.fetch[i], geography::fetch(42, site), "landmark {i}");
+    }
+}
+
+#[test]
+fn derived_geography_survives_restore() {
+    let sim = derived_geography_in_pool(4);
+    let (state, agents) = sim.snapshot();
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+    let restored = pool.install(|| Sim::restore(state, agents)).unwrap();
+    assert_eq!(derived_geography_roads(&sim), derived_geography_roads(&restored));
+    assert_eq!(sim.fetch, restored.fetch);
+}
+
 #[test]
 fn parallel_batch_village_matches_sequential() {
     parallel_batch_parity(VILLAGE, 2 * 1440);

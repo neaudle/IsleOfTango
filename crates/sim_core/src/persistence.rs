@@ -138,18 +138,28 @@ impl Sim {
             }
         }
         let things = Sim::things_from(&s);
+        // Derived geography depends only on the seed and content: build it concurrently.
+        // `collect` on an indexed parallel iterator keeps landmark order.
+        let (drainage, (network, fetch)) = rayon::join(
+            || geography::Drainage::new(s.seed),
+            || {
+                rayon::join(
+                    || geography::network::RoadNetwork::new(s.seed, &s.data.road_sites()),
+                    || {
+                        use rayon::prelude::*;
+                        s.data
+                            .landmarks
+                            .par_iter()
+                            .map(|site| geography::fetch(s.seed, site))
+                            .collect::<Vec<_>>()
+                    },
+                )
+            },
+        );
         let sim = Self {
-            drainage: std::sync::Arc::new(geography::Drainage::new(s.seed)),
-            network: std::sync::Arc::new(geography::network::RoadNetwork::new(
-                s.seed,
-                &s.data.road_sites(),
-            )),
-            fetch: s
-                .data
-                .landmarks
-                .iter()
-                .map(|site| geography::fetch(s.seed, site))
-                .collect(),
+            drainage: std::sync::Arc::new(drainage),
+            network: std::sync::Arc::new(network),
+            fetch,
             s,
             agents,
             present,
