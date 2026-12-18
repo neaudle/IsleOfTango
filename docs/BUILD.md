@@ -70,7 +70,7 @@ Creates `../IsleOfTango-my-task` from `main` and seeds its `target\` from the cu
 
 ## Integration batching
 
-Use a dedicated integration worktree and keep targets private. Land routine reviewed changes on local main with focused verification (smoke for shared behavior). Run one integration check on the combined snapshot after three deferred landings or two hours from the first deferral, whichever comes first. Run a broader check before landing when a risky save, replay, scheduling, or crate-contract change cannot be covered by focused verification. Do not run full per merge. Track the tested commit and publish a follow-up for any deferred check. On failure, narrow the suspect range and prioritize a focused fix rather than repeatedly running full.
+Use a dedicated integration worktree and keep targets private. Land routine reviewed changes on local main with focused verification (smoke for shared behavior). Run one integration check on the combined snapshot after six deferred landings or two hours from the first deferral, whichever comes first. Run a broader check before landing when a risky save, replay, scheduling, or crate-contract change cannot be covered by focused verification. Do not run full per merge. Track the tested commit and publish a follow-up for any deferred check. On failure, narrow the suspect range and prioritize a focused fix rather than repeatedly running full.
 
 ## Tools
 
