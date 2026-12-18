@@ -1,5 +1,39 @@
 # Development handoff
 
+## 17 December 2026 / Done: the no-handoff half of the bench story
+
+Objective on this branch (task BenchCheckpoint, one slice, this checkout only): the
+bench story draft in `crates/sim_cli/src/stories.rs` is already committed as
+`be92f2b` and the tree is clean, so per the task the job is not to finish the
+tool-handoff regression but to verify its paired no-handoff case -
+`stories::a_typed_handover_names_the_tool_and_the_help_without_one_names_none`.
+Verification is a focused run of that test plus a mutation check that the
+no-handoff assertions actually bind (a reader that names a tool with no typed
+handover must fail it). Builds and tests capped at `-j 2`; no background jobs, no
+release builds, no pushes.
+
+Status: done. The five `stories::` tests pass at the committed draft, and the
+paired no-handoff case was verified as binding, not vacuous: replacing the
+handover-only tool sentence in `bench_help` with a guess from the room's first
+tool makes
+`stories::a_typed_handover_names_the_tool_and_the_help_without_one_names_none`
+fail at its own no-handoff assertion (`stories.rs:1320`, "no handover, no tool
+named"), and the mutation was reverted - `git status` shows only these docs
+changed, so `crates/sim_cli/src/stories.rs` is byte-identical to `be92f2b`. All 15
+`sim_cli` binary tests pass and `cargo fmt --all -- --check` is clean. A real
+debug run at the committed rule,
+`cargo run -j 2 -q -p sim_cli -- --seed 42 --days 3 --stories --limit 500`
+(18,872 events, `evidence/bench-month.log`, git-ignored), prints one bench story
+and zero tool sentences: the joined chain `#16349, #16554, #16560` tells Spindle
+helping Eva Holt at the Harbor for 30 minutes with no tool named, which is the
+no-handoff case in print. No kernel rule changed, so the kernel suite, the month
+and year baselines and the doctor bounds stand untouched from the previous entry.
+
+Not done, deliberately: no kernel, meal, routing or release-build work, no push,
+no second worktree. Follow-ups belong to the bench draft itself: a second told
+help at one bench in a real run (the year sample has the pair the synthetic test
+builds), and a release-built chronicle sample.
+
 ## 17 December 2026 / Done: the chronicle says why the resident walked
 
 Objective on this branch: let the chronicle tell the reason a resident went

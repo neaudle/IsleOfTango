@@ -1,3 +1,32 @@
+# 17 December 2026 / The bench story names a tool only when one changed hands
+
+The bench draft is committed as `be92f2b`; its paired no-handoff case was verified
+rather than extended. The reader joins a half hour of help at a bench to the
+accepted help that caused it by the kernel's own cause link, and writes a tool
+sentence only for a `handover`/`items` event it read that link on
+(`stories.rs:364-368`), so a tool is never guessed from two residents standing at
+one bench. The pair of tests is a matched A/B on one synthetic bench:
+`a_typed_handover_names_the_tool_and_the_help_without_one_names_none` writes one
+help with a typed handover and the same help between two other residents of that
+bench with none, and requires both to be told, one naming a tool and one naming
+none.
+
+| Check at the committed draft | result |
+| --- | ---: |
+| `cargo test -j 2 -p sim_cli --bins` | 15 passed, 0 failed |
+| `cargo fmt --all -- --check` | clean |
+| Bench stories printed, seed 42, 3 days | 1 |
+| Of those, naming a tool | 0 |
+
+The assertions bind. Naming the room's first tool when no handover was written -
+the proximity guess the test exists to keep out - fails the test at its own
+no-handoff assertion, and the edit was reverted before the run above, so
+`stories.rs` is byte-identical to `be92f2b`. The printed sample is the no-handoff
+case in the reader's own words: the chain `#16349, #16554, #16560` tells Spindle's
+30 minutes at the Harbor for Eva Holt with no tool in it, from a 18,872-event debug
+run. The log stayed in the git-ignored `evidence/` directory; no kernel rule,
+month or year baseline, doctor bound, remote or worktree was touched.
+
 # 17 December 2026 / The chronicle says why the resident walked
 
 The material fetch reached the reader. `sim_cli/src/stories.rs` now keeps each
