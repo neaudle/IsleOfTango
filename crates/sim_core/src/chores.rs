@@ -235,9 +235,20 @@ impl Sim {
 
     // ---- the offer ------------------------------------------------------
 
-    /// The chore this resident would most like to do now. None when nothing
-    /// needs doing or the day gives no room for it.
+    /// The chore this resident would most like to do now.
+    #[cfg(test)]
+    #[allow(dead_code)]
     pub(super) fn chore_offer(&self, i: Id) -> Option<ChoreOffer> {
+        self.chore_offers(i).into_iter().next()
+    }
+
+    /// Every chore this resident could do now, the most wanted first. Empty
+    /// when nothing needs doing or the day gives no room for it.
+    pub(super) fn chore_offers(&self, i: Id) -> Vec<ChoreOffer> {
+        self.chore_candidates(i).unwrap_or_default()
+    }
+
+    fn chore_candidates(&self, i: Id) -> Option<Vec<ChoreOffer>> {
         let data = &self.s.data;
         let p = &data.people[i];
         if p.machine.is_some() || data.chores.is_empty() {
@@ -259,12 +270,12 @@ impl Sim {
             {
                 let walk = self.travel_minutes(i, a.room, t.room);
                 if a.hunger as u64 + walk + data.chores[t.chore].minutes + 60 < 430 {
-                    return Some(ChoreOffer {
+                    return Some(vec![ChoreOffer {
                         chore: t.chore,
                         room: t.room,
                         peer: None,
                         score: 140 - walk as i32,
-                    });
+                    }]);
                 }
             }
             return None;
@@ -285,7 +296,7 @@ impl Sim {
         let members = self.household(home).len().max(1);
         let ready = self.meals_ready(home);
         let at_home = a.room == home;
-        let mut best: Option<ChoreOffer> = None;
+        let mut all: Vec<ChoreOffer> = vec![];
         for (k, c) in data.chores.iter().enumerate() {
             if minute < c.from || minute + c.minutes > c.until {
                 continue;
@@ -435,16 +446,16 @@ impl Sim {
             }
             let noise = (draw(self.s.seed, i, day * 31 + k as u64) % 9) as i32;
             let score = 30 + need / 2 + p.duty / 6 - walk as i32 / 4 + noise;
-            if best.is_none_or(|b| score > b.score) {
-                best = Some(ChoreOffer {
-                    chore: k,
-                    room,
-                    peer,
-                    score,
-                });
-            }
+            all.push(ChoreOffer {
+                chore: k,
+                room,
+                peer,
+                score,
+            });
         }
-        best
+        // Stable: the earlier chore wins a tie, as it always has.
+        all.sort_by_key(|o| std::cmp::Reverse(o.score));
+        Some(all)
     }
 
     /// Whether the needed functions are already in the hands.
