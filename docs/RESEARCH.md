@@ -1,5 +1,7 @@
 # Research ledger
 
+These dated notes record what informed each design, how it was adapted, and what source material was used. They describe the implementation at the time of the entry. See the [feature inventory](FEATURES.md) for current behavior.
+
 ## 2026-12-17 / Regional relief and marine access
 
 - [USGS, southern Adak and Kagalaska](https://pubs.usgs.gov/bul/1028m/report.pdf#page=13) describes irregular coasts, stacks, lowlands and volcanic relief. The model combines these forms around local landmarks. No elevation data imported.
