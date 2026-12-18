@@ -12,6 +12,7 @@ mod duties;
 mod economy;
 mod errands;
 mod events;
+mod fabric;
 mod forecast;
 pub mod geography;
 pub mod history;
