@@ -322,8 +322,9 @@ fn a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on() {
     let mut sim = Sim::new(7, VILLAGE);
     let mut favors: BTreeMap<u64, Favor> = BTreeMap::new();
     let (mut last, mut walked, mut found_before_evening) = (0, 0, 0);
-    for step in 1..=30 {
-        sim.advance(step * 720);
+    // Read the log every six hours, before its ring of 4,096 events turns over.
+    for step in 1..=60 {
+        sim.advance(step * 360);
         for e in sim.s.events.iter().filter(|e| e.id > last) {
             match &e.payload {
                 // A help accepted at a room anyone may walk into is one the
