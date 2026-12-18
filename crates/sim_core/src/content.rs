@@ -170,6 +170,11 @@ pub struct Duty {
     /// Strain per minute in percent of an ordinary shift's.
     #[serde(default = "Duty::level")]
     pub effort: i32,
+    /// The one part or consumable this cannot be done without, as an item
+    /// position. A shift spent on it where the place has none of it is spent in
+    /// the dark: the work is done, the thing it was for is not kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Id>,
     /// Roles (lower case, as written in `content/people/`) that do this;
     /// empty means anyone posted to the workplace.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

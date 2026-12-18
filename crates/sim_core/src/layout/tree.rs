@@ -118,6 +118,7 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
     let people = keys_of(&get(&kinds, "people")).map_err(|e| format!("people: {e}"))?;
     let landmarks = keys_of(&get(&kinds, "landmarks")).map_err(|e| format!("landmarks: {e}"))?;
     let bodies = keys_of(&get(&kinds, "bodies")).map_err(|e| format!("bodies: {e}"))?;
+    let items = keys_of(&get(&kinds, "items")).map_err(|e| format!("items: {e}"))?;
     let shifts = keys_of(&get(&kinds, "hours")).map_err(|e| format!("hours: {e}"))?;
     let thing_kinds =
         keys_of(&get(&kinds, "thing_kinds")).map_err(|e| format!("thing kinds: {e}"))?;
@@ -131,7 +132,9 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
         link(room, "parent", &rooms).map_err(|e| format!("{}: {e}", at("room", room)))?;
     }
     for duty in kinds.entry("duties").or_default() {
-        link(duty, "room", &rooms).map_err(|e| format!("{}: {e}", at("duty", duty)))?;
+        let who = at("duty", duty);
+        link(duty, "room", &rooms).map_err(|e| format!("{who}: {e}"))?;
+        link(duty, "needs", &items).map_err(|e| format!("{who}: {e}"))?;
     }
     for thing in kinds.entry("things").or_default() {
         let who = at("thing", thing);
