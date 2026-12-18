@@ -41,17 +41,37 @@ impl Sim {
             "weather",
             "heard",
             None,
-            ["on the radio", "at the quay notice", "from a neighbour"][channel as usize].into(),
+            [
+                "on the radio",
+                "at the quay notice",
+                "from a neighbour",
+                "at the station notice",
+            ][channel as usize]
+                .into(),
             Payload::Heard { channel },
             vec![],
         );
     }
     /// What a resident picks up where they have arrived: the radio at home
-    /// (some do not keep it on) and the notice at the ferry quay.
-    pub(super) fn pick_up_bulletin(&mut self, i: Id, at: Id) {
+    /// (some do not keep it on), the notice at the ferry quay, the board by the
+    /// landing place of a station reached on foot, where the keeper posts the
+    /// bulletin for the relief that walks out.
+    pub(super) fn pick_up_bulletin(&mut self, i: Id, at: Id, arrived: bool) {
         let seed = self.s.seed;
-        if matches!(self.s.data.rooms[at].portal, Portal::Ferry) {
-            self.hear_bulletin(i, 1);
+        // The news is pinned up where people land: on the ferry quay, and at
+        // the landing place of a station reached by one trail, where the keeper
+        // posts the bulletin for the relief that walks out.
+        let notice = match self.s.data.rooms[at].portal {
+            Portal::Ferry => Some(1),
+            Portal::Trail
+                if arrived && self.s.data.index.towns[self.s.data.district(at)].center == at =>
+            {
+                Some(3)
+            }
+            _ => None,
+        };
+        if let Some(channel) = notice {
+            self.hear_bulletin(i, channel);
         } else if at == self.s.data.people[i].home
             && draw(seed, i, self.bulletin_issued() + 51) % 100 < 75
         {
@@ -139,6 +159,62 @@ impl Sim {
         }
         None
     }
+}
+
+#[test]
+fn a_walk_out_to_the_lighthouse_teaches_the_current_bulletin_on_arrival() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let pier = crate::tests::room(&sim.s.data, "bay-pier-walk");
+    let yard = crate::tests::room(&sim.s.data, "light-yard");
+    sim.advance(360);
+    let issue = sim.bulletin_issued();
+    assert!(issue > 0);
+    let resident = sim
+        .s
+        .data
+        .people
+        .iter()
+        .enumerate()
+        .find_map(|(id, person)| {
+            (person.machine.is_none()
+                && sim.s.data.district(person.home) == sim.s.data.district(pier)
+                && sim.get(id).heard < issue)
+                .then_some(id)
+        })
+        .expect("a Bay resident who has yet to hear this issue");
+    crate::tests::relocate(&mut sim, resident, pier);
+    sim.run_plan(
+        resident,
+        Plan {
+            act: Act::Rest,
+            to: yard,
+            packed: None,
+            peer: None,
+            score: 1,
+            errand: None,
+        },
+    );
+    let arrival = sim.get(resident).end;
+    assert_eq!(sim.get(resident).act, Act::Travel);
+    assert_eq!(sim.get(resident).target, yard);
+    assert!(arrival > sim.s.clock.now);
+    sim.advance(arrival - 1);
+    assert_eq!(sim.get(resident).room, pier);
+    assert!(sim.get(resident).heard < issue);
+    sim.advance(arrival);
+
+    assert_eq!(sim.get(resident).room, yard);
+    assert_eq!(sim.get(resident).heard, sim.bulletin_issued());
+    let mut notices = sim.state().events.iter().filter(|e| {
+        e.actor == resident
+            && e.system == "weather"
+            && e.kind == "heard"
+            && matches!(e.payload, Payload::Heard { channel: 3 })
+    });
+    let heard = notices.next().expect("the walker reads the station notice");
+    assert_eq!((heard.time, heard.room, heard.peer), (arrival, yard, None));
+    assert_eq!(heard.detail, "at the station notice");
+    assert!(notices.next().is_none());
 }
 
 #[test]

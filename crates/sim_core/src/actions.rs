@@ -307,7 +307,7 @@ impl Sim {
         {
             self.complete_errand(i, k, to, d as u64);
         }
-        self.pick_up_bulletin(i, to);
+        self.pick_up_bulletin(i, to, act == Travel && old != to);
         if act == Work {
             self.apprentice(i, to, d as u64);
             self.log_duty(i, d as u64);
