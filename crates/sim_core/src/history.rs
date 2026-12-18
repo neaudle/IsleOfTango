@@ -265,7 +265,7 @@ impl History {
         };
         // The same thing again within a day deepens the feeling but is not a new moment.
         let echo = place.seen.get(&what).is_some_and(|&t| e.time < t + ECHO);
-        place.mood = place.standing(e.time) + if echo { mark.weight().signum() } else { mark.weight() };
+        place.mood = place.standing(e.time) + if echo { 0 } else { mark.weight() };
         place.mood = place.mood.clamp(-60, 60);
         place.touched = e.time;
         place.seen.insert(what.clone(), e.time);
