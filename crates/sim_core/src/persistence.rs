@@ -34,7 +34,7 @@ impl Sim {
                 let valid_thing = s.things.iter().any(|r| {
                     r.serial == task.thing
                         && r.place == Place::Carried(id)
-                        && r.owner == Owner::Workplace(s.data.people[id].job)
+                        && matches!(r.owner, Owner::Workplace(_))
                 });
                 let active = matches!(
                     task.stage,
@@ -42,7 +42,7 @@ impl Sim {
                 );
                 if !valid_thing
                     || task.cabinet >= s.data.containers.len()
-                    || s.data.containers[task.cabinet].room != Some(s.data.people[id].job)
+                    || s.data.containers[task.cabinet].room.is_none()
                     || (active && a.act != Wait)
                 {
                     return Err(format!("invalid workshop task for resident {id}"));

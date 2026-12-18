@@ -10,6 +10,6 @@ pace = 90
 [[components]]
 name = "axle"
 abilities = [{ kind = "carry", value = 60 }]
-life = 8
+life = 22
 fault = "the axle pin sheared under a full load"
 mend = { resource = "driftwood", kg = 5 }

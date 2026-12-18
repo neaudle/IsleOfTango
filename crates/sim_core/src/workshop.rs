@@ -65,6 +65,7 @@ impl Sim {
         };
         let fallback = match self.best_tool(who, room, kind) {
             Some(t) if t == serial => "what is left of it still works".to_string(),
+            Some(t) if self.things.name(t) == name => format!("the crew falls back on the other {name}"),
             Some(t) => format!("the crew falls back on {}", self.things.name(t)),
             None => "there is nothing else to do the job with".to_string(),
         };
@@ -75,10 +76,9 @@ impl Sim {
             [h, kg] => format!("{h} kg off every harvest and {kg} kg off every load"),
         };
         let worker = self.s.data.people[who].name.clone();
-        let trip = if going {
-            format!("{worker} left the shift to carry it to the workshop bench")
-        } else {
-            "it hangs broken until someone can take it to the bench".to_string()
+        let trip = match going {
+            Ok(()) => format!("{worker} left the shift to carry it to the workshop bench"),
+            Err(why) => format!("it stays broken for now: {why}"),
         };
         self.log(
             who,
@@ -100,43 +100,65 @@ impl Sim {
         );
     }
 
-    /// Start the walk to the bench with a tool of the resident's own workplace.
-    fn carry_to_bench(&mut self, i: Id, thing: u32) -> bool {
+    /// Start the walk to the bench with a workplace tool. The error is the
+    /// plain reason it stays where it is.
+    fn carry_to_bench(&mut self, i: Id, thing: u32) -> Result<(), &'static str> {
         let job = self.s.data.people[i].job;
         let (Some(prep), Some(_), Some(r)) = (
             self.workshop_room("reach-prep-room"),
             self.workshop_room("reach-repair-room"),
             self.thing(thing),
         ) else {
-            return false;
+            return Err("there is no bench to take it to");
         };
-        if self.get(i).workshop_task.is_some()
-            || r.owner != Owner::Workplace(job)
-            || r.loan.is_some()
-            || self.spoken_for(thing)
-            || self.s.data.route_for(i, self.get(i).room, prep).is_none()
-        {
-            return false;
+        let Owner::Workplace(home) = r.owner else {
+            return Err("it is not a workplace's to send for repair");
+        };
+        if self.get(i).workshop_task.is_some() {
+            return Err("their hands are already full of another repair");
+        }
+        if r.loan.is_some() || self.spoken_for(thing) {
+            return Err("it is promised to someone else");
+        }
+        if self.s.data.route_for(i, self.get(i).room, prep).is_none() {
+            return Err("there is no way from here to the bench");
         }
         let cabinet = match r.place {
-            Place::Stored(c) => {
-                if self.s.data.containers[c].room != Some(job) || !self.take_thing(i, thing, c) {
-                    return false;
+            Place::Stored(c) => c,
+            Place::Carried(w) if w == i => {
+                match self.cabinets(home).into_iter().chain(self.cabinets(job)).next() {
+                    Some(c) => c,
+                    None => return Err("it has no hook to come home to"),
                 }
-                c
             }
-            Place::Carried(w) if w == i => match self.cabinets(job).first() {
-                Some(&c) => c,
-                None => return false,
-            },
-            _ => return false,
+            // Left on the floor of the room the resident stands in.
+            Place::Room(room) if room == self.get(i).room && self.can_hold(i, thing) => {
+                match self.cabinets(home).into_iter().chain(self.cabinets(job)).next() {
+                    Some(c) => c,
+                    None => return Err("it has no hook to come home to"),
+                }
+            }
+            _ => return Err("it is out of reach"),
         };
+        if self.s.data.containers[cabinet]
+            .room
+            .is_none_or(|room| !self.s.data.can_enter(i, room))
+        {
+            return Err("they could not bring it back to its hook");
+        }
+        if r.place == Place::Stored(cabinet) && !self.take_thing(i, thing, cabinet) {
+            return Err("they could not get it off its hook");
+        }
+        if matches!(r.place, Place::Room(_)) {
+            self.set_place(thing, Place::Carried(i));
+            self.handle(thing, i);
+        }
         self.edit(i).workshop_task = Some(WorkshopTask {
             thing,
             cabinet,
             stage: WorkshopStage::ToPrep,
         });
-        true
+        Ok(())
     }
 
     fn failed_parts(&self, thing: u32) -> Vec<usize> {
@@ -153,16 +175,21 @@ impl Sim {
     /// A broken tool left hanging at the end of a shift goes to the bench with
     /// whoever of its own crew just finished.
     fn collect_broken(&mut self, i: Id, work: Id) {
-        if self.s.data.people[i].job != work || self.get(i).room != work {
+        if self.s.data.people[i].job != work || self.get(i).workshop_task.is_some() {
             return;
         }
-        let broken = self.cabinets(work).into_iter().find_map(|c| {
-            self.things_at(Place::Stored(c))
-                .into_iter()
-                .find(|&t| !self.failed_parts(t).is_empty())
-        });
+        let mut near = self.carried_things(i);
+        if self.get(i).room == work {
+            near.extend(self.things_at(Place::Room(work)));
+            for c in self.cabinets(work) {
+                near.extend(self.things_at(Place::Stored(c)));
+            }
+        }
+        let broken = near
+            .into_iter()
+            .find(|&t| !self.failed_parts(t).is_empty());
         if let Some(t) = broken
-            && self.carry_to_bench(i, t)
+            && self.carry_to_bench(i, t).is_ok()
         {
             let note = format!(
                 "{} took the broken {} off its hook to carry it to the workshop bench",
@@ -220,7 +247,7 @@ impl Sim {
                     life,
                     PartAct::Bodged,
                     format!(
-                        "{worker} found no {kg} kg of {} in the stores and lashed the {} of {name} together: {life} uses before it goes again",
+                        "{worker} found the stores short of {} ({kg} kg needed) and lashed the {} of {name} together: {life} uses before it goes again",
                         self.s.data.resources[j].name, c.name
                     ),
                 )
