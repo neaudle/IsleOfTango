@@ -121,6 +121,18 @@ impl Sim {
             })
             .unwrap_or(p.job);
         add(Work, site, work, None);
+        // A bench that cannot be worked for want of a material is worth the
+        // walk to the room the material lies in. The resident sees their own
+        // bench, the store their own work fills, and the rooms they may enter;
+        // a fetch is worth the work it unblocks and no more, so it is done on
+        // the clock the work it frees is done on.
+        if p.machine.is_none()
+            && (8..17).contains(&hour)
+            && now / 1440 % 7 < 5
+            && let Some(asked) = self.material_request(i)
+        {
+            add(Act::Fetch, asked.from, work + 45, None);
+        }
         add(Rest, p.home, a.strain / 3 + a.cold + a.fatigue / 23, None);
         // What the resident does for the pleasure of it. The island has always
         // known this hour: a body with nothing on hand goes to the room it

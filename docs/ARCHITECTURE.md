@@ -41,7 +41,7 @@ Regional walking times are estimates. Residents move on the room graph, which no
 
 ## Social continuity
 
-actions.rs binds a session when Personal starts. Interruptions clear it. social.rs records aid and its origin on the bond and passes receptive conversations to pastimes.rs. Agent.hobby drives planning and Trial holds the previous choice and last evidence until resolution. New v3 fields default on older saves, so an in-flight legacy activity has no session credit and existing obligations lack origins.
+actions.rs binds a session when Personal starts. Interruptions clear it. social.rs records aid and its origin on the bond and passes receptive conversations to pastimes.rs. Agent.hobby drives planning and Trial holds the previous choice and last evidence until resolution. New v3 fields default on older saves, so an in-flight legacy activity has no session credit and existing obligations lack origins. A fetch is one chain: the Decision of `Act::Fetch`, the lift and the delivery, joined by the request event id the kernel writes into `Payload::Fetch` and `Payload::Deliver`. The reader associates a later craft at that room using the same material, but cannot establish which kilograms it consumed. A delivery is logged before the carrier is written into the room reached, so the room of a delivery event is the room left and the reader reads the destination from the payload.
 
 ## Meals and revisits
 
