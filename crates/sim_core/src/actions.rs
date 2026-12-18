@@ -364,6 +364,9 @@ impl Sim {
             self.settle_home(i, act, to, old);
         }
         self.pick_up_bulletin(i, to, act == Travel && old != to);
+        if act == Travel && old != to && self.get(i).postcard.is_some() {
+            self.deliver_postcard(i, to);
+        }
         if act == Personal {
             self.attend_festival(i, to);
         }
