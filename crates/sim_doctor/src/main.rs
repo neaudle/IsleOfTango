@@ -22,7 +22,8 @@ moved, the findings that moved between inhabitants, and where the focused inhabi
 recorded life diverged, so a kernel change is reviewed as a diff instead of a claim.
 Anomalies and findings are diagnostics, not proof that the world is broken.
 Scenarios: baseline, newcomer, storm, outage, isolation.
-Exit code 0 is clean, 1 is findings under --check, 3 is a determinism failure and
+Exit code 0 is clean, 1 is findings under --check, 3 is a determinism failure or a
+broken world invariant (listed under `invariants`) and
 2 is a usage error.\n";
 
 fn main() -> ExitCode {
@@ -146,6 +147,13 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
         || !report.checks.worker_identical
         || !report.checks.resume_identical
         || report.dropped_events > 0;
+    if !report.invariants.is_empty() {
+        eprintln!(
+            "sim_doctor: {} world invariants violated",
+            report.invariants.len()
+        );
+        return Ok(ExitCode::from(3));
+    }
     if broken {
         eprintln!("sim_doctor: determinism check failed");
         return Ok(ExitCode::from(3));

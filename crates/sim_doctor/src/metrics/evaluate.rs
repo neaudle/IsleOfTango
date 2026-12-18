@@ -5,8 +5,8 @@ mod samples;
 use samples::{Legs, Needs, ResidentSamples};
 use std::time::Instant;
 
-/// Runs one scenario and measures it. The kernel's own invariant checks run during
-/// the window, so a broken world fails the harness loudly rather than quietly.
+/// Runs one scenario and measures it. The kernel's invariant audit runs during the
+/// window and its violations are part of the report, so a broken world is named.
 pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     cfg.validate()?;
     let mut sim = cfg.scenario.build(cfg.seed, cfg.people)?;
@@ -52,6 +52,12 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     };
     let limit = 40;
     let mut folder = Folder::new(&sim, &settlement, &home, residents, limit, cfg.focus);
+    // The world audits itself twice a day; what it finds is reported, not panicked on.
+    let mut invariants: Vec<sim_core::Violation> = vec![];
+    let audit = |sim: &Sim, kept: &mut Vec<sim_core::Violation>| {
+        let room = 64usize.saturating_sub(kept.len());
+        kept.extend(sim.audit().into_iter().take(room));
+    };
     let advance_ms = replay::with_workers(cfg.workers, || {
         sim.parallel = cfg.workers > 1;
         let clock = Instant::now();
@@ -90,11 +96,11 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             sim.advance(end);
             folder.fold(&sim, cfg);
             if end.is_multiple_of(720) {
-                sim.check()
+                audit(&sim, &mut invariants)
             }
             at = end;
         }
-        sim.check();
+        audit(&sim, &mut invariants);
         Ok(clock.elapsed().as_millis() as u64)
     })?;
     let stats = &sim.state().stats;
@@ -337,6 +343,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         findings_truncated: folder.truncated,
         focus,
         checks,
+        invariants,
     })
 }
 

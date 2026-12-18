@@ -557,6 +557,22 @@ impl Sim {
                     });
                 }
             }
+            a.need(
+                agent.tidings.iter().all(|t| t.who != t.other && t.confidence > 0),
+                Claim,
+                &who,
+                || "holds a tiding about one resident alone, or one with no confidence".into(),
+            );
+            for (&j, bond) in &agent.bonds {
+                if let Some(r) = bond.rift {
+                    a.need(
+                        (r.blame == i || r.blame == j) && r.mediator.is_none_or(|m| m < n),
+                        Claim,
+                        &who,
+                        || format!("holds a rift with {j} that blames {} via {:?}", r.blame, r.mediator),
+                    );
+                }
+            }
             if let Some(job) = agent.workshop_task {
                 let place = self.things.record(job.thing).map(|r| r.place);
                 a.need(place == Some(Place::Carried(i)), Claim, &who, || {
