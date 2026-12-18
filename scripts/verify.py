@@ -22,7 +22,7 @@ GRAPHICS = ["sim_preview", "sim_inspector"]
 CORES = os.cpu_count() or 4
 # Machine-wide concurrency limits shared by every worktree: compiling and running test suites are
 # separate resources. Override with ISLE_SLOTS_BUILD / ISLE_SLOTS_TEST / ISLE_SLOTS_FULL.
-SLOTS = {k: int(os.environ.get(f"ISLE_SLOTS_{k.upper()}", d)) for k, d in (("build", 2), ("test", 2), ("full", 1))}
+SLOTS = {k: int(os.environ.get(f"ISLE_SLOTS_{k.upper()}", d)) for k, d in (("build", 2), ("test", 1), ("full", 1))}
 LOCKDIR = os.path.join(tempfile.gettempdir(), "isleoftango-locks")
 
 
@@ -77,6 +77,16 @@ else:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
 
+class Gate:
+    """No-op stand-in for Slot."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+
 def say(*a):
     print(*a, flush=True)
 
@@ -122,11 +132,14 @@ def compile_tests(graphics, release=False):
 
 
 def run_tests(exes, filt=None, ignored=False, label="tests"):
-    """Run test executables concurrently under one test slot. Returns (ok, rows)."""
+    """Run test executables concurrently under one test slot. Returns (ok, rows).
+
+    A name-filtered run is a few seconds, so it skips the queue instead of waiting behind a
+    35-second smoke run from another worktree."""
     os.makedirs(OUT, exist_ok=True)
     threads = os.environ.get("ISLE_TEST_THREADS") or str(max(2, CORES // SLOTS["test"]))
     t0 = time.time()
-    with Slot("test"):
+    with (Gate() if filt else Slot("test")):
         procs = []
         for pkg, kind, exe, cwd, name in exes:
             args = [exe] + ([filt] if filt else []) + (["--ignored"] if ignored else [])
