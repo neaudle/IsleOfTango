@@ -8,65 +8,6 @@ impl Sim {
             && now > a.last_chat + 105
             && now >= a.start + 10
     }
-    #[cfg(test)]
-    pub(super) fn contact(&self, i: Id) -> Option<(Id, i32)> {
-        // The last of equals, as `max_by_key` always chose.
-        let all = self.contacts(i);
-        let top = all.first()?.1;
-        all.into_iter().rfind(|x| x.1 == top)
-    }
-
-    /// Everyone at hand worth a word, the most wanted first.
-    pub(super) fn contacts(&self, i: Id) -> Vec<(Id, i32)> {
-        self.contact_candidates(i).unwrap_or_default()
-    }
-
-    fn contact_candidates(&self, i: Id) -> Option<Vec<(Id, i32)>> {
-        let a = self.get(i);
-        let now = self.s.clock.now;
-        let p = &self.s.data.people[i];
-        if now < a.last_chat + 115 {
-            return None;
-        }
-        let peers = &self.present[a.room];
-        let offset = (draw(self.s.seed, i, now + 1) as usize) % peers.len();
-        if peers.is_empty() {
-            return None;
-        }
-        let mut all: Vec<(Id, i32)> = peers
-            .iter()
-            .cycle()
-            .skip(offset)
-            .take(peers.len().min(8))
-            .copied()
-            .filter(|&j| i != j && self.available(j))
-            .map(|j| {
-                let bond = a.bonds.get(&j);
-                let score = 48
-                    + p.social / 2
-                    + if a.trial.is_some_and(|t| t.source == j) {
-                        22
-                    } else {
-                        0
-                    }
-                    + p.community / 5
-                    + a.mood
-                    + bond.map_or(0, |b| b.trust / 2 + b.owed * 9)
-                    // A friend is sought out; someone fallen out with is
-                    // avoided until the one choosing is ready to make it up.
-                    + if self.friends(i, j) { 14 } else { 0 }
-                    + bond.and_then(|b| b.rift).map_or(0, |_| {
-                        if self.ready(i, j) { 45 } else { -90 }
-                    })
-                    + (draw(self.s.seed, j, now) % 40) as i32;
-                (j, score)
-            })
-            .collect();
-        // Later of equals first, as `max_by_key` always chose.
-        all.reverse();
-        all.sort_by_key(|x| std::cmp::Reverse(x.1));
-        Some(all)
-    }
     pub(super) fn talk(&mut self, i: Id, j: Id) {
         let now = self.s.clock.now;
         let room = self.get(i).room;

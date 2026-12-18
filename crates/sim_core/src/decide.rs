@@ -372,10 +372,46 @@ impl Provider for Company {
                     .push((format!("calling on {}", sim.s.data.people[j].name), warmth));
             }
         }
-        for (j, score) in sim.contacts(i).into_iter().take(OFFERS) {
+        for (j, score) in talk_partners(sim, cx).into_iter().take(OFFERS) {
             out.add(Need::Company, Talk, a.room, score, Some(j));
         }
     }
+}
+
+/// Everyone at hand worth a word, the most wanted first. Friendship and
+/// quarrels are not weighed here: that is the `Bonds` bias's whole job.
+fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
+    let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
+    if now < a.last_chat + 115 {
+        return Vec::new();
+    }
+    let peers = &sim.present[a.room];
+    if peers.is_empty() {
+        return Vec::new();
+    }
+    let offset = (draw(sim.s.seed, i, now + 1) as usize) % peers.len();
+    let mut all: Vec<(Id, i32)> = peers
+        .iter()
+        .cycle()
+        .skip(offset)
+        .take(peers.len().min(8))
+        .copied()
+        .filter(|&j| i != j && sim.available(j))
+        .map(|j| {
+            let score = 48
+                + p.social / 2
+                + if a.trial.is_some_and(|t| t.source == j) { 22 } else { 0 }
+                + p.community / 5
+                + a.mood
+                + a.bonds.get(&j).map_or(0, |b| b.trust / 2 + b.owed * 9)
+                + (draw(sim.s.seed, j, now) % 40) as i32;
+            (j, score)
+        })
+        .collect();
+    // Later of equals first, as `max_by_key` always chose.
+    all.reverse();
+    all.sort_by_key(|x| std::cmp::Reverse(x.1));
+    all
 }
 
 /// A small adventure or task, weighed beside the pastime.
@@ -474,15 +510,19 @@ impl Bias for Bonds {
     fn name(&self) -> &'static str {
         "bond"
     }
-    fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
-        let Some(b) = o.peer.and_then(|j| cx.a.bonds.get(&j)) else {
+    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        let Some((j, b)) = o.peer.and_then(|j| Some((j, cx.a.bonds.get(&j)?))) else {
             return 0;
         };
-        // Returning a favor is how a quarrel gets mended; only idle talk shies from it.
-        if b.rift.is_some() && o.act == Talk {
-            -8
+        let talk = o.act == Talk;
+        // A friend is sought out for a word as well as for a visit.
+        let fond = if talk && b.friends.is_some() { 14 } else { 0 };
+        // Returning a favor is how a quarrel gets mended; only idle talk shies
+        // from it, until the one choosing is ready to make it up.
+        if b.rift.is_some() && talk {
+            fond - 8 + if sim.ready(cx.i, j) { 45 } else { -90 }
         } else if b.friends.is_some() {
-            6
+            fond + 6
         } else {
             (b.trust / 20).clamp(-4, 4)
         }
@@ -536,6 +576,28 @@ fn carries_on(g: &Intention, o: &Plan, now: Minute) -> bool {
 }
 
 impl Sim {
+    /// The talk partner the decision core rates highest, bonds included.
+    #[cfg(test)]
+    pub(super) fn contact(&self, i: Id) -> Option<(Id, i32)> {
+        let cx = self.context(i);
+        talk_partners(self, &cx)
+            .into_iter()
+            .map(|(j, s)| {
+                let o = Plan {
+                    packed: None,
+                    errand: None,
+                    chore: None,
+                    act: Talk,
+                    to: cx.a.room,
+                    score: s,
+                    peer: Some(j),
+                    why: None,
+                };
+                (j, s + Bonds.nudge(self, &cx, &o))
+            })
+            .rev()
+            .max_by_key(|x| x.1)
+    }
     /// How pressing each of a resident's needs is right now.
     pub fn needs(&self, i: Id) -> Needs {
         let a = self.get(i);
