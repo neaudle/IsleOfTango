@@ -16,6 +16,8 @@
 
 use super::*;
 
+mod outings;
+
 /// How many of the options weighed at a decision the resident keeps for the observer.
 const WEIGHED: usize = 4;
 /// An intention older than this is a habit of the morning, not a commitment.
