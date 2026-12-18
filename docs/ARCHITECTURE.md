@@ -40,6 +40,8 @@ Each scheduled resident follows the same rules at every location and zoom. Each 
 
 Regional walking times are estimates. Residents move on the room graph, which now reaches far landmarks over trails. Resource sites can supply work without a simulated expedition. Of the 4,300 islanders, 74 have schedules and 4,226 are a headcount. No camera-driven simulation tiers exist.
 
+The preview also draws a quay and dry apron at the landward end of each hand-placed harbor slip. These are rendered geometry only; the shared ground and routes are unchanged.
+
 `sim_preview/src/bridge.rs` owns Sim on a worker thread. It shares immutable roads and drainage and publishes a latest frame. Render frames can be skipped without skipping actions. The inspector uses egui. The CLI optionally archives SQLite history and the doctor measures behavior offline. Neither the camera nor archive changes a decision.
 
 ## Social continuity
