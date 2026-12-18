@@ -414,9 +414,10 @@ mod tests {
 
     #[test]
     fn isolation_tracks_completed_contact_instead_of_initial_bonds() {
-        let mut saw_isolation = false;
-        let mut saw_contact = false;
-        for seed in (0..=19).chain([42]) {
+        use rayon::prelude::*;
+        // Seeds are independent worlds: evaluate them in parallel, assert per seed.
+        let seeds: Vec<u64> = (0..=19).chain([42]).collect();
+        let outcomes: Vec<bool> = seeds.into_par_iter().map(|seed| {
             let scenario = Scenario::Isolation;
             let sim = scenario.build(seed, VILLAGE).unwrap();
             // The same resident the pack isolates: the last of a full village.
@@ -445,13 +446,12 @@ mod tests {
             assert_eq!(life.findings.iter().any(|f| f.kind == "isolated"), isolated);
             if isolated {
                 assert!(report.anomalies.isolated_residents > 0);
-                saw_isolation = true;
             } else {
                 assert!(life.partners > 0, "the invited resident also has a partner");
-                saw_contact = true;
             }
-        }
-        assert!(saw_isolation && saw_contact);
+            isolated
+        }).collect();
+        assert!(outcomes.iter().any(|&i| i) && outcomes.iter().any(|&i| !i));
     }
 
     #[test]
