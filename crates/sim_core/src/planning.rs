@@ -83,7 +83,7 @@ impl Sim {
                     counter.room,
                     a.hunger / 2
                         + if i64::from(a.hunger) + overnight as i64 > 430 {
-                            250
+                            if bedtime { 270 } else { 250 }
                         } else {
                             0
                         },
@@ -202,9 +202,9 @@ impl Sim {
             .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
             .max(0) as i32;
         add(Personal, gathering, 45 + noise + a.mood + appeal, None);
-        // Look where the favor happened. The creditor may be elsewhere.
-        if (17..21).contains(&hour)
-            && a.hunger < 230
+        // Return close to when the favor happened, using only the debtor's own
+        // memory of the time and place. The creditor may be elsewhere.
+        if a.hunger < 230
             && a.fatigue < 900
             && now >= a.last_chat + 115
             && let Some((j, room, _)) = a
@@ -212,8 +212,12 @@ impl Sim {
                 .iter()
                 .filter_map(|(&j, b)| {
                     let (room, when) = b.revisit?;
-                    (now >= when + 1440 && self.s.data.district(room) == local && room != a.room)
-                        .then_some((j, room, when))
+                    if now < when + 1440 || self.s.data.district(room) != local || room == a.room {
+                        return None;
+                    }
+                    let arrival = now + self.travel_minutes(i, a.room, room);
+                    let gap = (arrival % 1440).abs_diff(when % 1440);
+                    (gap.min(1440 - gap) <= 60).then_some((j, room, when))
                 })
                 .min_by_key(|&(_, _, when)| when)
         {
@@ -596,6 +600,36 @@ mod tests {
         crate::tests::relocate(&mut sim, 0, first.to);
         assert_ne!(sim.choose(0).0.to, first.to);
     }
+    #[test]
+    fn a_counter_meal_can_win_against_sleep_to_cover_a_long_morning_walk() {
+        // Recreate a choice the year-scale experiment produced at the Reach counter.
+        let mut sim = Sim::new(42, VILLAGE);
+        let resident = 65;
+        let room = sim
+            .s
+            .data
+            .objects
+            .iter()
+            .find(|counter| counter.key == "reach-main")
+            .unwrap()
+            .room;
+        sim.s.clock.now = 4363;
+        crate::tests::relocate(&mut sim, resident, room);
+        let agent = sim.edit(resident);
+        agent.inventory.fill(ItemStack::default());
+        agent.fatigue = 1039;
+        agent.hunger = 165;
+        let (plan, trace) = sim.choose(resident);
+        assert_eq!(
+            (plan.act, plan.to, plan.packed),
+            (Eat, room, None),
+            "{trace}"
+        );
+
+        sim.edit(resident).hunger = 0;
+        assert_eq!(sim.choose(resident).0.act, Sleep);
+    }
+
     #[test]
     fn missed_counters_are_private_and_expire() {
         let mut sim = Sim::new(42, VILLAGE);
