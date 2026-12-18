@@ -1,0 +1,12 @@
+key = "wash-up"
+name = "Wash the dishes"
+verb = "washing the dishes"
+line = "washed the dishes"
+kind = "wash"
+venue = "home"
+minutes = 20
+domain = "craft"
+needs = ["wash"]
+wear = 1
+dishes = -9
+mood = 2

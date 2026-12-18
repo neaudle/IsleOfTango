@@ -1,5 +1,11 @@
 # Development handoff
 
+## 18 December 2026 / Physical objects and everyday activities (branch claude/objects, worktree C:\IsleOfTango-objects)
+
+Objective: residents interact with real objects: individual tools and household equipment with identity, owner, wear and place; containers in homes and workplaces; a shared chore mechanism (cook, eat at home, clean, tidy, mend, maintain, store, shop); lending and return; workplace chains; shared activities; observation; persistence. Checklist and acceptance scenarios: [docs/OBJECTS.md](docs/OBJECTS.md).
+
+State: step 1 done in the tree (uncommitted until `smoke` passes): `things.rs` is now the one registry of individual objects (`Place::{Room,Carried,Stored}`, `Owner`, `Loan`, serial counter), `objects.rs` owns take/put/set-down/lend/give/wear, tools left `ItemStack` (stacks are now only meals, groceries, supplies). `initial_state` writes boats and tools into `State.things`. Next: household containers and equipment content, `chores.rs`, `Agent.task`, planner option, lending/return, events, tests for the 12 acceptance scenarios.
+
 ## 18 December 2026 / Backlog sweep (branch claude/backlog-sweep, worktree C:\IsleOfTango-backlog-sweep)
 
 `full` PASSED on ed5be42 (on main, 143 s). Worktree C:\IsleOfTango-backlog-sweep may be removed once next work starts elsewhere.

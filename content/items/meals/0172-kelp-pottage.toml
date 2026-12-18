@@ -1,0 +1,5 @@
+key = "kelp-pottage"
+name = "Kelp pottage"
+category = "meal"
+stack = 2
+hunger = 180

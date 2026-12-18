@@ -1,0 +1,5 @@
+key = "fish-porridge"
+name = "Fish porridge"
+category = "meal"
+stack = 2
+hunger = 210

@@ -1,0 +1,6 @@
+key = "tarred-twine-bay"
+workplace = "bay-council"
+inputs = [{ resource = "tarred-rope", kg = 2 }]
+output = "tarred-twine"
+container = "bay-pantry"
+count = 4

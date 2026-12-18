@@ -1,0 +1,6 @@
+key = "stove-wood"
+name = "Split stove wood"
+category = "supply"
+stack = 4
+hunger = 0
+price = 1

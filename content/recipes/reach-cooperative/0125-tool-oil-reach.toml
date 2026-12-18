@@ -1,0 +1,6 @@
+key = "tool-oil-reach"
+workplace = "reach-cooperative"
+inputs = [{ resource = "groundfish", kg = 2 }]
+output = "tool-oil"
+container = "reach-pantry"
+count = 3

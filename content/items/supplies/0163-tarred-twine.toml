@@ -1,0 +1,6 @@
+key = "tarred-twine"
+name = "Tarred twine"
+category = "supply"
+stack = 4
+hunger = 0
+price = 1

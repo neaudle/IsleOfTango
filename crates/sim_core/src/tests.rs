@@ -19,6 +19,54 @@ pub(super) fn relocate(sim: &mut Sim, person: Id, room: Id) {
     agent.seat = None;
 }
 
+/// Every individual object of an item, in serial order.
+pub(super) fn things_of(sim: &Sim, item: Id) -> Vec<u32> {
+    sim.things
+        .serials()
+        .into_iter()
+        .filter(|&t| sim.thing_item(t) == Some(item))
+        .collect()
+}
+/// How many of an item hang in a container.
+pub(super) fn stored_count(sim: &Sim, container: Id, item: Id) -> usize {
+    sim.things_at(Place::Stored(container))
+        .into_iter()
+        .filter(|&t| sim.thing_item(t) == Some(item))
+        .count()
+}
+/// Wear left on the one example of an item in a container (0 when none).
+pub(super) fn stored_uses(sim: &Sim, container: Id, item: Id) -> i32 {
+    sim.things_at(Place::Stored(container))
+        .into_iter()
+        .filter(|&t| sim.thing_item(t) == Some(item))
+        .map(|t| sim.thing(t).unwrap().left)
+        .sum()
+}
+/// Hang a worn example of an item in a container, replacing any there.
+pub(super) fn hang(sim: &mut Sim, container: Id, item: Id, uses: i32) -> u32 {
+    for t in sim.things_at(Place::Stored(container)) {
+        if sim.thing_item(t) == Some(item) {
+            sim.things.remove(t);
+        }
+    }
+    let owner = match sim.s.data.items[item].work_room {
+        Some(room) => Owner::Workplace(room),
+        None => Owner::Nobody,
+    };
+    let t = sim.spawn_object(item, owner, Place::Stored(container));
+    sim.things
+        .set::<crate::things::Durability>(t, |d| d.0 = uses);
+    t
+}
+/// Remove every tool and piece of equipment from the island.
+pub(super) fn remove_tools(sim: &mut Sim) {
+    for t in sim.things.serials() {
+        if sim.thing_item(t).is_some() {
+            sim.things.remove(t);
+        }
+    }
+}
+
 pub(super) fn room(data: &Content, key: &str) -> Id {
     data.rooms.iter().position(|r| r.key == key).unwrap()
 }

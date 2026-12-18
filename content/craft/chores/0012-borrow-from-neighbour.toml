@@ -1,0 +1,10 @@
+key = "borrow-from-neighbour"
+name = "Borrow from a neighbour"
+verb = "knocking at a neighbour's door"
+line = "borrowed something from a neighbour"
+kind = "borrow"
+venue = "neighbour"
+minutes = 10
+domain = "social"
+wear = 0
+mood = 6

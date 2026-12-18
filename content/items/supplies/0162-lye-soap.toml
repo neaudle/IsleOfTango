@@ -1,0 +1,6 @@
+key = "lye-soap"
+name = "Lye soap"
+category = "supply"
+stack = 4
+hunger = 0
+price = 1

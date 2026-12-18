@@ -1,0 +1,12 @@
+key = "oil-and-whet-tools"
+name = "Oil and whet the tools"
+verb = "oiling and whetting tools"
+line = "oiled and whetted the tools"
+kind = "maintain"
+venue = "home"
+minutes = 25
+domain = "craft"
+needs = ["sharpen"]
+consumes = [{ item = "tool-oil", count = 1 }]
+wear = 1
+mood = 4

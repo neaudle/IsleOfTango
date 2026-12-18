@@ -175,7 +175,7 @@ impl Stories {
                 Some(root) => root,
                 None => return,
             },
-            Payload::Item { .. } if e.kind == "handover" => {
+            Payload::Object { .. } if e.kind == "handover" => {
                 // A tool put into the helped resident's hands at that very
                 // minute is part of the same half hour, and is the plainest
                 // thing to report about it.
@@ -387,7 +387,9 @@ impl Stories {
         )
         .unwrap();
         if let Some(tool) = &hand.tool
-            && let Payload::Item { item, .. } = tool.payload
+            && let Payload::Object {
+                item: Some(item), ..
+            } = tool.payload
         {
             write!(story, " The {} changed hands there.", d.items[item].name).unwrap();
         }
@@ -997,14 +999,16 @@ fn help_written_as_the_kernel_writes_it(
             recipient,
             Some(helper),
             "handover",
-            "items",
+            "objects",
             at,
             vec![asked.id],
-            Payload::Item {
-                item,
-                container: None,
-                quantity: 1,
-                used: false,
+            Payload::Object {
+                thing: 0,
+                item: Some(item),
+                from: Place::Room(bench),
+                to: Place::Carried(recipient),
+                owner: Owner::Workplace(bench),
+                act: ObjectAct::Lent,
             },
         )
     });
@@ -1143,7 +1147,7 @@ fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
                 handed_over += 1;
                 assert_eq!(
                     (tool.kind.as_str(), tool.system.as_str()),
-                    ("handover", "items"),
+                    ("handover", "objects"),
                     "a typed handover: {tool:?}"
                 );
                 assert_eq!(
@@ -1152,7 +1156,10 @@ fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
                     "into the helped resident's hands"
                 );
                 assert_eq!((tool.room, tool.time), (bench, hand.asked.time));
-                let Payload::Item { item, .. } = tool.payload else {
+                let Payload::Object {
+                    item: Some(item), ..
+                } = tool.payload
+                else {
                     panic!("a tool by name: {tool:?}");
                 };
                 assert!(
@@ -1193,7 +1200,10 @@ fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
     let Some(tool) = &hand.tool else {
         unreachable!("the focus case is a handover");
     };
-    let Payload::Item { item, .. } = tool.payload else {
+    let Payload::Object {
+        item: Some(item), ..
+    } = tool.payload
+    else {
         unreachable!("a handover names a tool");
     };
     let (bench, tool_name) = (
@@ -1308,7 +1318,7 @@ fn a_typed_handover_names_the_tool_and_the_help_without_one_names_none() {
     assert!(no_handed.is_none(), "the second help wrote none");
     assert_eq!(
         (handed.kind.as_str(), handed.system.as_str()),
-        ("handover", "items"),
+        ("handover", "objects"),
         "a typed handover: {handed:?}"
     );
     assert_eq!(
@@ -1325,7 +1335,7 @@ fn a_typed_handover_names_the_tool_and_the_help_without_one_names_none() {
     assert!(
         matches!(
             handed.payload,
-            Payload::Item { item, container: None, quantity: 1, used: false }
+            Payload::Object { item: Some(item), act: ObjectAct::Lent, .. }
             if item == tool
         ),
         "and names the tool: {handed:?}"
@@ -1643,6 +1653,7 @@ fn help_and_the_walk_it_sends(
             peer: Some(giver),
             score: 62,
             errand: None,
+            chore: None,
         }),
     );
     (helped.id, chose.id)

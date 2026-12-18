@@ -10,6 +10,15 @@ pub struct Aid {
     pub strain_before: i32,
     pub relief: i32,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChoreStage {
+    Begun,
+    Resumed,
+    Broken,
+    Done,
+    Abandoned,
+    Failed,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
     Barter {
@@ -171,6 +180,23 @@ pub enum Payload {
         thing: u32,
         fault: Option<usize>,
         left: i32,
+    },
+    /// An everyday chore: begun, taken up again, broken off, finished, given
+    /// up, or not possible. `with` is a household member who shared it.
+    Chore {
+        chore: Id,
+        stage: ChoreStage,
+        minutes: u64,
+        with: Option<Id>,
+    },
+    /// An individual object moved, changed hands, was lent, returned or lost.
+    Object {
+        thing: u32,
+        item: Option<Id>,
+        from: Place,
+        to: Place,
+        owner: Owner,
+        act: ObjectAct,
     },
     Failure,
 }

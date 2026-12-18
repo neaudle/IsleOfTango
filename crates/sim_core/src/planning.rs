@@ -41,12 +41,18 @@ impl Sim {
             town.primary
         };
         let service = if waiting(service) { alternate } else { service };
-        let packed = self.carried_meal(i);
+        // A meal in hand, or else one in the larder of the home they are in.
+        let packed = self.carried_meal(i).or_else(|| {
+            (a.room == p.home && p.machine.is_none())
+                .then(|| self.larder_meal(p.home))
+                .flatten()
+        });
         let mut options = vec![];
         let mut add = |act, to, score, peer| {
             options.push(Plan {
                 packed: if act == Eat { packed } else { None },
                 errand: None,
+                chore: None,
                 act,
                 to,
                 score: score - if a.room == to { 0 } else { 6 },
@@ -211,6 +217,20 @@ impl Sim {
                 score: 45 + noise + a.mood + appeal - if a.room == room { 0 } else { 6 },
                 peer: None,
                 errand: Some(k),
+                chore: None,
+            });
+        }
+        // An everyday chore: the floor, the dishes, the larder, a pot to
+        // borrow, whatever the home and the hands say wants doing.
+        if let Some(o) = self.chore_offer(i) {
+            options.push(Plan {
+                packed: None,
+                errand: None,
+                chore: Some(o.chore),
+                act: Personal,
+                to: o.room,
+                peer: o.peer,
+                score: o.score - if a.room == o.room { 0 } else { 6 },
             });
         }
         let unheeded = options
@@ -375,6 +395,7 @@ mod tests {
         let option = |act, to| Plan {
             packed: None,
             errand: None,
+            chore: None,
             act,
             to,
             peer: None,

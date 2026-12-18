@@ -1,0 +1,6 @@
+key = "berry-preserve-bay"
+workplace = "bay-upper-meadow"
+inputs = [{ resource = "wild-berries", kg = 3 }]
+output = "berry-preserve"
+container = "bay-pantry"
+count = 4

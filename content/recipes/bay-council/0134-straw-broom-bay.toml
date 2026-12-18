@@ -1,0 +1,5 @@
+key = "straw-broom-bay"
+workplace = "bay-council"
+inputs = [{ resource = "tarred-rope", kg = 1 }]
+output = "straw-broom"
+container = "bay-pantry"

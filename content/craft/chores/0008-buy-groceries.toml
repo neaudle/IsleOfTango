@@ -1,0 +1,10 @@
+key = "buy-groceries"
+name = "Buy groceries"
+verb = "shopping for the larder"
+line = "went shopping"
+kind = "shop"
+venue = "shop"
+minutes = 20
+domain = "social"
+wear = 0
+mood = 4

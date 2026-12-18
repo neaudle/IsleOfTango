@@ -1,0 +1,5 @@
+key = "implement"
+name = "implement"
+class = "implement"
+durability = 0
+traits = ["handheld"]

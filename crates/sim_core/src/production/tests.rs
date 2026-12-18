@@ -1,28 +1,13 @@
 use super::*;
-use crate::tests::{relocate, room};
+use crate::tests::{hang, relocate, remove_tools, room, stored_count, stored_uses};
 fn clear_stored_tools(sim: &mut Sim) {
-    for container in 0..sim.s.data.containers.len() {
-        if sim.s.data.containers[container].category != "storage" {
-            continue;
-        }
-        for item in 0..sim.s.data.items.len() {
-            if sim.s.data.items[item].category == "tool" {
-                sim.s.container_inventory[container][item] = ItemStack::default();
-            }
-        }
-    }
+    remove_tools(sim);
 }
 
 #[test]
 fn harvest_is_routed_to_service_or_material_inventory() {
     let mut sim = Sim::new(42, VILLAGE);
     clear_stored_tools(&mut sim);
-    for item in 0..sim.s.data.items.len() {
-        if sim.s.data.items[item].category == "tool" {
-            sim.edit(0).inventory[item].count = 0;
-            sim.edit(0).inventory[item].uses = 0;
-        }
-    }
     let fish = sim
         .s
         .data
@@ -128,8 +113,7 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
         .find(|person| person.job == work && sim.may_make(person.id, &sim.s.data.recipes[0]))
         .unwrap()
         .id;
-    assert_eq!(sim.get(worker).inventory[net].count, 0);
-    assert_eq!(sim.container_item_count(cabinet, net), Some(0));
+    assert_eq!(stored_count(&sim, cabinet, net), 0);
     let recipe = sim
         .s
         .data
@@ -147,24 +131,14 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
     let tool_uses = sim.s.data.items[net].uses;
     let bonus = sim.s.data.items[net].harvest_bonus;
     let base = sim.s.data.resources[fish].take;
-    sim.s.container_inventory[cabinet][net].uses = 1;
-    if let Some(field_kit) = sim
-        .s
-        .data
-        .items
-        .iter()
-        .position(|item| item.key == "field-kit")
-    {
-        sim.edit(worker).inventory[field_kit].count = 0;
-        sim.edit(worker).inventory[field_kit].uses = 0;
-    }
+    hang(&mut sim, cabinet, net, 1);
 
     let service = sim.s.data.resources[fish].service.unwrap();
     let before = sim.s.stock[service];
     sim.harvest(worker, work);
     assert_eq!(sim.s.stock[service], before + base + bonus);
-    assert_eq!(sim.container_item_count(cabinet, net), Some(0));
-    assert_eq!(sim.s.container_inventory[cabinet][net].uses, 0);
+    assert_eq!(stored_count(&sim, cabinet, net), 0);
+    assert_eq!(stored_uses(&sim, cabinet, net), 0);
     assert_eq!(sim.s.stats.item_used, 1);
     assert!(
         sim.s
@@ -186,8 +160,8 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
 
     let (state, agents) = sim.snapshot();
     let restored = Sim::restore(state, agents).unwrap();
-    assert_eq!(restored.container_item_count(cabinet, net), Some(0));
-    assert_eq!(restored.s.container_inventory[cabinet][net].uses, 0);
+    assert_eq!(stored_count(&restored, cabinet, net), 0);
+    assert_eq!(stored_uses(&restored, cabinet, net), 0);
     let before = sim.s.stock[service];
     sim.harvest(worker, work);
     assert_eq!(sim.s.stock[service], before + base);
@@ -203,16 +177,16 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
             .saturating_add(sim.s.data.resources[input.resource_id].daily_use);
     }
     assert!(sim.craft_at(worker, work));
-    assert_eq!(sim.container_item_count(cabinet, net), Some(1));
-    assert_eq!(sim.s.container_inventory[cabinet][net].uses, tool_uses);
+    assert_eq!(stored_count(&sim, cabinet, net), 1);
+    assert_eq!(stored_uses(&sim, cabinet, net), tool_uses as i32);
     let before = sim.s.stock[service];
     sim.harvest(worker, work);
     assert_eq!(
         sim.s.stock[service],
         before + base + sim.s.data.items[net].ability(ItemAbilityKind::Harvest, tool_uses)
     );
-    assert_eq!(sim.s.container_inventory[cabinet][net].uses, tool_uses - 1);
-    assert_eq!(sim.container_item_count(cabinet, net), Some(1));
+    assert_eq!(stored_uses(&sim, cabinet, net), tool_uses as i32 - 1);
+    assert_eq!(stored_count(&sim, cabinet, net), 1);
 }
 
 #[test]
@@ -333,6 +307,7 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
         Plan {
             packed: None,
             errand: None,
+            chore: None,
             act: Work,
             to: workplace,
             peer: None,
@@ -342,7 +317,7 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
     let work_end = sim.get(worker).end;
     sim.advance(work_end);
     assert_eq!(sim.s.stats.crafted, 1);
-    assert_eq!(sim.container_item_count(container, item), Some(1));
+    assert_eq!(stored_count(&sim, container, item), 1);
     for input in &recipe.inputs {
         assert_eq!(
             sim.s.resources[input.resource_id].stored,
@@ -350,8 +325,8 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
         );
     }
     assert_eq!(
-        sim.s.container_inventory[container][item].uses,
-        sim.s.data.items[item].uses
+        stored_uses(&sim, container, item),
+        sim.s.data.items[item].uses as i32
     );
     assert!(matches!(
         &sim
@@ -383,7 +358,7 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
         .iter()
         .position(|resource| resource.work == workplace)
         .unwrap();
-    sim.s.container_inventory[container][item].uses = 1;
+    hang(&mut sim, container, item, 1);
     let service = sim.s.data.resources[fish].service.unwrap();
     let stock_before_harvest = sim.s.stock[service];
     let expected_harvest = sim.s.data.resources[fish]
@@ -394,8 +369,8 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
         sim.s.stock[service],
         stock_before_harvest + expected_harvest
     );
-    assert_eq!(sim.s.container_inventory[container][item].count, 0);
-    assert_eq!(sim.s.container_inventory[container][item].uses, 0);
+    assert_eq!(stored_count(&sim, container, item), 0);
+    assert_eq!(stored_uses(&sim, container, item), 0);
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Harvest {
@@ -407,15 +382,15 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
     assert!(sim.recipe_ready(&recipe));
     assert!(sim.craft_at(worker, workplace));
     assert_eq!(sim.s.stats.crafted, 2);
-    assert_eq!(sim.container_item_count(container, item), Some(1));
+    assert_eq!(stored_count(&sim, container, item), 1);
 
     let (state, agents) = sim.snapshot();
     let restored = Sim::restore(state, agents).unwrap();
     assert_eq!(restored.s.stats.crafted, 2);
-    assert_eq!(restored.container_item_count(container, item), Some(1));
+    assert_eq!(stored_count(&restored, container, item), 1);
     assert_eq!(
-        restored.s.container_inventory[container][item].uses,
-        sim.s.container_inventory[container][item].uses
+        stored_uses(&restored, container, item),
+        stored_uses(&sim, container, item)
     );
 }
 
@@ -470,13 +445,7 @@ fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
     // By hand a trip is HAND_KG; the shift allows as many trips as the walk lets it.
     sim.s.resources[j].gathered = 5000;
     sim.s.resources[j].stored = 0;
-    for container in 0..sim.s.data.containers.len() {
-        for item in 0..sim.s.data.items.len() {
-            if sim.s.data.items[item].carry_kg > 0 {
-                sim.s.container_inventory[container][item] = ItemStack::default();
-            }
-        }
-    }
+    remove_tools(&mut sim);
     assert!(sim.haul(worker, work));
     let by_hand = sim.s.resources[j].stored;
     assert!(by_hand >= HAND_KG && by_hand % HAND_KG == 0);
@@ -502,12 +471,11 @@ fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
         .iter()
         .position(|c| c.category == "storage" && c.room == Some(work))
         .unwrap();
-    sim.s.container_inventory[cabinet][cart].count = 1;
-    sim.s.container_inventory[cabinet][cart].uses = 5;
+    hang(&mut sim, cabinet, cart, 5);
     sim.s.resources[j].stored = 0;
     assert!(sim.haul(worker, work));
     assert!(sim.s.resources[j].stored > by_hand);
-    assert_eq!(sim.s.container_inventory[cabinet][cart].uses, 4);
+    assert_eq!(stored_uses(&sim, cabinet, cart), 4);
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Haul { vehicle: Some(v), .. } if *v == cart
@@ -644,14 +612,14 @@ fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
         "{delivered:?}"
     );
     let (_, tongs, cabinet) = the_tongs(&sim);
-    assert_eq!(sim.container_item_count(cabinet, tongs), Some(0));
+    assert_eq!(stored_count(&sim, cabinet, tongs), 0);
     let crafted = sim.state().stats.crafted;
     // The job is worked by whoever next works the bench: the steel only opens
     // the door, it does not do the work.
     let mut made = vec![];
     for _ in 0..144 {
         sim.advance(sim.state().clock.now + 10);
-        if sim.container_item_count(cabinet, tongs) == Some(1) {
+        if stored_count(&sim, cabinet, tongs) == 1 {
             made = sim
                 .state()
                 .events
@@ -667,8 +635,8 @@ fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
         "the forge works something after the steel arrives"
     );
     assert_eq!(
-        sim.container_item_count(cabinet, tongs),
-        Some(1),
+        stored_count(&sim, cabinet, tongs),
+        1,
         "the tongs the steel was fetched for are made"
     );
     assert!(!made.is_empty(), "the deferred job is worked by the forge");

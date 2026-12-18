@@ -64,8 +64,36 @@ pub struct Placed {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Place {
+    /// Lying in a room: set down, left out, moored.
     Room(Id),
+    /// In a resident's hands or on their person.
     Carried(Id),
+    /// In a container (cabinet, cupboard, shelf, crate, bag), by container ordinal.
+    Stored(Id),
+}
+
+/// Who a thing belongs to. Ownership is separate from where the thing is:
+/// a borrowed tool is carried by the borrower and still belongs to its owner.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Owner {
+    #[default]
+    Nobody,
+    Person(Id),
+    /// Everyone who lives in this home room.
+    Household(Id),
+    /// The people who work in this room.
+    Workplace(Id),
+}
+
+/// A thing that is out on loan: who has it, since when, and when it was
+/// promised back. `asked` counts the times the owner has asked for it back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Loan {
+    pub to: Id,
+    pub since: Minute,
+    pub due: Minute,
+    #[serde(default)]
+    pub asked: u8,
 }
 
 /// The save form of a thing: its components, plainly.
@@ -81,54 +109,95 @@ pub struct ThingRecord {
     /// The resident aboard or in charge of it, when it is in use.
     #[serde(default)]
     pub user: Option<Id>,
+    /// The authored item this is one example of, for tools and household
+    /// equipment. Wear is `left`, counted in uses.
+    #[serde(default)]
+    pub item: Option<Id>,
+    #[serde(default)]
+    pub owner: Owner,
+    #[serde(default)]
+    pub loan: Option<Loan>,
+    /// The last resident to put it somewhere: the one who knows where it is.
+    #[serde(default)]
+    pub handler: Option<Id>,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Serial(u32);
+pub(super) struct Serial(pub(super) u32);
 #[derive(Component, Clone, Copy)]
-struct Of(Id);
+pub(super) struct Of(pub(super) Id);
 #[derive(Component, Clone)]
-struct Called(String);
+pub(super) struct Called(pub(super) String);
 #[derive(Component, Clone, Copy)]
-struct Durability(i32);
+pub(super) struct Durability(pub(super) i32);
 #[derive(Component, Clone)]
-struct Defects(Vec<(usize, Minute)>);
+pub(super) struct Defects(pub(super) Vec<(usize, Minute)>);
 #[derive(Component, Clone, Copy)]
-struct Whereabouts(Place);
+pub(super) struct Whereabouts(pub(super) Place);
 #[derive(Component, Clone, Copy)]
-struct User(Option<Id>);
+pub(super) struct User(pub(super) Option<Id>);
+#[derive(Component, Clone, Copy)]
+pub(super) struct Instance(pub(super) Option<Id>);
+#[derive(Component, Clone, Copy)]
+pub(super) struct Owned(pub(super) Owner);
+#[derive(Component, Clone, Copy)]
+pub(super) struct Lent(pub(super) Option<Loan>);
+#[derive(Component, Clone, Copy)]
+pub(super) struct Handled(pub(super) Option<Id>);
 
 /// The ECS world of things and the index that orders it.
 #[derive(Default)]
 pub(super) struct Things {
-    world: World,
-    index: BTreeMap<u32, Entity>,
+    pub(super) world: World,
+    pub(super) index: BTreeMap<u32, Entity>,
+    /// The next serial to hand out. Serials are never reused.
+    pub(super) next: u32,
 }
 
 impl Things {
-    pub(super) fn spawn(records: &[ThingRecord]) -> Self {
+    pub(super) fn spawn(records: &[ThingRecord], next: u32) -> Self {
         let mut t = Self::default();
+        t.next = next;
         for r in records {
-            let e = t
-                .world
-                .spawn((
-                    Serial(r.serial),
-                    Of(r.kind),
-                    Called(r.name.clone()),
-                    Durability(r.left),
-                    Defects(r.defects.clone()),
-                    Whereabouts(r.place),
-                    User(r.user),
-                ))
-                .id();
-            t.index.insert(r.serial, e);
+            t.insert(r);
         }
         t
+    }
+    pub(super) fn insert(&mut self, r: &ThingRecord) {
+        let e = self
+            .world
+            .spawn((
+                Serial(r.serial),
+                Of(r.kind),
+                Called(r.name.clone()),
+                Durability(r.left),
+                Defects(r.defects.clone()),
+                Whereabouts(r.place),
+                User(r.user),
+                Instance(r.item),
+                Owned(r.owner),
+                Lent(r.loan),
+                Handled(r.handler),
+            ))
+            .id();
+        self.index.insert(r.serial, e);
+        self.next = self.next.max(r.serial + 1);
+    }
+    /// A new thing: it takes the next serial.
+    pub(super) fn add(&mut self, mut r: ThingRecord) -> u32 {
+        r.serial = self.next;
+        self.insert(&r);
+        r.serial
+    }
+    pub(super) fn remove(&mut self, serial: u32) {
+        if let Some(e) = self.index.remove(&serial) {
+            self.world.despawn(e);
+        }
     }
     pub(super) fn records(&self) -> Vec<ThingRecord> {
         self.index.keys().filter_map(|&s| self.record(s)).collect()
     }
-    fn record(&self, serial: u32) -> Option<ThingRecord> {
+    pub(super) fn record(&self, serial: u32) -> Option<ThingRecord> {
         let e = *self.index.get(&serial)?;
         let w = &self.world;
         Some(ThingRecord {
@@ -139,15 +208,19 @@ impl Things {
             defects: w.get::<Defects>(e)?.0.clone(),
             place: w.get::<Whereabouts>(e)?.0,
             user: w.get::<User>(e)?.0,
+            item: w.get::<Instance>(e)?.0,
+            owner: w.get::<Owned>(e)?.0,
+            loan: w.get::<Lent>(e)?.0,
+            handler: w.get::<Handled>(e)?.0,
         })
     }
     pub(super) fn name(&self, serial: u32) -> String {
         self.record(serial).map_or_else(String::new, |r| r.name)
     }
-    fn serials(&self) -> Vec<u32> {
+    pub(super) fn serials(&self) -> Vec<u32> {
         self.index.keys().copied().collect()
     }
-    fn set<C: Component<Mutability = bevy_ecs::component::Mutable>>(
+    pub(super) fn set<C: Component<Mutability = bevy_ecs::component::Mutable>>(
         &mut self,
         serial: u32,
         f: impl FnOnce(&mut C),
@@ -166,6 +239,7 @@ impl Sim {
     }
     pub(super) fn sync_things(&mut self) {
         self.s.things = self.things.records();
+        self.s.thing_next = self.things.next;
     }
     fn kind_of(&self, serial: u32) -> &ThingKind {
         let e = self.things.index[&serial];
@@ -366,27 +440,10 @@ impl Sim {
         );
         true
     }
-    /// Spawn from the save, or from the authored placements for a new island.
+    /// Spawn from the save. `initial_state` writes the authored boats, tools
+    /// and household equipment into `State::things`, so the save is the only
+    /// authority on what exists and where.
     pub(super) fn things_from(s: &State) -> Things {
-        if s.things.is_empty() && !s.data.things.is_empty() {
-            let records: Vec<_> = s
-                .data
-                .things
-                .iter()
-                .enumerate()
-                .map(|(n, p)| ThingRecord {
-                    serial: n as u32,
-                    kind: p.kind,
-                    name: p.name.clone(),
-                    left: s.data.thing_kinds[p.kind].durability,
-                    defects: vec![],
-                    place: Place::Room(p.at),
-                    user: None,
-                })
-                .collect();
-            Things::spawn(&records)
-        } else {
-            Things::spawn(&s.things)
-        }
+        Things::spawn(&s.things, s.thing_next)
     }
 }

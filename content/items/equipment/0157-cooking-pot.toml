@@ -1,0 +1,8 @@
+key = "cooking-pot"
+name = "Iron cooking pot"
+category = "equipment"
+stack = 1
+hunger = 0
+functions = ["cook"]
+uses = 400
+price = 4

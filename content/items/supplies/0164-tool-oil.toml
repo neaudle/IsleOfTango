@@ -1,0 +1,6 @@
+key = "tool-oil"
+name = "Tool oil"
+category = "supply"
+stack = 4
+hunger = 0
+price = 1

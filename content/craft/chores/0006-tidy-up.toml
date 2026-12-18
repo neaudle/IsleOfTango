@@ -1,0 +1,9 @@
+key = "tidy-up"
+name = "Tidy up"
+verb = "tidying up"
+line = "put away what had been left lying about"
+kind = "tidy"
+venue = "home"
+minutes = 10
+domain = "craft"
+wear = 0

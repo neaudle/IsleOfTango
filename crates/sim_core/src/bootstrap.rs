@@ -15,6 +15,7 @@ impl Sim {
         let ground = geography::ground::Ground::new(seed, &data);
         data.add_outposts(&network, &ground);
         data.add_sea_rooms(&ground);
+        data.add_households();
         data.resolve().unwrap();
         assert!(n >= 15);
         data.people.truncate(n);
@@ -40,6 +41,7 @@ impl Sim {
             }
         }
         let mut agents = vec![];
+        let mut personal_tools: Vec<(Id, Id)> = vec![];
         for (i, p) in data.people.iter().enumerate() {
             assert_eq!(p.id, i);
             let end = if p.machine.is_some() {
@@ -81,14 +83,14 @@ impl Sim {
                 let mut carried = 0;
                 if let Some(item) = data.items.iter().position(|item| item.key == "rain-cape") {
                     if draw(seed, i, 11) % 3 == 0 {
-                        inventory[item] = ItemStack::one(&data.items[item]);
+                        inventory[item] = ItemStack::of(1);
                         carried += 1;
                     }
                 }
                 if carried < carried_capacity {
                     if let Some(item) = data.items.iter().position(|item| item.key == "field-kit") {
                         if draw(seed, i, 12) % 4 == 0 {
-                            inventory[item] = ItemStack::one(&data.items[item]);
+                            personal_tools.push((item, i));
                         }
                     }
                 }
@@ -142,6 +144,10 @@ impl Sim {
                 boat: None,
                 errand: None,
                 errands: BTreeMap::new(),
+                chore_run: None,
+                task: None,
+                lacks: None,
+                chores: BTreeMap::new(),
                 retry_meal: BTreeMap::new(),
                 inventory,
                 seat: None,
@@ -175,6 +181,40 @@ impl Sim {
         }
         let mut container_inventory =
             vec![vec![ItemStack::default(); data.items.len()]; data.containers.len()];
+        // The boats lie at their moorings.
+        let mut things: Vec<ThingRecord> = data
+            .things
+            .iter()
+            .enumerate()
+            .map(|(n, p)| ThingRecord {
+                serial: n as u32,
+                kind: p.kind,
+                name: p.name.clone(),
+                left: data.thing_kinds[p.kind].durability,
+                defects: vec![],
+                place: Place::Room(p.at),
+                user: None,
+                item: None,
+                owner: Owner::Nobody,
+                loan: None,
+                handler: None,
+            })
+            .collect();
+        let implement = data.implement_kind();
+        let made =
+            |data: &Content, item: Id, owner: Owner, place: Place, serial: usize| ThingRecord {
+                serial: serial as u32,
+                kind: implement,
+                name: data.items[item].name.clone(),
+                left: data.items[item].uses as i32,
+                defects: vec![],
+                place,
+                user: None,
+                item: Some(item),
+                owner,
+                loan: None,
+                handler: None,
+            };
         // The tool a piece of work is done with hangs in the room that work is
         // done in: content pairs the two, a tool naming the room it is a tool
         // for and a cabinet naming the room it stands in. One tool hangs in one
@@ -195,9 +235,27 @@ impl Sim {
                 })
             };
             if let Some(cabinet) = in_room(true).or_else(|| in_room(false)) {
-                container_inventory[cabinet][item] = ItemStack::one(tool);
+                let record = made(
+                    &data,
+                    item,
+                    Owner::Workplace(work),
+                    Place::Stored(cabinet),
+                    things.len(),
+                );
+                things.push(record);
             }
         }
+        for (item, i) in personal_tools {
+            let record = made(
+                &data,
+                item,
+                Owner::Person(i),
+                Place::Carried(i),
+                things.len(),
+            );
+            things.push(record);
+        }
+        Self::stock_households(&data, seed, &mut container_inventory, &mut things);
         for (container, stock) in container_inventory.iter_mut().enumerate() {
             if data.containers[container].key == "reach-pantry" {
                 if let Some(item) = data
@@ -237,7 +295,9 @@ impl Sim {
                 stock: data.supplies(n),
                 data,
                 stats: Stats::default(),
-                things: vec![],
+                thing_next: things.len() as u32,
+                things,
+                upkeep: BTreeMap::new(),
                 events: Default::default(),
             },
             agents,

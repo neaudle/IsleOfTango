@@ -1,0 +1,10 @@
+key = "return-borrowed"
+name = "Take it back to its owner"
+verb = "taking a borrowed thing back"
+line = "took a borrowed thing back"
+kind = "return"
+venue = "neighbour"
+minutes = 8
+domain = "social"
+wear = 0
+mood = 4
