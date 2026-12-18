@@ -56,6 +56,7 @@ pub struct Frame {
     pub feuds: Vec<Id>,
     pub chronicle: Vec<String>,
     pub place: String,
+    pub circle: Vec<Id>,
     pub reserved: Vec<usize>,
     pub seats: Vec<usize>,
     pub stock: Vec<usize>,
@@ -138,7 +139,15 @@ impl Frame {
             },
             feuds: s.feuds(selected),
             chronicle: s.history().chronicle.iter().rev().take(10).map(|m| m.what.clone()).collect(),
-            place: s.storied_name(s.get(selected).room),
+            place: {
+                let room = s.get(selected).room;
+                let name = s.storied_name(room);
+                match s.history().places.get(&room) {
+                    Some(m) => format!("{name} - {}", m.reputation(s.state().clock.now)),
+                    None => name,
+                }
+            },
+            circle: s.circles().into_iter().find(|c| c.contains(&selected)).unwrap_or_default(),
             reserved: s.inbound().to_vec(),
             seats: s.occupied_seats().to_vec(),
             stock: s.state().stock.clone(),

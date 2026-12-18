@@ -627,6 +627,7 @@ if let Some(w)=&f.why{ui.colored_label(MINT,format!("Because: {w}"));}
 ui.weak(format!("At {}",f.place));
 for (name,v) in f.needs{ui.add(egui::ProgressBar::new(v as f32/100.).text(format!("{name} {v}")));}
 if !f.feuds.is_empty(){ui.colored_label(GOLD,format!("Feuding with {}",f.feuds.iter().filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
+if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.iter().filter(|&&k|k!=i).take(6).filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
 ui.collapsing("Island chronicle",|ui|{if f.chronicle.is_empty(){ui.weak("Nothing storied yet");}for line in &f.chronicle{ui.label(line);}});
 ui.strong("Why");
 let lines=why::account(d,i,a);
