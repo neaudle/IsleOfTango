@@ -294,7 +294,7 @@ impl Sim {
     fn heed_bulletin(&self, i: Id, options: &mut [Plan]) -> Option<(u64, u64)> {
         let a = self.get(i);
         // Only a resident who has heard the current bulletin plans by it.
-        if a.heard < self.bulletin_issued() {
+        if a.heard < self.bulletin_issued() || self.ignores_bulletin(i) {
             return None;
         }
         let home = self.s.data.people[i].home;
@@ -324,13 +324,13 @@ impl Sim {
                 continue;
             };
             if homeward {
-                if let Some(t) = self.expected_gale(depart, now + 300, limit) {
+                if let Some(t) = self.expected_gale(i, depart, now + 300, limit) {
                     o.score += 60;
-                    used = Some((self.wind_outlook(t), limit));
+                    used = Some((self.believed_wind(i, t), limit));
                 }
-            } else if let Some(t) = self.expected_gale(depart, depart, limit) {
+            } else if let Some(t) = self.expected_gale(i, depart, depart, limit) {
                 o.score -= 70;
-                used = Some((self.wind_outlook(t), limit));
+                used = Some((self.believed_wind(i, t), limit));
             }
         }
         used

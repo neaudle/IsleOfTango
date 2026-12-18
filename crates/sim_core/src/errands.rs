@@ -124,8 +124,10 @@ impl Sim {
             } else {
                 -(done.min(6) as i64) * 2
             };
-            let gale =
-                e.storm && heard && self.expected_gale(now, now + 360, ERRAND_WIND).is_some();
+            let gale = e.storm
+                && heard
+                && !self.ignores_bulletin(i)
+                && self.expected_gale(i, now, now + 360, ERRAND_WIND).is_some();
             let appeal = a.interest[family] as i64 / 8
                 + self.skill_level(i, Domain::ALL[family]) as i64 * 4
                 + a.efficacy[family] as i64 / 32
@@ -187,7 +189,8 @@ impl Sim {
         );
         self.remember(i, id, told);
         if good && !e.find_items.is_empty() {
-            let pick = e.find_items[(draw(self.s.seed, i, now + 91) % e.find_items.len() as u64) as usize];
+            let pick =
+                e.find_items[(draw(self.s.seed, i, now + 91) % e.find_items.len() as u64) as usize];
             let (stack, name) = {
                 let item = &self.s.data.items[pick];
                 (item.stack, item.name.clone())
@@ -203,7 +206,10 @@ impl Sim {
                     "find",
                     None,
                     note.clone(),
-                    Payload::Find { errand: k, item: pick },
+                    Payload::Find {
+                        errand: k,
+                        item: pick,
+                    },
                     vec![id],
                 );
                 self.remember(i, found, note);
@@ -217,7 +223,11 @@ impl Sim {
     pub(super) fn maybe_gift(&mut self, i: Id, j: Id, exchange: u64) {
         let now = self.s.clock.now;
         let flip = draw(self.s.seed, i, now + 17) % 2 == 0;
-        for (giver, receiver) in if flip { [(i, j), (j, i)] } else { [(j, i), (i, j)] } {
+        for (giver, receiver) in if flip {
+            [(i, j), (j, i)]
+        } else {
+            [(j, i), (i, j)]
+        } {
             let warm = self
                 .get(giver)
                 .bonds
@@ -252,7 +262,12 @@ impl Sim {
                 "gift",
                 Some(receiver),
                 note.clone(),
-                Payload::Gift { giver, receiver, item, found },
+                Payload::Gift {
+                    giver,
+                    receiver,
+                    item,
+                    found,
+                },
                 parents,
             );
             for (x, y) in [(giver, receiver), (receiver, giver)] {
@@ -297,7 +312,12 @@ mod tests {
                         assert_eq!(sim.s.data.items[*item].category, "trinket");
                         assert!(e.parents.len() == 1);
                     }
-                    Payload::Gift { giver, receiver, found, .. } => {
+                    Payload::Gift {
+                        giver,
+                        receiver,
+                        found,
+                        ..
+                    } => {
                         gifts += 1;
                         assert_ne!(giver, receiver);
                         if let Some(f) = found {
@@ -368,14 +388,21 @@ mod tests {
     fn an_errand_is_a_real_outing_that_settles_with_an_event_and_a_memory() {
         let mut sim = Sim::new(42, VILLAGE);
         let mut found = None;
-        for tick in 1..=30 * 24 {
+        // Look every five minutes so the resident is still where it was settled.
+        for tick in 1..=30 * 288 {
             let prior = sim.state().stats.events;
-            sim.advance(tick * 60);
+            sim.advance(tick * 5);
             found = sim
                 .state()
                 .events
                 .iter()
-                .find(|e| e.id > prior && matches!(e.payload, Payload::Errand { .. }))
+                .find(|e| {
+                    // The first errand that ran its whole course: one cut short by
+                    // a meal or the weather settles with the minutes it got.
+                    e.id > prior
+                        && matches!(&e.payload, Payload::Errand { errand, minutes, .. }
+                            if *minutes == sim.state().data.errands[*errand].minutes)
+                })
                 .cloned();
             if found.is_some() {
                 break;

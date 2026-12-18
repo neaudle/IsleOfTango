@@ -114,7 +114,12 @@ impl Sim {
             .inventory
             .iter()
             .enumerate()
-            .filter(|(item, _)| !matches!(self.s.data.items[*item].category.as_str(), "tool" | "trinket"))
+            .filter(|(item, _)| {
+                !matches!(
+                    self.s.data.items[*item].category.as_str(),
+                    "tool" | "trinket"
+                )
+            })
             .map(|(_, slot)| slot.count)
             .chain(
                 self.bags(i)

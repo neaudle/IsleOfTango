@@ -30,12 +30,13 @@ pub struct Forecast {
 
 impl Sim {
     /// The resident learns the current bulletin by `channel` (see `Payload::Heard`).
-    pub(super) fn hear_bulletin(&mut self, i: Id, channel: u8) {
+    pub(super) fn hear_bulletin(&mut self, i: Id, channel: u8, slip: i16) {
         let issued = self.bulletin_issued();
         if self.get(i).heard >= issued && issued > 0 || self.s.data.people[i].machine.is_some() {
             return;
         }
         self.edit(i).heard = issued;
+        self.edit(i).wind_slip = slip;
         self.log(
             i,
             "weather",
@@ -48,7 +49,7 @@ impl Sim {
                 "at the station notice",
             ][channel as usize]
                 .into(),
-            Payload::Heard { channel },
+            Payload::Heard { channel, slip },
             vec![],
         );
     }
@@ -71,11 +72,11 @@ impl Sim {
             _ => None,
         };
         if let Some(channel) = notice {
-            self.hear_bulletin(i, channel);
+            self.hear_bulletin(i, channel, 0);
         } else if at == self.s.data.people[i].home
             && draw(seed, i, self.bulletin_issued() + 51) % 100 < 75
         {
-            self.hear_bulletin(i, 0);
+            self.hear_bulletin(i, 0, 0);
         }
     }
     /// A resident who has the bulletin mentions it to the one they talk to.
@@ -83,7 +84,13 @@ impl Sim {
         let issued = self.bulletin_issued();
         let (a, b) = (self.get(i).heard >= issued, self.get(j).heard >= issued);
         if a != b && draw(self.s.seed, i * 131 + j, self.s.clock.now + 9) % 100 < 60 {
-            self.hear_bulletin(if a { j } else { i }, 2);
+            let (teller, hearer) = if a { (i, j) } else { (j, i) };
+            // Retold, the wind grows or shrinks in the telling: up to 8 km/h
+            // either way, on top of whatever the teller already had wrong.
+            let garble =
+                (draw(self.s.seed, teller * 977 + hearer, self.s.clock.now + 13) % 17) as i16 - 8;
+            let slip = (self.get(teller).wind_slip + garble).clamp(-25, 25);
+            self.hear_bulletin(hearer, 2, slip);
         }
     }
     /// Forecast for the window from now to `horizon` minutes ahead.
@@ -151,19 +158,29 @@ impl Sim {
     /// to be too rough for a boat at any time in the next `minutes`. Someone
     /// who has not heard it goes by the sky they can see.
     pub fn bulletin_warns_of_sea(&self, i: Id, minutes: u64) -> bool {
-        if self.get(i).heard < self.bulletin_issued() {
+        if self.get(i).heard < self.bulletin_issued() || self.ignores_bulletin(i) {
             return false;
         }
         let now = self.s.clock.now;
-        self.expected_gale(now, now + minutes, self.boat_wind_limit(None) as u64)
+        self.expected_gale(i, now, now + minutes, self.boat_wind_limit(None) as u64)
             .is_some()
+    }
+    /// The wind this resident believes the bulletin promised for `t`: the
+    /// issued outlook, off by however far the telling has drifted.
+    pub fn believed_wind(&self, who: Id, t: Minute) -> u64 {
+        (self.wind_outlook(t) as i64 + self.get(who).wind_slip as i64).max(0) as u64
+    }
+    /// Some residents pay no heed to the bulletin whatever they have heard: a
+    /// fixed tenth of the island, by character, not by anything they were born as.
+    pub fn ignores_bulletin(&self, who: Id) -> bool {
+        draw(self.s.seed, who, 8820) % 100 < 10
     }
     /// The first minute in `from..=to` at which the bulletin expects wind above
     /// `limit`, if any.
-    pub fn expected_gale(&self, from: Minute, to: Minute, limit: u64) -> Option<Minute> {
+    pub fn expected_gale(&self, who: Id, from: Minute, to: Minute, limit: u64) -> Option<Minute> {
         let mut t = from;
         while t <= to {
-            if self.wind_outlook(t) > limit {
+            if self.believed_wind(who, t) > limit {
                 return Some(t);
             }
             t = (t / 180 + 1) * 180;
@@ -220,7 +237,7 @@ fn a_walk_out_to_the_lighthouse_teaches_the_current_bulletin_on_arrival() {
         e.actor == resident
             && e.system == "weather"
             && e.kind == "heard"
-            && matches!(e.payload, Payload::Heard { channel: 3 })
+            && matches!(e.payload, Payload::Heard { channel: 3, .. })
     });
     let heard = notices.next().expect("the walker reads the station notice");
     assert_eq!((heard.time, heard.room, heard.peer), (arrival, yard, None));
@@ -395,4 +412,43 @@ fn a_bulletin_that_expects_high_seas_keeps_only_those_who_heard_it_ashore() {
     sim.s.data.climate.wind_min = 0;
     sim.s.data.climate.wind_max = 0;
     assert!(!sim.bulletin_warns_of_sea(hearer, 240));
+}
+
+#[test]
+fn a_retold_bulletin_drifts_and_some_residents_ignore_it() {
+    let mut sim = Sim::new(42, VILLAGE);
+    sim.advance(360);
+    let issue = sim.bulletin_issued();
+    // Chain of retellings: each hearer is off by what the teller was, plus a new error.
+    let mut slips = vec![];
+    sim.edit(0).heard = issue;
+    for k in 1..12 {
+        sim.s.clock.now += 1;
+        let before = sim.get(k).heard;
+        for t in 0..40 {
+            if sim.get(k).heard >= issue && before < issue {
+                break;
+            }
+            sim.s.clock.now += 7 + t;
+            sim.pass_bulletin(k - 1, k);
+        }
+        if sim.get(k).heard >= issue && sim.get(k).heard != before {
+            slips.push(sim.get(k).wind_slip);
+        }
+        sim.edit(k).heard = issue;
+    }
+    assert!(
+        slips.iter().any(|&s| s != 0),
+        "retelling never changed the wind: {slips:?}"
+    );
+    assert!(slips.iter().all(|s| s.abs() <= 25));
+    // Radio and notices are never garbled.
+    let r = 20;
+    sim.edit(r).heard = 0;
+    sim.edit(r).wind_slip = 9;
+    sim.hear_bulletin(r, 0, 0);
+    assert_eq!(sim.get(r).wind_slip, 0);
+    // About one resident in ten pays no heed.
+    let n = (0..89).filter(|&i| sim.ignores_bulletin(i)).count();
+    assert!((3..=18).contains(&n), "{n} ignore it");
 }

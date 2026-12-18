@@ -362,7 +362,7 @@ impl Sim {
         }
         if matches!(r.portal, Portal::Trail) || matches!(src.portal, Portal::Trail) {
             let leg = self.s.data.leg(here, next);
-            return regional_minutes(leg.length(), leg.ascent());
+            return self.weather_drag(regional_minutes(leg.length(), leg.ascent()));
         }
         if self.s.data.district(next) != self.s.data.district(here) {
             ferry.map_or(36, |ferry| {
@@ -374,11 +374,27 @@ impl Sim {
                     }
             })
         } else {
-            self.walk_minutes(here, next).unwrap_or_else(|| {
+            self.weather_drag(self.walk_minutes(here, next).unwrap_or_else(|| {
                 (((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
                     + 1.0) as u64
-            })
+            }))
         }
+    }
+
+    /// A walk takes longer in weather that makes it hard going: a gale in the
+    /// face, rain, fog hiding the path, frozen ground.
+    pub(super) fn weather_drag(&self, minutes: Minute) -> Minute {
+        let w = self.weather();
+        let mut pct = 100;
+        pct += match w.wind_kmh {
+            50.. => 25,
+            35.. => 10,
+            _ => 0,
+        };
+        pct += if w.precip { 10 } else { 0 };
+        pct += if w.fog { 10 } else { 0 };
+        pct += if w.celsius <= 0 { 10 } else { 0 };
+        (minutes * pct).div_ceil(100)
     }
 
     pub(super) fn run_plan(&mut self, i: Id, plan: Plan) {
