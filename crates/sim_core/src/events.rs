@@ -142,6 +142,19 @@ pub enum Payload {
         minutes: u64,
         good: bool,
     },
+    /// One packed serving two residents ate off one pair of hands at the place
+    /// they both came out to for the same coast outing: `item` is the serving
+    /// that was spent, `peer` the hands it was shared with, `errand` the outing
+    /// that put them both there, and `relief` the minutes of hunger the serving
+    /// takes off EACH of the pair - half of what it is worth, since it is one
+    /// serving between two. One serving, two pairs of hands, on the minute they
+    /// come together at the water; nothing is cooked, fetched or bought by it.
+    Shared {
+        item: Id,
+        peer: Id,
+        errand: Id,
+        relief: i32,
+    },
     /// A shift spent on one of the workplace's duties.
     Duty {
         duty: Id,

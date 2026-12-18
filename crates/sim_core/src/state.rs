@@ -378,6 +378,11 @@ pub struct Stats {
     /// counted once each.
     #[serde(default)]
     pub covered: u64,
+    /// Packed servings shared between the two residents who came out to one
+    /// coast outing: one serving spent, two pairs of hands eased by half of it
+    /// each, counted once each.
+    #[serde(default)]
+    pub shared: u64,
     /// Shifts spent at a place that had nothing to do the job with: the work
     /// was done, the thing it was for was not kept.
     #[serde(default)]

@@ -1,5 +1,110 @@
 # Development handoff
 
+## 18 December 2026 / FSharedPicnic: two residents at one coast outing eat one packed serving between them (done, one focused check, committed)
+
+Objective (overnight task FSharedPicnic): let TWO residents on ONE existing coast
+outing share ONE packed serving at the arrival, with ONE proof checking the real
+serving and the real participants. No storm fallback, no meal planner, no new
+route, no new content. Worked in this checkout only, on `cline/continuous-20261217`
+at `208392f`, no merge, no push, nothing outside this checkout.
+
+Landed, in the shape the island already has:
+
+* `errands.rs::share_packed_serving`, called from `actions.rs::run_plan` on the
+  minute a `Personal` plan with `Plan.errand` begins at its venue - the minute the
+  body arrives at the place the outing is done at, walk already spent. The outing
+  is a coast one by the content's own word (`Errand::venue == "shore"`; the island
+  authors beachcombing, the tide-pool walk, the evening line and the moorings at
+  `venue = "shore"`, and `errand_offer` sends a body only to the venue of their own
+  settlement). The serving is the packed one those hands carried out:
+  `carried_meal` in hand, the very portion `actions.rs` wraps at the counter before
+  a day abroad. It is spent there and not on the walk home.
+* `errands.rs::outing_peer` - the peer is the one pair of hands standing in that
+  room whose own `Agent.plan` is that same outing (`errand == Some(k)`, `act ==
+  Personal`, `to == room`): stable IDs read off the island's book of plans, never
+  proximity. A neighbour who came down to the sand for their own reasons is not one
+  of them, and a body still walking is not in the room yet.
+* One serving, two pairs of hands: it leaves the hands that carried it,
+  `stats.item_used` and `stats.shared` each grow by one, and each of the pair is
+  eased by half of the serving's authored `hunger` - the two of them by its whole
+  worth, so a serving shared is not a serving doubled. Told once as `meal/shared`
+  (`Payload::Shared`: item, peer, errand, relief), by the hands that gave it up, at
+  the water, on that minute, remembered by BOTH of them (`remember` for each, so
+  each keeps it in their own `memories`/`observations`).
+* `events.rs::Payload::Shared`, `Stats.shared` and the one line in `actions.rs` are
+  all additive for saves (`Stats` derives `Default` and every consumer reads
+  `Payload` with a guard, so no save, scenario, doctor metric, preview screen,
+  chronicle or story renderer changes; no content file is touched).
+* No meal planner, no storm fallback, no new route, room, person, item, act,
+  channel, serving, cooking, buying, fetching or packing: one serving, one pair of
+  hands to share it with, on the one minute the outing begins at the water.
+
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core two_residents_at_one_coast_outing_share_one_packed_serving`
+-> `1 passed, 0 failed` (129 filtered out); the same filter through the built test
+executable with `--nocapture` prints "one serving of item 0 is worth 220 minutes of
+hunger; a fortnight of the whole island shared 0 packed servings at a coast
+outing". Its assertions are the focused check of the real serving and the real
+participants: the premise is read off content (an authored `venue = "shore"`
+outing, its authored shore room inside the pair's own settlement, a `category =
+"meal"` dish) and off the island (one pair of hands stands there with the ONE
+serving it carried out, `carried_meal` names it, the other carries nothing); the
+island itself runs the arrival through `run_plan`, and with the neighbour bound
+for nothing the serving stays in the hands that carried it and `stats.shared` is 0;
+with that neighbour bound for that same outing at that same place, the one serving
+is gone from those hands and from the island (`servings()` across every pair of
+hands and every container on the island is one smaller, `item_used` is one larger),
+each of the pair stands at `400 - hunger/2` so the two together are eased by the
+serving's whole 220, one `meal/shared` telling names that dish, that peer and that
+outing at that room on that minute, both of them remember it by its id, the pair it
+fed is exactly `{i, j}`, and the outing goes on (`act == Personal`, `errand ==
+Some(k)`); `sim.check()` then holds. `python scripts/verify.py check` (with `cargo
+fmt --all -- --check`) PASS. `python scripts/verify.py smoke` -> `192 passed, 1
+failed` in 35.5s: `sim_core` 127 (this test included, where HEAD runs 126),
+`sim_doctor` 43 and 7 all pass, and the one failure is `sim_cli
+stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited`
+(panicking at `crates/sim_cli/src/stories.rs:847:5`) - the Harbor-filtered bench
+chronicle the reviewer note already gates `719163c` on and which the Recover18,
+LightInspection, LightDutyLog, ShopSwapAndBarter, FPostcards, FBenchApprentices and
+FCoverShift entries measured failing the same way at HEAD. Not touched, not
+weakened, still open; this slice touches no `sim_cli` file. Transient evidence
+stays in the ignored `target/` (`fsp-check.log`, `fsp-unit.log`, `fsp-one.log`,
+`fsp-smoke.log`, `fsp-check2.log`; the tiers' own logs are in `target/verify/`).
+The only edit made after `unit` and `smoke` was the wording of one comment in
+`actions.rs`, and `check` was run again after it (PASS, `fsp-check2.log`).
+Limits kept as landed, and the measured one a later agent must know: one outing,
+one serving, one share per arrival, and only at a `venue = "shore"` outing - no
+other outing is shared over and no place is walked to for the sake of sharing. The
+serving is spent on the minute the outing BEGINS at the venue: the walk leg's plan
+carries `errand: None` (`planning.rs` writes the outing only on the venue leg), so
+the arrival the rule answers is the arrival at the water, and the body who gave the
+serving up walks the rest of the outing and the walk home hungrier - the island's
+own hunger machinery then does what it always does, and nothing was invented to
+feed them. The island rarely arranges the meeting on its own: the test's own
+seed-7 fortnight of the whole island counted 0 shared servings, because two
+residents of one settlement starting the same coast outing on the same minute, one
+of them with a packed portion in hand, is a coincidence (and the packing rule at
+`actions.rs:144` lets a body wrap a portion only while they carry none, so a
+resident never carries a spare one to give away - the serving shared is the one
+they meant to eat). The rule is landed and tested; the opportunity is not
+scheduled and nothing was invented to force it. Not run, on purpose (this slice's
+budget): the month scenario, the doctor, release builds, `integration`, `full`, any
+long trace, any season or annual rerun, and any second seed beyond the fortnight
+inside the focused test. Verification note for the next agent: `verify.py`'s tiers
+own the job count (`build_jobs()` = `max(4, CORES/2)` here, with machine-wide slots
+so only two builds and one test run go at a time), so the `-j 2` cap is honoured by
+the tiers; `ISLE_BUILD_JOBS` is the override. This slice ran only `check`, one
+filtered `unit` and one `smoke`. For review: committed on `cline/continuous-20261217`
+directly on top of `208392f` (FCoverShift), no unrelated commit between; nothing
+merged, nothing pushed, no other checkout touched, and `LighthousePurpose`'s
+worktree was left untouched, so a window without live overlap was never observed.
+Next, if picked up: let a pair who shared a serving on the sand be a pair who talk
+on the walk home (the telling is already in both their keepings; `social.rs` is
+where a telling becomes a bond), let the two of them come out to the same outing on
+purpose (`errand_offer` weighs a day out alone and has no notion of company), then
+the Harbor bench chronicle the review blocks.
+
+
 ## 18 December 2026 / FCoverShift: the lamp is kept by the keeper the roles qualify while its own keeper is over the cape (done, one focused check, committed)
 
 Objective (overnight task FCoverShift): let ONE qualified peer accept cover for
