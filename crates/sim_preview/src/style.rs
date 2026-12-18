@@ -34,6 +34,23 @@ pub const LAMP_SPILL_ALPHA: f32 = 0.16;
 /// Fresh water shares the sea's shallow teal so streams and coves read as one.
 pub const FRESH_WATER: u32 = 0x3fa3a0;
 
+/// What a resident is doing, as the colour of the base they stand on:
+/// amber work, green meals, rose company, indigo sleep, pale rest, white on
+/// the move, teal for errands and hauling.
+pub fn activity(act: sim_core::Act) -> u32 {
+    use sim_core::Act::*;
+    match act {
+        Work | Service | Assist => 0xffb020,
+        Eat => 0x58c94a,
+        Talk => 0xff5c8a,
+        Sleep => 0x4a4fb8,
+        Rest | Personal | Wake => 0xcfc7e8,
+        Travel => 0xffffff,
+        Wait => 0x9aa3ad,
+        Fetch | Supply => 0x1fb5b0,
+    }
+}
+
 /// An authored hex colour, graded into the island palette.
 pub fn color(c: u32) -> Color {
     let mut k = Oklcha::from(Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8));

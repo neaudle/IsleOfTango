@@ -205,7 +205,7 @@ fn main() {
             )
                 .chain(),
         )
-        .add_systems(Update, (water::update, infra::glow))
+        .add_systems(Update, (water::update, infra::glow, show_activity))
         .add_systems(EguiPrimaryContextPass, (panel::panel, observer::ui).chain())
         .run();
 }
