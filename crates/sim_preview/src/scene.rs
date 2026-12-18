@@ -1423,7 +1423,13 @@ pub struct Pavement(usize);
 /// local x spans -0.5..0.5 (scaled to the road's width), local z the street's
 /// length, and local y follows the surface beneath so no slope or hollow
 /// buries it. Over water it keeps the street's own deck height.
-fn strip(a: Vec3, b: Vec3, mid_y: f32, lift: f32, ground: &sim_core::geography::ground::Ground) -> Mesh {
+fn strip(
+    a: Vec3,
+    b: Vec3,
+    mid_y: f32,
+    lift: f32,
+    ground: &sim_core::geography::ground::Ground,
+) -> Mesh {
     use bevy::asset::RenderAssetUsages;
     use bevy::mesh::{Indices, PrimitiveTopology};
     let len = (b - a).xz().length().max(0.01);
@@ -1445,10 +1451,13 @@ fn strip(a: Vec3, b: Vec3, mid_y: f32, lift: f32, ground: &sim_core::geography::
     }
     let _ = dir;
     let count = pos.len();
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; count])
-        .with_inserted_indices(Indices::U32(idx))
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; count])
+    .with_inserted_indices(Indices::U32(idx))
 }
 
 pub fn build_roads(
@@ -1466,7 +1475,8 @@ pub fn build_roads(
         let dir = Vec3::new(v.x, 0., v.z).normalize_or_zero();
         let (a2, b2) = (a - dir * 0.6, b + dir * 0.6);
         let yaw = Quat::from_rotation_y(dir.x.atan2(dir.z));
-        let mut transform = Transform::from_translation(Vec3::new(mid.x, 0., mid.z)).with_rotation(yaw);
+        let mut transform =
+            Transform::from_translation(Vec3::new(mid.x, 0., mid.z)).with_rotation(yaw);
         transform.scale = Vec3::new(6.4, 1., 1.);
         if street.road {
             commands.spawn((
@@ -1478,7 +1488,13 @@ pub fn build_roads(
         }
         commands.spawn((
             Pavement(id),
-            Mesh3d(meshes.add(strip(a2, b2, 0., if street.road { 0.37 } else { 0.35 }, &feed.ground))),
+            Mesh3d(meshes.add(strip(
+                a2,
+                b2,
+                0.,
+                if street.road { 0.37 } else { 0.35 },
+                &feed.ground,
+            ))),
             MeshMaterial3d(materials.add(color(0xb5aa91))),
             transform,
             bevy::light::NotShadowCaster,

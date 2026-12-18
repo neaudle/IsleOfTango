@@ -153,6 +153,14 @@ impl Feed {
         let mut sim = Sim::new(seed, VILLAGE);
         sim.advance(minute);
         let data = sim.state().data.clone();
+        crate::terrain::dig_harbours(
+            &data
+                .settlements
+                .iter()
+                .filter(|t| matches!(t.key.as_str(), "reach" | "bay"))
+                .map(|t| t.origin_x)
+                .collect::<Vec<_>>(),
+        );
         let network = sim.roads().clone();
         let view = Arc::new(Frame::read(&sim, 0));
         let latest = Arc::new(Mutex::new(view.clone()));

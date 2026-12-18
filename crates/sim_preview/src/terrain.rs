@@ -8,10 +8,10 @@ mod flora;
 use crate::Feed;
 use crate::scene::color;
 use bevy::asset::RenderAssetUsages;
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 /// Metres one repeat of the ground detail texture covers.
@@ -23,7 +23,10 @@ const Y1: f64 = 12000.;
 const CELL: f64 = 40.;
 
 fn lattice(ix: i64, iz: i64, period: i64, salt: i64) -> f32 {
-    hash2(ix.rem_euclid(period) + salt * 131, iz.rem_euclid(period) + salt * 977) as f32
+    hash2(
+        ix.rem_euclid(period) + salt * 131,
+        iz.rem_euclid(period) + salt * 977,
+    ) as f32
 }
 /// Value noise that tiles every `period` lattice cells.
 fn tile_noise(x: f32, z: f32, period: i64, salt: i64) -> f32 {
@@ -31,7 +34,8 @@ fn tile_noise(x: f32, z: f32, period: i64, salt: i64) -> f32 {
     let (fx, fz) = (x - ix, z - iz);
     let (u, v) = (fx * fx * (3. - 2. * fx), fz * fz * (3. - 2. * fz));
     let (ix, iz) = (ix as i64, iz as i64);
-    let a = lattice(ix, iz, period, salt) + (lattice(ix + 1, iz, period, salt) - lattice(ix, iz, period, salt)) * u;
+    let a = lattice(ix, iz, period, salt)
+        + (lattice(ix + 1, iz, period, salt) - lattice(ix, iz, period, salt)) * u;
     let b = lattice(ix, iz + 1, period, salt)
         + (lattice(ix + 1, iz + 1, period, salt) - lattice(ix, iz + 1, period, salt)) * u;
     a + (b - a) * v
@@ -46,7 +50,8 @@ pub fn detail_texture() -> Image {
     for j in 0..N {
         for i in 0..N {
             let (u, v) = (i as f32 / N as f32, j as f32 / N as f32);
-            let n = |cells: i64, salt: i64| tile_noise(u * cells as f32, v * cells as f32, cells, salt);
+            let n =
+                |cells: i64, salt: i64| tile_noise(u * cells as f32, v * cells as f32, cells, salt);
             let broad = n(4, 1) - 0.5;
             let patch = n(11, 2) - 0.5;
             let clump = n(38, 3) - 0.5;
@@ -105,10 +110,12 @@ pub fn detail_texture() -> Image {
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        data,
+        data[..N * N * 4].to_vec(),
         TextureFormat::Rgba8Unorm,
         RenderAssetUsages::default(),
     );
+    // Bevy checks only the base level on creation; the rest of the chain follows.
+    image.data = Some(data);
     image.texture_descriptor.mip_level_count = levels;
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::Repeat,
@@ -123,7 +130,8 @@ pub fn detail_texture() -> Image {
 }
 
 fn hash2(ix: i64, iz: i64) -> f64 {
-    let mut v = (ix as u64).wrapping_mul(0x9e3779b97f4a7c15) ^ (iz as u64).wrapping_mul(0xd1b54a32d192ed03);
+    let mut v =
+        (ix as u64).wrapping_mul(0x9e3779b97f4a7c15) ^ (iz as u64).wrapping_mul(0xd1b54a32d192ed03);
     v = (v ^ (v >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     v = (v ^ (v >> 27)).wrapping_mul(0x94d049bb133111eb);
     ((v ^ (v >> 31)) >> 11) as f64 / (1u64 << 53) as f64
@@ -165,10 +173,107 @@ fn detail(x: f64, z: f64, h: f64, gap: f64) -> f64 {
     (rolling * 9. + (ridged - 0.45) * 55. * hills * hills) * land * away
 }
 
+static HARBOURS: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+
+/// The hand-placed piers (`scene::setup`) stand 113 m out from their quay at
+/// z = 370. The kernel's ground has no slip there, so the preview digs one:
+/// a flat-bottomed basin under the pier's seaward 95 m, with banks rising to the quay.
+/// Presentation only; nobody walks on the seabed.
+pub fn dig_harbours(origins: &[f64]) {
+    let _ = HARBOURS.set(origins.to_vec());
+}
+
+fn basin(x: f64, z: f64) -> f64 {
+    let Some(origins) = HARBOURS.get() else {
+        return 0.;
+    };
+    let mut depth = 0.;
+    for &ox in origins {
+        // Interior rectangle, then a 16 m bank; `patches` meshes it finely.
+        let dx = ((x - (ox - 62.5)).abs() - 47.5).max(0.);
+        let dz = ((z - 370.).abs() - 24.).max(0.);
+        let d = dx.hypot(dz);
+        depth = f64::max(depth, 1. - smooth(0., 16., d));
+    }
+    depth
+}
+
+/// A finely meshed window of ground (2.5 m cells) cut into the 40 m island
+/// mesh around each harbour, aligned to the coarse lattice so its border
+/// follows the coarse mesh's edges exactly.
+pub struct Patch {
+    /// Lattice index range replaced in the coarse mesh (cells i0..i1, j0..j1).
+    pub i0: usize,
+    pub i1: usize,
+    pub j0: usize,
+    pub j1: usize,
+    pub x0: f64,
+    pub z0: f64,
+    pub na: usize,
+    pub nb: usize,
+    pub h: Vec<f64>,
+}
+pub const PATCH_STEP: f64 = 2.5;
+const SUB: usize = (CELL / PATCH_STEP) as usize;
+
+pub fn patches(g: &sim_core::geography::ground::Ground) -> Vec<Patch> {
+    let Some(origins) = HARBOURS.get() else {
+        return vec![];
+    };
+    origins
+        .iter()
+        .map(|&ox| {
+            let i0 = ((ox - 200. - X0) / CELL).floor() as usize;
+            let i1 = ((ox + 20. - X0) / CELL).ceil() as usize;
+            let j0 = ((300. - Y0) / CELL).floor() as usize;
+            let j1 = ((440. - Y0) / CELL).ceil() as usize;
+            let (na, nb) = ((i1 - i0) * SUB, (j1 - j0) * SUB);
+            let (x0, z0) = (X0 + i0 as f64 * CELL, Y0 + j0 as f64 * CELL);
+            let lattice =
+                |i: usize, j: usize| surface(g, X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
+            let mut h = Vec::with_capacity((na + 1) * (nb + 1));
+            for b in 0..=nb {
+                for a in 0..=na {
+                    let (x, z) = (x0 + a as f64 * PATCH_STEP, z0 + b as f64 * PATCH_STEP);
+                    let edge = a == 0 || b == 0 || a == na || b == nb;
+                    h.push(if edge {
+                        // Linear along the coarse mesh's own edge.
+                        let (ci, cj) = (a / SUB, b / SUB);
+                        let (fx, fz) =
+                            ((a % SUB) as f64 / SUB as f64, (b % SUB) as f64 / SUB as f64);
+                        let (ci1, cj1) = (
+                            (ci + (fx > 0.) as usize).min(i1 - i0),
+                            (cj + (fz > 0.) as usize).min(j1 - j0),
+                        );
+                        let (p00, p10) = (lattice(i0 + ci, j0 + cj), lattice(i0 + ci1, j0 + cj));
+                        let (p01, p11) = (lattice(i0 + ci, j0 + cj1), lattice(i0 + ci1, j0 + cj1));
+                        (p00 * (1. - fx) + p10 * fx) * (1. - fz) + (p01 * (1. - fx) + p11 * fx) * fz
+                    } else {
+                        surface(g, x, z)
+                    });
+                }
+            }
+            Patch {
+                i0,
+                i1,
+                j0,
+                j1,
+                x0,
+                z0,
+                na,
+                nb,
+                h,
+            }
+        })
+        .collect()
+}
+
 /// The one surface everything on the island stands on: the kernel's ground
-/// plus the preview's fine relief.
+/// plus the preview's fine relief and the pier slips.
 pub fn surface(g: &sim_core::geography::ground::Ground, x: f64, z: f64) -> f64 {
     let h = g.height(x, z);
+    let b = basin(x, z);
+    let h = if b > 0. { h + (-7. - h) * b } else { h };
     if h < 3. {
         return h;
     }
@@ -196,13 +301,29 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64) -> ([f32; 4], f32) {
     // Tundra mosaic.
     let moss = mix(lin(0x56733f), lin(0x7d8a45), patch);
     let ochre = mix(lin(0x9c8b52), lin(0x7b6a40), fine);
-    let tundra = mix(moss, ochre, smooth(0.45, 0.7, broad * 0.8 + patch * 0.4 - 0.1));
+    let tundra = mix(
+        moss,
+        ochre,
+        smooth(0.45, 0.7, broad * 0.8 + patch * 0.4 - 0.1),
+    );
     let peat = lin(0x4a4a34);
-    let tundra = mix(tundra, peat, smooth(0.62, 0.8, vnoise(x / 130. + 9., z / 130.)) * 0.7);
+    let tundra = mix(
+        tundra,
+        peat,
+        smooth(0.62, 0.8, vnoise(x / 130. + 9., z / 130.)) * 0.7,
+    );
     c = mix(c, tundra, smooth(2., 14., h));
     // Upland heath fades to brown fell and grey stone with height.
-    c = mix(c, mix(lin(0x7f7a52), lin(0x6c6a4f), patch), smooth(120., 260., h));
-    c = mix(c, mix(lin(0x625f58), lin(0x7a7468), fine), smooth(330., 480., h));
+    c = mix(
+        c,
+        mix(lin(0x7f7a52), lin(0x6c6a4f), patch),
+        smooth(120., 260., h),
+    );
+    c = mix(
+        c,
+        mix(lin(0x625f58), lin(0x7a7468), fine),
+        smooth(330., 480., h),
+    );
     // Steep faces show bare basalt and scree.
     let rock = mix(lin(0x4b4b4e), lin(0x6b665d), fine);
     c = mix(c, rock, smooth(0.38, 0.7, slope + (patch - 0.5) * 0.25));
@@ -220,15 +341,19 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64) -> ([f32; 4], f32) {
 /// and wear the same wet or snow sheet, so the village never reads as a patch.
 #[derive(Resource)]
 pub struct GroundPaint {
+    layers: Vec<Layer>,
+    grass: LinearRgba,
+    season_mix: f32,
+    wet: LinearRgba,
+    dirty: bool,
+}
+
+struct Layer {
     mesh: Handle<Mesh>,
     far: Vec<[f32; 4]>,
     near: Vec<f32>,
     land: Vec<bool>,
     green: Vec<f32>,
-    grass: LinearRgba,
-    season_mix: f32,
-    wet: LinearRgba,
-    dirty: bool,
 }
 
 impl GroundPaint {
@@ -262,26 +387,28 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
     let luma = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     let want = [g.red, g.green, g.blue];
     let sheet = [w.red, w.green, w.blue];
-    let col: Vec<[f32; 4]> = (0..p.far.len())
-        .map(|i| {
-            let (f, n, v) = (p.far[i], p.near[i], p.green[i]);
-            let a = if p.land[i] { w.alpha } else { 0. };
-            // Vegetated land takes the season's grass hue at its own brightness
-            // (the midsummer palette is already about that grass); rock, snow
-            // and sea keep theirs.
-            let lit = luma([f[0], f[1], f[2]]) / luma(want).max(0.01);
-            let mut c = [0.; 4];
-            for k in 0..3 {
-                let far = f[k] + (want[k] * lit - f[k]) * v * p.season_mix;
-                let v = far + (want[k] - far) * n;
-                c[k] = v * (1. - a) + sheet[k] * a;
-            }
-            c[3] = 1.;
-            c
-        })
-        .collect();
-    if let Some(m) = meshes.get_mut(&p.mesh) {
-        m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
+    for layer in &p.layers {
+        let col: Vec<[f32; 4]> = (0..layer.far.len())
+            .map(|i| {
+                let (f, n, v) = (layer.far[i], layer.near[i], layer.green[i]);
+                let a = if layer.land[i] { w.alpha } else { 0. };
+                // Vegetated land takes the season's grass hue at its own brightness
+                // (the midsummer palette is already about that grass); rock, snow
+                // and sea keep theirs.
+                let lit = luma([f[0], f[1], f[2]]) / luma(want).max(0.01);
+                let mut c = [0.; 4];
+                for k in 0..3 {
+                    let far = f[k] + (want[k] * lit - f[k]) * v * p.season_mix;
+                    let v = far + (want[k] - far) * n;
+                    c[k] = v * (1. - a) + sheet[k] * a;
+                }
+                c[3] = 1.;
+                c
+            })
+            .collect();
+        if let Some(m) = meshes.get_mut(&layer.mesh) {
+            m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
+        }
     }
 }
 
@@ -305,14 +432,19 @@ pub fn build(
     let mut near = Vec::with_capacity(nx * ny);
     let mut land = Vec::with_capacity(nx * ny);
     let mut green = Vec::with_capacity(nx * ny);
+    let holes: Vec<(usize, usize, usize, usize)> = patches(ground)
+        .iter()
+        .map(|p| (p.i0, p.i1, p.j0, p.j1))
+        .collect();
     let mut heights = Vec::with_capacity(nx * ny);
     let mut gaps = Vec::with_capacity(nx * ny);
     for j in 0..ny {
         for i in 0..nx {
             let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
             let gap = ground.gap(x, z);
-            let h = ground.height(x, z);
-            heights.push(if h < 3. { h } else { h + detail(x, z, h, gap) });
+            let h = surface(ground, x, z);
+            let _ = gap;
+            heights.push(h);
             gaps.push(gap);
         }
     }
@@ -338,10 +470,16 @@ pub fn build(
             let (far, w) = paint(x, z, h + 2.7, slope, gap);
             col.push(far);
             near.push(w);
-            land.push(h > -2.7);
+            land.push(
+                h > -2.7
+                    && !holes
+                        .iter()
+                        .any(|&(i0, i1, j0, j1)| (i0..=i1).contains(&i) && (j0..=j1).contains(&j)),
+            );
             green.push(
-                (smooth(0., 12., h + 2.7) * (1. - smooth(320., 440., h)) * (1. - smooth(0.45, 0.8, slope)))
-                    as f32,
+                (smooth(0., 12., h + 2.7)
+                    * (1. - smooth(320., 440., h))
+                    * (1. - smooth(0.45, 0.8, slope))) as f32,
             );
         }
     }
@@ -356,9 +494,16 @@ pub fn build(
         &land,
     );
     let uv: Vec<[f32; 2]> = pos.iter().map(|p| [p[0] / TILE, p[2] / TILE]).collect();
+    let cuts = patches(ground);
     let mut idx = Vec::with_capacity((nx - 1) * (ny - 1) * 6);
     for j in 0..ny - 1 {
         for i in 0..nx - 1 {
+            if cuts
+                .iter()
+                .any(|p| (p.i0..p.i1).contains(&i) && (p.j0..p.j1).contains(&j))
+            {
+                continue;
+            }
             let a = (j * nx + i) as u32;
             let (b, c, e) = (a + 1, a + nx as u32, a + nx as u32 + 1);
             idx.extend([a, c, b, b, c, e]);
@@ -374,12 +519,83 @@ pub fn build(
     .with_inserted_indices(Indices::U32(idx));
     mesh.compute_smooth_normals();
     let handle = meshes.add(mesh);
-    commands.insert_resource(GroundPaint {
+    let material = materials.add(StandardMaterial {
+        // The detail texture stores its multiplier divided by 1.6.
+        base_color: Color::linear_rgb(1.6, 1.6, 1.6),
+        base_color_texture: Some(images.add(detail_texture())),
+        perceptual_roughness: 0.92,
+        ..default()
+    });
+    let mut layers = vec![Layer {
         mesh: handle.clone(),
         far: col,
         near,
         land,
         green,
+    }];
+    for p in &cuts {
+        let (w, d) = (p.na + 1, p.nb + 1);
+        let at = |a: isize, b: isize| {
+            p.h[(b.clamp(0, d as isize - 1) as usize) * w + a.clamp(0, w as isize - 1) as usize]
+        };
+        let (mut pos, mut col, mut near, mut land, mut green) =
+            (vec![], vec![], vec![], vec![], vec![]);
+        for b in 0..d {
+            for a in 0..w {
+                let (x, z) = (p.x0 + a as f64 * PATCH_STEP, p.z0 + b as f64 * PATCH_STEP);
+                let h = at(a as isize, b as isize);
+                pos.push([x as f32, h.max(-4.) as f32, z as f32]);
+                let (ai, bi) = (a as isize, b as isize);
+                let slope = (at(ai + 1, bi) - at(ai - 1, bi))
+                    .hypot(at(ai, bi + 1) - at(ai, bi - 1))
+                    / (2. * PATCH_STEP);
+                let (far, n) = paint(x, z, h + 2.7, slope, ground.gap(x, z));
+                col.push(far);
+                near.push(n);
+                land.push(h > -2.7);
+                green.push((smooth(0., 12., h + 2.7) * (1. - smooth(0.45, 0.8, slope))) as f32);
+            }
+        }
+        let mut idx = vec![];
+        for b in 0..d - 1 {
+            for a in 0..w - 1 {
+                let i = (b * w + a) as u32;
+                let (j, k, l) = (i + 1, i + w as u32, i + w as u32 + 1);
+                idx.extend([i, k, j, j, k, l]);
+            }
+        }
+        let uv: Vec<[f32; 2]> = pos
+            .iter()
+            .map(|p: &[f32; 3]| [p[0] / TILE, p[2] / TILE])
+            .collect();
+        let mut m = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col.clone())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_indices(Indices::U32(idx));
+        m.compute_smooth_normals();
+        let mh = meshes.add(m);
+        commands.spawn((
+            Mesh3d(mh.clone()),
+            MeshMaterial3d(material.clone()),
+            Transform::default(),
+            NotShadowCaster,
+            NotShadowReceiver,
+            Ground,
+        ));
+        layers.push(Layer {
+            mesh: mh,
+            far: col,
+            near,
+            land,
+            green,
+        });
+    }
+    commands.insert_resource(GroundPaint {
+        layers,
         grass: color(0x728769).to_linear(),
         season_mix: 0.,
         wet: LinearRgba::new(0., 0., 0., 0.),
@@ -387,12 +603,7 @@ pub fn build(
     });
     commands.spawn((
         Mesh3d(handle),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            base_color_texture: Some(images.add(detail_texture())),
-            perceptual_roughness: 0.92,
-            ..default()
-        })),
+        MeshMaterial3d(material),
         Transform::default(),
         NotShadowCaster,
         NotShadowReceiver,
