@@ -196,3 +196,10 @@ A walk for a material is told as one errand: the choice that asked for it by nam
 Residents keep individual tools and household equipment (pot, broom, basin, mending kit, whetstone) in home cupboards and carry them in two hands; food and supplies sit in home larders and shop shelves. They cook, eat from the larder, sweep, wash, tidy, mend, shop and put away, borrow from neighbours at the door and return, are chased when late, and break off and resume chores. Limits and evidence: [OBJECTS.md](OBJECTS.md).
 
 - **Shared coast outings.** Two hungry residents who reach the same shore outing can split one spare carried serving. An already reserved meal stays with its owner. One portion is consumed, each resident receives half the hunger relief, and both remember the sharing event. This does not schedule joint trips, so it requires a coincident outing.
+
+## Workshop, learning, and offshore work
+
+- Workshop residents can take a worn workplace tool through inspection and repair at two distinct stations, then return it. Stations have limited occupancy; the same physical tool is moved rather than duplicated.
+- A learner can request another specialty from their previous teacher. Only the named teacher can fulfill that request, and the log distinguishes asking from completing a lesson.
+- The preview keeps an actual vessel visible with residents working offshore. Workers wait at the harbor if their vessel is unavailable. Fishing cannot begin on a dry fallback tile; shore fishing still needs a valid fishable water target.
+- The quay joins the pier to the harbor service yard in the preview, without changing routing. A water shading seam remains. Zoom-related road mesh rebuild stalls and one Bay Quay foundation clipping case are reproduced but not fixed.
