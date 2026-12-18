@@ -202,6 +202,20 @@ impl Sim {
             .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
             .max(0) as i32;
         add(Personal, gathering, 45 + noise + a.mood + appeal, None);
+        // A gale blowing at dusk makes people want company: the evening goes
+        // to the hall rather than to the walls of a house with the wind in them.
+        if self.weather().wind_kmh >= 45
+            && (17..21).contains(&hour)
+            && local == home
+            && p.machine.is_none()
+            && a.hunger < 230
+            && a.fatigue < 900
+        {
+            add(Personal, town.gather, 60 + noise + p.social / 4, None);
+        }
+        if let Some((room, score)) = self.festival_pull(i, local) {
+            add(Personal, room, score + noise, None);
+        }
         // Return close to when the favor happened, using only the debtor's own
         // memory of the time and place. The creditor may be elsewhere.
         if a.hunger < 230
@@ -250,6 +264,7 @@ impl Sim {
             .max_by_key(|&(k, o)| (o.score, std::cmp::Reverse(k)))
             .map(|(k, _)| k)
             .unwrap();
+        self.heed_illness(i, &mut options);
         let outlook = self.heed_bulletin(i, &mut options);
         let chosen = options
             .iter()

@@ -171,6 +171,8 @@ impl Sim {
                 last_chat: 0,
                 heard: 0,
                 wind_slip: 0,
+                ill_until: 0,
+                festival: 0,
                 turned_back: None,
                 counts: Default::default(),
                 hungry: 0,

@@ -12,6 +12,10 @@ pub(super) struct Stories {
     taught: BTreeMap<(Id, Id), u64>,
     /// Keepsakes brought home, by the errand that found them.
     finds: BTreeMap<u64, Event>,
+    /// Colds by the event that wrote them, so a meal left for the ill can open on them.
+    colds: BTreeMap<u64, Event>,
+    /// How many went to each feast, by day and room.
+    feasts: BTreeMap<(u64, usize), u32>,
     threads: BTreeMap<u64, Vec<Event>>,
     /// A delivery awaiting a later craft using the same material and store: the
     /// delivery, the material it is made of, the room whose store holds it and
@@ -170,6 +174,29 @@ impl Stories {
             Payload::Gift { found, .. } => {
                 if let Some(find) = found.and_then(|f| self.finds.get(&f)).cloned() {
                     self.threads.insert(e.id, vec![find]);
+                }
+                e.id
+            }
+            Payload::Recovered { .. }
+            | Payload::Birthday { .. }
+            | Payload::Season { .. }
+            | Payload::Tale { .. } => e.id,
+            Payload::Illness { .. } => {
+                self.colds.insert(e.id, e.clone());
+                e.id
+            }
+            Payload::Care { .. } => {
+                if let Some(cold) = e.parents.iter().find_map(|p| self.colds.get(p)).cloned() {
+                    self.threads.insert(e.id, vec![cold]);
+                }
+                e.id
+            }
+            // The first to arrive opens the evening's story; the rest are counted.
+            Payload::Festival { .. } => {
+                let seen = self.feasts.entry((e.time / 1440, e.room)).or_default();
+                *seen += 1;
+                if *seen > 1 {
+                    return;
                 }
                 e.id
             }
@@ -788,7 +815,81 @@ impl Stories {
                         ),
                     )
                 }
-                Payload::Find { item, .. } => ("Keepsakes", 1, {
+                Payload::Birthday { friends } => (
+                    "Birthdays",
+                    if *friends > 0 { 3 } else { 1 },
+                    match friends {
+                        0 => format!("On day {day}, {who} had a birthday and spent it quietly."),
+                        1 => format!(
+                            "On day {day}, {who} had a birthday, and one friend remembered it."
+                        ),
+                        n => format!(
+                            "On day {day}, {who} had a birthday, and {n} friends were glad of it."
+                        ),
+                    },
+                ),
+                Payload::Festival { which } => {
+                    let n = self
+                        .feasts
+                        .get(&(e.time / 1440, e.room))
+                        .copied()
+                        .unwrap_or(1);
+                    (
+                        "Feasts",
+                        9,
+                        format!(
+                            "On day {day}, {n} residents came to the {} at {at}. {who} was the first there, and by the end of the evening they knew each other a little better.",
+                            sim_core::community::FESTIVALS[*which as usize].1
+                        ),
+                    )
+                }
+                Payload::Recovered { .. } => (
+                    "Colds",
+                    1,
+                    format!("On day {day}, {who} was well again and back on their feet."),
+                ),
+                Payload::Illness { from, .. } => (
+                    "Colds",
+                    2,
+                    match from {
+                        Some(j) => format!(
+                            "On day {day}, {who} caught a cold from {} and stayed in.",
+                            name(*j)
+                        ),
+                        None => format!("On day {day}, {who} came down with a cold and stayed in."),
+                    },
+                ),
+                Payload::Care { item, ill } => (
+                    "Colds",
+                    6,
+                    format!(
+                        "On day {day}, {who} left {} at {}'s door. {} was grateful for it.",
+                        d.items[*item].name,
+                        name(*ill),
+                        name(*ill)
+                    ),
+                ),
+                Payload::Season { kind } => (
+                    "The island's weather",
+                    4,
+                    format!(
+                        "On day {day}, {}.",
+                        [
+                            "the first gale of the autumn blew in",
+                            "the first fog of the summer rolled in"
+                        ][*kind as usize]
+                    ),
+                ),
+                Payload::Tale { item, .. } => (
+                    "Tales",
+                    2,
+                    format!(
+                        "On day {day}, {who} told {} about the {} they had brought home.",
+                        name(e.peer.unwrap()),
+                        d.items[*item].name
+                    ),
+                ),
+                Payload::Find { item, .. } => ("Finds", 1, {
                     let thing = &d.items[*item].name;
                     let an = thing.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']);
                     format!(

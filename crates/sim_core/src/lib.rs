@@ -2,6 +2,7 @@
 mod access;
 mod actions;
 mod bootstrap;
+pub mod community;
 mod conditions;
 mod content;
 mod duties;
@@ -144,6 +145,7 @@ impl Sim {
                 self.refresh_supplies(day + 1);
                 self.settle_skills();
                 self.write_orders();
+                self.community_day(day + 1);
             }
             if batch.is_empty() {
                 break;

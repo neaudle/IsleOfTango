@@ -229,8 +229,15 @@ impl Sim {
                         // And a kept shift uses the part it was named for: the
                         // lamp that was lit this morning is one lamp poorer.
                         self.spend_duty_part(i, to);
+                        if self.keeps_a_light(i, to) {
+                            // A lit light is a thing to be proud of.
+                            let a = self.edit(i);
+                            a.emotion = (a.emotion + 4).min(1000);
+                        }
                     } else {
                         self.light_unkept(i, to);
+                        let a = self.edit(i);
+                        a.emotion = (a.emotion - 6).max(-1000);
                     }
                 }
                 Personal => {
@@ -324,6 +331,17 @@ impl Sim {
             self.complete_errand(i, k, to, d as u64);
         }
         self.pick_up_bulletin(i, to, act == Travel && old != to);
+        if act == Personal {
+            self.attend_festival(i, to);
+        }
+        // Resting at home among the things the island has given you.
+        if act == Rest && to == self.s.data.people[i].home {
+            let treasures = self.get(i).keepsakes.len().min(3) as i32;
+            if treasures > 0 {
+                let a = self.edit(i);
+                a.emotion = (a.emotion + 2 * treasures).min(1000);
+            }
+        }
         if act == Work {
             self.apprentice(i, to, d as u64);
             self.log_duty(i, d as u64);

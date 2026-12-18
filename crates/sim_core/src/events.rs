@@ -102,6 +102,39 @@ pub enum Payload {
     },
     /// A shift spent at a place with nothing to do the job with: the work was
     /// done, the thing it was for was not kept.
+    /// A birthday: how many friends were glad of it.
+    Birthday {
+        friends: u8,
+    },
+    /// A resident went to a feast (index into `community::FESTIVALS`).
+    Festival {
+        which: u8,
+    },
+    /// `teller` mentioned a keepsake from an errand to the one they talked to.
+    Tale {
+        item: usize,
+        teller: usize,
+    },
+    /// A cold keeps a resident in until `until`.
+    Illness {
+        until: u64,
+        /// Who they caught it from, if it went round a home or a workplace.
+        #[serde(default)]
+        from: Option<usize>,
+    },
+    /// A cold has passed after `days` days indoors.
+    Recovered {
+        days: u64,
+    },
+    /// A neighbour left a meal with the ill.
+    Care {
+        item: usize,
+        ill: usize,
+    },
+    /// The year's first autumn gale (0) or first summer fog (1).
+    Season {
+        kind: u8,
+    },
     Dark {
         duty: Id,
         part: Id,
