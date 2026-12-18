@@ -18,7 +18,24 @@ pub struct Surface {
     pub tread: u8,
     pub wear: u8,
     pub repairs: u32,
+    /// The event that reported this section worn; 0 while it is sound. A
+    /// repair names it as its cause and clears it once the wear is below
+    /// `ROAD_WORN` again.
+    #[serde(default)]
+    pub worn: u64,
 }
+
+/// Wear, in percent, at which a road section counts as worn: it is reported
+/// once and the town's mending bench patches it on its next shift.
+pub(crate) const ROAD_WORN: u8 = 40;
+/// Kilograms of the mending bench's material one patch spends.
+pub(crate) const REPAIR_KG: usize = 2;
+/// Wear one patch takes off a section.
+const REPAIR_LIFT: u8 = 50;
+/// Passes that add one point of wear on a dry day (rain adds to the rate).
+const PASSES_PER_WEAR: u32 = 30;
+/// Most wear a single day of traffic and rain can add to a section.
+const DAILY_WEAR_CAP: u32 = 20;
 
 fn length(a: Waypoint, b: Waypoint) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
@@ -323,53 +340,183 @@ impl Sim {
         let rain = geography::rain_mm(self.s.seed, day);
         for (street, s) in self.s.data.streets().iter().zip(&mut self.s.surfaces) {
             if street.road {
-                let wear = rain / 4 + s.today.min(500) * (3 + rain) / 180;
-                s.wear = s.wear.saturating_add(wear.min(100) as u8).min(100);
+                // Feet wear a road down far faster in the wet.
+                let wear = (rain / 4 + s.today.min(500) * (3 + rain) / PASSES_PER_WEAR)
+                    .min(DAILY_WEAR_CAP);
+                s.wear = s.wear.saturating_add(wear as u8).min(100);
             } else {
                 s.tread = s.tread.saturating_sub(6 + (rain / 4) as u8);
             }
             s.today = 0;
         }
+        self.report_worn_roads();
     }
 
-    // A workshop shift can patch one section instead of extracting more material.
-    pub(crate) fn maintain(&mut self, i: Id, work: Id) -> bool {
-        let Some((resource, r)) = self.s.data.resources.iter().enumerate().find(|(_, r)| {
-            r.work == work && matches!(r.key.as_str(), "basalt" | "reclaimed-steel")
-        }) else {
-            return false;
-        };
-        if self.s.resources[resource]
-            .stored
-            .saturating_sub(r.daily_use)
-            < 2
-        {
-            return false;
-        }
-        let town = self.s.data.district(work);
-        let Some((id, s)) = self
-            .s
-            .surfaces
-            .iter_mut()
-            .enumerate()
-            .filter(|(j, s)| {
-                s.wear >= 55
-                    && self.s.data.streets()[*j].town == town
-                    && self.s.data.streets()[*j].road
+    /// The workplace in this town whose material mends its roads.
+    pub(crate) fn mending_bench(&self, town: Id) -> Option<Id> {
+        self.s
+            .data
+            .resources
+            .iter()
+            .find(|r| {
+                matches!(r.key.as_str(), "basalt" | "reclaimed-steel")
+                    && self.s.data.district(r.work) == town
             })
-            .max_by_key(|(_, s)| (s.wear, s.passes))
-        else {
+            .map(|r| r.work)
+    }
+
+    /// The material this workplace mends roads with, if a patch's worth can be
+    /// spared: from the store above its daily use, else from the pile of the
+    /// last shifts' harvest still waiting to be hauled. `true` means the store.
+    pub(crate) fn repair_material(&self, work: Id) -> Option<(Id, bool)> {
+        let (j, r) = self.s.data.resources.iter().enumerate().find(|(_, r)| {
+            r.work == work && matches!(r.key.as_str(), "basalt" | "reclaimed-steel")
+        })?;
+        let stock = &self.s.resources[j];
+        if stock.stored.saturating_sub(r.daily_use) >= REPAIR_KG {
+            Some((j, true))
+        } else if stock.gathered >= REPAIR_KG {
+            Some((j, false))
+        } else {
+            None
+        }
+    }
+
+    /// The worst worn road section in a town: most wear, then most passes,
+    /// then the lowest section number.
+    pub(crate) fn worn_section(&self, town: Id) -> Option<Id> {
+        self.s
+            .data
+            .streets()
+            .iter()
+            .zip(&self.s.surfaces)
+            .enumerate()
+            .filter(|(_, (s, w))| w.wear >= ROAD_WORN && s.town == town && s.road)
+            .max_by_key(|(k, (_, w))| (w.wear, w.passes, std::cmp::Reverse(*k)))
+            .map(|(k, _)| k)
+    }
+
+    /// Road work waiting at this bench: the section, the material, and
+    /// whether the material comes from the store.
+    pub(crate) fn road_work(&self, work: Id) -> Option<(Id, Id, bool)> {
+        let (resource, store) = self.repair_material(work)?;
+        let section = self.worn_section(self.s.data.district(work))?;
+        Some((section, resource, store))
+    }
+
+    /// A road section named by the civic door its street leads to.
+    pub(crate) fn section_name(&self, id: Id) -> String {
+        let d = &self.s.data;
+        let town = d
+            .settlements
+            .get(d.streets()[id].town)
+            .map_or("town", |t| t.name.as_str());
+        let door = (0..d.rooms.len()).find(|&r| {
+            let parent = d.rooms[r].parent;
+            parent != r
+                && d.rooms[r].rule() != Entry::Household
+                && d.approach(r, parent).contains(&id)
+        });
+        match door {
+            Some(r) => format!("road section {} to the {} ({town})", id + 1, d.rooms[r].name),
+            None => format!("road section {} ({town})", id + 1),
+        }
+    }
+
+    /// Report every road section that has newly worn past `ROAD_WORN`. The
+    /// report is laid at the town's mending bench, so the repair that follows
+    /// can name it as its cause.
+    pub(crate) fn report_worn_roads(&mut self) {
+        if self.agents.is_empty() {
+            return;
+        }
+        let fresh: Vec<Id> = self
+            .s
+            .data
+            .streets()
+            .iter()
+            .zip(&self.s.surfaces)
+            .enumerate()
+            .filter(|(_, (s, w))| s.road && w.wear >= ROAD_WORN && w.worn == 0)
+            .map(|(k, _)| k)
+            .collect();
+        for k in fresh {
+            let bench = self.mending_bench(self.s.data.streets()[k].town);
+            let actor = bench
+                .and_then(|w| self.s.data.people.iter().position(|p| p.job == w))
+                .filter(|&a| a < self.agents.len())
+                .unwrap_or(0);
+            let s = self.s.surfaces[k];
+            let whose = match bench {
+                Some(w) => format!("; work for the {}", self.s.data.rooms[w].name),
+                None => "; no bench in town mends roads".into(),
+            };
+            let detail = format!(
+                "{} has worn rough: {} passes, wear {}%{whose}",
+                self.section_name(k),
+                s.passes,
+                s.wear
+            );
+            // The report is the world's, not a thread of the bench worker's
+            // own doings: it neither inherits nor leaves behind their cause.
+            let cause = self.get(actor).cause;
+            self.edit(actor).cause = 0;
+            let id = self.log(
+                actor,
+                "roads",
+                "worn",
+                None,
+                detail,
+                Payload::Worn {
+                    section: k,
+                    passes: s.passes,
+                    wear: s.wear,
+                },
+                vec![],
+            );
+            self.edit(actor).cause = cause;
+            self.s.surfaces[k].worn = id;
+        }
+    }
+
+    /// A workshop shift patches the town's worst worn road section before it
+    /// turns to its bench, spending the workplace's own material.
+    pub(crate) fn maintain(&mut self, i: Id, work: Id) -> bool {
+        let Some((id, resource, store)) = self.road_work(work) else {
             return false;
         };
-        self.s.resources[resource].stored -= 2;
-        s.wear -= 50;
+        let stock = &mut self.s.resources[resource];
+        if store {
+            stock.stored -= REPAIR_KG;
+        } else {
+            stock.gathered -= REPAIR_KG;
+        }
+        let s = &mut self.s.surfaces[id];
+        let before = s.wear;
+        s.wear = s.wear.saturating_sub(REPAIR_LIFT);
         s.repairs = s.repairs.saturating_add(1);
+        let s = *s;
+        if s.wear < ROAD_WORN {
+            self.s.surfaces[id].worn = 0;
+        }
+        let now = self.s.clock.now;
         let note = format!(
-            "Section {} patched with 2 kg {}. Wear now {}%",
-            id + 1,
-            r.name,
-            s.wear
+            "{} of the {} patched {} on the day-{} shift at {:02}:{:02}: spent {} kg {} from the {}; wear {}% -> {}% after {} passes (repair {})",
+            self.s.data.people[i].name,
+            self.s.data.rooms[work].name,
+            self.section_name(id),
+            now / 1440 + 1,
+            now % 1440 / 60,
+            now % 60,
+            REPAIR_KG,
+            self.s.data.resources[resource].name,
+            if store { "store" } else { "pile awaiting haul" },
+            before,
+            s.wear,
+            s.passes,
+            s.repairs,
         );
+        let parents = if s.worn > 0 { vec![s.worn] } else { vec![] };
         self.log(
             i,
             "roads",
@@ -379,9 +526,9 @@ impl Sim {
             Payload::Repair {
                 section: id,
                 resource,
-                kg: 2,
+                kg: REPAIR_KG,
             },
-            vec![],
+            parents,
         );
         true
     }
@@ -476,5 +623,141 @@ mod tests {
         let (state, agents) = sim.snapshot();
         let restored = Sim::restore(state, agents).unwrap();
         assert_eq!(sim.s.surfaces, restored.s.surfaces);
+    }
+
+    fn worn_reports(sim: &Sim) -> usize {
+        sim.s
+            .events
+            .iter()
+            .filter(|e| e.system == "roads" && e.kind == "worn")
+            .count()
+    }
+
+    /// The basalt bench, its first worker, and a road section in its town.
+    fn mending_setup(sim: &Sim) -> (Id, Id, Id, Id) {
+        let resource = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.key == "basalt")
+            .unwrap();
+        let work = sim.s.data.resources[resource].work;
+        let worker = sim
+            .s
+            .data
+            .people
+            .iter()
+            .position(|p| p.job == work)
+            .unwrap();
+        let town = sim.s.data.district(work);
+        let id = sim
+            .s
+            .data
+            .streets()
+            .iter()
+            .position(|s| s.town == town && s.road)
+            .unwrap();
+        (resource, work, worker, id)
+    }
+
+    #[test]
+    fn roads_section_is_reported_once_when_it_crosses_the_worn_line() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (_, _, _, id) = mending_setup(&sim);
+        let before = worn_reports(&sim);
+        sim.s.surfaces[id].wear = ROAD_WORN - 1;
+        sim.s.surfaces[id].passes = 321;
+        sim.report_worn_roads();
+        assert_eq!(worn_reports(&sim), before);
+        assert_eq!(sim.s.surfaces[id].worn, 0);
+
+        sim.s.surfaces[id].wear = ROAD_WORN;
+        sim.report_worn_roads();
+        assert_eq!(worn_reports(&sim), before + 1);
+        let e = sim.s.events.back().unwrap();
+        assert!(matches!(
+            e.payload,
+            Payload::Worn { section, passes: 321, wear } if section == id && wear == ROAD_WORN
+        ));
+        assert!(e.detail.contains(&format!("road section {}", id + 1)), "{}", e.detail);
+        assert!(e.detail.contains("321 passes"), "{}", e.detail);
+        assert_eq!(sim.s.surfaces[id].worn, e.id);
+
+        // Still worn the next day: no second report.
+        sim.report_worn_roads();
+        assert_eq!(worn_reports(&sim), before + 1);
+    }
+
+    #[test]
+    fn roads_busy_traffic_wears_a_section_worn_within_days() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (_, _, _, busy) = mending_setup(&sim);
+        let quiet = (0..sim.s.data.streets().len())
+            .find(|&k| k != busy && sim.s.data.streets()[k].road)
+            .unwrap();
+        for day in 0..2 {
+            sim.s.surfaces[busy].today = 300;
+            sim.weather_streets(day);
+        }
+        assert!(sim.s.surfaces[busy].wear >= ROAD_WORN, "{:?}", sim.s.surfaces[busy]);
+        assert!(sim.s.surfaces[busy].worn > 0);
+        assert!(sim.s.surfaces[quiet].wear < ROAD_WORN);
+        assert_eq!(sim.s.surfaces[quiet].worn, 0);
+        assert!(worn_reports(&sim) >= 1);
+    }
+
+    #[test]
+    fn roads_repair_is_scheduled_on_the_workshop_shift_and_traced() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (resource, work, worker, id) = mending_setup(&sim);
+        sim.s.surfaces[id].wear = 70;
+        sim.s.surfaces[id].passes = 120;
+        sim.report_worn_roads();
+        let worn = sim.s.surfaces[id].worn;
+        assert!(worn > 0);
+        sim.s.resources[resource].stored = 40;
+        assert_eq!(sim.road_work(work), Some((id, resource, true)));
+        // Road work keeps the worker at the bench rather than out at the cut.
+        assert!(sim.field_trip(worker, work).is_none());
+
+        sim.complete_work(worker, work);
+        let s = sim.s.surfaces[id];
+        assert_eq!((s.repairs, s.wear, s.worn), (1, 20, 0));
+        assert_eq!(sim.s.resources[resource].stored, 40 - REPAIR_KG);
+        let e = sim
+            .s
+            .events
+            .iter()
+            .rev()
+            .find(|e| e.system == "roads" && e.kind == "repair")
+            .unwrap();
+        assert_eq!(e.actor, worker);
+        assert!(e.parents.contains(&worn));
+        for part in [
+            sim.s.data.people[worker].name.as_str(),
+            sim.s.data.rooms[work].name.as_str(),
+            sim.s.data.resources[resource].name.as_str(),
+            "2 kg",
+            "shift",
+        ] {
+            assert!(e.detail.contains(part), "{part} missing: {}", e.detail);
+        }
+        // Patched below the line: nothing left for the next shift.
+        assert!(sim.road_work(work).is_none());
+    }
+
+    #[test]
+    fn roads_repair_takes_from_the_pile_when_the_store_is_bare() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (resource, work, worker, id) = mending_setup(&sim);
+        sim.s.surfaces[id].wear = 60;
+        sim.s.resources[resource].stored = 0;
+        sim.s.resources[resource].gathered = 1;
+        assert!(!sim.maintain(worker, work));
+        sim.s.resources[resource].gathered = 5;
+        assert!(sim.maintain(worker, work));
+        assert_eq!(sim.s.resources[resource].gathered, 5 - REPAIR_KG);
+        assert_eq!(sim.s.surfaces[id].wear, 10);
     }
 }

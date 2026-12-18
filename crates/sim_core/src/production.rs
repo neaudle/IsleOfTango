@@ -26,9 +26,10 @@ impl Sim {
         if self.s.data.field_workplace(work, job) {
             return self.harvest(i, job);
         }
-        if !self.craft_at(i, work)
+        // A worn road in town comes before the bench: the patch is the shift.
+        if !self.maintain(i, work)
+            && !self.craft_at(i, work)
             && !self.tend_boats(i, work)
-            && !self.maintain(i, work)
             && !self.haul(i, work)
         {
             self.harvest(i, work);
@@ -177,16 +178,7 @@ impl Sim {
         let craft = self.s.data.recipes.iter().any(|recipe| {
             recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
         });
-        let town = self.s.data.district(work);
-        let repair = stock.stored.saturating_sub(r.daily_use) >= 2
-            && matches!(r.key.as_str(), "basalt" | "reclaimed-steel")
-            && self
-                .s
-                .data
-                .streets()
-                .iter()
-                .zip(&self.s.surfaces)
-                .any(|(s, w)| w.wear >= 55 && s.town == town && s.road);
+        let repair = self.road_work(work).is_some();
         let haul = r.service.is_none() && stock.gathered >= r.take * HAUL_AT;
         let full = r
             .storage_capacity
@@ -216,7 +208,10 @@ impl Sim {
         self.supply_adjustment(Some(i), work)
     }
     fn supply_adjustment(&self, who: Option<Id>, work: Id) -> i32 {
-        let craft_bonus = if self.craft_ready(who, work) { 45 } else { 0 };
+        // A worn road the bench can patch is work worth turning up for, the
+        // way a recipe ready to make is.
+        let mend_bonus = if self.road_work(work).is_some() { 30 } else { 0 };
+        let craft_bonus = (if self.craft_ready(who, work) { 45 } else { 0 }) + mend_bonus;
         let Some((id, resource)) = self
             .s
             .data

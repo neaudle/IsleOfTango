@@ -26,7 +26,7 @@ impl Outcome {
         match (system, kind) {
             ("activity" | "chore", "failed") | ("chore", "broken") | ("vessel", "fault") | ("errand", "thin") => Outcome::Failed,
             ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
-            ("social", "stranded") | ("resources", "rough_seas") | ("work", "dark") | ("weather", "heed" | "damage" | "battered" | "spoiled") | ("health", "ill") | ("nature", "scarce") => Outcome::Hindered,
+            ("social", "stranded") | ("resources", "rough_seas") | ("work", "dark") | ("weather", "heed" | "damage" | "battered" | "spoiled") | ("health", "ill") | ("nature", "scarce") | ("roads", "worn") => Outcome::Hindered,
             _ => Outcome::Fine,
         }
     }
@@ -395,6 +395,13 @@ pub enum Payload {
         peer: Id,
         errand: Id,
         relief: i32,
+    },
+    /// A road section first wore past the worn line: its street index, the
+    /// passes it has carried and its wear in percent. Appended last.
+    Worn {
+        section: Id,
+        passes: u64,
+        wear: u8,
     },
 }
 /// What a falling-out was about.
