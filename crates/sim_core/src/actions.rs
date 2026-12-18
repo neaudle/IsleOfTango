@@ -235,7 +235,11 @@ impl Sim {
                     // and the trade is not the better for them.
                     if self.light_kept(i, to) {
                         self.practise(i, builds, d as u64);
-                        self.mastery(i, builds, d as u64, false);
+                        // A shift spent in the room the resident asked to be
+                        // shown a craft, while those hands stand in it holding
+                        // it, is a shift spent being shown it.
+                        let shown = self.taught_by_ask(i, to);
+                        self.mastery(i, builds, d as u64, shown);
                         // The shift that is spent on the part is a look at it
                         // too: what condition the station's own part is in is
                         // read off the shelf it lies on and told.

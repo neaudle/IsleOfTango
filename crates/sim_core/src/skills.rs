@@ -254,17 +254,27 @@ impl Sim {
                 *got >= need
             };
             if learned {
+                // The ask this craft was asked for is answered by the craft
+                // landing: the hands that were asked to show it have shown it.
+                let answered = self
+                    .get(i)
+                    .request
+                    .filter(|ask| ask.specialty == s)
+                    .map(|ask| ask.lesson);
                 {
                     let a = self.edit(i);
                     a.lessons.remove(&s);
                     a.known.push(s);
                     a.known.sort();
+                    if answered.is_some() {
+                        a.request = None;
+                    }
                 }
                 let note = format!(
                     "Learned {} from {}",
                     self.s.data.specialties[s].name, self.s.data.people[teacher].name
                 );
-                self.log(
+                let lesson = self.log(
                     i,
                     "skills",
                     "learned",
@@ -273,8 +283,64 @@ impl Sim {
                     Payload::Learned { specialty: s },
                     vec![],
                 );
+                self.ask_for_more(i, teacher, s, lesson);
             }
         }
+    }
+    /// The minute a craft lands, the hands that taught it are asked to show one
+    /// more: the first craft they hold that these hands do not, named by the
+    /// content that names it. One ask at a time, no ask of hands that have one
+    /// standing already, and no craft invented for the asking - the island's
+    /// recipes and its people's `known` list are the whole menu.
+    pub(crate) fn ask_for_more(&mut self, pupil: Id, teacher: Id, gained: Id, lesson: u64) {
+        if self.get(pupil).request.is_some() {
+            return;
+        }
+        // The hands asked are the ones that just taught, and the craft asked for
+        // is one of theirs the learner has not been shown yet. `known` is sorted
+        // and deduped where it is written, so the ask is one and the same craft
+        // every time, not the one a draw happens to land on.
+        let asked = {
+            let known = self.get(teacher).known.clone();
+            known
+                .into_iter()
+                .find(|&k| k != gained && !self.has_specialty(pupil, k))
+        };
+        let Some(craft) = asked else { return };
+        let detail = format!(
+            "Asked {} to show them {} next",
+            self.s.data.people[teacher].name, self.s.data.specialties[craft].name
+        );
+        let id = self.log(
+            pupil,
+            "skills",
+            "asked",
+            Some(teacher),
+            detail.clone(),
+            Payload::Learned { specialty: craft },
+            vec![lesson],
+        );
+        let now = self.s.clock.now;
+        self.edit(pupil).request = Some(Request {
+            teacher,
+            specialty: craft,
+            lesson,
+            asked: now,
+        });
+        self.s.stats.asks += 1;
+        self.remember(pupil, id, format!("asked to be shown: {detail}"));
+    }
+    /// Whether the resident's standing ask is being answered right now: the
+    /// hands they asked are in this room, and they hold the very craft that was
+    /// asked to be shown. A shift spent with them is a shift being shown it.
+    pub(crate) fn taught_by_ask(&self, i: Id, room: Id) -> bool {
+        let Some(ask) = self.get(i).request else {
+            return false;
+        };
+        self.present[room]
+            .iter()
+            .copied()
+            .any(|p| p == ask.teacher && self.has_specialty(p, ask.specialty))
     }
     /// The skill family the resident's trade builds.
     pub fn work_domain(&self, i: Id) -> Option<Domain> {
@@ -620,5 +686,174 @@ mod specialty_tests {
         assert!(sim.has_specialty(pupil, s));
         assert!(sim.get(pupil).lessons.is_empty());
         assert!(sim.has_specialty(holder, s));
+    }
+
+    /// One lesson that lands is answered by one ask: the learner asks the very
+    /// hands that taught them to be shown one named craft more, at that bench,
+    /// on that minute, and a shift worked beside those hands is a shift spent
+    /// being shown it - until the asked craft is learned and the ask is spent.
+    #[test]
+    fn the_learner_asks_the_hands_that_taught_them_to_be_shown_one_craft_more() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (r, room) = gated(&sim);
+        let s = sim.s.data.recipes[r].specialty_id.unwrap();
+        let need = sim.s.data.specialties[s].teach_minutes as u64;
+        let asked = sim
+            .s
+            .data
+            .specialty_id("net-making")
+            .expect("the island's net-making craft");
+        let teacher = (0..sim.s.data.people.len())
+            .find(|&i| sim.has_specialty(i, s))
+            .unwrap();
+        let pupil = (0..sim.s.data.people.len())
+            .find(|&i| {
+                i != teacher
+                    && sim.s.data.people[i].job == room
+                    && sim.s.data.people[i].machine.is_none()
+                    && !sim.has_specialty(i, s)
+                    && !sim.has_specialty(i, asked)
+                    && sim.work_domain(i).is_some()
+            })
+            .expect("a pair of hands at the splicing bench");
+        // A teacher who holds two crafts is what the island itself makes of the
+        // hands that work at two benches: `apprentice` pushes every craft learned
+        // into `known`. The test writes what that rule writes, and invents no
+        // craft, bench, person or course the content does not already name.
+        sim.edit(teacher).known.push(asked);
+        sim.edit(teacher).known.sort();
+        sim.present[room].clear();
+        sim.present[room].insert(teacher);
+        sim.present[room].insert(pupil);
+        // The hands are written into the bench before the shift is settled, as
+        // `actions.rs::finish` writes them, so the ask is told where it is made.
+        sim.edit(pupil).room = room;
+        sim.s.clock.now = 600;
+        let (asks, told) = (
+            sim.s
+                .events
+                .iter()
+                .filter(|e| e.kind == "asked" && e.system == "skills")
+                .count(),
+            sim.get(pupil).memories.len(),
+        );
+        assert_eq!(asks, 0, "nobody has been asked to teach anything yet");
+        assert!(sim.get(pupil).request.is_none(), "and nobody stands asked");
+
+        // The first lesson lands, and the follow-up is proposed at that bench.
+        sim.apprentice(pupil, room, need);
+        assert!(sim.has_specialty(pupil, s), "the lesson landed");
+        let lesson = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.kind == "learned" && e.system == "skills")
+            .expect("the lesson is told");
+        assert_eq!(lesson.peer, Some(teacher), "told as that teacher's");
+        let asks: Vec<&Event> = sim
+            .s
+            .events
+            .iter()
+            .filter(|e| e.kind == "asked" && e.system == "skills")
+            .collect();
+        assert_eq!(asks.len(), 1, "one follow-up, not a list of them");
+        let ask = asks[0];
+        assert_eq!(ask.actor, pupil, "the learner is the one who asks");
+        assert_eq!(ask.peer, Some(teacher), "asked of that teacher");
+        assert_eq!(ask.room, room, "asked at the bench it was born at");
+        assert_eq!(ask.time, 600, "asked on the minute the lesson landed");
+        assert_eq!(
+            ask.parents,
+            vec![lesson.id],
+            "the ask grew out of that very lesson"
+        );
+        assert!(
+            matches!(ask.payload, Payload::Learned { specialty } if specialty == asked),
+            "the ask names the one craft asked to be shown"
+        );
+        assert_eq!(
+            sim.get(pupil).request,
+            Some(Request {
+                teacher,
+                specialty: asked,
+                lesson: lesson.id,
+                asked: 600,
+            }),
+            "the standing ask refers to that teacher and that requested craft"
+        );
+        assert_eq!(sim.s.stats.asks, 1, "counted once");
+        assert_eq!(
+            sim.get(pupil).memories.len(),
+            told + 1,
+            "the ask is in the learner's own keeping"
+        );
+        // The consequence, on the island's own taught shift: the hands asked are
+        // in the room and hold the craft asked for, so the belief moves as the
+        // taught do.
+        let family = sim.work_domain(pupil).unwrap().index();
+        let shown = sim.taught_by_ask(pupil, room);
+        assert!(
+            shown,
+            "the asked hands stand in the room, holding the craft"
+        );
+        let before = sim.get(pupil).efficacy[family];
+        sim.mastery(pupil, family, 480, shown);
+        let taught_shift = sim.get(pupil).efficacy[family] as i64 - before as i64;
+
+        // And the same craft learned from those hands spends the ask: the next
+        // shift is an ordinary one, and nothing fresh is asked of hands that have
+        // nothing left to show.
+        let net = sim
+            .s
+            .data
+            .recipes
+            .iter()
+            .position(|x| x.key == "groundfish-net")
+            .expect("the authored net bench");
+        let net_room = sim.s.data.recipes[net].work_room;
+        let net_need = sim.s.data.specialties[asked].teach_minutes as u64;
+        sim.present[net_room].clear();
+        sim.present[net_room].insert(teacher);
+        sim.present[net_room].insert(pupil);
+        sim.edit(pupil).room = net_room;
+        sim.s.clock.now = 1500;
+        sim.apprentice(pupil, net_room, net_need);
+        assert!(
+            sim.has_specialty(pupil, asked),
+            "the asked craft is shown by the hands asked"
+        );
+        assert!(sim.get(pupil).request.is_none(), "the ask is spent");
+        assert!(
+            !sim.taught_by_ask(pupil, net_room),
+            "and those hands are answering no ask now"
+        );
+        assert_eq!(sim.s.stats.asks, 1, "and nothing fresh is asked of them");
+        let before = sim.get(pupil).efficacy[family];
+        let shown = sim.taught_by_ask(pupil, net_room);
+        sim.mastery(pupil, family, 480, shown);
+        let plain_shift = sim.get(pupil).efficacy[family] as i64 - before as i64;
+        assert!(
+            taught_shift > plain_shift,
+            "a shift beside the hands asked builds the belief harder: \
+             {taught_shift} taught vs {plain_shift} on their own"
+        );
+        let (learner, teacher_name) = (
+            sim.s.data.people[pupil].name.clone(),
+            sim.s.data.people[teacher].name.clone(),
+        );
+        eprintln!(
+            "{learner} learned {} from {teacher_name} at m600 and asked to be shown {}: \
+             the taught shift moved the belief {taught_shift}, the plain one {plain_shift}",
+            sim.s.data.specialties[s].name, sim.s.data.specialties[asked].name
+        );
+        // How often the island reaches this on its own, with nothing set up for
+        // it: the same rule, a second seed, a fortnight. Measured and recorded
+        // here, not promised anywhere.
+        let mut island = Sim::new(7, VILLAGE);
+        island.advance(14 * 1440);
+        eprintln!(
+            "  a second seed, a fortnight: {} crafts asked to be shown by the hands that taught",
+            island.s.stats.asks
+        );
     }
 }

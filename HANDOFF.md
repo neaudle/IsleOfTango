@@ -1,5 +1,88 @@
 # Development handoff
 
+## 18 December 2026 / FBenchApprentices: the learner asks the hands that taught them to be shown one craft more (done, one focused check, committed)
+
+Objective (overnight task FBenchApprentices): reuse an existing SUCCESSFUL LESSON
+(`skills.rs::apprentice`, the minute a specialty lands and its `skills/learned`
+telling names the teacher) to let the learner propose ONE specific follow-up to
+that same teacher - one named craft they lack that those very hands hold. One
+focused test proves the standing ask names that teacher and that requested
+craft. No new curriculum, no new skill model, no new content, one checkout, no
+merge, no push. Worked in this checkout only, on `cline/continuous-20261217` at
+`567d7d7`, heavy runs capped at `-j 2`.
+
+Landed, in the shape the island already has:
+
+* `state.rs::Request` + `Agent.request` + `Stats.asks` - the ask is a record in
+  the learner's own keeping: `teacher` (the hands asked), `specialty` (the one
+  craft asked for), `lesson` (the `skills/learned` telling it grew out of) and
+  `asked` (the minute it was made at the bench). All three additions are additive
+  for saves, and one ask stands at a time.
+* `skills.rs::ask_for_more`, called from `apprentice` on the minute a craft lands
+  - the menu is the teacher's own `known` list (the island's own record of every
+  craft those hands hold, written by `apprentice` itself when a resident learns a
+  second craft at a second bench), the asked craft is the first they hold that
+  these hands do not, and it is told as `skills/asked` (`Payload::Learned` naming
+  the asked craft, `peer = teacher`, that lesson as its cause) and remembered by
+  the learner. No specialty, recipe, bench, duty, room, person, act, channel or
+  content file is added: the ask is one more telling of a craft the content
+  already names.
+* The ask is spent by the same rule that made it: when the asked craft lands from
+  those hands, `apprentice` clears `Agent.request` before it proposes the next
+  ask, so the learner is not asked to keep asking, and hands with nothing left to
+  show are asked nothing.
+* `skills.rs::taught_by_ask` + one line in `actions.rs::finish` - the consequence,
+  and it is an existing one: a shift whose room holds the hands asked, holding
+  the craft asked for, is scored as a taught shift by `mastery`'s own `taught`
+  bonus, the same bonus a leisure hour beside a skilled neighbour already gets.
+  No new skill model: nothing is scored that `mastery` did not score.
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core the_learner_asks_the_hands_that_taught_them_to_be_shown_one_craft_more`
+-> `1 passed, 0 failed` (127 filtered out); the same filter through `cargo test --locked
+-j 2 -p sim_core --lib ... -- --nocapture` prints "Rui Lane learned cable splicing from
+Paz Moss at m600 and asked to be shown net making: the taught shift moved the belief 136,
+the plain one -36" and "a second seed, a fortnight: 0 crafts asked to be shown by the
+hands that taught". Its assertions are the focused check: before the lesson nobody is
+asked and nobody stands asked; the one `skills/asked` telling in the run is by the learner
+(resident 6, Rui Lane), of that teacher (resident 14, Paz Moss), at that bench
+(`reach-relay-yard`), on that minute (m600), parented on that lesson's own id, and its
+payload names the one craft asked for (net making); the standing ask in the learner's
+keeping is exactly `Request { teacher: 14, specialty: net-making, lesson: <that id>,
+asked: 600 }` - it refers to that teacher and that requested craft; `stats.asks == 1` and
+the learner's memories grow by one. Its consequence: `taught_by_ask` is true while the
+asked hands stand in the room holding the asked craft, the same 480-minute shift then
+moves the learner's belief by 136 and, once the asked craft is learned from those hands
+(the island's own `apprentice` at the authored net bench, which spends the ask), by -36.
+`python scripts/verify.py check` (with `cargo fmt --all -- --check`) PASS.
+`python scripts/verify.py smoke` -> `190 passed, 1 failed` in 35.7s: `sim_core` 125 (this
+test included, where HEAD runs 124), `sim_doctor` 43 and 7 all pass, and the one failure is
+`sim_cli stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited`
+(panicking at `crates/sim_cli/src/stories.rs:847:5`) - the Harbor-filtered bench chronicle
+the reviewer note already gates `719163c` on, and which the Recover18, LightInspection,
+LightDutyLog, ShopSwapAndBarter and FPostcards entries measured failing the same way at
+HEAD. Not touched, not weakened, still open; this slice touches no `sim_cli` file, and the
+island as authored writes 0 asks, so no live run's shift is rescored by it. Transient
+evidence stays in the ignored `target/` (`fba-check3.log`, `fba-unit.log`, `fba-one.log`,
+`fba-nocap2.log`, `fba-smoke.log`; the tiers' own logs are in `target/verify/`).
+Limits kept as landed, and the measured one a later agent must know: one ask at a time,
+one craft per ask, and it is made only to the hands that just taught, at the bench the
+lesson landed at; the hands asked owe nothing and nothing schedules them; a learner who
+has been shown what they asked for has to ask again, for what they lack by then; and the
+island rarely reaches this on its own - the test's own seed-7 fortnight of the whole
+island counted 0 asks, because each of the three authored teachers holds the one craft of
+their own bench, so there is nothing second to ask of them until a pair of hands has
+learned a craft at a second bench. The rule is landed and tested; the opportunity is not
+scheduled and nothing was invented to force it. Not run, on purpose (this slice's
+budget): the month scenario, the doctor, release builds, `integration`, `full`, any long
+trace, and any second seed beyond the fortnight inside the focused test. For review:
+committed on `cline/continuous-20261217` directly on top of `567d7d7` (FPostcards), no
+unrelated commit between; nothing merged, nothing pushed, no other checkout touched, and
+`LighthousePurpose`'s worktree left untouched, so a window without live overlap was never
+observed. Next, if picked up: let the hands asked answer on the clock they already keep
+(come to that bench on a shift the island already writes), let a learner ask at the second
+bench of a craft the teacher holds (the same one rule, spoken where the pair next meet),
+then the Harbor bench chronicle the review blocks.
+
 ## 18 December 2026 / FPostcards: a word is carried over the cape and told to the one keeper it names (done, one focused check, committed)
 
 Objective (overnight task FPostcards): attach ONE named message to a resident making an

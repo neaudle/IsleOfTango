@@ -132,6 +132,24 @@ pub struct Word {
     pub said: u64,
 }
 
+/// One craft a resident has asked the very hands that taught them the last to
+/// show them next: `teacher` is the pair of hands asked, `specialty` the one
+/// craft asked for, `lesson` the `skills/learned` telling the ask grew out of,
+/// and `asked` the minute it was made at the bench. It is one ask at a time, it
+/// is spent the minute the asked craft is learned, and it is an ask, not a
+/// promise: nothing is owed by the hands it names.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Request {
+    /// The hands the ask is made to: the ones that taught the last craft.
+    pub teacher: Id,
+    /// The craft asked to be shown, as a specialty ordinal.
+    pub specialty: Id,
+    /// The lesson the ask is the follow-up to, as an event ordinal.
+    pub lesson: u64,
+    /// The minute the ask was made.
+    pub asked: Minute,
+}
+
 /// One material one pair of hands is carrying for one deferred job. It is
 /// written when the resident sets out, filled in when the load is lifted, and
 /// spent when it is put into the store of the room that asked for it.
@@ -267,6 +285,11 @@ pub struct Agent {
     /// Minutes of work beside a holder, toward each specialty not yet held.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lessons: BTreeMap<Id, u32>,
+    /// The one craft the resident has asked the hands that taught them the last
+    /// to show them next, and the minute they asked at the bench. `None` while
+    /// nobody is asked, and again once the asked craft is learned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<Request>,
     /// The leisure activity the resident spends free hours on, named by the
     /// `likes` line in content. Nothing is spent on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -346,6 +369,10 @@ pub struct Stats {
     /// the island was walking anyway.
     #[serde(default)]
     pub words: u64,
+    /// Crafts a resident asked the very hands that taught them the last to show
+    /// them next, at the bench the lesson landed at: counted once each.
+    #[serde(default)]
+    pub asks: u64,
     /// Shifts spent at a place that had nothing to do the job with: the work
     /// was done, the thing it was for was not kept.
     #[serde(default)]
