@@ -514,7 +514,13 @@ impl Sim {
             // part was asked for, with it in hand: the same walk walked back,
             // and the station's own shelf is filled.
             let carried = self.get(i).order;
-            if carried.is_some_and(|line| line.from == to) {
+            if carried.is_some_and(|line| line.home && line.lifted < Minute::MAX) {
+                // The keeper stands where they took the station's worn part up,
+                // with it in their hands, on the plan that walked them in: the
+                // way home is the same road walked the other way, and it is
+                // taken up on the body's own clock, part in hand.
+                self.start(i, Wait, to, 5);
+            } else if carried.is_some_and(|line| line.from == to) {
                 self.lift_order(i);
             } else if carried.is_some_and(|line| line.to == to) {
                 self.fill_order(i);
