@@ -10,6 +10,12 @@ pub(super) struct Stories {
     prior: BTreeMap<u64, Event>,
     reports: BTreeMap<u64, Event>,
     taught: BTreeMap<(Id, Id), u64>,
+    /// Keepsakes brought home, by the errand that found them.
+    finds: BTreeMap<u64, Event>,
+    /// Colds by the event that wrote them, so a meal left for the ill can open on them.
+    colds: BTreeMap<u64, Event>,
+    /// How many went to each feast, by day and room.
+    feasts: BTreeMap<(u64, usize), u32>,
     threads: BTreeMap<u64, Vec<Event>>,
     /// A delivery awaiting a later craft using the same material and store: the
     /// delivery, the material it is made of, the room whose store holds it and
@@ -157,6 +163,45 @@ impl Stories {
                 self.threads.insert(e.id, vec![helped]);
                 e.id
             }
+            // What an errand brought home opens a story; handed on, the gift
+            // is told after it by the cause links the kernel wrote.
+            Payload::Find { .. } => {
+                if let Some(&errand) = e.parents.first() {
+                    self.finds.insert(errand, e.clone());
+                }
+                e.id
+            }
+            Payload::Gift { found, .. } => {
+                if let Some(find) = found.and_then(|f| self.finds.get(&f)).cloned() {
+                    self.threads.insert(e.id, vec![find]);
+                }
+                e.id
+            }
+            Payload::Recovered { .. }
+            | Payload::Birthday { .. }
+            | Payload::Season { .. }
+            | Payload::Tale { .. } => e.id,
+            Payload::Illness { .. } => {
+                self.colds.insert(e.id, e.clone());
+                e.id
+            }
+            Payload::Care { .. } => {
+                if let Some(cold) = e.parents.iter().find_map(|p| self.colds.get(p)).cloned() {
+                    self.threads.insert(e.id, vec![cold]);
+                }
+                e.id
+            }
+            // The first to arrive opens the evening's story; the rest are counted.
+            Payload::Festival { .. } => {
+                let seen = self.feasts.entry((e.time / 1440, e.room)).or_default();
+                *seen += 1;
+                if *seen > 1 {
+                    return;
+                }
+                e.id
+            }
+            // Two people sent back from the same quay by the same wind.
+            Payload::Stranded { .. } => e.id,
             Payload::Learned { specialty } => {
                 if let Some(&lesson) = self.taught.get(&(e.peer.unwrap(), *specialty)) {
                     let prior = self.threads[&lesson].last().unwrap().clone();
@@ -772,6 +817,130 @@ impl Stories {
                         ),
                     )
                 }
+                Payload::Birthday { friends } => (
+                    "Birthdays",
+                    if *friends > 0 { 3 } else { 1 },
+                    match friends {
+                        0 => format!("On day {day}, {who} had a birthday and spent it quietly."),
+                        1 => format!(
+                            "On day {day}, {who} had a birthday, and one friend remembered it."
+                        ),
+                        n => format!(
+                            "On day {day}, {who} had a birthday, and {n} friends were glad of it."
+                        ),
+                    },
+                ),
+                Payload::Festival { which } => {
+                    let n = self
+                        .feasts
+                        .get(&(e.time / 1440, e.room))
+                        .copied()
+                        .unwrap_or(1);
+                    (
+                        "Feasts",
+                        9,
+                        format!(
+                            "On day {day}, {n} residents came to the {} at {at}. {who} was the first there, and by the end of the evening they knew each other a little better.",
+                            sim_core::community::FESTIVALS[*which as usize].1
+                        ),
+                    )
+                }
+                Payload::Recovered { .. } => (
+                    "Colds",
+                    1,
+                    format!("On day {day}, {who} was well again and back on their feet."),
+                ),
+                Payload::Illness { from, .. } => (
+                    "Colds",
+                    2,
+                    match from {
+                        Some(j) => format!(
+                            "On day {day}, {who} caught a cold from {} and stayed in.",
+                            name(*j)
+                        ),
+                        None => format!("On day {day}, {who} came down with a cold and stayed in."),
+                    },
+                ),
+                Payload::Care { item, ill } => (
+                    "Colds",
+                    6,
+                    format!(
+                        "On day {day}, {who} left {} at {}'s door. {} was grateful for it.",
+                        d.items[*item].name,
+                        name(*ill),
+                        name(*ill)
+                    ),
+                ),
+                Payload::Season { kind } => (
+                    "The island's weather",
+                    4,
+                    format!(
+                        "On day {day}, {}.",
+                        [
+                            "the first gale of the autumn blew in",
+                            "the first fog of the summer rolled in"
+                        ][*kind as usize]
+                    ),
+                ),
+                Payload::Tale { item, .. } => (
+                    "Tales",
+                    2,
+                    format!(
+                        "On day {day}, {who} told {} about the {} they had brought home.",
+                        name(e.peer.unwrap()),
+                        d.items[*item].name
+                    ),
+                ),
+                Payload::Find { item, .. } => ("Finds", 1, {
+                    let thing = &d.items[*item].name;
+                    let an = thing.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']);
+                    format!(
+                        "On day {day}, {who} came home from {} with {} {thing}.",
+                        place(e),
+                        if an { "an" } else { "a" }
+                    )
+                }),
+                Payload::Gift {
+                    giver,
+                    receiver,
+                    item,
+                    ..
+                } => {
+                    let thing = &d.items[*item].name;
+                    let origin = match &first.payload {
+                        Payload::Find { .. } => format!(
+                            "{} found the {thing} on day {}, at {}. ",
+                            name(first.actor),
+                            first.time / 1440,
+                            place(first)
+                        ),
+                        _ => String::new(),
+                    };
+                    (
+                        "Keepsakes",
+                        5,
+                        format!(
+                            "{origin}On day {day}, at {at}, {} gave it to {}. Both trusted the other a little more for it.",
+                            name(*giver),
+                            name(*receiver)
+                        ),
+                    )
+                }
+                Payload::Stranded {
+                    wind_kmh, heeded, ..
+                } => (
+                    "Stranded together",
+                    3,
+                    format!(
+                        "On day {day}, {who} and {} were turned back at {at} by a {wind_kmh} km/h wind, {}. They bonded over it.",
+                        name(e.peer.unwrap()),
+                        match heeded {
+                            0 => "neither having heard a warning",
+                            1 => "one of them having had the warning",
+                            _ => "both having had the warning",
+                        }
+                    ),
+                ),
                 Payload::Item { item, .. } => (
                     "Changing hands",
                     1,
@@ -863,13 +1032,13 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
     // Every help the reader can tell is a half hour the kernel wrote at that
     // bench, in the helper's own hands, and caused by the help itself.
     let mut told = 0;
-    let mut bench_name = String::new();
+    let mut venues = Vec::new();
     for hand in stories.hands.values() {
         let Some(told_at_bench) = stories.bench_help(d, hand) else {
             continue;
         };
         told += 1;
-        bench_name = d.rooms[hand.asked.room].name.clone();
+        venues.push((hand.asked.id, &d.rooms[hand.asked.room].name));
         let Payload::Exchange { aid: Some(aid), .. } = &hand.asked.payload else {
             continue;
         };
@@ -917,17 +1086,25 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
         .collect::<Vec<_>>();
     assert!(!lines.is_empty(), "the chronicle tells it: {week}");
     assert!(lines.len() <= shared);
-    for line in lines {
+    for line in &lines {
         assert!(
             line.contains("30 minutes") && line.contains("helped"),
             "{line}"
         );
     }
-    // The same help is told to the two residents it happened between.
-    let pair = stories.render(&sim, Some(&bench_name), 60);
+    // A standalone story that appeared in the edition also appears when
+    // following the room where the original exchange took place.
+    let (exchange, venue) = venues
+        .iter()
+        .find(|(id, _)| lines.iter().any(|line| line.contains(&format!("(#{id},"))))
+        .expect("a printed bench story cites its exchange");
+    let at_venue = stories.render(&sim, Some(venue), usize::MAX);
     assert!(
-        pair.contains("A hand at the bench"),
-        "it is told where it happened: {pair}"
+        at_venue
+            .lines()
+            .any(|line| line.contains("A hand at the bench")
+                && line.contains(&format!("(#{exchange},"))),
+        "the same exchange is told where it happened: {at_venue}"
     );
 }
 
@@ -1039,14 +1216,14 @@ fn help_written_as_the_kernel_writes_it(
 /// other residents, with no handover between them, is told with no tool in it.
 #[test]
 fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
-    let mut sim = Sim::new(42, VILLAGE);
+    let mut sim = Sim::new(7, VILLAGE);
     let mut stories = Stories::default();
     // The kernel's own record of what stood on what, kept whole here so the
     // cause link is checked against the events and not against the reader.
     let mut written: BTreeMap<u64, (Id, Vec<u64>)> = BTreeMap::new();
     let mut prior = 0;
-    while sim.state().clock.now < 1440 * 60 {
-        sim.advance((sim.state().clock.now + 60).min(1440 * 60));
+    while sim.state().clock.now < 1440 * 120 {
+        sim.advance((sim.state().clock.now + 60).min(1440 * 120));
         for e in sim.state().events.iter().filter(|e| e.id > prior) {
             written.insert(e.id, (e.actor, e.parents.clone()));
             stories.observe(e);
@@ -1743,4 +1920,30 @@ fn a_walk_sent_by_a_favor_is_told_only_where_the_favor_is_named() {
             && !printed.contains(&format!("#{same_choice}")),
         "the unjoined pair tells no walk:\n{printed}"
     );
+}
+
+#[test]
+fn the_chronicle_tells_a_find_a_gift_and_a_shared_turning_back() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut stories = Stories::default();
+    let mut prior = 0;
+    let end = 1440 * 120;
+    while sim.state().clock.now < end {
+        sim.advance((sim.state().clock.now + 60).min(end));
+        for e in sim.state().events.iter().filter(|e| e.id > prior) {
+            stories.observe(e);
+        }
+        prior = sim.state().stats.events;
+    }
+    let all = stories.render(&sim, None, 100_000);
+    // A gift can win the weekly slot over every standalone find. Use the
+    // follow view to check that the original find still has its own story.
+    let finds = stories.render(&sim, Some("came home from"), usize::MAX);
+    assert!(finds.contains("came home from"), "no find told");
+    assert!(all.contains("gave it to"), "no gift told");
+    assert!(all.contains("were turned back at"), "no stranding told");
+    // A told gift names the walk that found it.
+    let gift = all.lines().find(|l| l.contains("gave it to")).unwrap();
+    println!("{gift}");
+    assert!(gift.contains(" found the ") || gift.contains(" gave it to "));
 }

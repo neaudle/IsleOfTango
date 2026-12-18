@@ -8,11 +8,100 @@ Done and committed on the branch (db02dd4 plus follow-up): registry and objects 
 
 `integration` PASSED on this branch (205 tests). One re-baseline: the doctor week (seed 42) now shows one Work/Eat reversal for keeper 78 (no chore/object involved; `evaluation.rs` allows at most 1 `oscillating`). Not done / next: merge to main, `full --background` (replay check). Update docs/FEATURES.md and docs/ARCHITECTURE.md on landing. Open: competition event, preview pose for carried object, sweeping keeps behind dirt, chronicle prose for chores/objects beyond handovers, per-scenario focused tests (only the one 30-day acceptance test exists).
 
+## Verification policy update
+
+Objective: remove mandatory smoke runs for docs-only and other light changes. Updated AGENTS.md and docs/BUILD.md to use focused checks for documentation and small, localized code changes. Smoke is reserved for changes that affect shared behavior or need broad regression coverage. Reviewed both rules for consistency and ran git diff --check.
+
+## README quick start
+
+Objective: simplify the root README into a run guide with more tango and humor. Root README rewritten around the preview, VS Code, and two CLI examples. Included the intentional scope creep line. README links and diff passed validation. The static check passed on the first draft. The rebuilt CLI emitted Fulmar voyages and repairs with the documented filter. Preview inputs were checked against source and VS Code configuration. Both terminal examples and the Fulmar filter ran successfully. Smoke passed all 197 tests. The graphical launch was checked against source and configuration. No follow-up is pending for this documentation slice.
+
+## Current integration candidate
+
+Objective to land the Codex island logbook and its simulation changes on main. The tested preview combination passed 214 tests. After individual lunches landed, integration exposed a routine-spread median of 0.780917 against the existing upper bound of 0.78. Adding a cost for the estimated walk on optional favor revisits brought the same seed-42 month to 0.779648 with eight contacts at minimum and nobody isolated. Main subsequently advanced to 284ff5f. The current candidate preserves its lighthouse and chronicle changes and reapplies the measured travel cost. Integration passed the unchanged monthly bounds and 216 tests. Two observer fixtures failed: Fulmar sailed and was repaired without a catch in the test window, and the weekly keepsake selection favored the later gifts. The tests now use separate filters to verify a real catch and a standalone find, while still checking Fulmar and the gift and stranding stories. The user requested immediate landing while the exact-tree integration rerun was pending. Read the integration worktree's verify status for its eventual result.
+## 18 December 2026 / Community life batch (branch claude/finds)
+
+User asked for ~20 more features: delivered 17 (see LEDGER 'Second batch' and FEATURES 'Community life'). New module `community.rs`; new Agent fields `ill_until`, `festival`, `wind_slip`; new payloads Birthday, Festival, Illness, Recovered, Care, Season, Tale. Doctor entropy bound re-baselined to 0.77. `owed` must not be touched outside accepted exchanges (social test reconciles it). `full` PASSED (468 s, replay included) on feffd49, which is on main. Ideas: colds cost production, festival cooking, preview marks for feasts, snow if the climate gets cold.
+
+## 18 December 2026 / Ten-feature batch (branch claude/finds, merged to main)
+
+User rule: work is complete at ten interesting integrated features. Landed: see the tally at the end of docs/LEDGER.md. Fixed brittle tests on the way (story windows, errand test steps, boat pose test, lunch test seed). Doorstep: doctor Lantern Bay unmet-meal bound is now 80 per settlement plus 120 island total (evidence in evaluation.rs); small settlements (<12 residents) visit the larger town on weekends more readily so the lighthouse crew keep 5+ contacts. `full` PASSED (220 s, replay included) on 284ff5f.
+
+## Codex logbook integration
+
+Objective: land codex/continuous through 58d3605. Integration passed 214 tests and the seed-42 logbook showed all five sections when prepared at 35a1a9a. Main advanced to 6e5faf8 before landing, bringing a preview batch. Reapplied the same conflict resolutions while preserving the preview and earlier work. The integration tier passed on the combined tree including the preview batch. Ready to fast-forward local main and start full verification.
+
+## 18 December 2026 / Visual development (branch claude/visual, worktree ../IsleOfTango-visual)
+
+Objective: improve the previewer's visual quality (terrain, water, buildings, roads, props, characters, atmosphere, camera, UI) in coherent batches merged to main. Ledger, style guide and statuses: [docs/VISUAL.md](docs/VISUAL.md); provenance: [docs/ASSETS.md](docs/ASSETS.md) (no third-party assets); screenshots: `docs/visual/` (current) and `docs/visual/baseline/` (before); regenerate with `python scripts/capture-visual.py` (needs a built `target/debug/sim_preview.exe`).
+
+- **Batches 1-3 landed on main** (integration tier passed on each rebase; batch-1 `full` passed). Batch 1: animated sea (`water.rs`, `water.wgsl`), terrain relief/palette/detail texture, harbour slips, draped roads, treeless tundra, `scripts/capture-visual.py`. Batch 2: building exterior kit (trim, shutters, gable fills, steps, firewood, barrels), utility poles and wires, street lamps with night glow (`infra.rs`), harbour props (`props.rs`), depth-based shoreline blending. Batch 3: kernel drainage streams and ponds (`streams.rs`), top bar split into observation controls and a Diagnostics menu (`panel.rs`).
+- **Next batch:** building families by function with siding texture and signage (V21/V22), yard and square props (V40), character clothing and silhouettes (V50), release-profile performance measurement, sheltered-harbour calm water, sky/cloud re-audit (V60/V61). Open items are tracked per ID in docs/VISUAL.md.
+- **Known limits:** the kernel's coarse relief still has oblong hill masses (needs a `sim_core::geography` decision; V02); the preview's pier basins are presentation-only; harbour water is as foamy as open coast (shelter uniform unused); verification so far is `check --graphics`, `unit -p sim_preview` (13 pass) and screenshots at debug profile; no release-profile frame times yet.
+
 ## 18 December 2026 / Backlog sweep (branch claude/backlog-sweep, worktree C:\IsleOfTango-backlog-sweep)
+## 17 December 2026 / LightStockConserve: the three review blockers in LightStockRun (done, one focused check, committed)
+
+Objective (overnight task LightStockConserve): fix only the inventory invariants the review of `ce6356b`
+blocked on, in `crates/sim_core/src/supply.rs`, and prove each transition with one focused test filter.
+Nothing else: no visits, routes, return-core features, weather logic, or logistics redesign.
+1. `drop_order` read `Agent.order` back after clearing it, so an interrupted walk never found its order
+   line and the depot's spoken-for lamp was lost with the carrier left on the line. Now the order is read
+   from the captured part record (`assigned_order`) before the keeper's record is cleared, and the walk
+   given up on releases the reservation into a valid empty slot or leaves it in the order's keeping.
+2. Returning and delivering wrote the lamp slot directly (`container_inventory[..][part] = ..`), which
+   overwrote a lamp already on the depot cabinet or the station shelf. Now `part_fits`/`part_place`/
+   `give_part_in` transfer one part into an empty slot of a storage container of the room that has room,
+   and the keeper keeps the physical lamp until that transfer succeeds.
+3. `write_orders` refused a second line because a filled line matched, so a station that ran out again
+   never asked again. `order_line` now answers the open line only: filled history stays in the book and a
+   later real depletion with no open order writes a new ask.
+Status: VERIFIED by the one focused check, then committed. All three live in `supply.rs`; no other kernel
+file was touched (the `actions.rs` wiring from `ce6356b` is unchanged, and every `Agent.order` write in the
+crate is inside `supply.rs`).
+`cargo test --locked -j 2 -p sim_core --lib supply::tests` (debug) -> `test result: ok. 5 passed; 0 failed;
+116 filtered out` in 9.86s; `cargo fmt -p sim_core -- --check` clean. The filter is the whole supply module,
+so the original delivery is tested together with this fix:
+* `the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape` (the `ce6356b` delivery, unchanged and
+  still green): one ask, one reserve, one lift, one deliver, zero defers, cabinet -1 and shelf +1.
+* `a_keeper_turned_aside_gives_the_depot_lamp_back`: a reservation interrupted by a new plan puts the lamp
+  back in the cabinet's own slot with its wear, clears the carrier, leaves the line open and unclaimed,
+  re-offers the walk to the same keeper, and tells `ask, reserve, defer`.
+* `a_depot_with_no_room_for_it_keeps_the_lamp_in_the_order`: with the cabinet slot occupied the lamp is not
+  written over; the order keeps it (`reserved` count 1, wear intact) and the teller says so.
+* `a_station_shelf_that_is_full_keeps_the_lamp_in_hand`: delivering into an occupied shelf slot leaves the
+  station's own worn lamp (`uses 3`) untouched, keeps the carried lamp in the hands that lifted it, fills
+  nothing, and supplies nothing.
+* `a_light_that_runs_out_again_is_asked_for_again`: seed 42, 30 days, the carried lamp spent on purpose -
+  asked m1440, landed m2208, asked again m2880, 2 asks / 2 lines / 2 deliveries, and the filled line is
+  byte-identical to the book as it stood at the depletion.
+Not run, on purpose (this slice's budget): the rest of the kernel suite, the month scenario, the doctor,
+release builds, any long trace. Transient evidence stays in the ignored `target/` (`lsc-test.log`,
+`lsc-ask.log`); the temporary `lsc_trace` diagnostic test was removed before committing.
+REVIEW NOTE: review this fix and the original delivery `ce6356b` as one change against current main, with no
+unrelated later commits (the weather-notice commit `03b0110`/`7fee2e1` is reviewed on its own, without
+inheriting this supply work). `LighthousePurpose` overlap is still unverified: that Cline worktree stayed
+live, so a window without live overlap was never observed - recheck main before fast-forwarding anything.
+Limits kept as drafted: one part, one station, one depot, one delivery per order; a part with nowhere to be
+put down stays with the keeper or the order rather than being set down; no returns, no scheduled resupply,
+no general logistics; nothing asked across the water; the walk ignores weather. Next, if picked up: a part
+of its own for the fog signal, return loads, then a wider suite and the doctor.
+
+## 17 December 2026 / LighthousePurpose recovery (done, one focused check, committed)
 
 `full` PASSED on ed5be42 (on main, 143 s). Worktree C:\IsleOfTango-backlog-sweep may be removed once next work starts elsewhere.
 
 Objective: work the whole wishlist by workstream. Ledger and counts: [docs/LEDGER.md](docs/LEDGER.md). Done and `smoke`-verified here (183 pass): WS-1 shared-hardship bonding (cherry-picked 39f015e) and WS-2 bulletin applied to sea outings and sea work (`forecast.rs::bulletin_warns_of_sea`, used in `skills.rs::fit_to_sail` and the work-site filter in `planning.rs`). `stories.rs` shared-bench test no longer hard-codes the "harbor" filter (it uses the room where the help happened). Next: `integration` then merge to main, `full --background`; then WS-3 (port lamp supply by hand, cherry-pick conflicts), WS-5 (per-person lunch, companions). `integration` passes at commit after b45d102 (a 6 km/h margin failed the doctor month at 61 unmet meals). Not measured: how much sea work WS-2 removes over 90 days; run the `sea_season` ignored test.
+
+## Codex continuous simulation development
+
+Objective: inspect live histories and improve decisions that shape residents' lives. Branch codex/continuous starts at main 4e475a4 with its own seeded target. Baseline check passed. Read Terminal Tango Project Bible v073. In a seed-42 month, Eva Holt carried a meal across the ferry and ate it at Tern the next morning. In annual traces checks/episodes were 959/316 for seed 42 and 847/261 for seed 7. Only 3 seed-42 episodes opened with a portion in hand. The packed-meal candidate counted the route home in the overnight budget. It passed its focused test and check, but moved the year to 961/318 and 897/284, so it was removed. Second experiment gives counter meals that would avert an overnight deficit the same bedtime priority boost as packed food. Static check passed and the second experiment reduced annual checks/episodes to 655/254 and 384/118. Seed-42 month improved to 55 checks, though Kettle Reach rose from 24 to 32. Keeping this candidate. Added a regression based on the Reach counter decision at minute 4363. First smoke found two fixture failures. The observed visitor was at the Reach counter, but the test placed them at their home district's Bay counter. The bench handover scenario still found real handovers but none were rendered as stand-alone bench stories on seed 42 by day 60. Corrected the visitor location, and seed 7 exercises all existing handover assertions. Both targeted tests passed. Smoke passed all 182 tests before commit. The meal slice is ready for integration review. Next investigation: favor revisits. In the candidate's seed-42 month, 5 of 190 found the creditor available and 154 arrived at least three clock hours away from the original encounter. Raw results are under target/codex-hunger-*.txt.
+
+Meal commit a543e65 is on the Codex branch. Second cycle: seed 7 had 16 available out of 204 favor revisits, with 151 visits at least three clock hours away from the original encounter. Trying an estimated arrival within two hours of the remembered encounter, preserving same-district travel, need gates, and arrival rechecks. Static check passed. Two-hour window results (attempts / available / repaid at arrival): seed 42 went 190/5/5 to 336/25/23 and seed 7 went 204/16/15 to 324/41/39. Nora Tan returned Wes Cho's favor during a repeat Pavilion encounter. Keeping the one-hour window. Seed 42 went to 295/37/37 and seed 7 to 286/42/42. Both produced more unsuccessful trips than the evening-only rule. The focused real-event test now checks that an actual revisit can find the creditor before evening while keeping its original causal assertions. The focused real-event regression and static check passed. Seed 91 ran 90 days with 123 hunger checks and zero invariant violations. Seed 7 final snapshots matched across one worker, four workers, and four-worker resume from minute 12,345. Smoke passed all 182 tests. Next: trace the repeat failed visits and distinguish open venues with past evidence of a routine from one-off encounters. Keep this branch available for integration review. Raw archives are target/codex-revisit-*.sqlite.
+
+Revisit commit 1824071 passed smoke. Third cycle: typed exchange #25555 in the seed-42 revisit history gave no strain relief despite interrupting 31 minutes of Work at Island hall. The update accrued work strain only after computing aid. Candidate accounts for the elapsed shift before recording and applying relief. Static check passed. In matched seed-42 and seed-7 months, zero relief in work-linked offers to the interrupted worker fell from 14 and 11 to zero. Added a natural-event test using the typed work decision and exchange link. Targeted unit passed. Mean work-linked relief rose 43.7 to 58.2 and 46.2 to 59.0, while monthly hunger checks rose 22 to 44 and 28 to 39. First smoke passed core and doctor but failed the Harbor bench chronicle fixture. The test chose the last eligible room even when the full chronicle did not print that story there. Retaining seed 42 and checking that a bench exchange actually printed in the chronicle also appears when following its venue, by the same event ID. All duration, causal and wording assertions remain. The focused assertion initially failed to compile because its venue list was missing. Added that list. The focused run then showed that the scoped page's 60-line cap can exclude the selected exchange. Inspect the full venue view to verify the same ID without conflating venue matching and paging. The combined candidate's full years recorded 680 and 439 hunger checks with zero invariants, against 959 and 847 at the starting commit. The revised focused chronicle test passed, and smoke passed all 183 headless tests. Next cycle: add separately measured year-scale bounds to the doctor, leaving the existing monthly checks intact. Histories are under target/codex-aid-strain-*.sqlite.
+
+User redirected to five user-facing features. Prior work is committed through 689d2a3. Deferred the doctor guard. Current objective: ship a filterable observer logbook with reports for voyages/catches, boat faults and repairs, weather-driven decisions, island goods, and off-duty errands. The five sections are implemented in sim_cli/src/logbook.rs and wired to --logbook, --follow and --limit. Initial check passed. Seed 42 produced all five sections in 30 days and exposed a real observer bug in the first draft: Harvest.site is a landmark, not the resource ordinal. Typed Harvest now carries an optional resource ID with old archives still readable. The observer names seafood only from that ID. Added one natural-event test covering all five sections, display caps and filtering. Static check and the focused natural-event test passed. Read the full seed-42 month output and the case-insensitive boat follow sample. They show 6 kg of groundfish from Murre and a linked seam fault and repair on Fulmar. README includes the commands and scope. Seed-42 month snapshots were byte-identical across one worker, four workers, and four-worker resume. The pre-logbook seed-7 checkpoint loaded and ran another day with the new view enabled. Final smoke passed all 184 headless tests. The logbook slice is ready for user review on codex/continuous. Raw samples are target/codex-logbook-42.txt and target/codex-logbook-fulmar.txt.
 
 ## Lighthouse weather notice
 
@@ -30,10 +119,31 @@ Objective: cut development feedback latency, especially with several agents in s
 ## 17 December 2026 / Shared hardship bonding (branch `claude/shared-hardship`, worktree ../IsleOfTango-claude-20261217)
 
 Decision 2 slice: `forecast.rs::share_hardship`, called when a ferry departure is refused for wind, bonds residents turned back at the same quay in the same 180-minute block (`Agent.turned_back`, `Payload::Stranded`, trust +2, +3 if neither was warned, shared memory). Test `forecast::stranded_tests` passes (427 turn-backs, 929 pairs in 60 days seed 42). Full workspace release run was stopped unfinished when the user paused work, so it is UNVERIFIED; run `cargo test --release --locked --workspace` and check doctor bounds (contacts, entropy) before merging. Next: let who was warned affect the tone, extend to sea turn-backs and fog.
+## 17 December 2026 / Backlog sweep (branch `claude/backlog`, worktree ../IsleOfTango-backlog) - STOPPED EARLY, UNVERIFIED
+
+Objective: work through the open backlog. The user stopped the session early to run an optimization task, so only one slice was started and none was verified.
+
+Baseline (clean main 1c2fbfd, release, locked): `cargo test -p sim_core -p sim_cli -p sim_doctor` passed (sim_core 113 passed, 3 ignored; sim_cli 17 + 1; the doctor line was cut off in the log). Some of my edits were on disk while it compiled, so treat it as approximate.
+
+Slice in progress, written and NEVER COMPILED OR RUN: errands leave something behind (design decision 8, next item 3).
+- Content: 7 trinket items `content/items/trinkets/0157-0163` (glass float, driftwood burl, urchin test, chiton plate, ptarmigan feather, agate pebble, whale vertebra disc). They sort after the tools, so no existing ids move. `finds = [...]` added to the beachcombing, tide-pools, forage-walk and far-lookout errands.
+- Code: `Errand.finds` and `find_items` (content.rs, resolved in layout.rs; "trinket" is a valid item category); trinkets do not count toward bag capacity (inventory.rs); `Agent.keepsakes` item -> event (state.rs, bootstrap.rs); `Payload::Find` and `Payload::Gift` (events.rs); `errands.rs::complete_errand` brings one find home on a good errand and logs `errand/find` with the errand event as parent; `errands.rs::maybe_gift`, called from `social.rs` after an accepted non-help exchange, lets a giver with trust 6 or more hand a keepsake the other lacks (30% seeded roll). It logs `social/gift`, parented to the exchange and the find, and raises both bonds.
+- Test written: `errands::tests::a_find_is_kept_then_given_to_a_friend_and_traced_back` (120 days seed 42).
+
+Next, in order: (1) `cargo test --release -p sim_core --locked` and fix compile errors (check the `with_article` helper, CRLF edits and borrows in `maybe_gift`); (2) check that finds and gifts occur and `cargo run --release -p sim_cli` chronicle shows them; (3) run the doctor month and hunger bounds, since gifts move trust; (4) update docs/FEATURES.md and the errands README row (`finds`); (5) commit and merge.
+
+Not started, still open: preview screenshot check of the fog, cloud and road fixes and street pavement clipping; Aleutian elevation redesign from the NOAA DEM; per-person packed lunches (decision 3); sea-resource errands; garbled weather retelling; the repair work and independently stateful item parts. Externally owned: shared-hardship bonding (worktree `../IsleOfTango-claude-20261217`, uncommitted edits in forecast.rs and events.rs; do not duplicate). Repair as social work and the item-objects work are noted above as in progress by other sessions. Other worktrees in `git worktree list` hold unmerged islands, seafaring and archipelago work; review before merging.
+
 
 ## TrailAid integration
 
 Ported the favor-to-walk event link from a6d7ad6. The focused seed-7 kernel test found 67 linked choices in 15 days. The focused story test passed with linked and unlinked fixtures. The seven-day CLI chronicle and trace linked decision #45749 to accepted exchange #15695. Full suites and long-run baselines were outside this review.
+## 17 December 2026 / LightStockRun recovery (in progress, one focused check)
+
+Objective (overnight task Recover9): salvage the one-spare `LightStockRun` draft at `refs/isle-pilot/recovery/9-LightStockRun` and land one real spare move from the Lantern Bay depot to the lighthouse. Nothing committed by the original run: its first parent is main `d834d31`, which is this checkout's HEAD, so there are no intervening commits to preserve and the saved diff applies cleanly (`git apply --check` clean). Ported: the tracked diff (duties `needs = "signal-lamp"`, `Act::Supply`, `CarriedPart`/`Order` records, `Payload::Supply`/`Dark`, `State.orders`, the midnight `write_orders`, the depot reserve/lift/fill walk, the `needs` link check in `layout/tree.rs`) plus the two files that only existed in the stash's third parent (`crates/sim_core/src/supply.rs`, `content/containers/storage/0021-light-store-shelf.toml`). No scheduling, no returns, no extra scope.
+Status: VERIFIED by the one focused check, then committed. `cargo test --locked -j 2 -p sim_core the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape` (debug) → `test supply::tests::the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape ... ok`, `test result: ok. 1 passed; 0 failed; 115 filtered out` in 10.00s. The test's own assertions are the observed consequence: one line in the order book, one `Reserved`, `Lifted` and `Delivered` stage, zero `Deferred`, the bay cabinet down one lamp and the light's shelf up one across the arrival minute, the shelf rising exactly once in the month, `stats.supplied == 1`, `stats.dark > 0`.
+Not run, on purpose (out of this slice's budget): the rest of the kernel suite, the month scenario, the doctor, release builds, `cargo fmt --check`. The draft's own numbers (asked m1440, carrier m1942, lifted m2075, landed m2208, 4 dark shifts) are its author's recorded evidence, not re-measured here. Transient evidence stays in the ignored `target/recovery9/` (saved diff, restored sources, test log); nothing was added to the repo root.
+Limits kept as drafted: one part, one station, one depot, one delivery per order; no returns, no scheduled resupply, no general logistics; nothing asked of a place across the water; the walk ignores weather. Next, if picked up: re-ask when the given lamp wears out, return loads, a part of its own for the fog signal, then a wider suite and the doctor.
 
 ## 17 December 2026 / Preview playtest feedback (open)
 

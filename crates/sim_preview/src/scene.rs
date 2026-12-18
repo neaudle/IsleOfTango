@@ -28,7 +28,6 @@ pub fn world([x, y, z]: sim_core::Waypoint) -> Vec3 {
 pub fn facing(d: &sim_core::Content, j: usize) -> Quat {
     Quat::from_rotation_y(d.yaw(j) as f32)
 }
-const SEA: u32 = 0x245464;
 const WOOD: u32 = 0xa17454;
 const CREAM: u32 = 0xf2dec0;
 const SLATE: u32 = 0x354959;
@@ -40,6 +39,36 @@ pub fn color(c: u32) -> Color {
 /// first built. A station or island has only its rooms and its ground.
 fn hand_placed(key: &str) -> bool {
     matches!(key, "reach" | "bay")
+}
+
+/// A triangular prism: base one metre wide on y = 0, apex one metre up,
+/// one metre deep, centred on x and z. Scaled into a gable end.
+fn prism() -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::PrimitiveTopology;
+    let (a, b, c) = ([-0.5, 0., 0.], [0.5, 0., 0.], [0., 1., 0.]);
+    let face = |z: f32| [[a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z]];
+    let mut pos: Vec<[f32; 3]> = vec![];
+    let mut nor: Vec<[f32; 3]> = vec![];
+    let mut tri = |p: [[f32; 3]; 3], n: [f32; 3]| {
+        pos.extend(p);
+        nor.extend([n; 3]);
+    };
+    tri([face(0.5)[0], face(0.5)[1], face(0.5)[2]], [0., 0., 1.]);
+    tri([face(-0.5)[0], face(-0.5)[2], face(-0.5)[1]], [0., 0., -1.]);
+    // Sloped sides.
+    let n = [0.9, 0.42, 0.];
+    tri([[b[0], 0., 0.5], [c[0], 1., 0.5], [c[0], 1., -0.5]], n);
+    tri([[b[0], 0., 0.5], [c[0], 1., -0.5], [b[0], 0., -0.5]], n);
+    let n = [-0.9, 0.42, 0.];
+    tri([[a[0], 0., -0.5], [c[0], 1., -0.5], [c[0], 1., 0.5]], n);
+    tri([[a[0], 0., -0.5], [c[0], 1., 0.5], [a[0], 0., 0.5]], n);
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
 }
 
 fn sunbeam_visor() -> Mesh {
@@ -128,6 +157,10 @@ pub fn solar_elevation(minute: u64) -> f32 {
         .asin()
 }
 
+pub fn day_amount(minute: u64) -> f32 {
+    fade(-0.13, 0.22, solar_elevation(minute))
+}
+
 fn fade(lo: f32, hi: f32, x: f32) -> f32 {
     let t = ((x - lo) / (hi - lo)).clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -207,6 +240,7 @@ pub fn setup(
     commands.spawn((
         Camera3d::default(),
         crate::pip::MainCam,
+        bevy::core_pipeline::prepass::DepthPrepass,
         bevy_egui::PrimaryEguiContext,
         DistanceFog::default(),
         Projection::Orthographic(OrthographicProjection {
@@ -285,15 +319,7 @@ pub fn setup(
         }
     };
     let id = Quat::IDENTITY;
-    // One sea slab under the whole region, so no settlement drowns in a square.
-    make(
-        &cube,
-        SEA,
-        Vec3::new(10000., -3.2, 0.),
-        id,
-        Vec3::new(160000., 1., 120000.),
-        None,
-    );
+    // The sea is `water::build`'s animated material.
     for town in d.settlements.iter().filter(|t| hand_placed(&t.key)) {
         let x = town.origin_x as f32;
         for k in 0..390 {
@@ -314,23 +340,26 @@ pub fn setup(
             {
                 continue;
             }
-            let h = 3. + (k % 9) as f32;
-            make(
-                &pine,
-                [0x435f51, 0x4d705c, 0x627a51][k % 3],
-                p + Vec3::Y * h * 0.48,
-                id,
-                Vec3::new(h * 0.69, h, h * 0.69),
-                None,
-            );
+            // Treeless tundra: low tussock mounds and scattered basalt boulders.
+            let w = 1.4 + (k % 7) as f32 * 0.45;
             make(
                 &rock,
                 0x70834b,
-                p + Vec3::X * 6.,
-                id,
-                Vec3::new(7., 4., 5.),
+                p + Vec3::Y * 0.2 * w,
+                Quat::from_rotation_y(k as f32),
+                Vec3::new(w * 1.6, w * 0.55, w * 1.3),
                 None,
             );
+            if k % 4 == 0 {
+                make(
+                    &rock,
+                    [0x55575a, 0x68645c, 0x4a4c50][k % 3],
+                    p + Vec3::new(3., 0.3, 2.),
+                    Quat::from_rotation_y(k as f32 * 1.7),
+                    Vec3::new(2.2 + (k % 5) as f32 * 0.5, 1.1, 1.8),
+                    None,
+                );
+            }
         }
         if town.key == "reach" {
             // A low boat-repair shed on the sheltered side, away from the
@@ -541,6 +570,302 @@ pub fn setup(
                 id,
                 Vec3::new(7., 2.5, 4.),
                 None,
+            );
+        }
+    }
+    // Exterior kit on every closed building: gable fills, ridge cap, corner
+    // boards, shutters, a door canopy with steps, a wood stack. Cosmetic, drawn
+    // from room size and the door the layout already has; roof pieces hide with
+    // the roof, the rest with the walls, so the cutaway keeps working.
+    let gable = meshes.add(prism());
+    let barrel = meshes.add(Cylinder::new(0.5, 1.));
+    for (j, r) in d.rooms.iter().enumerate() {
+        if r.building == "outside" || r.outdoor || r.z != 0. {
+            continue;
+        }
+        let base = center(r);
+        let q = facing(d, j);
+        let (w, l) = (r.width as f32, r.depth as f32);
+        let tall = d.people.iter().any(|p| p.machine.is_some() && p.home == j);
+        let h = if tall { 10. } else { 3.8 };
+        let duplex = d.rooms.iter().any(|o| o.parent == j && o.z > r.z);
+        let paint = PAINT[j % 6];
+        let trim = [CREAM, 0x4d8686, 0xd9cfb5, 0x354959][j % 4];
+        let mut put =
+            |mesh: &Handle<Mesh>, c, p: Vec3, rot: Quat, size: Vec3, roof: bool, wall: bool| {
+                make(
+                    mesh,
+                    c,
+                    base + q * p,
+                    q * rot,
+                    size,
+                    Some(Part {
+                        room: j,
+                        roof,
+                        wall,
+                    }),
+                )
+            };
+        for sx in [-1., 1.] {
+            for sz in [-1., 1.] {
+                put(
+                    &cube,
+                    trim,
+                    Vec3::new(sx * (w / 2. + 0.05), h / 2., sz * (l / 2. + 0.05)),
+                    id,
+                    Vec3::new(0.5, h + 0.1, 0.5),
+                    false,
+                    true,
+                );
+            }
+        }
+        if !duplex {
+            let rise = 0.107 * w;
+            for sz in [-1., 1.] {
+                put(
+                    &gable,
+                    paint,
+                    Vec3::new(0., h, sz * (l / 2.)),
+                    id,
+                    Vec3::new(w + 0.1, rise, 0.4),
+                    true,
+                    false,
+                );
+            }
+            put(
+                &cube,
+                0x2b2f35,
+                Vec3::new(0., h + rise + 0.1, 0.),
+                id,
+                Vec3::new(0.6, 0.3, l + 1.4),
+                true,
+                false,
+            );
+        }
+        let door = d.door(j).is_some();
+        let offset = r.door_x as f32;
+        for sx in [-1., 1.] {
+            for sz in [-1., 1.] {
+                let (wx, wz) = (sx * w * 0.32, sz * (l / 2. + 0.3));
+                for side in [-1., 1.] {
+                    put(
+                        &cube,
+                        trim,
+                        Vec3::new(wx + side * 2.2, 2., wz),
+                        id,
+                        Vec3::new(0.7, 1.9, 0.1),
+                        false,
+                        true,
+                    );
+                }
+                put(
+                    &cube,
+                    trim,
+                    Vec3::new(wx, 0.95, wz + sz * 0.2),
+                    id,
+                    Vec3::new(3.8, 0.14, 0.45),
+                    false,
+                    true,
+                );
+            }
+        }
+        if door && !tall {
+            let z = l / 2.;
+            put(
+                &cube,
+                trim,
+                Vec3::new(offset, 3.25, z + 1.1),
+                Quat::from_rotation_x(0.12),
+                Vec3::new(4.6, 0.18, 2.4),
+                false,
+                true,
+            );
+            for sx in [-1., 1.] {
+                put(
+                    &cube,
+                    0x66534a,
+                    Vec3::new(offset + sx * 2.1, 1.6, z + 2.0),
+                    id,
+                    Vec3::new(0.18, 3.2, 0.18),
+                    false,
+                    true,
+                );
+            }
+            put(
+                &cube,
+                0x7d7566,
+                Vec3::new(offset, 0.1, z + 1.3),
+                id,
+                Vec3::new(3.4, 0.3, 1.6),
+                false,
+                true,
+            );
+            put(
+                &cube,
+                0x7d7566,
+                Vec3::new(offset, -0.02, z + 2.2),
+                id,
+                Vec3::new(3.4, 0.15, 0.9),
+                false,
+                true,
+            );
+            // Public buildings hang a signboard with a pictogram by function
+            // (no text rendering in this build): cross for care, cup for food,
+            // striped awning for shops, gear block for work, flag for offices.
+            let name = r.name.to_lowercase();
+            let public = !r.private && !d.people.iter().any(|p| p.home == j);
+            if public {
+                let kind = [
+                    ("clinic", 0xf2efe6),
+                    ("cafe", 0xd9a441),
+                    ("shop", 0x2f6f73),
+                    ("co-op", 0x2f6f73),
+                    ("workshop", 0x4a5560),
+                    ("office", 0x8a3b32),
+                    ("cooperative", 0x2f6f73),
+                ]
+                .iter()
+                .find(|(k, _)| name.contains(k))
+                .copied();
+                if let Some((k, board)) = kind {
+                    let (sy, sz) = (2.5, z + 0.12);
+                    let offset = offset + 5.5;
+                    put(
+                        &cube,
+                        board,
+                        Vec3::new(offset, sy, sz),
+                        id,
+                        Vec3::new(3.2, 2.0, 0.14),
+                        false,
+                        true,
+                    );
+                    put(
+                        &cube,
+                        0x2b2f35,
+                        Vec3::new(offset, sy + 1.08, sz + 0.05),
+                        id,
+                        Vec3::new(3.5, 0.14, 0.22),
+                        false,
+                        true,
+                    );
+                    const K: f32 = 1.8;
+                    let glyph = Vec3::new(offset, sy, sz + 0.1);
+                    match k {
+                        "clinic" => {
+                            put(
+                                &cube,
+                                0xb3302a,
+                                glyph,
+                                id,
+                                Vec3::new((0.8) * K, (0.22) * K, 0.06),
+                                false,
+                                true,
+                            );
+                            put(
+                                &cube,
+                                0xb3302a,
+                                glyph,
+                                id,
+                                Vec3::new((0.22) * K, (0.8) * K, 0.06),
+                                false,
+                                true,
+                            );
+                        }
+                        "cafe" => {
+                            put(
+                                &barrel,
+                                0xf2efe6,
+                                glyph,
+                                Quat::from_rotation_x(1.5708),
+                                Vec3::new(0.5, 0.06, 0.5),
+                                false,
+                                true,
+                            );
+                            put(
+                                &cube,
+                                0xf2efe6,
+                                glyph + Vec3::new(0.34, 0., 0.),
+                                id,
+                                Vec3::new((0.14) * K, (0.3) * K, 0.06),
+                                false,
+                                true,
+                            );
+                        }
+                        "workshop" => {
+                            put(
+                                &barrel,
+                                0xd9cfb5,
+                                glyph,
+                                Quat::from_rotation_x(1.5708),
+                                Vec3::new(0.6, 0.06, 0.6),
+                                false,
+                                true,
+                            );
+                            put(
+                                &cube,
+                                0xd9cfb5,
+                                glyph,
+                                id,
+                                Vec3::new((0.9) * K, (0.16) * K, 0.06),
+                                false,
+                                true,
+                            );
+                        }
+                        "office" => {
+                            put(
+                                &cube,
+                                0xf2efe6,
+                                glyph + Vec3::new(-0.3, 0., 0.),
+                                id,
+                                Vec3::new((0.08) * K, (0.8) * K, 0.06),
+                                false,
+                                true,
+                            );
+                            put(
+                                &cube,
+                                0xf2efe6,
+                                glyph + Vec3::new(0.05, 0.2, 0.),
+                                id,
+                                Vec3::new((0.7) * K, (0.4) * K, 0.06),
+                                false,
+                                true,
+                            );
+                        }
+                        _ => {
+                            for i in 0..5 {
+                                let c = if i % 2 == 0 { 0xf2efe6 } else { 0xd9a441 };
+                                put(
+                                    &cube,
+                                    c,
+                                    glyph + Vec3::new(-0.64 + i as f32 * 0.32, 0., 0.),
+                                    id,
+                                    Vec3::new((0.3) * K, (0.6) * K, 0.06),
+                                    false,
+                                    true,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            // Firewood and a rain barrel against the wall.
+            put(
+                &cube,
+                0x8c6441,
+                Vec3::new(offset + 4.4, 0.5, z + 0.55),
+                id,
+                Vec3::new(2.4, 1., 0.9),
+                false,
+                true,
+            );
+            put(
+                &barrel,
+                0x4d6b74,
+                Vec3::new(offset - 3.9, 0.55, z + 0.7),
+                id,
+                Vec3::new(0.9, 1.1, 0.9),
+                false,
+                true,
             );
         }
     }
@@ -1421,34 +1746,85 @@ pub fn setup(
 #[derive(Component)]
 pub struct Pavement(usize);
 
+/// A strip one metre wide and as long as the street, draped on the one ground:
+/// local x spans -0.5..0.5 (scaled to the road's width), local z the street's
+/// length, and local y follows the surface beneath so no slope or hollow
+/// buries it. Over water it keeps the street's own deck height.
+fn strip(
+    a: Vec3,
+    b: Vec3,
+    mid_y: f32,
+    lift: f32,
+    ground: &sim_core::geography::ground::Ground,
+) -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::{Indices, PrimitiveTopology};
+    let len = (b - a).xz().length().max(0.01);
+    let n = (len / 2.5).ceil().max(1.) as usize;
+    let dir = (b - a).xz().normalize_or_zero();
+    let (mut pos, mut idx) = (vec![], vec![]);
+    for k in 0..=n {
+        let t = k as f32 / n as f32;
+        let p = a.lerp(b, t);
+        let h = crate::terrain::surface(ground, p.x as f64, p.z as f64) as f32;
+        let y = if h >= 0. { h } else { p.y.max(0.) } + lift - mid_y;
+        let z = (t - 0.5) * len;
+        pos.push([-0.5, y, z]);
+        pos.push([0.5, y, z]);
+        if k < n {
+            let i = 2 * k as u32;
+            idx.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
+        }
+    }
+    let _ = dir;
+    let count = pos.len();
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; count])
+    .with_inserted_indices(Indices::U32(idx))
+}
+
 pub fn build_roads(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
 ) {
-    let cube = meshes.add(Cuboid::default());
     let shoulder = materials.add(color(0x82765b));
     for (id, street) in feed.data.streets().iter().enumerate() {
         let (a, b) = (world(street.a), world(street.b));
         let v = b - a;
-        // Streets and regional trails alike lie along the ground, slope and all.
-        let mut transform = Transform::from_translation((a + b) * 0.5 - Vec3::Y * 0.02)
-            .looking_to(v.normalize_or_zero(), Vec3::Y);
-        transform.scale = Vec3::new(6.4, 0.10, v.length() + 1.2);
+        let mid = (a + b) * 0.5;
+        // Extend a little past each end so joints overlap.
+        let dir = Vec3::new(v.x, 0., v.z).normalize_or_zero();
+        let (a2, b2) = (a - dir * 0.6, b + dir * 0.6);
+        let yaw = Quat::from_rotation_y(dir.x.atan2(dir.z));
+        let mut transform =
+            Transform::from_translation(Vec3::new(mid.x, 0., mid.z)).with_rotation(yaw);
+        transform.scale = Vec3::new(6.4, 1., 1.);
         if street.road {
             commands.spawn((
-                Mesh3d(cube.clone()),
+                Mesh3d(meshes.add(strip(a2, b2, 0., 0.32, &feed.ground))),
                 MeshMaterial3d(shoulder.clone()),
                 transform,
+                bevy::light::NotShadowCaster,
             ));
         }
-        transform.translation.y += if street.road { 0.027 } else { 0.008 };
         commands.spawn((
             Pavement(id),
-            Mesh3d(cube.clone()),
+            Mesh3d(meshes.add(strip(
+                a2,
+                b2,
+                0.,
+                if street.road { 0.37 } else { 0.35 },
+                &feed.ground,
+            ))),
             MeshMaterial3d(materials.add(color(0xb5aa91))),
             transform,
+            bevy::light::NotShadowCaster,
         ));
     }
 }

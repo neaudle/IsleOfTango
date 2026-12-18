@@ -33,7 +33,13 @@ impl State {
             if !valid(stock, false)
                 || stock.iter().map(|s| s.count).sum::<usize>() > self.data.containers[id].capacity
             {
-                return Err(format!("invalid inventory in container {id}"));
+                let c = &self.data.containers[id];
+                return Err(format!(
+                    "invalid inventory in container {id} ({}, capacity {}, holds {})",
+                    c.key,
+                    c.capacity,
+                    stock.iter().map(|s| s.count).sum::<usize>()
+                ));
             }
         }
         for (i, a) in agents.iter().enumerate() {
@@ -100,7 +106,9 @@ impl Sim {
         self.get(i)
             .inventory
             .iter()
-            .map(|slot| slot.count)
+            .enumerate()
+            .filter(|(item, _)| self.s.data.items[*item].category != "trinket")
+            .map(|(_, slot)| slot.count)
             .sum::<usize>()
             + self.bags(i).map(|k| self.container_load(k)).sum::<usize>()
     }

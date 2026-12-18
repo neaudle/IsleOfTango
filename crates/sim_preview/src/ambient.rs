@@ -444,7 +444,6 @@ pub fn tint(
     feed: Res<crate::Feed>,
     view: Res<crate::View>,
     seasonal: Res<Seasonal>,
-    ground: Query<&MeshMaterial3d<StandardMaterial>, With<crate::terrain::Ground>>,
     paint_map: Option<ResMut<crate::terrain::GroundPaint>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut seen: Local<Option<u64>>,
@@ -489,11 +488,6 @@ pub fn tint(
     // colours are midsummer, so `terrain::repaint` shifts its vegetation by
     // how far the grass has moved.
     let summer = crate::scene::color(0x6c9a58).to_linear();
-    for h in &ground {
-        if let Some(m) = materials.get_mut(&h.0) {
-            m.base_color = Color::WHITE;
-        }
-    }
     // Beside a settlement the regional ground is repainted to the plate's own
     // grass, so no seam shows where the detailed village meets the island.
     if let Some(mut p) = paint_map {

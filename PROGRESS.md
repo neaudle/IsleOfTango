@@ -1,3 +1,44 @@
+# A logbook for the island
+
+`--logbook` adds five views to the CLI observer, with a single filter for names and places and event numbers for tracing the accounts. The seed-42 month shows Sam Lim taking Skua to Ribbon Beds (#223526), Eli Watt harvesting 6 kg of groundfish after taking Murre out (#222880, #223676), and Tess Pike mending the split seam recorded on Fulmar (#215904, #216269). The forecast changes Ola Brandt's plan from time off to a conversation at the Pavilion (#209037, #209038). Tao Li makes a hand sledge from basalt and salvaged cable and puts it in the Workshop tool cabinet (#223725). Lee Kwon's attempt at mending at home comes to nothing (#216776). The same 30-day run shows all five sections, and following Fulmar shows its voyages and repair history.
+
+The initial sample exposed that Harvest.site is a landmark shared by multiple harvests. The event now carries the actual resource ID, with a default for pre-existing save events. The logbook does not infer a catch from a departure alone and requires an actual resource identity to name it. Errands show their simulated result without treating authored flavor as an inventory transfer. The focused logbook test passed on actual events, including a case-insensitive boat search and per-section limits.
+
+# Help accounts for the work already done
+
+Previously the interrupted peer's Work accumulated strain only after the simulation calculated the relief from help. An Island hall exchange (#25555, seed 42) reported zero relief even though the worker had been on shift for 31 minutes. The existing charge for the elapsed shift now applies before calculating relief, so the event reports strain at the time of the agreement.
+
+| Seed, 30 days | Work-linked offers to the interrupted worker | Offers with zero relief | Mean relief |
+| --- | ---: | ---: | ---: |
+| 42 before | 75 | 14 | 43.7 |
+| 42 after | 58 | 0 | 58.2 |
+| 7 before | 84 | 11 | 46.2 |
+| 7 after | 72 | 0 | 59.0 |
+
+The query follows the exchange's first parent to a typed Work decision or a work event and requires the recipient to be the interrupted peer. The revised histories have fewer such offers overall. Hunger checks rose from 22 to 44 and from 28 to 39 in the same months. The adjustment leaves the relief cap and eligibility rules in place. With all three changes active, the seed-42 and seed-7 years finished with 680 and 439 hunger checks respectively, down from 959 and 847 at the starting commit. Both annual audits recorded zero invariant violations.
+
+# Remembering when a favor happened
+
+Compared 30-day SQLite histories on top of the bedtime meal change. Previously a debtor could deliberately revisit the place they got help only in the evening, regardless of the original time. Now they can plan to arrive within one clock hour of the remembered time. They still need to be fed and rested, stay in the same district, and check whether the other person is free when they arrive.
+
+| Seed | Evening-only attempts / available / repaid | Two-hour window | One-hour window |
+| --- | ---: | ---: | ---: |
+| 42 | 190 / 5 / 5 | 336 / 25 / 23 | 295 / 37 / 37 |
+| 7 | 204 / 16 / 15 | 324 / 41 / 39 | 286 / 42 / 42 |
+
+Repayment counts join the original exchange ID, residents and arrival minute to the typed repayment record. More residents repay their favor on arrival, with 73 and 56 extra unsuccessful visits respectively. The one-hour estimate cannot predict the creditor's changing plans. Cam Day found Oli Watt at Hall yard on day 6 and returned the help Oli had given there on day 3 (seed 42, exchange #25246, revisit #48532, repayment #48533). Hunger checks in the seed-42 month fell from 55 to 22. Seed 91 ran 90 days with 123 checks and zero invariant violations. The seed-7 month yielded identical final snapshots with one worker, four workers, and a four-worker resume from minute 12,345.
+
+# Bedtime meal decisions on codex/continuous
+
+Evaluated two rules against main at `4e475a4`, using the 89-resident world and the read-only CLI hunger diagnostic. Giving a packed meal the route-home estimate made hunger worse. On seed 42 only 3 of 316 baseline episodes opened with a portion in hand. Most checks instead followed a long gap after a counter meal. The retained rule gives a due counter meal the same bedtime boost as a due packed meal, using the existing estimate and the resident's existing counter choice.
+
+| Seed, 365 days | Baseline checks / episodes | Packed-meal route | Counter meal bedtime priority |
+| --- | ---: | ---: | ---: |
+| 42 | 959 / 316 | 961 / 318 | 655 / 254 |
+| 7 | 847 / 261 | 897 / 284 | 384 / 118 |
+
+The seed-42 month went from 95 to 55 checks. Storm Cape Light went from 12 to 1 and Lantern Bay from 59 to 22. Kettle Reach rose from 24 to 32. The year-scale improvement varies by seed and does not guarantee a reduction at every settlement. A decision at minute 4363 shows a tired resident choosing to eat at the counter they were already in, with a score of 352 against 344 for sleep. The old boost would have scored the meal at 332. Run the annual diagnostic with `cargo run --locked -p sim_cli --example hunger -- 42 365` or replace 42 with 7.
+
 # 18 December 2026 / Fetch and seafaring integration
 
 Merged physical fetch and chronicle with the committed seafaring, weather and replay baseline. The chronicle reports the delivered amount and a later craft using the same material from the store without asserting lot provenance. Seed 42 verifies a 3 kg delivery and a later 5 kg store consumption. The baseline seed-42 hobby story test passes at 33412b6; the merged simulation instead has a seed-1 suggestion, practice and adoption, covered by a focused test. Release core: 108 passed, 1 ignored; CLI: 13 passed and offshore replay passed. Audit thresholds unchanged.

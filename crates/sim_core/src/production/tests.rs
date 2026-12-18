@@ -27,9 +27,10 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Harvest {
+            resource: Some(resource),
             destination: Some(destination),
             ..
-        } if *destination == fish_room
+        } if *resource == fish && *destination == fish_room
     ));
     assert!(sim.s.events.back().unwrap().detail.contains("reach-cafe"));
 
@@ -591,7 +592,29 @@ fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
     );
     // The walk to the market, and the load lifted there.
     assert!(walk_to(&mut sim, smith, market, 600));
-    assert_eq!(sim.s.resources[steel].gathered, 1, "the pile is finite");
+    // The pile is finite: whoever lifted from it, the smith's seven and any
+    // colleague's, came out of the eight that lay there.
+    let lifted_kg: usize = sim
+        .state()
+        .events
+        .iter()
+        .filter(|e| e.kind == "fetch" && e.id > seen)
+        .filter_map(|e| {
+            e.detail
+                .split(" kg lifted")
+                .next()?
+                .rsplit(' ')
+                .next()?
+                .parse::<usize>()
+                .ok()
+        })
+        .sum();
+    assert!(lifted_kg >= 7);
+    assert_eq!(
+        sim.s.resources[steel].gathered,
+        8 - lifted_kg,
+        "the pile is finite"
+    );
     let lifted = logged(&sim, "fetch", smith, seen);
     assert!(
         lifted.iter().any(|d| d.contains("7 kg lifted")),
@@ -604,8 +627,8 @@ fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
     // The walk back, the delivery, and the job that could not be worked.
     assert!(walk_to(&mut sim, smith, forge, 600));
     assert_eq!(sim.get(smith).carried, None);
-    assert_eq!(sim.s.resources[steel].stored, 7);
-    assert_eq!(sim.state().stats.fetched - brought, 7);
+    assert_eq!(sim.s.resources[steel].stored, lifted_kg);
+    assert_eq!(sim.state().stats.fetched - brought, lifted_kg as u64);
     let delivered = logged(&sim, "deliver", smith, seen);
     assert!(
         delivered.iter().any(|d| d.contains("7 kg carried")),

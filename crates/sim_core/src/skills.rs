@@ -402,7 +402,7 @@ impl Sim {
     /// belief that they can do it, the company the venue keeps, and the sky.
     /// A pastime away from its venue rests the body and nothing else, which is
     /// why people keep walking to the good room.
-    fn leisure_appeal(&self, i: Id, hobby_id: Id, room: Id, at_venue: bool) -> i64 {
+    pub(super) fn leisure_appeal(&self, i: Id, hobby_id: Id, room: Id, at_venue: bool) -> i64 {
         let hobby = self.s.data.hobby(hobby_id);
         let a = self.get(i);
         let domain = hobby.domain_index;
@@ -439,6 +439,18 @@ impl Sim {
             }
             - reach / 2
             - a.fatigue as i64 / 45
+            // A bright moon over a still evening draws people out of doors.
+            + if !hobby.indoor
+                && !weather.precip
+                && !weather.fog
+                && weather.wind_kmh < 30
+                && (18..22).contains(&(self.s.clock.now % 1440 / 60))
+                && self.moon_illumination() > 0.8
+            {
+                12
+            } else {
+                0
+            }
     }
     /// How many capable people are already in this room: the reason a novice
     /// stands in a good workshop, a shop floor or a hall rather than at home.

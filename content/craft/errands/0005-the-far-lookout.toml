@@ -9,3 +9,4 @@ mood = 50
 indoor = false
 novel = true
 weight = "none"
+finds = ["agate-pebble", "ptarmigan-feather"]

@@ -1,0 +1,5 @@
+key = "urchin-test"
+name = "green sea urchin test"
+category = "trinket"
+stack = 3
+hunger = 0

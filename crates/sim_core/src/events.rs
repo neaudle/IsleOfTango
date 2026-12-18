@@ -50,6 +50,9 @@ pub enum Payload {
     },
     Harvest {
         site: Id,
+        /// The harvested resource. Several resources can share one site.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resource: Option<Id>,
         kg: usize,
         #[serde(default)]
         destination: Option<Id>,
@@ -93,6 +96,59 @@ pub enum Payload {
         recipe: Id,
         request: u64,
     },
+    /// One step of a station's order for a part or consumable the depot has and
+    /// the station has not: asked, reserved, carried, delivered, or deferred.
+    /// `order` is the line in the order book, `stage` which step this is.
+    Supply {
+        /// One-based position in `State::orders`: the order's own id.
+        order: u64,
+        part: Id,
+        /// The depot room the part is asked at.
+        from: Id,
+        /// The station room whose store is short of it.
+        to: Id,
+        stage: Supply,
+    },
+    /// A shift spent at a place with nothing to do the job with: the work was
+    /// done, the thing it was for was not kept.
+    /// A birthday: how many friends were glad of it.
+    Birthday {
+        friends: u8,
+    },
+    /// A resident went to a feast (index into `community::FESTIVALS`).
+    Festival {
+        which: u8,
+    },
+    /// `teller` mentioned a keepsake from an errand to the one they talked to.
+    Tale {
+        item: usize,
+        teller: usize,
+    },
+    /// A cold keeps a resident in until `until`.
+    Illness {
+        until: u64,
+        /// Who they caught it from, if it went round a home or a workplace.
+        #[serde(default)]
+        from: Option<usize>,
+    },
+    /// A cold has passed after `days` days indoors.
+    Recovered {
+        days: u64,
+    },
+    /// A neighbour left a meal with the ill.
+    Care {
+        item: usize,
+        ill: usize,
+    },
+    /// The year's first autumn gale (0) or first summer fog (1).
+    Season {
+        kind: u8,
+    },
+    Dark {
+        duty: Id,
+        part: Id,
+        room: Id,
+    },
     Craft {
         recipe: Id,
         inputs: Vec<(Id, usize)>,
@@ -114,6 +170,19 @@ pub enum Payload {
         errand: Id,
         minutes: u64,
         good: bool,
+    },
+    /// A good errand brought something home.
+    Find {
+        errand: Id,
+        item: Id,
+    },
+    /// A keepsake given from one resident to another; `found` is the event
+    /// that first brought it home.
+    Gift {
+        giver: Id,
+        receiver: Id,
+        item: Id,
+        found: Option<u64>,
     },
     /// A shift spent on one of the workplace's duties.
     Duty {
@@ -161,6 +230,9 @@ pub enum Payload {
     /// 2 a neighbour, 3 the notice at a station reached on foot.
     Heard {
         channel: u8,
+        /// km/h the resident's belief of the wind is off by (retold news drifts).
+        #[serde(default)]
+        slip: i16,
     },
     /// A boat put out: which, from where, to where, and the minutes it will take.
     Voyage {
@@ -199,6 +271,21 @@ pub enum Payload {
         act: ObjectAct,
     },
     Failure,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Supply {
+    /// The station's store was found short and the order was written down.
+    Asked,
+    /// The depot's own stock was set aside for the walk, and the order has a
+    /// carrier.
+    Reserved,
+    /// The part is in the carrier's hands at the depot.
+    Lifted,
+    /// The part is on the station's own shelf and the order is filled.
+    Delivered,
+    /// The order stands over: the depot has none, no route runs to it, the
+    /// weather gives no window, or the carrier turned back.
+    Deferred,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Event {
