@@ -171,10 +171,13 @@ def changed_crates():
 
 # ---------------------------------------------------------------- tiers
 def tier_check(a):
+    fmt = run(["cargo", "fmt", "--all", "--", "--check"], capture_output=True, text=True)
+    if fmt.returncode:
+        say("[check] cargo fmt --all -- --check FAILED; run `cargo fmt --all`\n" + fmt.stdout[-2000:])
     cmd = ["cargo", "check", "--all-targets", "-j", build_jobs()] + pkgs(a.graphics)
     with Slot("build"):
         say("[check]", " ".join(cmd))
-        return run(cmd).returncode == 0
+        return run(cmd).returncode == 0 and fmt.returncode == 0
 
 
 def tier_unit(a):
