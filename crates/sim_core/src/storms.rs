@@ -1,0 +1,350 @@
+//! Storms and cold snaps: the weather that ties the village together.
+//!
+//! A spell is a pure function of the seed and the clock, so nothing here is
+//! saved and a run is the same every time. The day before a spell the village
+//! hears the forecast and prepares; when it breaks it tears at roads and
+//! trails, keeps people in, sickens the ones caught out, and the neighbours
+//! take in and look after whoever is least able to ride it out alone.
+
+use super::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpellKind {
+    Gale,
+    ColdSnap,
+}
+
+/// One spell of hard weather.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spell {
+    pub kind: SpellKind,
+    pub starts: Minute,
+    pub ends: Minute,
+    /// 1 (a blow) to 3 (the one they talk about for years).
+    pub severity: i32,
+}
+
+impl Spell {
+    pub fn name(&self) -> &'static str {
+        match self.kind {
+            SpellKind::Gale => "storm",
+            SpellKind::ColdSnap => "cold snap",
+        }
+    }
+    pub fn active(&self, now: Minute) -> bool {
+        (self.starts..self.ends).contains(&now)
+    }
+}
+
+/// Spells are dealt one to a four-day window, and most windows get none.
+const WINDOW: u64 = 4;
+
+/// The spell dealt to a window, if any.
+pub fn spell_in(seed: u64, window: u64) -> Option<Spell> {
+    let d = draw(seed, 8901, window);
+    if d % 100 >= 38 {
+        return None;
+    }
+    let day = window * WINDOW + (d / 100) % WINDOW;
+    let season = day % 365;
+    let cold = !(90..275).contains(&season) && (d / 1000) % 3 != 0;
+    let starts = day * 1440 + 120 + (d / 7919) % 600;
+    let severity = 1 + ((d / 104729) % 6 / 2) as i32 % 3;
+    let hours = if cold { 30 + (d / 31) % 30 } else { 8 + (d / 31) % 14 };
+    Some(Spell {
+        kind: if cold { SpellKind::ColdSnap } else { SpellKind::Gale },
+        starts,
+        ends: starts + hours * 60,
+        severity,
+    })
+}
+
+/// The spell blowing at this minute.
+pub fn spell_at(seed: u64, now: Minute) -> Option<Spell> {
+    let w = now / 1440 / WINDOW;
+    [w.saturating_sub(1), w]
+        .into_iter()
+        .filter_map(|w| spell_in(seed, w))
+        .find(|s| s.active(now))
+}
+
+/// The next spell due to break within `ahead` minutes, not yet begun.
+pub fn spell_ahead(seed: u64, now: Minute, ahead: Minute) -> Option<Spell> {
+    let w = now / 1440 / WINDOW;
+    [w, w + 1]
+        .into_iter()
+        .filter_map(|w| spell_in(seed, w))
+        .find(|s| s.starts > now && s.starts <= now + ahead)
+}
+
+impl Sim {
+    /// The hard weather on now, for anyone drawing or reporting it.
+    pub fn spell(&self) -> Option<Spell> {
+        spell_at(self.s.seed, self.s.clock.now)
+    }
+    /// The hard weather forecast for the next day and a half.
+    pub fn spell_forecast(&self) -> Option<Spell> {
+        spell_ahead(self.s.seed, self.s.clock.now, 2160)
+    }
+
+    fn weather_folk(&self) -> Vec<Id> {
+        (0..self.agents.len())
+            .filter(|&i| self.s.data.people[i].machine.is_none())
+            .collect()
+    }
+
+    /// Whether this resident is one the village would look in on.
+    fn vulnerable(&self, i: Id) -> bool {
+        let p = &self.s.data.people[i];
+        p.age >= 65 || p.age < 12 || self.get(i).ill_until > self.s.clock.now
+    }
+
+    /// Once a day, as `day` begins: the forecast is heard and acted on, and a
+    /// spell breaking today does its damage and draws the village together.
+    pub(crate) fn storm_day(&mut self, day: u64) {
+        let seed = self.s.seed;
+        let dawn = day * 1440;
+        let folk = self.weather_folk();
+        if folk.is_empty() {
+            return;
+        }
+        // The forecast for tomorrow: heard today, prepared for today.
+        if let Some(sp) = [day / WINDOW, (day + 1) / WINDOW]
+            .into_iter()
+            .filter_map(|w| spell_in(seed, w))
+            .find(|s| s.starts / 1440 == day + 1)
+        {
+            self.hear_forecast(day, sp, &folk);
+        }
+        // The spell that breaks today.
+        if let Some(sp) = spell_in(seed, day / WINDOW).filter(|s| s.starts / 1440 == day) {
+            self.spell_breaks(day, sp, &folk);
+        }
+        // The morning after: count the cost and set about mending.
+        if let Some(sp) = [day.saturating_sub(1) / WINDOW, day / WINDOW]
+            .into_iter()
+            .filter_map(|w| spell_in(seed, w))
+            .find(|s| s.ends >= dawn.saturating_sub(1440) && s.ends < dawn + 1440 && s.starts < dawn)
+        {
+            self.spell_aftermath(day, sp, &folk);
+        }
+    }
+
+    fn hear_forecast(&mut self, day: u64, sp: Spell, folk: &[Id]) {
+        let seed = self.s.seed;
+        let what = Payload::Weather { spell: sp.kind, severity: sp.severity, starts: sp.starts, ends: sp.ends };
+        let herald = folk[(draw(seed, 8902, day) % folk.len() as u64) as usize];
+        let root = self.log(
+            herald,
+            "weather",
+            "forecast",
+            None,
+            format!(
+                "{} brings word of a {} due tomorrow (force {})",
+                self.s.data.people[herald].name,
+                sp.name(),
+                sp.severity
+            ),
+            what.clone(),
+            vec![],
+        );
+        for &i in folk {
+            if i == herald {
+                continue;
+            }
+            let d = draw(seed, 8903 + i, day);
+            // Word does not reach everyone; a bad one travels further.
+            if d % 100 >= 55 + 15 * sp.severity as u64 {
+                continue;
+            }
+            let p = &self.s.data.people[i];
+            let name = p.name.clone();
+            let role = p.role.to_lowercase();
+            let seafarer = ["ferry", "fish", "boat", "sail", "harbour", "harbor", "dock"]
+                .iter()
+                .any(|w| role.contains(w));
+            let ward = folk
+                .iter()
+                .copied()
+                .filter(|&j| j != i && self.vulnerable(j))
+                .min_by_key(|&j| draw(seed, 8904 + i * 131 + j, day));
+            let (kind, peer, detail) = if seafarer && sp.kind == SpellKind::Gale {
+                ("secure", None, format!("{name} hauls the boats up and doubles the lines before the {}", sp.name()))
+            } else if let Some(j) = ward.filter(|_| d / 100 % 3 == 0) {
+                let other = self.s.data.people[j].name.clone();
+                ("check_on", Some(j), format!("{name} looks in on {other} ahead of the {}", sp.name()))
+            } else if d / 100 % 3 == 1 {
+                ("stock_up", None, format!("{name} lays in food and fuel against the {}", sp.name()))
+            } else {
+                ("batten", None, format!("{name} shutters the house against the {}", sp.name()))
+            };
+            let event = self.log(i, "weather", kind, peer, detail, what.clone(), vec![root]);
+            self.edit(i).storm_ready = sp.starts;
+            if let Some(j) = peer {
+                // Being looked in on is itself a comfort, and readies them too.
+                let a = self.edit(j);
+                a.strain = (a.strain - 30).max(0);
+                a.storm_ready = sp.starts;
+                self.remember(j, event, format!("{name} looked in on me before the {}", sp.name()));
+            }
+        }
+    }
+
+    fn spell_breaks(&mut self, day: u64, sp: Spell, folk: &[Id]) {
+        let seed = self.s.seed;
+        let what = Payload::Weather { spell: sp.kind, severity: sp.severity, starts: sp.starts, ends: sp.ends };
+        let witness = folk[(draw(seed, 8905, day) % folk.len() as u64) as usize];
+        // Roads wash out and trails are scoured; the mending is work for the
+        // workshop's road gang in the days after.
+        let mut roads = 0;
+        let mut trails = 0;
+        let n = self.s.data.streets().len();
+        for k in 0..n {
+            let road = self.s.data.streets()[k].road;
+            let hit = draw(seed, 8906 + k, day) % 100 < 25 + 20 * sp.severity as u64;
+            let Some(s) = self.s.surfaces.get_mut(k) else { continue };
+            if !hit {
+                continue;
+            }
+            if road {
+                let wear = match sp.kind {
+                    SpellKind::Gale => 12 * sp.severity,
+                    SpellKind::ColdSnap => 5 * sp.severity,
+                } as u8;
+                s.wear = s.wear.saturating_add(wear).min(100);
+                roads += 1;
+            } else if sp.kind == SpellKind::Gale {
+                s.tread = s.tread.saturating_sub(15 * sp.severity as u8);
+                trails += 1;
+            }
+        }
+        let root = self.log(
+            witness,
+            "weather",
+            "damage",
+            None,
+            format!(
+                "The {} breaks (force {}): {roads} stretches of road and {trails} of trail are torn up",
+                sp.name(),
+                sp.severity
+            ),
+            what.clone(),
+            vec![],
+        );
+        // Shared shelter: the vulnerable are taken in by a readier neighbour.
+        let mut sheltered = vec![];
+        for &j in folk {
+            if !self.vulnerable(j) || self.get(j).storm_ready == sp.starts && sp.severity < 2 {
+                continue;
+            }
+            let host = folk
+                .iter()
+                .copied()
+                .filter(|&i| i != j && !self.vulnerable(i) && self.get(i).storm_ready == sp.starts)
+                .min_by_key(|&i| draw(seed, 8907 + i * 131 + j, day));
+            let Some(i) = host else { continue };
+            let (host_name, guest) = (self.s.data.people[i].name.clone(), self.s.data.people[j].name.clone());
+            let event = self.log(
+                i,
+                "weather",
+                "shelter",
+                Some(j),
+                format!("{host_name} takes {guest} in for the {}", sp.name()),
+                what.clone(),
+                vec![root],
+            );
+            let a = self.edit(j);
+            a.strain = (a.strain - 60).max(0);
+            a.storm_ready = sp.starts;
+            self.remember(j, event, format!("{host_name} took me in through the {}", sp.name()));
+            sheltered.push(j);
+        }
+        // Knock-on illness: the unready are caught out, the ready mostly not.
+        let now = self.s.clock.now;
+        for &i in folk {
+            if self.get(i).ill_until > now {
+                continue;
+            }
+            let ready = self.get(i).storm_ready == sp.starts;
+            let risk = sp.severity as u64 * if sp.kind == SpellKind::ColdSnap { 7 } else { 4 }
+                + if self.vulnerable(i) { 8 } else { 0 };
+            let risk = if ready { risk / 4 } else { risk };
+            if draw(seed, 8908 + i, day) % 100 >= risk {
+                let a = self.edit(i);
+                if !ready {
+                    a.strain = (a.strain + 15 * sp.severity).min(1000);
+                }
+                continue;
+            }
+            let until = now + (1 + sp.severity as u64) * 1440;
+            self.edit(i).ill_until = until;
+            let name = self.s.data.people[i].name.clone();
+            let event = self.log(
+                i,
+                "health",
+                "ill",
+                None,
+                format!("{name} is laid low by the {}", sp.name()),
+                Payload::Illness { until, from: None },
+                vec![root],
+            );
+            self.remember(i, event, format!("The {} laid me low", sp.name()));
+            self.neighbour_brings_a_meal(i, event);
+        }
+    }
+
+    fn spell_aftermath(&mut self, day: u64, sp: Spell, folk: &[Id]) {
+        let seed = self.s.seed;
+        let what = Payload::Weather { spell: sp.kind, severity: sp.severity, starts: sp.starts, ends: sp.ends };
+        let worn = self.s.surfaces.iter().filter(|s| s.wear >= 60).count();
+        let caller = folk[(draw(seed, 8909, day) % folk.len() as u64) as usize];
+        let root = self.log(
+            caller,
+            "weather",
+            "aftermath",
+            None,
+            format!("The {} has passed; {worn} stretches of road want mending", sp.name()),
+            what.clone(),
+            vec![],
+        );
+        // Mutual aid: the able turn out for whoever came off worst.
+        let mut worst: Vec<Id> = folk.iter().copied().filter(|&j| self.get(j).strain > 0).collect();
+        worst.sort_by_key(|&j| (std::cmp::Reverse(self.get(j).strain), j));
+        for &j in worst.iter().take(1 + sp.severity as usize) {
+            let helper = folk
+                .iter()
+                .copied()
+                .filter(|&i| i != j && self.get(i).ill_until <= self.s.clock.now)
+                .min_by_key(|&i| (self.get(i).strain, draw(seed, 8910 + i * 131 + j, day)));
+            let Some(i) = helper else { continue };
+            let (a, b) = (self.s.data.people[i].name.clone(), self.s.data.people[j].name.clone());
+            let event = self.log(
+                i,
+                "weather",
+                "mutual_aid",
+                Some(j),
+                format!("{a} helps {b} clear up after the {}", sp.name()),
+                what.clone(),
+                vec![root],
+            );
+            let s = self.edit(j);
+            s.strain = (s.strain - 40).max(0);
+            self.remember(j, event, format!("{a} helped me clear up after the {}", sp.name()));
+        }
+    }
+}
+
+#[test]
+fn spells_come_and_go_by_the_seed() {
+    let mut n = 0;
+    for w in 0..90 {
+        assert_eq!(spell_in(42, w), spell_in(42, w));
+        if let Some(s) = spell_in(42, w) {
+            n += 1;
+            assert!(s.ends > s.starts && (1..=3).contains(&s.severity));
+            assert_eq!(spell_at(42, s.starts), Some(s));
+            assert_eq!(spell_ahead(42, s.starts - 60, 1440), Some(s));
+        }
+    }
+    assert!(n > 10 && n < 60, "{n} spells in a year");
+}

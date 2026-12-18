@@ -14,19 +14,25 @@ impl Sim {
         let base = c.winter_c + (c.summer_c - c.winter_c) * warm / 182;
         let wind = draw(self.s.seed, 8801, now / 180);
         let wave = draw(self.s.seed, 8802, now / 360);
+        let spell = storms::spell_at(self.s.seed, now);
+        let (gale, chill) = match spell {
+            Some(s) if s.kind == storms::SpellKind::Gale => (s.severity, 0),
+            Some(s) => (0, s.severity),
+            None => (0, 0),
+        };
         Weather {
-            celsius: base + (wave % 5) as i32 - 2
+            celsius: base - 4 * chill - gale + (wave % 5) as i32 - 2
                 + if (600..1080).contains(&(now % 1440)) {
                     1
                 } else {
                     -1
                 },
-            wind_kmh: c.wind_min + wind % (1 + c.wind_max - c.wind_min),
+            wind_kmh: c.wind_min + wind % (1 + c.wind_max - c.wind_min) + 22 * gale as u64,
             fog: draw(self.s.seed, 8803, now / 180) % 5 == 0,
             // The wet hours come round with the weather systems, which turn a
             // good deal slower than the wind does: a wet day is not a wet
             // minute, and the island's people can plan around the rain.
-            precip: draw(self.s.seed, 8804, now / 240) % 100 < 34,
+            precip: draw(self.s.seed, 8804, now / 240) % 100 < 34 || gale > 0,
         }
     }
     pub fn temperature(&self, j: Id) -> i32 {

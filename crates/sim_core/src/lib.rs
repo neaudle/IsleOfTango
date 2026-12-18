@@ -31,6 +31,7 @@ mod skills;
 mod sky;
 mod social;
 mod state;
+pub mod storms;
 mod supply;
 mod things;
 mod tides;
@@ -156,6 +157,7 @@ impl Sim {
             let batch = self.s.clock.next_batch(end);
             for day in previous_day..self.s.clock.now / 1440 {
                 self.weather_streets(day);
+                self.storm_day(day + 1);
                 self.refresh_supplies(day + 1);
                 self.settle_skills();
                 self.chase_loans();

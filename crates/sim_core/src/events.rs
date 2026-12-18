@@ -26,7 +26,7 @@ impl Outcome {
         match (system, kind) {
             ("activity" | "chore", "failed") | ("chore", "broken") | ("vessel", "fault") | ("errand", "thin") => Outcome::Failed,
             ("social", "declined" | "quarrel") => Outcome::Refused,
-            ("social", "stranded") | ("resources", "rough_seas") | ("work", "dark") | ("weather", "heed") | ("health", "ill") => Outcome::Hindered,
+            ("social", "stranded") | ("resources", "rough_seas") | ("work", "dark") | ("weather", "heed" | "damage") | ("health", "ill") => Outcome::Hindered,
             _ => Outcome::Fine,
         }
     }
@@ -242,6 +242,13 @@ pub enum Payload {
         minutes: u64,
     },
     Decision(Plan),
+    /// A storm or cold snap: forecast, preparation, damage or the help after.
+    Weather {
+        spell: storms::SpellKind,
+        severity: i32,
+        starts: Minute,
+        ends: Minute,
+    },
     Service {
         closed: bool,
         confidence: i32,

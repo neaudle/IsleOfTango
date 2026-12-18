@@ -106,7 +106,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
 
 /// Every bias, applied in order.
 pub(crate) static BIASES: &[&dyn Bias] =
-    &[&Urgency, &Temperament, &Bonds, &Memory, &Commitment, &Agenda, &Lore];
+    &[&Urgency, &Temperament, &Bonds, &Memory, &Commitment, &Agenda, &Lore, &Foreboding];
 
 fn need_of(o: &Plan) -> Need {
     o.why.as_ref().map_or(Need::Play, |w| w.need)
@@ -480,6 +480,53 @@ impl Bias for Urgency {
             }
             _ => 0,
         }
+    }
+}
+
+/// Hard weather on the way or overhead. With a spell forecast, the errands
+/// that stock the larder and a word with the neighbours are worth more; once
+/// it breaks, nobody goes out of doors or over the water who need not, and
+/// home and company are where to be.
+struct Foreboding;
+impl Bias for Foreboding {
+    fn name(&self) -> &'static str {
+        "weather"
+    }
+    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        if cx.p.machine.is_some() {
+            return 0;
+        }
+        let seed = sim.s.seed;
+        if let Some(sp) = storms::spell_at(seed, cx.now) {
+            let cold = sp.kind == storms::SpellKind::ColdSnap;
+            let out = sim.s.data.rooms[o.to].outdoor;
+            let mut d = 0;
+            if out {
+                d -= if cold { 8 } else { 14 } * sp.severity;
+            }
+            if !cold && sim.s.data.district(o.to) != cx.local {
+                d -= 10 * sp.severity;
+            }
+            if o.to == cx.home && matches!(o.act, Rest | Sleep | Eat) {
+                d += 4 * sp.severity;
+            }
+            if !out && matches!(o.act, Talk | Assist) {
+                d += 3 * sp.severity;
+            }
+            return d;
+        }
+        if let Some(sp) = storms::spell_ahead(seed, cx.now, 1440) {
+            if o.errand.is_some() {
+                return 5 * sp.severity;
+            }
+            if matches!(o.act, Talk | Assist) && o.peer.is_some() {
+                return 3 * sp.severity;
+            }
+            if sim.s.data.district(o.to) != cx.local && !matches!(o.act, Work) {
+                return -4 * sp.severity;
+            }
+        }
+        0
     }
 }
 

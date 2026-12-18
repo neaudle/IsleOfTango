@@ -444,6 +444,9 @@ pub struct Agent {
     pub hunger: i32,
     pub fatigue: i32,
     pub strain: i32,
+    /// The start of the spell of hard weather this resident last made ready for.
+    #[serde(default)]
+    pub storm_ready: Minute,
     pub cold: i32,
     pub mood: i32,
     pub emotion: i32,
