@@ -38,6 +38,22 @@ For who fell out, who heard about it and who made it up, read the social ledger 
 cargo run -p sim_cli -- --seed 42 --days 30 --social --limit 3
 ```
 
+## What's under the hood (and how to watch it)
+
+Each system lives in one module of `crates/sim_core/src/`. Every command below runs from the repository root with seed 42, so you can compare runs.
+
+| Module | What it does | Watch it |
+| --- | --- | --- |
+| `decide.rs` (decision core) | Every choice comes from one pipeline: providers make offers, named biases nudge them, and illness or wind has the last word. Each plan carries its `Reason`. | `cargo run -p sim_cli -- --seed 42 --days 2 --follow "Ada Cho"` (each beat shows the need and what counted for or against it) |
+| `invariants.rs` (invariants audit) | `Sim::audit` lists every broken world invariant (references, placement, occupancy, stock, claims, save/resume). `Sim::check` panics on the first one. | `cargo run -p sim_doctor -- --seed 42 --days 7 --check` (prints `invariants N violated` and fails if anything is wrong) |
+| `narrative.rs` (narrative / follow) | Builds one resident's day from the event stream: where they went, why, who they met and what went wrong. | `cargo run -p sim_cli -- --seed 42 --days 3 --follow "Ada Cho"` |
+| `storms.rs` (storms and cold snaps) | Seeded spells, forecast a day ahead. People prepare, roads get damaged, people caught outside fall ill and neighbours take people in. | `cargo run -p sim_cli -- --seed 42 --days 30 --search weather --limit 20` (or `cargo run -p sim_doctor -- --scenario storm`) |
+| `history.rs` (island history) | Turns significant events into moments that stick to places and people. Places earn a standing and a nickname, which the `history` bias reads. | `cargo run -p sim_cli -- --seed 42 --days 30 --chronicle` (the island chronicle is printed above the day-by-day summary) |
+| `fabric.rs` (social fabric) | Each resident privately tracks trust, respect, rivalry and debts toward everyone else. Gossip carries these opinions, feuds open and later mend. | `cargo run -p sim_cli -- --seed 42 --days 30 --social --limit 3` |
+| `ecology.rs` (ecology) | Seabirds, seals, shoals and shellfish change each day with the season, storms and harvests. Notable days are logged, harvests depend on how much is out there, and the `Wildwatch` provider sends people out to look. | `cargo run -p sim_cli -- --seed 42 --days 30 --search nature --limit 20` |
+
+Add `--trace <event id>` to any of these to follow an event back through its causes.
+
 ## More island
 
 - [The world of Tango](docs/WORLD.md)
