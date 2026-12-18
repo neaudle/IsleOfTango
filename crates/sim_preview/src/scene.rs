@@ -709,6 +709,145 @@ pub fn setup(
                 false,
                 true,
             );
+            // Public buildings hang a signboard with a pictogram by function
+            // (no text rendering in this build): cross for care, cup for food,
+            // striped awning for shops, gear block for work, flag for offices.
+            let name = r.name.to_lowercase();
+            let public = !r.private && !d.people.iter().any(|p| p.home == j);
+            if public {
+                let kind = [
+                    ("clinic", 0xf2efe6),
+                    ("cafe", 0xd9a441),
+                    ("shop", 0x2f6f73),
+                    ("co-op", 0x2f6f73),
+                    ("workshop", 0x4a5560),
+                    ("office", 0x8a3b32),
+                    ("cooperative", 0x2f6f73),
+                ]
+                .iter()
+                .find(|(k, _)| name.contains(k))
+                .copied();
+                if let Some((k, board)) = kind {
+                    let (sy, sz) = (2.5, z + 0.12);
+                    let offset = offset + 5.5;
+                    put(
+                        &cube,
+                        board,
+                        Vec3::new(offset, sy, sz),
+                        id,
+                        Vec3::new(3.2, 2.0, 0.14),
+                        false,
+                        true,
+                    );
+                    put(
+                        &cube,
+                        0x2b2f35,
+                        Vec3::new(offset, sy + 1.08, sz + 0.05),
+                        id,
+                        Vec3::new(3.5, 0.14, 0.22),
+                        false,
+                        true,
+                    );
+                    const K: f32 = 1.8;
+                    let glyph = Vec3::new(offset, sy, sz + 0.1);
+                    match k {
+                        "clinic" => {
+                            put(
+                                &cube,
+                                0xb3302a,
+                                glyph,
+                                id,
+                                Vec3::new((0.8) * K, (0.22) * K, 0.06),
+                                false,
+                                true,
+                            );
+                            put(
+                                &cube,
+                                0xb3302a,
+                                glyph,
+                                id,
+                                Vec3::new((0.22) * K, (0.8) * K, 0.06),
+                                false,
+                                true,
+                            );
+                        }
+                        "cafe" => {
+                            put(
+                                &barrel,
+                                0xf2efe6,
+                                glyph,
+                                Quat::from_rotation_x(1.5708),
+                                Vec3::new(0.5, 0.06, 0.5),
+                                false,
+                                true,
+                            );
+                            put(
+                                &cube,
+                                0xf2efe6,
+                                glyph + Vec3::new(0.34, 0., 0.),
+                                id,
+                                Vec3::new((0.14) * K, (0.3) * K, 0.06),
+                                false,
+                                true,
+                            );
+                        }
+                        "workshop" => {
+                            put(
+                                &barrel,
+                                0xd9cfb5,
+                                glyph,
+                                Quat::from_rotation_x(1.5708),
+                                Vec3::new(0.6, 0.06, 0.6),
+                                false,
+                                true,
+                            );
+                            put(
+                                &cube,
+                                0xd9cfb5,
+                                glyph,
+                                id,
+                                Vec3::new((0.9) * K, (0.16) * K, 0.06),
+                                false,
+                                true,
+                            );
+                        }
+                        "office" => {
+                            put(
+                                &cube,
+                                0xf2efe6,
+                                glyph + Vec3::new(-0.3, 0., 0.),
+                                id,
+                                Vec3::new((0.08) * K, (0.8) * K, 0.06),
+                                false,
+                                true,
+                            );
+                            put(
+                                &cube,
+                                0xf2efe6,
+                                glyph + Vec3::new(0.05, 0.2, 0.),
+                                id,
+                                Vec3::new((0.7) * K, (0.4) * K, 0.06),
+                                false,
+                                true,
+                            );
+                        }
+                        _ => {
+                            for i in 0..5 {
+                                let c = if i % 2 == 0 { 0xf2efe6 } else { 0xd9a441 };
+                                put(
+                                    &cube,
+                                    c,
+                                    glyph + Vec3::new(-0.64 + i as f32 * 0.32, 0., 0.),
+                                    id,
+                                    Vec3::new((0.3) * K, (0.6) * K, 0.06),
+                                    false,
+                                    true,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
             // Firewood and a rain barrel against the wall.
             put(
                 &cube,

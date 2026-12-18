@@ -42,7 +42,7 @@ Statuses: `U` unimplemented, `P` partial, `I` in progress, `V` implemented and v
 | V15 | Maritime clutter (buoys, nets, floats, crates) | V | `props.rs`: bollards, life rings, crates on pallets, barrels, net piles with floats, fish racks, moored buoys at the Reach and Bay quays; no boats' own gear yet |
 | V20 | Building exteriors: gable ends, trim, foundations, doors, chimneys | P | `scene.rs` exterior kit: gable fills, ridge cap, corner boards, shutters and sills, door canopy with steps, firewood and rain barrel; house.png. Not yet: siding texture, per-function silhouettes (V21) |
 | V21 | Building families by function | U | |
-| V22 | Signage | U | |
+| V22 | Signage | P | public buildings (clinic, cafe, shops, co-op, workshop, office) hang a coloured board with a pictogram beside the door (`scene.rs`); no text rendering in this build, harbour/lighthouse buildings unsigned |
 | V23 | Exterior and street lighting | V | `infra.rs` street lamps with light pools, lit from dusk or in fog from the kernel clock/weather; night.png; window glow (`lights.rs`) pre-existing |
 | V30 | Roads drape on the ground, curves | V | `scene.rs::strip`, `terrain.rs::ribbon` sample `terrain::surface`; street.png |
 | V31 | Sidewalks, junction detail, streetlights, utility poles, bridges, culverts | P | utility poles with sagging wires and street lamps done (`infra.rs`); sidewalks, junction markings, bridges, culverts not |
