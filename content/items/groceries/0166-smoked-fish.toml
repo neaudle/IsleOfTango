@@ -1,0 +1,6 @@
+key = "smoked-fish"
+name = "Smoked fish"
+category = "grocery"
+stack = 4
+hunger = 0
+price = 1

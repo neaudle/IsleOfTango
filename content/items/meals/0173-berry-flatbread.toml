@@ -1,0 +1,5 @@
+key = "berry-flatbread"
+name = "Berry flatbread"
+category = "meal"
+stack = 2
+hunger = 170

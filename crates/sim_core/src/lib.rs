@@ -2,6 +2,7 @@
 mod access;
 mod actions;
 mod bootstrap;
+mod chores;
 mod conditions;
 mod content;
 mod duties;
@@ -10,9 +11,11 @@ mod errands;
 mod events;
 mod forecast;
 pub mod geography;
+mod households;
 mod inventory;
 mod knowledge;
 mod layout;
+mod objects;
 mod outposts;
 mod pastimes;
 mod persistence;
@@ -35,15 +38,16 @@ mod tests;
 pub use access::Entry;
 pub use conditions::{Precip, Visibility};
 pub use content::*;
-pub use events::{Aid, Event, Payload};
+pub use events::{Aid, ChoreStage, Event, Payload};
 pub use forecast::Forecast;
 pub use inventory::ItemStack;
 use layout::Index;
+pub use objects::{HANDS, ObjectAct, WORK_KIT};
 pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
-pub use things::{FaultKind, Place, Placed, ThingKind, ThingRecord};
+pub use things::{FaultKind, Loan, Owner, Place, Placed, ThingKind, ThingRecord};
 pub use tides::{SeaState, TideState};
 pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, Waypoint, WorldPos};
 
@@ -142,6 +146,7 @@ impl Sim {
                 self.weather_streets(day);
                 self.refresh_supplies(day + 1);
                 self.settle_skills();
+                self.chase_loans();
             }
             if batch.is_empty() {
                 break;

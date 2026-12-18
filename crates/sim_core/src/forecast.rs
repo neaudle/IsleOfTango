@@ -203,6 +203,7 @@ fn a_walk_out_to_the_lighthouse_teaches_the_current_bulletin_on_arrival() {
             peer: None,
             score: 1,
             errand: None,
+            chore: None,
         },
     );
     let arrival = sim.get(resident).end;

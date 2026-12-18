@@ -1,0 +1,6 @@
+key = "stove-wood-bay"
+workplace = "bay-ferry"
+inputs = [{ resource = "driftwood", kg = 3 }]
+output = "stove-wood"
+container = "bay-pantry"
+count = 4

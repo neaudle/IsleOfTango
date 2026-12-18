@@ -14,6 +14,10 @@ pub struct Index {
     pub(super) counters: Vec<Option<Id>>,
     pub(super) diners: Vec<usize>,
     pub(super) towns: Vec<Resolved>,
+    /// A home's larder and cupboard, and a shop's shelf, by room.
+    pub(super) larders: Vec<Option<Id>>,
+    pub(super) cupboards: Vec<Option<Id>>,
+    pub(super) shelves: Vec<Option<Id>>,
 }
 #[derive(Clone, Debug)]
 pub(super) struct Resolved {
@@ -74,18 +78,23 @@ impl Content {
                     || c.faults
                         .iter()
                         .any(|f| f.name.trim().is_empty() || f.at_uses >= item.uses)
-            }) || (!item.components.is_empty() && item.category != "tool")
+            }) || (!item.components.is_empty() && !item.is_individual())
             {
                 return Err(format!("invalid item components for {}", item.name));
             }
             match item.category.as_str() {
-                "meal" | "clothing"
-                    if item.workplace.is_none() && item.uses == 0 && item.harvest_bonus == 0 => {}
+                "meal" | "clothing" | "grocery" | "supply"
+                    if item.workplace.is_none()
+                        && item.uses == 0
+                        && item.harvest_bonus == 0
+                        && item.functions.is_empty() => {}
                 "tool"
                     if item.stack == 1
                         && item.uses > 0
                         && (item.ability(ItemAbilityKind::Harvest, item.uses) > 0
-                            || item.ability(ItemAbilityKind::Carry, item.uses) > 0) => {}
+                            || item.ability(ItemAbilityKind::Carry, item.uses) > 0
+                            || !item.functions.is_empty()) => {}
+                "equipment" if item.stack == 1 && item.uses > 0 && !item.functions.is_empty() => {}
                 _ => return Err(format!("invalid item definition for {}", item.name)),
             }
         }
@@ -448,6 +457,48 @@ impl Content {
                 return Err(format!("invalid errand {}", errand.key));
             }
         }
+        let item_ids = keys(self.items.iter().map(|i| &i.key))?;
+        let mut chore_keys = BTreeSet::new();
+        for chore in &mut self.chores {
+            let Some(domain) = Domain::parse(&chore.domain) else {
+                return Err(format!("chore {} builds unknown skill family", chore.key));
+            };
+            chore.domain_index = domain.index();
+            for entry in chore.consumes.iter_mut().chain(chore.produces.iter_mut()) {
+                entry.item_id = lookup(&item_ids, &entry.item)?;
+                if entry.count == 0 || self.items[entry.item_id].is_individual() {
+                    return Err(format!("chore {} has a bad item {}", chore.key, entry.item));
+                }
+            }
+            for function in &chore.needs {
+                if !self.items.iter().any(|i| i.can(function)) {
+                    return Err(format!(
+                        "chore {} needs unknown function {function}",
+                        chore.key
+                    ));
+                }
+            }
+            chore.venue_room = match chore.venue.as_str() {
+                "home" | "neighbour" => vec![],
+                "shop" => index
+                    .towns
+                    .iter()
+                    .map(|town| self.objects[town.backup].room)
+                    .collect(),
+                _ => return Err(format!("chore {} has an unknown venue", chore.key)),
+            };
+            if chore.key.trim().is_empty()
+                || !chore_keys.insert(chore.key.clone())
+                || chore.line.trim().is_empty()
+                || chore.verb.trim().is_empty()
+                || !Chore::KINDS.contains(&chore.kind.as_str())
+                || !(3..=180).contains(&chore.minutes)
+                || chore.from >= chore.until
+                || chore.until > 1440
+            {
+                return Err(format!("invalid chore {}", chore.key));
+            }
+        }
         for (id, p) in self.people.iter().enumerate() {
             if p.id != id
                 || p.home >= rooms.len()
@@ -557,22 +608,38 @@ impl Content {
             let output = &self.items[recipe.output_item];
             let container = &self.containers[recipe.output_container];
             let workplace_town = index.districts[recipe.work_room];
-            if recipe.inputs.len() < 2
-                || output.category != "tool"
-                || output.work_room != Some(recipe.work_room)
-                || container.category != "storage"
-                || container.room != Some(recipe.work_room)
+            let shelf_batch = output.category != "tool";
+            let own_bench = output.category == "tool"
+                && output.work_room == Some(recipe.work_room)
+                && container.room == Some(recipe.work_room)
+                && recipe.inputs.len() >= 2;
+            // A batch of household goods goes onto a shop shelf in the same
+            // settlement; a tool hangs in the cabinet of the room that makes it.
+            let on_shelf = shelf_batch
+                && output.work_room.is_none()
+                && recipe.count > 0
+                && !recipe.inputs.is_empty()
+                && container
+                    .room
+                    .is_some_and(|r| index.districts[r] == workplace_town)
+                && (container.key.ends_with("-pantry") || container.key.ends_with("-shelf"));
+            if container.category != "storage"
+                || !(own_bench || on_shelf)
+                || (output.category == "tool" && recipe.count != 1)
             {
                 return Err(format!("invalid recipe definition for {}", recipe.key));
             }
+            let fresh_ok = matches!(output.category.as_str(), "grocery" | "supply");
             let mut input_resources = BTreeSet::new();
             for input in &mut recipe.inputs {
                 input.resource_id = lookup(&resources, &input.resource)?;
                 let resource = &self.resources[input.resource_id];
                 if input.kg == 0
-                    || resource.edible
-                    || resource.storage_capacity.is_none()
-                    || index.districts[resource.work] != workplace_town
+                    || (resource.edible && !fresh_ok)
+                    || (!resource.edible && resource.storage_capacity.is_none())
+                    || (!resource.edible
+                        && !shelf_batch
+                        && index.districts[resource.work] != workplace_town)
                     || !input_resources.insert(input.resource_id)
                 {
                     return Err(format!("invalid recipe input for {}", recipe.key));
@@ -623,6 +690,21 @@ impl Content {
         index.walks = self.build_walks()?;
         index.streets = self.build_streets(&mut index.walks, &index.districts);
         index.beds = self.build_beds(&index.walks)?;
+        index.larders = vec![None; rooms.len()];
+        index.cupboards = vec![None; rooms.len()];
+        index.shelves = vec![None; rooms.len()];
+        for (id, c) in self.containers.iter().enumerate() {
+            let Some(room) = c.room.filter(|_| c.category == "storage") else {
+                continue;
+            };
+            if c.key.ends_with("-larder") {
+                index.larders[room] = Some(id);
+            } else if c.key.ends_with("-cupboard") {
+                index.cupboards[room] = Some(id);
+            } else if c.key.ends_with("-shelf") || c.key.ends_with("-pantry") {
+                index.shelves[room] = Some(id);
+            }
+        }
         self.index = index;
         self.index.sites = self.resolve_sites();
         self.validate_access()
@@ -774,7 +856,11 @@ mod tests {
     fn recipes_require_local_materials_and_workplace_storage() {
         let data = Sim::new(42, VILLAGE).s.data;
         assert!(data.recipes.len() >= 11);
-        assert!(data.recipes.iter().all(|recipe| recipe.inputs.len() >= 2));
+        assert!(
+            data.recipes
+                .iter()
+                .all(|recipe| recipe.for_shelf(&data.items) || recipe.inputs.len() >= 2)
+        );
         for change in [
             (|d: &mut Content| d.recipes[0].inputs[0].resource = "missing".into())
                 as fn(&mut Content),

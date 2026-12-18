@@ -1,0 +1,6 @@
+key = "lye-soap-bay"
+workplace = "bay-infirmary"
+inputs = [{ resource = "medicinal-lichen", kg = 1 }, { resource = "sea-salt", kg = 1 }]
+output = "lye-soap"
+container = "bay-pantry"
+count = 3

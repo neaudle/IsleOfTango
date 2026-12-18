@@ -344,6 +344,14 @@ impl Folder {
                 continue;
             }
             let Payload::Activity { act, .. } = event.payload else {
+                // Housework done together is contact, as an accepted favor is.
+                if let Payload::Chore {
+                    with: Some(peer), ..
+                } = event.payload
+                {
+                    self.partners[i].insert(peer);
+                    self.partners[peer].insert(i);
+                }
                 match event.kind.as_str() {
                     "accepted" => {
                         self.social.interrupted += 1;

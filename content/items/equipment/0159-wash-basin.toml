@@ -1,0 +1,8 @@
+key = "wash-basin"
+name = "Tin wash basin"
+category = "equipment"
+stack = 1
+hunger = 0
+functions = ["wash"]
+uses = 600
+price = 3

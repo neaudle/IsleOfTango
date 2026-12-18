@@ -1,0 +1,12 @@
+key = "mend-household-goods"
+name = "Mend household goods"
+verb = "mending household goods"
+line = "sat down with needle and twine to mend"
+kind = "mend"
+venue = "home"
+minutes = 30
+domain = "craft"
+needs = ["mend"]
+consumes = [{ item = "tarred-twine", count = 1 }]
+wear = 1
+mood = 4

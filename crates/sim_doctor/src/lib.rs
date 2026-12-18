@@ -449,7 +449,12 @@ mod tests {
                 if isolated {
                     assert!(report.anomalies.isolated_residents > 0);
                 } else {
-                    assert!(life.partners > 0, "the invited resident also has a partner");
+                    assert!(
+                        life.partners > 0,
+                        "the invited resident also has a partner (seed {seed}, {} talks, {} assists)",
+                        life.talks,
+                        life.assists
+                    );
                 }
                 isolated
             })

@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How many of a household good a shop shelf is kept stocked to.
+pub(super) const SHELF_TARGET: usize = 3;
+
 /// What a body carries in one trip, kilograms.
 pub(crate) const HAND_KG: usize = 12;
 /// Minutes of a shift a haul has to spend on the road.
@@ -47,21 +50,50 @@ impl Sim {
             }
         }
     }
+    /// Whether the shelf has room for another batch of this output. A tool is
+    /// made one at a time; shop goods are kept stocked to a small target.
+    fn output_vacant(&self, container: Id, output: Id) -> bool {
+        let item = &self.s.data.items[output];
+        if item.category == "tool" {
+            !self
+                .things_at(Place::Stored(container))
+                .into_iter()
+                .any(|t| self.thing_item(t) == Some(output))
+        } else if item.is_individual() {
+            self.things_at(Place::Stored(container))
+                .into_iter()
+                .filter(|&t| self.thing_item(t) == Some(output))
+                .count()
+                < SHELF_TARGET
+        } else {
+            self.s.container_inventory[container][output].count < SHELF_TARGET * 3
+        }
+    }
+    /// A recipe that takes its input fresh from the catch asks nobody to fetch it.
+    fn draws_fresh(&self, recipe: &Recipe) -> bool {
+        recipe
+            .inputs
+            .iter()
+            .any(|input| self.s.data.resources[input.resource_id].edible)
+    }
     fn recipe_ready(&self, recipe: &Recipe) -> bool {
         let output = recipe.output_item;
         let container = recipe.output_container;
-        let has_room = self.s.container_inventory[container]
-            .iter()
-            .map(|slot| slot.count)
-            .sum::<usize>()
-            < self.s.data.containers[container].capacity;
-        let output_available = self.s.container_inventory[container][output].count == 0;
+        let has_room = self.container_load(container) + recipe.count
+            <= self.s.data.containers[container].capacity;
+        let output_available = self.output_vacant(container, output);
         has_room
             && output_available
             && recipe.inputs.iter().all(|input| {
                 let resource = &self.s.data.resources[input.resource_id];
-                self.s.resources[input.resource_id].stored
-                    >= input.kg.saturating_add(resource.daily_use)
+                if resource.edible {
+                    // Fresh off the catch: taken from the stock in the water,
+                    // above the reserve the counters live on.
+                    self.s.resources[input.resource_id].source >= input.kg + resource.limit / 4
+                } else {
+                    self.s.resources[input.resource_id].stored
+                        >= input.kg.saturating_add(resource.daily_use)
+                }
             })
     }
     fn craft_at(&mut self, i: Id, work: Id) -> bool {
@@ -92,9 +124,26 @@ impl Sim {
                 .join(", ")
         );
         for &(resource, kg) in &inputs {
-            self.s.resources[resource].stored -= kg;
+            if self.s.data.resources[resource].edible {
+                self.s.resources[resource].source -= kg;
+            } else {
+                self.s.resources[resource].stored -= kg;
+            }
         }
-        self.s.container_inventory[container][item] = ItemStack::one(&self.s.data.items[item]);
+        let count = self.s.data.recipes[recipe_id].count;
+        if self.s.data.items[item].is_individual() && count > 0 {
+            let owner = Owner::Workplace(self.s.data.recipes[recipe_id].work_room);
+            for _ in 0..count {
+                let made = self.spawn_object(item, owner, Place::Stored(container));
+                let note = format!(
+                    "{} made {}",
+                    self.s.data.people[i].name, self.s.data.items[item].name
+                );
+                self.log_object_made(i, made, note);
+            }
+        } else {
+            self.s.container_inventory[container][item].count += count;
+        }
         self.s.stats.crafted += 1;
         self.log(
             i,
@@ -249,10 +298,10 @@ impl Sim {
             return false;
         }
         let vehicle = self.best_tool(i, work, ItemAbilityKind::Carry);
-        let (load, pace) = vehicle.map_or((HAND_KG, 100), |(item, cabinet)| {
-            let v = &self.s.data.items[item];
+        let (load, pace) = vehicle.map_or((HAND_KG, 100), |t| {
+            let v = self.item_of(t).expect("vehicle is an item");
             (
-                self.tool_ability(i, item, cabinet, ItemAbilityKind::Carry),
+                self.tool_ability(t, ItemAbilityKind::Carry),
                 if v.pace == 0 { 100 } else { v.pace },
             )
         });
@@ -276,12 +325,11 @@ impl Sim {
                 self.traffic(work, destination);
             }
         }
-        let how = if let Some((item, cabinet)) = vehicle {
-            let uses = self.wear_tool(i, item, cabinet);
-            format!(
-                "by {} ({uses} uses remaining)",
-                self.s.data.items[item].name
-            )
+        let vehicle_item = vehicle.and_then(|t| self.thing_item(t));
+        let how = if let Some(t) = vehicle {
+            let name = self.things.name(t);
+            let uses = self.wear_tool(i, t, 1);
+            format!("by {name} ({uses} uses remaining)")
         } else {
             "by hand".to_string()
         };
@@ -300,7 +348,7 @@ impl Sim {
                 kg,
                 trips,
                 destination,
-                vehicle: vehicle.map(|(item, _)| item),
+                vehicle: vehicle_item,
             },
             vec![],
         );
@@ -340,19 +388,13 @@ impl Sim {
             return None;
         }
         let work = person.job;
-        let has_room = |container: Id| {
-            self.s.container_inventory[container]
-                .iter()
-                .map(|slot| slot.count)
-                .sum::<usize>()
-                < self.s.data.containers[container].capacity
-        };
+        let has_room = |container: Id| self.container_has_room(container);
         let (id, recipe) = self.s.data.recipes.iter().enumerate().find(|(_, recipe)| {
             recipe.work_room == work
                 && self.may_make(i, recipe)
+                && !self.draws_fresh(recipe)
                 && has_room(recipe.output_container)
-                && self.s.container_inventory[recipe.output_container][recipe.output_item].count
-                    == 0
+                && self.output_vacant(recipe.output_container, recipe.output_item)
         })?;
         for input in &recipe.inputs {
             let j = input.resource_id;
@@ -459,6 +501,7 @@ impl Sim {
             Plan {
                 packed: None,
                 errand: None,
+                chore: None,
                 act: Act::Fetch,
                 to,
                 peer: None,
@@ -591,9 +634,7 @@ impl Sim {
             });
             let available = self.s.resources[j].source.saturating_sub(reserve);
             let base_kg = available.min(resource.take).min(storage);
-            let bonus = tool.map_or(0, |(item, cabinet)| {
-                self.tool_ability(i, item, cabinet, ItemAbilityKind::Harvest)
-            });
+            let bonus = tool.map_or(0, |t| self.tool_ability(t, ItemAbilityKind::Harvest));
             let kg = available
                 .min(resource.take.saturating_add(bonus))
                 .min(storage);
@@ -614,25 +655,24 @@ impl Sim {
                 tool,
             )
         };
-        let (tool_name, uses_remaining, tool_item, tool_container) =
-            if let Some((item, container)) = tool {
-                let uses_remaining = self.wear_tool(i, item, container);
-                (
-                    Some(if let Some(container) = container {
-                        format!(
-                            "{} from {}",
-                            self.s.data.items[item].name, self.s.data.containers[container].name
-                        )
-                    } else {
-                        self.s.data.items[item].name.clone()
-                    }),
-                    Some(uses_remaining),
-                    Some(item),
-                    container,
-                )
-            } else {
-                (None, None, None, None)
+        let (tool_name, uses_remaining, tool_item, tool_container) = if let Some(t) = tool {
+            let item = self.thing_item(t).expect("tool is an item");
+            let container = self.stored_in(t);
+            let name = self.things.name(t);
+            let label = match container {
+                Some(c) => format!("{name} from {}", self.s.data.containers[c].name),
+                None => name,
             };
+            let uses_remaining = self.wear_tool(i, t, 1);
+            (
+                Some(label),
+                Some(uses_remaining.max(0) as usize),
+                Some(item),
+                container,
+            )
+        } else {
+            (None, None, None, None)
+        };
         if let Some(service) = service {
             self.s.stock[service] += kg;
         } else {
@@ -695,11 +735,25 @@ fn weather_window_lost_mid_shift() {
         if sim.sea_closure(fish).is_none() {
             continue;
         }
-        assert!(sim.work_supply_adjustment(work) < open);
+        // A shelf batch the crew can still make keeps the shift worth its
+        // bench value; with none, a closed sea makes it worth less than open.
+        if sim.craft_ready(None, work) {
+            assert!(sim.work_supply_adjustment(work) <= open);
+        } else {
+            assert!(sim.work_supply_adjustment(work) < open);
+        }
         let before = sim.s.resources[fish].source;
+        let crafts = sim.craft_ready(None, work);
         sim.complete_work(id, work);
-        assert_eq!(sim.s.events.back().unwrap().kind, "rough_seas");
-        assert_eq!(before, sim.s.resources[fish].source);
+        // Shut out of the sea the crew works at the bench if it has a batch.
+        let kind = if crafts { "crafted" } else { "rough_seas" };
+        assert_eq!(sim.s.events.back().unwrap().kind, kind);
+        if crafts {
+            // The batch draws on the catch; nothing is hauled in.
+            assert!(sim.s.resources[fish].source <= before);
+        } else {
+            assert_eq!(before, sim.s.resources[fish].source);
+        }
         return;
     }
     panic!("no closing window");

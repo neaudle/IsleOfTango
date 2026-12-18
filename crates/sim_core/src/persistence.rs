@@ -59,6 +59,15 @@ impl Sim {
                 || a.errand
                     .is_some_and(|k| k >= s.data.errands.len() || a.act != Personal)
                 || a.errands.keys().any(|&k| k >= s.data.errands.len())
+                || a.chore_run
+                    .is_some_and(|k| k >= s.data.chores.len() || a.act != Personal)
+                || a.chores.keys().any(|&k| k >= s.data.chores.len())
+                || a.task
+                    .as_ref()
+                    .is_some_and(|t| t.chore >= s.data.chores.len() || t.room >= s.data.rooms.len())
+                || a.plan
+                    .as_ref()
+                    .is_some_and(|p| p.chore.is_some_and(|k| k >= s.data.chores.len()))
                 || a.plan
                     .as_ref()
                     .is_some_and(|p| p.errand.is_some_and(|k| k >= s.data.errands.len()))
@@ -143,7 +152,10 @@ impl Sim {
     }
 
     pub fn snapshot(&self) -> (State, Vec<Agent>) {
-        (self.s.clone(), self.agents.clone())
+        let mut state = self.s.clone();
+        state.things = self.things.records();
+        state.thing_next = self.things.next;
+        (state, self.agents.clone())
     }
     pub fn check(&self) {
         assert_eq!(self.agents.len(), self.s.data.people.len());
@@ -205,6 +217,10 @@ impl Sim {
             assert!(self.seats[j] <= o.slots)
         }
         self.s.validate_inventories(&self.agents).unwrap();
+        self.check_things();
+        for room in self.s.upkeep.keys() {
+            assert!(*room < self.s.data.rooms.len());
+        }
         for (j, r) in self.s.data.resources.iter().enumerate() {
             assert!(self.s.resources[j].source <= r.limit);
             assert!(

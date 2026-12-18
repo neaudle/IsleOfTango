@@ -42,6 +42,46 @@ pub struct Carried {
     pub lifted: Minute,
 }
 
+/// A chore under way: what, where, how much of it is done, what is in the
+/// hands for it. It is written when the first minute begins and survives an
+/// interruption, so the work can be taken up again or given up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Task {
+    pub chore: Id,
+    pub room: Id,
+    /// Minutes of the work already done.
+    pub done: u64,
+    pub started: Minute,
+    /// The objects taken up for it, by serial.
+    pub tools: Vec<u32>,
+    /// A household member who is doing it with them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with: Option<Id>,
+    /// How many times it was broken off.
+    #[serde(default)]
+    pub broken: u8,
+    /// The event that began it.
+    #[serde(default)]
+    pub cause: u64,
+}
+
+/// What a resident could not find when they last tried to do something: the
+/// thing they would borrow or buy, and when they found it missing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lack {
+    /// Equipment that can do this.
+    Function(String),
+    /// A stackable good, by item.
+    Item(Id),
+}
+
+/// The state of a home: how dirty its floor is, and how many dishes are out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Upkeep {
+    pub dirt: i32,
+    pub dishes: i32,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Plan {
     /// The specific carried portion selected instead of counter service.
@@ -54,6 +94,9 @@ pub struct Plan {
     /// The small adventure or task this outing is for, if it is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub errand: Option<Id>,
+    /// The chore this plan is the next stage of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chore: Option<Id>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -171,6 +214,18 @@ pub struct Agent {
     /// Errands done: how many times, and when last, by errand.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub errands: BTreeMap<Id, (u32, Minute)>,
+    /// The chore being done in the minutes now running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chore_run: Option<Id>,
+    /// The chore begun and not finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<Task>,
+    /// What was missing when a chore last failed, and since when.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lacks: Option<(Lack, Minute)>,
+    /// Chores done: how many times, and when last, by chore.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub chores: BTreeMap<Id, (u32, Minute)>,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Trial {
@@ -194,6 +249,24 @@ pub struct Stats {
     pub faults: u64,
     #[serde(default)]
     pub mended: u64,
+    /// Loans of objects between residents, returns, and loans that ran late.
+    #[serde(default)]
+    pub lent: u64,
+    #[serde(default)]
+    pub returned: u64,
+    /// Chores finished, broken off and given up; meals cooked at home and eaten there.
+    #[serde(default)]
+    pub chores_done: u64,
+    #[serde(default)]
+    pub chores_broken: u64,
+    #[serde(default)]
+    pub chores_abandoned: u64,
+    #[serde(default)]
+    pub home_meals: u64,
+    #[serde(default)]
+    pub bought: u64,
+    #[serde(default)]
+    pub overdue: u64,
     #[serde(default)]
     pub item_taken: u64,
     #[serde(default)]
@@ -261,4 +334,10 @@ pub struct State {
     /// The made objects as saved; see `Sim::things`.
     #[serde(default)]
     pub things: Vec<ThingRecord>,
+    /// The next thing serial; serials are never reused.
+    #[serde(default)]
+    pub thing_next: u32,
+    /// Floors and dishes in each home, by room.
+    #[serde(default)]
+    pub upkeep: BTreeMap<Id, Upkeep>,
 }

@@ -1,0 +1,9 @@
+key = "fetch-back-left-things"
+name = "Fetch back what was left"
+verb = "fetching back what was left behind"
+line = "went back for what had been left behind"
+kind = "retrieve"
+venue = "home"
+minutes = 8
+domain = "craft"
+wear = 0

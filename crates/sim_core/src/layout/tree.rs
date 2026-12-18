@@ -27,6 +27,7 @@ const KINDS: &[(&str, &str)] = &[
     ("craft/hours/", "hours"),
     ("craft/duties/", "duties"),
     ("craft/errands/", "errands"),
+    ("craft/chores/", "chores"),
     ("things/kinds/", "thing_kinds"),
     ("things/placed/", "things"),
     ("craft/specialties/", "specialties"),

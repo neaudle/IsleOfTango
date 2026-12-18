@@ -1,0 +1,16 @@
+key = "cook-fish-porridge"
+name = "Cook fish porridge"
+verb = "cooking fish porridge"
+line = "cooked a pot of fish porridge"
+kind = "cook"
+venue = "home"
+minutes = 40
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "smoked-fish", count = 1 }, { item = "rye-flour", count = 1 }, { item = "stove-wood", count = 1 }]
+produces = [{ item = "fish-porridge", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 8

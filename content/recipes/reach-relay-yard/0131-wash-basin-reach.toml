@@ -1,0 +1,5 @@
+key = "wash-basin-reach"
+workplace = "reach-relay-yard"
+inputs = [{ resource = "salvaged-cable", kg = 3 }]
+output = "wash-basin"
+container = "reach-pantry"

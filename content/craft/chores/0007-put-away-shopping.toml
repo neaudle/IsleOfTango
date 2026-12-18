@@ -1,0 +1,9 @@
+key = "put-away-shopping"
+name = "Put the shopping away"
+verb = "putting the shopping away"
+line = "put the shopping away"
+kind = "store"
+venue = "home"
+minutes = 6
+domain = "craft"
+wear = 0

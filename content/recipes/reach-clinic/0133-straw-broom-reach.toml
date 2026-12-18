@@ -1,0 +1,5 @@
+key = "straw-broom-reach"
+workplace = "reach-clinic"
+inputs = [{ resource = "bandage-linen", kg = 1 }]
+output = "straw-broom"
+container = "reach-pantry"

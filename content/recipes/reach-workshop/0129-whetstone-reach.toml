@@ -1,0 +1,5 @@
+key = "whetstone-reach"
+workplace = "reach-workshop"
+inputs = [{ resource = "basalt", kg = 2 }]
+output = "whetstone"
+container = "reach-pantry"

@@ -1,0 +1,11 @@
+key = "sweep-floors"
+name = "Sweep the floors"
+verb = "sweeping the floors"
+line = "swept the floors"
+kind = "sweep"
+venue = "home"
+minutes = 25
+domain = "craft"
+needs = ["sweep"]
+wear = 1
+dirt = -45

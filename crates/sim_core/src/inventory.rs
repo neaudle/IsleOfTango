@@ -1,27 +1,16 @@
 use super::*;
 
-/// One item kind in one holder. Tools are singletons and carry their own wear.
+/// One stackable item kind in one holder: meals, groceries, supplies. Things
+/// that exist one by one (tools, equipment, boats) live in `objects.rs`, never
+/// here, so no physical object has two records.
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemStack {
     pub count: usize,
-    pub uses: usize,
 }
 
 impl ItemStack {
-    pub(super) fn one(item: &Item) -> Self {
-        Self {
-            count: 1,
-            uses: item.uses,
-        }
-    }
-    fn move_one(&mut self, target: &mut Self) {
-        if self.uses > 0 {
-            assert_eq!(target.count, 0);
-            *target = std::mem::take(self);
-        } else {
-            self.count -= 1;
-            target.count += 1;
-        }
+    pub(super) fn of(count: usize) -> Self {
+        Self { count }
     }
 }
 
@@ -30,12 +19,10 @@ impl State {
         let valid = |stock: &[ItemStack], carried: bool| {
             stock.len() == self.data.items.len()
                 && stock.iter().zip(&self.data.items).all(|(slot, item)| {
-                    if item.category == "tool" {
-                        slot.count <= 1
-                            && (slot.count == 1) == (slot.uses > 0)
-                            && slot.uses <= item.uses
+                    if item.is_individual() {
+                        slot.count == 0
                     } else {
-                        slot.uses == 0 && (!carried || slot.count <= item.stack)
+                        !carried || slot.count <= item.stack
                     }
                 })
         };
@@ -113,148 +100,28 @@ impl Sim {
         self.get(i)
             .inventory
             .iter()
-            .enumerate()
-            .filter(|(item, _)| self.s.data.items[*item].category != "tool")
-            .map(|(_, slot)| slot.count)
-            .chain(
-                self.bags(i)
-                    .flat_map(|k| self.s.container_inventory[k].iter().map(|s| s.count)),
-            )
-            .sum()
+            .map(|slot| slot.count)
+            .sum::<usize>()
+            + self.bags(i).map(|k| self.container_load(k)).sum::<usize>()
     }
-    /// Storage in content order. A tool stays in exactly one holder during use.
-    fn cabinets(&self, room: Id) -> impl Iterator<Item = Id> + '_ {
-        self.s
-            .data
-            .containers
-            .iter()
-            .enumerate()
-            .filter_map(move |(id, c)| {
-                (c.category == "storage" && c.room == Some(room)).then_some(id)
-            })
-    }
-
-    pub(super) fn best_tool(
-        &self,
-        i: Id,
-        room: Id,
-        kind: ItemAbilityKind,
-    ) -> Option<(Id, Option<Id>)> {
-        self.s
-            .data
-            .items
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.category == "tool" && t.work_room.is_none_or(|r| r == room))
-            .flat_map(|(item, t)| {
-                let held = self.get(i).inventory[item].uses;
-                let mut candidates = Vec::new();
-                if held > 0 {
-                    candidates.push((None, held));
-                }
-                candidates.extend(self.cabinets(room).filter_map(|c| {
-                    let uses = self.s.container_inventory[c][item].uses;
-                    (uses > 0).then_some((Some(c), uses))
-                }));
-                candidates.into_iter().filter_map(move |(holder, uses)| {
-                    let benefit = t.ability(kind, uses);
-                    (benefit > 0).then_some(((item, holder), benefit))
-                })
-            })
-            .max_by_key(|(_, benefit)| *benefit)
-            .map(|(tool, _)| tool)
-    }
-
-    pub(super) fn tool_ability(
-        &self,
-        i: Id,
-        item: Id,
-        cabinet: Option<Id>,
-        kind: ItemAbilityKind,
-    ) -> usize {
-        let uses = match cabinet {
-            Some(c) => self.s.container_inventory[c][item].uses,
-            None => self.get(i).inventory[item].uses,
-        };
-        self.s.data.items[item].ability(kind, uses)
-    }
-
-    pub(super) fn wear_tool(&mut self, i: Id, item: Id, cabinet: Option<Id>) -> usize {
-        let slot = match cabinet {
-            Some(c) => &mut self.s.container_inventory[c][item],
-            None => &mut self.agents[i].inventory[item],
-        };
-        assert_eq!(slot.count, 1);
-        slot.uses -= 1;
-        if slot.uses == 0 {
-            slot.count = 0;
-        }
-        self.s.stats.item_used += 1;
-        slot.uses
-    }
-
-    pub(super) fn borrow_tool(&mut self, i: Id, room: Id) {
-        let found = self.cabinets(room).find_map(|c| {
-            self.s.data.items.iter().enumerate().find_map(|(item, t)| {
-                (t.work_room == Some(room)
-                    && self.s.container_inventory[c][item].uses > 0
-                    && self.get(i).inventory[item].count == 0)
-                    .then_some((item, c))
-            })
-        });
-        if let Some((item, c)) = found {
-            self.take_item_from_container(i, item, c);
-        }
-    }
-
-    pub(super) fn return_tools(&mut self, i: Id, room: Id) {
-        for item in 0..self.s.data.items.len() {
-            if self.get(i).inventory[item].uses == 0
-                || self.s.data.items[item].work_room != Some(room)
-            {
-                continue;
-            }
-            let available = self.cabinets(room).find(|&c| {
-                self.s.container_inventory[c][item].count == 0
-                    && self.s.container_inventory[c]
-                        .iter()
-                        .map(|slot| slot.count)
-                        .sum::<usize>()
-                        < self.s.data.containers[c].capacity
-            });
-            if let Some(c) = available {
-                self.place_item(i, item, c);
-            }
-        }
-    }
-
     pub fn take_item_from_container(&mut self, i: Id, item: Id, container: Id) -> bool {
         if i >= self.agents.len() || item >= self.s.data.items.len() {
             return false;
         }
-        let container_data = match self.s.data.containers.get(container) {
-            Some(container) => container,
-            None => return false,
-        };
-        let accessible = match container_data.category.as_str() {
-            "storage" => {
-                container_data.room == Some(self.get(i).room)
-                    && self.s.data.can_enter(i, self.get(i).room)
-            }
-            "backpack" | "bag" => container_data.owner == Some(i),
-            _ => false,
-        };
-        let is_tool = self.s.data.items[item].category == "tool";
-        if !accessible
-            || (container_data.category == "storage"
-                && !is_tool
+        // A household's own larder is opened for a meal without a bag; a
+        // shop or pantry shelf only gives what the buyer can carry.
+        let own_larder = self.s.data.containers[container].key.ends_with("-larder");
+        if !self.can_reach_container(i, container)
+            || (self.s.data.containers[container].category == "storage"
+                && !own_larder
                 && self.personal_item_count(i) >= self.carried_capacity(i))
             || self.get(i).inventory[item].count >= self.s.data.items[item].stack
             || self.s.container_inventory[container][item].count == 0
         {
             return false;
         }
-        self.s.container_inventory[container][item].move_one(&mut self.agents[i].inventory[item]);
+        self.s.container_inventory[container][item].count -= 1;
+        self.agents[i].inventory[item].count += 1;
         self.s.stats.item_taken += 1;
         self.log(
             i,
@@ -279,32 +146,17 @@ impl Sim {
         if i >= self.agents.len() || item >= self.s.data.items.len() {
             return false;
         }
-        let container_data = match self.s.data.containers.get(container) {
-            Some(container) => container,
-            None => return false,
-        };
-        let stored = match container_data.category.as_str() {
-            "storage" => container_data.room == Some(self.get(i).room),
-            "backpack" | "bag" => container_data.owner == Some(i),
-            _ => false,
-        };
-        if !stored || self.get(i).inventory[item].count == 0 || self.get(i).packed == Some(item) {
-            return false;
-        }
-        let container_capacity = container_data.capacity;
-        let container_name = container_data.name.clone();
-        let item_name = self.s.data.items[item].name.clone();
-        let is_tool = self.s.data.items[item].category == "tool";
-        let total: usize = self.s.container_inventory[container]
-            .iter()
-            .map(|slot| slot.count)
-            .sum();
-        if total >= container_capacity
-            || (is_tool && self.s.container_inventory[container][item].count > 0)
+        if !self.can_stow_in(i, container)
+            || self.get(i).inventory[item].count == 0
+            || self.get(i).packed == Some(item)
+            || self.container_load(container) >= self.s.data.containers[container].capacity
         {
             return false;
         }
-        self.agents[i].inventory[item].move_one(&mut self.s.container_inventory[container][item]);
+        let container_name = self.s.data.containers[container].name.clone();
+        let item_name = self.s.data.items[item].name.clone();
+        self.agents[i].inventory[item].count -= 1;
+        self.s.container_inventory[container][item].count += 1;
         self.s.stats.item_taken += 1;
         self.log(
             i,
@@ -321,46 +173,6 @@ impl Sim {
             vec![],
         );
         true
-    }
-    /// One resident passing a tool to another who stands where the work is.
-    /// Accepted help transfers remaining wear along with the tool.
-    pub(super) fn hand_over(&mut self, from: Id, to: Id) -> Option<Id> {
-        let (room, job) = (self.get(to).room, self.s.data.people[to].job);
-        if self.get(from).room != room || !self.s.data.can_enter(to, room) {
-            return None;
-        }
-        let held = |i: Id| {
-            self.s.data.items.iter().enumerate().position(|(item, t)| {
-                t.work_room == Some(job) && self.get(i).inventory[item].uses > 0
-            })
-        };
-        if held(to).is_some() {
-            return None;
-        }
-        let item = held(from)?;
-        if self.get(to).inventory[item].count != 0 {
-            return None;
-        }
-        let name = self.s.data.items[item].name.clone();
-        let giver = self.s.data.people[from].name.clone();
-        let tool = std::mem::take(&mut self.edit(from).inventory[item]);
-        self.edit(to).inventory[item] = tool;
-        self.s.stats.item_taken += 1;
-        self.log(
-            to,
-            "items",
-            "handover",
-            Some(from),
-            format!("{giver}: handed over {name}"),
-            Payload::Item {
-                item,
-                container: None,
-                quantity: 1,
-                used: false,
-            },
-            vec![],
-        );
-        Some(item)
     }
     pub fn use_item(&mut self, i: Id, item: Id) -> bool {
         let Some(relief) = self.consume_meal(i, item) else {
@@ -423,6 +235,7 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
         Plan {
             packed: None,
             errand: None,
+            chore: None,
             act: Eat,
             to: home,
             peer: None,
@@ -448,34 +261,34 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::{relocate, room};
-    #[test]
-    fn damaged_component_changes_tool_ability_after_restore() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let item = sim
-            .s
+    use crate::tests::{hang, relocate, room, stored_count, stored_uses, things_of};
+
+    fn item(sim: &Sim, key: &str) -> Id {
+        sim.s.data.items.iter().position(|t| t.key == key).unwrap()
+    }
+    fn container(sim: &Sim, key: &str) -> Id {
+        sim.s
             .data
-            .items
+            .containers
             .iter()
-            .position(|t| t.key == "groundfish-net")
-            .unwrap();
-        let cabinet = sim
-            .s
-            .container_inventory
-            .iter()
-            .position(|stock| stock[item].count == 1)
-            .unwrap();
+            .position(|c| c.key == key)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_worn_tool_loses_a_component_ability_and_the_wear_survives_restore() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let net = item(&sim, "groundfish-net");
+        let cabinet = container(&sim, "reach-fishery-cabinet");
         assert_eq!(
-            sim.s.data.items[item].ability(ItemAbilityKind::Harvest, 21),
+            sim.s.data.items[net].ability(ItemAbilityKind::Harvest, 21),
             3
         );
-        sim.s.container_inventory[cabinet][item].uses = 20;
+        let tool = hang(&mut sim, cabinet, net, 20);
         let (state, agents) = sim.snapshot();
         let restored = Sim::restore(state, agents).unwrap();
-        assert_eq!(
-            restored.tool_ability(0, item, Some(cabinet), ItemAbilityKind::Harvest),
-            1
-        );
+        assert_eq!(restored.thing(tool).unwrap().left, 20);
+        assert_eq!(restored.tool_ability(tool, ItemAbilityKind::Harvest), 1);
     }
 
     #[test]
@@ -504,20 +317,8 @@ mod tests {
                     .iter()
                     .all(|&item| sim.s.data.items[item].category == "meal")
         }));
-        let bread = sim
-            .s
-            .data
-            .items
-            .iter()
-            .position(|item| item.key == "pantry-bread")
-            .unwrap();
-        let pantry = sim
-            .s
-            .data
-            .containers
-            .iter()
-            .position(|container| container.key == "reach-pantry")
-            .unwrap();
+        let bread = item(&sim, "pantry-bread");
+        let pantry = container(&sim, "reach-pantry");
         let shop = room(&sim.s.data, "reach-co-op-shop");
         relocate(&mut sim, 0, shop);
         assert!(sim.take_item_from_container(0, bread, pantry));
@@ -540,27 +341,9 @@ mod tests {
     #[test]
     fn storage_and_personal_containers_take_place_use_and_restore() {
         let mut sim = Sim::new(42, VILLAGE);
-        let pantry = sim
-            .s
-            .data
-            .containers
-            .iter()
-            .position(|container| container.key == "reach-pantry")
-            .unwrap();
-        let backpack = sim
-            .s
-            .data
-            .containers
-            .iter()
-            .position(|container| container.key == "eva-backpack")
-            .unwrap();
-        let bread = sim
-            .s
-            .data
-            .items
-            .iter()
-            .position(|item| item.key == "pantry-bread")
-            .unwrap();
+        let pantry = container(&sim, "reach-pantry");
+        let backpack = container(&sim, "eva-backpack");
+        let bread = item(&sim, "pantry-bread");
         let shop = room(&sim.s.data, "reach-co-op-shop");
         relocate(&mut sim, 0, shop);
 
@@ -576,18 +359,19 @@ mod tests {
         assert_eq!(sim.container_item_count(backpack, bread), Some(0));
         assert_eq!(sim.get(0).inventory[bread].count, 1);
 
-        let field_kit = sim
-            .s
-            .data
-            .items
-            .iter()
-            .position(|item| item.key == "field-kit")
-            .unwrap();
-        sim.edit(0).inventory[field_kit] = ItemStack { count: 1, uses: 17 };
-        assert!(sim.place_item(0, field_kit, backpack));
-        assert_eq!(sim.s.container_inventory[backpack][field_kit].uses, 17);
-        assert!(sim.take_item_from_container(0, field_kit, backpack));
-        assert_eq!(sim.get(0).inventory[field_kit].uses, 17);
+        // A tool is an object: it moves between hands and the bag with its wear.
+        let field_kit = item(&sim, "field-kit");
+        for t in things_of(&sim, field_kit) {
+            sim.things.remove(t);
+        }
+        let kit = sim.spawn_object(field_kit, Owner::Person(0), Place::Carried(0));
+        sim.things
+            .set::<crate::things::Durability>(kit, |d| d.0 = 17);
+        assert!(sim.put_thing(0, kit, backpack));
+        assert_eq!(stored_uses(&sim, backpack, field_kit), 17);
+        assert!(sim.take_thing(0, kit, backpack));
+        assert_eq!(sim.thing(kit).unwrap().place, Place::Carried(0));
+        assert_eq!(sim.thing(kit).unwrap().left, 17);
 
         sim.edit(0).hunger = 300;
         assert!(sim.use_item(0, bread));
@@ -595,6 +379,7 @@ mod tests {
         let (state, agents) = sim.snapshot();
         let restored = Sim::restore(state, agents).unwrap();
         assert_eq!(restored.container_item_count(pantry, bread), Some(5));
+        assert_eq!(restored.thing(kit).unwrap().place, Place::Carried(0));
     }
 
     #[test]
@@ -613,19 +398,12 @@ mod tests {
         assert!(data.resolve().is_err());
     }
 
-    fn total_uses(sim: &Sim, item: Id) -> usize {
-        sim.s
-            .data
-            .people
-            .iter()
-            .map(|p| sim.get(p.id).inventory[item].uses)
-            .sum::<usize>()
-            + sim
-                .s
-                .container_inventory
-                .iter()
-                .map(|stock| stock[item].uses)
-                .sum::<usize>()
+    /// Wear spent on every tool anywhere, plus what was made and what broke.
+    fn total_uses(sim: &Sim, item: Id) -> i32 {
+        things_of(sim, item)
+            .into_iter()
+            .map(|t| sim.thing(t).unwrap().left)
+            .sum()
     }
 
     #[test]
@@ -642,7 +420,7 @@ mod tests {
                 .map(|(id, _)| id)
                 .collect();
             let mut budget: Vec<_> = (0..sim.s.data.items.len())
-                .map(|i| total_uses(&sim, i))
+                .map(|i| total_uses(&sim, i) as usize)
                 .collect();
             let (mut takes, mut returns, mut hands, mut assisted) = (0, 0, 0, 0);
             // Inspect each batch before the bounded event ring evicts any of it.
@@ -651,32 +429,30 @@ mod tests {
                 let next = sim.s.clock.queue.first().unwrap().0;
                 sim.advance(next.min(30 * 1440));
                 for e in sim.s.events.iter().rev().take_while(|e| e.id > last) {
-                    match e.payload {
-                        Payload::Craft { item, .. } => budget[item] += sim.s.data.items[item].uses,
+                    match &e.payload {
+                        Payload::Craft { item, .. } if sim.s.data.items[*item].is_individual() => {
+                            budget[*item] += sim.s.data.items[*item].uses
+                        }
                         Payload::Harvest { tool: Some(_), .. } => assisted += 1,
-                        Payload::Item { item, .. } if tools.contains(&item) => {
+                        Payload::Object {
+                            item: Some(item),
+                            act,
+                            ..
+                        } if tools.contains(item) => {
                             let a = sim.get(e.actor);
-                            match e.kind.as_str() {
-                                "take" | "place" => {
+                            match (e.kind.as_str(), act) {
+                                ("take", _) => {
                                     assert_eq!(a.room, e.room);
-                                    assert_eq!(Some(e.room), sim.s.data.items[item].work_room);
-                                    if e.kind == "take" {
-                                        takes += 1
-                                    } else {
-                                        returns += 1
-                                    }
+                                    assert_eq!(Some(e.room), sim.s.data.items[*item].work_room);
+                                    takes += 1
                                 }
-                                "handover" => {
+                                ("place", _) => {
+                                    assert_eq!(a.room, e.room);
+                                    returns += 1
+                                }
+                                ("lend", _) | ("handover", _) => {
                                     let giver = sim.get(e.peer.unwrap());
                                     assert_eq!((a.room, giver.room), (e.room, e.room));
-                                    assert_eq!(
-                                        Some(sim.s.data.people[e.actor].job),
-                                        sim.s.data.items[item].work_room
-                                    );
-                                    assert!(
-                                        a.inventory[item].count > 0 && a.inventory[item].uses > 0
-                                    );
-                                    assert_eq!(giver.inventory[item].count, 0);
                                     hands += 1;
                                 }
                                 _ => {}
@@ -687,19 +463,21 @@ mod tests {
                 }
             }
             assert!(takes > 0 && returns > 0 && assisted > 0);
-            assert_eq!(hands, sim.s.stats.help_items);
+            assert_eq!(hands as u64, sim.s.stats.help_items);
             if seed == 42 {
                 assert!(hands > 0);
             }
             for &item in &tools {
-                assert!(total_uses(&sim, item) <= budget[item]);
+                assert!(total_uses(&sim, item) <= budget[item] as i32);
             }
             assert!(
                 tools
                     .iter()
-                    .any(|&item| total_uses(&sim, item) < budget[item])
+                    .any(|&item| total_uses(&sim, item) < budget[item] as i32)
             );
+            // Every tool is somewhere real and loans have their borrower.
             sim.check();
+            let _ = (stored_count(&sim, 0, tools[0]),);
         }
     }
 }

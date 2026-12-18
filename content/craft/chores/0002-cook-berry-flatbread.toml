@@ -1,0 +1,16 @@
+key = "cook-berry-flatbread"
+name = "Bake berry flatbread"
+verb = "baking berry flatbread"
+line = "baked berry flatbread on the stove plate"
+kind = "cook"
+venue = "home"
+minutes = 35
+domain = "craft"
+needs = ["cook"]
+consumes = [{ item = "berry-preserve", count = 1 }, { item = "rye-flour", count = 1 }, { item = "stove-wood", count = 1 }]
+produces = [{ item = "berry-flatbread", count = 3 }]
+wear = 2
+dirt = 2
+dishes = 3
+crew = true
+mood = 10

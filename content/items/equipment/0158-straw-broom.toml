@@ -1,0 +1,8 @@
+key = "straw-broom"
+name = "Straw broom"
+category = "equipment"
+stack = 1
+hunger = 0
+functions = ["sweep"]
+uses = 300
+price = 2

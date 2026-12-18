@@ -1,0 +1,8 @@
+key = "whetstone"
+name = "River whetstone"
+category = "equipment"
+stack = 1
+hunger = 0
+functions = ["sharpen"]
+uses = 250
+price = 2

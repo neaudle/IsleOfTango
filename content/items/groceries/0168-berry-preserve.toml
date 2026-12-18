@@ -1,0 +1,6 @@
+key = "berry-preserve"
+name = "Berry preserve"
+category = "grocery"
+stack = 4
+hunger = 0
+price = 1

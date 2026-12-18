@@ -247,6 +247,83 @@ impl Errand {
     pub const WEIGHTS: [&'static str; 4] = ["social", "duty", "community", "none"];
 }
 
+/// A quantity of a stackable item, by key.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ChoreItem {
+    pub item: String,
+    pub count: usize,
+    #[serde(skip, default)]
+    pub item_id: Id,
+}
+
+/// A kind of everyday physical activity, authored in `content/craft/chores/`.
+/// It names what it needs (functions of equipment, units of supplies), where it
+/// is done, how long it takes and what it leaves behind. One mechanism
+/// (`chores.rs`) runs every one: precondition check, gathering, preparation,
+/// the work over time, interruption, completion and consequences.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Chore {
+    pub key: String,
+    pub name: String,
+    /// What a chronicle says while it is being done: "cooking fish porridge".
+    pub verb: String,
+    /// How it reads when done, after the resident's name.
+    pub line: String,
+    /// What the planner and the settling code do with it: `cook`, `sweep`,
+    /// `wash`, `mend`, `maintain`, `shop`, `store`, `tidy`, `retrieve`.
+    pub kind: String,
+    /// `home`, `shop` (the settlement's reserve counter room) or `neighbour`
+    /// (the doorstep of another household).
+    pub venue: String,
+    pub minutes: u64,
+    /// Functions of equipment it needs in hand (`cook`, `sweep`).
+    #[serde(default)]
+    pub needs: Vec<String>,
+    /// Stackable goods used up from the household's stores at the start.
+    #[serde(default)]
+    pub consumes: Vec<ChoreItem>,
+    /// Stackable goods it leaves in the household's stores at the end.
+    #[serde(default)]
+    pub produces: Vec<ChoreItem>,
+    /// Uses taken from each piece of equipment it needs.
+    #[serde(default = "Chore::one")]
+    pub wear: i32,
+    /// Dirt it leaves behind (negative: takes away) in the room.
+    #[serde(default)]
+    pub dirt: i32,
+    /// Dishes it leaves (negative: washes).
+    #[serde(default)]
+    pub dishes: i32,
+    /// The skill family the minutes practise.
+    pub domain: String,
+    /// Heart lifted per hour of it.
+    #[serde(default)]
+    pub mood: i32,
+    /// Another household member can join and halve the time.
+    #[serde(default)]
+    pub crew: bool,
+    #[serde(default)]
+    pub from: u64,
+    #[serde(default = "Chore::late")]
+    pub until: u64,
+    #[serde(skip, default)]
+    pub domain_index: usize,
+    #[serde(skip, default)]
+    pub venue_room: Vec<Id>,
+}
+impl Chore {
+    fn one() -> i32 {
+        1
+    }
+    fn late() -> u64 {
+        1320
+    }
+    pub const KINDS: [&'static str; 11] = [
+        "cook", "sweep", "wash", "mend", "maintain", "shop", "store", "tidy", "retrieve", "borrow",
+        "return",
+    ];
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub machine: Option<Machine>,
@@ -336,6 +413,13 @@ pub struct Item {
     pub workplace: Option<String>,
     #[serde(default)]
     pub uses: usize,
+    /// What the object can be used for in everyday activities (`cook`,
+    /// `sweep`, `mend`, ...). A chore asks for a function, not a named object.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub functions: Vec<String>,
+    /// Currency a shop asks for one; zero means one unit.
+    #[serde(default)]
+    pub price: u64,
     #[serde(default)]
     pub harvest_bonus: usize,
     /// Kilograms a trip carries when the tool is a vehicle; zero for any other tool.
@@ -354,7 +438,26 @@ pub struct Item {
     pub work_room: Option<Id>,
 }
 
+impl Content {
+    /// The generic kind every authored tool and piece of equipment is an
+    /// example of; its wear and abilities come from the item.
+    pub fn implement_kind(&self) -> Id {
+        self.thing_kinds
+            .iter()
+            .position(|k| k.class == "implement")
+            .expect("content/things/kinds needs an implement kind")
+    }
+}
+
 impl Item {
+    /// Things that exist one by one: tools and household equipment. Everything
+    /// else is a stack of interchangeable units.
+    pub fn is_individual(&self) -> bool {
+        matches!(self.category.as_str(), "tool" | "equipment")
+    }
+    pub fn can(&self, function: &str) -> bool {
+        self.functions.iter().any(|f| f == function)
+    }
     /// Current benefit, accounting for faults on this particular tool.
     pub fn ability(&self, kind: ItemAbilityKind, uses: usize) -> usize {
         let base = match kind {
@@ -439,6 +542,9 @@ pub struct Recipe {
     pub inputs: Vec<RecipeInput>,
     pub output: String,
     pub container: String,
+    /// How many units a batch makes, for stackable goods put on a shop shelf.
+    #[serde(default = "Recipe::single")]
+    pub count: usize,
     /// The specialty the maker must hold, by key in `content/craft/`.
     /// Absent: anyone working the room may make it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -451,6 +557,17 @@ pub struct Recipe {
     pub output_item: Id,
     #[serde(skip)]
     pub output_container: Id,
+}
+
+impl Recipe {
+    fn single() -> usize {
+        1
+    }
+    /// A batch of household goods for a shop's shelf rather than a tool for
+    /// the maker's own bench.
+    pub fn for_shelf(&self, items: &[Item]) -> bool {
+        !matches!(items[self.output_item].category.as_str(), "tool")
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -536,6 +653,8 @@ pub struct Content {
     /// The small adventures and off-work tasks, in content order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errands: Vec<Errand>,
+    #[serde(default)]
+    pub chores: Vec<Chore>,
     /// Kinds of made thing, and the examples placed on the island at the start.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub thing_kinds: Vec<ThingKind>,

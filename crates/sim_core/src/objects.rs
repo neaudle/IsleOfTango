@@ -1,0 +1,576 @@
+//! Individual physical objects: tools and household equipment.
+//!
+//! One registry (`things.rs`) holds every object that exists one by one. Each
+//! has an identity (serial), a kind of item, an owner, a place (a room, a
+//! resident's hands, a container), wear, and possibly a loan. Stackable goods
+//! (meals, groceries, supplies) stay counted in `inventory.rs`; nothing is in
+//! both. This module moves, lends, wears and finds objects and says so in
+//! typed events.
+
+use super::*;
+use crate::things::{Handled, Instance, Lent, Owned, Whereabouts};
+
+/// Household and personal objects a resident can hold at once.
+pub const HANDS: usize = 2;
+/// Workplace tools a resident can carry on the belt and in the work bag.
+pub const WORK_KIT: usize = 3;
+
+/// What happened to an object, for events and narrative.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ObjectAct {
+    Took,
+    Put,
+    Set,
+    Lent,
+    Returned,
+    Overdue,
+    Asked,
+    Gave,
+    Bought,
+    Broke,
+    Made,
+    Mended,
+    Lost,
+}
+
+impl Sim {
+    pub fn thing(&self, serial: u32) -> Option<ThingRecord> {
+        self.things.record(serial)
+    }
+
+    /// Everything at a place, in serial order.
+    pub fn things_at(&self, place: Place) -> Vec<u32> {
+        self.things
+            .index
+            .iter()
+            .filter(|(_, e)| {
+                self.things
+                    .world
+                    .get::<Whereabouts>(**e)
+                    .is_some_and(|w| w.0 == place)
+            })
+            .map(|(&s, _)| s)
+            .collect()
+    }
+
+    /// What a resident holds in their hands.
+    pub fn carried_things(&self, i: Id) -> Vec<u32> {
+        self.things_at(Place::Carried(i))
+    }
+
+    /// Borrowed things the resident is holding, by serial.
+    pub fn loans_held(&self, i: Id) -> Vec<u32> {
+        self.carried_things(i)
+            .into_iter()
+            .filter(|&t| {
+                self.thing(t)
+                    .is_some_and(|r| r.loan.is_some_and(|l| l.to == i))
+            })
+            .collect()
+    }
+
+    pub(super) fn item_of(&self, serial: u32) -> Option<&Item> {
+        let e = *self.things.index.get(&serial)?;
+        let item = self.things.world.get::<Instance>(e)?.0?;
+        self.s.data.items.get(item)
+    }
+
+    pub(super) fn thing_item(&self, serial: u32) -> Option<Id> {
+        let e = *self.things.index.get(&serial)?;
+        self.things.world.get::<Instance>(e)?.0
+    }
+
+    /// Units and things in a container together: its capacity counts both.
+    pub(super) fn container_load(&self, c: Id) -> usize {
+        self.s.container_inventory[c]
+            .iter()
+            .map(|slot| slot.count)
+            .sum::<usize>()
+            + self.things_at(Place::Stored(c)).len()
+    }
+
+    pub fn container_has_room(&self, c: Id) -> bool {
+        self.container_load(c) < self.s.data.containers[c].capacity
+    }
+
+    /// Storage in a room, in content order.
+    pub(super) fn cabinets(&self, room: Id) -> Vec<Id> {
+        self.s
+            .data
+            .containers
+            .iter()
+            .enumerate()
+            .filter_map(|(id, c)| (c.category == "storage" && c.room == Some(room)).then_some(id))
+            .collect()
+    }
+
+    /// Whether a resident may open this container where they stand: a shelf
+    /// in the room they are in and are allowed into, or their own bag.
+    pub(super) fn can_reach_container(&self, i: Id, container: Id) -> bool {
+        let Some(c) = self.s.data.containers.get(container) else {
+            return false;
+        };
+        match c.category.as_str() {
+            "storage" => {
+                c.room == Some(self.get(i).room) && self.s.data.can_enter(i, self.get(i).room)
+            }
+            "backpack" | "bag" => c.owner == Some(i),
+            _ => false,
+        }
+    }
+    pub(super) fn can_stow_in(&self, i: Id, container: Id) -> bool {
+        self.can_reach_container(i, container)
+    }
+
+    /// Whether the resident has a hand (or a loop on the work belt) free for
+    /// this object.
+    pub(super) fn can_hold(&self, i: Id, serial: u32) -> bool {
+        let workplace = self
+            .thing(serial)
+            .is_some_and(|r| matches!(r.owner, Owner::Workplace(_)));
+        let held = self
+            .carried_things(i)
+            .into_iter()
+            .filter(|&t| {
+                self.thing(t)
+                    .is_some_and(|r| matches!(r.owner, Owner::Workplace(_)) == workplace)
+            })
+            .count();
+        held < if workplace { WORK_KIT } else { HANDS }
+    }
+
+    fn describe(&self, serial: u32) -> String {
+        self.things.name(serial)
+    }
+
+    fn log_object(
+        &mut self,
+        who: Id,
+        peer: Option<Id>,
+        kind: &str,
+        serial: u32,
+        from: Place,
+        act: ObjectAct,
+        detail: String,
+    ) -> u64 {
+        let r = self.things.record(serial).unwrap();
+        self.log(
+            who,
+            "objects",
+            kind,
+            peer,
+            detail,
+            Payload::Object {
+                thing: serial,
+                item: r.item,
+                from,
+                to: r.place,
+                owner: r.owner,
+                act,
+            },
+            vec![],
+        )
+    }
+
+    /// Where a place is, as words.
+    pub fn place_name(&self, place: Place) -> String {
+        match place {
+            Place::Room(r) => self.s.data.rooms[r].name.clone(),
+            Place::Carried(i) => format!("{}'s hands", self.s.data.people[i].name),
+            Place::Stored(c) => self.s.data.containers[c].name.clone(),
+        }
+    }
+
+    /// Whose a thing is, as words.
+    pub fn owner_name(&self, owner: Owner) -> String {
+        match owner {
+            Owner::Nobody => "nobody's".into(),
+            Owner::Person(i) => format!("{}'s", self.s.data.people[i].name),
+            Owner::Household(room) => format!("the {} household's", self.s.data.rooms[room].name),
+            Owner::Workplace(room) => format!("the {}'s", self.s.data.rooms[room].name),
+        }
+    }
+
+    /// A new individual object comes into being (made, bought, found).
+    pub(super) fn spawn_object(&mut self, item: Id, owner: Owner, place: Place) -> u32 {
+        let def = &self.s.data.items[item];
+        let kind = self.s.data.implement_kind();
+        let record = ThingRecord {
+            serial: 0,
+            kind,
+            name: def.name.clone(),
+            left: def.uses as i32,
+            defects: vec![],
+            place,
+            user: None,
+            item: Some(item),
+            owner,
+            loan: None,
+            handler: None,
+        };
+        self.things.add(record)
+    }
+
+    pub(super) fn log_object_made(&mut self, who: Id, serial: u32, note: String) {
+        let place = self.things.record(serial).unwrap().place;
+        self.log_object(who, None, "made", serial, place, ObjectAct::Made, note);
+    }
+
+    pub(super) fn handle(&mut self, serial: u32, who: Id) {
+        self.things.set::<Handled>(serial, |h| h.0 = Some(who));
+    }
+
+    pub(super) fn set_place(&mut self, serial: u32, place: Place) {
+        self.things.set::<Whereabouts>(serial, |w| w.0 = place);
+    }
+    pub(super) fn set_owner(&mut self, serial: u32, owner: Owner) {
+        self.things.set::<Owned>(serial, |o| o.0 = owner);
+    }
+    pub(super) fn set_loan(&mut self, serial: u32, loan: Option<Loan>) {
+        self.things.set::<Lent>(serial, |l| l.0 = loan);
+    }
+
+    /// The benefit of a tool as it is now worn.
+    pub(super) fn tool_ability(&self, serial: u32, kind: ItemAbilityKind) -> usize {
+        match (self.item_of(serial), self.things.record(serial)) {
+            (Some(item), Some(r)) => item.ability(kind, r.left.max(0) as usize),
+            _ => 0,
+        }
+    }
+
+    /// Whether the object can do a thing (`cook`, `sweep`) and is not spent.
+    pub fn can_do(&self, serial: u32, function: &str) -> bool {
+        self.item_of(serial).is_some_and(|i| i.can(function))
+            && self.things.record(serial).is_some_and(|r| r.left > 0)
+    }
+
+    /// One use of a tool or implement. A spent one is gone: it broke, and the
+    /// event says whose it was and where. Returns the uses left.
+    pub(super) fn wear_tool(&mut self, who: Id, serial: u32, uses: i32) -> i32 {
+        let r = self.things.record(serial).unwrap();
+        let left = (r.left - uses).max(0);
+        self.things
+            .set::<crate::things::Durability>(serial, |d| d.0 = left);
+        self.s.stats.item_used += 1;
+        if left == 0 {
+            let name = self.describe(serial);
+            let note = format!(
+                "{name}, {}, wore out and was thrown away",
+                self.owner_name(r.owner)
+            );
+            self.log_object(who, None, "broke", serial, r.place, ObjectAct::Broke, note);
+            self.things.remove(serial);
+        }
+        left
+    }
+
+    /// Wear restored by a repair; never above what the item was made with.
+    pub(super) fn mend_thing(&mut self, serial: u32, uses: i32) -> i32 {
+        let max = self.item_of(serial).map_or(0, |i| i.uses as i32);
+        self.things
+            .set::<crate::things::Durability>(serial, |d| d.0 = (d.0 + uses).min(max));
+        self.things.record(serial).unwrap().left
+    }
+
+    /// The best tool for a job at a room: in hand, or hanging in the room's
+    /// storage. Ties go to the lowest serial.
+    pub(super) fn best_tool(&self, i: Id, room: Id, kind: ItemAbilityKind) -> Option<u32> {
+        let mut candidates = self.carried_things(i);
+        for c in self.cabinets(room) {
+            candidates.extend(self.things_at(Place::Stored(c)));
+        }
+        candidates
+            .into_iter()
+            .filter(|&t| {
+                self.item_of(t).is_some_and(|item| {
+                    item.category == "tool" && item.work_room.is_none_or(|r| r == room)
+                })
+            })
+            .map(|t| (self.tool_ability(t, kind), t))
+            .filter(|&(benefit, _)| benefit > 0)
+            .max_by_key(|&(benefit, t)| (benefit, std::cmp::Reverse(t)))
+            .map(|(_, t)| t)
+    }
+
+    /// Whether the thing hangs in a cabinet of this room.
+    pub(super) fn stored_in(&self, serial: u32) -> Option<Id> {
+        match self.things.record(serial)?.place {
+            Place::Stored(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// Take something out of a container into the hands. The resident must be
+    /// where the container is, allowed in, with a hand free.
+    pub fn take_thing(&mut self, i: Id, serial: u32, container: Id) -> bool {
+        let Some(r) = self.things.record(serial) else {
+            return false;
+        };
+        if r.place != Place::Stored(container)
+            || !self.can_reach_container(i, container)
+            || !self.can_hold(i, serial)
+        {
+            return false;
+        }
+        self.set_place(serial, Place::Carried(i));
+        self.handle(serial, i);
+        self.s.stats.item_taken += 1;
+        let note = format!(
+            "{} took {} from {}",
+            self.s.data.people[i].name,
+            self.describe(serial),
+            self.s.data.containers[container].name
+        );
+        self.log_object(i, None, "take", serial, r.place, ObjectAct::Took, note);
+        true
+    }
+
+    /// Put something the resident holds into a container.
+    pub fn put_thing(&mut self, i: Id, serial: u32, container: Id) -> bool {
+        let Some(r) = self.things.record(serial) else {
+            return false;
+        };
+        if r.place != Place::Carried(i)
+            || !self.can_stow_in(i, container)
+            || !self.container_has_room(container)
+        {
+            return false;
+        }
+        self.set_place(serial, Place::Stored(container));
+        self.handle(serial, i);
+        self.s.stats.item_taken += 1;
+        let note = format!(
+            "{} put {} in {}",
+            self.s.data.people[i].name,
+            self.describe(serial),
+            self.s.data.containers[container].name
+        );
+        self.log_object(i, None, "place", serial, r.place, ObjectAct::Put, note);
+        true
+    }
+
+    /// Set something down in the room the resident is in.
+    pub fn set_down(&mut self, i: Id, serial: u32) -> bool {
+        let Some(r) = self.things.record(serial) else {
+            return false;
+        };
+        if r.place != Place::Carried(i) {
+            return false;
+        }
+        let room = self.get(i).room;
+        self.set_place(serial, Place::Room(room));
+        self.handle(serial, i);
+        let note = format!(
+            "{} left {} lying in the {}",
+            self.s.data.people[i].name,
+            self.describe(serial),
+            self.s.data.rooms[room].name
+        );
+        self.log_object(i, None, "set", serial, r.place, ObjectAct::Set, note);
+        true
+    }
+
+    /// Pick up something lying in the room the resident stands in.
+    pub fn pick_up(&mut self, i: Id, serial: u32) -> bool {
+        let Some(r) = self.things.record(serial) else {
+            return false;
+        };
+        if r.place != Place::Room(self.get(i).room) || !self.can_hold(i, serial) {
+            return false;
+        }
+        self.set_place(serial, Place::Carried(i));
+        self.handle(serial, i);
+        let note = format!(
+            "{} picked up {} in the {}",
+            self.s.data.people[i].name,
+            self.describe(serial),
+            self.s.data.rooms[self.get(i).room].name
+        );
+        self.log_object(i, None, "take", serial, r.place, ObjectAct::Took, note);
+        true
+    }
+
+    /// Lend a thing the lender holds to someone in the same room. The owner
+    /// stays the owner; the borrower holds it until it is returned.
+    pub(super) fn lend_thing(
+        &mut self,
+        from: Id,
+        to: Id,
+        serial: u32,
+        days: u64,
+        kind: &str,
+    ) -> bool {
+        let Some(r) = self.things.record(serial) else {
+            return false;
+        };
+        if r.place != Place::Carried(from)
+            || self.get(from).room != self.get(to).room
+            || !self.can_hold(to, serial)
+        {
+            return false;
+        }
+        let now = self.s.clock.now;
+        let owner = if r.owner == Owner::Nobody {
+            Owner::Person(from)
+        } else {
+            r.owner
+        };
+        self.set_owner(serial, owner);
+        self.set_place(serial, Place::Carried(to));
+        self.set_loan(
+            serial,
+            Some(Loan {
+                to,
+                since: now,
+                due: now + days * 1440,
+                asked: 0,
+            }),
+        );
+        self.s.stats.lent += 1;
+        let note = format!(
+            "{} lent {} to {} until day {}",
+            self.s.data.people[from].name,
+            self.describe(serial),
+            self.s.data.people[to].name,
+            (now + days * 1440) / 1440
+        );
+        self.log_object(
+            if kind == "handover" { to } else { from },
+            Some(if kind == "handover" { from } else { to }),
+            kind,
+            serial,
+            r.place,
+            ObjectAct::Lent,
+            note,
+        );
+        true
+    }
+
+    /// One resident passing a tool to another who stands where the work is.
+    /// The tool stays its owner's, on loan until the borrower leaves the room.
+    pub(super) fn hand_over(&mut self, from: Id, to: Id) -> Option<u32> {
+        let (room, job) = (self.get(to).room, self.s.data.people[to].job);
+        if self.get(from).room != room || !self.s.data.can_enter(to, room) {
+            return None;
+        }
+        let holds = |sim: &Sim, i: Id| {
+            sim.carried_things(i).into_iter().find(|&t| {
+                sim.item_of(t)
+                    .is_some_and(|item| item.work_room == Some(job))
+            })
+        };
+        if holds(self, to).is_some() {
+            return None;
+        }
+        let serial = holds(self, from)?;
+        if self.lend_thing(from, to, serial, 1, "handover") {
+            self.s.stats.lent -= 1;
+            Some(serial)
+        } else {
+            None
+        }
+    }
+
+    /// Take the room's tool from its cabinet into the hands, if the resident
+    /// has none of its kind and a hand free.
+    pub(super) fn borrow_tool(&mut self, i: Id, room: Id) {
+        for c in self.cabinets(room) {
+            for t in self.things_at(Place::Stored(c)) {
+                let Some(item) = self.thing_item(t) else {
+                    continue;
+                };
+                if self.s.data.items[item].work_room != Some(room)
+                    || self
+                        .carried_things(i)
+                        .iter()
+                        .any(|&h| self.thing_item(h) == Some(item))
+                {
+                    continue;
+                }
+                self.take_thing(i, t, c);
+                return;
+            }
+        }
+    }
+
+    /// A resident leaving a room hangs the room's tools back where they came from.
+    pub(super) fn return_tools(&mut self, i: Id, room: Id) {
+        for t in self.carried_things(i) {
+            let Some(r) = self.things.record(t) else {
+                continue;
+            };
+            if self.item_of(t).and_then(|x| x.work_room) != Some(room) {
+                continue;
+            }
+            let cabinet = self
+                .cabinets(room)
+                .into_iter()
+                .find(|&c| self.container_has_room(c));
+            if let Some(c) = cabinet {
+                self.set_place(t, Place::Stored(c));
+                let was_loan = r.loan.is_some();
+                self.set_loan(t, None);
+                let note = format!(
+                    "{} put {} back in {}",
+                    self.s.data.people[i].name,
+                    self.describe(t),
+                    self.s.data.containers[c].name
+                );
+                let act = if was_loan {
+                    ObjectAct::Returned
+                } else {
+                    ObjectAct::Put
+                };
+                self.log_object(i, None, "place", t, r.place, act, note);
+                self.s.stats.item_taken += 1;
+            }
+        }
+    }
+
+    /// Structural checks for the registry.
+    pub(super) fn check_things(&self) {
+        let d = &self.s.data;
+        let mut load = vec![0usize; d.containers.len()];
+        let mut hands = vec![0usize; self.agents.len()];
+        for t in self.things.serials() {
+            let r = self.things.record(t).unwrap();
+            assert!(r.kind < d.thing_kinds.len());
+            match r.place {
+                Place::Room(room) => assert!(room < d.rooms.len()),
+                Place::Carried(i) => {
+                    assert!(i < self.agents.len());
+                    if r.item.is_some() {
+                        hands[i] += 1;
+                    }
+                }
+                Place::Stored(c) => {
+                    assert!(c < d.containers.len());
+                    load[c] += 1;
+                }
+            }
+            if let Some(item) = r.item {
+                assert!(item < d.items.len() && d.items[item].is_individual());
+                assert!(r.left > 0 && r.left <= d.items[item].uses as i32);
+            }
+            match r.owner {
+                Owner::Person(i) => assert!(i < d.people.len()),
+                Owner::Household(room) | Owner::Workplace(room) => assert!(room < d.rooms.len()),
+                Owner::Nobody => {}
+            }
+            if let Some(loan) = r.loan {
+                assert!(loan.to < d.people.len());
+            }
+        }
+        for (c, n) in load.iter().enumerate() {
+            let units: usize = self.s.container_inventory[c].iter().map(|s| s.count).sum();
+            assert!(
+                n + units <= d.containers[c].capacity,
+                "container {} over capacity",
+                d.containers[c].key
+            );
+        }
+        for (i, n) in hands.iter().enumerate() {
+            assert!(*n <= HANDS + WORK_KIT + 1, "resident {i} holds {n} objects");
+        }
+    }
+}

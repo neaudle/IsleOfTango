@@ -12,6 +12,10 @@ impl Sim {
     }
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
         let now = self.s.clock.now;
+        // A chore cut short by something else keeps what was done.
+        if self.get(i).chore_run.is_some() && self.get(i).end > now {
+            self.break_off(i);
+        }
         // A body that moves slowly is simply further from everywhere.
         let d = if act == Travel {
             self.paced_minutes(i, d)
@@ -21,13 +25,14 @@ impl Sim {
         if act == Travel && self.get(i).room != target {
             self.return_tools(i, self.get(i).room);
         }
-        let session = if act == Personal && self.get(i).errand.is_none() {
-            self.leisure_offer(i)
-                .filter(|(_, room, ..)| *room == target)
-                .map(|(h, ..)| h)
-        } else {
-            None
-        };
+        let session =
+            if act == Personal && self.get(i).errand.is_none() && self.get(i).chore_run.is_none() {
+                self.leisure_offer(i)
+                    .filter(|(_, room, ..)| *room == target)
+                    .map(|(h, ..)| h)
+            } else {
+                None
+            };
         self.edit(i).session = session;
         self.s.clock.schedule(now + d, i);
         let a = self.edit(i);
@@ -203,6 +208,8 @@ impl Sim {
         // moves both ways, and it is the leisure of the day that builds it.
         let session = self.edit(i).session.take();
         let errand = self.edit(i).errand.take();
+        let chore = self.edit(i).chore_run.take();
+        self.abandon_stale_task(i);
         let family = if machine || act == Wake {
             None
         } else if act == Personal {
@@ -306,6 +313,15 @@ impl Sim {
             && act == Personal
         {
             self.complete_errand(i, k, to, d as u64);
+        }
+        if let Some(k) = chore
+            && act == Personal
+        {
+            self.progress_chore(i, k, d as u64);
+        }
+        if !machine {
+            self.track_in(i, act, d, act == Travel);
+            self.settle_home(i, act, to, old);
         }
         self.pick_up_bulletin(i, to, act == Travel && old != to);
         if act == Work {
@@ -482,6 +498,9 @@ impl Sim {
             }
             return;
         }
+        if plan.act == Personal && plan.chore.is_some() {
+            return self.begin_chore(i, plan);
+        }
         if plan.act == Personal
             && let Some(j) = plan.peer
             && let Some(origin) = self.get(i).bonds[&j].favor_event
@@ -541,6 +560,13 @@ impl Sim {
                         && let Some(k) = self.bag_with(i, item)
                     {
                         self.take_item_from_container(i, item, k);
+                    }
+                    let my_home = self.s.data.people[i].home;
+                    if self.get(i).inventory[item].count == 0
+                        && here == my_home
+                        && let Some(l) = self.larder(here)
+                    {
+                        self.take_item_from_container(i, item, l);
                     }
                     if self.s.data.items[item].category != "meal"
                         || self.get(i).inventory[item].count == 0
@@ -680,6 +706,7 @@ mod tests {
                 Plan {
                     packed: None,
                     errand: None,
+                    chore: None,
                     act: Eat,
                     to: 1,
                     peer: None,
@@ -716,6 +743,7 @@ mod tests {
                 Plan {
                     packed: None,
                     errand: None,
+                    chore: None,
                     act: Eat,
                     to: 1,
                     peer: None,
@@ -743,6 +771,7 @@ mod tests {
             Plan {
                 packed: None,
                 errand: None,
+                chore: None,
                 act: Personal,
                 to: pier,
                 peer: None,
@@ -758,6 +787,7 @@ mod tests {
             Plan {
                 packed: None,
                 errand: None,
+                chore: None,
                 act: Personal,
                 to: harbor,
                 peer: None,
@@ -806,6 +836,7 @@ mod tests {
             Plan {
                 packed: None,
                 errand: None,
+                chore: None,
                 act: Personal,
                 to: pier,
                 peer: None,
@@ -840,6 +871,7 @@ mod tests {
             Plan {
                 packed: None,
                 errand: None,
+                chore: None,
                 act: Personal,
                 to: pier,
                 peer: None,

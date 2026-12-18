@@ -1,0 +1,6 @@
+key = "coarse-salt"
+name = "Coarse salt"
+category = "grocery"
+stack = 4
+hunger = 0
+price = 1
