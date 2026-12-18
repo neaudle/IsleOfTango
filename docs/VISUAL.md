@@ -1,6 +1,6 @@
 # Visual development ledger and style guide
 
-Owner of this page: the visual-development assignment (branch `claude/visual`). It records the requirements that came out of the documentation audit and the baseline screenshots, their status and evidence, and the style the previewer aims at. Implementation lives in `crates/sim_preview`; the simulation is untouched (the preview reads `sim_core`, never writes).
+This page documents the preview style, reference scenes, and how to reproduce them. The preview lives in `crates/sim_preview` and reads simulation state without owning it. The retired screenshot dump is recoverable from Git at `39a17f0:docs/screenshots`; use the linked references below for current work.
 
 Baseline screenshots (before any change) are in [visual/baseline](visual/baseline); current reference scenes are in [visual](visual) and are regenerated with `python scripts/capture-visual.py` (fixed seed 42, fixed minute, fixed cameras; it fails on a panic, a missing screenshot or a blank image; appearance is judged by looking).
 
