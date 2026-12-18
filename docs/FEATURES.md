@@ -152,6 +152,8 @@ A person who owes someone a favor can return once to the original public meeting
 
 ## Reading connected events
 
+The chronicle can follow an accepted favor to a later decision to walk back for the helper. The decision names the accepted exchange by event ID. The story cites both events and names where the favor took place and where the resident decided to set out. A separate event records the outcome of the visit.
+
 The [CLI](../README.md#read-the-island) follows a person, place, activity or item name through selected events. Stories include opposing reactions, earlier disagreements, missed attempts to repay help, transmitted closure reports used in meal plans, changing interests, tool handovers, lessons and packed food eaten elsewhere. Exact IDs lead back to the event history. A decline in trust does not prove a grudge. Help about a task does not establish that the work was completed. The same tool type may represent different copies. Reports use templates and have no effect on resident knowledge.
 - Hikers walk out to far landmarks (Cold Spring, Magazine Tunnels and others) along the regional trail, 55 to 107 minutes each way, and wear it as they go. Limits: only hiking goes there; no work or hauling yet; the walk is timed by distance and climb, not weather or load.
 - The preview draws one continuous ground and one road style from a room to the whole island. Limits: faint grid shading on mountains at distance, decor (sheds, aprons, piers) is still hand-placed, sea hauls and the ferry still jump rather than travel over water.

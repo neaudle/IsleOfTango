@@ -1,5 +1,9 @@
 # Development handoff
 
+## TrailAid integration
+
+Ported the favor-to-walk event link from a6d7ad6. The focused seed-7 kernel test found 67 linked choices in 15 days. The focused story test passed with linked and unlinked fixtures. The seven-day CLI chronicle and trace linked decision #45749 to accepted exchange #15695. Full suites and long-run baselines were outside this review.
+
 ## 17 December 2026 / Preview playtest feedback (open)
 
 User report from the merged desktop preview; causes are not yet verified. Handoff only; do not automatically launch work.

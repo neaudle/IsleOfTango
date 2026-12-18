@@ -44,7 +44,28 @@ impl Sim {
         });
         self.remember(i, evidence, note)
     }
+    /// The recorded events the kernel writes as the reason for a decision. A
+    /// reason is an event id the kernel has in hand, never a guess from what
+    /// two residents were seen doing near each other.
     pub(super) fn reason(&mut self, i: Id, p: &Plan) -> Vec<u64> {
+        // A walk back to the room a help was done in stands on that help. The
+        // kernel writes the accepted exchange's own id into the choice that
+        // sends the owed resident out for the person who helped them, so the
+        // walk is joined to the favor by that id and not by the two of them
+        // ever being met in one room. The choice is written where the resident
+        // stands, which is not the room the favor was done in.
+        if p.act == Personal
+            && let Some(j) = p.peer
+            && let Some(Bond {
+                favor_event: Some(favor),
+                revisit: Some(venue),
+                ..
+            }) = self.get(i).bonds.get(&j).cloned()
+            && venue.0 == p.to
+            && venue.0 != self.get(i).room
+        {
+            return vec![favor];
+        }
         if p.act != Eat
             || p.packed.is_some()
             || self.s.data.index.counters[p.to].is_none()
