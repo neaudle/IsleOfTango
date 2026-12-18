@@ -16,6 +16,10 @@ struct SeaParams {
     v: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> sea: SeaParams;
+// Light on the water (rgb) from the style module's mood.
+@group(#{MATERIAL_BIND_GROUP}) @binding(101) var<uniform> sea_tint: vec4<f32>;
+// Sky colour the surface mirrors (rgb) and how strongly (a).
+@group(#{MATERIAL_BIND_GROUP}) @binding(102) var<uniform> sea_sky: vec4<f32>;
 
 fn hash(p: vec2<f32>) -> f32 {
     let q = fract(p * vec2<f32>(123.34, 456.21));
@@ -67,15 +71,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     pbr_input.N = normalize(vec3<f32>(-(hx - h0) / e * slope * 3.0, 1.0, -(hz - h0) / e * slope * 3.0));
 
     // Depth colour: pale teal in the shallows, slate in the open sea.
-    let shallow = vec3<f32>(0.20, 0.50, 0.50);
-    let mid = vec3<f32>(0.09, 0.26, 0.32);
-    let deep = vec3<f32>(0.035, 0.12, 0.17);
+    let shallow = vec3<f32>(0.15, 0.60, 0.56);
+    let mid = vec3<f32>(0.05, 0.30, 0.42);
+    let deep = vec3<f32>(0.02, 0.12, 0.24);
     var col = mix(shallow, mid, smoothstep(0.0, 18.0, depth));
     col = mix(col, deep, smoothstep(14.0, 120.0, depth));
     // Sheltered harbour water is calmer and greener.
     col = mix(col, col * vec3<f32>(0.92, 1.12, 1.05), sea.v.z * 0.5);
     // Slow broad patches of lighter and darker water.
     col *= 0.9 + 0.2 * vnoise(p * 0.004 + vec2<f32>(t * 0.01, 0.0));
+    // The hour and the weather: tint the water, then let open water mirror the sky.
+    col *= sea_tint.rgb;
+    col = mix(col, sea_sky.rgb, sea_sky.a * (0.3 + 0.7 * smoothstep(4.0, 60.0, depth)));
     // Wave crests catch light.
     col += vec3<f32>(0.05, 0.07, 0.08) * smoothstep(0.55, 1.2, h0) * (0.4 + chop);
 
