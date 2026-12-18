@@ -346,7 +346,7 @@ mod tests {
                 assert!(d.door(j).is_none());
             }
         }
-        assert_eq!(doors, 48);
+        assert_eq!(doors, 62);
     }
 
     #[test]
@@ -404,7 +404,7 @@ mod tests {
                 near(xyz, d.anchor(p.home));
             }
         }
-        assert_eq!(claimed.len(), 70);
+        assert_eq!(claimed.len(), VILLAGE - 4);
     }
     #[test]
     fn reject_missing_or_overlapping_beds() {

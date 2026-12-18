@@ -129,15 +129,34 @@ impl Content {
                 resource.key = resource.name.to_ascii_lowercase().replace(' ', "-");
             }
         }
+        // A resource field is the landmark's own outpost room, or the centre of
+        // the station that stands on it: a landmark inside a settlement's reach
+        // has no outpost, its people are already there.
+        let centres: Vec<(f64, f64, Id)> = self
+            .settlements
+            .iter()
+            .filter_map(|t| {
+                let room = self.rooms.iter().position(|r| r.key == t.center)?;
+                Some((self.rooms[room].x, self.rooms[room].y, room))
+            })
+            .collect();
         for resource in &mut self.resources {
             resource.field = if resource.expedition {
-                let name = &self.landmarks[resource.site].name;
-                let sea = Content::sea_key(name);
-                let key = Content::outpost_key(name);
+                let landmark = &self.landmarks[resource.site];
+                let sea = Content::sea_key(&landmark.name);
+                let key = Content::outpost_key(&landmark.name);
                 self.rooms
                     .iter()
                     .position(|r| r.key == sea)
                     .or_else(|| self.rooms.iter().position(|r| r.key == key))
+                    .or_else(|| {
+                        centres
+                            .iter()
+                            .find(|(x, y, _)| {
+                                (x - landmark.x).hypot(y - landmark.y) < sites::ANNEX_M
+                            })
+                            .map(|c| c.2)
+                    })
             } else {
                 None
             };
@@ -639,6 +658,13 @@ impl Content {
             .as_ref()
             .map_or(self.climate.wind_max, |service| service.max_wind_kmh)
     }
+    /// Clear-weather crossing time of the leg a ferry room serves.
+    pub(super) fn ferry_minutes(&self, room: Id) -> u64 {
+        self.rooms[room]
+            .ferry
+            .as_ref()
+            .map_or(36, |service| service.minutes)
+    }
     pub(super) fn ferry_fog_delay(&self, room: Id) -> u64 {
         self.rooms[room]
             .ferry
@@ -734,6 +760,7 @@ mod tests {
                     capacity: 1,
                     max_wind_kmh: 48,
                     fog_delay_minutes: 12,
+                    minutes: 36,
                 })
             },
         ] {
@@ -964,7 +991,10 @@ mod tests {
         sim.advance(1440 * 3);
         sim.check();
         assert!(sim.get(0).counts[&Act::Eat] > 0);
-        assert_eq!(sim.get(0).belief.as_ref().unwrap().district, 2);
+        assert_eq!(
+            sim.get(0).belief.as_ref().unwrap().district,
+            sim.s.data.settlements.len() - 1
+        );
         let (state, agents) = sim.snapshot();
         let restored = Sim::restore(state, agents).unwrap();
         assert_eq!(restored.seats, sim.seats);

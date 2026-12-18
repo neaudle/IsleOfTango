@@ -1,0 +1,7 @@
+key = "kitt-smokehouse-book"
+room = "kitt-smokehouse"
+name = "Writing the tally"
+line = "tallied the catch and the smoked stock"
+stance = "desk"
+minutes = 90
+effort = 50

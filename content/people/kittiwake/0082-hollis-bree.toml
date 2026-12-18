@@ -1,0 +1,31 @@
+key = "hollis-bree"
+
+[identity]
+name = "Hollis Bree"
+age = 34
+body = "engineered-fox"
+role = "net hand"
+
+[place]
+home = "kitt-cottage-north"
+job = "kitt-boatshed"
+
+[personality]
+social = 39
+duty = 47
+community = 35
+trust = -8
+likes = "poetry"
+dislikes = "noise"
+
+[story]
+task = "mend the long net"
+goal = "buy a loom"
+history = "Came to the island for a season and kept the room"
+memory = "Dag rented the berth cheap"
+
+[relations]
+friend = "dag-fell"
+
+[craft]
+skill = "nets"

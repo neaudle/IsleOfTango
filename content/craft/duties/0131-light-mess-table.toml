@@ -1,0 +1,7 @@
+key = "light-mess-table"
+room = "light-mess"
+name = "Serving the table"
+line = "served the keepers at the mess table"
+stance = "counter"
+minutes = 100
+effort = 65

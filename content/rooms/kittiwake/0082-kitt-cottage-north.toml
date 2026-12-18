@@ -1,0 +1,17 @@
+key = "kitt-cottage-north"
+name = "North cottage"
+town = "kittiwake"
+building = "kitt-cottage-north"
+parent = "kitt-landing"
+outdoor = false
+width = 26.0
+depth = 14.0
+portal = "door"
+door_x = 0.0
+private = true
+beds = [[-7.5, -4.0], [-2.5, -4.0], [2.5, -4.0], [7.5, -4.0]]
+x = 17580.0
+y = 9230.0
+z = 0.0
+capacity = 5
+temperature = 20

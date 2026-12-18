@@ -1,0 +1,17 @@
+key = "light-quarters"
+name = "Keepers' quarters"
+town = "light"
+building = "light-quarters"
+parent = "light-yard"
+outdoor = false
+width = 26.0
+depth = 14.0
+portal = "door"
+door_x = 0.0
+private = true
+beds = [[-5.0, -4.0], [5.0, -4.0], [0.0, -4.0]]
+x = 27640.0
+y = -4240.0
+z = 0.0
+capacity = 4
+temperature = 20

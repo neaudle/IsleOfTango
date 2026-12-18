@@ -1,0 +1,7 @@
+key = "kitt-store-counter"
+room = "kitt-store"
+name = "Serving at the store"
+line = "served the island at the store counter"
+stance = "counter"
+minutes = 110
+effort = 70

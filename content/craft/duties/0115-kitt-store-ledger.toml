@@ -1,0 +1,7 @@
+key = "kitt-store-ledger"
+room = "kitt-store"
+name = "Keeping the ledger"
+line = "wrote up the island store ledger"
+stance = "desk"
+minutes = 100
+effort = 55

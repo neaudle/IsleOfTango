@@ -147,6 +147,44 @@ impl Content {
             });
         }
         self.rooms.extend(rooms);
+        self.lay_station_trails(network, ground);
+    }
+
+    /// A station is a small settlement reached on foot: its centre is an
+    /// authored `trail` room with no path of its own. The road from the
+    /// parent's town to the station's site becomes its trail, ending exactly
+    /// at the centre, so the people there walk the same ground as anyone else.
+    fn lay_station_trails(&mut self, network: &RoadNetwork, ground: &Ground) {
+        for id in 0..self.rooms.len() {
+            let room = &self.rooms[id];
+            if !matches!(room.portal, Portal::Trail) || !room.trail.is_empty() {
+                continue;
+            }
+            let from = self.rooms[room.parent].town.clone();
+            let (Some(a), Some(b)) = (
+                self.settlements.iter().position(|t| t.key == from),
+                self.settlements.iter().position(|t| t.key == room.town),
+            ) else {
+                continue;
+            };
+            let parent = &self.rooms[room.parent];
+            let mut trail = vec![[parent.x, parent.y, parent.z]];
+            if let Some((_, _, road)) =
+                network.path(&self.town_sites()[a].name, &self.town_sites()[b].name)
+            {
+                trail.extend(road);
+            }
+            trail.push([room.x, room.y, 0.]);
+            for p in trail.iter_mut().skip(1) {
+                let h = ground.height(p[0], p[1]);
+                p[2] = if h >= 0. { h } else { p[2].max(0.) };
+            }
+            // The station itself stands on its levelled foundation.
+            if let Some(end) = trail.last_mut() {
+                end[2] = room.z;
+            }
+            self.rooms[id].trail = trail;
+        }
     }
 }
 

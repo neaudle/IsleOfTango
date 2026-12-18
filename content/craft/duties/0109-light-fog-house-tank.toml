@@ -1,0 +1,7 @@
+key = "light-fog-house-tank"
+room = "light-fog-house"
+name = "Hauling fuel"
+line = "carried fuel drums to the engine room"
+stance = "carry"
+minutes = 100
+effort = 140

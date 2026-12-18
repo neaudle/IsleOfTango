@@ -52,7 +52,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-pub const VILLAGE: usize = 74;
+pub const VILLAGE: usize = 89;
 pub type Minute = u64;
 pub type Id = usize;
 pub fn draw(seed: u64, id: Id, t: Minute) -> u64 {

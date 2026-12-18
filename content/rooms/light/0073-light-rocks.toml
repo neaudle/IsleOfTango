@@ -1,0 +1,15 @@
+key = "light-rocks"
+name = "Cape rocks"
+town = "light"
+building = "outside"
+parent = "light-yard"
+outdoor = true
+width = 44.0
+depth = 30.0
+portal = "path"
+private = false
+x = 27760.0
+y = -4360.0
+z = 0.0
+capacity = 64
+temperature = 11

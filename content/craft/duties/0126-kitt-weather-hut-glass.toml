@@ -1,0 +1,8 @@
+key = "kitt-weather-hut-glass"
+room = "kitt-weather-hut"
+name = "Reading the glass"
+line = "read the glass and the gauges"
+stance = "desk"
+minutes = 100
+effort = 45
+roles = ["weather observer"]

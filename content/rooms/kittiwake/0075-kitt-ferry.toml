@@ -1,0 +1,16 @@
+key = "kitt-ferry"
+name = "Kittiwake ferry"
+town = "kittiwake"
+building = "outside"
+parent = "bay-isle-pier"
+outdoor = true
+width = 32.0
+depth = 22.0
+portal = "ferry"
+ferry = { capacity = 8, max_wind_kmh = 48, fog_delay_minutes = 15, minutes = 24 }
+private = false
+x = 17340.0
+y = 9300.0
+z = 0.0
+capacity = 64
+temperature = 11

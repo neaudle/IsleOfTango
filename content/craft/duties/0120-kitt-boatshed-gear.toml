@@ -1,0 +1,7 @@
+key = "kitt-boatshed-gear"
+room = "kitt-boatshed"
+name = "Sorting gear"
+line = "sorted floats and lines along the shed wall"
+stance = "rounds"
+minutes = 90
+effort = 90

@@ -149,7 +149,14 @@ impl Sim {
             && noise >= 39
             && a.hunger < 175
         {
-            towns[town.visit].gather
+            // A settlement can also visit places that name it as their destination.
+            // This lets a hub return visits to the smaller communities it serves.
+            let mut destinations = vec![town.visit];
+            destinations.extend(towns.iter().enumerate().filter_map(|(id, other)| {
+                (id != local && other.visit == local && id != town.visit).then_some(id)
+            }));
+            let choice = draw(self.s.seed, i, now + 31) as usize % destinations.len();
+            towns[destinations[choice]].gather
         } else if noise + p.social > 62 {
             town.gather
         } else {

@@ -108,7 +108,10 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
     assert_eq!(report.memory.residents as usize, report.people - 4);
     assert_eq!(report.variety.residents, report.memory.residents);
     assert!(
-        (report.variety.entropy_median - 0.78).abs() < 0.02,
+        // 0.78 for the two villages alone. The lighthouse crew and the island
+        // hamlet live in towns of four to eight places, so their routines spread
+        // over fewer rooms and the median over everyone settled at 0.760.
+        (report.variety.entropy_median - 0.76).abs() < 0.02,
         "the month's routine spread moved: {:?}",
         report.variety.entropy_median
     );

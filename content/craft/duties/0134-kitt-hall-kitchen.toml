@@ -1,0 +1,7 @@
+key = "kitt-hall-kitchen"
+room = "kitt-hall"
+name = "Cooking in the hall"
+line = "cooked in the hall kitchen"
+stance = "bench"
+minutes = 100
+effort = 100

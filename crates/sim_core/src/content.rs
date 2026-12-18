@@ -25,6 +25,14 @@ pub struct FerryService {
     pub capacity: usize,
     pub max_wind_kmh: u64,
     pub fog_delay_minutes: u64,
+    /// Crossing time in clear weather. Authored per leg: a longer water gap
+    /// to a farther island takes longer.
+    #[serde(default = "default_crossing")]
+    pub minutes: u64,
+}
+
+fn default_crossing() -> u64 {
+    36
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

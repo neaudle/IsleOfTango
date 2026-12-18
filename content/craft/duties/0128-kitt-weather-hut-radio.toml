@@ -1,0 +1,7 @@
+key = "kitt-weather-hut-radio"
+room = "kitt-weather-hut"
+name = "Relaying the report"
+line = "read the weather report over the radio"
+stance = "desk"
+minutes = 100
+effort = 55

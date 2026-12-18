@@ -1,0 +1,31 @@
+key = "tove-lind"
+
+[identity]
+name = "Tove Lind"
+age = 36
+body = "engineered-wolf"
+role = "signal engineer"
+
+[place]
+home = "light-quarters"
+job = "light-fog-house"
+
+[personality]
+social = 18
+duty = 60
+community = 22
+trust = 6
+likes = "radio"
+dislikes = "damp"
+
+[story]
+task = "service the air line"
+goal = "get the old siren running quietly"
+history = "Trained as a diesel fitter at the bay forge"
+memory = "Rafe forgot a fuel drum"
+
+[relations]
+friend = "rafe-oyelaran"
+
+[craft]
+skill = "motors"

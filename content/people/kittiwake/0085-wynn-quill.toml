@@ -1,0 +1,31 @@
+key = "wynn-quill"
+
+[identity]
+name = "Wynn Quill"
+age = 29
+body = "engineered-otter"
+role = "cook"
+
+[place]
+home = "kitt-cottage-middle"
+job = "kitt-hall"
+
+[personality]
+social = 71
+duty = 38
+community = 66
+trust = 28
+likes = "singing"
+dislikes = "cold soup"
+
+[story]
+task = "stoke the hall stove"
+goal = "cook for the whole island at midsummer"
+history = "Trained under Mabel on a bay exchange"
+memory = "Cato ate the first batch"
+
+[relations]
+friend = "cato-pask"
+
+[craft]
+skill = "dishes"

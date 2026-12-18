@@ -1,0 +1,8 @@
+key = "kitt-boatshed-mend"
+room = "kitt-boatshed"
+name = "Mending nets"
+line = "mended nets on the shed bench"
+stance = "bench"
+minutes = 110
+effort = 100
+roles = ["net hand", "boat hand", "skipper"]

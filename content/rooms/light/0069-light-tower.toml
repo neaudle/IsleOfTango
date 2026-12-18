@@ -1,0 +1,17 @@
+key = "light-tower"
+name = "Lighthouse tower"
+town = "light"
+building = "light-tower"
+parent = "light-yard"
+entry = "staff"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 27760.0
+y = -4300.0
+z = 0.0
+capacity = 64
+temperature = 17

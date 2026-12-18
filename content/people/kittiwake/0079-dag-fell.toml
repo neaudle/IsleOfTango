@@ -1,0 +1,31 @@
+key = "dag-fell"
+
+[identity]
+name = "Dag Fell"
+age = 57
+body = "human"
+role = "skipper"
+
+[place]
+home = "kitt-cottage-north"
+job = "kitt-boatshed"
+
+[personality]
+social = 31
+duty = 66
+community = 60
+trust = 10
+likes = "sailing"
+dislikes = "idle hands"
+
+[story]
+task = "caulk the skiff"
+goal = "take the boat to the far shoals"
+history = "Born on the island and never left it for long"
+memory = "Pell dropped the anchor line"
+
+[relations]
+friend = "pell-fell"
+
+[craft]
+skill = "navigation"
