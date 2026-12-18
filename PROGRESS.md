@@ -1,3 +1,41 @@
+# 18 December 2026 / Fetch and seafaring integration
+
+Merged physical fetch and chronicle with the committed seafaring, weather and replay baseline. The chronicle reports the delivered amount and a later craft using the same material from the store without asserting lot provenance. Seed 42 verifies a 3 kg delivery and a later 5 kg store consumption. The baseline seed-42 hobby story test passes at 33412b6; the merged simulation instead has a seed-1 suggestion, practice and adoption, covered by a focused test. Release core: 108 passed, 1 ignored; CLI: 13 passed and offshore replay passed. Audit thresholds unchanged.
+
+# 17 December 2026 / The chronicle says why the resident walked
+
+The material fetch reached the reader. `sim_cli/src/stories.rs` now keeps each
+delivered load under the event id of the choice that asked for it, joins it to
+the first job worked at the room the load arrived in that took that very
+material out of that room's store, and renders one "On errand" line naming the
+carrier, the kilograms, the room it was lifted from, the bench that could not be
+that requested it and a later job using the same material from its store. Nothing is joined by the
+minute two events fell at: the walk is one chain because the kernel writes the
+choice's event id into the load, and the later work is associated because the same store spent the same material.
+The events do not identify the kilograms consumed. A delivery is logged before the kernel
+writes the carrier into the room reached, so the room of a delivery event is the
+room the carrier left; the story reads the two rooms out of the payload, and the
+new test pins that the room named and the room recorded differ for every one of
+the 69 deliveries in the sample. The kernel slice is committed as `1de46d3` with
+its four matched scenario tests and `crates/sim_cli/examples/fetch.rs`.
+
+| Seed 42, three days, 74 residents | the run |
+| --- | ---: |
+| Loads put in a store | 69 |
+| Deliveries followed by a same-material job at that room | 48 |
+| Jobs worked at all | 132 |
+| Kernel tests at the committed rule | 96 |
+
+`cargo test -p sim_cli --bins -- stories::` passed 2 and
+`-- chronicle:: audit::` passed 7, including the reader's own test that the
+chronicle is identical at a 360- and a 60-minute reading chunk;
+`cargo fmt --all -- --check` is clean. The citable line in
+[chronicles](docs/CHRONICLES.md) is from a debug build of
+`cargo run -p sim_cli -- --seed 42 --days 3 --stories --limit 500`; the kernel was
+not touched in this pass and no release build, month run or doctor bound was
+re-run, so the kernel slice keeps its open checks in
+[the handoff](HANDOFF.md). Raw logs stayed in the ignored `evidence/` directory.
+
 # 17 December 2026 / A carried portion still keeps the cafe out of the day
 
 The second recommendation of the [packing-window investigation](docs/investigations/hunger-2026-12-17.md)
