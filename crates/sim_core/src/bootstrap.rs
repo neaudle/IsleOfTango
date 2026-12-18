@@ -330,6 +330,7 @@ impl Sim {
                 things,
                 upkeep: BTreeMap::new(),
                 orders: vec![],
+                history: History::default(),
                 events: Default::default(),
             },
             agents,

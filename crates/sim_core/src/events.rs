@@ -447,6 +447,9 @@ impl Sim {
             detail,
             parents,
         });
+        if let Some(e) = s.events.back() {
+            s.history.note(e);
+        }
         if s.events.len() > 4096 {
             s.events.pop_front();
         }
