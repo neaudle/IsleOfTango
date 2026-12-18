@@ -125,4 +125,56 @@ impl Sim {
         }
         self.settle(hearer, about);
     }
+
+    /// Friend groups as they stand now: residents joined by mutual
+    /// friendship, with any pair split apart where either side is feuding or
+    /// holds an open quarrel. Sorted, so the answer is the same per seed.
+    pub fn circles(&self) -> Vec<Vec<Id>> {
+        let n = self.agents.len();
+        let mut circle: Vec<usize> = (0..n).collect();
+        fn root(c: &mut [usize], mut x: usize) -> usize {
+            while c[x] != x {
+                c[x] = c[c[x]];
+                x = c[x];
+            }
+            x
+        }
+        for x in 0..n {
+            for (&y, b) in &self.agents[x].bonds {
+                let split = |p: Id, q: Id| {
+                    self.agents[p].bonds.get(&q).is_some_and(|b| b.feud.is_some() || b.rift.is_some())
+                };
+                if y < n && b.friends.is_some() && self.friends(y, x) && !split(x, y) && !split(y, x) {
+                    let (a, c) = (root(&mut circle, x), root(&mut circle, y));
+                    circle[a.max(c)] = a.min(c);
+                }
+            }
+        }
+        let mut groups: BTreeMap<usize, Vec<Id>> = BTreeMap::new();
+        for x in 0..n {
+            let r = root(&mut circle, x);
+            groups.entry(r).or_default().push(x);
+        }
+        groups.into_values().filter(|g| g.len() > 1).collect()
+    }
+
+    /// How the village at large holds `y`: the mean regard of everyone who
+    /// knows them, and how far the best and worst opinions lie apart. A wide
+    /// spread is a divisive figure; no one holds this number themselves.
+    pub fn renown(&self, y: Id) -> (i32, i32) {
+        let views: Vec<i32> = (0..self.agents.len())
+            .filter(|&x| x != y && self.agents[x].bonds.contains_key(&y))
+            .map(|x| self.regard(x, y))
+            .collect();
+        if views.is_empty() {
+            return (0, 0);
+        }
+        let mean = views.iter().sum::<i32>() / views.len() as i32;
+        (mean, views.iter().max().unwrap() - views.iter().min().unwrap())
+    }
+
+    /// Everyone `x` is feuding with, on `x`'s own account.
+    pub fn feuds(&self, x: Id) -> Vec<Id> {
+        self.get(x).bonds.iter().filter(|(_, b)| b.feud.is_some()).map(|(k, _)| *k).collect()
+    }
 }
