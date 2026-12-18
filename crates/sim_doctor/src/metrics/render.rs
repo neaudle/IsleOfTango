@@ -20,6 +20,10 @@ impl Report {
             yes(self.checks.worker_identical),
             yes(self.checks.resume_identical),
         );
+        let _ = writeln!(out, "invariants {} violated", self.invariants.len());
+        for v in &self.invariants {
+            let _ = writeln!(out, "  {v}");
+        }
         let _ = writeln!(
             out,
             "\nkernel   {} ms for {} resident minutes, {} actions per 1k resident minutes",

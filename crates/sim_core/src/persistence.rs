@@ -176,127 +176,21 @@ impl Sim {
         state.thing_next = self.things.next;
         (state, self.agents.clone())
     }
+    /// The asserting form of `Sim::audit`: panics, naming every violation.
+    /// Use `audit` where a broken world should be reported instead.
     pub fn check(&self) {
-        assert_eq!(self.agents.len(), self.s.data.people.len());
-        assert_eq!(self.s.resources.len(), self.s.data.resources.len());
-        assert_eq!(self.s.stats.harvested.len(), self.s.data.resources.len());
-        assert!(
-            (-90.0..=90.0).contains(&self.s.data.latitude)
-                && (-180.0..=180.0).contains(&self.s.data.longitude)
-        );
-        let mut occupied = BTreeSet::new();
-        let mut seats = vec![0; self.s.data.objects.len()];
-        let mut reserved = vec![0; self.present.len()];
-        let mut ferry_reserved = vec![0; self.present.len()];
-        for i in 0..self.agents.len() {
-            let a = self.get(i);
-            let p = &self.s.data.people[i];
-            assert!(self.s.data.can_enter(i, a.room) && self.s.data.can_enter(i, a.target));
-            if a.act == Travel {
-                reserved[a.target] += 1;
-                if let Some(ferry) = self.s.data.ferry_between(a.room, a.target) {
-                    ferry_reserved[ferry] += 1;
-                    assert!(ferry_reserved[ferry] <= self.s.data.ferry_capacity(ferry));
-                }
-                assert!(
-                    self.s.data.rooms[a.room].parent == a.target
-                        || self.s.data.rooms[a.target].parent == a.room
-                )
-            }
-            if a.act == Eat && a.seat.is_some() {
-                let k = self.s.data.counter(a.room);
-                let slot = a.seat.unwrap();
-                assert!(slot < self.s.data.objects[k].slots && occupied.insert((k, slot)));
-                seats[k] += 1
-            }
-            if p.machine.is_some() {
-                assert!(a.hunger == 0 && !matches!(a.act, Eat | Sleep))
-            }
-            if a.act == Work {
-                assert!(a.room == p.job || self.s.data.field_workplace(a.room, p.job))
-            }
-            if a.act == Sleep {
-                assert_eq!(a.room, p.home)
-            }
-        }
-        assert_eq!(reserved, self.reserved);
-        assert_eq!(ferry_reserved, self.ferry_reserved);
-        assert_eq!(seats, self.seats);
-        assert_eq!(self.s.clock.queue.len(), self.agents.len());
-        assert_eq!(
-            self.present.iter().map(|x| x.len()).sum::<usize>(),
-            self.agents.len()
-        );
-        for (j, r) in self.s.data.rooms.iter().enumerate() {
+        let d = &self.s.data;
+        assert!((-90.0..=90.0).contains(&d.latitude) && (-180.0..=180.0).contains(&d.longitude));
+        for r in &d.rooms {
             assert!(r.width > 0.0 && r.depth > 0.0);
             assert!(r.x.is_finite() && r.y.is_finite() && r.z.is_finite());
-            assert!(self.present[j].len() + self.reserved[j] <= r.capacity)
         }
-        for (j, o) in self.s.data.objects.iter().enumerate() {
-            assert!(self.seats[j] <= o.slots)
-        }
-        self.s.validate_inventories(&self.agents).unwrap();
-        self.check_things();
-        for room in self.s.upkeep.keys() {
-            assert!(*room < self.s.data.rooms.len());
-        }
-        for (j, r) in self.s.data.resources.iter().enumerate() {
-            assert!(self.s.resources[j].source <= r.limit);
-            assert!(
-                r.storage_capacity
-                    .is_none_or(|capacity| self.s.resources[j].stored <= capacity)
-            );
-        }
-        for i in 0..self.agents.len() {
-            let a = self.get(i);
-            assert!(
-                self.present[a.room].contains(&i)
-                    && a.start <= self.s.clock.now
-                    && a.end > self.s.clock.now
-                    && self.s.clock.queue.contains(&(a.end, i))
-            );
-            assert!(
-                a.hunger >= 0 && a.fatigue >= 0 && a.strain >= 0 && a.memories.len() <= 32,
-                "invalid state for resident {i}: hunger {}, fatigue {}, strain {}, memories {}",
-                a.hunger,
-                a.fatigue,
-                a.strain,
-                a.memories.len()
-            );
-
-            // News and quarrels name real residents, and what is held is bounded.
-            let n = self.agents.len();
-            assert!(a.tidings.len() <= 10, "resident {i} holds too many tidings");
-            for t in &a.tidings {
-                assert!(t.who < n && t.other < n && t.from < n && t.blame.is_none_or(|b| b < n));
-                assert!(t.who != t.other && t.confidence > 0);
-            }
-            for (&j, b) in &a.bonds {
-                assert!(j < n && j != i, "resident {i} has a bond with {j}");
-                if let Some(r) = b.rift {
-                    assert!(r.blame < n && (r.blame == i || r.blame == j));
-                    assert!(r.mediator.is_none_or(|m| m < n));
-                }
-            }
-            if let Some(k) = a.packed {
-                assert!(a.act == Eat && a.seat.is_none() && a.inventory[k].count > 0);
-            }
-            // A load carried for a deferred job is one hand-load of one real
-            // material, between two real rooms.
-            if let Some(asked) = a.carried {
-                assert!(
-                    asked.kg > 0
-                        && asked.kg <= crate::production::HAND_KG
-                        && asked.resource < self.s.data.resources.len()
-                        && asked.from < self.s.data.rooms.len()
-                        && asked.to < self.s.data.rooms.len()
-                        && (asked.lifted == Minute::MAX || asked.lifted <= self.s.clock.now),
-                    "invalid carried load for resident {i}: {asked:?}"
-                );
-            }
-            if a.act != Eat {
-                assert!(a.seat.is_none())
-            }
-        }
+        let found = self.audit();
+        assert!(
+            found.is_empty(),
+            "the world breaks {} invariants:\n{}",
+            found.len(),
+            found.iter().map(|v| v.to_string()).collect::<Vec<_>>().join("\n")
+        );
     }
 }

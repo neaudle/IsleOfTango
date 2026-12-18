@@ -160,6 +160,10 @@ pub struct Report {
     pub findings_truncated: bool,
     pub focus: Option<ResidentFocus>,
     pub checks: Checks,
+    /// Structural invariants the world broke during the window (`Sim::audit`),
+    /// at most 64. Empty in a sound world.
+    #[serde(default)]
+    pub invariants: Vec<sim_core::Violation>,
 }
 
 /// One metric two runs disagree about.
