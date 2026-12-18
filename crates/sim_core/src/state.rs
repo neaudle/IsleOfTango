@@ -176,6 +176,110 @@ pub struct Plan {
     /// The chore this plan is the next stage of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chore: Option<Id>,
+    /// Why this option was on the table and what moved its worth: the
+    /// structured account an observer reads back from the decision event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<Reason>,
+}
+
+/// What a resident's choice serves. Every option a provider offers names one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Need {
+    Food,
+    Sleep,
+    /// Rest, warmth, an eased back.
+    Ease,
+    /// Work and what work stands on.
+    Purpose,
+    Company,
+    #[default]
+    Play,
+    /// The home and its chores.
+    Order,
+    /// A machine's own servicing.
+    Upkeep,
+}
+
+/// How pressing each need is, 0 (met) to 100 (cannot wait), read off the body
+/// and the day. Derived, never stored: the body is the truth.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Needs {
+    pub food: i32,
+    pub sleep: i32,
+    pub ease: i32,
+    pub purpose: i32,
+    pub company: i32,
+    pub play: i32,
+    pub order: i32,
+}
+
+impl Needs {
+    pub fn of(&self, need: Need) -> i32 {
+        match need {
+            Need::Food => self.food,
+            Need::Sleep => self.sleep,
+            Need::Ease | Need::Upkeep => self.ease,
+            Need::Purpose => self.purpose,
+            Need::Company => self.company,
+            Need::Play => self.play,
+            Need::Order => self.order,
+        }
+    }
+}
+
+/// The structured reason behind one option: who offered it, the need it
+/// serves and how pressing that was, the provider's own worth for it, and
+/// every named nudge (temperament, bonds, memory, commitment, illness, the
+/// bulletin) that moved the worth after.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reason {
+    pub provider: String,
+    pub need: Need,
+    pub urgency: i32,
+    pub base: i32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub factors: Vec<(String, i32)>,
+    /// This option carries on the intention the resident already held.
+    #[serde(default)]
+    pub committed: bool,
+    /// The intention dropped for this, if the resident held another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interrupted: Option<Need>,
+}
+
+impl Reason {
+    /// One line a reader can take in: "food (urgency 80) via meals: base 310, walk -6, commitment +12".
+    pub fn explain(&self) -> String {
+        let mut s = format!(
+            "{:?} (urgency {}) via {}: base {}",
+            self.need, self.urgency, self.provider, self.base
+        )
+        .to_lowercase();
+        for (name, d) in &self.factors {
+            s.push_str(&format!(", {name} {d:+}"));
+        }
+        if self.committed {
+            s.push_str(", carrying on");
+        }
+        if let Some(n) = self.interrupted {
+            s.push_str(&format!(", dropping {n:?}").to_lowercase());
+        }
+        s
+    }
+}
+
+/// What a resident has set out to do and means to keep doing: the goal that
+/// outlasts one activity. Options that carry it on are worth `commitment`
+/// more; a different pick interrupts it and is recorded as such.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Intention {
+    pub need: Need,
+    pub act: Act,
+    pub to: Id,
+    pub since: Minute,
+    pub commitment: i32,
+    /// Decisions in a row that carried it on.
+    pub steps: u32,
 }
 
 /// The option the wind bulletin talked a resident out of at a decision: what
@@ -308,6 +412,12 @@ pub struct Agent {
     pub end: u64,
     pub target: Id,
     pub plan: Option<Plan>,
+    /// The goal held across decisions; see [`Intention`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intention: Option<Intention>,
+    /// How many intentions this resident has dropped for something else.
+    #[serde(default)]
+    pub interruptions: u64,
     /// The material a deferred job at this resident's own bench is waiting on,
     /// asked for by name and carried by hand from the room that has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

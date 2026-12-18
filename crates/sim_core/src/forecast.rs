@@ -213,7 +213,7 @@ fn a_walk_out_to_the_lighthouse_teaches_the_current_bulletin_on_arrival() {
     crate::tests::relocate(&mut sim, resident, pier);
     sim.run_plan(
         resident,
-        Plan {
+        Plan { why: None,
             act: Act::Rest,
             to: yard,
             packed: None,

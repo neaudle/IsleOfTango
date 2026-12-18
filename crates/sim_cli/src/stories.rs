@@ -1823,7 +1823,7 @@ fn help_and_the_walk_it_sends(
         from,
         at + 1440 + 12,
         parents,
-        Payload::Decision(Plan {
+        Payload::Decision(Plan { why: None,
             packed: None,
             act: Act::Personal,
             to: venue,

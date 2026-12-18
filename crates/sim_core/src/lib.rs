@@ -21,7 +21,7 @@ mod objects;
 mod outposts;
 mod pastimes;
 mod persistence;
-mod planning;
+mod decide;
 mod production;
 mod sites;
 mod skills;
@@ -187,6 +187,7 @@ impl Sim {
                     a.weighed = weighed;
                     a.decided = now;
                     a.gave_way = gave_way;
+                    self.intend(i, &plan);
                     let parents = self.reason(i, &plan);
                     self.log(
                         i,

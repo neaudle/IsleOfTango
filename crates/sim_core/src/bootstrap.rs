@@ -119,6 +119,8 @@ impl Sim {
             }
             agents.push(Agent {
                 workshop_task: None,
+                intention: None,
+                interruptions: 0,
                 money: 0,
                 practice,
                 efficacy,

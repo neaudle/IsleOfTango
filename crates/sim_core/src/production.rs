@@ -498,7 +498,7 @@ impl Sim {
         let to = asked.to;
         self.run_plan(
             i,
-            Plan {
+            Plan { why: None,
                 packed: None,
                 errand: None,
                 chore: None,

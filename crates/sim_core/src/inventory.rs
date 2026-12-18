@@ -240,7 +240,7 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
     let home = sim.s.data.people[0].home;
     sim.run_plan(
         0,
-        Plan {
+        Plan { why: None,
             packed: None,
             errand: None,
             chore: None,
