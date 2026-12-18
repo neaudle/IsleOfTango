@@ -1,5 +1,13 @@
 # Development handoff
 
+## 18 December 2026 / Visual development (branch claude/visual, worktree ../IsleOfTango-visual)
+
+Objective: improve the previewer's visual quality (terrain, water, buildings, roads, props, characters, atmosphere, camera, UI) in coherent batches merged to main. Ledger, style guide and statuses: [docs/VISUAL.md](docs/VISUAL.md); provenance: [docs/ASSETS.md](docs/ASSETS.md) (no third-party assets); screenshots: `docs/visual/` (current) and `docs/visual/baseline/` (before); regenerate with `python scripts/capture-visual.py` (needs a built `target/debug/sim_preview.exe`).
+
+- **Batch 1 (landed on main when this note says so; otherwise verified on the branch):** animated sea (`water.rs`, `water.wgsl`, an `ExtendedMaterial` over the whole region with depth tint, wind chop and shoreline foam), terrain with fine relief/slope-height-moisture palette/mip-mapped procedural detail texture (`terrain.rs`), harbour slips so the hand-placed piers stand over water (2.5 m ground and water patches cut into the 40 m meshes, `terrain::patches`), roads draped on the shared `terrain::surface` (`scene.rs::strip`), pines removed (treeless tundra), `scripts/capture-visual.py`.
+- **Next batch:** building exteriors (gable fills, trim, foundations, chimneys, signage by function), streetlights and utility poles, characters (clothing, silhouettes), props by place (V20-V50 in the ledger).
+- **Known limits:** the kernel's coarse relief still has oblong hill masses (needs a `sim_core::geography` decision; V02); the preview's pier basins are presentation-only; harbour water is as foamy as open coast (shelter uniform unused); verification so far is `check --graphics`, `unit -p sim_preview` (13 pass) and screenshots at debug profile; no release-profile frame times yet.
+
 ## 18 December 2026 / Backlog sweep (branch claude/backlog-sweep, worktree C:\IsleOfTango-backlog-sweep)
 ## 17 December 2026 / LightStockConserve: the three review blockers in LightStockRun (done, one focused check, committed)
 
