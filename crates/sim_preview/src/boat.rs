@@ -28,7 +28,9 @@ pub fn build(
     feed: Res<Feed>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
+    let model = crate::kenney::scene(&server, "pirate/boat-row-large");
     let cube = meshes.add(Cuboid::default());
     let hull = mats.add(color(0x704a35));
     let trim = mats.add(color(0xd4c4a1));
@@ -37,6 +39,11 @@ pub fn build(
         commands
             .spawn((Skiff(i), Transform::default(), Visibility::Hidden))
             .with_children(|c| {
+                // Kenney row boat (CC0), scaled to the skiff's 5 m length.
+                c.spawn((
+                    SceneRoot(model.clone()),
+                    Transform::from_scale(Vec3::splat(1.8)),
+                ));
                 for (mesh, mat, pos, scale, angle) in [
                     (
                         cube.clone(),
@@ -74,13 +81,18 @@ pub fn build(
                         0.32,
                     ),
                 ] {
-                    c.spawn((
+                    let wake = angle != 0.;
+                    let mut part = c.spawn((
                         Mesh3d(mesh),
                         MeshMaterial3d(mat),
                         Transform::from_translation(pos)
                             .with_rotation(Quat::from_rotation_y(angle))
                             .with_scale(scale),
                     ));
+                    // The box hull stands in only until the model loads.
+                    if !wake {
+                        part.insert(crate::kenney::Stand(model.clone()));
+                    }
                 }
             });
     }

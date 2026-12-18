@@ -5,6 +5,7 @@ mod bridge;
 mod cc0;
 mod goods;
 mod infra;
+mod kenney;
 mod lights;
 mod observer;
 mod panel;
@@ -156,6 +157,7 @@ fn main() {
         }))
         .add_plugins(water::WaterPlugin)
         .add_plugins(cc0::Cc0Plugin)
+        .add_plugins(kenney::KenneyPlugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
             auto_create_primary_context: false,
