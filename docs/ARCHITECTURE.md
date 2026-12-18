@@ -53,3 +53,5 @@ sim_cli/src/chronicle.rs feeds optional stories.rs from each verified ring inter
 
 ## Stations and islands
 A settlement entered by an authored `trail` centre room gets its path from `outposts.rs::lay_station_trails` (the regional road between the two town sites, ending at the centre; `Ground` gives such a centre a foundation). A ferry room carries its own crossing time (`FerryService.minutes`, read by `leg_minutes`). Another island is only a settlement across a ferry for now: `WorldPos.island` and island anchors (decision 0003, slice 5) are still future work, and `production.rs` still assumes 36 minutes for a cross-district haul.
+
+Weekend leisure visits choose among the home settlement's authored visit destination and settlements that name the home settlement as their destination. Selection is seeded; existing travel, weather, and need rules still govern the trip.

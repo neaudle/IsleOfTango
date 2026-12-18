@@ -182,3 +182,8 @@ All 167 tests, release workspace all-targets build, formatting, 7/30/90/365 day 
 3. Follow the pump exchanged in the year sample. Establish identity before asserting it is the same copy. Let a concrete request for a tool affect work. Compare fresh histories for repeated favors and give rare developments priority. Leave the broader wishlist open.
 
 Keep roster and TOML order stable. Use detached scenarios before Sim::restore, one live writer and complete typed events. Do not infer forgiveness or task completion from acceptance of help.
+
+## Reconciliation investigation
+Objective: diagnose seed-42 month contacts_min regression at islands 9ff2e7c in disposable worktree; preserve threshold and verify through sim_doctor. Investigation in progress.
+
+Reproduced unchanged month failure: Tove Lind (76), partners 14, 74, 75, 77. The directed visit graph gave the Bay no intentional visits to Light or Kittiwake. Planning now selects among the authored destination and settlements that point to the current home settlement; travel and weather rules remain in force. The exact release month test passes without lowering the threshold. Doctor CLI seed 42 day 30 --resident 76 reports seven partners for Tove and minimum seven; targeted core test confirms Bay residents reach both small settlement gathering rooms. Release suites passed: sim_core 105 passed, one ignored; sim_doctor 56 passed including the month and scenarios. This is a deterministic seed, not a guarantee across all worlds. Next: reconcile this commit with current main and verify integration; visual application and other seeds have not been checked.
