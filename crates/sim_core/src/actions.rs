@@ -163,7 +163,7 @@ impl Sim {
                     {
                         let note =
                             format!("Packed {} at {}", food.name, self.s.data.rooms[old].name);
-                        self.s.stock[k] -= 1;
+                        self.draw_food(i, k, true);
                         self.edit(i).inventory[item].count += 1;
                         self.s.stats.item_taken += 1;
                         self.log(
@@ -731,6 +731,7 @@ impl Sim {
                     if self.seats[k] >= obj.slots || self.s.stock[k] == 0 {
                         if self.s.stock[k] == 0 {
                             self.defer_counter(i, k);
+                            self.went_without(i, k);
                         }
                         return self.fail(i, "no seat or meal");
                     }
@@ -741,7 +742,7 @@ impl Sim {
                         .collect();
                     let slot = (0..obj.slots).find(|s| !taken.contains(s)).unwrap();
                     self.edit(i).seat = Some(slot);
-                    self.s.stock[k] -= 1;
+                    self.draw_food(i, k, false);
                     self.seats[k] += 1;
                     minutes
                 }

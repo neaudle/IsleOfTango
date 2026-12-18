@@ -11,6 +11,7 @@ impl Sim {
         } else if s.surfaces.len() != s.data.streets().len() {
             return Err("incompatible street network".into());
         }
+        s.rebase_food();
         if s.stats.harvested.is_empty() {
             s.stats.harvested = vec![0; s.data.resources.len()];
         } else if s.stats.harvested.len() != s.data.resources.len() {

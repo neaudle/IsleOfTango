@@ -561,6 +561,9 @@ pub struct State {
     pub stats: Stats,
     pub events: VecDeque<Event>,
     pub stock: Vec<usize>,
+    /// The food ledger: one account per counter; see `food.rs`.
+    #[serde(default)]
+    pub food: Vec<FoodAccount>,
     /// The made objects as saved; see `Sim::things`.
     #[serde(default)]
     pub things: Vec<ThingRecord>,

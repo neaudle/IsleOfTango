@@ -211,6 +211,13 @@ pub enum Payload {
         minutes: u64,
     },
     Decision(Plan),
+    /// Servings moving at a counter outside a meal: see `food.rs`.
+    Food {
+        counter: Id,
+        flow: FoodFlow,
+        servings: usize,
+        left: usize,
+    },
     Service {
         closed: bool,
         confidence: i32,

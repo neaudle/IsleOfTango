@@ -36,7 +36,7 @@ impl Sim {
     }
 
     pub(super) fn refresh_supplies(&mut self, day: u64) {
-        self.s.stock = self.s.data.supplies(self.agents.len());
+        self.food_dawn();
         for (j, r) in self.s.data.resources.iter().enumerate() {
             let supply = self
                 .drainage
@@ -674,7 +674,7 @@ impl Sim {
             (None, None, None, None)
         };
         if let Some(service) = service {
-            self.s.stock[service] += kg;
+            self.land_food(service, kg);
         } else {
             self.s.resources[j].gathered += kg;
         }

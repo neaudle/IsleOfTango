@@ -320,6 +320,14 @@ impl Sim {
                 seed,
                 clock: Clock::default(),
                 stock: data.supplies(n),
+                food: data
+                    .supplies(n)
+                    .into_iter()
+                    .map(|opening| FoodAccount {
+                        opening,
+                        ..FoodAccount::default()
+                    })
+                    .collect(),
                 data,
                 stats: Stats::default(),
                 thing_next: things.len() as u32,
