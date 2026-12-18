@@ -4,7 +4,7 @@
 //! Everything is folded from the kernel's event stream. The "why" of each
 //! beat is the structured `Reason` the decision core attaches to the plan it
 //! took; nothing here re-derives a motive. Repeated activity collapses.
-use sim_core::*;
+use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 struct Note {
@@ -36,7 +36,7 @@ struct Tally {
     needs: BTreeMap<String, u32>,
 }
 
-pub(super) struct Follow {
+pub struct Follow {
     needle: String,
     who: Option<Id>,
     beats: Vec<Beat>,
@@ -48,7 +48,7 @@ fn hm(t: Minute) -> String {
 }
 
 /// The resident a follow request names, if it names one.
-pub(super) fn resident(sim: &Sim, needle: &str) -> Option<Id> {
+pub fn resident(sim: &Sim, needle: &str) -> Option<Id> {
     let n = needle.to_lowercase();
     let people = &sim.state().data.people;
     people
@@ -119,6 +119,17 @@ fn reasoning(why: &Reason) -> String {
 }
 
 impl Follow {
+    /// The followed resident's recent days, told from the kernel's bounded
+    /// event ring: what a live observer can show without keeping a history.
+    pub fn recent(sim: &Sim, who: Id) -> String {
+        let mut f = Self::new("");
+        f.who = Some(who);
+        for e in sim.state().events.iter() {
+            f.observe(sim, e);
+        }
+        f.render(sim)
+    }
+
     pub fn new(needle: &str) -> Self {
         Self {
             needle: needle.to_string(),
@@ -295,7 +306,13 @@ impl Follow {
                 Some(Act::Personal) => "on their own time",
                 _ => continue,
             };
-            *shape.entry(b.time / 1440).or_default().entry(word).or_default() += until - b.time;
+            // A night's sleep belongs to both days it lies across.
+            let mut from = b.time;
+            while from < until {
+                let to = until.min((from / 1440 + 1) * 1440);
+                *shape.entry(from / 1440).or_default().entry(word).or_default() += to - from;
+                from = to;
+            }
         }
         let mut day = u64::MAX;
         for b in &self.beats {

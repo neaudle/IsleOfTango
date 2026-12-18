@@ -18,6 +18,7 @@ mod households;
 mod invariants;
 mod inventory;
 mod knowledge;
+pub mod narrative;
 mod layout;
 mod objects;
 mod outposts;
