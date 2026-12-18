@@ -594,7 +594,7 @@ mod tests {
         assert_eq!(sim.carried_meal(i), Some(item));
         assert_eq!(sim.carried_meal(j), None);
         assert_eq!(sim.get(j).inventory[item].count, 0);
-        let plan = Plan {
+        let plan = Plan { why: None,
             packed: None,
             act: Personal,
             to: room,

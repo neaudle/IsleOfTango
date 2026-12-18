@@ -802,7 +802,7 @@ mod tests {
         let mut sim = Sim::restore(state, agents).unwrap();
         sim.run_plan(
             0,
-            Plan {
+            Plan { why: None,
                 packed: None,
                 errand: None,
                 chore: None,
@@ -891,7 +891,7 @@ mod tests {
             s.s.stock[0] = stock;
             s.run_plan(
                 0,
-                Plan {
+                Plan { why: None,
                     packed: None,
                     errand: None,
                     chore: None,
@@ -928,7 +928,7 @@ mod tests {
             s.edit(i).room = 1;
             s.run_plan(
                 i,
-                Plan {
+                Plan { why: None,
                     packed: None,
                     errand: None,
                     chore: None,
@@ -956,7 +956,7 @@ mod tests {
         relocate(&mut sim, 1, ferry);
         sim.run_plan(
             0,
-            Plan {
+            Plan { why: None,
                 packed: None,
                 errand: None,
                 chore: None,
@@ -972,7 +972,7 @@ mod tests {
         assert_eq!(sim.ferry_reserved[ferry], 1);
         sim.run_plan(
             1,
-            Plan {
+            Plan { why: None,
                 packed: None,
                 errand: None,
                 chore: None,
@@ -1021,7 +1021,7 @@ mod tests {
         relocate(&mut sim, 0, harbor);
         sim.run_plan(
             0,
-            Plan {
+            Plan { why: None,
                 packed: None,
                 errand: None,
                 chore: None,
@@ -1056,7 +1056,7 @@ mod tests {
         relocate(&mut sim, 0, harbor);
         sim.run_plan(
             0,
-            Plan {
+            Plan { why: None,
                 packed: None,
                 errand: None,
                 chore: None,

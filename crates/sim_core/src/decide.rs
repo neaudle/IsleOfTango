@@ -1,0 +1,1054 @@
+//! How a resident decides what to do next.
+//!
+//! One pipeline, read-only over the world so a batch can be evaluated in
+//! parallel:
+//!
+//! 1. A [`Ctx`] is read off the resident: body, hour, needs, the intention held.
+//! 2. Every [`Provider`] in [`PROVIDERS`] offers options, each tagged with the
+//!    [`Need`] it serves and a [`Reason`] recording the provider's own worth.
+//! 3. Every [`Bias`] in [`BIASES`] (temperament, bonds, memory, commitment)
+//!    nudges those worths and names its nudge on the reason.
+//! 4. Constraints (illness, the wind bulletin) have the last word.
+//! 5. The best option is taken; its reason says what it carried on or dropped.
+//!
+//! To teach residents something new, add a provider or a bias to the
+//! registry. Nothing else scores options.
+
+use super::*;
+
+/// How many of the options weighed at a decision the resident keeps for the observer.
+const WEIGHED: usize = 4;
+/// An intention older than this is a habit of the morning, not a commitment.
+const INTENT_MINUTES: Minute = 360;
+
+/// What a resident knows at the moment of deciding. Built once per decision
+/// and shared by every provider and bias.
+pub(crate) struct Ctx<'a> {
+    pub i: Id,
+    pub a: &'a Agent,
+    pub p: &'a Person,
+    pub now: Minute,
+    pub hour: u64,
+    pub workday: bool,
+    pub noise: i32,
+    pub local: Id,
+    pub home: Id,
+    /// The counter they would eat at, and whether they know it is out.
+    pub service: Id,
+    pub service_out: bool,
+    pub avoid: bool,
+    /// A meal in hand, or in the larder of the home they are in.
+    pub packed: Option<Id>,
+    pub bedtime: bool,
+    /// What a shift is worth right now.
+    pub work: i32,
+    pub needs: Needs,
+}
+
+/// The options offered so far at one decision.
+pub(crate) struct Offers<'a> {
+    cx: &'a Ctx<'a>,
+    provider: &'static str,
+    pub options: Vec<Plan>,
+}
+
+impl Offers<'_> {
+    /// Offer one option. The walk to another room costs a little, and says so.
+    pub fn add(&mut self, need: Need, act: Act, to: Id, score: i32, peer: Option<Id>) -> &mut Plan {
+        let cx = self.cx;
+        let mut why = Reason {
+            provider: self.provider.into(),
+            need,
+            urgency: cx.needs.of(need),
+            base: score,
+            ..Reason::default()
+        };
+        let walk = if cx.a.room == to { 0 } else { 6 };
+        if walk != 0 {
+            why.factors.push(("walk".into(), -walk));
+        }
+        self.options.push(Plan {
+            packed: if act == Eat { cx.packed } else { None },
+            errand: None,
+            chore: None,
+            act,
+            to,
+            score: score - walk,
+            peer,
+            why: Some(why),
+        });
+        self.options.last_mut().unwrap()
+    }
+}
+
+/// A source of things to do. Providers are stateless and read-only.
+pub(crate) trait Provider: Sync {
+    fn name(&self) -> &'static str;
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers);
+}
+
+/// Something that tilts worths without offering anything itself: who the
+/// resident is, whom they are close to, what they remember, what they meant to do.
+pub(crate) trait Bias: Sync {
+    fn name(&self) -> &'static str;
+    /// The nudge for one option, or 0.
+    fn nudge(&self, sim: &Sim, cx: &Ctx, option: &Plan) -> i32;
+}
+
+/// Every provider, in the order their options are listed. Order breaks ties.
+pub(crate) static PROVIDERS: &[&dyn Provider] = &[
+    &Body, &Shift, &Haulage, &Repose, &Leisure, &Company, &Errands, &Chores,
+];
+
+/// Every bias, applied in order.
+pub(crate) static BIASES: &[&dyn Bias] = &[&Temperament, &Bonds, &Memory, &Commitment];
+
+fn need_of(o: &Plan) -> Need {
+    o.why.as_ref().map_or(Need::Play, |w| w.need)
+}
+
+/// Move an option's worth and write the move on its reason.
+fn nudge(o: &mut Plan, name: &str, d: i32) {
+    if d == 0 {
+        return;
+    }
+    o.score += d;
+    if let Some(w) = &mut o.why {
+        w.factors.push((name.into(), d));
+    }
+}
+
+/// Sleep and meals; a machine's servicing.
+struct Body;
+impl Provider for Body {
+    fn name(&self) -> &'static str {
+        "body"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let (a, p) = (cx.a, cx.p);
+        if p.machine.is_some() {
+            let score = if a.fatigue >= 1100 || a.strain > 500 { 400 } else { a.fatigue / 15 };
+            out.add(Need::Upkeep, Service, p.home, score, None);
+            return;
+        }
+        let bedtime = cx.bedtime;
+        out.add(Need::Sleep, Sleep, p.home, if bedtime { 350 } else { a.fatigue / 12 }, None);
+        if let Some(item) = cx.packed {
+            // Prefer a full portion, but don't buy a second meal just
+            // because the one in hand is a little larger than needed.
+            let due = a.hunger >= sim.s.data.items[item].hunger
+                || (bedtime && a.hunger + sim.s.data.bodies[p.body].sleep as i32 / 3 + 25 > 430);
+            out.add(Need::Food, Eat, a.room, a.hunger / 2 + if due { 270 } else { 0 }, None);
+        } else if !cx.service_out {
+            let counter = &sim.s.data.objects[cx.service];
+            // Leave enough margin to finish breakfast after a full night's sleep.
+            let body = &sim.s.data.bodies[p.body];
+            let mut overnight = body.sleep / 3 + counter.minutes;
+            if bedtime {
+                overnight += sim.travel_minutes(cx.i, a.room, p.home)
+                    + sim.travel_minutes(cx.i, p.home, counter.room);
+            }
+            let due = i64::from(a.hunger) + overnight as i64 > 430;
+            out.add(
+                Need::Food,
+                Eat,
+                counter.room,
+                a.hunger / 2 + if due { if bedtime { 270 } else { 250 } } else { 0 },
+                None,
+            );
+        }
+    }
+}
+
+/// The day's work, at the workplace or the far site.
+struct Shift;
+impl Provider for Shift {
+    fn name(&self) -> &'static str {
+        "work"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
+        // A day at the far site is only for someone who can last it: fed well
+        // enough for the walk out, the shift and the walk back, and home
+        // before dark. Otherwise the shift is at the workplace.
+        let site = sim
+            .field_trip(i, p.job)
+            .filter(|&field| {
+                let out = sim.travel_minutes(i, a.room, field);
+                let back = sim.travel_minutes(i, field, p.home);
+                a.hunger as u64 + out + 100 + back < 420
+                    && now % 1440 + out + 100 + back < 19 * 60
+                    && !(matches!(sim.s.data.rooms[field].portal, Portal::Sea)
+                        && sim.bulletin_warns_of_sea(i, out + 100 + back))
+            })
+            .unwrap_or(p.job);
+        out.add(Need::Purpose, Work, site, cx.work, None);
+    }
+}
+
+/// Carrying what work waits on: a material for the bench, a part for the station.
+struct Haulage;
+impl Provider for Haulage {
+    fn name(&self) -> &'static str {
+        "haulage"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let (i, a, p) = (cx.i, cx.a, cx.p);
+        let on_shift = p.machine.is_none() && (8..17).contains(&cx.hour) && cx.workday;
+        // A fetch is worth the work it unblocks and no more, so it is done on
+        // the clock the work it frees is done on.
+        if on_shift && let Some(asked) = sim.material_request(i) {
+            out.add(Need::Purpose, Act::Fetch, asked.from, cx.work + 45, None);
+        }
+        // The walk costs meals like any far trip: only for one fed enough
+        // to last out, over and back with the hour at the depot.
+        if on_shift
+            && let Some(run) = sim.order_offer(i)
+            && a.hunger as u64
+                + sim.travel_minutes(i, a.room, run.depot)
+                + sim.travel_minutes(i, run.depot, run.station)
+                + 60
+                < 420
+        {
+            out.add(Need::Purpose, Act::Supply, run.depot, cx.work + 40, None);
+        }
+        // The same walk walked back, with the part in hand.
+        if let Some(to) = sim.carry_home(i) {
+            out.add(Need::Purpose, Act::Supply, to, cx.work + 40, None);
+        }
+    }
+}
+
+/// Rest at home for a strained, cold or tired body.
+struct Repose;
+impl Provider for Repose {
+    fn name(&self) -> &'static str {
+        "rest"
+    }
+    fn offer(&self, _: &Sim, cx: &Ctx, out: &mut Offers) {
+        let a = cx.a;
+        out.add(Need::Ease, Rest, cx.p.home, a.strain / 3 + a.cold + a.fatigue / 23, None);
+    }
+}
+
+/// What the resident does for the pleasure of it: the hall, a pastime, a
+/// weekend abroad, the feast, company in a gale.
+struct Leisure;
+impl Provider for Leisure {
+    fn name(&self) -> &'static str {
+        "leisure"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let (i, a, p, now, hour, noise) = (cx.i, cx.a, cx.p, cx.now, cx.hour, cx.noise);
+        let towns = &sim.s.data.index.towns;
+        let town = &towns[cx.local];
+        let gather = if sim.agents.len() >= VILLAGE
+            && p.machine.is_none()
+            && cx.local == cx.home
+            && !cx.workday
+            && (9..16).contains(&hour)
+            && a.hunger < 175
+            // A handful of neighbours is a short list of company: the crew of a
+            // station or a hamlet wants the weekend in the larger town more
+            // than a village that has everyone it knows around it.
+            && noise >= if sim.settlement_size(cx.local) < 12 { 30 } else { 39 }
+        {
+            // A settlement can also visit places that name it as their destination.
+            let mut destinations = vec![town.visit];
+            destinations.extend(towns.iter().enumerate().filter_map(|(id, other)| {
+                (id != cx.local && other.visit == cx.local && id != town.visit).then_some(id)
+            }));
+            let choice = draw(sim.s.seed, i, now + 31) as usize % destinations.len();
+            towns[destinations[choice]].gather
+        } else if noise + p.social > 62 {
+            town.gather
+        } else {
+            p.home
+        };
+        let (gathering, appeal) = sim
+            .leisure_offer(i)
+            .map_or((gather, 0i64), |(_, room, _, appeal)| (room, appeal));
+        // A pastime is worth the hour it takes and no more: it never outranks
+        // a meal that is due or the night's sleep.
+        let appeal = appeal
+            .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
+            .max(0) as i32;
+        let need = if gathering == p.home { Need::Play } else { Need::Company };
+        out.add(need, Personal, gathering, 45 + noise + a.mood + appeal, None);
+        // A gale blowing at dusk makes people want company.
+        if sim.weather().wind_kmh >= 45
+            && (17..21).contains(&hour)
+            && cx.local == cx.home
+            && p.machine.is_none()
+            && a.hunger < 230
+            && a.fatigue < 900
+        {
+            out.add(Need::Company, Personal, town.gather, 60 + noise + p.social / 4, None);
+        }
+        if let Some((room, score)) = sim.festival_pull(i, cx.local) {
+            out.add(Need::Company, Personal, room, score + noise, None);
+        }
+    }
+}
+
+/// People: a favor to return where it was done, someone at hand to talk to.
+struct Company;
+impl Provider for Company {
+    fn name(&self) -> &'static str {
+        "company"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
+        // Return close to when the favor happened, using only the debtor's own
+        // memory of the time and place. The creditor may be elsewhere.
+        if a.hunger < 230
+            && a.fatigue < 900
+            && now >= a.last_chat + 115
+            && let Some((j, room, _, walk)) = a
+                .bonds
+                .iter()
+                .filter_map(|(&j, b)| {
+                    let (room, when) = b.revisit?;
+                    if now < when + 1440 || sim.s.data.district(room) != cx.local || room == a.room {
+                        return None;
+                    }
+                    let walk = sim.travel_minutes(i, a.room, room);
+                    let arrival = now + walk;
+                    let gap = (arrival % 1440).abs_diff(when % 1440);
+                    (gap.min(1440 - gap) <= 60).then_some((j, room, when, walk))
+                })
+                .min_by_key(|&(_, _, when, _)| when)
+        {
+            out.add(
+                Need::Company,
+                Personal,
+                room,
+                44 + p.community / 2 + p.duty / 4 + cx.noise / 2 - (walk / 5) as i32,
+                Some(j),
+            );
+        }
+        if let Some((j, score)) = sim.contact(i) {
+            out.add(Need::Company, Talk, a.room, score, Some(j));
+        }
+    }
+}
+
+/// A small adventure or task, weighed beside the pastime.
+struct Errands;
+impl Provider for Errands {
+    fn name(&self) -> &'static str {
+        "errands"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((k, room, appeal)) = sim.errand_offer(cx.i) {
+            out.add(Need::Play, Personal, room, 45 + cx.noise + cx.a.mood + appeal, None)
+                .errand = Some(k);
+        }
+    }
+}
+
+/// An everyday chore: the floor, the dishes, the larder, a pot to borrow.
+struct Chores;
+impl Provider for Chores {
+    fn name(&self) -> &'static str {
+        "chores"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some(o) = sim.chore_offer(cx.i) {
+            out.add(Need::Order, Personal, o.room, o.score, o.peer).chore = Some(o.chore);
+        }
+    }
+}
+
+/// Who the resident is: the sociable lean to company, the dutiful to work
+/// and the home. Small, so it tips close calls and never overrules the body.
+struct Temperament;
+impl Bias for Temperament {
+    fn name(&self) -> &'static str {
+        "temperament"
+    }
+    fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        if cx.p.machine.is_some() {
+            return 0;
+        }
+        let lean = |trait_: i32| ((trait_ - 50) / 8).clamp(-6, 6);
+        match need_of(o) {
+            Need::Company => lean(cx.p.social),
+            Need::Purpose => lean(cx.p.duty),
+            Need::Order => lean(cx.p.community),
+            _ => 0,
+        }
+    }
+}
+
+/// Whom the option is with: a friend is worth going to, an open quarrel is not.
+struct Bonds;
+impl Bias for Bonds {
+    fn name(&self) -> &'static str {
+        "bond"
+    }
+    fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        let Some(b) = o.peer.and_then(|j| cx.a.bonds.get(&j)) else {
+            return 0;
+        };
+        // Returning a favor is how a quarrel gets mended; only idle talk shies from it.
+        if b.rift.is_some() && o.act == Talk {
+            -8
+        } else if b.friends.is_some() {
+            6
+        } else {
+            (b.trust / 20).clamp(-4, 4)
+        }
+    }
+}
+
+/// What the resident remembers: turned back at the ferry by wind within the
+/// day, they are slow to set out across the water again.
+struct Memory;
+impl Bias for Memory {
+    fn name(&self) -> &'static str {
+        "memory"
+    }
+    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        let Some((_, when)) = cx.a.turned_back else {
+            return 0;
+        };
+        if cx.now >= when + 1440
+            || matches!(o.act, Eat | Sleep | Rest)
+            || sim.s.data.district(o.to) == cx.local
+            || sim.ferry_leg(cx.i, cx.a.room, o.to).is_none()
+        {
+            return 0;
+        }
+        -15
+    }
+}
+
+/// What the resident already meant to do: carrying on is worth a little more
+/// than starting something else, so a close rival does not pull them off it.
+struct Commitment;
+impl Bias for Commitment {
+    fn name(&self) -> &'static str {
+        "commitment"
+    }
+    fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        match cx.a.intention {
+            Some(g) if carries_on(&g, o, cx.now) => g.commitment,
+            _ => 0,
+        }
+    }
+}
+
+fn carries_on(g: &Intention, o: &Plan, now: Minute) -> bool {
+    // Sleep and meals end when the body says so, not when the will does.
+    now < g.since + INTENT_MINUTES
+        && g.act == o.act
+        && g.to == o.to
+        && g.need == need_of(o)
+        && !matches!(g.need, Need::Food | Need::Sleep | Need::Upkeep)
+}
+
+impl Sim {
+    /// How pressing each of a resident's needs is right now.
+    pub fn needs(&self, i: Id) -> Needs {
+        let a = self.get(i);
+        let p = &self.s.data.people[i];
+        let now = self.s.clock.now;
+        let hour = now % 1440 / 60;
+        let pct = |v: i32, full: i32| (v * 100 / full).clamp(0, 100);
+        let on_shift = (8..17).contains(&hour) && now / 1440 % 7 < 5;
+        Needs {
+            food: pct(a.hunger, 430),
+            sleep: pct(a.fatigue, 1030),
+            ease: pct(a.strain / 3 + a.cold, 200),
+            purpose: if on_shift { pct(60 + p.duty / 3, 100) } else { 10 },
+            company: pct(((now.saturating_sub(a.last_chat)) / 6) as i32 + p.social / 2, 300),
+            play: pct(100 - a.mood, 200),
+            order: 0,
+        }
+    }
+
+    /// The intention a taken plan leaves the resident holding.
+    pub(super) fn intend(&mut self, i: Id, plan: &Plan) {
+        let Some(why) = &plan.why else { return };
+        let now = self.s.clock.now;
+        let duty = self.s.data.people[i].duty;
+        let a = self.edit(i);
+        if why.interrupted.is_some() {
+            a.interruptions += 1;
+        }
+        a.intention = Some(match a.intention {
+            Some(g) if why.committed => Intention { steps: g.steps + 1, ..g },
+            _ => Intention {
+                need: why.need,
+                act: plan.act,
+                to: plan.to,
+                since: now,
+                // The dutiful hold to a course harder.
+                commitment: (8 + duty / 10).clamp(4, 20),
+                steps: 0,
+            },
+        });
+    }
+
+    fn context(&self, i: Id) -> Ctx<'_> {
+        let a = self.get(i);
+        let p = &self.s.data.people[i];
+        let now = self.s.clock.now;
+        let hour = now % 1440 / 60;
+        let workday = now / 1440 % 7 < 5;
+        let noise = (draw(self.s.seed, i, now) % 45) as i32;
+        let local = self.s.data.district(a.room);
+        let town = &self.s.data.index.towns[local];
+        let home = self.s.data.district(p.home);
+        let avoid = a.belief.as_ref().is_some_and(|b| {
+            b.district == local && b.day == now / 1440 && b.closed && b.confidence >= 40
+        });
+        let preferred = if avoid || noise < 12 { town.backup } else { town.primary };
+        let other = |k: Id| if k == town.primary { town.backup } else { town.primary };
+        // They can see a thin counter in front of them, not the exact
+        // supplies at two distant establishments.
+        let service = if self.s.data.index.counters[a.room] == Some(preferred)
+            && self.s.stock[preferred] <= self.s.data.index.diners[local] / 2
+        {
+            other(preferred)
+        } else {
+            preferred
+        };
+        let waiting = |k: Id| a.retry_meal.get(&k).is_some_and(|&until| now < until);
+        let service = if waiting(service) { other(service) } else { service };
+        // A meal in hand, or else one in the larder of the home they are in.
+        let packed = self.carried_meal(i).or_else(|| {
+            (a.room == p.home && p.machine.is_none())
+                .then(|| self.larder_meal(p.home))
+                .flatten()
+        });
+        let work = (if (p.machine.is_some() && (hour + i as u64) % 8 < 4)
+            || (8..17).contains(&hour) && workday
+        {
+            90 + p.duty / 3
+        } else {
+            -30
+        }) + self.work_supply_adjustment_for(i, p.job)
+            - (a.money.min(40) / 2) as i32;
+        Ctx {
+            i,
+            a,
+            p,
+            now,
+            hour,
+            workday,
+            noise,
+            local,
+            home,
+            service,
+            service_out: waiting(service),
+            avoid,
+            packed,
+            bedtime: a.fatigue > 1030 || !(6..22).contains(&hour) && a.fatigue > 650,
+            work,
+            needs: self.needs(i),
+        }
+    }
+
+    /// The plan taken, the score trace, the few options that came closest,
+    /// best first, and what the bulletin talked the resident out of, if it
+    /// changed the pick: the observer's account of why.
+    pub(super) fn choose(&self, i: Id) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
+        let cx = self.context(i);
+        let (a, p, now) = (cx.a, cx.p, cx.now);
+        let mut out = Offers { cx: &cx, provider: "", options: vec![] };
+        for provider in PROVIDERS {
+            out.provider = provider.name();
+            provider.offer(self, &cx, &mut out);
+        }
+        let mut options = out.options;
+        for bias in BIASES {
+            for o in options.iter_mut() {
+                let d = bias.nudge(self, &cx, o);
+                nudge(o, bias.name(), d);
+            }
+        }
+        let best_of = |options: &[Plan]| {
+            options
+                .iter()
+                .enumerate()
+                .max_by_key(|&(k, o)| (o.score, std::cmp::Reverse(k)))
+                .map(|(k, _)| k)
+                .unwrap()
+        };
+        let unheeded = best_of(&options);
+        // Constraints have the last word, and sign what they changed.
+        let before: Vec<i32> = options.iter().map(|o| o.score).collect();
+        self.heed_illness(i, &mut options);
+        for (o, &was) in options.iter_mut().zip(&before) {
+            if let Some(w) = &mut o.why && o.score != was {
+                w.factors.push(("illness".into(), o.score - was));
+            }
+        }
+        let before: Vec<i32> = options.iter().map(|o| o.score).collect();
+        let outlook = self.heed_bulletin(i, &mut options);
+        for (o, &was) in options.iter_mut().zip(&before) {
+            if let Some(w) = &mut o.why && o.score != was {
+                w.factors.push(("bulletin".into(), o.score - was));
+            }
+        }
+        let chosen = best_of(&options);
+        if let Some(g) = a.intention.filter(|g| now < g.since + INTENT_MINUTES) {
+            let carried = carries_on(&g, &options[chosen], now);
+            if let Some(w) = &mut options[chosen].why {
+                w.committed = carried;
+                // Finishing a meal or a night is not an interruption.
+                if !carried && !matches!(g.need, Need::Food | Need::Sleep | Need::Upkeep) {
+                    w.interrupted = Some(g.need);
+                }
+            }
+        }
+        let best = options[chosen].clone();
+        let brief: Vec<String> = options
+            .iter()
+            .map(|o| {
+                format!(
+                    "{:?}@{}={} [{}]",
+                    o.act,
+                    o.to,
+                    o.score,
+                    o.why.as_ref().map(Reason::explain).unwrap_or_default()
+                )
+            })
+            .collect();
+        let mut trace = format!(
+            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?} | {}",
+            a.hunger,
+            a.fatigue,
+            a.strain,
+            p.duty,
+            a.mood,
+            cx.noise,
+            cx.avoid,
+            self.s.data.index.counters[a.room].map(|k| self.s.stock[k]),
+            brief.join("; ")
+        );
+        for (&k, &until) in &a.retry_meal {
+            if until > now
+                && let Some(service) = self.s.data.objects.get(k)
+            {
+                trace.push_str(&format!(
+                    " | {} unavailable, retry after minute {until}",
+                    self.s.data.rooms[service.room].name
+                ));
+            }
+        }
+        let gave_way = outlook
+            .filter(|_| chosen != unheeded)
+            .map(|(wind_kmh, limit)| GaveWay {
+                act: options[unheeded].act,
+                to: options[unheeded].to,
+                wind_kmh,
+                limit,
+            });
+        let mut weighed = options.clone();
+        weighed.sort_by_key(|o| std::cmp::Reverse(o.score));
+        let mut seen = vec![];
+        weighed.retain(|o| {
+            let key = (o.act, o.to, o.peer, o.errand, o.chore);
+            let fresh = !seen.contains(&key);
+            seen.push(key);
+            fresh
+        });
+        weighed.truncate(WEIGHED);
+        (best, trace, weighed, gave_way)
+    }
+
+    /// Where the bulletin changes the ferry's worth to this resident: a
+    /// crossing the bulletin expects the wind to suspend is not worth setting
+    /// out for, and a resident on the far shore with a gale expected within
+    /// five hours wants to be home before it. Returns the forecast wind and
+    /// the ferry's limit when it applied.
+    fn heed_bulletin(&self, i: Id, options: &mut [Plan]) -> Option<(u64, u64)> {
+        let a = self.get(i);
+        // Only a resident who has heard the current bulletin plans by it.
+        if a.heard < self.bulletin_issued() || self.ignores_bulletin(i) {
+            return None;
+        }
+        let home = self.s.data.people[i].home;
+        let now = self.s.clock.now;
+        let local = self.s.data.district(a.room);
+        let mut used = None;
+        for o in options.iter_mut() {
+            // A meal that is due is never worth less for the wind. Measured over
+            // a month, beating the gale home on a hungry stomach left 73 unmet
+            // meals against 6 when only the well fed hurry.
+            if o.act == Eat {
+                continue;
+            }
+            // Going home to rest, or to bed after dark, is never worth less for
+            // the wind, and the well fed hurry to it.
+            let home_bound = o.to == home
+                && self.s.data.district(home) != local
+                && (o.act == Rest || o.act == Sleep && !(6..18).contains(&(now % 1440 / 60)));
+            if home_bound && a.hunger >= HOME_HUNGER {
+                continue;
+            }
+            let homeward = home_bound;
+            if self.s.data.district(o.to) == local && !homeward {
+                continue;
+            }
+            let Some((depart, limit)) = self.ferry_leg(i, a.room, o.to) else {
+                continue;
+            };
+            if homeward {
+                if let Some(t) = self.expected_gale(i, depart, now + 300, limit) {
+                    o.score += 60;
+                    used = Some((self.believed_wind(i, t), limit));
+                }
+            } else if let Some(t) = self.expected_gale(i, depart, depart, limit) {
+                o.score -= 70;
+                used = Some((self.believed_wind(i, t), limit));
+            }
+        }
+        used
+    }
+
+    /// How many residents call this settlement home.
+    fn settlement_size(&self, town: Id) -> usize {
+        let d = &self.s.data;
+        d.people
+            .iter()
+            .filter(|p| p.machine.is_none() && d.district(p.home) == town)
+            .count()
+    }
+
+    /// The minute the resident would board the ferry on the way to `to`, and
+    /// the wind that ferry will not sail in.
+    fn ferry_leg(&self, i: Id, from: Id, to: Id) -> Option<(Minute, u64)> {
+        let (mut at, mut t) = (from, self.s.clock.now);
+        for next in self.s.data.route_for(i, from, to)? {
+            if let Some(ferry) = self.s.data.ferry_between(at, next) {
+                return Some((t, self.s.data.ferry_max_wind(ferry)));
+            }
+            t += self.paced_minutes(i, self.leg_minutes(at, next));
+            at = next;
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_forecast_gale_keeps_a_resident_ashore_and_sends_a_visitor_home() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let ferry = crate::tests::room(&sim.s.data, "bay-ferry");
+        sim.s.data.rooms[ferry].ferry.as_mut().unwrap().max_wind_kmh = 0;
+        let home = sim.s.data.people[0].home;
+        let local = sim.s.data.district(home);
+        let away = sim
+            .s
+            .data
+            .index
+            .towns
+            .iter()
+            .position(|t| sim.s.data.district(t.gather) != local)
+            .map(|k| sim.s.data.index.towns[k].gather)
+            .unwrap();
+        crate::tests::relocate(&mut sim, 0, away);
+        {
+            let a = sim.edit(0);
+            a.hunger = 0;
+            a.fatigue = 700;
+            a.mood = 200;
+        }
+        // The bulletin cannot promise calm against a ferry that sails in no wind.
+        let option = |act, to| Plan { why: None,
+            packed: None,
+            errand: None,
+            chore: None,
+            act,
+            to,
+            peer: None,
+            score: 0,
+        };
+        let mut options = [option(Rest, home), option(Personal, away)];
+        let (wind, limit) = sim.heed_bulletin(0, &mut options).unwrap();
+        assert!(wind > limit);
+        assert_eq!(
+            options[0].score, 60,
+            "the one at the far shore hurries home"
+        );
+        // A resident ashore at home does not cross for pleasure.
+        let mut ashore = Sim::new(42, VILLAGE);
+        ashore.s.data.rooms[ferry]
+            .ferry
+            .as_mut()
+            .unwrap()
+            .max_wind_kmh = 0;
+        let mut options = [option(Personal, away), option(Rest, home)];
+        assert!(ashore.heed_bulletin(0, &mut options).is_some());
+        assert_eq!(options[0].score, -70);
+        assert_eq!(options[1].score, 0);
+        // A hungry visitor is not sent home by the same bulletin.
+        sim.edit(0).hunger = 400;
+        let mut options = [option(Rest, home)];
+        assert!(sim.heed_bulletin(0, &mut options).is_none());
+        // Where the ferry sails in any wind the bulletin changes nothing.
+        let mut calm = Sim::new(42, VILLAGE);
+        crate::tests::relocate(&mut calm, 0, away);
+        calm.edit(0).hunger = 0;
+        assert!(calm.choose(0).3.is_none());
+    }
+    #[test]
+    fn packed_food_does_not_pull_a_hungry_visitor_across_the_ferry() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let data = &sim.s.data;
+        let local = data.index.towns[data.district(data.people[0].home)].visit;
+        let room = data.index.towns[local].gather;
+        let meal = data
+            .items
+            .iter()
+            .position(|m| m.category == "meal")
+            .unwrap();
+        crate::tests::relocate(&mut sim, 0, room);
+        let a = sim.edit(0);
+        a.inventory[meal].count = 1;
+        a.hunger = 390;
+        let plan = sim.choose(0).0;
+        assert_eq!(plan.act, Eat);
+        assert_eq!(plan.to, room);
+        assert_eq!(plan.packed, Some(meal));
+        sim.run_plan(0, plan);
+        let end = sim.get(0).end;
+        sim.advance(end);
+        assert_eq!(sim.get(0).inventory[meal].count, 0);
+        assert!(
+            sim.state()
+                .events
+                .iter()
+                .any(|e| e.actor == 0 && e.room == room && e.kind == "use")
+        );
+    }
+    #[test]
+    fn a_portion_in_hand_is_the_only_meal_its_carrier_is_offered() {
+        // A portion in hand cancels the counter offer. Offering the counter
+        // beside it was measured on this tree: the seed-42 month went from 6
+        // unmet hunger checks to 14 and the year from 247 checks and 98 episodes
+        // to 391 and 160, with 1,783 more ferry departures suspended by wind,
+        // while the portion was still spent mid-morning at hunger 238 against a
+        // line of 430 and every check landed on a day with no portion wrapped
+        // yet. See docs/investigations/hunger-counter-2026-12-17.md.
+        let mut sim = Sim::new(42, VILLAGE);
+        let (meal, relief, overnight) = {
+            let data = &sim.s.data;
+            let meal = data
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| m.category == "meal")
+                .max_by_key(|(_, m)| m.hunger)
+                .unwrap()
+                .0;
+            let body = &data.bodies[data.people[0].body];
+            let town = &data.index.towns[data.district(data.people[0].home)];
+            (
+                meal,
+                data.items[meal].hunger,
+                (body.sleep / 3 + data.objects[town.primary].minutes) as i64,
+            )
+        };
+        // An evening that already owes a breakfast: the full portion in hand is
+        // a minute short of being due, while a counter meal across the night is.
+        let hunger = (0..relief)
+            .rev()
+            .find(|&h| i64::from(h) + overnight > 430)
+            .expect("an evening that owes a breakfast");
+        let room = sim.get(0).room;
+        {
+            let a = sim.edit(0);
+            a.inventory.fill(ItemStack::default());
+            a.inventory[meal].count = 1;
+            (a.hunger, a.fatigue, a.strain, a.cold, a.mood) = (hunger, 0, 0, 0, 0);
+        }
+        let (plan, trace, _, _) = sim.choose(0);
+        assert_eq!(
+            (plan.act, plan.packed, plan.to),
+            (Eat, Some(meal), room),
+            "{trace}"
+        );
+        assert_eq!(
+            trace.matches("act: Eat").count(),
+            1,
+            "a portion in hand leaves the counter off the offer: {trace}"
+        );
+        // Empty the same hands and the breakfast the evening owes is offered.
+        sim.edit(0).inventory.fill(ItemStack::default());
+        let (plan, trace, _, _) = sim.choose(0);
+        assert_eq!((plan.act, plan.packed), (Eat, None), "{trace}");
+        assert_ne!(plan.to, room, "{trace}");
+        assert_eq!(trace.matches("act: Eat").count(), 1, "{trace}");
+    }
+    #[test]
+    fn lunch_from_an_owned_bag_uses_no_service_even_at_an_empty_counter() {
+        let (mut s, mut people) = Sim::initial_state(42, VILLAGE);
+        let counter = s.data.index.towns[0].primary;
+        let room = s.data.objects[counter].room;
+        s.stock[counter] = 0;
+        let bag = s
+            .data
+            .containers
+            .iter()
+            .position(|c| c.owner == Some(0))
+            .unwrap();
+        let meal = s
+            .data
+            .items
+            .iter()
+            .position(|m| m.key == "pantry-bread")
+            .unwrap();
+        let relief = s.data.items[meal].hunger;
+        s.container_inventory[bag][meal].count = 1;
+        people[0].room = room;
+        people[0].target = room;
+        people[0].hunger = 390;
+        let mut sim = Sim::restore(s, people).unwrap();
+        let plan = sim.choose(0).0;
+        assert_eq!(plan.packed, Some(meal));
+        assert!(sim.reason(0, &plan).is_empty());
+        sim.run_plan(0, plan);
+        assert_eq!(sim.container_item_count(bag, meal), Some(0));
+        assert_eq!(sim.get(0).seat, None);
+        let (s, people) = sim.snapshot();
+        let mut sim = Sim::restore(s, people).unwrap();
+        assert_eq!(sim.occupied_seats()[counter], 0);
+        sim.advance(25);
+        assert_eq!(sim.get(0).inventory[meal].count, 0);
+        assert_eq!(sim.get(0).hunger, 390 + 25 - relief);
+        assert_eq!(sim.state().stock[counter], 0);
+        assert!(sim.state().events.iter().any(|e| e.actor == 0
+            && matches!(
+                e.payload,
+                Payload::Activity {
+                    act: Eat,
+                    object: None,
+                    ..
+                }
+            )));
+        sim.check();
+    }
+    #[test]
+    fn distant_stock_does_not_change_a_private_meal_decision() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.edit(0).hunger = 390;
+        let first = sim.choose(0).0;
+        let counter = sim.s.data.counter(first.to);
+        sim.s.stock[counter] = 0;
+        assert_eq!(sim.choose(0).0.to, first.to);
+        crate::tests::relocate(&mut sim, 0, first.to);
+        assert_ne!(sim.choose(0).0.to, first.to);
+    }
+    #[test]
+    fn a_counter_meal_can_win_against_sleep_to_cover_a_long_morning_walk() {
+        // Recreate a choice the year-scale experiment produced at the Reach counter.
+        let mut sim = Sim::new(42, VILLAGE);
+        let resident = 65;
+        let room = sim
+            .s
+            .data
+            .objects
+            .iter()
+            .find(|counter| counter.key == "reach-main")
+            .unwrap()
+            .room;
+        sim.s.clock.now = 4363;
+        crate::tests::relocate(&mut sim, resident, room);
+        let agent = sim.edit(resident);
+        agent.inventory.fill(ItemStack::default());
+        agent.fatigue = 1039;
+        agent.hunger = 165;
+        let (plan, trace, _, _) = sim.choose(resident);
+        assert_eq!(
+            (plan.act, plan.to, plan.packed),
+            (Eat, room, None),
+            "{trace}"
+        );
+
+        sim.edit(resident).hunger = 0;
+        assert_eq!(sim.choose(resident).0.act, Sleep);
+    }
+
+    #[test]
+    fn missed_counters_are_private_and_expire() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let town = &sim.s.data.index.towns[0];
+        let (main, backup) = (town.primary, town.backup);
+        let now = sim.s.clock.now;
+        sim.edit(0).hunger = 900;
+        sim.edit(0).inventory.fill(ItemStack::default());
+        for k in [main, backup] {
+            sim.edit(0).retry_meal.insert(k, now + 100);
+        }
+        assert_ne!(sim.choose(0).0.act, Eat);
+        assert!(sim.get(1).retry_meal.is_empty());
+        sim.s.clock.now += 100;
+        assert_eq!(sim.choose(0).0.act, Eat);
+    }
+    #[test]
+    fn meal_and_work_plans_respond_to_local_supply() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let town = &sim.s.data.index.towns[0];
+        let primary = town.primary;
+        let backup = town.backup;
+        let sim_room = sim.s.data.objects[primary].room;
+        crate::tests::relocate(&mut sim, 0, sim_room);
+        sim.s.stock[primary] = 0;
+        sim.s.stock[backup] = 1;
+        sim.edit(0).hunger = 430;
+        let (meal, _, _, _) = sim.choose(0);
+        assert_eq!(meal.act, Eat);
+        assert_eq!(meal.to, sim.s.data.objects[backup].room);
+        sim.s.stock[primary] = 20;
+        sim.s.stock[backup] = 100;
+        let (meal, _, _, _) = sim.choose(0);
+        assert_eq!(meal.act, Eat);
+        assert_eq!(meal.to, sim.s.data.objects[backup].room);
+
+        let fish = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.name == "groundfish")
+            .unwrap();
+        let work = sim.s.data.resources[fish].work;
+        sim.s.data.people[0].job = work;
+        sim.s.data.resolve().unwrap();
+        sim.s.clock.now = 600;
+        sim.s.stock[primary] = 0;
+        {
+            let agent = sim.edit(0);
+            agent.hunger = 0;
+            agent.fatigue = 0;
+            agent.strain = 0;
+            agent.cold = 0;
+            agent.mood = 0;
+        }
+        assert_eq!(sim.choose(0).0.act, Work);
+        sim.s.resources[fish].source = sim.s.data.resources[fish].limit / 4;
+        assert_ne!(sim.choose(0).0.act, Work);
+
+        let water = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.name == "spring water")
+            .unwrap();
+        let water_work = sim.s.data.resources[water].work;
+        sim.s.data.people[0].job = water_work;
+        sim.s.data.resolve().unwrap();
+        sim.s.resources[water].stored = sim.s.data.resources[water].storage_capacity.unwrap();
+        assert_ne!(sim.choose(0).0.act, Work);
+    }
+}
+/// Hunger above which nobody cuts the evening short to beat the wind home.
+const HOME_HUNGER: i32 = 120;

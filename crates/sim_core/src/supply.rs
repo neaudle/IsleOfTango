@@ -407,7 +407,7 @@ impl Sim {
         let home = carried.to;
         self.run_plan(
             i,
-            Plan {
+            Plan { why: None,
                 packed: None,
                 errand: None,
                 act: Act::Supply,
@@ -1033,7 +1033,7 @@ mod tests {
             }
             sim.run_plan(
                 carrier,
-                Plan {
+                Plan { why: None,
                     act: Act::Supply,
                     to: run.depot,
                     packed: None,
@@ -1139,7 +1139,7 @@ mod tests {
         let here = sim.get(keeper).room;
         sim.run_plan(
             keeper,
-            Plan {
+            Plan { why: None,
                 packed: None,
                 errand: None,
                 act: Rest,
@@ -1270,7 +1270,7 @@ mod tests {
         // put down the one they have been carrying. The order that opened on
         // the first arrival is the one that closes on the second.
         set_stock(&mut sim, run.shelf, run.part, 0);
-        sim.edit(keeper).plan = Some(Plan {
+        sim.edit(keeper).plan = Some(Plan { why: None,
             packed: None,
             errand: None,
             act: Act::Supply,
@@ -1450,7 +1450,7 @@ mod tests {
         stand_in(&mut sim, keeper, tower);
         sim.run_plan(
             keeper,
-            Plan {
+            Plan { why: None,
                 packed: None,
                 errand: None,
                 chore: None,
