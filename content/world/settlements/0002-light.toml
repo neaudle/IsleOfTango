@@ -1,0 +1,10 @@
+key = "light"
+name = "Storm Cape Light"
+origin_x = 27000.0
+center = "light-yard"
+gather = "light-mess"
+visit = "bay"
+primary = "light-main"
+backup = "light-reserve"
+full_slots = 6
+shore = "light-rocks"

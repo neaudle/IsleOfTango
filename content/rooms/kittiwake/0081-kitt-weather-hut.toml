@@ -1,0 +1,17 @@
+key = "kitt-weather-hut"
+name = "Weather hut"
+town = "kittiwake"
+building = "kitt-weather-hut"
+parent = "kitt-landing"
+entry = "staff"
+outdoor = false
+width = 24.0
+depth = 16.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 17500.0
+y = 9370.0
+z = 0.0
+capacity = 64
+temperature = 15

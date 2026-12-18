@@ -1,0 +1,7 @@
+key = "light-fog-house-schedule"
+room = "light-fog-house"
+name = "Setting the signal"
+line = "set the fog signal schedule against the glass"
+stance = "desk"
+minutes = 90
+effort = 50

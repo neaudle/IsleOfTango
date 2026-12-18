@@ -1,0 +1,16 @@
+key = "kitt-store"
+name = "Island store"
+town = "kittiwake"
+building = "kitt-store"
+parent = "kitt-landing"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 17420.0
+y = 9230.0
+z = 0.0
+capacity = 64
+temperature = 19

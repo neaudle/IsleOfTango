@@ -1,0 +1,16 @@
+key = "light-store"
+name = "Provision store"
+town = "light"
+building = "light-store"
+parent = "light-yard"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 27640.0
+y = -4300.0
+z = 0.0
+capacity = 64
+temperature = 19

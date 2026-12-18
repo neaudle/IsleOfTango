@@ -1,0 +1,16 @@
+key = "kitt-hall"
+name = "Island hall"
+town = "kittiwake"
+building = "kitt-hall"
+parent = "kitt-landing"
+outdoor = false
+width = 36.0
+depth = 24.0
+portal = "door"
+door_x = 1.0
+private = false
+x = 17420.0
+y = 9370.0
+z = 0.0
+capacity = 64
+temperature = 20

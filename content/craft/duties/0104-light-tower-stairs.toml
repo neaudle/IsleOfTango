@@ -1,0 +1,7 @@
+key = "light-tower-stairs"
+room = "light-tower"
+name = "Climbing the stair"
+line = "went up and down the tower stair checking the gallery and the rails"
+stance = "rounds"
+minutes = 90
+effort = 115

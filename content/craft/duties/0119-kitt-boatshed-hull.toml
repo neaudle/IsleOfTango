@@ -1,0 +1,7 @@
+key = "kitt-boatshed-hull"
+room = "kitt-boatshed"
+name = "Caulking a hull"
+line = "caulked and painted a hull"
+stance = "bench"
+minutes = 100
+effort = 130

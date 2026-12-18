@@ -1,0 +1,7 @@
+key = "kitt-hall-table"
+room = "kitt-hall"
+name = "Serving the table"
+line = "served the hall table"
+stance = "counter"
+minutes = 100
+effort = 65

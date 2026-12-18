@@ -56,7 +56,8 @@ impl Sim {
                 || a.plan.as_ref().is_some_and(|p| {
                     p.to >= s.data.rooms.len() || p.packed.is_some_and(|k| p.act != Eat || !meal(k))
                 })
-                || a.errand.is_some_and(|k| k >= s.data.errands.len() || a.act != Personal)
+                || a.errand
+                    .is_some_and(|k| k >= s.data.errands.len() || a.act != Personal)
                 || a.errands.keys().any(|&k| k >= s.data.errands.len())
                 || a.plan
                     .as_ref()

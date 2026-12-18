@@ -1,0 +1,31 @@
+key = "cato-pask"
+
+[identity]
+name = "Cato Pask"
+age = 20
+body = "engineered-fox"
+role = "fisher"
+
+[place]
+home = "kitt-cottage-south"
+job = "kitt-smokehouse"
+
+[personality]
+social = 77
+duty = 28
+community = 30
+trust = 16
+likes = "drums"
+dislikes = "chores"
+
+[story]
+task = "learn the smoker"
+goal = "crew on a bay trawler"
+history = "Left school early to work the racks"
+memory = "Wynn burned a pot and blamed him"
+
+[relations]
+friend = "wynn-quill"
+
+[craft]
+skill = "catch"

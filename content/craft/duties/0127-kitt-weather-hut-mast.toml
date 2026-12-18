@@ -1,0 +1,7 @@
+key = "kitt-weather-hut-mast"
+room = "kitt-weather-hut"
+name = "Checking the mast"
+line = "climbed to check the anemometer mast"
+stance = "rounds"
+minutes = 90
+effort = 120

@@ -1,0 +1,7 @@
+key = "light-mess-scullery"
+room = "light-mess"
+name = "Washing up"
+line = "washed the galley down"
+stance = "carry"
+minutes = 100
+effort = 95

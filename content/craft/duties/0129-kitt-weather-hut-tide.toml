@@ -1,0 +1,7 @@
+key = "kitt-weather-hut-tide"
+room = "kitt-weather-hut"
+name = "Taking the tide"
+line = "measured the tide staff and wrote it down"
+stance = "rounds"
+minutes = 100
+effort = 90

@@ -1,0 +1,31 @@
+key = "ingrid-fell"
+
+[identity]
+name = "Ingrid Fell"
+age = 54
+body = "engineered-seal"
+role = "smoker"
+
+[place]
+home = "kitt-cottage-north"
+job = "kitt-smokehouse"
+
+[personality]
+social = 49
+duty = 58
+community = 64
+trust = 32
+likes = "knitting"
+dislikes = "rain on the racks"
+
+[story]
+task = "salt the catch"
+goal = "pass the smokehouse on"
+history = "Learned the smoke from her mother-in-law"
+memory = "Dag came home late with a full boat"
+
+[relations]
+friend = "dag-fell"
+
+[craft]
+skill = "nets"

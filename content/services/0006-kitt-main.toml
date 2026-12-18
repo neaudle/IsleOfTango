@@ -1,0 +1,8 @@
+key = "kitt-main"
+name = "hall table"
+location = "kitt-hall"
+meals = ["shellfish-stew", "mussel-congee", "kelp-bowl", "steamed-shellfish", "tidepool-fritters", "urchin-kelp-roll", "spiced-seaweed-broth", "pantry-bread"]
+supply = 1
+tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
+slots = 12
+minutes = 35

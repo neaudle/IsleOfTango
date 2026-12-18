@@ -1,0 +1,31 @@
+key = "marit-quill"
+
+[identity]
+name = "Marit Quill"
+age = 68
+body = "human"
+role = "weather observer"
+
+[place]
+home = "kitt-cottage-middle"
+job = "kitt-weather-hut"
+
+[personality]
+social = 27
+duty = 80
+community = 55
+trust = 22
+likes = "puzzles"
+dislikes = "guesses"
+
+[story]
+task = "read the glass"
+goal = "keep an unbroken record"
+history = "Has logged the weather there since the old station closed"
+memory = "The glass fell hard the night before the gale"
+
+[relations]
+friend = "teddy-quill"
+
+[craft]
+skill = "tides"

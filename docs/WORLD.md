@@ -40,3 +40,6 @@ See [BRIEF.md](BRIEF.md) for the full historical specification. Its setting deta
 ## Visual reference notes
 
 The supplied Tanny art and the full-body sheet Illustration451 inform the preview's angular hooked bill, cyan optics, dark layered frame, swept segmented violet panels and digitigrade stance. Dimensions and colors are provisional approximations. Catalina and Matcha are separate visual references for future work. Preserve their distinct designs. They are not on the active roster. Reference artwork is not bundled.
+
+## Local inventions: outlying places
+Storm Cape Light (a manned lighthouse of five at Storm Cape) and Kittiwake Island (a hamlet of ten in open sea south of Lantern Bay, 24 minutes by its own ferry) are local simulation inventions, not canon. Their names are plain English on purpose: no Unangax̂ or Alutiiq terms were invented for them. Their residents, trades, homes and relationships are provisional, nothing about them is scripted, and the second island is not the "other island" of the Project Bible.

@@ -1,0 +1,31 @@
+key = "teddy-quill"
+
+[identity]
+name = "Teddy Quill"
+age = 31
+body = "engineered-wolf"
+role = "clerk"
+
+[place]
+home = "kitt-cottage-middle"
+job = "kitt-store"
+
+[personality]
+social = 63
+duty = 45
+community = 58
+trust = 12
+likes = "jazz"
+dislikes = "mud"
+
+[story]
+task = "balance the ledger"
+goal = "open a second shelf of books"
+history = "Marit raised him and he never wanted a ferry job"
+memory = "Lena shorted a delivery by a crate"
+
+[relations]
+friend = "lena-pask"
+
+[craft]
+skill = "pricing"

@@ -1,0 +1,8 @@
+key = "kitt-smokehouse-smoke"
+room = "kitt-smokehouse"
+name = "Tending the smoke"
+line = "tended the smokers and turned the racks"
+stance = "bench"
+minutes = 110
+effort = 110
+roles = ["smoker", "fisher"]

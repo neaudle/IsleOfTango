@@ -1,0 +1,17 @@
+key = "kitt-boatshed"
+name = "Boat shed"
+town = "kittiwake"
+building = "kitt-boatshed"
+parent = "kitt-landing"
+entry = "staff"
+outdoor = false
+width = 32.0
+depth = 22.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 17500.0
+y = 9300.0
+z = 0.0
+capacity = 64
+temperature = 14

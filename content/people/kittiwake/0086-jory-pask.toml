@@ -1,0 +1,31 @@
+key = "jory-pask"
+
+[identity]
+name = "Jory Pask"
+age = 46
+body = "engineered-bear"
+role = "fisher"
+
+[place]
+home = "kitt-cottage-south"
+job = "kitt-smokehouse"
+
+[personality]
+social = 34
+duty = 52
+community = 44
+trust = -2
+likes = "fishing"
+dislikes = "early tides"
+
+[story]
+task = "bring in the morning catch"
+goal = "pay off the boat"
+history = "Fished the shoals before the island had a ferry"
+memory = "Ingrid scolded the catch weight"
+
+[relations]
+friend = "ingrid-fell"
+
+[craft]
+skill = "catch"

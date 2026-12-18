@@ -1,0 +1,31 @@
+key = "pell-fell"
+
+[identity]
+name = "Pell Fell"
+age = 23
+body = "engineered-lynx"
+role = "boat hand"
+
+[place]
+home = "kitt-cottage-north"
+job = "kitt-boatshed"
+
+[personality]
+social = 74
+duty = 35
+community = 40
+trust = 18
+likes = "rowing"
+dislikes = "small rooms"
+
+[story]
+task = "row the ferry freight out"
+goal = "see the bay on the big day"
+history = "Grew up between the island and the bay school"
+memory = "Hollis taught a new knot"
+
+[relations]
+friend = "hollis-bree"
+
+[craft]
+skill = "boats"
