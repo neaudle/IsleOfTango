@@ -1395,14 +1395,7 @@ impl Sim {
     /// Trust moves between two residents who did each other a service.
     fn bond_over(&mut self, i: Id, j: Id, trust: i32) {
         for (x, y) in [(i, j), (j, i)] {
-            let b = self.edit(x).bonds.entry(y).or_insert(Bond {
-                trust: 0,
-                familiar: 0,
-                cause: 0,
-                owed: 0,
-                favor_event: None,
-                revisit: None,
-            });
+            let b = self.edit(x).bonds.entry(y).or_default();
             b.trust = (b.trust + trust).clamp(-40, 40);
             b.familiar += 1;
         }

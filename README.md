@@ -30,6 +30,12 @@ cargo run -p sim_cli -- --seed 42 --days 30 --logbook
 
 Add `--follow "Fulmar"` to keep tabs on one skiff. Everybody needs a dance partner, even a boat with a split seam.
 
+For who fell out, who heard about it and who made it up, read the social ledger (rules and limits in [docs/SOCIAL.md](docs/SOCIAL.md)):
+
+```powershell
+cargo run -p sim_cli -- --seed 42 --days 30 --social --limit 3
+```
+
 ## More island
 
 - [Sample chronicles](docs/CHRONICLES.md)
