@@ -4,7 +4,7 @@
 
 The lighthouse yard carries the current weather bulletin for residents arriving by trail. The focused regression schedules a real walk from the Bay pier and checks the arrival minute, receiver, room and channel. The bulletin is still priced only against ferry legs.
 
-## 18 December 2026 / Build, test and integration latency (branch `claude/build-latency`, worktree ../IsleOfTango-buildspeed)
+## 18 December 2026 / Build, test and integration latency (merged to main; worktree removed)
 
 Objective: cut development feedback latency, especially with several agents in separate worktrees. Evidence, tier definitions and limits live in [docs/BUILD.md](docs/BUILD.md); agents follow the verification rules in [AGENTS.md](AGENTS.md).
 
