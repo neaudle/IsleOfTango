@@ -39,7 +39,7 @@ impl Sim {
         list
     }
 
-    pub(super) fn price_of(&self, w: &Wanted) -> u64 {
+    pub(crate) fn price_of(&self, w: &Wanted) -> u64 {
         match w {
             Wanted::Item(k) => self.s.data.items[*k].price.max(1),
             Wanted::Function(f) => self
