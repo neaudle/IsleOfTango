@@ -162,9 +162,66 @@ pub struct Belief {
     pub time: u64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// What happened between two residents that either of them cannot yet put
+/// down: held by each side on their own bond, in their own words of blame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rift {
+    /// The `social/quarrel` event that opened it.
+    pub event: u64,
+    pub since: Minute,
+    /// Who this side holds in the wrong; the holder can name themselves.
+    pub blame: Id,
+    /// A friend of both who urged this side to make it up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mediator: Option<Id>,
+}
+
+/// The kinds of news that travel by word of mouth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Tale {
+    Helped,
+    Repaid,
+    Gift,
+    Friends,
+    Quarrel,
+    Amends,
+}
+
+/// One piece of news a resident carries, first or second hand. It is private:
+/// it can be partial, out of date or turned round by retelling, and it is
+/// never read back as the truth of what happened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tiding {
+    pub tale: Tale,
+    /// The one the news is mainly about: the helper, the giver, who started it.
+    pub who: Id,
+    pub other: Id,
+    /// For a quarrel, whom this version holds in the wrong.
+    pub blame: Option<Id>,
+    /// The event the news began as, in the kernel's own record.
+    pub origin: u64,
+    pub at: Minute,
+    /// Who told the holder; the holder themselves when they saw it.
+    pub from: Id,
+    pub hops: u8,
+    pub confidence: i32,
+    /// How many times the holder has passed it on.
+    #[serde(default)]
+    pub told: u8,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Bond {
     pub trust: i32,
+    /// When the favor this side owes was done; meaningful while `owed` is 1.
+    #[serde(default)]
+    pub owed_at: Minute,
+    /// The `social/friends` event, once both sides count each other friends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub friends: Option<u64>,
+    /// An open quarrel that this side has not put down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rift: Option<Rift>,
     pub familiar: u32,
     pub cause: u64,
     pub owed: i32,
@@ -292,6 +349,9 @@ pub struct Agent {
     /// Chores done: how many times, and when last, by chore.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub chores: BTreeMap<Id, (u32, Minute)>,
+    /// News heard or seen, newest last; bounded, and old news is dropped.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tidings: Vec<Tiding>,
     /// Trinkets kept in a pocket or on a shelf: item to the event that found
     /// or gave it, so a gift can be traced back to the walk that found it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -360,6 +420,16 @@ pub struct Stats {
     /// was done, the thing it was for was not kept.
     #[serde(default)]
     pub dark: u64,
+    /// Falling-outs begun, made up, friendships declared and tidings passed
+    /// on by word of mouth.
+    #[serde(default)]
+    pub quarrels: u64,
+    #[serde(default)]
+    pub amends: u64,
+    #[serde(default)]
+    pub friendships: u64,
+    #[serde(default)]
+    pub told: u64,
     pub events: u64,
     pub decisions: u64,
     pub completed: u64,

@@ -345,14 +345,7 @@ impl Sim {
             );
             for (x, y) in [(i, j), (j, i)] {
                 let a = self.edit(x);
-                let bond = a.bonds.entry(y).or_insert(Bond {
-                    trust: 0,
-                    familiar: 0,
-                    cause: 0,
-                    owed: 0,
-                    favor_event: None,
-                    revisit: None,
-                });
+                let bond = a.bonds.entry(y).or_default();
                 bond.trust += trust;
                 bond.familiar += 1;
                 bond.cause = event;

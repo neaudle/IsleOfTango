@@ -270,7 +270,54 @@ pub enum Payload {
         owner: Owner,
         act: ObjectAct,
     },
+    /// Two residents fell out. `blame` is each side's own version: whom the
+    /// actor holds in the wrong, then whom the peer does.
+    Quarrel {
+        over: Over,
+        blame: [Id; 2],
+        trust: i32,
+    },
+    /// A quarrel was put down: the event that opened it, the days it lasted,
+    /// and the friend who urged it, if one did.
+    Amends {
+        quarrel: u64,
+        days: u64,
+        mediator: Option<Id>,
+    },
+    /// A friend of both urged the listener to make it up with `with`.
+    Urged {
+        with: Id,
+        quarrel: u64,
+    },
+    /// Two residents came to count each other friends.
+    Friends {
+        trust: [i32; 2],
+    },
+    /// One resident passed news to another. `believed` is the listener's own
+    /// judgement; `garbled` says the retelling turned the blame round.
+    Tell {
+        tale: Tale,
+        who: Id,
+        other: Id,
+        blame: Option<Id>,
+        origin: u64,
+        hops: u8,
+        confidence: i32,
+        believed: bool,
+        garbled: bool,
+        /// How the listener's trust moved toward each person in it.
+        #[serde(default)]
+        moved: Vec<(Id, i32)>,
+    },
     Failure,
+}
+/// What a falling-out was about.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Over {
+    /// Sharp words in a conversation.
+    Words,
+    /// A favor left unreturned for too long.
+    Unpaid,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Supply {

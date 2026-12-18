@@ -195,18 +195,18 @@ impl Sim {
             .collect();
         friends.sort_by_key(|&(j, trust)| (-trust, j));
         for (j, _) in friends {
-            // The meal a neighbour is sitting down to is not one to spare.
-            let spare = self
-                .carried_meal(j)
-                .filter(|&m| self.get(j).packed != Some(m) || self.get(j).inventory[m].count > 1);
-            let Some(item) = spare else {
+            let Some(item) = self.carried_meal(j) else {
                 // No meal to spare: a keepsake is a thing to hold on to in bed.
                 if self.give_keepsake(j, ill, event) {
                     return;
                 }
                 continue;
             };
-            if self.get(j).inventory[item].count == 0
+            // The portion a neighbour has set aside for their own meal is not theirs to give.
+            let reserved =
+                self.get(j).packed == Some(item) && self.get(j).inventory[item].count <= 1;
+            if reserved
+                || self.get(j).inventory[item].count == 0
                 || self.get(ill).inventory[item].count >= self.s.data.items[item].stack
             {
                 continue;
@@ -340,14 +340,7 @@ impl Sim {
         }
         for j in others {
             for (x, y) in [(i, j), (j, i)] {
-                let bond = self.edit(x).bonds.entry(y).or_insert(Bond {
-                    trust: 0,
-                    familiar: 0,
-                    cause: 0,
-                    owed: 0,
-                    favor_event: None,
-                    revisit: None,
-                });
+                let bond = self.edit(x).bonds.entry(y).or_default();
                 bond.trust = (bond.trust + 1).min(40);
                 bond.familiar += 1;
                 bond.cause = event;
@@ -661,8 +654,7 @@ mod tests {
                     familiar: 5,
                     cause: 0,
                     owed: 0,
-                    favor_event: None,
-                    revisit: None,
+                    ..Default::default()
                 },
             );
         }
