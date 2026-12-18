@@ -34,6 +34,7 @@ mod tides;
 mod walk;
 mod weather;
 mod wind;
+mod workshop;
 
 #[cfg(test)]
 mod tests;
@@ -161,7 +162,9 @@ impl Sim {
             }
             let t = std::time::Instant::now();
             let evaluate = |&i: &Id| {
-                if let Some(p) = &self.get(i).plan {
+                if let Some(p) = self.workshop_plan(i) {
+                    (p, String::new())
+                } else if let Some(p) = &self.get(i).plan {
                     (p.clone(), String::new())
                 } else {
                     self.choose(i)

@@ -232,8 +232,26 @@ pub struct Bond {
     pub revisit: Option<(Id, Minute)>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkshopStage {
+    ToPrep,
+    Preparing,
+    ToRepair,
+    Repairing,
+    ToStore,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct WorkshopTask {
+    pub thing: u32,
+    pub cabinet: Id,
+    pub stage: WorkshopStage,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workshop_task: Option<WorkshopTask>,
     /// Personal currency earned from completed work and spent in peer sales.
     #[serde(default)]
     pub money: u64,

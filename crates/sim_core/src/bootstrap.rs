@@ -118,6 +118,7 @@ impl Sim {
                 interest[domain] += 500;
             }
             agents.push(Agent {
+                workshop_task: None,
                 money: 0,
                 practice,
                 efficacy,

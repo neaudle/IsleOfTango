@@ -276,6 +276,12 @@ impl Sim {
     /// storage. Ties go to the lowest serial.
     pub(super) fn best_tool(&self, i: Id, room: Id, kind: ItemAbilityKind) -> Option<u32> {
         let mut candidates = self.carried_things(i);
+        // A full cabinet can leave a returned workplace tool on the floor.
+        // It remains available to the same room's work, not lost from use.
+        candidates.extend(self.things_at(Place::Room(room)).into_iter().filter(|&t| {
+            self.thing(t)
+                .is_some_and(|r| r.owner == Owner::Workplace(room) && r.loan.is_none())
+        }));
         for c in self.cabinets(room) {
             candidates.extend(self.things_at(Place::Stored(c)));
         }
@@ -498,6 +504,13 @@ impl Sim {
     /// A resident leaving a room hangs the room's tools back where they came from.
     pub(super) fn return_tools(&mut self, i: Id, room: Id) {
         for t in self.carried_things(i) {
+            if self
+                .get(i)
+                .workshop_task
+                .is_some_and(|task| task.thing == t)
+            {
+                continue;
+            }
             let Some(r) = self.things.record(t) else {
                 continue;
             };

@@ -30,6 +30,24 @@ impl Sim {
         s.validate_inventories(&agents)?;
         let meal = |item: Id| s.data.items.get(item).is_some_and(|m| m.category == "meal");
         for (id, a) in agents.iter_mut().enumerate() {
+            if let Some(task) = a.workshop_task {
+                let valid_thing = s.things.iter().any(|r| {
+                    r.serial == task.thing
+                        && r.place == Place::Carried(id)
+                        && r.owner == Owner::Workplace(s.data.people[id].job)
+                });
+                let active = matches!(
+                    task.stage,
+                    WorkshopStage::Preparing | WorkshopStage::Repairing
+                );
+                if !valid_thing
+                    || task.cabinet >= s.data.containers.len()
+                    || s.data.containers[task.cabinet].room != Some(s.data.people[id].job)
+                    || (active && a.act != Wait)
+                {
+                    return Err(format!("invalid workshop task for resident {id}"));
+                }
+            }
             if a.act == Eat
                 && a.room == s.data.people[id].home
                 && a.packed.is_none()
