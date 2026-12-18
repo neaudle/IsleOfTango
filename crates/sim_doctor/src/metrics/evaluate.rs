@@ -208,12 +208,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     folder.social.reroutes = stats.reroutes;
     folder.findings.sort();
     let state_hash = state_hash(&sim)?;
-    let single = fingerprint(cfg, 1)?;
-    let checks = Checks {
-        replay_identical: single == state_hash,
-        worker_identical: fingerprint(cfg, 4)? == single,
-        resume_identical: resume_fingerprint(cfg)? == state_hash,
-    };
+    let checks = replay::replay_checks(cfg, &state_hash)?;
     let focus = cfg.focus.map(|i| {
         let a = sim.get(i);
         let (day, entropy, _, _) = profile(&people[i].hours);

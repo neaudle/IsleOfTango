@@ -1,5 +1,5 @@
 //! Replay on the measurement grid, including a JSON round trip at the midpoint.
-use super::{Config, Error};
+use super::{Checks, Config, Error};
 use sim_core::Sim;
 
 /// A content-free hash of the whole simulation state, so a run can be compared
@@ -67,6 +67,41 @@ pub fn resume_fingerprint(cfg: &Config) -> Result<String, Error> {
         advance_to(&mut sim, cfg.minutes, cfg.chunk, cfg.workers);
         state_hash(&sim)
     })
+}
+
+/// Runs the three replay fingerprints (one worker, four workers, and a JSON round
+/// trip at the midpoint) concurrently and compares them with the measured run's
+/// `state_hash`. Each run builds its own `Sim`, so they share nothing. Errors are
+/// reported in a fixed order (single, four-worker, resume) whatever finishes first.
+pub(super) fn replay_checks(cfg: &Config, state_hash: &str) -> Result<Checks, Error> {
+    let (single, (four, resume)) = rayon::join(
+        || fingerprint(cfg, 1),
+        || rayon::join(|| fingerprint(cfg, 4), || resume_fingerprint(cfg)),
+    );
+    let single = single?;
+    let four = four?;
+    let resume = resume?;
+    Ok(Checks {
+        replay_identical: single == state_hash,
+        worker_identical: four == single,
+        resume_identical: resume == state_hash,
+    })
+}
+
+#[test]
+fn replay_checks_agree_with_evaluate_and_reject_invalid_config() {
+    let cfg = Config::new(42, sim_core::VILLAGE, 1440);
+    let report = super::evaluate(&cfg).unwrap();
+    let checks = replay_checks(&cfg, &report.state_hash).unwrap();
+    assert!(checks.replay_identical, "single-worker replay diverged");
+    assert!(checks.worker_identical, "four-worker replay diverged");
+    assert!(checks.resume_identical, "midpoint resume diverged");
+    assert_eq!(report.checks, checks);
+    let bad = Config {
+        chunk: 0,
+        ..cfg.clone()
+    };
+    assert!(replay_checks(&bad, &report.state_hash).is_err());
 }
 
 #[test]
