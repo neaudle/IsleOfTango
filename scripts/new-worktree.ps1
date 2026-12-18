@@ -2,7 +2,7 @@
 #   powershell -NoProfile -File scripts/new-worktree.ps1 -Name build-speed [-Branch claude/build-speed] [-Base main] [-Donor <worktree>]
 # Checks the branch out first, then copies a donor worktree's target\ so registry dependencies are
 # already compiled. Workspace crates rebuild because the new sources are newer than the donor's
-# outputs. Measured: cold headless build 42-55 s -> ~15 s; copy takes about a second for 0.8 GB.
+# outputs. Measured: first headless build 42-55 s -> 34 s; first integration run (graphics) 273 s -> 74 s.
 # Never share one CARGO_TARGET_DIR between worktrees: Cargo trusts source mtimes for path crates, so a
 # worktree can silently reuse another worktree's differing build. Copying keeps each target private.
 param(
