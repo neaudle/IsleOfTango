@@ -202,7 +202,11 @@ impl Sim {
                 }
                 continue;
             };
-            if self.get(j).inventory[item].count == 0
+            // The portion a neighbour has set aside for their own meal is not theirs to give.
+            let reserved =
+                self.get(j).packed == Some(item) && self.get(j).inventory[item].count <= 1;
+            if reserved
+                || self.get(j).inventory[item].count == 0
                 || self.get(ill).inventory[item].count >= self.s.data.items[item].stack
             {
                 continue;
