@@ -25,9 +25,10 @@ if (-not $Branch) { $Branch = "work/$Name" }
 git worktree add -b $Branch $path $Base
 if ($LASTEXITCODE -ne 0) { throw "git worktree add failed" }
 if (-not $Donor) { $Donor = $main }
-$src = Join-Path $Donor "target"
+# Copy only the dev-profile build that verify.py uses, not ad-hoc files or release builds.
+$src = Join-Path $Donor "target\debug"
 if (Test-Path $src) {
-    robocopy $src (Join-Path $path "target") /MIR /NFL /NDL /NJH /NJS /NP /MT:16 | Out-Null
+    robocopy $src (Join-Path $path "target\debug") /MIR /NFL /NDL /NJH /NJS /NP /MT:16 | Out-Null
     "seeded target\ from $Donor"
 } else { "no donor target\ at $src; first build will be cold" }
 "worktree ready: $path (branch $Branch)"
