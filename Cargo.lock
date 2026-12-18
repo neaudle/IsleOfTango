@@ -4573,6 +4573,7 @@ dependencies = [
  "bevy",
  "bevy_egui",
  "rand",
+ "rayon",
  "serde_json",
  "sim_core",
 ]

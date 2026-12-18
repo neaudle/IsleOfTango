@@ -13,6 +13,7 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use rayon::prelude::*;
 
 /// Metres one repeat of the ground detail texture covers.
 const TILE: f32 = 48.;
@@ -387,8 +388,11 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
     let luma = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     let want = [g.red, g.green, g.blue];
     let sheet = [w.red, w.green, w.blue];
+    let season_mix = p.season_mix;
     for layer in &p.layers {
+        // Every vertex is independent; `collect` keeps index order.
         let col: Vec<[f32; 4]> = (0..layer.far.len())
+            .into_par_iter()
             .map(|i| {
                 let (f, n, v) = (layer.far[i], layer.near[i], layer.green[i]);
                 let a = if layer.land[i] { w.alpha } else { 0. };
@@ -398,7 +402,7 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
                 let lit = luma([f[0], f[1], f[2]]) / luma(want).max(0.01);
                 let mut c = [0.; 4];
                 for k in 0..3 {
-                    let far = f[k] + (want[k] * lit - f[k]) * v * p.season_mix;
+                    let far = f[k] + (want[k] * lit - f[k]) * v * season_mix;
                     let v = far + (want[k] - far) * n;
                     c[k] = v * (1. - a) + sheet[k] * a;
                 }
@@ -415,6 +419,179 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
 #[derive(Component)]
 pub struct Ground;
 
+/// Ground gap and drawn surface height at every lattice vertex of rows
+/// `0..ny`, sampled a row per task and joined in row-major order.
+fn sample_rows(
+    ground: &sim_core::geography::ground::Ground,
+    nx: usize,
+    ny: usize,
+) -> (Vec<f64>, Vec<f64>) {
+    let rows: Vec<(Vec<f64>, Vec<f64>)> = (0..ny)
+        .into_par_iter()
+        .map(|j| {
+            let mut heights = Vec::with_capacity(nx);
+            let mut gaps = Vec::with_capacity(nx);
+            for i in 0..nx {
+                let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
+                gaps.push(ground.gap(x, z));
+                heights.push(surface(ground, x, z));
+            }
+            (heights, gaps)
+        })
+        .collect();
+    let mut heights = Vec::with_capacity(nx * ny);
+    let mut gaps = Vec::with_capacity(nx * ny);
+    for (h, g) in rows {
+        heights.extend(h);
+        gaps.extend(g);
+    }
+    (heights, gaps)
+}
+
+/// Per-vertex attributes of the coarse island mesh, row-major.
+struct Painted {
+    pos: Vec<[f32; 3]>,
+    col: Vec<[f32; 4]>,
+    near: Vec<f32>,
+    land: Vec<bool>,
+    green: Vec<f32>,
+}
+
+/// Position, colour, settlement blend, land flag and vegetation weight of
+/// every vertex, a row per task over the finished `heights`.
+fn paint_rows(
+    heights: &[f64],
+    gaps: &[f64],
+    nx: usize,
+    ny: usize,
+    holes: &[(usize, usize, usize, usize)],
+) -> Painted {
+    let rows: Vec<Painted> = (0..ny)
+        .into_par_iter()
+        .map(|j| {
+            let mut r = Painted {
+                pos: Vec::with_capacity(nx),
+                col: Vec::with_capacity(nx),
+                near: Vec::with_capacity(nx),
+                land: Vec::with_capacity(nx),
+                green: Vec::with_capacity(nx),
+            };
+            for i in 0..nx {
+                let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
+                let k = j * nx + i;
+                let h = heights[k];
+                // Deep water stays under the sea; only the shallows show.
+                let y = h.max(-80.);
+                r.pos.push([x as f32, y as f32, z as f32]);
+                let at = |di: isize, dj: isize| {
+                    let (a, b) = (
+                        (i as isize + di).clamp(0, nx as isize - 1) as usize,
+                        (j as isize + dj).clamp(0, ny as isize - 1) as usize,
+                    );
+                    heights[b * nx + a]
+                };
+                let slope = ((at(1, 0) - at(-1, 0)).hypot(at(0, 1) - at(0, -1))) / (2. * CELL);
+                let gap = gaps[k];
+                // The sea's surface sits just under the datum, so ground between
+                // the two is wet beach, not water.
+                let (far, w) = paint(x, z, h + 2.7, slope, gap);
+                r.col.push(far);
+                r.near.push(w);
+                let cut = holes
+                    .iter()
+                    .any(|&(i0, i1, j0, j1)| (i0..=i1).contains(&i) && (j0..=j1).contains(&j));
+                r.land.push(h > -2.7 && !cut);
+                r.green.push(
+                    (smooth(2.7, 8., h + 2.7)
+                        * (1. - smooth(320., 440., h))
+                        * (1. - smooth(0.45, 0.8, slope))) as f32,
+                );
+            }
+            r
+        })
+        .collect();
+    let mut out = Painted {
+        pos: Vec::with_capacity(nx * ny),
+        col: Vec::with_capacity(nx * ny),
+        near: Vec::with_capacity(nx * ny),
+        land: Vec::with_capacity(nx * ny),
+        green: Vec::with_capacity(nx * ny),
+    };
+    for r in rows {
+        out.pos.extend(r.pos);
+        out.col.extend(r.col);
+        out.near.extend(r.near);
+        out.land.extend(r.land);
+        out.green.extend(r.green);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn feed_ground() -> sim_core::geography::ground::Ground {
+        // As `Feed::at` builds it: the scenario's content after `Sim::new`.
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        sim_core::geography::ground::Ground::new(42, &sim.state().data)
+    }
+
+    #[test]
+    fn terrain_rows_parallel_sampling_equals_sequential() {
+        let ground = feed_ground();
+        let nx = ((X1 - X0) / CELL) as usize + 1;
+        // A band of rows reaching from the open sea onto the southern coast.
+        let ny = 6;
+        let (heights, gaps) = sample_rows(&ground, nx, ny);
+        let (mut want_h, mut want_g) = (vec![], vec![]);
+        for j in 0..ny {
+            for i in 0..nx {
+                let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
+                want_g.push(ground.gap(x, z));
+                want_h.push(surface(&ground, x, z));
+            }
+        }
+        assert_eq!(heights.len(), nx * ny);
+        assert_eq!(gaps.len(), nx * ny);
+        for k in 0..nx * ny {
+            assert_eq!(heights[k].to_bits(), want_h[k].to_bits(), "height at {k}");
+            assert_eq!(gaps[k].to_bits(), want_g[k].to_bits(), "gap at {k}");
+        }
+    }
+
+    #[test]
+    fn terrain_rows_paint_keeps_row_major_order() {
+        let ground = feed_ground();
+        let (nx, ny) = (40, 5);
+        let (heights, gaps) = sample_rows(&ground, nx, ny);
+        let holes = [(3, 5, 1, 2)];
+        let got = paint_rows(&heights, &gaps, nx, ny, &holes);
+        assert_eq!(got.pos.len(), nx * ny);
+        for j in 0..ny {
+            for i in 0..nx {
+                let k = j * nx + i;
+                let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
+                let h = heights[k];
+                assert_eq!(got.pos[k], [x as f32, h.max(-80.) as f32, z as f32]);
+                let at = |di: isize, dj: isize| {
+                    let (a, b) = (
+                        (i as isize + di).clamp(0, nx as isize - 1) as usize,
+                        (j as isize + dj).clamp(0, ny as isize - 1) as usize,
+                    );
+                    heights[b * nx + a]
+                };
+                let slope = ((at(1, 0) - at(-1, 0)).hypot(at(0, 1) - at(0, -1))) / (2. * CELL);
+                let (far, w) = paint(x, z, h + 2.7, slope, gaps[k]);
+                assert_eq!(got.col[k], far);
+                assert_eq!(got.near[k].to_bits(), w.to_bits());
+                let hole = (3..=5).contains(&i) && (1..=2).contains(&j);
+                assert_eq!(got.land[k], h > -2.7 && !hole);
+            }
+        }
+    }
+}
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -427,62 +604,18 @@ pub fn build(
         ((X1 - X0) / CELL) as usize + 1,
         ((Y1 - Y0) / CELL) as usize + 1,
     );
-    let mut pos = Vec::with_capacity(nx * ny);
-    let mut col = Vec::with_capacity(nx * ny);
-    let mut near = Vec::with_capacity(nx * ny);
-    let mut land = Vec::with_capacity(nx * ny);
-    let mut green = Vec::with_capacity(nx * ny);
     let holes: Vec<(usize, usize, usize, usize)> = patches(ground)
         .iter()
         .map(|p| (p.i0, p.i1, p.j0, p.j1))
         .collect();
-    let mut heights = Vec::with_capacity(nx * ny);
-    let mut gaps = Vec::with_capacity(nx * ny);
-    for j in 0..ny {
-        for i in 0..nx {
-            let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
-            let gap = ground.gap(x, z);
-            let h = surface(ground, x, z);
-            let _ = gap;
-            heights.push(h);
-            gaps.push(gap);
-        }
-    }
-    for j in 0..ny {
-        for i in 0..nx {
-            let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
-            let k = j * nx + i;
-            let h = heights[k];
-            // Deep water stays under the sea; only the shallows show.
-            let y = h.max(-80.);
-            pos.push([x as f32, y as f32, z as f32]);
-            let at = |di: isize, dj: isize| {
-                let (a, b) = (
-                    (i as isize + di).clamp(0, nx as isize - 1) as usize,
-                    (j as isize + dj).clamp(0, ny as isize - 1) as usize,
-                );
-                heights[b * nx + a]
-            };
-            let slope = ((at(1, 0) - at(-1, 0)).hypot(at(0, 1) - at(0, -1))) / (2. * CELL);
-            let gap = gaps[k];
-            // The sea's surface sits just under the datum, so ground between
-            // the two is wet beach, not water.
-            let (far, w) = paint(x, z, h + 2.7, slope, gap);
-            col.push(far);
-            near.push(w);
-            land.push(
-                h > -2.7
-                    && !holes
-                        .iter()
-                        .any(|&(i0, i1, j0, j1)| (i0..=i1).contains(&i) && (j0..=j1).contains(&j)),
-            );
-            green.push(
-                (smooth(2.7, 8., h + 2.7)
-                    * (1. - smooth(320., 440., h))
-                    * (1. - smooth(0.45, 0.8, slope))) as f32,
-            );
-        }
-    }
+    let (heights, gaps) = sample_rows(ground, nx, ny);
+    let Painted {
+        pos,
+        col,
+        near,
+        land,
+        green,
+    } = paint_rows(&heights, &gaps, nx, ny, &holes);
     flora::build(
         &mut commands,
         &mut meshes,
