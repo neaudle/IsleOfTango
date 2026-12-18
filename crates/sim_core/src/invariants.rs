@@ -944,6 +944,34 @@ mod tests {
         assert!(found.is_empty(), "{}", lines(&found));
     }
 
+    /// Seeds 1, 42 and 1337 each run a fortnight, audited at the start and at
+    /// the end of every day; every violation is reported with its seed,
+    /// invariant family and tick (minute).
+    #[test]
+    fn three_seeds_for_a_fortnight_break_no_invariant() {
+        let mut report = vec![];
+        for seed in [1u64, 42, 1337] {
+            let mut sim = Sim::new(seed, VILLAGE);
+            let mut audits = vec![sim.audit()];
+            for day in 1..=14 {
+                sim.advance(day * 1440);
+                audits.push(sim.audit());
+            }
+            for v in audits.iter().flatten().chain(sim.violations()) {
+                report.push(format!(
+                    "seed {seed}: invariant {:?} violated at tick {}: {v}",
+                    v.invariant, v.at
+                ));
+            }
+        }
+        assert!(
+            report.is_empty(),
+            "{} invariant violation(s):\n{}",
+            report.len(),
+            report.join("\n")
+        );
+    }
+
     /// A broken world is reported as data, by family, and not by a panic.
     #[test]
     fn a_broken_world_is_reported_not_panicked() {
