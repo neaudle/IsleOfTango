@@ -35,6 +35,38 @@ pub(super) struct Stories {
     /// Each event's actor and parents, so a join can follow the kernel's own
     /// cause link across the one event it logged in between.
     causes: BTreeMap<u64, (Id, Vec<u64>)>,
+    /// Each spell of hard weather by the minute it breaks, told from the
+    /// weather events the kernel wrote for it.
+    spells: BTreeMap<Minute, Gust>,
+    /// The damage event that opened each spell, so an illness the kernel wrote
+    /// as caused by it is joined to that spell.
+    broke: BTreeMap<u64, Minute>,
+}
+
+/// One storm or cold snap as the kernel recorded it: the forecast, the
+/// minute it broke, who it laid low, who took whom in, the morning it had
+/// passed and who helped clear up. Every part is an event carrying the spell's
+/// own `Payload::Weather`, or an illness whose cause is the damage event.
+struct Gust {
+    spell: storms::Spell,
+    forecast: Option<Event>,
+    /// Households that secured, battened, stocked up or looked in on someone.
+    ready: usize,
+    broke: Option<Event>,
+    sick: usize,
+    shelter: Vec<(Id, Id)>,
+    /// The first aftermath written once the spell had actually ended; the
+    /// kernel can write one at a dawn while it is still blowing.
+    passed: Option<Event>,
+    aid: Vec<(Id, Id)>,
+    /// Every event of the spell, to find the history moments it left.
+    ids: Vec<u64>,
+    /// The events the story cites.
+    cited: Vec<u64>,
+}
+
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 /// One resident's half hour of help at a bench, told from the events the kernel
@@ -120,6 +152,36 @@ impl Stories {
                     owed.drain(..keep).for_each(drop);
                 }
             }
+        }
+        if let Payload::Weather {
+            spell,
+            severity,
+            starts,
+            ends,
+        } = &e.payload
+        {
+            self.weather(
+                e,
+                storms::Spell {
+                    kind: *spell,
+                    starts: *starts,
+                    ends: *ends,
+                    severity: *severity,
+                },
+            );
+            return;
+        }
+        // Laid low by the spell: the kernel writes the damage as the cause.
+        if matches!(e.payload, Payload::Illness { .. })
+            && let Some(g) = e
+                .parents
+                .first()
+                .and_then(|p| self.broke.get(p))
+                .and_then(|s| self.spells.get_mut(s))
+        {
+            g.sick += 1;
+            g.ids.push(e.id);
+            g.cited.push(e.id);
         }
         let root = match &e.payload {
             Payload::Service { closed: true, .. } if e.kind == "share" => {
@@ -299,6 +361,146 @@ impl Stories {
             _ => return,
         };
         self.threads.entry(root).or_default().push(e.clone());
+    }
+
+    /// One weather event, filed under the spell its payload names.
+    fn weather(&mut self, e: &Event, spell: storms::Spell) {
+        let g = self.spells.entry(spell.starts).or_insert_with(|| Gust {
+            spell,
+            forecast: None,
+            ready: 0,
+            broke: None,
+            sick: 0,
+            shelter: vec![],
+            passed: None,
+            aid: vec![],
+            ids: vec![],
+            cited: vec![],
+        });
+        g.ids.push(e.id);
+        match e.kind.as_str() {
+            "forecast" if g.forecast.is_none() => {
+                g.forecast = Some(e.clone());
+                g.cited.push(e.id);
+            }
+            "secure" | "check_on" | "stock_up" | "batten" => g.ready += 1,
+            "damage" if g.broke.is_none() => {
+                g.broke = Some(e.clone());
+                g.cited.push(e.id);
+                self.broke.insert(e.id, spell.starts);
+            }
+            "shelter" if g.broke.is_some() => {
+                if let Some(guest) = e.peer {
+                    g.shelter.push((e.actor, guest));
+                    g.cited.push(e.id);
+                }
+            }
+            "aftermath" if g.passed.is_none() && e.time >= spell.ends => {
+                g.passed = Some(e.clone());
+                g.cited.push(e.id);
+            }
+            "mutual_aid"
+                if g
+                    .passed
+                    .as_ref()
+                    .is_some_and(|p| e.parents.contains(&p.id)) =>
+            {
+                if let Some(helped) = e.peer {
+                    g.aid.push((e.actor, helped));
+                    g.cited.push(e.id);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A spell of hard weather told from onset to end, with the history the
+    /// island kept of it. Returns the latest event told and the story; None
+    /// when neither the forecast nor the onset was seen.
+    fn storm_story<'a>(&self, sim: &Sim, g: &'a Gust) -> Option<(&'a Event, String)> {
+        let d = &sim.state().data;
+        let name = |i: Id| d.people[i].name.as_str();
+        let clock = |t: Minute| format!("{:02}:{:02}", t / 60 % 24, t % 60);
+        let what = g.spell.name();
+        let mut s = String::new();
+        let mut last = None;
+        if let Some(f) = &g.forecast {
+            write!(
+                s,
+                "On day {}, {} brought word of a {what} due the next day, and {} made ready.",
+                f.time / 1440,
+                name(f.actor),
+                count(g.ready, "resident", "residents")
+            )
+            .unwrap();
+            last = Some(f);
+        }
+        if let Some(b) = &g.broke {
+            if !s.is_empty() {
+                s.push(' ');
+            }
+            write!(
+                s,
+                "On day {} at {} the {what} broke over the island (force {})",
+                g.spell.starts / 1440,
+                clock(g.spell.starts),
+                g.spell.severity
+            )
+            .unwrap();
+            if g.sick > 0 {
+                write!(
+                    s,
+                    ", and {} {} laid low by it",
+                    count(g.sick, "resident", "residents"),
+                    if g.sick == 1 { "was" } else { "were" }
+                )
+                .unwrap();
+            }
+            s.push('.');
+            for &(host, guest) in g.shelter.iter().take(2) {
+                write!(s, " {} took {} in.", name(host), name(guest)).unwrap();
+            }
+            if g.shelter.len() > 2 {
+                write!(s, " {} more were taken in.", g.shelter.len() - 2).unwrap();
+            }
+            last = Some(b);
+            match &g.passed {
+                Some(p) => {
+                    write!(
+                        s,
+                        " By day {} it had passed, having blown until {} on day {}.",
+                        p.time / 1440,
+                        clock(g.spell.ends),
+                        g.spell.ends / 1440
+                    )
+                    .unwrap();
+                    for &(helper, helped) in g.aid.iter().take(2) {
+                        write!(s, " {} helped {} clear up after it.", name(helper), name(helped))
+                            .unwrap();
+                    }
+                    last = Some(p);
+                }
+                None => s.push_str(" It had not yet passed."),
+            }
+        }
+        let last = last?;
+        // What the island's own history kept of it: the moments written
+        // against the spell's events.
+        let mut kept = sim
+            .history()
+            .chronicle
+            .iter()
+            .filter(|m| g.ids.contains(&m.event));
+        if let Some(first) = kept.next() {
+            write!(
+                s,
+                " The island's history keeps {} of it, the first: {}.",
+                count(1 + kept.count(), "moment", "moments"),
+                sim.tell(first)
+            )
+            .unwrap();
+        }
+        Some((last, s))
     }
 
     /// The help this half hour at a bench was caused by, if the kernel wrote
@@ -1018,10 +1220,30 @@ impl Stories {
                 )
             }
         }
-        let mut rows: Vec<_> = selected.into_values().collect();
-        rows.sort_by_key(|r| r.1);
+        let mut rows: Vec<(u64, String)> = selected
+            .into_values()
+            .map(|(_, id, row)| (id, row))
+            .collect();
+        rows.sort_by_key(|r| r.0);
+        let mut rows = rows.split_off(rows.len().saturating_sub(limit));
+        // Hard weather is rare and island-wide: every spell is told, outside
+        // the page limit, so it is not crowded out by a busy week.
+        for g in self.spells.values() {
+            let Some((last, story)) = self.storm_story(sim, g) else {
+                continue;
+            };
+            let near = [&g.forecast, &g.broke, &g.passed]
+                .into_iter()
+                .flatten()
+                .any(|e| place(e).to_lowercase().contains(&needle));
+            if !near && !story.to_lowercase().contains(&needle) {
+                continue;
+            }
+            rows.push((last.id, storm_line(last.time / 1440, &story, &g.cited)));
+        }
+        rows.sort_by_key(|r| r.0);
         let mut out = String::new();
-        for (_, _, row) in rows.iter().skip(rows.len().saturating_sub(limit)) {
+        for (_, row) in &rows {
             writeln!(out, "\n{row}").unwrap();
         }
         if out.is_empty() {
@@ -1979,6 +2201,133 @@ fn the_chronicle_tells_a_find_a_gift_and_a_shared_turning_back() {
     let gift = all.lines().find(|l| l.contains("gave it to")).unwrap();
     println!("{gift}");
     assert!(gift.contains(" found the ") || gift.contains(" gave it to "));
+}
+
+/// The printed line of a storm story: day of its latest event, the category,
+/// the story and the events it cites.
+fn storm_line(day: u64, story: &str, cited: &[u64]) -> String {
+    let ids = cited
+        .iter()
+        .map(|id| format!("#{id}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("**Day {day} | Storms**  {story}  ({ids})")
+}
+
+/// A storm written event by event the way `storms.rs` writes it: forecast,
+/// two households readying, the damage, an illness caused by it, a shelter, an
+/// aftermath logged at a dawn while it was still blowing (not its end), the
+/// real aftermath, and the help after it. The printed line is fixed exactly.
+#[test]
+fn a_storm_is_told_from_forecast_to_aftermath_in_a_fixed_format() {
+    let sim = Sim::new(42, VILLAGE);
+    let d = &sim.state().data;
+    let (a, b, c) = (
+        d.people[0].name.clone(),
+        d.people[1].name.clone(),
+        d.people[2].name.clone(),
+    );
+    let starts = 3 * 1440 + 5 * 60;
+    let ends = starts + 10 * 60;
+    let what = Payload::Weather {
+        spell: storms::SpellKind::Gale,
+        severity: 2,
+        starts,
+        ends,
+    };
+    let mut stories = Stories::default();
+    // Far above any id the fresh island has written, so no history moment
+    // of its own is mistaken for one of these.
+    let mut next = 10_000_000u64;
+    let mut write = |actor: Id,
+                     peer: Option<Id>,
+                     system: &str,
+                     kind: &str,
+                     time: Minute,
+                     parents: Vec<u64>,
+                     payload: Payload| {
+        next += 1;
+        let e = Event {
+            outcome: Default::default(),
+            payload,
+            id: next,
+            time,
+            actor,
+            room: 0,
+            peer,
+            kind: kind.into(),
+            detail: String::new(),
+            parents,
+            system: system.into(),
+        };
+        stories.observe(&e);
+        e.id
+    };
+    let w = || what.clone();
+    let forecast = write(0, None, "weather", "forecast", 2 * 1440 + 360, vec![], w());
+    write(1, None, "weather", "batten", 2 * 1440 + 360, vec![forecast], w());
+    write(2, Some(0), "weather", "check_on", 2 * 1440 + 360, vec![forecast], w());
+    let damage = write(1, None, "weather", "damage", 3 * 1440 + 360, vec![], w());
+    let ill = write(
+        2,
+        None,
+        "health",
+        "ill",
+        3 * 1440 + 360,
+        vec![damage],
+        Payload::Illness {
+            until: 6 * 1440,
+            from: None,
+        },
+    );
+    let shelter = write(1, Some(0), "weather", "shelter", 3 * 1440 + 360, vec![damage], w());
+    // Written at a dawn while the gale still blew: not its end.
+    let early = write(0, None, "weather", "aftermath", 3 * 1440 + 400, vec![], w());
+    write(2, Some(0), "weather", "mutual_aid", 3 * 1440 + 400, vec![early], w());
+    let passed = write(0, None, "weather", "aftermath", 4 * 1440 + 360, vec![], w());
+    let aid = write(2, Some(1), "weather", "mutual_aid", 4 * 1440 + 360, vec![passed], w());
+    let printed = stories.render(&sim, None, 30);
+    let lines: Vec<_> = printed.lines().filter(|l| l.contains("| Storms**")).collect();
+    assert_eq!(
+        lines,
+        vec![format!(
+            "**Day 4 | Storms**  On day 2, {a} brought word of a storm due the next day, \
+             and 2 residents made ready. On day 3 at 05:00 the storm broke over the island \
+             (force 2), and 1 resident was laid low by it. {b} took {a} in. By day 4 it had \
+             passed, having blown until 15:00 on day 3. {c} helped {b} clear up after it.  \
+             (#{forecast}, #{damage}, #{ill}, #{shelter}, #{passed}, #{aid})"
+        )],
+        "{printed}"
+    );
+}
+
+/// Over a fortnight seed 42 has hard weather, and `--stories` (limit 30)
+/// prints it as a storm story in the format above.
+#[test]
+fn a_fortnight_on_seed_42_tells_a_storm() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut stories = Stories::default();
+    let mut prior = 0;
+    let end = 1440 * 14;
+    while sim.state().clock.now < end {
+        sim.advance((sim.state().clock.now + 60).min(end));
+        for e in sim.state().events.iter().filter(|e| e.id > prior) {
+            stories.observe(e);
+        }
+        prior = sim.state().stats.events;
+    }
+    let printed = stories.render(&sim, None, 30);
+    let lines: Vec<_> = printed.lines().filter(|l| l.contains("| Storms**")).collect();
+    assert!(!lines.is_empty(), "no storm told:\n{printed}");
+    for line in &lines {
+        println!("{line}");
+        assert!(line.starts_with("**Day ") && line.ends_with(')'), "{line}");
+        assert!(
+            line.contains("brought word of a") || line.contains(" broke over the island (force "),
+            "{line}"
+        );
+        assert!(line.contains("  (#"), "cites its events: {line}");
+    }
 }
 
 /// The decision's own structured reason, told after the sentence it explains.
