@@ -2,15 +2,13 @@
 
 ## Coordination (December 18, 2026)
 
-**Cline is paused after SharedCarry, the last authorized run.** Let any remaining work finish and preserve its result or draft. Only nudl can authorize a restart or new assignments. Check the active checkout before editing files SharedCarry still owns. Continue your own work independently of Cline reviews.
-
-Sol’s postcard run is complete. The stopped Sonnet feature drafts remain separate. Leave them there unless a draft is explicitly selected for integration.
+Cline is retired; do not restart it. Unmerged experiments are preserved as `draft/*` branches (interiors, hydroponics, shop shipments, road routing, preview shore, workshop tools, offshore vessels, errand gifts, and others; `git branch --list "draft/*"`). Leave them alone unless one is selected for integration; most were written against an older main and need rebasing and review. Runner jobs live on `pipeline/*` branches and belong to the runner.
 
 ## Baseline and open checks
 
 - Local main includes the quay, boat visibility and valid fishing sessions, two-station tool repair, teacher-specific apprentice requests, and a physical postcard on the existing lighthouse supply trip. [FEATURES.md](docs/FEATURES.md) records behavior and limits. Postcard arrival and absent-recipient retention passed a focused `Sim::advance` regression; no broad replay pass yet.
-- The desktop demo is the earlier `7bff1e2` build, not a rolling copy of main. It ran standalone on the Windows desktop.
+- The desktop demo is the earlier `7bff1e2` build, not a rolling copy of main.
 - **Preview.** The recorded check reproduced zoom stutter while paused and while running. During repeated road-mesh rebuilds, 21 of 141 sampled frames took more than 100 ms. A performance fix remains unverified. Bay Quay house clipping and the rectangular water seam are still tracked here. The experimental foundation blend is unmerged. See the [visual guide](docs/VISUAL.md) and [quay comparison](docs/visual/preview-shore/harbor-after.png).
-- Use the queued batch integration for the landed snapshot; avoid duplicate broad tests. See [BUILD.md](docs/BUILD.md) for the gate, [ROADMAP.md](ROADMAP.md) for priorities, and [docs/README.md](docs/README.md) for subsystem references.
+- Avoid duplicate broad tests; batch `integration` over several landings. See [BUILD.md](docs/BUILD.md) for the gate, [ROADMAP.md](ROADMAP.md) for priorities, and [docs/README.md](docs/README.md) for subsystem references.
 
 Earlier handoff details are preserved in Git: `git show c6bfd4b:HANDOFF.md`.
