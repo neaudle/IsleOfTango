@@ -1,4 +1,4 @@
-﻿# World reference
+# World reference
 Project Bible v073 (11 December 2026) takes precedence over the earlier brief below. The scenario is circa 2410, about ten years after the main visit. The earlier late-24th-century date describes background only.
 
 ## v073 setting
@@ -6,9 +6,11 @@ The two islands are mapped and their culture public. The perimeter protects stra
 
 Civilian and military engineering have different histories. Many islanders inherit powerful bodies with fast recovery and shorter typical lives (working ranges 65–80 locally and 110–130 with modern mainland care). Neither origin nor morphology prescribes identity or temperament. Each Icon has a meaningful embodied self with onboard cognition. Sharing compute by agreement does not expose private memory or confer control of another body. Administrative divisions, exact boundaries and later changes remain open.
 
-## Simulation inventions
-Isle of Tango is the working island name requested by the user. The original 15-person fixture has grown to 42 biological adults and four Icons in Kettle Reach, with 28 biological adults in Lantern Bay. For this simulation the Kettle Reach workshop and Lantern Bay forge admit assigned staff. This local rule is provisional. The modeled ferry has 16 concurrent seats, suspends departures above 48 km/h wind and adds 12 minutes in fog. Groundfish, shellfish, kelp and wild berries are routed to authored local meal services; water, basalt, salvaged cable, reclaimed steel and reconditioned radio spares use bounded material inventories at their authored destinations and provisional demand/renewal rates. Tundra foraging, radio-spares renewal, relay-yard cable salvage, reclaimed steel at the bay installation stores and the recipes that turn materials into tools are local simulation assumptions, not canon. The wider population of about 4,300 is concentrated around Crosswind Harbor and remains background context.
-The detailed residents carry data-defined meals and equipment in owned bags or backpacks and can retrieve pantry items in settlement shops. Map origin, housing, occupations, relationships and local institutions are provisional.
+## Places and people in this simulation
+
+Kettle Reach and Lantern Bay are the two main settlements in the playable area. Storm Cape Light is a five-person station, and Kittiwake Island is a hamlet of ten south of Lantern Bay. Kittiwake has its own 24-minute ferry and is separate from the second island in the Project Bible. The wider population of about 4,300, concentrated around Crosswind Harbor, remains background context.
+
+The residents’ homes, trades, relationships, and local institutions were created for the simulation. The Kettle Reach workshop and Lantern Bay forge admit assigned staff. Local catches and berries can supply meal counters. Material stores, salvage, and recipes that turn materials into tools are simulation inventions. See [map and movement](SPATIAL_MODEL.md) for crossings and [objects and chores](OBJECTS.md) for everyday goods.
 
 Tanny and Jetty are included by subsequent request. Their ages, assignments, service bays and relationships here are inventions. Spindle and Mica are original Icons. No story visits or future outcomes are scheduled. The original specification is preserved in [BRIEF.md](BRIEF.md).
 
@@ -22,7 +24,7 @@ Leftover military works are local inventions placed on the regional chart and no
 
 Climate change has moderated the maritime climate. Provisional winter and summer baselines are 8 and 19 degrees Celsius with short variations, 12 to 62 km/h winds and recurrent fog. These are fictional assumptions. They do not represent a climate forecast.
 
-# Setting guardrails
+## Setting guardrails
 
 - Keep this simulation independent of the source narrative; do not introduce its protagonists or predetermined outcomes.
 - Keep established setting separate from local inventions. Species may shape physiology, never personality or social traits.
@@ -32,14 +34,6 @@ Climate change has moderated the maritime climate. Provisional winter and summer
 
 See [BRIEF.md](BRIEF.md) for the full historical specification. Its setting details are subordinate to the current Project Bible summary above.
 
----
-
-
-
-
 ## Visual reference notes
 
 The supplied Tanny art and the full-body sheet Illustration451 inform the preview's angular hooked bill, cyan optics, dark layered frame, swept segmented violet panels and digitigrade stance. Dimensions and colors are provisional approximations. Catalina and Matcha are separate visual references for future work. Preserve their distinct designs. They are not on the active roster. Reference artwork is not bundled.
-
-## Local inventions: outlying places
-Storm Cape Light (a manned lighthouse of five at Storm Cape) and Kittiwake Island (a hamlet of ten in open sea south of Lantern Bay, 24 minutes by its own ferry) are local simulation inventions, not canon. Their names are plain English on purpose: no Unangax̂ or Alutiiq terms were invented for them. Their residents, trades, homes and relationships are provisional, nothing about them is scripted, and the second island is not the "other island" of the Project Bible.
