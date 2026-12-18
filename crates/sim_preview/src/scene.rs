@@ -28,13 +28,8 @@ pub fn world([x, y, z]: sim_core::Waypoint) -> Vec3 {
 pub fn facing(d: &sim_core::Content, j: usize) -> Quat {
     Quat::from_rotation_y(d.yaw(j) as f32)
 }
-const WOOD: u32 = 0xa17454;
-const CREAM: u32 = 0xf2dec0;
-const SLATE: u32 = 0x354959;
-const PAINT: [u32; 6] = [0xb95740, 0xf1b851, 0x4d8686, 0x66849b, 0x973f39, 0xd9cfb5];
-pub fn color(c: u32) -> Color {
-    Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8)
-}
+pub use crate::style::{color, fade};
+use crate::style::{CREAM, PAINT, SLATE, WOOD};
 /// Piers, sheds and scattered trees are laid out by hand for the two towns
 /// first built. A station or island has only its rooms and its ground.
 fn hand_placed(key: &str) -> bool {
@@ -161,11 +156,6 @@ pub fn day_amount(minute: u64) -> f32 {
     fade(-0.13, 0.22, solar_elevation(minute))
 }
 
-fn fade(lo: f32, hi: f32, x: f32) -> f32 {
-    let t = ((x - lo) / (hi - lo)).clamp(0., 1.);
-    t * t * (3. - 2. * t)
-}
-
 pub fn atmosphere(
     feed: Res<Feed>,
     view: Res<View>,
@@ -174,7 +164,7 @@ pub fn atmosphere(
     mut pier_lights: Query<&mut PointLight, With<PierLight>>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut clear: ResMut<ClearColor>,
-    mut seen: Local<Option<(u64, bool, u32)>>,
+    mut seen: Local<Option<(u64, bool, bool, u32)>>,
 ) {
     let minute = if view.atmosphere {
         feed.view.minute
@@ -183,43 +173,36 @@ pub fn atmosphere(
     };
     let foggy = view.atmosphere && feed.view.weather.fog;
     let span = view.span.round() as u32;
-    if *seen == Some((minute, foggy, span)) {
+    let key = (minute, foggy, view.atmosphere && feed.view.weather.precip, span);
+    if *seen == Some(key) {
         return;
     }
-    *seen = Some((minute, foggy, span));
+    *seen = Some(key);
     let elevation = solar_elevation(minute);
-    let day = fade(-0.13, 0.22, elevation);
-    let dusk = fade(-0.18, -0.025, elevation) * (1. - fade(0.02, 0.39, elevation));
+    let m = crate::style::mood(elevation, view.atmosphere.then_some(&feed.view.weather));
     let az = (minute % 1440) as f32 / 1440. * std::f32::consts::TAU;
     let direction = Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize();
-    let sky = color(0x384765)
-        .mix(&color(0x8aaab5), day)
-        .mix(&color(0xc89482), dusk * 0.36);
     let (light, transform) = &mut *sun;
-    light.illuminance = day * if foggy { 2350. } else { 6700. };
-    light.color = color(0xffb17e).mix(&Color::WHITE, fade(0.03, 0.48, elevation));
-    light.shadows_enabled = day > 0.18 && !foggy;
+    light.illuminance = m.sun_lux;
+    light.color = m.sun;
+    light.shadows_enabled = m.shadows;
     **transform = Transform::from_translation(direction * 500.).looking_at(Vec3::ZERO, Vec3::Y);
-    ambient.color = color(0xa9bcf1).mix(&color(0xe3f1ff), day);
-    ambient.brightness = 395. - 75. * day;
+    ambient.color = m.fill;
+    ambient.brightness = m.fill_brightness;
     for mut pier in &mut pier_lights {
-        pier.intensity = (1. - day) * 35_000.;
+        pier.intensity = (1. - m.day) * 35_000.;
     }
-    // Match the moving orthographic camera boom. Leave the immediate subject readable.
+    // Match the moving orthographic camera boom: the subject stays clear and
+    // everything behind it steps back into the haze in layers.
     let camera_boom = span as f32 * 0.95 + 20.;
-    haze.color = sky;
-    haze.falloff = if foggy {
-        FogFalloff::Linear {
-            start: camera_boom + span as f32 * 1.1 + 40.,
-            end: camera_boom + span as f32 * 1.6 + 820.,
-        }
-    } else {
-        FogFalloff::Linear {
-            start: camera_boom + 440. + span as f32 * 0.5,
-            end: camera_boom + 3800. + span as f32 * 1.2,
-        }
+    haze.color = m.haze;
+    haze.directional_light_color = m.glow.with_alpha(0.5 * m.day * (1. - m.murk));
+    haze.directional_light_exponent = 12.;
+    haze.falloff = FogFalloff::Linear {
+        start: camera_boom + (260. + span as f32 * 0.45) * m.reach,
+        end: camera_boom + (2600. + span as f32 * 1.3) * m.reach + 300.,
     };
-    clear.0 = sky;
+    clear.0 = m.sky;
 }
 
 #[test]
@@ -299,6 +282,13 @@ pub fn setup(
                 materials.add(StandardMaterial {
                     base_color: color(c),
                     perceptual_roughness: 0.87,
+                    // Coats carry a little light of their own so a resident
+                    // still reads against dark ground, in haze and at night.
+                    emissive: if crate::style::COATS.contains(&c) {
+                        color(c).to_linear() * 0.3
+                    } else {
+                        LinearRgba::BLACK
+                    },
                     ..default()
                 })
             })
@@ -1639,9 +1629,7 @@ pub fn setup(
         } else {
             1.24
         };
-        let coat = mat([
-            0xec724c, 0x186679, 0xe4a63b, 0x913f53, 0x41785e, 0x475987, 0xd9d0bc,
-        ][p.id % 7]);
+        let coat = mat(crate::style::COATS[p.id % crate::style::COATS.len()]);
         let dark = mat(SLATE);
         let skin = mat(if p.body == 0 {
             0xd49972
@@ -1655,6 +1643,14 @@ pub fn setup(
                 Visibility::default(),
             ))
             .with_children(|c| {
+                // A pawn's base in the coat colour: from across the village a
+                // resident is a bright dot before the body resolves.
+                c.spawn((
+                    Mesh3d(rock.clone()),
+                    MeshMaterial3d(coat.clone()),
+                    Transform::from_xyz(0., 0.04, 0.).with_scale(Vec3::new(1.25, 0.05, 1.25)),
+                    bevy::light::NotShadowCaster,
+                ));
                 c.spawn((
                     Mesh3d(if p.machine.is_some() {
                         cube.clone()
