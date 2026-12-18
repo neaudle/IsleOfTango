@@ -13,6 +13,9 @@ Objective: cut development feedback latency, especially with several agents in s
 - **Not adopted, with evidence:** sccache (no gain on headless builds; 187 s vs 183 s on a cold Bevy build despite a 73% hit rate) and a shared `CARGO_TARGET_DIR` (Cargo trusts source mtimes for path crates, so a worktree can silently reuse another's differing build).
 - **Known limits:** `verify.py` is Windows-first (tested on Windows only). The `full` tier's replay check uses `pwsh` or falls back to Windows PowerShell. Opt-level 1 makes a cold Bevy build slower (see BUILD.md); graphics crates are only built by `integration`/`full` or `-p`.
 - **Status:** merged to main on 18 December 2026 after a passing `full` tier (81 s warm, replay check included). Other agents: rebase onto main, read AGENTS.md's verification paragraph, and create worktrees with `scripts/new-worktree.ps1`. Next: shorten the slowest tests (ROADMAP supporting investigation 6) once someone decides what each must prove. `C:\IsleOfTango-cache` is an empty leftover directory from the shared-target experiment that the sandbox refused to delete; remove it by hand.
+## 17 December 2026 / Shared hardship bonding (branch `claude/shared-hardship`, worktree ../IsleOfTango-claude-20261217)
+
+Decision 2 slice: `forecast.rs::share_hardship`, called when a ferry departure is refused for wind, bonds residents turned back at the same quay in the same 180-minute block (`Agent.turned_back`, `Payload::Stranded`, trust +2, +3 if neither was warned, shared memory). Test `forecast::stranded_tests` passes (427 turn-backs, 929 pairs in 60 days seed 42). Full workspace release run was stopped unfinished when the user paused work, so it is UNVERIFIED; run `cargo test --release --locked --workspace` and check doctor bounds (contacts, entropy) before merging. Next: let who was warned affect the tone, extend to sea turn-backs and fog.
 
 ## TrailAid integration
 
