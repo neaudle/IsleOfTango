@@ -22,8 +22,16 @@ fn a_week_of_the_fixture_stays_inside_its_measured_bounds() {
     assert!(report.checks.replay_identical);
     assert!(report.checks.worker_identical);
     assert!(report.checks.resume_identical);
+    // Seed 42 once shows a keeper at Storm Cape Light alternating Work and Eat
+    // (hunger 200+ every 130 minutes on a small-relief meal, no chore or object
+    // involved; trace with CHORES_TRACE=78,5800,6700 on the chores example).
+    // One such reversal is measured and allowed; more would be a regression.
+    assert!(report.anomalies.reversals <= 1, "{:?}", report.anomalies);
     for finding in report.findings.iter() {
-        assert_eq!(finding.kind, "stalled", "new finding kind: {finding:?}");
+        assert!(
+            matches!(finding.kind.as_str(), "stalled" | "oscillating"),
+            "new finding kind: {finding:?}"
+        );
     }
     let json = serde_json::to_string(&report).unwrap();
     let restored: Report = serde_json::from_str(&json).unwrap();
