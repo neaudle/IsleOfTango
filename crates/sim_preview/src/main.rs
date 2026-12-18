@@ -2,6 +2,7 @@ mod activity;
 mod ambient;
 mod boat;
 mod bridge;
+mod cc0;
 mod goods;
 mod infra;
 mod lights;
@@ -154,6 +155,7 @@ fn main() {
             ..default()
         }))
         .add_plugins(water::WaterPlugin)
+        .add_plugins(cc0::Cc0Plugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
             auto_create_primary_context: false,
