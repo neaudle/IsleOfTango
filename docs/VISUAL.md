@@ -1,0 +1,62 @@
+# Visual development ledger and style guide
+
+Owner of this page: the visual-development assignment (branch `claude/visual`). It records the requirements that came out of the documentation audit and the baseline screenshots, their status and evidence, and the style the previewer aims at. Implementation lives in `crates/sim_preview`; the simulation is untouched (the preview reads `sim_core`, never writes).
+
+Baseline screenshots (before any change) are in [visual/baseline](visual/baseline); current reference scenes are in [visual](visual) and are regenerated with `python scripts/capture-visual.py` (fixed seed 42, fixed minute, fixed cameras; it fails on a panic, a missing screenshot or a blank image; appearance is judged by looking).
+
+## Baseline audit (what the first screenshots showed)
+
+1. The sea was one flat cuboid; the harbour view showed a brown plane with a pier on dry land.
+2. Terrain was a beige/khaki surface with oblong lens-shaped hills and a visible lattice; orange "holiday sand" beaches.
+3. Treeless Aleutian setting, yet each hand-placed town was seeded with ~390 pines.
+4. Roads were straight cuboids that sank into the relief.
+5. Buildings are untextured cuboid boxes with slab roofs, no gable ends, no foundations, no signage.
+6. Residents are capsule-and-box figures; few visible differences between residents.
+7. Plate ground (village) is a flat single colour.
+
+## Style guide (short)
+
+- **Palette:** muted maritime. Sea: pale teal shallows (0x335f5f) to slate (0x09202b). Land: olive moss (0x56733f–0x7d8a45), ochre dead grass (0x9c8b52), dark peat (0x4a4a34), basalt (0x4b4b4e–0x6b665d), dark shingle beaches (0x5d5a52), snow (0xe4edf0). Painted buildings in weathered brick red, ochre, teal, grey-blue and cream (`scene.rs::PAINT`) against dark slate or rust roofs.
+- **Materials:** matte (roughness 0.87–0.95), no photoreal textures. One tileable procedural detail texture on the ground (`terrain.rs::detail_texture`, generated at start-up from fixed noise parameters, nothing to download); the sea is a custom shader (`water.wgsl`).
+- **Model complexity:** low-poly, cuboid and cone/ico primitives or small generated meshes; no model over a few hundred triangles except terrain.
+- **Scale:** characters ~1.7 m, doors 2 m, house wall 3.8 m, terrain mesh 40 m cells (2.5 m near harbours), road 5-6 m wide.
+- **Light:** warm low winter sun, blue ambient, fog tinted by the sky; windows glow when a room is occupied after dark.
+- **Naming/organisation:** shaders as `*.wgsl` beside their Rust module (embedded at build time, no runtime asset directory). Third-party assets: none so far; if one is added it goes in [ASSETS.md](ASSETS.md) with source, licence and modifications.
+
+## Requirements ledger
+
+Statuses: `U` unimplemented, `P` partial, `I` in progress, `V` implemented and verified in the running previewer on `claude/visual` (awaiting integration), `C` complete and integrated on main, `X` externally assigned or blocked.
+
+| ID | Requirement (source) | Status | Evidence / limits |
+| --- | --- | --- | --- |
+| V01 | Shoreline transitions: dark shingle tide line, wet band, animated surf (WANTED 29 water) | V | `terrain.rs::paint`, `water.wgsl`; docs/visual/village.png, island.png |
+| V02 | Fine relief, gullies and spurs on hills (HANDOFF playtest "elevation redesign") | P | `terrain.rs::detail` adds ridged/rolling relief outside settlements; the kernel's oblong hill masses in `sim_core::geography` are unchanged (needs a kernel decision) |
+| V03 | Terrain materials by height, slope, moisture; no uniform colour | V | moss/ochre/peat mosaic, basalt on slopes, snow on the summit, mip-mapped detail texture; island.png, street.png |
+| V04 | Streams, ponds, wetlands | U | kernel has drainage (`geography/drainage`) not yet drawn as water |
+| V05 | Treeless vegetation (no pines) | V | pines removed; tussock mounds and basalt boulders around towns; existing heath (`flora.rs`) stays |
+| V10 | Animated sea, depth tint, wind chop | V | `water.rs`/`water.wgsl`, wind from the kernel weather; before/after harbor.png |
+| V11 | Shoreline foam and surf | V | animated foam bands from per-vertex depth |
+| V12 | Sheltered harbour water with the pier over water | V | `terrain.rs::dig_harbours` and 2.5 m harbour patches (presentation-only slip) |
+| V13 | Reflections / sky reflection, horizon blending | U | |
+| V14 | Boats and vessels | P | `boat.rs` exists (preview boats on offshore legs); no new work yet |
+| V15 | Maritime clutter (buoys, nets, floats, crates) | U | |
+| V20 | Building exteriors: gable ends, trim, foundations, doors, chimneys | U | |
+| V21 | Building families by function | U | |
+| V22 | Signage | U | |
+| V23 | Exterior and street lighting | P | window glow exists (`lights.rs`); no streetlights |
+| V30 | Roads drape on the ground, curves | V | `scene.rs::strip`, `terrain.rs::ribbon` sample `terrain::surface`; street.png |
+| V31 | Sidewalks, junction detail, streetlights, utility poles, bridges, culverts | U | |
+| V40 | Context-sensitive props | U | |
+| V50 | Character models, clothing, differentiation | U | |
+| V51 | Animations (walk/sit/work exist, first versions) | P | |
+| V60 | Weather, day/night, seasons | P | exists (ambient.rs); not re-audited except lighting |
+| V61 | Clouds / sky as visible objects | U | cloud shadows only |
+| V70 | Camera presets, screenshot/regression tooling | V | `scripts/capture-visual.py` |
+| V71 | UI typography and layout | U | |
+| V80 | Asset provenance manifest | V | [ASSETS.md](ASSETS.md): nothing third-party in use |
+
+Totals after the first batch: 25 requirements; 9 verified awaiting integration; 4 partial; 12 unimplemented.
+
+## Performance (debug-profile preview, RTX 3090, seed 42, minute 5100)
+
+Frame rate read from the previewer's own counter at capture time. Before: 76-101 fps (harbor, village). After the sea/terrain changes: 62-102 fps, village 101 fps at span 400, harbor 62 fps (flat shading cost of the 2.5 m patch is negligible; the dip is the larger lit area in view). Mesh counts: ground 1.05 M cells (unchanged), sea mesh only near shallows. No frame-time regression large enough to act on; re-measure on release builds before drawing conclusions.

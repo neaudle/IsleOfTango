@@ -64,7 +64,9 @@ pub fn build(
     let depth: Vec<f32> = (0..nx * ny)
         .map(|k| {
             let (i, j) = (k % nx, k / nx);
-            -(feed.ground.height(x0 + i as f64 * CELL, y0 + j as f64 * CELL) as f32 + 3.0)
+            -(crate::terrain::surface(&feed.ground, x0 + i as f64 * CELL, y0 + j as f64 * CELL)
+                as f32
+                + 3.0)
         })
         .collect();
     // Which cells are within reach of shallows: dilate the "shallow" mask.
@@ -86,6 +88,7 @@ pub fn build(
             }
         }
     }
+    let cuts = crate::terrain::patches(&feed.ground);
     let mut remap = vec![u32::MAX; nx * ny];
     let (mut pos, mut col, mut idx) = (vec![], vec![], vec![]);
     let mut vert = |k: usize, pos: &mut Vec<[f32; 3]>, col: &mut Vec<[f32; 4]>| -> u32 {
@@ -106,9 +109,18 @@ pub fn build(
             if !near[j * (nx - 1) + i] {
                 continue;
             }
+            if cuts
+                .iter()
+                .any(|p| (p.i0..p.i1).contains(&i) && (p.j0..p.j1).contains(&j))
+            {
+                continue;
+            }
             let a = j * nx + i;
             // Skip cells wholly on land: terrain covers them.
-            if [a, a + 1, a + nx, a + nx + 1].iter().all(|&k| depth[k] < -4.) {
+            if [a, a + 1, a + nx, a + nx + 1]
+                .iter()
+                .all(|&k| depth[k] < -4.)
+            {
                 continue;
             }
             let (va, vb, vc, vd) = (
@@ -119,6 +131,54 @@ pub fn build(
             );
             idx.extend([va, vc, vb, vb, vc, vd]);
         }
+    }
+    // Fine windows around each harbour, matching the ground's own.
+    let mut windows = vec![];
+    for p in &cuts {
+        let (wd, dp) = (p.na + 1, p.nb + 1);
+        let mut pos = vec![];
+        let mut col = vec![];
+        let mut idx = vec![];
+        for b in 0..dp {
+            for a in 0..wd {
+                pos.push([
+                    (p.x0 + a as f64 * crate::terrain::PATCH_STEP) as f32,
+                    LEVEL,
+                    (p.z0 + b as f64 * crate::terrain::PATCH_STEP) as f32,
+                ]);
+                col.push([-(p.h[b * wd + a] as f32 + 3.0), 0., 0., 1.]);
+            }
+        }
+        for b in 0..dp - 1 {
+            for a in 0..wd - 1 {
+                let i = (b * wd + a) as u32;
+                if [i, i + 1, i + wd as u32, i + wd as u32 + 1]
+                    .iter()
+                    .all(|&k| col[k as usize][0] < -4.)
+                {
+                    continue;
+                }
+                idx.extend([
+                    i,
+                    i + wd as u32,
+                    i + 1,
+                    i + 1,
+                    i + wd as u32,
+                    i + wd as u32 + 1,
+                ]);
+            }
+        }
+        let n = pos.len();
+        windows.push(
+            Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::default(),
+            )
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; n])
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
+            .with_inserted_indices(Indices::U32(idx)),
+        );
     }
     let n = pos.len();
     let mesh = Mesh::new(
@@ -148,7 +208,7 @@ pub fn build(
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; 4])
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[200., 0., 0., 1.]; 4])
     .with_inserted_indices(Indices::U32(vec![0, 2, 1, 1, 2, 3]));
-    for m in [mesh, slab] {
+    for m in [mesh, slab].into_iter().chain(windows) {
         commands.spawn((
             Mesh3d(meshes.add(m)),
             MeshMaterial3d(handle.clone()),
