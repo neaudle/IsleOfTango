@@ -1,3 +1,63 @@
+# 18 December 2026 / The repair shop runs out of its spare and is walked one
+
+The depot's supply run now serves a second working place. The repair shop in Lantern
+Bay opens the island with one spare of its one part on its own tool cabinet, works it
+on the shift that fits a replacement piece (`bay-forge-fit`, authored
+`needs = "signal-lamp"`), and a shop that has worked that spare out is written into the
+same order book, asked of the same ferry depot, and served by one of its own people on
+the same walked plan. Nothing was invented for the shop: the spare is a slot in a
+container the island already counts, the walk is a town walk, and the same rules keep,
+wear, look at, carry and hand back a shop's lamp as the station's. The destinations are
+read out of content (`supply_runs`: the authored store shelf on the cape, then the
+authored forge and its own cabinet), the one midnight count asks across all of them, a
+resident is offered the run of the place they are posted to (`supply_at`), and a shift
+is kept by the shelf of its own settlement (`duty_need`) - the tower's lamp shift by the
+station's store shelf, the shop's bench shift by the shop's cabinet.
+
+| Seed 42, the shop's one walk | the run |
+| --- | --- |
+| Shop's cabinet before the ask | 1 spare (the shop's own, worked out for the test) |
+| Depot's cabinet at the ask | 1 lamp |
+| Depot's cabinet from the minute the walk is spoken for | 0 lamps, and 0 all the way home |
+| Shop's cabinet, every minute of the 8-minute walk | 0 spares, on all 8 |
+| Shop's cabinet on the arrival minute | 1 spare, whole (200 of 200 uses) |
+| The island's telling | "signal lamp: carried from the Ferry to the Forge, 1 on the Forge tool cabinet" |
+| Carrier | Pia Vale, posted to the Forge; every leg walked, no ferry and no boat |
+
+`python scripts/verify.py unit -p sim_core the_shop_that_runs_out_of_its_spare_is_walked_one`
+passed (1 passed, 0 failed, 124 filtered out). Its assertions are the focused check: the
+shop's cabinet is read on every minute from the minute the depot gives its one spare up
+to the minute the carrier walks in, and reads `(0, 0)` - nothing at the shop, nothing
+back at the depot - on every minute of the walk and `(1, 0)` on the arrival; the lamp put
+down is the depot's whole one; the order's keeping is emptied as the shelf fills, so the
+spare is in one holder at a time; the shop's line is the only line its ask writes, and the
+midnight count writes no second ask for a shop that has its spare back; and the telling
+`supply/ask, reserve, carry, deliver` for the shop's room is asked, given up, lifted and
+put down exactly once. The module's nine tests pass together (`python scripts/verify.py
+unit -p sim_core supply::tests` -> 9 passed, 0 failed), so the light's delivery, its
+interrupted reservation, its full shelf, its walk home, its look and its report are green
+beside the shop's on one tree, and the whole crate is green: `python scripts/verify.py
+unit -p sim_core` -> 122 passed, 0 failed. `python scripts/verify.py check` (with
+`cargo fmt --all -- --check`) and `git diff --check` are clean.
+`python scripts/verify.py smoke` -> 187 passed, 1 failed in 35.2s: `sim_core` 122 (this
+test included, where HEAD runs 121), `sim_doctor` 43 and 7 all pass, and the one failure
+is `sim_cli stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited`
+(panicking at `crates/sim_cli/src/stories.rs:847`) - the Harbor-filtered bench chronicle
+the reviewer note already blocks `719163c` on, and which the Recover18, LightInspection
+and LightDutyLog entries measured failing identically at HEAD without this slice.
+
+Limits as landed: one part, one depot, one delivery per order, one shop; a shop is served
+by the depot of the town it stands in, so a place with no depot of its own is served only
+on the cape road; a shop's shifts are told `work/dark` and wear its own spare like any
+other working place, and a shop's worked-down spare is taken up by the rule that carries
+the station's worked-down lamp home (`worn_part`, `walk_worn_home`) - shared code,
+measured at the station and not re-measured at the shop; the walk ignores weather, as the
+supply walk always has; nothing is asked of anywhere the ferry goes out to; a shop's
+opening spare is authored opening stock (`bootstrap.rs`), not a resupply on a schedule.
+Not run, on
+purpose (this slice's budget): the month scenario, the doctor, release builds, any long
+trace.
+
 # 18 December 2026 / The depot hears the keeper's look when the keeper walks in
 
 A report now travels on a walk the island already walks. On the Lighthouse-Lantern

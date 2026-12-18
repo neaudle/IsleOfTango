@@ -627,7 +627,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Harbor maintenance
 - [ ] Infrastructure inspections
 - [ ] Preventative maintenance schedules
-- [ ] Spare parts dependencies
+- [ ] Spare parts dependencies (first version: the island's one part is kept as a spare at two working places - the cape station's authored store shelf and the repair shop's own tool cabinet, which the shop opens with - and a place that works its spare out is written into the depot's order book by the midnight count and served by one of its own people on the same walked plan (`supply_runs`, `supply_at`, `duty_need`, `Duty.needs`). Limits: one part, one depot, one delivery per order and one shop; a shop is served by the depot of its own town; nothing is asked of anywhere the ferry goes out to; no part is mended, so a worked-out spare leaves the island's serviceable stock for good)
 - [ ] Cascading infrastructure failures
 - [ ] Infrastructure expansion driven by demand
 

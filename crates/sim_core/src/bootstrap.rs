@@ -217,6 +217,15 @@ impl Sim {
                     stock[item].count = 4;
                 }
             }
+            // The repair shop keeps one spare of the island's one part on its
+            // own tool cabinet: the shop's own shifts fit a replacement piece
+            // with it, and a shop that has worked its spare out is a shop that
+            // has to ask the depot that makes them.
+            if data.containers[container].key == "bay-forge-cabinet" {
+                if let Some(item) = data.items.iter().position(|item| item.key == "signal-lamp") {
+                    stock[item] = ItemStack::one(&data.items[item]);
+                }
+            }
         }
         (
             State {

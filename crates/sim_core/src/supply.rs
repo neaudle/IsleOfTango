@@ -45,6 +45,15 @@
 //! is told nothing, and the report stays in the keeper's keeping until it is. It
 //! tells what the keeper saw and decides nothing: no order, walk, mending or
 //! worked hour follows from it.
+//!
+//! The same run is walked to more than one working place. The repair shop in
+//! Lantern Bay keeps a spare of the same part on its own tool cabinet and works
+//! it on the shift that fits a replacement piece; when its own spare is worked
+//! out it is written into the same book and asked of the same depot, and the
+//! lamp is walked to the shop's own cabinet by one of the shop's own people, on
+//! the same plan and the same road. Nothing is invented for the shop: no second
+//! depot, no second transport, no second book, and no second inventory - the
+//! shop's spare lies in the same containers the island already counts.
 use super::*;
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
@@ -58,6 +67,12 @@ const STATION: &str = "light";
 /// asked for nothing.
 const STATION_ROOM: &str = "light-store";
 const STATION_SHELF: &str = "light-store-shelf";
+/// The working place this slice keeps supplied: the light, asked of the depot
+/// it is reached from on foot, and the repair shop in the depot's own town. Both
+/// are content's own rooms and both keep their spare in a container content
+/// authors for them; a working place content has no shelf for is asked for
+/// nothing, and nothing is asked of anywhere the ferry goes out to.
+const SHOPS: [(&str, &str); 1] = [("bay-forge", "bay-forge-cabinet")];
 /// The wind the cape road is not walked in, km/h. It is the wind the ferry
 /// itself is refused at: the road along the cape is as bare as the water.
 const ROAD_WIND_KMH: u64 = 56;
@@ -76,8 +91,9 @@ const SPENT_BIN: &str = "bay-ferry-spent-bin";
 /// the next walk that is walked that way anyway.
 const WEAR_WORN: usize = 4;
 
-/// Where a part is asked at and where it is wanted: the depot and its own
-/// cabinet, the station and its own shelf, every id read from content.
+/// Where a part is asked at, where it is wanted and where it is put down: the
+/// depot and its own cabinet, one working place and its own shelf, every id read
+/// from content. One of these per working place the depot keeps supplied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Run {
     /// The part, as an item ordinal.
@@ -88,9 +104,10 @@ pub(super) struct Run {
     /// be spoken for: the island's first storage container of the depot room, in
     /// content order, and never the bin a spent part is handed into.
     pub(super) cabinet: Id,
-    /// The station room it is wanted at.
+    /// The room it is wanted at: a station, a shop, any working place content
+    /// writes a shelf and a part-naming duty for.
     pub(super) station: Id,
-    /// The station's container, which is where the part is put.
+    /// The container of that room the part is put in.
     pub(super) shelf: Id,
     /// The depot's container for parts that are worked out, which is where a
     /// worn one is handed in on the way back. It is not the cabinet a spare is
@@ -98,28 +115,91 @@ pub(super) struct Run {
     pub(super) bin: Id,
 }
 
+/// The depot end of a supply run: the part, the room it is asked at, the
+/// cabinet its spares are counted on and the bin worked-out ones are handed
+/// into. The whole island has one of these, and one part.
+struct Depot {
+    part: Id,
+    depot: Id,
+    cabinet: Id,
+    bin: Id,
+}
+
 impl Sim {
-    /// The depot, the station and the part the station's duties are kept with.
-    pub(super) fn supply_run(&self) -> Option<Run> {
+    /// The depot, the part it keeps, the cabinet its spares lie on and the bin
+    /// spent ones are handed into - the end of every run that is the same.
+    fn supply_depot(&self) -> Option<Depot> {
         let d = &self.s.data;
         let part = d.items.iter().position(|item| item.key == PART)?;
         let depot = d.rooms.iter().position(|room| room.key == DEPOT)?;
-        let station = d.rooms.iter().position(|room| room.key == STATION_ROOM)?;
-        let town = d.settlements.iter().position(|t| t.key == STATION)?;
         let cabinet = d
             .containers
             .iter()
             .position(|c| c.category == "storage" && c.room == Some(depot))?;
-        let shelf = d.containers.iter().position(|c| c.key == STATION_SHELF)?;
         let bin = d.containers.iter().position(|c| c.key == SPENT_BIN)?;
-        (d.district(station) == town).then_some(Run {
+        Some(Depot {
             part,
             depot,
             cabinet,
-            station,
-            shelf,
             bin,
         })
+    }
+    /// The light's own run: the cape station, its spare gear shelf, and the
+    /// depot the keeper walks to for it. The island's first working place, and
+    /// the one every supply walk over the cape is walked for.
+    pub(super) fn supply_run(&self) -> Option<Run> {
+        let d = &self.s.data;
+        let at = self.supply_depot()?;
+        let station = d.rooms.iter().position(|room| room.key == STATION_ROOM)?;
+        let shelf = d.containers.iter().position(|c| c.key == STATION_SHELF)?;
+        let town = d.settlements.iter().position(|t| t.key == STATION)?;
+        (d.district(station) == town).then_some(Run {
+            part: at.part,
+            depot: at.depot,
+            cabinet: at.cabinet,
+            station,
+            shelf,
+            bin: at.bin,
+        })
+    }
+    /// A working place the depot keeps supplied, read out of content: the room,
+    /// the container its spare is put in, and the depot end every run shares. A
+    /// room content has no shelf for is a working place the island asks nothing
+    /// of, and a shop is served by the depot of the town it stands in: a place
+    /// with no depot of its own is served by the light's rule, on the cape road.
+    fn supply_shop(&self, room: &str, box_: &str) -> Option<Run> {
+        let d = &self.s.data;
+        let at = self.supply_depot()?;
+        let station = d.rooms.iter().position(|r| r.key == room)?;
+        let shelf = d.containers.iter().position(|c| c.key == box_)?;
+        (d.district(station) == d.district(at.depot)).then_some(Run {
+            part: at.part,
+            depot: at.depot,
+            cabinet: at.cabinet,
+            station,
+            shelf,
+            bin: at.bin,
+        })
+    }
+    /// Every working place the depot keeps supplied, in content order: the light
+    /// first, then the shops. The book is written across all of them and a walk
+    /// is walked for one of them, so a place with no depot to ask has no run at
+    /// all and drops out of the list.
+    fn supply_runs(&self) -> Vec<Run> {
+        let mut runs: Vec<Run> = self.supply_run().into_iter().collect();
+        for (room, box_) in SHOPS {
+            runs.extend(self.supply_shop(room, box_));
+        }
+        runs
+    }
+    /// The run one resident's walk belongs to: the working place they are posted
+    /// to, which is the place the part is wanted at. A keeper posted nowhere the
+    /// depot serves has no walk to walk.
+    fn supply_at(&self, i: Id) -> Option<Run> {
+        let town = self.s.data.district(self.s.data.people[i].job);
+        self.supply_runs()
+            .into_iter()
+            .find(|run| self.s.data.district(run.station) == town)
     }
     /// How many of a part lie in one of the island's own containers.
     fn stock(&self, container: Id, part: Id) -> usize {
@@ -208,7 +288,7 @@ impl Sim {
     /// for them. A keeper already carrying a load for a bench carries one thing
     /// at a time.
     pub(super) fn order_offer(&self, i: Id) -> Option<Run> {
-        let run = self.supply_run()?;
+        let run = self.supply_at(i)?;
         let (_, line) = self.order_line(&run)?;
         let a = self.get(i);
         let mine = a.order.is_some_and(|carried| {
@@ -261,15 +341,20 @@ impl Sim {
             })
             .map(|p| p.id)
     }
-    /// The midnight count: a station whose own shelf is out of a part the depot
-    /// has is written into the book, in the name of the keeper who counts it.
-    /// One open line per part and station, and a filled line stays in the book
+    /// The midnight count: a working place whose own shelf is out of a part the
+    /// depot has is written into the book, in the name of the keeper who counts
+    /// it. One open line per part and place, and a filled line stays in the book
     /// as history: the shelf running out again after a delivery is a fresh ask,
-    /// written once the station is truly out and no order stands open.
+    /// written once the place is truly out and no order stands open.
     pub(super) fn write_orders(&mut self) {
-        let Some(run) = self.supply_run() else {
-            return;
-        };
+        for run in self.supply_runs() {
+            self.write_order(run);
+        }
+    }
+    /// The one ask a midnight count writes for one working place: nothing is
+    /// asked by a place that has a spare of its own, and nothing is asked twice
+    /// while a line stands open.
+    fn write_order(&mut self, run: Run) {
         let Some(keeper) = self.station_keeper(&run) else {
             return;
         };
@@ -587,10 +672,10 @@ impl Sim {
         worn: ItemStack,
         now: Minute,
     ) {
-        let Some(run) = self.supply_run() else {
+        let Some(depot) = self.supply_depot() else {
             return;
         };
-        let k = (order - 1) as usize;
+        let (bin, k) = (depot.bin, (order - 1) as usize);
         let (part, at, to) = (
             self.s.data.items[carried.part].name.clone(),
             self.s.data.rooms[carried.to].name.clone(),
@@ -605,7 +690,7 @@ impl Sim {
         self.edit(i).inventory[carried.part] = worn;
         self.edit(i).order = Some(CarriedPart {
             part: carried.part,
-            cabinet: run.bin,
+            cabinet: bin,
             from: carried.to,
             to: carried.from,
             shelf: carried.shelf,
@@ -658,7 +743,7 @@ impl Sim {
         // here, on the minute they stand at the depot. A report the depot takes
         // in is off the keeper's hands with the lamp off them, so a walk that
         // finds the bin full, or the depot empty of lamp, has still told it.
-        let told = self.told_at_depot(i, carried.report, carried.to, carried.shelf);
+        let told = self.told_at_depot(i, carried.report, carried.to, carried.shelf, carried.part);
         if told {
             self.edit(i).order = None;
         }
@@ -782,7 +867,7 @@ impl Sim {
     /// it is told nothing, and the report stays in the keeper's keeping for the
     /// next time. It tells no more than the keeper saw, and decides nothing: no
     /// order, walk, mending or hour of work follows from it.
-    fn told_at_depot(&mut self, i: Id, report: Seen, at: Id, shelf: Id) -> bool {
+    fn told_at_depot(&mut self, i: Id, report: Seen, at: Id, shelf: Id, part: Id) -> bool {
         if report.id == 0 {
             return false;
         }
@@ -791,14 +876,11 @@ impl Sim {
         }) else {
             return false;
         };
-        let Some(run) = self.supply_run() else {
-            return false;
-        };
         // The report is told as the keeper wrote it: the wear, the shelf and the
         // room are the ones the keeper's own shift read them off, carried in the
         // keeper's keeping, and nothing is made up for the telling.
         let (name, seen_at, box_, at_name, keeper) = (
-            self.s.data.items[run.part].name.clone(),
+            self.s.data.items[part].name.clone(),
             self.s.data.rooms[report.room].name.clone(),
             self.s.data.containers[shelf].name.clone(),
             self.s.data.rooms[at].name.clone(),
@@ -816,7 +898,7 @@ impl Sim {
             detail.clone(),
             Payload::Seen {
                 duty: report.duty,
-                part: run.part,
+                part,
                 room: report.room,
                 container: shelf,
                 uses: report.uses,
@@ -882,13 +964,22 @@ impl Sim {
 }
 
 impl Sim {
-    /// The shift that keeps a light: a duty that names the part it cannot be
-    /// done without, done at the place that names it.
+    /// The shift that is spent on a part: a duty that names the part it cannot
+    /// be done without, done at the place that names it, at the shelf that place
+    /// keeps its spare on. A station is a settlement, not a room: the tower's
+    /// lamp shift is kept by the station's own store shelf, as the shop's bench
+    /// shift is kept by the shop's own cabinet.
     fn duty_need(&self, i: Id, room: Id) -> Option<(Id, Id)> {
         let duty = self.s.data.duties[*self.get(i).duty.as_ref()?].clone();
-        let run = self.supply_run()?;
-        let part = duty.needs.filter(|&need| need == run.part)?;
-        (duty.room == room).then_some((part, run.shelf))
+        (duty.room == room).then(|| {
+            let here = self.s.data.district(duty.room);
+            self.supply_runs()
+                .into_iter()
+                .find(|run| {
+                    self.s.data.district(run.station) == here && duty.needs == Some(run.part)
+                })
+                .map(|run| (run.part, run.shelf))
+        })?
     }
     /// Whether this shift has what it is named for. Everything that does not
     /// name a part is kept exactly as it always was.
@@ -2200,6 +2291,253 @@ mod tests {
         println!(
             "  keeper {keeper} looked at m{at} (look #{looked}), wrote it at the light m{wrote}, told it at the {} m{receipt} to {bay}: {}",
             sim.s.data.rooms[run.depot].key, told.detail
+        );
+    }
+
+    /// The shop's own parts stock, served by the walk the island already walks:
+    /// the repair shop in Lantern Bay keeps one spare of the island's one part on
+    /// its own tool cabinet, works it on the shift that fits a replacement piece,
+    /// and is written into the same order book and asked of the same depot as the
+    /// light is. The one thing this proves is where the spare moves: the depot's
+    /// cabinet gives its one spare up the minute the walk is spoken for, and the
+    /// shop's cabinet takes it in on the minute the carrier walks in - and on no
+    /// minute of the walk.
+    #[test]
+    fn the_shop_that_runs_out_of_its_spare_is_walked_one() {
+        let mut sim = Sim::new(42, VILLAGE);
+        // Shop, depot, shelf and part are all content's own: the authored forge,
+        // the authored ferry depot, the forge's own tool cabinet and the lamp the
+        // depot makes. Nothing is invented for the walk.
+        let shop = sim
+            .supply_runs()
+            .into_iter()
+            .find(|run| sim.s.data.rooms[run.station].key == "bay-forge")
+            .expect("the authored shop the depot serves");
+        assert_eq!(sim.s.data.rooms[shop.depot].key, DEPOT);
+        assert_eq!(sim.s.data.rooms[shop.station].key, "bay-forge");
+        assert_eq!(
+            sim.s.data.containers[shop.shelf].key, "bay-forge-cabinet",
+            "the spare is put on the shop's own cabinet"
+        );
+        assert_eq!(sim.s.data.items[shop.part].key, PART);
+        let made = sim.s.data.items[shop.part].uses;
+        let fit = (0..sim.s.data.duties.len())
+            .filter(|&k| sim.s.data.duties[k].room == shop.station)
+            .filter(|&k| sim.s.data.duties[k].needs == Some(shop.part))
+            .map(|k| sim.s.data.duties[k].key.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            fit,
+            vec!["bay-forge-fit".to_string()],
+            "the shop's own shift is the one the spare is named for"
+        );
+        let in_shop = |sim: &Sim| sim.s.container_inventory[shop.shelf][shop.part].count;
+        let at_depot = |sim: &Sim| sim.s.container_inventory[shop.cabinet][shop.part].count;
+        // The world the shop starts in, as the island has it: the shop keeps one
+        // spare of its own, and the depot's cabinet holds the island's next one.
+        assert_eq!(in_shop(&sim), 1, "the shop starts with a spare");
+        assert_eq!(at_depot(&sim), 1, "the depot has one spare to spare");
+        // The shop's own shifts have worked its spare out. That is the depletion
+        // the midnight count writes an ask for, and the depot has the spare that
+        // answers it - which is the ask, the walk and the putting down below.
+        sim.s.container_inventory[shop.shelf][shop.part] = ItemStack::default();
+        sim.write_orders();
+        // The midnight count writes one ask for every working place that is out
+        // of the part - the light's shelf is out of it too, and is asked on its
+        // own line. What matters here is that the shop is asked for once, and
+        // asked of the depot, on a line of its own.
+        let asked: Vec<Id> = sim.s.orders.iter().map(|o| o.station).collect();
+        assert_eq!(
+            asked.iter().filter(|s| **s == shop.station).count(),
+            1,
+            "the shop is asked for once, not nightly: {asked:?}"
+        );
+        let line = sim
+            .s
+            .orders
+            .iter()
+            .position(|o| o.station == shop.station)
+            .expect("the shop's own line in the book");
+        let order = &sim.s.orders[line];
+        assert_eq!(
+            (order.part, order.depot, order.station),
+            (shop.part, shop.depot, shop.station),
+            "the shop asks its own depot for the part its own duty names"
+        );
+        assert!(
+            order.filled.is_none(),
+            "the shop's ask stands open: {order:?}"
+        );
+        // The hands the walk belongs to are the shop's own people, and the depot
+        // gives its spare up the minute they commit to the walk.
+        let keeper = sim
+            .station_keeper(&shop)
+            .expect("a keeper posted to the shop");
+        assert_eq!(
+            sim.s.data.district(sim.s.data.people[keeper].job),
+            sim.s.data.district(shop.station),
+            "the walk is walked by a hand the shop itself posts"
+        );
+        assert!(
+            sim.reserve_for_order(keeper),
+            "the shop's own keeper is offered the walk"
+        );
+        let spoke = sim.s.clock.now;
+        assert_eq!(
+            (at_depot(&sim), in_shop(&sim)),
+            (0, 0),
+            "the depot has given its one spare up and the shop has nothing to hang it on"
+        );
+        // Arrived where the part was said to lie, the spare is taken up in the
+        // carrier's own hands, on the shop's own walk.
+        stand_in(&mut sim, keeper, shop.depot);
+        sim.lift_order(keeper);
+        assert!(
+            sim.get(keeper)
+                .order
+                .is_some_and(|line| line.lifted < Minute::MAX),
+            "the spare is in the hands that lifted it"
+        );
+        assert_eq!(
+            sim.s.orders[line].reserved.count,
+            1,
+            "and walked in the order's keeping"
+        );
+        // The walk is walked, not teleported: it is ferry-free and boat-free leg
+        // by leg, and the shop's count is read on every minute of it, so a spare
+        // put down on the road - or before the carrier walks in - cannot pass.
+        let mut from = shop.depot;
+        for to in sim.s.data.route_for(keeper, from, shop.station).unwrap() {
+            assert!(
+                sim.s.data.ferry_between(from, to).is_none(),
+                "the spare is carried across the town, not by ferry"
+            );
+            assert!(
+                !matches!(sim.s.data.rooms[to].portal, Portal::Sea),
+                "and walked, not rowed"
+            );
+            from = to;
+        }
+        let mut seen = vec![(sim.s.clock.now, in_shop(&sim), at_depot(&sim))];
+        let by = sim.s.clock.now + 3 * 1440;
+        while sim.get(keeper).room != shop.station && sim.s.clock.now < by {
+            sim.advance(sim.s.clock.now + 1);
+            seen.push((sim.s.clock.now, in_shop(&sim), at_depot(&sim)));
+        }
+        let landed = sim.s.clock.now;
+        sim.check();
+        assert!(
+            landed > spoke,
+            "the shop is served on the arrival, not before it: m{spoke} then m{landed}"
+        );
+        println!(
+            "  shop ask m{spoke}, lifted m{spoke}, landed m{landed}: {} minutes of town road walked by {} to the {}",
+            landed - spoke,
+            sim.s.data.people[keeper].name,
+            sim.s.data.rooms[shop.station].name
+        );
+        println!("  the shop's cabinet read {seen:?}");
+        // The one focused check, read minute by minute: the depot's cabinet is one
+        // spare down from the minute the walk is spoken for and stays there, and
+        // the shop's cabinet holds no spare on any minute of the walk - then holds
+        // the depot's on the minute the carrier walks in.
+        assert_eq!(
+            seen[0],
+            (spoke, 0, 0),
+            "the depot has given its one spare up before the first minute of the walk"
+        );
+        let walked: Vec<_> = seen.iter().filter(|s| s.0 < landed).collect();
+        assert!(
+            walked.len() > 1,
+            "the walk is walked over minutes, not in one: {seen:?}"
+        );
+        for (at, at_shop, left) in &walked[..] {
+            assert_eq!(
+                (*at_shop, *left),
+                (0, 0),
+                "no spare at the shop and none back at the depot on m{at} of the walk"
+            );
+        }
+        assert_eq!(seen.last().map(|s| s.1), Some(1), "the shop has the spare");
+        assert_eq!(
+            (in_shop(&sim), at_depot(&sim)),
+            (1, 0),
+            "the depot lost its one spare and the shop gained it, on the arrival"
+        );
+        assert_eq!(
+            lamp(&sim, shop.shelf, shop.part),
+            (1, made),
+            "the shop's spare is the depot's whole one, and was not made for the walk"
+        );
+        assert_eq!(
+            (sim.get(keeper).room, sim.s.orders[line].filled),
+            (shop.station, Some(landed)),
+            "the spare is put down in the room the carrier walked into, on the minute they walked in"
+        );
+        assert_eq!(
+            sim.s.orders[line].reserved,
+            ItemStack::default(),
+            "what the depot gave up is not held in two places"
+        );
+        assert_eq!(sim.get(keeper).order, None, "the carrier carries nothing on");
+        // What the island told of this shop's order, in the order it told it. The
+        // light's ask is in the book too, and is told on its own line.
+        let told: Vec<String> = sim
+            .s
+            .events
+            .iter()
+            .filter(|e| e.system == "supply")
+            .filter_map(|e| match &e.payload {
+                Payload::Supply { to, .. } if *to == shop.station => Some(e.kind.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            told,
+            vec!["ask", "reserve", "carry", "deliver"],
+            "one ask, one spare given up, one lifted, one put down"
+        );
+        assert_eq!(sim.s.stats.supplied, 1, "the spare is put down once");
+        assert_eq!(
+            sim.s.stats.returned, 0,
+            "and nothing walks home: the shop's own spare was worked out, not carried"
+        );
+        let told = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.system == "supply" && e.kind == "deliver")
+            .expect("the island told of the delivery");
+        assert!(
+            matches!(
+                told.payload,
+                Payload::Supply {
+                    stage: Supply::Delivered,
+                    from,
+                    to,
+                    ..
+                } if from == shop.depot && to == shop.station
+            ),
+            "the depot's own room walked to the shop's own room: {told:?}"
+        );
+        assert_eq!(
+            told.time, landed,
+            "the delivery is told on the arrival minute"
+        );
+        println!("  the island told: {}", told.detail);
+        // And the ask is spent: the shop's own line is filled, and the midnight
+        // count writes no second ask for a shop that has its spare back.
+        sim.write_orders();
+        let asked: Vec<Id> = sim.s.orders.iter().map(|o| o.station).collect();
+        assert_eq!(
+            asked.iter().filter(|s| **s == shop.station).count(),
+            1,
+            "one ask, one line, and no second ask for a shop that has its spare: {asked:?}"
+        );
+        assert!(
+            sim.s.orders[line].filled.is_some(),
+            "the shop's ask is closed: {:?}",
+            sim.s.orders[line]
         );
     }
 }

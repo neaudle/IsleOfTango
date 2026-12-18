@@ -1,5 +1,85 @@
 # Development handoff
 
+## 18 December 2026 / ShopPartsStock: the repair shop runs out of its spare and is walked one (done, one focused check, committed)
+
+Objective (overnight task ShopPartsStock): reuse the existing depot resupply path
+(`supply.rs`) for one real spare at one workshop, on one existing walk. One focused check:
+the depot loses its one spare when the walk is spoken for and the workshop gains it on the
+arrival minute and on no minute before. No second transport, no second inventory system,
+no new room, person, route, order type, channel or content file; no merge, no push,
+nothing outside this checkout.
+
+Landed, on the walk the island already walks and in the book it already keeps:
+
+* `content/craft/duties/0017-bay-forge-fit.toml` - the Forge's own "Fitting a part" shift
+  (`"filed and fitted a replacement piece"`) now names the part it cannot be done without,
+  `needs = "signal-lamp"`, the same authored link the two lighthouse duties use. That is the
+  whole content change: one line on an authored duty, no new file.
+* `bootstrap.rs` - the repair shop opens the island with one spare of the island's one part
+  on its own authored tool cabinet (`bay-forge-cabinet`), in the same per-container opening
+  stock block the two pantries are seeded in. The shop's shifts work that spare on the shift
+  above, are told `work/dark` when it is gone, and look at it like any other kept shift.
+* `supply.rs` - the one path serves more than one working place. `supply_depot` reads the
+  depot end every run shares (part, depot room, cabinet, spent bin), `supply_run` stays the
+  light's own run, `supply_shop` reads a shop's room and container out of content (`SHOPS`:
+  the authored forge and its own tool cabinet, guarded by "a shop is served by the depot of
+  its own town"), `supply_runs` is the list the midnight count asks across, `supply_at` gives
+  a resident the run of the place they are posted to, and `duty_need` keeps a shift by the
+  shelf of its own settlement - the tower's lamp shift by the station's store shelf, the
+  shop's bench shift by the shop's cabinet. `write_orders` asks across all of them;
+  `told_at_depot` reads the part off the carried record, not off the light's run.
+
+No new duty, room, person, route, order, channel, transport or inventory: the shop's spare is
+a slot in a container the island already counts, the carrier is a person the shop posts, the
+walk is the `Act::Supply` plan the order book already writes, and the order book is still
+written only by the midnight count.
+
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core the_shop_that_runs_out_of_its_spare_is_walked_one`
+-> `1 passed, 0 failed` (124 filtered out); the same filter run through `cargo test --locked
+-j 2 -p sim_core --lib ... -- --nocapture` prints "shop ask m0, lifted m0, landed m8: 8 minutes
+of town road walked by Pia Vale to the Forge", "the shop's cabinet read [(0, 0, 0), (1, 0, 0)
+... (7, 0, 0), (8, 1, 0)]" and "the island told: signal lamp: carried from the Ferry to the
+Forge, 1 on the Forge tool cabinet". Its assertions are the focused check: the depot's cabinet
+is one lamp down from the minute the walk is spoken for and stays there, the shop's cabinet
+reads 0 on every minute of the walk and 1 on the arrival minute, the lamp put down is the
+depot's whole one (200 of 200 uses), the order's keeping is empty once the cabinet is filled,
+the carrier carries nothing on, the shop's own telling is `ask, reserve, carry, deliver`,
+`stats.supplied == 1` and `stats.returned == 0`, the shop is asked for once and is asked for
+again by no later count, and every leg of the walk is ferry-free and boat-free.
+`python scripts/verify.py unit -p sim_core supply::tests` -> `9 passed, 0 failed`, so the
+light's delivery, its interrupted reservation, its full shelf, its walk home, its look and its
+report are green beside the shop's on one tree; `python scripts/verify.py unit -p sim_core` ->
+`122 passed, 0 failed`. `python scripts/verify.py check` (with `cargo fmt --all -- --check`)
+and `git diff --check` clean.
+`python scripts/verify.py smoke` -> `187 passed, 1 failed` in 35.2s: `sim_core` 122 (this test
+included, where HEAD runs 121), `sim_doctor` 43 and 7 all pass, and the one failure is
+`sim_cli stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited` (panicking
+at `crates/sim_cli/src/stories.rs:847`) - the Harbor-filtered bench chronicle the reviewer note
+already blocks `719163c` on, and which the Recover18, LightInspection and LightDutyLog entries
+measured failing the same way at HEAD without their slices; not touched, not weakened, still
+open. Two real regressions were caught by running the module rather than assumed: the first
+draft keyed `duty_need` on the run's own room, which silently unkept the tower's and the fog
+house's shifts (a station is a settlement, not a room - two supply tests failed with "one
+shift, one look: []"), and the first draft asserted one line in the book where the midnight
+count writes one per place that is out (the light's shelf is out at seed 42 as well).
+
+Limits kept as landed: one part, one depot, one delivery per order, one shop; a shop is served
+by the depot of the town it stands in, so a place with no depot of its own is served only on the
+cape road; a shop's worked-down spare is taken up by `worn_part`/`walk_worn_home`, shared code
+measured at the station and not re-measured at the shop; the shop's opening spare is authored
+opening stock, not a resupply on a schedule; the walk ignores weather, as the supply walk always
+has; nothing is asked of anywhere the ferry goes out to; the shop's spare decides nothing beyond
+its own shifts. Not run, on purpose (this slice's budget): the month scenario, the doctor,
+release builds, any long trace. For review: committed on `cline/continuous-20261217` directly on
+top of `a03b131` (LightDutyLog), no unrelated commit between them; nothing merged, nothing
+pushed, no other checkout touched, and `LighthousePurpose`'s worktree stayed live, so a window
+without live overlap was never observed. Transient evidence stays in the ignored `target/`
+(`sps-check.log`, `sps-unit.log`, `sps-one.log`, `sps-module.log`, `sps-core.log`, `sps-smoke.log`,
+`sps-smoke-start.log`). Next, if picked up: let the shop mend a spent lamp (a part in the depot's
+bin is out of serviceable stock for good), let the shop's own reading of a worn spare be why it
+asks early, then the Harbor bench chronicle the review blocks.
+
 ## 18 December 2026 / LightDutyLog: the depot hears the keeper's look when the keeper walks in (done, one focused check, committed)
 
 Objective (overnight task LightDutyLog): on one existing Lighthouse-Lantern Bay trip,
