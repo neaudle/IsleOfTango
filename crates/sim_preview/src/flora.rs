@@ -188,6 +188,17 @@ pub(super) fn build(
             })
     };
     let plants = scatter(feed.seed, dims.0, dims.1, pos, green, land, clear);
+    // A sparse, seeded share of the placements also gets a Kenney model
+    // (trees, pines, rocks, bushes); the heath batches below stay as the
+    // ground cover and as what is left if a model fails to load.
+    let mut models = Vec::new();
+    for p in &plants {
+        let r = p.roll / std::f32::consts::TAU;
+        if r < 0.035 && models.len() < 2500 {
+            models.push((p.p, p.form, (r * 1.0e5) as usize, p.scale));
+        }
+    }
+    commands.insert_resource(crate::kenney::Scatter(models));
     let mut tiles = std::collections::BTreeMap::new();
     for p in plants {
         let key = (

@@ -18,11 +18,52 @@ fn pick<'a>(set: &[&'a str], k: usize, salt: usize) -> &'a str {
     set[(k * 7919 + salt * 104729) % set.len()]
 }
 
+/// Placements handed over by `flora.rs`: position, heath form, a seeded
+/// number for the variant, and the plant's size factor.
+#[derive(Resource)]
+pub(crate) struct Scatter(pub Vec<(Vec3, usize, usize, f32)>);
+
+/// Trees and pines on the wet grass, bushes and rocks on the crowberry heath,
+/// stumps, logs and flowers among the flowering tufts. `--no-models` skips it.
+fn flora(mut commands: Commands, server: Res<AssetServer>, scatter: Option<Res<Scatter>>) {
+    const TREES: [&str; 10] = [
+        "tree_pineTallA", "tree_pineTallB", "tree_pineRoundA", "tree_pineRoundC",
+        "tree_pineDefaultA", "tree_pineDefaultB", "tree_pineSmallA", "tree_oak",
+        "tree_oak_dark", "tree_detailed",
+    ];
+    const HEATH: [&str; 9] = [
+        "plant_bush", "plant_bushLarge", "plant_bushSmall", "plant_bushDetailed",
+        "rock_largeA", "rock_largeB", "rock_smallA", "rock_smallB", "rock_tallA",
+    ];
+    const BLOOM: [&str; 7] = [
+        "stump_old", "stump_round", "log", "log_large", "flower_purpleA", "flower_yellowA",
+        "flower_redA",
+    ];
+    let Some(scatter) = scatter else { return };
+    if !std::env::args().any(|a| a == "--no-models") {
+        for &(p, form, n, size) in &scatter.0 {
+            // Kit units to metres: trees stand 5-10 m, the rest about a metre.
+            let (set, scale): (&[&str], f32) = match form {
+                0 => (&TREES, 4.8),
+                1 => (&HEATH, 5.0),
+                _ => (&BLOOM, 3.5),
+            };
+            commands.spawn((
+                SceneRoot(scene(&server, &format!("nature/{}", pick(set, n, form)))),
+                Transform::from_translation(p)
+                    .with_rotation(Quat::from_rotation_y(n as f32 * 0.37))
+                    .with_scale(Vec3::splat(scale * size)),
+            ));
+        }
+    }
+    commands.remove_resource::<Scatter>();
+}
+
 pub struct KenneyPlugin;
 
 impl Plugin for KenneyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, harbour).add_systems(Update, swap);
+        app.add_systems(Startup, harbour).add_systems(Update, (swap, flora));
     }
 }
 
