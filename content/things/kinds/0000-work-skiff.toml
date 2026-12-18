@@ -1,0 +1,32 @@
+key = "work-skiff"
+name = "work skiff"
+class = "vessel"
+durability = 9000
+traits = ["wooden", "open", "oared", "working"]
+
+[abilities]
+speed = 200
+rough_wind = 56
+seats = 1
+cargo_kg = 260
+
+[[faults]]
+key = "leaking-seams"
+name = "leaking seams"
+per_thousand = 9
+speed_pct = -25
+repair_minutes = 100
+
+[[faults]]
+key = "cracked-oarlock"
+name = "a cracked oarlock"
+per_thousand = 6
+speed_pct = -15
+repair_minutes = 60
+
+[[faults]]
+key = "sprung-plank"
+name = "a sprung plank"
+per_thousand = 2
+disables = true
+repair_minutes = 100
