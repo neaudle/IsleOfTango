@@ -137,6 +137,7 @@ impl Sim {
                         && open - now <= 180
                         && self.s.clock.now / 1440 % 7 < 5;
                     if self.s.stock[k] > reserve
+                        && self.packs_today(i)
                         && self.carried_meal(i).is_none()
                         && self.get(i).inventory[item].count < food.stack
                         && self.personal_item_count(i) < capacity.max(usize::from(before_work))
@@ -378,6 +379,24 @@ impl Sim {
                 (((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
                     + 1.0) as u64
             }))
+        }
+    }
+
+    /// How this resident takes their midday meal, a habit of the person: most
+    /// wrap a portion at the counter, some always buy where they are, and some
+    /// carry only a snack, a wrapped portion on every other day.
+    pub fn lunch_habit(&self, i: Id) -> LunchHabit {
+        match draw(self.s.seed, i, 8830) % 100 {
+            0..55 => LunchHabit::Packs,
+            55..85 => LunchHabit::Buys,
+            _ => LunchHabit::Snacks,
+        }
+    }
+    fn packs_today(&self, i: Id) -> bool {
+        match self.lunch_habit(i) {
+            LunchHabit::Packs => true,
+            LunchHabit::Buys => false,
+            LunchHabit::Snacks => self.s.clock.now / 1440 % 2 == i as u64 % 2,
         }
     }
 
@@ -715,8 +734,12 @@ mod tests {
     }
     #[test]
     fn takeaway_needs_surplus_space_and_an_empty_lunch_bag() {
+        // A seed in which the resident is one who wraps a portion.
+        let seed = (42..)
+            .find(|&seed| Sim::new(seed, VILLAGE).lunch_habit(0) == LunchHabit::Packs)
+            .unwrap();
         for (stock, loaded, expected) in [(100, false, 1), (1, false, 0), (100, true, 0)] {
-            let mut s = Sim::new(42, VILLAGE);
+            let mut s = Sim::new(seed, VILLAGE);
             let item = s.s.data.objects[0].resolved_meals[0];
             s.edit(0).inventory.fill(ItemStack::default());
             if loaded {
@@ -909,5 +932,48 @@ mod tests {
         let (state, agents) = sim.snapshot();
         let restored = Sim::restore(state, agents).unwrap();
         assert_eq!(restored.get(0).end - restored.get(0).start, 53);
+    }
+}
+
+/// How a resident usually handles the midday meal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LunchHabit {
+    Packs,
+    Buys,
+    Snacks,
+}
+
+#[cfg(test)]
+mod lunch_tests {
+    use super::*;
+    #[test]
+    fn residents_differ_in_how_they_take_lunch_and_buyers_never_wrap_a_portion() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let habits: Vec<_> = (0..VILLAGE).map(|i| sim.lunch_habit(i)).collect();
+        for h in [LunchHabit::Packs, LunchHabit::Buys, LunchHabit::Snacks] {
+            assert!(habits.iter().filter(|&&x| x == h).count() >= 5, "{h:?}");
+        }
+        let mut wrapped = [0u32; 3];
+        let mut last = 0;
+        for day in 1..=20 {
+            sim.advance(day * 1440);
+            let seen = last;
+            last = sim.s.stats.events;
+            for e in sim
+                .s
+                .events
+                .iter()
+                .filter(|e| e.id > seen && e.kind == "packed")
+            {
+                let k = match habits[e.actor] {
+                    LunchHabit::Packs => 0,
+                    LunchHabit::Buys => 1,
+                    LunchHabit::Snacks => 2,
+                };
+                wrapped[k] += 1;
+            }
+        }
+        assert_eq!(wrapped[1], 0, "a buyer wrapped a portion");
+        assert!(wrapped[0] > 0, "{wrapped:?}");
     }
 }
