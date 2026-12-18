@@ -12,6 +12,7 @@ mod props;
 mod scene;
 mod smoke;
 mod streams;
+mod style;
 mod terrain;
 mod water;
 mod why;
@@ -143,7 +144,7 @@ fn main() {
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
         .init_resource::<observer::Watch>()
-        .insert_resource(ClearColor(color(0x89a9b1)))
+        .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: format!("Tango / Island survey - Seed {seed}"),

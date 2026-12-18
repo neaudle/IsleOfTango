@@ -1,0 +1,136 @@
+//! The island's art direction in one place: the palette grade every flat
+//! colour passes through, and the `Mood` (sky, haze, sun, fill light, sea)
+//! that the hour and the kernel's weather produce. Renderers ask here instead
+//! of mixing their own colours, so a change of direction is a change to this
+//! file.
+//!
+//! Direction: "north-sea gouache". Warm cream sunlight against cool blue
+//! fill, a saturated teal sea that mirrors the sky, peach haze when the sun is
+//! low, indigo nights that leave lamps and lit windows as the warm accents,
+//! and weather that flattens everything toward slate (rain) or milk (fog).
+use bevy::prelude::*;
+use sim_core::Weather;
+
+/// How far flat colours are pushed from the authored hex values.
+const CHROMA: f32 = 1.22;
+const CONTRAST: f32 = 1.08;
+
+pub const WOOD: u32 = 0xa6714a;
+pub const CREAM: u32 = 0xf6e2be;
+pub const SLATE: u32 = 0x2f4558;
+/// House paints: brick, ochre, teal, harbour blue, oxblood, lime wash.
+pub const PAINT: [u32; 6] = [0xc4513a, 0xf3b23f, 0x3f8f8c, 0x5a86ad, 0x9c3a36, 0xe2d6b6];
+
+/// Resident coats: the most saturated pigments on the island, kept off the
+/// greens and greys of the ground so people are the first thing the eye finds.
+pub const COATS: [u32; 7] = [
+    0xf2643c, 0x0f7f9c, 0xf5b02e, 0xb0365c, 0x7a4fc0, 0x3c5fd0, 0xf4ead2,
+];
+
+/// An authored hex colour, graded into the island palette.
+pub fn color(c: u32) -> Color {
+    let mut k = Oklcha::from(Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8));
+    k.chroma *= CHROMA;
+    k.lightness = (0.5 + (k.lightness - 0.5) * CONTRAST).clamp(0., 1.);
+    Color::from(k)
+}
+/// A hex colour exactly as written: light and sky, which are not pigment.
+pub fn raw(c: u32) -> Color {
+    Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+pub fn fade(lo: f32, hi: f32, x: f32) -> f32 {
+    let t = ((x - lo) / (hi - lo)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+/// Everything the light does at one moment.
+#[derive(Clone, Copy, Debug)]
+pub struct Mood {
+    /// 0 at night, 1 in full daylight.
+    pub day: f32,
+    /// 0 clear, 1 fully closed in by fog or rain.
+    pub murk: f32,
+    pub sky: Color,
+    /// Distance haze; paler than the sky so far land steps back in layers.
+    pub haze: Color,
+    /// Glow in the haze toward the sun.
+    pub glow: Color,
+    pub sun: Color,
+    pub sun_lux: f32,
+    pub shadows: bool,
+    pub fill: Color,
+    pub fill_brightness: f32,
+    /// Multiplier on the sea's own depth colours.
+    pub sea_tint: Color,
+    /// How strongly the sea mirrors the sky, 0..1.
+    pub sea_mirror: f32,
+    /// Scale on how far one sees before haze takes over.
+    pub reach: f32,
+}
+
+pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
+    let day = fade(-0.13, 0.22, elevation);
+    let low = fade(-0.18, -0.025, elevation) * (1. - fade(0.02, 0.39, elevation));
+    let high = fade(0.03, 0.48, elevation);
+    let fog = w.is_some_and(|w| w.fog);
+    let rain = w.is_some_and(|w| w.precip);
+    let cold = w.is_some_and(|w| w.celsius <= 1);
+    let murk: f32 = if fog { 1. } else if rain { 0.7 } else { 0. };
+
+    let mut sky = raw(0x121a34)
+        .mix(&raw(0x6fb4dc), day)
+        .mix(&raw(0xf0a070), low * 0.55);
+    let mut haze = raw(0x1c2748)
+        .mix(&raw(0xc4dfe8), day)
+        .mix(&raw(0xf6c39a), low * 0.7);
+    let mut sun = raw(0xff8f4e).mix(&raw(0xfff0d2), high);
+    let mut sun_lux = day * 8600.;
+    let mut fill = raw(0x6f84d0).mix(&raw(0xb4c8f6), day).mix(&raw(0xc7a4d8), low * 0.4);
+    let mut fill_brightness = 330. - 60. * day;
+    let mut sea_tint = raw(0x7a86c8).mix(&Color::WHITE, day).mix(&raw(0xffd2b0), low * 0.5);
+    let mut sea_mirror = 0.22 + 0.25 * low;
+    if murk > 0. {
+        // Closed-in weather: the colour drains toward slate or milk, the sun
+        // becomes a soft overhead wash and the cool fill does the lighting.
+        let lid = if fog { raw(0xc9d2d0) } else { raw(0x6f7d88) };
+        let lid = raw(0x1a2030).mix(&lid, day);
+        sky = sky.mix(&lid, murk * 0.9);
+        haze = haze.mix(&lid, murk);
+        sun = sun.mix(&raw(0xdde6ee), murk);
+        sun_lux *= 1. - 0.68 * murk;
+        fill = fill.mix(&raw(0xc3ccd6), murk * 0.7);
+        fill_brightness += 110. * murk * day;
+        sea_tint = sea_tint.mix(&raw(0x8f9aa0), murk * 0.75);
+        sea_mirror = 0.5;
+    }
+    if cold {
+        fill = fill.mix(&raw(0xd6e6ff), 0.25);
+    }
+    Mood {
+        day,
+        murk,
+        sky,
+        haze,
+        glow: sun.mix(&haze, 0.35),
+        sun,
+        sun_lux,
+        shadows: day > 0.18 && !fog,
+        fill,
+        fill_brightness,
+        sea_tint,
+        sea_mirror,
+        reach: if fog { 0.28 } else if rain { 0.55 } else { 1. },
+    }
+}
+
+#[test]
+fn weather_and_hour_move_the_light() {
+    let wet = Weather { celsius: 8, wind_kmh: 20, fog: false, precip: true };
+    let noon = mood(0.9, None);
+    let night = mood(-0.6, None);
+    let rain = mood(0.9, Some(&wet));
+    assert!(noon.sun_lux > 8000. && night.sun_lux == 0.);
+    assert!(rain.sun_lux < noon.sun_lux * 0.6 && rain.reach < noon.reach);
+    assert!(noon.sky.to_linear().blue > night.sky.to_linear().blue);
+}

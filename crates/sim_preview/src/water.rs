@@ -21,6 +21,12 @@ const NEAR: f64 = 400.;
 pub struct Sea {
     #[uniform(100)]
     pub params: Vec4,
+    /// Light on the water: rgb multiplies the depth colours.
+    #[uniform(101)]
+    pub tint: Vec4,
+    /// Sky colour the surface mirrors (rgb) and how strongly (a).
+    #[uniform(102)]
+    pub sky: Vec4,
 }
 impl MaterialExtension for Sea {
     fn fragment_shader() -> ShaderRef {
@@ -61,7 +67,11 @@ pub fn build(
             perceptual_roughness: 0.1,
             ..default()
         },
-        extension: Sea { params: Vec4::ZERO },
+        extension: Sea {
+            params: Vec4::ZERO,
+            tint: Vec4::ONE,
+            sky: Vec4::ZERO,
+        },
     });
     commands.insert_resource(SeaHandle(handle.clone()));
     let (x0, x1, y0, y1) = (-11000., 31000., -14000., 12000.);
@@ -240,8 +250,17 @@ pub fn update(
     };
     let wind = feed.view.weather.wind_kmh as f32;
     let chop = (wind / 50.).clamp(0.05, 1.);
-    let night = 1. - crate::scene::day_amount(feed.view.minute);
-    let p = Vec4::new(chop, 0., 0., night);
+    let mood = crate::style::mood(
+        crate::scene::solar_elevation(feed.view.minute),
+        Some(&feed.view.weather),
+    );
+    let p = Vec4::new(chop, mood.murk, 0., 1. - mood.day);
+    let tint = mood.sea_tint.to_linear().to_vec4();
+    let sky = mood.sky.to_linear().to_vec3().extend(mood.sea_mirror);
+    if m.extension.tint != tint || m.extension.sky != sky {
+        m.extension.tint = tint;
+        m.extension.sky = sky;
+    }
     if m.extension.params != p {
         m.extension.params = p;
     }
