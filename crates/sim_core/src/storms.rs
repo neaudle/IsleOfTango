@@ -415,3 +415,17 @@ fn spells_come_and_go_by_the_seed() {
     }
     assert!(n > 10 && n < 60, "{n} spells in a year");
 }
+
+#[test]
+fn a_season_of_spells_leaves_its_mark_on_the_log() {
+    let mut sim = Sim::new(42, 15);
+    let mut kinds = std::collections::BTreeMap::<String, usize>::new();
+    for day in 1..=60u64 {
+        sim.advance(day * 1440);
+        for e in sim.s.events.iter().filter(|e| e.system == "weather" && e.time >= (day - 1) * 1440) {
+            *kinds.entry(e.kind.clone()).or_default() += 1;
+        }
+    }
+    eprintln!("{kinds:?}");
+    assert!(kinds.contains_key("forecast") && kinds.contains_key("damage"), "{kinds:?}");
+}
