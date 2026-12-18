@@ -1,5 +1,83 @@
 # Development handoff
 
+## 18 December 2026 / LightDutyLog: the depot hears the keeper's look when the keeper walks in (done, one focused check, committed)
+
+Objective (overnight task LightDutyLog): on one existing Lighthouse-Lantern Bay trip,
+let a depot recipient learn one actual keeper observation on receipt of the report the
+walk carries. One focused check: the knowledge changes only at the receipt. No new
+communication channel, no generic chatter, no new content, one checkout, no merge, no
+push.
+
+Landed, on the walk the island already walks (the station order's own trip):
+
+* `state.rs` - `CarriedPart.report`, a `state::Seen` record (`id`, `duty`, `room`,
+  `uses`, `made`, all `#[serde(default)]`, so older saves read as "no report"). It is the
+  keeper's own look, copied out of their telling: the report is the keeper's knowledge,
+  not a line in a log the island keeps only a few thousand of (the first draft stored
+  the event id alone and fell silent on a walk long enough to push the look out of the
+  4,096-event ring - measured, not guessed).
+* `supply.rs::keeper_observation`, called from `walk_worn_home` on the minute the fresh
+  lamp lands: the newest `work/seen` the keeper's own shift told, of this very part, on
+  this very station shelf, is written into the carried record at the station. A keeper
+  who never looked at the lamp carries nothing to tell; nothing is invented for a walk.
+* `supply.rs::told_at_depot`, called from `hand_in`: on the minute the carrier walks in,
+  the one resident standing in the depot room is told the look as the keeper told it
+  (`work/seen` at the depot, the keeper as `peer`, the keeper's look as parent), and
+  `remember` puts the telling in their `observations` and `memories`. A depot with
+  nobody in it is told nothing and the report stays in the keeper's keeping; a report
+  the depot takes in is off the keeper's hands with the lamp off them, so a walk that
+  finds the bin full has still told it.
+
+No new duty, room, person, route, order, channel or content file; no conversation,
+notice, radio or bulletin is involved, and the order book is still written only by the
+midnight count.
+
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core the_depot_hears_the_keeper_s_look_on_the_minute_the_keeper_walks_in`
+-> `1 passed, 0 failed` (123 filtered out); the same filter run with `--nocapture` prints
+"keeper 74 looked at m445 (look
+#1493), wrote it at the light m822, told it at the bay-ferry m1034 to 42: signal lamp at
+the Lighthouse tower on the Spare gear shelf: 150 of 200 uses left, told at the Ferry by
+keeper Ned Crane". Its assertions are the focused check: the report a keeper sets out
+with is empty (the look is taken at the station), the report written at the station is
+the keeper's own telling by its own id, the recipient's `memories` and `observations`
+are identical at the set-out, on the minute the report is written and on the minute
+before the keeper walks in, and on the arrival minute grow by exactly one observation
+and one memory; the told payload carries the wear read off the station's shelf (150 of
+200 - a number written nowhere else), the keeper's look is the telling's parent, the
+pair share no conversation event in the run, and no social, notice or bulletin event
+falls at the depot on the receipt minute. The walk is the island's own: the keeper is
+the person posted to the tower, the depot's resident is a Lantern Bay resident stood in
+`bay-ferry` for the trip, and every leg is walked, not teleported.
+`python scripts/verify.py unit -p sim_core supply::tests` -> `8 passed, 0 failed`, so the
+delivery, its inventory fixes, the walk home, the look and this report are green
+together. `python scripts/verify.py check` (with `cargo fmt --all -- --check`) and `git
+diff --check` clean. `python scripts/verify.py smoke` -> `186 passed, 1 failed` in 153.9s: `sim_core`
+121 (this test included, where HEAD runs 120), `sim_doctor` 43 and 7 all pass, and the one failure is
+`sim_cli stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited` (panicking at
+`crates/sim_cli/src/stories.rs:847`) - the Harbor-filtered bench chronicle the reviewer note already
+blocks `719163c` on, and which the Recover18 and LightInspection entries above measured failing the
+same way without this slice.
+
+Limits kept as landed: one report per walk, and it is the keeper's own look at the part
+the walk is for; one recipient, the first in content order standing in the depot that
+minute; the recipient learns the look, not the lamp, and the station's wear may have
+moved since the keeper looked; no garbling, refusal, reply or second telling; nothing
+the depot learns feeds a plan, an order, a mending or a worked hour; the walk ignores
+weather, as the supply walk always has; the report is knowledge in a head, not an object
+in the world.
+
+Not run, on purpose (this slice's budget): the month scenario, the doctor, release
+builds, any long trace. For review: this is committed on `cline/continuous-20261217`
+directly on top of `8d3eced` (LightStockConserve's scheduler fix), with no unrelated
+commit between them; nothing was merged, pushed, or touched in another checkout, and
+`LighthousePurpose`'s worktree stayed live, so a window without live overlap was never
+observed. Transient evidence stays in the ignored `target/` (`ldr-check.log`,
+`ldr-unit.log`, `ldr-module.log`, `ldr-one.log`, `ldr-nocapture.log`, `ldr-smoke.log`). Next, if
+picked up:
+let what the depot now knows be why the depot makes a lamp early, let the keeper's own
+reading of a worn lamp be why a station asks early, then a shop that mends a spent lamp.
+
 ## 18 December 2026 / Recover18: the keeper who cannot put the lamp down keeps their clock (done, one focused check, committed)
 
 Objective (overnight task Recover18): carry only the missing scheduler correction and its timed-walk

@@ -52,6 +52,15 @@ pub struct CarriedPart {
     /// stock: a worked-down part is not a spare.
     #[serde(default)]
     pub home: bool,
+    /// The keeper's own look at the part this walk is for, as the keeper carries
+    /// it: a report written at the station, carried over the cape by the hands
+    /// that wrote it, and told to whoever stands at the depot on the minute the
+    /// keeper walks in. An empty report is no report: a keeper who never looked at
+    /// the lamp carries nothing to tell, and while the walk is only spoken for at
+    /// the depot there is nothing to tell yet, because the look was taken at the
+    /// station the walk walked to.
+    #[serde(default)]
+    pub report: Seen,
 }
 
 /// One line of the island's order book: a station's store short of one part,
@@ -78,6 +87,26 @@ pub struct Order {
     /// in anybody's pocket, and nothing else can take it.
     #[serde(default)]
     pub reserved: ItemStack,
+}
+
+/// One keeper's own look at a station's part, as the keeper carries it: the
+/// `work/seen` telling by its id, the shift and the room it was taken in, and the
+/// wear that was read off the shelf it lies on. It is copied out of the keeper's
+/// own telling on the minute it is taken, so the report a walk carries home is
+/// the keeper's knowledge and not a line in a log the island has room for only a
+/// few thousand of. `id` is `0` when there is no such look: a keeper who never
+/// looked at the lamp carries nothing to tell.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seen {
+    /// The keeper's own `work/seen` telling, as an event ordinal.
+    pub id: u64,
+    /// The shift the look was taken on.
+    pub duty: Id,
+    /// The room the look was taken in.
+    pub room: Id,
+    /// Uses left of the uses the part was made with, as they were read.
+    pub uses: usize,
+    pub made: usize,
 }
 
 /// One material one pair of hands is carrying for one deferred job. It is
