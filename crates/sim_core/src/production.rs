@@ -514,6 +514,125 @@ impl Sim {
             vec![carried.request],
         );
     }
+    /// The other end of a heavy load. A request for help that the island
+    /// ACCEPTED is answered with hands when the hands that asked are standing
+    /// with a full hand-load in them: the one pair of hands that very request
+    /// named - by id, off the telling the island just wrote, and off nobody's
+    /// nearness - takes half of that load into their own hands and walks it to
+    /// the room whose work is waiting on it, where the delivery above puts it in
+    /// the same store the first pair of hands walk theirs into. Nothing is
+    /// asked, lifted, weighed or planned by it: the material, the source, the
+    /// job and the whole weight are the ones the deferred job asked for, and
+    /// each pair of hands ends up carrying less than a hand-load. The half hour
+    /// the accepted help is spent on is spent walking, for these hands.
+    pub(super) fn share_the_load(&mut self, helper: Id, carrier: Id, said: u64) -> bool {
+        // The heavy load is the island's own heaviest: the full hand-load
+        // `material_request` asks of one pair of hands, and `lift` puts in their
+        // hands. A pinch is not what has them stooped, and a load that is not in
+        // anybody's hands yet is carried by nobody.
+        let Some(load) = self
+            .get(carrier)
+            .carried
+            .filter(|carried| carried.lifted < Minute::MAX && carried.kg == HAND_KG)
+        else {
+            return false;
+        };
+        let room = self.get(carrier).room;
+        // The road has to be one the clock can count for BOTH pairs of hands:
+        // the island's own travel rule refuses a walk of no minutes at all, and
+        // a store room built over the shop the load is kept for is walked to in
+        // no minutes at all.
+        let first_leg = |sim: &Self, who: Id| {
+            sim.s
+                .data
+                .route_for(who, room, load.to)
+                .and_then(|path| path.first().copied())
+                .map_or(0, |next| sim.leg_minutes(room, next))
+        };
+        let (for_the_helper, for_the_asking) = (first_leg(self, helper), first_leg(self, carrier));
+        // The hands that take the other end stand where the load was lifted,
+        // carry nothing of their own - the island's own rule that a pair of
+        // hands carries one thing at a time - and are flesh the way the hands
+        // that asked are.
+        if for_the_helper == 0
+            || for_the_asking == 0
+            || self.get(helper).room != room
+            || self.get(helper).carried.is_some()
+            || self.s.data.people[helper].machine.is_some()
+            || self.s.data.people[carrier].machine.is_some()
+        {
+            return false;
+        }
+        // One load, two pairs of hands: the hands that asked for help are the
+        // ones it is a relief to, so the heavier end goes with the helper.
+        let (mine, theirs) = (load.kg / 2, load.kg - load.kg / 2);
+        let now = self.s.clock.now;
+        self.edit(carrier).carried = Some(Carried { kg: mine, ..load });
+        self.edit(helper).carried = Some(Carried {
+            kg: theirs,
+            lifted: now,
+            ..load
+        });
+        let (name, from, to, job) = (
+            self.s.data.resources[load.resource].name.clone(),
+            self.s.data.rooms[load.from].name.clone(),
+            self.s.data.rooms[load.to].name.clone(),
+            self.s.data.recipes[load.recipe].key.clone(),
+        );
+        let (helper_name, carrier_name) = (
+            self.s.data.people[helper].name.clone(),
+            self.s.data.people[carrier].name.clone(),
+        );
+        let told = format!(
+            "{helper_name} took {theirs} kg of {name} off {carrier_name} at the {from}: {mine} kg \
+             left in the hands that lifted them for the {to} to work the {job}"
+        );
+        let id = self.log(
+            helper,
+            "resources",
+            "co-carried",
+            Some(carrier),
+            told.clone(),
+            Payload::CoCarried {
+                resource: load.resource,
+                kg: theirs,
+                from: load.from,
+                to: load.to,
+                recipe: load.recipe,
+                carrier,
+                helper,
+            },
+            vec![said],
+        );
+        self.s.stats.co_carried += 1;
+        self.remember(helper, id, told);
+        self.remember(
+            carrier,
+            id,
+            format!("{helper_name} took the other end of the {name} he was carrying"),
+        );
+        // The walk is the walk the load was already being walked: the same fetch
+        // to the same bench, so the second pair of hands arrive where the load
+        // was promised and put their half in the same store, by the rule that
+        // already lands a fetched load. The half hour the accepted help would
+        // have spent at the asker's side is spent walking, so these hands come
+        // off that half hour first - the same lifting out of the clock the
+        // accepted request itself does when it interrupts a body.
+        let until = self.get(helper).end;
+        assert!(self.s.clock.queue.remove(&(until, helper)));
+        self.run_plan(
+            helper,
+            Plan {
+                packed: None,
+                act: Act::Fetch,
+                to: load.to,
+                peer: None,
+                score: 1,
+                errand: None,
+            },
+        );
+        true
+    }
     /// A resident who turns from a fetch leaves the ask behind them. A load
     /// already lifted goes back to the room it was lifted from, so a material
     /// is neither lost nor doubled by a walk given up on.

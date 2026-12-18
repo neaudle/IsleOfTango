@@ -1,5 +1,96 @@
 # Development handoff
 
+## 18 December 2026 / SharedCarry: an accepted request for help takes the other end of a heavy load (DRAFT, BLOCKED - not committed)
+
+Objective (overnight task SharedCarry): let ONE named helper take the
+co-carrier role on ONE existing heavy-load errand, on the minute an accepted
+request for help names them. One focused test, using the actual resident ids
+and the actual load ids. No new hauling subsystem, no help read off nearness.
+Worked in this checkout only, on `cline/continuous-20261217`, heavy runs capped
+at `-j 2`, no merge, no push, nothing outside this checkout.
+
+Shape built (compiles; `python scripts/verify.py check` PASS):
+
+* `production::HAND_KG` (12 kg, read off `content/resources/*` through
+  `Content::compile`) is the island's own heaviest load one pair of hands
+  carries: `production::material_request` asks for exactly that much when a
+  bench stands idle for want of one material, `lift` puts it in the hands, and
+  `deliver` lands it in the store the idle job waits at.
+* `production::share_the_load(asking, helper, exchange) -> bool` - called from
+  `social.rs::talk` on the accepted minute, for the helper/recipient pair the
+  accepted exchange's own `Payload::Exchange { aid }` names by id (never a body
+  read off nearness). It splits that very `Carried` record in two (6 + 6 kg, the
+  heavier end going to the hands that asked), puts each half in a pair of
+  hands, and sends both on the island's own `Fetch` plan to the same bench,
+  where the existing delivery lands them. It fetches, lifts, weighs, doubles or
+  schedules nothing of its own, and refuses when either pair of hands carries a
+  thing already, is not flesh, is not in the room the load was lifted in, or has
+  no road with minutes in it to walk.
+* Told once: `resources/co-carried` (`Payload::CoCarried` naming material,
+  kilograms taken, the room it was lifted at, the room the job is waited at, the
+  job, both pairs of hands), `stats.co_carried`, parented on the accepted
+  exchange and remembered by both of them. `state.rs::Stats::co_carried` is
+  counted in `sim_doctor`'s month roll-up.
+
+BLOCKER (why this is not committed): the focused proof
+`social::an_accepted_request_for_help_takes_the_other_end_of_the_load` does not
+pass. Every run dies the same way, before the ask:
+
+    thread '...an_accepted_request...' panicked at crates\sim_core\src\lib.rs:73:9:
+    assertion failed: time > self.now && self.queue.insert((time, id))
+
+Backtrace (`RUST_BACKTRACE=1`, debug test exe, 0.7 s):
+`<Sim>::talk` -> `<Sim>::reserve_for_order` -> `Clock::schedule`. `lib.rs:73` is
+the island's own `Clock::schedule` rule that a body is scheduled for a minute
+AFTER this one and is not queued twice in the same minute. The scene the test
+stages is: a resident of `seed 7` standing where a material lies, with a full
+hand-load lifted for a bench that stands idle; a neighbour of the same
+settlement, on their feet with nothing in their hands, asked on the minute they
+are next scheduled for. `talk` reaches the island's own item-handing branch
+(`hand_over`/`peer_sale`, social.rs:307 - island code, untouched by this slice)
+before `share_the_load` is reached (social.rs:315), and the walk that branch
+promises is one the clock refuses to count: the island's own travel rule
+refuses a walk of no minutes, and `reserve_for_order` promises a lamp walk out
+of the very room the keeper is stood in.
+
+Tried and ruled out (each was one focused run of the single test, and one
+instrumented run that printed the scene): standing the pair in a room with no
+counter (`reach-cooperative`, counter `None`); in a settlement whose lamp book
+is empty (`sim.s.orders` was EMPTY, so no lamp walk is promised at all);
+standing them off every room an open order names as depot or station; requiring
+the walk from the bench to where the material lies to take minutes (the island
+refuses to count a walk of no minutes); asking each neighbour in turn; asking
+only neighbours with nothing in their own keeping (the instrumented run showed
+the two neighbours asked carrying 3 and 1 parts, so the accepted exchange buys
+a THING, walked on the island's own supply walk); and putting the asked body on
+their feet with the island's own clock surgery on a minute no walk lands on.
+Nothing changed the failure. No island test runs `talk` between two residents
+stood in a store room mid-shift, so this edge is not reachable from the suites -
+it is a real pre-existing edge of the accepted exchange's own item walk, in the
+same family as the reviewer's "interrupted reservations" follow-up on
+LightStockRun/LightStockConserve, and not this slice.
+
+Exact next step for a fresh agent: the leading lead is the accepted
+exchange's own item branch - the island's `hand_over`/`peer_sale` walk a thing
+over between the pair, and the walk that thing rides is the one the clock
+refuses to count (`hand_over` needs the pair in a room the recipient may enter
+and the giver to carry a part for the recipient's job). This is UNPROVEN:
+asking only neighbours with nothing in their keeping did not change the
+failure either, so start by printing the minutes of the walk that branch
+promises (`sim.walk_minutes(who, room)`) on the minute of the ask, and only then
+change the scene. Once the ask is answered with hands,
+`production::share_the_load` names its helper from the accepted exchange's own
+`Aid`, and the assertions already written in that test are the proof: one
+`resources/co-carried` naming both resident ids and the load's own
+resource/room/job ids, the load split 6 + 6 between them, one `resources/deliver`
+of 6 kg per pair of hands into the store the deferred job asks of,
+`stats.fetched` up by the whole hand-load, and the declined-ask counterfactual
+on the second neighbour leaving the load whole and unshared.
+`python scripts/verify.py unit -p sim_core
+an_accepted_request_for_help_takes_the_other_end_of_the_load` is the focused
+check; `docs/FEATURES.md`/`docs/ARCHITECTURE.md` were reverted and are to be
+written ONLY once that check passes.
+
 ## 18 December 2026 / FApology: one half of a recorded disagreement offers an apology to the other (done, one focused check, committed)
 
 Objective (overnight task FApology): after ONE recorded disagreement, let ONE

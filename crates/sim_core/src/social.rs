@@ -164,6 +164,14 @@ impl Sim {
             }
         });
         let mut parents = vec![prior];
+        // The hands an accepted request would name, read off the aid the
+        // exchange below is about to take into its own record: a request
+        // answered with hands is answered by those very hands, by id, and by
+        // nobody the island merely happens to be standing near.
+        let co_carry = aid
+            .as_ref()
+            .map(|help| (help.helper, help.recipient))
+            .filter(|_| requesting);
         if let Some(help) = &aid {
             self.edit(recipient).strain -= help.relief;
             if let Some(id) = help.origin
@@ -298,6 +306,14 @@ impl Sim {
         }
         if helping && self.hand_over(helper, recipient).is_some() {
             self.s.stats.help_items += 1;
+        }
+        // An accepted REQUEST for help is answered with hands when the hands
+        // that asked have a full hand-load in them: the very helper that
+        // exchange names, by the id the island just wrote into its own telling,
+        // takes the other end of that load and walks it to the bench the
+        // deferred job is waiting at. A declined one buys nothing, as ever.
+        if let Some((hands, asking)) = co_carry.filter(|_| accepts) {
+            self.share_the_load(hands, asking, event);
         }
         self.share_service(i, j, room, event);
         if !helping && matches!(intent, "question" | "appreciate") && reactions[0].2 > 0 {
@@ -615,4 +631,493 @@ fn one_half_of_a_disagreement_offers_an_apology_to_the_other() {
          disagreement",
         live.s.stats.apologies
     );
+}
+
+/// A pair of hands stood in a room with nothing in them: the island's own
+/// `relocate`, plus the meal they were eating left behind - a body lifted into
+/// another room is not still seated to a packed portion, and the island's own
+/// state check keeps those two facts apart.
+#[cfg(test)]
+fn stand_in(sim: &mut Sim, i: Id, room: Id) {
+    crate::tests::relocate(sim, i, room);
+    sim.edit(i).packed = None;
+}
+
+/// The other end of a heavy load: the minute an ACCEPTED request for help finds
+/// the hands that asked standing with a full hand-load in them, the one pair of
+/// hands that request names takes half of that very load into their own hands
+/// and walks it to the bench the deferred job is waiting at. Measured off the
+/// load that is really in those hands, the residents who really lifted and
+/// really took it, and the store it really arrives in.
+#[test]
+fn an_accepted_request_for_help_takes_the_other_end_of_the_load() {
+    use crate::production::HAND_KG;
+
+    let mut sim = Sim::new(7, VILLAGE);
+    // The morning the island is found in: a morning's living, so the pair of
+    // hands, their bench and the room the material lies in are the ones the
+    // island has come to by itself and the clock is a clock.
+    sim.advance(540);
+    // The heavy load is the island's own heaviest, and the arithmetic that asks
+    // for it is the island's own. Read off content first: the jobs that cannot be
+    // worked for want of ONE material, where that material's whole need - what
+    // the job takes plus what the settlement uses in a day - is a hand-load or
+    // more, and lies in a room other than the one the job is worked at.
+    let wants: Vec<(Id, Id, Id, Id, Id)> = (0..sim.s.data.recipes.len())
+        .filter_map(|k| {
+            let recipe = &sim.s.data.recipes[k];
+            let work = recipe.work_room;
+            let carrier = (0..VILLAGE).find(|&i| {
+                sim.s.data.people[i].machine.is_none()
+                    && sim.s.data.people[i].job == work
+                    && sim.may_make(i, recipe)
+            })?;
+            let res = recipe.inputs.iter().find_map(|input| {
+                let body = &sim.s.data.resources[input.resource_id];
+                // The material has to lie in a room these hands must walk to.
+                body.destination_room.filter(|&room| room != work)?;
+                (body.daily_use + input.kg >= HAND_KG
+                    && body.storage_capacity.unwrap_or(usize::MAX) >= HAND_KG)
+                    .then_some(input.resource_id)
+            })?;
+            let source = sim.s.data.resources[res].destination_room?;
+            // The load is fetched on the island's own walk, and the island's own
+            // clock refuses to count a walk of no minutes at all: the road from
+            // the bench to where the material lies has to take minutes.
+            let walked = sim
+                .s
+                .data
+                .route_for(carrier, work, source)
+                .and_then(|path| path.first().copied())
+                .is_some_and(|next| sim.leg_minutes(work, next) > 0);
+            if !walked {
+                return None;
+            }
+            // The ask is made where the material lies, and a store room with no
+            // counter in it is where a load of material is stood down: no serving
+            // is shared out over such a conversation, and the pair of hands that
+            // agree are left to the load itself.
+            if sim.s.data.index.counters[source].is_some() {
+                return None;
+            }
+            Some((carrier, k, res, work, source))
+        })
+        .collect();
+    // The premise, in the island's own words: the shelf the finished job is kept
+    // on stands empty and has room for the job's output, so the job is idle; every
+    // OTHER material that job wants is on the shelf it is kept on; and the store of
+    // the one material it lacks stands empty with a whole hand-load of it lying
+    // where it lies. Those are the island's own fields, and it is `deferred_job`,
+    // `material_request` and `lift` that turn them into a load in somebody's
+    // hands - this test writes no ask, no weight, no source and no walk. The
+    // premise is only the premise when the island itself writes that ask, so the
+    // first job that really does it is the one this is measured on.
+    let mut premise = None;
+    for (carrier, job, res, bench, source) in wants {
+        let mut shelf = std::collections::BTreeMap::new();
+        for (k, other) in sim.s.data.recipes.iter().enumerate() {
+            if other.work_room != bench
+                || shelf.contains_key(&(other.output_container, other.output_item))
+            {
+                continue;
+            }
+            // The job the island finds first is the one it is idle on: the shelf
+            // its output is kept on is the only one left standing empty.
+            let slot = (other.output_container, other.output_item);
+            shelf.insert(slot, sim.s.container_inventory[slot.0][slot.1].count);
+            sim.s.container_inventory[slot.0][slot.1].count = usize::from(k != job);
+        }
+        let inputs = sim.s.data.recipes[job].inputs.clone();
+        let mut stores = std::collections::BTreeMap::new();
+        for input in &inputs {
+            if !stores.contains_key(&input.resource_id) {
+                stores.insert(
+                    input.resource_id,
+                    (
+                        sim.s.resources[input.resource_id].stored,
+                        sim.s.resources[input.resource_id].gathered,
+                    ),
+                );
+            }
+            // Every material the job wants but does not lack is on the shelf it
+            // is kept on, so the one it lacks is the one the ask names.
+            sim.s.resources[input.resource_id].stored =
+                input.kg + sim.s.data.resources[input.resource_id].daily_use;
+        }
+        stores
+            .entry(res)
+            .or_insert((sim.s.resources[res].stored, sim.s.resources[res].gathered));
+        sim.s.resources[res].stored = 0;
+        sim.s.resources[res].gathered = sim.s.resources[res].gathered.max(HAND_KG);
+        stand_in(&mut sim, carrier, bench);
+        let asked = sim.material_request(carrier);
+        if !matches!(&asked, Some(asked) if asked.kg == HAND_KG
+            && asked.resource == res
+            && asked.from == source
+            && asked.to == bench
+            && asked.recipe == job)
+        {
+            for (slot, count) in shelf {
+                sim.s.container_inventory[slot.0][slot.1].count = count;
+            }
+            for (body, store) in stores {
+                sim.s.resources[body].stored = store.0;
+                sim.s.resources[body].gathered = store.1;
+            }
+            continue;
+        }
+        let asked = asked.unwrap();
+        premise = Some((carrier, job, res, bench, source, asked));
+        break;
+    }
+    let (carrier, job, res, bench, source, asked) = premise.expect(
+        "the island authors a job it cannot work for want of a whole hand-load of one material, \
+         and asks for that hand-load by name",
+    );
+    let (gathered, stored, fetched) = (
+        sim.s.resources[res].gathered,
+        sim.s.resources[res].stored,
+        sim.s.stats.fetched,
+    );
+    assert_eq!(
+        (
+            asked.kg,
+            asked.lifted,
+            asked.resource,
+            asked.from,
+            asked.to,
+            asked.recipe
+        ),
+        (HAND_KG, Minute::MAX, res, source, bench, job),
+        "a full hand-load, promised and not yet lifted, of the material the idle job waits on"
+    );
+    // The walk the island itself sends these hands on: out to where the material
+    // lies, and the load lifted there by the island's own `lift`.
+    let to_the_source = Plan {
+        packed: None,
+        act: Act::Fetch,
+        to: source,
+        peer: None,
+        score: 1,
+        errand: None,
+    };
+    sim.run_plan(carrier, to_the_source.clone());
+    stand_in(&mut sim, carrier, source);
+    sim.run_plan(carrier, to_the_source);
+    let now = sim.s.clock.now;
+    let load = sim
+        .get(carrier)
+        .carried
+        .expect("the load is lifted and standing in these hands");
+    assert_eq!(
+        (load.kg, load.resource, load.from, load.to, load.recipe),
+        (HAND_KG, res, source, bench, job),
+        "the load these hands stand under is the one the deferred job asked for"
+    );
+    assert!(load.lifted < Minute::MAX, "and it is in the hands");
+    assert_eq!(
+        sim.s.resources[res].gathered,
+        gathered - HAND_KG,
+        "the pile at the source is one hand-load smaller"
+    );
+    // Two pairs of hands of that same settlement stand where the material lies,
+    // with nothing in their own hands - the island's own rule that a pair of
+    // hands carries one thing at a time is what keeps them out of the load until
+    // it is asked for. Only the room they stand in is set here.
+    let local = sim.s.data.district(bench);
+    let neighbours: Vec<Id> = (0..VILLAGE)
+        .filter(|&h| {
+            h != carrier
+                && sim.s.data.people[h].machine.is_none()
+                && sim.s.data.district(sim.s.data.people[h].job) == local
+        })
+        .take(24)
+        .collect();
+    assert!(
+        neighbours.len() > 12,
+        "a settlement has neighbours to ask: {} ",
+        neighbours.len()
+    );
+    for h in &neighbours {
+        stand_in(&mut sim, *h, source);
+    }
+    let peers: Vec<Id> = sim
+        .occupants(source)
+        .iter()
+        .copied()
+        .filter(|&h| h != carrier && sim.s.data.people[h].machine.is_none())
+        .collect();
+    assert!(
+        peers.len() > 1,
+        "two pairs of hands stand where the load was lifted"
+    );
+
+    // The hands that are asked are the ones standing where the load was lifted.
+    // Nothing is read off nearness here: the helper is the one the ACCEPTED
+    // request itself names, and all this chooses is whom to ask.
+    let mut helper = None;
+    for h in &peers {
+        // The one thing set for these hands is that they are on their feet,
+        // free, and in no mind to refuse the ask. The island's own coin, its own
+        // `request help` intent and its own acceptance rule do the rest. Hands
+        // with a thing of their own to hand over are answered with THAT, on a
+        // walk of the island's own writing, and not with hands - so the hands
+        // asked here are the ones with nothing in their keeping, the same hands
+        // the load is being shared with.
+        if sim.get(*h).inventory.iter().any(|slot| slot.count > 0) {
+            continue;
+        }
+        stand_in(&mut sim, *h, source);
+        let due = sim.get(*h).end;
+        assert!(sim.s.clock.queue.remove(&(due, *h)));
+        // On their feet with the hour ahead of them, and out of the clock on a
+        // minute of the island's own walks cannot land on - a walk promised by
+        // the conversation itself is scheduled for the body's own slot, and the
+        // island's own clock refuses to schedule a body twice in one minute.
+        sim.s.clock.queue.insert((now + 47, *h));
+        let a = sim.edit(*h);
+        (a.act, a.start, a.end, a.last_chat, a.hunger, a.mood) =
+            (Rest, now - 3, now + 47, 0, 0, 1000);
+        assert_eq!(
+            sim.get(*h).carried,
+            None,
+            "these hands carry nothing of their own"
+        );
+        sim.edit(carrier).strain = 400;
+        sim.edit(carrier).carried = Some(load);
+        sim.talk(carrier, *h);
+        if sim.s.stats.co_carried > 0 {
+            helper = Some(*h);
+            break;
+        }
+        // Not accepted, so nothing was taken up: the load is whole again in the
+        // hands that lifted it and the hands that were asked keep their own.
+        sim.edit(carrier).carried = Some(load);
+        sim.edit(*h).carried = None;
+    }
+    let helper = match helper {
+        Some(h) => h,
+        None => panic!(
+            "{} requests for help were answered and {} loads co-carried: the ask was answered \
+             the other way, or there was no whole hand-load to share",
+            sim.s.stats.help_outcomes, sim.s.stats.co_carried
+        ),
+    };
+    // The load, shared: the half the hands that lifted it keep, the half that
+    // went into the hands the accepted request named, and no gram more.
+    let (mine, theirs) = (sim.get(carrier).carried, sim.get(helper).carried);
+    assert_eq!(
+        mine.map(|l| (
+            l.kg, l.resource, l.from, l.to, l.recipe, l.request, l.lifted
+        )),
+        Some((
+            HAND_KG / 2,
+            res,
+            source,
+            bench,
+            job,
+            load.request,
+            load.lifted
+        )),
+        "the hands that asked keep half of the very load they lifted"
+    );
+    assert_eq!(
+        mine.map(|l| l.kg).unwrap() + theirs.map(|l| l.kg).unwrap(),
+        HAND_KG,
+        "one load, two pairs of hands, and nothing doubled"
+    );
+    assert_eq!(
+        theirs.map(|l| (l.kg, l.resource, l.from, l.to, l.recipe, l.request)),
+        Some((HAND_KG - HAND_KG / 2, res, source, bench, job, load.request)),
+        "and the helper's own hands carry the other half of it, to the same bench"
+    );
+    assert_eq!(
+        theirs.map(|l| l.lifted),
+        Some(now),
+        "into their hands this minute"
+    );
+    // The accepted request is the island's own telling, and it names both of
+    // these residents by id.
+    let said = sim
+        .s
+        .events
+        .iter()
+        .rev()
+        .find(|e| e.system == "social" && e.kind == "accepted")
+        .expect("the request was accepted");
+    assert!(
+        matches!(&said.payload, Payload::Exchange { intent, aid: Some(help), .. }
+            if intent == "request help"
+                && help.helper == helper
+                && help.recipient == carrier),
+        "{:?}",
+        said.payload
+    );
+    assert_eq!(
+        (said.actor, said.peer, said.room, said.time),
+        (carrier, Some(helper), source, now)
+    );
+
+    // The co-carry, told once, named by the load's own ids and by these
+    // residents' own ids, parented on the accepted exchange that bought it.
+    let told: Vec<&Event> = sim
+        .s
+        .events
+        .iter()
+        .filter(|e| e.system == "resources" && e.kind == "co-carried")
+        .collect();
+    assert_eq!(told.len(), 1, "one load, one telling");
+    let e = told[0];
+    assert_eq!(
+        (e.actor, e.peer, e.room, e.time),
+        (helper, Some(carrier), source, now)
+    );
+    assert!(
+        matches!(e.payload, Payload::CoCarried { resource, kg, from, to, recipe, carrier: kept, helper: hands }
+            if (resource, kg, from, to, recipe, kept, hands)
+                == (res, HAND_KG / 2, source, bench, job, carrier, helper)),
+        "{:?}",
+        e.payload
+    );
+    assert!(
+        e.parents.contains(&said.id),
+        "bought by that accepted request"
+    );
+    assert_eq!(sim.s.stats.co_carried, 1, "the count is the tellings");
+    // The cost is the helper's own half hour, and it is spent walking: the
+    // island's own fetch plan, to the bench the load was promised to.
+    assert_eq!(
+        (sim.get(helper).act, sim.get(helper).carried.is_some()),
+        (Travel, true),
+        "the hands that agreed are on their feet with half the load"
+    );
+    assert!(
+        sim.get(helper)
+            .plan
+            .as_ref()
+            .is_some_and(|plan| plan.act == Act::Fetch && plan.to == bench),
+        "{:?}",
+        sim.get(helper).plan
+    );
+    for who in [carrier, helper] {
+        assert!(
+            sim.get(who).memories.iter().any(|(id, _)| *id == e.id),
+            "resident {who} has the load in their own memory"
+        );
+    }
+    sim.check();
+    // The counterfactual is the island's own coin: the SAME ask, at the same
+    // bench, with the same load in the same hands, answered the other way.
+    let refused = peers.iter().copied().find(|&h| h != helper).unwrap();
+    stand_in(&mut sim, refused, source);
+    let due = sim.get(refused).end;
+    assert!(sim.s.clock.queue.remove(&(due, refused)));
+    sim.s.clock.queue.insert((now + 3600, refused));
+    let a = sim.edit(refused);
+    (a.act, a.start, a.end, a.last_chat, a.hunger, a.mood) =
+        (Rest, now - 60, now + 3600, 0, 0, -1000);
+    sim.edit(carrier).strain = 400;
+    sim.edit(carrier).carried = Some(load);
+    sim.talk(carrier, refused);
+    assert!(
+        sim.s
+            .events
+            .iter()
+            .any(|ev| ev.system == "social" && ev.kind == "declined" && ev.peer == Some(refused)),
+        "and this time the ask was answered"
+    );
+    assert_eq!(
+        sim.get(carrier).carried,
+        Some(load),
+        "and the load stays whole"
+    );
+    assert_eq!(
+        sim.get(refused).carried,
+        None,
+        "nobody else's hands are under it"
+    );
+    assert_eq!(
+        sim.s.stats.co_carried, 1,
+        "and nothing is counted that did not happen"
+    );
+    assert_eq!(
+        sim.s
+            .events
+            .iter()
+            .filter(|ev| ev.system == "resources" && ev.kind == "co-carried")
+            .count(),
+        1
+    );
+
+    // The consequence, at the bench: the two halves walk there on the walk the
+    // load was already being walked, and the store the deferred job asks of
+    // takes the whole hand-load - more than one pair of hands could carry, and
+    // less than a hand-load each. The walk is a walk across one settlement, so
+    // the hours the island needs for it are hours, not days.
+    for _ in 0..90 {
+        sim.advance(sim.s.clock.now + 10);
+        if sim.get(carrier).carried.is_none() && sim.get(helper).carried.is_none() {
+            break;
+        }
+    }
+    assert!(
+        sim.get(carrier).carried.is_none() && sim.get(helper).carried.is_none(),
+        "both pairs of hands stand at the {} with their half of the load in the store",
+        sim.s.data.rooms[bench].name
+    );
+    let landed: std::collections::BTreeSet<(Id, usize)> = sim
+        .s
+        .events
+        .iter()
+        .filter_map(|ev| match &ev.payload {
+            Payload::Deliver {
+                resource,
+                kg,
+                to,
+                recipe,
+                ..
+            } if *resource == res && *to == bench && *recipe == job && ev.time >= now => {
+                Some((ev.actor, *kg))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        landed,
+        [(carrier, HAND_KG / 2), (helper, HAND_KG - HAND_KG / 2)]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>(),
+        "one half per pair of hands, into the store that asked"
+    );
+    assert!(
+        sim.s.resources[res].stored >= stored + HAND_KG,
+        "the whole hand-load is in the store, and no gram twice"
+    );
+    assert!(
+        sim.s.stats.fetched >= fetched + HAND_KG as u64,
+        "one load, two pairs of hands"
+    );
+    sim.check();
+    eprintln!(
+        "{} carried {} kg of {} to the {} and {} took the other end of it at m{now}",
+        sim.s.data.people[carrier].name,
+        HAND_KG,
+        sim.s.data.resources[res].name,
+        sim.s.data.rooms[bench].name,
+        sim.s.data.people[helper].name
+    );
+
+    // Does the island come to this on its own? One seed, a fortnight, nothing
+    // written by hand: a full hand-load in the hands of a resident strained
+    // enough to ask, asking a neighbour, and being answered with hands.
+    let mut live = Sim::new(7, VILLAGE);
+    for day in 1..=15 {
+        live.advance(day * 1440);
+    }
+    eprintln!(
+        "a fortnight of the whole island, nothing written by hand: {} loads co-carried, {} \
+         requests for help answered",
+        live.s.stats.co_carried, live.s.stats.help_outcomes
+    );
+    assert!(live.s.stats.co_carried <= live.s.stats.help_outcomes);
 }
