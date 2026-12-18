@@ -195,7 +195,11 @@ impl Sim {
             .collect();
         friends.sort_by_key(|&(j, trust)| (-trust, j));
         for (j, _) in friends {
-            let Some(item) = self.carried_meal(j) else {
+            // The meal a neighbour is sitting down to is not one to spare.
+            let spare = self
+                .carried_meal(j)
+                .filter(|&m| self.get(j).packed != Some(m) || self.get(j).inventory[m].count > 1);
+            let Some(item) = spare else {
                 // No meal to spare: a keepsake is a thing to hold on to in bed.
                 if self.give_keepsake(j, ill, event) {
                     return;
