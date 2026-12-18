@@ -699,4 +699,7 @@ pub struct State {
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]
     pub orders: Vec<Order>,
+    /// The island's memory of its own notable moments; see `history`.
+    #[serde(default, skip_serializing_if = "History::is_empty")]
+    pub history: History,
 }

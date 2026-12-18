@@ -106,7 +106,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
 
 /// Every bias, applied in order.
 pub(crate) static BIASES: &[&dyn Bias] =
-    &[&Urgency, &Temperament, &Bonds, &Memory, &Commitment, &Agenda];
+    &[&Urgency, &Temperament, &Bonds, &Memory, &Commitment, &Agenda, &Lore];
 
 fn need_of(o: &Plan) -> Need {
     o.why.as_ref().map_or(Need::Play, |w| w.need)
@@ -572,6 +572,27 @@ impl Bias for Memory {
 
 /// What the resident already meant to do: carrying on is worth a little more
 /// than starting something else, so a close rival does not pull them off it.
+/// The island's memory of a place: residents drift toward where good things
+/// happened and shy from where bad ones did. Necessities ignore it.
+struct Lore;
+impl Bias for Lore {
+    fn name(&self) -> &'static str {
+        "history"
+    }
+    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        if cx.p.machine.is_some() || matches!(o.act, Eat | Sleep | Rest) {
+            return 0;
+        }
+        let standing = sim.s.history.standing(o.to, cx.now);
+        let pull = (standing / 4).clamp(-6, 6);
+        // Duty goes where it must; only free time is swayed in full.
+        match need_of(o) {
+            Need::Company | Need::Play | Need::Ease => pull,
+            _ => pull / 3,
+        }
+    }
+}
+
 struct Commitment;
 impl Bias for Commitment {
     fn name(&self) -> &'static str {
