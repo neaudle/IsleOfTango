@@ -48,17 +48,14 @@ impl Sim {
                 self.ferry_reserved[ferry] -= 1;
             }
             assert!(self.present[old].remove(&i) && self.present[to].insert(i));
-<<<<<<< HEAD
             if matches!(self.s.data.rooms[to].portal, Portal::Sea)
                 || matches!(self.s.data.rooms[old].portal, Portal::Sea)
             {
                 self.arrive_by_boat(i, to, d as u64);
-=======
             // A load carried for a deferred job is put down in the room that
             // asked for it, whoever arrives with it.
             if self.get(i).carried.is_some_and(|asked| asked.to == to) {
                 self.deliver(i);
->>>>>>> 78ed55f
             }
         }
         let service = self.get(i).seat.map(|_| self.s.data.counter(old));
@@ -422,7 +419,6 @@ impl Sim {
             if self.present[next].len() + self.reserved[next] >= capacity {
                 return self.fail(i, "full room");
             }
-<<<<<<< HEAD
             let d = match boat {
                 Some(b) => {
                     let metres = self.s.data.leg(here, next).length();
@@ -453,7 +449,6 @@ impl Sim {
                     vec![],
                 );
             }
-=======
             if plan.act == Fetch && self.get(i).carried.is_none() {
                 // The ask is written down the moment they set out, with the
                 // choice that asked for it as its cause.
@@ -463,8 +458,6 @@ impl Sim {
                 let request = self.get(i).cause;
                 self.edit(i).carried = Some(Carried { request, ..asked });
             }
-            let d = self.leg_minutes(here, next);
->>>>>>> 78ed55f
             self.reserved[next] += 1;
             if let Some(ferry) = ferry {
                 self.ferry_reserved[ferry] += 1;
