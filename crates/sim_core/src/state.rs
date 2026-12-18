@@ -714,6 +714,9 @@ pub struct State {
     /// The island's memory of its own notable moments; see `history`.
     #[serde(default, skip_serializing_if = "History::is_empty")]
     pub history: History,
+    /// The island's wildlife; see `ecology`.
+    #[serde(default)]
+    pub ecology: ecology::Ecology,
 }
 
 fn is_zero(x: &i32) -> bool {

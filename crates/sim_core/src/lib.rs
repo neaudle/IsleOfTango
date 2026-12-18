@@ -10,6 +10,7 @@ mod content;
 mod decide;
 mod duties;
 mod economy;
+pub mod ecology;
 mod errands;
 mod events;
 mod fabric;
@@ -164,6 +165,7 @@ impl Sim {
                 self.chase_loans();
                 self.write_orders();
                 self.community_day(day + 1);
+                self.ecology_day(day + 1);
             }
             if batch.is_empty() {
                 break;

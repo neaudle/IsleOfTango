@@ -104,7 +104,7 @@ pub(crate) trait Bias: Sync {
 
 /// Every provider, in the order their options are listed. Order breaks ties.
 pub(crate) static PROVIDERS: &[&dyn Provider] = &[
-    &Body, &Shift, &Haulage, &Repose, &Leisure, &Festival, &Company, &Errands, &Chores, &Stormwatch,
+    &Body, &Shift, &Haulage, &Repose, &Leisure, &Festival, &Company, &Errands, &Chores, &Stormwatch, &Wildwatch,
 ];
 
 /// Every bias, applied in order.
@@ -523,6 +523,33 @@ impl Provider for Stormwatch {
             if cx.a.room != door {
                 out.add(Need::Company, Personal, door, 48 + cx.noise + 8 * sp.severity, None);
             }
+        }
+    }
+}
+
+/// Something worth seeing on the shore: the day the birds or seals come in,
+/// or the rocks are thick with shellfish, some residents walk out to look.
+struct Wildwatch;
+impl Provider for Wildwatch {
+    fn name(&self) -> &'static str {
+        "wildwatch"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let day = cx.now / 1440;
+        let Some((k, noted)) = sim.s.ecology.notable else { return };
+        if day > noted + 1 || cx.p.machine.is_some() || !(9..18).contains(&cx.hour) || sim.vulnerable(cx.i) {
+            return;
+        }
+        let seed = sim.s.seed;
+        if storms::spell_at(seed, cx.now).is_some() || draw(seed, 9350 + cx.i, day) % 4 != 0 {
+            return;
+        }
+        let data = &sim.s.data;
+        let spot = (0..data.rooms.len())
+            .filter(|&r| data.rooms[r].outdoor && data.district(r) == cx.local && r != cx.a.room)
+            .min_by_key(|&r| draw(seed, 9351 + k as usize, (day << 16) + r as u64));
+        if let Some(r) = spot {
+            out.add(Need::Play, Personal, r, 44 + cx.noise, None);
         }
     }
 }

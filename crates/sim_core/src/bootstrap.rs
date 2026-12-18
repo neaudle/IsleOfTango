@@ -332,6 +332,7 @@ impl Sim {
                 upkeep: BTreeMap::new(),
                 orders: vec![],
                 history: History::default(),
+                ecology: Default::default(),
                 events: Default::default(),
             },
             agents,
