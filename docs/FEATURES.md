@@ -16,6 +16,10 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 - Sleep, work, rest, meals, travel, leisure, visiting and conversation.
 - Utility-based plans, graph-style travel legs and stable conflict resolution.
 - Paired meal and travel activities, reservations and restore-time occupancy rebuild.
+- A resident at the Lantern Bay depot can send a physical postcard with a different
+  resident already carrying a station part to Storm Cape Light. The carrier keeps
+  the card until they arrive at the station store with the named keeper present and
+  awake. The delivery event identifies the sender, carrier, keeper and card serial.
 - Weather seasonality, temperature, wind, fog and rain samples.
 - Latitude-based sunrise, sunset, twilight and lunar phase queries (`sky.rs`).
 - Semi-diurnal tide with spring and neap swing, exposed-flats flag, wind-driven wave height and sea state (`tides.rs`).

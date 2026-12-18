@@ -46,6 +46,15 @@ pub struct CarriedPart {
     pub lifted: Minute,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Postcard {
+    pub thing: u32,
+    pub sender: Id,
+    pub recipient: Id,
+    pub destination: Id,
+    pub accepted: u64,
+}
+
 /// One line of the island's order book: a station's store short of one part,
 /// the depot it was asked of, and the minute the walk brought it. An order is
 /// written once and stays in the book after it is filled, so the same part is
@@ -397,6 +406,8 @@ pub struct Agent {
     /// or gave it, so a gift can be traced back to the walk that found it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub keepsakes: BTreeMap<Id, u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub postcard: Option<Postcard>,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Trial {

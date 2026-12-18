@@ -149,6 +149,7 @@ impl Sim {
                 lacks: None,
                 chores: BTreeMap::new(),
                 keepsakes: BTreeMap::new(),
+                postcard: None,
                 tidings: Vec::new(),
                 retry_meal: BTreeMap::new(),
                 inventory,

@@ -403,6 +403,7 @@ impl Sim {
             },
             vec![carried.request],
         );
+        self.take_postcard(i, carried);
         let home = carried.to;
         self.run_plan(
             i,
@@ -415,6 +416,125 @@ impl Sim {
                 score: 1,
                 chore: None,
             },
+        );
+    }
+
+    /// A resident at the depot can write a greeting for the station keeper
+    /// when a different resident is already taking a part there.
+    fn take_postcard(&mut self, carrier: Id, trip: CarriedPart) {
+        if self.get(carrier).postcard.is_some() || self.get(carrier).room != trip.from {
+            return;
+        }
+        let Some(recipient) = self
+            .supply_run()
+            .and_then(|run| self.station_keeper(&run))
+            .filter(|&id| id != carrier)
+        else {
+            return;
+        };
+        let Some(sender) = self.present[trip.from].iter().copied().find(|&id| {
+            id != carrier
+                && id != recipient
+                && self.s.data.people[id].machine.is_none()
+                && matches!(self.get(id).act, Act::Rest | Act::Work | Act::Personal)
+        }) else {
+            return;
+        };
+        let Some((kind, definition)) = self
+            .s
+            .data
+            .thing_kinds
+            .iter()
+            .enumerate()
+            .find(|(_, kind)| kind.key == "postcard")
+        else {
+            return;
+        };
+        let thing = self.things.add(ThingRecord {
+            serial: 0,
+            kind,
+            name: definition.name.clone(),
+            left: definition.durability,
+            defects: vec![],
+            place: Place::Carried(carrier),
+            user: None,
+            item: None,
+            owner: Owner::Person(sender),
+            loan: None,
+            handler: None,
+        });
+        self.handle(thing, carrier);
+        let accepted = self.log(
+            carrier,
+            "postcard",
+            "accept",
+            Some(sender),
+            format!("took a postcard for {}", self.s.data.people[recipient].name),
+            Payload::Postcard {
+                sender,
+                thing,
+                recipient,
+            },
+            vec![],
+        );
+        self.edit(carrier).postcard = Some(Postcard {
+            thing,
+            sender,
+            recipient,
+            destination: trip.to,
+            accepted,
+        });
+    }
+
+    pub(super) fn deliver_postcard(&mut self, carrier: Id, room: Id) {
+        let Some(Postcard {
+            thing,
+            sender,
+            recipient,
+            destination,
+            accepted,
+        }) = self.get(carrier).postcard
+        else {
+            return;
+        };
+        if room != destination
+            || !self.present[room].contains(&recipient)
+            || matches!(
+                self.get(recipient).act,
+                Act::Travel | Act::Sleep | Act::Wake
+            )
+            || !self.things.record(thing).is_some_and(|card| {
+                card.place == Place::Carried(carrier) && card.owner == Owner::Person(sender)
+            })
+        {
+            return;
+        }
+        self.set_owner(thing, Owner::Person(recipient));
+        self.set_place(thing, Place::Carried(recipient));
+        self.handle(thing, recipient);
+        self.edit(carrier).postcard = None;
+        let note = format!(
+            "handed {} a postcard from {}",
+            self.s.data.people[recipient].name, self.s.data.people[sender].name
+        );
+        let delivered = self.log(
+            carrier,
+            "postcard",
+            "deliver",
+            Some(recipient),
+            note,
+            Payload::Postcard {
+                sender,
+                thing,
+                recipient,
+            },
+            vec![accepted],
+        );
+        let from = &self.s.data.people[sender].name;
+        self.remember(
+            recipient,
+            delivered,
+            format!("received a postcard from {from}"),
         );
     }
 
@@ -870,6 +990,116 @@ mod tests {
         assert!(sim.s.orders[0].reserved.is_some());
         (sim, run, keeper)
     }
+    #[test]
+    fn a_postcard_changes_hands_only_on_arrival_with_its_addressee_present() {
+        for recipient_present in [false, true] {
+            let mut sim = Sim::new(42, VILLAGE);
+            let run = sim.supply_run().unwrap();
+            let recipient = sim.station_keeper(&run).unwrap();
+            sim.write_orders();
+            let carrier = (0..sim.s.data.people.len())
+                .find(|&id| id != recipient && sim.order_offer(id).is_some())
+                .expect("another station resident can carry the part");
+            assert!(sim.reserve_for_order(carrier));
+            let sender = (0..sim.s.data.people.len())
+                .find(|&id| {
+                    id != carrier && id != recipient && sim.s.data.people[id].machine.is_none()
+                })
+                .unwrap();
+            for (id, room) in [
+                (carrier, run.depot),
+                (sender, run.depot),
+                (
+                    recipient,
+                    if recipient_present {
+                        run.station
+                    } else {
+                        run.depot
+                    },
+                ),
+            ] {
+                stand_in(&mut sim, id, room);
+                if id != carrier {
+                    let end = sim.get(id).end;
+                    sim.s.clock.queue.remove(&(end, id));
+                    sim.start(id, Act::Rest, room, 400);
+                }
+            }
+            sim.run_plan(
+                carrier,
+                Plan {
+                    act: Act::Supply,
+                    to: run.depot,
+                    packed: None,
+                    peer: None,
+                    score: 1,
+                    errand: None,
+                    chore: None,
+                },
+            );
+            let card = sim.get(carrier).postcard.expect("a postcard in hand");
+            assert_eq!((card.sender, card.recipient), (sender, recipient));
+            let arrival = loop {
+                let a = sim.get(carrier);
+                assert_eq!(a.act, Act::Travel);
+                let (arrives, destination) = (a.end, a.target);
+                assert!(arrives < 400);
+                sim.advance(arrives - 1);
+                let held = sim.thing(card.thing).unwrap();
+                assert_eq!(
+                    (held.owner, held.place),
+                    (Owner::Person(sender), Place::Carried(carrier))
+                );
+                assert!(
+                    !sim.s
+                        .events
+                        .iter()
+                        .any(|e| e.system == "postcard" && e.kind == "deliver")
+                );
+                sim.advance(arrives);
+                if destination == run.station {
+                    break arrives;
+                }
+            };
+            assert_eq!(sim.get(carrier).room, run.station);
+            let held = sim.thing(card.thing).unwrap();
+            let mut deliveries = sim
+                .s
+                .events
+                .iter()
+                .filter(|e| e.system == "postcard" && e.kind == "deliver");
+            if recipient_present {
+                assert_eq!(
+                    (held.owner, held.place),
+                    (Owner::Person(recipient), Place::Carried(recipient))
+                );
+                assert_eq!(sim.get(carrier).postcard, None);
+                let delivered = deliveries.next().unwrap();
+                assert_eq!(
+                    (
+                        delivered.actor,
+                        delivered.peer,
+                        delivered.room,
+                        delivered.time
+                    ),
+                    (carrier, Some(recipient), run.station, arrival)
+                );
+                assert!(delivered.parents.contains(&card.accepted));
+                assert!(
+                    matches!(delivered.payload, Payload::Postcard { sender: from, recipient: to, thing }
+                    if (from, to, thing) == (sender, recipient, card.thing))
+                );
+            } else {
+                assert_eq!(
+                    (held.owner, held.place),
+                    (Owner::Person(sender), Place::Carried(carrier))
+                );
+                assert_eq!(sim.get(carrier).postcard, Some(card));
+            }
+            assert!(deliveries.next().is_none());
+        }
+    }
+
     /// The lamp lying in one of the island's own holders, as keeper and wear, so
     /// a part that was written over rather than transferred can be seen.
     fn lamp(sim: &Sim, box_: Id, part: Id) -> (usize, i32) {

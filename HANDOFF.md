@@ -1,3 +1,9 @@
+# Postcard slice
+
+Base e5613a7. A physical postcard rides the existing Lantern Bay to Storm Cape Light supply trip. The carrier keeps it through failed or missed handoffs. Accepted and delivered events link the sender, carrier, recipient and registry serial. The prior Cline word prototype overlaps the supply pickup concept. Its live edits concern other behavior, and its checkout was left alone.
+
+Verified with `python scripts/verify.py unit -p sim_core a_postcard_changes_hands_only_on_arrival_with_its_addressee_present`. One test passed through Sim::advance, with both recipient-presence cases. Broad simulation and save/replay checks were outside this slice.
+
 # Preview shore work
 
 Objective: reproduce zoom stutter, sloped house clipping and harbor shoreline gap in the graphical preview; fix demonstrated issues on terra/preview-shore-20261218, with before/after evidence. Baseline main 3e4c6e0. Worktree created at requested path. Baseline debug preview built; seed 42 minute 5100 captures in target/preview-before (harbor, house, kitt, harbor-far). Harbor opens to bay but lacks a landward retaining edge; added a presentation-only quay and apron in scene.rs. Debug preview rebuilt and matching harbor capture passed; before/after are docs/visual/preview-shore/harbor-before.png and harbor-after.png. The basin remains open toward the bay in the baseline far capture at target/preview-before/harbor-far.png; the rectangular water shading seam remains. Default house and Kittiwake cottage captures did not demonstrate slope clipping. Zoom timing not yet measured. `cargo fmt -p sim_preview -- --check` passed. `verify.py check --graphics` compiled successfully but failed overall on baseline formatting differences in untouched `crates/sim_core/src/supply.rs`; `cargo fmt -p sim_preview -- --check` passed. Next: find an actual sloped house and sample the drawn footprint, measure repeated zoom frame times, and inspect the basin from far after the change.

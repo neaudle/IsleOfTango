@@ -21,6 +21,11 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    Postcard {
+        sender: Id,
+        thing: u32,
+        recipient: Id,
+    },
     Workshop {
         thing: u32,
         stage: WorkshopStage,
