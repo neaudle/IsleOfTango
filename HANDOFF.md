@@ -1,5 +1,9 @@
 # Development handoff
 
+## 18 December 2026 / Release demo packaging (worktree IsleOfTango-release-demo-20261218, detached 7bff1e2)
+
+Objective: stage a double-clickable Windows sim_preview release from this revision, no source changes. Audit: sim content is embedded (sim_core build.rs include_str), water.wgsl uses embedded_asset, egui uses default_fonts, there is no assets dir. Building `cargo build --release -j 2 -p sim_preview` into this worktree's private target\. Next: stage exe in dist\, test `--capture` from a clean directory, record SHA here.
+
 ## 18 December 2026 / LightInspection port (review worktree, detached from 3e924e5)
 
 Main had no keeper observation. Added `inspect_duty_part` (supply.rs): a kept lamp shift tells `work/seen` (`Payload::Seen`, uses left of made, read from the registry thing's durability) just before `spend_duty_part` wears it. No order, move or mend. Test `the_keeper_tells_the_lamp_condition_seen_before_the_shift_wears_it` passes. Not done: docs/FEATURES.md line (left to the landing slice).
