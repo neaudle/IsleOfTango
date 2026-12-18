@@ -15,6 +15,31 @@ pub(super) struct Stories {
     /// delivery, the material it is made of, the room whose store holds it and
     /// the minute it came in.
     loads: BTreeMap<u64, Load>,
+    /// A half hour of help at a bench, keyed by the accepted offer or request
+    /// of help it grew out of, and waiting for the events the kernel writes as
+    /// its effect.
+    hands: BTreeMap<u64, Hand>,
+    /// The help each resident is party to, newest last, so a half hour spent at
+    /// a bench can be joined back to the help it came out of.
+    owing: BTreeMap<Id, Vec<u64>>,
+    /// Each event's actor and parents, so a join can follow the kernel's own
+    /// cause link across the one event it logged in between.
+    causes: BTreeMap<u64, (Id, Vec<u64>)>,
+}
+
+/// One resident's half hour of help at a bench, told from the events the kernel
+/// writes as its effect: the accepted offer or request of help, the half hour
+/// each of the pair then spent at that bench, and the tool that changed hands
+/// there. Nothing in it is inferred from two residents standing in one room.
+#[derive(Clone)]
+struct Hand {
+    /// The accepted offer or request of help itself.
+    asked: Event,
+    /// The half hours at the bench that name that help as their cause, one per
+    /// resident of the pair.
+    worked: Vec<Event>,
+    /// The tool the kernel put into the helped resident's hands at that minute.
+    tool: Option<Event>,
 }
 
 /// A delivered load that has not been worked yet. It is joined forward to the
@@ -34,6 +59,14 @@ struct Load {
 
 impl Stories {
     pub fn observe(&mut self, e: &Event) {
+        // The kernel's own cause links, kept for as long as the ring keeps the
+        // events they join.
+        self.causes.insert(e.id, (e.actor, e.parents.clone()));
+        if let Some(first) = self.causes.keys().next().copied()
+            && e.id > first + 4096
+        {
+            self.causes.remove(&first);
+        }
         // A change in both people's trust is observable. We cannot infer
         // forgiveness, or that the argument caused a later offer.
         if let Payload::Exchange {
@@ -51,6 +84,27 @@ impl Stories {
                 && prior.time / 1440 < e.time / 1440
             {
                 self.prior.insert(e.id, prior);
+            }
+            // An accepted offer or request of help is the start of a half hour
+            // of work, not a story yet. It becomes one only if the kernel goes
+            // on to write that half hour at the room they both work at.
+            if let Some(aid) = aid {
+                let hand = Hand {
+                    asked: e.clone(),
+                    worked: vec![],
+                    tool: None,
+                };
+                // The help starts its own chain, so the half hours that come
+                // out of it are cited beside it. A help that grows into a
+                // repayment keeps joining the exchange it repays, as before.
+                self.hands.insert(e.id, hand);
+                for &who in &[aid.helper, aid.recipient] {
+                    let owed = self.owing.entry(who).or_default();
+                    owed.push(e.id);
+                    // Only the four most recent are worth looking back for.
+                    let keep = owed.len().saturating_sub(4);
+                    owed.drain(..keep).for_each(drop);
+                }
             }
         }
         let root = match &e.payload {
@@ -83,7 +137,23 @@ impl Stories {
                 self.taught.insert((e.actor, *specialty), e.id);
                 e.id
             }
-            Payload::Item { .. } if e.kind == "handover" => e.id,
+            // A half hour spent at a bench is the kernel's own record of a help
+            // being worked. It joins to the help that caused it - by the cause
+            // id the kernel writes into it, across the one event the kernel
+            // logged in between - and by the pair of hands that spent it there.
+            Payload::Activity {
+                act: Act::Assist, ..
+            } => match self.helped_at(e) {
+                Some(root) => root,
+                None => return,
+            },
+            Payload::Item { .. } if e.kind == "handover" => {
+                // A tool put into the helped resident's hands at that very
+                // minute is part of the same half hour, and is the plainest
+                // thing to report about it.
+                self.tool_at(e);
+                e.id
+            }
             Payload::Item { item, .. } => {
                 let key = (e.actor, *item);
                 match e.kind.as_str() {
@@ -160,6 +230,155 @@ impl Stories {
         self.threads.entry(root).or_default().push(e.clone());
     }
 
+    /// The help this half hour at a bench was caused by, if the kernel wrote
+    /// it so: the help event names its own id as this event's cause, with at
+    /// most one event of the same resident's logged in between. Nothing here
+    /// reads a shared room as a shared task: an Assist that no help caused, and
+    /// a help nobody worked out at the bench, are both left untold.
+    fn helped_at(&mut self, e: &Event) -> Option<u64> {
+        let root = self.hand_of(e)?;
+        let asked = self.hands.get(&root)?.asked.clone();
+        // The help opens the chain its half hours are told in. A help that
+        // repays an older exchange keeps joining the chain of that exchange.
+        self.threads
+            .entry(root)
+            .or_insert_with(|| vec![asked.clone()]);
+        let hand = self.hands.get_mut(&root)?;
+        if !hand.worked.iter().any(|hour| hour.actor == e.actor) {
+            hand.worked.push(e.clone());
+        }
+        Some(root)
+    }
+
+    /// The help a tool handed over at a bench belongs to.
+    fn tool_at(&mut self, e: &Event) {
+        let Some(root) = self.hand_of(e) else {
+            return;
+        };
+        if let Some(hand) = self.hands.get_mut(&root) {
+            hand.tool = Some(e.clone());
+        }
+    }
+
+    /// Which help an event was written as the effect of, by the kernel's own
+    /// cause links and the two residents named in the help.
+    fn hand_of(&self, e: &Event) -> Option<u64> {
+        let owed = self.owing.get(&e.actor)?;
+        for root in owed.iter().rev() {
+            let hand = self.hands.get(root)?;
+            let Payload::Exchange { aid: Some(aid), .. } = &hand.asked.payload else {
+                continue;
+            };
+            let pair = [aid.helper, aid.recipient];
+            let with = e.peer.unwrap_or(e.actor);
+            let same = pair.contains(&e.actor) && pair.contains(&with);
+            if same
+                && hand.asked.room == e.room
+                && e.time >= hand.asked.time
+                && e.time - hand.asked.time <= 30
+                && self.caused_by(e, *root)
+            {
+                return Some(*root);
+            }
+        }
+        None
+    }
+
+    /// Whether the kernel wrote this event as standing on that one, in the same
+    /// resident's own chain of causes.
+    fn caused_by(&self, e: &Event, cause: u64) -> bool {
+        let mut frontier: Vec<u64> = e.parents.clone();
+        for _ in 0..2 {
+            let mut next = vec![];
+            for id in frontier {
+                if id == cause {
+                    return true;
+                }
+                if let Some((actor, parents)) = self.causes.get(&id)
+                    && *actor == e.actor
+                {
+                    next.extend(parents.iter().copied());
+                }
+            }
+            frontier = next;
+        }
+        false
+    }
+
+    /// The help at a bench both of them are written to work at, told from what
+    /// the helper's hands did there. None is returned for a help that is not
+    /// one: the chain only ever holds the help and the events the kernel wrote
+    /// as its effect, so two residents who only stood in the same room, and any
+    /// talk they had there, cannot make a help of it.
+    fn bench_help(&self, d: &Content, hand: &Hand) -> Option<(&'static str, u64, String)> {
+        let Payload::Exchange {
+            aid: Some(aid),
+            intent,
+            ..
+        } = &hand.asked.payload
+        else {
+            return None;
+        };
+        let (helper, recipient) = (aid.helper, aid.recipient);
+        let bench = hand.asked.room;
+        // A shared task: the room is a bench, and the island writes both of
+        // them into it as the place they work.
+        if d.people[helper].job != bench
+            || d.people[recipient].job != bench
+            || !d.recipes.iter().any(|job| job.work_room == bench)
+        {
+            return None;
+        }
+        // What to credit the helper with is the half hour they spent at the
+        // bench themselves. Without it there is no act to report, only a
+        // conversation the kernel counted as help.
+        let worked = hand.worked.iter().find(|hour| hour.actor == helper)?;
+        let minutes = worked.time - hand.asked.time;
+        let (giver, taker) = (
+            d.people[helper].name.as_str(),
+            d.people[recipient].name.as_str(),
+        );
+        let at = format!(
+            "{}, {}",
+            d.rooms[bench].name,
+            d.settlements[d.district(bench)].name
+        );
+        let then = hand.asked.time / 1440;
+        let job = &d.people[recipient].task;
+        let mut story = if intent == "request help" {
+            format!(
+                "On day {then} at {at}, {taker} asked {giver} for help with a job they had to do: {job}."
+            )
+        } else {
+            format!(
+                "On day {then} at {at}, {giver} offered {taker} a hand with a job they had to do: {job}."
+            )
+        };
+        let bench_name = &d.rooms[bench].name;
+        write!(
+            story,
+            " {giver} spent the {minutes} minutes after that at the {bench_name} beside {taker}, and {} of {taker}'s strain came off.",
+            aid.relief
+        )
+        .unwrap();
+        if let Some(tool) = &hand.tool
+            && let Payload::Item { item, .. } = tool.payload
+        {
+            write!(story, " The {} changed hands there.", d.items[item].name).unwrap();
+        }
+        write!(
+            story,
+            " That is what {giver} did at the {bench_name} for {taker}: {giver} helped {taker} there."
+        )
+        .unwrap();
+        // The help that took the most off, and that the reader can follow
+        // furthest, is the one told.
+        let rank = aid.relief.max(0) as u64
+            + 100 * (hand.worked.len() == 2) as u64
+            + u64::from(hand.tool.is_some());
+        Some(("A hand at the bench", rank, story))
+    }
+
     pub fn render(&self, sim: &Sim, follow: Option<&str>, limit: usize) -> String {
         let d = &sim.state().data;
         let name = |i: Id| d.people[i].name.as_str();
@@ -179,6 +398,22 @@ impl Stories {
             let who = name(e.actor);
             let at = place(e);
             let (mut category, mut rank, mut story) = match &e.payload {
+                // A half hour of help at a bench both of them work at, told
+                // from what the helper's hands did there and only then credited
+                // to them. Proximity is kept out of it: the chain is the help
+                // and the half hours the kernel wrote as its effect, so two
+                // residents who only stood in one room, and any talk they had
+                // there, make no help of it. A help the helper did not work out
+                // at the bench is not told at all.
+                Payload::Activity {
+                    act: Act::Assist, ..
+                } if first.id == root && self.hands.contains_key(&root) => {
+                    let hand = &self.hands[&root];
+                    match self.bench_help(d, hand) {
+                        Some(told) => told,
+                        None => continue,
+                    }
+                }
                 Payload::Decision(p) if p.act != Act::Fetch => {
                     let source = name(first.actor);
                     let destination = &d.rooms[p.to].name;
@@ -519,6 +754,590 @@ impl Stories {
         }
         out
     }
+}
+
+/// Two residents helping each other at the bench they both work at, told from
+/// what the helper's hands did there: the kernel's own cause link joins the
+/// half hour at the bench to the help it was written as the effect of, and the
+/// chronicle reports that half hour before it credits anyone with a help. Two
+/// residents standing in one room, and any talk they had there, make no story.
+#[test]
+fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut stories = Stories::default();
+    let mut shared = 0;
+    let mut prior = 0;
+    while sim.state().clock.now < 1440 * 12 {
+        sim.advance((sim.state().clock.now + 60).min(1440 * 12));
+        for e in sim.state().events.iter().filter(|e| e.id > prior) {
+            if let Payload::Exchange { aid: Some(aid), .. } = &e.payload {
+                let d = &sim.state().data;
+                if d.people[aid.helper].job == e.room
+                    && d.people[aid.recipient].job == e.room
+                    && d.recipes.iter().any(|job| job.work_room == e.room)
+                {
+                    shared += 1;
+                }
+            }
+            stories.observe(e);
+        }
+        prior = sim.state().stats.events;
+    }
+    assert!(shared > 0, "the island works beside itself");
+    let d = &sim.state().data;
+    // Every help the reader can tell is a half hour the kernel wrote at that
+    // bench, in the helper's own hands, and caused by the help itself.
+    let mut told = 0;
+    for hand in stories.hands.values() {
+        let Some(told_at_bench) = stories.bench_help(d, hand) else {
+            continue;
+        };
+        told += 1;
+        let Payload::Exchange { aid: Some(aid), .. } = &hand.asked.payload else {
+            continue;
+        };
+        let helper = hand
+            .worked
+            .iter()
+            .find(|hour| hour.actor == aid.helper)
+            .expect("the helper's own half hour");
+        assert_eq!(helper.time - hand.asked.time, 30, "a stated half hour");
+        assert_eq!(helper.room, hand.asked.room, "worked at that bench");
+        // The chain the reader joined is the help and the half hours written as
+        // its effect. A conversation in the same room is kept out of it, and
+        // the half hours the story cites are the ones in it.
+        let chain = &stories.threads[&hand.asked.id];
+        assert_eq!(chain[0].id, hand.asked.id, "the help opens it");
+        assert!(
+            chain.iter().all(|e| !matches!(
+                e.payload,
+                Payload::Exchange { aid: None, .. } | Payload::Activity { act: Act::Talk, .. }
+            )),
+            "a shared room is not a shared task"
+        );
+        for hour in &hand.worked {
+            assert!(
+                chain.iter().any(|e| e.id == hour.id),
+                "the half hour is cited: #{}",
+                hour.id
+            );
+        }
+        // The act comes first: minutes at the bench, strain off, then the credit.
+        let story = told_at_bench.2;
+        let minutes = story.find("30 minutes").expect("the minutes told");
+        let off = story.find("strain came off").expect("the strain told");
+        let credit = story.rfind("helped").expect("the help credited");
+        assert!(
+            minutes < off && off < credit,
+            "act first, credit last: {story}"
+        );
+    }
+    assert!(told > 0, "one of them is told: {told} of {shared}");
+    let week = stories.render(&sim, None, 60);
+    let lines = week
+        .lines()
+        .filter(|line| line.contains("A hand at the bench"))
+        .collect::<Vec<_>>();
+    assert!(!lines.is_empty(), "the chronicle tells it: {week}");
+    assert!(lines.len() <= shared);
+    for line in lines {
+        assert!(
+            line.contains("30 minutes") && line.contains("helped"),
+            "{line}"
+        );
+    }
+    // The same help is told to the two residents it happened between.
+    let pair = stories.render(&sim, Some("harbor"), 60);
+    assert!(
+        pair.contains("A hand at the bench"),
+        "it is told where it happened: {pair}"
+    );
+}
+
+/// One accepted help at a bench, written the way the kernel writes it and
+/// nothing beside it: the exchange the two of them agreed, the tool the kernel
+/// put into the helped resident's hands in that same minute there when `tool`
+/// names one, and the half hour each of them then spent at that bench, every
+/// event standing on the help itself. It returns the id the reader joins them
+/// under and the handover it wrote, of which there is none when `tool` is None.
+#[cfg(test)]
+fn help_written_as_the_kernel_writes_it(
+    stories: &mut Stories,
+    next: &mut u64,
+    bench: Id,
+    before: u64,
+    at: Minute,
+    helper: Id,
+    recipient: Id,
+    tool: Option<Id>,
+) -> (u64, Option<Event>) {
+    let prior = (before > 0).then_some(before);
+    let mut write = |actor: Id,
+                     peer: Option<Id>,
+                     kind: &str,
+                     system: &str,
+                     time: Minute,
+                     parents: Vec<u64>,
+                     payload: Payload| {
+        *next += 1;
+        let e = Event {
+            payload,
+            id: *next,
+            time,
+            actor,
+            room: bench,
+            peer,
+            kind: kind.into(),
+            detail: String::new(),
+            parents,
+            system: system.into(),
+        };
+        stories.observe(&e);
+        e
+    };
+    let asked = write(
+        helper,
+        Some(recipient),
+        "accepted",
+        "social",
+        at,
+        prior.into_iter().collect(),
+        Payload::Exchange {
+            intent: "offer help".into(),
+            trust_delta: [2, 2],
+            aid: Some(Aid {
+                helper,
+                recipient,
+                repayment: false,
+                origin: None,
+                strain_before: 214,
+                relief: 60,
+            }),
+        },
+    );
+    // The kernel hands the tool over in the minute the help is agreed, before
+    // it writes either of them into the half hour they spend there.
+    let handed = tool.map(|item| {
+        write(
+            recipient,
+            Some(helper),
+            "handover",
+            "items",
+            at,
+            vec![asked.id],
+            Payload::Item {
+                item,
+                container: None,
+                quantity: 1,
+                used: false,
+            },
+        )
+    });
+    for who in [helper, recipient] {
+        write(
+            who,
+            None,
+            "complete",
+            "activity",
+            at + 30,
+            vec![asked.id],
+            Payload::Activity {
+                act: Act::Assist,
+                object: None,
+                hobby: None,
+                precip: false,
+            },
+        );
+    }
+    (asked.id, handed)
+}
+
+/// One told help read out of a short typed sequence written the way the kernel
+/// writes it, and nothing beside it: the help both of them accepted at a bench,
+/// the tool the kernel put into the helped resident's hands in that same minute
+/// there, and the half hour each of them then spent at that bench. A tool is
+/// named only where such a handover was recorded: the same help between two
+/// other residents, with no handover between them, is told with no tool in it.
+#[test]
+fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut stories = Stories::default();
+    // The kernel's own record of what stood on what, kept whole here so the
+    // cause link is checked against the events and not against the reader.
+    let mut written: BTreeMap<u64, (Id, Vec<u64>)> = BTreeMap::new();
+    let mut prior = 0;
+    while sim.state().clock.now < 1440 * 12 {
+        sim.advance((sim.state().clock.now + 60).min(1440 * 12));
+        for e in sim.state().events.iter().filter(|e| e.id > prior) {
+            written.insert(e.id, (e.actor, e.parents.clone()));
+            stories.observe(e);
+        }
+        prior = sim.state().stats.events;
+    }
+    // Whether the kernel wrote this event as standing on that one, in the hands
+    // of the same resident, across the one event it logs in between.
+    let caused = |event: &Event, help: u64| {
+        let mut frontier = event.parents.clone();
+        for _ in 0..2 {
+            let mut next = vec![];
+            for id in frontier {
+                if id == help {
+                    return true;
+                }
+                if let Some((actor, parents)) = written.get(&id)
+                    && *actor == event.actor
+                {
+                    next.extend(parents.iter().copied());
+                }
+            }
+            frontier = next;
+        }
+        false
+    };
+    let d = &sim.state().data;
+    // The one case told in full at the end: the first help the kernel wrote a
+    // tool into and that the chronicle prints as joint work at that bench, so
+    // the tool sentence is checked against a real handover, in print.
+    let mut focus: Option<(String, &Hand)> = None;
+    let (mut handed_over, mut no_tool) = (0, 0);
+    for hand in stories.hands.values() {
+        let Some((_, _, story)) = stories.bench_help(d, hand) else {
+            continue;
+        };
+        let Payload::Exchange {
+            aid: Some(aid),
+            intent,
+            ..
+        } = &hand.asked.payload
+        else {
+            continue;
+        };
+        let (helper, recipient, bench) = (aid.helper, aid.recipient, hand.asked.room);
+        // Accepted: one exchange a pair, written by the social system at the
+        // minute they agreed, and only the agreed one carries the load lifted.
+        assert_eq!(hand.asked.kind, "accepted", "the help was accepted");
+        assert_eq!(hand.asked.system, "social", "by the social system");
+        assert!(
+            matches!(intent.as_str(), "offer help" | "request help"),
+            "a help, not a chat: {intent}"
+        );
+        let mut pair = [hand.asked.actor, hand.asked.peer.unwrap()];
+        let mut named = [helper, recipient];
+        pair.sort_unstable();
+        named.sort_unstable();
+        assert_eq!(pair, named, "both of them named: {:?}", hand.asked);
+        assert!(
+            d.recipes.iter().any(|job| job.work_room == bench),
+            "a bench has work to be helped at"
+        );
+        // Worked: the helper's own half hour at that bench, which the kernel
+        // wrote as standing on the help itself - a cause id in the event, not two
+        // residents standing in one room at one minute.
+        let worked = hand
+            .worked
+            .iter()
+            .find(|hour| hour.actor == helper)
+            .expect("the helper's own half hour");
+        assert!(
+            matches!(
+                worked.payload,
+                Payload::Activity {
+                    act: Act::Assist,
+                    ..
+                }
+            ),
+            "the minutes at the bench are the work: {:?}",
+            worked
+        );
+        assert_eq!(worked.room, bench, "worked at that bench");
+        assert_eq!(worked.time, hand.asked.time + 30, "the half hour after");
+        assert!(
+            caused(worked, hand.asked.id),
+            "the help is written as the cause: {:?}",
+            worked.parents
+        );
+        // A tool is told only where the kernel wrote a handover of it.
+        assert_eq!(
+            story.contains("changed hands"),
+            hand.tool.is_some(),
+            "a tool is named only when it changed hands: {story}"
+        );
+        match &hand.tool {
+            None => no_tool += 1,
+            Some(tool) => {
+                handed_over += 1;
+                assert_eq!(
+                    (tool.kind.as_str(), tool.system.as_str()),
+                    ("handover", "items"),
+                    "a typed handover: {tool:?}"
+                );
+                assert_eq!(
+                    (tool.actor, tool.peer),
+                    (recipient, Some(helper)),
+                    "into the helped resident's hands"
+                );
+                assert_eq!((tool.room, tool.time), (bench, hand.asked.time));
+                let Payload::Item { item, .. } = tool.payload else {
+                    panic!("a tool by name: {tool:?}");
+                };
+                assert!(
+                    story.contains(&d.items[item].name),
+                    "the tool named: {story}"
+                );
+                // The case told in full at the end: a help the chronicle prints
+                // as joint work at that bench - not as the favor it grew into a
+                // week on, and not as the tail of an old disagreement.
+                let worked_out = matches!(
+                    stories.threads[&hand.asked.id].last().unwrap().payload,
+                    Payload::Activity {
+                        act: Act::Assist,
+                        ..
+                    }
+                ) && !stories.prior.contains_key(&hand.asked.id);
+                if worked_out {
+                    focus.get_or_insert_with(|| (story.clone(), hand));
+                }
+            }
+        }
+    }
+    assert!(
+        handed_over > 0 && no_tool > 0,
+        "one told help with a tool and one without: {handed_over} handed over, \
+         {no_tool} worked without"
+    );
+    // The focused case, end to end, in the words the chronicle prints.
+    let (story, hand) = focus.expect("a help at a bench a tool was handed over at");
+    let Payload::Exchange {
+        aid: Some(aid),
+        intent,
+        ..
+    } = &hand.asked.payload
+    else {
+        unreachable!("the focus case is a told help");
+    };
+    let Some(tool) = &hand.tool else {
+        unreachable!("the focus case is a handover");
+    };
+    let Payload::Item { item, .. } = tool.payload else {
+        unreachable!("a handover names a tool");
+    };
+    let (bench, tool_name) = (
+        d.rooms[hand.asked.room].name.clone(),
+        d.items[item].name.clone(),
+    );
+    for part in [
+        &bench,
+        &d.people[aid.helper].name,
+        &d.people[aid.recipient].name,
+        &tool_name,
+        "30 minutes",
+        "changed hands",
+    ] {
+        assert!(story.contains(part), "{part} is told: {story}");
+    }
+    assert!(
+        story.find("30 minutes") < story.find("changed hands"),
+        "the work is told before the tool: {story}"
+    );
+    let asked = if intent == "request help" {
+        "asked"
+    } else {
+        "offered"
+    };
+    assert!(
+        story.contains(asked)
+            && story.ends_with("there.")
+            && story.contains(&format!("helped {}", d.people[aid.recipient].name)),
+        "asked, worked, then credited: {story}"
+    );
+    // Every story the reader can tell about that bench, so the focus case is
+    // among the printed lines and not dropped by the page limit.
+    let told = stories.render(&sim, Some(&bench), usize::MAX);
+    let line = told
+        .lines()
+        .find(|line| line.contains("A hand at the bench") && line.contains(&tool_name))
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        line.contains("changed hands") && line.contains("A hand at the bench"),
+        "the chronicle prints it as it is joined: {line}\nfrom {told}"
+    );
+}
+
+/// A tool named in the chronicle only where the kernel wrote a handover of it:
+/// one accepted help at a bench, written event by event the way the kernel
+/// writes it with a tool put into the helped resident's hands, and the same
+/// help between two other residents of that bench with no handover written
+/// between them. Both are told; only the first names a tool.
+#[test]
+fn a_typed_handover_names_the_tool_and_the_help_without_one_names_none() {
+    let sim = Sim::new(42, VILLAGE);
+    let d = &sim.state().data;
+    // A real bench, named by its content key: a room with work to be helped at
+    // and a tool of its own, worked by more than one pair of residents.
+    let bench = d
+        .rooms
+        .iter()
+        .position(|r| r.key == "reach-workshop")
+        .expect("the workshop is a room");
+    assert!(
+        d.recipes.iter().any(|job| job.work_room == bench),
+        "the workshop has work to be helped at"
+    );
+    let tool = d
+        .items
+        .iter()
+        .position(|t| t.key == "stone-chisel" && t.category == "tool")
+        .expect("the workshop has a stone chisel");
+    let tool_name = d.items[tool].name.clone();
+    let workers: Vec<Id> = (0..d.people.len())
+        .filter(|p| d.people[*p].job == bench)
+        .collect();
+    assert!(
+        workers.len() > 3,
+        "the workshop is worked by more than one pair: {workers:?}"
+    );
+    let (helper, recipient, other_helper, other_recipient) =
+        (workers[0], workers[1], workers[2], workers[3]);
+    let mut stories = Stories::default();
+    let mut next = 0;
+    // One help, written the way the kernel writes it, with the tool handed over
+    // in the minute the two of them agreed the help.
+    let at = 10 * 60;
+    let (with_tool, handed) = help_written_as_the_kernel_writes_it(
+        &mut stories,
+        &mut next,
+        bench,
+        0,
+        at,
+        helper,
+        recipient,
+        Some(tool),
+    );
+    // The same help between two other residents of that bench, with nothing
+    // handed over between them.
+    let (no_tool, no_handed) = help_written_as_the_kernel_writes_it(
+        &mut stories,
+        &mut next,
+        bench,
+        0,
+        at,
+        other_helper,
+        other_recipient,
+        None,
+    );
+    // The handover the first help wrote is the kernel's own event: typed, at
+    // that bench, in that minute, into the helped resident's own hands, and
+    // standing on the help itself. The second help wrote no such event.
+    let handed = handed.expect("the first help was written with a handover");
+    assert!(no_handed.is_none(), "the second help wrote none");
+    assert_eq!(
+        (handed.kind.as_str(), handed.system.as_str()),
+        ("handover", "items"),
+        "a typed handover: {handed:?}"
+    );
+    assert_eq!(
+        (handed.actor, handed.peer),
+        (recipient, Some(helper)),
+        "into the helped resident's hands"
+    );
+    assert_eq!((handed.room, handed.time), (bench, at), "at that bench");
+    assert_eq!(
+        handed.parents,
+        vec![with_tool],
+        "the handover stands on the help itself"
+    );
+    assert!(
+        matches!(
+            handed.payload,
+            Payload::Item { item, container: None, quantity: 1, used: false }
+            if item == tool
+        ),
+        "and names the tool: {handed:?}"
+    );
+
+    // Each chain the reader joined is the help and the two half hours the
+    // kernel wrote as its effect - the tool is joined beside it, not chained
+    // into it, so the pair who worked it out is told by the work and not by the
+    // tool, and a help with no handover is joined just as well.
+    for (root, pair) in [
+        (with_tool, [helper, recipient]),
+        (no_tool, [other_helper, other_recipient]),
+    ] {
+        let chain = &stories.threads[&root];
+        assert_eq!(chain.len(), 3, "the help and two half hours: {chain:?}");
+        assert_eq!(chain[0].id, root, "the help opens it");
+        let mut worked = chain[1..].iter().map(|hour| hour.actor).collect::<Vec<_>>();
+        let mut named = pair.to_vec();
+        worked.sort_unstable();
+        named.sort_unstable();
+        assert_eq!(worked, named, "the pair worked it out there: {chain:?}");
+        assert!(
+            chain[1..].iter().all(|hour| hour.room == bench
+                && hour.time == at + 30
+                && hour.parents.contains(&root)
+                && matches!(
+                    hour.payload,
+                    Payload::Activity {
+                        act: Act::Assist,
+                        ..
+                    }
+                )),
+            "the half hours are the kernel's own record: {chain:?}"
+        );
+        assert!(
+            !chain
+                .iter()
+                .any(|e| matches!(e.payload, Payload::Item { .. })),
+            "the tool is joined, not chained: {chain:?}"
+        );
+    }
+    // Both helps are told, because neither join reads a tool. Only the one the
+    // kernel wrote a handover for names one.
+    let told_of = |root: u64| {
+        stories
+            .hands
+            .get(&root)
+            .and_then(|hand| stories.bench_help(d, hand))
+            .map(|(_, _, story)| story)
+            .expect("a help at a bench both of them work at is told")
+    };
+    let (told, told_without) = (told_of(with_tool), told_of(no_tool));
+    assert!(
+        told.contains(&tool_name) && told.contains("changed hands"),
+        "the tool of the handover is named: {told}"
+    );
+    assert!(
+        told.find("30 minutes") < told.find("changed hands"),
+        "the work is told before the tool: {told}"
+    );
+    assert!(
+        told_without.contains("30 minutes") && told_without.contains("helped"),
+        "a help with no handover is still told: {told_without}"
+    );
+    assert!(
+        !told_without.contains("changed hands") && !told_without.contains(tool_name.as_str()),
+        "no handover, no tool named: {told_without}"
+    );
+    // And the chronicle prints both at that bench: the tool sentence in one
+    // line, and no tool at all in the other.
+    let bench_name = d.rooms[bench].name.clone();
+    let printed = stories.render(&sim, Some(&bench_name), usize::MAX);
+    let lines = printed
+        .lines()
+        .filter(|line| line.contains("A hand at the bench"))
+        .collect::<Vec<_>>();
+    assert_eq!(lines.len(), 2, "both helps are printed:\n{printed}");
+    let said = lines
+        .iter()
+        .filter(|line| line.contains("changed hands"))
+        .collect::<Vec<_>>();
+    assert_eq!(said.len(), 1, "one of the two named a tool:\n{printed}");
+    assert!(
+        said[0].contains(tool_name.as_str()),
+        "and it is the tool that changed hands: {}",
+        said[0]
+    );
 }
 
 #[test]
