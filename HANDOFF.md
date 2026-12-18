@@ -1,5 +1,52 @@
 # Development handoff
 
+## 17 December 2026 / LightStockConserve: the three review blockers in LightStockRun (done, one focused check, committed)
+
+Objective (overnight task LightStockConserve): fix only the inventory invariants the review of `ce6356b`
+blocked on, in `crates/sim_core/src/supply.rs`, and prove each transition with one focused test filter.
+Nothing else: no visits, routes, return-core features, weather logic, or logistics redesign.
+1. `drop_order` read `Agent.order` back after clearing it, so an interrupted walk never found its order
+   line and the depot's spoken-for lamp was lost with the carrier left on the line. Now the order is read
+   from the captured part record (`assigned_order`) before the keeper's record is cleared, and the walk
+   given up on releases the reservation into a valid empty slot or leaves it in the order's keeping.
+2. Returning and delivering wrote the lamp slot directly (`container_inventory[..][part] = ..`), which
+   overwrote a lamp already on the depot cabinet or the station shelf. Now `part_fits`/`part_place`/
+   `give_part_in` transfer one part into an empty slot of a storage container of the room that has room,
+   and the keeper keeps the physical lamp until that transfer succeeds.
+3. `write_orders` refused a second line because a filled line matched, so a station that ran out again
+   never asked again. `order_line` now answers the open line only: filled history stays in the book and a
+   later real depletion with no open order writes a new ask.
+Status: VERIFIED by the one focused check, then committed. All three live in `supply.rs`; no other kernel
+file was touched (the `actions.rs` wiring from `ce6356b` is unchanged, and every `Agent.order` write in the
+crate is inside `supply.rs`).
+`cargo test --locked -j 2 -p sim_core --lib supply::tests` (debug) -> `test result: ok. 5 passed; 0 failed;
+116 filtered out` in 9.86s; `cargo fmt -p sim_core -- --check` clean. The filter is the whole supply module,
+so the original delivery is tested together with this fix:
+* `the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape` (the `ce6356b` delivery, unchanged and
+  still green): one ask, one reserve, one lift, one deliver, zero defers, cabinet -1 and shelf +1.
+* `a_keeper_turned_aside_gives_the_depot_lamp_back`: a reservation interrupted by a new plan puts the lamp
+  back in the cabinet's own slot with its wear, clears the carrier, leaves the line open and unclaimed,
+  re-offers the walk to the same keeper, and tells `ask, reserve, defer`.
+* `a_depot_with_no_room_for_it_keeps_the_lamp_in_the_order`: with the cabinet slot occupied the lamp is not
+  written over; the order keeps it (`reserved` count 1, wear intact) and the teller says so.
+* `a_station_shelf_that_is_full_keeps_the_lamp_in_hand`: delivering into an occupied shelf slot leaves the
+  station's own worn lamp (`uses 3`) untouched, keeps the carried lamp in the hands that lifted it, fills
+  nothing, and supplies nothing.
+* `a_light_that_runs_out_again_is_asked_for_again`: seed 42, 30 days, the carried lamp spent on purpose -
+  asked m1440, landed m2208, asked again m2880, 2 asks / 2 lines / 2 deliveries, and the filled line is
+  byte-identical to the book as it stood at the depletion.
+Not run, on purpose (this slice's budget): the rest of the kernel suite, the month scenario, the doctor,
+release builds, any long trace. Transient evidence stays in the ignored `target/` (`lsc-test.log`,
+`lsc-ask.log`); the temporary `lsc_trace` diagnostic test was removed before committing.
+REVIEW NOTE: review this fix and the original delivery `ce6356b` as one change against current main, with no
+unrelated later commits (the weather-notice commit `03b0110`/`7fee2e1` is reviewed on its own, without
+inheriting this supply work). `LighthousePurpose` overlap is still unverified: that Cline worktree stayed
+live, so a window without live overlap was never observed - recheck main before fast-forwarding anything.
+Limits kept as drafted: one part, one station, one depot, one delivery per order; a part with nowhere to be
+put down stays with the keeper or the order rather than being set down; no returns, no scheduled resupply,
+no general logistics; nothing asked across the water; the walk ignores weather. Next, if picked up: a part
+of its own for the fog signal, return loads, then a wider suite and the doctor.
+
 ## 17 December 2026 / LighthousePurpose recovery (done, one focused check, committed)
 
 Objective (overnight task Recover6): salvage only the station-notice read from `refs/isle-pilot/recovery/6-LighthousePurpose` so one genuine arrival can read the notice already posted at the lighthouse. Its first parent is main `d834d31`, this checkout's grandparent; `git diff d834d31 3e43653 -- crates/sim_core/src/{forecast,events}.rs` applied cleanly with `git apply` (verified with `--check` first). Ported exactly that: `Payload::Heard` documented as channel 3, the `"at the station notice"` label, the `pick_up_bulletin` rule that a `Portal::Trail` room which is its settlement's center keeps a notice, and the test `forecast::a_walk_out_to_the_lighthouse_brings_home_the_day_s_weather`. Deliberately NOT ported: the archive's `outposts.rs::station_visits` measurement (an ignored 60-day visitor survey, i.e. new visitors and a long trace), its HANDOFF/FEATURES/WANTED text, and any doctor threshold change. Nothing in the live rule is new machinery: `actions.rs::arrive` already calls `pick_up_bulletin(i, to)` on every arrival, `content/rooms/light/0066-light-yard.toml` is already `portal = "trail"` and is `content/world/settlements/0002-light.toml`'s `center`, so a real walk out to the cape reads it with no new visitor logic.
