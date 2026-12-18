@@ -113,6 +113,7 @@ ui.label(format!("Hours spent: {}   For pleasure: {}",a.practice.iter().enumerat
 ui.separator();
 if let Some(m)=&p.machine{ui.label(format!("{} / onboard compute {}",m.platform,m.onboard_compute));}ui.label(format!("Sociability {}   Duty {}   Community {}\nHunger {}   Fatigue {}   Strain {}   Thermal gap {}\nEmotion {}   Mood {}",p.social,p.duty,p.community,a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood));
 ui.label(format!("Until {}   Next: {}   {:?}",a.end,data.rooms[a.target].name,a.plan));
+ui.collapsing("Their days, told",|ui|{ui.label(sim_core::narrative::Follow::recent(s,p.id));});
 ui.collapsing("Decision and alternatives",|ui|{ui.label(&a.scores);});
 ui.collapsing("Knowledge and observations",|ui|{ui.label(format!("{:?}\n{:?}",a.belief,a.observations));});
 ui.collapsing("Memory",|ui|{for (id,n) in a.memories.iter().rev(){if ui.link(format!("#{id} {n}")).clicked(){self.event=*id}}});

@@ -97,7 +97,7 @@ pub(super) struct Chronicle<'a> {
     hit_total: u64,
     stories: crate::stories::Stories,
     logbook: Option<crate::logbook::Logbook>,
-    life: Option<crate::follow::Follow>,
+    life: Option<narrative::Follow>,
     social: Option<crate::social::Social>,
 }
 
@@ -121,7 +121,7 @@ impl<'a> Chronicle<'a> {
             .logbook
             .then(|| crate::logbook::Logbook::new(req.follow, req.limit));
         Self {
-            life: req.narrate.then(|| crate::follow::Follow::new(req.follow.unwrap_or_default())),
+            life: req.narrate.then(|| narrative::Follow::new(req.follow.unwrap_or_default())),
             social: req.social.then(Default::default),
             req,
             logbook,

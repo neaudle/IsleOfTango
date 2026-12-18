@@ -1,6 +1,5 @@
 mod audit;
 mod chronicle;
-mod follow;
 mod logbook;
 mod social;
 mod storage;
@@ -258,7 +257,7 @@ fn main() -> Result<()> {
     // A follow that names a resident tells their days; any other follow
     // filters the stories as before.
     let explicit = has("--stories") || has("--logbook") || has("--social");
-    let narrate = !explicit && val("--follow").is_some_and(|n| follow::resident(&sim, n).is_some());
+    let narrate = !explicit && val("--follow").is_some_and(|n| narrative::resident(&sim, n).is_some());
     let end = num("--until", sim.state().clock.now + days * 1440)?;
     let sim = run(
         sim,
