@@ -633,7 +633,9 @@ impl Bias for Lore {
             return 0;
         }
         let standing = sim.s.history.standing(o.to, cx.now);
-        let pull = (standing / 4).clamp(-6, 6);
+        // What befell this resident here themselves weighs as much as the island's talk.
+        let own = sim.s.history.feeling(cx.i, o.to);
+        let pull = (standing / 4).clamp(-6, 6) + (own / 5).clamp(-5, 5);
         // Duty goes where it must; only free time is swayed in full.
         match need_of(o) {
             Need::Company | Need::Play | Need::Ease => pull,

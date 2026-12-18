@@ -77,6 +77,43 @@ impl Mark {
             },
         })
     }
+    /// What a season is called when this is what filled it.
+    fn era(self) -> &'static str {
+        match self {
+            Mark::Quarrel | Mark::Refusal => "the Season of Hard Words",
+            Mark::Mended => "the Season of Amends",
+            Mark::Friendship => "the Season of New Friends",
+            Mark::Gift => "the Generous Season",
+            Mark::Festival | Mark::Birthday => "the Merry Season",
+            Mark::Stranded => "the Season the Ferry Failed",
+            Mark::Storm => "the Season of Storms",
+            Mark::Breakdown | Mark::Mishap => "the Season of Broken Things",
+            Mark::Voyage => "the Season of Sails",
+            Mark::Find => "the Season of Finds",
+            Mark::Tale => "the Season of Tales",
+            Mark::First => "the Season of Beginnings",
+        }
+    }
+    /// How the chronicle words a moment of this mark; `{a}`, `{b}` and `{at}` are filled in.
+    fn phrase(self) -> &'static str {
+        match self {
+            Mark::First => "{a} did something new at {at}",
+            Mark::Quarrel => "{a} and {b} quarrelled at {at}",
+            Mark::Mended => "{a} and {b} made it up at {at}",
+            Mark::Friendship => "{a} and {b} became friends at {at}",
+            Mark::Gift => "{a} gave {b} a gift at {at}",
+            Mark::Festival => "{a} kept the festival at {at}",
+            Mark::Birthday => "{a} marked a birthday at {at}",
+            Mark::Stranded => "{a} was stranded at {at}",
+            Mark::Storm => "the weather stopped {a} at {at}",
+            Mark::Breakdown => "something broke on {a} at {at}",
+            Mark::Mishap => "{a}'s work came to nothing at {at}",
+            Mark::Refusal => "{a} was turned down by {b} at {at}",
+            Mark::Voyage => "{a} set out from {at}",
+            Mark::Find => "{a} found something at {at}",
+            Mark::Tale => "{a} told {b} a tale at {at}",
+        }
+    }
     /// The nickname a place earns when this is what it is known for.
     fn epithet(self) -> &'static str {
         match self {
@@ -183,6 +220,16 @@ pub struct History {
     /// Moments that befell made things, by thing serial.
     #[serde(default)]
     pub objects: BTreeMap<u32, VecDeque<Moment>>,
+    /// How each resident personally feels about each place, from what befell
+    /// them there. Does not fade: a person remembers their own quarrel.
+    #[serde(default)]
+    pub felt: BTreeMap<Id, BTreeMap<Id, i32>>,
+    /// What each pair of residents has been through together, by mark.
+    #[serde(default)]
+    pub pairs: BTreeMap<(Id, Id), BTreeMap<Mark, u32>>,
+    /// The name each finished season earned, by season number.
+    #[serde(default)]
+    pub eras: BTreeMap<u64, String>,
     /// Moments ever recorded, including those the cap has dropped.
     #[serde(default)]
     pub total: u64,
@@ -202,6 +249,14 @@ impl History {
     /// Weigh one freshly logged event and remember it if it matters.
     pub fn note(&mut self, e: &Event) {
         let what = format!("{}/{}", e.system, e.kind);
+        self.close_seasons(e.time);
+        if let Payload::Postcard { thing, .. } | Payload::Workshop { thing, .. } = &e.payload {
+            let mark = Mark::of(e);
+            if mark.is_some() || !self.objects.contains_key(thing) {
+                let m = Moment { time: e.time, event: e.id, mark: mark.unwrap_or(Mark::First), room: e.room, actor: e.actor, peer: e.peer, what: what.clone(), detail: e.detail.clone() };
+                self.note_object(*thing, m);
+            }
+        }
         let place = self.places.entry(e.room).or_default();
         let mark = match Mark::of(e) {
             Some(m) => m,
@@ -232,14 +287,57 @@ impl History {
             }
         }
         keep(self.people.entry(e.actor).or_default(), m.clone());
+        let feel = |felt: &mut BTreeMap<Id, BTreeMap<Id, i32>>, who: Id| {
+            let f = felt.entry(who).or_default().entry(e.room).or_default();
+            *f = (*f + mark.weight()).clamp(-40, 40);
+        };
+        feel(&mut self.felt, e.actor);
         if let Some(p) = e.peer {
             keep(self.people.entry(p).or_default(), m.clone());
+            feel(&mut self.felt, p);
+            let pair = (e.actor.min(p), e.actor.max(p));
+            *self.pairs.entry(pair).or_default().entry(mark).or_default() += 1;
         }
         self.total += 1;
         self.chronicle.push_back(m);
         if self.chronicle.len() > CHRONICLE_CAP {
             self.chronicle.pop_front();
         }
+    }
+    /// Name every season that has ended before `now` and is not yet named.
+    fn close_seasons(&mut self, now: Minute) {
+        let current = now / SEASON;
+        let Some(first) = self.chronicle.front().map(|m| m.season()) else { return };
+        for season in first..current {
+            if self.eras.contains_key(&season) {
+                continue;
+            }
+            let mut tally: BTreeMap<Mark, u32> = BTreeMap::new();
+            for m in self.season(season) {
+                if m.mark != Mark::First {
+                    *tally.entry(m.mark).or_default() += 1;
+                }
+            }
+            let name = match tally.iter().max_by_key(|&(m, n)| (*n, std::cmp::Reverse(*m))) {
+                Some((m, _)) => m.era(),
+                None => "the Quiet Season",
+            };
+            self.eras.insert(season, name.to_string());
+        }
+    }
+    /// How one resident feels about one place, from their own moments there.
+    pub fn feeling(&self, who: Id, room: Id) -> i32 {
+        self.felt.get(&who).and_then(|f| f.get(&room)).copied().unwrap_or(0)
+    }
+    /// What two residents have been through together.
+    pub fn between(&self, a: Id, b: Id) -> Option<&BTreeMap<Mark, u32>> {
+        self.pairs.get(&(a.min(b), a.max(b)))
+    }
+    pub fn of_object(&self, serial: u32) -> impl Iterator<Item = &Moment> {
+        self.objects.get(&serial).into_iter().flatten()
+    }
+    pub fn era(&self, season: u64) -> Option<&str> {
+        self.eras.get(&season).map(String::as_str)
     }
     /// Remember a moment against a made thing (its first mending, the day it broke).
     pub fn note_object(&mut self, serial: u32, m: Moment) {
@@ -280,6 +378,52 @@ impl History {
 }
 
 impl Sim {
+    /// A place as the island now speaks of it: its nickname if it has earned one.
+    pub fn storied_name(&self, room: Id) -> String {
+        let plain = self.s.data.rooms.get(room).map_or("somewhere", |r| r.name.as_str());
+        match self.s.history.nickname(room) {
+            Some(n) => format!("{plain} (\"{n}\")"),
+            None => plain.to_string(),
+        }
+    }
+    /// One moment in the chronicle's own words.
+    pub fn tell(&self, m: &Moment) -> String {
+        let who = |i: Id| self.s.data.people.get(i).map_or("someone", |p| p.name.as_str()).to_string();
+        let b = m.peer.map_or("a neighbour".to_string(), who);
+        let line = m.mark.phrase().replace("{a}", &who(m.actor)).replace("{b}", &b).replace("{at}", &self.storied_name(m.room));
+        format!("day {} {:02}:{:02} — {line} [{}]", m.time / 1440, m.time % 1440 / 60, m.time % 60, m.what)
+    }
+    /// The island chronicle: each week's most notable moments, the seasons'
+    /// names, and the places that have earned a name or a standing.
+    pub fn island_chronicle(&self, per_week: usize) -> String {
+        use std::fmt::Write;
+        let h = &self.s.history;
+        let now = self.s.clock.now;
+        let mut out = String::new();
+        let _ = writeln!(out, "island chronicle: {} moments remembered, {} places storied", h.total, h.storied_places(now).len());
+        let (Some(first), Some(last)) = (h.chronicle.front(), h.chronicle.back()) else { return out };
+        let mut season = u64::MAX;
+        for week in first.week()..=last.week() {
+            let s = week * WEEK / SEASON;
+            if s != season {
+                season = s;
+                let _ = writeln!(out, "season {} — {}", s + 1, h.era(s).unwrap_or("the season still unfolding"));
+            }
+            let notable = h.notable(week, per_week);
+            if notable.is_empty() {
+                continue;
+            }
+            let _ = writeln!(out, "  week {}:", week + 1);
+            for m in notable {
+                let _ = writeln!(out, "    {}", self.tell(m));
+            }
+        }
+        for (room, p) in h.storied_places(now) {
+            let known = p.known_for().map_or(String::new(), |k| format!(", known for {k:?} x{}", p.tally[&k]));
+            let _ = writeln!(out, "  place: {} — {} (standing {}){known}", self.storied_name(room), p.reputation(now), p.standing(now));
+        }
+        out
+    }
     /// The island's memory, for stories, the narrative layer and viewers.
     pub fn history(&self) -> &History {
         &self.s.history

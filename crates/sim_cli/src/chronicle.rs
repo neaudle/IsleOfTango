@@ -287,6 +287,9 @@ impl<'a> Chronicle<'a> {
         if let Some(social) = &self.social {
             print!("{}", social.render(sim, self.req.follow, self.req.limit));
         }
+        if self.req.summary || self.req.stories {
+            print!("{}", sim.island_chronicle(5));
+        }
         if self.req.summary {
             let mut week = Day::default();
             let mut start = None;
