@@ -58,7 +58,7 @@ Source of truth for items is [WANTED.md](WANTED.md) (one checkbox = one requirem
 | --- | --- | --- | --- | --- |
 | WS-1 | Shared hardship: residents turned back together by a gale bond (wishlist decision 2) | 13, 25, 2 | complete and integrated (ed5be42) | commit from 39f015e; seed 42, 60 days: 427 turn-backs, 929 bonding pairs; smoke 183 pass |
 | WS-2 | Bulletin governs sea outings and sea-resource work, not only ferry legs | 2, 21, 10 | complete and integrated (ed5be42) | `forecast::bulletin_warns_of_sea`, test `a_bulletin_that_expects_high_seas_...`; smoke 183 pass; only residents who heard the bulletin stay ashore |
-| WS-3 | Station lamp supply (cline/continuous ce6356b, 719163c) | 22, 26 | partially implemented on a branch; conflicts with main's forecast/events | cherry-pick conflicts in forecast.rs and events.rs; port by hand |
+| WS-3 | Station lamp supply: keeper carries a spare lamp over the cape when the light runs out; duties spend lamps | 22, 26 | complete and integrated (this commit); integration pass | supply.rs tests; island unmet meals unchanged across seeds 5,7,11,42 |
 | WS-4 | Errands that bring home finds as gifts (claude/backlog 2338f73) | 13, 16 | WIP, uncompiled; unverified | needs port and tests |
 | WS-5 | Packed lunch varies by person, companions on errands | 18, 16 | unimplemented (HANDOFF decisions 2, 3) | next |
 | WS-6 | Preview playtest bugs and Aleutian relief from NOAA DEM | 1, 29 | open (HANDOFF 17 Dec) | unverified visually |
@@ -72,3 +72,11 @@ Merged or ancestors of main: most of the 13 tips listed in HANDOFF. Unique unmer
 ## Honest scope note
 
 805 wishlist items span a full life-simulation; they cannot be completed in one session. The assignment's completion gate is therefore not met: the remaining items are actionable and unassigned. Work proceeds by workstream; each integrated batch recomputes the counts above.
+
+## Feature tally (user's completion rule: ten interesting features integrated)
+
+1 shared-hardship bonding at the ferry; 2 bulletin governs sea outings and sea work; 3 lighthouse lamp supply; 4 errand finds and gifts; 5 drifting bulletin news and residents who ignore it; 6 weather slows walking; 7 lunch habits by person; 8 chronicle stories for finds, gifts and strandings; 9 sea turn-backs bond crews; 10 a lit lighthouse halves ferry fog delay. Evidence per feature is in [FEATURES.md](FEATURES.md); `integration` passed on the final tree.
+
+### Second batch (community life, branch claude/finds)
+
+11 weather moods; 12 birthdays; 13 birthday and feast keepsake gifts; 14 feast evenings that gather towns and make acquaintances; 15 tales of finds that stir interest; 16 crew pride in a kept light; 17 keepsakes cheer a rest at home; 18 colds that keep people in; 19 colds that go round a household or workplace; 20 neighbours bringing a meal or keepsake to the ill; 21 recovery; 22 first autumn gale and first summer fog; 23 moonlit evenings draw people out; 24 storm nights fill the hall; 25-27 chronicle stories for birthdays and feasts, colds and care, season firsts and tales. Evidence in FEATURES.md; `integration` passed.

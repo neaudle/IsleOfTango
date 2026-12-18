@@ -75,8 +75,29 @@ pub fn panel(
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
+    mut styled: Local<bool>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
+    if !*styled {
+        *styled = true;
+        ctx.style_mut(|st| {
+            st.spacing.button_padding = egui::vec2(8., 3.);
+            st.spacing.item_spacing = egui::vec2(7., 5.);
+            let r = egui::CornerRadius::same(4);
+            for w in [
+                &mut st.visuals.widgets.inactive,
+                &mut st.visuals.widgets.hovered,
+                &mut st.visuals.widgets.active,
+                &mut st.visuals.widgets.open,
+            ] {
+                w.corner_radius = r;
+            }
+            st.visuals.widgets.inactive.weak_bg_fill = C::from_rgb(33, 55, 64);
+            st.visuals.widgets.hovered.weak_bg_fill = C::from_rgb(45, 74, 85);
+            st.visuals.selection.bg_fill = C::from_rgb(35, 112, 125);
+            st.visuals.window_corner_radius = egui::CornerRadius::same(6);
+        });
+    }
     let v = &mut *view;
     let d = &feed.data;
     let f = &feed.view;
@@ -131,13 +152,7 @@ pub fn panel(
                     }
                 }
                 ui.separator();
-                ui.label(format!(
-                    "Actual {:.1}x   |   {} residents   |   {:.0} fps   |   {:.1} us/min",
-                    f.achieved,
-                    f.poses.len(),
-                    v.fps,
-                    f.cost
-                ));
+                ui.weak(format!("{} residents", f.poses.len()));
                 ui.selectable_value(&mut v.floor, 0, "Ground");
                 ui.selectable_value(&mut v.floor, 1, "Upper");
             });
@@ -189,8 +204,6 @@ pub fn panel(
                 {
                     v.island();
                 }
-                ui.toggle_value(&mut v.atlas, "Chart");
-                ui.toggle_value(&mut v.history, "Events");
                 {
                     let on = &mut watch.news;
                     ui.toggle_value(on, "News");
@@ -202,7 +215,6 @@ pub fn panel(
                     );
                 ui.toggle_value(&mut v.inspect, "Inspector");
                 ui.checkbox(&mut v.roofs, "Roofs");
-                ui.checkbox(&mut v.cut, "Cutaway");
                 if ui.button("Top").clicked() {
                     v.tilt = 1.57;
                     v.yaw = 0.
@@ -211,8 +223,17 @@ pub fn panel(
                     v.tilt = 0.72;
                     v.yaw = -0.785
                 }
-                ui.toggle_value(&mut v.roads, "Roads");
-                ui.menu_button("Overlays", |ui| {
+                ui.menu_button("Diagnostics", |ui| {
+                    ui.weak(format!(
+                        "{:.0} fps   {:.1}x achieved   {:.1} us per simulated minute",
+                        v.fps, f.achieved, f.cost
+                    ));
+                    ui.toggle_value(&mut v.atlas, "Chart");
+                    ui.toggle_value(&mut v.history, "Event log");
+                    ui.toggle_value(&mut v.roads, "Road wear");
+                    ui.checkbox(&mut v.cut, "Cutaway");
+                    ui.separator();
+                    ui.label("Overlays");
                     for (j, name) in [
                         "Navigation",
                         "Walkable floors",
@@ -233,7 +254,8 @@ pub fn panel(
                     }
                     ui.weak("Collision, sensory ranges and spatial partitions are not modeled.");
                 });
-                ui.weak("WASD pan   Q/E orbit   arrows tilt   wheel zoom   R reset");
+                ui.weak("?")
+                    .on_hover_text("WASD pan   Q/E orbit   arrows tilt   wheel zoom   R reset");
             });
         });
     if v.history {

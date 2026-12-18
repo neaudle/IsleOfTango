@@ -3,6 +3,7 @@ mod access;
 mod actions;
 mod bootstrap;
 mod chores;
+pub mod community;
 mod conditions;
 mod content;
 mod duties;
@@ -26,6 +27,7 @@ mod skills;
 mod sky;
 mod social;
 mod state;
+mod supply;
 mod things;
 mod tides;
 mod walk;
@@ -38,7 +40,7 @@ mod tests;
 pub use access::Entry;
 pub use conditions::{Precip, Visibility};
 pub use content::*;
-pub use events::{Aid, ChoreStage, Event, Payload};
+pub use events::{Aid, ChoreStage, Event, Payload, Supply};
 pub use forecast::Forecast;
 pub use inventory::ItemStack;
 use layout::Index;
@@ -147,6 +149,8 @@ impl Sim {
                 self.refresh_supplies(day + 1);
                 self.settle_skills();
                 self.chase_loans();
+                self.write_orders();
+                self.community_day(day + 1);
             }
             if batch.is_empty() {
                 break;

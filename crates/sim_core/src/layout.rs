@@ -83,7 +83,7 @@ impl Content {
                 return Err(format!("invalid item components for {}", item.name));
             }
             match item.category.as_str() {
-                "meal" | "clothing" | "grocery" | "supply"
+                "meal" | "clothing" | "grocery" | "supply" | "trinket"
                     if item.workplace.is_none()
                         && item.uses == 0
                         && item.harvest_bonus == 0
@@ -444,6 +444,19 @@ impl Content {
                         .collect()
                 })
                 .unwrap_or_default();
+            errand.find_items.clear();
+            for key in &errand.finds {
+                match self
+                    .items
+                    .iter()
+                    .position(|item| item.key == *key && item.category == "trinket")
+                {
+                    Some(item) => errand.find_items.push(item),
+                    None => {
+                        return Err(format!("errand {} finds unknown trinket {key}", errand.key));
+                    }
+                }
+            }
             if errand.key.trim().is_empty()
                 || !errand_keys.insert(errand.key.clone())
                 || errand.name.trim().is_empty()
@@ -622,7 +635,7 @@ impl Content {
                 && container
                     .room
                     .is_some_and(|r| index.districts[r] == workplace_town)
-                && (container.key.ends_with("-pantry") || container.key.ends_with("-shelf"));
+                && (container.key.ends_with("-pantry") || container.key.ends_with("-stand"));
             if container.category != "storage"
                 || !(own_bench || on_shelf)
                 || (output.category == "tool" && recipe.count != 1)
@@ -701,7 +714,7 @@ impl Content {
                 index.larders[room] = Some(id);
             } else if c.key.ends_with("-cupboard") {
                 index.cupboards[room] = Some(id);
-            } else if c.key.ends_with("-shelf") || c.key.ends_with("-pantry") {
+            } else if c.key.ends_with("-stand") || c.key.ends_with("-pantry") {
                 index.shelves[room] = Some(id);
             }
         }

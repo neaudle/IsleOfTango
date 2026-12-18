@@ -89,7 +89,7 @@ impl Sim {
                     counter.room,
                     a.hunger / 2
                         + if i64::from(a.hunger) + overnight as i64 > 430 {
-                            250
+                            if bedtime { 270 } else { 250 }
                         } else {
                             0
                         },
@@ -143,6 +143,29 @@ impl Sim {
         {
             add(Act::Fetch, asked.from, work + 45, None);
         }
+        // A station whose own shelf is out of a part the shore depot has is
+        // worth the walk over the cape: the keeper sees their own empty shelf,
+        // the depot they may enter, and the road they may walk. The run is worth
+        // the shift it stands in for and no more, so it is done on the clock the
+        // work it frees is done on.
+        if p.machine.is_none()
+            && (8..17).contains(&hour)
+            && now / 1440 % 7 < 5
+            && let Some(run) = self.order_offer(i)
+            // The walk costs meals like any far trip: only for one fed enough
+            // to last out, over and back with the hour at the depot.
+            && a.hunger as u64
+                + self.travel_minutes(i, a.room, run.depot)
+                + self.travel_minutes(i, run.depot, run.station)
+                + 60
+                < 420
+        {
+            add(Act::Supply, run.depot, work + 40, None);
+        }
+        // The same walk walked back, with the part in hand.
+        if let Some(to) = self.carry_home(i) {
+            add(Act::Supply, to, work + 40, None);
+        }
         add(Rest, p.home, a.strain / 3 + a.cold + a.fatigue / 23, None);
         // What the resident does for the pleasure of it. The island has always
         // known this hour: a body with nothing on hand goes to the room it
@@ -155,8 +178,11 @@ impl Sim {
             && local == home
             && now / 1440 % 7 >= 5
             && (9..16).contains(&hour)
-            && noise >= 39
             && a.hunger < 175
+            // A handful of neighbours is a short list of company: the crew of a
+            // station or a hamlet wants the weekend in the larger town more
+            // than a village that has everyone it knows around it.
+            && noise >= if self.settlement_size(local) < 12 { 30 } else { 39 }
         {
             // A settlement can also visit places that name it as their destination.
             // This lets a hub return visits to the smaller communities it serves.
@@ -182,25 +208,44 @@ impl Sim {
             .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
             .max(0) as i32;
         add(Personal, gathering, 45 + noise + a.mood + appeal, None);
-        // Look where the favor happened. The creditor may be elsewhere.
-        if (17..21).contains(&hour)
+        // A gale blowing at dusk makes people want company: the evening goes
+        // to the hall rather than to the walls of a house with the wind in them.
+        if self.weather().wind_kmh >= 45
+            && (17..21).contains(&hour)
+            && local == home
+            && p.machine.is_none()
             && a.hunger < 230
             && a.fatigue < 900
+        {
+            add(Personal, town.gather, 60 + noise + p.social / 4, None);
+        }
+        if let Some((room, score)) = self.festival_pull(i, local) {
+            add(Personal, room, score + noise, None);
+        }
+        // Return close to when the favor happened, using only the debtor's own
+        // memory of the time and place. The creditor may be elsewhere.
+        if a.hunger < 230
+            && a.fatigue < 900
             && now >= a.last_chat + 115
-            && let Some((j, room, _)) = a
+            && let Some((j, room, _, walk)) = a
                 .bonds
                 .iter()
                 .filter_map(|(&j, b)| {
                     let (room, when) = b.revisit?;
-                    (now >= when + 1440 && self.s.data.district(room) == local && room != a.room)
-                        .then_some((j, room, when))
+                    if now < when + 1440 || self.s.data.district(room) != local || room == a.room {
+                        return None;
+                    }
+                    let walk = self.travel_minutes(i, a.room, room);
+                    let arrival = now + walk;
+                    let gap = (arrival % 1440).abs_diff(when % 1440);
+                    (gap.min(1440 - gap) <= 60).then_some((j, room, when, walk))
                 })
-                .min_by_key(|&(_, _, when)| when)
+                .min_by_key(|&(_, _, when, _)| when)
         {
             add(
                 Personal,
                 room,
-                44 + p.community / 2 + p.duty / 4 + noise / 2,
+                44 + p.community / 2 + p.duty / 4 + noise / 2 - (walk / 5) as i32,
                 Some(j),
             );
         }
@@ -239,6 +284,7 @@ impl Sim {
             .max_by_key(|&(k, o)| (o.score, std::cmp::Reverse(k)))
             .map(|(k, _)| k)
             .unwrap();
+        self.heed_illness(i, &mut options);
         let outlook = self.heed_bulletin(i, &mut options);
         let chosen = options
             .iter()
@@ -288,7 +334,7 @@ impl Sim {
     fn heed_bulletin(&self, i: Id, options: &mut [Plan]) -> Option<(u64, u64)> {
         let a = self.get(i);
         // Only a resident who has heard the current bulletin plans by it.
-        if a.heard < self.bulletin_issued() {
+        if a.heard < self.bulletin_issued() || self.ignores_bulletin(i) {
             return None;
         }
         let home = self.s.data.people[i].home;
@@ -318,16 +364,25 @@ impl Sim {
                 continue;
             };
             if homeward {
-                if let Some(t) = self.expected_gale(depart, now + 300, limit) {
+                if let Some(t) = self.expected_gale(i, depart, now + 300, limit) {
                     o.score += 60;
-                    used = Some((self.wind_outlook(t), limit));
+                    used = Some((self.believed_wind(i, t), limit));
                 }
-            } else if let Some(t) = self.expected_gale(depart, depart, limit) {
+            } else if let Some(t) = self.expected_gale(i, depart, depart, limit) {
                 o.score -= 70;
-                used = Some((self.wind_outlook(t), limit));
+                used = Some((self.believed_wind(i, t), limit));
             }
         }
         used
+    }
+
+    /// How many residents call this settlement home.
+    fn settlement_size(&self, town: Id) -> usize {
+        let d = &self.s.data;
+        d.people
+            .iter()
+            .filter(|p| p.machine.is_none() && d.district(p.home) == town)
+            .count()
     }
 
     /// The minute the resident would board the ferry on the way to `to`, and
@@ -582,6 +637,36 @@ mod tests {
         crate::tests::relocate(&mut sim, 0, first.to);
         assert_ne!(sim.choose(0).0.to, first.to);
     }
+    #[test]
+    fn a_counter_meal_can_win_against_sleep_to_cover_a_long_morning_walk() {
+        // Recreate a choice the year-scale experiment produced at the Reach counter.
+        let mut sim = Sim::new(42, VILLAGE);
+        let resident = 65;
+        let room = sim
+            .s
+            .data
+            .objects
+            .iter()
+            .find(|counter| counter.key == "reach-main")
+            .unwrap()
+            .room;
+        sim.s.clock.now = 4363;
+        crate::tests::relocate(&mut sim, resident, room);
+        let agent = sim.edit(resident);
+        agent.inventory.fill(ItemStack::default());
+        agent.fatigue = 1039;
+        agent.hunger = 165;
+        let (plan, trace) = sim.choose(resident);
+        assert_eq!(
+            (plan.act, plan.to, plan.packed),
+            (Eat, room, None),
+            "{trace}"
+        );
+
+        sim.edit(resident).hunger = 0;
+        assert_eq!(sim.choose(resident).0.act, Sleep);
+    }
+
     #[test]
     fn missed_counters_are_private_and_expire() {
         let mut sim = Sim::new(42, VILLAGE);

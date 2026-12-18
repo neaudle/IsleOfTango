@@ -8,3 +8,4 @@ minutes = 90
 mood = 36
 indoor = false
 weight = "none"
+finds = ["ptarmigan-feather", "agate-pebble"]

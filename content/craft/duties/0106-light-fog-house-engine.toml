@@ -5,4 +5,5 @@ line = "ran up the fog signal engine and checked its fuel"
 stance = "bench"
 minutes = 110
 effort = 125
+needs = "signal-lamp"
 roles = ["signal engineer", "assistant keeper"]

@@ -3,13 +3,17 @@ mod ambient;
 mod boat;
 mod bridge;
 mod goods;
+mod infra;
 mod lights;
 mod observer;
 mod panel;
 mod pip;
+mod props;
 mod scene;
 mod smoke;
+mod streams;
 mod terrain;
+mod water;
 mod wild;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -147,6 +151,7 @@ fn main() {
             }),
             ..default()
         }))
+        .add_plugins(water::WaterPlugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
             auto_create_primary_context: false,
@@ -164,6 +169,10 @@ fn main() {
                 goods::build,
                 pip::build,
                 terrain::build,
+                infra::build,
+                props::build,
+                streams::build,
+                water::build,
                 terrain::build_roads,
                 wild::build,
             ),
@@ -194,6 +203,7 @@ fn main() {
             )
                 .chain(),
         )
+        .add_systems(Update, (water::update, infra::glow))
         .add_systems(EguiPrimaryContextPass, (panel::panel, observer::ui).chain())
         .run();
 }
@@ -493,12 +503,39 @@ fn capture(
         .nth(1)
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.rooms.len());
-    let town: Vec<f32> = std::env::args()
+    let mut town: Vec<f32> = std::env::args()
         .skip_while(|s| s != "--capture-town")
         .skip(1)
         .take(3)
         .filter_map(|s| s.parse().ok())
         .collect();
+    // `--capture-building KIND N SPAN` frames the Nth ground-floor room whose
+    // building name contains KIND ("home" = a room with beds, "any" = all).
+    let pick: Vec<String> = std::env::args()
+        .skip_while(|s| s != "--capture-building")
+        .skip(1)
+        .take(4)
+        .collect();
+    if let [kind, n, span, ..] = &pick[..] {
+        let homes: Vec<&sim_core::Room> = feed
+            .data
+            .rooms
+            .iter()
+            .filter(|r| r.building != "outside" && r.z == 0.)
+            .filter(|r| match kind.as_str() {
+                "home" => !r.beds.is_empty(),
+                "any" => true,
+                k => r.building.contains(k) || r.key.contains(k),
+            })
+            .collect();
+        if let (Some(r), Ok(span)) = (
+            homes.get(n.parse::<usize>().unwrap_or(0) % homes.len().max(1)),
+            span.parse::<f32>(),
+        ) {
+            let c = center(r);
+            town = vec![c.x, c.z, span];
+        }
+    }
     if let [x, z, span] = town[..] {
         if *frame == 1 {
             v.atmosphere = true;
@@ -509,6 +546,10 @@ fn capture(
             v.span = span;
             v.zoom = span;
             v.tilt = 0.75;
+            if !pick.is_empty() {
+                v.yaw = pick.get(3).and_then(|s| s.parse().ok()).unwrap_or(-0.6);
+                v.tilt = 0.8;
+            }
         }
         if *frame == 35 {
             commands

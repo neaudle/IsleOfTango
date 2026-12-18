@@ -282,9 +282,10 @@ impl Sim {
         candidates
             .into_iter()
             .filter(|&t| {
-                self.item_of(t).is_some_and(|item| {
-                    item.category == "tool" && item.work_room.is_none_or(|r| r == room)
-                })
+                !self.spoken_for(t)
+                    && self.item_of(t).is_some_and(|item| {
+                        item.category == "tool" && item.work_room.is_none_or(|r| r == room)
+                    })
             })
             .map(|t| (self.tool_ability(t, kind), t))
             .filter(|&(benefit, _)| benefit > 0)
@@ -480,6 +481,7 @@ impl Sim {
                     continue;
                 };
                 if self.s.data.items[item].work_room != Some(room)
+                    || self.spoken_for(t)
                     || self
                         .carried_things(i)
                         .iter()

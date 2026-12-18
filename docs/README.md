@@ -18,7 +18,7 @@ Read only the sources relevant to the task. Source code and tests define current
 | --- | --- |
 | Simulation rules | [ARCHITECTURE.md](ARCHITECTURE.md), [SIMULATION.md](SIMULATION.md), then the relevant `crates/sim_core/src` module and tests |
 | World content or geography | [WORLD.md](WORLD.md), [SPATIAL_MODEL.md](SPATIAL_MODEL.md), then [content index](../content/README.md) and `crates/sim_core/src/layout.rs` |
-| Preview or inspector | [ARCHITECTURE.md](ARCHITECTURE.md), then the relevant crate |
+| Preview or inspector | [ARCHITECTURE.md](ARCHITECTURE.md), [VISUAL.md](VISUAL.md) (ledger, style guide), [ASSETS.md](ASSETS.md), then the relevant crate |
 | Build, test or verification speed | [BUILD.md](BUILD.md), then `scripts/verify.py` |
 | Performance or scaling | [PERFORMANCE.md](PERFORMANCE.md) and the matching file in `benchmarks/` |
 | Feature status | [FEATURES.md](FEATURES.md); verify consequential claims against code or tests |

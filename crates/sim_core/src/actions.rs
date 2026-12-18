@@ -63,6 +63,11 @@ impl Sim {
             if self.get(i).carried.is_some_and(|asked| asked.to == to) {
                 self.deliver(i);
             }
+            // A part carried for a station's order is put on that station's own
+            // shelf, once, whoever walks it over.
+            if self.get(i).order.is_some_and(|line| line.to == to) {
+                self.fill_order(i);
+            }
         }
         let service = self.get(i).seat.map(|_| self.s.data.counter(old));
         if let Some(k) = service {
@@ -137,6 +142,7 @@ impl Sim {
                         && open - now <= 180
                         && self.s.clock.now / 1440 % 7 < 5;
                     if self.s.stock[k] > reserve
+                        && self.packs_today(i)
                         && self.carried_meal(i).is_none()
                         && self.get(i).inventory[item].count < food.stack
                         && self.personal_item_count(i) < capacity.max(usize::from(before_work))
@@ -221,8 +227,25 @@ impl Sim {
             let builds = family;
             match act {
                 Work | Service | Assist => {
-                    self.practise(i, builds, d as u64);
-                    self.mastery(i, builds, d as u64, false);
+                    // A shift at a place that has nothing to do its named duty
+                    // with is spent in the dark: the minutes are the body's own
+                    // and the trade is not the better for them.
+                    if self.light_kept(i, to) {
+                        self.practise(i, builds, d as u64);
+                        self.mastery(i, builds, d as u64, false);
+                        // And a kept shift uses the part it was named for: the
+                        // lamp that was lit this morning is one lamp poorer.
+                        self.spend_duty_part(i, to);
+                        if self.keeps_a_light(i, to) {
+                            // A lit light is a thing to be proud of.
+                            let a = self.edit(i);
+                            a.emotion = (a.emotion + 4).min(1000);
+                        }
+                    } else {
+                        self.light_unkept(i, to);
+                        let a = self.edit(i);
+                        a.emotion = (a.emotion - 6).max(-1000);
+                    }
                 }
                 Personal => {
                     self.take_up(i, builds, d as u64);
@@ -324,6 +347,17 @@ impl Sim {
             self.settle_home(i, act, to, old);
         }
         self.pick_up_bulletin(i, to, act == Travel && old != to);
+        if act == Personal {
+            self.attend_festival(i, to);
+        }
+        // Resting at home among the things the island has given you.
+        if act == Rest && to == self.s.data.people[i].home {
+            let treasures = self.get(i).keepsakes.len().min(3) as i32;
+            if treasures > 0 {
+                let a = self.edit(i);
+                a.emotion = (a.emotion + 2 * treasures).min(1000);
+            }
+        }
         if act == Work {
             self.apprentice(i, to, d as u64);
             self.log_duty(i, d as u64);
@@ -363,23 +397,64 @@ impl Sim {
         }
         if matches!(r.portal, Portal::Trail) || matches!(src.portal, Portal::Trail) {
             let leg = self.s.data.leg(here, next);
-            return regional_minutes(leg.length(), leg.ascent());
+            return self.weather_drag(regional_minutes(leg.length(), leg.ascent()));
         }
         if self.s.data.district(next) != self.s.data.district(here) {
             ferry.map_or(36, |ferry| {
                 self.s.data.ferry_minutes(ferry)
                     + if self.weather().fog {
-                        self.s.data.ferry_fog_delay(ferry)
+                        // Under a lit lighthouse the skipper finds the quay in
+                        // half the time the fog would otherwise cost.
+                        let delay = self.s.data.ferry_fog_delay(ferry);
+                        if self.lighthouse_lit() {
+                            delay / 2
+                        } else {
+                            delay
+                        }
                     } else {
                         0
                     }
             })
         } else {
-            self.walk_minutes(here, next).unwrap_or_else(|| {
+            self.weather_drag(self.walk_minutes(here, next).unwrap_or_else(|| {
                 (((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
                     + 1.0) as u64
-            })
+            }))
         }
+    }
+
+    /// How this resident takes their midday meal, a habit of the person: most
+    /// wrap a portion at the counter, some always buy where they are, and some
+    /// carry only a snack, a wrapped portion on every other day.
+    pub fn lunch_habit(&self, i: Id) -> LunchHabit {
+        match draw(self.s.seed, i, 8830) % 100 {
+            0..55 => LunchHabit::Packs,
+            55..85 => LunchHabit::Buys,
+            _ => LunchHabit::Snacks,
+        }
+    }
+    fn packs_today(&self, i: Id) -> bool {
+        match self.lunch_habit(i) {
+            LunchHabit::Packs => true,
+            LunchHabit::Buys => false,
+            LunchHabit::Snacks => self.s.clock.now / 1440 % 2 == i as u64 % 2,
+        }
+    }
+
+    /// A walk takes longer in weather that makes it hard going: a gale in the
+    /// face, rain, fog hiding the path, frozen ground.
+    pub(super) fn weather_drag(&self, minutes: Minute) -> Minute {
+        let w = self.weather();
+        let mut pct = 100;
+        pct += match w.wind_kmh {
+            50.. => 25,
+            35.. => 10,
+            _ => 0,
+        };
+        pct += if w.precip { 10 } else { 0 };
+        pct += if w.fog { 10 } else { 0 };
+        pct += if w.celsius <= 0 { 10 } else { 0 };
+        (minutes * pct).div_ceil(100)
     }
 
     pub(super) fn run_plan(&mut self, i: Id, plan: Plan) {
@@ -387,6 +462,11 @@ impl Sim {
             // A load promised for a deferred job is only promised while the
             // walk for it is the plan.
             self.drop_ask(i);
+        }
+        if plan.act != Supply {
+            // A part spoken for at the depot is only spoken for while the walk
+            // for it is the plan.
+            self.drop_order(i);
         }
         let current_end = self.get(i).end;
         self.s.clock.queue.remove(&(current_end, i));
@@ -416,6 +496,10 @@ impl Sim {
                 let next_boat = self.ready_boat_for(here, leisure);
                 if self.rough_water(next, next_boat) {
                     let delay = 180 - self.s.clock.now % 180;
+                    // Everyone sent back from the slip by the same sea has
+                    // taken the same disappointment together.
+                    let wind = self.weather().wind_kmh;
+                    self.share_hardship(i, wind);
                     return self.fail_after(i, "too rough to put out", delay);
                 }
             } else if at_sea {
@@ -445,6 +529,13 @@ impl Sim {
                 };
                 let request = self.get(i).cause;
                 self.edit(i).carried = Some(Carried { request, ..asked });
+            }
+            if plan.act == Supply && self.get(i).order.is_none() {
+                // The depot's own stock is spoken for the moment they set out,
+                // with the choice that asked for it as its cause.
+                if !self.reserve_for_order(i) {
+                    return self.fail(i, "no station order to walk");
+                }
             }
             if sea_destination {
                 boat = self.board(i, here, plan.act == Personal);
@@ -500,6 +591,21 @@ impl Sim {
         }
         if plan.act == Personal && plan.chore.is_some() {
             return self.begin_chore(i, plan);
+        }
+        if plan.act == Supply {
+            // Arrived where the part was said to lie: what the depot gave up is
+            // taken in hand, as far as it has given it up. Arrived where the
+            // part was asked for, with it in hand: the same walk walked back,
+            // and the station's own shelf is filled.
+            let carried = self.get(i).order;
+            if carried.is_some_and(|line| line.from == to) {
+                self.lift_order(i);
+            } else if carried.is_some_and(|line| line.to == to) {
+                self.fill_order(i);
+            } else {
+                self.fail(i, "no station order to walk");
+            }
+            return;
         }
         if plan.act == Personal
             && let Some(j) = plan.peer
@@ -683,8 +789,12 @@ mod tests {
     }
     #[test]
     fn takeaway_needs_surplus_space_and_an_empty_lunch_bag() {
+        // A seed in which the resident is one who wraps a portion.
+        let seed = (42..)
+            .find(|&seed| Sim::new(seed, VILLAGE).lunch_habit(0) == LunchHabit::Packs)
+            .unwrap();
         for (stock, loaded, expected) in [(100, false, 1), (1, false, 0), (100, true, 0)] {
-            let mut s = Sim::new(42, VILLAGE);
+            let mut s = Sim::new(seed, VILLAGE);
             let item = s.s.data.objects[0].resolved_meals[0];
             s.edit(0).inventory.fill(ItemStack::default());
             if loaded {
@@ -883,5 +993,48 @@ mod tests {
         let (state, agents) = sim.snapshot();
         let restored = Sim::restore(state, agents).unwrap();
         assert_eq!(restored.get(0).end - restored.get(0).start, 53);
+    }
+}
+
+/// How a resident usually handles the midday meal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LunchHabit {
+    Packs,
+    Buys,
+    Snacks,
+}
+
+#[cfg(test)]
+mod lunch_tests {
+    use super::*;
+    #[test]
+    fn residents_differ_in_how_they_take_lunch_and_buyers_never_wrap_a_portion() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let habits: Vec<_> = (0..VILLAGE).map(|i| sim.lunch_habit(i)).collect();
+        for h in [LunchHabit::Packs, LunchHabit::Buys, LunchHabit::Snacks] {
+            assert!(habits.iter().filter(|&&x| x == h).count() >= 5, "{h:?}");
+        }
+        let mut wrapped = [0u32; 3];
+        let mut last = 0;
+        for day in 1..=20 {
+            sim.advance(day * 1440);
+            let seen = last;
+            last = sim.s.stats.events;
+            for e in sim
+                .s
+                .events
+                .iter()
+                .filter(|e| e.id > seen && e.kind == "packed")
+            {
+                let k = match habits[e.actor] {
+                    LunchHabit::Packs => 0,
+                    LunchHabit::Buys => 1,
+                    LunchHabit::Snacks => 2,
+                };
+                wrapped[k] += 1;
+            }
+        }
+        assert_eq!(wrapped[1], 0, "a buyer wrapped a portion");
+        assert!(wrapped[0] > 0, "{wrapped:?}");
     }
 }

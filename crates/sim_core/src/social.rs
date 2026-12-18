@@ -130,6 +130,18 @@ impl Sim {
             let new = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
             (x, y, feeling, old, new)
         });
+        // Account for the interrupted activity up to the moment of agreement.
+        {
+            let a = self.edit(j);
+            if organic {
+                a.hunger += elapsed;
+            }
+            a.fatigue = Self::fatigue_after(a.fatigue, a.act, elapsed);
+            if a.act == Work {
+                a.strain += elapsed
+            }
+            a.last_chat = now;
+        }
         // Splitting the load relieves accumulated strain. Both still spend
         // the full half hour on Assist and incur its normal exertion.
         let aid = helping.then(|| {
@@ -171,18 +183,7 @@ impl Sim {
             },
             parents,
         );
-        {
-            let a = self.edit(j);
-            if organic {
-                a.hunger += elapsed;
-            }
-            a.fatigue = Self::fatigue_after(a.fatigue, a.act, elapsed);
-            if a.act == Work {
-                a.strain += elapsed
-            }
-            a.last_chat = now;
-            a.cause = event;
-        }
+        self.edit(j).cause = event;
         let revisit = (self.s.data.rooms[room].rule() == Entry::Public
             && !self.s.data.rooms[room].private)
             .then_some((room, now));
@@ -236,6 +237,9 @@ impl Sim {
             self.s.stats.help_items += 1;
         }
         self.share_service(i, j, room, event);
+        if !helping {
+            self.maybe_gift(i, j, event);
+        }
         if !helping && matches!(intent, "question" | "appreciate") && reactions[0].2 > 0 {
             self.consider_pastime(i, j, event);
         }
@@ -317,9 +321,10 @@ fn a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on() {
     }
     let mut sim = Sim::new(7, VILLAGE);
     let mut favors: BTreeMap<u64, Favor> = BTreeMap::new();
-    let (mut last, mut walked) = (0, 0);
-    for step in 1..=30 {
-        sim.advance(step * 720);
+    let (mut last, mut walked, mut found_before_evening) = (0, 0, 0);
+    // Read the log every six hours, before its ring of 4,096 events turns over.
+    for step in 1..=60 {
+        sim.advance(step * 360);
         for e in sim.s.events.iter().filter(|e| e.id > last) {
             match &e.payload {
                 // A help accepted at a room anyone may walk into is one the
@@ -357,6 +362,18 @@ fn a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on() {
                     assert!(e.time >= favor.at + 1440, "a day at least after it");
                     walked += 1;
                 }
+                Payload::Revisit {
+                    origin,
+                    available: true,
+                } if e.time % 1440 < 17 * 60 => {
+                    let favor = &favors[origin];
+                    assert_eq!(
+                        (e.actor, e.room, e.peer),
+                        (favor.debtor, favor.venue, Some(favor.creditor))
+                    );
+                    assert!(e.parents.contains(origin));
+                    found_before_evening += 1;
+                }
                 _ => {}
             }
         }
@@ -370,4 +387,40 @@ fn a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on() {
         walked > 0,
         "nobody was sent back for a favor in fifteen days"
     );
+    assert!(
+        found_before_evening > 0,
+        "no revisit found the creditor before evening"
+    );
+}
+
+#[test]
+fn help_counts_strain_from_the_interrupted_shift() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut shifts = BTreeSet::new();
+    let (mut last, mut helped_during_work) = (0, 0);
+    for step in 1..=16 {
+        sim.advance(step * 720);
+        for event in sim.s.events.iter().filter(|event| event.id > last) {
+            match &event.payload {
+                Payload::Decision(plan) if plan.act == Work => {
+                    shifts.insert(event.id);
+                }
+                Payload::Exchange { aid: Some(aid), .. }
+                    if event.peer == Some(aid.recipient)
+                        && event
+                            .parents
+                            .first()
+                            .is_some_and(|parent| shifts.contains(parent)) =>
+                {
+                    // A peer must have worked at least ten minutes to be interruptible.
+                    assert!(aid.strain_before >= 10, "{event:?}");
+                    assert_eq!(aid.relief, aid.strain_before.min(60));
+                    helped_during_work += 1;
+                }
+                _ => {}
+            }
+        }
+        last = sim.s.stats.events;
+    }
+    assert!(helped_during_work > 0);
 }

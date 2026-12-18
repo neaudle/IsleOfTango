@@ -124,8 +124,10 @@ impl Sim {
             } else {
                 -(done.min(6) as i64) * 2
             };
-            let gale =
-                e.storm && heard && self.expected_gale(now, now + 360, ERRAND_WIND).is_some();
+            let gale = e.storm
+                && heard
+                && !self.ignores_bulletin(i)
+                && self.expected_gale(i, now, now + 360, ERRAND_WIND).is_some();
             let appeal = a.interest[family] as i64 / 8
                 + self.skill_level(i, Domain::ALL[family]) as i64 * 4
                 + a.efficacy[family] as i64 / 32
@@ -186,12 +188,205 @@ impl Sim {
             vec![],
         );
         self.remember(i, id, told);
+        if good && !e.find_items.is_empty() {
+            let pick =
+                e.find_items[(draw(self.s.seed, i, now + 91) % e.find_items.len() as u64) as usize];
+            let (stack, name) = {
+                let item = &self.s.data.items[pick];
+                (item.stack, item.name.clone())
+            };
+            // Whatever the tideline gave, a hand holds only so many of a kind.
+            if self.get(i).inventory[pick].count < stack {
+                self.edit(i).inventory[pick].count += 1;
+                self.edit(i).keepsakes.insert(pick, id);
+                let note = format!("{who} came home with {}", with_article(&name));
+                let found = self.log(
+                    i,
+                    "errand",
+                    "find",
+                    None,
+                    note.clone(),
+                    Payload::Find {
+                        errand: k,
+                        item: pick,
+                    },
+                    vec![id],
+                );
+                self.remember(i, found, note);
+            }
+        }
     }
+
+    /// After a friendly exchange, someone holding a keepsake the other lacks
+    /// may give it away. Only a bond that already has some warmth is offered
+    /// one, and a seeded roll decides; the gift is never promised.
+    pub(super) fn maybe_gift(&mut self, i: Id, j: Id, exchange: u64) {
+        let now = self.s.clock.now;
+        self.tell_of_finds(i, j);
+        let flip = draw(self.s.seed, i, now + 17) % 2 == 0;
+        for (giver, receiver) in if flip {
+            [(i, j), (j, i)]
+        } else {
+            [(j, i), (i, j)]
+        } {
+            let warm = self
+                .get(giver)
+                .bonds
+                .get(&receiver)
+                .is_some_and(|b| b.trust >= 6);
+            if !warm || draw(self.s.seed, giver, now + 29) % 100 >= 30 {
+                continue;
+            }
+            if self.give_keepsake(giver, receiver, exchange) {
+                return;
+            }
+        }
+    }
+
+    /// Someone with a keepsake from an errand may mention where it came from;
+    /// the other takes a little more interest in that sort of outing.
+    fn tell_of_finds(&mut self, i: Id, j: Id) {
+        let now = self.s.clock.now;
+        for (teller, hearer) in [(i, j), (j, i)] {
+            if draw(self.s.seed, teller * 7 + hearer, now + 41) % 100 >= 35 {
+                continue;
+            }
+            let Some((&item, &source)) = self.get(teller).keepsakes.iter().next() else {
+                continue;
+            };
+            let Some(domain) = self
+                .s
+                .data
+                .errands
+                .iter()
+                .find(|e| e.find_items.contains(&item))
+                .map(|e| e.domain_index)
+            else {
+                continue;
+            };
+            let a = self.edit(hearer);
+            a.interest[domain] = (a.interest[domain] + 40).min(EFFICACY_MAX as u16);
+            let name = self.s.data.items[item].name.clone();
+            let tale = self.log(
+                teller,
+                "social",
+                "tale",
+                Some(hearer),
+                format!("told #{hearer} about {}", with_article(&name)),
+                Payload::Tale { item, teller },
+                vec![source],
+            );
+            self.remember(
+                hearer,
+                tale,
+                format!("#{teller} found {}", with_article(&name)),
+            );
+        }
+    }
+
+    /// `giver` hands `receiver` a keepsake the receiver lacks, if they hold
+    /// one: the gift names the exchange or occasion it came out of and the
+    /// walk that first found it. Both bonds warm and both remember it.
+    pub(super) fn give_keepsake(&mut self, giver: Id, receiver: Id, exchange: u64) -> bool {
+        let item = self.get(giver).keepsakes.keys().copied().find(|&item| {
+            self.get(giver).inventory[item].count > 0
+                && self.get(receiver).inventory[item].count == 0
+        });
+        let Some(item) = item else {
+            return false;
+        };
+        let found = self.get(giver).keepsakes.get(&item).copied();
+        self.edit(giver).inventory[item].count -= 1;
+        if self.get(giver).inventory[item].count == 0 {
+            self.edit(giver).keepsakes.remove(&item);
+        }
+        self.edit(receiver).inventory[item].count += 1;
+        self.edit(receiver).keepsakes.insert(item, exchange);
+        let (from, to) = (
+            self.s.data.people[giver].name.clone(),
+            self.s.data.people[receiver].name.clone(),
+        );
+        let name = self.s.data.items[item].name.clone();
+        let note = format!("{from} gave {to} {}", with_article(&name));
+        let mut parents = vec![exchange];
+        parents.extend(found);
+        let gift = self.log(
+            giver,
+            "social",
+            "gift",
+            Some(receiver),
+            note.clone(),
+            Payload::Gift {
+                giver,
+                receiver,
+                item,
+                found,
+            },
+            parents,
+        );
+        for (x, y) in [(giver, receiver), (receiver, giver)] {
+            let a = self.edit(x);
+            if let Some(bond) = a.bonds.get_mut(&y) {
+                bond.trust = (bond.trust + if x == receiver { 4 } else { 2 }).min(40);
+                bond.cause = gift;
+            }
+            a.emotion = (a.emotion + 12).min(1000);
+            self.s.stats.changes += 1;
+            self.remember(x, gift, note.clone());
+        }
+        true
+    }
+}
+
+fn with_article(name: &str) -> String {
+    let an = name.starts_with(['a', 'e', 'i', 'o', 'u']);
+    format!("{} {name}", if an { "an" } else { "a" })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A good errand can bring something home, and a keepsake can be given
+    /// on: the gift event names the exchange it came out of and the walk that
+    /// first found it, the pocket moves and both bonds warm.
+    #[test]
+    fn a_find_is_kept_then_given_to_a_friend_and_traced_back() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (mut finds, mut gifts) = (0, 0);
+        let mut last = 0;
+        for step in 1..=480 {
+            sim.advance(step * 360);
+            let seen = last;
+            for e in sim.s.events.iter().filter(|e| e.id > seen) {
+                match &e.payload {
+                    Payload::Find { item, .. } => {
+                        finds += 1;
+                        assert_eq!(sim.s.data.items[*item].category, "trinket");
+                        assert!(e.parents.len() == 1);
+                    }
+                    Payload::Gift {
+                        giver,
+                        receiver,
+                        found,
+                        ..
+                    } => {
+                        gifts += 1;
+                        assert_ne!(giver, receiver);
+                        if let Some(f) = found {
+                            assert!(e.parents.contains(f));
+                        }
+                    }
+                    _ => {}
+                }
+                last = last.max(e.id);
+            }
+        }
+        println!("finds {finds} gifts {gifts}");
+        assert!(finds > 0, "no errand ever brought anything home");
+        assert!(gifts > 0, "no keepsake was ever given");
+        sim.s.validate_inventories(&sim.agents).unwrap();
+    }
 
     /// A free morning when resident `i`, rested and fed, has an errand on
     /// offer: the weather and the resident's mood for the day are the seed's,
@@ -246,14 +441,21 @@ mod tests {
     fn an_errand_is_a_real_outing_that_settles_with_an_event_and_a_memory() {
         let mut sim = Sim::new(42, VILLAGE);
         let mut found = None;
-        for tick in 1..=30 * 24 {
+        // Look every five minutes so the resident is still where it was settled.
+        for tick in 1..=30 * 288 {
             let prior = sim.state().stats.events;
-            sim.advance(tick * 60);
+            sim.advance(tick * 5);
             found = sim
                 .state()
                 .events
                 .iter()
-                .find(|e| e.id > prior && matches!(e.payload, Payload::Errand { .. }))
+                .find(|e| {
+                    // The first errand that ran its whole course: one cut short by
+                    // a meal or the weather settles with the minutes it got.
+                    e.id > prior
+                        && matches!(&e.payload, Payload::Errand { errand, minutes, .. }
+                            if *minutes == sim.state().data.errands[*errand].minutes)
+                })
                 .cloned();
             if found.is_some() {
                 break;

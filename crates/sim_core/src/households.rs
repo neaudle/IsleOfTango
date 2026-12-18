@@ -35,7 +35,7 @@ impl Content {
     }
 
     /// Give every home a larder and a cupboard, and every settlement's shop a
-    /// shelf. Keys are `<room>-larder`, `<room>-cupboard`, `<room>-shelf`.
+    /// shelf. Keys are `<room>-larder`, `<room>-cupboard`, `<room>-stand`.
     pub(super) fn add_households(&mut self) {
         let mut homes: Vec<Id> = self.people.iter().map(|p| p.home).collect();
         homes.sort();
@@ -69,10 +69,10 @@ impl Content {
         for shop in shops {
             let has_shelf = self.containers.iter().any(|c| {
                 c.location.as_deref() == Some(self.rooms[shop].key.as_str())
-                    && (c.key.ends_with("-pantry") || c.key.ends_with("-shelf"))
+                    && (c.key.ends_with("-pantry") || c.key.ends_with("-stand"))
             });
             if !has_shelf {
-                add(self, shop, "shelf", "shelf", 48);
+                add(self, shop, "stand", "shelf", 48);
             }
         }
     }
