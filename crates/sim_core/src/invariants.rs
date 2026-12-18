@@ -529,9 +529,9 @@ impl Sim {
                 "the packed meal",
             );
             refer(
-                agent
-                    .carried
-                    .is_none_or(|c| c.resource < d.resources.len() && c.from < rooms && c.to < rooms),
+                agent.carried.is_none_or(|c| {
+                    c.resource < d.resources.len() && c.from < rooms && c.to < rooms
+                }),
                 "something the carried load names",
             );
             refer(
@@ -558,7 +558,10 @@ impl Sim {
                 }
             }
             a.need(
-                agent.tidings.iter().all(|t| t.who != t.other && t.confidence > 0),
+                agent
+                    .tidings
+                    .iter()
+                    .all(|t| t.who != t.other && t.confidence > 0),
                 Claim,
                 &who,
                 || "holds a tiding about one resident alone, or one with no confidence".into(),
@@ -569,7 +572,12 @@ impl Sim {
                         (r.blame == i || r.blame == j) && r.mediator.is_none_or(|m| m < n),
                         Claim,
                         &who,
-                        || format!("holds a rift with {j} that blames {} via {:?}", r.blame, r.mediator),
+                        || {
+                            format!(
+                                "holds a rift with {j} that blames {} via {:?}",
+                                r.blame, r.mediator
+                            )
+                        },
                     );
                 }
             }
@@ -742,7 +750,10 @@ impl Sim {
                 Some(slot) => a.fail(
                     Claim,
                     &who,
-                    format!("holds seat {slot} while {:?} away from a counter", agent.act),
+                    format!(
+                        "holds seat {slot} while {:?} away from a counter",
+                        agent.act
+                    ),
                 ),
                 None => {}
             }

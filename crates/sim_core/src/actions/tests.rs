@@ -1,0 +1,303 @@
+use super::*;
+use crate::tests::{relocate, room};
+#[test]
+fn offshore_work_waits_when_no_vessel_is_ready() {
+    let sim = Sim::new(42, VILLAGE);
+    let (mut state, mut agents) = sim.snapshot();
+    let sea = state
+        .data
+        .rooms
+        .iter()
+        .position(|r| r.key == "sea-south-shoals")
+        .unwrap();
+    let harbor = state.data.rooms[sea].parent;
+    for thing in &mut state.things {
+        if state.data.thing_kinds[thing.kind].class == "vessel" {
+            thing.left = 0;
+        }
+    }
+    agents[0].room = harbor;
+    agents[0].target = harbor;
+    agents[0].act = Wait;
+    agents[0].plan = None;
+    agents[0].seat = None;
+    let mut sim = Sim::restore(state, agents).unwrap();
+    sim.run_plan(
+        0,
+        Plan {
+            why: None,
+            packed: None,
+            errand: None,
+            chore: None,
+            act: Work,
+            to: sea,
+            peer: None,
+            score: 1,
+        },
+    );
+    assert_eq!(sim.get(0).act, Wait);
+    assert_eq!(sim.get(0).room, harbor);
+    assert!(sim.get(0).boat.is_none());
+    assert_eq!(sim.s.events.back().unwrap().detail, "no boat ready");
+}
+
+#[test]
+fn vertical_and_locked() {
+    let mut sim = Sim::new(42, 15);
+    let d = &sim.s.data;
+    assert_eq!(d.route(12, 0, 12).unwrap(), [8, 0]);
+    assert!(d.route(0, 10, 12).is_none());
+    assert!(d.route(0, 13, 12).is_none());
+    for m in 360..1440 {
+        sim.advance(m);
+        let pos = sim.position(14);
+        if pos.xyz[2] > 0. && pos.xyz[2] < 4. {
+            assert_eq!(pos.xyz[0], 260.125);
+            return;
+        }
+    }
+    panic!("no stair use")
+}
+#[test]
+fn diners_keep_their_seats_after_departure_and_restore() {
+    let mut sim = Sim::new(42, VILLAGE);
+    for minute in 1..2880 {
+        let prior: Vec<_> = (0..VILLAGE)
+            .filter_map(|i| {
+                let a = sim.get(i);
+                a.seat.map(|slot| (i, a.room, slot, a.end))
+            })
+            .collect();
+        sim.advance(minute);
+        for &(i, room, slot, end) in &prior {
+            if end > minute
+                && prior
+                    .iter()
+                    .any(|&(_, r, s, t)| r == room && s < slot && t == minute)
+            {
+                assert_eq!(sim.get(i).seat, Some(slot));
+                let (state, agents) = sim.snapshot();
+                let copy = Sim::restore(state.clone(), agents.clone()).unwrap();
+                assert_eq!(copy.get(i).seat, Some(slot));
+                let mut invalid = agents;
+                invalid[i].seat = Some(usize::MAX);
+                assert!(Sim::restore(state, invalid).is_err());
+                return;
+            }
+        }
+    }
+    panic!("no overlapping meals")
+}
+#[test]
+fn takeaway_needs_surplus_space_and_an_empty_lunch_bag() {
+    // A seed in which the resident is one who wraps a portion.
+    let seed = (42..)
+        .find(|&seed| Sim::new(seed, VILLAGE).lunch_habit(0) == LunchHabit::Packs)
+        .unwrap();
+    for (stock, loaded, expected) in [(100, false, 1), (1, false, 0), (100, true, 0)] {
+        let mut s = Sim::new(seed, VILLAGE);
+        let item = s.s.data.objects[0].resolved_meals[0];
+        s.edit(0).inventory.fill(ItemStack::default());
+        if loaded {
+            s.edit(0).inventory[item].count = s.s.data.items[item].stack;
+        }
+        let before = s
+            .get(0)
+            .inventory
+            .iter()
+            .map(|slot| slot.count)
+            .sum::<usize>();
+        let home = s.get(0).room;
+        s.present[home].remove(&0);
+        s.present[1].insert(0);
+        s.edit(0).room = 1;
+        s.s.stock[0] = stock;
+        s.run_plan(
+            0,
+            Plan {
+                why: None,
+                packed: None,
+                errand: None,
+                chore: None,
+                act: Eat,
+                to: 1,
+                peer: None,
+                score: 1,
+            },
+        );
+        assert_eq!(s.get(0).act, Eat);
+        s.s.clock.now = s.get(0).end;
+        s.finish(0);
+        assert_eq!(s.s.stock[0], stock - 1 - expected);
+        assert_eq!(
+            s.get(0)
+                .inventory
+                .iter()
+                .map(|slot| slot.count)
+                .sum::<usize>(),
+            before + expected
+        );
+    }
+}
+#[test]
+fn compete_for_last_meal() {
+    let mut s = Sim::new(42, 15);
+    s.s.stock[0] = 1;
+    for i in 0..2 {
+        let end = s.get(i).end;
+        s.s.clock.queue.remove(&(end, i));
+        let home = s.get(i).room;
+        s.present[home].remove(&i);
+        s.present[1].insert(i);
+        s.edit(i).room = 1;
+        s.run_plan(
+            i,
+            Plan {
+                why: None,
+                packed: None,
+                errand: None,
+                chore: None,
+                act: Eat,
+                to: 1,
+                peer: None,
+                score: 1,
+            },
+        );
+    }
+    s.check();
+    assert_eq!(s.seats[0], 1);
+    assert_eq!(s.s.stock[0], 0);
+    assert_eq!(s.get(1).act, Wait)
+}
+#[test]
+fn ferry_capacity_is_shared_restored_and_released() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let ferry = room(&sim.s.data, "bay-ferry");
+    let harbor = room(&sim.s.data, "reach-harbor");
+    let pier = room(&sim.s.data, "bay-pier-walk");
+    sim.s.data.rooms[ferry].ferry.as_mut().unwrap().capacity = 1;
+    sim.s.data.rooms[ferry].ferry.as_mut().unwrap().max_wind_kmh = 62;
+    relocate(&mut sim, 0, harbor);
+    relocate(&mut sim, 1, ferry);
+    sim.run_plan(
+        0,
+        Plan {
+            why: None,
+            packed: None,
+            errand: None,
+            chore: None,
+            act: Personal,
+            to: pier,
+            peer: None,
+            score: 1,
+        },
+    );
+    let arrival = sim.get(0).end;
+    assert_eq!(sim.get(0).act, Travel);
+    assert_eq!(sim.get(0).target, ferry);
+    assert_eq!(sim.ferry_reserved[ferry], 1);
+    sim.run_plan(
+        1,
+        Plan {
+            why: None,
+            packed: None,
+            errand: None,
+            chore: None,
+            act: Personal,
+            to: harbor,
+            peer: None,
+            score: 1,
+        },
+    );
+    assert_eq!(sim.get(1).act, Wait);
+    assert_eq!(sim.s.events.back().unwrap().detail, "ferry at capacity");
+
+    let (state, mut agents) = sim.snapshot();
+    let restored = Sim::restore(state.clone(), agents.clone()).unwrap();
+    assert_eq!(restored.ferry_reserved[ferry], 1);
+    agents[1].act = Travel;
+    agents[1].target = harbor;
+    assert!(
+        Sim::restore(state, agents)
+            .err()
+            .unwrap()
+            .contains("ferry capacity")
+    );
+
+    let end = sim.get(1).end;
+    assert!(sim.s.clock.queue.remove(&(end, 1)));
+    sim.s.clock.schedule(arrival + 1, 1);
+    {
+        let agent = sim.edit(1);
+        agent.start = 0;
+        agent.end = arrival + 1;
+        agent.target = ferry;
+    }
+    sim.advance(arrival);
+    assert_eq!(sim.ferry_reserved[ferry], 0);
+    sim.check();
+}
+
+#[test]
+fn wind_suspends_departure_until_next_weather_sample() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let ferry = room(&sim.s.data, "bay-ferry");
+    let harbor = room(&sim.s.data, "reach-harbor");
+    let pier = room(&sim.s.data, "bay-pier-walk");
+    sim.s.data.rooms[ferry].ferry.as_mut().unwrap().max_wind_kmh = 0;
+    relocate(&mut sim, 0, harbor);
+    sim.run_plan(
+        0,
+        Plan {
+            why: None,
+            packed: None,
+            errand: None,
+            chore: None,
+            act: Personal,
+            to: pier,
+            peer: None,
+            score: 1,
+        },
+    );
+    assert_eq!(sim.get(0).act, Wait);
+    assert_eq!(sim.get(0).end, 180);
+    assert_eq!(sim.ferry_reserved[ferry], 0);
+    assert_eq!(
+        sim.s.events.back().unwrap().detail,
+        "ferry suspended by wind"
+    );
+}
+
+#[test]
+fn fog_delay_is_fixed_when_a_ferry_trip_starts() {
+    let seed = (0..100)
+        .find(|&seed| Sim::new(seed, VILLAGE).weather().fog)
+        .expect("a seeded sample with fog");
+    let mut sim = Sim::new(seed, VILLAGE);
+    let ferry = room(&sim.s.data, "bay-ferry");
+    let harbor = room(&sim.s.data, "reach-harbor");
+    let pier = room(&sim.s.data, "bay-pier-walk");
+    let service = sim.s.data.rooms[ferry].ferry.as_mut().unwrap();
+    service.max_wind_kmh = 62;
+    service.fog_delay_minutes = 17;
+    assert!(sim.weather().fog);
+    relocate(&mut sim, 0, harbor);
+    sim.run_plan(
+        0,
+        Plan {
+            why: None,
+            packed: None,
+            errand: None,
+            chore: None,
+            act: Personal,
+            to: pier,
+            peer: None,
+            score: 1,
+        },
+    );
+    assert_eq!(sim.get(0).act, Travel);
+    assert_eq!(sim.get(0).end - sim.get(0).start, 53);
+    let (state, agents) = sim.snapshot();
+    let restored = Sim::restore(state, agents).unwrap();
+    assert_eq!(restored.get(0).end - restored.get(0).start, 53);
+}

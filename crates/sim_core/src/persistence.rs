@@ -190,7 +190,11 @@ impl Sim {
             found.is_empty(),
             "the world breaks {} invariants:\n{}",
             found.len(),
-            found.iter().map(|v| v.to_string()).collect::<Vec<_>>().join("\n")
+            found
+                .iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
         );
     }
 }

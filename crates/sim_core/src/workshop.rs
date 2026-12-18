@@ -78,7 +78,8 @@ impl Sim {
             WorkshopStage::ToRepair | WorkshopStage::Repairing => "reach-repair-room",
             WorkshopStage::ToStore => "reach-workshop",
         };
-        Some(Plan { why: None,
+        Some(Plan {
+            why: None,
             packed: None,
             act: Personal,
             to: self.workshop_room(key)?,

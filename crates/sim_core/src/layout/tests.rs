@@ -1,0 +1,316 @@
+use super::*;
+#[test]
+fn reject_bad_references() {
+    let data = Sim::new(42, VILLAGE).s.data;
+    for change in [
+        (|d: &mut Content| d.rooms[1].key = d.rooms[0].key.clone()) as fn(&mut Content),
+        |d| d.settlements[1].key = d.settlements[0].key.clone(),
+        |d| d.objects[0].key = d.objects[1].key.clone(),
+        |d| d.objects[0].location = "missing".into(),
+        |d| d.rooms[1].town.clear(),
+        |d| d.settlements[1].primary = d.settlements[0].primary.clone(),
+        |d| d.settlements[1].backup = "missing".into(),
+        |d| d.settlements[0].visit.clear(),
+        |d| d.rooms[2].parent = d.rooms.len(),
+        |d| d.people[0].home = d.rooms.len(),
+        |d| d.objects[0].tables.clear(),
+        |d| d.objects[0].tables[1] = [99., 0.],
+        |d| d.objects[0].tables[0] = d.objects[0].tables[1],
+        |d| d.items[0].key = d.items[1].key.clone(),
+        |d| {
+            d.items
+                .iter_mut()
+                .find(|item| item.key == "groundfish-net")
+                .unwrap()
+                .workplace = Some("missing".into())
+        },
+        |d| {
+            d.items
+                .iter_mut()
+                .find(|item| item.key == "groundfish-net")
+                .unwrap()
+                .workplace = Some("reach-cafe".into())
+        },
+        |d| {
+            d.items
+                .iter_mut()
+                .find(|item| item.key == "groundfish-net")
+                .unwrap()
+                .uses = 0
+        },
+        |d| {
+            let net = d
+                .items
+                .iter_mut()
+                .find(|item| item.key == "groundfish-net")
+                .unwrap();
+            net.harvest_bonus = 0;
+            net.components.clear();
+        },
+        |d| d.items[0].harvest_bonus = 1,
+        |d| d.resources[0].work = d.rooms.len(),
+        |d| {
+            let work = d.resources[0].work;
+            d.resources[1].work = work;
+        },
+        |d| d.resources[0].daily_use = 1,
+        |d| d.resources[0].destination = Some("missing".into()),
+        |d| d.resources[0].destination = Some("reach-cooperative".into()),
+        |d| {
+            d.rooms
+                .iter_mut()
+                .find(|r| r.key == "bay-ferry")
+                .unwrap()
+                .ferry
+                .as_mut()
+                .unwrap()
+                .capacity = 0
+        },
+        |d| {
+            d.rooms[0].ferry = Some(FerryService {
+                capacity: 1,
+                max_wind_kmh: 48,
+                fog_delay_minutes: 12,
+                minutes: 36,
+            })
+        },
+    ] {
+        let mut invalid = data.clone();
+        change(&mut invalid);
+        assert!(invalid.resolve().is_err());
+    }
+}
+
+#[test]
+fn recipes_require_local_materials_and_workplace_storage() {
+    let data = Sim::new(42, VILLAGE).s.data;
+    assert!(data.recipes.len() >= 11);
+    assert!(
+        data.recipes
+            .iter()
+            .all(|recipe| recipe.for_shelf(&data.items) || recipe.inputs.len() >= 2)
+    );
+    for change in [
+        (|d: &mut Content| d.recipes[0].inputs[0].resource = "missing".into()) as fn(&mut Content),
+        |d| {
+            d.recipes[0].inputs.pop();
+        },
+        |d| d.recipes[0].inputs[0].kg = 0,
+        |d| d.recipes[0].inputs[0].resource = "reclaimed-steel".into(),
+        |d| d.recipes[0].container = "bay-forge-cabinet".into(),
+        |d| d.recipes[0].inputs[1].resource = d.recipes[0].inputs[0].resource.clone(),
+        |d| d.recipes[0].output = "pantry-bread".into(),
+        |d| {
+            d.recipes[0].workplace = "reach-relay-yard".into();
+            d.recipes[0].container = "reach-relay-cabinet".into();
+        },
+    ] {
+        let mut invalid = data.clone();
+        change(&mut invalid);
+        assert!(invalid.resolve().is_err());
+    }
+}
+
+#[test]
+fn dish_ingredients_must_be_edible_harvests_and_menus_keep_pantry_fare() {
+    let data = Sim::new(42, VILLAGE).s.data;
+    assert!(data.items.iter().any(|i| i.resolved_ingredients.len() == 2));
+    for change in [
+        (|d: &mut Content| {
+            let dish = d.items.iter_mut().find(|i| i.category == "meal").unwrap();
+            dish.ingredients = vec!["missing".into()];
+        }) as fn(&mut Content),
+        |d| {
+            let dish = d.items.iter_mut().find(|i| i.category == "meal").unwrap();
+            dish.ingredients = vec!["basalt".into()];
+        },
+        |d| {
+            let dish = d.items.iter_mut().find(|i| i.category == "tool").unwrap();
+            dish.ingredients = vec!["groundfish".into()];
+        },
+        |d| {
+            let bread = d
+                .items
+                .iter()
+                .position(|i| i.ingredients.is_empty() && i.category == "meal")
+                .unwrap();
+            let _ = bread;
+            for i in d.items.iter_mut().filter(|i| i.category == "meal") {
+                i.ingredients = vec!["groundfish".into()];
+            }
+        },
+    ] {
+        let mut invalid = data.clone();
+        change(&mut invalid);
+        assert!(invalid.resolve().is_err());
+    }
+}
+
+#[test]
+fn legacy_resource_keys_are_derived_from_names() {
+    let mut data = Sim::new(42, VILLAGE).s.data;
+    data.recipes.clear();
+    for item in &mut data.items {
+        item.ingredients.clear();
+    }
+    for resource in &mut data.resources {
+        resource.key.clear();
+    }
+    data.resolve().unwrap();
+    assert!(
+        data.resources
+            .iter()
+            .any(|resource| resource.key == "spring-water")
+    );
+    assert!(
+        data.resources
+            .iter()
+            .any(|resource| resource.key == "reclaimed-steel")
+    );
+}
+
+#[test]
+fn legacy_ferry_without_service_data_keeps_room_capacity() {
+    let mut data = Sim::new(42, VILLAGE).s.data;
+    let ferry = data
+        .rooms
+        .iter()
+        .position(|r| r.key == "bay-ferry")
+        .unwrap();
+    data.rooms[ferry].ferry = None;
+    data.resolve().unwrap();
+    assert_eq!(data.ferry_capacity(ferry), data.rooms[ferry].capacity);
+    assert_eq!(data.ferry_max_wind(ferry), data.climate.wind_max);
+    assert_eq!(data.ferry_fog_delay(ferry), 0);
+}
+
+#[test]
+fn legacy_resources_keep_default_local_destinations() {
+    let mut data = Sim::new(42, VILLAGE).s.data;
+    data.recipes.clear();
+    data.recipes.clear();
+    for resource in &mut data.resources {
+        resource.destination = None;
+        resource.storage_capacity = None;
+    }
+    data.resolve().unwrap();
+    for resource in &data.resources {
+        let destination = resource.destination_room.unwrap();
+        if resource.edible {
+            assert_eq!(
+                Some(resource.service.unwrap()),
+                data.index.counters[destination]
+            );
+            let primary = data.index.towns[data.district(resource.work)].primary;
+            assert_eq!(destination, data.objects[primary].room);
+        } else {
+            assert_eq!(
+                destination,
+                data.index.towns[data.district(resource.work)].center
+            );
+            assert!(resource.service.is_none());
+        }
+    }
+}
+
+#[test]
+fn legacy_resources_default_to_natural_origin() {
+    let mut value: toml::Value = toml::from_str(village_toml()).unwrap();
+    for resource in value["resources"].as_array_mut().unwrap() {
+        resource.as_table_mut().unwrap().remove("origin");
+    }
+    let mut data: Content = value.try_into().unwrap();
+    data.resolve().unwrap();
+    assert!(
+        data.resources
+            .iter()
+            .all(|resource| resource.origin == ResourceOrigin::Natural)
+    );
+}
+
+#[test]
+fn resource_catalog_exceeds_legacy_limit() {
+    let mut data = Sim::new(42, VILLAGE).s.data;
+    assert!(data.resources.len() > 4);
+    let first = data.resources[0].clone();
+    let occupied: BTreeSet<_> = data
+        .resources
+        .iter()
+        .map(|resource| resource.work)
+        .collect();
+    let work = data
+        .rooms
+        .iter()
+        .enumerate()
+        .find(|(room, _)| {
+            data.district(*room) == data.district(first.work) && !occupied.contains(room)
+        })
+        .map(|(room, _)| room)
+        .unwrap();
+    let mut additional = first;
+    additional.key = "additional-test-harvest".into();
+    additional.key = "additional-test-harvest".into();
+    additional.name = "additional test harvest".into();
+    additional.work = work;
+    additional.destination = None;
+    additional.destination_room = None;
+    additional.service = None;
+    data.resources.push(additional);
+    data.resolve().unwrap();
+    assert!(data.resources.len() > 5);
+}
+
+#[test]
+fn third_town_with_interleaved_rooms_and_shuffled_counters() {
+    let (mut state, mut agents) = Sim::new(42, VILLAGE).snapshot();
+    let d = &mut state.data;
+    let pier = d.rooms.len();
+    for (i, key) in ["pier", "annex", "diner", "shop"].iter().enumerate() {
+        let mut room = d.rooms[0].clone();
+        room.key = key.to_string();
+        if i != 1 {
+            room.town = "islet".into();
+        }
+        room.parent = if i < 2 { 0 } else { pier };
+        d.rooms.push(room);
+    }
+    d.settlements.push(Settlement {
+        key: "islet".into(),
+        name: "Islet".into(),
+        origin_x: 30000.,
+        center: "pier".into(),
+        gather: "pier".into(),
+        visit: "reach".into(),
+        primary: "hot".into(),
+        backup: "cold".into(),
+        full_slots: 4,
+        trail: None,
+        shore: None,
+        harbor: None,
+    });
+    for (key, location) in [("cold", "shop"), ("hot", "diner")] {
+        let mut o = d.objects[0].clone();
+        o.key = key.into();
+        o.location = location.into();
+        d.objects.insert(1, o);
+    }
+    d.people[0].home = pier;
+    d.people[0].job = pier;
+    agents[0].room = pier;
+    agents[0].target = pier;
+    state.stock = d.supplies(VILLAGE);
+    let mut sim = Sim::restore(state, agents).unwrap();
+    assert_eq!(sim.s.data.district(pier + 1), 0);
+    assert_eq!(sim.s.data.counter(pier + 2), 1);
+    sim.advance(1440 * 3);
+    sim.check();
+    assert!(sim.get(0).counts[&Act::Eat] > 0);
+    assert_eq!(
+        sim.get(0).belief.as_ref().unwrap().district,
+        sim.s.data.settlements.len() - 1
+    );
+    let (state, agents) = sim.snapshot();
+    let restored = Sim::restore(state, agents).unwrap();
+    assert_eq!(restored.seats, sim.seats);
+    assert_eq!(restored.s.stock, sim.s.stock);
+}
