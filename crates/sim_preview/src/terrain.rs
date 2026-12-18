@@ -15,7 +15,19 @@ const Y0: f64 = -14000.;
 const Y1: f64 = 12000.;
 const CELL: f64 = 70.;
 /// Vertical exaggeration so ridges read from a high oblique camera.
-const RISE: f64 = 1.6;
+pub const RISE: f64 = 1.6;
+
+/// Where a kernel point in relief metres (a field and the regional road out
+/// to it) is drawn: on the exaggerated ground, at the road ribbon's height
+/// once clear of the town's floor (kernel z 0).
+pub fn on_relief(p: Vec3) -> Vec3 {
+    let z = p.y.max(0.) as f64;
+    Vec3::new(
+        p.x,
+        (z * RISE + 3.5 * (z / 2.).clamp(0., 1.)) as f32,
+        p.z,
+    )
+}
 /// Distance over which the regional ground rises from the settlement plate.
 const BLEND: f64 = 700.;
 const SEA_TOP: f32 = -2.7;
@@ -75,7 +87,10 @@ pub fn build(
     for (j, r) in d.rooms.iter().enumerate() {
         let c = Vec2::new(r.x as f32, r.y as f32);
         let outside = plates.iter().all(|p| plate_gap(*p, r.x, r.y) > 0.);
-        if r.outdoor && r.building == "outside" && !r.private && outside {
+        // A field is reached by the regional road, which is drawn as a road:
+        // the ground stays as the relief made it.
+        let field = d.field_resource(j).is_some();
+        if r.outdoor && r.building == "outside" && !r.private && outside && !field {
             let leg = d.leg(r.parent, j);
             let mut last = None;
             for k in 0..=48 {

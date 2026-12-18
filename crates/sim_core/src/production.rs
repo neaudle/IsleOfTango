@@ -13,9 +13,44 @@ const FIELD_FULL: usize = 10;
 
 impl Sim {
     pub(super) fn complete_work(&mut self, i: Id, work: Id) {
-        if !self.craft_at(i, work) && !self.maintain(i, work) && !self.haul(i, work) {
+        // A resource with a field is gathered only by someone standing in it.
+        if !self.craft_at(i, work)
+            && !self.maintain(i, work)
+            && !self.haul(i, work)
+            && self.s.data.field_of(work).is_none()
+        {
             self.harvest(i, work);
         }
+    }
+
+    /// Read-only: the resource a shift at `work` would harvest, by the same
+    /// order and tests as `complete_work` (craft, road repair, haul, then a
+    /// harvest that yields something). `field_shift` sends the resident out
+    /// to the field for it; `harvest_due_matches_complete_work` keeps the two
+    /// in step.
+    pub(super) fn harvest_due(&self, i: Id, work: Id) -> Option<Id> {
+        if self.s.data.recipes.iter().any(|recipe| {
+            recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
+        }) || self.maintenance_due(work)
+        {
+            return None;
+        }
+        let j = self.s.data.resources.iter().position(|r| r.work == work)?;
+        let (r, stock) = (&self.s.data.resources[j], &self.s.resources[j]);
+        let reserve = if r.edible { r.limit / 4 } else { 0 };
+        if r.service.is_none() {
+            let room = r
+                .storage_capacity
+                .map_or(usize::MAX, |c| c.saturating_sub(stock.stored));
+            let drained = stock.source <= reserve;
+            if stock.gathered > 0 && room > 0 && (stock.gathered >= r.take * HAUL_AT || drained) {
+                return None;
+            }
+        }
+        let storage = r.storage_capacity.map_or(usize::MAX, |c| {
+            c.saturating_sub(stock.stored + stock.gathered)
+        });
+        (self.sea_closure(j).is_none() && stock.source > reserve && storage > 0).then_some(j)
     }
 
     pub(super) fn refresh_supplies(&mut self, day: u64) {
@@ -256,7 +291,7 @@ impl Sim {
         self.sea(self.s.data.resources[id].site)
             .filter(|s| s.closed)
     }
-    fn harvest(&mut self, i: Id, work: Id) {
+    pub(super) fn harvest(&mut self, i: Id, work: Id) {
         let Some(j) = self.s.data.resources.iter().position(|r| r.work == work) else {
             return;
         };
@@ -279,7 +314,11 @@ impl Sim {
             return;
         }
         let inventory = self.s.resources[j].stored;
-        let tool = self.best_tool(i, work, |t| t.harvest_bonus);
+        // Out in a field the only tool to hand is the one carried there.
+        let afield = self.s.data.field_resource(self.get(i).room).is_some();
+        let tool = self
+            .best_tool(i, work, |t| t.harvest_bonus)
+            .filter(|&(_, cabinet)| !afield || cabinet.is_none());
         let (kg, site, name, remaining, destination, service, tool) = {
             let resource = &self.s.data.resources[j];
             let reserve = if resource.edible {
@@ -354,6 +393,7 @@ impl Sim {
             },
             Payload::Harvest {
             site,
+            resource: Some(j),
             kg,
             destination: Some(destination),
             tool: tool_item,

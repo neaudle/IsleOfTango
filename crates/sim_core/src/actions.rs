@@ -19,7 +19,18 @@ impl Sim {
             d
         };
         if act == Travel && self.get(i).room != target {
-            self.return_tools(i, self.get(i).room);
+            let room = self.get(i).room;
+            // Going out to the room's field, the harvest tool goes too.
+            let outbound = self.get(i).plan.as_ref().is_some_and(|p| {
+                p.act == Work && self.s.data.field_of(room) == Some(p.to)
+            });
+            if outbound {
+                if let Some((item, Some(cabinet))) = self.best_tool(i, room, |t| t.harvest_bonus) {
+                    self.take_item_from_container(i, item, cabinet);
+                }
+            } else {
+                self.return_tools(i, room);
+            }
         }
         let session = if act == Personal {
             self.leisure_offer(i)
@@ -287,7 +298,12 @@ impl Sim {
         self.expire_trial(i);
         if act == Work {
             self.apprentice(i, to, d as u64);
-            self.complete_work(i, to);
+            if self.s.data.field_resource(to).is_some() {
+                // Out at the field the shift is the harvest, and nothing else.
+                self.harvest(i, self.s.data.workplace(to));
+            } else {
+                self.complete_work(i, to);
+            }
             // The work takes its tool with it, if the tool is in the room's
             // cabinet and the resident's hands are empty of it.
             self.borrow_tool(i, to);
@@ -303,18 +319,35 @@ impl Sim {
     pub(super) fn travel_minutes(&self, i: Id, mut from: Id, to: Id) -> Minute {
         let mut total = 0;
         for next in self.s.data.route_for(i, from, to).unwrap_or_default() {
-            total += self.paced_minutes(i, self.leg_minutes(from, next));
+            // A field walk no road makes is not a free one: count a day.
+            total += self.paced_minutes(i, self.leg_minutes(from, next).unwrap_or(1440));
             from = next;
         }
         total
     }
 
+    /// Unscaled minutes of the permitted route, or `None` if there is none or
+    /// one of its legs is a field walk no road makes.
+    pub(super) fn open_route(&self, i: Id, mut from: Id, to: Id) -> Option<Minute> {
+        let mut total = 0;
+        for next in self.s.data.route_for(i, from, to)? {
+            total += self.leg_minutes(from, next)?;
+            from = next;
+        }
+        Some(total)
+    }
+
     /// Unscaled duration of a permitted leg, before applying a resident's pace.
-    pub(super) fn leg_minutes(&self, here: Id, next: Id) -> Minute {
+    /// A field walk takes the regional road's minutes, and `None` when no
+    /// road reaches the field: such a leg cannot be walked at all.
+    pub(super) fn leg_minutes(&self, here: Id, next: Id) -> Option<Minute> {
+        if let Some(field) = self.s.data.field_leg(here, next) {
+            return self.s.data.outing_minutes(field);
+        }
         let r = &self.s.data.rooms[next];
         let src = &self.s.data.rooms[here];
         let ferry = self.s.data.ferry_between(here, next);
-        if self.s.data.district(next) != self.s.data.district(here) {
+        Some(if self.s.data.district(next) != self.s.data.district(here) {
             36 + ferry.map_or(0, |ferry| {
                 if self.weather().fog {
                     self.s.data.ferry_fog_delay(ferry)
@@ -327,6 +360,90 @@ impl Sim {
                 (((r.x - src.x).abs() + (r.y - src.y).abs() + 30.0 * (r.z - src.z).abs()) / 70.0
                     + 1.0) as u64
             })
+        })
+    }
+
+    /// At the work room, a shift that would harvest a resource with a field
+    /// is spent in the field: the plan goes on out along the road. With no
+    /// road the plan stays at the bench and the shift cuts nothing.
+    fn field_shift(&mut self, i: Id, plan: Plan) -> Plan {
+        let work = plan.to;
+        let Some(field) = self.s.data.field_of(work) else {
+            return plan;
+        };
+        let Some(j) = self.harvest_due(i, work) else {
+            return plan;
+        };
+        let d = &self.s.data;
+        let (resource, town, site) = (
+            d.resources[j].name.clone(),
+            d.settlements[d.district(work)].name.clone(),
+            d.rooms[field].name.clone(),
+        );
+        match self.open_route(i, work, field) {
+            Some(minutes) => {
+                // A field day is out, a shift and back. With no meal in hand,
+                // a round trip that carries hunger past the usual limit is not
+                // workable: eat in town first, at a counter that has food.
+                let round = 2 * self.paced_minutes(i, minutes) + 100;
+                if self.carried_meal(i).is_none()
+                    && i64::from(self.get(i).hunger) + round as i64 > 430
+                {
+                    let t = &self.s.data.index.towns[self.s.data.district(work)];
+                    if let Some(k) = [t.primary, t.backup]
+                        .into_iter()
+                        .find(|&k| self.s.stock[k] > 0)
+                    {
+                        let room = self.s.data.objects[k].room;
+                        let eat = Plan {
+                            act: Eat,
+                            to: room,
+                            packed: None,
+                            ..plan
+                        };
+                        self.log(
+                            i,
+                            "travel",
+                            "stays_in_town",
+                            None,
+                            format!(
+                                "{resource} to cut: {round} min round trip, no meal packed: eats in {town} first"
+                            ),
+                            Payload::Decision(eat.clone()),
+                            vec![],
+                        );
+                        return eat;
+                    }
+                }
+                let out = Plan { to: field, ..plan };
+                let detail = format!(
+                    "{resource} to cut: out from {} to {site}, {} min by road",
+                    self.s.data.rooms[work].name,
+                    self.paced_minutes(i, minutes)
+                );
+                self.log(
+                    i,
+                    "travel",
+                    "outing",
+                    None,
+                    detail,
+                    Payload::Decision(out.clone()),
+                    vec![],
+                );
+                out
+            }
+            None => {
+                self.log(
+                    i,
+                    "travel",
+                    "no_route",
+                    None,
+                    format!("no road from {town} to {site}: {resource} not cut"),
+                    Payload::Failure,
+                    vec![],
+                );
+                plan
+            }
         }
     }
 
@@ -334,12 +451,31 @@ impl Sim {
         let current_end = self.get(i).end;
         self.s.clock.queue.remove(&(current_end, i));
         let here = self.get(i).room;
+        let plan = if plan.act == Work && plan.to == here && here == self.s.data.people[i].job {
+            self.field_shift(i, plan)
+        } else {
+            plan
+        };
         let p = &self.s.data.people[i];
         let to = plan.to;
         if here != to {
             let Some(path) = self.s.data.route_for(i, here, to) else {
                 return self.fail(i, "no permitted route");
             };
+            // A walk no road makes is refused before the first step, never
+            // taken in no time.
+            let mut at = here;
+            for &step in &path {
+                if self
+                    .s
+                    .data
+                    .field_leg(at, step)
+                    .is_some_and(|f| self.s.data.outing_minutes(f).is_none())
+                {
+                    return self.fail(i, "no road to the field");
+                }
+                at = step;
+            }
             let next = path[0];
             let r = &self.s.data.rooms[next];
             let ferry = self.s.data.ferry_between(here, next);
@@ -356,7 +492,7 @@ impl Sim {
             if self.present[next].len() + self.reserved[next] >= r.capacity {
                 return self.fail(i, "full room");
             }
-            let d = self.leg_minutes(here, next);
+            let d = self.leg_minutes(here, next).expect("every leg checked open");
             self.reserved[next] += 1;
             if let Some(ferry) = ferry {
                 self.ferry_reserved[ferry] += 1;
@@ -393,7 +529,7 @@ impl Sim {
             }
             Sleep => self.s.data.bodies[p.body].sleep,
             Work => {
-                assert_eq!(here, p.job);
+                assert_eq!(self.s.data.workplace(here), p.job);
                 100
             }
             Rest => 50,
@@ -686,6 +822,224 @@ mod tests {
             sim.s.events.back().unwrap().detail,
             "ferry suspended by wind"
         );
+    }
+
+    /// A Workshop hand at the bench, the bench with nothing to make, the
+    /// roads sound and the cooperative short of stone, so the shift is a
+    /// harvest. Their own tools are cleared so the cabinet's is the one used.
+    fn at_the_workshop() -> (Sim, Id, Id, Id, Id, Id) {
+        let mut sim = Sim::new(42, VILLAGE);
+        let d = &sim.s.data;
+        let workshop = room(d, "reach-workshop");
+        let field = room(d, "reach-basalt-cut");
+        let centre = d.rooms[field].parent;
+        let basalt = d.resources.iter().position(|r| r.key == "basalt").unwrap();
+        let w = d.people.iter().position(|p| p.job == workshop).unwrap();
+        sim.s.data.recipes.retain(|r| r.work_room != workshop);
+        for s in &mut sim.s.surfaces {
+            s.wear = 0;
+        }
+        sim.s.resources[basalt].gathered = 0;
+        sim.s.resources[basalt].stored = 0;
+        for k in 0..sim.s.data.items.len() {
+            if sim.s.data.items[k].category == "tool" {
+                sim.edit(w).inventory[k] = ItemStack::default();
+            }
+        }
+        relocate(&mut sim, w, workshop);
+        (sim, w, workshop, field, centre, basalt)
+    }
+
+    fn work_at(to: Id) -> Plan {
+        Plan {
+            packed: None,
+            act: Work,
+            to,
+            peer: None,
+            score: 1,
+        }
+    }
+
+    #[test]
+    fn a_hungry_hand_without_a_meal_eats_in_town_before_the_cut() {
+        let (mut sim, w, workshop, field, _, _) = at_the_workshop();
+        let t = &sim.s.data.index.towns[sim.s.data.district(workshop)];
+        let (primary, backup) = (t.primary, t.backup);
+        sim.s.stock[primary] = sim.s.stock[primary].max(1);
+        for k in 0..sim.s.data.items.len() {
+            sim.edit(w).inventory[k] = ItemStack::default();
+        }
+        let out = sim.s.data.outing_minutes(field).unwrap();
+        let round = 2 * sim.paced_minutes(w, out) + 100;
+        // Fed: the trip is a workable day and goes out as before.
+        sim.edit(w).hunger = 0;
+        let go = sim.field_shift(w, work_at(workshop));
+        assert_eq!(go.to, field);
+        // Hungry enough that the trip cuts into time to eat: stay and eat,
+        // at a counter that has food, with no meal conjured.
+        sim.edit(w).hunger = 431 - round as i32;
+        let stay = sim.field_shift(w, work_at(workshop));
+        assert_eq!(stay.act, Eat);
+        assert_eq!(stay.to, sim.s.data.objects[primary].room);
+        assert!(stay.packed.is_none() && sim.carried_meal(w).is_none());
+        // With every counter empty there is nothing to wait for.
+        sim.s.stock[primary] = 0;
+        sim.s.stock[backup] = 0;
+        assert_eq!(sim.field_shift(w, work_at(workshop)).to, field);
+    }
+
+    #[test]
+    fn a_workshop_hand_walks_the_road_to_basalt_cut_works_there_and_returns() {
+        let (mut sim, w, workshop, field, centre, basalt) = at_the_workshop();
+        let d = &sim.s.data;
+        // Appended after every saved room, beside the town centre's street.
+        assert_eq!(field, d.rooms.len() - 1);
+        assert_eq!(d.field_of(workshop), Some(field));
+        assert!(d.approach(field, centre).is_empty());
+        let out = d.outing_minutes(field).expect("a road reaches Basalt Cut");
+        let by_road = sim.foot_minutes(0, d.resources[basalt].site).unwrap();
+        assert!(out >= by_road && out > 30, "{out} min, {by_road} by road alone");
+        let leg = d.leg(centre, field);
+        assert_eq!(leg.points()[0], d.anchor(centre));
+        assert_eq!(*leg.points().last().unwrap(), d.anchor(field));
+        assert!(leg.points().len() > 3, "the walk follows the road");
+
+        // Sent to work at the bench, the shift turns out to be at the cut.
+        sim.edit(w).hunger = 0;
+        assert_eq!(sim.harvest_due(w, workshop), Some(basalt));
+        sim.run_plan(w, work_at(workshop));
+        let a = sim.get(w);
+        assert_eq!((a.room, a.act, a.target), (workshop, Travel, centre));
+        assert_eq!(a.plan.as_ref().map(|p| p.to), Some(field));
+        let outing = sim
+            .s
+            .events
+            .iter()
+            .rfind(|e| e.actor == w && e.kind == "outing")
+            .expect("the outing is recorded");
+        assert!(matches!(&outing.payload, Payload::Decision(p) if p.act == Work && p.to == field));
+        let tool = (0..sim.s.data.items.len())
+            .find(|&k| sim.get(w).inventory[k].uses > 0)
+            .expect("the harvest tool leaves the cabinet with them");
+        assert!(sim.s.data.items[tool].harvest_bonus > 0);
+
+        let paced = sim.paced_minutes(w, out);
+        let mut trace = vec![];
+        let mut last = None;
+        let (mut worked, mut back) = (false, false);
+        for t in 1..2880 {
+            sim.advance(t);
+            let a = sim.get(w);
+            let now = (a.room, a.act, a.target, a.start, a.end);
+            if last != Some(now) {
+                trace.push(now);
+                last = Some(now);
+            }
+            if a.act == Work && a.room == field {
+                worked = true;
+                // At the cut, and only at the cut.
+                let rooms = (0..sim.s.data.rooms.len())
+                    .filter(|&r| sim.occupants(r).contains(&w))
+                    .collect::<Vec<_>>();
+                assert_eq!(rooms, [field]);
+                let at = sim.position(w).xyz;
+                let r = &sim.s.data.rooms[field];
+                assert_eq!([at[0], at[1]], [r.x, r.y]);
+            }
+            if worked && a.room == centre {
+                back = true;
+                break;
+            }
+        }
+        println!("state trace (room, act, target, start, end): {trace:?}");
+        let has = |room, act, target, minutes| {
+            trace
+                .iter()
+                .any(|&(r, a, to, s, e)| (r, a, to) == (room, act, target) && e - s == minutes)
+        };
+        assert!(has(centre, Travel, field, paced), "out by road: {trace:?}");
+        assert!(has(field, Work, field, 100), "a shift at the cut: {trace:?}");
+        assert!(has(field, Travel, centre, paced), "back by road: {trace:?}");
+        assert!(worked && back);
+        let cut = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.actor == w && e.kind == "harvest")
+            .expect("stone cut");
+        assert_eq!(cut.room, field);
+        assert!(matches!(cut.payload, Payload::Harvest { tool: Some(t), tool_container: None, .. } if t == tool));
+        assert!(sim.s.stats.harvested[basalt] > 0);
+        sim.check();
+        let (state, agents) = sim.snapshot();
+        let copy = Sim::restore(state, agents).unwrap();
+        assert_eq!(copy.s.data.outing_minutes(field), Some(out));
+    }
+
+    #[test]
+    fn without_a_road_nobody_walks_to_basalt_cut_and_no_stone_is_cut() {
+        let (mut sim, w, workshop, field, centre, basalt) = at_the_workshop();
+        sim.network = std::sync::Arc::new(geography::network::RoadNetwork::default());
+        crate::sites::survey(&mut sim.s.data, sim.s.seed, &sim.network);
+        // The rooms still join; only the walk between them is missing, and
+        // a missing walk is no walk, never a free one.
+        assert!(sim.s.data.route_for(w, workshop, field).is_some());
+        assert_eq!(sim.s.data.outing_minutes(field), None);
+        assert_eq!(sim.leg_minutes(centre, field), None);
+        assert_eq!(sim.leg_minutes(field, centre), None);
+        assert_eq!(sim.open_route(w, workshop, field), None);
+        assert!(sim.travel_minutes(w, workshop, field) >= 1440);
+        let source = sim.s.resources[basalt].source;
+
+        // Told to go there outright, they do not set off.
+        sim.run_plan(w, work_at(field));
+        let a = sim.get(w);
+        assert_eq!((a.room, a.act, a.target), (workshop, Wait, workshop));
+        assert_eq!(sim.s.events.back().unwrap().detail, "no road to the field");
+        assert_eq!(sim.inbound()[centre], 0);
+
+        // Sent to work, the shift stays at the bench and says why.
+        sim.run_plan(w, work_at(workshop));
+        let a = sim.get(w);
+        assert_eq!((a.room, a.act, a.target, a.end - a.start), (workshop, Work, workshop, 100));
+        assert!(sim.s.events.iter().any(|e| e.actor == w
+            && e.kind == "no_route"
+            && matches!(e.payload, Payload::Failure)));
+        for t in 1..=1440 {
+            sim.advance(t);
+            for i in 0..VILLAGE {
+                let a = sim.get(i);
+                assert_ne!(a.room, field);
+                assert!(!(a.act == Travel && a.target == field));
+            }
+        }
+        assert_eq!(sim.s.resources[basalt].source, source);
+        assert_eq!(sim.s.stats.harvested[basalt], 0);
+        sim.check();
+    }
+
+    #[test]
+    fn saves_without_the_field_keep_the_workshop_harvest() {
+        // Older saves carry their own content: no field room, no `field` key.
+        let (mut state, agents) = Sim::new(42, VILLAGE).snapshot();
+        let basalt = state.data.resources.iter().position(|r| r.key == "basalt").unwrap();
+        let field = state.data.resources[basalt].field_room.unwrap();
+        assert_eq!(field, state.data.rooms.len() - 1);
+        state.data.resources[basalt].field = None;
+        state.data.rooms.pop();
+        let mut sim = Sim::restore(state, agents).unwrap();
+        let workshop = room(&sim.s.data, "reach-workshop");
+        assert_eq!(sim.s.data.field_of(workshop), None);
+        let w = sim.s.data.people.iter().position(|p| p.job == workshop).unwrap();
+        sim.s.data.recipes.retain(|r| r.work_room != workshop);
+        for s in &mut sim.s.surfaces {
+            s.wear = 0;
+        }
+        relocate(&mut sim, w, workshop);
+        sim.run_plan(w, work_at(workshop));
+        assert_eq!((sim.get(w).act, sim.get(w).room), (Work, workshop));
+        sim.complete_work(w, workshop);
+        assert!(sim.s.stats.harvested[basalt] > 0);
     }
 
     #[test]

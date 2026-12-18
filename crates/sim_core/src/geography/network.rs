@@ -744,6 +744,55 @@ impl RoadNetwork {
         }
         None
     }
+    /// The points of the same shortest way `distance` measures, from the
+    /// road end at `from` to the road end at `to`. Read-only: it plans nothing.
+    pub fn path(&self, from: &str, to: &str) -> Option<Vec<[f64; 3]>> {
+        let at = |n: &str| self.sites.iter().find(|s| s.name == n)?.reached;
+        let (start, goal) = (key(&at(from)?), key(&at(to)?));
+        let mut edges: BTreeMap<(i64, i64), Vec<((i64, i64), f64)>> = BTreeMap::new();
+        let mut point: BTreeMap<(i64, i64), [f64; 3]> = BTreeMap::new();
+        for r in &self.routes {
+            for w in r.points.windows(2) {
+                let (a, b) = (key(&w[0]), key(&w[1]));
+                let m = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+                point.entry(a).or_insert(w[0]);
+                point.entry(b).or_insert(w[1]);
+                edges.entry(a).or_default().push((b, m));
+                edges.entry(b).or_default().push((a, m));
+            }
+        }
+        let mut best: BTreeMap<(i64, i64), f64> = BTreeMap::from([(start, 0.)]);
+        let mut prev: BTreeMap<(i64, i64), (i64, i64)> = BTreeMap::new();
+        let mut open = BinaryHeap::from([(Reverse((0.0f64).to_bits()), start)]);
+        while let Some((Reverse(bits), here)) = open.pop() {
+            let m = best[&here];
+            if f64::from_bits(bits) > m {
+                continue;
+            }
+            if here == goal {
+                let mut keys = vec![here];
+                while let Some(&p) = prev.get(keys.last().unwrap()) {
+                    keys.push(p);
+                }
+                keys.reverse();
+                // A site on its own road end is a path of one point.
+                return Some(if keys.len() == 1 {
+                    vec![at(from)?]
+                } else {
+                    keys.iter().map(|k| point[k]).collect()
+                });
+            }
+            for &(next, dm) in edges.get(&here).into_iter().flatten() {
+                let cost = m + dm;
+                if best.get(&next).is_none_or(|b| cost < *b) {
+                    best.insert(next, cost);
+                    prev.insert(next, here);
+                    open.push((Reverse(cost.to_bits()), next));
+                }
+            }
+        }
+        None
+    }
     pub fn total_km(&self) -> f64 {
         self.routes.iter().map(|r| r.length_m).sum::<f64>() / 1000.
     }

@@ -182,6 +182,52 @@ fn berry_picker_works_on_the_meadow() {
 }
 
 #[test]
+fn seed_42_cuts_basalt_only_at_basalt_cut() {
+    // Nothing forced: the shift that would cut stone sends a Workshop hand
+    // out along the road, and every kilogram of basalt is cut by someone
+    // standing at the cut. Prints the first shift there for the preview.
+    let mut s = Sim::new(42, VILLAGE);
+    let field = room(&s.s.data, "reach-basalt-cut");
+    let workshop = room(&s.s.data, "reach-workshop");
+    let basalt = s.s.data.resources.iter().position(|r| r.key == "basalt").unwrap();
+    let site = s.s.data.resources[basalt].site;
+    let (mut seen, mut outings, mut cuts) = (0, 0, 0);
+    let mut first: Option<(Id, Minute, Minute)> = None;
+    for t in (10..=1440 * 14).step_by(10) {
+        s.advance(t);
+        for i in 0..VILLAGE {
+            let a = s.get(i);
+            if a.act == Work && a.room == field {
+                assert_eq!(s.s.data.people[i].job, workshop);
+                first.get_or_insert((i, a.start, a.end));
+            }
+        }
+        for e in s.s.events.iter().filter(|e| e.id >= seen) {
+            match &e.payload {
+                Payload::Decision(p) if e.kind == "outing" => {
+                    assert_eq!((p.act, p.to, e.room), (Work, field, workshop));
+                    outings += 1;
+                }
+                Payload::Harvest { resource: Some(r), site: j, .. } if *r == basalt => {
+                    assert_eq!(*j, site);
+                    assert_eq!(e.room, field, "basalt cut away from the cut: {}", e.detail);
+                    cuts += 1;
+                }
+                _ => {}
+            }
+        }
+        seen = s.s.events.back().map_or(seen, |e| e.id + 1);
+    }
+    let (who, start, end) = first.expect("a shift at Basalt Cut in a fortnight");
+    println!(
+        "{outings} outings, {cuts} cuts; first shift at the cut: resident {who} ({}) minutes {start}..{end}",
+        s.s.data.people[who].name
+    );
+    assert!(outings > 0 && cuts > 0);
+    s.check();
+}
+
+#[test]
 fn midnight_settles_idle_time_even_between_batches() {
     let mut sim = Sim::new(42, VILLAGE);
     sim.s.clock.queue.clear();

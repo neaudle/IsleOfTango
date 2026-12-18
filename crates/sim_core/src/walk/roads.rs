@@ -145,7 +145,13 @@ impl Content {
             let mut children: Vec<_> = (0..links.len())
                 .filter(|&i| {
                     let r = &self.rooms[i];
-                    i != parent && r.parent == parent && r.z == 0. && districts[i] == town
+                    // A field is reached by the regional road, not a street.
+                    let field = self.resources.iter().any(|x| x.field_room == Some(i));
+                    i != parent
+                        && r.parent == parent
+                        && r.z == 0.
+                        && districts[i] == town
+                        && !field
                 })
                 .collect();
             // Establish civic streets first, then attach homes in increasing distance.
@@ -301,6 +307,24 @@ impl Sim {
         }
     }
 
+    /// Read-only: whether `maintain` would patch a section this shift.
+    pub(crate) fn maintenance_due(&self, work: Id) -> bool {
+        let Some((resource, r)) = self.s.data.resources.iter().enumerate().find(|(_, r)| {
+            r.work == work && matches!(r.key.as_str(), "basalt" | "reclaimed-steel")
+        }) else {
+            return false;
+        };
+        let town = self.s.data.district(work);
+        self.s.resources[resource]
+            .stored
+            .saturating_sub(r.daily_use)
+            >= 2
+            && self.s.surfaces.iter().enumerate().any(|(j, s)| {
+                let street = &self.s.data.streets()[j];
+                s.wear >= 55 && street.town == town && street.road
+            })
+    }
+
     // A workshop shift can patch one section instead of extracting more material.
     pub(crate) fn maintain(&mut self, i: Id, work: Id) -> bool {
         let Some((resource, r)) = self.s.data.resources.iter().enumerate().find(|(_, r)| {
@@ -366,7 +390,11 @@ mod tests {
         let d = &sim.s.data;
         let mut usage = vec![0; d.streets().len()];
         for (i, r) in d.rooms.iter().enumerate() {
-            if r.parent == i || d.district(i) != d.district(r.parent) || r.z != 0. {
+            if r.parent == i
+                || d.district(i) != d.district(r.parent)
+                || r.z != 0.
+                || d.field_resource(i).is_some()
+            {
                 continue;
             }
             let route = d.approach(i, r.parent);

@@ -115,6 +115,48 @@ impl Content {
     pub fn background_population(&self) -> u32 {
         self.population.saturating_sub(self.people.len() as u32)
     }
+
+    /// The regional walk out to a field room: from the town centre's anchor
+    /// to the town's road end, along the built roads to the landmark's road
+    /// end, then the last stretch off the road to the field. The minutes are
+    /// those of all of it at the regional pace, climbing counted outward.
+    /// `None` when the roads do not join the two.
+    fn outing(
+        &self,
+        field: Id,
+        seed: u64,
+        network: &geography::network::RoadNetwork,
+    ) -> Option<(Minute, Vec<Waypoint>)> {
+        let j = self.field_resource(field)?;
+        let town = &self.town_sites()[self.district(field)];
+        let site = &self.landmark_sites()[self.resources[j].site];
+        let road = network.path(&town.name, &self.road_name(site))?;
+        let r = &self.rooms[field];
+        let mut points = vec![self.anchor(r.parent)];
+        points.extend(road);
+        points.push([r.x, r.y, geography::relief(seed, r.x, r.y).max(0.)]);
+        let metres: f64 = points
+            .windows(2)
+            .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+            .sum();
+        // The centre's anchor is in the town's floor frame, not the relief's.
+        let climb: f64 = points[1..]
+            .windows(2)
+            .map(|w| (w[1][2] - w[0][2]).max(0.))
+            .sum();
+        Some((regional_minutes(metres, climb), points))
+    }
+}
+
+/// Lay every field room's walk along the road network. Restore calls this
+/// once the network exists; it is derived, so a save carries none of it.
+pub(super) fn survey(data: &mut Content, seed: u64, network: &geography::network::RoadNetwork) {
+    for field in 0..data.rooms.len() {
+        if data.field_resource(field).is_some() {
+            let outing = data.outing(field, seed, network);
+            data.set_outing(field, outing);
+        }
+    }
 }
 
 /// Regional foot travel assumes 5 km/h plus a minute per ten metres of climb.

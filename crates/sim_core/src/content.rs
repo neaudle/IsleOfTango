@@ -242,6 +242,14 @@ pub struct Resource {
     pub destination_room: Option<Id>,
     #[serde(skip)]
     pub service: Option<Id>,
+    /// An outdoor room at the resource's landmark, by key. When present the
+    /// harvest happens only with the worker standing in it: they go out from
+    /// `work` along the regional road. Absent (all older content): the work
+    /// room supplies the harvest as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    #[serde(skip)]
+    pub field_room: Option<Id>,
     pub name: String,
     pub site: Id,
     pub work: Id,

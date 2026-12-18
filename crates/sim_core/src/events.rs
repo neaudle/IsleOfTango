@@ -25,6 +25,8 @@ pub enum Payload {
     },
     Harvest {
         site: Id,
+        #[serde(default)]
+        resource: Option<Id>,
         kg: usize,
         #[serde(default)]
         destination: Option<Id>,

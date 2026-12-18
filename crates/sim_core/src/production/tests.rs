@@ -449,6 +449,63 @@ fn resource_state_is_separate_from_content_and_validated() {
 }
 
 #[test]
+fn harvest_due_matches_complete_work() {
+    // The planner's read-only "this shift is a harvest" must agree with what a
+    // shift at the bench actually does, for every resource and in the states
+    // that switch the shift to something else.
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut agreed = [0; 2];
+    for j in 0..sim.s.data.resources.len() {
+        let work = sim.s.data.resources[j].work;
+        // Compare a field resource as the bench would have cut it.
+        let field = sim.s.data.resources[j].field_room.take();
+        let worker = (0..VILLAGE)
+            .find(|&i| sim.s.data.people[i].job == work)
+            .unwrap_or(0);
+        for case in 0..5 {
+            let saved = (
+                sim.s.resources.clone(),
+                sim.s.container_inventory.clone(),
+                sim.s.surfaces.clone(),
+                sim.s.stock.clone(),
+                sim.get(worker).inventory.clone(),
+            );
+            let r = sim.s.data.resources[j].clone();
+            match case {
+                1 => sim.s.resources[j].gathered = r.take * HAUL_AT,
+                2 => sim.s.resources[j].source = 0,
+                3 => {
+                    if let Some(c) = r.storage_capacity {
+                        sim.s.resources[j].stored = c
+                    }
+                }
+                4 => {
+                    sim.s.resources[j].stored = 40;
+                    for s in &mut sim.s.surfaces {
+                        s.wear = 80
+                    }
+                }
+                _ => {}
+            }
+            let due = sim.harvest_due(worker, work) == Some(j);
+            let before = sim.s.stats.harvested[j];
+            sim.complete_work(worker, work);
+            let harvested = sim.s.stats.harvested[j] > before;
+            assert_eq!(due, harvested, "{} case {case}", r.key);
+            agreed[usize::from(due)] += 1;
+            sim.s.resources = saved.0;
+            sim.s.container_inventory = saved.1;
+            sim.s.surfaces = saved.2;
+            sim.s.stock = saved.3;
+            sim.edit(worker).inventory = saved.4;
+        }
+        sim.s.data.resources[j].field_room = field;
+    }
+    // Both answers occur, so the comparison means something.
+    assert!(agreed[0] > 0 && agreed[1] > 0, "{agreed:?}");
+}
+
+#[test]
 fn a_haul_moves_the_field_stock_and_a_vehicle_moves_more() {
     let mut sim = Sim::new(42, VILLAGE);
     let j = sim

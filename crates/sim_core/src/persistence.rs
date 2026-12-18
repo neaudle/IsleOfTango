@@ -95,12 +95,25 @@ impl Sim {
                 return Err("seat outside meal".into());
             }
         }
+        let network = geography::network::RoadNetwork::new(s.seed, &s.data.road_sites());
+        crate::sites::survey(&mut s.data, s.seed, &network);
+        for (i, a) in agents.iter().enumerate() {
+            // Nobody can be part way along a walk no road makes, and a shift
+            // is worked in the job's own room or its field.
+            let cut_off = |from: Id, to: Id| {
+                s.data
+                    .field_leg(from, to)
+                    .is_some_and(|f| s.data.outing_minutes(f).is_none())
+            };
+            if (a.act == Travel && cut_off(a.room, a.target))
+                || (a.act == Work && s.data.workplace(a.room) != s.data.people[i].job)
+            {
+                return Err(format!("invalid field activity for resident {i}"));
+            }
+        }
         let sim = Self {
             drainage: std::sync::Arc::new(geography::Drainage::new(s.seed)),
-            network: std::sync::Arc::new(geography::network::RoadNetwork::new(
-                s.seed,
-                &s.data.road_sites(),
-            )),
+            network: std::sync::Arc::new(network),
             fetch: s
                 .data
                 .landmarks
@@ -165,7 +178,12 @@ impl Sim {
                 assert!(a.hunger == 0 && !matches!(a.act, Eat | Sleep))
             }
             if a.act == Work {
-                assert_eq!(a.room, p.job)
+                assert_eq!(self.s.data.workplace(a.room), p.job)
+            }
+            if a.act == Travel
+                && let Some(f) = self.s.data.field_leg(a.room, a.target)
+            {
+                assert!(self.s.data.outing_minutes(f).is_some())
             }
             if a.act == Sleep {
                 assert_eq!(a.room, p.home)

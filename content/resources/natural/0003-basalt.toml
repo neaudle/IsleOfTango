@@ -3,6 +3,7 @@ name = "basalt"
 origin = "natural"
 site = "basalt-cut"
 work = "reach-workshop"
+field = "reach-basalt-cut"
 kg = 18000
 limit = 18000
 renew = 0

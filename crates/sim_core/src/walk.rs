@@ -248,6 +248,23 @@ impl Content {
             phase < 1.,
         ))
     }
+    /// Lay the regional walk into a field room's link: `points` run from the
+    /// town centre's anchor to the field, along the road. Without a road the
+    /// field keeps its straight placeholder leg and no minutes, so no trip
+    /// can be scheduled across it.
+    pub(super) fn set_outing(&mut self, field: Id, outing: Option<(Minute, Vec<Waypoint>)>) {
+        let Some((minutes, mut points)) = outing else {
+            self.index.outings[field] = None;
+            return;
+        };
+        assert_eq!(points.first(), Some(&self.index.walks[self.rooms[field].parent].anchor));
+        let link = &mut self.index.walks[field];
+        link.anchor = *points.last().unwrap();
+        link.inward = Leg::new(points.clone());
+        points.reverse();
+        link.outward = Leg::new(points);
+        self.index.outings[field] = Some(minutes);
+    }
     pub fn anchor(&self, id: Id) -> Waypoint {
         self.index.walks[id].anchor
     }

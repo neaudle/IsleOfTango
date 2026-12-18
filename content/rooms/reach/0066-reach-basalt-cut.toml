@@ -1,0 +1,15 @@
+key = "reach-basalt-cut"
+name = "Basalt Cut"
+town = "reach"
+building = "outside"
+parent = "reach-market-walk"
+outdoor = true
+width = 44.0
+depth = 30.0
+portal = "path"
+private = false
+x = 4900.0
+y = -3200.0
+z = 0.0
+capacity = 12
+temperature = 11

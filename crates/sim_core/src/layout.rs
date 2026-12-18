@@ -14,6 +14,12 @@ pub struct Index {
     pub(super) counters: Vec<Option<Id>>,
     pub(super) diners: Vec<usize>,
     pub(super) towns: Vec<Resolved>,
+    /// Per room: the resource whose field room it is.
+    pub(super) fields: Vec<Option<Id>>,
+    /// Per field room: unpaced minutes of the regional walk from the town
+    /// centre, or `None` while no road reaches it. Filled by `survey` once
+    /// the road network exists; a bare `resolve` leaves every field cut off.
+    pub(super) outings: Vec<Option<Minute>>,
 }
 #[derive(Clone, Debug)]
 pub(super) struct Resolved {
@@ -117,6 +123,8 @@ impl Content {
         let containers = keys(self.containers.iter().map(|container| &container.key))?;
         let mut index = Index {
             counters: vec![None; rooms.len()],
+            fields: vec![None; rooms.len()],
+            outings: vec![None; rooms.len()],
             ..Default::default()
         };
         for r in &self.rooms {
@@ -333,7 +341,7 @@ impl Content {
         }
         index.diners = diners;
         let mut resource_workplaces = BTreeSet::new();
-        for resource in &mut self.resources {
+        for (id, resource) in self.resources.iter_mut().enumerate() {
             if resource.work >= rooms.len()
                 || resource.site >= self.landmarks.len()
                 || resource.limit == 0
@@ -374,6 +382,32 @@ impl Content {
             }
             resource.destination_room = Some(destination);
             resource.service = if resource.edible { service } else { None };
+            // A field is an open, public leaf room hung off its own town's
+            // centre, so the only way in or out is the regional walk.
+            resource.field_room = resource
+                .field
+                .as_ref()
+                .map(|key| lookup(&rooms, key))
+                .transpose()?;
+            if let Some(f) = resource.field_room {
+                let r = &self.rooms[f];
+                let town = index.districts[resource.work];
+                if index.districts[f] != town
+                    || r.parent != index.towns[town].center
+                    || f == r.parent
+                    || f == resource.work
+                    || !r.outdoor
+                    || r.building != "outside"
+                    || r.rule() != Entry::Public
+                    || !matches!(r.portal, Portal::Path)
+                    || index.counters[f].is_some()
+                    || self.rooms.iter().enumerate().any(|(j, o)| j != f && o.parent == f)
+                    || self.people.iter().any(|p| p.home == f || p.job == f)
+                    || index.fields[f].replace(id).is_some()
+                {
+                    return Err(format!("invalid field room for {}", resource.name));
+                }
+            }
         }
         let resources = keys(self.resources.iter().map(|resource| &resource.key))?;
         keys(self.recipes.iter().map(|recipe| &recipe.key))?;
@@ -476,6 +510,12 @@ impl Content {
         index.beds = self.build_beds(&index.walks)?;
         self.index = index;
         self.index.sites = self.resolve_sites();
+        // An annex is reached by the town's own streets, not a regional road.
+        for r in &self.resources {
+            if r.field_room.is_some() && self.landmark_sites()[r.site].part_of.is_some() {
+                return Err(format!("field room for {} is beside a town", r.name));
+            }
+        }
         self.validate_access()
     }
 
@@ -510,6 +550,34 @@ impl Content {
     }
     pub fn center(&self, town: Id) -> Id {
         self.index.towns[town].center
+    }
+    /// The resource gathered in this field room, if it is one.
+    pub fn field_resource(&self, room: Id) -> Option<Id> {
+        self.index.fields.get(room).copied().flatten()
+    }
+    /// The field room a work room's harvest is gathered in, if any.
+    pub fn field_of(&self, work: Id) -> Option<Id> {
+        self.resources
+            .iter()
+            .find(|r| r.work == work)
+            .and_then(|r| r.field_room)
+    }
+    /// The work room a field room belongs to; any other room is its own.
+    pub fn workplace(&self, room: Id) -> Id {
+        self.field_resource(room)
+            .map_or(room, |j| self.resources[j].work)
+    }
+    /// The field room at one end of a room-graph leg, if the leg is the
+    /// regional walk between a town centre and a field.
+    pub fn field_leg(&self, a: Id, b: Id) -> Option<Id> {
+        [a, b]
+            .into_iter()
+            .find(|&f| self.field_resource(f).is_some() && self.adjacent(a, b))
+    }
+    /// Unpaced minutes of the regional walk to a field room, `None` while no
+    /// road reaches it.
+    pub fn outing_minutes(&self, field: Id) -> Option<Minute> {
+        self.index.outings.get(field).copied().flatten()
     }
     pub(super) fn counter(&self, room: Id) -> Id {
         self.index.counters[room].expect("expected meal service")
@@ -578,6 +646,30 @@ mod tests {
                 d.resources[1].work = work;
             },
             |d| d.resources[0].daily_use = 1,
+            // A field must be an open leaf off its own town's centre.
+            |d| {
+                let r = d.resources.iter_mut().find(|r| r.key == "basalt").unwrap();
+                r.field = Some("missing".into())
+            },
+            |d| {
+                let r = d.resources.iter_mut().find(|r| r.key == "basalt").unwrap();
+                r.field = Some("reach-workshop".into())
+            },
+            |d| {
+                let r = d.resources.iter_mut().find(|r| r.key == "basalt").unwrap();
+                r.field = Some("bay-upper-meadow".into())
+            },
+            |d| {
+                let field = d.rooms.iter().position(|r| r.key == "reach-basalt-cut").unwrap();
+                d.rooms[field].parent = d.rooms.iter().position(|r| r.key == "reach-hill-path").unwrap()
+            },
+            |d| {
+                let field = d.rooms.iter().position(|r| r.key == "reach-basalt-cut").unwrap();
+                let mut shed = d.rooms[field].clone();
+                shed.key = "cut-shed".into();
+                shed.parent = field;
+                d.rooms.push(shed);
+            },
             |d| d.resources[0].destination = Some("missing".into()),
             |d| d.resources[0].destination = Some("reach-cooperative".into()),
             |d| {

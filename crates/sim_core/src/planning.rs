@@ -108,7 +108,17 @@ impl Sim {
         } else {
             -30
         }) + self.work_supply_adjustment_for(i, p.job);
-        add(Work, p.job, work, None);
+        // Already out at the job's field with more to cut: work on there.
+        // Otherwise the shift starts at the job, which sends them out if the
+        // shift turns out to be a harvest in the field (actions::field_shift).
+        let site = if self.s.data.field_of(p.job) == Some(a.room)
+            && self.harvest_due(i, p.job).is_some()
+        {
+            a.room
+        } else {
+            p.job
+        };
+        add(Work, site, work, None);
         add(Rest, p.home, a.strain / 3 + a.cold + a.fatigue / 23, None);
         // What the resident does for the pleasure of it. The island has always
         // known this hour: a body with nothing on hand goes to the room it

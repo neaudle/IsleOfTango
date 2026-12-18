@@ -697,7 +697,19 @@ fn progress(f: &Frame, a: &Pose) -> f64 {
 fn location(feed: &Feed, i: usize) -> Vec3 {
     sample_pose(feed, i).0
 }
+/// A resident at a field, or on the regional walk to one, stands on the
+/// relief: the kernel gives those points in relief metres, not town floor.
 fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
+    let (at, heading, walking) = sample_flat(feed, i);
+    let (a, d) = (&feed.view.poses[i], &feed.data);
+    if d.field_resource(a.room).is_some()
+        || (a.act == Act::Travel && d.field_resource(a.target).is_some())
+    {
+        return (terrain::on_relief(at), heading, walking);
+    }
+    (at, heading, walking)
+}
+fn sample_flat(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;

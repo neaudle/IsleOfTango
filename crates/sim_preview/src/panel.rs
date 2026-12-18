@@ -439,7 +439,10 @@ pub fn panel(
     let mut labels = Vec::<Pos2>::new();
     for (i, a) in f.poses.iter().enumerate() {
         let pos = location(&feed, i);
-        if pos.y > 3.9 && v.floor == 0 {
+        // Height out on the relief is ground, not an upper floor.
+        let afield = d.field_resource(a.room).is_some()
+            || (a.act == Act::Travel && d.field_resource(a.target).is_some());
+        if pos.y > 3.9 && v.floor == 0 && !afield {
             continue;
         }
         let Some(c) = project(
