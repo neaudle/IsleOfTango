@@ -10,6 +10,7 @@ The island is a tree of small files, one thing per file. `crates/sim_core/build.
 | `bodies/` | a body kind (physiology) | residents point at one with `body` |
 | `items/{meals,tools,clothing}/` | an item | the subfolder is for people; `category` decides |
 | `containers/{storage,personal}/` | a cabinet, pantry, bag | `location` is a room key, `owner` a resident key |
+| `things/kinds/`, `things/placed/` | a vessel kind and an individual vessel | placements name a kind and mooring room by key |
 | `resources/{natural,manufactured}/` | a harvestable stock | `site` is a landmark key, `work` and `destination` room keys |
 | `recipes/<workplace>/` | a recipe | inputs name resources, `output` an item, `container` a container |
 | `services/` | a dining counter and its menu | `location` is a room key, `meals` item keys |

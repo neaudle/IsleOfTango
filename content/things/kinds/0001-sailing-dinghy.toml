@@ -1,0 +1,32 @@
+key = "sailing-dinghy"
+name = "sailing dinghy"
+class = "vessel"
+durability = 6000
+traits = ["wooden", "open", "sailed", "pleasure"]
+
+[abilities]
+speed = 170
+rough_wind = 40
+seats = 1
+cargo_kg = 40
+
+[[faults]]
+key = "frayed-sheet"
+name = "a frayed sheet"
+per_thousand = 10
+speed_pct = -20
+repair_minutes = 60
+
+[[faults]]
+key = "split-seam"
+name = "a split seam"
+per_thousand = 5
+speed_pct = -25
+repair_minutes = 100
+
+[[faults]]
+key = "cracked-mast-step"
+name = "a cracked mast step"
+per_thousand = 2
+disables = true
+repair_minutes = 100

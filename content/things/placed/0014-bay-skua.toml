@@ -1,0 +1,4 @@
+key = "bay-skua"
+name = "Skua"
+kind = "sailing-dinghy"
+at = "bay-ferry"
