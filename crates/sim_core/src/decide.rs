@@ -332,7 +332,7 @@ impl Provider for Company {
                 Some(j),
             );
         }
-        if let Some((j, score)) = sim.contact(i) {
+        for (j, score) in sim.contacts(i).into_iter().take(OFFERS) {
             out.add(Need::Company, Talk, a.room, score, Some(j));
         }
     }

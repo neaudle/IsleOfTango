@@ -529,8 +529,9 @@ impl Stories {
                         "A favor that sent them walking",
                         (day - first.time / 1440).min(364),
                         format!(
-                            "On day {} at {where_helped}, {help}. On day {day} at {at}, {taker} chose to walk to {venue} in search of {giver}: the room the help was done in, and not the room they chose in.",
-                            first.time / 1440
+                            "On day {} at {where_helped}, {help}. On day {day} at {at}, {taker} chose to walk to {venue} in search of {giver}: the room the help was done in, and not the room they chose in.{}",
+                            first.time / 1440,
+                            reckoning(p)
                         ),
                     )
                 }
@@ -541,8 +542,9 @@ impl Stories {
                         "Word of mouth",
                         e.time - first.time,
                         format!(
-                            "At {}, {source} told {who} the cafe was closed. Later, {who} chose {destination} for a meal, taking that report into account.",
-                            place(first)
+                            "At {}, {source} told {who} the cafe was closed. Later, {who} chose {destination} for a meal, taking that report into account.{}",
+                            place(first),
+                            reckoning(p)
                         ),
                     )
                 }
@@ -1946,4 +1948,13 @@ fn the_chronicle_tells_a_find_a_gift_and_a_shared_turning_back() {
     let gift = all.lines().find(|l| l.contains("gave it to")).unwrap();
     println!("{gift}");
     assert!(gift.contains(" found the ") || gift.contains(" gave it to "));
+}
+
+/// The decision's own structured reason, told after the sentence it explains.
+/// Nothing is added for a choice the kernel wrote no reason on.
+fn reckoning(p: &sim_core::Plan) -> String {
+    p.why
+        .as_ref()
+        .map(|w| format!(" As they weighed it: {}.", w.explain()))
+        .unwrap_or_default()
 }
