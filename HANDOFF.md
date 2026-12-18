@@ -2,9 +2,11 @@
 
 ## 18 December 2026 / Physical objects and everyday activities (branch claude/objects, worktree C:\IsleOfTango-objects)
 
-Objective: residents interact with real objects: individual tools and household equipment with identity, owner, wear and place; containers in homes and workplaces; a shared chore mechanism (cook, eat at home, clean, tidy, mend, maintain, store, shop); lending and return; workplace chains; shared activities; observation; persistence. Checklist and acceptance scenarios: [docs/OBJECTS.md](docs/OBJECTS.md).
+Objective: residents interact with real objects (identity, owner, wear, place), containers, a shared chore mechanism, lending and return, workplace chains, shared activities, observation, persistence. Design, acceptance table and limits: [docs/OBJECTS.md](docs/OBJECTS.md).
 
-State: step 1 done in the tree (uncommitted until `smoke` passes): `things.rs` is now the one registry of individual objects (`Place::{Room,Carried,Stored}`, `Owner`, `Loan`, serial counter), `objects.rs` owns take/put/set-down/lend/give/wear, tools left `ItemStack` (stacks are now only meals, groceries, supplies). `initial_state` writes boats and tools into `State.things`. Next: household containers and equipment content, `chores.rs`, `Agent.task`, planner option, lending/return, events, tests for the 12 acceptance scenarios.
+Done and committed on the branch (db02dd4 plus follow-up): registry and objects API, households, chore engine, content (items 0157-0173, 13 chores, 27 shelf recipes), events, planner option, doctor counts housework together as contact, stories handover now reads `Payload::Object` kind `handover`. `smoke` PASSED (183) before db02dd4; the acceptance test `chores::acceptance` passes.
+
+Not done / next: run `integration` on the integration worktree (doctor month bounds were not re-measured; sim_preview/sim_inspector compile under `check --graphics`), then merge, `full --background`. Update docs/FEATURES.md and docs/ARCHITECTURE.md on landing. Open: competition event, preview pose for carried object, sweeping keeps behind dirt, chronicle prose for chores/objects beyond handovers, per-scenario focused tests (only the one 30-day acceptance test exists).
 
 ## 18 December 2026 / Backlog sweep (branch claude/backlog-sweep, worktree C:\IsleOfTango-backlog-sweep)
 

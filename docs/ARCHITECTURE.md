@@ -61,3 +61,7 @@ Weekend leisure visits choose among the home settlement's authored visit destina
 ## Build layout
 
 `default-members` in the root `Cargo.toml` are the three headless crates (`sim_core`, `sim_cli`, `sim_doctor`); `sim_preview` and `sim_inspector` carry the Bevy and egui dependencies and are built only by name or by the `integration` and `full` tiers. The dev profile uses `opt-level=1` because tests step whole simulated worlds. [BUILD.md](BUILD.md) has the measurements, the verification tiers (`scripts/verify.py`) and the rejected alternatives.
+
+## Objects and chores
+
+`things.rs` is the single registry of individual objects; `objects.rs` moves, lends and wears them; `households.rs` generates home containers and stock; `chores.rs` runs the chore mechanism over the ordinary act timeline; `State.things` is only the save form. Details: [OBJECTS.md](OBJECTS.md).
