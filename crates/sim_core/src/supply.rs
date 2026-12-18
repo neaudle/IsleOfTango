@@ -217,11 +217,15 @@ impl Sim {
     /// The station a lifted part is walking home to, if this resident has one in
     /// their hands: the walk back is the same plan, walked the other way, and a
     /// worked-down part taken off the station's shelf is carried by the same
-    /// hands, back to the depot that made it.
+    /// hands, back to the depot that made it. A keeper already standing in the
+    /// room the part is for has no walk to take: the part stays in their hands
+    /// and the order stays open, so a shelf that will not take the lamp is
+    /// reported once, not asked again every few minutes.
     pub(super) fn carry_home(&self, i: Id) -> Option<Id> {
-        self.get(i)
-            .order
-            .filter(|carried| carried.lifted < Minute::MAX)
+        let a = self.get(i);
+        let room = a.room;
+        a.order
+            .filter(|carried| carried.lifted < Minute::MAX && carried.to != room)
             .map(|carried| carried.to)
     }
     /// The hands the station's orders belong to: the people posted to it, the
@@ -1128,8 +1132,35 @@ mod tests {
             count: 1,
             uses: wears - 10,
         };
-        stand_in(&mut sim, keeper, run.station);
-        sim.fill_order(keeper);
+        // The walk is walked, not teleported: every leg is timed, the keeper is
+        // travelling the whole way, and on the minute they stand in the station
+        // they are still scheduled - the lamp that cannot be put down must not
+        // cost them the rest of their day.
+        let mut from = run.depot;
+        for to in sim
+            .s
+            .data
+            .route_for(keeper, from, run.station)
+            .unwrap()
+        {
+            assert!(
+                sim.s.data.ferry_between(from, to).is_none(),
+                "the lamp is carried over the cape, not by ferry"
+            );
+            assert!(
+                !matches!(sim.s.data.rooms[to].portal, Portal::Sea),
+                "and walked, not rowed"
+            );
+            from = to;
+        }
+        while sim.get(keeper).room != run.station {
+            assert_eq!(sim.get(keeper).act, Travel, "walking all the way");
+            sim.advance(sim.get(keeper).end);
+        }
+        assert!(
+            sim.get(keeper).end > sim.s.clock.now,
+            "the keeper who cannot put the lamp down keeps their clock"
+        );
         sim.check();
         assert_eq!(
             lamp(&sim, run.shelf, run.part),
@@ -1163,6 +1194,36 @@ mod tests {
             supply_told(&sim),
             vec!["ask", "reserve", "carry", "defer"],
             "the walk is told as far as it came"
+        );
+
+        // Once the station's own lamp wears out, the keeper can put down the
+        // one they have been carrying. The original order is the one that closes.
+        sim.s.container_inventory[run.shelf][run.part] = ItemStack::default();
+        sim.edit(keeper).plan = Some(Plan {
+            packed: None,
+            errand: None,
+            act: Act::Supply,
+            to: run.station,
+            peer: None,
+            score: 1,
+        });
+        sim.advance(sim.get(keeper).end);
+        sim.check();
+        assert_eq!(sim.s.orders.len(), 1, "one ask, one line");
+        assert!(
+            sim.s.orders[0].filled.is_some(),
+            "the order that opened is the one that closes"
+        );
+        assert_eq!(
+            sim.s.orders[0].reserved,
+            ItemStack::default(),
+            "and nothing is left in the order's keeping"
+        );
+        assert_eq!(sim.s.stats.supplied, 1, "one lamp came down");
+        assert_eq!(
+            lamp(&sim, run.shelf, run.part),
+            (1, wears),
+            "the station's shelf has the carried lamp, whole"
         );
     }
 

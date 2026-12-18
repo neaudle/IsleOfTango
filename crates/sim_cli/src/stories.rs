@@ -763,8 +763,12 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
     let mut stories = Stories::default();
     let mut shared = 0;
     let mut prior = 0;
-    while sim.state().clock.now < 1440 * 12 {
-        sim.advance((sim.state().clock.now + 60).min(1440 * 12));
+    // Three weeks, not a fortnight: the help this story needs is one the island
+    // writes at the harbor quay, and the bay keeper's walks over the cape move
+    // the hour a pair of hands meet there. A fortnight has caught it and a
+    // fortnight has missed it; a working summer at the quay has not.
+    while sim.state().clock.now < 1440 * 21 {
+        sim.advance((sim.state().clock.now + 60).min(1440 * 21));
         for e in sim.state().events.iter().filter(|e| e.id > prior) {
             if let Payload::Exchange { aid: Some(aid), .. } = &e.payload {
                 let d = &sim.state().data;
@@ -1462,3 +1466,97 @@ fn resolved_hobby_trial_is_told_after_practice() {
     assert!(text.contains("After hours"), "{text}");
     assert!(text.contains("chose ") && text.contains(" over "), "{text}");
 }
+
+/// Temporary diagnostic for the Harbor-filtered bench chronicle.
+#[test]
+#[ignore]
+fn rec13_trace_harbor_bench() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut stories = Stories::default();
+    let mut prior = 0;
+    let mut shared = 0;
+    while sim.state().clock.now < 1440 * 12 {
+        sim.advance((sim.state().clock.now + 60).min(1440 * 12));
+        for e in sim.state().events.iter().filter(|e| e.id > prior) {
+            if let Payload::Exchange { aid: Some(aid), .. } = &e.payload {
+                let d = &sim.state().data;
+                let bench = d.people[aid.helper].job == e.room
+                    && d.people[aid.recipient].job == e.room
+                    && d.recipes.iter().any(|job| job.work_room == e.room);
+                println!(
+                    "AID id {} day {} room {} {} at {}, {} bench {}",
+                    e.id,
+                    e.time / 1440,
+                    d.rooms[e.room].key,
+                    d.rooms[e.room].name,
+                    d.rooms[e.room].name,
+                    d.settlements[d.district(e.room)].name,
+                    bench
+                );
+                if bench {
+                    shared += 1;
+                }
+            }
+            stories.observe(e);
+        }
+        prior = sim.state().stats.events;
+    }
+    println!("shared help at a shared bench: {shared}");
+    for (root, hand) in &stories.hands {
+        let d = &sim.state().data;
+        let told = stories.bench_help(d, hand).is_some();
+        let p = &hand.asked;
+        println!(
+            "HAND root {root} asked {} day {} room {} at {}, {} told {told}",
+            p.id,
+            p.time / 1440,
+            d.rooms[p.room].key,
+            d.rooms[p.room].name,
+            d.settlements[d.district(p.room)].name
+        );
+    }
+    for limit in [60usize, 20000usize] {
+        for who in [None, Some("harbor")] {
+            let text = stories.render(&sim, who, limit);
+            println!(
+                "RENDER follow {who:?} limit {limit}: rows {} bench {}",
+                text.lines().filter(|l| l.starts_with("**Day")).count(),
+                text.lines()
+                    .filter(|l| l.contains("A hand at the bench"))
+                    .count()
+            );
+        }
+    }
+}
+
+/// Temporary diagnostic for the material-walk story's trial verdict.
+#[test]
+#[ignore]
+fn rec13_trace_walk_story() {
+    for days in [3u64, 5, 7, 10, 14] {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut stories = Stories::default();
+        let mut trials = 0;
+        let mut pastime = 0;
+        let mut prior = 0;
+        while sim.state().clock.now < 1440 * days {
+            sim.advance((sim.state().clock.now + 60).min(1440 * days));
+            for event in sim.state().events.iter().filter(|e| e.id > prior) {
+                if matches!(&event.payload, Payload::Pastime { .. }) {
+                    pastime += 1;
+                }
+                stories.observe(event);
+            }
+            prior = sim.state().stats.events;
+        }
+        let text = stories.render(&sim, None, 500);
+        println!(
+            "WALK {days} days: {pastime} resolved trials, hours {}, meal {}",
+            text.contains("After hours"),
+            text.contains("chose ") && text.contains(" over ")
+        );
+    }
+}
+
+
+
