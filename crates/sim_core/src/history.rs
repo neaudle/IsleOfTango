@@ -38,6 +38,8 @@ pub enum Mark {
     Voyage,
     Find,
     Tale,
+    /// Care given, a favour accepted, something shared.
+    Kindness,
 }
 impl Mark {
     pub fn weight(self) -> i32 {
@@ -46,6 +48,7 @@ impl Mark {
             Mark::Friendship => 6,
             Mark::Mended | Mark::Birthday => 5,
             Mark::Gift | Mark::Find => 3,
+            Mark::Kindness => 2,
             Mark::First | Mark::Voyage | Mark::Tale => 2,
             // Everyday trouble is common; it should colour a place, not damn it.
             Mark::Refusal | Mark::Mishap | Mark::Storm => -1,
@@ -56,7 +59,7 @@ impl Mark {
     /// The mark an event earns, if it is worth remembering at all.
     pub fn of(e: &Event) -> Option<Mark> {
         Some(match (e.system.as_str(), e.kind.as_str()) {
-            ("social", "quarrel") => Mark::Quarrel,
+            ("social", "quarrel" | "feud") => Mark::Quarrel,
             ("social", "mend" | "amends") => Mark::Mended,
             ("social", "friends") => Mark::Friendship,
             ("social", "gift") => Mark::Gift,
@@ -68,6 +71,7 @@ impl Mark {
             (_, "voyage") => Mark::Voyage,
             (_, "find") => Mark::Find,
             (_, "tale") => Mark::Tale,
+            ("social", "care" | "share" | "accepted") => Mark::Kindness,
             _ => match e.outcome {
                 Outcome::Fine => return None,
                 Outcome::Refused => Mark::Refusal,
@@ -90,6 +94,7 @@ impl Mark {
             Mark::Voyage => "the Season of Sails",
             Mark::Find => "the Season of Finds",
             Mark::Tale => "the Season of Tales",
+            Mark::Kindness => "the Kind Season",
             Mark::First => "the Season of Beginnings",
         }
     }
@@ -111,6 +116,7 @@ impl Mark {
             Mark::Voyage => "{a} set out from {at}",
             Mark::Find => "{a} found something at {at}",
             Mark::Tale => "{a} told {b} a tale at {at}",
+            Mark::Kindness => "{a} did {b} a kindness at {at}",
         }
     }
     /// The nickname a place earns when this is what it is known for.
@@ -127,6 +133,7 @@ impl Mark {
             Mark::Voyage => "Farewell Steps",
             Mark::Find => "Finders' Nook",
             Mark::Tale => "the Telling Place",
+            Mark::Kindness => "Good Neighbours' Corner",
             Mark::First => "the Old Start",
         }
     }
