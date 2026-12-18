@@ -22,6 +22,13 @@
 //! checked against the same roads, weather and room capacities as every other
 //! plan, and carries the part in the order itself, so a tool the depot lends out
 //! for a shift is not also walked over the cape.
+//!
+//! The same walk carries the worked-down part home. A station keeps its part
+//! until a replacement comes over the cape; the hands that bring the fresh one
+//! take the worn one off its shelf and hand it into the depot's own bin for spent
+//! parts, on the walk the island already walks. Nothing is asked for it and no
+//! second walk is walked for it, and a spent part is never counted as the depot's
+//! serviceable stock: a lamp worked out is not a spare.
 use super::*;
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
@@ -42,6 +49,16 @@ const ROAD_WIND_KMH: u64 = 56;
 /// lamp is the island's own: the ferry depot makes it and hangs it on its own
 /// cabinet, and the tower's lamp and the fog signal are both kept with one.
 const PART: &str = "signal-lamp";
+/// The depot's bin for parts that are worked out, read from content. A spent
+/// part is handed into this and never onto the cabinet a spare is counted on, so
+/// the shop that made the part is where a worn one belongs and the depot's
+/// serviceable stock is untouched by it.
+const SPENT_BIN: &str = "bay-ferry-spent-bin";
+/// The share of a made part's uses that is left before a station is counted out
+/// of it: a quarter, of a thing made with two hundred. A part worked down to that
+/// is no longer the station's to keep: it goes home to the shop that made it, on
+/// the next walk that is walked that way anyway.
+const WEAR_WORN: usize = 4;
 
 /// Where a part is asked at and where it is wanted: the depot and its own
 /// cabinet, the station and its own shelf, every id read from content.
@@ -51,12 +68,18 @@ pub(super) struct Run {
     pub(super) part: Id,
     /// The depot room it is asked at.
     pub(super) depot: Id,
-    /// The depot's container, which is the stock that can be spoken for.
+    /// The depot's container of serviceable parts, which is the stock that can
+    /// be spoken for: the island's first storage container of the depot room, in
+    /// content order, and never the bin a spent part is handed into.
     pub(super) cabinet: Id,
     /// The station room it is wanted at.
     pub(super) station: Id,
     /// The station's container, which is where the part is put.
     pub(super) shelf: Id,
+    /// The depot's container for parts that are worked out, which is where a
+    /// worn one is handed in on the way back. It is not the cabinet a spare is
+    /// counted on.
+    pub(super) bin: Id,
 }
 
 impl Sim {
@@ -72,26 +95,40 @@ impl Sim {
             .iter()
             .position(|c| c.category == "storage" && c.room == Some(depot))?;
         let shelf = d.containers.iter().position(|c| c.key == STATION_SHELF)?;
+        let bin = d.containers.iter().position(|c| c.key == SPENT_BIN)?;
         (d.district(station) == town).then_some(Run {
             part,
             depot,
             cabinet,
             station,
             shelf,
+            bin,
         })
     }
     /// How many of a part lie in one of the island's own containers.
     fn stock(&self, container: Id, part: Id) -> usize {
         self.s.container_inventory[container][part].count
     }
+    /// The part lying in one of the island's own containers, worked down past
+    /// what a station keeps: a quarter or less of the uses it was made with, and
+    /// still a thing that can be carried. A whole part is the station's to keep,
+    /// and a part with no uses left is no longer a part at all.
+    fn worn_part(&self, shelf: Id, part: Id) -> Option<usize> {
+        let worn = self.s.container_inventory[shelf][part];
+        let made = self.s.data.items[part].uses;
+        (worn.count > 0 && worn.uses > 0 && worn.uses * WEAR_WORN <= made).then_some(worn.uses)
+    }
     /// Whether one of the island's own containers can take a part right now: it
     /// is furniture standing in a room, the part's own slot on it is empty, and
     /// there is a place left on it. A part is never put on top of a part that is
-    /// already lying there.
+    /// already lying there. The depot's bin for spent parts is not one of the
+    /// island's shelves for a whole part: a spare is never laid among the spent
+    /// parts, and only a part that is worked out is ever handed into that bin.
     fn part_fits(&self, container: Id, part: Id) -> bool {
         let box_ = &self.s.data.containers[container];
         box_.category == "storage"
             && box_.room.is_some()
+            && box_.key != SPENT_BIN
             && box_.capacity
                 > self.s.container_inventory[container]
                     .iter()
@@ -178,7 +215,9 @@ impl Sim {
         Some(run)
     }
     /// The station a lifted part is walking home to, if this resident has one in
-    /// their hands: the walk back is the same plan, walked the other way.
+    /// their hands: the walk back is the same plan, walked the other way, and a
+    /// worked-down part taken off the station's shelf is carried by the same
+    /// hands, back to the depot that made it.
     pub(super) fn carry_home(&self, i: Id) -> Option<Id> {
         self.get(i)
             .order
@@ -294,6 +333,7 @@ impl Sim {
             shelf: run.shelf,
             request,
             lifted: Minute::MAX,
+            home: false,
         });
         self.log(
             i,
@@ -312,26 +352,31 @@ impl Sim {
         );
         true
     }
-    /// The order one resident's walk is for, as the book's line and its id.
+    /// The order one resident's walk is for, as the book's line and its id: the
+    /// line that sent them out, whether they are walking a part over the cape to
+    /// the station that asked for it or carrying its worked-down twin home.
     fn order_of(&self, i: Id) -> Option<(u64, Order)> {
         let carried = self.get(i).order?;
         self.assigned_order(i, &carried)
     }
     /// The book's line a part record belongs to, read from the record itself:
-    /// the open line that names this resident as its carrier and asks the same
-    /// part at the same station. It is read from the record, not from the
-    /// resident's own keeping, so it still answers on the minute that keeping is
-    /// cleared - a walk given up on cannot release what it can no longer name.
+    /// the line that names this resident as its carrier and names the same part -
+    /// the open line a walk out is walking, or the filled line a worked-down part
+    /// is walking home. It is read from the record, not from the resident's own
+    /// keeping, so it still answers on the minute that keeping is cleared - a walk
+    /// given up on cannot release what it can no longer name.
     fn assigned_order(&self, i: Id, carried: &CarriedPart) -> Option<(u64, Order)> {
         self.s
             .orders
             .iter()
             .enumerate()
             .find(|(_, line)| {
-                line.carrier == Some(i)
-                    && line.part == carried.part
-                    && line.station == carried.to
-                    && line.filled.is_none()
+                let mine = line.carrier == Some(i) && line.part == carried.part;
+                if carried.home {
+                    mine && line.depot == carried.to && line.filled.is_some()
+                } else {
+                    mine && line.station == carried.to && line.filled.is_none()
+                }
             })
             .map(|(k, line)| (k as u64 + 1, *line))
     }
@@ -411,11 +456,19 @@ impl Sim {
     /// and a shelf that is out of room leaves the part in the hands that carried
     /// it: a lamp is never put on top of the lamp that is already lying there.
     /// The order is closed the minute it is filled and stays in the book closed:
-    /// what the depot gave up is not made back on its own shelf.
+    /// what the depot gave up is not made back on its own shelf. And the
+    /// station's worked-down part goes back the way the fresh one came, in the
+    /// same hands, on the same walk walked the other way.
     pub(super) fn fill_order(&mut self, i: Id) {
         let Some(carried) = self.get(i).order.filter(|line| line.lifted < Minute::MAX) else {
             return;
         };
+        // A part walked the other way is handed into the depot's own bin for
+        // spent parts, on the minute the hands that carried it walk in.
+        if carried.home {
+            self.hand_in(i, carried);
+            return;
+        }
         let Some((order, line)) = self.order_of(i) else {
             return;
         };
@@ -433,12 +486,25 @@ impl Sim {
             self.s.data.rooms[place].name.clone(),
         );
         let mut held = line.reserved;
+        // A station keeps its part until a replacement walks in, and the same
+        // hands carry the worked-down one back over the cape. It comes off the
+        // shelf the minute the fresh one is put on it: one part for one part, in
+        // one minute, and the station's own shelf is never left without a lamp.
+        let taken = if at_home && self.worn_part(carried.shelf, carried.part).is_some() {
+            std::mem::take(&mut self.s.container_inventory[carried.shelf][carried.part])
+        } else {
+            ItemStack::default()
+        };
         let landed = self.give_part_in(named, place, carried.part, &mut held);
         self.s.orders[k].reserved = held;
         let Some(box_) = landed else {
             // The part has nowhere to be put down: the keeper who lifted it is
             // still the one carrying it, the order is still open and still
-            // theirs, and the order keeps its share of the accounting.
+            // theirs, and the order keeps its share of the accounting. Nothing
+            // was swapped, so a part taken off the shelf goes back on it.
+            if taken.count > 0 {
+                self.s.container_inventory[carried.shelf][carried.part] = taken;
+            }
             self.log(
                 i,
                 "supply",
@@ -457,13 +523,11 @@ impl Sim {
             return;
         };
         self.s.orders[k].filled = Some(self.s.clock.now);
-        self.s.orders[k].carrier = None;
         self.s.stats.supplied += 1;
         let (stock, shelf) = (
             self.s.container_inventory[box_][carried.part].count,
             self.s.data.containers[box_].name.clone(),
         );
-        self.edit(i).order = None;
         self.log(
             i,
             "supply",
@@ -476,6 +540,147 @@ impl Sim {
                 from: carried.from,
                 to: carried.to,
                 stage: Supply::Delivered,
+            },
+            vec![carried.request],
+        );
+        // The order is nobody's errand once it is filled - unless the same hands
+        // have the station's worked-down part in them, and the walk the island
+        // already walks back over the cape is the one that carries it home.
+        if taken.count == 0 {
+            self.s.orders[k].carrier = None;
+            self.edit(i).order = None;
+        } else {
+            self.walk_worn_home(i, order, carried, taken, self.s.clock.now);
+        }
+    }
+    /// The station's worked-down part taken up by the hands that brought its
+    /// replacement: it is written into the keeper's own keeping, the filled order
+    /// keeps its carrier for the walk back, and the record reads the other way
+    /// round - the station's room is where it was taken up, the depot's is where
+    /// it is for, and the depot container it is for is the bin spent parts go in.
+    /// Nothing is asked for it, no second walk is walked for it, and a station
+    /// whose shelf holds a whole part sends nothing home.
+    fn walk_worn_home(
+        &mut self,
+        i: Id,
+        order: u64,
+        carried: CarriedPart,
+        worn: ItemStack,
+        now: Minute,
+    ) {
+        let Some(run) = self.supply_run() else {
+            return;
+        };
+        let k = (order - 1) as usize;
+        let (part, at, to) = (
+            self.s.data.items[carried.part].name.clone(),
+            self.s.data.rooms[carried.to].name.clone(),
+            self.s.data.rooms[carried.from].name.clone(),
+        );
+        let (made, uses) = (self.s.data.items[carried.part].uses, worn.uses);
+        self.edit(i).inventory[carried.part] = worn;
+        self.edit(i).order = Some(CarriedPart {
+            part: carried.part,
+            cabinet: run.bin,
+            from: carried.to,
+            to: carried.from,
+            shelf: carried.shelf,
+            request: carried.request,
+            lifted: now,
+            home: true,
+        });
+        self.s.orders[k].carrier = Some(i);
+        self.log(
+            i,
+            "supply",
+            "carry",
+            None,
+            format!("{part}: worn to {uses} of {made} uses, taken up at the {at} for the {to}"),
+            Payload::Supply {
+                order,
+                part: carried.part,
+                from: carried.to,
+                to: carried.from,
+                stage: Supply::Lifted,
+            },
+            vec![carried.request],
+        );
+    }
+    /// The worked-down part handed into the depot's own bin for spent parts, in
+    /// the minute the carrier walks in: it leaves their hands for a bin that is
+    /// not the cabinet a spare is counted on, so the depot's serviceable stock is
+    /// left exactly as it stood. A depot with no room on its bin keeps the part in
+    /// the hands that carried it, and the island says so.
+    fn hand_in(&mut self, i: Id, carried: CarriedPart) {
+        let Some((order, _)) = self.order_of(i) else {
+            return;
+        };
+        let k = (order - 1) as usize;
+        let bin = carried.cabinet;
+        let (box_, part, from, to) = (
+            self.s.data.containers[bin].name.clone(),
+            self.s.data.items[carried.part].name.clone(),
+            self.s.data.rooms[carried.from].name.clone(),
+            self.s.data.rooms[carried.to].name.clone(),
+        );
+        let worn = self.get(i).inventory[carried.part];
+        let uses = worn.uses;
+        if worn.count == 0 {
+            // Nothing is in the hands to hand in: the walk is over all the same.
+            self.edit(i).order = None;
+            self.s.orders[k].carrier = None;
+            return;
+        }
+        // Only the bin spent parts belong in, and only that bin: the cabinet the
+        // island's spares are counted on is not a place a worked-out part is hung,
+        // and a bin that is full leaves the part in the hands that carried it.
+        let free = {
+            let spent = &self.s.data.containers[bin];
+            spent.category == "storage"
+                && spent.key == SPENT_BIN
+                && spent.room == Some(carried.to)
+                && spent.capacity
+                    > self.s.container_inventory[bin]
+                        .iter()
+                        .map(|slot| slot.count)
+                        .sum::<usize>()
+                && self.s.container_inventory[bin][carried.part].count == 0
+        };
+        if !free {
+            self.log(
+                i,
+                "supply",
+                "defer",
+                None,
+                format!("{part}: the {to} has no room on its {box_}, the keeper keeps it"),
+                Payload::Supply {
+                    order,
+                    part: carried.part,
+                    from: carried.from,
+                    to: carried.to,
+                    stage: Supply::Deferred,
+                },
+                vec![carried.request],
+            );
+            return;
+        }
+        self.s.container_inventory[bin][carried.part] = worn;
+        self.edit(i).inventory[carried.part] = ItemStack::default();
+        self.edit(i).order = None;
+        self.s.orders[k].carrier = None;
+        self.s.stats.returned += 1;
+        self.log(
+            i,
+            "supply",
+            "returned",
+            None,
+            format!("{part}: worked down to {uses} uses, handed in at the {to} on the {box_}"),
+            Payload::Supply {
+                order,
+                part: carried.part,
+                from: carried.from,
+                to: carried.to,
+                stage: Supply::Returned,
             },
             vec![carried.request],
         );
@@ -917,14 +1122,19 @@ mod tests {
             sim.s.orders[0].reserved.count, 1,
             "and walked in the order's keeping"
         );
-        sim.s.container_inventory[run.shelf][run.part] = ItemStack { count: 1, uses: 3 };
+        // The lamp the station found for itself is a whole one: the station's to
+        // keep, and not one for the keeper to carry home.
+        sim.s.container_inventory[run.shelf][run.part] = ItemStack {
+            count: 1,
+            uses: wears - 10,
+        };
         stand_in(&mut sim, keeper, run.station);
         sim.fill_order(keeper);
         sim.check();
         assert_eq!(
             lamp(&sim, run.shelf, run.part),
-            (1, 3),
-            "the station's own worn lamp is not written over"
+            (1, wears - 10),
+            "the station's own lamp is not written over"
         );
         let held = sim.s.orders[0].reserved;
         assert_eq!(
@@ -1067,6 +1277,195 @@ mod tests {
             sim.s.orders[1].asked,
             sim.s.orders.len(),
             sim.s.stats.supplied
+        );
+    }
+
+    /// The same walk walked back with the lamp it came for. A station keeps its
+    /// part until a replacement comes over the cape, and the hands that bring the
+    /// fresh one take the worked-down one off its shelf and hand it into the
+    /// depot's own bin for spent parts - the depot's serviceable stock is left
+    /// exactly as it stood, because a lamp worked out is not a spare.
+    #[test]
+    fn the_worn_lamp_walks_home_with_the_keeper_that_brought_the_new_one() {
+        let (mut sim, run, keeper) = a_keeper_with_a_spoken_for_lamp();
+        let made = sim.s.data.items[run.part].uses;
+        let worn = made / WEAR_WORN;
+        assert!(
+            worn * WEAR_WORN <= made,
+            "the lamp the station is out of is a worked-down one"
+        );
+        // The light's own shelf holds the lamp its own shifts have worked down;
+        // the bay's cabinet has given its one lamp up to this very walk, and its
+        // bin for spent parts has never held one.
+        sim.s.container_inventory[run.shelf][run.part] = ItemStack {
+            count: 1,
+            uses: worn,
+        };
+        assert_eq!(
+            lamp(&sim, run.bin, run.part),
+            (0, 0),
+            "the depot's bin starts empty"
+        );
+        // Every lamp the island owns: at the depot, at the station, in the depot's
+        // bin for spent parts, in the order's keeping and in a keeper's hands.
+        // What the island has before the walk is what it has after it.
+        let lamps = |sim: &Sim| {
+            sim.s.container_inventory[run.cabinet][run.part].count
+                + sim.s.container_inventory[run.shelf][run.part].count
+                + sim.s.container_inventory[run.bin][run.part].count
+                + sim.s.orders[0].reserved.count
+                + sim.get(keeper).inventory[run.part].count
+        };
+        let asked_for = lamps(&sim);
+        assert_eq!(
+            sim.stock(run.cabinet, run.part),
+            0,
+            "the depot has given its one lamp to this walk"
+        );
+        // The walk out, walked as the island walks it: lifted at the depot,
+        // carried over the cape, put on the station's own shelf.
+        stand_in(&mut sim, keeper, run.depot);
+        sim.lift_order(keeper);
+        stand_in(&mut sim, keeper, run.station);
+        sim.fill_order(keeper);
+        sim.check();
+        assert_eq!(
+            lamp(&sim, run.shelf, run.part),
+            (1, made),
+            "the station keeps the fresh lamp, whole"
+        );
+        assert_eq!(
+            sim.get(keeper).inventory[run.part],
+            ItemStack {
+                count: 1,
+                uses: worn
+            },
+            "the worked-down lamp is in the hands that brought the new one"
+        );
+        assert_eq!(
+            lamp(&sim, run.bin, run.part),
+            (0, 0),
+            "nothing is handed in on the way out"
+        );
+        assert_eq!(
+            sim.carry_home(keeper),
+            Some(run.depot),
+            "the way home is the same plan, walked the other way"
+        );
+        // And the keeper walks it, part in hand, on the walk the island already
+        // offers them for the way back.
+        sim.run_plan(
+            keeper,
+            Plan {
+                packed: None,
+                errand: None,
+                act: Act::Supply,
+                to: run.depot,
+                peer: None,
+                score: 1,
+            },
+        );
+        // The way home is walked as the island walks it: leg by leg, on the same
+        // plan, on the keeper's own clock, until the depot's bin has the lamp.
+        let by = sim.s.clock.now + 1440;
+        while sim.s.stats.returned == 0 && sim.s.clock.now < by {
+            sim.advance(sim.s.clock.now + 1);
+        }
+        sim.check();
+        assert_eq!(
+            sim.s.stats.returned,
+            1,
+            "the keeper walks the worn lamp in to the depot: {:?}",
+            supply_told(&sim)
+        );
+        sim.check();
+        // What the island told, in the order it told it: asked, spoken for,
+        // lifted, put down, taken up again, and handed in at the shop that made
+        // the lamp - one part out, one part home, and no walk walked for either.
+        assert_eq!(
+            supply_told(&sim),
+            vec!["ask", "reserve", "carry", "deliver", "carry", "returned"],
+            "one part, one way home, on the walk the island already walks"
+        );
+        let told = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.system == "supply" && e.kind == "returned")
+            .expect("the island told of the hand in");
+        assert_eq!(
+            sim.get(keeper).room,
+            run.depot,
+            "handed in on the minute the keeper walks in at the depot"
+        );
+        assert!(
+            matches!(
+                told.payload,
+                Payload::Supply {
+                    stage: Supply::Returned,
+                    from,
+                    to,
+                    ..
+                } if from == run.station && to == run.depot
+            ),
+            "the station's own room walked to the depot's own room"
+        );
+        // The consequence, read where it lands: the depot's bin holds the
+        // station's lamp, wear and all, and the depot's serviceable stock is not
+        // one lamp the richer for the walk back.
+        assert_eq!(
+            lamp(&sim, run.bin, run.part),
+            (1, worn),
+            "the depot's bin holds the worked-down lamp, wear and all"
+        );
+        assert_eq!(
+            (sim.stock(run.cabinet, run.part), lamps(&sim)),
+            (0, asked_for),
+            "a worked-out lamp is not a spare: the depot's serviceable stock is as it stood, and no lamp is lost on the road"
+        );
+        assert_eq!(
+            sim.get(keeper).inventory[run.part],
+            ItemStack::default(),
+            "the lamp is out of the carrier's hands"
+        );
+        assert!(
+            sim.get(keeper).order.is_none(),
+            "and the keeper carries nothing on from it"
+        );
+        assert_eq!(
+            sim.s.orders[0].carrier, None,
+            "the order is nobody's errand once it is handed in"
+        );
+        assert!(
+            sim.s.orders[0].filled.is_some(),
+            "the walk out stays filled: {:?}",
+            sim.s.orders[0]
+        );
+        assert_eq!(
+            sim.s.stats.returned, 1,
+            "one part, one way home, counted once"
+        );
+        assert_eq!(
+            sim.s.stats.supplied, 1,
+            "and the walk out is the walk it rode on"
+        );
+        // The spent lamp in the depot's bin is not a spare the light is served by
+        // and not a shelf the midnight count reads as fed: the station has its
+        // fresh lamp, so the book is left as it stands.
+        sim.write_orders();
+        assert_eq!(
+            sim.s.orders.len(),
+            1,
+            "one ask, one way home, one line in the book: {:?}",
+            sim.s.orders
+        );
+        println!(
+            "  worn lamp: {worn} of {made} uses, carried from the {} to the {} by keeper {keeper}: bin {}, cabinet {}, shelf {}",
+            sim.s.data.rooms[run.station].key,
+            sim.s.data.rooms[run.depot].key,
+            lamp(&sim, run.bin, run.part).0,
+            lamp(&sim, run.cabinet, run.part).0,
+            lamp(&sim, run.shelf, run.part).0,
         );
     }
 }

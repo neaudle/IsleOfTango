@@ -1,5 +1,75 @@
 # Development handoff
 
+## 18 December 2026 / LightPartsReturn recovery: the worn lamp walks home (done, one focused check, committed)
+
+Objective (overnight task Recover13): apply only the return-trip behaviour saved at
+`refs/isle-pilot/recovery/12-LightPartsReturn` (a stash, first parent `03b0110`, this checkout's
+parent) to the current LightStockConserve source, and prove one worn part comes back to the
+Lantern Bay depot on an existing return trip without changing the stock count of serviceable
+parts. No LightStockConserve source was replaced: `supply.rs`, `state.rs` and `events.rs` were
+extended where the return leg touches them, and the five committed supply tests are untouched
+logic.
+
+Ported, in the draft's own shape: `CarriedPart.home` (`#[serde(default)]`), `Stats.returned`,
+`Supply::Returned`, `worn_part` (a quarter of the made uses left, `WEAR_WORN = 4`), the take-up of
+the station's worked-down part inside `fill_order`, the walk home that `carry_home` already
+offers, and the hand-in on the minute the keeper walks in.
+
+Deliberately NOT ported, because the draft predates LightStockConserve's invariants and its
+return leg broke them: it wrote container slots directly
+(`container_inventory[..][part] = ..`) in both directions, teleported a part the depot could not
+take back onto the station's shelf from the depot, and handed the worn lamp into the depot's
+serviceable cabinet, which is exactly the "changes the stock count of serviceable parts" the task
+forbids (its own test asserted the cabinet going 0 to 1). It also added a `start(Wait, ..)` branch
+in `actions.rs::arrive` that the arrival rules already cover, so `actions.rs` is unchanged.
+
+Adapted to the current rules instead: the swap at the station is one transfer - the worked-down
+lamp comes off the shelf, the fresh one lands in the freed slot, in the same minute, so the
+station is never left without a lamp and no lamp is written over (`part_fits`/`give_part_in`
+invariants kept); the worn lamp is handed into a new authored bin for spent parts
+(`content/containers/storage/0022-bay-ferry-spent-bin.toml`, `bay-ferry-spent-bin`, in the ferry
+depot, one ordinal after the cabinet so `supply_run`'s cabinet lookup and `bootstrap`'s tool
+hanging are unchanged); `part_fits` will not lay a whole part on that bin, and `hand_in` writes
+only into that bin, never onto the cabinet. A full bin leaves the part in the keeper's hands and
+tells `supply/defer`, matching the drafted "a part with nowhere to be put down" limit.
+
+Test adapted with it: `a_station_shelf_that_is_full_keeps_the_lamp_in_hand` set the station's own
+lamp to `uses 3`, which is now by definition a part that goes home, so the delivery succeeds and
+the test's own invariant (nothing written over, the carried lamp stays in hand) never runs. Its
+station lamp is now `uses wears - 10` - a whole one, and still a wear the fresh lamp cannot be
+confused with. Nothing else in the file was touched.
+
+Status: VERIFIED by the focused checks, then committed.
+`cargo test --locked -j 2 -p sim_core --lib the_worn_lamp_walks_home` (debug) -> `1 passed; 0
+failed; 121 filtered out` in 3.14s, printing "worn lamp: 50 of 200 uses, carried from the
+light-store to the bay-ferry by keeper 77: bin 1, cabinet 0, shelf 1". Its assertions are the
+consequence: the depot's cabinet holds 0 lamps the minute the walk starts and 0 the minute the
+lamp is handed in, every lamp the island owns is still accounted for, the station keeps the fresh
+lamp whole, the bin holds the worn one with its wear, the keeper's hands are empty, the tell is
+`ask, reserve, carry, deliver, carry, returned`, and the midnight count writes no new line.
+`cargo test --locked -j 2 -p sim_core --lib supply::tests` -> `6 passed; 0 failed; 116 filtered
+out` in 12.03s, the five committed LightStockConserve tests with it (the reviewer asked for the
+delivery and its fixes to be tested together with the change). `cargo fmt -p sim_core -- --check`
+and `git diff --check` clean. The first two runs of the module check caught two real regressions
+(a depot's own spare dropped into the spent bin by `part_place`'s room fallback, and the full-shelf
+test's worn fixture), both fixed above.
+Not run, on purpose (this slice's budget): the rest of the kernel suite, the month scenario, the
+doctor, release builds, any long trace. Transient evidence stays in the ignored `target/`
+(`rec12-test.log`, `rec12-module.log`, `rec12-fmt.log`, `rec12-supply.diff`).
+
+Limits kept as drafted: one part, one way home, only on a walk the island already walks; the bin
+has one slot per part; a spent lamp is not mended, so a bin part leaves the island's serviceable
+stock for good; a station with no part of its own sends nothing home; the walk ignores weather;
+one part, one station, one depot, one delivery per order; nothing asked across the water. The new
+content container is read by every world build (including the doctor's five scenarios) and only
+the supply module reads it; no run-level count of returns exists yet. Next, if picked up: a shop
+that mends a spent part, a part of its own for the fog signal, return loads, then a wider suite
+and the doctor.
+
+REVIEW NOTE: this is the `LightPartsReturn` recovery the interrupted launch left behind; nothing
+was merged or pushed, and no other checkout was touched. `LighthousePurpose` overlap is still
+unverified: that Cline worktree stayed live, so a window without live overlap was never observed.
+
 ## 17 December 2026 / LightStockConserve: the three review blockers in LightStockRun (done, one focused check, committed)
 
 Objective (overnight task LightStockConserve): fix only the inventory invariants the review of `ce6356b`

@@ -44,6 +44,14 @@ pub struct CarriedPart {
     /// The minute the part came into hand, or `Minute::MAX` while the depot's
     /// stock is only set aside: the part is in the hands from that minute.
     pub lifted: Minute,
+    /// The walk is the one home: the part lies in the hands and is carried back
+    /// to the depot it came from, so `from` is the station room, `to` the depot
+    /// room, `shelf` the shelf it was taken off and `cabinet` the depot container
+    /// it is handed into. A part only spoken for at the depot is never one of
+    /// these, and no part of this kind is counted as the depot's serviceable
+    /// stock: a worked-down part is not a spare.
+    #[serde(default)]
+    pub home: bool,
 }
 
 /// One line of the island's order book: a station's store short of one part,
@@ -266,6 +274,10 @@ pub struct Stats {
     /// own store asked for one.
     #[serde(default)]
     pub supplied: u64,
+    /// Worked-down parts carried by hand from a station back to the depot that
+    /// sent the fresh one over: one part, one way home, counted once each.
+    #[serde(default)]
+    pub returned: u64,
     /// Shifts spent at a place that had nothing to do the job with: the work
     /// was done, the thing it was for was not kept.
     #[serde(default)]

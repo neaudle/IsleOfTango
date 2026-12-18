@@ -1,0 +1,5 @@
+key = "bay-ferry-spent-bin"
+name = "Depot spent-parts bin"
+category = "storage"
+capacity = 6
+location = "bay-ferry"
