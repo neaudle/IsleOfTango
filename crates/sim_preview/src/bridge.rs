@@ -62,7 +62,7 @@ fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
         .sum()
 }
 impl Frame {
-    fn read(s: &Sim, selected: Id) -> Self {
+    pub(crate) fn read(s: &Sim, selected: Id) -> Self {
         let poses = s
             .state()
             .data
