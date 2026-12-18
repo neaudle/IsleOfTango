@@ -468,6 +468,11 @@ impl Sim {
         }
     }
 
+    /// Why the resident is doing what they last chose, in one line.
+    pub fn why(&self, i: Id) -> Option<String> {
+        self.get(i).weighed.first()?.why.as_ref().map(Reason::explain)
+    }
+
     /// The intention a taken plan leaves the resident holding.
     pub(super) fn intend(&mut self, i: Id, plan: &Plan) {
         let Some(why) = &plan.why else { return };
@@ -605,20 +610,8 @@ impl Sim {
             }
         }
         let best = options[chosen].clone();
-        let brief: Vec<String> = options
-            .iter()
-            .map(|o| {
-                format!(
-                    "{:?}@{}={} [{}]",
-                    o.act,
-                    o.to,
-                    o.score,
-                    o.why.as_ref().map(Reason::explain).unwrap_or_default()
-                )
-            })
-            .collect();
         let mut trace = format!(
-            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?} | {}",
+            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?} | {:?}",
             a.hunger,
             a.fatigue,
             a.strain,
@@ -627,7 +620,7 @@ impl Sim {
             cx.noise,
             cx.avoid,
             self.s.data.index.counters[a.room].map(|k| self.s.stock[k]),
-            brief.join("; ")
+            options
         );
         for (&k, &until) in &a.retry_meal {
             if until > now
@@ -737,6 +730,33 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn every_option_explains_itself_and_an_intention_is_carried_on_or_dropped() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.advance(9 * 60);
+        let i = (0..sim.agents.len())
+            .find(|&i| sim.choose(i).0.act == Work)
+            .expect("someone works at nine");
+        let (plan, _, weighed, _) = sim.choose(i);
+        let why = plan.why.clone().unwrap();
+        assert_eq!((why.provider.as_str(), why.need), ("work", Need::Purpose));
+        assert!(weighed.iter().all(|o| o.why.is_some()));
+        assert!(why.explain().starts_with("purpose"), "{}", why.explain());
+        // Held as an intention, the same shift is carried on and worth more.
+        sim.edit(i).intention = None;
+        let bare = sim.choose(i).0.score;
+        sim.intend(i, &plan);
+        let held = sim.get(i).intention.unwrap();
+        let again = sim.choose(i).0;
+        let w = again.why.unwrap();
+        assert!(w.committed && w.interrupted.is_none());
+        assert_eq!(again.score, bare + held.commitment);
+        // Hunger overrules it, and the reason says what was dropped.
+        sim.edit(i).hunger = 420;
+        let meal = sim.choose(i).0;
+        assert_eq!(meal.act, Eat);
+        assert_eq!(meal.why.unwrap().interrupted, Some(Need::Purpose));
+    }
     #[test]
     fn a_forecast_gale_keeps_a_resident_ashore_and_sends_a_visitor_home() {
         let mut sim = Sim::new(42, VILLAGE);
