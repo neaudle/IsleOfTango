@@ -198,6 +198,9 @@ pub enum Supply {
     Lifted,
     /// The part is on the station's own shelf and the order is filled.
     Delivered,
+    /// The station's worn part is handed into the depot's own inventory, on the
+    /// carrier's way back over the cape.
+    Returned,
     /// The order stands over: the depot has none, no route runs to it, the
     /// weather gives no window, or the carrier turned back.
     Deferred,
