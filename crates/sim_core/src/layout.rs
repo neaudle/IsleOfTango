@@ -521,11 +521,10 @@ impl Content {
     }
 
     /// The workplace whose harvest is done in this outpost room, if any.
-    pub fn field_workplace(&self, room: Id) -> Option<Id> {
+    pub fn field_workplace(&self, room: Id, job: Id) -> bool {
         self.resources
             .iter()
-            .find(|r| r.field == Some(room))
-            .map(|r| r.work)
+            .any(|r| r.field == Some(room) && r.work == job)
     }
 
     pub fn district(&self, room: Id) -> Id {
