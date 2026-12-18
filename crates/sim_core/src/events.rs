@@ -41,6 +41,9 @@ pub enum Payload {
     },
     Harvest {
         site: Id,
+        /// The harvested resource. Several resources can share one site.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resource: Option<Id>,
         kg: usize,
         #[serde(default)]
         destination: Option<Id>,
