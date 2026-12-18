@@ -1,5 +1,11 @@
 # Development handoff
 
+## 17 December 2026 / LightStockRun: one supply run to Storm Cape Light (in progress)
+
+Objective (overnight task LightStockRun): give Storm Cape Light one observable low-stock supply run from the existing Lantern Bay shore depot. No off-island route, no respawn, one delivery per order, existing route rules and keeper behavior kept. Working only in `C:/Users/you/IsleOfTango-cline-continuous`; heavy builds capped at `-j 2`; one focused test only.
+
+Plan on the table: authored part `signal-lamp` (existing item), depot `bay-ferry` and its existing tool cabinet, station shelf `light-store-shelf` (new container file), orders in a persistent order book `State.orders`, `Act::Supply` walk on the authored trail, typed `supply/*` and `work/dark` events, keeper offer scored in `planning.rs` beside the existing fetch. Status: writing the slice.
+
 ## 17 December 2026 / Preview playtest feedback (open)
 
 User report from the merged desktop preview; causes are not yet verified. Handoff only; do not automatically launch work.

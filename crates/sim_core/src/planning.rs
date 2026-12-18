@@ -134,6 +134,18 @@ impl Sim {
         {
             add(Act::Fetch, asked.from, work + 45, None);
         }
+        // A station whose own shelf is out of a part the shore depot has is
+        // worth the walk over the cape: the keeper sees their own empty shelf,
+        // the depot they may enter, and the road they may walk. The run is worth
+        // the shift it stands in for and no more, so it is done on the clock the
+        // work it frees is done on.
+        if p.machine.is_none()
+            && (8..17).contains(&hour)
+            && now / 1440 % 7 < 5
+            && let Some(run) = self.order_offer(i)
+        {
+            add(Act::Supply, run.depot, work + 40, None);
+        }
         add(Rest, p.home, a.strain / 3 + a.cold + a.fatigue / 23, None);
         // What the resident does for the pleasure of it. The island has always
         // known this hour: a body with nothing on hand goes to the room it
