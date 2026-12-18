@@ -3,13 +3,17 @@
 use super::*;
 
 /// What a body carries in one trip, kilograms.
-const HAND_KG: usize = 12;
+pub(crate) const HAND_KG: usize = 12;
 /// Minutes of a shift a haul has to spend on the road.
 const HAUL_SHIFT: u64 = 100;
 /// A shift is spent hauling once this many shifts' harvest lies at the source.
 const HAUL_AT: usize = 4;
 /// Harvesting stops when this many shifts' harvest lies at the source.
 const FIELD_FULL: usize = 10;
+/// Minutes of walking one fetched kilogram has to be worth. A walk for a pinch
+/// of material is a shift wasted, the way a haul is only worth the shift it
+/// spends on the road.
+const FETCH_MINUTES_PER_KG: u64 = 40;
 
 impl Sim {
     pub(super) fn complete_work(&mut self, i: Id, work: Id) {
@@ -163,15 +167,7 @@ impl Sim {
         self.supply_adjustment(Some(i), work)
     }
     fn supply_adjustment(&self, who: Option<Id>, work: Id) -> i32 {
-        let craft_bonus = if self.s.data.recipes.iter().any(|recipe| {
-            recipe.work_room == work
-                && who.is_none_or(|i| self.may_make(i, recipe))
-                && self.recipe_ready(recipe)
-        }) {
-            45
-        } else {
-            0
-        };
+        let craft_bonus = if self.craft_ready(who, work) { 45 } else { 0 };
         let Some((id, resource)) = self
             .s
             .data
@@ -324,6 +320,236 @@ impl Sim {
             .is_some_and(|sea| {
                 sea.closed || self.weather().wind_kmh as i64 > limit - sea.fetch_m as i64 / 1000
             })
+    }
+    /// Whether this resident has anything to make where they work: the same
+    /// read of the bench the work itself is scored on.
+    pub(super) fn craft_ready(&self, who: Option<Id>, work: Id) -> bool {
+        self.s.data.recipes.iter().any(|recipe| {
+            recipe.work_room == work
+                && who.is_none_or(|i| self.may_make(i, recipe))
+                && self.recipe_ready(recipe)
+        })
+    }
+    /// The job at this resident's own bench that cannot be worked for want of
+    /// one material: the first recipe they are allowed to make there that has
+    /// room for its output, and the first input the store is short of, with the
+    /// kilograms it lacks. A bench with nothing on the list asks for nothing.
+    pub(super) fn deferred_job(&self, i: Id) -> Option<(Id, Id, usize)> {
+        let person = &self.s.data.people[i];
+        if person.machine.is_some() {
+            return None;
+        }
+        let work = person.job;
+        let has_room = |container: Id| {
+            self.s.container_inventory[container]
+                .iter()
+                .map(|slot| slot.count)
+                .sum::<usize>()
+                < self.s.data.containers[container].capacity
+        };
+        let (id, recipe) = self.s.data.recipes.iter().enumerate().find(|(_, recipe)| {
+            recipe.work_room == work
+                && self.may_make(i, recipe)
+                && has_room(recipe.output_container)
+                && self.s.container_inventory[recipe.output_container][recipe.output_item].count
+                    == 0
+        })?;
+        for input in &recipe.inputs {
+            let j = input.resource_id;
+            let need = input.kg.saturating_add(self.s.data.resources[j].daily_use);
+            let have = self.s.resources[j].stored;
+            if have < need {
+                return Some((id, j, need - have));
+            }
+        }
+        None
+    }
+    /// The material a deferred job is waiting on, lying in a room this resident
+    /// may walk to, and the finite amount one pair of hands can bring back: the
+    /// least of what the bench lacks, what lies at the source, a hand-load and
+    /// room in the store. Nothing is asked for while the bench has work to do,
+    /// from a room the resident may not enter, or from the room they stand in.
+    pub(super) fn material_request(&self, i: Id) -> Option<Carried> {
+        let (recipe, resource, deficit) = self.deferred_job(i)?;
+        if self.craft_ready(Some(i), self.s.data.people[i].job) {
+            return None;
+        }
+        let source = self.s.data.resources[resource].destination_room?;
+        let here = self.get(i).room;
+        let room = self.s.data.resources[resource]
+            .storage_capacity
+            .map_or(usize::MAX, |capacity| {
+                capacity.saturating_sub(self.s.resources[resource].stored)
+            });
+        let kg = HAND_KG
+            .min(self.s.resources[resource].gathered)
+            .min(deficit)
+            .min(room);
+        if kg == 0 || source == here || self.s.data.route_for(i, here, source).is_none() {
+            return None;
+        }
+        // The walk is the walk the work itself is walked on, and the kilograms
+        // in hand have to be worth the minutes afoot.
+        let one_way = if self.s.data.district(here) != self.s.data.district(source) {
+            36
+        } else {
+            self.walk_minutes(here, source).unwrap_or(5)
+        };
+        if (kg as u64) * FETCH_MINUTES_PER_KG < one_way {
+            return None;
+        }
+        Some(Carried {
+            resource,
+            kg,
+            from: source,
+            to: self.s.data.people[i].job,
+            request: 0,
+            recipe,
+            lifted: Minute::MAX,
+        })
+    }
+    /// Lift the asked-for material into the resident's hands where it lies and
+    /// send them back the way they came, load in hand. A source that came empty
+    /// while they were walking is a trip spent, and the island says so.
+    pub(super) fn lift(&mut self, i: Id, asked: Carried) {
+        let here = self.get(i).room;
+        let name = self.s.data.resources[asked.resource].name.clone();
+        let kg = asked.kg.min(self.s.resources[asked.resource].gathered);
+        if kg == 0 {
+            self.edit(i).carried = None;
+            return self.fail(
+                i,
+                &format!(
+                    "{name}: nothing lying at the {}",
+                    self.s.data.rooms[here].name
+                ),
+            );
+        }
+        self.s.resources[asked.resource].gathered -= kg;
+        let load = Carried {
+            kg,
+            lifted: self.s.clock.now,
+            ..asked
+        };
+        self.edit(i).carried = Some(load);
+        self.log(
+            i,
+            "resources",
+            "fetch",
+            None,
+            format!(
+                "{name}: {kg} kg lifted at the {}, {} kg left where it lay, for the {} to be worked",
+                self.s.data.rooms[here].name,
+                self.s.resources[asked.resource].gathered,
+                self.s.data.recipes[asked.recipe].key
+            ),
+            Payload::Fetch {
+                resource: asked.resource,
+                kg,
+                from: here,
+                to: asked.to,
+                recipe: asked.recipe,
+                request: asked.request,
+            },
+            vec![asked.request],
+        );
+        let to = asked.to;
+        self.run_plan(
+            i,
+            Plan {
+                packed: None,
+                errand: None,
+                act: Act::Fetch,
+                to,
+                peer: None,
+                score: 1,
+            },
+        );
+    }
+    /// Put the carried material into the store of the room whose work is waiting
+    /// on it. The job itself is worked by whoever next works the bench.
+    pub(super) fn deliver(&mut self, i: Id) {
+        let Some(carried) = self.edit(i).carried.take() else {
+            return;
+        };
+        // Only a load that was lifted at its room is put down anywhere: an ask
+        // that was never walked to its source moves no material.
+        if carried.lifted == Minute::MAX {
+            return;
+        }
+        let resource = carried.resource;
+        let name = self.s.data.resources[resource].name.clone();
+        let room = self.s.data.resources[resource]
+            .storage_capacity
+            .map_or(usize::MAX, |capacity| {
+                capacity.saturating_sub(self.s.resources[resource].stored)
+            });
+        let kg = carried.kg.min(room);
+        self.s.resources[resource].stored += kg;
+        self.s.stats.fetched += kg as u64;
+        self.log(
+            i,
+            "resources",
+            "deliver",
+            None,
+            format!(
+                "{name}: {} kg carried from the {} to the {}, {} kg in the store for the {}",
+                kg,
+                self.s.data.rooms[carried.from].name,
+                self.s.data.rooms[carried.to].name,
+                self.s.resources[resource].stored,
+                self.s.data.recipes[carried.recipe].key
+            ),
+            // The room is the one the load was promised to, read from the ask
+            // itself: a walk that ended in a ferry arrival is finished before
+            // the resident is written into their new room.
+            Payload::Deliver {
+                resource,
+                kg,
+                from: carried.from,
+                to: carried.to,
+                recipe: carried.recipe,
+                request: carried.request,
+            },
+            vec![carried.request],
+        );
+    }
+    /// A resident who turns from a fetch leaves the ask behind them. A load
+    /// already lifted goes back to the room it was lifted from, so a material
+    /// is neither lost nor doubled by a walk given up on.
+    pub(super) fn drop_ask(&mut self, i: Id) {
+        let Some(load) = self
+            .edit(i)
+            .carried
+            .take()
+            .filter(|asked| asked.lifted < Minute::MAX)
+        else {
+            return;
+        };
+        self.s.resources[load.resource].gathered += load.kg;
+        let (name, room) = (
+            self.s.data.resources[load.resource].name.clone(),
+            self.s.data.rooms[load.from].name.clone(),
+        );
+        self.log(
+            i,
+            "resources",
+            "fetch",
+            None,
+            format!(
+                "{name}: {} kg left where they lie at the {}, the {} still waiting",
+                load.kg, room, self.s.data.recipes[load.recipe].key
+            ),
+            Payload::Fetch {
+                resource: load.resource,
+                kg: 0,
+                from: load.from,
+                to: load.to,
+                recipe: load.recipe,
+                request: load.request,
+            },
+            vec![load.request],
+        );
     }
     fn sea_closure(&self, id: Id) -> Option<geography::Sea> {
         self.sea(self.s.data.resources[id].site)

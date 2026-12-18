@@ -59,6 +59,31 @@ pub enum Payload {
         #[serde(default)]
         vehicle: Option<Id>,
     },
+    /// A material lifted into someone's hands at the room that has it, for a
+    /// job at another room that cannot be worked without it.
+    Fetch {
+        resource: Id,
+        kg: usize,
+        /// The room it was lifted from.
+        from: Id,
+        /// The room whose work is waiting on it.
+        to: Id,
+        /// The deferred job it is meant to unblock.
+        recipe: Id,
+        /// The choice that asked for it.
+        request: u64,
+    },
+    /// The same material put into the store of the room that asked for it.
+    Deliver {
+        resource: Id,
+        kg: usize,
+        /// The room it was carried from.
+        from: Id,
+        /// The room whose store holds it now.
+        to: Id,
+        recipe: Id,
+        request: u64,
+    },
     Craft {
         recipe: Id,
         inputs: Vec<(Id, usize)>,
