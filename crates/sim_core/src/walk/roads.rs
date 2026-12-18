@@ -23,6 +23,23 @@ pub struct Surface {
     /// `ROAD_WORN` again.
     #[serde(default)]
     pub worn: u64,
+    /// A non-road section whose tread has reached its maximum and has not
+    /// yet faded to nothing again.
+    #[serde(default)]
+    pub trodden: bool,
+}
+
+/// Tread, in percent, at which a trail section is well-trodden.
+pub(crate) const TREAD_MAX: u8 = 100;
+
+/// Well-trodden and fading trail sections in one town.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrailSummary {
+    pub town: Id,
+    /// Sections whose tread is at its maximum.
+    pub well_trodden: usize,
+    /// Established sections (once trodden) whose tread is falling short of the maximum.
+    pub fading: usize,
 }
 
 /// Wear, in percent, at which a road section counts as worn: it is reported
@@ -331,9 +348,81 @@ impl Sim {
             state.passes = state.passes.saturating_add(1);
             state.today = state.today.saturating_add(1);
             if !self.s.data.streets()[id].road {
-                state.tread = state.tread.saturating_add(3).min(100);
+                state.tread = state.tread.saturating_add(3).min(TREAD_MAX);
             }
         }
+        let ids: Vec<Id> = self.s.data.approach(from, to).to_vec();
+        for id in ids {
+            self.note_trail(id);
+        }
+    }
+
+    /// Log a trail section becoming well-trodden or fading, once each.
+    pub(crate) fn note_trail(&mut self, id: Id) {
+        if self.agents.is_empty() || self.s.data.streets()[id].road {
+            return;
+        }
+        let s = self.s.surfaces[id];
+        let faded = if !s.trodden && s.tread >= TREAD_MAX {
+            false
+        } else if s.trodden && s.tread == 0 {
+            true
+        } else {
+            return;
+        };
+        self.s.surfaces[id].trodden = !faded;
+        let name = self.section_name(id).replacen("road section", "trail section", 1);
+        let detail = if faded {
+            format!("{name} has faded back to bare ground after {} passes", s.passes)
+        } else {
+            format!("{name} is well-trodden: tread {}% after {} passes", s.tread, s.passes)
+        };
+        let cause = self.get(0).cause;
+        self.edit(0).cause = 0;
+        self.log(
+            0,
+            "trail",
+            if faded { "faded" } else { "trodden" },
+            None,
+            detail,
+            Payload::Trail {
+                section: id,
+                passes: s.passes,
+                faded,
+            },
+            vec![],
+        );
+        self.edit(0).cause = cause;
+    }
+
+    /// Per town: how many trail sections are well-trodden and how many
+    /// established ones are fading. Read-only and deterministic (by town id).
+    pub fn trail_summary(&self) -> Vec<TrailSummary> {
+        let mut out: Vec<TrailSummary> = vec![];
+        for (street, s) in self.s.data.streets().iter().zip(&self.s.surfaces) {
+            if street.road {
+                continue;
+            }
+            let well = s.tread >= TREAD_MAX;
+            let fading = s.trodden && !well;
+            if !well && !fading {
+                continue;
+            }
+            let at = match out.iter().position(|t| t.town == street.town) {
+                Some(k) => k,
+                None => {
+                    out.push(TrailSummary {
+                        town: street.town,
+                        ..Default::default()
+                    });
+                    out.len() - 1
+                }
+            };
+            out[at].well_trodden += well as usize;
+            out[at].fading += fading as usize;
+        }
+        out.sort_by_key(|t| t.town);
+        out
     }
 
     pub(crate) fn weather_streets(&mut self, day: u64) {
@@ -348,6 +437,9 @@ impl Sim {
                 s.tread = s.tread.saturating_sub(6 + (rain / 4) as u8);
             }
             s.today = 0;
+        }
+        for id in 0..self.s.surfaces.len() {
+            self.note_trail(id);
         }
         self.report_worn_roads();
     }
@@ -586,6 +678,56 @@ mod tests {
             sim.weather_streets(day);
         }
         assert_eq!(sim.walk_minutes(home, parent), Some(before));
+    }
+
+    fn trail_events(sim: &Sim, kind: &str) -> usize {
+        sim.s
+            .events
+            .iter()
+            .filter(|e| e.system == "trail" && e.kind == kind)
+            .count()
+    }
+
+    #[test]
+    fn trail_becoming_well_trodden_is_logged_once() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let home = sim.s.data.people[0].home;
+        let parent = sim.s.data.rooms[home].parent;
+        let before = trail_events(&sim, "trodden");
+        for _ in 0..60 {
+            sim.traffic(home, parent);
+        }
+        let n = sim.s.data.approach(home, parent).len();
+        assert!(n > 0);
+        assert_eq!(trail_events(&sim, "trodden"), before + n);
+        let summary = sim.trail_summary();
+        assert_eq!(summary.iter().map(|t| t.well_trodden).sum::<usize>(), n);
+        assert_eq!(summary.iter().map(|t| t.fading).sum::<usize>(), 0);
+    }
+
+    #[test]
+    fn trail_abandoned_fades_and_summary_tells_it_from_a_used_one() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let home = sim.s.data.people[0].home;
+        let parent = sim.s.data.rooms[home].parent;
+        for _ in 0..60 {
+            sim.traffic(home, parent);
+        }
+        let n = sim.s.data.approach(home, parent).len();
+        // One day of rain-free decay leaves it established but fading.
+        sim.s.surfaces[sim.s.data.approach(home, parent)[0]].tread = 40;
+        sim.weather_streets(0);
+        let s = sim.trail_summary();
+        assert!(s.iter().map(|t| t.fading).sum::<usize>() >= 1);
+        assert!(s.iter().map(|t| t.well_trodden).sum::<usize>() <= n - 1);
+        for day in 1..30 {
+            sim.weather_streets(day);
+        }
+        assert_eq!(trail_events(&sim, "faded"), n);
+        assert!(sim.trail_summary().iter().all(|t| t.well_trodden + t.fading == 0));
+        // Fading is reported once only.
+        sim.weather_streets(31);
+        assert_eq!(trail_events(&sim, "faded"), n);
     }
 
     #[test]

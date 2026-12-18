@@ -61,7 +61,7 @@ pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
 pub use things::{FaultKind, Loan, Owner, Place, Placed, ThingKind, ThingRecord};
 pub use tides::{SeaState, TideState};
-pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, Waypoint, WorldPos};
+pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, TrailSummary, Waypoint, WorldPos};
 
 use Act::*;
 use rayon::prelude::*;

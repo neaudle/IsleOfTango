@@ -403,6 +403,13 @@ pub enum Payload {
         passes: u64,
         wear: u8,
     },
+    /// A trail section's tread reached its maximum for the first time (or
+    /// faded back to nothing after having been trodden: `faded`). Appended last.
+    Trail {
+        section: Id,
+        passes: u64,
+        faded: bool,
+    },
 }
 /// What a falling-out was about.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

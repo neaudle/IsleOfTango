@@ -1,6 +1,6 @@
 use super::*;
 mod roads;
-pub use roads::{Street, Surface};
+pub use roads::{Street, Surface, TrailSummary};
 
 pub type Waypoint = [f64; 3];
 
