@@ -1166,6 +1166,7 @@ fn help_written_as_the_kernel_writes_it(
                      payload: Payload| {
         *next += 1;
         let e = Event {
+            outcome: Default::default(),
             payload,
             id: *next,
             time,
@@ -1787,6 +1788,7 @@ fn help_and_the_walk_it_sends(
                      payload: Payload| {
         *next += 1;
         let e = Event {
+            outcome: Default::default(),
             payload,
             id: *next,
             time,
