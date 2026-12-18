@@ -408,6 +408,14 @@ impl Sim {
         total
     }
 
+    /// The kernel's own estimate of a resident's walk between two rooms, at
+    /// their pace and in the weather of the moment, or `None` when the rules
+    /// of entry leave them no route. Read-only: the doctor buckets homes by it.
+    pub fn walk_estimate(&self, i: Id, from: Id, to: Id) -> Option<Minute> {
+        self.s.data.route_for(i, from, to)?;
+        Some(self.travel_minutes(i, from, to))
+    }
+
     /// Unscaled duration of a permitted leg, before applying a resident's pace.
     pub(super) fn leg_minutes(&self, here: Id, next: Id) -> Minute {
         let r = &self.s.data.rooms[next];

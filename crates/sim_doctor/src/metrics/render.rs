@@ -106,6 +106,7 @@ impl Report {
                 .collect();
             let _ = writeln!(out, "  {:<13} {day}", need.settlement);
         }
+        out.push_str(&self.hunger_text());
         let _ = writeln!(
             out,
             "bonds    {} directed, {} mutual, mean strength {}, strongest {}, {} bondless, {} partners each, {} outstanding favors",
@@ -310,6 +311,88 @@ impl Report {
             }
         }
         out
+    }
+
+    /// The hunger section on its own, as `text` prints it: the kernel's threshold,
+    /// the three home-to-counter buckets, every bound with pass or fail, and the
+    /// residents with the most hungry mornings.
+    pub fn hunger_text(&self) -> String {
+        use std::fmt::Write;
+        let hunger = &self.hunger;
+        let mut out = String::new();
+        let _ = writeln!(
+            out,
+            "hunger   threshold {}, peak {}, {} hungry samples, {} of {} mornings hungry ({:.1}%)",
+            hunger.threshold,
+            hunger.peak_hunger,
+            hunger.hungry_samples,
+            hunger.hungry_mornings,
+            hunger.mornings,
+            hunger.hungry_morning_share * 100.,
+        );
+        let _ = writeln!(
+            out,
+            "         homes by walk to the nearest counter: near up to {} minutes, middle up to {}, far beyond",
+            hunger.near_max_minutes, hunger.middle_max_minutes,
+        );
+        for bucket in hunger.buckets.iter() {
+            let _ = writeln!(
+                out,
+                "  {:<7} residents {:>3}  walk {:>4} to {:>4} minutes  hungry mornings {:>5} of {:>6} ({:>5.1}%)  peak hunger {:>5}",
+                bucket.bucket,
+                bucket.residents,
+                minutes(bucket.minutes_min),
+                minutes(bucket.minutes_max),
+                bucket.hungry_mornings,
+                bucket.mornings,
+                bucket.hungry_share * 100.,
+                bucket.peak_hunger,
+            );
+        }
+        for check in hunger.checks.iter() {
+            let said = verdict(check.pass);
+            let _ = writeln!(
+                out,
+                "  bound   {:<25} {:>9.3} against at most {:>9.3}  {}",
+                check.name, check.value, check.limit, said,
+            );
+        }
+        let _ = writeln!(out, "  bounds  {}", verdict(hunger.pass));
+        let mut worst: Vec<_> = hunger
+            .residents
+            .iter()
+            .filter(|r| r.hungry_mornings > 0)
+            .collect();
+        worst.sort_by(|a, b| {
+            b.hungry_mornings
+                .cmp(&a.hungry_mornings)
+                .then(a.resident.cmp(&b.resident))
+        });
+        for r in worst.iter().take(3) {
+            let _ = writeln!(
+                out,
+                "  resident {:>3} {:<13} {:<6} walk {:>4} minutes  {} of {} mornings hungry, peak {}",
+                r.resident,
+                r.settlement,
+                r.bucket,
+                minutes(r.counter_minutes),
+                r.hungry_mornings,
+                r.mornings,
+                r.peak_hunger,
+            );
+        }
+        out
+    }
+}
+
+fn verdict(pass: bool) -> &'static str {
+    if pass { "pass" } else { "FAIL" }
+}
+
+fn minutes(walk: Option<u64>) -> String {
+    match walk {
+        Some(minutes) => minutes.to_string(),
+        None => "-".into(),
     }
 }
 

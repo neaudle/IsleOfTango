@@ -13,6 +13,7 @@ use sim_core::{Act, Payload, Sim, VILLAGE};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod evaluate;
+mod hunger;
 mod render;
 mod replay;
 mod report;
@@ -42,6 +43,11 @@ pub struct Config {
     /// How often to write down what the focused inhabitant was doing, in simulated
     /// minutes. Zero records nothing, which is the default.
     pub watch_minutes: u64,
+    /// The limits the hunger report is judged against.
+    pub hunger_bounds: HungerBounds,
+    /// Walk-minute cut-offs for the near and middle buckets. `None` takes the
+    /// thirds of the village's own home-to-counter walk estimates.
+    pub walk_cuts: Option<(u64, u64)>,
 }
 
 impl Default for Config {
@@ -58,6 +64,8 @@ impl Default for Config {
             reversal_threshold: 3,
             focus: None,
             watch_minutes: 0,
+            hunger_bounds: HungerBounds::default(),
+            walk_cuts: None,
         }
     }
 }
@@ -90,6 +98,21 @@ impl Config {
         }
         if self.loop_threshold == 0 || self.reversal_threshold == 0 {
             return Err(Error("anomaly thresholds must be positive".into()));
+        }
+        let bounds = &self.hunger_bounds;
+        let share = |value: f64| (0. ..=1.).contains(&value);
+        if bounds.max_peak_hunger < 0
+            || !share(bounds.max_hungry_morning_share)
+            || !share(bounds.max_far_hungry_morning_share)
+        {
+            return Err(Error(
+                "hunger bounds need a non-negative peak and shares from 0 to 1".into(),
+            ));
+        }
+        if self.walk_cuts.is_some_and(|(near, middle)| near > middle) {
+            return Err(Error(
+                "the near walk cut-off must not pass the middle".into(),
+            ));
         }
         if self.focus.is_some_and(|i| i >= self.people) {
             return Err(Error(format!(

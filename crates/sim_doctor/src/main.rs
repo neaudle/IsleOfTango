@@ -1,7 +1,7 @@
 //! Command line for the behavioural evaluation harness.
 
 use sim_core::VILLAGE;
-use sim_doctor::{Config, Error, Report, Scenario, evaluate};
+use sim_doctor::{Config, Error, HungerBounds, Report, Scenario, evaluate};
 use std::process::ExitCode;
 
 const HELP: &str = "\
@@ -11,10 +11,15 @@ sim_doctor: measure a simulated world and report behavioural findings
       [--people 89] [--chunk 15] [--workers 1] [--stall-minutes 360]
       [--failure-loop 4] [--reversals 3] [--against earlier.json] [--json] [--check]
       [--resident 50 | --watch 50 [--every 60]] [--list]
+      [--peak-hunger 900] [--hungry-mornings 10] [--far-hungry-mornings 15]
 
 Measured: activity budget per activity, per-settlement needs, travel legs, social
 activity, failure reasons, kernel cost, the daily routine, the bond network, the
-closure rumour, memory pressure and three determinism checks.
+closure rumour, memory pressure, per-resident hunger with morning episodes by
+home-to-counter walk (near, middle, far) and three determinism checks.
+Hunger bounds: the highest peak hunger, and the percent of mornings hungry before the
+first meal, overall and for far homes. Each is reported as pass or FAIL; --check
+also exits 1 when one fails.
 Reported: stalled residents, repeated failure loops, plan reversals, activity
 starvation and social isolation.
 --against reads a --json report from an earlier build and lists the metrics that
@@ -50,7 +55,7 @@ fn main() -> ExitCode {
 
 /// Every flag the harness understands, so a typo fails loudly instead of
 /// silently running the default scenario.
-const FLAGS: [&str; 17] = [
+const FLAGS: [&str; 20] = [
     "--seed",
     "--people",
     "--days",
@@ -66,6 +71,9 @@ const FLAGS: [&str; 17] = [
     "--resident",
     "--watch",
     "--every",
+    "--peak-hunger",
+    "--hungry-mornings",
+    "--far-hungry-mornings",
     "--json",
     "--check",
 ];
@@ -87,6 +95,14 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
             .map_err(|_| Error(format!("{key} needs a number, not {text:?}")))
     };
     let days = number("--days", 7)?;
+    // Hunger bounds: the peak as a hunger value, the two shares as whole percents.
+    let share = |key: &str, default: f64| -> sim_doctor::Result<f64> {
+        Ok(number(key, (default * 100.).round() as u64)? as f64 / 100.)
+    };
+    let d = HungerBounds::default();
+    let peak = number("--peak-hunger", d.max_peak_hunger as u64)?;
+    let all = share("--hungry-mornings", d.max_hungry_morning_share)?;
+    let far = share("--far-hungry-mornings", d.max_far_hungry_morning_share)?;
     let config = Config {
         seed: number("--seed", 42)?,
         people: number("--people", VILLAGE as u64)? as usize,
@@ -121,6 +137,12 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
             "" => 0,
             _ => number("--every", 60)?,
         },
+        hunger_bounds: HungerBounds {
+            max_peak_hunger: peak.min(i32::MAX as u64) as i32,
+            max_hungry_morning_share: all,
+            max_far_hungry_morning_share: far,
+        },
+        walk_cuts: None,
     };
     config.validate()?;
     if config.chunk > 1 {
@@ -160,6 +182,10 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
     }
     if args.iter().any(|a| a == "--check") && !report.findings.is_empty() {
         eprintln!("sim_doctor: {} findings", report.findings.len());
+        return Ok(ExitCode::from(1));
+    }
+    if args.iter().any(|a| a == "--check") && !report.hunger.pass {
+        eprintln!("sim_doctor: a hunger bound failed");
         return Ok(ExitCode::from(1));
     }
     Ok(ExitCode::SUCCESS)

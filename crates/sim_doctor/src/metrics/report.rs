@@ -164,6 +164,108 @@ pub struct Report {
     /// at most 64. Empty in a sound world.
     #[serde(default)]
     pub invariants: Vec<sim_core::Violation>,
+    /// Per-resident hunger, morning episodes by home-to-counter distance, and the
+    /// bounds a long run is judged against. Absent in reports from older builds.
+    #[serde(default)]
+    pub hunger: HungerReport,
+}
+
+/// The limits a long run's hunger is judged against. They are the doctor's own
+/// yardstick, not kernel rules: a run that breaks one is reported, never altered.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HungerBounds {
+    /// The highest hunger any biological resident may reach in a sample.
+    pub max_peak_hunger: i32,
+    /// The largest share of all mornings in which a resident went hungry before
+    /// their first meal.
+    pub max_hungry_morning_share: f64,
+    /// The same share, for residents whose home is in the far bucket.
+    pub max_far_hungry_morning_share: f64,
+}
+
+impl Default for HungerBounds {
+    fn default() -> Self {
+        Self {
+            max_peak_hunger: 900,
+            max_hungry_morning_share: 0.10,
+            max_far_hungry_morning_share: 0.15,
+        }
+    }
+}
+
+/// One resident's hunger over the window, by content ordinal. `counter_minutes` is
+/// the kernel's own walk estimate from home to the nearest serving counter, taken
+/// once before the first advance; `None` means the kernel finds no route, and such a
+/// home is counted as far.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ResidentHunger {
+    pub resident: usize,
+    pub settlement: String,
+    pub home_room: usize,
+    pub counter_room: Option<usize>,
+    pub counter_minutes: Option<u64>,
+    /// `near`, `middle` or `far`.
+    pub bucket: String,
+    pub peak_hunger: i32,
+    pub samples: u64,
+    /// Samples in which hunger was above the kernel's hunger threshold.
+    pub hungry_samples: u64,
+    /// Wakings from sleep in the window.
+    pub mornings: u64,
+    /// Mornings in which hunger passed the threshold between waking and the first
+    /// meal, or before the window ended with no meal yet.
+    pub hungry_mornings: u64,
+    /// Sampled minutes spent above the threshold in those mornings.
+    pub morning_hunger_minutes: u64,
+    pub peak_morning_hunger: i32,
+}
+
+/// Morning hunger for every home in one distance bucket.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MorningBucket {
+    pub bucket: String,
+    pub residents: u64,
+    /// The shortest and longest walk estimate in the bucket. A home without a
+    /// route has no estimate and does not move these.
+    pub minutes_min: Option<u64>,
+    pub minutes_max: Option<u64>,
+    pub mornings: u64,
+    pub hungry_mornings: u64,
+    pub morning_hunger_minutes: u64,
+    pub hungry_share: f64,
+    pub peak_hunger: i32,
+}
+
+/// One bound and whether the run kept it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BoundCheck {
+    pub name: String,
+    pub limit: f64,
+    pub value: f64,
+    pub pass: bool,
+}
+
+/// Year-scale hunger: per-resident peaks, hungry samples and morning episodes,
+/// the three distance buckets, and pass or fail against `bounds`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HungerReport {
+    /// The kernel's hunger threshold: a sample counts as hungry above it.
+    pub threshold: i32,
+    /// Homes at or under `near_max_minutes` are near, at or under
+    /// `middle_max_minutes` middle, and the rest far.
+    pub near_max_minutes: u64,
+    pub middle_max_minutes: u64,
+    pub residents: Vec<ResidentHunger>,
+    /// Always `near`, `middle` and `far`, in that order.
+    pub buckets: Vec<MorningBucket>,
+    pub peak_hunger: i32,
+    pub hungry_samples: u64,
+    pub mornings: u64,
+    pub hungry_mornings: u64,
+    pub hungry_morning_share: f64,
+    pub bounds: HungerBounds,
+    pub checks: Vec<BoundCheck>,
+    pub pass: bool,
 }
 
 /// One metric two runs disagree about.

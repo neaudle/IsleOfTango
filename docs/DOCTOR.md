@@ -13,7 +13,7 @@ cargo run --release -p sim_doctor -- --list
 cargo run --release -p sim_doctor -- --scenario storm --seed 7 --check
 ```
 
-Defaults are seed 42, the full fixture, seven days, a 15-minute sample grid, and one worker. `--people`, `--days`, `--minutes`, `--chunk`, and `--workers` control the run. `--stall-minutes`, `--failure-loop`, and `--reversals` control detectors. `--check` exits 1 if there are findings. Exit 3 means a determinism check failed or the event reader dropped events.
+Defaults are seed 42, the full fixture, seven days, a 15-minute sample grid, and one worker. `--people`, `--days`, `--minutes`, `--chunk`, and `--workers` control the run. `--stall-minutes`, `--failure-loop`, and `--reversals` control detectors. `--check` exits 1 if there are findings or a hunger bound fails. Exit 3 means a determinism check failed or the event reader dropped events.
 
 ## Inspecting one life
 
@@ -137,6 +137,8 @@ command line.
   eviction starts to cost the world its history.
 - **needs** peak and mean hunger, peak fatigue, strain and cold, minutes above the
   kernel's hunger threshold and unfulfilled meal checks, per settlement.
+- **hunger** per-resident hunger and morning episodes, judged against bounds. See
+  [Hunger at year scale](#hunger-at-year-scale).
 - **travel** completed legs from kernel events, plus sampled leg minutes. Leg
   minutes are only exact on a one minute grid, so the report names its grid.
 - **social** talks, assists, declines, interruptions, trust changes, shared reports
@@ -147,6 +149,68 @@ command line.
 - **checks** three determinism probes: the same seed replayed, one worker against
   four, and a save plus restore at the midpoint. Each compares a hash of the full
   serialised state, so a state field that stops persisting breaks the run.
+
+## Hunger at year scale
+
+The `hunger` block of the report (`HungerReport`, text section `hunger`) bounds hunger
+over a long run, with particular attention to mornings in homes far from a counter.
+Icons have no appetite and are left out; every other resident is listed by content
+ordinal.
+
+- **threshold** the kernel's own hunger line: a sample is hungry when hunger is above
+  430, the value at which the kernel counts an unmet meal check (`actions.rs`). The
+  per-settlement `hunger minutes` use the same line.
+- **per resident** (`residents`) peak hunger, samples, `hungry_samples` above the
+  threshold, `mornings`, `hungry_mornings`, the sampled minutes spent hungry in them
+  and the peak hunger in a morning.
+- **morning** a morning starts at the first sample after a sleep sample that is not
+  sleep, and ends at the first meal or the next sleep. The kernel only ever lowers
+  hunger when someone eats, so a sample lower than the one before marks the meal. A
+  morning is hungry when a sample inside it is above the threshold. A morning still
+  open when the window ends had no meal and counts as hungry if it was. Needs update
+  when an activity completes, so a long block shows the hunger of its start until it
+  ends; on a coarse grid a waking and a meal in one interval read as a fed morning.
+- **distance** each home is attributed to the kernel's own walk estimate
+  (`Sim::walk_estimate`, the same route and pace sum the kernel uses for travel) to
+  the nearest serving counter, read once before the first advance, so the weather of
+  the window cannot move a home between buckets. A home the kernel finds no route
+  from counts as far, with no minutes. The cut-offs are the village's own thirds:
+  `near` is at or under `near_max_minutes`, `middle` at or under `middle_max_minutes`,
+  and the rest `far`. Ties stay together, so a bucket can be smaller than a third.
+  `Config::walk_cuts` sets the cut-offs explicitly. Each bucket (`buckets`, always
+  near, middle and far) gives its residents, walk range, mornings, hungry mornings and
+  share, and peak hunger.
+- **bounds** (`Config::hunger_bounds`, echoed as `bounds`) and `checks`, one per
+  bound with its limit, measured value and `pass`:
+
+  | bound | default | flag |
+  | --- | --- | --- |
+  | peak hunger of any resident | 900 | `--peak-hunger` |
+  | share of all mornings hungry | 10% | `--hungry-mornings` (whole percent) |
+  | share of far-bucket mornings hungry | 15% | `--far-hungry-mornings` (whole percent) |
+
+  `pass` is true only when every bound holds. `--check` exits 1 when a bound fails,
+  as it does for findings. The defaults are a first yardstick, set wide of the
+  threshold, not tuned to any run; tighten them once a few annual seeds are on record.
+
+Everything here is read from the kernel's public state on the sample grid. Same seed
+and config give an identical block, and observing changes nothing: the
+`morning_hunger` tests in `crates/sim_doctor/src/metrics/hunger.rs` run two days at
+a 15-minute grid on seed 42 and check this.
+
+Run it at year scale on a coarse grid. An hour keeps a year cheap, and the event
+ring still has to keep up, so watch `dropped events` (exit 3) and lower `--chunk` if
+it moves:
+
+```powershell
+cargo run --release -p sim_doctor -- --seed 42 --days 365 --chunk 60 --check
+cargo run --release -p sim_doctor -- --seed 7 --days 365 --chunk 60 --json > year-7.json
+cargo run --release -p sim_doctor -- --seed 42 --days 365 --chunk 60 --far-hungry-mornings 10
+```
+
+A coarser grid misses short hungry spells, so compare runs at the same `--chunk`.
+`--against` lists `hungry samples`, `hungry mornings`, `hungry morning share` and
+`far hungry morning share` among the behaviour metrics.
 
 ## Findings
 

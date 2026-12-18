@@ -137,7 +137,7 @@ impl Needs {
         self.peak_fatigue = self.peak_fatigue.max(a.fatigue);
         self.peak_strain = self.peak_strain.max(a.strain);
         self.peak_cold = self.peak_cold.max(a.cold);
-        if a.hunger > 430 {
+        if a.hunger > crate::metrics::hunger::HUNGRY_ABOVE {
             self.hunger_minutes += dt;
         }
         self.hunger_total += a.hunger as u64;

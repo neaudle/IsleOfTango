@@ -146,6 +146,8 @@ The island map and report share town centres, annex membership and resource site
 
 Stored and carried tools use the same item stack and wear rules. The final use retires a tool. Harvest and haul use the same selection logic. The CLI, preview, inspector and doctor read live state through the kernel. Scenario edits happen before initialization.
 
+The doctor bounds hunger over long runs. For each resident it reports peak hunger, the number of samples above the kernel's 430 threshold, and hungry mornings (the time between waking and the first meal). Mornings are bucketed near, middle or far by the kernel's own walk estimate from home to the nearest counter (`Sim::walk_estimate`, read-only). The report states pass or fail for a maximum peak and for the maximum share of hungry mornings, overall and for far homes. Limits: the result is sampled on the doctor's grid, the default bounds are a first yardstick rather than tuned values, and the buckets are the village's own thirds. See [DOCTOR.md](DOCTOR.md#hunger-at-year-scale).
+
 ## Changing pastimes and favors
 
 A positive conversation with a trusted acquaintance can prompt a trial of their pastime. Social inclination and duty affect uptake. Three distinct practice days, enjoyment and trust decide whether it sticks. A stalled trial lapses after ten days at activity completion. Only uninterrupted leisure sessions at the chosen destination count. Icons can suggest activities but their schedules currently provide no leisure hours for trials. Assistance reduces existing strain by up to 60 before both spend half an hour helping. Repayment links to the first outstanding exchange when recorded. These rules are local inventions.

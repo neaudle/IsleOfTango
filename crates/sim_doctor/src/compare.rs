@@ -94,6 +94,12 @@ impl Report {
             "unmet meals",
             self.needs.iter().map(|need| need.unmet_meals).sum::<u64>() as f64,
         );
+        let h = &self.hunger;
+        let far = h.buckets.get(2).map_or(0., |b| b.hungry_share);
+        put(&mut out, "hungry samples", h.hungry_samples as f64);
+        put(&mut out, "hungry mornings", h.hungry_mornings as f64);
+        put(&mut out, "hungry morning share", h.hungry_morning_share);
+        put(&mut out, "far hungry morning share", far);
         put(&mut out, "bonds", self.bonds.bonds as f64);
         put(&mut out, "mutual bonds", self.bonds.mutual_bonds as f64);
         put(&mut out, "mean trust", self.bonds.mean_strength);

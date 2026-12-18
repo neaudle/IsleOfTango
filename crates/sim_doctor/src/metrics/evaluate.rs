@@ -1,4 +1,5 @@
 //! Sample the world before each advance and fold events immediately afterwards.
+use super::hunger::HungerWatch;
 use super::routine::{ACTS, profile, slot, variety};
 use super::*;
 mod samples;
@@ -40,6 +41,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     let mut focus = Needs::default();
     let mut timeline = Vec::new();
     let mut legs = Legs::default();
+    let mut hunger = HungerWatch::new(&sim, &machine);
     // A long window sampled every minute would flood the report, so the recorded
     // interval widens until the timeline fits, and the report names the interval used.
     let step = if cfg.watch_minutes == 0 {
@@ -77,6 +79,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
                 if !machine[i] {
                     needs[town].record(a, dt);
                 }
+                hunger.record(i, a, dt);
                 if cfg.focus == Some(i) {
                     focus.record(a, dt);
                     if step > 0 && at.is_multiple_of(step) {
@@ -339,6 +342,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         focus,
         checks,
         invariants,
+        hunger: hunger.finish(&settlement, &home, cfg),
     })
 }
 
