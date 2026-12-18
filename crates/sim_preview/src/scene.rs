@@ -1866,11 +1866,11 @@ pub fn refresh_roads(
             (
                 5.2,
                 if s.wear >= 55 {
-                    0x90654b
+                    0xb48d68
                 } else if s.wear >= 30 {
-                    0xab9676
+                    0xd0bd98
                 } else {
-                    0xc0b39a
+                    0xeadfc4
                 },
             )
         } else {
