@@ -11,6 +11,8 @@ use bevy::{light::NotShadowCaster, prelude::*};
 const GULLS: usize = 14;
 const DROPS: usize = 700;
 const CLOUDS: usize = 9;
+/// Half-width of the world square the cloud shadows drift across.
+const CLOUD_WORLD: f32 = 1400.;
 
 #[derive(Component)]
 pub struct Gull {
@@ -386,8 +388,7 @@ pub fn dampen(
 }
 
 /// Shadows of clouds that slide downwind across the island, quicker in more
-/// wind and more of them in fog or rain. Positions follow the camera focus so
-/// they are always where someone is looking.
+/// wind and more of them in fog or rain. Positions are fixed in world space.
 pub fn drift_clouds(
     feed: Res<Feed>,
     time: Res<Time>,
@@ -405,11 +406,13 @@ pub fn drift_clouds(
             tr.scale = Vec3::ZERO;
             continue;
         }
+        // Clouds live on a fixed world lattice and drift downwind, so panning
+        // the camera moves across them rather than carrying them along.
+        let lane = 2. * CLOUD_WORLD;
         let travel = secs * (1.5 + wind * 0.25) + *k as f32 * 97.;
-        // Wrap along the wind axis through the camera's neighbourhood.
-        let along = (travel % (2. * reach)) - reach;
-        let across = (unit(*k, 4.) - 0.5) * 2. * reach;
-        tr.translation = Vec3::new(view.focus.x + along, 0.25, view.focus.z + across);
+        let along = (travel % lane) - CLOUD_WORLD;
+        let across = (unit(*k, 4.) - 0.5) * lane;
+        tr.translation = Vec3::new(along, 0.25, across);
         let size = reach * (0.35 + unit(*k, 5.) * 0.3);
         tr.scale = Vec3::new(size, 0.05, size * 0.6);
     }

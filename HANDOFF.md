@@ -13,6 +13,8 @@ User report from the merged desktop preview; causes are not yet verified. Handof
 - **Roads:** Roads clip into the terrain. Verify the road follows the rendered ground across its width and length, not just the endpoints.
 - **Elevation redesign:** Replace the embedded oblong hill shapes with real Aleutian relief. Start with the [NOAA Unalaska coastal elevation model](https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.dem%3A4270) for ridges, gullies, and slopes. Preserve the fictional shoreline and towns. Treat this as a separate task from the rendering bugs.
 
+**Fixes landed (unverified visually):** clouds now drift on a fixed world lattice (`ambient.rs::drift_clouds`, no longer re-centred on the camera focus); fog start/end now scale with view span (`scene.rs::atmosphere`) so the far half of a tilted orthographic view is not swallowed; road ribbons are densified to 3 m, and each edge vertex samples `Ground::height` (`terrain.rs::ribbon`) so cross slopes no longer bury a side. Not screenshot-checked; confirm in the previewer. `sim_preview` tests: 11 pass, 2 boat tests (`seed_42_*`) fail on clean main too (pre-existing). Street pavements in `scene.rs::build_roads` are still straight cuboids per street and may still clip on slopes. Elevation redesign remains open.
+
 When picked up, start with fixed-time before/after screenshots. Reference images are in the original playtest conversation. No code changes or tests were requested for this handoff.
 
 ## 17 December 2026 / Branch integration review (in progress)

@@ -217,7 +217,10 @@ pub struct Ribbon(sim_core::geography::network::Class);
 /// The smoothed routes with their heights on the ground, kept so a re-cut for a
 /// new zoom does not sample the relief again.
 #[derive(Resource)]
-pub struct Paths(Vec<(sim_core::geography::network::Class, Vec<Vec<[f64; 3]>>)>);
+pub struct Paths(
+    Vec<(sim_core::geography::network::Class, Vec<Vec<[f64; 3]>>)>,
+    std::sync::Arc<sim_core::geography::ground::Ground>,
+);
 
 /// Ribbon width for a camera span: a believable road up close, readable afar.
 pub fn road_width(span: f32) -> f32 {
@@ -238,9 +241,15 @@ fn ribbon(paths: &Paths, class: sim_core::geography::network::Class, width: f64)
                 let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
                 let n = dx.hypot(dz).max(1e-6);
                 let (nx, nz) = (-dz / n * width / 2., dx / n * width / 2.);
-                let y = (p[k][2] + 0.3 + width * 0.04) as f32;
-                pos.push([(p[k][0] + nx) as f32, y, (p[k][1] + nz) as f32]);
-                pos.push([(p[k][0] - nx) as f32, y, (p[k][1] - nz) as f32]);
+                // Each edge sits on the ground beneath it, so a cross slope
+                // never buries one side; over water the deck height stands.
+                let lift = 0.3 + width * 0.04;
+                for sign in [1., -1.] {
+                    let (x, z) = (p[k][0] + sign * nx, p[k][1] + sign * nz);
+                    let h = paths.1.height(x, z);
+                    let y = if h >= 0. { h.max(p[k][2] - 0.6) } else { p[k][2] };
+                    pos.push([x as f32, (y + lift) as f32, z as f32]);
+                }
                 if k + 1 < p.len() {
                     let i = base + 2 * k as u32;
                     idx.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
@@ -292,6 +301,17 @@ pub fn build_roads(
                     }
                 }
             }
+            // Densify so the straight ribbon follows the ground between points.
+            let mut dense = vec![p[0]];
+            for w in p.windows(2) {
+                let len = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+                let n = (len / 3.).ceil().max(1.) as usize;
+                for i in 1..=n {
+                    let t = i as f64 / n as f64;
+                    dense.push([0, 1, 2].map(|a| w[0][a] + (w[1][a] - w[0][a]) * t));
+                }
+            }
+            let mut p = dense;
             // Lay it on the shared ground; over water it keeps its deck height.
             for q in &mut p {
                 let h = feed.ground.height(q[0], q[1]);
@@ -301,7 +321,7 @@ pub fn build_roads(
         }
         all.push((class, routes));
     }
-    let paths = Paths(all);
+    let paths = Paths(all, feed.ground.clone());
     for (class, scale, shade) in CLASSES {
         let Some(mesh) = ribbon(&paths, class, road_width(34000.) as f64 * scale) else {
             continue;
