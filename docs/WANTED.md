@@ -966,10 +966,10 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Agent task claiming
 - [ ] Dependency tracking
 - [ ] Shared interface documentation
-- [ ] Independent agent worktrees
-- [ ] Integration testing
-- [ ] Automated simulation smoke tests
-- [ ] Automated viewer screenshots
+- [x] Independent agent worktrees (scripts/new-worktree.ps1)
+- [x] Integration testing (scripts/verify.py integration)
+- [x] Automated simulation smoke tests (scripts/verify.py smoke)
+- [x] Automated viewer screenshots (scripts/capture-visual.py)
 - [ ] Automated behavioral regression tests
 - [ ] Automated long-duration simulation tests
 - [ ] Research ledger
