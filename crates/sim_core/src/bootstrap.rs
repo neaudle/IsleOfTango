@@ -310,6 +310,14 @@ impl Sim {
                     })
                     .collect(),
                 container_inventory,
+                beds: data
+                    .grow_beds
+                    .iter()
+                    .map(|b| BedState {
+                        seeds: b.seeds,
+                        ..Default::default()
+                    })
+                    .collect(),
                 version: SAVE_VERSION,
                 seed,
                 clock: Clock::default(),

@@ -1,0 +1,15 @@
+key = "reach-greenhouse-bed"
+name = "Greenhouse bed"
+# Nell Bell's greenhouse goal, begun small: one glazed hydroponic bed against
+# the co-op shop's back wall. Her household tends it.
+room = "reach-co-op-shop"
+keeper = "nell-bell"
+nutrient = "dried-kelp"
+crop = "salad-greens"
+container = "reach-pantry"
+seeds = 3
+crop_count = 4
+seed_back = 1
+grow_minutes = 7200
+dose_minutes = 2880
+wilt_after = 2880

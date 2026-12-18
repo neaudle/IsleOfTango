@@ -492,7 +492,7 @@ impl Content {
                 }
             }
             chore.venue_room = match chore.venue.as_str() {
-                "home" | "neighbour" => vec![],
+                "home" | "neighbour" | "bed" => vec![],
                 "shop" => index
                     .towns
                     .iter()
@@ -510,6 +510,26 @@ impl Content {
                 || chore.until > 1440
             {
                 return Err(format!("invalid chore {}", chore.key));
+            }
+        }
+        let container_ids = keys(self.containers.iter().map(|c| &c.key))?;
+        let mut bed_keys = BTreeSet::new();
+        for bed in &mut self.grow_beds {
+            bed.nutrient_id = lookup(&item_ids, &bed.nutrient)?;
+            bed.crop_id = lookup(&item_ids, &bed.crop)?;
+            bed.container_id = lookup(&container_ids, &bed.container)?;
+            if bed.key.trim().is_empty()
+                || !bed_keys.insert(bed.key.clone())
+                || bed.room >= self.rooms.len()
+                || bed.keeper >= self.people.len()
+                || bed.seed_back >= bed.crop_count
+                || bed.grow_minutes == 0
+                || bed.dose_minutes == 0
+                || self.items[bed.crop_id].category != "grocery"
+                || self.items[bed.nutrient_id].category != "grocery"
+                || self.containers[bed.container_id].category != "storage"
+            {
+                return Err(format!("invalid grow bed {}", bed.key));
             }
         }
         for (id, p) in self.people.iter().enumerate() {

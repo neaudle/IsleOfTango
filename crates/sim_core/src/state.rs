@@ -134,6 +134,22 @@ pub struct Upkeep {
     pub dishes: i32,
 }
 
+/// One grow bed's crop. Growth only runs while the nutrient pays for it:
+/// `grown` minutes at `since`, then one minute a minute until `fed_until`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BedState {
+    /// Seed lots left in the tin.
+    pub seeds: usize,
+    /// A crop is in the bed.
+    pub sown: bool,
+    pub grown: u64,
+    pub since: Minute,
+    pub fed_until: Minute,
+    /// Crops brought in and crops lost, for the record.
+    pub harvests: u32,
+    pub wilted: u32,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Plan {
     /// The specific carried portion selected instead of counter service.
@@ -492,4 +508,7 @@ pub struct State {
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]
     pub orders: Vec<Order>,
+    /// The crop in each grow bed, by position in `Content::grow_beds`.
+    #[serde(default)]
+    pub beds: Vec<BedState>,
 }

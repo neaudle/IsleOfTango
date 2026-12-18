@@ -16,6 +16,20 @@ impl Sim {
         } else if s.stats.harvested.len() != s.data.resources.len() {
             return Err("incompatible resource harvest statistics".into());
         }
+        if s.beds.is_empty() {
+            // A save from before the greenhouse: the beds start empty.
+            s.beds = s
+                .data
+                .grow_beds
+                .iter()
+                .map(|b| BedState {
+                    seeds: b.seeds,
+                    ..Default::default()
+                })
+                .collect();
+        } else if s.beds.len() != s.data.grow_beds.len() {
+            return Err("incompatible grow beds".into());
+        }
         if s.version != SAVE_VERSION
             || s.stock.len() != s.data.objects.len()
             || s.resources.len() != s.data.resources.len()

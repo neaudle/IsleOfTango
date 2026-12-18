@@ -100,7 +100,7 @@ impl Sim {
     }
 
     /// Take stackable goods out of a home's larder and cupboard.
-    fn use_stores(&mut self, home: Id, item: Id, mut count: usize) -> bool {
+    pub(super) fn use_stores(&mut self, home: Id, item: Id, mut count: usize) -> bool {
         if self.stores_of(home, item) < count {
             return false;
         }
@@ -117,7 +117,7 @@ impl Sim {
 
     /// Put stackable goods in the larder (food) or the cupboard (stores) of a
     /// home, as far as there is room. Returns the units that did not fit.
-    fn stow_stores(&mut self, home: Id, item: Id, count: usize) -> usize {
+    pub(super) fn stow_stores(&mut self, home: Id, item: Id, count: usize) -> usize {
         let cat = self.s.data.items[item].category.clone();
         let order = if cat == "supply" {
             [self.cupboard(home), self.larder(home)]
@@ -416,6 +416,12 @@ impl Sim {
                     let forgetful = (100 - p.duty).max(0) / 3;
                     (doorstep, Some(j), if overdue { 80 } else { 40 } - forgetful)
                 }
+                "tend" => {
+                    let Some((room, need)) = self.tend_wanted(i) else {
+                        continue;
+                    };
+                    (room, None, need)
+                }
                 _ => continue,
             };
             if need <= 0 || data.route_for(i, a.room, room).is_none() {
@@ -568,6 +574,9 @@ impl Sim {
         match chore.kind.as_str() {
             "borrow" => return self.visit_neighbour(i, k, plan.peer, true),
             "return" => return self.visit_neighbour(i, k, plan.peer, false),
+            "tend" if !self.tend_possible(i) => {
+                return self.fail_chore(i, k, "nothing the bed could use just now", None);
+            }
             _ => {}
         }
         // The goods it uses up come from this household's own stores.
@@ -861,6 +870,7 @@ impl Sim {
                 result = format!("{result}: {put} things back in the cupboard");
             }
             "shop" => result = self.shop(i, &chore),
+            "tend" => result = self.tend_bed(i),
             "mend" => result = self.mend_worn(i, &chore, &task),
             "maintain" => result = self.maintain_worn(i, &chore, &task),
             "retrieve" => {

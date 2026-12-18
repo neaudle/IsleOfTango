@@ -4,6 +4,7 @@ mod actions;
 mod affairs;
 mod bootstrap;
 mod chores;
+mod greenhouse;
 pub mod community;
 mod conditions;
 mod content;

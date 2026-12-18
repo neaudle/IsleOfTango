@@ -28,6 +28,7 @@ const KINDS: &[(&str, &str)] = &[
     ("craft/duties/", "duties"),
     ("craft/errands/", "errands"),
     ("craft/chores/", "chores"),
+    ("greenhouse/", "grow_beds"),
     ("things/kinds/", "thing_kinds"),
     ("things/placed/", "things"),
     ("craft/specialties/", "specialties"),
@@ -145,6 +146,11 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
     for container in kinds.entry("containers").or_default() {
         link(container, "owner", &people)
             .map_err(|e| format!("{}: {e}", at("container", container)))?;
+    }
+    for bed in kinds.entry("grow_beds").or_default() {
+        let who = at("grow bed", bed);
+        link(bed, "room", &rooms).map_err(|e| format!("{who}: {e}"))?;
+        link(bed, "keeper", &people).map_err(|e| format!("{who}: {e}"))?;
     }
     for resource in kinds.entry("resources").or_default() {
         let who = at("resource", resource);

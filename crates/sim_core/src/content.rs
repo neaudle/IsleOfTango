@@ -266,6 +266,43 @@ pub struct ChoreItem {
     pub item_id: Id,
 }
 
+/// A hydroponic grow bed, authored in `content/greenhouse/`. Its keeper's
+/// household tends it (the `tend` chore): nutrient from their own stores feeds
+/// the crop's growth, a ripe crop is harvested into their larder. The state of
+/// the crop lives in `State::beds`, by position here.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct GrowBed {
+    pub key: String,
+    pub name: String,
+    pub room: Id,
+    /// The resident whose household tends it.
+    pub keeper: Id,
+    /// Grocery fed to the crop, one dose at a time.
+    pub nutrient: String,
+    /// Grocery the crop yields.
+    pub crop: String,
+    /// Storage the yield spills into when the keeper's larder is full.
+    pub container: String,
+    /// Seed lots in the tin at the start.
+    pub seeds: usize,
+    /// Units a harvest gives.
+    pub crop_count: usize,
+    /// Of those, units kept back as seed for the next sowing.
+    pub seed_back: usize,
+    /// Minutes of fed growth from sowing to ripe.
+    pub grow_minutes: u64,
+    /// Minutes of growth one dose of nutrient pays for.
+    pub dose_minutes: u64,
+    /// Minutes unfed after which an unripe crop wilts.
+    pub wilt_after: u64,
+    #[serde(skip, default)]
+    pub nutrient_id: Id,
+    #[serde(skip, default)]
+    pub crop_id: Id,
+    #[serde(skip, default)]
+    pub container_id: Id,
+}
+
 /// A kind of everyday physical activity, authored in `content/craft/chores/`.
 /// It names what it needs (functions of equipment, units of supplies), where it
 /// is done, how long it takes and what it leaves behind. One mechanism
@@ -328,9 +365,9 @@ impl Chore {
     fn late() -> u64 {
         1320
     }
-    pub const KINDS: [&'static str; 11] = [
+    pub const KINDS: [&'static str; 12] = [
         "cook", "sweep", "wash", "mend", "maintain", "shop", "store", "tidy", "retrieve", "borrow",
-        "return",
+        "return", "tend",
     ];
 }
 
@@ -665,6 +702,9 @@ pub struct Content {
     pub errands: Vec<Errand>,
     #[serde(default)]
     pub chores: Vec<Chore>,
+    /// The hydroponic beds, in content order; see `State::beds`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grow_beds: Vec<GrowBed>,
     /// Kinds of made thing, and the examples placed on the island at the start.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub thing_kinds: Vec<ThingKind>,

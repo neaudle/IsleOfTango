@@ -1,0 +1,15 @@
+key = "toss-a-green-salad"
+name = "Toss a green salad"
+verb = "tossing a green salad"
+line = "tossed a bowl of greenhouse salad"
+kind = "cook"
+venue = "home"
+minutes = 15
+domain = "craft"
+consumes = [{ item = "salad-greens", count = 2 }, { item = "coarse-salt", count = 1 }]
+produces = [{ item = "green-salad", count = 2 }]
+wear = 0
+dirt = 1
+dishes = 2
+crew = true
+mood = 6

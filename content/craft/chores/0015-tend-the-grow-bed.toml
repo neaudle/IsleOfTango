@@ -1,0 +1,11 @@
+key = "tend-the-grow-bed"
+name = "Tend the grow bed"
+verb = "tending the greenhouse bed"
+line = "tended the greenhouse bed"
+kind = "tend"
+venue = "bed"
+minutes = 30
+domain = "land"
+wear = 0
+mood = 8
+from = 390
