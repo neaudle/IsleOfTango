@@ -405,6 +405,11 @@ mod tests {
                 continue;
             }
             let route = d.approach(i, r.parent);
+            if !d.rooms[r.parent].outdoor {
+                // Indoor rooms connect by a walking leg, not a street.
+                assert!(route.is_empty(), "{}", r.name);
+                continue;
+            }
             assert!(!route.is_empty(), "{}", r.name);
             let mut point = d.door(i).unwrap_or(d.anchor(i));
             for &j in route {
