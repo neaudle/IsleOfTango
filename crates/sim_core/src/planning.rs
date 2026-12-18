@@ -173,9 +173,9 @@ impl Sim {
             .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
             .max(0) as i32;
         add(Personal, gathering, 45 + noise + a.mood + appeal, None);
-        // Look where the favor happened. The creditor may be elsewhere.
-        if (17..21).contains(&hour)
-            && a.hunger < 230
+        // Return close to when the favor happened, using only the debtor's own
+        // memory of the time and place. The creditor may be elsewhere.
+        if a.hunger < 230
             && a.fatigue < 900
             && now >= a.last_chat + 115
             && let Some((j, room, _)) = a
@@ -183,8 +183,12 @@ impl Sim {
                 .iter()
                 .filter_map(|(&j, b)| {
                     let (room, when) = b.revisit?;
-                    (now >= when + 1440 && self.s.data.district(room) == local && room != a.room)
-                        .then_some((j, room, when))
+                    if now < when + 1440 || self.s.data.district(room) != local || room == a.room {
+                        return None;
+                    }
+                    let arrival = now + self.travel_minutes(i, a.room, room);
+                    let gap = (arrival % 1440).abs_diff(when % 1440);
+                    (gap.min(1440 - gap) <= 60).then_some((j, room, when))
                 })
                 .min_by_key(|&(_, _, when)| when)
         {
