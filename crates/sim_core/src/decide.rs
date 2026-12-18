@@ -1460,14 +1460,96 @@ mod tests {
         sim.s.resources[water].stored = sim.s.data.resources[water].storage_capacity.unwrap();
         assert_ne!(sim.choose(0).0.act, Work);
     }
+
+    /// Put resident 0 on the job that harvests `key` and weigh a shift there
+    /// with the `Restraint` bias alone.
+    fn scarcity_work_nudge(sim: &mut Sim, key: &str) -> i32 {
+        let job = sim.s.data.resources.iter().find(|r| r.key == key).unwrap().work;
+        sim.s.data.people[0].job = job;
+        sim.s.data.resolve().unwrap();
+        let cx = sim.context(0);
+        assert!(cx.p.machine.is_none());
+        let shift = Plan {
+            why: None,
+            packed: None,
+            errand: None,
+            chore: None,
+            act: Work,
+            to: job,
+            peer: None,
+            score: 0,
+        };
+        Restraint.nudge(&*sim, &cx, &shift)
+    }
+
+    fn scarcity_talk_nudge(sim: &Sim) -> i32 {
+        let cx = sim.context(0);
+        let why = Reason { need: Need::Company, ..Reason::default() };
+        let talk = Plan {
+            why: Some(why),
+            packed: None,
+            errand: None,
+            chore: None,
+            act: Talk,
+            to: cx.a.room,
+            peer: Some(1),
+            score: 0,
+        };
+        Restraint.nudge(sim, &cx, &talk)
+    }
+
+    #[test]
+    fn scarcity_of_fish_does_not_penalise_gardening() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.s.ecology.counts = [400, 80, 50, 700]; // shoals all but gone, shellfish fine
+        for crop in ["wild-berries", "sea-beet"] {
+            let nudge = scarcity_work_nudge(&mut sim, crop);
+            assert_eq!(nudge, 0, "{crop} is not harvested from the shoals");
+        }
+        // Shore gathering lives on the shellfish, which are doing well.
+        assert_eq!(scarcity_work_nudge(&mut sim, "shellfish"), 0);
+        // The thin shoals are still worth talking about.
+        assert!(scarcity_talk_nudge(&sim) > 0);
+    }
+
+    #[test]
+    fn scarcity_of_fish_penalises_fishing_until_the_shoals_recover() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.s.ecology.counts = [400, 80, 50, 700];
+        let scarce = scarcity_work_nudge(&mut sim, "groundfish");
+        assert!(scarce < 0, "fishing on thin shoals should be worth less, got {scarce}");
+        assert!(scarcity_talk_nudge(&sim) > 0);
+
+        sim.s.ecology.counts[2] = 700; // the shoals are back
+        assert_eq!(scarcity_work_nudge(&mut sim, "groundfish"), 0);
+        assert_eq!(scarcity_talk_nudge(&sim), 0);
+    }
+
+    #[test]
+    fn scarcity_of_shellfish_penalises_shore_gathering_not_fishing() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.s.ecology.counts = [400, 80, 700, 50];
+        assert!(scarcity_work_nudge(&mut sim, "shellfish") < 0);
+        assert_eq!(scarcity_work_nudge(&mut sim, "groundfish"), 0);
+    }
 }
 /// Hunger above which nobody cuts the evening short to beat the wind home.
 const HOME_HUNGER: i32 = 120;
 
-/// Thin seas and bare rocks. When the living stock gives back well under a
-/// good year's catch, work out on the shore and water is worth less, and a
-/// word with the neighbours about it is worth more.
+/// Thin seas and bare rocks. When one wild stock gives back well under a
+/// good year's catch, the work that harvests that stock (fishing when the
+/// shoals are low, shore gathering when the shellfish are) is worth less, and
+/// a word with the neighbours about it is worth more. Gardens, berries and
+/// every other job carry on as usual.
 struct Restraint;
+
+/// How short one stock (a `SPECIES` index) runs: 0 at 70% of a good year or
+/// better, rising by one per 5% below that.
+fn scarcity_lack(sim: &Sim, species: usize) -> i32 {
+    let pct = sim.s.ecology.stock_abundance(species) as i32;
+    if pct >= 70 { 0 } else { (70 - pct) / 5 + 1 }
+}
+
 impl Bias for Restraint {
     fn name(&self) -> &'static str {
         "scarcity"
@@ -1476,16 +1558,24 @@ impl Bias for Restraint {
         if cx.p.machine.is_some() {
             return 0;
         }
-        let pct = sim.s.ecology.yield_of(100) as i32;
-        if pct >= 70 {
-            return 0;
-        }
-        let lack = (70 - pct) / 5 + 1;
-        if matches!(o.act, Work) && sim.s.data.rooms[o.to].outdoor {
-            return -2 * lack;
+        if matches!(o.act, Work) {
+            // The shift harvests whatever the resident's workplace gathers,
+            // at the workplace or out at its far site.
+            let species = sim
+                .s
+                .data
+                .resources
+                .iter()
+                .find(|r| r.work == cx.p.job)
+                .and_then(|r| ecology::stock_of(&r.key));
+            return species.map_or(0, |s| -2 * scarcity_lack(sim, s));
         }
         if matches!(o.act, Talk) && need_of(o) == Need::Company {
-            return lack;
+            return ecology::SEAFOOD
+                .iter()
+                .map(|&(_, s)| scarcity_lack(sim, s))
+                .max()
+                .unwrap_or(0);
         }
         0
     }
