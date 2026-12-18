@@ -303,6 +303,7 @@ pub fn setup(
     }
     let cube = meshes.add(Cuboid::default());
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
+    let ball = meshes.add(Sphere::new(0.5).mesh().ico(3).unwrap());
     let pine = meshes.add(Cone::new(0.5, 1.0));
     let body = meshes.add(Capsule3d::new(0.29, 0.53));
     let visor = meshes.add(sunbeam_visor());
@@ -1668,6 +1669,18 @@ pub fn setup(
         } else {
             [0xcaa273, 0x987054, 0x564846][p.id % 3]
         });
+        // Beast-folk: every resident who is not a machine is a chunky
+        // creature — oversized head, round belly, big paws, thick tail, a
+        // ruff at the neck — varied deterministically by id.
+        let beast = p.machine.is_none();
+        let coat_hex = crate::style::COATS[p.id % crate::style::COATS.len()];
+        let accent = mat(if coat_hex == 0xf4ead2 { 0xf2643c } else { CREAM });
+        let mane_hex = crate::style::COATS[(p.id * 3 + 2) % crate::style::COATS.len()];
+        let mane = mat(if mane_hex == coat_hex { 0xffffff } else { mane_hex });
+        let horn = mat(0xf6e2be);
+        let white = mat(0xffffff);
+        let species = p.id % 3;
+        let tail_len = 4 + (p.id / 3) % 3;
         commands
             .spawn((
                 Figure(p.id),
@@ -1675,6 +1688,95 @@ pub fn setup(
                 Visibility::default(),
             ))
             .with_children(|c| {
+                if beast {
+                    let mut part = |mesh: &Handle<Mesh>,
+                                    m: &Handle<StandardMaterial>,
+                                    at: [f32; 3],
+                                    size: [f32; 3],
+                                    rot: Quat| {
+                        c.spawn((
+                            Mesh3d(mesh.clone()),
+                            MeshMaterial3d(m.clone()),
+                            Transform::from_translation(at.into())
+                                .with_rotation(rot)
+                                .with_scale(size.into()),
+                        ));
+                    };
+                    let id = Quat::IDENTITY;
+                    // Stocky body with a contrasting belly.
+                    part(&ball, &coat, [0., 0.98, 0.], [0.86, 0.92, 0.76], id);
+                    part(&ball, &accent, [0., 0.92, 0.13], [0.64, 0.72, 0.58], id);
+                    // Oversized head, pale muzzle, nose and large eyes.
+                    part(&ball, &coat, [0., 1.78, 0.04], [1.04, 0.96, 0.98], id);
+                    part(&ball, &accent, [0., 1.63, 0.42], [0.52, 0.36, 0.44], id);
+                    part(&ball, &dark, [0., 1.71, 0.63], [0.14, 0.1, 0.1], id);
+                    for f in [-1., 1.] {
+                        part(&ball, &white, [f * 0.24, 1.88, 0.4], [0.28, 0.32, 0.2], id);
+                        part(&ball, &dark, [f * 0.24, 1.87, 0.48], [0.15, 0.2, 0.1], id);
+                        let out = Quat::from_rotation_z(-f * 0.45);
+                        if species != 1 {
+                            // Horns: long and swept on dragons, stubs on the mixed kind.
+                            let l = if species == 0 { 0.56 } else { 0.3 };
+                            part(
+                                &pine,
+                                &horn,
+                                [f * 0.3, 2.2 + l * 0.4, -0.08],
+                                [0.2, l, 0.2],
+                                out * Quat::from_rotation_x(-0.35),
+                            );
+                        }
+                        if species != 0 {
+                            // Ears: tall points on foxes, round on the mixed kind.
+                            let (mesh, size, y) = if species == 1 {
+                                (&pine, [0.4, 0.66, 0.16], 2.36)
+                            } else {
+                                (&ball, [0.4, 0.4, 0.14], 2.1)
+                            };
+                            let x = if species == 1 { 0.34 } else { 0.56 };
+                            part(mesh, &coat, [f * x, y, 0.], size, out);
+                            part(
+                                mesh,
+                                &accent,
+                                [f * x, y - 0.04, 0.05],
+                                [size[0] * 0.6, size[1] * 0.7, size[2]],
+                                out,
+                            );
+                        }
+                    }
+                    // Fluffy ruff round the neck and tufts on the crown.
+                    for k in 0..8 {
+                        let a = k as f32 * std::f32::consts::TAU / 8.;
+                        part(
+                            &ball,
+                            &mane,
+                            [a.sin() * 0.4, 1.36 + 0.04 * (k % 2) as f32, a.cos() * 0.36],
+                            [0.4, 0.34, 0.4],
+                            id,
+                        );
+                    }
+                    for (k, x) in [-0.16, 0., 0.16].into_iter().enumerate() {
+                        part(
+                            &ball,
+                            &mane,
+                            [x, 2.26 + 0.07 * (k % 2) as f32, 0.08 - 0.1 * k as f32],
+                            [0.26, 0.3, 0.3],
+                            id,
+                        );
+                    }
+                    // Long thick tail curling up behind, tipped in the mane colour.
+                    for k in 0..tail_len {
+                        let t = k as f32 / (tail_len - 1) as f32;
+                        let s = 0.42 - 0.2 * t;
+                        let reach = 0.22 * tail_len as f32;
+                        part(
+                            &ball,
+                            if k + 1 == tail_len { &mane } else { &coat },
+                            [0., 0.62 + 0.5 * t * t, -0.36 - reach * t],
+                            if k + 1 == tail_len { [0.36, 0.36, 0.4] } else { [s, s, s + 0.12] },
+                            id,
+                        );
+                    }
+                }
                 // A pawn's base in the coat colour: from across the village a
                 // resident is a bright dot before the body resolves.
                 c.spawn((
@@ -1684,6 +1786,7 @@ pub fn setup(
                     Transform::from_xyz(0., 0.04, 0.).with_scale(Vec3::new(1.7, 0.05, 1.7)),
                     bevy::light::NotShadowCaster,
                 ));
+                if !beast {
                 c.spawn((
                     Mesh3d(if p.machine.is_some() {
                         cube.clone()
@@ -1702,6 +1805,7 @@ pub fn setup(
                     MeshMaterial3d(skin.clone()),
                     Transform::from_xyz(0., 1.71, 0.).with_scale(Vec3::splat(0.57)),
                 ));
+                }
                 // What the resident carries, from the kernel's own bag: a tool
                 // roll across the back and a pail on the hip for a packed meal.
                 c.spawn((
@@ -1725,11 +1829,14 @@ pub fn setup(
                     Transform::from_xyz(-0.42, 0.78, 0.),
                     Visibility::Hidden,
                 ));
-                c.spawn((
-                    Mesh3d(cube.clone()),
-                    MeshMaterial3d(dark.clone()),
-                    Transform::from_xyz(0., 1.65, 0.27).with_scale(Vec3::new(0.22, 0.12, 0.21)),
-                ));
+                if !beast {
+                    c.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(dark.clone()),
+                        Transform::from_xyz(0., 1.65, 0.27)
+                            .with_scale(Vec3::new(0.22, 0.12, 0.21)),
+                    ));
+                }
                 for f in [-1., 1.] {
                     if p.machine.is_some() {
                         c.spawn((
@@ -1740,7 +1847,7 @@ pub fn setup(
                                 .with_scale(Vec3::new(0.19, 0.42, 1.4)),
                         ));
                     }
-                    if p.body != 0 {
+                    if p.body != 0 && !beast {
                         c.spawn((
                             Mesh3d(pine.clone()),
                             MeshMaterial3d(skin.clone()),
@@ -1750,10 +1857,25 @@ pub fn setup(
                     c.spawn((
                         Limb(p.id, f),
                         Mesh3d(cube.clone()),
-                        MeshMaterial3d(dark.clone()),
-                        Transform::from_xyz(f * 0.16, 0.36, 0.)
-                            .with_scale(Vec3::new(0.21, 0.7, 0.24)),
-                    ));
+                        MeshMaterial3d(if beast { coat.clone() } else { dark.clone() }),
+                        Transform::from_xyz(f * if beast { 0.22 } else { 0.16 }, 0.36, 0.)
+                            .with_scale(if beast {
+                                Vec3::new(0.3, 0.7, 0.32)
+                            } else {
+                                Vec3::new(0.21, 0.7, 0.24)
+                            }),
+                    ))
+                    .with_children(|leg| {
+                        if beast {
+                            // Big paw; the leg's own scale flattens it.
+                            leg.spawn((
+                                Mesh3d(ball.clone()),
+                                MeshMaterial3d(accent.clone()),
+                                Transform::from_xyz(0., -0.42, 0.3)
+                                    .with_scale(Vec3::new(1.5, 0.34, 1.8)),
+                            ));
+                        }
+                    });
                     // The arm hangs from the shoulder so it can swing, and the
                     // right hand holds whatever the resident is working with.
                     c.spawn((
@@ -1768,6 +1890,14 @@ pub fn setup(
                             Transform::from_xyz(0., -0.295, 0.)
                                 .with_scale(Vec3::new(0.17, 0.59, 0.19)),
                         ));
+                        if beast {
+                            arm.spawn((
+                                Mesh3d(ball.clone()),
+                                MeshMaterial3d(accent.clone()),
+                                Transform::from_xyz(0., -0.6, 0.02)
+                                    .with_scale(Vec3::new(0.3, 0.28, 0.32)),
+                            ));
+                        }
                         if f > 0. {
                             for (kind, parts) in crate::activity::implements() {
                                 arm.spawn((
