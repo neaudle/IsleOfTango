@@ -11,6 +11,7 @@ mod pip;
 mod props;
 mod scene;
 mod smoke;
+mod streams;
 mod terrain;
 mod water;
 mod wild;
@@ -170,6 +171,7 @@ fn main() {
                 terrain::build,
                 infra::build,
                 props::build,
+                streams::build,
                 water::build,
                 terrain::build_roads,
                 wild::build,

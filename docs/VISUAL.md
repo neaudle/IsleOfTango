@@ -32,7 +32,7 @@ Statuses: `U` unimplemented, `P` partial, `I` in progress, `V` implemented and v
 | V01 | Shoreline transitions: dark shingle tide line, wet band, animated surf (WANTED 29 water) | V | `terrain.rs::paint`, `water.wgsl`; docs/visual/village.png, island.png |
 | V02 | Fine relief, gullies and spurs on hills (HANDOFF playtest "elevation redesign") | P | `terrain.rs::detail` adds ridged/rolling relief outside settlements; the kernel's oblong hill masses in `sim_core::geography` are unchanged (needs a kernel decision) |
 | V03 | Terrain materials by height, slope, moisture; no uniform colour | V | moss/ochre/peat mosaic, basalt on slopes, snow on the summit, mip-mapped detail texture; island.png, street.png |
-| V04 | Streams, ponds, wetlands | U | kernel has drainage (`geography/drainage`) not yet drawn as water |
+| V04 | Streams, ponds, wetlands | P | `streams.rs` draws the kernel's drainage channels (28+ catchment cells) as wandering water ribbons on the ground and every third pool as a pond; faint at island scale, no carved gullies (the ribbons lie on the surface), no wetland vegetation |
 | V05 | Treeless vegetation (no pines) | V | pines removed; tussock mounds and basalt boulders around towns; existing heath (`flora.rs`) stays |
 | V10 | Animated sea, depth tint, wind chop | V | `water.rs`/`water.wgsl`, wind from the kernel weather; the sea now blends over the shallows using the camera's depth prepass (exact shoreline foam, translucent shelf); before/after harbor.png |
 | V11 | Shoreline foam and surf | V | animated foam bands from per-vertex depth |
@@ -52,10 +52,10 @@ Statuses: `U` unimplemented, `P` partial, `I` in progress, `V` implemented and v
 | V60 | Weather, day/night, seasons | P | exists (ambient.rs); not re-audited except lighting |
 | V61 | Clouds / sky as visible objects | U | cloud shadows only |
 | V70 | Camera presets, screenshot/regression tooling | V | `scripts/capture-visual.py` |
-| V71 | UI typography and layout | U | |
+| V71 | UI typography and layout | P | top bar split into observation controls and a Diagnostics menu (fps, chart, event log, road wear, cutaway, overlays), rounded buttons and one accent colour (`panel.rs`); inspector/news/event panels not restyled |
 | V80 | Asset provenance manifest | V | [ASSETS.md](ASSETS.md): nothing third-party in use |
 
-Totals after batch 2: 25 requirements; 11 verified (batch 1 integrated on main; batch 2 awaiting integration), 6 partial, 8 unimplemented.
+Totals after batch 3: 25 requirements; 11 verified and integrated or awaiting integration (see the handoff for the revision), 8 partial, 6 unimplemented (V13, V21, V22, V40 beyond the harbour, V50, V61); V02 and V51/V60 remain partial because they need a kernel or animation decision.
 
 ## Performance (debug-profile preview, RTX 3090, seed 42, minute 5100)
 
