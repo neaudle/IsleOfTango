@@ -34,7 +34,11 @@ impl Sim {
         let session =
             if act == Personal && self.get(i).errand.is_none() && self.get(i).chore_run.is_none() {
                 self.leisure_offer(i)
-                    .filter(|(_, room, ..)| *room == target)
+                    .filter(|(h, room, ..)| {
+                        *room == target
+                            && (self.s.data.hobby(*h).key != "fishing"
+                                || matches!(self.s.data.rooms[*room].portal, Portal::Sea))
+                    })
                     .map(|(h, ..)| h)
             } else {
                 None
@@ -763,6 +767,46 @@ impl Sim {
 mod tests {
     use super::*;
     use crate::tests::{relocate, room};
+    #[test]
+    fn offshore_work_waits_when_no_vessel_is_ready() {
+        let sim = Sim::new(42, VILLAGE);
+        let (mut state, mut agents) = sim.snapshot();
+        let sea = state
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "sea-south-shoals")
+            .unwrap();
+        let harbor = state.data.rooms[sea].parent;
+        for thing in &mut state.things {
+            if state.data.thing_kinds[thing.kind].class == "vessel" {
+                thing.left = 0;
+            }
+        }
+        agents[0].room = harbor;
+        agents[0].target = harbor;
+        agents[0].act = Wait;
+        agents[0].plan = None;
+        agents[0].seat = None;
+        let mut sim = Sim::restore(state, agents).unwrap();
+        sim.run_plan(
+            0,
+            Plan {
+                packed: None,
+                errand: None,
+                chore: None,
+                act: Work,
+                to: sea,
+                peer: None,
+                score: 1,
+            },
+        );
+        assert_eq!(sim.get(0).act, Wait);
+        assert_eq!(sim.get(0).room, harbor);
+        assert!(sim.get(0).boat.is_none());
+        assert_eq!(sim.s.events.back().unwrap().detail, "no boat ready");
+    }
+
     #[test]
     fn vertical_and_locked() {
         let mut sim = Sim::new(42, 15);
