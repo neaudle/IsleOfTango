@@ -1,5 +1,6 @@
 mod activity;
 mod ambient;
+mod boat;
 mod bridge;
 mod goods;
 mod lights;
@@ -155,6 +156,7 @@ fn main() {
             Startup,
             (
                 setup,
+                boat::build,
                 build_roads,
                 smoke::build,
                 lights::build,
@@ -173,7 +175,7 @@ fn main() {
                 refresh_roads,
                 terrain::narrow_roads,
                 terrain::repaint,
-                animate,
+                (animate, boat::update).chain(),
                 activity::swing,
                 activity::carry,
                 smoke::rise,
@@ -761,6 +763,12 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let d = &feed.data;
     if a.act == Act::Travel {
         let (point, h) = d.leg(a.room, a.target).sample(progress(f, a));
+        if boat::on_sea_leg(d, a) {
+            let mut at = world(point);
+            // The preview's sea slab has its surface at y = -2.7.
+            at.y = -2.7;
+            return (at, Some(h), false);
+        }
         // Residents the kernel sent off together (same leg, destination and
         // departure minute) walk abreast rather than through one another.
         let party: Vec<usize> = (0..f.poses.len())
@@ -920,7 +928,11 @@ fn animate(
         } else {
             1.24
         };
-        tr.scale = Vec3::splat(base * (v.span / 90.).max(1.).powf(0.75).min(7.));
+        tr.scale = if boat::on_sea_leg(d, a) {
+            Vec3::ONE
+        } else {
+            Vec3::splat(base * (v.span / 90.).max(1.).powf(0.75).min(7.))
+        };
         tr.translation = p + Vec3::Y * (0.19 + h);
         tr.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
     }

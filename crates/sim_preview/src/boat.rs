@@ -1,0 +1,152 @@
+//! A presentation-only skiff for an active harbor-to-sea leg.
+use crate::{
+    bridge::{Feed, Pose},
+    sample_pose,
+    scene::color,
+};
+use bevy::prelude::*;
+use sim_core::{Act, Content, Portal};
+
+#[derive(Component)]
+pub(crate) struct Skiff(usize);
+
+fn on_leg(d: &Content, a: &Pose) -> bool {
+    if a.act != Act::Travel {
+        return false;
+    }
+    let from = &d.rooms[a.room];
+    let to = &d.rooms[a.target];
+    (matches!(from.portal, Portal::Sea) && from.parent == a.target)
+        || (matches!(to.portal, Portal::Sea) && to.parent == a.room)
+}
+pub(crate) fn on_sea_leg(d: &Content, a: &Pose) -> bool {
+    on_leg(d, a)
+}
+
+pub fn build(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let cube = meshes.add(Cuboid::default());
+    let hull = mats.add(color(0x704a35));
+    let trim = mats.add(color(0xd4c4a1));
+    let foam = mats.add(color(0xa6c6c5));
+    for i in 0..feed.data.people.len() {
+        commands
+            .spawn((Skiff(i), Transform::default(), Visibility::Hidden))
+            .with_children(|c| {
+                for (mesh, mat, pos, scale, angle) in [
+                    (
+                        cube.clone(),
+                        hull.clone(),
+                        Vec3::new(0., 0.20, 0.),
+                        Vec3::new(2.5, 0.55, 5.2),
+                        0.,
+                    ),
+                    (
+                        cube.clone(),
+                        trim.clone(),
+                        Vec3::new(0., 0.53, 0.),
+                        Vec3::new(2.7, 0.12, 4.8),
+                        0.,
+                    ),
+                    (
+                        cube.clone(),
+                        hull.clone(),
+                        Vec3::new(0., 0.37, 2.8),
+                        Vec3::new(1.8, 0.38, 1.1),
+                        0.,
+                    ),
+                    (
+                        cube.clone(),
+                        foam.clone(),
+                        Vec3::new(-0.9, 0.03, -4.0),
+                        Vec3::new(0.12, 0.05, 3.0),
+                        -0.32,
+                    ),
+                    (
+                        cube.clone(),
+                        foam.clone(),
+                        Vec3::new(0.9, 0.03, -4.0),
+                        Vec3::new(0.12, 0.05, 3.0),
+                        0.32,
+                    ),
+                ] {
+                    c.spawn((
+                        Mesh3d(mesh),
+                        MeshMaterial3d(mat),
+                        Transform::from_translation(pos)
+                            .with_rotation(Quat::from_rotation_y(angle))
+                            .with_scale(scale),
+                    ));
+                }
+            });
+    }
+}
+pub fn update(feed: Res<Feed>, mut boats: Query<(&Skiff, &mut Transform, &mut Visibility)>) {
+    for (Skiff(i), mut tr, mut vis) in &mut boats {
+        if !on_leg(&feed.data, &feed.view.poses[*i]) {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let (point, heading, _) = sample_pose(&feed, *i);
+        tr.translation = point;
+        tr.rotation =
+            Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading.unwrap_or(0.)) as f32);
+        *vis = Visibility::Inherited;
+    }
+}
+
+#[test]
+fn seed_42_tracks_only_actual_sea_transit_in_both_directions() {
+    use crate::bridge::Frame;
+    use sim_core::{Sim, VILLAGE};
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut outbound = false;
+    let mut inbound = false;
+    let mut ashore = false;
+    for minute in 0..(10 * 1440) {
+        sim.advance(minute);
+        let frame = Frame::read(&sim, 0);
+        let d = &sim.state().data;
+        for a in &frame.poses {
+            if on_leg(d, a) {
+                assert_eq!(a.act, Act::Travel);
+                assert!(a.start <= minute && minute < a.end);
+
+                if matches!(d.rooms[a.target].portal, Portal::Sea) {
+                    outbound = true;
+                } else {
+                    inbound = true;
+                }
+            } else if a.act != Act::Travel && !matches!(d.rooms[a.room].portal, Portal::Sea) {
+                ashore = true;
+            }
+        }
+        if outbound && inbound && ashore {
+            break;
+        }
+    }
+    assert!(outbound && inbound && ashore);
+}
+
+#[test]
+fn seed_42_pose_matches_leg_and_has_no_skiff_before_departure() {
+    let before = Feed::at(42, 388);
+    assert!(!on_leg(&before.data, &before.view.poses[52]));
+    for (minute, person) in [(405, 52), (662, 29)] {
+        let feed = Feed::at(42, minute);
+        let pose = &feed.view.poses[person];
+        assert!(on_leg(&feed.data, pose));
+        let t = (minute - pose.start) as f64 / (pose.end - pose.start) as f64;
+        let (expected, heading) = feed.data.leg(pose.room, pose.target).sample(t);
+        let (actual, actual_heading, walking) = sample_pose(&feed, person);
+        assert!((actual.x as f64 - expected[0]).abs() < 0.01);
+        assert!((actual.z as f64 - expected[1]).abs() < 0.01);
+        assert_eq!(actual.y, -2.7);
+        assert_eq!(actual_heading, Some(heading));
+        assert!(!walking);
+    }
+}
