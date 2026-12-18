@@ -177,8 +177,8 @@ pub fn atmosphere(
     haze.color = sky;
     haze.falloff = if foggy {
         FogFalloff::Linear {
-            start: camera_boom + 40.,
-            end: camera_boom + 820.,
+            start: camera_boom + span as f32 * 1.1 + 40.,
+            end: camera_boom + span as f32 * 1.6 + 820.,
         }
     } else {
         FogFalloff::Linear {
