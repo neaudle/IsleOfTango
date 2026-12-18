@@ -969,8 +969,30 @@ mod tests {
         let own = sim.parts_in(run.shelf, run.part)[0];
         sim.things
             .set::<crate::things::Durability>(own, |d| d.0 = 3);
-        stand_in(&mut sim, keeper, run.station);
-        sim.fill_order(keeper);
+        // The walk home is walked, not teleported: every leg is timed, the
+        // keeper is travelling the whole way, and on the minute they stand in
+        // the station they are still scheduled - the lamp that cannot be put
+        // down must not cost them the rest of their day.
+        let mut from = run.depot;
+        for to in sim.s.data.route_for(keeper, from, run.station).unwrap() {
+            assert!(
+                sim.s.data.ferry_between(from, to).is_none(),
+                "the lamp is carried over the cape, not by ferry"
+            );
+            assert!(
+                !matches!(sim.s.data.rooms[to].portal, Portal::Sea),
+                "and walked, not rowed"
+            );
+            from = to;
+        }
+        while sim.get(keeper).room != run.station {
+            assert_eq!(sim.get(keeper).act, Travel, "walking all the way");
+            sim.advance(sim.get(keeper).end);
+        }
+        assert!(
+            sim.get(keeper).end > sim.s.clock.now,
+            "the keeper who cannot put the lamp down keeps their clock"
+        );
         sim.check();
         assert_eq!(
             lamp(&sim, run.shelf, run.part),
@@ -1006,6 +1028,38 @@ mod tests {
             supply_told(&sim),
             vec!["ask", "reserve", "carry", "defer"],
             "the walk is told as far as it came"
+        );
+
+        // Once the station's own lamp is gone from the shelf, the keeper can
+        // put down the one they have been carrying. The order that opened on
+        // the first arrival is the one that closes on the second.
+        set_stock(&mut sim, run.shelf, run.part, 0);
+        sim.edit(keeper).plan = Some(Plan {
+            packed: None,
+            errand: None,
+            act: Act::Supply,
+            to: run.station,
+            peer: None,
+            score: 1,
+            chore: None,
+        });
+        sim.advance(sim.get(keeper).end);
+        sim.check();
+        assert_eq!(sim.s.orders.len(), 1, "one ask, one line");
+        assert!(
+            sim.s.orders[0].filled.is_some(),
+            "the order that opened is the one that closes: {:?}",
+            sim.s.orders[0]
+        );
+        assert!(
+            sim.s.orders[0].reserved.is_none(),
+            "and nothing is left in the order's keeping"
+        );
+        assert_eq!(sim.s.stats.supplied, 1, "one lamp came down");
+        assert_eq!(
+            lamp(&sim, run.shelf, run.part),
+            (1, wears),
+            "the station's shelf has the carried lamp, whole"
         );
     }
 
