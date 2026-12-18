@@ -36,5 +36,11 @@ All choice goes through `crates/sim_core/src/decide.rs`; nothing else scores opt
 5. The best option is taken. `Plan.why: Reason` rides on the `utility/choose` event;
    `Sim::intend` updates `agent.intention`, `agent.agenda` and `agent.interruptions`.
 
+Scoring lives with its provider: talk partners in `decide.rs` (`talk_partners`), errands in
+`decide/outings.rs`, chores in `decide/housework.rs`, the feast in the `Festival` provider.
+Friendship and rifts are weighed only by the `Bonds` bias, never by a provider.
+Still outside the core: `leisure_offer`/`leisure_appeal` (skills.rs), `order_offer` (supply.rs),
+`material_request` (production.rs); Food, Sleep and Purpose do not use the `Needs` curves yet.
+
 To add behaviour, add a `Provider` or a `Bias` and list it in the registry. Read a choice back with
 `Sim::why(i)`, `Sim::needs(i)`, or `Reason::explain()` on the event's plan.
