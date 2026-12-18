@@ -11,6 +11,25 @@ pub(super) struct Stories {
     reports: BTreeMap<u64, Event>,
     taught: BTreeMap<(Id, Id), u64>,
     threads: BTreeMap<u64, Vec<Event>>,
+    /// A load standing in a store, waiting for the job it was carried for: the
+    /// delivery, the material it is made of, the room whose store holds it and
+    /// the minute it came in.
+    loads: BTreeMap<u64, Load>,
+}
+
+/// A delivered load that has not been worked yet. It is joined forward to the
+/// job it freed by the material spent, the room that spent it and the minute the
+/// load came in - never by two events that happened to fall at a like minute.
+#[derive(Clone)]
+struct Load {
+    /// The delivery itself, which carries the choice that asked for the load.
+    delivered: Event,
+    /// The material that came in.
+    material: Id,
+    /// The room whose store holds it.
+    room: Id,
+    /// The minute it came in.
+    at: Minute,
 }
 
 impl Stories {
@@ -88,6 +107,54 @@ impl Stories {
                     _ => return,
                 }
             }
+            // Why a resident is not where their work is. The choice that asked
+            // for a material, the load lifted for it and the load put in the
+            // store are one walk, joined by the event id of the choice the
+            // kernel wrote into the load itself and by the hands that carried
+            // it - not by two events that fell at a like minute.
+            Payload::Decision(p) if p.act == Act::Fetch => e.id,
+            Payload::Fetch { request, .. } => *request,
+            Payload::Deliver {
+                resource,
+                to,
+                request,
+                ..
+            } => {
+                self.loads.insert(
+                    *request,
+                    Load {
+                        delivered: e.clone(),
+                        material: *resource,
+                        room: *to,
+                        at: e.time,
+                    },
+                );
+                *request
+            }
+            // The load is spent, so the walk is told. A job worked at the room
+            // the load arrived in, which took that very material out of its
+            // store, is the work the walk was for; of the loads that room's
+            // store could have drawn on, the one that came in first is the one
+            // it drew on.
+            Payload::Craft { inputs, .. } => {
+                let asked = self
+                    .loads
+                    .iter()
+                    .find(|(_, load)| {
+                        load.room == e.room
+                            && load.at <= e.time
+                            && inputs.iter().any(|(j, _)| *j == load.material)
+                    })
+                    .map(|(asked, _)| *asked);
+                match asked.and_then(|asked| self.loads.remove(&asked)) {
+                    Some(load) => {
+                        self.threads.insert(e.id, vec![load.delivered]);
+                        e.id
+                    }
+                    // No store was waiting on this job: an ordinary craft.
+                    None => return,
+                }
+            }
             _ => return,
         };
         self.threads.entry(root).or_default().push(e.clone());
@@ -112,7 +179,7 @@ impl Stories {
             let who = name(e.actor);
             let at = place(e);
             let (mut category, mut rank, mut story) = match &e.payload {
-                Payload::Decision(p) => {
+                Payload::Decision(p) if p.act != Act::Fetch => {
                     let source = name(first.actor);
                     let destination = &d.rooms[p.to].name;
                     (
@@ -325,6 +392,53 @@ impl Stories {
                         name(e.peer.unwrap())
                     ),
                 ),
+                // Why a resident walked out of their own work: the load in
+                // their hands, the job that could not be worked without it,
+                // and the job the load went on to free.
+                Payload::Craft {
+                    recipe,
+                    inputs,
+                    item,
+                    container,
+                    ..
+                } if first.id != e.id => {
+                    let Payload::Deliver {
+                        resource,
+                        kg,
+                        from,
+                        to,
+                        recipe: job,
+                        ..
+                    } = &first.payload
+                    else {
+                        continue;
+                    };
+                    // The room the load arrived in is read out of the load, and
+                    // the room it was lifted from out of the lift. The room an
+                    // arrival is recorded in is the room the carrier left, not
+                    // the room they reached: the kernel puts the load in the
+                    // store before it writes the carrier into their new room.
+                    let carrier = name(first.actor);
+                    let material = &d.resources[*resource].name;
+                    let source = &d.rooms[*from].name;
+                    let bench = &d.rooms[*to].name;
+                    let wanted = &d.recipes[*job].key;
+                    let worked = &d.recipes[*recipe].key;
+                    let made = &d.items[*item].name;
+                    let shelf = &d.containers[*container].name;
+                    let spent = inputs
+                        .iter()
+                        .find(|(j, _)| *j == *resource)
+                        .map_or(0, |(_, kg)| *kg);
+                    let clock = format!("{:02}:{:02}", e.time / 60 % 24, e.time % 60);
+                    (
+                        "On errand",
+                        (e.time - first.time) / 60,
+                        format!(
+                            "{carrier} carried {kg} kg of {material} from {source} to {bench}, which could not work the {wanted} without it. At {clock} on day {day}, at {bench}, {who} worked the {worked} with {spent} kg of it, and the {made} went to the {shelf}."
+                        ),
+                    )
+                }
                 Payload::Item { item, .. } if e.kind == "use" => {
                     let crossed = d.district(first.room) != d.district(e.room);
                     if follow.is_none() && !crossed {
@@ -446,4 +560,62 @@ fn stories_survive_ring_eviction_and_ignore_sampling_frequency() {
     let pair = read(360);
     assert!(pair.1.contains("Kettle Reach"));
     assert_eq!(pair, read(60));
+}
+
+/// The chronicle says why a resident walked out of their own work: the load in
+/// their hands, the bench that wanted it, and the job the load went on to free,
+/// joined by the event id the kernel wrote into the load - not by two events at
+/// a like minute.
+#[test]
+fn a_walk_for_a_material_is_told_as_the_reason_a_resident_was_away() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut stories = Stories::default();
+    // Every load the island put in a store, with the room its arrival is
+    // recorded in and the room the load itself names.
+    let mut loads: Vec<(String, String)> = vec![];
+    let mut prior = 0;
+    while sim.state().clock.now < 1440 * 3 {
+        sim.advance((sim.state().clock.now + 60).min(1440 * 3));
+        assert!(sim.state().stats.events - prior <= sim.state().events.len() as u64);
+        for e in sim.state().events.iter().filter(|e| e.id > prior) {
+            if let Payload::Deliver { to, .. } = &e.payload {
+                let d = &sim.state().data;
+                loads.push((d.rooms[e.room].name.clone(), d.rooms[*to].name.clone()));
+            }
+            stories.observe(e);
+        }
+        prior = sim.state().stats.events;
+    }
+    assert!(!loads.is_empty(), "the island sends somebody walking");
+    // The kernel writes a delivery before it writes the carrier into the room
+    // they reached, so a story that named the event's own room would send the
+    // load to the room the carrier left.
+    let left_behind = loads
+        .iter()
+        .filter(|(recorded, arrived)| recorded == arrived)
+        .count();
+    assert_eq!(
+        left_behind, 0,
+        "an arrival is recorded in the room the carrier left: {loads:?}"
+    );
+    // The reader joins a walk to its job only where the job spent the very
+    // material that was carried for it, at the room it arrived in.
+    let mut bench = String::new();
+    for chain in stories.threads.values() {
+        let (Payload::Deliver { to, .. }, last) =
+            (&chain.first().unwrap().payload, chain.last().unwrap())
+        else {
+            continue;
+        };
+        if matches!(&last.payload, Payload::Craft { .. }) {
+            bench = sim.state().data.rooms[*to].name.clone();
+            break;
+        }
+    }
+    assert!(!bench.is_empty(), "a load is joined to the job it freed");
+    let text = stories.render(&sim, None, 40);
+    assert!(text.contains("On errand"), "{text}");
+    let told = stories.render(&sim, Some(&bench), 40);
+    assert!(told.contains("On errand"), "{told}");
+    assert!(told.contains(&bench), "the store the load came to: {told}");
 }

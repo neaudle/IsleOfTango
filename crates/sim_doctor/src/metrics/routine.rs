@@ -4,7 +4,7 @@ use sim_core::Act;
 
 /// Every activity the kernel can put an inhabitant in, in one fixed order so the
 /// per-resident hour clock has a stable index.
-pub(super) const ACTS: [Act; 11] = [
+pub(super) const ACTS: [Act; 12] = [
     Act::Service,
     Act::Wake,
     Act::Travel,
@@ -16,6 +16,7 @@ pub(super) const ACTS: [Act; 11] = [
     Act::Talk,
     Act::Assist,
     Act::Wait,
+    Act::Fetch,
 ];
 
 pub(super) fn slot(act: Act) -> usize {
