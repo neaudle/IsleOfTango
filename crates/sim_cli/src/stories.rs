@@ -5,6 +5,8 @@ use std::fmt::Write;
 
 #[derive(Default)]
 pub(super) struct Stories {
+    /// Food ledger events: who went without, which counter ran out, what spoiled.
+    food: Vec<Event>,
     packed: BTreeMap<(Id, Id), Event>,
     disagreements: BTreeMap<(Id, Id), Event>,
     prior: BTreeMap<u64, Event>,
@@ -68,6 +70,9 @@ struct Load {
 
 impl Stories {
     pub fn observe(&mut self, e: &Event) {
+        if matches!(e.payload, Payload::Food { .. }) {
+            self.food.push(e.clone());
+        }
         // The kernel's own cause links, kept for as long as the ring keeps the
         // events they join.
         self.causes.insert(e.id, (e.actor, e.parents.clone()));
@@ -996,6 +1001,89 @@ impl Stories {
         if out.is_empty() {
             out.push_str("No matching stories in this interval.\n");
         }
+        if follow.is_none() {
+            out.push_str(&self.food_stories(sim, limit));
+        }
+        out
+    }
+}
+
+impl Stories {
+    /// The food ledger told by day and counter: what was thrown out, when the
+    /// last serving went and who came after it and went without. Every line is
+    /// read off the kernel's own `Payload::Food` events.
+    fn food_stories(&self, sim: &Sim, limit: usize) -> String {
+        let d = &sim.state().data;
+        let clock = |t: Minute| format!("{:02}:{:02}", t / 60 % 24, t % 60);
+        // (day, counter) -> (spoiled, kept, first ran out, who went without)
+        let mut days: BTreeMap<(u64, Id), (usize, usize, Option<Minute>, Vec<Id>)> =
+            BTreeMap::new();
+        for e in &self.food {
+            let Payload::Food {
+                counter,
+                flow,
+                servings,
+                left,
+            } = &e.payload
+            else {
+                continue;
+            };
+            let row = days.entry((e.time / 1440, *counter)).or_default();
+            match flow {
+                FoodFlow::Spoiled => (row.0, row.1) = (row.0 + servings, *left),
+                FoodFlow::RanOut => row.2 = row.2.or(Some(e.time)),
+                FoodFlow::WentWithout => {
+                    if !row.3.contains(&e.actor) {
+                        row.3.push(e.actor)
+                    }
+                }
+            }
+        }
+        let mut out = String::new();
+        let skip = days.len().saturating_sub(limit);
+        for ((day, counter), (spoiled, kept, ran_out, without)) in days.into_iter().skip(skip) {
+            let o = &d.objects[counter];
+            let at = format!(
+                "{}, {}",
+                d.rooms[o.room].name,
+                d.settlements[d.district(o.room)].name
+            );
+            let mut told = vec![];
+            if spoiled > 0 {
+                told.push(format!(
+                    "{spoiled} servings two dawns old were thrown out and {kept} kept from the day before"
+                ));
+            }
+            if let Some(t) = ran_out {
+                told.push(format!("the last serving went at {}", clock(t)));
+            }
+            if !without.is_empty() {
+                let names: Vec<_> = without.iter().map(|&i| d.people[i].name.as_str()).collect();
+                told.push(format!(
+                    "{} came to an empty counter and went without",
+                    names.join(", ")
+                ));
+            }
+            writeln!(out, "\n**Day {day} | Food**  At {at}: {}.", told.join("; ")).unwrap();
+        }
+        let (sum, on_hand) = sim.food_totals();
+        writeln!(
+            out,
+            "\n**Food ledger**  opening {} + provisioned {} + landed {} = on hand {} + served {} + packed {} + spoiled {}; {} turned away; books {}.",
+            sum.opening,
+            sum.provisioned,
+            sum.landed,
+            on_hand,
+            sum.served,
+            sum.packed,
+            sum.spoiled,
+            sum.turned_away,
+            match sim.food_audit() {
+                Ok(()) => "balance".to_string(),
+                Err(e) => format!("DO NOT balance: {e}"),
+            }
+        )
+        .unwrap();
         out
     }
 }

@@ -251,7 +251,7 @@ mod tests {
         let mut sim = Sim::new(42, VILLAGE);
         sim.food_audit().unwrap();
         for day in 1..=7 {
-            sim.run_until(day * 1440);
+            sim.advance(day * 1440);
             sim.food_audit().unwrap();
         }
         let (sum, on_hand) = sim.food_totals();
@@ -259,7 +259,7 @@ mod tests {
         assert_eq!(sum.inflow(), on_hand + sum.outflow());
         // Deterministic per seed.
         let mut again = Sim::new(42, VILLAGE);
-        again.run_until(7 * 1440);
+        again.advance(7 * 1440);
         assert_eq!(again.food_accounts(), sim.food_accounts());
     }
 

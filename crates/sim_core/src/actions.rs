@@ -890,6 +890,7 @@ mod tests {
             s.present[1].insert(0);
             s.edit(0).room = 1;
             s.s.stock[0] = stock;
+            s.s.rebase_food();
             s.run_plan(
                 0,
                 Plan {
@@ -920,6 +921,7 @@ mod tests {
     fn compete_for_last_meal() {
         let mut s = Sim::new(42, 15);
         s.s.stock[0] = 1;
+        s.s.rebase_food();
         for i in 0..2 {
             let end = s.get(i).end;
             s.s.clock.queue.remove(&(end, i));

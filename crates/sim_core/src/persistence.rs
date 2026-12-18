@@ -177,6 +177,9 @@ impl Sim {
         (state, self.agents.clone())
     }
     pub fn check(&self) {
+        if let Err(e) = self.food_audit() {
+            panic!("{e}");
+        }
         assert_eq!(self.agents.len(), self.s.data.people.len());
         assert_eq!(self.s.resources.len(), self.s.data.resources.len());
         assert_eq!(self.s.stats.harvested.len(), self.s.data.resources.len());

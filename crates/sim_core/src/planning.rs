@@ -624,6 +624,7 @@ mod tests {
         let first = sim.choose(0).0;
         let counter = sim.s.data.counter(first.to);
         sim.s.stock[counter] = 0;
+        sim.s.rebase_food();
         assert_eq!(sim.choose(0).0.to, first.to);
         crate::tests::relocate(&mut sim, 0, first.to);
         assert_ne!(sim.choose(0).0.to, first.to);
@@ -683,13 +684,17 @@ mod tests {
         let sim_room = sim.s.data.objects[primary].room;
         crate::tests::relocate(&mut sim, 0, sim_room);
         sim.s.stock[primary] = 0;
+        sim.s.rebase_food();
         sim.s.stock[backup] = 1;
+        sim.s.rebase_food();
         sim.edit(0).hunger = 430;
         let (meal, _, _, _) = sim.choose(0);
         assert_eq!(meal.act, Eat);
         assert_eq!(meal.to, sim.s.data.objects[backup].room);
         sim.s.stock[primary] = 20;
+        sim.s.rebase_food();
         sim.s.stock[backup] = 100;
+        sim.s.rebase_food();
         let (meal, _, _, _) = sim.choose(0);
         assert_eq!(meal.act, Eat);
         assert_eq!(meal.to, sim.s.data.objects[backup].room);
@@ -706,6 +711,7 @@ mod tests {
         sim.s.data.resolve().unwrap();
         sim.s.clock.now = 600;
         sim.s.stock[primary] = 0;
+        sim.s.rebase_food();
         {
             let agent = sim.edit(0);
             agent.hunger = 0;
