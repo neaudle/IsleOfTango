@@ -5,9 +5,18 @@
 //! the fog signal there are kept with a part the village makes, not with
 //! anything that grows. When the station's own shelf runs out, a shift spent on
 //! the duty that names the part is spent in the dark, and the order is written
-//! in the island's order book (`State::orders`), where it stays: an order that
-//! is filled is never written again, a depot with nothing on its shelf is asked
-//! once, and nothing is asked of anywhere the ferry goes out to.
+//! in the island's order book (`State::orders`), where it stays: a filled order
+//! is kept as history and never written twice, so a station is asked for a part
+//! once per real depletion, a depot with nothing on its shelf is asked once, and
+//! nothing is asked of anywhere the ferry goes out to.
+//!
+//! A part is only ever in one holder. It leaves the depot's cabinet when a
+//! keeper commits to the walk, is held by the order while it is walked, and is
+//! given up only on the minute a valid transfer puts it where it is wanted: an
+//! empty slot of a container of that room with a place on its shelf. A walk
+//! given up on gives the part back the same way, and a room that cannot take it
+//! leaves it with the keeper or the order that was carrying it, so the island
+//! never puts one part on top of another and never loses one on a road.
 //!
 //! The walk is an ordinary one. The keeper sets out on the work clock, is
 //! checked against the same roads, weather and room capacities as every other
@@ -75,26 +84,76 @@ impl Sim {
     fn stock(&self, container: Id, part: Id) -> usize {
         self.s.container_inventory[container][part].count
     }
+    /// Whether one of the island's own containers can take a part right now: it
+    /// is furniture standing in a room, the part's own slot on it is empty, and
+    /// there is a place left on it. A part is never put on top of a part that is
+    /// already lying there.
+    fn part_fits(&self, container: Id, part: Id) -> bool {
+        let box_ = &self.s.data.containers[container];
+        box_.category == "storage"
+            && box_.room.is_some()
+            && box_.capacity
+                > self.s.container_inventory[container]
+                    .iter()
+                    .map(|slot| slot.count)
+                    .sum::<usize>()
+            && self.s.container_inventory[container][part].count == 0
+    }
+    /// Where a part can be put down in one of the island's own rooms: the
+    /// container it was asked for first, then the first other container of the
+    /// room, in content order, that can take it. The depot's cabinet and the
+    /// station's shelf are the room's own furniture, so a part that has to be
+    /// given back goes back where it came from, and a part comes to rest in the
+    /// room that asked for it and not in some corner of the island.
+    fn part_place(&self, named: Id, room: Id, part: Id) -> Option<Id> {
+        if named < self.s.data.containers.len() && self.part_fits(named, part) {
+            return Some(named);
+        }
+        (0..self.s.data.containers.len())
+            .filter(|&k| self.s.data.containers[k].room == Some(room))
+            .find(|&k| self.part_fits(k, part))
+    }
+    /// One part moved out of a holder's keeping into a container of one room.
+    /// The move is a single transfer into a slot that is empty on a container
+    /// that has room, and the stock is given up only on the minute it lands: the
+    /// container it landed in comes back, and `None` means nothing was given up,
+    /// so a part the room cannot take stays in the hands or the order that held
+    /// it. The stock is the caller's copy until this says otherwise, and `named`
+    /// is the container the part was asked for, tried before its neighbours.
+    fn give_part_in(&mut self, named: Id, room: Id, part: Id, held: &mut ItemStack) -> Option<Id> {
+        if held.count == 0 {
+            return None;
+        }
+        let place = self.part_place(named, room, part)?;
+        self.s.container_inventory[place][part] = *held;
+        *held = ItemStack::default();
+        Some(place)
+    }
     /// The wind the cape road is walked in.
     pub(super) fn road_open(&self) -> bool {
         self.weather().wind_kmh <= ROAD_WIND_KMH
     }
-    /// The order book's line for a run, with its id: the position it sits at,
-    /// one based, so `0` is no order at all.
+    /// The order book's open line for a run, with its id: the position it sits
+    /// at, one based, so `0` is no order at all. A line that is filled stays in
+    /// the book as the island's own history and is never the line a walk is
+    /// offered for, so a station that runs out again is served by a new line.
     fn order_line(&self, run: &Run) -> Option<(u64, Order)> {
         self.s
             .orders
             .iter()
             .enumerate()
-            .find(|(_, line)| line.part == run.part && line.station == run.station)
+            .find(|(_, line)| {
+                line.part == run.part && line.station == run.station && line.filled.is_none()
+            })
             .map(|(k, line)| (k as u64 + 1, *line))
     }
     /// The order one resident's own walk is for: written, unfilled, nobody's
-    /// errand yet, a part lying at the depot, a route to walk it on and weather
-    /// to walk it in. The keeper who has the depot's stock spoken for is offered
-    /// the walk again, so a keeper turned aside on the cape road comes back for
-    /// the lamp that is already set aside for them. A keeper already carrying a
-    /// load for a bench carries one thing at a time.
+    /// errand yet, a part lying at the depot or already kept by the order, a
+    /// route to walk it on and weather to walk it in. The keeper who has the
+    /// depot's stock spoken for is offered the walk again, so a keeper turned
+    /// aside on the cape road comes back for the lamp that is already set aside
+    /// for them. A keeper already carrying a load for a bench carries one thing
+    /// at a time.
     pub(super) fn order_offer(&self, i: Id) -> Option<Run> {
         let run = self.supply_run()?;
         let (_, line) = self.order_line(&run)?;
@@ -102,14 +161,16 @@ impl Sim {
         let mine = a.order.is_some_and(|carried| {
             carried.to == run.station && carried.part == run.part && carried.lifted == Minute::MAX
         });
+        // The walk carries the depot's own spare, or the spare the order is
+        // still holding from a walk that was given up on.
+        let ready = line.reserved.count > 0 || self.stock(run.cabinet, run.part) > 0;
         if self.s.data.district(self.s.data.people[i].job) != self.s.data.district(run.station)
-            || line.filled.is_some()
             || line.carrier.is_some_and(|c| c != i)
             || (a.order.is_some() && !mine)
             || a.carried.is_some()
             || (!mine
                 && (!self.road_open()
-                    || self.stock(run.cabinet, run.part) == 0
+                    || !ready
                     || self.s.data.route_for(i, a.room, run.depot).is_none()))
         {
             return None;
@@ -147,7 +208,9 @@ impl Sim {
     }
     /// The midnight count: a station whose own shelf is out of a part the depot
     /// has is written into the book, in the name of the keeper who counts it.
-    /// One line per part and station, written once and kept after it is filled.
+    /// One open line per part and station, and a filled line stays in the book
+    /// as history: the shelf running out again after a delivery is a fresh ask,
+    /// written once the station is truly out and no order stands open.
     pub(super) fn write_orders(&mut self) {
         let Some(run) = self.supply_run() else {
             return;
@@ -208,8 +271,14 @@ impl Sim {
             return false;
         };
         let k = (order - 1) as usize;
-        let stock = std::mem::take(&mut self.s.container_inventory[run.cabinet][run.part]);
-        self.s.orders[k].reserved = stock;
+        // The cabinet gives its spare up the minute the keeper commits - unless
+        // the order is already holding one from a walk that was given up on, in
+        // which case there is nothing here to take and the keeper sets out with
+        // what the order keeps.
+        if self.s.orders[k].reserved.count == 0 {
+            let stock = std::mem::take(&mut self.s.container_inventory[run.cabinet][run.part]);
+            self.s.orders[k].reserved = stock;
+        }
         self.s.orders[k].carrier = Some(i);
         let (part, at, to) = (
             self.s.data.items[run.part].name.clone(),
@@ -246,6 +315,14 @@ impl Sim {
     /// The order one resident's walk is for, as the book's line and its id.
     fn order_of(&self, i: Id) -> Option<(u64, Order)> {
         let carried = self.get(i).order?;
+        self.assigned_order(i, &carried)
+    }
+    /// The book's line a part record belongs to, read from the record itself:
+    /// the open line that names this resident as its carrier and asks the same
+    /// part at the same station. It is read from the record, not from the
+    /// resident's own keeping, so it still answers on the minute that keeping is
+    /// cleared - a walk given up on cannot release what it can no longer name.
+    fn assigned_order(&self, i: Id, carried: &CarriedPart) -> Option<(u64, Order)> {
         self.s
             .orders
             .iter()
@@ -330,9 +407,11 @@ impl Sim {
     /// The part put on the station's own shelf, once. The room it is put down
     /// in is read from the order itself, as a delivered load reads its own: the
     /// walk is finished before the keeper is written into their new room. The
-    /// order is closed the minute it is filled and stays in the book closed: it
-    /// is not written again, and what the depot gave up is not made back on its
-    /// own shelf.
+    /// part is only given up on the minute a container of that room can take it,
+    /// and a shelf that is out of room leaves the part in the hands that carried
+    /// it: a lamp is never put on top of the lamp that is already lying there.
+    /// The order is closed the minute it is filled and stays in the book closed:
+    /// what the depot gave up is not made back on its own shelf.
     pub(super) fn fill_order(&mut self, i: Id) {
         let Some(carried) = self.get(i).order.filter(|line| line.lifted < Minute::MAX) else {
             return;
@@ -341,33 +420,31 @@ impl Sim {
             return;
         };
         let k = (order - 1) as usize;
-        let (shelf, room, free) = {
-            let shelf = &self.s.data.containers[carried.shelf];
-            let free = shelf.capacity
-                > self.s.container_inventory[carried.shelf]
-                    .iter()
-                    .map(|slot| slot.count)
-                    .sum::<usize>();
-            (shelf.name.clone(), shelf.room, free)
-        };
-        let (part, at, to) = (
+        // The station's own shelf is where the part is put, and only where the
+        // authored shelf really stands in the station: a part that has nowhere
+        // it belongs walks home to the depot again.
+        let at_home = self.s.data.containers[carried.shelf].room == Some(carried.to);
+        let place = if at_home { carried.to } else { carried.from };
+        let named = if at_home { carried.shelf } else { Id::MAX };
+        let (part, at, to, room) = (
             self.s.data.items[carried.part].name.clone(),
             self.s.data.rooms[carried.from].name.clone(),
             self.s.data.rooms[carried.to].name.clone(),
+            self.s.data.rooms[place].name.clone(),
         );
-        if room != Some(carried.to) || line.reserved.count == 0 || !free {
-            self.edit(i).order = None;
-            self.s.orders[k].carrier = None;
-            if line.reserved.count > 0 {
-                self.s.container_inventory[carried.cabinet][carried.part] = line.reserved;
-                self.s.orders[k].reserved = ItemStack::default();
-            }
+        let mut held = line.reserved;
+        let landed = self.give_part_in(named, place, carried.part, &mut held);
+        self.s.orders[k].reserved = held;
+        let Some(box_) = landed else {
+            // The part has nowhere to be put down: the keeper who lifted it is
+            // still the one carrying it, the order is still open and still
+            // theirs, and the order keeps its share of the accounting.
             self.log(
                 i,
                 "supply",
                 "defer",
                 None,
-                format!("{part}: the {to} still waits, no room for it on the {shelf}"),
+                format!("{part}: the {to} still waits, no room for it at the {room}"),
                 Payload::Supply {
                     order,
                     part: carried.part,
@@ -378,13 +455,14 @@ impl Sim {
                 vec![carried.request],
             );
             return;
-        }
-        self.s.container_inventory[carried.shelf][carried.part] = line.reserved;
-        self.s.orders[k].reserved = ItemStack::default();
+        };
         self.s.orders[k].filled = Some(self.s.clock.now);
         self.s.orders[k].carrier = None;
         self.s.stats.supplied += 1;
-        let stock = self.s.container_inventory[carried.shelf][carried.part].count;
+        let (stock, shelf) = (
+            self.s.container_inventory[box_][carried.part].count,
+            self.s.data.containers[box_].name.clone(),
+        );
         self.edit(i).order = None;
         self.log(
             i,
@@ -402,44 +480,47 @@ impl Sim {
             vec![carried.request],
         );
     }
-    /// A keeper who turns from an order leaves it behind them. Stock the depot
-    /// has already given up goes back on its own shelf, so a part is neither
-    /// lost nor doubled by a walk given up on, and the order stands open for
-    /// whoever next walks.
+    /// A keeper who turns from an order leaves the walk behind them, not the
+    /// part. The order is read out of the book before the keeper's own record is
+    /// cleared, and the stock the depot gave up is given back by one transfer
+    /// into a slot that is free: a depot that has made another part in the
+    /// meantime has no room for it, and then the order keeps what it was given.
+    /// Either way the part is accounted for, the order is nobody's lost errand,
+    /// and it stands open for whoever next walks.
     pub(super) fn drop_order(&mut self, i: Id) {
         // A part already in the hands walks on with the keeper: only a stock
-        // that is merely spoken for goes back on the depot's shelf.
-        if self
-            .get(i)
-            .order
-            .is_some_and(|line| line.lifted < Minute::MAX)
-        {
-            return;
-        }
-        let Some(carried) = self.edit(i).order.take() else {
+        // that is merely spoken for is given back.
+        let Some(carried) = self.get(i).order.filter(|line| line.lifted == Minute::MAX) else {
             return;
         };
-        let Some((order, line)) = self.order_of(i) else {
+        let Some((order, line)) = self.assigned_order(i, &carried) else {
             return;
         };
         let k = (order - 1) as usize;
+        self.edit(i).order = None;
         self.s.orders[k].carrier = None;
         if line.reserved.count == 0 {
             return;
         }
-        self.s.container_inventory[carried.cabinet][carried.part] = line.reserved;
-        self.s.orders[k].reserved = ItemStack::default();
         let (part, at, to) = (
             self.s.data.items[carried.part].name.clone(),
             self.s.data.rooms[carried.from].name.clone(),
             self.s.data.rooms[carried.to].name.clone(),
         );
+        let mut held = line.reserved;
+        let back = self.give_part_in(carried.cabinet, carried.from, carried.part, &mut held);
+        self.s.orders[k].reserved = held;
+        let detail = if back.is_some() {
+            format!("{part}: the {to} still waits, the {at} has it back")
+        } else {
+            format!("{part}: the {to} still waits, the {at} has no room, the order keeps it")
+        };
         self.log(
             i,
             "supply",
             "defer",
             None,
-            format!("{part}: the {to} still waits, the {at} has it back"),
+            detail,
             Payload::Supply {
                 order,
                 part: carried.part,
@@ -655,6 +736,314 @@ mod tests {
         assert!(
             sim.s.stats.dark > 0,
             "the light was kept in the dark while its shelf was out"
+        );
+    }
+
+    #[test]
+    fn lsc_trace() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let run = sim.supply_run().expect("the authored depot and shelf");
+        for hour in 1..=4 * 24 {
+            sim.advance(60 * hour);
+            if (60 * hour) % 2880 == 0 {
+                println!(
+                    "m{} shelf {} cabinet {} supplied {} orders {}",
+                    60 * hour,
+                    sim.s.container_inventory[run.shelf][run.part].count,
+                    sim.s.container_inventory[run.cabinet][run.part].count,
+                    sim.s.stats.supplied,
+                    sim.s.orders.len()
+                );
+            }
+        }
+        for line in &sim.s.orders {
+            println!("  order {line:?} part {}", sim.s.data.items[run.part].key);
+        }
+    }
+    /// depot's own lamp spoken for the walk: the light's shelf has never held a
+    /// spare, the bay's cabinet holds the island's one, and the keeper posted to
+    /// the light is the order's carrier with the lamp in the order's keeping.
+    fn a_keeper_with_a_spoken_for_lamp() -> (Sim, Run, Id) {
+        let mut sim = Sim::new(42, VILLAGE);
+        let run = sim.supply_run().expect("the authored depot and shelf");
+        assert_eq!(sim.s.container_inventory[run.shelf][run.part].count, 0);
+        assert_eq!(sim.s.container_inventory[run.cabinet][run.part].count, 1);
+        sim.write_orders();
+        let keeper = sim
+            .station_keeper(&run)
+            .expect("a keeper posted to the light");
+        assert!(
+            sim.reserve_for_order(keeper),
+            "the keeper is offered the walk"
+        );
+        assert_eq!(
+            sim.s.container_inventory[run.cabinet][run.part].count, 0,
+            "the depot has given its lamp up"
+        );
+        assert_eq!(sim.s.orders[0].carrier, Some(keeper));
+        assert_eq!(sim.s.orders[0].reserved.count, 1);
+        (sim, run, keeper)
+    }
+    /// The lamp lying in one of the island's own holders, as keeper and wear, so
+    /// a part that was written over rather than transferred can be seen.
+    fn lamp(sim: &Sim, box_: Id, part: Id) -> (usize, usize) {
+        let slot = sim.s.container_inventory[box_][part];
+        (slot.count, slot.uses)
+    }
+    /// What the island told of the station order, in the order it told it.
+    fn supply_told(sim: &Sim) -> Vec<String> {
+        sim.s
+            .events
+            .iter()
+            .filter(|e| e.system == "supply")
+            .map(|e| e.kind.clone())
+            .collect()
+    }
+    /// What a walk given up on owes the depot. The lamp came off the depot's own
+    /// shelf the minute the keeper committed, so turning aside has to put it
+    /// back: the order is read out of the book before the keeper's own record is
+    /// cleared, the lamp is transferred into the cabinet's own empty slot, and
+    /// the order stands open and unclaimed for the next walk.
+    #[test]
+    fn a_keeper_turned_aside_gives_the_depot_lamp_back() {
+        let (mut sim, run, keeper) = a_keeper_with_a_spoken_for_lamp();
+        let wears = sim.s.data.items[run.part].uses;
+        assert_eq!(lamp(&sim, run.cabinet, run.part), (0, 0));
+        // The keeper is turned aside on the way: the walk to the depot is no
+        // longer the plan, which is exactly what interrupts a reservation.
+        let here = sim.get(keeper).room;
+        sim.run_plan(
+            keeper,
+            Plan {
+                packed: None,
+                errand: None,
+                act: Rest,
+                to: here,
+                peer: None,
+                score: 1,
+            },
+        );
+        sim.check();
+        assert_eq!(
+            lamp(&sim, run.cabinet, run.part),
+            (1, wears),
+            "the depot has its own lamp back, whole"
+        );
+        assert_eq!(
+            sim.s.orders[0].reserved,
+            ItemStack::default(),
+            "the order holds nothing in two places"
+        );
+        assert_eq!(
+            sim.s.orders[0].carrier, None,
+            "the order is nobody's errand"
+        );
+        assert!(
+            sim.s.orders[0].filled.is_none(),
+            "the order stands open: {:?}",
+            sim.s.orders[0]
+        );
+        assert_eq!(sim.get(keeper).order, None, "the keeper carries nothing");
+        assert!(
+            sim.order_offer(keeper).is_some(),
+            "the same keeper is offered the walk again"
+        );
+        assert_eq!(
+            supply_told(&sim),
+            vec!["ask", "reserve", "defer"],
+            "the walk is told as far as it came"
+        );
+    }
+
+    /// The same walk given up on at a depot that has made another lamp in the
+    /// meantime. The cabinet's own slot is occupied then, and a lamp is never
+    /// hung on top of the lamp that hangs there: the order keeps what it was
+    /// given, so the part is accounted for and the next walk can carry it.
+    #[test]
+    fn a_depot_with_no_room_for_it_keeps_the_lamp_in_the_order() {
+        let (mut sim, run, keeper) = a_keeper_with_a_spoken_for_lamp();
+        let wears = sim.s.data.items[run.part].uses;
+        sim.s.container_inventory[run.cabinet][run.part] =
+            ItemStack::one(&sim.s.data.items[run.part]);
+        sim.drop_order(keeper);
+        sim.check();
+        assert_eq!(
+            lamp(&sim, run.cabinet, run.part),
+            (1, wears),
+            "the depot's own lamp is not written over"
+        );
+        let kept = sim.s.orders[0].reserved;
+        assert_eq!(
+            (kept.count, kept.uses),
+            (1, wears),
+            "the order keeps the lamp it was given"
+        );
+        assert_eq!(
+            sim.s.orders[0].carrier, None,
+            "the order is nobody's errand"
+        );
+        assert_eq!(
+            sim.get(keeper).order,
+            None,
+            "the keeper is free of the walk"
+        );
+        assert!(
+            sim.order_offer(keeper).is_some(),
+            "the next walk carries what the order is holding"
+        );
+        assert_eq!(
+            supply_told(&sim),
+            vec!["ask", "reserve", "defer"],
+            "the giving-back is told, and told as a kept lamp"
+        );
+        assert!(
+            sim.s
+                .events
+                .iter()
+                .filter(|e| e.system == "supply" && e.kind == "defer")
+                .next()
+                .is_some_and(|e| e.detail.contains("the order keeps it")),
+            "the teller names where the lamp went"
+        );
+    }
+    /// A keeper who walks in with the depot's lamp to a station that has found a
+    /// lamp of its own while they walked. The shelf's own slot is occupied then,
+    /// so nothing is put on top of it: the order is not filled, the station's own
+    /// lamp keeps its wear, and the carried lamp stays in the hands that lifted
+    /// it.
+    #[test]
+    fn a_station_shelf_that_is_full_keeps_the_lamp_in_hand() {
+        use crate::tests::relocate;
+        let (mut sim, run, keeper) = a_keeper_with_a_spoken_for_lamp();
+        let wears = sim.s.data.items[run.part].uses;
+        relocate(&mut sim, keeper, run.depot);
+        sim.lift_order(keeper);
+        assert!(
+            sim.get(keeper)
+                .order
+                .is_some_and(|line| line.lifted < Minute::MAX),
+            "the lamp is in the keeper's hands"
+        );
+        assert_eq!(
+            sim.s.orders[0].reserved.count, 1,
+            "and walked in the order's keeping"
+        );
+        sim.s.container_inventory[run.shelf][run.part] = ItemStack { count: 1, uses: 3 };
+        relocate(&mut sim, keeper, run.station);
+        sim.fill_order(keeper);
+        sim.check();
+        assert_eq!(
+            lamp(&sim, run.shelf, run.part),
+            (1, 3),
+            "the station's own worn lamp is not written over"
+        );
+        let held = sim.s.orders[0].reserved;
+        assert_eq!(
+            (held.count, held.uses),
+            (1, wears),
+            "the lamp that could not be put down is still accounted for"
+        );
+        assert!(
+            sim.s.orders[0].filled.is_none(),
+            "a lamp that did not land fills nothing: {:?}",
+            sim.s.orders[0]
+        );
+        assert_eq!(
+            sim.s.orders[0].carrier,
+            Some(keeper),
+            "the keeper who lifted it is still the one carrying it"
+        );
+        assert_eq!(sim.s.stats.supplied, 0, "nothing was put down");
+        assert!(
+            sim.get(keeper)
+                .order
+                .is_some_and(|line| line.lifted < Minute::MAX),
+            "the lamp stays in the hands that lifted it"
+        );
+        assert_eq!(
+            supply_told(&sim),
+            vec!["ask", "reserve", "carry", "defer"],
+            "the walk is told as far as it came"
+        );
+    }
+
+    /// The month's one spare is a tool, and a tool is used up. The light's shelf
+    /// holds the lamp the keeper carried over, the lamp is spent by the keeper's
+    /// own shifts, and the island is asked again - with the filled order still
+    /// standing in the book exactly as it was written.
+    #[test]
+    fn a_light_that_runs_out_again_is_asked_for_again() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let run = sim.supply_run().expect("the authored depot and shelf");
+        let mut asked = 0;
+        let mut told = 0u64;
+        let mut history: Vec<Order> = vec![];
+        let mut spent = None;
+        for hour in 1..=30 * 24 {
+            sim.advance(60 * hour);
+            if (60 * hour) % 1440 == 0 {
+                sim.check();
+            }
+            for e in sim.s.events.iter().filter(|e| e.id > told) {
+                if matches!(
+                    e.payload,
+                    Payload::Supply {
+                        stage: Supply::Asked,
+                        ..
+                    }
+                ) {
+                    asked += 1;
+                }
+            }
+            told = sim.s.events.iter().map(|e| e.id).max().unwrap_or(told);
+            // The lamp the keeper carried over is spent the hour it lands, which
+            // is the depletion the second ask is written for. The depot has no
+            // second spare to hand, so the book is what has to change.
+            if spent.is_none() && sim.s.stats.supplied == 1 {
+                spent = Some(60 * hour);
+                history = sim.s.orders.clone();
+                sim.s.container_inventory[run.shelf][run.part] = ItemStack::default();
+            }
+        }
+        let spent = spent.expect("the lamp is carried over inside the month");
+        assert_eq!(history.len(), 1, "the month's one ask: {history:?}");
+        assert!(
+            history[0].filled.is_some(),
+            "the first ask was filled: {:?}",
+            history[0]
+        );
+        assert_eq!(
+            sim.s.orders.len(),
+            2,
+            "the light is asked for again: {:?}",
+            sim.s.orders
+        );
+        assert_eq!(
+            sim.s.orders[0], history[0],
+            "the filled order stays in the book as it was written"
+        );
+        assert!(
+            sim.s.orders[1].filled.is_none(),
+            "the second ask stands open: {:?}",
+            sim.s.orders[1]
+        );
+        assert!(
+            sim.s.orders[1].asked > spent,
+            "the second ask is written at a later depletion, not before it: {spent} then {}",
+            sim.s.orders[1].asked
+        );
+        assert_eq!(asked, 2, "the bay is asked once per real depletion");
+        assert_eq!(
+            sim.s.container_inventory[run.shelf][run.part].count, 0,
+            "the light has no spare at the month's end"
+        );
+        assert_eq!(sim.s.stats.supplied, 1, "the second ask has no spare");
+        sim.check();
+        println!(
+            "  asked m{}, landed m{}, asked again m{}",
+            history[0].asked,
+            history[0].filled.expect("the first ask was filled"),
+            sim.s.orders[1].asked
         );
     }
 }

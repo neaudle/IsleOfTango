@@ -1,5 +1,23 @@
 # Development handoff
 
+## 17 December 2026 / LightStockConserve: the three review blockers in LightStockRun (in progress)
+
+Objective (overnight task LightStockConserve): fix only the inventory invariants the review of `ce6356b`
+blocked on, in `crates/sim_core/src/supply.rs`, and prove each transition with one focused test filter.
+Nothing else: no visits, routes, return-core features, weather logic, or logistics redesign.
+1. `drop_order` read `Agent.order` back after clearing it, so an interrupted walk never found its order
+   line and the depot's spoken-for lamp was lost with the carrier left on the line. Now the order is read
+   from the captured part record before the keeper's record is cleared, and the walk given up on releases
+   the reservation into a valid empty slot or leaves it in the order's keeping.
+2. Returning and delivering wrote the lamp slot directly (`container_inventory[..][part] = ..`), which
+   overwrote a lamp already on the depot cabinet or the station shelf. Now a transfer is made only into an
+   empty slot of a storage container of the room that has room, and the keeper keeps the physical lamp
+   until that transfer succeeds.
+3. `write_orders` refused a second line because a filled line matched, so a station that ran out again
+   never asked again. `order_line` now answers the open line only: filled history stays in the book and a
+   later real depletion with no open order writes a new ask.
+Status: UNVERIFIED, being built.
+
 ## 17 December 2026 / LighthousePurpose recovery (done, one focused check, committed)
 
 Objective (overnight task Recover6): salvage only the station-notice read from `refs/isle-pilot/recovery/6-LighthousePurpose` so one genuine arrival can read the notice already posted at the lighthouse. Its first parent is main `d834d31`, this checkout's grandparent; `git diff d834d31 3e43653 -- crates/sim_core/src/{forecast,events}.rs` applied cleanly with `git apply` (verified with `--check` first). Ported exactly that: `Payload::Heard` documented as channel 3, the `"at the station notice"` label, the `pick_up_bulletin` rule that a `Portal::Trail` room which is its settlement's center keeps a notice, and the test `forecast::a_walk_out_to_the_lighthouse_brings_home_the_day_s_weather`. Deliberately NOT ported: the archive's `outposts.rs::station_visits` measurement (an ignored 60-day visitor survey, i.e. new visitors and a long trace), its HANDOFF/FEATURES/WANTED text, and any doctor threshold change. Nothing in the live rule is new machinery: `actions.rs::arrive` already calls `pick_up_bulletin(i, to)` on every arrival, `content/rooms/light/0066-light-yard.toml` is already `portal = "trail"` and is `content/world/settlements/0002-light.toml`'s `center`, so a real walk out to the cape reads it with no new visitor logic.
