@@ -9,3 +9,4 @@ backup = "bay-reserve"
 full_slots = 12
 trail = "bay-upper-meadow"
 shore = "bay-strand"
+harbor = "bay-ferry"

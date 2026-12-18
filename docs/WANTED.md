@@ -573,7 +573,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Motorcycles
 - [ ] Cars and utility vehicles
 - [ ] Trucks and cargo transport
-- [ ] Boats and fishing vessels
+- [ ] Boats and fishing vessels (first version: outposts.rs sea rooms over South Shoals and Ribbon Beds, reached by a timed water leg from the harbor; fishing crews and evening sailors go out in calm seas. Limits: no individual vessels, owners, wear, crews, skill gates or preview boats; two grounds only; see FEATURES.md)
 - [ ] Ferries
 - [ ] Aircraft and external air connections
 - [ ] Public transportation where appropriate

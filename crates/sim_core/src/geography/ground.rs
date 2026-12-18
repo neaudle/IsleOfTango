@@ -43,7 +43,7 @@ impl Ground {
         for r in d
             .rooms
             .iter()
-            .filter(|r| !matches!(r.portal, Portal::Trail))
+            .filter(|r| !matches!(r.portal, Portal::Trail | Portal::Sea))
         {
             put(Foundation {
                 a: [r.x, r.y],

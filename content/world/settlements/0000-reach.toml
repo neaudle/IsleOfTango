@@ -9,3 +9,4 @@ backup = "reach-reserve"
 full_slots = 18
 trail = "reach-ridge-trail"
 shore = "reach-north-point"
+harbor = "reach-harbor"

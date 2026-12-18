@@ -9,3 +9,4 @@ renew = 16
 take = 5
 edible = true
 destination = "bay-bakery"
+expedition = true

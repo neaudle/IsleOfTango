@@ -9,3 +9,4 @@ renew = 16
 take = 4
 edible = true
 destination = "reach-cafe"
+expedition = true

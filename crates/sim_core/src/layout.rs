@@ -26,6 +26,8 @@ pub(super) struct Resolved {
     pub shore: Id,
     /// The nearest far place a trail leads to, or the center without one.
     pub outing: Id,
+    /// The nearest fishing ground its boats sail to, or the shore without one.
+    pub offshore: Id,
 }
 
 fn keys<'a>(items: impl Iterator<Item = &'a String>) -> Result<BTreeMap<&'a str, Id>, String> {
@@ -118,8 +120,13 @@ impl Content {
         }
         for resource in &mut self.resources {
             resource.field = if resource.expedition {
-                let key = Content::outpost_key(&self.landmarks[resource.site].name);
-                self.rooms.iter().position(|r| r.key == key)
+                let name = &self.landmarks[resource.site].name;
+                let sea = Content::sea_key(name);
+                let key = Content::outpost_key(name);
+                self.rooms
+                    .iter()
+                    .position(|r| r.key == sea)
+                    .or_else(|| self.rooms.iter().position(|r| r.key == key))
             } else {
                 None
             };
@@ -225,12 +232,24 @@ impl Content {
                     far(a).total_cmp(&far(b))
                 })
                 .unwrap_or(center);
+            let offshore = (0..self.rooms.len())
+                .filter(|&r| {
+                    matches!(self.rooms[r].portal, Portal::Sea)
+                        && index.districts[r] == id
+                        && self.rooms[r].rule() == Entry::Public
+                })
+                .min_by(|&a, &b| {
+                    let far = |r: Id| (self.rooms[r].x - from.x).hypot(self.rooms[r].y - from.y);
+                    far(a).total_cmp(&far(b))
+                })
+                .unwrap_or(shore);
             index.towns.push(Resolved {
                 center,
                 gather,
                 trail,
                 shore,
                 outing,
+                offshore,
                 primary,
                 backup,
                 visit: lookup(&towns, &t.visit)?,
@@ -280,6 +299,7 @@ impl Content {
                 "trail" => Some(4),
                 "shore" => Some(5),
                 "outing" => Some(6),
+                "offshore" => Some(7),
                 "home" => None,
                 _ => {
                     return Err(format!(
@@ -302,6 +322,7 @@ impl Content {
                                 town.trail,
                                 town.shore,
                                 town.outing,
+                                town.offshore,
                             ][which];
                             // A room its people may not enter is no venue: the
                             // settlement takes its pleasure in the street.
@@ -354,6 +375,7 @@ impl Content {
                 "trail" => Some(4),
                 "shore" => Some(5),
                 "outing" => Some(6),
+                "offshore" => Some(7),
                 "home" => None,
                 _ => return Err(format!("errand {} needs an unknown venue", errand.key)),
             };
@@ -371,6 +393,7 @@ impl Content {
                                 town.trail,
                                 town.shore,
                                 town.outing,
+                                town.offshore,
                             ][which];
                             if self.rooms[want].private || self.rooms[want].rule() != Entry::Public
                             {
@@ -909,6 +932,7 @@ mod tests {
             full_slots: 4,
             trail: None,
             shore: None,
+            harbor: None,
         });
         for (key, location) in [("cold", "shop"), ("hot", "diner")] {
             let mut o = d.objects[0].clone();

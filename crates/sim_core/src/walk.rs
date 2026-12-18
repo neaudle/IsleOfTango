@@ -87,7 +87,7 @@ impl Content {
         for (id, r) in self.rooms.iter().enumerate() {
             let parent = &self.rooms[r.parent];
             let stairs = matches!(r.portal, Portal::Stairs);
-            let trail = matches!(r.portal, Portal::Trail);
+            let trail = matches!(r.portal, Portal::Trail | Portal::Sea);
             let lower = self
                 .rooms
                 .iter()
@@ -160,7 +160,7 @@ impl Content {
                     lower.local(0., 3., 5.),
                 ]);
             }
-            if matches!(r.portal, Portal::Trail) && r.trail.len() >= 2 {
+            if matches!(r.portal, Portal::Trail | Portal::Sea) && r.trail.len() >= 2 {
                 // Regional ground, walked from the parent out to this room.
                 points = r.trail.iter().rev().copied().collect();
                 points[0] = link.anchor;

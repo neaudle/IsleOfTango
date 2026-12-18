@@ -292,6 +292,17 @@ impl Sim {
         );
         true
     }
+    /// Whether the sea over this offshore room is too high to put out into.
+    pub(super) fn rough_water(&self, room: Id) -> bool {
+        let key = &self.s.data.rooms[room].key;
+        self.s
+            .data
+            .landmarks
+            .iter()
+            .position(|l| &Content::sea_key(&l.name) == key)
+            .and_then(|site| self.sea(site))
+            .is_some_and(|sea| sea.closed)
+    }
     fn sea_closure(&self, id: Id) -> Option<geography::Sea> {
         self.sea(self.s.data.resources[id].site)
             .filter(|s| s.closed)
