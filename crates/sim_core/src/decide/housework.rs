@@ -1,0 +1,222 @@
+//! The Chores provider's scoring: which everyday chore is worth doing now.
+
+use super::*;
+use crate::chores::*;
+
+impl Sim {
+    /// Every chore this resident could do now, the most wanted first. Empty
+    /// when nothing needs doing or the day gives no room for it.
+    pub(crate) fn chore_offers(&self, i: Id) -> Vec<ChoreOffer> {
+        self.chore_scores(i).unwrap_or_default()
+    }
+
+    fn chore_scores(&self, i: Id) -> Option<Vec<ChoreOffer>> {
+        let data = &self.s.data;
+        let p = &data.people[i];
+        if p.machine.is_some() || data.chores.is_empty() {
+            return None;
+        }
+        let a = self.get(i);
+        let now = self.s.clock.now;
+        let (day, minute) = (now / 1440, now % 1440);
+        if a.fatigue > 850 || a.hunger > CHORE_HUNGER {
+            return None;
+        }
+        let home = p.home;
+        let local = data.district(a.room);
+        // A broken-off chore is taken up again while it is fresh.
+        if let Some(t) = &a.task {
+            if now < t.started + STALE
+                && minute < CHORE_END
+                && data.route_for(i, a.room, t.room).is_some()
+            {
+                let walk = self.travel_minutes(i, a.room, t.room);
+                if a.hunger as u64 + walk + data.chores[t.chore].minutes + 60 < 430 {
+                    return Some(vec![ChoreOffer {
+                        chore: t.chore,
+                        room: t.room,
+                        peer: None,
+                        score: 140 - walk as i32,
+                    }]);
+                }
+            }
+            return None;
+        }
+        // The day the island leaves to the resident: weekday mornings before
+        // the shift, evenings after it, and free days from nine.
+        let (open, _) = self.workday(i);
+        let free = if day % 7 >= 5 {
+            minute >= 540
+        } else {
+            (minute >= 390 && minute + 60 < open)
+                || self.leisure_hour(i).is_some_and(|h| minute >= h)
+        };
+        if !free || minute >= CHORE_END - 30 {
+            return None;
+        }
+        let up = self.upkeep(home);
+        let members = self.household(home).len().max(1);
+        let ready = self.meals_ready(home);
+        let at_home = a.room == home;
+        let mut all: Vec<ChoreOffer> = vec![];
+        for (k, c) in data.chores.iter().enumerate() {
+            if minute < c.from || minute + c.minutes > c.until {
+                continue;
+            }
+            if let Some(&(_, last)) = a.chores.get(&k)
+                && now < last + c.minutes.max(30)
+            {
+                continue;
+            }
+            if let Some((Lack::Function(f), since)) = &a.lacks
+                && now < since + 45
+                && c.needs.contains(f)
+            {
+                continue;
+            }
+            let has_gear = |sim: &Sim| c.needs.iter().all(|f| sim.find_equipment(i, f).is_some());
+            let (room, peer, need): (Id, Option<Id>, i32) = match c.kind.as_str() {
+                "cook" => {
+                    let wanted = (members * 2).saturating_sub(ready);
+                    if wanted == 0
+                        || up.dishes >= 12
+                        || !self.can_supply(home, c)
+                        || !has_gear(self)
+                        || (!at_home && !self.at_hand(i, &c.needs))
+                    {
+                        continue;
+                    }
+                    // Close to a mealtime the kitchen is worth more.
+                    let near_meal = matches!(minute / 60, 5..=7 | 16..=19);
+                    (
+                        home,
+                        None,
+                        wanted as i32 * 12 + if near_meal { 18 } else { 0 } + a.hunger / 12,
+                    )
+                }
+                "sweep" => {
+                    if up.dirt < 40 || !has_gear(self) || !self.can_supply(home, c) {
+                        continue;
+                    }
+                    (home, None, up.dirt)
+                }
+                "wash" => {
+                    if up.dishes < 3 || !has_gear(self) || !self.can_supply(home, c) {
+                        continue;
+                    }
+                    (home, None, up.dishes * 9)
+                }
+                "tidy" => {
+                    let lying = self.strays(i).iter().filter(|(_, r)| *r == home).count();
+                    if lying == 0 || self.cupboard(home).is_none() {
+                        continue;
+                    }
+                    (home, None, 30 + 12 * lying as i32)
+                }
+                "store" => {
+                    if !at_home || self.carried_stores(i).is_empty() {
+                        continue;
+                    }
+                    (home, None, 120)
+                }
+                "mend" => {
+                    if self.worn_things(i, 50).is_empty()
+                        || !has_gear(self)
+                        || !self.can_supply(home, c)
+                    {
+                        continue;
+                    }
+                    (home, None, 35)
+                }
+                "maintain" => {
+                    if self.worn_things(i, 70).is_empty()
+                        || !has_gear(self)
+                        || !self.can_supply(home, c)
+                    {
+                        continue;
+                    }
+                    (home, None, 25)
+                }
+                "retrieve" => {
+                    let Some(&(_, room)) = self
+                        .strays(i)
+                        .iter()
+                        .find(|(_, r)| *r != home && data.district(*r) == local)
+                    else {
+                        continue;
+                    };
+                    (room, None, 55)
+                }
+                "shop" => {
+                    let Some(&room) = c.venue_room.get(local) else {
+                        continue;
+                    };
+                    let list = self.shopping_list(i);
+                    let Some(first) = list.first() else { continue };
+                    let price = self.price_of(first);
+                    if a.money < price || (list.len() < 2 && a.lacks.is_none()) {
+                        continue;
+                    }
+                    // A resident with a neighbour who has it to lend would
+                    // rather ask than pay, some of the time.
+                    if matches!(first, Wanted::Function(_))
+                        && self.lender_for(i, first).is_some()
+                        && draw(self.s.seed, i, day * 5 + 1) % 100 < 50 + p.community as u64 / 2
+                    {
+                        continue;
+                    }
+                    (room, None, 25 + 10 * list.len().min(5) as i32)
+                }
+                "borrow" => {
+                    let Some((Lack::Function(f), _)) = &a.lacks else {
+                        continue;
+                    };
+                    if !self.loans_held(i).is_empty() {
+                        continue;
+                    }
+                    let Some((j, doorstep)) = self.lender_for(i, &Wanted::Function(f.clone()))
+                    else {
+                        continue;
+                    };
+                    (doorstep, Some(j), 62)
+                }
+                "return" => {
+                    let Some((t, j, doorstep, overdue)) = self.loan_to_return(i) else {
+                        continue;
+                    };
+                    let _ = t;
+                    // A forgetful neighbour takes longer to bring it back.
+                    let forgetful = (100 - p.duty).max(0) / 3;
+                    (doorstep, Some(j), if overdue { 80 } else { 40 } - forgetful)
+                }
+                _ => continue,
+            };
+            if need <= 0 || data.route_for(i, a.room, room).is_none() {
+                continue;
+            }
+            let walk = if a.room == room {
+                0
+            } else {
+                self.travel_minutes(i, a.room, room)
+            };
+            let back = self.travel_minutes(i, room, home);
+            if a.hunger as u64 + walk + c.minutes + back + 90 > 430
+                || minute + walk + c.minutes > CHORE_END
+                || (data.district(room) != local && matches!(c.kind.as_str(), "shop"))
+            {
+                continue;
+            }
+            let noise = (draw(self.s.seed, i, day * 31 + k as u64) % 9) as i32;
+            let score = 30 + need / 2 + p.duty / 6 - walk as i32 / 4 + noise;
+            all.push(ChoreOffer {
+                chore: k,
+                room,
+                peer,
+                score,
+            });
+        }
+        // Stable: the earlier chore wins a tie, as it always has.
+        all.sort_by_key(|o| std::cmp::Reverse(o.score));
+        Some(all)
+    }
+}

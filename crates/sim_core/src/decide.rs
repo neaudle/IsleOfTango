@@ -16,6 +16,7 @@
 
 use super::*;
 
+mod housework;
 mod outings;
 
 /// How many of the options weighed at a decision the resident keeps for the observer.

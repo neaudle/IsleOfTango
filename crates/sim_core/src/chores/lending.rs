@@ -9,7 +9,7 @@ impl Sim {
     /// job: their name and the doorstep to knock at. A friend's kitchen is
     /// known from having been in it, so this reads the truth only for
     /// someone the resident has a bond with.
-    pub(super) fn lender_for(&self, i: Id, wanted: &Wanted) -> Option<(Id, Id)> {
+    pub(crate) fn lender_for(&self, i: Id, wanted: &Wanted) -> Option<(Id, Id)> {
         let Wanted::Function(f) = wanted else {
             return None;
         };
@@ -45,7 +45,7 @@ impl Sim {
 
     /// A borrowed thing the resident is holding: the thing, the household
     /// member to take it to, the doorstep, and whether it is late.
-    pub(super) fn loan_to_return(&self, i: Id) -> Option<(u32, Id, Id, bool)> {
+    pub(crate) fn loan_to_return(&self, i: Id) -> Option<(u32, Id, Id, bool)> {
         let now = self.s.clock.now;
         self.carried_things(i).into_iter().find_map(|t| {
             let r = self.thing(t)?;
