@@ -46,42 +46,50 @@ fn capacity(k: usize, doy: u64) -> u32 {
 }
 
 impl Ecology {
-    /// Sea and shore abundance in percent of a good year (40..=120).
-    pub fn abundance(&self) -> u32 {
+    /// Sea and shore abundance in percent of what the season carries on `doy`
+    /// (day of the year, `day % 365`), clamped to 40..=120.
+    pub fn abundance(&self, doy: u64) -> u32 {
         if self.counts == [0; 4] {
             return 100;
         }
-        ((self.counts[2] + self.counts[3]) * 100 / 1400).clamp(40, 120)
+        let cap = (capacity(2, doy) + capacity(3, doy)).max(1);
+        ((self.counts[2] + self.counts[3]) * 100 / cap).clamp(40, 120)
     }
     /// A harvest of `kg` as the living stock allows it.
-    pub fn yield_of(&self, kg: usize) -> usize {
+    pub fn yield_of(&self, kg: usize, doy: u64) -> usize {
         if kg == 0 {
             return 0;
         }
-        (kg * self.abundance() as usize / 100).max(1)
+        (kg * self.abundance(doy) as usize / 100).max(1)
     }
-    /// One stock's abundance in percent of a good year (40..=120).
-    pub fn stock_abundance(&self, species: usize) -> u32 {
+    /// One stock's abundance in percent of what the season carries on `doy`
+    /// (day of the year, `day % 365`), clamped to 40..=120.
+    pub fn stock_abundance(&self, species: usize, doy: u64) -> u32 {
         if self.counts == [0; 4] {
             return 100;
         }
-        (self.counts[species] * 100 / 700).clamp(40, 120)
+        (self.counts[species] * 100 / capacity(species, doy % 365).max(1)).clamp(40, 120)
     }
     /// A harvest of `kg` of the resource `key`: sea and shore food follows its
     /// own stock and counts toward what the residents took; any other harvest
     /// is returned untouched.
-    pub fn harvest(&mut self, key: &str, kg: usize) -> usize {
+    pub fn harvest(&mut self, key: &str, kg: usize, doy: u64) -> usize {
         let Some(species) = stock_of(key) else { return kg };
         if kg == 0 {
             return 0;
         }
-        let kg = (kg * self.stock_abundance(species) as usize / 100).max(1);
+        let kg = (kg * self.stock_abundance(species, doy) as usize / 100).max(1);
         self.taken += kg as u32;
         kg
     }
 }
 
 impl Sim {
+    /// The day of the year (`day % 365`) on the simulation clock, as `ecology_day` reckons it.
+    pub(crate) fn ecology_doy(&self) -> u64 {
+        self.s.clock.now / 1440 % 365
+    }
+
     /// One day of the island's wildlife.
     pub(crate) fn ecology_day(&mut self, day: u64) {
         let seed = self.s.seed;
@@ -159,11 +167,40 @@ mod tests {
         for crop in ["wild-berries", "sea-beet"] {
             assert!(edible(&sim, crop), "{crop} should be an edible land harvest");
             assert_eq!(stock_of(crop), None);
-            assert_eq!(eco.harvest(crop, 4), 4, "{crop} must not follow the shellfish");
+            assert_eq!(eco.harvest(crop, 4, 0), 4, "{crop} must not follow the shellfish");
         }
         assert_eq!(eco.taken, 0, "land harvests do not thin the sea stocks");
         // The shellfish themselves do feel it.
-        assert!(eco.harvest("shellfish", 10) < 10);
+        assert!(eco.harvest("shellfish", 10, 0) < 10);
+    }
+
+    #[test]
+    fn seasonal_abundance_reads_seeded_winter_stocks_as_healthy() {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.ecology_day(0);
+        for k in [2, 3] {
+            let pct = sim.s.ecology.stock_abundance(k, 0);
+            assert!(pct >= 70, "{} read {pct}% on a seeded winter day", SPECIES[k]);
+        }
+        assert!(sim.s.ecology.abundance(0) >= 70);
+    }
+
+    #[test]
+    fn seasonal_abundance_is_100_at_capacity_and_about_half_at_half() {
+        let mut eco = Ecology::default();
+        // Winter (doy 0) and each species' peak day.
+        for (k, doy) in [(2, 0), (3, 0), (2, 210), (3, 120)] {
+            eco.counts = [1; 4];
+            eco.counts[k] = capacity(k, doy);
+            assert_eq!(eco.stock_abundance(k, doy), 100, "species {k} on day {doy}");
+        }
+        // Half of a peak-day capacity is 50, above the 40 clamp.
+        eco.counts[2] = capacity(2, 210) / 2;
+        assert_eq!(eco.stock_abundance(2, 210), 50);
+        // Fish and shellfish both at capacity read 100 together.
+        eco.counts = [1, 1, capacity(2, 0), capacity(3, 0)];
+        assert_eq!(eco.abundance(0), 100);
+        assert_eq!(eco.yield_of(10, 0), 10);
     }
 
     #[test]
@@ -171,17 +208,17 @@ mod tests {
         let sim = Sim::new(42, VILLAGE);
         assert!(edible(&sim, "groundfish"));
         let mut good = sim.s.ecology.clone();
-        good.counts = [400, 80, 700, 600];
+        good.counts = [400, 80, capacity(2, 0), 400]; // shoals at winter capacity
         let mut thin = good.clone();
         thin.counts[2] = 50;
-        let full = good.harvest("groundfish", 10);
-        let scarce = thin.harvest("groundfish", 10);
+        let full = good.harvest("groundfish", 10, 0);
+        let scarce = thin.harvest("groundfish", 10, 0);
         assert_eq!(full, 10);
         assert!(scarce < full, "scarce shoals give {scarce} kg, good shoals {full} kg");
         assert_eq!(thin.taken, scarce as u32, "the catch feeds back into the stocks");
         // Deterministic: the same stock gives the same catch.
         let mut again = sim.s.ecology.clone();
         again.counts = thin.counts;
-        assert_eq!(again.harvest("groundfish", 10), scarce);
+        assert_eq!(again.harvest("groundfish", 10, 0), scarce);
     }
 }

@@ -1800,6 +1800,15 @@ mod tests {
     }
 
     #[test]
+    fn seasonal_abundance_leaves_fishing_unpenalised_on_a_fresh_winter_day() {
+        let mut sim = Sim::new(42, VILLAGE);
+        assert_eq!(sim.ecology_doy(), 0, "day 0 is deep winter");
+        sim.ecology_day(0); // first day seeds each stock at 3/4 of its season's capacity
+        assert_eq!(scarcity_work_nudge(&mut sim, "groundfish"), 0);
+        assert_eq!(scarcity_work_nudge(&mut sim, "shellfish"), 0);
+    }
+
+    #[test]
     fn scarcity_of_shellfish_penalises_shore_gathering_not_fishing() {
         let mut sim = Sim::new(42, VILLAGE);
         sim.s.ecology.counts = [400, 80, 700, 50];
@@ -1820,7 +1829,7 @@ struct Restraint;
 /// How short one stock (a `SPECIES` index) runs: 0 at 70% of a good year or
 /// better, rising by one per 5% below that.
 fn scarcity_lack(sim: &Sim, species: usize) -> i32 {
-    let pct = sim.s.ecology.stock_abundance(species) as i32;
+    let pct = sim.s.ecology.stock_abundance(species, sim.ecology_doy()) as i32;
     if pct >= 70 { 0 } else { (70 - pct) / 5 + 1 }
 }
 

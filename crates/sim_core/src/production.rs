@@ -635,7 +635,8 @@ impl Sim {
                 .min(resource.take.saturating_add(bonus))
                 .min(storage);
             // Only fish and shellfish follow the wild stocks (ecology::SEAFOOD).
-            let kg = self.s.ecology.harvest(&resource.key, kg);
+            let doy = self.ecology_doy();
+            let kg = self.s.ecology.harvest(&resource.key, kg, doy);
             if kg == 0 {
                 return;
             }
