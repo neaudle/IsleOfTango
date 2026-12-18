@@ -222,6 +222,14 @@ fn print_report(sim: &Sim) {
         sim.state().events.len()
     );
 }
+/// Worker threads when `--workers` is not given: the machine's cores, at
+/// least 1 and at most 8. Results do not depend on the count.
+fn default_workers() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .clamp(1, 8)
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let has = |k: &str| args.iter().any(|a| a == k);
@@ -237,7 +245,7 @@ fn main() -> Result<()> {
     }
     let seed = num("--seed", 42)?;
     let days = num("--days", if has("--bench") { 3 } else { 1 })?;
-    let workers = num("--workers", if has("--bench") { 4 } else { 1 })? as usize;
+    let workers = num("--workers", default_workers() as u64)? as usize;
     if workers == 0 {
         return Err("workers must be positive".into());
     }
@@ -289,4 +297,19 @@ fn main() -> Result<()> {
         fs::File::create_new(path)?.write_all(&bytes)?
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod default_workers_tests {
+    use super::default_workers;
+
+    #[test]
+    fn default_workers_follows_available_cores_capped_at_eight() {
+        let w = default_workers();
+        assert!((1..=8).contains(&w), "default_workers()={w} outside 1..=8");
+        if w > 1 {
+            let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+            assert!(cores > 1, "default_workers()={w} but only {cores} core reported");
+        }
+    }
 }
