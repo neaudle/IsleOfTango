@@ -127,6 +127,10 @@ pub struct Sim {
     pub parallel: bool,
     pub eval_ns: u128,
     pub commit_ns: u128,
+    /// Time spent processing completions (`finish`), not saved.
+    pub finish_ns: u128,
+    /// Time spent in the midnight daily systems, not saved.
+    pub daily_ns: u128,
 }
 impl Sim {
     pub fn state(&self) -> &State {
@@ -171,6 +175,7 @@ impl Sim {
             let midnight = (previous_day + 1) * 1440;
             let batch = self.s.clock.next_batch(end.min(midnight));
             for day in previous_day..self.s.clock.now / 1440 {
+                let t = std::time::Instant::now();
                 self.weather_streets(day);
                 self.storm_day(day + 1);
                 self.refresh_supplies(day + 1);
@@ -179,14 +184,17 @@ impl Sim {
                 self.write_orders();
                 self.community_day(day + 1);
                 self.ecology_day(day + 1);
+                self.daily_ns += t.elapsed().as_nanos();
             }
             if batch.is_empty() {
                 // Nobody was due: the clock stands at midnight or at `end`.
                 continue;
             }
+            let t = std::time::Instant::now();
             for &i in &batch {
                 self.finish(i)
             }
+            self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
             let evaluate = |&i: &Id| self.choose(i);
             let plans: Vec<_> = if self.parallel && batch.len() >= MIN_PARALLEL_BATCH {

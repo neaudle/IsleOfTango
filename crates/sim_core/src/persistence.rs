@@ -171,6 +171,8 @@ impl Sim {
             parallel: false,
             eval_ns: 0,
             commit_ns: 0,
+            finish_ns: 0,
+            daily_ns: 0,
         };
         sim.check();
         Ok(sim)

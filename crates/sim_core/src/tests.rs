@@ -360,6 +360,22 @@ fn a_run_cut_into_chunks_ends_as_the_unbroken_run_does() {
         );
     }
 }
+/// Completions and the midnight systems are timed, and the timers stay out of
+/// the saved world: a run that reads them ends exactly as one that never does.
+#[test]
+fn phase_timers_cover_completions_and_daily_systems_without_saving() {
+    let mut timed = Sim::new(42, 15);
+    assert_eq!((timed.finish_ns, timed.daily_ns), (0, 0));
+    timed.advance(1440 + 360);
+    assert!(timed.finish_ns > 0, "completions were not timed");
+    assert!(timed.daily_ns > 0, "daily systems were not timed");
+    let mut untimed = Sim::new(42, 15);
+    untimed.advance(1440 + 360);
+    assert!(
+        format!("{:?}", timed.snapshot()) == format!("{:?}", untimed.snapshot()),
+        "reading the phase timers changed the saved state"
+    );
+}
 /// The day's own news is stamped with the midnight it belongs to, not with the
 /// minute the next resident happened to come due.
 #[test]

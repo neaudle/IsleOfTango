@@ -79,13 +79,15 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
     let stats = &sim.state().stats;
     let bytes = serde_json::to_vec(&sim.save_view())?.len();
     println!(
-        "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes}",
+        "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} finish_ms={:.2} daily_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes}",
         end - start,
         (end - start) as f64 * 60. / elapsed,
         (stats.decisions - before.decisions) as f64 / elapsed,
         (stats.events - before.events) as f64 / elapsed,
         sim.eval_ns as f64 / 1e6,
         sim.commit_ns as f64 / 1e6,
+        sim.finish_ns as f64 / 1e6,
+        sim.daily_ns as f64 / 1e6,
         io * 1000.,
         sim.state().clock.queue.len()
     );
