@@ -443,7 +443,9 @@ impl Content {
                     .position(|item| item.key == *key && item.category == "trinket")
                 {
                     Some(item) => errand.find_items.push(item),
-                    None => return Err(format!("errand {} finds unknown trinket {key}", errand.key)),
+                    None => {
+                        return Err(format!("errand {} finds unknown trinket {key}", errand.key));
+                    }
                 }
             }
             if errand.key.trim().is_empty()

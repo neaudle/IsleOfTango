@@ -176,6 +176,10 @@ pub struct Agent {
     /// The issue minute of the newest weather bulletin this resident has heard.
     #[serde(default)]
     pub heard: u64,
+    /// How many km/h off the wind in the bulletin this resident believes it is:
+    /// zero from the radio or a notice, and a little more wrong with every retelling.
+    #[serde(default)]
+    pub wind_slip: i16,
     /// The room and minute of the last time this resident was turned back at a ferry by wind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_back: Option<(Id, Minute)>,

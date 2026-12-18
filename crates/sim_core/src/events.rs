@@ -185,6 +185,9 @@ pub enum Payload {
     /// 2 a neighbour, 3 the notice at a station reached on foot.
     Heard {
         channel: u8,
+        /// km/h the resident's belief of the wind is off by (retold news drifts).
+        #[serde(default)]
+        slip: i16,
     },
     /// A boat put out: which, from where, to where, and the minutes it will take.
     Voyage {
