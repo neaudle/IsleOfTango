@@ -404,7 +404,7 @@ impl History {
                 2..=3 => 1,
                 _ => 0,
             };
-            w.abs() + if w > 0 { 3 } else { 0 } + rare
+            w.abs() + if w > 0 { 1 } else { 0 } + rare
         };
         let mut v = all;
         v.sort_by_key(|m| (std::cmp::Reverse(score(m)), m.time, m.event));
