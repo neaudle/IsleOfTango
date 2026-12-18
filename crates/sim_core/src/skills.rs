@@ -377,9 +377,22 @@ impl Sim {
         let room = &self.s.data.rooms[venue];
         if room.private || room.rule() != Entry::Public {
             (here, false)
+        } else if matches!(room.portal, Portal::Sea) && !self.fit_to_sail(i, venue) {
+            (here, false)
         } else {
             (venue, true)
         }
+    }
+    /// Whether a pastime on the water is sensible now: the sea is not running
+    /// high, the sail out and back fits under the body's hunger, and the boat
+    /// is home before dark.
+    fn fit_to_sail(&self, i: Id, water: Id) -> bool {
+        let out = self.travel_minutes(i, self.get(i).room, water);
+        let back = self.travel_minutes(i, water, self.s.data.people[i].home);
+        let now = self.s.clock.now % 1440;
+        !self.rough_water(water)
+            && self.get(i).hunger as u64 + out + 60 + back < 380
+            && now + out + 60 + back <= 21 * 60
     }
     /// Why the resident takes this pastime up over sitting down: the liking
     /// they were written with, the pull of a hobby they have taken to, the

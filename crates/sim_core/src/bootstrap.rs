@@ -14,6 +14,7 @@ impl Sim {
         let network = geography::network::RoadNetwork::new(seed, &data.road_sites());
         let ground = geography::ground::Ground::new(seed, &data);
         data.add_outposts(&network, &ground);
+        data.add_sea_rooms(&ground);
         data.resolve().unwrap();
         assert!(n >= 15);
         data.people.truncate(n);

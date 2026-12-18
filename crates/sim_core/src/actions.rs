@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Metres a crew covers in a minute under oar and sail: 12 km/h.
+pub(super) const BOAT_M_PER_MIN: f64 = 200.;
+
 impl Sim {
     pub(super) fn fatigue_after(fatigue: i32, act: Act, d: i32) -> i32 {
         if act == Rest {
@@ -328,6 +331,11 @@ impl Sim {
         let r = &self.s.data.rooms[next];
         let src = &self.s.data.rooms[here];
         let ferry = self.s.data.ferry_between(here, next);
+        if matches!(r.portal, Portal::Sea) || matches!(src.portal, Portal::Sea) {
+            let metres = self.s.data.leg(here, next).length();
+            let fog = if self.weather().fog { 5 } else { 0 };
+            return (metres / BOAT_M_PER_MIN).ceil() as Minute + fog;
+        }
         if matches!(r.portal, Portal::Trail) || matches!(src.portal, Portal::Trail) {
             let leg = self.s.data.leg(here, next);
             return regional_minutes(leg.length(), leg.ascent());
@@ -362,6 +370,12 @@ impl Sim {
             let r = &self.s.data.rooms[next];
             let ferry = self.s.data.ferry_between(here, next);
             let weather = self.weather();
+            // A boat does not put out into a sea that is running too high; one
+            // already out always comes home.
+            if matches!(r.portal, Portal::Sea) && self.rough_water(next) {
+                let delay = 180 - self.s.clock.now % 180;
+                return self.fail_after(i, "too rough to put out", delay);
+            }
             if let Some(ferry) = ferry {
                 if weather.wind_kmh > self.s.data.ferry_max_wind(ferry) {
                     let delay = 180 - self.s.clock.now % 180;

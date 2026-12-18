@@ -151,7 +151,7 @@ impl Content {
                         && r.parent == parent
                         && r.z == 0.
                         && districts[i] == town
-                        && !matches!(r.portal, Portal::Trail)
+                        && !matches!(r.portal, Portal::Trail | Portal::Sea)
                 })
                 .collect();
             // Establish civic streets first, then attach homes in increasing distance.
@@ -397,7 +397,11 @@ mod tests {
         let d = &sim.s.data;
         let mut usage = vec![0; d.streets().len()];
         for (i, r) in d.rooms.iter().enumerate() {
-            if r.parent == i || d.district(i) != d.district(r.parent) || r.z != 0. {
+            if r.parent == i
+                || d.district(i) != d.district(r.parent)
+                || r.z != 0.
+                || matches!(r.portal, Portal::Sea)
+            {
                 continue;
             }
             let route = d.approach(i, r.parent);

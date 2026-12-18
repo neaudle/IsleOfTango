@@ -1,7 +1,7 @@
 key = "fishing"
 name = "fishing"
 domain = "sea"
-venue = "shore"
+venue = "offshore"
 indoor = false
 rest = 30
 social = 10

@@ -15,6 +15,10 @@ pub enum Portal {
     /// A far place joined to its parent by a regional trail, not a local street.
     #[serde(rename = "trail")]
     Trail,
+    /// A place on open water, reached by boat from its parent harbor over a
+    /// straight run of sea. Its `trail` is the water line sailed.
+    #[serde(rename = "sea")]
+    Sea,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FerryService {
@@ -429,6 +433,10 @@ pub struct Settlement {
     /// hobbies. Absent in older content: they use the center.
     #[serde(default)]
     pub shore: Option<String>,
+    /// Where the settlement's boats lie: the room a crew boards from to put out
+    /// to the fishing grounds. Absent in older content: its people do not sail.
+    #[serde(default)]
+    pub harbor: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
