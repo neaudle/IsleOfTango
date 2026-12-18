@@ -300,3 +300,74 @@ fn monthly_favors_reconcile_with_accepted_exchanges() {
         expected.len()
     );
 }
+
+/// A help accepted at a public room is the recorded reason for the later choice
+/// that sends the owed resident back to it: the kernel writes that accepted
+/// exchange's own id into the choice, the choice is logged at the room the
+/// resident is standing in, which is not the room the help was done in, and it
+/// asks for the one who helped. Nothing here is read off two residents met in
+/// one room.
+#[test]
+fn a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on() {
+    struct Favor {
+        debtor: Id,
+        creditor: Id,
+        venue: Id,
+        at: Minute,
+    }
+    let mut sim = Sim::new(7, VILLAGE);
+    let mut favors: BTreeMap<u64, Favor> = BTreeMap::new();
+    let (mut last, mut walked) = (0, 0);
+    for step in 1..=30 {
+        sim.advance(step * 720);
+        for e in sim.s.events.iter().filter(|e| e.id > last) {
+            match &e.payload {
+                // A help accepted at a room anyone may walk into is one the
+                // owed resident is left remembering, and where they may be
+                // looked for.
+                Payload::Exchange { aid: Some(aid), .. }
+                    if !aid.repayment
+                        && sim.state().data.rooms[e.room].rule() == Entry::Public
+                        && !sim.state().data.rooms[e.room].private =>
+                {
+                    favors.insert(
+                        e.id,
+                        Favor {
+                            debtor: aid.recipient,
+                            creditor: aid.helper,
+                            venue: e.room,
+                            at: e.time,
+                        },
+                    );
+                }
+                // The choice to set out names the help it stands on by its id.
+                Payload::Decision(plan) if plan.act == Personal => {
+                    let Some(&cause) = e.parents.iter().find(|p| favors.contains_key(p)) else {
+                        continue;
+                    };
+                    let favor = &favors[&cause];
+                    assert_eq!(e.actor, favor.debtor, "the owed resident chooses");
+                    assert_eq!(
+                        plan.peer,
+                        Some(favor.creditor),
+                        "and asks for the one who helped"
+                    );
+                    assert_eq!(plan.to, favor.venue, "at the room the help was done in");
+                    assert_ne!(e.room, favor.venue, "choosing from another room");
+                    assert!(e.time >= favor.at + 1440, "a day at least after it");
+                    walked += 1;
+                }
+                _ => {}
+            }
+        }
+        last = sim.s.stats.events;
+    }
+    eprintln!(
+        "{walked} choices walked back to a favor, {} favors owed",
+        favors.len()
+    );
+    assert!(
+        walked > 0,
+        "nobody was sent back for a favor in fifteen days"
+    );
+}
