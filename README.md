@@ -1,8 +1,8 @@
 # Isle of Tango
 
-Welcome to the Isle of Tango, a fictional Aleutian community in 2410. Watch the residents of Kettle Reach and Lantern Bay go to work, go fishing, and revise their plans when the weather cuts in. Around here, it takes two to tango and a decent forecast to catch the ferry.
+Welcome to the Isle of Tango, a fictional Aleutian community in 2410. Watch the residents of Kettle Reach and Lantern Bay go to work, go fishing, and revise their plans when the weather cuts in. 
 
-This is an intentional monstrosity of scope creep. Give the island a ferry and suddenly it needs timetables, weather forecasts, and people with strong opinions about both.
+This is an intentional monstrosity of AI agent scope creep, built just to see if I could.
 
 ## Take the island for a spin
 

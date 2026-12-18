@@ -15,7 +15,7 @@ Run these from any worktree root. Agents pick the cheapest tier that covers the 
 | full | `python scripts/verify.py full --background` | integration plus `#[ignore]` tests, release `sim_cli`, and the replay determinism check | minutes, in the background |
 | status | `python scripts/verify.py status` | last result of each tier with commit and log path | instant |
 
-Every tier compiles once with `cargo test --no-run`, then launches the test executables itself, so nothing builds twice and `check` before `test` is redundant. Logs and per-binary output are in `target/verify/`. Failed tests print their `failures:` section and log path. No test is skipped or loosened by a lower tier: tiers differ only in which tests run. Agents run `smoke` before committing, `integration` before merging to main (batched, below), and `full` on the integration worktree.
+Test tiers compile once with `cargo test --no-run`, then launch the test executables directly, so nothing builds twice and `check` before `test` is redundant. Logs and per-binary output are in `target/verify/`. Failed tests print their `failures:` section and log path. No test is skipped or loosened by a lower tier: tiers differ only in which tests run. Use focused review for documentation and the cheapest applicable verification for small, localized code changes. Run `smoke` before committing changes that affect shared behavior or need broad regression coverage. Run `integration` before merging to main (batched, below) and `full` afterwards on the integration worktree.
 
 `cargo test` at the root builds only the headless crates (`default-members`). Name the graphical crates with `-p sim_preview -p sim_inspector`, or use `integration`.
 
