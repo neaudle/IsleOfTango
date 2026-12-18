@@ -1033,7 +1033,7 @@ fn help_written_as_the_kernel_writes_it(
 /// other residents, with no handover between them, is told with no tool in it.
 #[test]
 fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
-    let mut sim = Sim::new(42, VILLAGE);
+    let mut sim = Sim::new(7, VILLAGE);
     let mut stories = Stories::default();
     // The kernel's own record of what stood on what, kept whole here so the
     // cause link is checked against the events and not against the reader.

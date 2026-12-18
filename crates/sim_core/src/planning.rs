@@ -83,7 +83,7 @@ impl Sim {
                     counter.room,
                     a.hunger / 2
                         + if i64::from(a.hunger) + overnight as i64 > 430 {
-                            250
+                            if bedtime { 270 } else { 250 }
                         } else {
                             0
                         },
@@ -558,6 +558,36 @@ mod tests {
         crate::tests::relocate(&mut sim, 0, first.to);
         assert_ne!(sim.choose(0).0.to, first.to);
     }
+    #[test]
+    fn a_counter_meal_can_win_against_sleep_to_cover_a_long_morning_walk() {
+        // Recreate a choice the year-scale experiment produced at the Reach counter.
+        let mut sim = Sim::new(42, VILLAGE);
+        let resident = 65;
+        let room = sim
+            .s
+            .data
+            .objects
+            .iter()
+            .find(|counter| counter.key == "reach-main")
+            .unwrap()
+            .room;
+        sim.s.clock.now = 4363;
+        crate::tests::relocate(&mut sim, resident, room);
+        let agent = sim.edit(resident);
+        agent.inventory.fill(ItemStack::default());
+        agent.fatigue = 1039;
+        agent.hunger = 165;
+        let (plan, trace) = sim.choose(resident);
+        assert_eq!(
+            (plan.act, plan.to, plan.packed),
+            (Eat, room, None),
+            "{trace}"
+        );
+
+        sim.edit(resident).hunger = 0;
+        assert_eq!(sim.choose(resident).0.act, Sleep);
+    }
+
     #[test]
     fn missed_counters_are_private_and_expire() {
         let mut sim = Sim::new(42, VILLAGE);

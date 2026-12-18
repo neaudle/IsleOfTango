@@ -1,3 +1,14 @@
+# Bedtime meal decisions on codex/continuous
+
+Evaluated two rules against main at `4e475a4`, using the 89-resident world and the read-only CLI hunger diagnostic. Giving a packed meal the route-home estimate made hunger worse. On seed 42 only 3 of 316 baseline episodes opened with a portion in hand. Most checks instead followed a long gap after a counter meal. The retained rule gives a due counter meal the same bedtime boost as a due packed meal, using the existing estimate and the resident's existing counter choice.
+
+| Seed, 365 days | Baseline checks / episodes | Packed-meal route | Counter meal bedtime priority |
+| --- | ---: | ---: | ---: |
+| 42 | 959 / 316 | 961 / 318 | 655 / 254 |
+| 7 | 847 / 261 | 897 / 284 | 384 / 118 |
+
+The seed-42 month went from 95 to 55 checks. Storm Cape Light went from 12 to 1 and Lantern Bay from 59 to 22. Kettle Reach rose from 24 to 32. The year-scale improvement varies by seed and does not guarantee a reduction at every settlement. A decision at minute 4363 shows a tired resident choosing to eat at the counter they were already in, with a score of 352 against 344 for sleep. The old boost would have scored the meal at 332. Run the annual diagnostic with `cargo run --locked -p sim_cli --example hunger -- 42 365` or replace 42 with 7.
+
 # 18 December 2026 / Fetch and seafaring integration
 
 Merged physical fetch and chronicle with the committed seafaring, weather and replay baseline. The chronicle reports the delivered amount and a later craft using the same material from the store without asserting lot provenance. Seed 42 verifies a 3 kg delivery and a later 5 kg store consumption. The baseline seed-42 hobby story test passes at 33412b6; the merged simulation instead has a seed-1 suggestion, practice and adoption, covered by a focused test. Release core: 108 passed, 1 ignored; CLI: 13 passed and offshore replay passed. Audit thresholds unchanged.
