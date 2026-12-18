@@ -41,6 +41,36 @@ fn hand_placed(key: &str) -> bool {
     matches!(key, "reach" | "bay")
 }
 
+/// A triangular prism: base one metre wide on y = 0, apex one metre up,
+/// one metre deep, centred on x and z. Scaled into a gable end.
+fn prism() -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::PrimitiveTopology;
+    let (a, b, c) = ([-0.5, 0., 0.], [0.5, 0., 0.], [0., 1., 0.]);
+    let face = |z: f32| [[a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z]];
+    let mut pos: Vec<[f32; 3]> = vec![];
+    let mut nor: Vec<[f32; 3]> = vec![];
+    let mut tri = |p: [[f32; 3]; 3], n: [f32; 3]| {
+        pos.extend(p);
+        nor.extend([n; 3]);
+    };
+    tri([face(0.5)[0], face(0.5)[1], face(0.5)[2]], [0., 0., 1.]);
+    tri([face(-0.5)[0], face(-0.5)[2], face(-0.5)[1]], [0., 0., -1.]);
+    // Sloped sides.
+    let n = [0.9, 0.42, 0.];
+    tri([[b[0], 0., 0.5], [c[0], 1., 0.5], [c[0], 1., -0.5]], n);
+    tri([[b[0], 0., 0.5], [c[0], 1., -0.5], [b[0], 0., -0.5]], n);
+    let n = [-0.9, 0.42, 0.];
+    tri([[a[0], 0., -0.5], [c[0], 1., -0.5], [c[0], 1., 0.5]], n);
+    tri([[a[0], 0., -0.5], [c[0], 1., 0.5], [a[0], 0., 0.5]], n);
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
+}
+
 fn sunbeam_visor() -> Mesh {
     // Cross-sections follow the broad brow into the downturned tip.
     // The face is one continuous shell, not overlapping spheres.
@@ -210,6 +240,7 @@ pub fn setup(
     commands.spawn((
         Camera3d::default(),
         crate::pip::MainCam,
+        bevy::core_pipeline::prepass::DepthPrepass,
         bevy_egui::PrimaryEguiContext,
         DistanceFog::default(),
         Projection::Orthographic(OrthographicProjection {
@@ -539,6 +570,163 @@ pub fn setup(
                 id,
                 Vec3::new(7., 2.5, 4.),
                 None,
+            );
+        }
+    }
+    // Exterior kit on every closed building: gable fills, ridge cap, corner
+    // boards, shutters, a door canopy with steps, a wood stack. Cosmetic, drawn
+    // from room size and the door the layout already has; roof pieces hide with
+    // the roof, the rest with the walls, so the cutaway keeps working.
+    let gable = meshes.add(prism());
+    let barrel = meshes.add(Cylinder::new(0.5, 1.));
+    for (j, r) in d.rooms.iter().enumerate() {
+        if r.building == "outside" || r.outdoor || r.z != 0. {
+            continue;
+        }
+        let base = center(r);
+        let q = facing(d, j);
+        let (w, l) = (r.width as f32, r.depth as f32);
+        let tall = d.people.iter().any(|p| p.machine.is_some() && p.home == j);
+        let h = if tall { 10. } else { 3.8 };
+        let duplex = d.rooms.iter().any(|o| o.parent == j && o.z > r.z);
+        let paint = PAINT[j % 6];
+        let trim = [CREAM, 0x4d8686, 0xd9cfb5, 0x354959][j % 4];
+        let mut put =
+            |mesh: &Handle<Mesh>, c, p: Vec3, rot: Quat, size: Vec3, roof: bool, wall: bool| {
+                make(
+                    mesh,
+                    c,
+                    base + q * p,
+                    q * rot,
+                    size,
+                    Some(Part {
+                        room: j,
+                        roof,
+                        wall,
+                    }),
+                )
+            };
+        for sx in [-1., 1.] {
+            for sz in [-1., 1.] {
+                put(
+                    &cube,
+                    trim,
+                    Vec3::new(sx * (w / 2. + 0.05), h / 2., sz * (l / 2. + 0.05)),
+                    id,
+                    Vec3::new(0.5, h + 0.1, 0.5),
+                    false,
+                    true,
+                );
+            }
+        }
+        if !duplex {
+            let rise = 0.107 * w;
+            for sz in [-1., 1.] {
+                put(
+                    &gable,
+                    paint,
+                    Vec3::new(0., h, sz * (l / 2.)),
+                    id,
+                    Vec3::new(w + 0.1, rise, 0.4),
+                    true,
+                    false,
+                );
+            }
+            put(
+                &cube,
+                0x2b2f35,
+                Vec3::new(0., h + rise + 0.1, 0.),
+                id,
+                Vec3::new(0.6, 0.3, l + 1.4),
+                true,
+                false,
+            );
+        }
+        let door = d.door(j).is_some();
+        let offset = r.door_x as f32;
+        for sx in [-1., 1.] {
+            for sz in [-1., 1.] {
+                let (wx, wz) = (sx * w * 0.32, sz * (l / 2. + 0.3));
+                for side in [-1., 1.] {
+                    put(
+                        &cube,
+                        trim,
+                        Vec3::new(wx + side * 2.2, 2., wz),
+                        id,
+                        Vec3::new(0.7, 1.9, 0.1),
+                        false,
+                        true,
+                    );
+                }
+                put(
+                    &cube,
+                    trim,
+                    Vec3::new(wx, 0.95, wz + sz * 0.2),
+                    id,
+                    Vec3::new(3.8, 0.14, 0.45),
+                    false,
+                    true,
+                );
+            }
+        }
+        if door && !tall {
+            let z = l / 2.;
+            put(
+                &cube,
+                trim,
+                Vec3::new(offset, 3.25, z + 1.1),
+                Quat::from_rotation_x(0.12),
+                Vec3::new(4.6, 0.18, 2.4),
+                false,
+                true,
+            );
+            for sx in [-1., 1.] {
+                put(
+                    &cube,
+                    0x66534a,
+                    Vec3::new(offset + sx * 2.1, 1.6, z + 2.0),
+                    id,
+                    Vec3::new(0.18, 3.2, 0.18),
+                    false,
+                    true,
+                );
+            }
+            put(
+                &cube,
+                0x7d7566,
+                Vec3::new(offset, 0.1, z + 1.3),
+                id,
+                Vec3::new(3.4, 0.3, 1.6),
+                false,
+                true,
+            );
+            put(
+                &cube,
+                0x7d7566,
+                Vec3::new(offset, -0.02, z + 2.2),
+                id,
+                Vec3::new(3.4, 0.15, 0.9),
+                false,
+                true,
+            );
+            // Firewood and a rain barrel against the wall.
+            put(
+                &cube,
+                0x8c6441,
+                Vec3::new(offset + 4.4, 0.5, z + 0.55),
+                id,
+                Vec3::new(2.4, 1., 0.9),
+                false,
+                true,
+            );
+            put(
+                &barrel,
+                0x4d6b74,
+                Vec3::new(offset - 3.9, 0.55, z + 0.7),
+                id,
+                Vec3::new(0.9, 1.1, 0.9),
+                false,
+                true,
             );
         }
     }

@@ -5,8 +5,11 @@
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     forward_io::{VertexOutput, FragmentOutput},
-    mesh_view_bindings::globals,
+    mesh_view_bindings::{globals, view},
 }
+#ifdef DEPTH_PREPASS
+#import bevy_pbr::prepass_utils::prepass_depth
+#endif
 
 struct SeaParams {
     // x: chop (0..1 from wind), y: haze/white-cap amount, z: shelter 0..1 (harbour), w: night 0..1
@@ -36,12 +39,24 @@ fn height(p: vec2<f32>, t: f32, chop: f32) -> f32 {
 }
 
 @fragment
-fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sample_index) sample_index: u32) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
     let t = globals.time;
     let p = in.world_position.xz;
     let chop = sea.v.x;
-    let depth = in.color.r;
+    // Water depth: the vertex estimate (smooth, coarse) for tint, and, where the
+    // depth prepass exists, the exact vertical thickness of water over the
+    // ground behind this pixel for foam and transparency.
+    let coarse = in.color.r;
+    var depth = coarse;
+#ifdef DEPTH_PREPASS
+    let ground_d = prepass_depth(in.position, sample_index);
+    let range = 1.0 / abs(view.clip_from_view[2][2]);
+    let vertical = abs(view.world_from_view[2].y);
+    depth = max((in.position.z - ground_d) * range * vertical, 0.0);
+    // Far from any shore the seabed is clamped flat; trust the vertex depth there.
+    depth = max(depth, coarse * smoothstep(3.0, 12.0, coarse));
+#endif
 
     // Ripple normal from finite differences of the height field.
     let e = 1.5;
@@ -66,23 +81,29 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // Shoreline surf: bands that run up the beach and fall back.
     let surge = 0.5 + 0.5 * sin(t * (0.7 + chop) + vnoise(p * 0.05) * 6.0);
-    let reach = 1.0 + 3.0 * surge;
+    let reach = 0.35 + 1.1 * surge;
     let edge = 1.0 - smoothstep(0.0, reach, depth);
     let lace = vnoise(p * 0.9 + vec2<f32>(t * 0.3, 0.0));
-    let foam_band = edge * smoothstep(0.25, 0.7, lace + edge * 0.6);
-    let line = (1.0 - smoothstep(0.0, 0.5, abs(depth - (1.5 + 2.5 * surge)))) * 0.5 * step(0.0, depth)
+    let foam_band = edge * smoothstep(0.5, 0.85, lace + edge * 0.35);
+    let line = (1.0 - smoothstep(0.0, 0.25, abs(depth - (0.5 + 1.0 * surge)))) * 0.5 * step(0.0, depth)
         * smoothstep(0.35, 0.65, vnoise(p * 0.35 + 3.0));
     // White caps on rough open water.
     let caps = smoothstep(0.78, 1.0, vnoise(p * 0.22 + vec2<f32>(t * 0.5, t * 0.3))) * chop * smoothstep(8.0, 40.0, depth);
     let foam = clamp(foam_band + line * 0.7 + caps * 0.8, 0.0, 1.0);
     col = mix(col, vec3<f32>(0.86, 0.92, 0.93), foam * (1.0 - sea.v.w * 0.55));
 
-    pbr_input.material.base_color = vec4<f32>(col, 1.0);
+    var alpha = 1.0;
+#ifdef DEPTH_PREPASS
+    alpha = clamp(0.2 + 0.8 * smoothstep(0.0, 2.2, depth) + smoothstep(4.0, 14.0, coarse), 0.0, 1.0);
+    alpha = max(alpha, foam);
+#endif
+    pbr_input.material.base_color = vec4<f32>(col, alpha);
     pbr_input.material.perceptual_roughness = mix(0.08, 0.7, foam);
     pbr_input.material.reflectance = vec3<f32>(0.5);
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
+    out.color.a = alpha;
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
 }
