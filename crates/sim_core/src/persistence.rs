@@ -229,6 +229,20 @@ impl Sim {
                 a.memories.len()
             );
 
+            // News and quarrels name real residents, and what is held is bounded.
+            let n = self.agents.len();
+            assert!(a.tidings.len() <= 10, "resident {i} holds too many tidings");
+            for t in &a.tidings {
+                assert!(t.who < n && t.other < n && t.from < n && t.blame.is_none_or(|b| b < n));
+                assert!(t.who != t.other && t.confidence > 0);
+            }
+            for (&j, b) in &a.bonds {
+                assert!(j < n && j != i, "resident {i} has a bond with {j}");
+                if let Some(r) = b.rift {
+                    assert!(r.blame < n && (r.blame == i || r.blame == j));
+                    assert!(r.mediator.is_none_or(|m| m < n));
+                }
+            }
             if let Some(k) = a.packed {
                 assert!(a.act == Eat && a.seat.is_none() && a.inventory[k].count > 0);
             }

@@ -334,6 +334,7 @@ impl Sim {
             self.s.stats.changes += 1;
             self.remember(x, gift, note.clone());
         }
+        self.spread_gift(giver, receiver, gift);
         true
     }
 }

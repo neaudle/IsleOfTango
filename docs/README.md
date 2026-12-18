@@ -23,6 +23,7 @@ Read only the sources relevant to the task. Source code and tests define current
 | Performance or scaling | [PERFORMANCE.md](PERFORMANCE.md) and the matching file in `benchmarks/` |
 | Feature status | [FEATURES.md](FEATURES.md); verify consequential claims against code or tests |
 | Food, meals and hunger | [SIMULATION.md](SIMULATION.md), `crates/sim_core/src/{actions,planning,inventory}.rs`, then the [packing-window](investigations/hunger-2026-12-17.md) and [counter-alongside](investigations/hunger-counter-2026-12-17.md) hunger investigations |
+| Social life (quarrels, news, friendships) | [SOCIAL.md](SOCIAL.md), then `crates/sim_core/src/{affairs,social}.rs` |
 | Architectural decisions | [decisions/](decisions/) |
 | Continuing work | [HANDOFF.md](../HANDOFF.md), [AGENTS.md](../AGENTS.md), then [STATE.md](../.agents/cline/STATE.md) |
 

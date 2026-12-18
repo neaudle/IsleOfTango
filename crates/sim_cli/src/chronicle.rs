@@ -13,6 +13,7 @@ pub(super) struct Request<'a> {
     pub summary: bool,
     pub stories: bool,
     pub logbook: bool,
+    pub social: bool,
     pub follow: Option<&'a str>,
     pub search: Option<&'a str>,
     pub trace: Option<u64>,
@@ -22,6 +23,7 @@ impl Request<'_> {
     pub(super) fn wanted(&self) -> bool {
         self.stories
             || self.logbook
+            || self.social
             || self.summary
             || self.search.is_some()
             || self.trace.is_some()
@@ -92,6 +94,7 @@ pub(super) struct Chronicle<'a> {
     hit_total: u64,
     stories: crate::stories::Stories,
     logbook: Option<crate::logbook::Logbook>,
+    social: Option<crate::social::Social>,
 }
 
 fn clock(t: Minute) -> String {
@@ -114,6 +117,7 @@ impl<'a> Chronicle<'a> {
             .logbook
             .then(|| crate::logbook::Logbook::new(req.follow, req.limit));
         Self {
+            social: req.social.then(Default::default),
             req,
             logbook,
             days: BTreeMap::new(),
@@ -162,6 +166,9 @@ impl<'a> Chronicle<'a> {
             }
             if let Some(logbook) = &mut self.logbook {
                 logbook.observe(sim, e);
+            }
+            if let Some(social) = &mut self.social {
+                social.observe(e);
             }
             let day = self.days.entry(e.time / 1440).or_default();
             *day.kinds
@@ -265,6 +272,9 @@ impl<'a> Chronicle<'a> {
         }
         if let Some(logbook) = &self.logbook {
             print!("{}", logbook.render());
+        }
+        if let Some(social) = &self.social {
+            print!("{}", social.render(sim, self.req.follow, self.req.limit));
         }
         if self.req.summary {
             let mut week = Day::default();

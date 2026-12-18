@@ -1,6 +1,7 @@
 //! Simulation entry point and deterministic batch scheduler.
 mod access;
 mod actions;
+mod affairs;
 mod bootstrap;
 pub mod community;
 mod conditions;
@@ -37,7 +38,7 @@ mod tests;
 pub use access::Entry;
 pub use conditions::{Precip, Visibility};
 pub use content::*;
-pub use events::{Aid, Event, Payload, Supply};
+pub use events::{Aid, Event, Over, Payload, Supply};
 pub use forecast::Forecast;
 pub use inventory::ItemStack;
 use layout::Index;
