@@ -157,6 +157,7 @@ impl Sim {
             ferry_reserved,
             seats,
             things,
+            violations: vec![],
             parallel: false,
             eval_ns: 0,
             commit_ns: 0,

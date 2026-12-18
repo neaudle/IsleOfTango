@@ -15,6 +15,7 @@ mod forecast;
 pub mod geography;
 mod households;
 mod inventory;
+mod invariants;
 mod knowledge;
 mod layout;
 mod objects;
@@ -45,6 +46,7 @@ pub use content::*;
 pub use events::{Aid, ChoreStage, Event, Over, Payload, Supply};
 pub use forecast::Forecast;
 pub use inventory::ItemStack;
+pub use invariants::{Invariant, Violation};
 use layout::Index;
 pub use objects::{HANDS, ObjectAct, WORK_KIT};
 pub use sites::{Site, SiteId, regional_minutes};
@@ -107,6 +109,8 @@ pub struct Sim {
     /// The made objects, one entity each; `State::things` is their save form,
     /// brought up to date at the end of every `advance`.
     things: things::Things,
+    /// What the daily audit found; see `invariants.rs`.
+    violations: Vec<Violation>,
     pub parallel: bool,
     pub eval_ns: u128,
     pub commit_ns: u128,
@@ -143,6 +147,7 @@ impl Sim {
         &mut self.agents[i]
     }
     pub fn advance(&mut self, end: u64) {
+        let first_day = self.s.clock.now / 1440;
         while self.s.clock.now < end {
             let previous_day = self.s.clock.now / 1440;
             let batch = self.s.clock.next_batch(end);
@@ -223,5 +228,9 @@ impl Sim {
             self.commit_ns += t.elapsed().as_nanos();
         }
         self.sync_things();
+        // Once per simulated day, in debug builds, the world audits itself.
+        if cfg!(debug_assertions) && self.s.clock.now / 1440 > first_day {
+            self.audit_day();
+        }
     }
 }
