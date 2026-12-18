@@ -581,8 +581,10 @@ impl Sim {
             Work => {
                 assert!(here == p.job || self.s.data.field_workplace(here, p.job));
                 // The shift is spent on one of the workplace's duties, which
-                // sets how long it runs.
-                let duty = self.pick_duty(i, here);
+                // sets how long it runs - on the duty it belongs to when the
+                // hands it belongs to are away from the settlement it is done at
+                // and these hands are qualified for it by the role it names.
+                let duty = self.cover_duty(i, here).or_else(|| self.pick_duty(i, here));
                 self.edit(i).duty = duty;
                 duty.map_or(100, |k| self.s.data.duties[k].minutes)
             }

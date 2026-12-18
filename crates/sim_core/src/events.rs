@@ -147,6 +147,18 @@ pub enum Payload {
         duty: Id,
         minutes: u64,
     },
+    /// A shift spent on a duty that belongs to other hands: `owner` is the pair
+    /// of hands the duty names, who stand in another settlement than the place
+    /// the duty is done at and so cannot come to it, and `room` is that place.
+    /// The one peer those very roles qualify - posted to the same place,
+    /// working a shift there on that minute - works it in their place. Nobody is
+    /// asked, nothing is scheduled, and the duty is worked once, not twice: the
+    /// owner works nothing on the minutes they are away.
+    Cover {
+        duty: Id,
+        owner: Id,
+        room: Id,
+    },
     Decision(Plan),
     Service {
         closed: bool,

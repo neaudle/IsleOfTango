@@ -373,6 +373,11 @@ pub struct Stats {
     /// them next, at the bench the lesson landed at: counted once each.
     #[serde(default)]
     pub asks: u64,
+    /// Shifts spent on a duty that belongs to a pair of hands away from the
+    /// settlement it is done at: one qualified peer covering for one named duty,
+    /// counted once each.
+    #[serde(default)]
+    pub covered: u64,
     /// Shifts spent at a place that had nothing to do the job with: the work
     /// was done, the thing it was for was not kept.
     #[serde(default)]

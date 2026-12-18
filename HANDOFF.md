@@ -1,5 +1,86 @@
 # Development handoff
 
+## 18 December 2026 / FCoverShift: the lamp is kept by the keeper the roles qualify while its own keeper is over the cape (done, one focused check, committed)
+
+Objective (overnight task FCoverShift): let ONE qualified peer accept cover for
+ONE named existing duty when the hands that duty belongs to are away from the
+settlement it is done at. One focused test proves who is assigned to that duty on
+that shift. No scheduling framework, no roster, no overtime rules, no new content.
+Worked in this checkout only, on `cline/continuous-20261217` at `b3fff4e`, heavy
+runs capped at `-j 2`, no merge, no push, nothing outside this checkout.
+
+Landed, in the shape the island already has:
+
+* `duties.rs::duty_owner` - the pair of hands a duty belongs to, read off the
+  content: the first resident posted to the duty's room whose own role the duty's
+  authored `roles` list names. A duty that names no role is open to anyone posted
+  there (`pick_duty`'s own rule), so it is nobody's to be covered.
+* `duties.rs::owner_away` - the absence, by the island's own word: the owner stands
+  in another `district` than the duty's room stands in, the same `district` a supply
+  walk is planned and asked across. No new absence, health or leave model.
+* `duties.rs::cover_duty`, called from `actions.rs::run_plan` on the one minute a
+  Work shift begins: the duty at that place whose owner is away, that these hands
+  are open to by the very role list and hour `pick_duty` offers duties by, is the
+  duty this shift is spent on. `Agent.duty` is set to it, so the existing
+  consequence follows untouched: the shift runs that duty's `minutes`, strains at
+  its `effort`, is kept by that place's own shelf (`duty_need`), spends its `needs`
+  part, and is told as `work/duty` (`Payload::Duty`). Told once as `work/covered`
+  (`Payload::Cover`: duty, owner, room; `stats.covered`), parented on the coverer's
+  own last telling and nobody else's.
+* No roster, no queue, no ask, no scheduling, no overtime, no second shift, no new
+  room, person, duty, part, channel, content file or event channel: one duty, one
+  shift, on the minute that shift begins, and the hands away work nothing while
+  they are away.
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core the_lamp_is_kept_by_the_keeper_that_covers_for_the_one_away`
+-> `1 passed, 0 failed` (128 filtered out); the same filter run through the built
+test executable with `--nocapture` prints "keeper 75 kept the lamp from m540: Ola
+Brandt kept the Tending the lamp at the Lighthouse tower in Ned Crane's absence" and
+"a second seed, a fortnight: 6 shifts kept in a duty's owner's absence". Its
+assertions are the focused check of who is assigned: the premise is read off content
+(the lamp duty's authored `roles` name both keepers' roles, and both are posted to
+the tower); before the shift nobody is assigned and nothing is covered; the owner
+stands in another settlement than the tower; on the minute the relief's shift begins
+`Agent.duty` is exactly `Some(light-tower-lamp)`, one `work/covered` telling names
+that duty, that owner and that room, is told by the relief at that room on that
+minute with the owner as its peer, and `stats.covered == 1`; the shift runs the
+duty's own 110 minutes and is told as `work/duty` for that duty at that length; no
+second cover is counted, every cover telling names that one pair, and the keeper who
+is away keeps no shift at the light while he is away. The counterfactual is the other
+half of the proof: the same morning, the same tower, the head keeper stood at his own
+lamp, and the relief's shift is exactly `pick_duty`'s own pick with 0 covers told.
+`python scripts/verify.py check` (with `cargo fmt --all -- --check`) PASS.
+`python scripts/verify.py smoke` -> `191 passed, 1 failed` in 35.5s: `sim_core` 126
+(this test included, where HEAD runs 125), `sim_doctor` 43 and 7 all pass, and the one
+failure is `sim_cli stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited`
+(panicking at `crates/sim_cli/src/stories.rs:847:5`) - the Harbor-filtered bench
+chronicle the reviewer note already gates `719163c` on, and which the Recover18,
+LightInspection, LightDutyLog, ShopSwapAndBarter, FPostcards and FBenchApprentices
+entries measured failing the same way at HEAD. Not touched, not weakened, still open;
+this slice touches no `sim_cli` file. Transient evidence stays in the ignored
+`target/` (`fcs-check.log`, `fcs-unit*.log`, `fcs-smoke.log`, `fcs-one.log`; the tiers'
+own logs are in `target/verify/`).
+Limits kept as landed, and the measured one a later agent must know: one duty and one
+shift per cover, taken up only on the minute the covering shift begins; the peer is
+not asked and is not the owner's chosen relief, only the first pair of hands the role
+list qualifies who is starting a shift at that place; a duty that names no role has
+no owner and is never covered; a covered shift spends the place's own part and is
+kept by its shelf like any shift on that duty; and the owner is not held - he walks
+home on his own clock and keeps his own lamp when he is back. The island reaches this
+on its own: the test's own seed-7 fortnight of the whole island counted 6 covered
+shifts, so this is not a rule only a fixture can trigger. Not run, on purpose (this
+slice's budget): the month scenario, the doctor, release builds, `integration`,
+`full`, any long trace, and any second seed beyond the fortnight inside the focused
+test. For review: committed on `cline/continuous-20261217` directly on top of
+`b3fff4e` (FBenchApprentices), no unrelated commit between; nothing merged, nothing
+pushed, no other checkout touched, and `LighthousePurpose`'s worktree was left
+untouched, so a window without live overlap was never observed. Next, if picked up:
+let the look a keeper takes be the cover's to read (`inspect_duty_part` writes the
+owner's report, not the cover's), let the island ask a keeper to come back over the
+cape for a duty that is being kept without them, then the Harbor bench chronicle the
+review blocks.
+
+
 ## 18 December 2026 / FBenchApprentices: the learner asks the hands that taught them to be shown one craft more (done, one focused check, committed)
 
 Objective (overnight task FBenchApprentices): reuse an existing SUCCESSFUL LESSON
