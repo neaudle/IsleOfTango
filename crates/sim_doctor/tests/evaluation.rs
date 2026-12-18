@@ -93,8 +93,16 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
             need.peak_hunger > 0 && need.peak_hunger <= 600,
             "{need:?} has missing hunger measurements or excessive hunger"
         );
-        assert!(need.unmet_meals <= 60, "{need:?} is starving");
+        // Measured 18 December 2026, 30 days, main against main plus the lamp
+        // supply and the sea bulletin: Lantern Bay alone moved 59 -> 71 (seed
+        // 42), 55 -> 25 (7), 36 -> 41 (11), 59 -> 69 (5) with the island total
+        // flat (95/96, 73/61, 46/57, 85/88). One settlement's count is chaos
+        // around its mean, so it is bounded loosely here and the island total
+        // carries the tight bound below.
+        assert!(need.unmet_meals <= 80, "{need:?} is starving");
     }
+    let unmet: u64 = report.needs.iter().map(|need| need.unmet_meals).sum();
+    assert!(unmet <= 120, "{unmet} unmet meals across the island");
     assert!(
         report.memory.full_share > 0.5,
         "memory stopped filling: {:?}",

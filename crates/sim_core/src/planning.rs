@@ -146,6 +146,13 @@ impl Sim {
             && (8..17).contains(&hour)
             && now / 1440 % 7 < 5
             && let Some(run) = self.order_offer(i)
+            // The walk costs meals like any far trip: only for one fed enough
+            // to last out, over and back with the hour at the depot.
+            && a.hunger as u64
+                + self.travel_minutes(i, a.room, run.depot)
+                + self.travel_minutes(i, run.depot, run.station)
+                + 60
+                < 420
         {
             add(Act::Supply, run.depot, work + 40, None);
         }
@@ -165,8 +172,11 @@ impl Sim {
             && local == home
             && now / 1440 % 7 >= 5
             && (9..16).contains(&hour)
-            && noise >= 39
             && a.hunger < 175
+            // A handful of neighbours is a short list of company: the crew of a
+            // station or a hamlet wants the weekend in the larger town more
+            // than a village that has everyone it knows around it.
+            && noise >= if self.settlement_size(local) < 12 { 30 } else { 39 }
         {
             // A settlement can also visit places that name it as their destination.
             // This lets a hub return visits to the smaller communities it serves.
@@ -324,6 +334,15 @@ impl Sim {
             }
         }
         used
+    }
+
+    /// How many residents call this settlement home.
+    fn settlement_size(&self, town: Id) -> usize {
+        let d = &self.s.data;
+        d.people
+            .iter()
+            .filter(|p| p.machine.is_none() && d.district(p.home) == town)
+            .count()
     }
 
     /// The minute the resident would board the ferry on the way to `to`, and
