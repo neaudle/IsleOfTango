@@ -316,7 +316,6 @@ mod tests {
     #[test]
     fn reversible_portals() {
         let d = Sim::new(42, VILLAGE).s.data;
-        let mut doors = 0;
         for (j, r) in d.rooms.iter().enumerate() {
             if j == r.parent {
                 continue;
@@ -329,8 +328,9 @@ mod tests {
                 let t = step as f64 / 100.;
                 near(out.sample(t).0, back.sample(1. - t).0);
             }
+            let expects_door = matches!(r.portal, Portal::Door) && !r.outdoor;
+            assert_eq!(d.door(j).is_some(), expects_door, "{}", r.name);
             if let Some(door) = d.door(j) {
-                doors += 1;
                 let (s, c) = d.yaw(j).sin_cos();
                 let (x, y) = (door[0] - r.x, door[1] - r.y);
                 assert!((x * c - y * s - r.door_x).abs() < 1e-8);
@@ -346,7 +346,6 @@ mod tests {
                 assert!(d.door(j).is_none());
             }
         }
-        assert_eq!(doors, 62);
     }
 
     #[test]
