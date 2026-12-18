@@ -100,8 +100,8 @@ fn reasoning(why: &Reason) -> String {
         why.urgency.clamp(0, 100),
         why.provider
     );
-    let up = why.factors.iter().filter(|f| f.1 > 0).max_by_key(|f| f.1);
-    let down = why.factors.iter().filter(|f| f.1 < 0).min_by_key(|f| f.1);
+    let up = why.factors.iter().filter(|f| f.1 >= 10).max_by_key(|f| f.1);
+    let down = why.factors.iter().filter(|f| f.1 <= -10).min_by_key(|f| f.1);
     if let Some((n, d)) = up {
         s.push_str(&format!("; {n} counted for it ({d:+})"));
     }
@@ -111,7 +111,7 @@ fn reasoning(why: &Reason) -> String {
     if why.committed {
         s.push_str("; carrying on with what they had set out to do");
     }
-    if let Some(n) = why.interrupted {
+    if let Some(n) = why.interrupted.filter(|n| *n != why.need) {
         s.push_str(&format!("; dropped {n:?} for this").to_lowercase());
     }
     s
@@ -150,7 +150,7 @@ impl Follow {
         if self.beats.is_empty() {
             self.beats.push(Beat {
                 time: e.time,
-                head: "The day so far".into(),
+                head: "Woke".into(),
                 why: String::new(),
                 legs: 0,
                 arrived: e.time,
@@ -247,6 +247,7 @@ impl Follow {
             }
             ("economy", "wage", _) => day.wages += 1,
             ("objects", "take" | "place", _) => {}
+            ("perception", _, _) if e.detail.ends_with("= false") => {}
             (system, kind, _) => {
                 let low = format!("{kind} {}", e.detail).to_lowercase();
                 let bad = system == "anomaly"
@@ -262,7 +263,7 @@ impl Follow {
                         other.map_or("someone".to_string(), |o| Self::name(sim, o))
                     ),
                     ("activity", "failed") => format!("it went wrong: {detail}"),
-                    ("weather", _) => format!("weather {kind} {detail}"),
+                    ("weather", "heard") => format!("heard the weather {detail}"),
                     ("perception", _) => format!("noticed: {detail}"),
                     _ => detail.to_string(),
                 };
@@ -340,6 +341,20 @@ impl Follow {
                 hm(g.since),
                 g.steps
             ));
+        }
+        // Who they have come to trust, and who not.
+        let mut ties: Vec<_> = a.bonds.iter().filter(|(_, b)| b.trust != 0).collect();
+        ties.sort_by_key(|(_, b)| -b.trust);
+        let tie = |(o, b): &(&Id, &_)| -> String { let b: &Bond = b; format!("{} ({:+})", Self::name(sim, **o), b.trust) };
+        if !ties.is_empty() {
+            let warm: Vec<_> = ties.iter().filter(|t| t.1.trust > 0).take(4).map(tie).collect();
+            let cold: Vec<_> = ties.iter().rev().filter(|t| t.1.trust < 0).take(3).map(tie).collect();
+            if !warm.is_empty() {
+                out.push_str(&format!("Closest to: {}.\n", warm.join(", ")));
+            }
+            if !cold.is_empty() {
+                out.push_str(&format!("At odds with: {}.\n", cold.join(", ")));
+            }
         }
         if let Some(w) = sim.why(me) {
             out.push_str(&format!("Last reason: {w}.\n"));
