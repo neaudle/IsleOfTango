@@ -9,3 +9,4 @@ mood = 38
 indoor = false
 low_tide = true
 weight = "duty"
+finds = ["urchin-test", "chiton-plate"]

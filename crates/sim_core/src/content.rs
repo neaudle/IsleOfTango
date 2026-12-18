@@ -231,6 +231,11 @@ pub struct Errand {
     /// Minute of the day it can be started from.
     #[serde(default)]
     pub from: u64,
+    /// Keys of small things a good errand can bring home (`trinket` items).
+    #[serde(default)]
+    pub finds: Vec<String>,
+    #[serde(skip, default)]
+    pub find_items: Vec<Id>,
     #[serde(skip, default)]
     pub domain_index: usize,
     /// The venue room in each settlement; empty for `home`.

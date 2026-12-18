@@ -186,12 +186,133 @@ impl Sim {
             vec![],
         );
         self.remember(i, id, told);
+        if good && !e.find_items.is_empty() {
+            let pick = e.find_items[(draw(self.s.seed, i, now + 91) % e.find_items.len() as u64) as usize];
+            let (stack, name) = {
+                let item = &self.s.data.items[pick];
+                (item.stack, item.name.clone())
+            };
+            // Whatever the tideline gave, a hand holds only so many of a kind.
+            if self.get(i).inventory[pick].count < stack {
+                self.edit(i).inventory[pick].count += 1;
+                self.edit(i).keepsakes.insert(pick, id);
+                let note = format!("{who} came home with {}", with_article(&name));
+                let found = self.log(
+                    i,
+                    "errand",
+                    "find",
+                    None,
+                    note.clone(),
+                    Payload::Find { errand: k, item: pick },
+                    vec![id],
+                );
+                self.remember(i, found, note);
+            }
+        }
     }
+
+    /// After a friendly exchange, someone holding a keepsake the other lacks
+    /// may give it away. Only a bond that already has some warmth is offered
+    /// one, and a seeded roll decides; the gift is never promised.
+    pub(super) fn maybe_gift(&mut self, i: Id, j: Id, exchange: u64) {
+        let now = self.s.clock.now;
+        let flip = draw(self.s.seed, i, now + 17) % 2 == 0;
+        for (giver, receiver) in if flip { [(i, j), (j, i)] } else { [(j, i), (i, j)] } {
+            let warm = self
+                .get(giver)
+                .bonds
+                .get(&receiver)
+                .is_some_and(|b| b.trust >= 6);
+            if !warm || draw(self.s.seed, giver, now + 29) % 100 >= 30 {
+                continue;
+            }
+            let item = self.get(giver).keepsakes.keys().copied().find(|&item| {
+                self.get(giver).inventory[item].count > 0
+                    && self.get(receiver).inventory[item].count == 0
+            });
+            let Some(item) = item else { continue };
+            let found = self.get(giver).keepsakes.get(&item).copied();
+            self.edit(giver).inventory[item].count -= 1;
+            if self.get(giver).inventory[item].count == 0 {
+                self.edit(giver).keepsakes.remove(&item);
+            }
+            self.edit(receiver).inventory[item].count += 1;
+            self.edit(receiver).keepsakes.insert(item, exchange);
+            let (from, to) = (
+                self.s.data.people[giver].name.clone(),
+                self.s.data.people[receiver].name.clone(),
+            );
+            let name = self.s.data.items[item].name.clone();
+            let note = format!("{from} gave {to} {}", with_article(&name));
+            let mut parents = vec![exchange];
+            parents.extend(found);
+            let gift = self.log(
+                giver,
+                "social",
+                "gift",
+                Some(receiver),
+                note.clone(),
+                Payload::Gift { giver, receiver, item, found },
+                parents,
+            );
+            for (x, y) in [(giver, receiver), (receiver, giver)] {
+                let a = self.edit(x);
+                if let Some(bond) = a.bonds.get_mut(&y) {
+                    bond.trust = (bond.trust + if x == receiver { 4 } else { 2 }).min(40);
+                    bond.cause = gift;
+                }
+                a.emotion = (a.emotion + 12).min(1000);
+                self.s.stats.changes += 1;
+                self.remember(x, gift, note.clone());
+            }
+            return;
+        }
+    }
+}
+
+fn with_article(name: &str) -> String {
+    let an = name.starts_with(['a', 'e', 'i', 'o', 'u']);
+    format!("{} {name}", if an { "an" } else { "a" })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A good errand can bring something home, and a keepsake can be given
+    /// on: the gift event names the exchange it came out of and the walk that
+    /// first found it, the pocket moves and both bonds warm.
+    #[test]
+    fn a_find_is_kept_then_given_to_a_friend_and_traced_back() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (mut finds, mut gifts) = (0, 0);
+        let mut last = 0;
+        for step in 1..=480 {
+            sim.advance(step * 360);
+            for e in sim.s.events.iter().filter(|e| e.id > last) {
+                match &e.payload {
+                    Payload::Find { item, .. } => {
+                        finds += 1;
+                        assert_eq!(sim.s.data.items[*item].category, "trinket");
+                        assert!(e.parents.len() == 1);
+                    }
+                    Payload::Gift { giver, receiver, found, .. } => {
+                        gifts += 1;
+                        assert_ne!(giver, receiver);
+                        if let Some(f) = found {
+                            assert!(e.parents.contains(f));
+                        }
+                    }
+                    _ => {}
+                }
+                last = last.max(e.id);
+            }
+        }
+        println!("finds {finds} gifts {gifts}");
+        assert!(finds > 0, "no errand ever brought anything home");
+        assert!(gifts > 0, "no keepsake was ever given");
+        sim.s.validate_inventories(&sim.agents).unwrap();
+    }
 
     /// A free morning when resident `i`, rested and fed, has an errand on
     /// offer: the weather and the resident's mood for the day are the seed's,

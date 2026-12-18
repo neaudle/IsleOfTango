@@ -1,5 +1,21 @@
 # Development handoff
 
+## 17 December 2026 / Backlog sweep (branch `claude/backlog`, worktree ../IsleOfTango-backlog) - STOPPED EARLY, UNVERIFIED
+
+Objective: work through the open backlog. The user stopped the session early to run an optimization task, so only one slice was started and none was verified.
+
+Baseline (clean main 1c2fbfd, release, locked): `cargo test -p sim_core -p sim_cli -p sim_doctor` passed (sim_core 113 passed, 3 ignored; sim_cli 17 + 1; the doctor line was cut off in the log). Some of my edits were on disk while it compiled, so treat it as approximate.
+
+Slice in progress, written and NEVER COMPILED OR RUN: errands leave something behind (design decision 8, next item 3).
+- Content: 7 trinket items `content/items/trinkets/0157-0163` (glass float, driftwood burl, urchin test, chiton plate, ptarmigan feather, agate pebble, whale vertebra disc). They sort after the tools, so no existing ids move. `finds = [...]` added to the beachcombing, tide-pools, forage-walk and far-lookout errands.
+- Code: `Errand.finds` and `find_items` (content.rs, resolved in layout.rs; "trinket" is a valid item category); trinkets do not count toward bag capacity (inventory.rs); `Agent.keepsakes` item -> event (state.rs, bootstrap.rs); `Payload::Find` and `Payload::Gift` (events.rs); `errands.rs::complete_errand` brings one find home on a good errand and logs `errand/find` with the errand event as parent; `errands.rs::maybe_gift`, called from `social.rs` after an accepted non-help exchange, lets a giver with trust 6 or more hand a keepsake the other lacks (30% seeded roll). It logs `social/gift`, parented to the exchange and the find, and raises both bonds.
+- Test written: `errands::tests::a_find_is_kept_then_given_to_a_friend_and_traced_back` (120 days seed 42).
+
+Next, in order: (1) `cargo test --release -p sim_core --locked` and fix compile errors (check the `with_article` helper, CRLF edits and borrows in `maybe_gift`); (2) check that finds and gifts occur and `cargo run --release -p sim_cli` chronicle shows them; (3) run the doctor month and hunger bounds, since gifts move trust; (4) update docs/FEATURES.md and the errands README row (`finds`); (5) commit and merge.
+
+Not started, still open: preview screenshot check of the fog, cloud and road fixes and street pavement clipping; Aleutian elevation redesign from the NOAA DEM; per-person packed lunches (decision 3); sea-resource errands; garbled weather retelling; the repair work and independently stateful item parts. Externally owned: shared-hardship bonding (worktree `../IsleOfTango-claude-20261217`, uncommitted edits in forecast.rs and events.rs; do not duplicate). Repair as social work and the item-objects work are noted above as in progress by other sessions. Other worktrees in `git worktree list` hold unmerged islands, seafaring and archipelago work; review before merging.
+
+
 ## TrailAid integration
 
 Ported the favor-to-walk event link from a6d7ad6. The focused seed-7 kernel test found 67 linked choices in 15 days. The focused story test passed with linked and unlinked fixtures. The seven-day CLI chronicle and trace linked decision #45749 to accepted exchange #15695. Full suites and long-run baselines were outside this review.

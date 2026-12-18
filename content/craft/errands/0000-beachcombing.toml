@@ -8,3 +8,4 @@ minutes = 70
 mood = 40
 indoor = false
 weight = "none"
+finds = ["glass-float", "driftwood-burl", "whale-vertebra"]

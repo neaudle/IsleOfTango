@@ -142,6 +142,7 @@ impl Sim {
                 boat: None,
                 errand: None,
                 errands: BTreeMap::new(),
+                keepsakes: BTreeMap::new(),
                 retry_meal: BTreeMap::new(),
                 inventory,
                 seat: None,

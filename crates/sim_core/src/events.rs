@@ -106,6 +106,19 @@ pub enum Payload {
         minutes: u64,
         good: bool,
     },
+    /// A good errand brought something home.
+    Find {
+        errand: Id,
+        item: Id,
+    },
+    /// A keepsake given from one resident to another; `found` is the event
+    /// that first brought it home.
+    Gift {
+        giver: Id,
+        receiver: Id,
+        item: Id,
+        found: Option<u64>,
+    },
     /// A shift spent on one of the workplace's duties.
     Duty {
         duty: Id,
