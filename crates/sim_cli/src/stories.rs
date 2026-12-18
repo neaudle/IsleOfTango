@@ -1016,7 +1016,7 @@ impl Stories {
         let d = &sim.state().data;
         let clock = |t: Minute| format!("{:02}:{:02}", t / 60 % 24, t % 60);
         // (day, counter) -> (spoiled, kept, first ran out, who went without)
-        let mut days: BTreeMap<(u64, Id), (usize, usize, Option<Minute>, Vec<Id>)> =
+        let mut days: BTreeMap<(u64, Id), (usize, usize, Option<(Minute, usize)>, Vec<Id>)> =
             BTreeMap::new();
         for e in &self.food {
             let Payload::Food {
@@ -1031,7 +1031,7 @@ impl Stories {
             let row = days.entry((e.time / 1440, *counter)).or_default();
             match flow {
                 FoodFlow::Spoiled => (row.0, row.1) = (row.0 + servings, *left),
-                FoodFlow::RanOut => row.2 = row.2.or(Some(e.time)),
+                FoodFlow::RanOut => row.2 = row.2.or(Some((e.time, *servings))),
                 FoodFlow::WentWithout => {
                     if !row.3.contains(&e.actor) {
                         row.3.push(e.actor)
@@ -1054,8 +1054,11 @@ impl Stories {
                     "{spoiled} servings two dawns old were thrown out and {kept} kept from the day before"
                 ));
             }
-            if let Some(t) = ran_out {
-                told.push(format!("the last serving went at {}", clock(t)));
+            if let Some((t, drawn)) = ran_out {
+                told.push(format!(
+                    "the counter ran out at {} after {drawn} servings, more than the cook had laid on for",
+                    clock(t)
+                ));
             }
             if !without.is_empty() {
                 let names: Vec<_> = without.iter().map(|&i| d.people[i].name.as_str()).collect();

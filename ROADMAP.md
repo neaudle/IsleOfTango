@@ -11,7 +11,7 @@ Explore how independently repairable parts could change a resident’s workday. 
 ## Supporting investigations
 
 1. Connect regional travel estimates to actual trips. Trace a worker from a permitted door to a harvest site and back, including elapsed time and cargo.
-2. Account for food consistently from harvest through serving and consumption. Current service harvests still add servings directly and daily supply resets stock.
+2. Account for food consistently from harvest through serving and consumption. Counters now keep a conserved ledger (`crates/sim_core/src/food.rs`, checked by `Sim::food_audit` in `Sim::check`): nothing resets, leftovers age and spoil, cooks provision to yesterday's custom. Still open: staples are provisioned from nowhere (tie to ferry/shop deliveries), home larders and packed meals are outside the ledger, and a landed kilogram is one serving.
 3. Measure larger rosters with realistic beds, rooms and services. Keep one simulation model unless profiling demonstrates a specific bottleneck. Synthetic capacity scaling does not establish island-wide fidelity.
 4. Investigate crossings, local grades, alternate routes and encounters at junctions.
 5. Bound hunger at year scale in the doctor. Give particular attention to morning trips from homes far from counters. The packed-meal route estimate regressed across two annual seeds. Matching the bedtime score boost for counter meals reduced checks in both. See [progress](PROGRESS.md).

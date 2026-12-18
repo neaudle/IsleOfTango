@@ -33,6 +33,10 @@ pub struct FoodAccount {
     /// Bodies turned away from the empty counter, and the times it ran out.
     pub turned_away: usize,
     pub ran_out: usize,
+    /// Servings drawn (served or packed) since the last dawn: what the cook
+    /// goes by when deciding how much to put out tomorrow.
+    #[serde(default)]
+    pub drawn_today: usize,
 }
 
 impl FoodAccount {
@@ -100,6 +104,7 @@ impl Sim {
         self.s.stock[k] -= 1;
         let account = self.account(k);
         account.aged = account.aged.saturating_sub(1);
+        account.drawn_today += 1;
         if packed {
             account.packed += 1;
         } else {
@@ -122,7 +127,7 @@ impl Sim {
                 Payload::Food {
                     counter: k,
                     flow: FoodFlow::RanOut,
-                    servings: 1,
+                    servings: a.drawn_today,
                     left: 0,
                 },
                 vec![],
@@ -165,8 +170,15 @@ impl Sim {
                 let account = self.account(k);
                 account.spoiled += spoiled;
                 account.aged = left;
-                account.provisioned += mark;
-                self.s.stock[k] += mark;
+                // The cook cooks for the day they expect: yesterday's custom
+                // and a quarter over, never less than a quarter of the mark
+                // nor more than the mark, less what is kept from yesterday.
+                // A day busier than the last one can empty the counter.
+                let expected = (account.drawn_today * 5 / 4 + 2).clamp(mark / 4, mark);
+                let cooked = expected.saturating_sub(left);
+                account.drawn_today = 0;
+                account.provisioned += cooked;
+                self.s.stock[k] += cooked;
                 if spoiled > 0 {
                     // Told by whoever is in the room, or the first resident.
                     let room = self.s.data.objects[k].room;
@@ -189,6 +201,7 @@ impl Sim {
                 }
             } else {
                 let top_up = mark.saturating_sub(self.s.stock[k]);
+                self.account(k).drawn_today = 0;
                 self.account(k).provisioned += top_up;
                 self.s.stock[k] += top_up;
             }
@@ -212,6 +225,7 @@ impl Sim {
             sum.aged += a.aged;
             sum.turned_away += a.turned_away;
             sum.ran_out += a.ran_out;
+            sum.drawn_today += a.drawn_today;
         }
         (sum, self.s.stock.iter().sum())
     }
@@ -267,16 +281,19 @@ mod tests {
     fn leftovers_carry_a_day_then_spoil_in_a_fresh_kitchen() {
         let mut sim = Sim::new(42, VILLAGE);
         let k = sim.s.data.index.towns[0].primary;
-        let mark = sim.s.data.objects[k].supply * sim.agents.len();
         let opening = sim.s.stock[k];
+        assert!(opening > 4);
+        // Nobody ate: yesterday's stays on the counter and little is cooked.
         sim.food_dawn();
-        assert_eq!(sim.s.stock[k], opening + mark, "yesterday's stays");
-        sim.food_dawn();
-        assert_eq!(sim.s.stock[k], 2 * mark, "two dawns old is thrown out");
-        assert_eq!(sim.s.food[k].spoiled, opening);
-        sim.food_audit().unwrap();
+        assert_eq!(sim.s.stock[k], opening, "yesterday's stays, nothing resets");
+        assert_eq!(sim.s.food[k].aged, opening);
         assert!(sim.draw_food(0, k, false));
-        assert_eq!(sim.s.food[k].aged, mark - 1, "oldest goes first");
+        assert_eq!(sim.s.food[k].aged, opening - 1, "oldest goes first");
+        // Two dawns old is thrown out, and the cook cooks for the custom seen.
+        sim.food_dawn();
+        assert_eq!(sim.s.food[k].spoiled, opening - 1);
+        let mark = sim.s.data.objects[k].supply * sim.agents.len();
+        assert_eq!(sim.s.stock[k], 3.clamp(mark / 4, mark));
         sim.food_audit().unwrap();
     }
 }
