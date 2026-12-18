@@ -309,23 +309,26 @@ pub fn setup(
             {
                 continue;
             }
-            let h = 3. + (k % 9) as f32;
-            make(
-                &pine,
-                [0x435f51, 0x4d705c, 0x627a51][k % 3],
-                p + Vec3::Y * h * 0.48,
-                id,
-                Vec3::new(h * 0.69, h, h * 0.69),
-                None,
-            );
+            // Treeless tundra: low tussock mounds and scattered basalt boulders.
+            let w = 1.4 + (k % 7) as f32 * 0.45;
             make(
                 &rock,
                 0x70834b,
-                p + Vec3::X * 6.,
-                id,
-                Vec3::new(7., 4., 5.),
+                p + Vec3::Y * 0.2 * w,
+                Quat::from_rotation_y(k as f32),
+                Vec3::new(w * 1.6, w * 0.55, w * 1.3),
                 None,
             );
+            if k % 4 == 0 {
+                make(
+                    &rock,
+                    [0x55575a, 0x68645c, 0x4a4c50][k % 3],
+                    p + Vec3::new(3., 0.3, 2.),
+                    Quat::from_rotation_y(k as f32 * 1.7),
+                    Vec3::new(2.2 + (k % 5) as f32 * 0.5, 1.1, 1.8),
+                    None,
+                );
+            }
         }
         if town.key == "reach" {
             // A low boat-repair shed on the sheltered side, away from the
@@ -1416,34 +1419,69 @@ pub fn setup(
 #[derive(Component)]
 pub struct Pavement(usize);
 
+/// A strip one metre wide and as long as the street, draped on the one ground:
+/// local x spans -0.5..0.5 (scaled to the road's width), local z the street's
+/// length, and local y follows the surface beneath so no slope or hollow
+/// buries it. Over water it keeps the street's own deck height.
+fn strip(a: Vec3, b: Vec3, mid_y: f32, lift: f32, ground: &sim_core::geography::ground::Ground) -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::{Indices, PrimitiveTopology};
+    let len = (b - a).xz().length().max(0.01);
+    let n = (len / 2.5).ceil().max(1.) as usize;
+    let dir = (b - a).xz().normalize_or_zero();
+    let (mut pos, mut idx) = (vec![], vec![]);
+    for k in 0..=n {
+        let t = k as f32 / n as f32;
+        let p = a.lerp(b, t);
+        let h = crate::terrain::surface(ground, p.x as f64, p.z as f64) as f32;
+        let y = if h >= 0. { h } else { p.y.max(0.) } + lift - mid_y;
+        let z = (t - 0.5) * len;
+        pos.push([-0.5, y, z]);
+        pos.push([0.5, y, z]);
+        if k < n {
+            let i = 2 * k as u32;
+            idx.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
+        }
+    }
+    let _ = dir;
+    let count = pos.len();
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; count])
+        .with_inserted_indices(Indices::U32(idx))
+}
+
 pub fn build_roads(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
 ) {
-    let cube = meshes.add(Cuboid::default());
     let shoulder = materials.add(color(0x82765b));
     for (id, street) in feed.data.streets().iter().enumerate() {
         let (a, b) = (world(street.a), world(street.b));
         let v = b - a;
-        // Streets and regional trails alike lie along the ground, slope and all.
-        let mut transform = Transform::from_translation((a + b) * 0.5 - Vec3::Y * 0.02)
-            .looking_to(v.normalize_or_zero(), Vec3::Y);
-        transform.scale = Vec3::new(6.4, 0.10, v.length() + 1.2);
+        let mid = (a + b) * 0.5;
+        // Extend a little past each end so joints overlap.
+        let dir = Vec3::new(v.x, 0., v.z).normalize_or_zero();
+        let (a2, b2) = (a - dir * 0.6, b + dir * 0.6);
+        let yaw = Quat::from_rotation_y(dir.x.atan2(dir.z));
+        let mut transform = Transform::from_translation(Vec3::new(mid.x, 0., mid.z)).with_rotation(yaw);
+        transform.scale = Vec3::new(6.4, 1., 1.);
         if street.road {
             commands.spawn((
-                Mesh3d(cube.clone()),
+                Mesh3d(meshes.add(strip(a2, b2, 0., 0.32, &feed.ground))),
                 MeshMaterial3d(shoulder.clone()),
                 transform,
+                bevy::light::NotShadowCaster,
             ));
         }
-        transform.translation.y += if street.road { 0.027 } else { 0.008 };
         commands.spawn((
             Pavement(id),
-            Mesh3d(cube.clone()),
+            Mesh3d(meshes.add(strip(a2, b2, 0., if street.road { 0.37 } else { 0.35 }, &feed.ground))),
             MeshMaterial3d(materials.add(color(0xb5aa91))),
             transform,
+            bevy::light::NotShadowCaster,
         ));
     }
 }

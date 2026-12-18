@@ -11,35 +11,208 @@ use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
+/// Metres one repeat of the ground detail texture covers.
+const TILE: f32 = 48.;
 const X0: f64 = -11000.;
 const X1: f64 = 31000.;
 const Y0: f64 = -14000.;
 const Y1: f64 = 12000.;
 const CELL: f64 = 40.;
-/// Ground colour away from any settlement, and how strongly the settlement's
-/// own grass shows through (1 beside a plate, 0 well away from it).
-fn paint(z: f64, gap: f64) -> ([f32; 4], f32) {
+
+fn lattice(ix: i64, iz: i64, period: i64, salt: i64) -> f32 {
+    hash2(ix.rem_euclid(period) + salt * 131, iz.rem_euclid(period) + salt * 977) as f32
+}
+/// Value noise that tiles every `period` lattice cells.
+fn tile_noise(x: f32, z: f32, period: i64, salt: i64) -> f32 {
+    let (ix, iz) = (x.floor(), z.floor());
+    let (fx, fz) = (x - ix, z - iz);
+    let (u, v) = (fx * fx * (3. - 2. * fx), fz * fz * (3. - 2. * fz));
+    let (ix, iz) = (ix as i64, iz as i64);
+    let a = lattice(ix, iz, period, salt) + (lattice(ix + 1, iz, period, salt) - lattice(ix, iz, period, salt)) * u;
+    let b = lattice(ix, iz + 1, period, salt)
+        + (lattice(ix + 1, iz + 1, period, salt) - lattice(ix, iz + 1, period, salt)) * u;
+    a + (b - a) * v
+}
+
+/// A tileable, mip-mapped detail texture: tussock speckle, moss and peat
+/// mottling, gravel flecks. Multiplies the ground's vertex colours, so its
+/// mean is near white and it adds contrast without changing the palette.
+pub fn detail_texture() -> Image {
+    const N: usize = 512;
+    let mut level: Vec<[f32; 3]> = Vec::with_capacity(N * N);
+    for j in 0..N {
+        for i in 0..N {
+            let (u, v) = (i as f32 / N as f32, j as f32 / N as f32);
+            let n = |cells: i64, salt: i64| tile_noise(u * cells as f32, v * cells as f32, cells, salt);
+            let broad = n(4, 1) - 0.5;
+            let patch = n(11, 2) - 0.5;
+            let clump = n(38, 3) - 0.5;
+            let fine = n(120, 4) - 0.5;
+            let grit = n(256, 5) - 0.5;
+            let l = 1. + broad * 0.32 + patch * 0.34 + clump * 0.38 + fine * 0.3 + grit * 0.18;
+            // Warmer on the clump crowns, cooler and greener in the hollows.
+            let warm = (clump + patch * 0.6).clamp(-0.5, 0.5);
+            let dark = smooth(0.62, 0.8, n(9, 6) as f64) as f32 * 0.22;
+            let spot = smooth(0.8, 0.9, n(200, 7) as f64) as f32 * 0.35;
+            let l = (l - dark).max(0.35);
+            let rgb = [
+                (l * (1. + warm * 0.22) + spot * 0.3).clamp(0., 1.6),
+                (l * (1. + warm * 0.04) + spot * 0.3).clamp(0., 1.6),
+                (l * (1. - warm * 0.28) + spot * 0.25).clamp(0., 1.6),
+            ];
+            level.push(rgb);
+        }
+    }
+    let mut data: Vec<u8> = vec![];
+    let mut size = N;
+    let mut levels = 0;
+    loop {
+        for p in &level {
+            for c in p {
+                // The texture is stored sRGB: map the linear multiplier 0..1.6 into 0..1 first.
+                data.push((c / 1.6 * 255.).clamp(0., 255.) as u8);
+            }
+            data.push(255);
+        }
+        levels += 1;
+        if size == 1 {
+            break;
+        }
+        let half = size / 2;
+        let mut next = Vec::with_capacity(half * half);
+        for j in 0..half {
+            for i in 0..half {
+                let mut acc = [0.; 3];
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let p = level[(2 * j + dy) * size + 2 * i + dx];
+                    for k in 0..3 {
+                        acc[k] += p[k] * 0.25;
+                    }
+                }
+                next.push(acc);
+            }
+        }
+        level = next;
+        size = half;
+    }
+    let mut image = Image::new(
+        Extent3d {
+            width: N as u32,
+            height: N as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::default(),
+    );
+    image.texture_descriptor.mip_level_count = levels;
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        anisotropy_clamp: 8,
+        ..default()
+    });
+    image
+}
+
+fn hash2(ix: i64, iz: i64) -> f64 {
+    let mut v = (ix as u64).wrapping_mul(0x9e3779b97f4a7c15) ^ (iz as u64).wrapping_mul(0xd1b54a32d192ed03);
+    v = (v ^ (v >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    v = (v ^ (v >> 27)).wrapping_mul(0x94d049bb133111eb);
+    ((v ^ (v >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+}
+fn vnoise(x: f64, z: f64) -> f64 {
+    let (ix, iz) = (x.floor(), z.floor());
+    let (fx, fz) = (x - ix, z - iz);
+    let (ux, uz) = (fx * fx * (3. - 2. * fx), fz * fz * (3. - 2. * fz));
+    let (ix, iz) = (ix as i64, iz as i64);
+    let a = hash2(ix, iz) + (hash2(ix + 1, iz) - hash2(ix, iz)) * ux;
+    let b = hash2(ix, iz + 1) + (hash2(ix + 1, iz + 1) - hash2(ix, iz + 1)) * ux;
+    a + (b - a) * uz
+}
+fn fbm(x: f64, z: f64, octaves: u32) -> f64 {
+    let (mut sum, mut amp, mut f, mut norm) = (0., 1., 1., 0.);
+    for k in 0..octaves {
+        sum += amp * vnoise(x * f + k as f64 * 17.3, z * f - k as f64 * 9.1);
+        norm += amp;
+        amp *= 0.5;
+        f *= 2.03;
+    }
+    sum / norm
+}
+fn smooth(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+/// Fine relief the kernel's coarse field lacks: rolling tundra, drainage
+/// gullies and ridged spurs on the hills. Shore and every settlement's levelled
+/// ground are left alone, and the wavelengths stay over three mesh cells so the
+/// road ribbons that sample the same function stay on the drawn surface.
+fn detail(x: f64, z: f64, h: f64, gap: f64) -> f64 {
+    let land = smooth(3., 40., h);
+    let hills = smooth(30., 260., h);
+    let away = smooth(120., 700., gap);
+    let ridged = 1. - (2. * fbm(x / 420., z / 420., 3) - 1.).abs();
+    let rolling = fbm(x / 170., z / 170., 2) - 0.5;
+    (rolling * 9. + (ridged - 0.45) * 55. * hills * hills) * land * away
+}
+
+/// The one surface everything on the island stands on: the kernel's ground
+/// plus the preview's fine relief.
+pub fn surface(g: &sim_core::geography::ground::Ground, x: f64, z: f64) -> f64 {
+    let h = g.height(x, z);
+    if h < 3. {
+        return h;
+    }
+    h + detail(x, z, h, g.gap(x, z))
+}
+
+/// Ground colour from height, slope, moisture and patchwork noise: dark
+/// volcanic shingle at the tide line, mossy and ochre tundra in mosaics, wet
+/// peat in hollows, bare basalt on steep faces and scree, snow on the summits.
+fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64) -> ([f32; 4], f32) {
     let lin = |c| color(c).to_linear();
     let mix = |a: LinearRgba, b: LinearRgba, t: f64| a.mix(&b, t.clamp(0., 1.) as f32);
-    let smooth = |a: f64, b: f64, x: f64| {
-        let t = ((x - a) / (b - a)).clamp(0., 1.);
-        t * t * (3. - 2. * t)
-    };
-    if z < 0. {
+    if h < 0. {
         // Shallows: pale teal deepening into the open-sea colour.
-        (
-            mix(lin(0x4f9a99), lin(0x245464), -z / 60.).to_f32_array(),
+        return (
+            mix(lin(0x4f9a99), lin(0x245464), -h / 60.).to_f32_array(),
             0.,
-        )
-    } else {
-        let mut c = mix(lin(0xc5b589), lin(0x668c60), smooth(0., 16., z));
-        c = mix(c, lin(0x8b9766), smooth(80., 160., z));
-        c = mix(c, lin(0x92816d), smooth(320., 440., z));
-        c = mix(c, lin(0x8e9094), smooth(650., 760., z));
-        c = mix(c, lin(0xdee8ec), smooth(990., 1100., z));
-        (c.to_f32_array(), 1. - smooth(0., 500., gap) as f32)
+        );
     }
+    let patch = fbm(x / 55., z / 55., 3);
+    let broad = fbm(x / 600. + 40., z / 600., 2);
+    let fine = vnoise(x / 9., z / 9.);
+    // Tide line: dark shingle and black sand rather than holiday gold.
+    let mut c = mix(lin(0x5d5a52), lin(0x7c7a6c), fine);
+    // Tundra mosaic.
+    let moss = mix(lin(0x56733f), lin(0x7d8a45), patch);
+    let ochre = mix(lin(0x9c8b52), lin(0x7b6a40), fine);
+    let tundra = mix(moss, ochre, smooth(0.45, 0.7, broad * 0.8 + patch * 0.4 - 0.1));
+    let peat = lin(0x4a4a34);
+    let tundra = mix(tundra, peat, smooth(0.62, 0.8, vnoise(x / 130. + 9., z / 130.)) * 0.7);
+    c = mix(c, tundra, smooth(2., 14., h));
+    // Upland heath fades to brown fell and grey stone with height.
+    c = mix(c, mix(lin(0x7f7a52), lin(0x6c6a4f), patch), smooth(120., 260., h));
+    c = mix(c, mix(lin(0x625f58), lin(0x7a7468), fine), smooth(330., 480., h));
+    // Steep faces show bare basalt and scree.
+    let rock = mix(lin(0x4b4b4e), lin(0x6b665d), fine);
+    c = mix(c, rock, smooth(0.38, 0.7, slope + (patch - 0.5) * 0.25));
+    // Snow on the high ground, deeper in the hollows.
+    let snow = smooth(760., 980., h + (patch - 0.5) * 120. - slope * 160.);
+    c = mix(c, lin(0xe4edf0), snow);
+    // Everything gets a faint wash of local mottling.
+    let m = 0.92 + 0.16 * vnoise(x / 3.3, z / 3.3);
+    c = LinearRgba::new(c.red * m as f32, c.green * m as f32, c.blue * m as f32, 1.);
+    (c.to_f32_array(), 1. - smooth(0., 500., gap) as f32)
 }
 
 /// Per-vertex inputs kept so the ground can be repainted when the season or
@@ -119,6 +292,7 @@ pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     feed: Res<Feed>,
 ) {
     let ground = &feed.ground;
@@ -131,27 +305,44 @@ pub fn build(
     let mut near = Vec::with_capacity(nx * ny);
     let mut land = Vec::with_capacity(nx * ny);
     let mut green = Vec::with_capacity(nx * ny);
-    let st = |a: f64, b: f64, x: f64| {
-        let t = ((x - a) / (b - a)).clamp(0., 1.);
-        t * t * (3. - 2. * t)
-    };
+    let mut heights = Vec::with_capacity(nx * ny);
+    let mut gaps = Vec::with_capacity(nx * ny);
     for j in 0..ny {
         for i in 0..nx {
             let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
+            let gap = ground.gap(x, z);
             let h = ground.height(x, z);
-            // Deep water stays under the sea slab; only the shallows show.
+            heights.push(if h < 3. { h } else { h + detail(x, z, h, gap) });
+            gaps.push(gap);
+        }
+    }
+    for j in 0..ny {
+        for i in 0..nx {
+            let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
+            let k = j * nx + i;
+            let h = heights[k];
+            // Deep water stays under the sea; only the shallows show.
             let y = h.max(-4.);
             pos.push([x as f32, y as f32, z as f32]);
-            // Levelled ground wears the settlement's grass; far from it the
-            // palette follows the height.
-            let gap = ground.gap(x, z);
+            let at = |di: isize, dj: isize| {
+                let (a, b) = (
+                    (i as isize + di).clamp(0, nx as isize - 1) as usize,
+                    (j as isize + dj).clamp(0, ny as isize - 1) as usize,
+                );
+                heights[b * nx + a]
+            };
+            let slope = ((at(1, 0) - at(-1, 0)).hypot(at(0, 1) - at(0, -1))) / (2. * CELL);
+            let gap = gaps[k];
             // The sea's surface sits just under the datum, so ground between
             // the two is wet beach, not water.
-            let (far, w) = paint(h + 2.7, gap);
+            let (far, w) = paint(x, z, h + 2.7, slope, gap);
             col.push(far);
             near.push(w);
             land.push(h > -2.7);
-            green.push((st(0., 12., h + 2.7) * (1. - st(320., 440., h))) as f32);
+            green.push(
+                (smooth(0., 12., h + 2.7) * (1. - smooth(320., 440., h)) * (1. - smooth(0.45, 0.8, slope)))
+                    as f32,
+            );
         }
     }
     flora::build(
@@ -164,6 +355,7 @@ pub fn build(
         &green,
         &land,
     );
+    let uv: Vec<[f32; 2]> = pos.iter().map(|p| [p[0] / TILE, p[2] / TILE]).collect();
     let mut idx = Vec::with_capacity((nx - 1) * (ny - 1) * 6);
     for j in 0..ny - 1 {
         for i in 0..nx - 1 {
@@ -178,6 +370,7 @@ pub fn build(
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col.clone())
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
     .with_inserted_indices(Indices::U32(idx));
     mesh.compute_smooth_normals();
     let handle = meshes.add(mesh);
@@ -196,6 +389,7 @@ pub fn build(
         Mesh3d(handle),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::WHITE,
+            base_color_texture: Some(images.add(detail_texture())),
             perceptual_roughness: 0.92,
             ..default()
         })),
@@ -243,10 +437,10 @@ fn ribbon(paths: &Paths, class: sim_core::geography::network::Class, width: f64)
                 let (nx, nz) = (-dz / n * width / 2., dx / n * width / 2.);
                 // Each edge sits on the ground beneath it, so a cross slope
                 // never buries one side; over water the deck height stands.
-                let lift = 0.3 + width * 0.04;
+                let lift = 0.45 + width * 0.05;
                 for sign in [1., -1.] {
                     let (x, z) = (p[k][0] + sign * nx, p[k][1] + sign * nz);
-                    let h = paths.1.height(x, z);
+                    let h = surface(&paths.1, x, z);
                     let y = if h >= 0. {
                         h.max(p[k][2] - 0.6)
                     } else {
@@ -318,7 +512,7 @@ pub fn build_roads(
             let mut p = dense;
             // Lay it on the shared ground; over water it keeps its deck height.
             for q in &mut p {
-                let h = feed.ground.height(q[0], q[1]);
+                let h = surface(&feed.ground, q[0], q[1]);
                 q[2] = if h >= 0. { h } else { q[2].max(0.) };
             }
             routes.push(p);
