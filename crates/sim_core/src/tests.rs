@@ -71,6 +71,49 @@ pub(super) fn room(data: &Content, key: &str) -> Id {
     data.rooms.iter().position(|r| r.key == key).unwrap()
 }
 
+/// Runs `people` residents of seed 42 to `end` one batch at a time, so the size of
+/// every batch is seen, and returns the final snapshot and the largest batch.
+/// Both the parallel and the sequential run are cut the same way.
+fn parallel_batch_run(people: usize, end: Minute, parallel: bool) -> (String, usize) {
+    let mut sim = Sim::new(42, people);
+    sim.parallel = parallel;
+    let mut largest = 0;
+    while sim.s.clock.now < end {
+        let next = sim.s.clock.queue.first().map_or(end, |&(t, _)| t.min(end));
+        let due = sim.s.clock.queue.iter().take_while(|&&(t, _)| t == next).count();
+        largest = largest.max(due);
+        sim.advance(next);
+    }
+    (format!("{:?}", sim.snapshot()), largest)
+}
+
+/// The same run on a 4-thread pool with `parallel` set and on the calling thread
+/// without it must end in the same world.
+fn parallel_batch_parity(people: usize, end: Minute) -> usize {
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+    let (parallel, largest) = pool.install(|| parallel_batch_run(people, end, true));
+    let (sequential, _) = parallel_batch_run(people, end, false);
+    assert!(
+        parallel == sequential,
+        "{people} residents to minute {end}: parallel and sequential runs diverged"
+    );
+    largest
+}
+
+#[test]
+fn parallel_batch_village_matches_sequential() {
+    parallel_batch_parity(VILLAGE, 2 * 1440);
+}
+
+#[test]
+fn parallel_batch_large_roster_matches_sequential() {
+    let largest = parallel_batch_parity(300, 720);
+    assert!(
+        largest >= MIN_PARALLEL_BATCH,
+        "largest batch {largest} never reached MIN_PARALLEL_BATCH, so the parallel path did not run"
+    );
+}
+
 #[test]
 fn order() {
     let mut c = Clock::default();

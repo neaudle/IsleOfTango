@@ -69,6 +69,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub const VILLAGE: usize = 89;
+/// Smallest batch of due residents whose scoring `Sim::advance` fans out to
+/// rayon when `Sim::parallel` is set; smaller batches are scored on the
+/// calling thread, because tiny batches often cost more to dispatch than to
+/// score (see `docs/decisions/0001-kernel.md`). Commit order is the same on
+/// both paths. Tunable: 16 is a starting guess and has not been measured on
+/// target hardware.
+pub const MIN_PARALLEL_BATCH: usize = 16;
 pub type Minute = u64;
 pub type Id = usize;
 pub fn draw(seed: u64, id: Id, t: Minute) -> u64 {
@@ -182,7 +189,7 @@ impl Sim {
             }
             let t = std::time::Instant::now();
             let evaluate = |&i: &Id| self.choose(i);
-            let plans: Vec<_> = if self.parallel && batch.len() > 1 {
+            let plans: Vec<_> = if self.parallel && batch.len() >= MIN_PARALLEL_BATCH {
                 batch.par_iter().map(evaluate).collect()
             } else {
                 batch.iter().map(evaluate).collect()
