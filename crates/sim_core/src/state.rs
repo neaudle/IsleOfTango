@@ -180,6 +180,12 @@ pub struct Agent {
     /// zero from the radio or a notice, and a little more wrong with every retelling.
     #[serde(default)]
     pub wind_slip: i16,
+    /// Until when a cold keeps this resident in.
+    #[serde(default)]
+    pub ill_until: u64,
+    /// One more than the day of the last feast this resident went to.
+    #[serde(default)]
+    pub festival: u64,
     /// The room and minute of the last time this resident was turned back at a ferry by wind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_back: Option<(Id, Minute)>,

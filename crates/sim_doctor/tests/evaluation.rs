@@ -116,10 +116,13 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
     assert_eq!(report.memory.residents as usize, report.people - 4);
     assert_eq!(report.variety.residents, report.memory.residents);
     assert!(
+        // 0.78 for the two villages alone. Moved to 0.77 +/- 0.02 on 18 December 2026
+        // (measured 0.780 on seed 42): feast evenings, storm nights at the hall and
+        // days in with a cold spread residents over more rooms and activities.
         // 0.78 for the two villages alone. The lighthouse crew and the island
         // hamlet live in towns of four to eight places, so their routines spread
         // over fewer rooms and the median over everyone settled at 0.760.
-        (report.variety.entropy_median - 0.76).abs() < 0.02,
+        (report.variety.entropy_median - 0.77).abs() < 0.02,
         "the month's routine spread moved: {:?}",
         report.variety.entropy_median
     );

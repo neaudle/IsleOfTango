@@ -76,3 +76,7 @@ Merged or ancestors of main: most of the 13 tips listed in HANDOFF. Unique unmer
 ## Feature tally (user's completion rule: ten interesting features integrated)
 
 1 shared-hardship bonding at the ferry; 2 bulletin governs sea outings and sea work; 3 lighthouse lamp supply; 4 errand finds and gifts; 5 drifting bulletin news and residents who ignore it; 6 weather slows walking; 7 lunch habits by person; 8 chronicle stories for finds, gifts and strandings; 9 sea turn-backs bond crews; 10 a lit lighthouse halves ferry fog delay. Evidence per feature is in [FEATURES.md](FEATURES.md); `integration` passed on the final tree.
+
+### Second batch (community life, branch claude/finds)
+
+11 weather moods; 12 birthdays; 13 birthday and feast keepsake gifts; 14 feast evenings that gather towns and make acquaintances; 15 tales of finds that stir interest; 16 crew pride in a kept light; 17 keepsakes cheer a rest at home; 18 colds that keep people in; 19 colds that go round a household or workplace; 20 neighbours bringing a meal or keepsake to the ill; 21 recovery; 22 first autumn gale and first summer fog; 23 moonlit evenings draw people out; 24 storm nights fill the hall; 25-27 chronicle stories for birthdays and feasts, colds and care, season firsts and tales. Evidence in FEATURES.md; `integration` passed.

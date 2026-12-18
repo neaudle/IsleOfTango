@@ -536,6 +536,10 @@ impl Sim {
 impl Sim {
     /// The shift that keeps a light: a duty that names the part it cannot be
     /// done without, done at the place that names it.
+    /// Whether this resident's current shift at `room` is one that keeps a light.
+    pub(super) fn keeps_a_light(&self, i: Id, room: Id) -> bool {
+        self.duty_need(i, room).is_some()
+    }
     fn duty_need(&self, i: Id, room: Id) -> Option<(Id, Id)> {
         let duty = self.s.data.duties[*self.get(i).duty.as_ref()?].clone();
         let run = self.supply_run()?;

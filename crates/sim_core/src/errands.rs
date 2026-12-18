@@ -222,6 +222,7 @@ impl Sim {
     /// one, and a seeded roll decides; the gift is never promised.
     pub(super) fn maybe_gift(&mut self, i: Id, j: Id, exchange: u64) {
         let now = self.s.clock.now;
+        self.tell_of_finds(i, j);
         let flip = draw(self.s.seed, i, now + 17) % 2 == 0;
         for (giver, receiver) in if flip {
             [(i, j), (j, i)]
@@ -236,52 +237,104 @@ impl Sim {
             if !warm || draw(self.s.seed, giver, now + 29) % 100 >= 30 {
                 continue;
             }
-            let item = self.get(giver).keepsakes.keys().copied().find(|&item| {
-                self.get(giver).inventory[item].count > 0
-                    && self.get(receiver).inventory[item].count == 0
-            });
-            let Some(item) = item else { continue };
-            let found = self.get(giver).keepsakes.get(&item).copied();
-            self.edit(giver).inventory[item].count -= 1;
-            if self.get(giver).inventory[item].count == 0 {
-                self.edit(giver).keepsakes.remove(&item);
+            if self.give_keepsake(giver, receiver, exchange) {
+                return;
             }
-            self.edit(receiver).inventory[item].count += 1;
-            self.edit(receiver).keepsakes.insert(item, exchange);
-            let (from, to) = (
-                self.s.data.people[giver].name.clone(),
-                self.s.data.people[receiver].name.clone(),
-            );
-            let name = self.s.data.items[item].name.clone();
-            let note = format!("{from} gave {to} {}", with_article(&name));
-            let mut parents = vec![exchange];
-            parents.extend(found);
-            let gift = self.log(
-                giver,
-                "social",
-                "gift",
-                Some(receiver),
-                note.clone(),
-                Payload::Gift {
-                    giver,
-                    receiver,
-                    item,
-                    found,
-                },
-                parents,
-            );
-            for (x, y) in [(giver, receiver), (receiver, giver)] {
-                let a = self.edit(x);
-                if let Some(bond) = a.bonds.get_mut(&y) {
-                    bond.trust = (bond.trust + if x == receiver { 4 } else { 2 }).min(40);
-                    bond.cause = gift;
-                }
-                a.emotion = (a.emotion + 12).min(1000);
-                self.s.stats.changes += 1;
-                self.remember(x, gift, note.clone());
-            }
-            return;
         }
+    }
+
+    /// Someone with a keepsake from an errand may mention where it came from;
+    /// the other takes a little more interest in that sort of outing.
+    fn tell_of_finds(&mut self, i: Id, j: Id) {
+        let now = self.s.clock.now;
+        for (teller, hearer) in [(i, j), (j, i)] {
+            if draw(self.s.seed, teller * 7 + hearer, now + 41) % 100 >= 35 {
+                continue;
+            }
+            let Some((&item, &source)) = self.get(teller).keepsakes.iter().next() else {
+                continue;
+            };
+            let Some(domain) = self
+                .s
+                .data
+                .errands
+                .iter()
+                .find(|e| e.find_items.contains(&item))
+                .map(|e| e.domain_index)
+            else {
+                continue;
+            };
+            let a = self.edit(hearer);
+            a.interest[domain] = (a.interest[domain] + 40).min(EFFICACY_MAX as u16);
+            let name = self.s.data.items[item].name.clone();
+            let tale = self.log(
+                teller,
+                "social",
+                "tale",
+                Some(hearer),
+                format!("told #{hearer} about {}", with_article(&name)),
+                Payload::Tale { item, teller },
+                vec![source],
+            );
+            self.remember(
+                hearer,
+                tale,
+                format!("#{teller} found {}", with_article(&name)),
+            );
+        }
+    }
+
+    /// `giver` hands `receiver` a keepsake the receiver lacks, if they hold
+    /// one: the gift names the exchange or occasion it came out of and the
+    /// walk that first found it. Both bonds warm and both remember it.
+    pub(super) fn give_keepsake(&mut self, giver: Id, receiver: Id, exchange: u64) -> bool {
+        let item = self.get(giver).keepsakes.keys().copied().find(|&item| {
+            self.get(giver).inventory[item].count > 0
+                && self.get(receiver).inventory[item].count == 0
+        });
+        let Some(item) = item else {
+            return false;
+        };
+        let found = self.get(giver).keepsakes.get(&item).copied();
+        self.edit(giver).inventory[item].count -= 1;
+        if self.get(giver).inventory[item].count == 0 {
+            self.edit(giver).keepsakes.remove(&item);
+        }
+        self.edit(receiver).inventory[item].count += 1;
+        self.edit(receiver).keepsakes.insert(item, exchange);
+        let (from, to) = (
+            self.s.data.people[giver].name.clone(),
+            self.s.data.people[receiver].name.clone(),
+        );
+        let name = self.s.data.items[item].name.clone();
+        let note = format!("{from} gave {to} {}", with_article(&name));
+        let mut parents = vec![exchange];
+        parents.extend(found);
+        let gift = self.log(
+            giver,
+            "social",
+            "gift",
+            Some(receiver),
+            note.clone(),
+            Payload::Gift {
+                giver,
+                receiver,
+                item,
+                found,
+            },
+            parents,
+        );
+        for (x, y) in [(giver, receiver), (receiver, giver)] {
+            let a = self.edit(x);
+            if let Some(bond) = a.bonds.get_mut(&y) {
+                bond.trust = (bond.trust + if x == receiver { 4 } else { 2 }).min(40);
+                bond.cause = gift;
+            }
+            a.emotion = (a.emotion + 12).min(1000);
+            self.s.stats.changes += 1;
+            self.remember(x, gift, note.clone());
+        }
+        true
     }
 }
 
