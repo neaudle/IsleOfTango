@@ -8,7 +8,20 @@ impl Sim {
             && now > a.last_chat + 105
             && now >= a.start + 10
     }
+    #[cfg(test)]
     pub(super) fn contact(&self, i: Id) -> Option<(Id, i32)> {
+        // The last of equals, as `max_by_key` always chose.
+        let all = self.contacts(i);
+        let top = all.first()?.1;
+        all.into_iter().rfind(|x| x.1 == top)
+    }
+
+    /// Everyone at hand worth a word, the most wanted first.
+    pub(super) fn contacts(&self, i: Id) -> Vec<(Id, i32)> {
+        self.contact_candidates(i).unwrap_or_default()
+    }
+
+    fn contact_candidates(&self, i: Id) -> Option<Vec<(Id, i32)>> {
         let a = self.get(i);
         let now = self.s.clock.now;
         let p = &self.s.data.people[i];
@@ -17,7 +30,10 @@ impl Sim {
         }
         let peers = &self.present[a.room];
         let offset = (draw(self.s.seed, i, now + 1) as usize) % peers.len();
-        peers
+        if peers.is_empty() {
+            return None;
+        }
+        let mut all: Vec<(Id, i32)> = peers
             .iter()
             .cycle()
             .skip(offset)
@@ -45,7 +61,11 @@ impl Sim {
                     + (draw(self.s.seed, j, now) % 40) as i32;
                 (j, score)
             })
-            .max_by_key(|x| x.1)
+            .collect();
+        // Later of equals first, as `max_by_key` always chose.
+        all.reverse();
+        all.sort_by_key(|x| std::cmp::Reverse(x.1));
+        Some(all)
     }
     pub(super) fn talk(&mut self, i: Id, j: Id) {
         let now = self.s.clock.now;
