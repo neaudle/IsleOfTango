@@ -33,7 +33,6 @@ impl Sim {
 
     /// `helped` was done a good turn by `helper`: respect rises, a grudge
     /// eases. For aid given outside ordinary talk (storms, rescues, loans).
-    #[allow(dead_code)]
     pub(crate) fn fabric_owe(&mut self, helped: Id, helper: Id, amount: i32) {
         let b = self.edit(helped).bonds.entry(helper).or_default();
         b.respect = (b.respect + amount).clamp(-40, 40);
