@@ -395,6 +395,11 @@ pub struct Stats {
     /// Kilograms carried by hand to a bench whose job was waiting on them.
     #[serde(default)]
     pub fetched: u64,
+    /// Loads a second pair of hands took the other end of, on the minute an
+    /// accepted request for help found the hands that asked standing with a
+    /// full hand-load in them: one load, two pairs of hands, counted once each.
+    #[serde(default)]
+    pub co_carried: u64,
     /// Parts and consumables carried by hand from a depot to a station whose
     /// own store asked for one.
     #[serde(default)]

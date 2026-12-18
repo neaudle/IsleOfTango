@@ -84,6 +84,26 @@ pub enum Payload {
         recipe: Id,
         request: u64,
     },
+    /// The other end of such a load taken by a second pair of hands: the answer
+    /// an ACCEPTED request for help is answered with when the hands that asked
+    /// are standing with a full hand-load in them. The helper is the one that
+    /// very request named, by id, and the load is named by its own ids - the
+    /// material, the room it was lifted at, the room whose work waits on it and
+    /// the job it unblocks. `kg` is the share that went into the helper's hands.
+    CoCarried {
+        resource: Id,
+        kg: usize,
+        /// The room the whole load was lifted at.
+        from: Id,
+        /// The room whose work is waiting on it.
+        to: Id,
+        /// The deferred job it is meant to unblock.
+        recipe: Id,
+        /// The hands that lifted the whole of it.
+        carrier: Id,
+        /// The hands the accepted request named, now under the other end.
+        helper: Id,
+    },
     /// One step of a station's order for a part or consumable the depot has and
     /// the station has not: asked, reserved, carried, delivered, or deferred.
     /// `order` is the line in the order book, `stage` which step this is.
