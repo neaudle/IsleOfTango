@@ -340,6 +340,38 @@ impl Provider for Company {
                 Some(j),
             );
         }
+        // Lonely enough, and with the evening or a free day to spend, a
+        // resident calls on a friend at home: the friend they trust most who
+        // lives in the settlement they are standing in. They know the door,
+        // not whether anyone is behind it.
+        let free = if cx.workday { (17..21).contains(&cx.hour) } else { (10..20).contains(&cx.hour) };
+        if p.machine.is_none()
+            && free
+            && cx.needs.company >= 70
+            && a.hunger < 230
+            && a.fatigue < 850
+            && let Some((j, door, trust)) = a
+                .bonds
+                .iter()
+                .filter(|(_, b)| b.friends.is_some() && b.rift.is_none())
+                .filter_map(|(&j, b)| {
+                    let door = sim.s.data.people[j].home;
+                    (door != a.room
+                        && door != p.home
+                        && sim.s.data.district(door) == cx.local
+                        && sim.s.data.route_for(i, a.room, door).is_some())
+                    .then_some((j, door, b.trust))
+                })
+                .max_by_key(|&(j, _, trust)| (trust, std::cmp::Reverse(j)))
+        {
+            let o = out.add(Need::Company, Personal, door, 50 + cx.noise + a.mood, None);
+            let warmth = (trust / 4).clamp(0, 20);
+            o.score += warmth;
+            if let Some(w) = &mut o.why {
+                w.factors
+                    .push((format!("calling on {}", sim.s.data.people[j].name), warmth));
+            }
+        }
         for (j, score) in sim.contacts(i).into_iter().take(OFFERS) {
             out.add(Need::Company, Talk, a.room, score, Some(j));
         }
