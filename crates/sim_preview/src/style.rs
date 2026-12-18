@@ -100,7 +100,10 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let fog = w.is_some_and(|w| w.fog);
     let rain = w.is_some_and(|w| w.precip);
     let cold = w.is_some_and(|w| w.celsius <= 1);
-    let murk: f32 = if fog { 1. } else if rain { 0.7 } else { 0. };
+    // A gale closes the sky in even before it rains: the kernel's storm
+    // spells arrive here as wind.
+    let gale = w.map_or(0., |w| fade(38., 75., w.wind_kmh as f32));
+    let murk: f32 = if fog { 1. } else if rain { 0.7 + 0.3 * gale } else { 0.55 * gale };
 
     let mut sky = raw(0x121a34)
         .mix(&raw(0x6fb4dc), day)
@@ -117,7 +120,7 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     if murk > 0. {
         // Closed-in weather: the colour drains toward slate or milk, the sun
         // becomes a soft overhead wash and the cool fill does the lighting.
-        let lid = if fog { raw(0xc9d2d0) } else { raw(0x6f7d88) };
+        let lid = if fog { raw(0xc9d2d0) } else { raw(0x6f7d88).mix(&raw(0x39434f), gale) };
         let lid = raw(0x1a2030).mix(&lid, day);
         sky = sky.mix(&lid, murk * 0.9);
         haze = haze.mix(&lid, murk);
@@ -126,7 +129,7 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         fill = fill.mix(&raw(0xc3ccd6), murk * 0.7);
         fill_brightness += 110. * murk * day;
         sea_tint = sea_tint.mix(&raw(0x8f9aa0), murk * 0.75);
-        sea_mirror = 0.5;
+        sea_mirror = 0.5 + 0.2 * gale;
     }
     if cold {
         fill = fill.mix(&raw(0xd6e6ff), 0.25);
