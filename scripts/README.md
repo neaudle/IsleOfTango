@@ -8,7 +8,7 @@ From the repository root, build the headless runner and then run:
 
 ```powershell
 cargo build --release --locked -p sim_cli
-pwsh -NoProfile -File scripts/check-replay.ps1
+powershell -NoProfile -File scripts/check-replay.ps1
 ```
 
 The check compares SHA-256 hashes of three saves at the same absolute minute:
@@ -40,7 +40,7 @@ pruned, or belongs to an earlier invocation; use a full archive without
 ## Measure population scaling
 
 ```powershell
-pwsh -NoProfile -File scripts/check-scaling.ps1 -CliPath ./target/release/sim_cli.exe
+powershell -NoProfile -File scripts/check-scaling.ps1 -CliPath ./target/release/sim_cli.exe
 ```
 
 This runs five trials of the CLI’s synthetic population benchmark by default, with 30 simulated days per case and one and four workers and saves complete output, measured rows and medians

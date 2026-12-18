@@ -1,5 +1,5 @@
 # Measure incremental build latency after a representative sim_core source edit.
-# usage: pwsh -NoProfile -File scripts/bench-build.ps1 [-Label name] [-Edits 3]
+# usage: powershell -NoProfile -File scripts/bench-build.ps1 [-Label name] [-Edits 3]
 # Honors CARGO_TARGET_DIR / CARGO_PROFILE_* from the environment. Restores the edited file afterwards.
 param([string]$Label = "run", [int]$Edits = 3)
 $ErrorActionPreference = "Continue"
