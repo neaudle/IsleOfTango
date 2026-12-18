@@ -10,7 +10,8 @@ These rules apply to every agent (Claude Code, Codex, runner workers) and to man
 
 - Work in your own worktree, never in another agent's. Create one with `powershell -NoProfile -File scripts/new-worktree.ps1 -Name <task> -Branch <agent>/<task>`; it goes under `Worktrees\Game\` in the standard layout. Keep build targets private to each checkout. Never overwrite, stash, or reset edits you did not make.
 - Branch prefixes: `<agent>/<task>` for your own work; `pipeline/<job>/aN` belongs to the runner (do not edit, rebase or delete those); `draft/*` holds preserved, unmerged experiments, which change only when someone selects one for integration.
-- Land only verified slices, by fast-forward or a reviewed merge, on a clean local `main`. Do not push unless the owner asks. Remove your worktree when the work has landed or been abandoned.
+- Land only verified slices, by fast-forward or a reviewed merge, on a clean local `main`. Remove your worktree when the work has landed or been abandoned.
+- Keep `main` in sync with `origin`. Before landing, `git fetch origin` and bring local `main` up to `origin/main` (fast-forward, or rebase your branch onto it and re-verify if it moved). Right after a slice lands, `git push origin main`. Push only fast-forwards: never force-push, and if the push is rejected, fetch and integrate rather than overwrite. Push only `main`; `<agent>/*`, `pipeline/*` and `draft/*` branches stay local unless the owner asks.
 - How the project folders, the runner and manual sessions fit together is in the runner repository's `OPERATING.md` (in the standard layout, `..\Runner\OPERATING.md`).
 
 ## Verification and evidence
