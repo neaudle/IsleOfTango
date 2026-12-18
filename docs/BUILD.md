@@ -15,7 +15,7 @@ Run these from any worktree root. Agents pick the cheapest tier that covers the 
 | full | `python scripts/verify.py full --background` | integration plus `#[ignore]` tests, release `sim_cli`, and the replay determinism check | minutes, in the background |
 | status | `python scripts/verify.py status` | last result of each tier with commit and log path | instant |
 
-Test tiers compile once with `cargo test --no-run`, then launch the test executables directly, so nothing builds twice and `check` before `test` is redundant. Logs and per-binary output are in `target/verify/`. Failed tests print their `failures:` section and log path. No test is skipped or loosened by a lower tier: tiers differ only in which tests run. Use focused review for documentation and the cheapest applicable verification for small, localized code changes. Run `smoke` before committing changes that affect shared behavior or need broad regression coverage. Run `integration` before merging to main (batched, below) and `full` afterwards on the integration worktree.
+Test tiers compile once with `cargo test --no-run`, then launch the test executables directly, so nothing builds twice and `check` before `test` is redundant. Logs and per-binary output are in `target/verify/`. Failed tests print their `failures:` section and log path. No test is skipped or loosened by a lower tier: tiers differ only in which tests run. Use focused review for documentation and the cheapest applicable verification for small, localized code changes. Run `smoke` before committing changes that affect shared behavior or need broad regression coverage. Routine changes may defer integration until a post-merge batch check (below). Run full periodically or when the change warrants it, not per merge.
 
 `cargo test` at the root builds only the headless crates (`default-members`). Name the graphical crates with `-p sim_preview -p sim_inspector`, or use `integration`.
 
@@ -70,7 +70,7 @@ Creates `../IsleOfTango-my-task` from `main` and seeds its `target\` from the cu
 
 ## Integration batching
 
-Merge to main in batches from a dedicated integration worktree: merge several branches that each passed `smoke`, run `integration` once, then start `full --background` and keep working. Check `python scripts/verify.py status` before the next batch. Only one `full` runs at a time machine-wide; others queue. A failure is traced to the branch that introduced it by re-running `smoke`/`unit` on the suspects, not by rerunning `full`.
+Use a dedicated integration worktree and keep targets private. Land routine reviewed changes on local main with focused verification (smoke for shared behavior). Run one integration check on the combined snapshot after three deferred landings or two hours from the first deferral, whichever comes first. Run a broader check before landing when a risky save, replay, scheduling, or crate-contract change cannot be covered by focused verification. Do not run full per merge. Track the tested commit and publish a follow-up for any deferred check. On failure, narrow the suspect range and prioritize a focused fix rather than repeatedly running full.
 
 ## Tools
 
