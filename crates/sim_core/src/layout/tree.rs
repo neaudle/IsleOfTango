@@ -131,6 +131,7 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
     };
     for room in kinds.entry("rooms").or_default() {
         link(room, "parent", &rooms).map_err(|e| format!("{}: {e}", at("room", room)))?;
+        link(room, "household", &rooms).map_err(|e| format!("{}: {e}", at("room", room)))?;
     }
     for duty in kinds.entry("duties").or_default() {
         let who = at("duty", duty);

@@ -340,6 +340,19 @@ impl Sim {
                     }
                     (home, None, 30 + 12 * lying as i32)
                 }
+                "shower" => {
+                    // Only a home with a shower of its own, once a day, and
+                    // not while someone else is in it.
+                    let Some(room) = data.fitting_room(i, "shower") else {
+                        continue;
+                    };
+                    if a.chores.get(&k).is_some_and(|&(_, last)| last / 1440 == day)
+                        || !self.fixture_free(i, room)
+                    {
+                        continue;
+                    }
+                    (room, None, 50 + (a.strain / 10).clamp(0, 60))
+                }
                 "store" => {
                     if !at_home || self.carried_stores(i).is_empty() {
                         continue;
@@ -445,6 +458,12 @@ impl Sim {
             }
         }
         best
+    }
+
+    /// Whether a fitted room (a shower) has nobody in it and nobody on the
+    /// way into it but the resident asking.
+    pub(super) fn fixture_free(&self, i: Id, room: Id) -> bool {
+        self.present[room].iter().all(|&j| j == i) && self.reserved[room] == 0
     }
 
     /// Whether the needed functions are already in the hands.
@@ -1470,7 +1489,7 @@ impl Sim {
     /// meal bonds, a dirty floor grates on the sleeper.
     pub(super) fn settle_home(&mut self, i: Id, act: Act, to: Id, _from: Id) {
         let home = self.s.data.people[i].home;
-        if to != home {
+        if !self.s.data.in_home(to, home) {
             return;
         }
         if matches!(act, Sleep | Rest) && self.upkeep(home).dirt >= DIRTY {
@@ -1509,7 +1528,7 @@ impl Sim {
     /// Dirt and dishes from a body at home for some minutes.
     pub(super) fn track_in(&mut self, i: Id, act: Act, minutes: i32, arrived: bool) {
         let home = self.s.data.people[i].home;
-        if self.get(i).room != home {
+        if !self.s.data.in_home(self.get(i).room, home) {
             return;
         }
         let wet = self.weather().precip;

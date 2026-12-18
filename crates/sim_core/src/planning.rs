@@ -63,7 +63,7 @@ impl Sim {
             let bedtime = a.fatigue > 1030 || !(6..22).contains(&hour) && a.fatigue > 650;
             add(
                 Sleep,
-                p.home,
+                self.s.data.bedroom(i),
                 if bedtime { 350 } else { a.fatigue / 12 },
                 None,
             );
@@ -350,7 +350,7 @@ impl Sim {
             }
             // Going home to rest, or to bed after dark, is never worth less for
             // the wind, and the well fed hurry to it.
-            let home_bound = o.to == home
+            let home_bound = self.s.data.in_home(o.to, home)
                 && self.s.data.district(home) != local
                 && (o.act == Rest || o.act == Sleep && !(6..18).contains(&(now % 1440 / 60)));
             if home_bound && a.hunger >= HOME_HUNGER {

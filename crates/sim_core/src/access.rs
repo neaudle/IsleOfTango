@@ -38,10 +38,30 @@ impl Content {
     fn admits(&self, who: Credentials, room: Id) -> bool {
         self.rooms.get(room).is_some_and(|r| match r.rule() {
             Entry::Public => true,
-            Entry::Household => who.home == room,
+            Entry::Household => who.home == room || r.household == Some(who.home),
             Entry::Staff => who.job == Some(room),
             Entry::Closed => false,
         })
+    }
+
+    /// Whether `room` is the home room itself or a room inside that home.
+    pub fn in_home(&self, room: Id, home: Id) -> bool {
+        room == home || self.rooms.get(room).is_some_and(|r| r.household == Some(home))
+    }
+
+    /// The room a resident sleeps in: the one with their bed, else their home.
+    pub fn bedroom(&self, person: Id) -> Id {
+        match self.index.beds.get(person) {
+            Some(Some((_, _, room))) => *room,
+            _ => self.people[person].home,
+        }
+    }
+
+    /// A room of the resident's home with this fitting, if the home has one.
+    pub fn fitting_room(&self, person: Id, fitting: &str) -> Option<Id> {
+        let home = self.people.get(person)?.home;
+        (0..self.rooms.len())
+            .find(|&r| self.in_home(r, home) && self.rooms[r].fittings.iter().any(|f| f == fitting))
     }
 
     pub fn can_enter(&self, person: Id, room: Id) -> bool {
@@ -101,6 +121,15 @@ impl Content {
         for r in &self.rooms {
             if r.entry.is_some() && (r.private || r.restricted == Some(true)) {
                 return Err(format!("conflicting entry rules for {}", r.key));
+            }
+            if let Some(h) = r.household {
+                let home = self.rooms.get(h);
+                if !r.private
+                    || r.outdoor
+                    || home.is_none_or(|b| b.household.is_some() || b.rule() != Entry::Household)
+                {
+                    return Err(format!("{} must be a private room inside a home", r.key));
+                }
             }
         }
         for p in &self.people {

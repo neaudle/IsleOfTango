@@ -197,7 +197,7 @@ impl Sim {
                 assert!(a.room == p.job || self.s.data.field_workplace(a.room, p.job))
             }
             if a.act == Sleep {
-                assert_eq!(a.room, p.home)
+                assert_eq!(a.room, self.s.data.bedroom(i))
             }
         }
         assert_eq!(reserved, self.reserved);

@@ -83,6 +83,8 @@ impl Content {
                 restricted: None,
                 domain: None,
                 trail: vec![[at.x, at.y, at.z], [m.x, m.y, 0.]],
+                household: None,
+                fittings: vec![],
             });
         }
         self.rooms.extend(rooms);
@@ -144,6 +146,8 @@ impl Content {
                 restricted: None,
                 domain: None,
                 trail,
+                household: None,
+                fittings: vec![],
             });
         }
         self.rooms.extend(rooms);

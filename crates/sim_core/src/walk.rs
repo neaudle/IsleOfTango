@@ -198,7 +198,7 @@ impl Content {
         }
         Ok(links)
     }
-    pub(super) fn build_beds(&self, links: &[Link]) -> Result<Vec<Option<(Id, Leg)>>, String> {
+    pub(super) fn build_beds(&self, links: &[Link]) -> Result<Vec<Option<(Id, Leg, Id)>>, String> {
         for r in &self.rooms {
             for (slot, &[x, y]) in r.beds.iter().enumerate() {
                 if r.rule() != Entry::Household
@@ -215,34 +215,46 @@ impl Content {
                 }
             }
         }
-        // Stable resident order allocates a separate sleeping place per household member.
+        // Stable resident order allocates a separate sleeping place per household
+        // member: in the home room first, then in the rooms inside the home.
         let mut next = vec![0; self.rooms.len()];
         let mut beds = vec![None; self.people.len()];
         for p in &self.people {
-            let r = &self.rooms[p.home];
-            if p.machine.is_some() || r.beds.is_empty() {
+            let has_beds = |k: usize| self.in_home(k, p.home) && !self.rooms[k].beds.is_empty();
+            if p.machine.is_some() || !(0..self.rooms.len()).any(has_beds) {
                 continue;
             }
-            let slot = next[p.home];
-            next[p.home] += 1;
-            let Some(&[x, y]) = r.beds.get(slot) else {
+            let Some(room) = (0..self.rooms.len())
+                .find(|&k| self.in_home(k, p.home) && next[k] < self.rooms[k].beds.len())
+            else {
                 if p.id >= VILLAGE && self.people.len() > VILLAGE {
                     continue;
                 }
-                return Err(format!("missing bed for {} in {}", p.name, r.key));
+                return Err(format!(
+                    "missing bed for {} in {}",
+                    p.name, self.rooms[p.home].key
+                ));
             };
-            let link = &links[p.home];
+            let r = &self.rooms[room];
+            let slot = next[room];
+            next[room] += 1;
+            let [x, y] = r.beds[slot];
+            let link = &links[room];
             let mut points = vec![link.anchor];
             if x != 0. {
                 points.push(r.local(link.yaw, x, if r.z > 0. { -5. } else { 0. }));
             }
             points.push(r.local(link.yaw, x, y + 1.3));
-            beds[p.id] = Some((slot, Leg::new(points)));
+            beds[p.id] = Some((slot, Leg::new(points), room));
         }
         Ok(beds)
     }
     pub fn bed(&self, person: Id) -> Option<Id> {
-        self.index.beds.get(person)?.as_ref().map(|(slot, _)| *slot)
+        self.index
+            .beds
+            .get(person)?
+            .as_ref()
+            .map(|(slot, _, _)| *slot)
     }
     pub fn bed_pose(
         &self,
@@ -254,7 +266,7 @@ impl Content {
         if !matches!(act, Act::Sleep | Act::Wake) {
             return None;
         }
-        let (_, leg) = self.index.beds.get(person)?.as_ref()?;
+        let (_, leg, _) = self.index.beds.get(person)?.as_ref()?;
         let leaving = t > 0.5 || act == Act::Wake;
         let phase = if leaving { 1. - t } else { t } * (minutes * 4.).max(4.);
         let (point, heading) = leg.sample(phase);
@@ -390,18 +402,20 @@ mod tests {
                 continue;
             }
             let slot = d.bed(i).unwrap();
-            assert!(claimed.insert((p.home, slot)));
+            let bedroom = d.bedroom(i);
+            assert!(d.in_home(bedroom, p.home));
+            assert!(claimed.insert((bedroom, slot)));
             assert_eq!(copy.s.data.bed(i), Some(slot));
-            let home = &d.rooms[p.home];
+            let home = &d.rooms[bedroom];
             let [x, y] = home.beds[slot];
-            let foot = home.local(d.yaw(p.home), x, y + 1.3);
+            let foot = home.local(d.yaw(bedroom), x, y + 1.3);
             near(sim.position(i).xyz, foot);
             near(copy.position(i).xyz, foot);
             near(d.bed_pose(i, Act::Sleep, 0.5, 465.).unwrap().0, foot);
             for t in [0., 1.] {
                 let (xyz, _, walking) = d.bed_pose(i, Act::Sleep, t, 465.).unwrap();
                 assert!(walking);
-                near(xyz, d.anchor(p.home));
+                near(xyz, d.anchor(bedroom));
             }
         }
         assert_eq!(claimed.len(), VILLAGE - 4);

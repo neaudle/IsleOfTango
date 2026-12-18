@@ -1,0 +1,12 @@
+key = "take-a-shower"
+name = "Take a shower"
+verb = "taking a shower"
+line = "took a shower"
+kind = "shower"
+venue = "home"
+minutes = 15
+domain = "craft"
+wear = 0
+mood = 8
+from = 360
+until = 1320

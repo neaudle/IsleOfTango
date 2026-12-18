@@ -9,7 +9,8 @@ pub struct Index {
     pub(super) sites: Vec<Site>,
     pub(super) streets: Vec<Street>,
     pub(super) walks: Vec<crate::walk::Link>,
-    pub(super) beds: Vec<Option<(Id, Leg)>>,
+    /// Per resident: bed slot, walk to it and the room it stands in.
+    pub(super) beds: Vec<Option<(Id, Leg, Id)>>,
     districts: Vec<Id>,
     pub(super) counters: Vec<Option<Id>>,
     pub(super) diners: Vec<usize>,

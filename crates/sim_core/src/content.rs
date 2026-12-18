@@ -68,6 +68,13 @@ pub struct Room {
     /// room's, in island metres. Rooms are saved, so the walk persists.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trail: Vec<[f64; 3]>,
+    /// A room inside a home: the home room it belongs to. Only that home's
+    /// household may enter (the room is private) and its beds are theirs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub household: Option<Id>,
+    /// Fixed fittings the room offers: `hearth` (a kitchen), `shower`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fittings: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -328,9 +335,9 @@ impl Chore {
     fn late() -> u64 {
         1320
     }
-    pub const KINDS: [&'static str; 11] = [
+    pub const KINDS: [&'static str; 12] = [
         "cook", "sweep", "wash", "mend", "maintain", "shop", "store", "tidy", "retrieve", "borrow",
-        "return",
+        "return", "shower",
     ];
 }
 

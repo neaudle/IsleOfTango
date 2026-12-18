@@ -1,0 +1,17 @@
+key = "light-cottage-hall"
+name = "Assistants cottage hall"
+town = "light"
+building = "light-cottage"
+parent = "light-cottage"
+household = "light-cottage"
+outdoor = false
+width = 8.0
+depth = 7.0
+portal = "door"
+door_x = 0.0
+private = true
+x = 27767.42462
+y = -4232.57538
+z = 0.0
+capacity = 3
+temperature = 20
