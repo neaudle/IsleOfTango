@@ -1,12 +1,12 @@
 # Roadmap
 
-The [master wishlist](docs/WANTED.md) holds the checklist. The milestones below describe what an observer should be able to see. Work can span several milestones. The [two-village baseline](PROGRESS.md) already exercises parts of each. See the [handoff](HANDOFF.md) for the active build.
+The milestones describe what an observer should eventually be able to see. Work can span several milestones. Use the [feature inventory](docs/FEATURES.md) for what already works, the [wishlist](docs/WANTED.md) for the full scope, and the [handoff](HANDOFF.md) for active work.
 
 ## Current priority
 
 Follow individual choices, mutual aid and changes of routine across weeks. Evaluate sample chronicles for repetition and unexplained consequences. Prioritize physical work below where it changes those stories.
 
-Tools now support authored components with wear-triggered faults; extend this to independently stateful, repairable parts and other objects when their lifecycle is modeled.
+Explore how independently repairable parts could change a resident’s workday. Tools already support authored components that can lose abilities through wear.
 
 ## Supporting investigations
 
@@ -34,7 +34,7 @@ Across all milestones, improve [Visualization and rendering](docs/WANTED.md#area
 
 ## Implementation sequence
 
-1. Keep the v2 keyed settlement references, migration coverage, third-settlement fixture and resumed replay checks. Compare the 15-person fixture and the 74-resident villages before scaling.
+1. Preserve keyed settlement references, migration coverage, the layout and restore fixture, and save/resume replay checks. Compare the original 15-person fixture and the standard village fixture before scaling.
 2. Extend door, stair, seat, bed and access rules to workstations. Keep ferry capacity, weather, marine exposure and catchment constraints consistent with local surveys.
 3. Extend bounded stores, local harvests and workshop recipes to physical procurement as material demand becomes clear. Measure shortages over a month and year.
 4. Replace global stock preferences with observations. Extend private counter retries, competing reports and renewable favors to communication permissions and individual ambitions.
@@ -45,4 +45,4 @@ Across all milestones, improve [Visualization and rendering](docs/WANTED.md#area
 
 Build, run the tests and observe normal and unusual conditions. Record sources in the [research ledger](docs/RESEARCH.md), evidence in [progress](PROGRESS.md) and the next investigation in the [handoff](HANDOFF.md).
 
-Economy first slice in progress: provisional wages, personal currency and peer exchange of spare carried meals. Measure participation and incentives; extend ownership, pricing, funding and actual market opportunities before treating it as a complete economy.
+The current economy has provisional wages, personal currency, and peer exchange of spare carried meals. Next, measure participation and incentives, then explore ownership, pricing, funding, and markets.
