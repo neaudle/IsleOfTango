@@ -21,6 +21,11 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    Workshop {
+        thing: u32,
+        stage: WorkshopStage,
+        peer: Option<Id>,
+    },
     Barter {
         first: Id,
         second: Id,

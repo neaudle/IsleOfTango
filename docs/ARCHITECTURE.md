@@ -66,3 +66,7 @@ Weekend leisure visits choose among the home settlement's authored visit destina
 ## Objects and chores
 
 `things.rs` is the single registry of individual objects; `objects.rs` moves, lends and wears them; `households.rs` generates home containers and stock; `chores.rs` runs the chore mechanism over the ordinary act timeline; `State.things` is only the save form. Details: [OBJECTS.md](OBJECTS.md).
+
+## Workshop repair
+
+`workshop.rs` moves a worn workplace registry object through inspection and repair via the ordinary room graph, then returns it to a cabinet or the workshop floor. `Agent.workshop_task` saves the serial and stage; room occupancy and inbound reservations constrain each station. Restore validates custody. A remark names the object and its condition when a colleague is working nearby.

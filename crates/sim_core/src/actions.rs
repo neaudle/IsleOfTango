@@ -370,6 +370,9 @@ impl Sim {
                 a.emotion = (a.emotion + 2 * treasures).min(1000);
             }
         }
+        if act == Wait {
+            self.finish_workshop_step(i);
+        }
         if act == Work {
             self.apprentice(i, to, d as u64);
             self.log_duty(i, d as u64);
@@ -378,6 +381,7 @@ impl Sim {
             // The work takes its tool with it, if the tool is in the room's
             // cabinet and the resident's hands are empty of it.
             self.borrow_tool(i, to);
+            self.begin_workshop_repair(i, to);
         }
         if self.s.data.primary(to) && act == Travel {
             self.observe(i)
@@ -483,7 +487,6 @@ impl Sim {
         let current_end = self.get(i).end;
         self.s.clock.queue.remove(&(current_end, i));
         let here = self.get(i).room;
-        let p = &self.s.data.people[i];
         let to = plan.to;
         if here != to {
             let Some(path) = self.s.data.route_for(i, here, to) else {
@@ -590,6 +593,9 @@ impl Sim {
             self.start(i, Travel, next, d);
             return;
         }
+        if self.start_workshop_step(i, &plan) {
+            return;
+        }
         if plan.act == Fetch {
             // Arrived where the material was said to lie. What the bench lacks
             // is lifted into the hands, as far as the room still has it.
@@ -646,6 +652,7 @@ impl Sim {
             self.start(i, Personal, here, 30);
             return;
         }
+        let p = &self.s.data.people[i];
         let d = match plan.act {
             Service => {
                 assert!(p.machine.is_some() && here == p.home);

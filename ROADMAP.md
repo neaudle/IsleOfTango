@@ -46,3 +46,5 @@ Across all milestones, improve [Visualization and rendering](docs/WANTED.md#area
 Build, run the tests and observe normal and unusual conditions. Record sources in the [research ledger](docs/RESEARCH.md), evidence in [progress](PROGRESS.md) and the next investigation in the [handoff](HANDOFF.md).
 
 Economy first slice in progress: provisional wages, personal currency and peer exchange of spare carried meals. Measure participation and incentives; extend ownership, pricing, funding and actual market opportunities before treating it as a complete economy.
+
+The Kettle Reach workshop now has a narrow route for individual worn tools through inspection and repair. Extend workplace chains where real inputs, capacity and observable consequences can be maintained.
