@@ -52,6 +52,7 @@ impl Sim {
                 || matches!(self.s.data.rooms[old].portal, Portal::Sea)
             {
                 self.arrive_by_boat(i, to, d as u64);
+            }
             // A load carried for a deferred job is put down in the room that
             // asked for it, whoever arrives with it.
             if self.get(i).carried.is_some_and(|asked| asked.to == to) {
@@ -401,7 +402,6 @@ impl Sim {
                     let delay = 180 - self.s.clock.now % 180;
                     return self.fail_after(i, "too rough to put out", delay);
                 }
-                boat = self.board(i, here, leisure);
             } else if at_sea {
                 boat = self.get(i).boat;
                 if boat.is_none() {
@@ -419,6 +419,18 @@ impl Sim {
             }
             if self.present[next].len() + self.reserved[next] >= capacity {
                 return self.fail(i, "full room");
+            }
+            if plan.act == Fetch && self.get(i).carried.is_none() {
+                // The ask is written down the moment they set out, with the
+                // choice that asked for it as its cause.
+                let Some(asked) = self.material_request(i) else {
+                    return self.fail(i, "nothing to fetch");
+                };
+                let request = self.get(i).cause;
+                self.edit(i).carried = Some(Carried { request, ..asked });
+            }
+            if sea_destination {
+                boat = self.board(i, here, plan.act == Personal);
             }
             let d = match boat {
                 Some(b) => {
@@ -449,15 +461,6 @@ impl Sim {
                     },
                     vec![],
                 );
-            }
-            if plan.act == Fetch && self.get(i).carried.is_none() {
-                // The ask is written down the moment they set out, with the
-                // choice that asked for it as its cause.
-                let Some(asked) = self.material_request(i) else {
-                    return self.fail(i, "nothing to fetch");
-                };
-                let request = self.get(i).cause;
-                self.edit(i).carried = Some(Carried { request, ..asked });
             }
             self.reserved[next] += 1;
             if let Some(ferry) = ferry {
