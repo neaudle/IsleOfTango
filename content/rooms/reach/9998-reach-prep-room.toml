@@ -1,0 +1,17 @@
+key = "reach-prep-room"
+name = "Workshop inspection station"
+town = "reach"
+building = "building-5"
+parent = "reach-workshop"
+entry = "public"
+outdoor = false
+width = 8.0
+depth = 8.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 480.0
+y = 380.0
+z = 0.0
+capacity = 1
+temperature = 20
