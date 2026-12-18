@@ -1,0 +1,11 @@
+key = "kittiwake"
+name = "Kittiwake Island"
+origin_x = 17000.0
+center = "kitt-landing"
+gather = "kitt-hall"
+visit = "bay"
+primary = "kitt-main"
+backup = "kitt-reserve"
+full_slots = 12
+trail = "kitt-rise"
+shore = "kitt-strand"

@@ -1,0 +1,8 @@
+key = "light-fog-house-engine"
+room = "light-fog-house"
+name = "Running the engine"
+line = "ran up the fog signal engine and checked its fuel"
+stance = "bench"
+minutes = 110
+effort = 125
+roles = ["signal engineer", "assistant keeper"]

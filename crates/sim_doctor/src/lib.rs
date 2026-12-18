@@ -66,7 +66,7 @@ mod tests {
     fn a_week_of_the_fixture_needs_no_operator() {
         let report = evaluate(&week()).unwrap();
         assert_eq!(report.people, VILLAGE);
-        assert_eq!(report.settlements, 2);
+        assert_eq!(report.settlements, 4);
         assert!(
             report.checks.replay_identical,
             "the same seed stopped matching itself"
@@ -419,12 +419,20 @@ mod tests {
         for seed in (0..=19).chain([42]) {
             let scenario = Scenario::Isolation;
             let sim = scenario.build(seed, VILLAGE).unwrap();
-            let outsider = sim
-                .state()
-                .data
+            // The same resident the pack isolates: the last of a full village.
+            let data = &sim.state().data;
+            let outsider = data
                 .people
                 .iter()
-                .rposition(|p| p.machine.is_none())
+                .rposition(|p| {
+                    p.machine.is_none()
+                        && data
+                            .people
+                            .iter()
+                            .filter(|q| data.district(q.home) == data.district(p.home))
+                            .count()
+                            >= 20
+                })
                 .unwrap();
             let report = evaluate(&Config {
                 seed,

@@ -1,0 +1,7 @@
+key = "light-mess-book"
+room = "light-mess"
+name = "Planning the stores"
+line = "planned the week of meals against the stores"
+stance = "desk"
+minutes = 100
+effort = 50

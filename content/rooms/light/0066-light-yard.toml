@@ -1,0 +1,15 @@
+key = "light-yard"
+name = "Lighthouse yard"
+town = "light"
+building = "outside"
+parent = "bay-pier-walk"
+outdoor = true
+width = 44.0
+depth = 30.0
+portal = "trail"
+private = false
+x = 27700.0
+y = -4300.0
+z = 0.0
+capacity = 64
+temperature = 11

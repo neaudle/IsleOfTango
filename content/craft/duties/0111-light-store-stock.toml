@@ -1,0 +1,7 @@
+key = "light-store-stock"
+room = "light-store"
+name = "Counting stores"
+line = "counted tins and sacks against the list"
+stance = "desk"
+minutes = 100
+effort = 60

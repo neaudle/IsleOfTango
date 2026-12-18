@@ -1,0 +1,7 @@
+key = "kitt-hall-stove"
+room = "kitt-hall"
+name = "Tending the stove"
+line = "carried wood and cleaned the hall stove"
+stance = "carry"
+minutes = 100
+effort = 100

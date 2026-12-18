@@ -1,0 +1,7 @@
+key = "light-store-pantry"
+room = "light-store"
+name = "Walking the pantry"
+line = "checked the pantry and cold room"
+stance = "rounds"
+minutes = 100
+effort = 80

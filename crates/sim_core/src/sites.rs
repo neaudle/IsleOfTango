@@ -26,7 +26,7 @@ impl Site {
     }
 }
 
-const ANNEX_M: f64 = 1500.;
+pub(super) const ANNEX_M: f64 = 1500.;
 
 impl Content {
     pub(super) fn resolve_sites(&self) -> Vec<Site> {

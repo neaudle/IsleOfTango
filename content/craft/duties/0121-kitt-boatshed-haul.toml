@@ -1,0 +1,7 @@
+key = "kitt-boatshed-haul"
+room = "kitt-boatshed"
+name = "Hauling a boat"
+line = "hauled a boat up the slip"
+stance = "carry"
+minutes = 100
+effort = 145

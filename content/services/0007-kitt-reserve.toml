@@ -1,0 +1,8 @@
+key = "kitt-reserve"
+name = "store lunch"
+location = "kitt-store"
+meals = ["pantry-bread", "smoked-kelp-ribbons", "crisped-kelp", "kelp-broth", "shellfish-fritters", "sunfall-flatbread"]
+supply = 2
+tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
+slots = 12
+minutes = 22

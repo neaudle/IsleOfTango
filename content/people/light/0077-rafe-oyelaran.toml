@@ -1,0 +1,31 @@
+key = "rafe-oyelaran"
+
+[identity]
+name = "Rafe Oyelaran"
+age = 29
+body = "human"
+role = "storekeeper"
+
+[place]
+home = "light-cottage"
+job = "light-store"
+
+[personality]
+social = 66
+duty = 40
+community = 52
+trust = 20
+likes = "kites"
+dislikes = "waiting"
+
+[story]
+task = "count the tins"
+goal = "learn to splice rope"
+history = "Works the supply boat run and the cape store"
+memory = "Mabel burned the bread and laughed"
+
+[relations]
+friend = "mabel-sorn"
+
+[craft]
+skill = "supplies"

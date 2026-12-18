@@ -40,10 +40,17 @@ impl Ground {
             let (cx, cy) = cell((f.a[0] + f.b[0]) / 2., (f.a[1] + f.b[1]) / 2.);
             grid.entry((cx, cy)).or_default().push(f);
         };
+        // A far place on the wild ground has no foundation, but a station's
+        // centre does: it is where its people live.
+        let centres: Vec<_> = (0..d.settlements.len()).map(|k| d.center(k)).collect();
         for r in d
             .rooms
             .iter()
-            .filter(|r| !matches!(r.portal, Portal::Trail | Portal::Sea))
+            .enumerate()
+            .filter(|(i, r)| {
+                !matches!(r.portal, Portal::Trail | Portal::Sea) || centres.contains(i)
+            })
+            .map(|(_, r)| r)
         {
             put(Foundation {
                 a: [r.x, r.y],

@@ -1,0 +1,31 @@
+key = "lena-pask"
+
+[identity]
+name = "Lena Pask"
+age = 44
+body = "human"
+role = "storekeeper"
+
+[place]
+home = "kitt-cottage-south"
+job = "kitt-store"
+
+[personality]
+social = 55
+duty = 69
+community = 70
+trust = 30
+likes = "gardening"
+dislikes = "slow ferries"
+
+[story]
+task = "stack the freight"
+goal = "plant a real garden behind the store"
+history = "Keeps the island ledger straight"
+memory = "Teddy found the missing crate"
+
+[relations]
+friend = "teddy-quill"
+
+[craft]
+skill = "supplies"

@@ -1,0 +1,7 @@
+key = "light-store-counter"
+room = "light-store"
+name = "Serving at the store"
+line = "served the keepers at the store hatch"
+stance = "counter"
+minutes = 100
+effort = 70

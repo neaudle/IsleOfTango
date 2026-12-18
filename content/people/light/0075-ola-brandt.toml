@@ -1,0 +1,31 @@
+key = "ola-brandt"
+
+[identity]
+name = "Ola Brandt"
+age = 41
+body = "engineered-otter"
+role = "lamp keeper"
+
+[place]
+home = "light-quarters"
+job = "light-tower"
+
+[personality]
+social = 44
+duty = 55
+community = 29
+trust = -4
+likes = "sketching"
+dislikes = "shouting"
+
+[story]
+task = "trim the wick gear"
+goal = "paint the gallery rail"
+history = "Came out as a relief keeper and stayed"
+memory = "Ned left the log open to the wrong page"
+
+[relations]
+friend = "ned-crane"
+
+[craft]
+skill = "wiring"

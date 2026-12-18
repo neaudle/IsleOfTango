@@ -1,0 +1,15 @@
+key = "kitt-strand"
+name = "Kittiwake strand"
+town = "kittiwake"
+building = "outside"
+parent = "kitt-landing"
+outdoor = true
+width = 44.0
+depth = 30.0
+portal = "path"
+private = false
+x = 17380.0
+y = 9430.0
+z = 0.0
+capacity = 64
+temperature = 11

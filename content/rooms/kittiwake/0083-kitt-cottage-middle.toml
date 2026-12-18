@@ -1,0 +1,17 @@
+key = "kitt-cottage-middle"
+name = "Middle cottage"
+town = "kittiwake"
+building = "kitt-cottage-middle"
+parent = "kitt-landing"
+outdoor = false
+width = 26.0
+depth = 14.0
+portal = "door"
+door_x = 0.0
+private = true
+beds = [[-5.0, -4.0], [5.0, -4.0], [0.0, -4.0]]
+x = 17580.0
+y = 9300.0
+z = 0.0
+capacity = 4
+temperature = 20

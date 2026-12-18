@@ -80,7 +80,7 @@ impl Scenario {
                 state.stock.fill(0);
             }
             Scenario::Isolation => {
-                let outsider = biological(&state, &agents).last().copied().ok_or(Error(
+                let outsider = villager(&state, &agents).ok_or(Error(
                     "the isolation scenario needs a biological resident".into(),
                 ))?;
                 state.data.people[outsider].social = -40;
@@ -91,7 +91,7 @@ impl Scenario {
                 }
             }
             Scenario::Newcomer => {
-                let arrival = biological(&state, &agents).last().copied().ok_or(Error(
+                let arrival = villager(&state, &agents).ok_or(Error(
                     "the newcomer scenario needs a biological resident".into(),
                 ))?;
                 let from = state.data.district(state.data.people[arrival].home);
@@ -117,6 +117,23 @@ impl Display for Scenario {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
         f.write_str(self.name())
     }
+}
+
+/// The last biological resident of a village, a settlement with enough people
+/// that being left out is possible: a lighthouse crew or an island hamlet of
+/// a handful is never "isolated" in the sense these packs measure.
+pub fn villager(state: &State, agents: &[Agent]) -> Option<usize> {
+    const VILLAGE_MIN: usize = 20;
+    biological(state, agents).into_iter().rev().find(|&i| {
+        let town = state.data.district(state.data.people[i].home);
+        state
+            .data
+            .people
+            .iter()
+            .filter(|p| state.data.district(p.home) == town)
+            .count()
+            >= VILLAGE_MIN
+    })
 }
 
 /// Biological residents in content order. Residents keep their content ordinal, so a
@@ -185,13 +202,8 @@ mod tests {
     #[test]
     fn an_isolated_resident_starts_without_bonds() {
         let sim = Scenario::Isolation.build(7, VILLAGE).unwrap();
-        let outsider = sim
-            .state()
-            .data
-            .people
-            .iter()
-            .rposition(|p| p.machine.is_none())
-            .unwrap();
+        let (before, agents) = Sim::initial_state(7, VILLAGE);
+        let outsider = villager(&before, &agents).unwrap();
         assert!(sim.get(outsider).bonds.is_empty());
         assert!(
             (0..sim.state().data.people.len())
@@ -202,17 +214,15 @@ mod tests {
 
     #[test]
     fn a_newcomer_starts_in_an_unfamiliar_settlement() {
-        let (before, _) = Sim::initial_state(7, VILLAGE);
-        let arrival = before
-            .data
-            .people
-            .iter()
-            .rposition(|p| p.machine.is_none())
-            .unwrap();
+        let (before, agents) = Sim::initial_state(7, VILLAGE);
+        let arrival = villager(&before, &agents).unwrap();
         let from = before.data.district(before.data.people[arrival].home);
         let sim = Scenario::Newcomer.build(7, VILLAGE).unwrap();
         let home = sim.state().data.people[arrival].home;
-        assert_eq!(sim.state().data.district(home), (from + 1) % 2);
+        assert_eq!(
+            sim.state().data.district(home),
+            (from + 1) % before.data.settlements.len()
+        );
         assert_eq!(sim.get(arrival).room, home);
         assert_eq!(sim.get(arrival).target, home);
     }

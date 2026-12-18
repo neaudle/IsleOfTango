@@ -1,0 +1,31 @@
+key = "mabel-sorn"
+
+[identity]
+name = "Mabel Sorn"
+age = 63
+body = "engineered-bear"
+role = "cook"
+
+[place]
+home = "light-cottage"
+job = "light-mess"
+
+[personality]
+social = 58
+duty = 62
+community = 73
+trust = 25
+likes = "baking"
+dislikes = "waste"
+
+[story]
+task = "plan the week of meals"
+goal = "teach someone her bread"
+history = "Cooked in the bay pavilion for thirty years"
+memory = "Ned praised the chowder"
+
+[relations]
+friend = "ned-crane"
+
+[craft]
+skill = "broth"

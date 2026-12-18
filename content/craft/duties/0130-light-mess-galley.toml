@@ -1,0 +1,7 @@
+key = "light-mess-galley"
+room = "light-mess"
+name = "Cooking for the station"
+line = "cooked for the station in the galley"
+stance = "bench"
+minutes = 100
+effort = 100

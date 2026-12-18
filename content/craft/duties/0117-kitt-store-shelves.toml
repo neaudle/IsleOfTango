@@ -1,0 +1,7 @@
+key = "kitt-store-shelves"
+room = "kitt-store"
+name = "Walking the shelves"
+line = "checked the shelves and the cold box"
+stance = "rounds"
+minutes = 90
+effort = 75

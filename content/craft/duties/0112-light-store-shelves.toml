@@ -1,0 +1,7 @@
+key = "light-store-shelves"
+room = "light-store"
+name = "Stocking shelves"
+line = "shelved the supply boat delivery"
+stance = "carry"
+minutes = 100
+effort = 110
