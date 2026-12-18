@@ -266,6 +266,24 @@ impl Follow {
                 let bad = e.outcome.went_wrong();
                 let detail = e.detail.strip_prefix(&my_name).unwrap_or(&e.detail).trim();
                 let text = match (system, kind) {
+                    ("social", "feud") => format!(
+                        "fell into a feud with {} and will not sit with them",
+                        other.map_or("someone".to_string(), |o| Self::name(sim, o))
+                    ),
+                    ("social", "mend") => format!(
+                        "let the grudge against {} go",
+                        other.map_or("someone".to_string(), |o| Self::name(sim, o))
+                    ),
+                    ("social", "gossip") => match e.payload {
+                        Payload::Standing { teller, hearer, about, shift } => format!(
+                            "{} spoke {} of {} to {}",
+                            Self::name(sim, teller),
+                            if shift > 0 { "well" } else { "ill" },
+                            Self::name(sim, about),
+                            Self::name(sim, hearer)
+                        ),
+                        _ => detail.to_string(),
+                    },
                     ("social", k) => format!(
                         "{} with {} ({k})",
                         detail,
