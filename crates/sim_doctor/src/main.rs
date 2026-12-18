@@ -48,7 +48,7 @@ fn main() -> ExitCode {
 
 /// Every flag the harness understands, so a typo fails loudly instead of
 /// silently running the default scenario.
-const FLAGS: [&str; 15] = [
+const FLAGS: [&str; 17] = [
     "--seed",
     "--people",
     "--days",
@@ -62,6 +62,8 @@ const FLAGS: [&str; 15] = [
     "--against",
     "--timings",
     "--resident",
+    "--watch",
+    "--every",
     "--json",
     "--check",
 ];
@@ -93,12 +95,29 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
         stall_minutes: number("--stall-minutes", 360)?,
         loop_threshold: number("--failure-loop", 4)? as usize,
         reversal_threshold: number("--reversals", 3)?,
-        focus: match value(args, "--resident", "").as_str() {
-            "" => None,
-            text => Some(
+        focus: match (
+            value(args, "--resident", "").as_str(),
+            value(args, "--watch", "").as_str(),
+        ) {
+            ("", "") => None,
+            ("", watch) => {
+                Some(watch.parse().map_err(|_| {
+                    Error(format!("--watch needs a resident number, not {watch:?}"))
+                })?)
+            }
+            (text, "") => Some(
                 text.parse()
                     .map_err(|_| Error(format!("--resident needs a number, not {text:?}")))?,
             ),
+            (resident, watch) => {
+                return Err(Error(format!(
+                    "--resident {resident:?} and --watch {watch:?} name the same inhabitant: pick one"
+                )));
+            }
+        },
+        watch_minutes: match value(args, "--watch", "").as_str() {
+            "" => 0,
+            _ => number("--every", 60)?,
         },
     };
     config.validate()?;
