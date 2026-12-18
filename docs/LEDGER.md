@@ -72,3 +72,7 @@ Merged or ancestors of main: most of the 13 tips listed in HANDOFF. Unique unmer
 ## Honest scope note
 
 805 wishlist items span a full life-simulation; they cannot be completed in one session. The assignment's completion gate is therefore not met: the remaining items are actionable and unassigned. Work proceeds by workstream; each integrated batch recomputes the counts above.
+
+## Feature tally (user's completion rule: ten interesting features integrated)
+
+1 shared-hardship bonding at the ferry; 2 bulletin governs sea outings and sea work; 3 lighthouse lamp supply; 4 errand finds and gifts; 5 drifting bulletin news and residents who ignore it; 6 weather slows walking; 7 lunch habits by person; 8 chronicle stories for finds, gifts and strandings; 9 sea turn-backs bond crews; 10 a lit lighthouse halves ferry fog delay. Evidence per feature is in [FEATURES.md](FEATURES.md); `integration` passed on the final tree.
