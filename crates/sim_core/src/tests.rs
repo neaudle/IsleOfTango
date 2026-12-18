@@ -271,3 +271,37 @@ fn basalt_is_cut_at_the_cut() {
     println!("basalt: {shifts} samples at the cut ({minutes} min), {harvested} kg harvested");
     assert!(shifts > 0 && harvested > 0);
 }
+
+#[test]
+fn hub_residents_visit_the_small_settlements() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let data = &sim.s.data;
+    let bay = data
+        .settlements
+        .iter()
+        .position(|t| t.key == "bay")
+        .unwrap();
+    let destinations: Vec<_> = ["light", "kittiwake"]
+        .iter()
+        .map(|key| data.settlements.iter().position(|t| t.key == *key).unwrap())
+        .collect();
+    let mut visited = [false; 2];
+    for t in (15..=30 * 1440).step_by(15) {
+        sim.advance(t);
+        for i in 0..VILLAGE {
+            if sim.s.data.district(sim.s.data.people[i].home) != bay {
+                continue;
+            }
+            for (k, &destination) in destinations.iter().enumerate() {
+                if sim.get(i).room == sim.s.data.index.towns[destination].gather {
+                    visited[k] = true;
+                }
+            }
+        }
+    }
+    assert_eq!(
+        visited,
+        [true, true],
+        "Bay residents should visit both small settlements"
+    );
+}

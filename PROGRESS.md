@@ -212,3 +212,6 @@ Seed 42, `cargo run -p sim_cli -- --seed 42 --days 3 --report`: Tess Pike the di
 
 ## 2026-12-17 / The weather bulletin
 Seed 42, 60 days, wind suspensions fell from 594 to 365 once residents read a 06:00/18:00 bulletin (563 `weather/heed` events); year audit 3,190 heeded choices and 199 hungry checks. An unconditional hurry-home boost failed the doctor month (73 unmet meals at Lantern Bay); gating on hunger under 120 gave 9 and 6. Sea hauls still cancel 227 to 254 times per 60 days. Details in HANDOFF.md.
+
+## Small-settlement visits
+Seed 42's 30-day islands doctor run found Tove Lind (76) had four distinct partners. Her lighthouse has five residents, her fog-house job is solitary, and Bay's directed visits excluded the lighthouse and Kittiwake. Weekend visitors can now choose destinations that also name their home settlement, allowing hub residents to return visits. The release doctor CLI reported seven partners for Tove and a population minimum of seven; a simulation regression samples Bay visitors at both small settlements. This is one seed and does not prove social outcomes for every resident or weather pattern.
