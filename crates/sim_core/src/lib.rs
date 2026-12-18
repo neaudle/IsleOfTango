@@ -23,6 +23,7 @@ mod skills;
 mod sky;
 mod social;
 mod state;
+mod supply;
 mod things;
 mod tides;
 mod walk;
@@ -35,7 +36,7 @@ mod tests;
 pub use access::Entry;
 pub use conditions::{Precip, Visibility};
 pub use content::*;
-pub use events::{Aid, Event, Payload};
+pub use events::{Aid, Event, Payload, Supply};
 pub use forecast::Forecast;
 pub use inventory::ItemStack;
 use layout::Index;
@@ -142,6 +143,7 @@ impl Sim {
                 self.weather_streets(day);
                 self.refresh_supplies(day + 1);
                 self.settle_skills();
+                self.write_orders();
             }
             if batch.is_empty() {
                 break;
