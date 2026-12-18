@@ -1,0 +1,6 @@
+key = "sweet-kelp-pancakes"
+name = "sweet kelp pancakes"
+category = "meal"
+stack = 2
+hunger = 175
+ingredients = ["kelp", "wild-berries"]

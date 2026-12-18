@@ -1,0 +1,5 @@
+key = "splitting-wedges"
+workplace = "reach-workshop"
+inputs = [{ resource = "basalt", kg = 3 }, { resource = "salvaged-cable", kg = 2 }]
+output = "splitting-wedges"
+container = "reach-tool-cabinet"

@@ -5,6 +5,7 @@ mod bootstrap;
 mod conditions;
 mod content;
 mod duties;
+mod economy;
 mod errands;
 mod events;
 mod forecast;
@@ -22,6 +23,7 @@ mod skills;
 mod sky;
 mod social;
 mod state;
+mod things;
 mod tides;
 mod walk;
 mod weather;
@@ -41,6 +43,7 @@ pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
+pub use things::{FaultKind, Place, Placed, ThingKind, ThingRecord};
 pub use tides::{SeaState, TideState};
 pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, Waypoint, WorldPos};
 
@@ -93,6 +96,9 @@ pub struct Sim {
     reserved: Vec<usize>,
     ferry_reserved: Vec<usize>,
     seats: Vec<usize>,
+    /// The made objects, one entity each; `State::things` is their save form,
+    /// brought up to date at the end of every `advance`.
+    things: things::Things,
     pub parallel: bool,
     pub eval_ns: u128,
     pub commit_ns: u128,
@@ -200,5 +206,6 @@ impl Sim {
             }
             self.commit_ns += t.elapsed().as_nanos();
         }
+        self.sync_things();
     }
 }

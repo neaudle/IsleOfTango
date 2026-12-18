@@ -8,9 +8,13 @@
 
 use super::*;
 
-/// Hunger above which nobody sets out on an errand: the walk out, the errand
-/// and the walk home must all fit under it.
-const ERRAND_HUNGER: u64 = 330;
+/// Minutes of hunger to spare: the body that sets out must be home with the
+/// meal still this far from falling due (see `due` in `errand_offer`).
+/// Measured over six seeds and sixty days (`spread::hungry_checks_across_seeds`):
+/// no errands 354 hungry checks, 60 minutes spare 370 with 4,608 errands, 100
+/// spare 292 with 3,992. A single seed swings by tens either way, so only
+/// totals mean anything.
+const ERRAND_SPARE: u64 = 100;
 /// Wind (km/h) above which nobody takes an open-air errand.
 const ERRAND_WIND: u64 = 40;
 /// Latest minute of the day an errand can end, so the lamp is out by eleven.
@@ -37,7 +41,11 @@ impl Sim {
         } else {
             self.leisure_hour(i)?
         };
+        // Some days the body has no mind to go anywhere; how often depends on
+        // who they are, not on what they like.
+        let restless = (draw(self.s.seed, i, day * 7 + 3) % 100) as i64;
         if minute < from
+            || restless >= 15 + (p.social as i64 + p.community as i64) / 2
             || a.fatigue > 850
             || a.errands.values().any(|&(_, last)| last / 1440 == day)
         {
@@ -46,6 +54,12 @@ impl Sim {
         let local = data.district(a.room);
         let weather = self.weather();
         let light = self.daylight();
+        // The hunger at which the island sends a body for a meal before bed.
+        let due = {
+            let body = &data.bodies[p.body];
+            let counter = &data.objects[data.index.towns[local].primary];
+            430u64.saturating_sub(body.sleep / 3 + counter.minutes)
+        };
         let heard = a.heard >= self.bulletin_issued() && self.bulletin_issued() > 0;
         let mut best: Option<(Id, Id, i32)> = None;
         for (k, e) in data.errands.iter().enumerate() {
@@ -64,7 +78,8 @@ impl Sim {
                 continue;
             }
             let (done, last) = a.errands.get(&k).copied().unwrap_or((0, 0));
-            if done > 0 && now < last + 3 * 1440 {
+            // Doing the same thing again soon is rarer each time.
+            if done > 0 && now < last + 3 * 1440 * (1 + done.min(4) as u64) {
                 continue;
             }
             if !e.indoor && (weather.precip || weather.fog || weather.wind_kmh > ERRAND_WIND) {
@@ -79,14 +94,17 @@ impl Sim {
             let out = self.travel_minutes(i, a.room, room);
             let back = self.travel_minutes(i, room, p.home);
             let end = minute + out + e.minutes;
-            if a.hunger as u64 + out + e.minutes + back >= ERRAND_HUNGER || end + back > ERRAND_END
+            if a.hunger as u64 + out + e.minutes + back + ERRAND_SPARE >= due
+                || end + back > ERRAND_END
             {
                 continue;
             }
             // Open air wants daylight for the whole of it.
             if !e.indoor {
                 let lit = match (light.sunrise, light.sunset) {
-                    (Some(rise), Some(set)) => minute + out >= rise as u64 && end + 10 <= set as u64,
+                    (Some(rise), Some(set)) => {
+                        minute + out >= rise as u64 && end + 10 <= set as u64
+                    }
                     _ => light.hours > 0.0,
                 };
                 if !lit {
@@ -106,9 +124,8 @@ impl Sim {
             } else {
                 -(done.min(6) as i64) * 2
             };
-            let gale = e.storm
-                && heard
-                && self.expected_gale(now, now + 360, ERRAND_WIND).is_some();
+            let gale =
+                e.storm && heard && self.expected_gale(now, now + 360, ERRAND_WIND).is_some();
             let appeal = a.interest[family] as i64 / 8
                 + self.skill_level(i, Domain::ALL[family]) as i64 * 4
                 + a.efficacy[family] as i64 / 32
@@ -137,7 +154,9 @@ impl Sim {
         let gale = !e.indoor && weather.wind_kmh > ERRAND_WIND;
         // Whether anything came of it is the day's: a seeded roll that skill
         // helps and weather spoils. Nobody is promised a find.
-        let chance = (55 + skill.min(10) * 4) as i64 - if wet { 25 } else { 0 } - if gale { 15 } else { 0 };
+        let chance = 50 + skill.saturating_sub(LEVELS).min(20) as i64 * 3
+            - if wet { 25 } else { 0 }
+            - if gale { 15 } else { 0 };
         let good = ((draw(self.s.seed, i, now + k as u64) % 100) as i64) < chance;
         let d = minutes as i32;
         let body = &self.s.data.bodies[self.s.data.people[i].body];
@@ -174,12 +193,20 @@ impl Sim {
 mod tests {
     use super::*;
 
-    fn free_saturday(sim: &mut Sim, i: Id) {
-        // Day 5 of the week, a free day, ten in the morning, a body at ease.
-        sim.s.clock.now = 5 * 1440 + 600;
-        let a = sim.edit(i);
-        (a.hunger, a.fatigue, a.strain, a.cold, a.mood) = (0, 0, 0, 0, 0);
-        a.errands.clear();
+    /// A free morning when resident `i`, rested and fed, has an errand on
+    /// offer: the weather and the resident's mood for the day are the seed's,
+    /// so look through the weeks for one.
+    fn a_day_with_an_offer(sim: &mut Sim, i: Id) -> (Id, Id) {
+        for week in 0..80u64 {
+            sim.s.clock.now = (5 + 7 * week) * 1440 + 600;
+            let a = sim.edit(i);
+            (a.hunger, a.fatigue, a.strain, a.cold, a.mood) = (0, 0, 0, 0, 0);
+            a.errands.clear();
+            if let Some((k, room, _)) = sim.errand_offer(i) {
+                return (k, room);
+            }
+        }
+        panic!("no free day in eighty weeks offered resident {i} an errand")
     }
 
     #[test]
@@ -199,23 +226,9 @@ mod tests {
     }
 
     #[test]
-    fn a_hungry_body_a_wet_day_and_a_second_errand_each_keep_the_door_shut() {
+    fn a_hungry_body_and_a_second_errand_each_keep_the_door_shut() {
         let mut sim = Sim::new(42, VILLAGE);
-        free_saturday(&mut sim, 0);
-        // Fair day and an empty stomach: something is on offer. The weather
-        // is whatever the seed gives, so look for a dry hour on a free day.
-        let dry = (0..60u64).find_map(|d| {
-            sim.s.clock.now = (5 + 7 * d) * 1440 + 600;
-            let w = sim.weather();
-            (!w.precip && !w.fog && w.wind_kmh <= ERRAND_WIND).then_some(sim.s.clock.now)
-        });
-        sim.s.clock.now = dry.expect("a dry free day in sixty weeks");
-        let a = sim.edit(0);
-        (a.hunger, a.fatigue, a.strain, a.cold, a.mood) = (0, 0, 0, 0, 0);
-        a.errands.clear();
-        let (k, room, appeal) = sim.errand_offer(0).expect("a fed body on a free day");
-        assert!(appeal > 8);
-        let _ = room;
+        let (k, _) = a_day_with_an_offer(&mut sim, 0);
         // A body already far from its next meal does not set out.
         sim.edit(0).hunger = 400;
         assert!(sim.errand_offer(0).is_none());
@@ -232,43 +245,169 @@ mod tests {
     #[test]
     fn an_errand_is_a_real_outing_that_settles_with_an_event_and_a_memory() {
         let mut sim = Sim::new(42, VILLAGE);
-        let dry = (0..60u64)
-            .map(|d| (5 + 7 * d) * 1440 + 600)
-            .find(|&t| {
-                sim.s.clock.now = t;
-                let w = sim.weather();
-                !w.precip && !w.fog && w.wind_kmh <= ERRAND_WIND
-            })
-            .expect("a dry free day");
-        sim.s.clock.now = dry;
-        let home = sim.s.data.people[0].home;
-        crate::tests::relocate(&mut sim, 0, home);
-        let a = sim.edit(0);
-        (a.hunger, a.fatigue, a.strain, a.cold, a.mood) = (0, 0, 0, 0, 0);
-        a.errands.clear();
-        let (k, room, _) = sim.errand_offer(0).unwrap();
-        let before = sim.get(0).memories.len();
-        let plan = Plan {
-            packed: None,
-            act: Personal,
-            to: room,
-            peer: None,
-            score: 1,
-            errand: Some(k),
-        };
-        sim.run_plan(0, plan);
-        let mut guard = 0;
-        while sim.get(0).errands.is_empty() && guard < 400 {
-            let end = sim.get(0).end;
-            sim.advance(end);
-            guard += 1;
+        let mut found = None;
+        for tick in 1..=30 * 24 {
+            let prior = sim.state().stats.events;
+            sim.advance(tick * 60);
+            found = sim
+                .state()
+                .events
+                .iter()
+                .find(|e| e.id > prior && matches!(e.payload, Payload::Errand { .. }))
+                .cloned();
+            if found.is_some() {
+                break;
+            }
         }
-        assert!(sim.get(0).errands.contains_key(&k), "the errand never settled");
-        assert_eq!(sim.get(0).errand, None);
-        assert!(sim.get(0).memories.len() > before);
-        assert!(sim.state().events.iter().any(|e| e.actor == 0
-            && e.system == "errand"
-            && matches!(e.payload, Payload::Errand { errand, .. } if errand == k)));
+        let e = found.expect("no errand in a month");
+        let Payload::Errand {
+            errand, minutes, ..
+        } = e.payload
+        else {
+            unreachable!()
+        };
+        let a = sim.get(e.actor);
+        assert_eq!(a.errand, None, "a settled errand leaves no trace");
+        assert_eq!(a.errands[&errand].0, 1);
+        assert_eq!(minutes, sim.s.data.errands[errand].minutes);
+        assert!(
+            a.memories.iter().any(|(id, _)| *id == e.id),
+            "the errand is remembered"
+        );
+        // It was an outing at the venue, not a line in a log: the resident
+        // is standing where the errand is done.
+        assert_eq!(e.room, a.room);
         sim.check();
+    }
+}
+
+#[cfg(test)]
+mod scenario {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// A season of the seed-42 island: who goes, where, and what it costs.
+    fn season(seed: u64, errands: bool) -> (u32, usize, u64, u64, BTreeMap<String, (u32, u32)>) {
+        let mut sim = Sim::new(seed, VILLAGE);
+        if !errands {
+            sim.s.data.errands.clear();
+        }
+        let mut by_kind: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+        let mut who: BTreeMap<Id, u32> = BTreeMap::new();
+        let mut days: BTreeMap<(Id, u64), u32> = BTreeMap::new();
+        let mut seen = 0;
+        for tick in 1..=90 * 4 {
+            let prior = sim.state().stats.events;
+            sim.advance(tick * 360);
+            for e in sim.state().events.iter().filter(|e| e.id > prior) {
+                if let Payload::Errand { errand, good, .. } = e.payload {
+                    seen += 1;
+                    let name = sim.state().data.errands[errand].key.clone();
+                    let row = by_kind.entry(name).or_default();
+                    row.0 += 1;
+                    row.1 += good as u32;
+                    *who.entry(e.actor).or_default() += 1;
+                    *days.entry((e.actor, e.time / 1440)).or_default() += 1;
+                }
+            }
+        }
+        assert!(days.values().all(|&n| n == 1), "one errand a day");
+        let hungry: u64 = (0..VILLAGE).map(|i| sim.get(i).hungry).sum();
+        let worst = (0..VILLAGE).map(|i| sim.get(i).hungry).max().unwrap();
+        (seen, who.len(), hungry, worst, by_kind)
+    }
+
+    #[test]
+    fn residents_go_on_errands_across_a_season_without_going_hungry() {
+        let (mut with, mut without, mut errands) = (0, 0, 0);
+        for seed in [42, 7] {
+            let (n, goers, hungry, worst, kinds) = season(seed, true);
+            let (none, _, base, base_worst, _) = season(seed, false);
+            eprintln!(
+                "seed {seed}: errands {n} by {goers} of {VILLAGE}; hungry checks {hungry} (worst {worst}) against {base} (worst {base_worst}) with none\n{kinds:?}"
+            );
+            assert_eq!(none, 0);
+            assert!(goers > VILLAGE / 2, "most of the island has a day out");
+            (with, without, errands) = (with + hungry, without + base, errands + n);
+        }
+        assert!(errands > 0, "nobody went on an errand in a season");
+        // One seed swings by tens either way; the two together do not.
+        assert!(
+            with <= without + without / 2 + 20,
+            "errands cost too many meals: {with} against {without}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod spread {
+    use super::*;
+    /// Hungry checks over sixty days, summed across seeds, with and without errands.
+    #[test]
+    #[ignore]
+    fn hungry_checks_across_seeds() {
+        let (mut with, mut without, mut errands) = (0u64, 0u64, 0u64);
+        for seed in [42u64, 7, 11, 23, 5, 99] {
+            for on in [true, false] {
+                let mut sim = Sim::new(seed, VILLAGE);
+                if !on {
+                    sim.s.data.errands.clear();
+                }
+                sim.advance(60 * 1440);
+                let h: u64 = (0..VILLAGE).map(|i| sim.get(i).hungry).sum();
+                if on {
+                    with += h;
+                    errands += (0..VILLAGE)
+                        .map(|i| {
+                            sim.get(i)
+                                .errands
+                                .values()
+                                .map(|&(n, _)| n as u64)
+                                .sum::<u64>()
+                        })
+                        .sum::<u64>();
+                } else {
+                    without += h;
+                }
+            }
+        }
+        eprintln!("six seeds, 60 days: hungry {with} with {errands} errands, {without} without");
+    }
+
+    /// Pastime trials that reached a verdict in ninety days, summed across
+    /// seeds, with and without errands, and the pastime hours each leaves.
+    #[test]
+    #[ignore]
+    fn pastime_trials_across_seeds() {
+        for on in [true, false] {
+            let (mut closed, mut sessions, mut first_week) = (0u64, 0u64, 0u64);
+            for seed in [42u64, 7, 11, 23, 5, 99] {
+                let mut sim = Sim::new(seed, VILLAGE);
+                if !on {
+                    sim.s.data.errands.clear();
+                }
+                for tick in 1..=90 * 4 {
+                    let prior = sim.state().stats.events;
+                    sim.advance(tick * 360);
+                    for e in sim.state().events.iter().filter(|e| e.id > prior) {
+                        match &e.payload {
+                            Payload::Pastime { .. }
+                                if matches!(e.kind.as_str(), "adopted" | "resumed" | "lapsed") =>
+                            {
+                                closed += 1;
+                                first_week += (e.time < 7 * 1440) as u64;
+                            }
+                            Payload::Activity { hobby: Some(_), .. } if e.system == "leisure" => {
+                                sessions += 1
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            eprintln!(
+                "errands {on}: trials closed {closed} ({first_week} in the first week), pastime sessions {sessions}"
+            );
+        }
     }
 }

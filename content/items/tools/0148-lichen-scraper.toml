@@ -1,0 +1,8 @@
+key = "lichen-scraper"
+name = "lichen scraper"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-infirmary"
+uses = 130
+harvest_bonus = 2

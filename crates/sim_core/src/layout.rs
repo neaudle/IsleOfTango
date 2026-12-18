@@ -68,13 +68,24 @@ impl Content {
                 .as_ref()
                 .map(|key| lookup(&rooms, key))
                 .transpose()?;
+            if item.components.iter().any(|c| {
+                c.name.trim().is_empty()
+                    || c.abilities.iter().any(|a| a.value == 0)
+                    || c.faults
+                        .iter()
+                        .any(|f| f.name.trim().is_empty() || f.at_uses >= item.uses)
+            }) || (!item.components.is_empty() && item.category != "tool")
+            {
+                return Err(format!("invalid item components for {}", item.name));
+            }
             match item.category.as_str() {
                 "meal" | "clothing"
                     if item.workplace.is_none() && item.uses == 0 && item.harvest_bonus == 0 => {}
                 "tool"
                     if item.stack == 1
                         && item.uses > 0
-                        && (item.harvest_bonus > 0 || item.carry_kg > 0) => {}
+                        && (item.ability(ItemAbilityKind::Harvest, item.uses) > 0
+                            || item.ability(ItemAbilityKind::Carry, item.uses) > 0) => {}
                 _ => return Err(format!("invalid item definition for {}", item.name)),
             }
         }
@@ -691,11 +702,13 @@ mod tests {
                     .uses = 0
             },
             |d| {
-                d.items
+                let net = d
+                    .items
                     .iter_mut()
                     .find(|item| item.key == "groundfish-net")
-                    .unwrap()
-                    .harvest_bonus = 0
+                    .unwrap();
+                net.harvest_bonus = 0;
+                net.components.clear();
             },
             |d| d.items[0].harvest_bonus = 1,
             |d| d.resources[0].work = d.rooms.len(),

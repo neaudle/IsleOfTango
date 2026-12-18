@@ -12,6 +12,22 @@ pub struct Aid {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    Barter {
+        first: Id,
+        second: Id,
+        first_item: Id,
+        second_item: Id,
+    },
+    Wage {
+        amount: u64,
+    },
+    Trade {
+        seller: Id,
+        buyer: Id,
+        item: Id,
+        quantity: usize,
+        price: u64,
+    },
     Repair {
         section: Id,
         resource: Id,
@@ -103,6 +119,25 @@ pub enum Payload {
     /// A resident learned the bulletin: `channel` 0 radio, 1 quay notice, 2 a neighbour.
     Heard {
         channel: u8,
+    },
+    /// A boat put out: which, from where, to where, and the minutes it will take.
+    Voyage {
+        thing: u32,
+        from: Id,
+        to: Id,
+        minutes: u64,
+    },
+    /// A made thing developed a fault while in use.
+    Fault {
+        thing: u32,
+        fault: usize,
+        left: i32,
+    },
+    /// A shift spent putting a made thing right.
+    Mend {
+        thing: u32,
+        fault: Option<usize>,
+        left: i32,
     },
     Failure,
 }

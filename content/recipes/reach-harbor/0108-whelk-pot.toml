@@ -1,0 +1,5 @@
+key = "whelk-pot"
+workplace = "reach-harbor"
+inputs = [{ resource = "salvaged-cable", kg = 3 }, { resource = "basalt", kg = 2 }]
+output = "whelk-pot"
+container = "reach-harbor-cabinet"

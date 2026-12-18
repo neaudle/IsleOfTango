@@ -118,6 +118,7 @@ impl Sim {
                 interest[domain] += 500;
             }
             agents.push(Agent {
+                money: 0,
                 practice,
                 efficacy,
                 interest,
@@ -138,6 +139,7 @@ impl Sim {
                 duty: None,
                 trial: None,
                 reconsider: 0,
+                boat: None,
                 errand: None,
                 errands: BTreeMap::new(),
                 retry_meal: BTreeMap::new(),
@@ -233,6 +235,7 @@ impl Sim {
                 stock: data.supplies(n),
                 data,
                 stats: Stats::default(),
+                things: vec![],
                 events: Default::default(),
             },
             agents,

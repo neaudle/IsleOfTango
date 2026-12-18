@@ -284,6 +284,37 @@ pub struct Landmark {
     pub z: f64,
 }
 
+/// An ability supplied by an item component. Values are added to the item's base.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ItemAbility {
+    pub kind: ItemAbilityKind,
+    pub value: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemAbilityKind {
+    Harvest,
+    Carry,
+}
+
+/// A wear-triggered fault disables its component's abilities at or below this
+/// number of remaining uses. It is derived from the individual tool's wear.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ItemFault {
+    pub name: String,
+    pub at_uses: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ItemComponent {
+    pub name: String,
+    #[serde(default)]
+    pub abilities: Vec<ItemAbility>,
+    #[serde(default)]
+    pub faults: Vec<ItemFault>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Item {
     pub key: String,
@@ -291,6 +322,8 @@ pub struct Item {
     pub category: String,
     pub stack: usize,
     pub hunger: i32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub components: Vec<ItemComponent>,
     #[serde(default)]
     pub workplace: Option<String>,
     #[serde(default)]
@@ -311,6 +344,22 @@ pub struct Item {
     pub resolved_ingredients: Vec<Id>,
     #[serde(skip)]
     pub work_room: Option<Id>,
+}
+
+impl Item {
+    /// Current benefit, accounting for faults on this particular tool.
+    pub fn ability(&self, kind: ItemAbilityKind, uses: usize) -> usize {
+        let base = match kind {
+            ItemAbilityKind::Harvest => self.harvest_bonus,
+            ItemAbilityKind::Carry => self.carry_kg,
+        };
+        self.components
+            .iter()
+            .filter(|c| !c.faults.iter().any(|f| uses <= f.at_uses))
+            .flat_map(|c| &c.abilities)
+            .filter(|a| a.kind == kind)
+            .fold(base, |sum, a| sum.saturating_add(a.value))
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -479,6 +528,11 @@ pub struct Content {
     /// The small adventures and off-work tasks, in content order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errands: Vec<Errand>,
+    /// Kinds of made thing, and the examples placed on the island at the start.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub thing_kinds: Vec<ThingKind>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub things: Vec<Placed>,
     /// Tasks only trained hands can do, in content order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub specialties: Vec<Specialty>,
