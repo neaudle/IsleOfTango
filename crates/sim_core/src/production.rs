@@ -634,10 +634,8 @@ impl Sim {
             let kg = available
                 .min(resource.take.saturating_add(bonus))
                 .min(storage);
-            let kg = if resource.edible { self.s.ecology.yield_of(kg) } else { kg };
-            if resource.edible {
-                self.s.ecology.taken += kg as u32;
-            }
+            // Only fish and shellfish follow the wild stocks (ecology::SEAFOOD).
+            let kg = self.s.ecology.harvest(&resource.key, kg);
             if kg == 0 {
                 return;
             }

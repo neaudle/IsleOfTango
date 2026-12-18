@@ -9,6 +9,16 @@ use super::*;
 
 pub const SPECIES: [&str; 4] = ["seabirds", "seals", "fish shoals", "shellfish"];
 
+/// The sea and shore harvests that live on a wild stock, by resource key and
+/// the `SPECIES` index they draw on. Everything else (gardens, berries, grain,
+/// the bakery) grows or is made regardless of how the shoals are doing.
+pub const SEAFOOD: [(&str, usize); 2] = [("groundfish", 2), ("shellfish", 3)];
+
+/// Which of `SPECIES` a resource is harvested from, if it is sea or shore food.
+pub fn stock_of(key: &str) -> Option<usize> {
+    SEAFOOD.iter().find(|(k, _)| *k == key).map(|&(_, s)| s)
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ecology {
     /// Head counts by `SPECIES`; all zero until the first day settles them.
@@ -49,6 +59,25 @@ impl Ecology {
             return 0;
         }
         (kg * self.abundance() as usize / 100).max(1)
+    }
+    /// One stock's abundance in percent of a good year (40..=120).
+    pub fn stock_abundance(&self, species: usize) -> u32 {
+        if self.counts == [0; 4] {
+            return 100;
+        }
+        (self.counts[species] * 100 / 700).clamp(40, 120)
+    }
+    /// A harvest of `kg` of the resource `key`: sea and shore food follows its
+    /// own stock and counts toward what the residents took; any other harvest
+    /// is returned untouched.
+    pub fn harvest(&mut self, key: &str, kg: usize) -> usize {
+        let Some(species) = stock_of(key) else { return kg };
+        if kg == 0 {
+            return 0;
+        }
+        let kg = (kg * self.stock_abundance(species) as usize / 100).max(1);
+        self.taken += kg as u32;
+        kg
     }
 }
 
@@ -111,5 +140,48 @@ impl Sim {
         }
         let count = self.s.ecology.counts[k as usize];
         self.log(keeper, "nature", kind, None, what, Payload::Wildlife { species: k, count }, vec![]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edible(sim: &Sim, key: &str) -> bool {
+        sim.s.data.resources.iter().any(|r| r.key == key && r.edible)
+    }
+
+    #[test]
+    fn land_crop_ignores_collapsed_shellfish() {
+        let sim = Sim::new(42, VILLAGE);
+        let mut eco = sim.s.ecology.clone();
+        eco.counts = [400, 80, 700, 10]; // shellfish all but gone
+        for crop in ["wild-berries", "sea-beet"] {
+            assert!(edible(&sim, crop), "{crop} should be an edible land harvest");
+            assert_eq!(stock_of(crop), None);
+            assert_eq!(eco.harvest(crop, 4), 4, "{crop} must not follow the shellfish");
+        }
+        assert_eq!(eco.taken, 0, "land harvests do not thin the sea stocks");
+        // The shellfish themselves do feel it.
+        assert!(eco.harvest("shellfish", 10) < 10);
+    }
+
+    #[test]
+    fn fish_harvest_drops_when_shoals_are_scarce() {
+        let sim = Sim::new(42, VILLAGE);
+        assert!(edible(&sim, "groundfish"));
+        let mut good = sim.s.ecology.clone();
+        good.counts = [400, 80, 700, 600];
+        let mut thin = good.clone();
+        thin.counts[2] = 50;
+        let full = good.harvest("groundfish", 10);
+        let scarce = thin.harvest("groundfish", 10);
+        assert_eq!(full, 10);
+        assert!(scarce < full, "scarce shoals give {scarce} kg, good shoals {full} kg");
+        assert_eq!(thin.taken, scarce as u32, "the catch feeds back into the stocks");
+        // Deterministic: the same stock gives the same catch.
+        let mut again = sim.s.ecology.clone();
+        again.counts = thin.counts;
+        assert_eq!(again.harvest("groundfish", 10), scarce);
     }
 }
