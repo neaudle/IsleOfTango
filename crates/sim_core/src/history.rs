@@ -13,7 +13,7 @@ use super::*;
 pub const WEEK: Minute = 7 * 1440;
 pub const SEASON: Minute = 28 * 1440;
 /// A place's standing fades by half over this long.
-const FADE: Minute = 5 * 1440;
+const FADE: Minute = 3 * 1440;
 /// The same thing at the same place is one moment until this long has passed.
 const ECHO: Minute = 1440;
 const CHRONICLE_CAP: usize = 1024;
@@ -47,11 +47,10 @@ impl Mark {
             Mark::Mended | Mark::Birthday => 5,
             Mark::Gift | Mark::Find => 3,
             Mark::First | Mark::Voyage | Mark::Tale => 2,
-            Mark::Refusal => -2,
-            Mark::Mishap => -3,
-            Mark::Breakdown | Mark::Storm => -4,
-            Mark::Stranded => -6,
-            Mark::Quarrel => -7,
+            // Everyday trouble is common; it should colour a place, not damn it.
+            Mark::Refusal | Mark::Mishap | Mark::Storm => -1,
+            Mark::Breakdown => -2,
+            Mark::Stranded | Mark::Quarrel => -4,
         }
     }
     /// The mark an event earns, if it is worth remembering at all.
@@ -226,7 +225,7 @@ pub struct History {
     pub felt: BTreeMap<Id, BTreeMap<Id, i32>>,
     /// What each pair of residents has been through together, by mark.
     #[serde(default)]
-    pub pairs: BTreeMap<(Id, Id), BTreeMap<Mark, u32>>,
+    pub pairs: BTreeMap<Id, BTreeMap<Id, BTreeMap<Mark, u32>>>,
     /// The name each finished season earned, by season number.
     #[serde(default)]
     pub eras: BTreeMap<u64, String>,
@@ -276,12 +275,14 @@ impl History {
         *place.tally.entry(mark).or_default() += 1;
         let m = Moment { time: e.time, event: e.id, mark, room: e.room, actor: e.actor, peer: e.peer, what, detail: e.detail.clone() };
         keep(&mut place.moments, m.clone());
-        // Three of a kind and a place gets a name; a name once given sticks
-        // until something else has plainly overtaken it.
+        // A place gets a name once it is plainly known for something (everyday
+        // trouble has to pile up far higher), and no two places share a name.
         if let Some(k) = place.known_for() {
             let n = place.tally[&k];
-            let named = place.nickname.as_deref();
-            if n >= 3 && named != Some(k.epithet()) && (named.is_none() || n >= 6) {
+            let need = if matches!(k, Mark::Refusal | Mark::Mishap | Mark::Storm) { 20 } else { 3 };
+            let unnamed = place.nickname.is_none();
+            if n >= need && unnamed && !self.places.values().any(|p| p.nickname.as_deref() == Some(k.epithet())) {
+                let place = self.places.get_mut(&e.room).unwrap();
                 place.nickname = Some(k.epithet().to_string());
                 place.named_at = Some(e.time);
             }
@@ -295,8 +296,7 @@ impl History {
         if let Some(p) = e.peer {
             keep(self.people.entry(p).or_default(), m.clone());
             feel(&mut self.felt, p);
-            let pair = (e.actor.min(p), e.actor.max(p));
-            *self.pairs.entry(pair).or_default().entry(mark).or_default() += 1;
+            *self.pairs.entry(e.actor.min(p)).or_default().entry(e.actor.max(p)).or_default().entry(mark).or_default() += 1;
         }
         self.total += 1;
         self.chronicle.push_back(m);
@@ -331,7 +331,7 @@ impl History {
     }
     /// What two residents have been through together.
     pub fn between(&self, a: Id, b: Id) -> Option<&BTreeMap<Mark, u32>> {
-        self.pairs.get(&(a.min(b), a.max(b)))
+        self.pairs.get(&a.min(b)).and_then(|m| m.get(&a.max(b)))
     }
     pub fn of_object(&self, serial: u32) -> impl Iterator<Item = &Moment> {
         self.objects.get(&serial).into_iter().flatten()
