@@ -134,9 +134,33 @@ fn seed_42_tracks_only_actual_sea_transit_in_both_directions() {
 
 #[test]
 fn seed_42_pose_matches_leg_and_has_no_skiff_before_departure() {
-    let before = Feed::at(42, 388);
-    assert!(!on_leg(&before.data, &before.view.poses[52]));
-    for (minute, person) in [(405, 52), (662, 29)] {
+    use crate::bridge::Frame;
+    use sim_core::{Sim, VILLAGE};
+    // Find, rather than assume, a crossing: the first two residents seen on a
+    // sea leg (at the minute of their sighting) and the minute before the first
+    // of them sets out.
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut seen: Vec<(u64, usize)> = vec![];
+    for minute in 0..(10 * 1440) {
+        sim.advance(minute);
+        let frame = Frame::read(&sim, 0);
+        for (person, pose) in frame.poses.iter().enumerate() {
+            if on_leg(&sim.state().data, pose)
+                && !seen.iter().any(|&(_, p)| p == person)
+                && seen.len() < 2
+            {
+                seen.push((minute, person));
+            }
+        }
+        if seen.len() == 2 {
+            break;
+        }
+    }
+    assert_eq!(seen.len(), 2, "two residents are seen crossing in ten days");
+    let (first, who) = seen[0];
+    let before = Feed::at(42, first - 1);
+    assert!(!on_leg(&before.data, &before.view.poses[who]));
+    for (minute, person) in seen {
         let feed = Feed::at(42, minute);
         let pose = &feed.view.poses[person];
         assert!(on_leg(&feed.data, pose));
