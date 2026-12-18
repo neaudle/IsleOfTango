@@ -266,3 +266,182 @@ mod sea_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod station_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// The stations only count as places if the villages go to them. This reads
+    /// what a Kettle Reach or Lantern Bay resident actually sets out for Storm
+    /// Cape Light or Kittiwake for, and what they are recorded doing once they
+    /// get there. It changes nothing: a measurement, not an assertion of routine.
+    /// Run with:
+    /// `cargo test --release -p sim_core station_visits -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement: cargo test --release -p sim_core station_visits -- --ignored --nocapture"]
+    fn station_visits() {
+        const DAYS: u64 = 60;
+        let mut sim = Sim::new(42, VILLAGE);
+        let stations: Vec<usize> = (0..sim.s.data.settlements.len())
+            .filter(|&k| !matches!(sim.s.data.settlements[k].key.as_str(), "reach" | "bay"))
+            .collect();
+        let station = |sim: &Sim, room: Id| -> Option<String> {
+            let k = sim.s.data.district(room);
+            stations
+                .contains(&k)
+                .then(|| sim.s.data.settlements[k].key.clone())
+        };
+        // A village resident's own word for why they left home, kept from the
+        // minute they choose it until they are next seen in a station.
+        let mut reason: BTreeMap<Id, String> = BTreeMap::new();
+        let mut visiting: BTreeMap<Id, String> = BTreeMap::new();
+        let mut trips: BTreeMap<(String, String), u64> = BTreeMap::new();
+        let mut doing: BTreeMap<(String, String), u64> = BTreeMap::new();
+        let mut villagers = 0;
+        // The first visit to each station is written out event by event.
+        let mut one: BTreeMap<String, String> = BTreeMap::new();
+        let mut logs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        // The first few times the notice at the cape's landing place reaches
+        // somebody, with the event each one was recorded under.
+        let mut notice: Vec<String> = vec![];
+        let mut note = |logs: &mut BTreeMap<String, Vec<String>>, to: &str, line: String| {
+            let log = logs.entry(to.to_string()).or_default();
+            if log.len() < 44 {
+                log.push(line);
+            }
+        };
+        let mut last = 0;
+        for step in 1..=DAYS * 48 {
+            sim.advance(step * 30);
+            let fresh: Vec<Event> = sim
+                .state()
+                .events
+                .iter()
+                .filter(|e| e.id > last)
+                .cloned()
+                .collect();
+            last = sim.state().stats.events;
+            for e in fresh {
+                let i = e.actor;
+                if sim.s.data.district(sim.s.data.people[i].home) >= 2
+                    || sim.s.data.people[i].machine.is_some()
+                {
+                    continue;
+                }
+                let name = sim.s.data.people[i].name.clone();
+                let here = station(&sim, e.room);
+                let watched = here
+                    .as_ref()
+                    .and_then(|to| one.get(to).cloned())
+                    .is_some_and(|n| n == name);
+                if watched && visiting.get(&i) == here.as_ref() {
+                    note(
+                        &mut logs,
+                        here.as_ref().unwrap(),
+                        format!(
+                            "  day {:>3} {:>4} #{:<5} {:<20} {:<18} {}",
+                            e.time / 1440 + 1,
+                            e.time % 1440 / 60,
+                            e.id,
+                            format!("{}/{}", e.system, e.kind),
+                            sim.s.data.rooms[e.room].key,
+                            e.detail
+                        ),
+                    );
+                }
+                match &here {
+                    Some(to) => {
+                        let kind = match &e.payload {
+                            Payload::Heard { channel } => {
+                                format!("{}/heard {channel}", e.system)
+                            }
+                            _ => format!("{}/{}", e.system, e.kind),
+                        };
+                        if visiting.contains_key(&i) {
+                            *doing.entry((to.clone(), kind)).or_default() += 1;
+                        }
+                        if let Some(why) = reason.remove(&i) {
+                            visiting.insert(i, to.clone());
+                            *trips.entry((to.clone(), why.clone())).or_default() += 1;
+                            villagers += 1;
+                            if !one.contains_key(to) {
+                                one.insert(to.clone(), name.clone());
+                                note(&mut logs, to, format!("day {} {why}", e.time / 1440 + 1));
+                            }
+                        }
+                    }
+                    None => {
+                        if let Some(to) = visiting.remove(&i)
+                            && one.get(&to).is_some_and(|n| *n == name)
+                        {
+                            note(
+                                &mut logs,
+                                &to,
+                                format!(
+                                    "  day {:>3} {} is back in {}",
+                                    e.time / 1440 + 1,
+                                    name,
+                                    sim.s.data.settlements[sim.s.data.district(e.room)].key
+                                ),
+                            );
+                        }
+                    }
+                }
+                if e.kind == "heard"
+                    && matches!(e.payload, Payload::Heard { channel: 3 })
+                    && notice.len() < 3
+                {
+                    notice.push(format!(
+                        "  day {:>3} {:>4} #{:<6} {} reads the notice at the {}",
+                        e.time / 1440 + 1,
+                        e.time % 1440 / 60,
+                        e.id,
+                        name,
+                        sim.s.data.rooms[e.room].key
+                    ));
+                }
+                if let Payload::Decision(plan) = &e.payload
+                    && here.is_none()
+                    && plan.act == Personal
+                    && station(&sim, plan.to).is_some()
+                {
+                    reason.insert(
+                        i,
+                        format!(
+                            "day {}: {} chose a free day at {}",
+                            e.time / 1440 + 1,
+                            sim.s.data.people[i].name,
+                            sim.s.data.rooms[plan.to].key
+                        ),
+                    );
+                }
+            }
+        }
+        println!(
+            "{villagers} visits to a station by a resident of the two villages in {DAYS} days"
+        );
+        for ((to, why), n) in &trips {
+            println!("  {n:>3} {to:<10} {why}");
+        }
+        println!("what those residents are recorded doing while at a station:");
+        let mut doing: Vec<_> = doing.into_iter().collect::<Vec<_>>();
+        doing.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        for ((to, kind), n) in doing.iter().filter(|(_, n)| *n > 2) {
+            println!("  {n:>4} {to:<10} {kind}");
+        }
+        if !notice.is_empty() {
+            println!("who read the notice at the lighthouse, and when:");
+            for line in &notice {
+                println!("{line}");
+            }
+        }
+        for (to, log) in &logs {
+            println!("the first recorded visit to {to}, by {}:", one[to]);
+            for line in log {
+                println!("{line}");
+            }
+        }
+        sim.check();
+    }
+}

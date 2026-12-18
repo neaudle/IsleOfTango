@@ -41,17 +41,35 @@ impl Sim {
             "weather",
             "heard",
             None,
-            ["on the radio", "at the quay notice", "from a neighbour"][channel as usize].into(),
+            [
+                "on the radio",
+                "at the quay notice",
+                "from a neighbour",
+                "at the station notice",
+            ][channel as usize]
+                .into(),
             Payload::Heard { channel },
             vec![],
         );
     }
     /// What a resident picks up where they have arrived: the radio at home
-    /// (some do not keep it on) and the notice at the ferry quay.
+    /// (some do not keep it on), the notice at the ferry quay, the board by the
+    /// landing place of a station reached on foot, where the keeper posts the
+    /// bulletin for the relief that walks out, and a neighbour who has it.
     pub(super) fn pick_up_bulletin(&mut self, i: Id, at: Id) {
         let seed = self.s.seed;
-        if matches!(self.s.data.rooms[at].portal, Portal::Ferry) {
-            self.hear_bulletin(i, 1);
+        // The news is pinned up where people land: on the ferry quay, and at
+        // the landing place of a station reached by one trail, where the keeper
+        // posts the bulletin for the relief that walks out.
+        let notice = match self.s.data.rooms[at].portal {
+            Portal::Ferry => Some(1),
+            Portal::Trail => {
+                (self.s.data.index.towns[self.s.data.district(at)].center == at).then_some(3)
+            }
+            _ => None,
+        };
+        if let Some(channel) = notice {
+            self.hear_bulletin(i, channel);
         } else if at == self.s.data.people[i].home
             && draw(seed, i, self.bulletin_issued() + 51) % 100 < 75
         {
@@ -139,6 +157,35 @@ impl Sim {
         }
         None
     }
+}
+
+/// A visitor who walks nine kilometres out to the lighthouse reads the day's
+/// weather off the station's own notice, and carries it home; standing in their
+/// own village hall teaches them nothing.
+#[test]
+fn a_walk_out_to_the_lighthouse_brings_home_the_day_s_weather() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let (yard, hall) = (
+        crate::tests::room(&sim.s.data, "light-yard"),
+        crate::tests::room(&sim.s.data, "bay-pavilion"),
+    );
+    assert!(
+        sim.s.data.people[0].machine.is_none(),
+        "a body, not an Icon"
+    );
+    assert_ne!(sim.s.data.people[0].home, hall, "no radio here");
+    crate::tests::relocate(&mut sim, 0, yard);
+    sim.pick_up_bulletin(0, yard);
+    let heard = sim.state().events.back().unwrap();
+    assert_eq!((heard.actor, heard.kind.as_str()), (0, "heard"));
+    assert_eq!(heard.room, yard, "read where the trail arrives");
+    assert_eq!(heard.detail, "at the station notice");
+    assert!(matches!(heard.payload, Payload::Heard { channel: 3 }));
+    assert_eq!(sim.get(0).heard, sim.bulletin_issued());
+    // The same resident, in the village hall with the radio left at home.
+    let events = sim.state().stats.events;
+    sim.pick_up_bulletin(0, hall);
+    assert_eq!(sim.state().stats.events, events, "a hall keeps no notice");
 }
 
 #[test]

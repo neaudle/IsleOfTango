@@ -1,5 +1,20 @@
 # Development handoff
 
+## 17 December 2026 / LighthousePurpose: one observed trip to a station (open)
+
+Objective: on main, find one observed trip by a village resident to Storm Cape
+Light or Kittiwake, with the reason they set out for it and what they are
+recorded doing on arrival, then add one small missing causal link on that trip
+- or report the evidence that the link is already there. Keep the authored
+route and the ferry's wind and fog limits as they are; do not touch the
+`contacts_min` gate in `sim_doctor/tests/evaluation.rs`. One slice only.
+
+Tool: measurement test `outposts::station_tests::station_visits`
+(`cargo test -j 2 --release -p sim_core --locked station_visits -- --ignored --nocapture`)
+- seed 42, 60 days, village residents only, reads typed events (decision,
+arrival, then everything logged at the station). Status: written, first build
+failed on a deref in the test's own report block; fixed, re-running.
+
 ## 17 December 2026 / Preview playtest feedback (open)
 
 User report from the merged desktop preview; causes are not yet verified. Handoff only; do not automatically launch work.
