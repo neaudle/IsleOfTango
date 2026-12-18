@@ -241,7 +241,7 @@ impl Sim {
         self.s.things = self.things.records();
         self.s.thing_next = self.things.next;
     }
-    fn kind_of(&self, serial: u32) -> &ThingKind {
+    pub(crate) fn kind_of(&self, serial: u32) -> &ThingKind {
         let e = self.things.index[&serial];
         &self.s.data.thing_kinds[self.things.world.get::<Of>(e).unwrap().0]
     }
