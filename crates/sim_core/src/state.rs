@@ -455,6 +455,10 @@ pub struct Stats {
     #[serde(default)]
     pub skills: SkillLedger,
     pub example: Option<String>,
+    /// Packed servings shared between the two residents of one coast outing.
+    /// Appended last, defaulting to 0 for older saves.
+    #[serde(default)]
+    pub shared: u64,
 }
 /// One row per resource. All three quantities are kilograms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

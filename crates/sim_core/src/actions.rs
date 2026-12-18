@@ -668,6 +668,11 @@ impl Sim {
                 // when it ends.
                 let k = plan.errand.unwrap();
                 self.edit(i).errand = Some(k);
+                // Where the body has come out to the coast for the day, the
+                // minute the outing begins at the water is the minute the pair
+                // of them standing there eat off the one packed serving one of
+                // them carried out, if they came out with a serving in hand.
+                self.share_packed_serving(i);
                 self.s.data.errands[k].minutes
             }
             Personal => self

@@ -321,6 +321,17 @@ pub enum Payload {
         moved: Vec<(Id, i32)>,
     },
     Failure,
+    /// One packed serving two residents ate off one pair of hands at the place
+    /// they both came out to for the same coast outing: `item` is the serving
+    /// spent, `peer` the hands it was shared with, `errand` the outing, and
+    /// `relief` the minutes of hunger it takes off EACH of the pair. Appended
+    /// after `Failure` so older variants keep their positions.
+    Shared {
+        item: Id,
+        peer: Id,
+        errand: Id,
+        relief: i32,
+    },
 }
 /// What a falling-out was about.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

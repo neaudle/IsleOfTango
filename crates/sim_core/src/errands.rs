@@ -146,6 +146,112 @@ impl Sim {
         best.filter(|&(_, _, appeal)| appeal > 8)
     }
 
+    /// The one serving two residents eat off one pair of hands at the place a
+    /// coast outing is done at, on the one minute they are both standing there
+    /// and the outing begins: the hands that walked out to the water with a
+    /// packed serving give the serving they carried out, and it is worth half
+    /// what it is authored to be worth to EACH of the pair. One serving leaves
+    /// the island's hands and the two of them are eased by its whole worth
+    /// between them. Nothing is cooked, fetched, bought or packed by it, the
+    /// outing's own minutes are not spent on it, and the pair of hands that gave
+    /// it up walk home as hungry as anybody who has eaten half his dinner.
+    pub(super) fn share_packed_serving(&mut self, i: Id) -> bool {
+        let (k, room) = match (self.get(i).errand, self.get(i).room) {
+            (Some(k), room) => (k, room),
+            (None, _) => return false,
+        };
+        // A day out on the coast, by the content's own word for it: this is the
+        // shore the outing's authored `venue` names. No other outing is shared
+        // over, and no place is walked to for the sake of sharing.
+        if self.s.data.errands[k].venue != "shore" || self.s.data.people[i].machine.is_some() {
+            return false;
+        }
+        // The serving is the packed one the body carried out for the day - the
+        // very portion the island wraps at the counter before a day abroad
+        // (`packed` in `actions.rs`), spent here and not on the walk home. A body
+        // who came out with nothing in their hands has nothing to share, and a
+        // meal that lies in a bag and not in the hands is not carried out to be
+        // eaten on the sand.
+        let Some(item) = self.carried_meal(i) else {
+            return false;
+        };
+        let Some(j) = self.outing_peer(i, k, room) else {
+            return false;
+        };
+        // The portion set aside for the body's own meal is not theirs to give.
+        if self.get(i).packed == Some(item) && self.get(i).inventory[item].count <= 1 {
+            return false;
+        }
+        // One serving between the two of them: it leaves the hands that carried
+        // it, and eases each of the pair by half of the minutes it is worth.
+        let (relief, dish, place, both) = (
+            (self.s.data.items[item].hunger / 2).max(1),
+            self.s.data.items[item].name.clone(),
+            self.s.data.rooms[room].name.clone(),
+            (
+                self.s.data.people[i].name.clone(),
+                self.s.data.people[j].name.clone(),
+            ),
+        );
+        // Both of the pair must be hungry enough to be eased by their half; a
+        // full body is not fed a serving it has no need of.
+        if self.get(i).hunger < relief || self.get(j).hunger < relief {
+            return false;
+        }
+        // Spent from the hands if held there, else from the bag it was carried
+        // out in: never from a count that is not there.
+        if self.get(i).inventory[item].count > 0 {
+            self.edit(i).inventory[item].count -= 1;
+        } else if let Some(bag) = self.bag_with(i, item) {
+            self.s.container_inventory[bag][item].count -= 1;
+        } else {
+            return false;
+        }
+        self.s.stats.item_used += 1;
+        self.s.stats.shared += 1;
+        for who in [i, j] {
+            let a = self.edit(who);
+            a.hunger = (a.hunger - relief).max(0);
+        }
+        let (first, second) = both;
+        let told = format!("{first} shared a packed {dish} with {second} at the {place}");
+        let id = self.log(
+            i,
+            "meal",
+            "shared",
+            Some(j),
+            told.clone(),
+            Payload::Shared {
+                item,
+                peer: j,
+                errand: k,
+                relief,
+            },
+            vec![],
+        );
+        self.remember(i, id, told);
+        self.remember(
+            j,
+            id,
+            format!("{second} shared the packed {dish} {first} had carried out, at the {place}"),
+        );
+        true
+    }
+    /// The one pair of hands standing in `room` whose own plan is this very
+    /// outing at this very place. The plan names the outing by its ordinal, so
+    /// the peer is read off the island's own book of plans and not off nearness:
+    /// a neighbour who came down to the sand for their own reasons is not one of
+    /// them, and a body still walking to the outing is not in the room yet.
+    fn outing_peer(&self, i: Id, k: Id, room: Id) -> Option<Id> {
+        self.occupants(room).iter().copied().find(|&j| {
+            j != i
+                && self.get(j).errand != Some(k)
+                && self.s.data.people[j].machine.is_none()
+                && self.get(j).plan.as_ref().is_some_and(|plan| {
+                    plan.act == Personal && plan.to == room && plan.errand == Some(k)
+                })
+        })
+    }
     /// Settle an errand the resident has just spent `minutes` on at `room`.
     pub(super) fn complete_errand(&mut self, i: Id, k: Id, room: Id, minutes: u64) {
         let now = self.s.clock.now;
@@ -436,6 +542,180 @@ mod tests {
         // And the same errand is not taken again within three days.
         sim.s.clock.now = now + 1440;
         assert!(sim.errand_offer(0).is_none_or(|(next, _, _)| next != k));
+    }
+    /// The one serving two residents at one coast outing eat off one pair of
+    /// hands: measured off the serving that really leaves the hands, the hunger
+    /// it really takes off each of the pair, and the two residents who really
+    /// sat down to it at the water.
+    #[test]
+    fn two_residents_at_one_coast_outing_share_one_packed_serving() {
+        let mut sim = Sim::new(7, VILLAGE);
+        // The coast outing and the shore it is done at, both read off content:
+        // an authored outing whose authored venue is the shore, and two pairs of
+        // hands of the one settlement the island sends out on a free day.
+        let k = sim
+            .s
+            .data
+            .errands
+            .iter()
+            .position(|e| e.venue == "shore" && !e.indoor && !e.low_tide)
+            .expect("the island authors a day out on the coast");
+        let (i, j, room, local) = (0..sim.s.data.settlements.len())
+            .find_map(|d| {
+                let room = *sim.s.data.errands[k].venue_room.get(d)?;
+                let hands: Vec<_> = (0..sim.s.data.people.len())
+                    .filter(|&p| {
+                        sim.s.data.people[p].machine.is_none()
+                            && sim.s.data.district(sim.s.data.people[p].home) == d
+                    })
+                    .collect();
+                (hands.len() > 1).then_some((hands[0], hands[1], room, d))
+            })
+            .expect("a settlement of two pairs of hands with a shore to walk to");
+        assert_eq!(sim.s.data.district(room), local, "their own shore");
+        // The meal the body packed for the day: a dish of the island's own,
+        // wrapped at the counter before a day abroad and carried out in hand.
+        let item = sim
+            .s
+            .data
+            .items
+            .iter()
+            .position(|it| it.category == "meal")
+            .expect("the island packs meals");
+        let worth = sim.s.data.items[item].hunger;
+        for &who in &[i, j] {
+            crate::tests::relocate(&mut sim, who, room);
+            sim.edit(who).hunger = 400;
+        }
+        sim.edit(i).inventory[item].count = 1;
+        // The premise, read off the island: one pair of hands stands at the
+        // water with the one packed serving they carried out, the other with
+        // nothing in their hands at all.
+        assert_eq!(sim.carried_meal(i), Some(item));
+        assert_eq!(sim.carried_meal(j), None);
+        assert_eq!(sim.get(j).inventory[item].count, 0);
+        let plan = Plan {
+            packed: None,
+            act: Personal,
+            to: room,
+            peer: None,
+            score: 0,
+            errand: Some(k),
+            chore: None,
+        };
+        let servings = |sim: &Sim| -> usize {
+            (0..sim.s.data.people.len())
+                .map(|p| sim.get(p).inventory[item].count)
+                .chain(
+                    (0..sim.s.data.containers.len())
+                        .map(|c| sim.s.container_inventory[c][item].count),
+                )
+                .sum()
+        };
+        let (before, used) = (servings(&sim), sim.s.stats.item_used);
+        // One pair of hands at the water is not a meal for two: the island runs
+        // the arrival with the neighbour bound for nothing, and the serving
+        // stays in the bag it was carried out in.
+        sim.edit(j).plan = None;
+        sim.run_plan(i, plan.clone());
+        assert_eq!(
+            sim.get(i).inventory[item].count,
+            1,
+            "a lone body at the water keeps the serving for the walk home"
+        );
+        assert_eq!(sim.s.stats.shared, 0);
+        // A neighbour who is not hungry has no need of half a serving, so the
+        // serving is not spent on them.
+        sim.edit(j).plan = Some(plan.clone());
+        sim.edit(j).hunger = 0;
+        sim.run_plan(i, plan.clone());
+        assert_eq!(sim.get(i).inventory[item].count, 1, "no need, no sharing");
+        assert_eq!(sim.s.stats.shared, 0);
+        sim.edit(j).hunger = 400;
+        // The same arrival on the same minute, with the one difference that the
+        // neighbour stands there bound for the very same outing at the very same
+        // place - and the one serving the pair of them carried out is eaten
+        // between them.
+        sim.edit(j).plan = Some(plan.clone());
+        sim.run_plan(i, plan);
+        // The real serving: the packed serving the body carried out is the one
+        // that was eaten, the island holds one serving fewer of it, and the hands
+        // it was shared with carried none out to begin with.
+        assert_eq!(
+            sim.get(i).inventory[item].count,
+            0,
+            "the serving given away is the one that was carried out"
+        );
+        assert_eq!(sim.get(j).inventory[item].count, 0);
+        assert_eq!(servings(&sim), before - 1, "one serving between two");
+        assert_eq!(sim.s.stats.item_used, used + 1);
+        // The real relief: each of the pair is eased by half of what the serving
+        // is authored to be worth, so the two of them together are eased by its
+        // whole worth and a serving is not made into two by being shared.
+        assert_eq!(sim.get(i).hunger, 400 - worth / 2);
+        assert_eq!(sim.get(j).hunger, 400 - worth / 2);
+        // The real pair of hands: one telling, told by the hands that carried the
+        // serving, naming the hands it was shared with, at the water, on the
+        // minute the outing begins there - and both of them remember it.
+        let told: Vec<_> = sim
+            .s
+            .events
+            .iter()
+            .filter(|e| e.system == "meal" && e.kind == "shared")
+            .cloned()
+            .collect();
+        assert_eq!(told.len(), 1, "one serving, one telling");
+        let e = &told[0];
+        assert_eq!(
+            (e.actor, e.peer, e.room, e.time),
+            (i, Some(j), room, sim.s.clock.now)
+        );
+        assert!(
+            matches!(e.payload, Payload::Shared { item: spent, peer, errand, relief }
+                if spent == item && peer == j && errand == k && relief == worth / 2),
+            "{:?}",
+            e.payload
+        );
+        assert_eq!(sim.s.stats.shared, 1);
+        for who in [i, j] {
+            assert!(
+                sim.get(who).memories.iter().any(|(id, _)| *id == e.id),
+                "resident {who} sat down to the serving"
+            );
+        }
+        let fed: std::collections::BTreeSet<_> = told
+            .iter()
+            .flat_map(|t| [Some(t.actor), t.peer])
+            .flatten()
+            .collect();
+        assert_eq!(
+            fed,
+            [i, j]
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>(),
+            "the serving fed exactly the pair of them"
+        );
+        // And the outing the pair came out for is untouched by it: the day out at
+        // the water is what the island goes on spending.
+        assert_eq!((sim.get(i).act, sim.get(i).errand), (Personal, Some(k)));
+        sim.check();
+        // What the island makes of the rule on its own, measured and not assumed:
+        // a fortnight of the seed-7 island, whole.
+        let mut island = Sim::new(7, VILLAGE);
+        let (mut shared, mut seen) = (0u64, 0u64);
+        for day in 1..=15u64 {
+            island.advance(day * 1440);
+            shared += island
+                .state()
+                .events
+                .iter()
+                .filter(|e| e.id > seen && e.system == "meal" && e.kind == "shared")
+                .count() as u64;
+            seen = island.state().stats.events;
+        }
+        eprintln!(
+            "one serving of item {item} is worth {worth} minutes of hunger; a fortnight of the whole island shared {shared} packed servings at a coast outing"
+        );
     }
 
     #[test]
