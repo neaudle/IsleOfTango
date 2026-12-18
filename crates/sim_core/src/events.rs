@@ -219,6 +219,9 @@ pub enum Payload {
     Learned {
         specialty: Id,
     },
+    AskedSpecialty {
+        specialty: Id,
+    },
     Pastime {
         trial: Trial,
         hobby: Id,
