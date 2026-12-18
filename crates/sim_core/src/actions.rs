@@ -59,8 +59,12 @@ impl Sim {
                 self.deliver(i);
             }
             // A part carried for a station's order is put on that station's own
-            // shelf, once, whoever walks it over.
-            if self.get(i).order.is_some_and(|line| line.to == to) {
+            // shelf, once, whoever walks it over - and by one hand only: when
+            // the walk was the order's own plan, that plan is what fills it.
+            let a = self.get(i);
+            if a.order.is_some_and(|line| line.to == to)
+                && !a.plan.as_ref().is_some_and(|plan| plan.act == Supply)
+            {
                 self.fill_order(i);
             }
         }
@@ -509,6 +513,12 @@ impl Sim {
             return;
         }
         if plan.act == Supply {
+            // A keeper who set out before the depot set the lamp aside takes
+            // the walk's other half in hand here, on the minute they stand in
+            // the room the part was said to lie in.
+            if self.get(i).order.is_none() && !self.reserve_for_order(i) {
+                return self.fail(i, "no station order to walk");
+            }
             // Arrived where the part was said to lie: what the depot gave up is
             // taken in hand, as far as it has given it up. Arrived where the
             // part was asked for, with it in hand: the same walk walked back,
@@ -518,6 +528,9 @@ impl Sim {
                 self.lift_order(i);
             } else if carried.is_some_and(|line| line.to == to) {
                 self.fill_order(i);
+                // Putting the lamp down (or keeping it if the shelf is full)
+                // completes this plan. The keeper must rejoin the clock.
+                self.start(i, Wait, to, 5);
             } else {
                 self.fail(i, "no station order to walk");
             }

@@ -763,8 +763,12 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
     let mut stories = Stories::default();
     let mut shared = 0;
     let mut prior = 0;
-    while sim.state().clock.now < 1440 * 12 {
-        sim.advance((sim.state().clock.now + 60).min(1440 * 12));
+    // Three weeks, not a fortnight: the help this story needs is one the island
+    // writes at the harbor quay, and the bay keeper's walks over the cape move
+    // the hour a pair of hands meet there. A fortnight has caught it and a
+    // fortnight has missed it; a working summer at the quay has not.
+    while sim.state().clock.now < 1440 * 21 {
+        sim.advance((sim.state().clock.now + 60).min(1440 * 21));
         for e in sim.state().events.iter().filter(|e| e.id > prior) {
             if let Payload::Exchange { aid: Some(aid), .. } = &e.payload {
                 let d = &sim.state().data;
@@ -1462,3 +1466,166 @@ fn resolved_hobby_trial_is_told_after_practice() {
     assert!(text.contains("After hours"), "{text}");
     assert!(text.contains("chose ") && text.contains(" over "), "{text}");
 }
+
+/// Temporary diagnostic for the Harbor-filtered bench chronicle.
+#[test]
+fn rec13_trace_harbor_bench() {
+    let mut out = String::new();
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut stories = Stories::default();
+    let mut prior = 0;
+    let mut shared = 0;
+    let mut watch: Vec<(u64, Vec<Id>)> = Vec::new();
+    let mut probe = String::new();
+    while sim.state().clock.now < 1440 * 12 {
+        sim.advance((sim.state().clock.now + 60).min(1440 * 12));
+        for e in sim.state().events.iter().filter(|e| e.id > prior) {
+            if matches!(e.id, 12481 | 12721 | 12723) {
+                probe.push_str(&format!("EVENT {:?}\n", e));
+            }
+            if matches!(e.id, 12721 | 12723) {
+                let root = stories.hand_of(e);
+                probe.push_str(&format!(
+                    "PROBE ev {} actor {} root {:?} caused_by {:?} owed {:?}\n",
+                    e.id,
+                    e.actor,
+                    root,
+                    stories.caused_by(e, 12481),
+                    stories.owing.get(&e.actor)
+                ));
+            }
+            for (from, ids) in watch.iter() {
+                if ids.contains(&e.actor) && e.time >= *from && e.time < from + 180 {
+                    let d = &sim.state().data;
+                    out.push_str(&format!(
+                        "WATCH from {from} ev {} t {} {} at {} {:?}\n",
+                        e.id,
+                        e.time,
+                        d.people[e.actor].name,
+                        d.rooms[e.room].key,
+                        e.payload
+                    ));
+                }
+            }
+            if let Payload::Exchange { aid: Some(aid), .. } = &e.payload {
+                let d = &sim.state().data;
+                let bench = d.people[aid.helper].job == e.room
+                    && d.people[aid.recipient].job == e.room
+                    && d.recipes.iter().any(|job| job.work_room == e.room);
+                if bench {
+                    shared += 1;
+                    out.push_str(&format!(
+                        "AID id {} t {} day {} room {} at {} bench helper {} ({}) recipient {} ({})\n",
+                        e.id,
+                        e.time,
+                        e.time / 1440,
+                        d.rooms[e.room].key,
+                        d.settlements[d.district(e.room)].name,
+                        aid.helper,
+                        d.people[aid.helper].name,
+                        aid.recipient,
+                        d.people[aid.recipient].name,
+                    ));
+                    if d.rooms[e.room].key == "reach-harbor" {
+                        watch.push((e.time, vec![aid.helper, aid.recipient]));
+                    }
+                }
+            }
+            stories.observe(e);
+        }
+        prior = sim.state().stats.events;
+    }
+    out.push_str(&format!("shared help at a shared bench: {shared}\n"));
+    out.push_str(&probe);
+    let d = &sim.state().data;
+    for (root, hand) in &stories.hands {
+        let told = stories.bench_help(d, hand).is_some();
+        let p = &hand.asked;
+        if d.rooms[p.room].key != "reach-harbor" {
+            continue;
+        }
+        let chain = &stories.threads[root];
+        out.push_str(&format!(
+            "HAND root {root} asked {} t {} bench {} told {told} worked {}\n",
+            p.id,
+            p.time,
+            d.rooms[p.room].key,
+            hand.worked.len()
+        ));
+        for hour in &hand.worked {
+            out.push_str(&format!(
+                "  WORKED hour {} actor {} {} at {} {:?}\n",
+                hour.id,
+                hour.actor,
+                d.people[hour.actor].name,
+                d.rooms[hour.room].key,
+                hour.payload
+            ));
+        }
+        for e in chain {
+            out.push_str(&format!(
+                "  CHAIN ev {} {} {} at {} {:?}\n",
+                e.id,
+                e.actor,
+                d.people[e.actor].name,
+                d.rooms[e.room].key,
+                e.payload
+            ));
+        }
+    }
+    for limit in [60usize, 20000usize] {
+        for who in [None, Some("harbor")] {
+            let text = stories.render(&sim, who, limit);
+            out.push_str(&format!(
+                "RENDER follow {who:?} limit {limit}: rows {} bench {}\n",
+                text.lines().filter(|l| l.starts_with("**Day")).count(),
+                text.lines()
+                    .filter(|l| l.contains("A hand at the bench"))
+                    .count()
+            ));
+            for line in text
+                .lines()
+                .filter(|l| l.contains("A hand at the bench"))
+            {
+                out.push_str(&format!("  ROW {}\n", line.trim()));
+            }
+        }
+    }
+    std::fs::write(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/rf-trace.txt"),
+        out,
+    )
+    .expect("trace written");
+}
+
+/// Temporary diagnostic for the material-walk story's trial verdict.
+#[test]
+#[ignore]
+fn rec13_trace_walk_story() {
+    for days in [3u64, 5, 7, 10, 14] {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut stories = Stories::default();
+        let mut trials = 0;
+        let mut pastime = 0;
+        let mut prior = 0;
+        while sim.state().clock.now < 1440 * days {
+            sim.advance((sim.state().clock.now + 60).min(1440 * days));
+            for event in sim.state().events.iter().filter(|e| e.id > prior) {
+                if matches!(&event.payload, Payload::Pastime { .. }) {
+                    pastime += 1;
+                }
+                stories.observe(event);
+            }
+            prior = sim.state().stats.events;
+        }
+        let text = stories.render(&sim, None, 500);
+        println!(
+            "WALK {days} days: {pastime} resolved trials, hours {}, meal {}",
+            text.contains("After hours"),
+            text.contains("chose ") && text.contains(" over ")
+        );
+    }
+}
+
+
+
