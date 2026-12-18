@@ -165,7 +165,7 @@ impl Sim {
                 assert!(a.hunger == 0 && !matches!(a.act, Eat | Sleep))
             }
             if a.act == Work {
-                assert!(a.room == p.job || self.s.data.field_workplace(a.room) == Some(p.job))
+                assert!(a.room == p.job || self.s.data.field_workplace(a.room, p.job))
             }
             if a.act == Sleep {
                 assert_eq!(a.room, p.home)

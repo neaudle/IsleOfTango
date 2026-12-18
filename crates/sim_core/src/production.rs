@@ -15,7 +15,8 @@ impl Sim {
     pub(super) fn complete_work(&mut self, i: Id, work: Id) {
         // At a far harvest site only the harvest is done; the workplace keeps
         // its crafting, repairs and hauling for the days spent at its bench.
-        if let Some(job) = self.s.data.field_workplace(work) {
+        let job = self.s.data.people[i].job;
+        if self.s.data.field_workplace(work, job) {
             return self.harvest(i, job);
         }
         if !self.craft_at(i, work) && !self.maintain(i, work) && !self.haul(i, work) {
