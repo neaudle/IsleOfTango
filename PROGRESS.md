@@ -1,3 +1,7 @@
+# Preview harbor approach (unmerged branch)
+
+A rendered quay and apron join the landward end of the hand-placed harbor pier to its service yard. Seed 42 minute 5100 before and after captures are in `docs/visual/preview-shore/`. This is presentation only; the water shading seam and house slope and zoom investigations remain open.
+
 # A logbook for the island
 
 `--logbook` adds five views to the CLI observer, with a single filter for names and places and event numbers for tracing the accounts. The seed-42 month shows Sam Lim taking Skua to Ribbon Beds (#223526), Eli Watt harvesting 6 kg of groundfish after taking Murre out (#222880, #223676), and Tess Pike mending the split seam recorded on Fulmar (#215904, #216269). The forecast changes Ola Brandt's plan from time off to a conversation at the Pavilion (#209037, #209038). Tao Li makes a hand sledge from basalt and salvaged cable and puts it in the Workshop tool cabinet (#223725). Lee Kwon's attempt at mending at home comes to nothing (#216776). The same 30-day run shows all five sections, and following Fulmar shows its voyages and repair history.

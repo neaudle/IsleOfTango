@@ -519,6 +519,26 @@ pub fn setup(
                 None,
             );
         }
+        // Retain the landward edge of the preview-only slip. The open end of
+        // the basin stays clear; this wall joins the pier to the dry apron.
+        make(
+            &cube,
+            0x747b77,
+            Vec3::new(x + 1., 0.02, 370.),
+            id,
+            Vec3::new(27., 0.24, 51.),
+            None,
+        );
+        let quay = Vec3::new(x - 12., -1.7, 370.);
+        make(&cube, 0x626866, quay, id, Vec3::new(3., 3.8, 51.), None);
+        make(
+            &cube,
+            0x8a8980,
+            Vec3::new(x - 12., 0.25, 370.),
+            id,
+            Vec3::new(4., 0.2, 51.),
+            None,
+        );
         let pier = Vec3::new(x - 34., -0.26, 370.);
         make(&cube, WOOD, pier, id, Vec3::new(158., 0.8, 14.), None);
         if town.key == "reach" {
