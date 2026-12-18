@@ -1,5 +1,81 @@
 # Development handoff
 
+## 18 December 2026 / FMarketOrders: BLOCKED - the market here has no orders, and no order can be answered by it (no code changed, no test written, no code commit)
+
+Objective (overnight task FMarketOrders): fulfil ONE already-open local order by transferring ONE
+real in-stock item through the existing market path, with ONE focused check proving the ownership
+change and that exactly one payment moved; report the missing prerequisite if there is no order
+path. Measured at `0157f15` (branch `cline/continuous-20261217`, clean tree) with `git show
+HEAD:<path>` and `git grep -n ... [main] -- crates` only; no branch change, main read by `git
+show`/`git grep` only.
+
+There is no order the market can answer, and every noun in that sentence is code this task forbids
+me to add:
+
+* **"already-open local order" - the only order book is the supply book, and the market side has
+  nothing that can stand open.** `state.rs:71 pub struct Order { part, depot, station, asked,
+  filled, carrier, reserved }` is documented as "a station's store short of one part, the depot it
+  was asked of, and the minute the walk brought it"; `self.s.orders.push(Order {` is at
+  `supply.rs:408` and nowhere else (inside `write_orders`, the midnight count), and `git grep -n
+  "s\.orders" -- crates` hits `supply.rs` and its tests. It names no buyer, no wanted item, no
+  price and no money. On the market side `git grep -n -E "struct Wanted|shopping_list|bought|Chore"
+  -- crates` hits nothing in this checkout - those are main's `chores.rs:200 shopping_list`,
+  `:459 price_of`, `:980 fn shop` with `items[k].price` - so writing a demand record is exactly the
+  order path this task says not to build.
+* **"the existing market path" - it is one function, and it takes no order.** `economy.rs:23
+  peer_sale(i, j)` is the whole of it, called from `social.rs:106` in the middle of a conversation
+  and from the module's own test only. It moves a spare (`stack.count > 1`) of `category == "meal"`
+  from one pair of hands into the other's (`economy.rs:31-33`, `:68-70`) and prices it at the
+  hard-coded `price: 1` (`economy.rs:94`), the same `1` the balances move by (`:6`, `:81-82`). It
+  reads no container's stock (`State::stock`, `state.rs:462`, is the island's count of stored
+  goods; `inventory.rs` is the only reader), reads no price off content (`git grep -n price --
+  crates/sim_core/src/content.rs`: no hit), and is reached only from `Act::Talk` - `Act`
+  (`state.rs:6-24`) ends at `Fetch` and `Supply`, so there is no shopping, buying, selling,
+  market-stall, order or pick-up act, and `docs/FEATURES.md:164` says the same in its own words:
+  "there is no employer treasury or general market".
+* **"one real in-stock item" - the market path can only move a stack that is already carried.**
+  `inventory.rs:5 pub struct ItemStack { count, uses }` counts goods per item slot per holder, so a
+  sold meal is a count, not an individual; per-thing identity exists only for `things`
+  (`things.rs:58 Placed` - boats), which nothing sells.
+* **"one proof of ownership" - nothing in this checkout can own a thing.** `git grep -n -E
+  "Owner|ObjectAct|set_owner|spawn_object|pub owner" -- crates` hits only
+  `sim_preview/src/panel.rs:569` ("Ownership and object condition unavailable"). The only ownership
+  a sale can show here is `Agent::inventory[k].count`, and the only payment is `Agent::money`
+  (`state.rs:236`); both are already asserted by the existing `economy.rs:108
+  sale_and_barter_conserve_goods_and_money`, which is the whole of this lane's economy test.
+
+The same gap the ShopPartsCounter rounds and ShopRepairPickup measured, re-measured at this HEAD:
+the registry, ownership, authored price and the buy act are main-only (`c1fdb7b` and its
+descendants - `things.rs::{Owner, Owned, Instance}`, `objects.rs::{spawn_object, set_owner}`,
+`chores.rs::{Wanted, shopping_list, price_of, shop}`), and `git merge-base --is-ancestor c1fdb7b
+HEAD` still exits 1, so a market-order test would not compile here.
+
+The slice, for whoever picks it up (a two-commit job on a HEAD descending from `c1fdb7b`). Note
+first that main has no open order either: its `shopping_list(i)` recomputes a `Vec<Wanted>` on the
+minute the chore is scored (`chores.rs:200`, read at `:381` and `:985`) and `shop` pays out of the
+buyer's `money` in the same branch it takes the item off the shop's container (`:1008-1010`), so no
+line of any book stands open anywhere. First commit: a demand record in the buyer's own keeping
+(the `Word`/`Request` pattern at `state.rs:122` and `:142`, plus one `Stats` counter) naming the
+wanted item, the settlement it was asked in and the minute it was spoken, spent when answered.
+Second commit: at the authored market (`bay-market`, its `bay-market-till/stall/crates` duties and
+the `barter-at-the-market` errand at `venue = "market"` are all in content already), answer one
+standing order of that settlement through `peer_sale`'s own transfer and ONE `money` move of the
+item's authored price, and assert on the sale minute that the wanted item is one larger in the
+buyer's hands and one smaller in the seller's, that `money` moved by exactly one price between
+exactly that pair, that no second sale is counted in the run, and that the order reads answered on
+that minute and open on the minute before.
+
+Nothing was edited, so no focused test was written (it cannot compile against this HEAD) and no test
+tier beyond the prescribed `check` was run. `python scripts/verify.py check` (`cargo fmt --all --
+--check` + `cargo check --all-targets`) -> `== check: PASS in 0.8s` at `0157f15` with this entry the
+only change in the tree, one pre-existing warning (`unused variable: from`, `supply.rs:795`) and no
+error; `git diff --check` clean. The open `sim_cli
+stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited` failure was not
+touched, not weakened, and stays open. Only this handoff entry was changed, and committed; no other
+checkout, no `main` change, no merge, no push, and `LighthousePurpose`'s worktree was left untouched,
+so a window without live overlap was never observed.
+
+
 ## 18 December 2026 / FWorkshopHours: the workshop's own hands keep the shut counter open for one late visitor (done, one focused check, committed)
 
 Objective (overnight task FWorkshopHours): let ONE workshop worker already on
