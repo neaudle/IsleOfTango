@@ -381,6 +381,18 @@ impl Follow {
                 g.steps
             ));
         }
+        if !a.agenda.is_empty() {
+            let steps: Vec<_> = a
+                .agenda
+                .iter()
+                .take(4)
+                .map(|st| deed(st.act, &Self::place(sim, st.to), None))
+                .collect();
+            out.push_str(&format!("Has in mind next: {}.\n", steps.join("; then ")));
+        }
+        if a.interruptions > 0 {
+            out.push_str(&format!("Pulled off course {} times so far.\n", a.interruptions));
+        }
         // Who they have come to trust, and who not.
         let mut ties: Vec<_> = a.bonds.iter().filter(|(_, b)| b.trust != 0).collect();
         ties.sort_by_key(|(_, b)| -b.trust);
