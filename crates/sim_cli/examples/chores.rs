@@ -22,6 +22,16 @@ fn main() {
         sim.advance(next.min(days * 1440));
         let seen = last;
         for e in sim.state().events.iter().filter(|e| e.id > seen) {
+            // CHORES_TRACE=<resident>,<from>,<to> prints that resident's events.
+            if let Ok(t) = std::env::var("CHORES_TRACE") {
+                let v: Vec<u64> = t.split(',').filter_map(|x| x.parse().ok()).collect();
+                if v.len() == 3 && e.actor as u64 == v[0] && e.time >= v[1] && e.time <= v[2] {
+                    println!(
+                        "{} {}/{} room {} {}",
+                        e.time, e.system, e.kind, e.room, e.detail
+                    );
+                }
+            }
             if matches!(e.system.as_str(), "chore" | "objects" | "household")
                 || (e.system == "items" && matches!(e.kind.as_str(), "bought" | "take" | "place"))
             {

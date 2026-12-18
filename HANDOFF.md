@@ -6,7 +6,7 @@ Objective: residents interact with real objects (identity, owner, wear, place), 
 
 Done and committed on the branch (db02dd4 plus follow-up): registry and objects API, households, chore engine, content (items 0157-0173, 13 chores, 27 shelf recipes), events, planner option, doctor counts housework together as contact, stories handover now reads `Payload::Object` kind `handover`. `smoke` PASSED (183) before db02dd4; the acceptance test `chores::acceptance` passes.
 
-Not done / next: run `integration` on the integration worktree (doctor month bounds were not re-measured; sim_preview/sim_inspector compile under `check --graphics`), then merge, `full --background`. Update docs/FEATURES.md and docs/ARCHITECTURE.md on landing. Open: competition event, preview pose for carried object, sweeping keeps behind dirt, chronicle prose for chores/objects beyond handovers, per-scenario focused tests (only the one 30-day acceptance test exists).
+`integration` PASSED on this branch (205 tests). One re-baseline: the doctor week (seed 42) now shows one Work/Eat reversal for keeper 78 (no chore/object involved; `evaluation.rs` allows at most 1 `oscillating`). Not done / next: merge to main, `full --background` (replay check). Update docs/FEATURES.md and docs/ARCHITECTURE.md on landing. Open: competition event, preview pose for carried object, sweeping keeps behind dirt, chronicle prose for chores/objects beyond handovers, per-scenario focused tests (only the one 30-day acceptance test exists).
 
 ## 18 December 2026 / Backlog sweep (branch claude/backlog-sweep, worktree C:\IsleOfTango-backlog-sweep)
 
