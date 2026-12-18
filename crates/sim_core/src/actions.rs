@@ -58,6 +58,11 @@ impl Sim {
             if self.get(i).carried.is_some_and(|asked| asked.to == to) {
                 self.deliver(i);
             }
+            // A part carried for a station's order is put on that station's own
+            // shelf, once, whoever walks it over.
+            if self.get(i).order.is_some_and(|line| line.to == to) {
+                self.fill_order(i);
+            }
         }
         let service = self.get(i).seat.map(|_| self.s.data.counter(old));
         if let Some(k) = service {
@@ -214,8 +219,18 @@ impl Sim {
             let builds = family;
             match act {
                 Work | Service | Assist => {
-                    self.practise(i, builds, d as u64);
-                    self.mastery(i, builds, d as u64, false);
+                    // A shift at a place that has nothing to do its named duty
+                    // with is spent in the dark: the minutes are the body's own
+                    // and the trade is not the better for them.
+                    if self.light_kept(i, to) {
+                        self.practise(i, builds, d as u64);
+                        self.mastery(i, builds, d as u64, false);
+                        // And a kept shift uses the part it was named for: the
+                        // lamp that was lit this morning is one lamp poorer.
+                        self.spend_duty_part(i, to);
+                    } else {
+                        self.light_unkept(i, to);
+                    }
                 }
                 Personal => {
                     self.take_up(i, builds, d as u64);
@@ -372,6 +387,11 @@ impl Sim {
             // walk for it is the plan.
             self.drop_ask(i);
         }
+        if plan.act != Supply {
+            // A part spoken for at the depot is only spoken for while the walk
+            // for it is the plan.
+            self.drop_order(i);
+        }
         let current_end = self.get(i).end;
         self.s.clock.queue.remove(&(current_end, i));
         let here = self.get(i).room;
@@ -429,6 +449,13 @@ impl Sim {
                 let request = self.get(i).cause;
                 self.edit(i).carried = Some(Carried { request, ..asked });
             }
+            if plan.act == Supply && self.get(i).order.is_none() {
+                // The depot's own stock is spoken for the moment they set out,
+                // with the choice that asked for it as its cause.
+                if !self.reserve_for_order(i) {
+                    return self.fail(i, "no station order to walk");
+                }
+            }
             if sea_destination {
                 boat = self.board(i, here, plan.act == Personal);
             }
@@ -478,6 +505,21 @@ impl Sim {
                 // The load is already in the room that asked for it.
                 None if self.get(i).carried.is_some() => self.start(i, Wait, to, 5),
                 None => self.fail(i, "nothing to fetch"),
+            }
+            return;
+        }
+        if plan.act == Supply {
+            // Arrived where the part was said to lie: what the depot gave up is
+            // taken in hand, as far as it has given it up. Arrived where the
+            // part was asked for, with it in hand: the same walk walked back,
+            // and the station's own shelf is filled.
+            let carried = self.get(i).order;
+            if carried.is_some_and(|line| line.from == to) {
+                self.lift_order(i);
+            } else if carried.is_some_and(|line| line.to == to) {
+                self.fill_order(i);
+            } else {
+                self.fail(i, "no station order to walk");
             }
             return;
         }
