@@ -1,5 +1,74 @@
 # Development handoff
 
+## 18 December 2026 / ShopRepairPickup: BLOCKED - no order here can hold a repaired item, and nothing is repaired at a shop (no code changed, no commit of code)
+
+Objective (overnight task ShopRepairPickup): let an owner pick up the same already-repaired item
+from ONE existing workshop order, with one focused test asserting the same item and the same owner
+after the pickup; no drop-off, no repair scheduling, no new order type; report the missing
+prerequisite if no ready order exists. Measured at `c8bed12` (branch `cline/continuous-20261217`,
+clean tree) with `git show HEAD:<path>` and `git grep -n ... HEAD -- crates`.
+
+There is no ready order to pick up from, and each of the three nouns in the sentence is missing
+code this task forbids me to add:
+
+* **"workshop order" - the order book has one line shape and it is not a repair.** `state.rs:71
+  pub struct Order { part, depot, station, asked, filled, carrier, reserved }`, documented as "One
+  line of the island's order book: a station's store short of one part, the depot it was asked of,
+  and the minute the walk brought it". `self.s.orders.push(Order {` is at `supply.rs:371` and
+  nowhere else, inside `write_orders` (`supply.rs:349`, the midnight count); `git grep -n
+  "s\.orders" -- crates` hits `supply.rs` and its tests only. A line names a part ordinal, two
+  rooms, a carrier and stock set aside - no item, no owner, no completed-repair minute, no "stands
+  ready for its owner" state. Writing one is exactly the "new order type" and "repair scheduling"
+  the task rules out, and there is no order to pick up from to test against.
+* **"already-repaired item" - a shop mends nothing here, and an item is not an individual.** The
+  only mending in the kernel is `things.rs:332 tend_boats` (`stats.mended` at :350, `Payload::Mend`
+  at :360): a duty shift at the mooring that puts a boat's fault right where the boat lies, reached
+  from a `Duty`, never from an order. `docs/WANTED.md:630` states the landed limit outright: "no
+  part is mended, so a worked-out spare leaves the island's serviceable stock for good". The Forge's
+  five authored duties (`content/craft/duties/0016..0020-bay-forge-*`) straighten, fit, stock, cut
+  and write up a queue; `0017-bay-forge-fit` only wears the shop's own spare (`needs =
+  "signal-lamp"`, ShopPartsStock `d3898d0`). And a shop part has no identity to be "the same item"
+  by: stock is counted, `inventory.rs:5 pub struct ItemStack { count, uses }` per item slot per
+  holder; per-item identity exists only for `things` (`things.rs:74 pub serial`), which are boats.
+
+* **"an owner ... pick up" - there is no owner and no pickup act.** `git grep -n -E "enum Owner|
+  Owner::|ObjectAct|pub owner" HEAD -- crates` hits only `content.rs:387 pub owner: Option<Id>`,
+  which is the authored `Container`'s owning settlement, not a resident owning a thing. A thing has
+  `Place::Room(Id) | Carried(Id)` (`things.rs:66`) and a `user` ("The resident aboard or in charge
+  of it, when it is in use"), no owner; `things.rs:7-8` lists an owner as an example of a component
+  that is NOT implemented ("a new part (an owner, a load, a name given by a crew) is a new
+  component"). `Act` (`state.rs:6-23`) ends at `Fetch` and `Supply` ("Walking to the shore depot for
+  a part a station's own store is short of, and walking back with it") - there is no collect/pick-up
+  act, and the only hands that move stock are `production.rs:414 lift` (a material for a deferred
+  job) and `supply.rs:736 hand_in` (a spent part into the depot's bin).
+
+The same gap the two ShopPartsCounter rounds measured, re-measured at this HEAD: the registry,
+ownership and the mend/buy acts are main-only (`c1fdb7b` and its descendants - `things.rs::{Owner,
+Owned, Instance, Lent, Handled}`, `objects.rs::{spawn_object, set_owner, take_thing, put_thing,
+mend_thing}`, `ObjectAct::{Bought, Mended}`), and `git merge-base --is-ancestor c1fdb7b HEAD` still
+exits 1, so a test against them would not compile here.
+
+The slice, for whoever picks it up (a two-commit job on a HEAD descending from `c1fdb7b`): first let
+the shop take a thing in and mend it (`objects.rs::mend_thing`, an `ObjectAct::Mended` telling, the
+thing's `Whereabouts` moved into the shop's own container with its `Owner` kept, and the shop's
+order line recording the minute it was put right); the pickup is the second commit - the owner
+walks to that container on an existing plan, `take_thing` moves the thing into their hands and
+clears the order's keeping, and the focused check asserts the thing's serial AND its `Owner` are
+unchanged on the minute before the pickup, on the pickup minute, and in the owner's hands after it,
+with the shop's container one item down.
+
+Nothing was edited, so no focused test was written (it cannot compile against this HEAD) and no
+test tier beyond the prescribed `check` was run. `python scripts/verify.py check` is RED at
+`c8bed12` for a reason measured as pre-existing, not inherited from this round: `cargo fmt --all --
+--check` exits 1 with two diffs, `crates/sim_core/src/supply.rs:2399` and `:2479`, inside the test
+code ShopPartsStock landed, so the tier exits at the format stage before `cargo check
+--all-targets` and writes no `target/verify/check.log` (`verify.py status` then shows `check
+running` from the stale `status-check.json`). `git status --porcelain` was empty before and after,
+and the supply line that owns those two lines is the one the reviewer gates `719163c`/
+LightStockConserve on, so it was left alone - not reformatted as drive-by cleanup. Only this
+handoff entry was changed, and committed; no other checkout, no `main`, no merge, no push.
+`LighthousePurpose`'s worktree stayed live, so a window without live overlap was never observed.
+
 ## 18 December 2026 / ShopPartsCounter round 2: BLOCKED - the registry baseline is still not in this checkout (no code changed, no test tier run, no code commit)
 
 Re-measured from `git` and the working tree, not from the entry below (which was this same task's
