@@ -464,7 +464,7 @@ pub fn tint(
             m.base_color = c;
         }
     };
-    let blade = mix(0x7d8678, 0x6c9a58, t);
+    let blade = mix(0x6f9072, 0x6c9a58, t);
     let grass = if autumn {
         blade
             .to_linear()

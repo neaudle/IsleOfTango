@@ -71,8 +71,8 @@ pub struct Mood {
 
 pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let day = fade(-0.13, 0.22, elevation);
-    let low = fade(-0.18, -0.025, elevation) * (1. - fade(0.02, 0.39, elevation));
-    let high = fade(0.03, 0.48, elevation);
+    let low = fade(-0.18, -0.025, elevation) * (1. - fade(0.0, 0.2, elevation));
+    let high = fade(-0.04, 0.2, elevation);
     let fog = w.is_some_and(|w| w.fog);
     let rain = w.is_some_and(|w| w.precip);
     let cold = w.is_some_and(|w| w.celsius <= 1);
@@ -84,7 +84,7 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let mut haze = raw(0x1c2748)
         .mix(&raw(0xc4dfe8), day)
         .mix(&raw(0xf6c39a), low * 0.7);
-    let mut sun = raw(0xff8f4e).mix(&raw(0xfff0d2), high);
+    let mut sun = raw(0xff9a5c).mix(&raw(0xfff4e2), high);
     let mut sun_lux = day * 8600.;
     let mut fill = raw(0x6f84d0).mix(&raw(0xb4c8f6), day).mix(&raw(0xc7a4d8), low * 0.4);
     let mut fill_brightness = 330. - 60. * day;

@@ -299,8 +299,8 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64) -> ([f32; 4], f32) {
     // Tide line: dark shingle and black sand rather than holiday gold.
     let mut c = mix(lin(0x5d5a52), lin(0x7c7a6c), fine);
     // Tundra mosaic.
-    let moss = mix(lin(0x56733f), lin(0x7d8a45), patch);
-    let ochre = mix(lin(0x9c8b52), lin(0x7b6a40), fine);
+    let moss = mix(lin(0x4f7a42), lin(0x7d9448), patch);
+    let ochre = mix(lin(0x9a9552), lin(0x7c7a42), fine);
     let tundra = mix(
         moss,
         ochre,
@@ -684,9 +684,9 @@ fn ribbon(paths: &Paths, class: sim_core::geography::network::Class, width: f64)
 const CLASSES: [(sim_core::geography::network::Class, f64, u32); 3] = {
     use sim_core::geography::network::Class;
     [
-        (Class::Road, 1., 0xe0c07a),
-        (Class::Shortcut, 0.78, 0xe0c07a),
-        (Class::Track, 0.6, 0xc9a373),
+        (Class::Road, 1., 0xf0e3c2),
+        (Class::Shortcut, 0.78, 0xf0e3c2),
+        (Class::Track, 0.6, 0xdcc59a),
     ]
 };
 
