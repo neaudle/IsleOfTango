@@ -69,8 +69,35 @@ fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
         .map(|(_, n)| n.count)
         .sum()
 }
+/// The selected resident's social circle, kept between frame reads.
+/// `Sim::circles` walks every bond, so it is recomputed only when the sim
+/// day or the selection changes.
+#[derive(Default)]
+pub(crate) struct CircleCache {
+    key: Option<(u64, Id)>,
+    circle: Vec<Id>,
+    pub(crate) computed: usize,
+}
+impl CircleCache {
+    pub(crate) fn get(&mut self, s: &Sim, selected: Id) -> Vec<Id> {
+        let key = (s.state().clock.now / 1440, selected);
+        if self.key != Some(key) {
+            self.circle = s
+                .circles()
+                .into_iter()
+                .find(|c| c.contains(&selected))
+                .unwrap_or_default();
+            self.key = Some(key);
+            self.computed += 1;
+        }
+        self.circle.clone()
+    }
+}
 impl Frame {
     pub(crate) fn read(s: &Sim, selected: Id) -> Self {
+        Self::read_cached(s, selected, &mut CircleCache::default())
+    }
+    pub(crate) fn read_cached(s: &Sim, selected: Id, circles: &mut CircleCache) -> Self {
         let poses = s
             .state()
             .data
@@ -147,7 +174,7 @@ impl Frame {
                     None => name,
                 }
             },
-            circle: s.circles().into_iter().find(|c| c.contains(&selected)).unwrap_or_default(),
+            circle: circles.get(s, selected),
             reserved: s.inbound().to_vec(),
             seats: s.occupied_seats().to_vec(),
             stock: s.state().stock.clone(),
@@ -193,7 +220,8 @@ impl Feed {
                 .collect::<Vec<_>>(),
         );
         let network = sim.roads().clone();
-        let view = Arc::new(Frame::read(&sim, 0));
+        let mut circles = CircleCache::default();
+        let view = Arc::new(Frame::read_cached(&sim, 0, &mut circles));
         let latest = Arc::new(Mutex::new(view.clone()));
         let output = latest.clone();
         let (input, rx) = mpsc::sync_channel(32);
@@ -258,7 +286,7 @@ impl Feed {
                 }
                 if retry || dirty || speed != 0 && published.elapsed() >= Duration::from_millis(65)
                 {
-                    let mut f = Frame::read(&sim, selected);
+                    let mut f = Frame::read_cached(&sim, selected, &mut circles);
                     f.speed = speed;
                     f.fraction = fraction;
                     f.achieved = if speed == 0 { 0. } else { achieved };
@@ -301,6 +329,26 @@ fn presentation_is_read_only() {
         serde_json::to_vec(&a.save_view()).unwrap(),
         serde_json::to_vec(&b.save_view()).unwrap()
     )
+}
+#[test]
+fn circles_cached_per_day_and_selection() {
+    let mut s = Sim::new(42, VILLAGE);
+    s.advance(3 * 1440 + 600);
+    let mut c = CircleCache::default();
+    let first = Frame::read_cached(&s, 2, &mut c).circle;
+    for _ in 0..5 {
+        assert_eq!(Frame::read_cached(&s, 2, &mut c).circle, first);
+    }
+    assert_eq!(c.computed, 1);
+    s.advance(s.state().clock.now + 30);
+    let _ = Frame::read_cached(&s, 2, &mut c);
+    assert_eq!(c.computed, 1, "same day: no recompute");
+    let _ = Frame::read_cached(&s, 3, &mut c);
+    assert_eq!(c.computed, 2, "selection change recomputes");
+    s.advance(4 * 1440 + 10);
+    let fresh = s.circles().into_iter().find(|x| x.contains(&3)).unwrap_or_default();
+    assert_eq!(Frame::read_cached(&s, 3, &mut c).circle, fresh);
+    assert_eq!(c.computed, 3, "new day recomputes");
 }
 #[test]
 fn paused_step() {

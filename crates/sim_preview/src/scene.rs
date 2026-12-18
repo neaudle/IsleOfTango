@@ -55,8 +55,31 @@ pub struct Sway {
     pub amp: [f32; 2],
     pub home: Vec3,
 }
-pub fn sway(time: Res<Time>, mut parts: Query<(&Sway, &mut Transform)>) {
-    let now = time.elapsed_secs();
+/// The idle clock beast-folk sway on. It is driven by the preview's visual
+/// clock: it only advances while the sim runs (or a paused step moves the
+/// visual time), at a steady real-time pace so high speeds do not jitter.
+#[derive(Default)]
+pub struct SwayClock {
+    pub seconds: f32,
+    last: Option<f64>,
+}
+impl SwayClock {
+    pub fn tick(&mut self, visual: f64, speed: u32, delta: f32) -> f32 {
+        let moved = self.last.is_some_and(|l| visual != l);
+        if speed != 0 || moved {
+            self.seconds += delta;
+        }
+        self.last = Some(visual);
+        self.seconds
+    }
+}
+pub fn sway(
+    time: Res<Time>,
+    feed: Res<Feed>,
+    mut clock: Local<SwayClock>,
+    mut parts: Query<(&Sway, &mut Transform)>,
+) {
+    let now = clock.tick(feed.view.visual_time(), feed.view.speed, time.delta_secs());
     for (s, mut tr) in &mut parts {
         let phase = s.id as f32 * 1.37;
         tr.translation = s.home
@@ -187,6 +210,19 @@ mod landscape_tests {
         let scale = hill_clearance(hill, radii, Vec3::new(0., 0., 6.), 30.);
         assert!((scale - 100. / 145.).abs() < 0.0001);
     }
+}
+#[test]
+fn sway_freezes_while_the_sim_is_paused() {
+    let mut c = SwayClock::default();
+    assert_eq!(c.tick(100., 10, 0.5), 0.5);
+    assert_eq!(c.tick(100.1, 10, 0.5), 1.0);
+    // Paused: speed 0 and the visual clock holds still, so the pose holds.
+    assert_eq!(c.tick(100.2, 0, 0.5), 1.5);
+    assert_eq!(c.tick(100.2, 0, 0.5), 1.5);
+    assert_eq!(c.tick(100.2, 0, 0.5), 1.5);
+    // A single paused step moves the visual clock and nudges the idle once.
+    assert_eq!(c.tick(101., 0, 0.5), 2.0);
+    assert_eq!(c.tick(101., 0, 0.5), 2.0);
 }
 #[derive(Component)]
 pub struct IslandSun;
