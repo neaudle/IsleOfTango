@@ -18,6 +18,8 @@ const FADE: Minute = 3 * 1440;
 const ECHO: Minute = 1440;
 const CHRONICLE_CAP: usize = 1024;
 const KEEP: usize = 16;
+/// The lowest standing routine trouble (quarrels, refusals, mishaps) can push a place to.
+const ROUTINE_FLOOR: i32 = -8;
 
 /// What sort of moment it was. The sign of [`Mark::weight`] says how the place remembers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -47,19 +49,26 @@ impl Mark {
             Mark::Festival => 8,
             Mark::Friendship => 6,
             Mark::Mended | Mark::Birthday => 5,
-            Mark::Gift | Mark::Find => 3,
-            Mark::Kindness => 2,
+            Mark::Gift => 4,
+            Mark::Find | Mark::Kindness => 3,
             Mark::First | Mark::Voyage | Mark::Tale => 2,
             // Everyday trouble is common; it should colour a place, not damn it.
             Mark::Refusal | Mark::Mishap | Mark::Storm => -1,
-            Mark::Breakdown => -2,
-            Mark::Stranded | Mark::Quarrel => -4,
+            // A quarrel is routine on a small island: it stings, it does not curse.
+            Mark::Breakdown | Mark::Quarrel => -2,
+            Mark::Stranded => -3,
         }
+    }
+    /// Everyday trouble: it can sour a place only so far (see [`ROUTINE_FLOOR`]).
+    pub fn routine(self) -> bool {
+        matches!(self, Mark::Quarrel | Mark::Refusal | Mark::Mishap | Mark::Storm | Mark::Breakdown)
     }
     /// The mark an event earns, if it is worth remembering at all.
     pub fn of(e: &Event) -> Option<Mark> {
         Some(match (e.system.as_str(), e.kind.as_str()) {
             ("social", "quarrel" | "feud") => Mark::Quarrel,
+            // Looking in on a neighbour, taking them in, pulling together in a storm.
+            (_, "check_on" | "shelter" | "mutual_aid") => Mark::Kindness,
             ("social", "mend" | "amends") => Mark::Mended,
             ("social", "friends") => Mark::Friendship,
             ("social", "gift") => Mark::Gift,
@@ -272,7 +281,13 @@ impl History {
         };
         // The same thing again within a day deepens the feeling but is not a new moment.
         let echo = place.seen.get(&what).is_some_and(|&t| e.time < t + ECHO);
-        place.mood = place.standing(e.time) + if echo { 0 } else { mark.weight() };
+        let was = place.standing(e.time);
+        let mut now = was + if echo { 0 } else { mark.weight() };
+        // Routine trouble cannot by itself drag a place past "uneasy".
+        if mark.routine() && now < was {
+            now = now.max(was.min(ROUTINE_FLOOR));
+        }
+        place.mood = now;
         place.mood = place.mood.clamp(-60, 60);
         place.touched = e.time;
         place.seen.insert(what.clone(), e.time);
@@ -297,7 +312,12 @@ impl History {
         keep(self.people.entry(e.actor).or_default(), m.clone());
         let feel = |felt: &mut BTreeMap<Id, BTreeMap<Id, i32>>, who: Id| {
             let f = felt.entry(who).or_default().entry(e.room).or_default();
-            *f = (*f + mark.weight()).clamp(-40, 40);
+            let was = *f;
+            let mut now = was + mark.weight();
+            if mark.routine() && now < was {
+                now = now.max(was.min(ROUTINE_FLOOR));
+            }
+            *f = now.clamp(-40, 40);
         };
         feel(&mut self.felt, e.actor);
         if let Some(p) = e.peer {
@@ -371,10 +391,39 @@ impl History {
     }
     /// The few moments that most define a week: heaviest first, earliest on ties.
     pub fn notable(&self, week: u64, n: usize) -> Vec<&Moment> {
-        let mut v: Vec<&Moment> = self.week(week).collect();
-        v.sort_by_key(|m| (std::cmp::Reverse(m.weight().abs()), m.time, m.event));
-        v.truncate(n);
-        v
+        let all: Vec<&Moment> = self.week(week).collect();
+        let mut count: BTreeMap<Mark, usize> = BTreeMap::new();
+        for m in &all {
+            *count.entry(m.mark).or_default() += 1;
+        }
+        // Good moments and rare ones outrank the week's routine trouble.
+        let score = |m: &Moment| {
+            let w = m.weight();
+            let rare = match count[&m.mark] {
+                1 => 3,
+                2..=3 => 1,
+                _ => 0,
+            };
+            w.abs() + if w > 0 { 3 } else { 0 } + rare
+        };
+        let mut v = all;
+        v.sort_by_key(|m| (std::cmp::Reverse(score(m)), m.time, m.event));
+        // One of a kind first; only widen when the week has nothing else to say.
+        let mut out: Vec<&Moment> = Vec::new();
+        let mut cap = 1;
+        while out.len() < n.min(v.len()) && cap <= v.len() {
+            let mut used: BTreeMap<Mark, usize> = BTreeMap::new();
+            out.clear();
+            for m in &v {
+                let u = used.entry(m.mark).or_default();
+                if *u < cap && out.len() < n {
+                    *u += 1;
+                    out.push(m);
+                }
+            }
+            cap += 1;
+        }
+        out
     }
     /// Places with a name or a strong standing, strongest feeling first.
     pub fn storied_places(&self, now: Minute) -> Vec<(Id, &PlaceMemory)> {
