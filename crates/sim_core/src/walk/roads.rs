@@ -181,10 +181,21 @@ impl Content {
                 } else {
                     link.anchor
                 };
+                // Bring the Reach harbor street out through the inland side of
+                // the loading yard before turning up toward town. These are real
+                // navigation points, so wear and the preview follow the same bend.
+                let harbor_exit = [start[0] + 36., start[1] - 2., start[2]];
+                let anchor = if r.key == "reach-harbor"
+                    && !blocks.iter().any(|block| block.crosses(start, harbor_exit))
+                {
+                    harbor_exit
+                } else {
+                    start
+                };
                 let mut options: Vec<_> = joins
                     .iter()
                     .enumerate()
-                    .map(|(k, j)| (length(start, j.point) + 0.38 * j.distance, k))
+                    .map(|(k, j)| (length(anchor, j.point) + 0.38 * j.distance, k))
                     .collect();
                 options.sort_by(|a, b| a.0.total_cmp(&b.0));
                 let mut best = f64::INFINITY;
@@ -194,7 +205,7 @@ impl Content {
                         break;
                     }
                     let j = &joins[k];
-                    if let Some(path) = connect(start, j.point, &blocks) {
+                    if let Some(path) = connect(anchor, j.point, &blocks) {
                         let cost = path.windows(2).map(|w| length(w[0], w[1])).sum::<f64>()
                             + 0.38 * j.distance;
                         if cost < best {
@@ -203,7 +214,16 @@ impl Content {
                         }
                     }
                 }
-                let Some((path, k)) = choice else { continue };
+                let Some((mut path, k)) = choice.or_else(|| {
+                    (anchor != start)
+                        .then(|| connect(start, root, &blocks).map(|p| (p, 0)))
+                        .flatten()
+                }) else {
+                    continue;
+                };
+                if path[0] != start {
+                    path.insert(0, start);
+                }
                 let mut route = joins[k].route.clone();
                 let mut distance = joins[k].distance;
                 for pair in path.windows(2).rev() {

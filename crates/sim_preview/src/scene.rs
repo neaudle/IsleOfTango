@@ -561,11 +561,40 @@ pub fn setup(
                 }
             }
         }
-        // Waterfront service apron and mooring equipment. Decorative only.
+        // Leave the landing's center open for the actual street approach.
         let yard = Vec3::new(x + 40., 0., 370.);
-        make(&cube, 0x687474, yard, id, Vec3::new(54., 0.13, 51.), None);
+        let reach = town.key == "reach";
+        make(
+            &cube,
+            if reach { 0x9a9480 } else { 0x687474 },
+            yard,
+            id,
+            if reach {
+                Vec3::new(61., 0.09, 49.)
+            } else {
+                Vec3::new(54., 0.13, 51.)
+            },
+            None,
+        );
+        if reach {
+            // Timber chocks mark the cargo edge instead of fencing off the plaza.
+            for i in 0..5 {
+                make(
+                    &cube,
+                    0x88745b,
+                    yard + Vec3::new(-12. + i as f32 * 8., 0.14, 16.4),
+                    id,
+                    Vec3::new(6.8, 0.20, 0.34),
+                    None,
+                );
+            }
+        }
         for k in 0..6 {
-            let offset = Vec3::new(20., 1.35, k as f32 * 3.7 - 8.);
+            let offset = if reach {
+                Vec3::new(-11. + k as f32 * 5.4, 1.35, 20.)
+            } else {
+                Vec3::new(20., 1.35, k as f32 * 3.7 - 8.)
+            };
             make(
                 &cube,
                 PAINT[k % 6],
