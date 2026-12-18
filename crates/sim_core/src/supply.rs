@@ -601,6 +601,34 @@ impl Sim {
             vec![],
         );
     }
+    /// The look a kept shift takes at the part it is about to wear: the part
+    /// `spend_duty_part` will wear, its uses left read off the registry thing.
+    /// Told as `work/seen`; nothing is asked, moved or mended by it.
+    pub(super) fn inspect_duty_part(&mut self, i: Id, room: Id) {
+        let Some((part, shelf)) = self.duty_need(i, room) else {
+            return;
+        };
+        let (Some(duty), Some(&t)) = (self.get(i).duty, self.parts_in(shelf, part).first())
+        else {
+            return;
+        };
+        let left = self.thing(t).unwrap().left;
+        let made = self.s.data.items[part].uses;
+        let (name, at, box_) = (
+            self.s.data.items[part].name.clone(),
+            self.s.data.rooms[room].name.clone(),
+            self.s.data.containers[shelf].name.clone(),
+        );
+        self.log(
+            i,
+            "work",
+            "seen",
+            None,
+            format!("{name} at the {at} on the {box_}: {left} of {made} uses left"),
+            Payload::Seen { duty, part, room, container: shelf, uses: left, made },
+            vec![],
+        );
+    }
     /// The part a kept shift spends: a lamp lit and trimmed is a lamp used up,
     /// and a station out of lamps has to ask the depot again.
     pub(super) fn spend_duty_part(&mut self, i: Id, room: Id) {
@@ -1093,5 +1121,76 @@ mod tests {
             sim.s.orders.len(),
             sim.s.stats.supplied
         );
+    }
+
+    /// The look a kept lamp shift takes: the condition told is the registry
+    /// thing's own, read off its shelf before the shift wears it by one use.
+    #[test]
+    fn the_keeper_tells_the_lamp_condition_seen_before_the_shift_wears_it() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let run = sim.supply_run().expect("the authored depot and shelf");
+        let made = sim.s.data.items[run.part].uses;
+        set_stock(&mut sim, run.shelf, run.part, 1);
+        let worn = made as i32 - made as i32 / 4;
+        let own = sim.parts_in(run.shelf, run.part)[0];
+        sim.things
+            .set::<crate::things::Durability>(own, |d| d.0 = worn);
+        let lamp_duty = (0..sim.s.data.duties.len())
+            .find(|&k| sim.s.data.duties[k].needs == Some(run.part))
+            .expect("the authored lamp duty");
+        let tower = sim.s.data.duties[lamp_duty].room;
+        let keeper = sim
+            .s
+            .data
+            .people
+            .iter()
+            .find(|p| p.job == tower)
+            .expect("a keeper posted to the tower")
+            .id;
+        let mut at = 0;
+        for minute in (7 * 60..16 * 60).step_by(5) {
+            sim.s.clock.now = minute;
+            if sim.pick_duty(keeper, tower) == Some(lamp_duty) {
+                at = minute;
+                break;
+            }
+        }
+        assert!(at > 0, "the lamp duty is never offered");
+        sim.s.clock.now = at;
+        stand_in(&mut sim, keeper, tower);
+        sim.run_plan(
+            keeper,
+            Plan {
+                packed: None,
+                errand: None,
+                chore: None,
+                act: Act::Work,
+                to: tower,
+                peer: None,
+                score: 1,
+            },
+        );
+        assert_eq!(sim.get(keeper).duty, Some(lamp_duty));
+        let end = sim.get(keeper).end;
+        sim.advance(end + 1);
+        sim.check();
+        let told: Vec<_> = sim
+            .s
+            .events
+            .iter()
+            .filter(|e| e.system == "work" && e.kind == "seen")
+            .collect();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].actor, keeper);
+        assert_eq!(told[0].room, tower);
+        let Payload::Seen { duty, part, room, container, uses, made: m } = told[0].payload.clone()
+        else {
+            panic!("typed event expected");
+        };
+        assert_eq!((duty, part, room, container), (lamp_duty, run.part, tower, run.shelf));
+        assert_eq!((uses, m), (worn, made), "seen before wear, from the thing");
+        assert_eq!(lamp(&sim, run.shelf, run.part), (1, worn - 1), "one use worn, as always");
+        assert!(sim.s.orders.is_empty());
+        assert_eq!((sim.s.stats.supplied, sim.s.stats.returned), (0, 0));
     }
 }
