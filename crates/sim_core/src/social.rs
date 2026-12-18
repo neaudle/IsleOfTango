@@ -317,7 +317,7 @@ fn a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on() {
     }
     let mut sim = Sim::new(7, VILLAGE);
     let mut favors: BTreeMap<u64, Favor> = BTreeMap::new();
-    let (mut last, mut walked) = (0, 0);
+    let (mut last, mut walked, mut found_before_evening) = (0, 0, 0);
     for step in 1..=30 {
         sim.advance(step * 720);
         for e in sim.s.events.iter().filter(|e| e.id > last) {
@@ -357,6 +357,18 @@ fn a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on() {
                     assert!(e.time >= favor.at + 1440, "a day at least after it");
                     walked += 1;
                 }
+                Payload::Revisit {
+                    origin,
+                    available: true,
+                } if e.time % 1440 < 17 * 60 => {
+                    let favor = &favors[origin];
+                    assert_eq!(
+                        (e.actor, e.room, e.peer),
+                        (favor.debtor, favor.venue, Some(favor.creditor))
+                    );
+                    assert!(e.parents.contains(origin));
+                    found_before_evening += 1;
+                }
                 _ => {}
             }
         }
@@ -369,5 +381,9 @@ fn a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on() {
     assert!(
         walked > 0,
         "nobody was sent back for a favor in fifteen days"
+    );
+    assert!(
+        found_before_evening > 0,
+        "no revisit found the creditor before evening"
     );
 }

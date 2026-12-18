@@ -1,3 +1,14 @@
+# Remembering when a favor happened
+
+Compared 30-day SQLite histories on top of the bedtime meal change. Previously a debtor could deliberately revisit the place they got help only in the evening, regardless of the original time. Now they can plan to arrive within one clock hour of the remembered time. They still need to be fed and rested, stay in the same district, and check whether the other person is free when they arrive.
+
+| Seed | Evening-only attempts / available / repaid | Two-hour window | One-hour window |
+| --- | ---: | ---: | ---: |
+| 42 | 190 / 5 / 5 | 336 / 25 / 23 | 295 / 37 / 37 |
+| 7 | 204 / 16 / 15 | 324 / 41 / 39 | 286 / 42 / 42 |
+
+Repayment counts join the original exchange ID, residents and arrival minute to the typed repayment record. More residents repay their favor on arrival, with 73 and 56 extra unsuccessful visits respectively. The one-hour estimate cannot predict the creditor's changing plans. Cam Day found Oli Watt at Hall yard on day 6 and returned the help Oli had given there on day 3 (seed 42, exchange #25246, revisit #48532, repayment #48533). Hunger checks in the seed-42 month fell from 55 to 22. Seed 91 ran 90 days with 123 checks and zero invariant violations. The seed-7 month yielded identical final snapshots with one worker, four workers, and a four-worker resume from minute 12,345.
+
 # Bedtime meal decisions on codex/continuous
 
 Evaluated two rules against main at `4e475a4`, using the 89-resident world and the read-only CLI hunger diagnostic. Giving a packed meal the route-home estimate made hunger worse. On seed 42 only 3 of 316 baseline episodes opened with a portion in hand. Most checks instead followed a long gap after a counter meal. The retained rule gives a due counter meal the same bedtime boost as a due packed meal, using the existing estimate and the resident's existing counter choice.
