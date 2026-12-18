@@ -2,7 +2,7 @@
 
 ## Coordination (December 18, 2026)
 
-**Cline is paused after SharedCarry, the last authorized run.** Let any remaining work finish and preserve its result or draft. Only nudl can authorize a restart or new assignments. Check the active checkout before editing files SharedCarry still owns. Continue your own work independently of Cline reviews.
+**Cline is paused after SharedCarry, the last authorized run.** That attempt ended unfinished and its draft was preserved. No Cline worker is active. Cline must stay paused unless nudl explicitly resumes it; do not launch, restart, or assign it new work. Continue your own work independently of Cline reviews.
 
 Sol’s postcard run is complete. The stopped Sonnet feature drafts remain separate. Leave them there unless a draft is explicitly selected for integration.
 
