@@ -212,3 +212,13 @@ Seed 42, `cargo run -p sim_cli -- --seed 42 --days 3 --report`: Tess Pike the di
 
 ## 2026-12-17 / The weather bulletin
 Seed 42, 60 days, wind suspensions fell from 594 to 365 once residents read a 06:00/18:00 bulletin (563 `weather/heed` events); year audit 3,190 heeded choices and 199 hungry checks. An unconditional hurry-home boost failed the doctor month (73 unmet meals at Lantern Bay); gating on hunger under 120 gave 9 and 6. Sea hauls still cancel 227 to 254 times per 60 days. Details in HANDOFF.md.
+
+## 2026-12-17 / Tool component prototype
+
+Tools can define components that contribute harvest or carrying ability and lose that contribution at a wear threshold. The groundfish net has mesh that loses two of its three bonus units when worn. An isolated release run passed the new damage/restore test and 103 tests; two outdated assertions were fixed and then passed individually. The concurrent vessel scenario failed, and the shared tree currently does not compile because of concurrent vessel borrow errors. This is a partial object model: stacked goods, independently worn parts and repairs remain open. See HANDOFF.md.
+
+## 2026-12-17 / First personal exchanges (in progress)
+
+Added provisional shift wages, balances, modest work-score reduction for savings, and typed barter and paid meal exchanges. The targeted debug conservation test passed. The existing communal food system remains free and normally supplies single portions, so trade opportunities and economic sustainability remain unmeasured. See HANDOFF.md for the pre-existing baseline failures and next checks.
+
+Release workspace verification built all crates and passed the 11 CLI tests plus 106 core tests; the pre-existing sea-outing test failed (no residents at sea), three core tests were ignored, and later suites did not run. The core month scenario passed.

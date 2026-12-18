@@ -6,6 +6,8 @@ The [master wishlist](docs/WANTED.md) holds the checklist. The milestones below 
 
 Follow individual choices, mutual aid and changes of routine across weeks. Evaluate sample chronicles for repetition and unexplained consequences. Prioritize physical work below where it changes those stories.
 
+Tools now support authored components with wear-triggered faults; extend this to independently stateful, repairable parts and other objects when their lifecycle is modeled.
+
 ## Supporting investigations
 
 1. Connect regional travel estimates to actual trips. Trace a worker from a permitted door to a harvest site and back, including elapsed time and cargo.
@@ -41,3 +43,5 @@ Across all milestones, improve [Visualization and rendering](docs/WANTED.md#area
 ## Milestone review
 
 Build, run the tests and observe normal and unusual conditions. Record sources in the [research ledger](docs/RESEARCH.md), evidence in [progress](PROGRESS.md) and the next investigation in the [handoff](HANDOFF.md).
+
+Economy first slice in progress: provisional wages, personal currency and peer exchange of spare carried meals. Measure participation and incentives; extend ownership, pricing, funding and actual market opportunities before treating it as a complete economy.

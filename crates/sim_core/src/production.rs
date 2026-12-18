@@ -19,7 +19,11 @@ impl Sim {
         if self.s.data.field_workplace(work, job) {
             return self.harvest(i, job);
         }
-        if !self.craft_at(i, work) && !self.maintain(i, work) && !self.haul(i, work) {
+        if !self.craft_at(i, work)
+            && !self.tend_boats(i, work)
+            && !self.maintain(i, work)
+            && !self.haul(i, work)
+        {
             self.harvest(i, work);
         }
     }
@@ -135,8 +139,19 @@ impl Sim {
             .storage_capacity
             .is_some_and(|c| stock.stored + stock.gathered >= c)
             || (r.service.is_none() && stock.gathered >= r.take * FIELD_FULL);
-        (!craft && !repair && !haul && !full && stock.source > 0 && self.sea_closure(id).is_none())
-            .then_some(r.field?)
+        let boats = r.field.is_some_and(|f| {
+            let harbor = self.s.data.rooms[f].parent;
+            matches!(self.s.data.rooms[f].portal, Portal::Sea)
+                && (!self.boat_free_at(harbor) || self.boats_need_tending(work))
+        });
+        (!craft
+            && !repair
+            && !haul
+            && !full
+            && !boats
+            && stock.source > 0
+            && self.sea_closure(id).is_none())
+        .then_some(r.field?)
     }
     #[cfg(test)]
     pub(super) fn work_supply_adjustment(&self, work: Id) -> i32 {
@@ -237,10 +252,13 @@ impl Sim {
         if kg_here == 0 || room == 0 || (kg_here < take * HAUL_AT && !drained) {
             return false;
         }
-        let vehicle = self.best_tool(i, work, |t| t.carry_kg);
-        let (load, pace) = vehicle.map_or((HAND_KG, 100), |(item, _)| {
+        let vehicle = self.best_tool(i, work, ItemAbilityKind::Carry);
+        let (load, pace) = vehicle.map_or((HAND_KG, 100), |(item, cabinet)| {
             let v = &self.s.data.items[item];
-            (v.carry_kg, if v.pace == 0 { 100 } else { v.pace })
+            (
+                self.tool_ability(i, item, cabinet, ItemAbilityKind::Carry),
+                if v.pace == 0 { 100 } else { v.pace },
+            )
         });
         let body = self.s.data.bodies[self.s.data.people[i].body].pace.max(25);
         let one_way = if self.s.data.district(work) != self.s.data.district(destination) {
@@ -293,15 +311,19 @@ impl Sim {
         true
     }
     /// Whether the sea over this offshore room is too high to put out into.
-    pub(super) fn rough_water(&self, room: Id) -> bool {
+    /// A boat has its own limit; the sea's own closing wind holds for all.
+    pub(super) fn rough_water(&self, room: Id, boat: Option<u32>) -> bool {
         let key = &self.s.data.rooms[room].key;
+        let limit = self.boat_wind_limit(boat);
         self.s
             .data
             .landmarks
             .iter()
             .position(|l| &Content::sea_key(&l.name) == key)
             .and_then(|site| self.sea(site))
-            .is_some_and(|sea| sea.closed)
+            .is_some_and(|sea| {
+                sea.closed || self.weather().wind_kmh as i64 > limit - sea.fetch_m as i64 / 1000
+            })
     }
     fn sea_closure(&self, id: Id) -> Option<geography::Sea> {
         self.sea(self.s.data.resources[id].site)
@@ -330,7 +352,7 @@ impl Sim {
             return;
         }
         let inventory = self.s.resources[j].stored;
-        let tool = self.best_tool(i, work, |t| t.harvest_bonus);
+        let tool = self.best_tool(i, work, ItemAbilityKind::Harvest);
         let (kg, site, name, remaining, destination, service, tool) = {
             let resource = &self.s.data.resources[j];
             let reserve = if resource.edible {
@@ -343,7 +365,9 @@ impl Sim {
             });
             let available = self.s.resources[j].source.saturating_sub(reserve);
             let base_kg = available.min(resource.take).min(storage);
-            let bonus = tool.map_or(0, |(item, _)| self.s.data.items[item].harvest_bonus);
+            let bonus = tool.map_or(0, |(item, cabinet)| {
+                self.tool_ability(i, item, cabinet, ItemAbilityKind::Harvest)
+            });
             let kg = available
                 .min(resource.take.saturating_add(bonus))
                 .min(storage);

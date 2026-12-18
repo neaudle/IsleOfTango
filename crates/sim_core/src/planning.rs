@@ -108,7 +108,8 @@ impl Sim {
             90 + p.duty / 3
         } else {
             -30
-        }) + self.work_supply_adjustment_for(i, p.job);
+        }) + self.work_supply_adjustment_for(i, p.job)
+            - (a.money.min(40) / 2) as i32;
         // A day at the far site is only for someone who can last it: fed well
         // enough for the walk out, the shift and the walk back, and home
         // before dark. Otherwise the shift is at the workplace.

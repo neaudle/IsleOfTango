@@ -1,0 +1,8 @@
+key = "kelp-mitts"
+name = "kelp mitts"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "bay-kelp-shed"
+uses = 110
+harvest_bonus = 2

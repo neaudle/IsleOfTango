@@ -390,7 +390,9 @@ impl Sim {
         let out = self.travel_minutes(i, self.get(i).room, water);
         let back = self.travel_minutes(i, water, self.s.data.people[i].home);
         let now = self.s.clock.now % 1440;
-        !self.rough_water(water)
+        let harbor = self.s.data.rooms[water].parent;
+        !self.rough_water(water, self.ready_boat_for(harbor, true))
+            && self.boat_free_at(harbor)
             && self.get(i).hunger as u64 + out + 60 + back < 380
             && now + out + 60 + back <= 21 * 60
     }

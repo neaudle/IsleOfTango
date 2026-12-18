@@ -207,7 +207,10 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
     assert_eq!(sim.s.container_inventory[cabinet][net].uses, tool_uses);
     let before = sim.s.stock[service];
     sim.harvest(worker, work);
-    assert_eq!(sim.s.stock[service], before + base + bonus);
+    assert_eq!(
+        sim.s.stock[service],
+        before + base + sim.s.data.items[net].ability(ItemAbilityKind::Harvest, tool_uses)
+    );
     assert_eq!(sim.s.container_inventory[cabinet][net].uses, tool_uses - 1);
     assert_eq!(sim.container_item_count(cabinet, net), Some(1));
 }

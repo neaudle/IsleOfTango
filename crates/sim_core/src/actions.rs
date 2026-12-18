@@ -2,9 +2,6 @@
 
 use super::*;
 
-/// Metres a crew covers in a minute under oar and sail: 12 km/h.
-pub(super) const BOAT_M_PER_MIN: f64 = 200.;
-
 impl Sim {
     pub(super) fn fatigue_after(fatigue: i32, act: Act, d: i32) -> i32 {
         if act == Rest {
@@ -50,7 +47,12 @@ impl Sim {
             if let Some(ferry) = self.s.data.ferry_between(old, to) {
                 self.ferry_reserved[ferry] -= 1;
             }
-            assert!(self.present[old].remove(&i) && self.present[to].insert(i))
+            assert!(self.present[old].remove(&i) && self.present[to].insert(i));
+            if matches!(self.s.data.rooms[to].portal, Portal::Sea)
+                || matches!(self.s.data.rooms[old].portal, Portal::Sea)
+            {
+                self.arrive_by_boat(i, to, d as u64);
+            }
         }
         let service = self.get(i).seat.map(|_| self.s.data.counter(old));
         if let Some(k) = service {
@@ -305,6 +307,7 @@ impl Sim {
             self.apprentice(i, to, d as u64);
             self.log_duty(i, d as u64);
             self.complete_work(i, to);
+            self.pay_work(i);
             // The work takes its tool with it, if the tool is in the room's
             // cabinet and the resident's hands are empty of it.
             self.borrow_tool(i, to);
@@ -332,9 +335,10 @@ impl Sim {
         let src = &self.s.data.rooms[here];
         let ferry = self.s.data.ferry_between(here, next);
         if matches!(r.portal, Portal::Sea) || matches!(src.portal, Portal::Sea) {
+            // An estimate, before anyone has boarded: the fastest boat there is.
             let metres = self.s.data.leg(here, next).length();
             let fog = if self.weather().fog { 5 } else { 0 };
-            return (metres / BOAT_M_PER_MIN).ceil() as Minute + fog;
+            return (metres / self.nominal_boat_speed()).ceil() as Minute + fog;
         }
         if matches!(r.portal, Portal::Trail) || matches!(src.portal, Portal::Trail) {
             let leg = self.s.data.leg(here, next);
@@ -367,14 +371,32 @@ impl Sim {
                 return self.fail(i, "no permitted route");
             };
             let next = path[0];
-            let r = &self.s.data.rooms[next];
+            let sea_destination = matches!(self.s.data.rooms[next].portal, Portal::Sea);
+            let capacity = self.s.data.rooms[next].capacity;
             let ferry = self.s.data.ferry_between(here, next);
             let weather = self.weather();
             // A boat does not put out into a sea that is running too high; one
             // already out always comes home.
-            if matches!(r.portal, Portal::Sea) && self.rough_water(next) {
-                let delay = 180 - self.s.clock.now % 180;
-                return self.fail_after(i, "too rough to put out", delay);
+            let at_sea = sea_destination || matches!(self.s.data.rooms[here].portal, Portal::Sea);
+            let mut boat = None;
+            if sea_destination {
+                // Putting out: a boat has to be lying ready, and fit for the
+                // sea as it is.
+                if !self.boat_free_at(here) {
+                    return self.fail(i, "no boat ready");
+                }
+                let leisure = plan.act == Personal;
+                let next_boat = self.ready_boat_for(here, leisure);
+                if self.rough_water(next, next_boat) {
+                    let delay = 180 - self.s.clock.now % 180;
+                    return self.fail_after(i, "too rough to put out", delay);
+                }
+                boat = self.board(i, here, leisure);
+            } else if at_sea {
+                boat = self.get(i).boat;
+                if boat.is_none() {
+                    return self.fail(i, "no boat to come home in");
+                }
             }
             if let Some(ferry) = ferry {
                 if weather.wind_kmh > self.s.data.ferry_max_wind(ferry) {
@@ -385,10 +407,39 @@ impl Sim {
                     return self.fail(i, "ferry at capacity");
                 }
             }
-            if self.present[next].len() + self.reserved[next] >= r.capacity {
+            if self.present[next].len() + self.reserved[next] >= capacity {
                 return self.fail(i, "full room");
             }
-            let d = self.leg_minutes(here, next);
+            let d = match boat {
+                Some(b) => {
+                    let metres = self.s.data.leg(here, next).length();
+                    self.sail_minutes(b, metres)
+                }
+                None => self.leg_minutes(here, next),
+            };
+            if let Some(b) = boat
+                && sea_destination
+            {
+                self.log(
+                    i,
+                    "vessel",
+                    "voyage",
+                    None,
+                    format!(
+                        "put out from {} to {} in {} ({d} min)",
+                        self.s.data.rooms[here].name,
+                        self.s.data.rooms[next].name,
+                        self.things.name(b)
+                    ),
+                    Payload::Voyage {
+                        thing: b,
+                        from: here,
+                        to: next,
+                        minutes: d,
+                    },
+                    vec![],
+                );
+            }
             self.reserved[next] += 1;
             if let Some(ferry) = ferry {
                 self.ferry_reserved[ferry] += 1;
