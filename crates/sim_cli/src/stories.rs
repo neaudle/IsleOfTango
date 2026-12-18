@@ -861,11 +861,13 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
     // Every help the reader can tell is a half hour the kernel wrote at that
     // bench, in the helper's own hands, and caused by the help itself.
     let mut told = 0;
+    let mut venues = Vec::new();
     for hand in stories.hands.values() {
         let Some(told_at_bench) = stories.bench_help(d, hand) else {
             continue;
         };
         told += 1;
+        venues.push((hand.asked.id, &d.rooms[hand.asked.room].name));
         let Payload::Exchange { aid: Some(aid), .. } = &hand.asked.payload else {
             continue;
         };
@@ -913,17 +915,25 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
         .collect::<Vec<_>>();
     assert!(!lines.is_empty(), "the chronicle tells it: {week}");
     assert!(lines.len() <= shared);
-    for line in lines {
+    for line in &lines {
         assert!(
             line.contains("30 minutes") && line.contains("helped"),
             "{line}"
         );
     }
-    // The same help is told to the two residents it happened between.
-    let pair = stories.render(&sim, Some("harbor"), 60);
+    // A standalone story that appeared in the edition also appears when
+    // following the room where the original exchange took place.
+    let (exchange, venue) = venues
+        .iter()
+        .find(|(id, _)| lines.iter().any(|line| line.contains(&format!("(#{id},"))))
+        .expect("a printed bench story cites its exchange");
+    let at_venue = stories.render(&sim, Some(venue), usize::MAX);
     assert!(
-        pair.contains("A hand at the bench"),
-        "it is told where it happened: {pair}"
+        at_venue
+            .lines()
+            .any(|line| line.contains("A hand at the bench")
+                && line.contains(&format!("(#{exchange},"))),
+        "the same exchange is told where it happened: {at_venue}"
     );
 }
 
