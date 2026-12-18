@@ -84,3 +84,39 @@ fn parallel_replay_uses_the_requested_pool() {
     assert!(fingerprint(&cfg, 1).is_err());
     assert!(resume_fingerprint(&cfg).is_err());
 }
+
+/// Runs one case with 1, 2, 4 and 8 workers and requires every parallel hash to
+/// match the sequential one. The worker counts are independent runs, so they are
+/// fingerprinted in parallel on rayon; the assertions stay per worker count.
+#[cfg(test)]
+fn assert_worker_parity(case: &str, cfg: &Config) {
+    use rayon::prelude::*;
+    let hashes: Vec<(usize, Result<String, Error>)> = vec![1usize, 2, 4, 8]
+        .into_par_iter()
+        .map(|workers| (workers, fingerprint(cfg, workers)))
+        .collect();
+    let mut sequential = String::new();
+    for (workers, hash) in hashes {
+        let hash = match hash {
+            Ok(hash) => hash,
+            Err(e) => panic!("{case}: {workers} worker(s) failed: {}", e.0),
+        };
+        if workers == 1 {
+            sequential = hash;
+        } else if hash != sequential {
+            panic!("{case}: {workers} workers gave {hash}, 1 worker gave {sequential}");
+        }
+    }
+}
+
+#[test]
+fn worker_parity_village_over_two_days() {
+    assert_worker_parity("VILLAGE over two days", &Config::new(42, sim_core::VILLAGE, 2 * 1440));
+}
+
+#[test]
+fn worker_parity_large_roster() {
+    // Config::validate accepts 500 residents; a roster this size fills the
+    // per-minute batches, so the parallel scoring path really runs.
+    assert_worker_parity("500 residents over 720 minutes", &Config::new(42, 500, 720));
+}
