@@ -1,5 +1,25 @@
 # Development handoff
 
+## 17 December 2026 / Weather news by channel (done, committed with this entry)
+
+User decision 1 above, first part. `Agent.heard` holds the issue minute of the bulletin a resident knows; `forecast.rs::pick_up_bulletin` (on arrival: radio at home 75% by seeded draw, notice at ferry rooms), `pass_bulletin` (talk, 60%) and `heed_bulletin` returns None unless heard is current. Evidence in FEATURES.md. Also committed: `field_workplace(room, job)` lets several resources share an outpost (sea beet at Basalt Cut was tried and rejected, 204 to 252 hunger checks). A packed-meal margin for trips (hunger limit + half a portion) changed nothing at seed 42 and was dropped. Next: garbled retelling, shared-hardship bonding (decision 2), per-person lunch (3), sea-resource expeditions (4).
+
+## 17 December 2026 / Design decisions from the user (not yet implemented)
+
+Objective: record the user's taste decisions so later slices follow them. No code changed for this entry.
+
+1. Weather news spreads by every channel: home radio, a notice at the quay, gossip (can be garbled) and individuals who ignore it. Replaces the single shared bulletin belief.
+2. A bad forecast call is suffered together and bonds the people who shared it. Express it as shared memory and relationship change, not as a scripted event.
+3. Lunch varies by person: some bring a packed meal, some buy at a general store, some carry only a snack. Applies to expedition trips too (the packed-meal and tool next step above).
+4. Next expedition type: sea resources (a variety of them), not driftwood or spring water first.
+5. Desk work should look varied: all sorts of tasks per duty, not one pose. Needs visible furniture or props; see the duties limits above.
+6. Name unnamed features (tarns, skerries, sea stacks, outposts) from Aleutian names only for now (user confirmed; no Inuit names). Use real, sourced Unangax and Alutiiq words per feature, not invented ones, and keep these names separate from established canon in docs/WORLD.md until confirmed.
+7. Forgetting is very slow, and anything still in use is remembered by someone. Dead trails fade slowly; a trail someone walks stays.
+
+8. Wanted: residents have little adventures and off-work tasks (errands, small personal projects, outings with a point), beyond today's pastimes. Not designed yet; should reuse outposts, packed meals, weather news and the named places, and never script outcomes.
+
+Next: pick one slice (weather news channels plus shared-hardship bonding is the highest story value), implement, measure with the doctor, update docs/FEATURES.md.
+
 ## 17 December 2026 / Work expeditions: basalt is cut at Basalt Cut
 
 Done. `Resource.expedition` (authored, basalt only) and `Resource.field` (resolved to the `outpost-basalt-cut` room). `production.rs::field_trip` returns the outpost when the shift would be pure harvest (no recipe ready, no road to patch, no haul due, store and source fine); `planning.rs` sends the Work plan there only if hunger plus walk out, 100 minute shift and walk home stays under 420 and it ends before 19:00. At the outpost `complete_work` does harvest only. Work asserts in actions.rs and persistence.rs accept the field room. Duties do not apply there (default 100 minutes, effort 100).

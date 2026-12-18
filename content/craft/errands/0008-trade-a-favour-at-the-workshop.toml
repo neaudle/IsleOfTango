@@ -1,0 +1,10 @@
+key = "trade-a-favour-at-the-workshop"
+name = "A favour at the workshop"
+line = "traded an hour of hands for the loan of a good tool at the workshop"
+thin = "went to the workshop to trade an hour but the bench was full"
+domain = "craft"
+venue = "shop"
+minutes = 60
+mood = 28
+indoor = true
+weight = "community"

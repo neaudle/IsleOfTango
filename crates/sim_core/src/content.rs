@@ -181,6 +181,60 @@ impl Duty {
     pub const STANCES: [&'static str; 5] = ["bench", "counter", "desk", "rounds", "carry"];
 }
 
+/// One small off-work adventure or task, named in `content/craft/errands/`.
+/// A resident takes one up in the hours the day leaves over, walks to its
+/// venue in their own settlement and back, and whether anything comes of it
+/// is the day's: the weather, their skill and a roll.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Errand {
+    pub key: String,
+    pub name: String,
+    /// How it reads in a chronicle, after the resident's name, when it went well.
+    pub line: String,
+    /// The same, when nothing came of it.
+    pub thin: String,
+    /// The skill family the minutes practise.
+    pub domain: String,
+    /// A kind of room, resolved per settlement like a pastime's venue, or
+    /// `home` for the resident's own door.
+    pub venue: String,
+    #[serde(default = "Errand::usual")]
+    pub minutes: u64,
+    /// Heart lifted per hour, as for a pastime.
+    pub mood: i32,
+    pub indoor: bool,
+    /// Only worth doing when the sea has drawn back from the lower shore.
+    #[serde(default)]
+    pub low_tide: bool,
+    /// More worth doing when the bulletin they have heard expects a blow.
+    #[serde(default)]
+    pub storm: bool,
+    /// Worth most the first time: a place or a thing not yet seen.
+    #[serde(default)]
+    pub novel: bool,
+    /// The trait that makes it more worth doing: `social`, `duty`,
+    /// `community` or `none`.
+    #[serde(default = "Errand::plain")]
+    pub weight: String,
+    /// Minute of the day it can be started from.
+    #[serde(default)]
+    pub from: u64,
+    #[serde(skip, default)]
+    pub domain_index: usize,
+    /// The venue room in each settlement; empty for `home`.
+    #[serde(skip, default)]
+    pub venue_room: Vec<Id>,
+}
+impl Errand {
+    fn usual() -> u64 {
+        60
+    }
+    fn plain() -> String {
+        "none".into()
+    }
+    pub const WEIGHTS: [&'static str; 4] = ["social", "duty", "community", "none"];
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub machine: Option<Machine>,
@@ -414,6 +468,9 @@ pub struct Content {
     /// The kinds of work a shift is spent on, in content order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub duties: Vec<Duty>,
+    /// The small adventures and off-work tasks, in content order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errands: Vec<Errand>,
     /// Tasks only trained hands can do, in content order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub specialties: Vec<Specialty>,

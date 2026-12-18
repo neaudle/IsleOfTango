@@ -1,0 +1,10 @@
+key = "beachcombing"
+name = "Beachcombing"
+line = "walked the tideline for whatever the last blow had left"
+thin = "walked the tideline and came home with nothing worth carrying"
+domain = "sea"
+venue = "shore"
+minutes = 70
+mood = 40
+indoor = false
+weight = "none"

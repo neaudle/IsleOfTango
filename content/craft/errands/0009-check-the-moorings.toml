@@ -1,0 +1,11 @@
+key = "check-the-moorings"
+name = "Checking the moorings"
+line = "went down to check the mooring lines and bail the skiff"
+thin = "went down to check the moorings and found everything already right"
+domain = "sea"
+venue = "shore"
+minutes = 40
+mood = 22
+indoor = false
+storm = true
+weight = "duty"

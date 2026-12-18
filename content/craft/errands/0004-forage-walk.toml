@@ -1,0 +1,10 @@
+key = "forage-walk"
+name = "Forage walk"
+line = "took the trail for the last of the crowberries and a few good stems of sourdock"
+thin = "walked the trail but the heath had already been picked over"
+domain = "land"
+venue = "trail"
+minutes = 90
+mood = 36
+indoor = false
+weight = "none"

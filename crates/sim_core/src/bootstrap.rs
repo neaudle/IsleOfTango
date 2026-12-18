@@ -137,6 +137,8 @@ impl Sim {
                 duty: None,
                 trial: None,
                 reconsider: 0,
+                errand: None,
+                errands: BTreeMap::new(),
                 retry_meal: BTreeMap::new(),
                 inventory,
                 seat: None,
@@ -161,6 +163,7 @@ impl Sim {
                 scores: String::new(),
                 cause: 0,
                 last_chat: 0,
+                heard: 0,
                 counts: Default::default(),
                 hungry: 0,
             })

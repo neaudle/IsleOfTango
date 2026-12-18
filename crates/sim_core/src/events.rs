@@ -59,6 +59,12 @@ pub enum Payload {
         #[serde(default)]
         precip: bool,
     },
+    /// A small adventure or off-work task, and whether anything came of it.
+    Errand {
+        errand: Id,
+        minutes: u64,
+        good: bool,
+    },
     /// A shift spent on one of the workplace's duties.
     Duty {
         duty: Id,
@@ -93,6 +99,10 @@ pub enum Payload {
         instead: Act,
         wind_kmh: u64,
         limit: u64,
+    },
+    /// A resident learned the bulletin: `channel` 0 radio, 1 quay notice, 2 a neighbour.
+    Heard {
+        channel: u8,
     },
     Failure,
 }

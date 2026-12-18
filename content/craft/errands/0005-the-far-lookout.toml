@@ -1,0 +1,11 @@
+key = "the-far-lookout"
+name = "A walk to see the far places"
+line = "walked out to the far country to see what lay beyond the ridge"
+thin = "walked out to the far country and turned back under low cloud"
+domain = "land"
+venue = "outing"
+minutes = 120
+mood = 50
+indoor = false
+novel = true
+weight = "none"

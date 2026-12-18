@@ -5,6 +5,7 @@ mod bootstrap;
 mod conditions;
 mod content;
 mod duties;
+mod errands;
 mod events;
 mod forecast;
 pub mod geography;

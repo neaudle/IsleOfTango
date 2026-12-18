@@ -84,6 +84,7 @@ impl Sim {
             ][(roll % 6) as usize]
         };
         self.edit(i).last_chat = now;
+        self.pass_bulletin(i, j);
         if !accepts {
             self.s.stats.declined += 1;
             if helping {

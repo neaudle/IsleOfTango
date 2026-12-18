@@ -46,6 +46,7 @@ impl Sim {
         let mut add = |act, to, score, peer| {
             options.push(Plan {
                 packed: if act == Eat { packed } else { None },
+                errand: None,
                 act,
                 to,
                 score: score - if a.room == to { 0 } else { 6 },
@@ -177,6 +178,18 @@ impl Sim {
         if let Some((j, score)) = self.contact(i) {
             add(Talk, a.room, score, Some(j))
         }
+        // A small adventure or task, weighed beside the pastime: the same
+        // hour, the same body, the same noise.
+        if let Some((k, room, appeal)) = self.errand_offer(i) {
+            options.push(Plan {
+                packed: None,
+                act: Personal,
+                to: room,
+                score: 45 + noise + a.mood + appeal - if a.room == room { 0 } else { 6 },
+                peer: None,
+                errand: Some(k),
+            });
+        }
         let unheeded = options
             .iter()
             .enumerate()
@@ -231,6 +244,10 @@ impl Sim {
     /// the ferry's limit when it applied.
     fn heed_bulletin(&self, i: Id, options: &mut [Plan]) -> Option<(u64, u64)> {
         let a = self.get(i);
+        // Only a resident who has heard the current bulletin plans by it.
+        if a.heard < self.bulletin_issued() {
+            return None;
+        }
         let home = self.s.data.people[i].home;
         let now = self.s.clock.now;
         let local = self.s.data.district(a.room);
@@ -334,6 +351,7 @@ mod tests {
         // The bulletin cannot promise calm against a ferry that sails in no wind.
         let option = |act, to| Plan {
             packed: None,
+            errand: None,
             act,
             to,
             peer: None,

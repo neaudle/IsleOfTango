@@ -21,7 +21,7 @@ impl Sim {
         if act == Travel && self.get(i).room != target {
             self.return_tools(i, self.get(i).room);
         }
-        let session = if act == Personal {
+        let session = if act == Personal && self.get(i).errand.is_none() {
             self.leisure_offer(i)
                 .filter(|(_, room, ..)| *room == target)
                 .map(|(h, ..)| h)
@@ -192,6 +192,7 @@ impl Sim {
         // and in the belief in it. A trade is only ever added to; the belief
         // moves both ways, and it is the leisure of the day that builds it.
         let session = self.edit(i).session.take();
+        let errand = self.edit(i).errand.take();
         let family = if machine || act == Wake {
             None
         } else if act == Personal {
@@ -291,6 +292,12 @@ impl Sim {
             self.s.stats.crossings += 1;
         }
         self.expire_trial(i);
+        if let Some(k) = errand
+            && act == Personal
+        {
+            self.complete_errand(i, k, to, d as u64);
+        }
+        self.pick_up_bulletin(i, to);
         if act == Work {
             self.apprentice(i, to, d as u64);
             self.log_duty(i, d as u64);
@@ -414,6 +421,13 @@ impl Sim {
             Rest => 50,
             // A pastime lasts the hours the day leaves over, and no more: a
             // body that has to be at the mill at six goes home at ten.
+            Personal if plan.errand.is_some() => {
+                // An errand takes the time its kind takes and is settled
+                // when it ends.
+                let k = plan.errand.unwrap();
+                self.edit(i).errand = Some(k);
+                self.s.data.errands[k].minutes
+            }
             Personal => self
                 .leisure_offer(i)
                 .filter(|(_, room, _, _)| *room == to)
@@ -566,6 +580,7 @@ mod tests {
                 0,
                 Plan {
                     packed: None,
+                    errand: None,
                     act: Eat,
                     to: 1,
                     peer: None,
@@ -601,6 +616,7 @@ mod tests {
                 i,
                 Plan {
                     packed: None,
+                    errand: None,
                     act: Eat,
                     to: 1,
                     peer: None,
@@ -627,6 +643,7 @@ mod tests {
             0,
             Plan {
                 packed: None,
+                errand: None,
                 act: Personal,
                 to: pier,
                 peer: None,
@@ -641,6 +658,7 @@ mod tests {
             1,
             Plan {
                 packed: None,
+                errand: None,
                 act: Personal,
                 to: harbor,
                 peer: None,
@@ -688,6 +706,7 @@ mod tests {
             0,
             Plan {
                 packed: None,
+                errand: None,
                 act: Personal,
                 to: pier,
                 peer: None,
@@ -721,6 +740,7 @@ mod tests {
             0,
             Plan {
                 packed: None,
+                errand: None,
                 act: Personal,
                 to: pier,
                 peer: None,

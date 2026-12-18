@@ -29,6 +29,43 @@ pub struct Forecast {
 }
 
 impl Sim {
+    /// The resident learns the current bulletin by `channel` (see `Payload::Heard`).
+    pub(super) fn hear_bulletin(&mut self, i: Id, channel: u8) {
+        let issued = self.bulletin_issued();
+        if self.get(i).heard >= issued && issued > 0 || self.s.data.people[i].machine.is_some() {
+            return;
+        }
+        self.edit(i).heard = issued;
+        self.log(
+            i,
+            "weather",
+            "heard",
+            None,
+            ["on the radio", "at the quay notice", "from a neighbour"][channel as usize].into(),
+            Payload::Heard { channel },
+            vec![],
+        );
+    }
+    /// What a resident picks up where they have arrived: the radio at home
+    /// (some do not keep it on) and the notice at the ferry quay.
+    pub(super) fn pick_up_bulletin(&mut self, i: Id, at: Id) {
+        let seed = self.s.seed;
+        if matches!(self.s.data.rooms[at].portal, Portal::Ferry) {
+            self.hear_bulletin(i, 1);
+        } else if at == self.s.data.people[i].home
+            && draw(seed, i, self.bulletin_issued() + 51) % 100 < 75
+        {
+            self.hear_bulletin(i, 0);
+        }
+    }
+    /// A resident who has the bulletin mentions it to the one they talk to.
+    pub(super) fn pass_bulletin(&mut self, i: Id, j: Id) {
+        let issued = self.bulletin_issued();
+        let (a, b) = (self.get(i).heard >= issued, self.get(j).heard >= issued);
+        if a != b && draw(self.s.seed, i * 131 + j, self.s.clock.now + 9) % 100 < 60 {
+            self.hear_bulletin(if a { j } else { i }, 2);
+        }
+    }
     /// Forecast for the window from now to `horizon` minutes ahead.
     pub fn forecast(&self, horizon: Minute) -> Forecast {
         let now = self.s.clock.now;

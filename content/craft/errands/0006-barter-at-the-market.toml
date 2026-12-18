@@ -1,0 +1,10 @@
+key = "barter-at-the-market"
+name = "Barter at the market"
+line = "swapped smoked fish and gossip for flour and a new set of line"
+thin = "stood at the market a while and nobody wanted what they carried"
+domain = "social"
+venue = "market"
+minutes = 50
+mood = 30
+indoor = true
+weight = "social"

@@ -403,6 +403,7 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
         0,
         Plan {
             packed: None,
+            errand: None,
             act: Eat,
             to: home,
             peer: None,
