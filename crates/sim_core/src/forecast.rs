@@ -147,6 +147,17 @@ impl Sim {
             - spread as f64;
         (skill * truth + (1.0 - skill) * mid + noise * skill).clamp(0.0, 100.0) as u64
     }
+    /// Whether a resident who has heard the current bulletin expects the sea
+    /// to be too rough for a boat at any time in the next `minutes`. Someone
+    /// who has not heard it goes by the sky they can see.
+    pub fn bulletin_warns_of_sea(&self, i: Id, minutes: u64) -> bool {
+        if self.get(i).heard < self.bulletin_issued() {
+            return false;
+        }
+        let now = self.s.clock.now;
+        self.expected_gale(now, now + minutes, self.boat_wind_limit(None) as u64 - 6)
+            .is_some()
+    }
     /// The first minute in `from..=to` at which the bulletin expects wind above
     /// `limit`, if any.
     pub fn expected_gale(&self, from: Minute, to: Minute, limit: u64) -> Option<Minute> {
@@ -365,4 +376,23 @@ mod stranded_tests {
         let (a, b, trust) = pair.expect("no pair was stranded together in 60 days");
         assert!(sim.get(a).bonds[&b].trust >= trust.min(1) || sim.get(a).bonds[&b].familiar > 0);
     }
+}
+
+#[test]
+fn a_bulletin_that_expects_high_seas_keeps_only_those_who_heard_it_ashore() {
+    let mut sim = Sim::new(42, VILLAGE);
+    sim.advance(360);
+    let issue = sim.bulletin_issued();
+    let (hearer, other) = (0, 1);
+    // A climate that never drops below a gale: the bulletin falls back on the
+    // middle wind past its skill, and the true wind is above any boat's limit.
+    sim.s.data.climate.wind_min = 90;
+    sim.s.data.climate.wind_max = 90;
+    sim.edit(hearer).heard = issue;
+    sim.edit(other).heard = 0;
+    assert!(sim.bulletin_warns_of_sea(hearer, 240));
+    assert!(!sim.bulletin_warns_of_sea(other, 240));
+    sim.s.data.climate.wind_min = 0;
+    sim.s.data.climate.wind_max = 0;
+    assert!(!sim.bulletin_warns_of_sea(hearer, 240));
 }

@@ -118,7 +118,10 @@ impl Sim {
             .filter(|&field| {
                 let out = self.travel_minutes(i, a.room, field);
                 let back = self.travel_minutes(i, field, p.home);
-                a.hunger as u64 + out + 100 + back < 420 && now % 1440 + out + 100 + back < 19 * 60
+                a.hunger as u64 + out + 100 + back < 420
+                    && now % 1440 + out + 100 + back < 19 * 60
+                    && !(matches!(self.s.data.rooms[field].portal, Portal::Sea)
+                        && self.bulletin_warns_of_sea(i, out + 100 + back))
             })
             .unwrap_or(p.job);
         add(Work, site, work, None);
