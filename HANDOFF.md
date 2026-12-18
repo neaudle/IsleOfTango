@@ -1,5 +1,22 @@
 # Development handoff
 
+## 17 December 2026 / In progress: a favor that sends somebody walking
+
+Objective on this branch (task TrailAid, one slice, this checkout only): trace an
+accepted favor into a later decision taken at another location, joined by the
+kernel's own event ids and not by proximity. The reader already tells a favor that
+was repaid and a return visit that found nobody in; what it cannot yet tell is the
+choice to set out - the evening decision, written at the room the resident is
+standing in, to walk back to the room the help was done in. Plan: have the kernel
+name the accepted exchange's id as the cause of that decision
+(`knowledge.rs:reason`, the same way `planning.rs:156-177` scores the option and
+`actions.rs:398-418` logs the arrival), let `sim_cli/src/stories.rs` join the
+decision to the favor by that id, and tell the pair as one story. Cap builds and
+tests at `-j 2`; one short focused test per side; no release build, no year rerun,
+no push, no second worktree.
+
+Status: in progress.
+
 ## 17 December 2026 / Done: the no-handoff half of the bench story
 
 Objective on this branch (task BenchCheckpoint, one slice, this checkout only): the

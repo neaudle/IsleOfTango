@@ -14,6 +14,8 @@ The entries below are unedited selections from the release CLI. Each heading dat
 
 **Day 4 | After hours**  On day 2, Sol Pike suggested rowing to Neve Rice at Hall yard, Kettle Reach. Neve Rice tried it at North point, Kettle Reach on day 2. After three days of practice, Neve Rice chose rowing over cycling.  (#15761, #16671, #22813, #28834)
 
+**Day 5 | A favor that sent them walking**  On day 2 at Hall yard, Kettle Reach, Hal Rice offered Kim Yoo a hand. On day 5 at Co-op shop, Kettle Reach, Kim Yoo chose to walk to Hall yard, Kettle Reach in search of Hal Rice: the room the help was done in, and not the room they chose in.  (#17953, #36412)
+
 **Day 6 | Packed lunch**  At 13:16, Eva Holt packed beet green frittata at Cafe, Kettle Reach. At 17:17, Eva Holt ate it at Pavilion, Lantern Bay.  (#39349, #40604)
 
 **Day 6 | Open plans**  On day 5, Kit Snow suggested fiddling to Tao Li at Pavilion, Lantern Bay. The first practice was there that same day. The choice between chess and fiddling is still open (2 of 3 days).  (#34327, #35267, #41129)
@@ -79,3 +81,5 @@ Watch the direction of the pump handovers. The same two people exchanged the sam
 The strongest short thread is the missed visit after the Kwons disagreed. The record shows a return and a repayment. It cannot establish that either person forgave the other. Many other weeks repeat the same favor pattern. The world still has far more routes to a small debt than to a lasting change at work.
 
 The walk for the forge's steel is the shortest complete thread here: a material named, a load lifted, a load put in a store and a bench that spent it. The record shows the Forge took that steel out of its own store after the load arrived. It cannot show that the bellows would not have been worked anyway.
+
+The favor that sent Kim Yoo walking is the clearest short thread of a choice: `--trace 36412` on the same command ends at #17953, the accepted offer of help three days and one village street earlier, and the choice's own line lists the option it took - `Personal, to: 8, peer: Some(23), score: 105` - one point over the plain evening out at the same room. The chronicle tells the choice and the later visit as two stories from one chain: it can say the choice named that help, and that Kim Yoo arrived to find nobody in. It cannot say the walk was taken for the favor alone.
