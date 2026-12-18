@@ -168,6 +168,7 @@ impl Sim {
                 carried: Default::default(),
                 last_chat: 0,
                 heard: 0,
+                turned_back: None,
                 counts: Default::default(),
                 hungry: 0,
             })

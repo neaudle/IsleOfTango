@@ -141,6 +141,13 @@ pub enum Payload {
         wind_kmh: u64,
         limit: u64,
     },
+    /// Two residents turned back at the same quay by the same wind: `heeded` is how many of them
+    /// had the bulletin that warned of it.
+    Stranded {
+        wind_kmh: u64,
+        trust: i32,
+        heeded: u8,
+    },
     /// A resident learned the bulletin: `channel` 0 radio, 1 quay notice, 2 a neighbour.
     Heard {
         channel: u8,

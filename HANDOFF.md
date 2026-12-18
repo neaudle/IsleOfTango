@@ -1,5 +1,9 @@
 # Development handoff
 
+## 17 December 2026 / Shared hardship bonding (branch `claude/shared-hardship`, worktree ../IsleOfTango-claude-20261217)
+
+Decision 2 slice: `forecast.rs::share_hardship`, called when a ferry departure is refused for wind, bonds residents turned back at the same quay in the same 180-minute block (`Agent.turned_back`, `Payload::Stranded`, trust +2, +3 if neither was warned, shared memory). Test `forecast::stranded_tests` passes (427 turn-backs, 929 pairs in 60 days seed 42). Full workspace release run was stopped unfinished when the user paused work, so it is UNVERIFIED; run `cargo test --release --locked --workspace` and check doctor bounds (contacts, entropy) before merging. Next: let who was warned affect the tone, extend to sea turn-backs and fog.
+
 ## TrailAid integration
 
 Ported the favor-to-walk event link from a6d7ad6. The focused seed-7 kernel test found 67 linked choices in 15 days. The focused story test passed with linked and unlinked fixtures. The seven-day CLI chronicle and trace linked decision #45749 to accepted exchange #15695. Full suites and long-run baselines were outside this review.

@@ -120,6 +120,9 @@ pub struct Agent {
     /// The issue minute of the newest weather bulletin this resident has heard.
     #[serde(default)]
     pub heard: u64,
+    /// The room and minute of the last time this resident was turned back at a ferry by wind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_back: Option<(Id, Minute)>,
     pub counts: BTreeMap<Act, u64>,
     pub hungry: u64,
     /// Minutes of practice behind each skill family, in `Domain::ALL` order.

@@ -411,6 +411,7 @@ impl Sim {
             if let Some(ferry) = ferry {
                 if weather.wind_kmh > self.s.data.ferry_max_wind(ferry) {
                     let delay = 180 - self.s.clock.now % 180;
+                    self.share_hardship(i, weather.wind_kmh);
                     return self.fail_after(i, "ferry suspended by wind", delay);
                 }
                 if self.ferry_reserved[ferry] >= self.s.data.ferry_capacity(ferry) {

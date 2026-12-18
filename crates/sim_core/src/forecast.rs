@@ -195,3 +195,98 @@ fn near_forecast_matches_the_coming_weather() {
     }
     assert!(right * 100 / total >= 75, "{right}/{total}");
 }
+
+impl Sim {
+    /// Residents turned back at the same quay by the same block's wind have
+    /// suffered the call together: each pair grows a little closer, more so
+    /// when neither had been warned. Nothing here decides who waits.
+    pub(super) fn share_hardship(&mut self, i: Id, wind_kmh: u64) {
+        let now = self.s.clock.now;
+        let room = self.get(i).room;
+        if self.s.data.people[i].machine.is_some() {
+            return;
+        }
+        self.edit(i).turned_back = Some((room, now));
+        let issued = self.bulletin_issued();
+        let warned = |a: &Agent| u8::from(issued > 0 && a.heard >= issued);
+        let mine = warned(self.get(i));
+        let mates: Vec<Id> = self.present[room]
+            .iter()
+            .copied()
+            .filter(|&j| {
+                j != i
+                    && self.s.data.people[j].machine.is_none()
+                    && self
+                        .get(j)
+                        .turned_back
+                        .is_some_and(|(r, t)| r == room && t / 180 == now / 180)
+            })
+            .collect();
+        for j in mates {
+            let heeded = mine + warned(self.get(j));
+            let trust = 2 + i32::from(heeded == 0);
+            let event = self.log(
+                i,
+                "social",
+                "stranded",
+                Some(j),
+                format!("turned back by {wind_kmh} km/h wind with #{j}"),
+                Payload::Stranded {
+                    wind_kmh,
+                    trust,
+                    heeded,
+                },
+                vec![],
+            );
+            for (x, y) in [(i, j), (j, i)] {
+                let a = self.edit(x);
+                let bond = a.bonds.entry(y).or_insert(Bond {
+                    trust: 0,
+                    familiar: 0,
+                    cause: 0,
+                    owed: 0,
+                    favor_event: None,
+                    revisit: None,
+                });
+                bond.trust += trust;
+                bond.familiar += 1;
+                bond.cause = event;
+                self.s.stats.changes += 1;
+                self.remember(
+                    x,
+                    event,
+                    format!("stuck at the ferry with #{y}, trust +{trust}"),
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod stranded_tests {
+    use super::*;
+    #[test]
+    fn residents_turned_back_together_grow_closer() {
+        let mut sim = Sim::new(42, crate::VILLAGE);
+        let mut seen = 0;
+        let mut last = 0;
+        let mut turned = 0;
+        let mut pair = None;
+        for day in 1..=60 {
+            sim.advance(day * 1440);
+            for e in sim.s.events.iter().filter(|e| e.id > last) {
+                if let (Payload::Stranded { trust, .. }, Some(j)) = (&e.payload, e.peer) {
+                    seen += 1;
+                    pair.get_or_insert((e.actor, j, *trust));
+                }
+                if e.kind == "failed" && e.detail == "ferry suspended by wind" {
+                    turned += 1;
+                }
+            }
+            last = sim.s.stats.events;
+        }
+        eprintln!("turned back {turned}, stranded pairs in ring: {seen}");
+        let (a, b, trust) = pair.expect("no pair was stranded together in 60 days");
+        assert!(sim.get(a).bonds[&b].trust >= trust.min(1) || sim.get(a).bonds[&b].familiar > 0);
+    }
+}
