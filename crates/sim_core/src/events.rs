@@ -217,6 +217,10 @@ pub enum Supply {
     /// The station's worked-down part is handed into the depot's own spent-parts
     /// bin, carried back by the hands that brought the fresh one.
     Returned,
+    /// A worked-out part carried into a workshop was swapped there and then for
+    /// the whole spare that shop keeps on its own cabinet: one part for one part,
+    /// on the minute the hands carrying the worked-out one walked in.
+    Swapped,
     /// The order stands over: the depot has none, no route runs to it, the
     /// weather gives no window, or the carrier turned back.
     Deferred,

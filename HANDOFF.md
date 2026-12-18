@@ -1,5 +1,91 @@
 # Development handoff
 
+## 18 December 2026 / ShopSwapAndBarter: a workshop swaps its whole spare for a worked-out core carried in (done, one focused check, committed)
+
+Objective (overnight task ShopSwapAndBarter): at ONE workshop (the authored Forge in
+Lantern Bay, `bay-forge` and its own `bay-forge-cabinet`), swap one compatible serviceable
+spare for one identifiable worn core using the transfers this checkout already has
+(`worn_part` to identify, `give_part_in` to move), and prove with ONE focused test that
+both identities reach the right owners: the worn core on the shop's cabinet, the whole
+spare in the hands that carried the core in. No barter framework, no prices, no salvage
+loop, no mending in this slice. Worked in this checkout only, on `cline/continuous-20261217`
+at `843914c`, all builds at `-j 2`.
+
+Landed, in the shape the island already has:
+
+* `supply.rs::swap_worn_for_spare` - the swap itself, on the one minute a resident walks
+  into a workshop the depot keeps supplied (`shop_at`, read out of content, the same
+  `SHOPS` list `supply_runs` asks across). The hands have to hold a part of the shop's own
+  kind worked down to `WEAR_WORN` or less (`worn_part`'s own rule), and the shop's cabinet
+  has to hold a part of that kind that is NOT worked down - both read off the parts, so
+  "serviceable" and "worn" are the island's own words for wear, and "compatible" is the
+  item ordinal. The shop's spare is given up first, so the core lands in the slot the spare
+  left in the same minute (`give_part_in`/`part_fits` invariants kept: one transfer, an
+  empty slot, nothing written over, the shop never left without a part); a cabinet with no
+  free slot gets its spare back on that very minute and the resident keeps their core.
+* `supply.rs::shop_runs`/`shop_at` - the workshop list `supply_runs` used to build inline,
+  now also read by the swap. No new room, container, person, part, duty, order, act,
+  channel, price or content file: the shop's spare is a slot in a container the island
+  already counts, and the core is a part that came off a station's shelf.
+* `actions.rs::finish`, on arrival - one line, `if act == Travel { self.swap_worn_for_spare(i, to) }`,
+  placed after the rules that write the resident into the room they walked into, so the
+  swap is told at the shop. `fill_order` runs before that write (as it did) and is not
+  touched: the swap answers a part in the hands, not an order, and needs no order, no plan
+  and no walk of its own.
+* `Supply::Swapped` + one `supply/swap` telling + `Stats.swapped` - the typed event and the
+  run-level count, both additive for saves. The telling carries `order: 0` because no line
+  of the book asked for it, and names both parts by the wear they carry.
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core the_worn_core_carried_into_the_shop_is_swapped_for_its_spare`
+-> `1 passed, 0 failed` (125 filtered out); the same filter through `cargo test --locked -j 2
+-p sim_core --lib ... -- --nocapture` prints "keeper 42 walked in m4: cabinet (1, 40), hands
+(1, 200), 3 lamps on the island", "the swap read [(0, (1, 200), (1, 40)), (1, (1, 200), (1,
+40)), (2, (1, 200), (1, 40)), (3, (1, 200), (1, 40)), (4, (1, 40), (1, 200))]" and "the shop's
+cabinet reads 1 at 38 of 200 uses by m1440". Its assertions are the focused check: the Forge
+cabinet reads the whole spare (1 at 200 uses) and the keeper's hands the core (1 at 40 of
+200) on every minute of the walked-in shift and on NO minute of the walk, and the two
+readings are exchanged on the arrival minute; every lamp the island owns is still accounted
+for across all containers and all hands; the one telling is by that keeper, at that shop, on
+that minute, `Supply::Swapped` with `order: 0` naming both wears; `stats.supplied == 0` and
+`stats.returned == 0` (no delivery, no hand-in), no line of the book names the shop, and the
+keeper carries no part for any order. The consequence asserted with it: the shop works the
+core it was given (40 uses to 38 by m1440 on its own shifts), and the spare it kept is no
+longer the island's.
+`python scripts/verify.py check` (with `cargo fmt --all -- --check`) and `python scripts/
+verify.py smoke` -> smoke `sim_core` 123 (this test included, where HEAD runs 122), `sim_
+doctor` 43 and 7 pass, `sim_cli` 15 of 16; the one failure is `sim_cli
+stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited`, panicking at
+`crates/sim_cli/src/stories.rs:847:5` - the Harbor-filtered bench chronicle the reviewer
+note already gates `719163c` on and which the Recover18, LightInspection, LightDutyLog and
+ShopPartsStock entries measured failing the same way at HEAD. Not touched, not weakened,
+still open.
+`cargo fmt --all` was run, and it is why the `check` tier is GREEN here where the two rounds
+above recorded it RED: the two rustfmt diffs they left in `supply.rs`'s shop test (now at
+2490 and 2570) are formatting-only and sit in the file this slice edits, so they were
+formatted rather than left to keep failing the tier. No behaviour changed by it.
+Limits kept as landed, and the measured one a later agent must know: one workshop, one
+part, one swap per arrival. The swap is no delivery, no hand-in, no order and no price -
+the task's barter framework, prices and salvage loop are NOT in this slice. A shop whose
+own spare is worked out has nothing to give, and a resident who walks in with a whole part
+keeps it. The swap does not make the shop ask: the core hung on its cabinet is stock, so
+`write_orders` asks the shop's depot for a spare only once that core is worked out (about
+40 fitting shifts at a 40-use core). The island rarely arranges the meeting on its own: the
+test's own seed-7 fortnight of the whole island counted 0 swaps, because a worked-out part
+in the hands that walk into a workshop is a coincidence (a keeper who carries the station's
+core home hands it into the depot's bin in the room next door). The rule is landed and
+tested; the opportunity is not scheduled, and nothing was invented to force it.
+Not run, on purpose (this slice's budget): the month scenario, the doctor, release builds,
+`integration`, `full`, any long trace, and any second seed beyond the fortnight inside the
+focused test. Transient evidence stays in the ignored `target/` (`ssb-check.log`,
+`ssb-one.log`, `ssb-nocap.log`, `ssb-smoke.log`, `ssb-smoke-start.log`; the tiers' own logs
+are in `target/verify/`). For review: committed on `cline/continuous-20261217` directly on
+top of `843914c` (a docs-only commit), no unrelated commit between; nothing merged, nothing
+pushed, no other checkout touched, and `LighthousePurpose`'s worktree stayed live, so a
+window without live overlap was never observed. Next, if picked up: let the shop's own
+reading of the core it is handed be why it asks early (the look `inspect_duty_part` already
+writes), let a shop take a core in for mending (main's `mend_thing`, not this checkout's),
+then the Harbor bench chronicle the review blocks.
+
 ## 18 December 2026 / ShopRepairPickup: BLOCKED - no order here can hold a repaired item, and nothing is repaired at a shop (no code changed, no commit of code)
 
 Objective (overnight task ShopRepairPickup): let an owner pick up the same already-repaired item

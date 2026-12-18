@@ -207,6 +207,13 @@ impl Sim {
                 a.emotion /= 2;
             }
         }
+        // A worked-out part carried into a workshop that keeps a whole spare of the
+        // same part is swapped for it there and then, on the one minute the hands
+        // carrying it walk in - the shop's cabinet and those hands are the two
+        // keepers, and each takes the part the other gave up.
+        if act == Travel {
+            self.swap_worn_for_spare(i, to);
+        }
         // What the minutes just spent leave behind in the hands, in the skill,
         // and in the belief in it. A trade is only ever added to; the belief
         // moves both ways, and it is the leisure of the day that builds it.

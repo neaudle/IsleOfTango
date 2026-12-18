@@ -54,6 +54,15 @@
 //! the same plan and the same road. Nothing is invented for the shop: no second
 //! depot, no second transport, no second book, and no second inventory - the
 //! shop's spare lies in the same containers the island already counts.
+//!
+//! A workshop also answers a part carried into it. The hands that walk in with a
+//! worked-out core of the part the shop keeps are answered there and then, on the
+//! one minute they walk in: the shop's whole spare comes off its own cabinet into
+//! those hands, and the core is hung on the cabinet in the slot the spare left, by
+//! the one transfer a part is always moved by. Each part keeps the wear it came
+//! with, so the core the shop is left with and the spare walked out with are the
+//! two parts that were in the room. A shop with no whole spare to give, and a
+//! cabinet with no free slot for the core, leave both parts where they stood.
 use super::*;
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
@@ -181,16 +190,30 @@ impl Sim {
             bin: at.bin,
         })
     }
+    /// The workshops the depot keeps supplied, in content order: a room content
+    /// writes a shelf for, in the town the depot stands in. A room content has no
+    /// shelf for is not a workshop, and a shop with no depot of its own is served
+    /// by the light's rule, on the cape road.
+    fn shop_runs(&self) -> Vec<Run> {
+        SHOPS
+            .iter()
+            .filter_map(|(room, box_)| self.supply_shop(*room, *box_))
+            .collect()
+    }
     /// Every working place the depot keeps supplied, in content order: the light
     /// first, then the shops. The book is written across all of them and a walk
     /// is walked for one of them, so a place with no depot to ask has no run at
     /// all and drops out of the list.
     fn supply_runs(&self) -> Vec<Run> {
         let mut runs: Vec<Run> = self.supply_run().into_iter().collect();
-        for (room, box_) in SHOPS {
-            runs.extend(self.supply_shop(room, box_));
-        }
+        runs.extend(self.shop_runs());
         runs
+    }
+    /// The workshop a room is, as its run: the room, the container its spares are
+    /// counted on, and the depot end every run shares. A room the depot keeps no
+    /// shelf supplied in is not a workshop, and nothing is swapped in it.
+    fn shop_at(&self, room: Id) -> Option<Run> {
+        self.shop_runs().into_iter().find(|run| run.station == room)
     }
     /// The run one resident's walk belongs to: the working place they are posted
     /// to, which is the place the part is wanted at. A keeper posted nowhere the
@@ -820,6 +843,74 @@ impl Sim {
             },
             vec![carried.request],
         );
+    }
+    /// The swap a workshop answers on the minute a resident walks into it: the
+    /// worked-out core in their hands is hung on the shop's own cabinet, and the
+    /// whole spare that hung there goes into those hands. Both parts are the ones
+    /// that were in the room, each with the wear it came with; nothing is made for
+    /// the swap and nothing is paid for it. The shop's spare is given up first, so
+    /// the core has the slot it left to hang on in the same minute, and a cabinet
+    /// with no slot free for the core gets its spare back on that very minute.
+    pub(super) fn swap_worn_for_spare(&mut self, i: Id, room: Id) -> bool {
+        let Some(run) = self.shop_at(room) else {
+            return false;
+        };
+        let (made, spare, core, cause) = (
+            self.s.data.items[run.part].uses,
+            self.s.container_inventory[run.shelf][run.part],
+            self.get(i).inventory[run.part],
+            self.get(i).cause,
+        );
+        // A core is a core by the wear on it and a shop's spare is a spare by the
+        // wear it has left, both read off the parts themselves: a shop that is down
+        // to a core of its own has nothing to swap, and a whole part carried in is
+        // the resident's own to keep.
+        if core.count == 0
+            || core.uses == 0
+            || core.uses * WEAR_WORN > made
+            || spare.count == 0
+            || self.worn_part(run.shelf, run.part).is_some()
+        {
+            return false;
+        }
+        // One part for one part, in the one minute the hands carrying the core walk
+        // in, each moved by the transfer every part is moved by.
+        self.s.container_inventory[run.shelf][run.part] = ItemStack::default();
+        self.edit(i).inventory[run.part] = ItemStack::default();
+        let mut worn = core;
+        let Some(box_) = self.give_part_in(run.shelf, run.station, run.part, &mut worn) else {
+            // Nowhere to hang the core: the shop has its spare back on the minute it
+            // gave it up, and the resident walks on with the core in their hands.
+            self.s.container_inventory[run.shelf][run.part] = spare;
+            self.edit(i).inventory[run.part] = core;
+            return false;
+        };
+        self.edit(i).inventory[run.part] = spare;
+        self.s.stats.swapped += 1;
+        let (part, keeper, box_) = (
+            self.s.data.items[run.part].name.clone(),
+            self.s.data.people[i].name.clone(),
+            self.s.data.containers[box_].name.clone(),
+        );
+        self.log(
+            i,
+            "supply",
+            "swap",
+            None,
+            format!(
+                "{part}: a core worn to {} of {made} uses hung on the {box_}, a whole one of {} uses carried out by {keeper}",
+                core.uses, spare.uses
+            ),
+            Payload::Supply {
+                order: 0,
+                part: run.part,
+                from: run.station,
+                to: run.station,
+                stage: Supply::Swapped,
+            },
+            vec![cause],
+        );
+        true
     }
     /// The look the keeper's own shift wrote at the station's own shelf, for the
     /// very part this walk is for: the keeper's own `work/seen` telling, copied
@@ -2399,8 +2490,7 @@ mod tests {
             "the spare is in the hands that lifted it"
         );
         assert_eq!(
-            sim.s.orders[line].reserved.count,
-            1,
+            sim.s.orders[line].reserved.count, 1,
             "and walked in the order's keeping"
         );
         // The walk is walked, not teleported: it is ferry-free and boat-free leg
@@ -2479,7 +2569,11 @@ mod tests {
             ItemStack::default(),
             "what the depot gave up is not held in two places"
         );
-        assert_eq!(sim.get(keeper).order, None, "the carrier carries nothing on");
+        assert_eq!(
+            sim.get(keeper).order,
+            None,
+            "the carrier carries nothing on"
+        );
         // What the island told of this shop's order, in the order it told it. The
         // light's ask is in the book too, and is told on its own line.
         let told: Vec<String> = sim
@@ -2538,6 +2632,224 @@ mod tests {
             sim.s.orders[line].filled.is_some(),
             "the shop's ask is closed: {:?}",
             sim.s.orders[line]
+        );
+    }
+
+    /// The one observable thing this slice adds: a workshop answers a worked-out
+    /// core carried into it with the whole spare lying on its own cabinet, there and
+    /// then, and both parts leave the room with the wear they came in with. The one
+    /// thing this proves is where each part lands: the core on the shop's own
+    /// cabinet and the spare in the hands that carried the core in - and on no
+    /// minute of the walk before the hands walk in.
+    #[test]
+    fn the_worn_core_carried_into_the_shop_is_swapped_for_its_spare() {
+        let mut sim = Sim::new(42, VILLAGE);
+        // Shop, cabinet and part are all content's own: the authored forge in
+        // Lantern Bay, the tool cabinet standing in it, and the lamp the depot
+        // makes. Nothing is invented for the swap.
+        let shop = sim
+            .shop_runs()
+            .into_iter()
+            .find(|run| sim.s.data.rooms[run.station].key == "bay-forge")
+            .expect("the authored workshop the depot serves");
+        assert_eq!(sim.s.data.containers[shop.shelf].key, "bay-forge-cabinet");
+        assert_eq!(sim.s.data.items[shop.part].key, PART);
+        let made = sim.s.data.items[shop.part].uses;
+        // A worked-out core, by the island's own rule for one: a quarter of the
+        // uses it was made with, less. It was worked by shifts, not made for this.
+        let worn = made / WEAR_WORN - 10;
+        assert!(worn * WEAR_WORN <= made, "a core is a core: {worn} uses");
+        // The world the swap needs, as the island has it: the shop keeps one whole
+        // spare of its own on its own cabinet, and the hands the shop posts are the
+        // hands that walk in.
+        assert_eq!(
+            lamp(&sim, shop.shelf, shop.part),
+            (1, made),
+            "the shop starts with a whole spare of its own"
+        );
+        let keeper = sim
+            .station_keeper(&shop)
+            .expect("a keeper posted to the shop");
+        let quay = (0..sim.s.data.rooms.len())
+            .find(|&k| sim.s.data.rooms[k].key == "bay-pier-walk")
+            .expect("the room the shop's own door stands in");
+        let in_hands = |sim: &Sim, i: Id, part: Id| {
+            let slot = sim.get(i).inventory[part];
+            (slot.count, slot.uses)
+        };
+        let lamps = |sim: &Sim| {
+            let mut all = 0;
+            for box_ in 0..sim.s.data.containers.len() {
+                all += sim.s.container_inventory[box_][shop.part].count;
+            }
+            for k in 0..sim.s.data.people.len() {
+                all += sim.get(k).inventory[shop.part].count;
+            }
+            all
+        };
+        sim.edit(keeper).inventory[shop.part] = ItemStack {
+            count: 1,
+            uses: worn,
+        };
+        assert_eq!(
+            sim.s.data.people[keeper].job, shop.station,
+            "the shop's own hand is the one that walks in"
+        );
+        stand_in(&mut sim, keeper, quay);
+        let whole = lamps(&sim);
+        assert!(whole >= 3, "the island owns more than these two: {whole}");
+        // The walk in is the island's own shift walk, walked and not teleported: the
+        // shop's own hand walks in from the room its door stands in, for a shift.
+        sim.run_plan(
+            keeper,
+            Plan {
+                packed: None,
+                errand: None,
+                act: Work,
+                to: shop.station,
+                peer: None,
+                score: 1,
+            },
+        );
+        let mut seen = vec![(
+            sim.s.clock.now,
+            lamp(&sim, shop.shelf, shop.part),
+            in_hands(&sim, keeper, shop.part),
+        )];
+        let by = sim.s.clock.now + 3 * 1440;
+        while sim.get(keeper).room != shop.station && sim.s.clock.now < by {
+            sim.advance(sim.s.clock.now + 1);
+            seen.push((
+                sim.s.clock.now,
+                lamp(&sim, shop.shelf, shop.part),
+                in_hands(&sim, keeper, shop.part),
+            ));
+        }
+        let swapped = sim.s.clock.now;
+        sim.check();
+        assert!(
+            sim.get(keeper).room == shop.station,
+            "the keeper walked into the shop, not out of it: {seen:?}"
+        );
+        println!(
+            "  keeper {keeper} walked in m{swapped}: cabinet {:?}, hands {:?}, {} lamps on the island",
+            lamp(&sim, shop.shelf, shop.part),
+            in_hands(&sim, keeper, shop.part),
+            lamps(&sim)
+        );
+        println!("  the swap read {seen:?}");
+        // Both parts stand where they stood on every minute of the walk: a part
+        // moved on the road, or before the keeper walked in, cannot pass here.
+        for (at, on_shelf, in_hand) in seen.iter().filter(|s| s.0 < swapped) {
+            assert_eq!(
+                (*on_shelf, *in_hand),
+                ((1, made), (1, worn)),
+                "the shop's whole spare and the keeper's own core, on m{at} of the walk"
+            );
+        }
+        // The one focused check, read on the minute the keeper walks in: the shop's
+        // cabinet is hung with the keeper's core, wear and all, and the keeper's
+        // hands carry the shop's whole spare, wear and all.
+        assert_eq!(
+            seen.last().cloned(),
+            Some((swapped, (1, worn), (1, made))),
+            "both parts reach their new keepers on the arrival minute, and on no minute before"
+        );
+        assert_eq!(
+            (
+                lamp(&sim, shop.shelf, shop.part),
+                in_hands(&sim, keeper, shop.part)
+            ),
+            ((1, worn), (1, made)),
+            "the core is the shop's to work and the spare is the keeper's to carry"
+        );
+        assert_eq!(
+            lamps(&sim),
+            whole,
+            "and the island owns exactly the parts it owned before the swap"
+        );
+        // What the island told of it: one telling, by the keeper who walked in, in
+        // the shop they walked into, naming both parts by the wear they carry.
+        let told: Vec<&String> = sim
+            .s
+            .events
+            .iter()
+            .filter(|e| e.system == "supply" && e.kind == "swap")
+            .map(|e| &e.kind)
+            .collect();
+        assert_eq!(told.len(), 1, "the swap is told once: {told:?}");
+        let told = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.kind == "swap")
+            .expect("the island told of the swap");
+        assert_eq!(
+            (told.time, told.actor, told.room),
+            (swapped, keeper, shop.station),
+            "told on the arrival minute, by the hand that carried the core, at the shop"
+        );
+        assert!(
+            matches!(
+                told.payload,
+                Payload::Supply {
+                    order: 0,
+                    stage: Supply::Swapped,
+                    from,
+                    to,
+                    ..
+                } if from == shop.station && to == shop.station
+            ),
+            "a swap answers nobody's order, in the one room it is answered at: {told:?}"
+        );
+        assert_eq!(sim.s.stats.swapped, 1, "one swap, told once, counted once");
+        assert!(
+            told.detail.contains(&format!("{worn} of {made} uses"))
+                && told.detail.contains(&format!("a whole one of {made} uses")),
+            "both identities are in the telling: {}",
+            told.detail
+        );
+        // And it is no delivery, no hand-in and nobody's order: the shop was asked
+        // for nothing, and nothing was asked of the shop.
+        assert_eq!(
+            sim.s.stats.supplied, 0,
+            "the swap is not a walk the order book wrote"
+        );
+        assert_eq!(
+            sim.s.stats.returned, 0,
+            "and the core is hung on the shop's cabinet, not handed to a depot bin"
+        );
+        assert!(
+            sim.s.orders.iter().all(|o| o.station != shop.station),
+            "no line of the book asked for this: {:?}",
+            sim.s.orders
+        );
+        assert_eq!(
+            sim.get(keeper).order,
+            None,
+            "and the keeper carries no part for any order"
+        );
+        // The consequence, read on the same day: the shop works the core it was
+        // given, so that wear moves, and the whole spare the shop kept is the
+        // island's to count no longer.
+        sim.advance(1440);
+        sim.check();
+        let (count, uses) = lamp(&sim, shop.shelf, shop.part);
+        assert_eq!(count, 1, "the shop keeps the core it was given");
+        assert!(
+            uses < worn,
+            "and its own shifts work it: {uses} of {made} uses left"
+        );
+        println!("  the shop's cabinet reads {count} at {uses} of {made} uses by m1440");
+        // How often the island reaches this on its own, with nothing set up for it:
+        // the same rule, a second seed, a fortnight. Measured and recorded here, not
+        // promised anywhere: the swap is rare, because a worked-out part in the hands
+        // that walk into a workshop is a coincidence the island rarely arranges.
+        let mut island = Sim::new(7, VILLAGE);
+        island.advance(14 * 1440);
+        println!(
+            "  a second seed, a fortnight: {} swaps at the workshop",
+            island.s.stats.swapped
         );
     }
 }

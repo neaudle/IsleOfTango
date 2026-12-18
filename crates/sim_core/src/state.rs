@@ -307,6 +307,11 @@ pub struct Stats {
     /// sent the fresh one over: one part, one way home, counted once each.
     #[serde(default)]
     pub returned: u64,
+    /// Parts swapped at a working place that keeps a spare: a worked-out core hung
+    /// on its cabinet and a whole spare of the same part walked out with, counted
+    /// once each.
+    #[serde(default)]
+    pub swapped: u64,
     /// Shifts spent at a place that had nothing to do the job with: the work
     /// was done, the thing it was for was not kept.
     #[serde(default)]
