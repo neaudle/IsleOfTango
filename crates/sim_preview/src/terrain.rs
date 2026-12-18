@@ -2,8 +2,8 @@
 //! drawn at world scale, blended into each settlement's detailed land plate so
 //! the camera can zoom from a room to the entire island without a seam.
 //! Presentation only: it reads `sim_core::geography::relief` and never writes.
-use crate::scene::{color, land_limits};
 use crate::Feed;
+use crate::scene::{color, land_limits};
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -116,7 +116,10 @@ pub fn build(
             // it reads as smooth ground, not as aliased ridges.
             let h = CELL;
             let mut sum = 0.;
-            for (u, v) in [-1., 0., 1.].iter().flat_map(|u| [-1., 0., 1.].map(|v| (*u, v))) {
+            for (u, v) in [-1., 0., 1.]
+                .iter()
+                .flat_map(|u| [-1., 0., 1.].map(|v| (*u, v)))
+            {
                 sum += sim_core::geography::relief(seed, x + u * h, z + v * h);
             }
             let real = sum / 9.;
@@ -124,7 +127,11 @@ pub fn build(
             let gap = gap.min((way - 45.).max(0.) * 2.7);
             let y = if real < 0. {
                 // Water stays under the sea slab; only the shallows show.
-                if real > -60. { SEA_TOP as f64 + 0.15 } else { -4. }
+                if real > -60. {
+                    SEA_TOP as f64 + 0.15
+                } else {
+                    -4.
+                }
             } else {
                 let s = if dry { 0. } else { (gap / BLEND).clamp(0., 1.) };
                 let s = s * s * (3. - 2. * s);

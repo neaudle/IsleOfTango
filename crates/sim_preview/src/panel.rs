@@ -182,7 +182,11 @@ pub fn panel(
                         focus(v, center(&d.rooms[j]), 40.);
                     }
                 }
-                if ui.button("Island").on_hover_text("Fly out to the whole island").clicked() {
+                if ui
+                    .button("Island")
+                    .on_hover_text("Fly out to the whole island")
+                    .clicked()
+                {
                     v.island();
                 }
                 ui.toggle_value(&mut v.atlas, "Chart");
@@ -247,7 +251,10 @@ pub fn panel(
             egui::Id::new("island labels"),
         ));
         for m in &d.landmarks {
-            if d.settlements.iter().any(|t| (m.x - t.origin_x).hypot(m.y) < 1000.) {
+            if d.settlements
+                .iter()
+                .any(|t| (m.x - t.origin_x).hypot(m.y) < 1000.)
+            {
                 continue;
             }
             if let Some(c) = project(Vec3::new(m.x as f32, 0., m.y as f32)) {

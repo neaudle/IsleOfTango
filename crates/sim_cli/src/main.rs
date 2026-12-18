@@ -117,7 +117,10 @@ fn print_roads(sim: &Sim) {
         );
     }
     for s in net.unreached() {
-        println!("roads cut off: {} (no passable grade from the network)", s.name);
+        println!(
+            "roads cut off: {} (no passable grade from the network)",
+            s.name
+        );
     }
 }
 

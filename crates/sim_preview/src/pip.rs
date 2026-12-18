@@ -1,8 +1,8 @@
 //! Second observation view: a small perspective camera that rides behind the
 //! selected resident while the main camera stays wherever the observer put it.
+use crate::View;
 use crate::observer::Watch;
 use crate::scene::Figure;
-use crate::View;
 use bevy::camera::{ClearColorConfig, Viewport};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
