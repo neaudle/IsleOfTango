@@ -1,12 +1,20 @@
-# Build and verification latency
+# Build and verify changes
 
-Feedback latency is a first-class performance metric here. This page records what was measured on 18 December 2026 (Windows 10, Ryzen 7 5800X3D 8C/16T, 64 GB, NVMe SSD, Rust 1.100.1), what changed, what was rejected, and the workflow agents follow. Re-measure before changing any of it; other agents' builds on the same machine add noise.
+From a worktree root, run the smallest check that covers your change. For a named regression test, use a filter from the test’s name:
+
+```sh
+python scripts/verify.py unit -p sim_core monthly_tool_transfers_and_wear_reconcile
+python scripts/verify.py check
+python scripts/verify.py status
+```
+
+The first command runs the named kernel test. `check` runs formatting and static checks without executing tests. `status` shows the latest result for each tier. See [contributor instructions](../AGENTS.md) for the verification policy.
 
 ## Verification tiers
 
 Run these from any worktree root. Agents pick the cheapest tier that covers the change ([AGENTS.md](../AGENTS.md)).
 
-| Tier | Command | Runs | Typical wall time |
+| Tier | Command | Runs | Dec. 2026 wall time |
 | --- | --- | --- | --- |
 | static | `python scripts/verify.py check` | `cargo fmt --check`, `cargo check --all-targets` on the headless crates (`--graphics` adds preview and inspector) | 1-2 s warm |
 | unit | `python scripts/verify.py unit [-p crate] [filter]` | unit tests of the crates changed in the working tree or branch; a name filter runs in 1-3 s | 2-20 s |
@@ -15,11 +23,25 @@ Run these from any worktree root. Agents pick the cheapest tier that covers the 
 | full | `python scripts/verify.py full --background` | integration plus `#[ignore]` tests, release `sim_cli`, and the replay determinism check | minutes, in the background |
 | status | `python scripts/verify.py status` | last result of each tier with commit and log path | instant |
 
-Test tiers compile once with `cargo test --no-run`, then launch the test executables directly, so nothing builds twice and `check` before `test` is redundant. Logs and per-binary output are in `target/verify/`. Failed tests print their `failures:` section and log path. No test is skipped or loosened by a lower tier: tiers differ only in which tests run. Use focused review for documentation and the cheapest applicable verification for small, localized code changes. Routine proposals use the smallest applicable focused verification, not the unfiltered smoke suite. Batch integration already runs the headless smoke checks; do not run smoke separately for the same batch. Use a broader pre-merge gate only for a specific cross-cutting risk that focused coverage cannot address. Run full periodically or when the change warrants it, not per merge.
+Test tiers compile once with `cargo test --no-run` and launch the test executables directly. Logs and per-binary output go to `target/verify/`. A failed test prints its `failures:` section and log path. Use focused review for documentation. For small code changes, use a focused unit test, static check, or real preview capture as appropriate. Reuse valid evidence for unchanged code. Integration already includes smoke, so one integration run covers both. Reserve broader pre-merge checks for specific risks that focused coverage cannot address.
 
 `cargo test` at the root builds only the headless crates (`default-members`). Name the graphical crates with `-p sim_preview -p sim_inspector`, or use `integration`.
 
-## Measurements
+## Worktrees
+
+```powershell
+powershell -NoProfile -File scripts/new-worktree.ps1 -Name my-task -Branch claude/my-task
+```
+
+Creates `../IsleOfTango-my-task` from `main` and seeds its `target\` from the current checkout. Seeding saves little for the headless crates (the workspace crates always rebuild) but removes the ~220 s Bevy build from a first `integration` run. Keep one `target\` per worktree. Remove finished worktrees (`git worktree remove`) so their targets do not accumulate; a headless target is ~0.75 GB, with graphics ~7 GB.
+
+## Integration batching
+
+Use a dedicated integration worktree and keep targets private. Land routine reviewed changes on local main with focused verification. Reuse valid evidence for unchanged code; do not rerun it during review. Run one integration check on the combined snapshot after six deferred landings or two hours from the first deferral, whichever comes first. Run a broader check before landing when a risky save, replay, scheduling, or crate-contract change cannot be covered by focused verification. Do not run full per merge. Track the tested commit and publish a follow-up for any deferred check. On failure, narrow the suspect range and prioritize a focused fix rather than repeatedly running full.
+
+## Historical build measurements
+
+Measured on 18 December 2026 on Windows 10, Ryzen 7 5800X3D (8 cores, 16 threads), 64 GB RAM, NVMe SSD, and Rust 1.100.1. Builds in other worktrees on the same machine can affect timings. Re-measure before changing the workflow.
 
 "Before" is main at `1c2fbfd` (dev profile `opt-level=0`, `link.exe`, whole workspace, agents using `cargo test --release`, the most common command in the handoff history). All timings alone on the machine unless noted. Edits append a function to `crates/sim_core/src/sky.rs`; `scripts/bench-build.ps1` reproduces them.
 
@@ -53,24 +75,12 @@ Test tiers compile once with `cargo test --no-run`, then launch the test executa
 - **Seeding instead.** `scripts/new-worktree.ps1` checks the branch out first, then copies a donor's `target\` (0.75 GB headless, 0.8 s; 3.6 GB with graphics). Dependencies are fresh, workspace crates rebuild because their sources are newer, and each worktree keeps a private target directory.
 - **Reduced-detail or mocked simulation for tests.** Not done. The simulation tests exercise the real kernel; faster execution came from the compiler profile and parallelism, not weaker tests.
 
-### Remaining bottlenecks
+### Bottlenecks observed in that run
 
 - **Longest single tests**: `errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry` (~15 s), `inventory::tests::monthly_tool_transfers_and_wear_reconcile` (~8 s), and several sim_doctor week-long evaluations (10-20 s each under parallel load). They set the floor of `smoke` (~33 s); the next gain is splitting or shortening them, which needs a decision about what each one must prove.
 - **sim_core compile**: 14 s cold, 1.6-2 s incremental; it is one crate, so a change anywhere in it recompiles most of it. Splitting content parsing from the kernel would help only if the rebuild rate justifies it; measure first.
 - **Cold graphics build** (273 s); paid once per target directory.
 - **Machine saturation**: four agents running `smoke` together are CPU-bound. The slots bound the damage but cannot create CPU.
-
-## Worktrees
-
-```powershell
-powershell -NoProfile -File scripts/new-worktree.ps1 -Name my-task -Branch claude/my-task
-```
-
-Creates `../IsleOfTango-my-task` from `main` and seeds its `target\` from the current checkout. Seeding saves little for the headless crates (the workspace crates always rebuild) but removes the ~220 s Bevy build from a first `integration` run. Keep one `target\` per worktree. Remove finished worktrees (`git worktree remove`) so their targets do not accumulate; a headless target is ~0.75 GB, with graphics ~7 GB.
-
-## Integration batching
-
-Use a dedicated integration worktree and keep targets private. Land routine reviewed changes on local main with focused verification. Reuse valid evidence for unchanged code; do not rerun it during review. Run one integration check on the combined snapshot after six deferred landings or two hours from the first deferral, whichever comes first. Run a broader check before landing when a risky save, replay, scheduling, or crate-contract change cannot be covered by focused verification. Do not run full per merge. Track the tested commit and publish a follow-up for any deferred check. On failure, narrow the suspect range and prioritize a focused fix rather than repeatedly running full.
 
 ## Tools
 
