@@ -305,7 +305,8 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
     relocate(&mut sim, worker, workplace);
     sim.run_plan(
         worker,
-        Plan { why: None,
+        Plan {
+            why: None,
             packed: None,
             errand: None,
             chore: None,

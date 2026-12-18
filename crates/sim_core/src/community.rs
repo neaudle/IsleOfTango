@@ -462,7 +462,8 @@ mod tests {
         let i = 5;
         sim.edit(i).ill_until = sim.s.clock.now + 2 * 1440;
         let mut options = vec![
-            Plan { why: None,
+            Plan {
+                why: None,
                 act: Work,
                 to: sim.s.data.people[i].job,
                 packed: None,
@@ -471,7 +472,8 @@ mod tests {
                 errand: None,
                 chore: None,
             },
-            Plan { why: None,
+            Plan {
+                why: None,
                 act: Rest,
                 to: sim.s.data.people[i].home,
                 packed: None,
@@ -564,7 +566,8 @@ mod tests {
             sim.s.clock.now += 1;
             sim.run_plan(
                 who,
-                Plan { why: None,
+                Plan {
+                    why: None,
                     act: Rest,
                     to: home,
                     packed: None,
