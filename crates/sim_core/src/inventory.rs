@@ -138,26 +138,45 @@ impl Sim {
         &self,
         i: Id,
         room: Id,
-        benefit: fn(&Item) -> usize,
+        kind: ItemAbilityKind,
     ) -> Option<(Id, Option<Id>)> {
         self.s
             .data
             .items
             .iter()
             .enumerate()
-            .filter(|(_, t)| {
-                t.category == "tool" && t.work_room.is_none_or(|r| r == room) && benefit(t) > 0
-            })
-            .filter_map(|(item, _)| {
-                if self.get(i).inventory[item].uses > 0 {
-                    Some((item, None))
-                } else {
-                    self.cabinets(room)
-                        .find(|&c| self.s.container_inventory[c][item].uses > 0)
-                        .map(|c| (item, Some(c)))
+            .filter(|(_, t)| t.category == "tool" && t.work_room.is_none_or(|r| r == room))
+            .flat_map(|(item, t)| {
+                let held = self.get(i).inventory[item].uses;
+                let mut candidates = Vec::new();
+                if held > 0 {
+                    candidates.push((None, held));
                 }
+                candidates.extend(self.cabinets(room).filter_map(|c| {
+                    let uses = self.s.container_inventory[c][item].uses;
+                    (uses > 0).then_some((Some(c), uses))
+                }));
+                candidates.into_iter().filter_map(move |(holder, uses)| {
+                    let benefit = t.ability(kind, uses);
+                    (benefit > 0).then_some(((item, holder), benefit))
+                })
             })
-            .max_by_key(|&(item, _)| benefit(&self.s.data.items[item]))
+            .max_by_key(|(_, benefit)| *benefit)
+            .map(|(tool, _)| tool)
+    }
+
+    pub(super) fn tool_ability(
+        &self,
+        i: Id,
+        item: Id,
+        cabinet: Option<Id>,
+        kind: ItemAbilityKind,
+    ) -> usize {
+        let uses = match cabinet {
+            Some(c) => self.s.container_inventory[c][item].uses,
+            None => self.get(i).inventory[item].uses,
+        };
+        self.s.data.items[item].ability(kind, uses)
     }
 
     pub(super) fn wear_tool(&mut self, i: Id, item: Id, cabinet: Option<Id>) -> usize {
@@ -430,6 +449,35 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
 mod tests {
     use super::*;
     use crate::tests::{relocate, room};
+    #[test]
+    fn damaged_component_changes_tool_ability_after_restore() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let item = sim
+            .s
+            .data
+            .items
+            .iter()
+            .position(|t| t.key == "groundfish-net")
+            .unwrap();
+        let cabinet = sim
+            .s
+            .container_inventory
+            .iter()
+            .position(|stock| stock[item].count == 1)
+            .unwrap();
+        assert_eq!(
+            sim.s.data.items[item].ability(ItemAbilityKind::Harvest, 21),
+            3
+        );
+        sim.s.container_inventory[cabinet][item].uses = 20;
+        let (state, agents) = sim.snapshot();
+        let restored = Sim::restore(state, agents).unwrap();
+        assert_eq!(
+            restored.tool_ability(0, item, Some(cabinet), ItemAbilityKind::Harvest),
+            1
+        );
+    }
+
     #[test]
     fn authored_meals_and_carried_items_persist_and_restore() {
         let mut sim = Sim::new(42, VILLAGE);

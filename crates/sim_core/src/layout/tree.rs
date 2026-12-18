@@ -27,6 +27,8 @@ const KINDS: &[(&str, &str)] = &[
     ("craft/hours/", "hours"),
     ("craft/duties/", "duties"),
     ("craft/errands/", "errands"),
+    ("things/kinds/", "thing_kinds"),
+    ("things/placed/", "things"),
     ("craft/specialties/", "specialties"),
     ("craft/skill-families/", "skill_families"),
     ("rooms/", "rooms"),
@@ -117,6 +119,8 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
     let landmarks = keys_of(&get(&kinds, "landmarks")).map_err(|e| format!("landmarks: {e}"))?;
     let bodies = keys_of(&get(&kinds, "bodies")).map_err(|e| format!("bodies: {e}"))?;
     let shifts = keys_of(&get(&kinds, "hours")).map_err(|e| format!("hours: {e}"))?;
+    let thing_kinds =
+        keys_of(&get(&kinds, "thing_kinds")).map_err(|e| format!("thing kinds: {e}"))?;
     let at = |what: &str, t: &Table| {
         format!(
             "{what} {}",
@@ -128,6 +132,11 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
     }
     for duty in kinds.entry("duties").or_default() {
         link(duty, "room", &rooms).map_err(|e| format!("{}: {e}", at("duty", duty)))?;
+    }
+    for thing in kinds.entry("things").or_default() {
+        let who = at("thing", thing);
+        link(thing, "kind", &thing_kinds).map_err(|e| format!("{who}: {e}"))?;
+        link(thing, "at", &rooms).map_err(|e| format!("{who}: {e}"))?;
     }
     for container in kinds.entry("containers").or_default() {
         link(container, "owner", &people)

@@ -103,6 +103,7 @@ impl Sim {
             self.start(i, Wait, room, 5);
             return;
         }
+        self.peer_sale(i, j);
         assert!(self.s.clock.queue.remove(&(until, j)));
         self.s.stats.interrupted += 1;
         self.s.stats.social += 1;

@@ -1,0 +1,392 @@
+//! Things: the made objects that exist one by one, wear, break and are mended.
+//!
+//! A kind is authored (`content/things/kinds/`): how long it lasts, what it is
+//! (traits), what it can do (abilities) and how it goes wrong (faults). A thing
+//! is one example of a kind, with its own name, wear, defects and whereabouts,
+//! placed by `content/things/placed/`. Each is an entity in an ECS world owned
+//! by the `Sim`; its parts are components, so a new part (an owner, a load, a
+//! name given by a crew) is a new component and nothing else changes.
+//!
+//! Boats are the first things. Everything the world knows of one comes from
+//! these components and the kind: the speed it makes with a leaking seam, the
+//! wind it will go out in, who is aboard.
+use super::*;
+use bevy_ecs::prelude::*;
+
+/// A way a kind of thing goes wrong.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FaultKind {
+    pub key: String,
+    pub name: String,
+    /// Chance in a thousand, per half hour of use, on a thing that is new.
+    /// Wear multiplies it up to four times.
+    #[serde(default)]
+    pub per_thousand: u32,
+    /// What it does to the `speed` ability, in percent.
+    #[serde(default)]
+    pub speed_pct: i32,
+    /// Whether the thing cannot be used until it is mended.
+    #[serde(default)]
+    pub disables: bool,
+    /// Minutes of a shift it takes to put right.
+    #[serde(default)]
+    pub repair_minutes: u32,
+}
+
+/// An authored kind of thing.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ThingKind {
+    pub key: String,
+    pub name: String,
+    /// What it is for: `vessel` for a boat.
+    pub class: String,
+    /// Wear it can take before it is spent.
+    #[serde(default)]
+    pub durability: i32,
+    #[serde(default)]
+    pub traits: Vec<String>,
+    /// Named quantities: `speed` (metres a minute), `rough_wind` (km/h it will
+    /// put out in), `cargo_kg`, `seats`.
+    #[serde(default)]
+    pub abilities: BTreeMap<String, i64>,
+    #[serde(default)]
+    pub faults: Vec<FaultKind>,
+}
+
+/// One authored thing, where it begins.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Placed {
+    pub key: String,
+    pub name: String,
+    pub kind: Id,
+    pub at: Id,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Place {
+    Room(Id),
+    Carried(Id),
+}
+
+/// The save form of a thing: its components, plainly.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ThingRecord {
+    pub serial: u32,
+    pub kind: Id,
+    pub name: String,
+    pub left: i32,
+    /// Index into the kind's faults, and the minute it began.
+    pub defects: Vec<(usize, Minute)>,
+    pub place: Place,
+    /// The resident aboard or in charge of it, when it is in use.
+    #[serde(default)]
+    pub user: Option<Id>,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Serial(u32);
+#[derive(Component, Clone, Copy)]
+struct Of(Id);
+#[derive(Component, Clone)]
+struct Called(String);
+#[derive(Component, Clone, Copy)]
+struct Durability(i32);
+#[derive(Component, Clone)]
+struct Defects(Vec<(usize, Minute)>);
+#[derive(Component, Clone, Copy)]
+struct Whereabouts(Place);
+#[derive(Component, Clone, Copy)]
+struct User(Option<Id>);
+
+/// The ECS world of things and the index that orders it.
+#[derive(Default)]
+pub(super) struct Things {
+    world: World,
+    index: BTreeMap<u32, Entity>,
+}
+
+impl Things {
+    pub(super) fn spawn(records: &[ThingRecord]) -> Self {
+        let mut t = Self::default();
+        for r in records {
+            let e = t
+                .world
+                .spawn((
+                    Serial(r.serial),
+                    Of(r.kind),
+                    Called(r.name.clone()),
+                    Durability(r.left),
+                    Defects(r.defects.clone()),
+                    Whereabouts(r.place),
+                    User(r.user),
+                ))
+                .id();
+            t.index.insert(r.serial, e);
+        }
+        t
+    }
+    pub(super) fn records(&self) -> Vec<ThingRecord> {
+        self.index.keys().filter_map(|&s| self.record(s)).collect()
+    }
+    fn record(&self, serial: u32) -> Option<ThingRecord> {
+        let e = *self.index.get(&serial)?;
+        let w = &self.world;
+        Some(ThingRecord {
+            serial,
+            kind: w.get::<Of>(e)?.0,
+            name: w.get::<Called>(e)?.0.clone(),
+            left: w.get::<Durability>(e)?.0,
+            defects: w.get::<Defects>(e)?.0.clone(),
+            place: w.get::<Whereabouts>(e)?.0,
+            user: w.get::<User>(e)?.0,
+        })
+    }
+    pub(super) fn name(&self, serial: u32) -> String {
+        self.record(serial).map_or_else(String::new, |r| r.name)
+    }
+    fn serials(&self) -> Vec<u32> {
+        self.index.keys().copied().collect()
+    }
+    fn set<C: Component<Mutability = bevy_ecs::component::Mutable>>(
+        &mut self,
+        serial: u32,
+        f: impl FnOnce(&mut C),
+    ) {
+        let e = self.index[&serial];
+        f(&mut *self.world.get_mut::<C>(e).expect("component"));
+    }
+}
+
+/// Wear taken on a leg, per minute, before wind adds to it.
+const WEAR_PER_MIN: i32 = 1;
+
+impl Sim {
+    pub fn things(&self) -> &[ThingRecord] {
+        &self.s.things
+    }
+    pub(super) fn sync_things(&mut self) {
+        self.s.things = self.things.records();
+    }
+    fn kind_of(&self, serial: u32) -> &ThingKind {
+        let e = self.things.index[&serial];
+        &self.s.data.thing_kinds[self.things.world.get::<Of>(e).unwrap().0]
+    }
+    /// What the thing can do now: the kind's ability, bent by its faults and
+    /// wear. A spent thing can do nothing.
+    pub fn ability(&self, serial: u32, name: &str) -> i64 {
+        let Some(r) = self.things.record(serial) else {
+            return 0;
+        };
+        let kind = &self.s.data.thing_kinds[r.kind];
+        let base = kind.abilities.get(name).copied().unwrap_or(0);
+        if r.left <= 0 {
+            return 0;
+        }
+        if name != "speed" {
+            return base;
+        }
+        let pct: i32 = r
+            .defects
+            .iter()
+            .map(|&(k, _)| kind.faults[k].speed_pct)
+            .sum();
+        let tired = if r.left * 4 < kind.durability {
+            85
+        } else {
+            100
+        };
+        (base * (100 + pct as i64).max(10) / 100) * tired / 100
+    }
+    fn usable(&self, serial: u32) -> bool {
+        let r = self.things.record(serial).unwrap();
+        let kind = &self.s.data.thing_kinds[r.kind];
+        r.left > 0 && !r.defects.iter().any(|&(k, _)| kind.faults[k].disables)
+    }
+    /// Boats lying ready at a mooring, best first for this use.
+    fn ready_boats(&self, room: Id, leisure: bool) -> Vec<u32> {
+        let mut boats: Vec<_> = self
+            .things
+            .serials()
+            .into_iter()
+            .filter(|&s| {
+                let r = self.things.record(s).unwrap();
+                self.kind_of(s).class == "vessel"
+                    && r.place == Place::Room(room)
+                    && r.user.is_none()
+                    && self.usable(s)
+            })
+            .map(|s| {
+                let kind_leisure = self.kind_of(s).traits.iter().any(|t| t == "pleasure");
+                (kind_leisure != leisure, -self.ability(s, "speed"), s)
+            })
+            .collect();
+        boats.sort();
+        boats.into_iter().map(|(_, _, s)| s).collect()
+    }
+    /// The boat a resident setting out from this mooring would be given.
+    pub(super) fn ready_boat_for(&self, harbor: Id, leisure: bool) -> Option<u32> {
+        self.ready_boats(harbor, leisure).first().copied()
+    }
+    /// Whether a boat is lying ready at this mooring.
+    pub(super) fn boat_free_at(&self, harbor: Id) -> bool {
+        !self.ready_boats(harbor, false).is_empty()
+    }
+    /// Speed of the fastest boat, for estimates made before anyone boards.
+    pub(super) fn nominal_boat_speed(&self) -> f64 {
+        self.s
+            .data
+            .thing_kinds
+            .iter()
+            .filter(|k| k.class == "vessel")
+            .filter_map(|k| k.abilities.get("speed"))
+            .max()
+            .map_or(200., |&v| v as f64)
+    }
+    /// The wind the boat will put out in, km/h; the sea's own limit still holds.
+    pub(super) fn boat_wind_limit(&self, boat: Option<u32>) -> i64 {
+        boat.map_or(56, |b| self.ability(b, "rough_wind").max(1))
+    }
+    /// Take a boat at the mooring for this resident, if one is ready.
+    pub(super) fn board(&mut self, i: Id, harbor: Id, leisure: bool) -> Option<u32> {
+        let boat = *self.ready_boats(harbor, leisure).first()?;
+        self.things.set::<User>(boat, |u| u.0 = Some(i));
+        self.edit(i).boat = Some(boat);
+        Some(boat)
+    }
+    /// Minutes a boat takes over a stretch of water.
+    pub(super) fn sail_minutes(&self, boat: u32, metres: f64) -> Minute {
+        let fog = if self.weather().fog { 5 } else { 0 };
+        (metres / self.ability(boat, "speed").max(20) as f64).ceil() as Minute + fog
+    }
+    /// A leg of water is done: the boat is where the resident is now, wear
+    /// is taken and a fault may begin.
+    pub(super) fn arrive_by_boat(&mut self, i: Id, to: Id, minutes: u64) {
+        let Some(boat) = self.get(i).boat else {
+            return;
+        };
+        let docked = !matches!(self.s.data.rooms[to].portal, Portal::Sea);
+        self.things
+            .set::<Whereabouts>(boat, |w| w.0 = Place::Room(to));
+        let wind = self.weather().wind_kmh as i32;
+        let kind = self.kind_of(boat).clone();
+        let wear = (minutes as i32 * WEAR_PER_MIN * (100 + wind * 4)) / 100;
+        self.things.set::<Durability>(boat, |d| d.0 -= wear);
+        let left = self.things.record(boat).unwrap().left;
+        let worn =
+            1 + 3 * (kind.durability - left).clamp(0, kind.durability) / kind.durability.max(1);
+        let had: Vec<usize> = self
+            .things
+            .record(boat)
+            .unwrap()
+            .defects
+            .iter()
+            .map(|d| d.0)
+            .collect();
+        for (k, fault) in kind.faults.iter().enumerate() {
+            let chance = fault.per_thousand as u64 * worn as u64 * (minutes / 30 + 1);
+            if had.contains(&k)
+                || draw(self.s.seed, boat as usize, self.s.clock.now * 8 + k as u64) % 1000
+                    >= chance
+            {
+                continue;
+            }
+            let now = self.s.clock.now;
+            self.things.set::<Defects>(boat, |d| d.0.push((k, now)));
+            self.s.stats.faults += 1;
+            let name = self.things.record(boat).unwrap().name;
+            self.log(
+                i,
+                "vessel",
+                "fault",
+                None,
+                format!("{name}: {} ({left} wear left)", fault.name),
+                Payload::Fault {
+                    thing: boat,
+                    fault: k,
+                    left,
+                },
+                vec![],
+            );
+        }
+        if docked {
+            self.things.set::<User>(boat, |u| u.0 = None);
+            self.edit(i).boat = None;
+        }
+    }
+    /// A boat that lies at this mooring and wants a hand.
+    fn needing_care(&self, room: Id) -> Option<u32> {
+        self.things.serials().into_iter().find(|&s| {
+            let r = self.things.record(s).unwrap();
+            let kind = self.kind_of(s);
+            kind.class == "vessel"
+                && r.place == Place::Room(room)
+                && r.user.is_none()
+                && (!r.defects.is_empty() || r.left * 10 < kind.durability * 7)
+        })
+    }
+    pub(super) fn boats_need_tending(&self, room: Id) -> bool {
+        self.needing_care(room).is_some()
+    }
+    /// A shift at the mooring spent putting a boat right: one fault mended, or
+    /// else the hull gone over and some of its wear made good.
+    pub(super) fn tend_boats(&mut self, i: Id, room: Id) -> bool {
+        let Some(boat) = self.needing_care(room) else {
+            return false;
+        };
+        let kind = self.kind_of(boat).clone();
+        let defects = self.things.record(boat).unwrap().defects;
+        let name = self.things.record(boat).unwrap().name;
+        let fault = defects.first().map(|&(k, _)| k);
+        if fault.is_some() {
+            self.things.set::<Defects>(boat, |d| {
+                d.0.remove(0);
+            });
+        } else {
+            self.things.set::<Durability>(boat, |d| {
+                d.0 = (d.0 + kind.durability / 4).min(kind.durability)
+            });
+        }
+        let left = self.things.record(boat).unwrap().left;
+        self.s.stats.mended += 1;
+        let what = fault.map_or("hull gone over".to_string(), |k| {
+            format!("{} put right", kind.faults[k].name)
+        });
+        self.log(
+            i,
+            "vessel",
+            "mend",
+            None,
+            format!("{name}: {what} ({left} wear left)"),
+            Payload::Mend {
+                thing: boat,
+                fault,
+                left,
+            },
+            vec![],
+        );
+        true
+    }
+    /// Spawn from the save, or from the authored placements for a new island.
+    pub(super) fn things_from(s: &State) -> Things {
+        if s.things.is_empty() && !s.data.things.is_empty() {
+            let records: Vec<_> = s
+                .data
+                .things
+                .iter()
+                .enumerate()
+                .map(|(n, p)| ThingRecord {
+                    serial: n as u32,
+                    kind: p.kind,
+                    name: p.name.clone(),
+                    left: s.data.thing_kinds[p.kind].durability,
+                    defects: vec![],
+                    place: Place::Room(p.at),
+                    user: None,
+                })
+                .collect();
+            Things::spawn(&records)
+        } else {
+            Things::spawn(&s.things)
+        }
+    }
+}

@@ -1,0 +1,6 @@
+key = "beet-shellfish-pilaf"
+name = "beet and shellfish pilaf"
+category = "meal"
+stack = 2
+hunger = 215
+ingredients = ["shellfish", "sea-beet"]

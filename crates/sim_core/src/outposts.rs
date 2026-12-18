@@ -7,10 +7,6 @@ use super::*;
 use geography::ground::Ground;
 use geography::network::RoadNetwork;
 
-/// People the town's boats carry out to one fishing ground at a time: two
-/// small boats of four. A local assumption.
-const BOAT_SEATS: usize = 8;
-
 pub(super) fn slug(name: &str) -> String {
     name.to_ascii_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -82,7 +78,7 @@ impl Content {
                 y: m.y,
                 z: 0.,
                 parent,
-                capacity: BOAT_SEATS,
+                capacity: 64,
                 temperature: at.temperature - 2,
                 restricted: None,
                 domain: None,

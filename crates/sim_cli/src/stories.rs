@@ -410,7 +410,11 @@ impl Stories {
 #[test]
 fn stories_survive_ring_eviction_and_ignore_sampling_frequency() {
     fn read(chunk: Minute) -> (String, String) {
-        let mut sim = Sim::new(42, VILLAGE);
+        // Needs a pastime trial to reach a verdict in the first week, which
+        // any one seed does or does not by chance: seed 42 stopped doing so
+        // once errands took some evenings (513 verdicts in 90 days over six
+        // seeds with errands, 529 without), so the test reads seed 7.
+        let mut sim = Sim::new(7, VILLAGE);
         let mut stories = Stories::default();
         while sim.state().clock.now < 1440 * 7 {
             let prior = sim.state().stats.events;
