@@ -1,5 +1,70 @@
 # Development handoff
 
+## 18 December 2026 / Recover18: the keeper who cannot put the lamp down keeps their clock (done, one focused check, committed)
+
+Objective (overnight task Recover18): carry only the missing scheduler correction and its timed-walk
+regression out of the archived draft `refs/isle-pilot/recovery/18-ReviewFix719163c5ea7ff59dad8a`
+(a stash, first parent `7f4d933`, no archived untracked files) and the review snapshot tree
+`d8c61bb648d8310dce74c0adffda685e0dd72a64`, into this checkout at `09707e6`. One slice only: a keeper
+who walks the depot's lamp over the cape and finds the station's shelf full must not lose their
+activity clock on the minute they arrive. No new features, no merge, no push, nothing outside this
+checkout. The draft's other slice (the Harbor-filtered bench chronicle in `sim_cli/src/stories.rs`,
+plus its two temporary trace tests) is deliberately NOT ported here.
+
+Measured in the code, not assumed: the walk the order's own plan walks arrived at the station and
+was filled twice - once by `actions.rs::finish` ("whoever walks it over") and once by the plan's own
+arrival branch in `run_plan` - and neither arrival path scheduled the keeper again, so the minute
+the lamp could not be put down was the last minute the keeper was on the island's clock. The draft's
+timed walk showed it before the fix: `supply::tests::a_station_shelf_that_is_full_keeps_the_lamp_in_hand`
+panicked at `crates/sim_core/src/supply.rs:1207` with "the keeper who cannot put the lamp down keeps
+their clock".
+
+Ported, exactly the three hunks the review snapshot keeps and nothing else:
+
+* `actions.rs::finish` fills a station order on arrival only when the walk was not the order's own
+  plan, so an arriving keeper is filled by one hand - the plan that walked the lamp.
+* `actions.rs::run_plan`, on arrival with a Supply plan and no part in hand, reserves at the depot
+  on the minute they stand there, and fails `no station order to walk` when there is nothing to
+  reserve - the keeper who set out before the depot set the lamp aside no longer walks the second
+  half of a walk that was never theirs.
+* the same branch puts the keeper back on the clock (`start(i, Wait, to, 5)`) after `fill_order`,
+  whether the lamp landed or the full shelf sent it back into their hands.
+
+Test carried with it (the snapshot's timed-walk regression, in the draft's shape): the depot-to-
+station route is asserted ferry-free and boat-free leg by leg, the keeper is `Travel` on every
+minute of it, the arrival leaves them scheduled, and once the station's own lamp wears out the same
+walk walks again and closes the order that opened. The fixture keeps LightPartsReturn's invariant
+(the station's own lamp is a whole one at `wears - 10`, so nothing is carried home).
+
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core a_station_shelf_that_is_full_keeps_the_lamp_in_hand` ->
+`1 passed, 0 failed` (0.6s, `122 filtered out`); with the module filter `supply::tests` ->
+`7 passed, 0 failed` (1.7s) on a forced rebuild, so the delivery, the interrupted reservation, the
+full depot slot, the full shelf, the re-ask after a real depletion, the walk home and the lamp look
+are all green together on this tree. `python scripts/verify.py check` (with `cargo fmt --all --
+--check`) and `git diff --check` clean. `python scripts/verify.py smoke` -> `185 passed, 1 failed`
+in 38.4s: `sim_core` 120, `sim_doctor` 43 and 7 all pass, and the one failure is
+`sim_cli stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited` (panicking at
+`crates/sim_cli/src/stories.rs:847`). That failure is pre-existing and not from this slice: with the
+two kernel files restored to `09707e6` and nothing else changed, that test fails the same way
+(`0 passed; 1 failed`). It is the Harbor-filtered bench chronicle the review already blocks
+`719163c` on, and it belongs to the draft's other slice - the `sim_cli/src/stories.rs` fortnight ->
+three-weeks fixture window and the draft's two `rec13_trace_*` diagnostic tests are deliberately
+NOT ported here, so that regression stays open, unfixed and unweakened.
+
+Limits kept as drafted: the correction is for the arrival that completes a Supply plan - a keeper
+refused the shelf keeps carrying the lamp, nothing schedules a second attempt for them, and the next
+ask still comes from the midnight count; one part, one station, one depot, one delivery per order,
+the walk ignores weather. No other worktree, no `main`, no merge, no push. Transient evidence stays
+in the ignored `target/` (`rec18-kernel.diff`, `rec18-stories.diff`, `rec18-mine.diff`,
+`rec18-unit-*.log`, `rec18-check*.log`, `rec18-smoke.log`, `rec18-base-cli.log`). For review: the
+rejected original is `719163c5ea7ff59dad8a9e030d28a57747932291` on base
+`03b011033c349a071f51eb36480382a4de619ff5`; this fix is committed on `cline/continuous-20261217`
+directly on top of `09707e6`, with no unrelated commit between the two reviews. Next, if picked up:
+the Harbor bench chronicle (trace the completed aid events and room ids; the reviewer asked for
+deterministic Harbor coverage without weakening the test - the draft's longer window is one
+candidate, not a proven fix), then a shop that mends a spent lamp.
+
 ## 18 December 2026 / LightInspection: the keeper reads the lamp's condition (done, one focused check, committed)
 
 Objective (overnight task LightInspection): at Storm Cape Light, let the keeper inspect the
