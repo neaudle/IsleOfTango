@@ -417,40 +417,43 @@ mod tests {
         use rayon::prelude::*;
         // Seeds are independent worlds: evaluate them in parallel, assert per seed.
         let seeds: Vec<u64> = (0..=19).chain([42]).collect();
-        let outcomes: Vec<bool> = seeds.into_par_iter().map(|seed| {
-            let scenario = Scenario::Isolation;
-            let sim = scenario.build(seed, VILLAGE).unwrap();
-            // The same resident the pack isolates: the last of a full village.
-            let data = &sim.state().data;
-            let outsider = data
-                .people
-                .iter()
-                .rposition(|p| {
-                    p.machine.is_none()
-                        && data
-                            .people
-                            .iter()
-                            .filter(|q| data.district(q.home) == data.district(p.home))
-                            .count()
-                            >= 20
+        let outcomes: Vec<bool> = seeds
+            .into_par_iter()
+            .map(|seed| {
+                let scenario = Scenario::Isolation;
+                let sim = scenario.build(seed, VILLAGE).unwrap();
+                // The same resident the pack isolates: the last of a full village.
+                let data = &sim.state().data;
+                let outsider = data
+                    .people
+                    .iter()
+                    .rposition(|p| {
+                        p.machine.is_none()
+                            && data
+                                .people
+                                .iter()
+                                .filter(|q| data.district(q.home) == data.district(p.home))
+                                .count()
+                                >= 20
+                    })
+                    .unwrap();
+                let report = evaluate(&Config {
+                    seed,
+                    focus: Some(outsider),
+                    ..week().scenario(scenario)
                 })
                 .unwrap();
-            let report = evaluate(&Config {
-                seed,
-                focus: Some(outsider),
-                ..week().scenario(scenario)
+                let life = report.focus.unwrap();
+                let isolated = life.talks + life.assists == 0;
+                assert_eq!(life.findings.iter().any(|f| f.kind == "isolated"), isolated);
+                if isolated {
+                    assert!(report.anomalies.isolated_residents > 0);
+                } else {
+                    assert!(life.partners > 0, "the invited resident also has a partner");
+                }
+                isolated
             })
-            .unwrap();
-            let life = report.focus.unwrap();
-            let isolated = life.talks + life.assists == 0;
-            assert_eq!(life.findings.iter().any(|f| f.kind == "isolated"), isolated);
-            if isolated {
-                assert!(report.anomalies.isolated_residents > 0);
-            } else {
-                assert!(life.partners > 0, "the invited resident also has a partner");
-            }
-            isolated
-        }).collect();
+            .collect();
         assert!(outcomes.iter().any(|&i| i) && outcomes.iter().any(|&i| !i));
     }
 
