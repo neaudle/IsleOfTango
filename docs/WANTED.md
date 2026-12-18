@@ -352,7 +352,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Shared hobbies
 - [ ] Appropriate physical affection within individual boundaries
 - [ ] Interpersonal disagreements
-- [ ] Apologies and reconciliation
+- [x] Apologies offered, not reconciliation (one half of a recorded disagreement can volunteer the island's own apologize intent to the other; nothing forgives by itself)
 - [ ] Relationship deterioration
 - [ ] Social circles
 - [ ] Friend-of-friend introductions

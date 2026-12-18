@@ -65,13 +65,27 @@ impl Sim {
         let requesting = helping && !returning && self.get(i).strain >= 120;
         let (helper, recipient) = if requesting { (j, i) } else { (i, j) };
         let repaying = helping && owes(helper, recipient);
+        // A grudge is kept by the hands that were in it, and only by hands that
+        // can keep one: a unit that serves at a counter stands in nobody's
+        // memory and is asked for no apology.
+        let flesh = organic && self.s.data.people[i].machine.is_none();
+        // One half of a disagreement these hands still carry, spoken to the very
+        // hands it was with: the island's own `apologize` intent, volunteered by
+        // the resident who carries the memory and by nobody else. Nothing
+        // schedules it - it lands on the minute these hands next choose to speak
+        // to that pair of hands - and it buys nothing by itself.
+        let apology = self
+            .get(i)
+            .breach
+            .filter(|owed| owed.peer == j)
+            .map(|owed| (owed.said, owed.at, owed.room));
         let intent = if helping {
             if !requesting {
                 "offer help"
             } else {
                 "request help"
             }
-        } else if trust < -8 {
+        } else if trust < -8 || apology.is_some() {
             "apologize"
         } else {
             [
@@ -232,6 +246,56 @@ impl Sim {
             );
             self.edit(x).partner = Some(y);
         }
+        // A disagreement that cost both halves of it standing is a thing the
+        // island keeps the memory of, in each pair of hands' own keeping: who it
+        // was with, where, when, and which telling it was. Two copies of one
+        // event, and each of the pair carries their own account of it.
+        if flesh && intent == "disagree" && reactions.iter().all(|&(_, _, _, old, new)| new < old) {
+            let at = self.s.clock.now;
+            for (x, y) in [(i, j), (j, i)] {
+                self.edit(x).breach = Some(Breach {
+                    peer: y,
+                    said: event,
+                    room,
+                    at,
+                });
+            }
+        }
+        // And the attempt, on the minute it is made. The exchange above is the
+        // island's own `apologize` intent answered by the island's own reaction
+        // rule, untouched; this is the record that the attempt was made, parented
+        // on the disagreement it answers. It ends nothing: the peer keeps their
+        // own memory of the disagreement whatever they answered, and an apology
+        // that is not heard is no apology at all.
+        if let Some((said, at, at_room)) = apology
+            && accepts
+        {
+            self.edit(i).breach = None;
+            self.s.stats.apologies += 1;
+            let (mine, theirs) = (&self.s.data.people[i].name, &self.s.data.people[j].name);
+            let told = self.log(
+                i,
+                "social",
+                "apologized",
+                Some(j),
+                format!(
+                    "{mine} offered an apology to {theirs}, owed for the disagreement \
+                     of m{at} at {}",
+                    self.s.data.rooms[at_room].name
+                ),
+                Payload::Apology {
+                    breach: said,
+                    peer: j,
+                    room,
+                },
+                vec![event],
+            );
+            self.remember(
+                i,
+                told,
+                format!("offered an apology to #{j}, owed for the disagreement #{said}"),
+            );
+        }
         if helping && self.hand_over(helper, recipient).is_some() {
             self.s.stats.help_items += 1;
         }
@@ -298,5 +362,257 @@ fn monthly_favors_reconcile_with_accepted_exchanges() {
     eprintln!(
         "{offers} offers, {requests} requests, {returns} repayments, {} outstanding",
         expected.len()
+    );
+}
+
+/// The last disagreement of the run that both halves of it still carry: an
+/// accepted `disagree` exchange that cost each of the pair standing, told
+/// between two residents, and named by both of their own keepings.
+#[cfg(test)]
+fn carried_breach(sim: &Sim) -> Option<(Id, Id, u64)> {
+    for e in sim.s.events.iter().rev() {
+        let Payload::Exchange {
+            intent,
+            trust_delta,
+            ..
+        } = &e.payload
+        else {
+            continue;
+        };
+        let peer = e.peer?;
+        if e.system != "social"
+            || e.kind != "accepted"
+            || intent != "disagree"
+            || !trust_delta.iter().all(|d| *d < 0)
+            || sim.s.data.people[e.actor].machine.is_some()
+            || sim.s.data.people[peer].machine.is_some()
+        {
+            continue;
+        }
+        let (mine, theirs) = (sim.get(e.actor).breach, sim.get(peer).breach);
+        if mine.is_some_and(|b| b.peer == peer && b.said == e.id)
+            && theirs.is_some_and(|b| b.peer == e.actor && b.said == e.id)
+        {
+            return Some((e.actor, peer, e.id));
+        }
+    }
+    None
+}
+
+/// One half of a recorded disagreement speaks to the other half about it, with
+/// the island's own conversation rule carrying the words: the attempt is told
+/// once, named for that disagreement's own telling and for that pair, and the
+/// peer answers by the rule every conversation is answered by. Nothing here
+/// forgives, settles, or schedules anything.
+#[test]
+fn one_half_of_a_disagreement_offers_an_apology_to_the_other() {
+    use crate::tests::relocate;
+
+    let mut sim = Sim::new(42, VILLAGE);
+    // The disagreement is the island's own, and so is the memory of it: the run
+    // is walked until a pair stands in one, and no quarrel is written by hand.
+    let (i, j, said) = (1..=12)
+        .find_map(|day| {
+            sim.advance(day * 1440);
+            carried_breach(&sim)
+        })
+        .expect("the island has a disagreement it keeps the memory of within 12 days");
+    let (record, peer_record) = (sim.get(i).breach.unwrap(), sim.get(j).breach.unwrap());
+    let breach = sim
+        .s
+        .events
+        .iter()
+        .find(|e| e.id == said)
+        .expect("the disagreement is in the book");
+    let (said_at, said_room) = (breach.time, breach.room);
+    assert_eq!(
+        (record.peer, record.said, record.at, record.room),
+        (j, said, said_at, said_room),
+        "the memory each of them carries is the disagreement's own"
+    );
+    assert_eq!((peer_record.peer, peer_record.said), (i, said));
+    let (quarrel, quarrel_peer) = (breach.actor, breach.peer);
+    assert_eq!(
+        (quarrel, quarrel_peer),
+        (i, Some(j)),
+        "the disagreement this answers is that pair's"
+    );
+    assert_eq!(sim.s.stats.apologies, 0, "nothing has been offered yet");
+    assert_eq!(
+        sim.s
+            .events
+            .iter()
+            .filter(|e| e.system == "social" && e.kind == "apologized")
+            .count(),
+        0,
+        "and no attempt has been told"
+    );
+    // The pair are at the gathering place of the settlement they both belong
+    // to, on their feet, with the hour ahead of them. Only the room and the
+    // clock are set here: no intent, no bond and no apology is written here.
+    let local = sim.s.data.district(sim.s.data.people[i].home);
+    assert_eq!(
+        sim.s.data.district(sim.s.data.people[j].home),
+        local,
+        "the pair belong to one settlement"
+    );
+    let room = sim.s.data.index.towns[local].gather;
+    let now = sim.s.clock.now;
+    relocate(&mut sim, i, room);
+    relocate(&mut sim, j, room);
+    for k in [i, j] {
+        let due = sim.get(k).end;
+        assert!(sim.s.clock.queue.remove(&(due, k)));
+        sim.s.clock.queue.insert((now + 180, k));
+        let a = sim.edit(k);
+        (a.start, a.end, a.last_chat) = (now - 30, now + 180, 0);
+    }
+    let (trust, favour) = (sim.get(j).bonds[&i].trust, sim.get(i).bonds[&j].trust);
+    // The speaker is the one who walks up, so their own minute is the one spent:
+    // `run_plan` spends it before a conversation is spoken, and this test does
+    // the same before calling the island's own conversation rule.
+    assert!(sim.s.clock.queue.remove(&(now + 180, i)));
+    sim.talk(i, j);
+    let told: Vec<&Event> = sim
+        .s
+        .events
+        .iter()
+        .filter(|e| e.system == "social" && e.kind == "apologized")
+        .collect();
+    let heard = sim.get(i).breach.is_none();
+    assert_eq!(heard, !told.is_empty(), "a telling for each heard offer");
+    assert_eq!(
+        told.len() as u64,
+        sim.s.stats.apologies,
+        "the count is the tellings"
+    );
+    let attempt = told.first().expect("the offer was made and heard");
+    let exchange = sim
+        .s
+        .events
+        .iter()
+        .find(|e| e.id == attempt.parents[0])
+        .expect("the attempt is parented on the talk that carried it");
+    assert_eq!(
+        (attempt.actor, attempt.peer),
+        (i, Some(j)),
+        "that pair spoke, and they were the pair it was owed to"
+    );
+    assert_eq!((attempt.room, attempt.time), (room, now), "and there, then");
+    assert!(
+        matches!(attempt.payload, Payload::Apology { breach, peer, room: at }
+                 if breach == said && peer == j && at == room),
+        "the attempt names that disagreement, that peer and that place"
+    );
+    assert!(
+        matches!(&exchange.payload, Payload::Exchange { intent, .. }
+                 if intent == "apologize"),
+        "carried by the island's own apologize intent, not a new one"
+    );
+    assert_eq!((exchange.actor, exchange.peer), (i, Some(j)));
+    // No automatic forgiveness: the answer is the reaction rule every
+    // conversation is answered by, and that rule moves standing by two at most.
+    let (after, back) = (sim.get(j).bonds[&i].trust, sim.get(i).bonds[&j].trust);
+    assert!(
+        (after - trust).abs() <= 2 && (back - favour).abs() <= 2,
+        "one conversation moved standing by {} and {}, the standing rule's own reach",
+        after - trust,
+        back - favour
+    );
+    assert!(
+        matches!(&exchange.payload, Payload::Exchange { trust_delta, .. }
+                 if trust_delta == &[back - favour, after - trust]),
+        "and the bond moved by exactly what that exchange told"
+    );
+    assert_eq!(
+        sim.get(j).breach,
+        Some(peer_record),
+        "the peer keeps their own memory of the disagreement"
+    );
+    assert!(
+        sim.get(i).breach.is_none(),
+        "and the one who spoke carries nothing"
+    );
+    assert!(
+        sim.get(i).observations.contains(&attempt.id),
+        "the offer is in the speaker's own keeping of what they were at"
+    );
+    assert!(
+        sim.get(i)
+            .memories
+            .back()
+            .is_some_and(|(_, note)| note.contains(&format!("#{said}"))),
+        "and their own memory of it names the disagreement it answers"
+    );
+    assert_eq!(
+        sim.s.stats.apologies, 1,
+        "offered once, for that one record"
+    );
+    eprintln!(
+        "{} offered an apology to {} at m{now}: for the disagreement #{said} of day {} at {}, \
+         and the answer moved standing by {} and {}",
+        sim.s.data.people[i].name,
+        sim.s.data.people[j].name,
+        said_at / 1440,
+        sim.s.data.rooms[said_room].name,
+        after - trust,
+        back - favour
+    );
+
+    // The record is the pair's, and it is each half's to answer: the other half
+    // of that same disagreement stands in the same standing to speak, and every
+    // attempt in the run names that one disagreement and this one pair.
+    for k in [i, j] {
+        let a = sim.edit(k);
+        (a.act, a.start, a.last_chat) = (Rest, now - 30, 0);
+    }
+    let due = sim.get(j).end;
+    assert!(sim.s.clock.queue.remove(&(due, j)));
+    sim.talk(j, i);
+    let attempts: Vec<&Event> = sim
+        .s
+        .events
+        .iter()
+        .filter(|e| e.system == "social" && e.kind == "apologized")
+        .collect();
+    assert_eq!(
+        attempts.len() as u64,
+        sim.s.stats.apologies,
+        "every telling is an apology offered"
+    );
+    for e in &attempts {
+        assert!(
+            matches!(e.payload, Payload::Apology { breach, peer, .. }
+                     if breach == said
+                         && (peer == j && e.actor == i || peer == i && e.actor == j)),
+            "and every one of them names this disagreement and this pair"
+        );
+    }
+    assert!(
+        attempts.len() <= 2,
+        "one offer a side at most, from a pair that has said it"
+    );
+    sim.check();
+
+    // Does the island come to this on its own? A second seed, a fortnight.
+    let mut live = Sim::new(7, VILLAGE);
+    for day in 1..=15 {
+        live.advance(day * 1440);
+    }
+    let carrying = (0..VILLAGE)
+        .filter(|&k| live.get(k).breach.is_some())
+        .count();
+    assert!(
+        carrying > 0,
+        "the island comes by a disagreement it remembers on its own"
+    );
+    assert!(
+        live.s.stats.apologies > 0,
+        "and one half of one of them speaks to the other, unasked, in a fortnight"
+    );
+    eprintln!(
+        "a second seed, a fortnight: {} apologies offered, {carrying} residents carrying a \
+         disagreement",
+        live.s.stats.apologies
     );
 }

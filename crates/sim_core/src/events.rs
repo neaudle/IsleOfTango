@@ -194,6 +194,19 @@ pub enum Payload {
         #[serde(default)]
         aid: Option<Aid>,
     },
+    /// One half of a recorded disagreement spoken to the other half: `breach`
+    /// is the `social/accepted` telling that disagreement was, `peer` the pair
+    /// of hands it was with, and `room` the place they spoke in. It is the
+    /// island's own `apologize` intent, told as its own event so the attempt is
+    /// readable: an OFFERED apology, and nothing more. Nothing here accepts it,
+    /// forgives anything, or closes the disagreement; the answer is the same
+    /// reaction any conversation gets, and the peer keeps their own memory of
+    /// the disagreement whatever comes of it.
+    Apology {
+        breach: u64,
+        peer: Id,
+        room: Id,
+    },
     Learned {
         specialty: Id,
     },

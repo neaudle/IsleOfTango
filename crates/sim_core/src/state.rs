@@ -169,6 +169,25 @@ pub struct Kept {
     pub day: u64,
 }
 
+/// One disagreement as each half of it remembers it: the other pair of hands
+/// it was with, the `social/accepted` telling it was, and where and when it
+/// was spoken. It is a memory, not a ledger - nothing is owed by it, nothing
+/// settles it by itself, and each of the pair keeps their own copy of what
+/// happened. A resident carrying one may speak to the other half of it; a
+/// resident who has spoken is carrying nothing, and the other half is left
+/// standing in the disagreement exactly as long as they choose to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Breach {
+    /// The other pair of hands in it.
+    pub peer: Id,
+    /// The `social/accepted` telling the disagreement was.
+    pub said: u64,
+    /// The room it was spoken in.
+    pub room: Id,
+    /// The minute it was.
+    pub at: Minute,
+}
+
 /// One material one pair of hands is carrying for one deferred job. It is
 /// written when the resident sets out, filled in when the load is lifted, and
 /// spent when it is put into the store of the room that asked for it.
@@ -309,6 +328,12 @@ pub struct Agent {
     /// nobody is asked, and again once the asked craft is learned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<Request>,
+    /// The last disagreement these hands were in, as they themselves carry it:
+    /// who it was with and which telling it was. `None` while they carry
+    /// nothing, which is also the case once they have spoken to that person
+    /// about it. It obliges nobody to answer and settles nothing by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breach: Option<Breach>,
     /// The leisure activity the resident spends free hours on, named by the
     /// `likes` line in content. Nothing is spent on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -407,6 +432,11 @@ pub struct Stats {
     /// fed at each, counted once each.
     #[serde(default)]
     pub kept_open: u64,
+    /// Attempts made by one half of a recorded disagreement to speak to the
+    /// other half about it: offered, not accepted, not forgiven, and counted
+    /// once each.
+    #[serde(default)]
+    pub apologies: u64,
     /// Shifts spent at a place that had nothing to do the job with: the work
     /// was done, the thing it was for was not kept.
     #[serde(default)]

@@ -135,6 +135,7 @@ impl Sim {
                 },
                 lessons: BTreeMap::new(),
                 request: None,
+                breach: None,
                 hobby,
                 session: None,
                 duty: None,

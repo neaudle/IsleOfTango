@@ -1,5 +1,108 @@
 # Development handoff
 
+## 18 December 2026 / FApology: one half of a recorded disagreement offers an apology to the other (done, one focused check, committed)
+
+Objective (overnight task FApology): after ONE recorded disagreement, let ONE
+involved resident voluntarily attempt an apology through the CURRENT
+interaction system (`social.rs::talk` and its own `apologize` intent), with ONE
+focused proof linking the attempt to that disagreement event and to that pair.
+No automatic forgiveness, no relationship-system rewrite, no story renderer.
+Worked in this checkout only, on `cline/continuous-20261217` at `ad33974`, heavy
+runs capped at `-j 2`, no merge, no push, nothing outside this checkout.
+
+Landed, in the shape the island already has:
+
+* `state.rs::Breach` + `Agent.breach` - the disagreement, kept by each half of
+  it in their own keeping: the peer it was with, the `social/accepted` telling
+  it was, the room and the minute. `talk` writes one copy for each of the pair
+  on the minute an accepted exchange leaves BOTH of them with less standing in
+  the other - the island's own words for a disagreement, and the exact rule
+  `sim_cli/src/stories.rs:79` reads to tell one. A service unit at a counter
+  stands in nobody's memory and is asked for no apology. Additive for saves
+  (`#[serde(default, skip_serializing_if)]`, `bootstrap` starts it `None`), so
+  no save, scenario, doctor metric, preview screen, chronicle or story renderer
+  changes and no content file is touched.
+* The attempt is the CURRENT interaction system, unchanged: the minute a
+  resident carrying such a memory volunteers a conversation with that very pair
+  of hands, `talk`'s existing `apologize` intent (the `trust < -8` branch, left
+  exactly as it was) is the intent spoken. No new act, no new planner option, no
+  new channel, nothing scheduled and nobody asked.
+* `events.rs::Payload::Apology` + `Stats.apologies` + one block in `social.rs` -
+  the attempt told once as `social/apologized` on the minute it is made, naming
+  the disagreement's own event id, the peer and the room, parented on the
+  accepted exchange that carried it, remembered by the one who spoke, and spent
+  (their `breach` is cleared) because it was heard. `talk`'s reaction rule is
+  untouched: the peer answers it as they answer any conversation.
+* No automatic forgiveness, by construction: the bond moves by the deltas that
+  one exchange tells (+2/-2 measured, the standing rule's whole reach), the
+  peer's own record of the disagreement stands untouched whatever they answer,
+  an apology that is not heard writes nothing and spends nothing, and one
+  record is offered once per side.
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core one_half_of_a_disagreement_offers_an_apology_to_the_other`
+-> `1 passed, 0 failed` (131 filtered out). Its assertions are the focused proof
+that the attempt is linked to that disagreement and to that pair: the premise is
+read off the running island, not written by the test - the run is walked to the
+first accepted `disagree` exchange whose trust delta is negative for both sides
+between two residents, and the test requires that BOTH keepings carry a `Breach`
+naming each other and that very event id (and that the event's own `actor`/`peer`
+are that pair); on the spoken minute exactly one `social/apologized` telling
+exists in the run, told by the speaker at that peer, at that room, on that
+minute, parented on the accepted exchange that carried it, whose payload names
+that disagreement's event id, that peer and that room, and that exchange is the
+island's own `apologize` intent between exactly that pair; `stats.apologies` is 1
+and equals the count of tellings; the speaker's record is spent and the peer's
+stands untouched (no automatic forgiveness); the one conversation moved standing
+by exactly the deltas that exchange tells (+2/-2 measured, and the standing
+reaction rule's whole reach is 2, so no forgiveness windfall is reachable); and
+the answer is in the speaker's own `observations`/`memories`, naming the
+disagreement by id. The counterfactual is the peer's own standing to speak: the
+second talk is the other half of that same pair answering, and every telling in
+the run names that one disagreement and this one pair, at most one a side. The
+same test asserts the island comes by this on its own: a seed-7 fortnight leaves
+residents carrying recorded disagreements AND at least one apology offered
+unasked. `python scripts/verify.py check` (with `cargo fmt --all -- --check`)
+PASS. `python scripts/verify.py smoke` (with `ISLE_BUILD_JOBS=2`, so
+`cargo test --no-run ... -j 2`) -> `194 passed, 1 failed` in 33.9s: `sim_core` 129
+(this test included, where HEAD runs 128), `sim_doctor` 43 and 7 all pass, and the
+one failure is `sim_cli
+stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited` - the
+Harbor-filtered bench chronicle the reviewer note already gates `719163c` on and
+which the Recover18, LightInspection, LightDutyLog, ShopSwapAndBarter, FPostcards,
+FBenchApprentices, FCoverShift, FSharedPicnic and FWorkshopHours entries measured
+failing the same way at HEAD. Not touched, not weakened, still open; this slice
+touches no `sim_cli` file. Transient evidence stays in the ignored `target/`
+(`fap-check*.log`, `fap-unit*.log`, `fap-smoke*.log`, `fap-arch.ps1/txt`,
+`fap-eol.ps1`; the tiers' own logs are in `target/verify/`).
+Limits kept as landed, and the measured one a later agent must know: one offer a
+side per recorded disagreement, and only the newest one (a resident carries one
+memory, so a third quarrel overwrites the second); the peer answers by the
+reaction rule every conversation is answered by and may not hear it at all -
+`accepts` is the island's existing coin, and an apology that is not heard writes
+no telling, spends no record and is counted nowhere; nothing forgives, settles,
+forgets or reconciles by it, no bond, favour or `revisit` is rewritten, and the
+peer keeps their own record whatever they answer; the trigger is a conversation
+these hands volunteer, so the moment is the island's and not scheduled; and a
+service unit at a counter keeps no grudge and is owed no apology. Not run, on
+purpose (this slice's budget): the month scenario, the doctor, release builds,
+`integration`, `full`, any long trace, any season or annual rerun, and any second
+seed beyond the fortnight inside the focused test. Verification notes for the
+next agent: the tiers own the job count (the `-j 2` cap was honoured with
+`ISLE_BUILD_JOBS=2`), the machine-wide `test` slot was held by a job from 11
+December in another checkout, so `ISLE_SLOTS_TEST=2` (the documented override,
+`scripts/verify.py:25`) was used to take the second slot, and `smoke` was run with
+the tier's own `--background` flag because a foreground run is killed by this
+session's 30s tool timeout. For review: committed on `cline/continuous-20261217`
+directly on top of `ad33974` (the FMarketOrders handoff-only commit; the last code
+commit is `0157f15`, FWorkshopHours), no unrelated commit between; nothing merged,
+nothing pushed, no other checkout touched, and `LighthousePurpose`'s worktree was
+left untouched, so a window without live overlap was never observed. Next, if
+picked up: let the peer answer on the clock they already keep (the existing
+`trust < -8` branch is the island's own unscheduled apology, and the record now
+makes the two directions symmetric), let a keeper carry word of an apology over
+the cape (`supply.rs::carry_word` already moves a message between settlements),
+then the Harbor bench chronicle the review blocks.
+
 ## 18 December 2026 / FMarketOrders: BLOCKED - the market here has no orders, and no order can be answered by it (no code changed, no test written, no code commit)
 
 Objective (overnight task FMarketOrders): fulfil ONE already-open local order by transferring ONE
