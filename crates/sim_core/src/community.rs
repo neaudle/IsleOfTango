@@ -178,7 +178,7 @@ impl Sim {
         }
     }
 
-    fn neighbour_brings_a_meal(&mut self, ill: Id, event: u64) {
+    pub(crate) fn neighbour_brings_a_meal(&mut self, ill: Id, event: u64) {
         let town = self.s.data.district(self.s.data.people[ill].home);
         let mut friends: Vec<(Id, i32)> = self
             .get(ill)
