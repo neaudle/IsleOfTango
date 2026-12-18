@@ -19,6 +19,7 @@ Read only the sources relevant to the task. Source code and tests define current
 | Simulation rules | [ARCHITECTURE.md](ARCHITECTURE.md), [SIMULATION.md](SIMULATION.md), then the relevant `crates/sim_core/src` module and tests |
 | World content or geography | [WORLD.md](WORLD.md), [SPATIAL_MODEL.md](SPATIAL_MODEL.md), then [content index](../content/README.md) and `crates/sim_core/src/layout.rs` |
 | Preview or inspector | [ARCHITECTURE.md](ARCHITECTURE.md), then the relevant crate |
+| Build, test or verification speed | [BUILD.md](BUILD.md), then `scripts/verify.py` |
 | Performance or scaling | [PERFORMANCE.md](PERFORMANCE.md) and the matching file in `benchmarks/` |
 | Feature status | [FEATURES.md](FEATURES.md); verify consequential claims against code or tests |
 | Food, meals and hunger | [SIMULATION.md](SIMULATION.md), `crates/sim_core/src/{actions,planning,inventory}.rs`, then the [packing-window](investigations/hunger-2026-12-17.md) and [counter-alongside](investigations/hunger-counter-2026-12-17.md) hunger investigations |

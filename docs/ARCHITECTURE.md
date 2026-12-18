@@ -57,3 +57,7 @@ sim_cli/src/chronicle.rs feeds optional stories.rs from each verified ring inter
 A settlement entered by an authored `trail` centre room gets its path from `outposts.rs::lay_station_trails` (the regional road between the two town sites, ending at the centre; `Ground` gives such a centre a foundation). A ferry room carries its own crossing time (`FerryService.minutes`, read by `leg_minutes`). Another island is only a settlement across a ferry for now: `WorldPos.island` and island anchors (decision 0003, slice 5) are still future work, and `production.rs` still assumes 36 minutes for a cross-district haul.
 
 Weekend leisure visits choose among the home settlement's authored visit destination and settlements that name the home settlement as their destination. Selection is seeded; existing travel, weather, and need rules still govern the trip.
+
+## Build layout
+
+`default-members` in the root `Cargo.toml` are the three headless crates (`sim_core`, `sim_cli`, `sim_doctor`); `sim_preview` and `sim_inspector` carry the Bevy and egui dependencies and are built only by name or by the `integration` and `full` tiers. The dev profile uses `opt-level=1` because tests step whole simulated worlds. [BUILD.md](BUILD.md) has the measurements, the verification tiers (`scripts/verify.py`) and the rejected alternatives.
