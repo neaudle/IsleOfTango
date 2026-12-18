@@ -1,3 +1,16 @@
+# Help accounts for the work already done
+
+Previously the interrupted peer's Work accumulated strain only after the simulation calculated the relief from help. An Island hall exchange (#25555, seed 42) reported zero relief even though the worker had been on shift for 31 minutes. The existing charge for the elapsed shift now applies before calculating relief, so the event reports strain at the time of the agreement.
+
+| Seed, 30 days | Work-linked offers to the interrupted worker | Offers with zero relief | Mean relief |
+| --- | ---: | ---: | ---: |
+| 42 before | 75 | 14 | 43.7 |
+| 42 after | 58 | 0 | 58.2 |
+| 7 before | 84 | 11 | 46.2 |
+| 7 after | 72 | 0 | 59.0 |
+
+The query follows the exchange's first parent to a typed Work decision or a work event and requires the recipient to be the interrupted peer. The revised histories have fewer such offers overall. Hunger checks rose from 22 to 44 and from 28 to 39 in the same months. The adjustment leaves the relief cap and eligibility rules in place. With all three changes active, the seed-42 and seed-7 years finished with 680 and 439 hunger checks respectively, down from 959 and 847 at the starting commit. Both annual audits recorded zero invariant violations.
+
 # Remembering when a favor happened
 
 Compared 30-day SQLite histories on top of the bedtime meal change. Previously a debtor could deliberately revisit the place they got help only in the evening, regardless of the original time. Now they can plan to arrive within one clock hour of the remembered time. They still need to be fed and rested, stay in the same district, and check whether the other person is free when they arrive.
