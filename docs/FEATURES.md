@@ -132,6 +132,7 @@ This page follows the features on local main. See [WORLD.md](WORLD.md) for setti
 - Dining, bed, door, stair, access and ferry capacity tests.
 - Resource routing, inventory bounds and day-boundary depletion tests.
 - Month and year invariant runs, replay checks and scaling benchmarks.
+- World-invariant audit (`sim_core/src/invariants.rs`): `Sim::audit()` returns every broken structural invariant as a `Violation` (families Reference, Placement, Occupancy, Stock, Claim, Resume) instead of panicking; debug builds run it once per simulated day into `Sim::violations()`, `Sim::check()` is its asserting form, and `sim_doctor` lists violations under `invariants` and exits 3 on any. Limits: stackable goods are bounds-checked, not conserved across the whole island; beds and workstations carry no explicit claim to audit; `audit_resume` compares an in-memory restore, the serialized round trip stays in `sim_doctor`.
 - Native preview screenshots for visual inspection on supported graphics hardware.
 
 Workplace tools start in local storage. Workers can take them, return them before travel and pass them during accepted help. Exchange and handover events remain separately inspectable. Berry tools and recipes are at the upper meadow. Tool identity is by item kind and holder.
