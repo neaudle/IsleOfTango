@@ -18,6 +18,58 @@ pub enum Act {
     /// Walking to a room for a material a deferred job is waiting on, and
     /// walking back with it.
     Fetch,
+    /// Walking to the shore depot for a part a station's own store is short of,
+    /// and walking back with it.
+    Supply,
+}
+
+/// One part or consumable one pair of hands is carrying for one station order.
+/// It is written when the resident sets out, filled when the depot's stock is
+/// set aside for the walk, and spent when the part is put on the station's
+/// own shelf.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarriedPart {
+    /// The part, as an item ordinal.
+    pub part: Id,
+    /// The depot container the stock is set aside from.
+    pub cabinet: Id,
+    /// The depot room the part is asked at.
+    pub from: Id,
+    /// The station room whose store is short of it.
+    pub to: Id,
+    /// The station container it is put on.
+    pub shelf: Id,
+    /// The choice that asked for it, as an event ordinal.
+    pub request: u64,
+    /// The minute the part came into hand, or `Minute::MAX` while the depot's
+    /// stock is only set aside: the part is in the hands from that minute.
+    pub lifted: Minute,
+}
+
+/// One line of the island's order book: a station's store short of one part,
+/// the depot it was asked of, and the minute the walk brought it. An order is
+/// written once and stays in the book after it is filled, so the same part is
+/// never asked for twice and a depot with nothing left is not asked again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Order {
+    /// The part asked for, as an item ordinal.
+    pub part: Id,
+    /// The depot room it was asked at.
+    pub depot: Id,
+    /// The station room whose store is short of it.
+    pub station: Id,
+    /// The minute the order was written.
+    pub asked: Minute,
+    /// The minute the part came to the station's shelf, and `None` while the
+    /// order stands open.
+    pub filled: Option<Minute>,
+    /// The resident who has the depot's stock set aside for the walk.
+    pub carrier: Option<Id>,
+    /// The stock the depot has given up for this order, kept by the order while
+    /// it is walked: what is spoken for is not on the depot's shelf and is not
+    /// in anybody's pocket, and nothing else can take it.
+    #[serde(default)]
+    pub reserved: ItemStack,
 }
 
 /// One material one pair of hands is carrying for one deferred job. It is
@@ -104,6 +156,10 @@ pub struct Agent {
     /// asked for by name and carried by hand from the room that has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub carried: Option<Carried>,
+    /// The part a station order is waiting on: the depot's own stock, set
+    /// aside for this resident to walk to the station that asked for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<CarriedPart>,
     pub hunger: i32,
     pub fatigue: i32,
     pub strain: i32,
@@ -209,6 +265,14 @@ pub struct Stats {
     /// Kilograms carried by hand to a bench whose job was waiting on them.
     #[serde(default)]
     pub fetched: u64,
+    /// Parts and consumables carried by hand from a depot to a station whose
+    /// own store asked for one.
+    #[serde(default)]
+    pub supplied: u64,
+    /// Shifts spent at a place that had nothing to do the job with: the work
+    /// was done, the thing it was for was not kept.
+    #[serde(default)]
+    pub dark: u64,
     pub events: u64,
     pub decisions: u64,
     pub completed: u64,
@@ -261,4 +325,8 @@ pub struct State {
     /// The made objects as saved; see `Sim::things`.
     #[serde(default)]
     pub things: Vec<ThingRecord>,
+    /// The order book: one line per part a station has asked a depot for, kept
+    /// after it is filled; see `Sim::write_orders`.
+    #[serde(default)]
+    pub orders: Vec<Order>,
 }

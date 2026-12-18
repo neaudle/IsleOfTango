@@ -84,6 +84,26 @@ pub enum Payload {
         recipe: Id,
         request: u64,
     },
+    /// One step of a station's order for a part or consumable the depot has and
+    /// the station has not: asked, reserved, carried, delivered, or deferred.
+    /// `order` is the line in the order book, `stage` which step this is.
+    Supply {
+        /// One-based position in `State::orders`: the order's own id.
+        order: u64,
+        part: Id,
+        /// The depot room the part is asked at.
+        from: Id,
+        /// The station room whose store is short of it.
+        to: Id,
+        stage: Supply,
+    },
+    /// A shift spent at a place with nothing to do the job with: the work was
+    /// done, the thing it was for was not kept.
+    Dark {
+        duty: Id,
+        part: Id,
+        room: Id,
+    },
     Craft {
         recipe: Id,
         inputs: Vec<(Id, usize)>,
@@ -173,6 +193,21 @@ pub enum Payload {
         left: i32,
     },
     Failure,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Supply {
+    /// The station's store was found short and the order was written down.
+    Asked,
+    /// The depot's own stock was set aside for the walk, and the order has a
+    /// carrier.
+    Reserved,
+    /// The part is in the carrier's hands at the depot.
+    Lifted,
+    /// The part is on the station's own shelf and the order is filled.
+    Delivered,
+    /// The order stands over: the depot has none, no route runs to it, the
+    /// weather gives no window, or the carrier turned back.
+    Deferred,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Event {

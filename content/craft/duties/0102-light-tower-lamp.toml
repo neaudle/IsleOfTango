@@ -5,4 +5,5 @@ line = "cleaned the lens and trimmed the lamp"
 stance = "bench"
 minutes = 110
 effort = 110
+needs = "signal-lamp"
 roles = ["head keeper", "lamp keeper"]
