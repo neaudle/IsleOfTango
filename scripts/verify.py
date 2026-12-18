@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Tiered verification for Isle of Tango. See docs/BUILD.md for the measurements behind it.
+
+    python scripts/verify.py check [--graphics]        static check, seconds
+    python scripts/verify.py unit  [-p CRATE] [FILTER] unit tests of the crates you changed
+    python scripts/verify.py smoke [FILTER]            every headless unit test, in parallel
+    python scripts/verify.py integration               smoke + tests/ binaries + graphics crates
+    python scripts/verify.py full [--background]       integration + ignored tests + release replay check
+    python scripts/verify.py status                    last result of every tier
+
+Every tier compiles once (`cargo test --no-run`), then runs the test executables directly and in
+parallel, so a run never pays for a second cargo invocation. Heavy phases take a machine-wide slot
+(see SLOTS below) so concurrent agents in different worktrees queue instead of thrashing the CPU.
+Nothing here weakens a test: tiers differ in which tests run, never in how they are judged.
+"""
+import argparse, json, os, re, shutil, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "target", "verify")
+HEADLESS = ["sim_core", "sim_cli", "sim_doctor"]
+GRAPHICS = ["sim_preview", "sim_inspector"]
+CORES = os.cpu_count() or 4
+# Machine-wide concurrency limits shared by every worktree: compiling and running test suites are
+# separate resources. Override with ISLE_SLOTS_BUILD / ISLE_SLOTS_TEST / ISLE_SLOTS_FULL.
+SLOTS = {k: int(os.environ.get(f"ISLE_SLOTS_{k.upper()}", d)) for k, d in (("build", 2), ("test", 1), ("full", 1))}
+LOCKDIR = os.path.join(tempfile.gettempdir(), "isleoftango-locks")
+
+
+# ---------------------------------------------------------------- machine-wide semaphore
+class Slot:
+    """One of N lock files in the temp dir; the OS drops it if the holder dies."""
+
+    def __init__(self, name):
+        self.name, self.fd = name, None
+
+    def __enter__(self):
+        os.makedirs(LOCKDIR, exist_ok=True)
+        waited, announced = time.time(), False
+        while True:
+            for i in range(SLOTS[self.name]):
+                fd = os.open(os.path.join(LOCKDIR, f"{self.name}-{i}.lock"), os.O_RDWR | os.O_CREAT)
+                try:
+                    _lock(fd)
+                    self.fd = fd
+                    if announced:
+                        say(f"[{self.name}] slot acquired after {time.time() - waited:.0f}s")
+                    return self
+                except OSError:
+                    os.close(fd)
+            if not announced:
+                say(f"[{self.name}] all {SLOTS[self.name]} machine-wide slots busy; queued")
+                announced = True
+            time.sleep(0.5)
+
+    def __exit__(self, *a):
+        _unlock(self.fd)
+        os.close(self.fd)
+
+
+if os.name == "nt":
+    import msvcrt
+
+    def _lock(fd):
+        os.lseek(fd, 0, 0)
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+
+    def _unlock(fd):
+        os.lseek(fd, 0, 0)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _lock(fd):
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _unlock(fd):
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+class Gate:
+    """No-op stand-in for Slot."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+
+def say(*a):
+    print(*a, flush=True)
+
+
+# ---------------------------------------------------------------- cargo plumbing
+def pkgs(graphics):
+    return [x for p in HEADLESS + (GRAPHICS if graphics else []) for x in ("-p", p)]
+
+
+def build_jobs():
+    return os.environ.get("ISLE_BUILD_JOBS") or str(max(4, CORES // SLOTS["build"]))
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, cwd=ROOT, **kw)
+
+
+def compile_tests(graphics, release=False):
+    """Compile every test target once. Returns [(package, kind, exe, manifest_dir)]."""
+    cmd = ["cargo", "test", "--no-run", "--message-format=json-render-diagnostics", "-j", build_jobs()] + pkgs(graphics)
+    if release:
+        cmd.append("--release")
+    t = time.time()
+    with Slot("build"):
+        say(f"[build] {' '.join(cmd)}")
+        p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+        exes = []
+        for line in p.stdout:
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if m.get("reason") == "compiler-artifact" and m.get("profile", {}).get("test") and m.get("executable"):
+                kinds = m["target"]["kind"]
+                kind = "integration" if "test" in kinds else "unit"
+                pkg = os.path.basename(os.path.dirname(m["manifest_path"]))
+                exes.append((pkg, kind, m["executable"], os.path.dirname(m["manifest_path"]), m["target"]["name"]))
+        if p.wait():
+            say("[build] FAILED (diagnostics above)")
+            sys.exit(1)
+    say(f"[build] ok in {time.time() - t:.1f}s, {len(exes)} test executables")
+    return exes
+
+
+def run_tests(exes, filt=None, ignored=False, label="tests"):
+    """Run test executables concurrently under one test slot. Returns (ok, rows).
+
+    A name-filtered run is a few seconds, so it skips the queue instead of waiting behind a
+    35-second smoke run from another worktree."""
+    os.makedirs(OUT, exist_ok=True)
+    threads = os.environ.get("ISLE_TEST_THREADS") or str(max(2, CORES // SLOTS["test"]))
+    t0 = time.time()
+    with (Gate() if filt else Slot("test")):
+        procs = []
+        for pkg, kind, exe, cwd, name in exes:
+            args = [exe] + ([filt] if filt else []) + (["--ignored"] if ignored else [])
+            log = os.path.join(OUT, f"{pkg}-{name}-{os.path.basename(os.path.dirname(os.path.dirname(exe)))[:8]}.log")
+            env = dict(os.environ, RUST_TEST_THREADS=threads, CARGO_MANIFEST_DIR=cwd)
+            f = open(log, "w", encoding="utf-8", errors="replace")
+            procs.append((pkg, name, log, f, time.time(), subprocess.Popen(args, cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT)))
+        rows, ok = [], True
+        for pkg, name, log, f, t, p in procs:
+            rc = p.wait()
+            f.close()
+            text = open(log, encoding="utf-8", errors="replace").read()
+            res = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", text)
+            passed = sum(int(r[1]) for r in res)
+            failed = sum(int(r[2]) for r in res)
+            if rc != 0 or failed:
+                ok = False
+            rows.append((pkg, name, passed, failed, time.time() - t, rc, log))
+    say(f"[{label}] {sum(r[2] for r in rows)} passed, {sum(r[3] for r in rows)} failed, wall {time.time() - t0:.1f}s")
+    for pkg, name, passed, failed, secs, rc, log in sorted(rows, key=lambda r: -r[4]):
+        mark = "ok  " if rc == 0 and not failed else "FAIL"
+        say(f"  {mark} {pkg}/{name:<24} {passed:4d} passed {failed} failed {secs:6.1f}s")
+        if mark == "FAIL":
+            lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
+            start = next((i for i, l in enumerate(lines) if l.strip() == "failures:"), max(0, len(lines) - 40))
+            say("\n".join("      " + l for l in lines[start:start + 60]))
+            say(f"      full log: {log}")
+    return ok, rows
+
+
+def changed_crates():
+    out = run(["git", "status", "--porcelain", "-uall"], capture_output=True, text=True).stdout
+    base = run(["git", "merge-base", "HEAD", "main"], capture_output=True, text=True).stdout.strip()
+    if base:
+        out += "\n".join(f"?? {f}" for f in run(["git", "diff", "--name-only", base], capture_output=True, text=True).stdout.split())
+    files = [l[3:].strip().strip('"') for l in out.splitlines() if len(l) > 3]
+    crates = {m.group(1) for f in files if (m := re.match(r"crates/([^/]+)/", f))}
+    if any(f.startswith(("content/", "Cargo.", ".cargo/")) for f in files):
+        crates |= {"sim_core"}
+    return sorted(crates)
+
+
+# ---------------------------------------------------------------- tiers
+def tier_check(a):
+    fmt = run(["cargo", "fmt", "--all", "--", "--check"], capture_output=True, text=True)
+    if fmt.returncode:
+        say("[check] cargo fmt --all -- --check FAILED; run `cargo fmt --all`\n" + fmt.stdout[-2000:])
+    cmd = ["cargo", "check", "--all-targets", "-j", build_jobs()] + pkgs(a.graphics)
+    with Slot("build"):
+        say("[check]", " ".join(cmd))
+        return run(cmd).returncode == 0 and fmt.returncode == 0
+
+
+def tier_unit(a):
+    crates = a.p or [c for c in changed_crates() if c in HEADLESS + GRAPHICS]
+    if not crates:
+        say("[unit] no changed crate found; use -p CRATE or `smoke`")
+        return True
+    say(f"[unit] crates: {', '.join(crates)}")
+    exes = [e for e in compile_tests(any(c in GRAPHICS for c in crates)) if e[0] in crates and e[1] == "unit"]
+    return run_tests(exes, a.filter, label="unit")[0]
+
+
+def tier_smoke(a):
+    exes = [e for e in compile_tests(False) if e[1] == "unit"]
+    return run_tests(exes, a.filter, label="smoke")[0]
+
+
+def tier_integration(a):
+    exes = compile_tests(True)
+    ok = run_tests(exes, a.filter, label="integration")[0]
+    with Slot("test"):
+        d = run(["cargo", "test", "--doc"] + pkgs(False)).returncode == 0
+    return ok and d
+
+
+def tier_full(a):
+    with Slot("full"):
+        ok = tier_integration(a)
+        exes = [e for e in compile_tests(True)]
+        ok &= run_tests(exes, ignored=True, label="ignored tests")[0]
+        with Slot("build"):
+            say("[full] release build of sim_cli")
+            ok &= run(["cargo", "build", "--release", "--locked", "-p", "sim_cli", "-j", build_jobs()]).returncode == 0
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        if ok and shell:
+            with Slot("test"):
+                say("[full] replay determinism check")
+                ok &= run([shell, "-NoProfile", "-File", "scripts/check-replay.ps1"]).returncode == 0
+        return ok
+
+
+TIERS = {"check": tier_check, "unit": tier_unit, "smoke": tier_smoke, "integration": tier_integration, "full": tier_full}
+
+
+def status():
+    for t in TIERS:
+        p = os.path.join(OUT, f"status-{t}.json")
+        if os.path.exists(p):
+            s = json.load(open(p))
+            say(f"{t:<12} {s['state']:<8} {s.get('seconds', 0):6.0f}s  commit {s.get('commit', '?')}  log {s.get('log', '-')}")
+
+
+def write_status(tier, **kw):
+    os.makedirs(OUT, exist_ok=True)
+    json.dump(kw, open(os.path.join(OUT, f"status-{tier}.json"), "w"))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("tier", choices=list(TIERS) + ["status"])
+    ap.add_argument("filter", nargs="?", help="libtest name filter (unit, smoke, integration)")
+    ap.add_argument("-p", action="append", help="crate for `unit` (default: crates changed in the working tree or branch)")
+    ap.add_argument("--graphics", action="store_true", help="include sim_preview and sim_inspector in `check`")
+    ap.add_argument("--background", action="store_true", help="detach; poll with `status`")
+    ap.add_argument("--_child", action="store_true", help=argparse.SUPPRESS)
+    a = ap.parse_args()
+    if a.tier == "status":
+        return status()
+    commit = run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    os.makedirs(OUT, exist_ok=True)
+    log = os.path.join(OUT, f"{a.tier}.log")
+    if a.background and not a._child:
+        flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else 0
+        argv = [sys.executable, os.path.abspath(__file__), a.tier, "--_child"] + (["--graphics"] if a.graphics else [])
+        write_status(a.tier, state="queued", commit=commit, log=log)
+        with open(log, "w") as f:
+            subprocess.Popen(argv, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, creationflags=flags)
+        say(f"{a.tier} running in the background; `python scripts/verify.py status` or read {log}")
+        return 0
+    t = time.time()
+    write_status(a.tier, state="running", commit=commit, log=log)
+    ok = TIERS[a.tier](a)
+    secs = time.time() - t
+    write_status(a.tier, state="pass" if ok else "FAIL", commit=commit, log=log, seconds=secs)
+    say(f"== {a.tier}: {'PASS' if ok else 'FAIL'} in {secs:.1f}s")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

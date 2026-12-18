@@ -2,6 +2,22 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "Verify: check",
+            "type": "process",
+            "command": "python",
+            "args": ["scripts/verify.py", "check"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Verify: smoke",
+            "type": "process",
+            "command": "python",
+            "args": ["scripts/verify.py", "smoke"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
             "label": "Run Island",
             "type": "process",
             "command": "cargo",

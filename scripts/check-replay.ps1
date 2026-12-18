@@ -1,12 +1,16 @@
 [CmdletBinding()]
 param(
-    [string] $CliPath = (Join-Path $PSScriptRoot '../target/release/sim_cli.exe'),
+    [string] $CliPath = '',
     [ValidateRange(0, [long]::MaxValue)] [long] $Seed = 42,
     [ValidateRange(2, 52560000)] [int] $EndMinute = 43200,
     [ValidateRange(1, 52559999)] [int] $SplitMinute = 12345,
     [ValidateRange(2, 64)] [int] $Workers = 4,
-    [string] $OutputRoot = (Join-Path $PSScriptRoot '../target/replay-checks')
+    [string] $OutputRoot = ''
 )
+# $PSScriptRoot is empty inside parameter defaults on Windows PowerShell 5.1, so default here.
+$root = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $CliPath) { $CliPath = Join-Path $root '../target/release/sim_cli.exe' }
+if (-not $OutputRoot) { $OutputRoot = Join-Path $root '../target/replay-checks' }
 $ErrorActionPreference = 'Stop'
 if ($SplitMinute -ge $EndMinute) { throw 'SplitMinute must be less than EndMinute.' }
 $binary = Get-Item -LiteralPath $CliPath
