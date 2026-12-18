@@ -814,7 +814,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Current activity inspection
 - [ ] Activity progress
 - [ ] Current intentions
-- [ ] Decision explanations
+- [ ] Decision explanations (first version: preview inspector **Why** block and selected-resident caption, `crates/sim_preview/src/why.rs`; seed 42 minute 2530 resident 65 shows the bulletin changing Mona Lim's evening; limits: current needs only, bulletin is the only named plan change)
 - [ ] Character needs and physical condition
 - [ ] Inventory inspection
 - [ ] Item inspection

@@ -163,9 +163,9 @@ impl Sim {
             let t = std::time::Instant::now();
             let evaluate = |&i: &Id| {
                 if let Some(p) = self.workshop_plan(i) {
-                    (p, String::new())
+                    (p, String::new(), vec![], None)
                 } else if let Some(p) = &self.get(i).plan {
-                    (p.clone(), String::new())
+                    (p.clone(), String::new(), vec![], None)
                 } else {
                     self.choose(i)
                 }
@@ -177,12 +177,16 @@ impl Sim {
             };
             self.eval_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
-            for (i, (plan, trace)) in batch.into_iter().zip(plans) {
+            for (i, (plan, trace, weighed, gave_way)) in batch.into_iter().zip(plans) {
                 self.edit(i).plan = None;
                 if !trace.is_empty() {
                     self.s.stats.decisions += 1;
-                    let heed = planning::heeded(&trace);
-                    self.edit(i).scores = trace;
+                    let now = self.s.clock.now;
+                    let a = self.edit(i);
+                    a.scores = trace;
+                    a.weighed = weighed;
+                    a.decided = now;
+                    a.gave_way = gave_way;
                     let parents = self.reason(i, &plan);
                     self.log(
                         i,
@@ -193,7 +197,13 @@ impl Sim {
                         Payload::Decision(plan.clone()),
                         parents,
                     );
-                    if let Some((instead, room, wind_kmh, limit)) = heed {
+                    if let Some(GaveWay {
+                        act: instead,
+                        to: room,
+                        wind_kmh,
+                        limit,
+                    }) = gave_way
+                    {
                         let d = &self.s.data;
                         let detail = format!(
                             "bulletin gives {wind_kmh} km/h against the ferry's {limit}: {:?} at {} gives way to {:?} at {}",

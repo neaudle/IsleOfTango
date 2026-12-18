@@ -14,6 +14,7 @@ mod smoke;
 mod streams;
 mod terrain;
 mod water;
+mod why;
 mod wild;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},

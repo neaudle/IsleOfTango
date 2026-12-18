@@ -178,6 +178,17 @@ pub struct Plan {
     pub chore: Option<Id>,
 }
 
+/// The option the wind bulletin talked a resident out of at a decision: what
+/// they would otherwise have done and where, the wind the bulletin gave, and
+/// the ferry's limit it was over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GaveWay {
+    pub act: Act,
+    pub to: Id,
+    pub wind_kmh: u64,
+    pub limit: u64,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Belief {
     pub district: usize,
@@ -316,6 +327,17 @@ pub struct Agent {
     pub memories: VecDeque<(u64, String)>,
     pub observations: VecDeque<u64>,
     pub scores: String,
+    /// The options weighed at the last decision, best first after the
+    /// bulletin and illness have had their say; the first is the one taken.
+    /// Only the few that came closest are kept, for an observer to read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weighed: Vec<Plan>,
+    /// The minute of the last decision `weighed` records.
+    #[serde(default)]
+    pub decided: u64,
+    /// What the bulletin put off at that decision, if it changed the pick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gave_way: Option<GaveWay>,
     pub cause: u64,
     pub last_chat: u64,
     /// The issue minute of the newest weather bulletin this resident has heard.

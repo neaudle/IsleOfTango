@@ -530,6 +530,12 @@ pub fn panel(
         }
         if selected {
             painter.circle_stroke(c, 10., (2., GOLD));
+            if f.focus.0 == i
+                && !v.options[2]
+                && let Some(text) = why::caption(d, i, &f.focus.1)
+            {
+                label(&painter, c + egui::vec2(0., 20.), &text, GOLD);
+            }
         }
         if v.span > 120. {
             painter.circle_filled(
@@ -608,14 +614,24 @@ let pos=location(feed,i);ui.label(format!("{}   [{:.1}, {:.1}, {:.1}] m (display
 ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(format!("{:?} > {}",a.act,d.rooms[f.poses[i].dest].name)));
 if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
 if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
-ui.label(format!("Plan {:?}\nTask: {}\nGoal: {}",a.plan,p.task,p.goal));
+let next=a.plan.as_ref().map_or("nothing queued".to_string(),|o|why::phrase(d,i,o));
+ui.label(format!("Next: {next}\nTask: {}\nGoal: {}",p.task,p.goal));
 ui.separator();
 ui.label(format!("Hunger {}   Fatigue {}   Strain {}\nThermal gap {}   Emotion {}   Mood {}\nSocial {}   Duty {}   Community {}",a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood,p.social,p.duty,p.community));
 for (item,slot) in d.items.iter().zip(&a.inventory) {
     let n=slot.count;
     if n>0 && item.category=="meal" {ui.colored_label(MINT,format!("Packed for home   {n} x {}",item.name));}
 }
-ui.collapsing("Decisions",|ui|{ui.label(&a.scores);});
+ui.strong("Why");
+let lines=why::account(d,i,a);
+if let Some(((chose,best),rest))=lines.split_first().map(|(c,r)|(c,r)){
+    ui.weak(format!("Decided {}   ({} min ago)",&calendar(a.decided)[13..],f.minute.saturating_sub(a.decided)));
+    ui.colored_label(GOLD,format!("Chose to {chose}   {best}"));
+    if let Some(top)=a.weighed.first()&&let Some(need)=why::pressure(a,top.act){ui.weak(format!("now: {need}"));}
+    if let Some(note)=why::changed(d,i,a){ui.colored_label(GOLD,note);}
+    for (alt,score) in rest{ui.label(format!("   over {alt}   {score}  (by {})",best-score));}
+}else{ui.weak("No choice weighed since the island woke");}
+ui.collapsing("Raw scores",|ui|{ui.label(&a.scores);});
 for (&counter,&until) in &a.retry_meal {
     if until>f.minute && let Some(service)=d.objects.get(counter) {
         ui.colored_label(GOLD,format!("{} was unavailable. Recheck in {} min.",d.rooms[service.room].name,until-f.minute));
