@@ -929,13 +929,13 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
     // Every help the reader can tell is a half hour the kernel wrote at that
     // bench, in the helper's own hands, and caused by the help itself.
     let mut told = 0;
-    let mut bench_name = String::new();
+    let mut venues = Vec::new();
     for hand in stories.hands.values() {
         let Some(told_at_bench) = stories.bench_help(d, hand) else {
             continue;
         };
         told += 1;
-        bench_name = d.rooms[hand.asked.room].name.clone();
+        venues.push((hand.asked.id, &d.rooms[hand.asked.room].name));
         let Payload::Exchange { aid: Some(aid), .. } = &hand.asked.payload else {
             continue;
         };
@@ -983,17 +983,25 @@ fn a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited() {
         .collect::<Vec<_>>();
     assert!(!lines.is_empty(), "the chronicle tells it: {week}");
     assert!(lines.len() <= shared);
-    for line in lines {
+    for line in &lines {
         assert!(
             line.contains("30 minutes") && line.contains("helped"),
             "{line}"
         );
     }
-    // The same help is told to the two residents it happened between.
-    let pair = stories.render(&sim, Some(&bench_name), 60);
+    // A standalone story that appeared in the edition also appears when
+    // following the room where the original exchange took place.
+    let (exchange, venue) = venues
+        .iter()
+        .find(|(id, _)| lines.iter().any(|line| line.contains(&format!("(#{id},"))))
+        .expect("a printed bench story cites its exchange");
+    let at_venue = stories.render(&sim, Some(venue), usize::MAX);
     assert!(
-        pair.contains("A hand at the bench"),
-        "it is told where it happened: {pair}"
+        at_venue
+            .lines()
+            .any(|line| line.contains("A hand at the bench")
+                && line.contains(&format!("(#{exchange},"))),
+        "the same exchange is told where it happened: {at_venue}"
     );
 }
 
@@ -1103,7 +1111,7 @@ fn help_written_as_the_kernel_writes_it(
 /// other residents, with no handover between them, is told with no tool in it.
 #[test]
 fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
-    let mut sim = Sim::new(42, VILLAGE);
+    let mut sim = Sim::new(7, VILLAGE);
     let mut stories = Stories::default();
     // The kernel's own record of what stood on what, kept whole here so the
     // cause link is checked against the events and not against the reader.
@@ -1816,7 +1824,10 @@ fn the_chronicle_tells_a_find_a_gift_and_a_shared_turning_back() {
         prior = sim.state().stats.events;
     }
     let all = stories.render(&sim, None, 100_000);
-    assert!(all.contains("came home from"), "no find told");
+    // A gift can win the weekly slot over every standalone find. Use the
+    // follow view to check that the original find still has its own story.
+    let finds = stories.render(&sim, Some("came home from"), usize::MAX);
+    assert!(finds.contains("came home from"), "no find told");
     assert!(all.contains("gave it to"), "no gift told");
     assert!(all.contains("were turned back at"), "no stranding told");
     // A told gift names the walk that found it.

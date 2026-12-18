@@ -32,6 +32,23 @@ cargo run --release -p sim_cli -- --seed 7 --days 7 --trace 40604
 
 `--stories` selects one entry per category per week. `--follow` searches accounts and their locations without that weekly cap. Both show the latest 30 matches by default. Increase `--limit` for a longer retrospective. `--chronicle` gives aggregate diagnostics. Use `--search` for ordinary events including both participants and the room or town. IDs refer to the exact run. The reader sees only the interval simulated by this command. Running from the same seed for longer includes earlier evidence.
 
+### Island logbook
+
+`--logbook` groups observed events into five sections.
+
+- **At sea** follows named skiffs from their departure to an observed catch on the same outing.
+- **Alongside for repairs** connects a recorded breakdown to work on that fault on the same skiff.
+- **When the weather turned** shows which forecast made a resident choose a different plan and where they decided to go.
+- **Island goods** names completed crafts, materials, storage destinations and items exchanged between residents.
+- **Off the clock** follows named errands and records whether they went well.
+
+```powershell
+cargo run -p sim_cli -- --seed 42 --days 30 --logbook
+cargo run -p sim_cli -- --seed 42 --days 30 --logbook --follow "Fulmar" --limit 3
+```
+
+The logbook shows the latest five entries per matching section by default. Follow a resident, boat, item, place or section by name. An event number opens the underlying record with `--trace` when you use the same seed and run interval. Trips without a recorded catch can still appear as departures.
+
 ## Saving and inspecting
 
 Use trusted local v3 saves. Earlier development snapshots are incompatible. Start a fresh simulation from a seed to use the current content.
