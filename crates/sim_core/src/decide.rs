@@ -109,7 +109,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
 
 /// Every bias, applied in order.
 pub(crate) static BIASES: &[&dyn Bias] =
-    &[&Urgency, &Temperament, &Bonds, &Standing, &Memory, &Commitment, &Agenda, &Lore, &Foreboding];
+    &[&Urgency, &Temperament, &Bonds, &Standing, &Memory, &Commitment, &Agenda, &Lore, &Foreboding, &Restraint];
 
 fn need_of(o: &Plan) -> Need {
     o.why.as_ref().map_or(Need::Play, |w| w.need)
@@ -1463,3 +1463,30 @@ mod tests {
 }
 /// Hunger above which nobody cuts the evening short to beat the wind home.
 const HOME_HUNGER: i32 = 120;
+
+/// Thin seas and bare rocks. When the living stock gives back well under a
+/// good year's catch, work out on the shore and water is worth less, and a
+/// word with the neighbours about it is worth more.
+struct Restraint;
+impl Bias for Restraint {
+    fn name(&self) -> &'static str {
+        "scarcity"
+    }
+    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        if cx.p.machine.is_some() {
+            return 0;
+        }
+        let pct = sim.s.ecology.yield_of(100) as i32;
+        if pct >= 70 {
+            return 0;
+        }
+        let lack = (70 - pct) / 5 + 1;
+        if matches!(o.act, Work) && sim.s.data.rooms[o.to].outdoor {
+            return -2 * lack;
+        }
+        if matches!(o.act, Talk) && need_of(o) == Need::Company {
+            return lack;
+        }
+        0
+    }
+}
