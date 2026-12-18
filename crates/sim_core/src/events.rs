@@ -161,7 +161,8 @@ pub enum Payload {
         wind_kmh: u64,
         limit: u64,
     },
-    /// A resident learned the bulletin: `channel` 0 radio, 1 quay notice, 2 a neighbour.
+    /// A resident learned the bulletin: `channel` 0 radio, 1 quay notice,
+    /// 2 a neighbour, 3 the notice at a station reached on foot.
     Heard {
         channel: u8,
     },
