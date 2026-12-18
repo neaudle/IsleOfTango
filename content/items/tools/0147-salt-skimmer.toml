@@ -1,0 +1,8 @@
+key = "salt-skimmer"
+name = "salt skimmer"
+category = "tool"
+stack = 1
+hunger = 0
+workplace = "reach-co-op-shop"
+uses = 140
+harvest_bonus = 2

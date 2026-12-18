@@ -1,0 +1,6 @@
+key = "groundfish-beet-hash"
+name = "groundfish and beet hash"
+category = "meal"
+stack = 2
+hunger = 225
+ingredients = ["groundfish", "sea-beet"]

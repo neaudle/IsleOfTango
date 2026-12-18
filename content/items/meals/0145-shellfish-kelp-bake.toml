@@ -1,0 +1,6 @@
+key = "shellfish-kelp-bake"
+name = "shellfish and kelp bake"
+category = "meal"
+stack = 2
+hunger = 205
+ingredients = ["shellfish", "kelp"]

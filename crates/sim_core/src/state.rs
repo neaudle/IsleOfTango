@@ -57,6 +57,9 @@ pub struct Bond {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
+    /// Personal currency earned from completed work and spent in peer sales.
+    #[serde(default)]
+    pub money: u64,
     /// Personal observations of empty meal counters, keyed by service ID.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub retry_meal: BTreeMap<Id, Minute>,
@@ -127,6 +130,9 @@ pub struct Agent {
     pub trial: Option<Trial>,
     #[serde(default)]
     pub reconsider: Minute,
+    /// The boat the resident is out in: the serial of the thing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boat: Option<u32>,
     /// The errand being done now; settled when the outing finishes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub errand: Option<Id>,
@@ -151,6 +157,11 @@ fn is_practice(empty: &[impl Default + PartialEq]) -> bool {
 }
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct Stats {
+    /// Faults that have begun in made things, and shifts spent mending them.
+    #[serde(default)]
+    pub faults: u64,
+    #[serde(default)]
+    pub mended: u64,
     #[serde(default)]
     pub item_taken: u64,
     #[serde(default)]
@@ -212,4 +223,7 @@ pub struct State {
     pub stats: Stats,
     pub events: VecDeque<Event>,
     pub stock: Vec<usize>,
+    /// The made objects as saved; see `Sim::things`.
+    #[serde(default)]
+    pub things: Vec<ThingRecord>,
 }
