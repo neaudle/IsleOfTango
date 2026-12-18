@@ -194,3 +194,5 @@ A walk for a material is told as one errand: the choice that asked for it by nam
 ## Physical objects and household chores
 
 Residents keep individual tools and household equipment (pot, broom, basin, mending kit, whetstone) in home cupboards and carry them in two hands; food and supplies sit in home larders and shop shelves. They cook, eat from the larder, sweep, wash, tidy, mend, shop and put away, borrow from neighbours at the door and return, are chased when late, and break off and resume chores. Limits and evidence: [OBJECTS.md](OBJECTS.md).
+
+- **Shared coast outings.** Two hungry residents who reach the same shore outing can split one spare carried serving. An already reserved meal stays with its owner. One portion is consumed, each resident receives half the hunger relief, and both remember the sharing event. This does not schedule joint trips, so it requires a coincident outing.
