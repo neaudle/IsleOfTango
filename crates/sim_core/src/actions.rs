@@ -627,13 +627,19 @@ impl Sim {
                     25
                 } else {
                     let k = self.s.data.counter(here);
-                    let obj = &self.s.data.objects[k];
-                    assert_eq!(obj.room, here);
-                    if self.s.data.primary(here) && self.closed(self.s.data.district(here)) {
+                    assert_eq!(self.s.data.objects[k].room, here);
+                    // The counter shuts for the day by its own rule, and the
+                    // hands working this settlement's own workshop on this
+                    // minute hold it open for exactly one late visitor.
+                    if self.s.data.primary(here)
+                        && self.closed(self.s.data.district(here))
+                        && !self.kept_open(i, k)
+                    {
                         self.observe(i);
                         self.defer_counter(i, k);
                         return self.fail(i, "counter closed");
                     }
+                    let obj = &self.s.data.objects[k];
                     if self.seats[k] >= obj.slots || self.s.stock[k] == 0 {
                         if self.s.stock[k] == 0 {
                             self.defer_counter(i, k);

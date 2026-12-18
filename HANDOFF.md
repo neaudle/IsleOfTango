@@ -1,5 +1,109 @@
 # Development handoff
 
+## 18 December 2026 / FWorkshopHours: the workshop's own hands keep the shut counter open for one late visitor (done, one focused check, committed)
+
+Objective (overnight task FWorkshopHours): let ONE workshop worker already on
+site keep its existing counter open for ONE late visitor, with ONE proof that
+the visit succeeds during that extension. No general hours overhaul, no new
+economy, no new content, no new order, price or shop. Worked in this checkout
+only, on `cline/continuous-20261217` at `87634aa`, heavy runs capped at `-j 2`,
+no merge, no push, nothing outside this checkout.
+
+Landed, in the shape the island already has:
+
+* `knowledge.rs::kept_open`, called from `actions.rs::run_plan` on the one minute
+  a body sits down to eat at their own settlement's counter: the closure the
+  island already keeps (`closed`, the day the town's own counter has no servings
+  or the day its own draw shuts it) is overridden for exactly one visitor, and
+  only for a body that counter had already turned away - `Agent.retry_meal`, the
+  island's own `defer_counter` record (90-150 minutes), read out and expired
+  earlier the same day. That is the "late visitor": nobody new is admitted, and
+  no counter is opened for a body it never sent home.
+* `knowledge.rs::workshop_hands` - the hands that hold the door: the first pair
+  posted to a workshop the depot keeps supplied (`supply.rs::shop_runs`, read
+  off `SHOPS` - the authored `bay-forge` and its own cabinet, made `pub(super)`
+  for this reader) who stand in that workshop on a shift on this very minute. A
+  settlement with no workshop has nothing to keep open; hands that have gone
+  home keep nothing open.
+* One visitor a day at one counter, spent on the minute they are let in. The
+  visit then runs the counter's own rule untouched: a seat off `Agent.seat`, one
+  serving off `State.stock`, the counter's authored `minutes`, the meal told as
+  the island tells it. Told once as `service/kept` (`Payload::Kept`: counter,
+  worker; peer = the hands at the forge, room = the counter's) and kept in the
+  visitor's own `belief` as `closed = false`, the same field a look at the sign
+  writes - so the visitor is in the book the planner reads tomorrow morning.
+* `state.rs::Kept` + `State.kept_open` + `Stats.kept_open` - the day's record
+  (counter, worker, visitor, day) and the run-level count. All four additions
+  are additive for saves (`#[serde(default)]`, and `bootstrap` starts the book
+  empty), so no save, scenario, doctor metric, preview screen, chronicle or
+  story renderer changes and no content file is touched.
+* No opening hours, rota, shift length, price, order, shop, queue or schedule is
+  added, and no shop is asked to stay: the extension costs the hands at the
+  workshop nothing and is gone the minute the one visitor is seated.
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core the_workshop_hands_keep_the_counter_open_for_one_late_visitor`
+-> `1 passed, 0 failed` (130 filtered out); the same filter through the built
+test executable with `--nocapture` prints "visitor 43 ate at m1940: found the
+Bakery open, kept by Pia Vale working the Forge" and "a second seed, a fortnight:
+1 counters kept open for one late visitor". Its assertions are the focused proof
+that the visit succeeds during the extension: the premise is read off content
+and off the island (day 1 of seed 42 is the day the island's own draw shuts the
+Bay's counter, which stands in `bay-bakery` with its day's servings on the shelf;
+the forge is posted to, worked, and stands in that same settlement; the
+visitor's own `retry_meal` names that counter and ran out 40 minutes ago); on the
+visit minute the visitor's `act` is `Eat` with a seat, the counter's stock is one
+serving down, `seats` is one up and the meal runs the counter's authored length;
+`stats.kept_open` is 1, `State.kept_open` is exactly `vec![Kept { counter, worker,
+visitor, day }]`, and the one `service/kept` telling names that counter and those
+hands and is told by that visitor at that room on that minute; the visitor
+carries `closed = false` for that settlement as their own account of that day;
+and the meal is eaten (`items/ate` at that counter, hunger down, the seat given
+up with the meal, `sim.check()` holding). The counterfactuals are the other two
+halves of the proof: a second body the same counter turned away, at the same door
+on the same minute, is met with "counter closed", buys nothing, reads the sign as
+shut, and no second line is written; and with the forge left alone the same
+visitor at the same minute is met the same way, `workshop_hands` is `None`, and
+nothing at all is counted, kept or told. `python scripts/verify.py check` (with
+`cargo fmt --all -- --check`) PASS. `python scripts/verify.py smoke` -> `188
+passed, 1 failed` in 34.0s: `sim_core` 123 (this test included, where HEAD runs
+122), `sim_doctor` 43 and 7 all pass, and the one failure is `sim_cli
+stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited`
+(panicking at `crates/sim_cli/src/stories.rs:847:5`) - the Harbor-filtered bench
+chronicle the reviewer note already gates `719163c` on and which the Recover18,
+LightInspection, LightDutyLog, ShopSwapAndBarter, FPostcards, FBenchApprentices,
+FCoverShift and FSharedPicnic entries measured failing the same way at HEAD. Not
+touched, not weakened, still open; this slice touches no `sim_cli` file.
+Transient evidence stays in the ignored `target/` (`fwh-check.log`,
+`fwh-check2.log`, `fwh-unit.log`, `fwh-unit2.log`, `fwh-smoke.log`; the tiers' own
+logs are in `target/verify/`).
+Limits kept as landed, and the measured one a later agent must know: one late
+visitor a day at one counter, and only on the minute those hands stand at their
+own bench - the extension is spent the first time a late body is let in and is
+not renewed when the workshop empties; a body that counter never turned away is
+not admitted by it (so a shut counter stays shut for the settlement, which is
+why no meal bound, doctor metric or month scenario moves); a settlement with no
+authored workshop has nothing to keep open, and only the Bay's forge is authored
+today; no opening hours, rota, shift length, price, order or schedule is authored
+here, and this is not the hours overhaul - the counter's own `closed` day is the
+only hours notion this touches. The island does reach this on its own, but
+rarely: the test's own seed-7 fortnight of the whole island counted 1 counter
+kept open for one late visitor, because a shut counter, a body walked back to it
+and a worked workshop all have to fall on one minute. Not run, on purpose (this
+slice's budget): the month scenario, the doctor, release builds, `integration`,
+`full`, any long trace, and any second seed beyond the fortnight inside the
+focused test. Verification note: the tiers own the job count here (`build_jobs()`
+= `max(4, CORES/2)`, with machine-wide slots), so the `-j 2` cap is honoured by
+the tiers; this slice ran only `check`, one filtered `unit` and one `smoke`. For
+review: committed on `cline/continuous-20261217` directly on top of
+`87634aa` (FSharedPicnic), no unrelated commit between; nothing merged, nothing
+pushed, no
+other checkout touched, and `LighthousePurpose`'s worktree was left untouched, so
+a window without live overlap was never observed. Next, if picked up: let the
+hands at the workshop eat at their own bench on the day their counter is shut
+(the same rule, called for the worker, at the hour the shift ends), let a keeper
+carry word of an open counter over the cape (`supply.rs::carry_word` already
+moves `Agent.heard`), then the Harbor bench chronicle the review blocks.
+
 ## 18 December 2026 / FSharedPicnic: two residents at one coast outing eat one packed serving between them (done, one focused check, committed)
 
 Objective (overnight task FSharedPicnic): let TWO residents on ONE existing coast

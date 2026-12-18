@@ -177,6 +177,17 @@ pub enum Payload {
         closed: bool,
         confidence: i32,
     },
+    /// A counter that stood shut for the day was kept open by the hands working
+    /// the settlement's own workshop on that very minute, for ONE late visitor:
+    /// `counter` is the service that was kept open, `worker` the pair of hands
+    /// at the workshop that kept it, and the actor of this telling is the one
+    /// body it was kept open for. One visitor a day at one counter, and only
+    /// while those hands stand at their own bench: nothing is opened on a
+    /// schedule, nothing is closed later, and nobody else is served by it.
+    Kept {
+        counter: Id,
+        worker: Id,
+    },
     Exchange {
         intent: String,
         trust_delta: [i32; 2],

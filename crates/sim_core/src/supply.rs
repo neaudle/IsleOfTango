@@ -208,7 +208,7 @@ impl Sim {
     /// writes a shelf for, in the town the depot stands in. A room content has no
     /// shelf for is not a workshop, and a shop with no depot of its own is served
     /// by the light's rule, on the cape road.
-    fn shop_runs(&self) -> Vec<Run> {
+    pub(super) fn shop_runs(&self) -> Vec<Run> {
         SHOPS
             .iter()
             .filter_map(|(room, box_)| self.supply_shop(*room, *box_))

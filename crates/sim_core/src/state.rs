@@ -150,6 +150,25 @@ pub struct Request {
     pub asked: Minute,
 }
 
+/// One day's extension of one counter's own hours: the counter that stood shut
+/// that day, the hands working the settlement's workshop on the minute it was
+/// kept open, the ONE late visitor it was kept open for, and the day it was
+/// kept on. One line per counter per day, and no more: the hands at the workshop
+/// hold the door for one body, not for the settlement, and they hold it only
+/// while they stand there. Nothing is opened on a schedule and nothing is asked
+/// of the hands that keep it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Kept {
+    /// The counter that was kept open, as a service ordinal.
+    pub counter: Id,
+    /// The pair of hands working the workshop on that minute.
+    pub worker: Id,
+    /// The one late visitor the counter was kept open for.
+    pub visitor: Id,
+    /// The day it was kept open on.
+    pub day: u64,
+}
+
 /// One material one pair of hands is carrying for one deferred job. It is
 /// written when the resident sets out, filled in when the load is lifted, and
 /// spent when it is put into the store of the room that asked for it.
@@ -383,6 +402,11 @@ pub struct Stats {
     /// each, counted once each.
     #[serde(default)]
     pub shared: u64,
+    /// Counters that stood shut for the day and were kept open by the hands
+    /// working the settlement's own workshop on that minute: one late visitor
+    /// fed at each, counted once each.
+    #[serde(default)]
+    pub kept_open: u64,
     /// Shifts spent at a place that had nothing to do the job with: the work
     /// was done, the thing it was for was not kept.
     #[serde(default)]
@@ -443,4 +467,8 @@ pub struct State {
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]
     pub orders: Vec<Order>,
+    /// The counters kept open past their own hours by workshop hands on site:
+    /// one line per counter per day, for one late visitor; see `Sim::kept_open`.
+    #[serde(default)]
+    pub kept_open: Vec<Kept>,
 }

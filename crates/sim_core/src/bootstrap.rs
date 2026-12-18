@@ -250,6 +250,7 @@ impl Sim {
                 stats: Stats::default(),
                 things: vec![],
                 orders: vec![],
+                kept_open: vec![],
                 events: Default::default(),
             },
             agents,
