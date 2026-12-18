@@ -46,8 +46,8 @@ pub enum Mark {
 impl Mark {
     pub fn weight(self) -> i32 {
         match self {
-            Mark::Festival => 8,
-            Mark::Friendship => 6,
+            Mark::Festival => 6,
+            Mark::Friendship => 5,
             Mark::Mended | Mark::Birthday => 5,
             Mark::Gift => 4,
             Mark::Find | Mark::Kindness => 3,
@@ -214,8 +214,8 @@ impl PlaceMemory {
         match self.standing(now) {
             i32::MIN..=-12 => "ill-starred",
             -11..=-4 => "uneasy",
-            -3..=3 => "ordinary",
-            4..=11 => "well-liked",
+            -3..=5 => "ordinary",
+            6..=23 => "well-liked",
             _ => "beloved",
         }
     }
@@ -422,6 +422,13 @@ impl History {
                 }
             }
             cap += 1;
+        }
+        // A week that had a quarrel owns up to one, in the last slot.
+        if n > 1 && out.len() == n && !out.iter().any(|m| m.mark == Mark::Quarrel) {
+            if let Some(q) = v.iter().find(|m| m.mark == Mark::Quarrel) {
+                out.pop();
+                out.push(q);
+            }
         }
         out
     }
