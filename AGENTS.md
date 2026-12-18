@@ -44,3 +44,7 @@ Still outside the core: `leisure_offer`/`leisure_appeal` (skills.rs), `order_off
 
 To add behaviour, add a `Provider` or a `Bias` and list it in the registry. Read a choice back with
 `Sim::why(i)`, `Sim::needs(i)`, or `Reason::explain()` on the event's plan.
+
+## Social fabric (sim_core/src/fabric.rs)
+
+Standing is per observer and lives on the observer's own `Bond`: `trust`, `respect` (largely hearsay), `rivalry`, `owed`, `feud`. Opinions travel only in accepted talk (`confide`), bent in the telling and weighed by the hearer's trust in the teller. Rivalry >= 20 opens a feud (`social/feud`, Outcome::Refused), friends take sides, and the `Standing` bias in decide.rs keeps feuding residents out of each other's rooms; face-to-face dealings, aid (`fabric_owe`) and a mutual friend's good word wear it down to `social/mend`. Read-only queries: `regard`, `renown`, `circles`, `feuds`, `feuding`. Nothing here is covered by tests yet.

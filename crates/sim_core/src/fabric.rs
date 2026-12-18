@@ -58,6 +58,27 @@ impl Sim {
             self.edit(x).bonds.get_mut(&y).unwrap().feud = Some(now);
             self.log(x, "social", "feud", Some(y), "will not sit with them".into(),
                 Payload::Standing { teller: x, hearer: x, about: y, shift: -rivalry }, vec![]);
+            // Friends take sides: those close to `x` who know `y` and are
+            // not `y`'s friend too cool toward them. A friend of both stays
+            // out of it, and is the one who can talk the feud down later.
+            let sides: Vec<Id> = self
+                .get(x)
+                .bonds
+                .iter()
+                .filter(|(f, b)| {
+                    **f != y
+                        && b.friends.is_some()
+                        && !self.friends(**f, y)
+                        && self.get(**f).bonds.contains_key(&y)
+                })
+                .map(|(f, _)| *f)
+                .collect();
+            for f in sides {
+                let b = self.edit(f).bonds.get_mut(&y).unwrap();
+                b.rivalry = (b.rivalry + 4).min(40);
+                b.respect = (b.respect - 3).max(-40);
+                self.settle(f, y);
+            }
         } else if feud.is_some() && rivalry <= MEND_AT {
             self.edit(x).bonds.get_mut(&y).unwrap().feud = None;
             self.log(x, "social", "mend", Some(y), "lets the grudge go".into(),
@@ -113,8 +134,14 @@ impl Sim {
         if shift == 0 {
             return;
         }
+        // A friend's good word for someone the hearer is feuding with is
+        // an urging to make it up.
+        let urged = shift > 0 && self.feuding(hearer, about) && self.friends(hearer, teller);
         let b = self.edit(hearer).bonds.get_mut(&about).unwrap();
         b.respect = (b.respect + shift).clamp(-40, 40);
+        if urged {
+            b.rivalry = (b.rivalry - 5).max(0);
+        }
         if shift < 0 {
             b.rivalry = (b.rivalry - shift / 2).min(40);
         }
