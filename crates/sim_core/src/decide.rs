@@ -104,7 +104,7 @@ pub(crate) trait Bias: Sync {
 
 /// Every provider, in the order their options are listed. Order breaks ties.
 pub(crate) static PROVIDERS: &[&dyn Provider] = &[
-    &Body, &Shift, &Haulage, &Repose, &Leisure, &Festival, &Company, &Errands, &Chores,
+    &Body, &Shift, &Haulage, &Repose, &Leisure, &Festival, &Company, &Errands, &Chores, &Stormwatch,
 ];
 
 /// Every bias, applied in order.
@@ -482,6 +482,47 @@ impl Bias for Urgency {
                 u * u / 700
             }
             _ => 0,
+        }
+    }
+}
+
+/// Looking in on a neighbour: with hard weather forecast, or a cold snap on,
+/// an able resident may call at the door of someone old, young or ill nearby.
+struct Stormwatch;
+impl Provider for Stormwatch {
+    fn name(&self) -> &'static str {
+        "stormwatch"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if cx.p.machine.is_some() || !(8..20).contains(&cx.hour) || sim.vulnerable(cx.i) {
+            return;
+        }
+        let seed = sim.s.seed;
+        let sp = storms::spell_ahead(seed, cx.now, 1440).or_else(|| {
+            storms::spell_at(seed, cx.now).filter(|s| s.kind == storms::SpellKind::ColdSnap)
+        });
+        let Some(sp) = sp else { return };
+        let day = cx.now / 1440;
+        // Not everyone turns out, and each has one neighbour in mind for the day.
+        if draw(seed, 8920 + cx.i, day) % 3 != 0 {
+            return;
+        }
+        let ward = (0..sim.s.data.people.len())
+            .filter(|&j| {
+                let q = &sim.s.data.people[j];
+                j != cx.i
+                    && q.machine.is_none()
+                    && q.home != cx.home
+                    && sim.vulnerable(j)
+                    && sim.s.data.district(q.home) == cx.local
+                    && sim.get(j).room == q.home
+            })
+            .min_by_key(|&j| draw(seed, 8921 + cx.i * 131 + j, day));
+        if let Some(j) = ward {
+            let door = sim.s.data.people[j].home;
+            if cx.a.room != door {
+                out.add(Need::Company, Personal, door, 48 + cx.noise + 8 * sp.severity, None);
+            }
         }
     }
 }
