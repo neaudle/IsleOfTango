@@ -103,8 +103,8 @@ pub fn world([x, y, z]: sim_core::Waypoint) -> Vec3 {
 pub fn facing(d: &sim_core::Content, j: usize) -> Quat {
     Quat::from_rotation_y(d.yaw(j) as f32)
 }
-pub use crate::style::{color, fade};
 use crate::style::{CREAM, PAINT, SLATE, WOOD};
+pub use crate::style::{color, fade};
 /// Piers, sheds and scattered trees are laid out by hand for the two towns
 /// first built. A station or island has only its rooms and its ground.
 fn hand_placed(key: &str) -> bool {
@@ -261,7 +261,12 @@ pub fn atmosphere(
     };
     let foggy = view.atmosphere && feed.view.weather.fog;
     let span = view.span.round() as u32;
-    let key = (minute, foggy, view.atmosphere && feed.view.weather.precip, span);
+    let key = (
+        minute,
+        foggy,
+        view.atmosphere && feed.view.weather.precip,
+        span,
+    );
     if *seen == Some(key) {
         return;
     }
@@ -1730,9 +1735,17 @@ pub fn setup(
         // ruff at the neck — varied deterministically by id.
         let beast = p.machine.is_none();
         let coat_hex = crate::style::COATS[p.id % crate::style::COATS.len()];
-        let accent = mat(if coat_hex == 0xf4ead2 { 0xf2643c } else { CREAM });
+        let accent = mat(if coat_hex == 0xf4ead2 {
+            0xf2643c
+        } else {
+            CREAM
+        });
         let mane_hex = crate::style::COATS[(p.id * 3 + 2) % crate::style::COATS.len()];
-        let mane = mat(if mane_hex == coat_hex { 0xffffff } else { mane_hex });
+        let mane = mat(if mane_hex == coat_hex {
+            0xffffff
+        } else {
+            mane_hex
+        });
         let horn = mat(0xf6e2be);
         let white = mat(0xffffff);
         let species = p.id % 3;
@@ -1838,7 +1851,11 @@ pub fn setup(
                             &ball,
                             if k + 1 == tail_len { &mane } else { &coat },
                             [0., 0.62 + 0.5 * t * t, -0.36 - reach * t],
-                            if k + 1 == tail_len { [0.36, 0.36, 0.4] } else { [s, s, s + 0.12] },
+                            if k + 1 == tail_len {
+                                [0.36, 0.36, 0.4]
+                            } else {
+                                [s, s, s + 0.12]
+                            },
                             id,
                         );
                     }
@@ -1853,24 +1870,24 @@ pub fn setup(
                     bevy::light::NotShadowCaster,
                 ));
                 if !beast {
-                c.spawn((
-                    Mesh3d(if p.machine.is_some() {
-                        cube.clone()
-                    } else {
-                        body.clone()
-                    }),
-                    MeshMaterial3d(coat.clone()),
-                    Transform::from_xyz(0., 1.05, 0.).with_scale(if p.machine.is_some() {
-                        Vec3::new(0.84, 0.84, 1.12)
-                    } else {
-                        Vec3::ONE
-                    }),
-                ));
-                c.spawn((
-                    Mesh3d(rock.clone()),
-                    MeshMaterial3d(skin.clone()),
-                    Transform::from_xyz(0., 1.71, 0.).with_scale(Vec3::splat(0.57)),
-                ));
+                    c.spawn((
+                        Mesh3d(if p.machine.is_some() {
+                            cube.clone()
+                        } else {
+                            body.clone()
+                        }),
+                        MeshMaterial3d(coat.clone()),
+                        Transform::from_xyz(0., 1.05, 0.).with_scale(if p.machine.is_some() {
+                            Vec3::new(0.84, 0.84, 1.12)
+                        } else {
+                            Vec3::ONE
+                        }),
+                    ));
+                    c.spawn((
+                        Mesh3d(rock.clone()),
+                        MeshMaterial3d(skin.clone()),
+                        Transform::from_xyz(0., 1.71, 0.).with_scale(Vec3::splat(0.57)),
+                    ));
                 }
                 // What the resident carries, from the kernel's own bag: a tool
                 // roll across the back and a pail on the hip for a packed meal.
@@ -1899,8 +1916,7 @@ pub fn setup(
                     c.spawn((
                         Mesh3d(cube.clone()),
                         MeshMaterial3d(dark.clone()),
-                        Transform::from_xyz(0., 1.65, 0.27)
-                            .with_scale(Vec3::new(0.22, 0.12, 0.21)),
+                        Transform::from_xyz(0., 1.65, 0.27).with_scale(Vec3::new(0.22, 0.12, 0.21)),
                     ));
                 }
                 for f in [-1., 1.] {
@@ -2084,10 +2100,18 @@ pub fn refresh_roads(
     // Far out every road widens so it still reads, whatever town it is in.
     let far = crate::terrain::road_width(view.span);
     let step = (far.max(1.).ln() / 1.12f32.ln()).round() as i32;
-    if *last == Some((feed.view.minute, step)) {
+    // Only what the loop below reads decides whether it must run again.
+    let mut sig = feed.view.surfaces.len() as u64;
+    for s in &feed.view.surfaces {
+        let wear = (s.wear >= 55) as u64 + (s.wear >= 30) as u64;
+        sig = sig
+            .wrapping_mul(1_000_003)
+            .wrapping_add(wear * 1000 + s.tread as u64);
+    }
+    if *last == Some((sig, step)) {
         return;
     }
-    *last = Some((feed.view.minute, step));
+    *last = Some((sig, step));
     for (&Pavement(id), mut transform, material) in &mut surfaces {
         let s = feed.view.surfaces[id];
         let road = feed.data.streets()[id].road;

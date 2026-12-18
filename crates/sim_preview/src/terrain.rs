@@ -560,6 +560,76 @@ mod tests {
         }
     }
 
+    fn synthetic(x: f64, z: f64) -> f64 {
+        // A tilted plane with a gentle bump; water below x = -50.
+        if x < -50. {
+            -3.
+        } else {
+            20. + 0.12 * x - 0.08 * z + 2. * (x / 40.).sin()
+        }
+    }
+
+    fn synthetic_paths() -> Paths {
+        let route: Vec<[f64; 3]> = (0..40)
+            .map(|i| [i as f64 * 3., 10. + (i as f64 * 0.2).sin() * 6., 0.])
+            .collect();
+        Paths(vec![(
+            sim_core::geography::network::Class::Road,
+            vec![lay_with(&route, &synthetic)],
+        )])
+    }
+
+    #[test]
+    fn road_recut_edge_heights_match_per_edge_sampling() {
+        let paths = synthetic_paths();
+        let class = sim_core::geography::network::Class::Road;
+        for width in [2., 5., 12.] {
+            let mesh = ribbon(&paths, class, width).unwrap();
+            let pos = mesh
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .unwrap()
+                .as_float3()
+                .unwrap()
+                .to_vec();
+            let pts = &paths.0[0].1[0];
+            assert_eq!(pos.len(), pts.len() * 2);
+            let lift = 0.45 + width * 0.05;
+            for (k, pt) in pts.iter().enumerate() {
+                for side in 0..2 {
+                    let v = pos[2 * k + side];
+                    let h = synthetic(v[0] as f64, v[2] as f64);
+                    let want = if h >= 0. {
+                        h.max(pt.pos[2] - 0.6)
+                    } else {
+                        pt.pos[2]
+                    };
+                    let got = v[1] as f64 - lift;
+                    assert!(
+                        (got - want).abs() < 0.15,
+                        "w{width} k{k} s{side}: {got} vs {want}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn road_recut_second_request_reuses_cached_handle() {
+        let paths = synthetic_paths();
+        let class = sim_core::geography::network::Class::Road;
+        let mut meshes = Assets::<Mesh>::default();
+        let mut cache = RoadMeshes::default();
+        let a = cache.get(&paths, &mut meshes, class, 10).unwrap();
+        let b = cache.get(&paths, &mut meshes, class, 12).unwrap();
+        let n = meshes.len();
+        let a2 = cache.get(&paths, &mut meshes, class, 10).unwrap();
+        let b2 = cache.get(&paths, &mut meshes, class, 12).unwrap();
+        assert_eq!(a, a2);
+        assert_eq!(b, b2);
+        assert_ne!(a, b);
+        assert_eq!(meshes.len(), n);
+    }
+
     #[test]
     fn terrain_rows_paint_keeps_row_major_order() {
         let ground = feed_ground();
@@ -755,10 +825,52 @@ pub struct Ribbon(sim_core::geography::network::Class);
 /// The smoothed routes with their heights on the ground, kept so a re-cut for a
 /// new zoom does not sample the relief again.
 #[derive(Resource)]
-pub struct Paths(
-    Vec<(sim_core::geography::network::Class, Vec<Vec<[f64; 3]>>)>,
-    std::sync::Arc<sim_core::geography::ground::Ground>,
-);
+pub struct Paths(Vec<(sim_core::geography::network::Class, Vec<Vec<Pt>>)>);
+
+/// One densified route point with all a ribbon of any width needs, so a re-cut
+/// is arithmetic only: the unit side normal and the ground's cross slope.
+#[derive(Clone, Copy, Debug)]
+pub struct Pt {
+    /// x, z and the laid height (ground on land, deck height over water).
+    pos: [f64; 3],
+    /// Unit normal to the left of travel, in x, z.
+    n: [f64; 2],
+    /// Ground height under the centreline (negative over water).
+    ground: f64,
+    /// Ground rise per metre of offset along `n` on the +/- side; `None` where
+    /// that side is water, so the deck height stands.
+    slope: [Option<f64>; 2],
+}
+
+/// Offset at which the cross slope is sampled when the route is built.
+const SLOPE_REACH: f64 = 3.;
+
+/// Meshes already cut, by (class, width step), so zooming back and forth over
+/// the same steps builds nothing new.
+#[derive(Resource, Default)]
+pub struct RoadMeshes(std::collections::HashMap<(u8, i32), Handle<Mesh>>);
+
+impl RoadMeshes {
+    /// The mesh for `class` at width step `step` (`1.12^step` metres, scaled by
+    /// the class), cutting and adding it only the first time.
+    fn get(
+        &mut self,
+        paths: &Paths,
+        meshes: &mut Assets<Mesh>,
+        class: sim_core::geography::network::Class,
+        step: i32,
+    ) -> Option<Handle<Mesh>> {
+        let key = (class as u8, step);
+        if let Some(h) = self.0.get(&key) {
+            return Some(h.clone());
+        }
+        let scale = CLASSES.iter().find(|c| c.0 == class).map_or(1., |c| c.1);
+        let mesh = ribbon(paths, class, 1.12f64.powi(step) * scale)?;
+        let handle = meshes.add(mesh);
+        self.0.insert(key, handle.clone());
+        Some(handle)
+    }
+}
 
 /// Ribbon width for a camera span: a believable road up close, readable afar.
 pub fn road_width(span: f32) -> f32 {
@@ -775,20 +887,20 @@ fn ribbon(paths: &Paths, class: sim_core::geography::network::Class, width: f64)
         for p in routes {
             let base = pos.len() as u32;
             for k in 0..p.len() {
-                let (a, b) = (p[k.saturating_sub(1)], p[(k + 1).min(p.len() - 1)]);
-                let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
-                let n = dx.hypot(dz).max(1e-6);
-                let (nx, nz) = (-dz / n * width / 2., dx / n * width / 2.);
-                // Each edge sits on the ground beneath it, so a cross slope
+                let pt = &p[k];
+                let half = width / 2.;
+                // Each edge sits on the ground beside it, so a cross slope
                 // never buries one side; over water the deck height stands.
                 let lift = 0.45 + width * 0.05;
-                for sign in [1., -1.] {
-                    let (x, z) = (p[k][0] + sign * nx, p[k][1] + sign * nz);
-                    let h = surface(&paths.1, x, z);
-                    let y = if h >= 0. {
-                        h.max(p[k][2] - 0.6)
-                    } else {
-                        p[k][2]
+                for (side, sign) in [1., -1.].into_iter().enumerate() {
+                    let off = sign * half;
+                    let x = pt.pos[0] + pt.n[0] * off;
+                    let z = pt.pos[1] + pt.n[1] * off;
+                    let y = match pt.slope[side] {
+                        Some(s) if pt.ground >= 0. => {
+                            (pt.ground + s * off * sign).max(pt.pos[2] - 0.6)
+                        }
+                        _ => pt.pos[2],
                     };
                     pos.push([x as f32, (y + lift) as f32, z as f32]);
                 }
@@ -823,6 +935,40 @@ const CLASSES: [(sim_core::geography::network::Class, f64, u32); 3] = {
     ]
 };
 
+/// Lay a densified route on the ground and precompute, for every point, what a
+/// ribbon of any width needs. This is the only place the relief is sampled.
+fn lay_route(dense: &[[f64; 3]], ground: &sim_core::geography::ground::Ground) -> Vec<Pt> {
+    lay_with(dense, &|x, z| surface(ground, x, z))
+}
+
+fn lay_with(dense: &[[f64; 3]], surface: &dyn Fn(f64, f64) -> f64) -> Vec<Pt> {
+    let last = dense.len() - 1;
+    (0..dense.len())
+        .map(|k| {
+            let q = dense[k];
+            let (a, b) = (dense[k.saturating_sub(1)], dense[(k + 1).min(last)]);
+            let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+            let len = dx.hypot(dz).max(1e-6);
+            let n = [-dz / len, dx / len];
+            let g = surface(q[0], q[1]);
+            let slope = [1., -1.].map(|sign| {
+                let h = surface(
+                    q[0] + sign * n[0] * SLOPE_REACH,
+                    q[1] + sign * n[1] * SLOPE_REACH,
+                );
+                (h >= 0. && g >= 0.).then(|| (h - g) / SLOPE_REACH)
+            });
+            let y = if g >= 0. { g } else { q[2].max(0.) };
+            Pt {
+                pos: [q[0], q[1], y],
+                n,
+                ground: g,
+                slope,
+            }
+        })
+        .collect()
+}
+
 pub fn build_roads(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -853,17 +999,11 @@ pub fn build_roads(
                     dense.push([0, 1, 2].map(|a| w[0][a] + (w[1][a] - w[0][a]) * t));
                 }
             }
-            let mut p = dense;
-            // Lay it on the shared ground; over water it keeps its deck height.
-            for q in &mut p {
-                let h = surface(&feed.ground, q[0], q[1]);
-                q[2] = if h >= 0. { h } else { q[2].max(0.) };
-            }
-            routes.push(p);
+            routes.push(lay_route(&dense, &feed.ground));
         }
         all.push((class, routes));
     }
-    let paths = Paths(all, feed.ground.clone());
+    let paths = Paths(all);
     for (class, scale, shade) in CLASSES {
         let Some(mesh) = ribbon(&paths, class, road_width(34000.) as f64 * scale) else {
             continue;
@@ -889,7 +1029,8 @@ pub fn narrow_roads(
     view: Res<crate::View>,
     paths: Option<Res<Paths>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    ribbons: Query<(&Ribbon, &Mesh3d)>,
+    mut ribbons: Query<(&Ribbon, &mut Mesh3d)>,
+    mut cache: Local<RoadMeshes>,
     mut cut: Local<Option<i32>>,
 ) {
     let Some(paths) = paths else { return };
@@ -899,11 +1040,11 @@ pub fn narrow_roads(
         return;
     }
     *cut = Some(step);
-    let width = 1.12f32.powi(step) as f64;
-    for (Ribbon(class), mesh) in &ribbons {
-        let scale = CLASSES.iter().find(|c| c.0 == *class).map_or(1., |c| c.1);
-        if let Some(m) = ribbon(&paths, *class, width * scale) {
-            let _ = meshes.insert(&mesh.0, m);
+    for (Ribbon(class), mut mesh) in &mut ribbons {
+        if let Some(h) = cache.get(&paths, &mut meshes, *class, step) {
+            if mesh.0 != h {
+                mesh.0 = h;
+            }
         }
     }
 }
