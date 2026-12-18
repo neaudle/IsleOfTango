@@ -1,6 +1,37 @@
 //! Publish a complete record and link it to the actor's previous cause.
 use super::*;
 
+/// How an event came out for its actor. The kernel settles this once, where
+/// the event is logged, so an observer never has to read the wording.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Outcome {
+    #[default]
+    Fine,
+    /// The thing attempted did not happen.
+    Failed,
+    /// Another resident said no, or it ended in a falling-out.
+    Refused,
+    /// Weather, dark, sea or sickness stood in the way.
+    Hindered,
+}
+impl Outcome {
+    pub fn is_fine(&self) -> bool {
+        *self == Outcome::Fine
+    }
+    pub fn went_wrong(&self) -> bool {
+        !self.is_fine()
+    }
+    /// The outcome a logged event carries, by the system and kind it is logged under.
+    pub fn of(system: &str, kind: &str) -> Self {
+        match (system, kind) {
+            ("activity" | "chore", "failed") | ("chore", "broken") | ("vessel", "fault") | ("errand", "thin") => Outcome::Failed,
+            ("social", "declined" | "quarrel") => Outcome::Refused,
+            ("social", "stranded") | ("resources", "rough_seas") | ("work", "dark") | ("weather", "heed") | ("health", "ill") => Outcome::Hindered,
+            _ => Outcome::Fine,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Aid {
     pub helper: Id,
@@ -381,6 +412,8 @@ pub struct Event {
     pub detail: String,
     pub parents: Vec<u64>,
     pub system: String,
+    #[serde(default, skip_serializing_if = "Outcome::is_fine")]
+    pub outcome: Outcome,
 }
 impl Sim {
     pub(super) fn log(
@@ -408,6 +441,7 @@ impl Sim {
             actor: i,
             room,
             peer,
+            outcome: Outcome::of(system, kind),
             kind: kind.into(),
             system: system.into(),
             detail,

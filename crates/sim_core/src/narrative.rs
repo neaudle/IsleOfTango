@@ -263,12 +263,7 @@ impl Follow {
             ("objects", "take" | "place", _) => {}
             ("perception", _, _) if e.detail.ends_with("= false") => {}
             (system, kind, _) => {
-                let low = format!("{kind} {}", e.detail).to_lowercase();
-                let bad = system == "anomaly"
-                    || ["fail", "refus", "declin", "denied", "nothing to", "gave way", "closed = true",
-                        "turned back", "lost", "broke", "hungry", "short", "missed", "stranded"]
-                        .iter()
-                        .any(|w| low.contains(w));
+                let bad = e.outcome.went_wrong();
                 let detail = e.detail.strip_prefix(&my_name).unwrap_or(&e.detail).trim();
                 let text = match (system, kind) {
                     ("social", k) => format!(
