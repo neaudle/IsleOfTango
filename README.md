@@ -38,6 +38,5 @@ cargo run -p sim_cli -- --seed 42 --days 30 --social --limit 3
 
 ## More island
 
-- [Sample chronicles](docs/CHRONICLES.md)
 - [The world of Tango](docs/WORLD.md)
 - [Project documentation](docs/README.md)
