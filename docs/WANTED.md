@@ -345,14 +345,14 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Social obligations
 - [ ] Favors and informal debts
 - [ ] Hospitality
-- [ ] Gift giving
+- [x] Gift giving (residents give keepsakes found on errands; the chronicle links the gift to the find)
 - [ ] Lending and borrowing
 - [ ] Shared experiences
 - [ ] Shared meals with household members and guests
 - [ ] Shared hobbies
 - [ ] Appropriate physical affection within individual boundaries
-- [ ] Interpersonal disagreements
-- [ ] Apologies and reconciliation
+- [x] Interpersonal disagreements (quarrels leave a rift that steers later choices)
+- [x] Apologies and reconciliation (residents can seek amends; the other person can accept or reject)
 - [ ] Relationship deterioration
 - [ ] Social circles
 - [ ] Friend-of-friend introductions
