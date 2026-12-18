@@ -1,3 +1,51 @@
+# 18 December 2026 / The depot hears the keeper's look when the keeper walks in
+
+A report now travels on a walk the island already walks. On the Lighthouse-Lantern
+Bay supply trip, the look the keeper's own shift took at the station's lamp
+(`work/seen`, read off the station's shelf) is written into the order's carried
+record on the minute the lamp is put on that shelf, walks home over the cape in the
+keeper's keeping, and is told on the one minute the keeper walks in at the ferry
+depot, to the one resident standing in that room. The recipient gains that
+observation - the telling's own event id in `Agent.observations`, its line in
+`Agent.memories` - and the telling is logged as `work/seen` at the depot, caused by
+the keeper's look. Nobody is told on the road, nobody is told before the keeper is
+standing there, and a depot with nobody in it is told nothing. No new channel and no
+conversation: the report rides the keeper's feet.
+
+| Seed 42, one supply walk | the run |
+| --- | --- |
+| The look | keeper 74 (Ned Crane), m445, look #1493 at the tower |
+| Written into the carried record | m822, at the station, on the delivery minute |
+| Told at the depot | m1034, to resident 42, standing in `bay-ferry` |
+| What was told | "signal lamp at the Lighthouse tower on the Spare gear shelf: 150 of 200 uses left, told at the Ferry by keeper Ned Crane" |
+| Recipient's knowledge before the arrival minute | identical to what they knew at the set-out |
+| Knowledge on the arrival minute | +1 observation, +1 memory, and nothing else |
+
+`python scripts/verify.py unit -p sim_core
+the_depot_hears_the_keeper_s_look_on_the_minute_the_keeper_walks_in` passed (1 passed,
+0 failed, 123 filtered out). Its assertions are the focused check: the report a
+keeper sets out with is empty (`CarriedPart.report.id == 0`) because the look is
+taken at the station; the report written at the station is the keeper's own telling,
+by its own event id; the depot resident's knowledge is byte-identical at the
+set-out, on the minute the report is written at the station and on the minute before
+the keeper walks in; and on the arrival minute it grows by exactly one observation
+and one memory, with the told payload carrying the wear read off the station's shelf
+(150 of 200, a number written nowhere else) and the keeper's look as the telling's
+parent. The keeper and that resident share no conversation event in the run, and no
+social, notice or bulletin event falls at the depot on the receipt minute. The
+module's eight tests pass together (`python scripts/verify.py unit -p sim_core
+supply::tests` -> 8 passed, 0 failed), so the delivery, its inventory fixes, the walk
+home, the look and this report are green on one tree. `python scripts/verify.py check`
+(including `cargo fmt --all -- --check`) is clean.
+
+Limits kept deliberately: the report is the keeper's own look at the part the walk is
+for, so a keeper who never looked at the lamp carries nothing to tell and the island
+invents no news for the sake of a walk; one recipient, chosen in content order from
+the people standing in the depot; the recipient learns the look, not the lamp - the
+told payload is the keeper's, and the station's wear may have moved since; no
+garbling, refusal, reply or second telling; and the telling decides nothing - no
+order, walk, mending or worked hour follows from what the depot now knows.
+
 # 18 December 2026 / The keeper's own look at the station's lamp
 
 Storm Cape Light's lamp is now looked at on a shift the island already schedules at the tower,

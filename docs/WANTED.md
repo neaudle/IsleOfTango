@@ -378,7 +378,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 - [ ] Information distortion during transmission
 - [ ] Secrets and selective disclosure
 - [ ] Individual communication preferences
-- [ ] Written correspondence
+- [ ] Written correspondence (first version: one report carried by hand on a walk the island already walks - the keeper's own `work/seen` look at the station's lamp is written into the order's carried record at the station and told at the depot on the minute the keeper walks in, to the one resident standing there (`CarriedPart.report`, `state::Seen`, `supply.rs::told_at_depot`). Limits: no letter is a thing in the world, no garbling and no reply, one recipient per telling, and nothing the recipient learns feeds a plan)
 - [ ] Telephones and messaging
 - [ ] Radio communication
 - [ ] Community announcements

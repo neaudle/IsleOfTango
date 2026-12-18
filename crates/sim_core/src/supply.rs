@@ -36,6 +36,15 @@
 //! parts, on the walk the island already walks. Nothing is asked for it and no
 //! second walk is walked for it, and a spent part is never counted as the depot's
 //! serviceable stock: a lamp worked out is not a spare.
+//!
+//! The same walk carries a report home as well. The look the keeper's own shift
+//! took at the station's lamp - the `work/seen` telling, by its own event id -
+//! goes home in the keeper's keeping and is told on the one minute the keeper
+//! stands at the depot, to the one resident standing there. Nobody is told on the
+//! road and nobody is told before the keeper is there; a depot with nobody in it
+//! is told nothing, and the report stays in the keeper's keeping until it is. It
+//! tells what the keeper saw and decides nothing: no order, walk, mending or
+//! worked hour follows from it.
 use super::*;
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
@@ -341,6 +350,9 @@ impl Sim {
             request,
             lifted: Minute::MAX,
             home: false,
+            // Nothing has been seen at the station yet: the walk is only spoken
+            // for, and a report is written at the station, not at the depot.
+            report: Seen::default(),
         });
         self.log(
             i,
@@ -585,6 +597,11 @@ impl Sim {
             self.s.data.rooms[carried.from].name.clone(),
         );
         let (made, uses) = (self.s.data.items[carried.part].uses, worn.uses);
+        // The look the keeper's own shift took at this very part, on this very
+        // station's shelf, is taken up with the worn lamp and walks home in the
+        // keeper's own keeping. Nothing is composed for the walk: a keeper who
+        // never looked at the lamp has no report to carry.
+        let report = self.keeper_observation(i, carried.part, carried.shelf);
         self.edit(i).inventory[carried.part] = worn;
         self.edit(i).order = Some(CarriedPart {
             part: carried.part,
@@ -595,6 +612,7 @@ impl Sim {
             request: carried.request,
             lifted: now,
             home: true,
+            report,
         });
         self.s.orders[k].carrier = Some(i);
         self.log(
@@ -602,7 +620,14 @@ impl Sim {
             "supply",
             "carry",
             None,
-            format!("{part}: worn to {uses} of {made} uses, taken up at the {at} for the {to}"),
+            format!(
+                "{part}: worn to {uses} of {made} uses, taken up at the {at} for the {to}{}",
+                if report.id > 0 {
+                    ", the keeper's own look at it in hand"
+                } else {
+                    ""
+                }
+            ),
             Payload::Supply {
                 order,
                 part: carried.part,
@@ -618,11 +643,25 @@ impl Sim {
     /// not the cabinet a spare is counted on, so the depot's serviceable stock is
     /// left exactly as it stood. A depot with no room on its bin keeps the part in
     /// the hands that carried it, and the island says so.
+    ///
+    /// The same minute the keeper walks in is the minute the report the walk
+    /// carried is told: the look the keeper took at the station's own lamp is
+    /// heard by whoever stands at the depot, and by nobody anywhere on the road.
+    /// A depot with nobody standing in it is told nothing.
     fn hand_in(&mut self, i: Id, carried: CarriedPart) {
         let Some((order, _)) = self.order_of(i) else {
             return;
         };
         let k = (order - 1) as usize;
+        // The keeper who walked in out of the cape carries the station's look in
+        // their keeping as surely as the lamp in their hands, and it is told
+        // here, on the minute they stand at the depot. A report the depot takes
+        // in is off the keeper's hands with the lamp off them, so a walk that
+        // finds the bin full, or the depot empty of lamp, has still told it.
+        let told = self.told_at_depot(i, carried.report, carried.to, carried.shelf);
+        if told {
+            self.edit(i).order = None;
+        }
         let bin = carried.cabinet;
         let (box_, part, from, to) = (
             self.s.data.containers[bin].name.clone(),
@@ -669,6 +708,11 @@ impl Sim {
                 },
                 vec![carried.request],
             );
+            // A report the depot has taken in is off the keeper's hands, even
+            // when the bin has no room for the lamp it rode in with.
+            if told {
+                self.edit(i).order = None;
+            }
             return;
         }
         self.s.container_inventory[bin][carried.part] = worn;
@@ -691,6 +735,98 @@ impl Sim {
             },
             vec![carried.request],
         );
+    }
+    /// The look the keeper's own shift wrote at the station's own shelf, for the
+    /// very part this walk is for: the keeper's own `work/seen` telling, copied
+    /// into the keeper's keeping to be carried home. An empty report is no look: a
+    /// keeper who never looked at the lamp has nothing to tell, and the island
+    /// invents none for the sake of a walk.
+    fn keeper_observation(&self, i: Id, part: Id, shelf: Id) -> Seen {
+        match self
+            .s
+            .events
+            .iter()
+            .rev()
+            .find(|e| {
+                e.actor == i
+                    && e.system == "work"
+                    && e.kind == "seen"
+                    && matches!(e.payload, Payload::Seen { part: seen, container, .. } if seen == part && container == shelf)
+            })
+            .map(|e| (e.id, e.payload.clone()))
+        {
+            Some((
+                id,
+                Payload::Seen {
+                    duty,
+                    room,
+                    uses,
+                    made,
+                    ..
+                },
+            )) => Seen {
+                id,
+                duty,
+                room,
+                uses,
+                made,
+            },
+            _ => Seen::default(),
+        }
+    }
+    /// The report the walk carried over the cape, told on the minute the hands
+    /// that carried it stand at the depot: the one resident the island finds
+    /// standing in that room learns the look the keeper actually took, by its own
+    /// event id and from the keeper who took it. Nobody is told on the road and
+    /// nobody is told before the keeper is standing there; a depot with nobody in
+    /// it is told nothing, and the report stays in the keeper's keeping for the
+    /// next time. It tells no more than the keeper saw, and decides nothing: no
+    /// order, walk, mending or hour of work follows from it.
+    fn told_at_depot(&mut self, i: Id, report: Seen, at: Id, shelf: Id) -> bool {
+        if report.id == 0 {
+            return false;
+        }
+        let Some(told) = (0..self.s.data.people.len()).find(|&k| {
+            k != i && self.s.data.people[k].machine.is_none() && self.occupants(at).contains(&k)
+        }) else {
+            return false;
+        };
+        let Some(run) = self.supply_run() else {
+            return false;
+        };
+        // The report is told as the keeper wrote it: the wear, the shelf and the
+        // room are the ones the keeper's own shift read them off, carried in the
+        // keeper's keeping, and nothing is made up for the telling.
+        let (name, seen_at, box_, at_name, keeper) = (
+            self.s.data.items[run.part].name.clone(),
+            self.s.data.rooms[report.room].name.clone(),
+            self.s.data.containers[shelf].name.clone(),
+            self.s.data.rooms[at].name.clone(),
+            self.s.data.people[i].name.clone(),
+        );
+        let detail = format!(
+            "{} at the {seen_at} on the {box_}: {} of {} uses left, told at the {at_name} by keeper {keeper}",
+            name, report.uses, report.made
+        );
+        let heard = self.log(
+            told,
+            "work",
+            "seen",
+            Some(i),
+            detail.clone(),
+            Payload::Seen {
+                duty: report.duty,
+                part: run.part,
+                room: report.room,
+                container: shelf,
+                uses: report.uses,
+                made: report.made,
+            },
+            vec![report.id],
+        );
+        self.edit(told).cause = report.id;
+        self.remember(told, heard, detail);
+        true
     }
     /// A keeper who turns from an order leaves the walk behind them, not the
     /// part. The order is read out of the book before the keeper's own record is
@@ -1703,5 +1839,367 @@ mod tests {
         );
         assert_eq!(sim.s.stats.supplied, 0, "nothing is walked over for it");
         assert_eq!(sim.s.stats.returned, 0, "and nothing is walked home");
+    }
+
+    /// The report the walk carries, told the minute the keeper walks in. The look
+    /// the keeper's own shift took at the station's lamp travels over the cape in
+    /// the keeper's keeping and is heard by one Lantern Bay resident standing at
+    /// the depot - and heard on the one minute of the hand-in. The island knows
+    /// the wear from the first minute of the walk; the depot's people do not, and
+    /// learn it from the keeper's mouth, in the room the keeper walked into.
+    #[test]
+    fn the_depot_hears_the_keeper_s_look_on_the_minute_the_keeper_walks_in() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let run = sim.supply_run().expect("the authored depot and shelf");
+        let made = sim.s.data.items[run.part].uses;
+        // The station's own lamp, worked down by its own shifts to three quarters
+        // of the uses it was made with. That wear is the report: a number read off
+        // the station's shelf and written down nowhere else on the island.
+        let worn = made - made / 4;
+        sim.s.container_inventory[run.shelf][run.part] = ItemStack {
+            count: 1,
+            uses: worn,
+        };
+        // 1. The look, taken by the island's own duty pick on the tower's own lamp
+        // duty, on a minute the cape road is walked on - the walk that carries the
+        // report has to be a walk the island really walks.
+        let tower = sim
+            .s
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "light-tower")
+            .expect("the authored tower");
+        let lamp_duty = (0..sim.s.data.duties.len())
+            .find(|&k| sim.s.data.duties[k].key == "light-tower-lamp")
+            .expect("the authored lamp duty");
+        let posted = sim
+            .s
+            .data
+            .people
+            .iter()
+            .find(|p| p.job == tower)
+            .expect("a keeper posted to the tower")
+            .id;
+        let mut at = 0;
+        for minute in (7 * 60..16 * 60).step_by(5) {
+            sim.s.clock.now = minute;
+            if sim.pick_duty(posted, tower) == Some(lamp_duty) && sim.road_open() {
+                at = minute;
+                break;
+            }
+        }
+        assert!(
+            at > 0,
+            "the lamp duty is never offered on a day the cape road is walked: keeper {posted}"
+        );
+        sim.s.clock.now = at;
+        stand_in(&mut sim, posted, tower);
+        sim.run_plan(
+            posted,
+            Plan {
+                packed: None,
+                errand: None,
+                act: Act::Work,
+                to: tower,
+                peer: None,
+                score: 1,
+            },
+        );
+        let shift = sim.get(posted).end;
+        sim.advance(shift + 1);
+        sim.check();
+        let looked = {
+            let told: Vec<_> = sim
+                .s
+                .events
+                .iter()
+                .filter(|e| e.system == "work" && e.kind == "seen")
+                .collect();
+            assert_eq!(told.len(), 1, "one shift, one look: {told:?}");
+            let Payload::Seen {
+                uses,
+                made: of,
+                container,
+                ..
+            } = told[0].payload.clone()
+            else {
+                panic!("the look is told as its own typed event: {:?}", told[0]);
+            };
+            assert_eq!(
+                (uses, of, container),
+                (worn, made, run.shelf),
+                "the look is of the station's own lamp, at the wear its shelf holds"
+            );
+            told[0].id
+        };
+        // 2. The station is out of the lamp it keeps by and the depot's cabinet
+        // holds the spare, so the walk the island walks is the trip the report
+        // rides. One line in the book, written here because the wear this fixture
+        // set is a lamp the station keeps, and the midnight count adds no second.
+        sim.s.container_inventory[run.shelf][run.part] = ItemStack {
+            count: 1,
+            uses: made / WEAR_WORN,
+        };
+        sim.s.container_inventory[run.cabinet][run.part] = ItemStack {
+            count: 1,
+            uses: made,
+        };
+        sim.s.orders.push(Order {
+            part: run.part,
+            depot: run.depot,
+            station: run.station,
+            asked: sim.s.clock.now,
+            filled: None,
+            carrier: None,
+            reserved: ItemStack::default(),
+        });
+        sim.write_orders();
+        assert_eq!(sim.s.orders.len(), 1, "one open line: {:?}", sim.s.orders);
+        // The island offers the walk to the people posted to the station, so the
+        // keeper who took the look is the one who walks it - and one Lantern Bay
+        // resident stands at the depot for the whole of it, so the report has
+        // somebody to be told to and nobody else is near the road.
+        let keeper = posted;
+        let bay = (0..sim.s.data.people.len())
+            .find(|&k| {
+                k != keeper
+                    && sim.s.data.people[k].machine.is_none()
+                    && sim.s.data.district(sim.s.data.people[k].home)
+                        == sim.s.data.district(run.depot)
+            })
+            .expect("a Lantern Bay resident to stand at the depot");
+        // 3. The keeper sets out for the depot on the work clock, from the station
+        // they were posted to: the island's own walk, spoken for as it speaks for
+        // every such walk.
+        stand_in(&mut sim, keeper, tower);
+        sim.run_plan(
+            keeper,
+            Plan {
+                packed: None,
+                errand: None,
+                act: Act::Supply,
+                to: run.depot,
+                peer: None,
+                score: 1,
+            },
+        );
+        let spoken = sim.get(keeper).order.expect("the walk is the keeper's");
+        assert_eq!(
+            spoken.report.id, 0,
+            "a keeper who has not been to the station carries no report"
+        );
+        let arrive = sim.get(keeper).end;
+        stand_in(&mut sim, bay, run.depot);
+        let (now, sitting) = (sim.s.clock.now, sim.get(bay).end);
+        sim.s.clock.queue.remove(&(sitting, bay));
+        // The depot's resident keeps their place at the depot for the whole of
+        // the walk, so the report has somebody to be told to on the minute the
+        // keeper walks in. Nothing is scheduled for them after that.
+        let stay = arrive + 3 * 1440;
+        let listener = sim.edit(bay);
+        listener.act = Rest;
+        listener.start = now;
+        listener.end = stay;
+        listener.last_chat = 0;
+        sim.s.clock.queue.insert((stay, bay));
+        // What the depot's resident knows, read at the minutes the report is not
+        // told at and once more on the minute it is.
+        let known = |sim: &Sim| {
+            (
+                sim.get(bay)
+                    .memories
+                    .iter()
+                    .map(|(e, n)| (*e, n.clone()))
+                    .collect::<Vec<_>>(),
+                sim.get(bay)
+                    .observations
+                    .iter()
+                    .copied()
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let learned = known(&sim);
+        assert!(
+            !learned.1.contains(&looked),
+            "the depot's own resident has not seen the station's lamp"
+        );
+        // The walk, walked as the island walks it: out to the depot, the lamp
+        // lifted there, over the cape to the shelf that asked for it, and home with
+        // the worn one - the report in the keeper's keeping all the way home.
+        let by = sim.s.clock.now + 3 * 1440;
+        let mut wrote = 0;
+        let mut before = learned.clone();
+        let mut receipt = 0;
+        while sim.s.stats.returned == 0 && sim.s.clock.now < by {
+            before = known(&sim);
+            sim.advance(sim.s.clock.now + 1);
+            if wrote == 0 && sim.get(keeper).order.is_some_and(|c| c.report.id > 0) {
+                wrote = sim.s.clock.now;
+                assert_eq!(
+                    sim.get(keeper)
+                        .order
+                        .expect("the report is in the keeper's keeping")
+                        .report
+                        .id,
+                    looked,
+                    "the report the keeper carries home is the keeper's own look at the station's lamp"
+                );
+                assert_eq!(
+                    known(&sim),
+                    learned,
+                    "the report is written at the station and the depot is told nothing there"
+                );
+            }
+            if sim.s.stats.returned > 0 {
+                receipt = sim.s.clock.now;
+                break;
+            }
+        }
+        sim.check();
+        assert_eq!(
+            sim.s.stats.returned,
+            1,
+            "the keeper walks home and hands the lamp in: {:?}",
+            supply_told(&sim)
+        );
+        assert!(
+            wrote > at && receipt > wrote,
+            "the look is written at the station (m{wrote}) and told at the depot (m{receipt})"
+        );
+        assert_eq!(
+            sim.get(keeper).room,
+            run.depot,
+            "the report is told in the room the keeper walked into"
+        );
+        // The one focused check: knowledge of the station's lamp changes on the
+        // minute of the receipt and on no minute before it.
+        assert_eq!(
+            before, learned,
+            "nothing is learned on the road: not when the keeper sets out, not when the look is written at the station, not on the minute before the keeper walks in"
+        );
+        let after = known(&sim);
+        assert_eq!(
+            after.0.len() - learned.0.len(),
+            1,
+            "one report heard, and one thing remembered: {:?}",
+            after.0
+        );
+        assert_eq!(after.1.len() - learned.1.len(), 1, "one observation");
+        let told = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.system == "work" && e.kind == "seen" && e.room == run.depot)
+            .expect("the depot was told the look");
+        assert_eq!(
+            after.1.last(),
+            Some(&told.id),
+            "the depot's resident now holds the telling they heard, which names the keeper's own look as its cause"
+        );
+        assert_eq!(
+            sim.s
+                .events
+                .iter()
+                .filter(|e| e.system == "work" && e.kind == "seen" && e.room == run.depot)
+                .count(),
+            1,
+            "the look is told at the depot once: not on the road and not daily"
+        );
+        assert_eq!(
+            (told.actor, told.room, told.time, told.peer),
+            (bay, run.depot, receipt, Some(keeper)),
+            "heard by the one resident standing at the depot, on the minute of the receipt, from the keeper who walked in"
+        );
+        assert!(
+            told.parents.contains(&looked),
+            "the telling is caused by the look it tells: {:?} does not name {looked}",
+            told.parents
+        );
+        let Payload::Seen {
+            duty,
+            part,
+            room,
+            container,
+            uses,
+            made: told_of,
+        } = told.payload.clone()
+        else {
+            panic!("the report is told as the observation it is: {told:?}");
+        };
+        assert_eq!(
+            (duty, part, room, container, uses, told_of),
+            (lamp_duty, run.part, tower, run.shelf, worn, made),
+            "the depot is told the wear the station's own shelf holds, and no other number"
+        );
+        assert!(
+            told.detail.contains(&format!("{worn} of {made} uses")),
+            "the telling says what the keeper saw: {}",
+            told.detail
+        );
+        assert!(
+            after
+                .0
+                .iter()
+                .any(|(e, n)| *e == told.id && n == &told.detail),
+            "the resident remembers the look as it was told: {:?}",
+            after.0
+        );
+        // No new channel and no chatter: the report travelled on the keeper's
+        // feet, so no conversation, notice or bulletin carries it at the minute it
+        // is told - and nothing the depot now knows makes the island do a single
+        // thing it was not doing.
+        let chatter = sim
+            .s
+            .events
+            .iter()
+            .filter(|e| {
+                e.time == receipt
+                    && e.room == run.depot
+                    && (e.system == "social" || e.system == "weather" || e.kind == "share")
+            })
+            .count();
+        assert_eq!(
+            chatter, 0,
+            "the depot is told on the receipt minute by the keeper who walked in, and by no other channel"
+        );
+        let talk = sim
+            .s
+            .events
+            .iter()
+            .filter(|e| {
+                e.system == "social"
+                    && ((e.actor == keeper && e.peer == Some(bay))
+                        || (e.actor == bay && e.peer == Some(keeper)))
+            })
+            .count();
+        assert_eq!(
+            talk, 0,
+            "the keeper and the depot's resident never met on the way: the report came on the walk, not in a talk"
+        );
+        assert_eq!(
+            sim.s
+                .events
+                .iter()
+                .filter(|e| e.system == "work" && e.kind == "seen" && e.actor == bay)
+                .count(),
+            1,
+            "the depot's resident is told the look, and sees nothing"
+        );
+        assert_eq!(sim.s.stats.supplied, 1, "one lamp over the cape");
+        assert_eq!(sim.s.orders.len(), 1, "one line in the book");
+        assert_eq!(
+            sim.s.orders[0].carrier, None,
+            "and it is nobody's errand once it is filled"
+        );
+        assert!(
+            sim.get(keeper).order.is_none(),
+            "the keeper carries nothing on from the walk: {:?}",
+            sim.get(keeper).order
+        );
+        println!(
+            "  keeper {keeper} looked at m{at} (look #{looked}), wrote it at the light m{wrote}, told it at the {} m{receipt} to {bay}: {}",
+            sim.s.data.rooms[run.depot].key, told.detail
+        );
     }
 }
