@@ -565,6 +565,24 @@ impl Sim {
 mod specialty_tests {
     use super::*;
 
+    #[test]
+    fn fishing_never_starts_at_a_dry_fallback() {
+        let mut sim = Sim::new(42, VILLAGE);
+        for minute in (0..10 * 1440).step_by(10) {
+            sim.advance(minute);
+            for i in 0..VILLAGE {
+                let a = sim.get(i);
+                if a.act == Act::Personal
+                    && a.session
+                        .is_some_and(|h| sim.s.data.hobby(h).key == "fishing")
+                {
+                    assert!(matches!(sim.s.data.rooms[a.room].portal, Portal::Sea));
+                    assert!(a.boat.is_some());
+                }
+            }
+        }
+    }
+
     fn gated(sim: &Sim) -> (usize, Id) {
         let r = sim
             .s

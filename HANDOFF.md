@@ -1,3 +1,7 @@
+# Water work investigation
+
+Branch terra/water-work-20261218, based on main 3e4c6e0. Sea travel boards a registry vessel and blocks departure without one. Preview hid the vessel offshore and used the preferred hobby even for unrelated personal activities. The frame now carries the vessel and active session; the preview keeps the vessel visible offshore. A fishing session cannot bind at an unvalidated dry fallback. Shore fishing is deferred until a water target is modeled. South Shoals no-vessel work and seed-42 fishing regressions passed; final smoke passed 220 tests; final preview boat unit tier passed 3. The earlier broad guard failed two social month tests; the narrowed guard passed all 7 social tests. No screenshot or full/integration run. Local main has advanced to c9e37b3, so this branch cannot fast-forward it; reconcile and verify before landing. Preview overlaps bridge.rs, boat.rs and main.rs.
+
 # Development handoff
 
 ## 18 December 2026 / LightInspection port (review worktree, detached from 3e924e5)

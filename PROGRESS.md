@@ -1,3 +1,7 @@
+# Offshore work and fishing presentation
+
+On terra/water-work-20261218, a South Shoals work plan with all vessels disabled waits at the harbor; seed-42 offshore occupants retain vessels. Preview now carries the actual assigned boat through travel and offshore activity, and shows hobbies only for active sessions. Dry fallback personal activities no longer become fishing sessions; shore fishing remains disabled until a fishable water target is modeled. Focused fishing, no-vessel and preview boat tests passed, as did all seven social tests and smoke (220). The initial broader guard changed social outcomes and was narrowed. No screenshot or full/integration run was made.
+
 # A logbook for the island
 
 `--logbook` adds five views to the CLI observer, with a single filter for names and places and event numbers for tracing the accounts. The seed-42 month shows Sam Lim taking Skua to Ribbon Beds (#223526), Eli Watt harvesting 6 kg of groundfish after taking Murre out (#222880, #223676), and Tess Pike mending the split seam recorded on Fulmar (#215904, #216269). The forecast changes Ola Brandt's plan from time off to a conversation at the Pavilion (#209037, #209038). Tao Li makes a hand sledge from basalt and salvaged cable and puts it in the Workshop tool cabinet (#223725). Lee Kwon's attempt at mending at home comes to nothing (#216776). The same 30-day run shows all five sections, and following Fulmar shows its voyages and repair history.

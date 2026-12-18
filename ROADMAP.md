@@ -13,7 +13,7 @@ Tools now support authored components with wear-triggered faults; extend this to
 1. Connect regional travel estimates to actual trips. Trace a worker from a permitted door to a harvest site and back, including elapsed time and cargo.
 2. Account for food consistently from harvest through serving and consumption. Current service harvests still add servings directly and daily supply resets stock.
 3. Measure larger rosters with realistic beds, rooms and services. Keep one simulation model unless profiling demonstrates a specific bottleneck. Synthetic capacity scaling does not establish island-wide fidelity.
-4. Investigate crossings, local grades, alternate routes and encounters at junctions.
+4. Investigate crossings, local grades, alternate routes and encounters at junctions. Model validated shore fishing positions and water targets before enabling fishing from shore.
 5. Bound hunger at year scale in the doctor. Give particular attention to morning trips from homes far from counters. The packed-meal route estimate regressed across two annual seeds. Matching the bedtime score boost for counter meals reduced checks in both. See [progress](PROGRESS.md).
 6. Shorten the slowest tests that set the floor of `verify.py smoke` (the season-long errands scenario and the sim_doctor week evaluations) once it is decided what each must prove; see the remaining bottlenecks in [docs/BUILD.md](docs/BUILD.md).
 

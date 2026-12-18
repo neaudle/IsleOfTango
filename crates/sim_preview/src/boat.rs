@@ -20,7 +20,7 @@ fn on_leg(d: &Content, a: &Pose) -> bool {
         || (matches!(to.portal, Portal::Sea) && to.parent == a.room)
 }
 pub(crate) fn on_sea_leg(d: &Content, a: &Pose) -> bool {
-    on_leg(d, a)
+    a.boat.is_some() && (on_leg(d, a) || matches!(d.rooms[a.room].portal, Portal::Sea))
 }
 
 pub fn build(
@@ -87,7 +87,7 @@ pub fn build(
 }
 pub fn update(feed: Res<Feed>, mut boats: Query<(&Skiff, &mut Transform, &mut Visibility)>) {
     for (Skiff(i), mut tr, mut vis) in &mut boats {
-        if !on_leg(&feed.data, &feed.view.poses[*i]) {
+        if !on_sea_leg(&feed.data, &feed.view.poses[*i]) {
             *vis = Visibility::Hidden;
             continue;
         }
@@ -173,4 +173,23 @@ fn seed_42_pose_matches_leg_and_has_no_skiff_before_departure() {
         assert_eq!(actual_heading, Some(heading));
         assert!(!walking);
     }
+}
+
+#[test]
+fn offshore_workers_remain_visible_with_their_vessel() {
+    use crate::bridge::Frame;
+    use sim_core::{Sim, VILLAGE};
+    let mut sim = Sim::new(42, VILLAGE);
+    for minute in (0..10 * 1440).step_by(10) {
+        sim.advance(minute);
+        let frame = Frame::read(&sim, 0);
+        for a in &frame.poses {
+            if a.act == Act::Work && matches!(sim.state().data.rooms[a.room].portal, Portal::Sea) {
+                assert!(a.boat.is_some());
+                assert!(on_sea_leg(&sim.state().data, a));
+                return;
+            }
+        }
+    }
+    panic!("no offshore work observed");
 }

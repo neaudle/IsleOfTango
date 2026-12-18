@@ -828,6 +828,12 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         let abreast = Vec3::new(-(h.sin() as f32), 0., h.cos() as f32) * side;
         return (world(point) + abreast, Some(h), true);
     }
+    // A resident remains aboard the same vessel while working offshore.
+    if boat::on_sea_leg(d, a) {
+        let mut at = world(d.anchor(a.room));
+        at.y = -2.7;
+        return (at, None, false);
+    }
     let t = progress(f, a);
     if let Some((at, h, moving)) = activity::station(feed, i) {
         return (at, Some(h), moving);
