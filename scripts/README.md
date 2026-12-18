@@ -1,4 +1,8 @@
-# Replay check (Windows)
+# Script quick reference
+
+For routine verification, start with the [build and verification guide](../docs/BUILD.md). The scripts below check replay, trace an archived event, or measure scaling.
+
+## Replay check (Windows)
 
 From the repository root, build the headless runner and then run:
 
@@ -19,12 +23,12 @@ saves for investigation. The script fails on a CLI error, missing save,
 or mismatch. Identical saves cover this scenario and executable only;
 this is not a blanket cross-platform or multi-seed determinism guarantee.
 
-# Trace causes in an archived run
+## Trace causes in an archived run
 
-Create a SQLite archive with the headless CLI's `--history` flag, then pass
-an event ID from the archive or inspector to the tracer:
+From the repository root, create a SQLite archive, then give the tracer an event ID from that run. Replace `1787` with the event you want.
 
 ```powershell
+cargo run -p sim_cli -- --seed 42 --days 7 --history run.sqlite
 python scripts/trace-event.py run.sqlite 1787 --depth 6 --limit 100
 ```
 
@@ -33,14 +37,13 @@ modifying the database. A missing parent can mean the event was filtered,
 pruned, or belongs to an earlier invocation; use a full archive without
 `--brief` or `--retain` for the most context. Repeated parents print once.
 
-# Measure the population scaling limit
+## Measure population scaling
 
 ```powershell
 pwsh -NoProfile -File scripts/check-scaling.ps1 -CliPath ./target/release/sim_cli.exe
 ```
 
-This repeats the CLI's synthetic population benchmark (five sizes, one and
-four workers by default) and saves complete output, measured rows and medians
+This runs five trials of the CLI’s synthetic population benchmark by default, with 30 simulated days per case and one and four workers and saves complete output, measured rows and medians
 under `target/scaling-checks`. The executable hash identifies exactly what ran.
 Use `-Days`, `-Trials`, `-Workers`, and `-Seed` to vary the experiment. A panic or
 partial run leaves raw logs, not a misleading summary. These are five synthetic
