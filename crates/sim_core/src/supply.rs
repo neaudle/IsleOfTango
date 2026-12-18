@@ -59,7 +59,26 @@ pub(super) struct Run {
     pub(super) shelf: Id,
 }
 
+/// One line of the order book, named by where it sits. The book only grows,
+/// so a line's id never moves; events carry it one-based, with `0` meaning
+/// no order, and only this type turns that number back into a position.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct OrderId(usize);
+
+impl OrderId {
+    fn at(position: usize) -> Self {
+        Self(position)
+    }
+    /// The id as events carry it: one-based.
+    fn number(self) -> u64 {
+        self.0 as u64 + 1
+    }
+}
+
 impl Sim {
+    fn line_mut(&mut self, id: OrderId) -> &mut Order {
+        &mut self.s.orders[id.0]
+    }
     /// The depot, the station and the part the station's duties are kept with.
     pub(super) fn supply_run(&self) -> Option<Run> {
         let d = &self.s.data;
@@ -147,7 +166,7 @@ impl Sim {
     /// at, one based, so `0` is no order at all. A line that is filled stays in
     /// the book as the island's own history and is never the line a walk is
     /// offered for, so a station that runs out again is served by a new line.
-    fn order_line(&self, run: &Run) -> Option<(u64, Order)> {
+    fn order_line(&self, run: &Run) -> Option<(OrderId, Order)> {
         self.s
             .orders
             .iter()
@@ -155,7 +174,7 @@ impl Sim {
             .find(|(_, line)| {
                 line.part == run.part && line.station == run.station && line.filled.is_none()
             })
-            .map(|(k, line)| (k as u64 + 1, *line))
+            .map(|(k, line)| (OrderId::at(k), *line))
     }
     /// The order one resident's own walk is for: written, unfilled, nobody's
     /// errand yet, a part lying at the depot or already kept by the order, a
@@ -280,15 +299,14 @@ impl Sim {
         let Some((order, _)) = self.order_line(&run) else {
             return false;
         };
-        let k = (order - 1) as usize;
         // The cabinet gives its spare up the minute the keeper commits - unless
         // the order is already holding one from a walk that was given up on, in
         // which case there is nothing here to take and the keeper sets out with
         // what the order keeps.
-        if self.s.orders[k].reserved.is_none() {
-            self.s.orders[k].reserved = self.parts_in(run.cabinet, run.part).first().copied();
+        if self.line_mut(order).reserved.is_none() {
+            self.line_mut(order).reserved = self.parts_in(run.cabinet, run.part).first().copied();
         }
-        self.s.orders[k].carrier = Some(i);
+        self.line_mut(order).carrier = Some(i);
         let (part, at, to) = (
             self.s.data.items[run.part].name.clone(),
             self.s.data.rooms[run.depot].name.clone(),
@@ -311,7 +329,7 @@ impl Sim {
             None,
             format!("{part}: spoken for at the {at} for the {to}"),
             Payload::Supply {
-                order,
+                order: order.number(),
                 part: run.part,
                 from: run.depot,
                 to: run.station,
@@ -322,7 +340,7 @@ impl Sim {
         true
     }
     /// The order one resident's walk is for, as the book's line and its id.
-    fn order_of(&self, i: Id) -> Option<(u64, Order)> {
+    fn order_of(&self, i: Id) -> Option<(OrderId, Order)> {
         let carried = self.get(i).order?;
         self.assigned_order(i, &carried)
     }
@@ -331,7 +349,7 @@ impl Sim {
     /// part at the same station. It is read from the record, not from the
     /// resident's own keeping, so it still answers on the minute that keeping is
     /// cleared - a walk given up on cannot release what it can no longer name.
-    fn assigned_order(&self, i: Id, carried: &CarriedPart) -> Option<(u64, Order)> {
+    fn assigned_order(&self, i: Id, carried: &CarriedPart) -> Option<(OrderId, Order)> {
         self.s
             .orders
             .iter()
@@ -342,7 +360,7 @@ impl Sim {
                     && line.station == carried.to
                     && line.filled.is_none()
             })
-            .map(|(k, line)| (k as u64 + 1, *line))
+            .map(|(k, line)| (OrderId::at(k), *line))
     }
     /// Arrived where the part was said to lie. What the depot gave up is in the
     /// order's keeping now, and the keeper is sent home the way they came, part
@@ -362,7 +380,7 @@ impl Sim {
         );
         if line.reserved.is_none() {
             self.edit(i).order = None;
-            self.s.orders[(order - 1) as usize].carrier = None;
+            self.line_mut(order).carrier = None;
             self.log(
                 i,
                 "supply",
@@ -370,7 +388,7 @@ impl Sim {
                 None,
                 format!("{part}: the {to} still waits, the {at} has none left to give"),
                 Payload::Supply {
-                    order,
+                    order: order.number(),
                     part: carried.part,
                     from: carried.from,
                     to: carried.to,
@@ -395,7 +413,7 @@ impl Sim {
             None,
             format!("{part}: lifted at the {at} in the keeper's own hands for the {to}"),
             Payload::Supply {
-                order,
+                order: order.number(),
                 part: carried.part,
                 from: carried.from,
                 to: carried.to,
@@ -554,7 +572,6 @@ impl Sim {
         let Some((order, line)) = self.order_of(i) else {
             return;
         };
-        let k = (order - 1) as usize;
         // The station's own shelf is where the part is put, and only where the
         // authored shelf really stands in the station: a part that has nowhere
         // it belongs walks home to the depot again.
@@ -571,7 +588,7 @@ impl Sim {
             .reserved
             .and_then(|t| self.give_part_in(named, place, carried.part, t));
         if landed.is_some() {
-            self.s.orders[k].reserved = None;
+            self.line_mut(order).reserved = None;
         }
         let Some(box_) = landed else {
             // The part has nowhere to be put down: the keeper who lifted it is
@@ -584,7 +601,7 @@ impl Sim {
                 None,
                 format!("{part}: the {to} still waits, no room for it at the {room}"),
                 Payload::Supply {
-                    order,
+                    order: order.number(),
                     part: carried.part,
                     from: carried.from,
                     to: carried.to,
@@ -594,8 +611,8 @@ impl Sim {
             );
             return;
         };
-        self.s.orders[k].filled = Some(self.s.clock.now);
-        self.s.orders[k].carrier = None;
+        self.line_mut(order).filled = Some(self.s.clock.now);
+        self.line_mut(order).carrier = None;
         self.s.stats.supplied += 1;
         let (stock, shelf) = (
             self.stock(box_, carried.part),
@@ -609,7 +626,7 @@ impl Sim {
             None,
             format!("{part}: carried from the {at} to the {to}, {stock} on the {shelf}"),
             Payload::Supply {
-                order,
+                order: order.number(),
                 part: carried.part,
                 from: carried.from,
                 to: carried.to,
@@ -634,9 +651,8 @@ impl Sim {
         let Some((order, line)) = self.assigned_order(i, &carried) else {
             return;
         };
-        let k = (order - 1) as usize;
         self.edit(i).order = None;
-        self.s.orders[k].carrier = None;
+        self.line_mut(order).carrier = None;
         let Some(held) = line.reserved else {
             return;
         };
@@ -649,7 +665,7 @@ impl Sim {
         // go gives it back to the depot's own stock.
         let back = (self.stored_in(held) == Some(carried.cabinet)).then_some(carried.cabinet);
         if back.is_some() {
-            self.s.orders[k].reserved = None;
+            self.line_mut(order).reserved = None;
         }
         let detail = if back.is_some() {
             format!("{part}: the {to} still waits, the {at} has it back")
@@ -663,7 +679,7 @@ impl Sim {
             None,
             detail,
             Payload::Supply {
-                order,
+                order: order.number(),
                 part: carried.part,
                 from: carried.from,
                 to: carried.to,
