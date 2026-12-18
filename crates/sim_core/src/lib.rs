@@ -156,7 +156,13 @@ impl Sim {
         let first_day = self.s.clock.now / 1440;
         while self.s.clock.now < end {
             let previous_day = self.s.clock.now / 1440;
-            let batch = self.s.clock.next_batch(end);
+            // A day turns at its own midnight, never at whatever minute the
+            // caller's `end` or the next due resident happens to fall on:
+            // the daily systems stamp events and reckon illness, loans and
+            // orders from the clock, so the same run must not depend on how
+            // it was cut into `advance` calls.
+            let midnight = (previous_day + 1) * 1440;
+            let batch = self.s.clock.next_batch(end.min(midnight));
             for day in previous_day..self.s.clock.now / 1440 {
                 self.weather_streets(day);
                 self.storm_day(day + 1);
@@ -168,7 +174,8 @@ impl Sim {
                 self.ecology_day(day + 1);
             }
             if batch.is_empty() {
-                break;
+                // Nobody was due: the clock stands at midnight or at `end`.
+                continue;
             }
             for &i in &batch {
                 self.finish(i)

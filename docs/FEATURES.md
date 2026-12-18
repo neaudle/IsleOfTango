@@ -139,6 +139,8 @@ Workplace tools start in local storage. Workers can take them, return them befor
 
 Midnight applies accumulated skill rust before actions finish, including when no resident is due at midnight.
 
+The day turns at minute `day * 1440` exactly: `Sim::advance` stops the clock at each midnight to run the daily systems (street weather, storms, supplies, skills, loans, orders, community, ecology), so their events carry the midnight minute and a run ends in the same state however it is cut into `advance` calls. Before this the daily systems ran at the first minute a resident came due after midnight, or at the caller's `end` when that fell on midnight, so a chunked (audited, previewed) run and an unbroken run disagreed on event times and on deadlines reckoned from the clock (storm illness, order `asked`, overdue loans).
+
 The island map and report share town centres, annex membership and resource sites. Map marker size indicates resource activity. Regional walk times are estimates. Bedtime meal decisions include travel home and to breakfast.
 
 Stored and carried tools use the same item stack and wear rules. The final use retires a tool. Harvest and haul use the same selection logic. The CLI, preview, inspector and doctor read live state through the kernel. Scenario edits happen before initialization.

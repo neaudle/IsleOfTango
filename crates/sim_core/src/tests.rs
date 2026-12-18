@@ -243,6 +243,62 @@ fn midnight_settles_idle_time_even_between_batches() {
     sim.advance(2880);
     assert_eq!(sim.get(0).practice[0], 380);
 }
+/// How a run is cut into `advance` calls must not show in the world: the day
+/// turns at midnight whether or not the caller stopped there, so the events
+/// the daily systems log (storms, wildlife, colds, orders) carry the same
+/// minute and reckon the same deadlines either way.
+#[test]
+fn a_run_cut_into_chunks_ends_as_the_unbroken_run_does() {
+    let mut whole = Sim::new(42, 15);
+    whole.advance(6 * 1440);
+    let want = format!("{:?}", whole.save_view());
+    for chunk in [360, 1440, 100] {
+        let mut cut = Sim::new(42, 15);
+        while cut.s.clock.now < 6 * 1440 {
+            let until = (6 * 1440).min(cut.s.clock.now + chunk);
+            cut.advance(until);
+        }
+        // Name the first event that differs, so a failure is an event trace.
+        for (a, b) in whole.s.events.iter().zip(&cut.s.events) {
+            assert_eq!(
+                (a.id, a.time, &a.system, &a.kind, a.actor),
+                (b.id, b.time, &b.system, &b.kind, b.actor),
+                "chunk {chunk}: {} / {}",
+                a.detail,
+                b.detail
+            );
+        }
+        assert!(
+            want == format!("{:?}", cut.save_view()),
+            "a run advanced {chunk} minutes at a time diverged from the unbroken one"
+        );
+    }
+}
+/// The day's own news is stamped with the midnight it belongs to, not with the
+/// minute the next resident happened to come due.
+#[test]
+fn the_days_own_events_are_stamped_at_midnight() {
+    let mut sim = Sim::new(42, 15);
+    let mut seen = 0;
+    for step in 1..=30 * 4 {
+        sim.advance(step * 360);
+        for e in sim.s.events.iter().filter(|e| e.id > seen) {
+            let daily = matches!(
+                (e.system.as_str(), e.kind.as_str()),
+                ("weather", "forecast" | "damage" | "aftermath") | ("nature", _)
+            );
+            assert!(
+                !daily || e.time % 1440 == 0,
+                "{}/{} at minute {}: {}",
+                e.system,
+                e.kind,
+                e.time,
+                e.detail
+            );
+        }
+        seen = sim.s.stats.events;
+    }
+}
 #[test]
 fn residents_are_found_out_on_the_island_between_towns() {
     // Far landmarks are rooms joined by regional trails, so a walker can be
