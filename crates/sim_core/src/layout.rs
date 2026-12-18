@@ -79,7 +79,7 @@ impl Content {
                 return Err(format!("invalid item components for {}", item.name));
             }
             match item.category.as_str() {
-                "meal" | "clothing"
+                "meal" | "clothing" | "trinket"
                     if item.workplace.is_none() && item.uses == 0 && item.harvest_bonus == 0 => {}
                 "tool"
                     if item.stack == 1
@@ -435,6 +435,17 @@ impl Content {
                         .collect()
                 })
                 .unwrap_or_default();
+            errand.find_items.clear();
+            for key in &errand.finds {
+                match self
+                    .items
+                    .iter()
+                    .position(|item| item.key == *key && item.category == "trinket")
+                {
+                    Some(item) => errand.find_items.push(item),
+                    None => return Err(format!("errand {} finds unknown trinket {key}", errand.key)),
+                }
+            }
             if errand.key.trim().is_empty()
                 || !errand_keys.insert(errand.key.clone())
                 || errand.name.trim().is_empty()

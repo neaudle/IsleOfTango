@@ -227,6 +227,10 @@ pub struct Agent {
     /// Errands done: how many times, and when last, by errand.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub errands: BTreeMap<Id, (u32, Minute)>,
+    /// Trinkets kept in a pocket or on a shelf: item to the event that found
+    /// or gave it, so a gift can be traced back to the walk that found it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keepsakes: BTreeMap<Id, u64>,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Trial {
