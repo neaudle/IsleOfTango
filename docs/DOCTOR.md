@@ -1,22 +1,19 @@
-# Behavioural evaluation
+# Diagnose a simulation run
 
-`sim_doctor` runs a scenario the way an observer would and reports what the
-inhabitants actually did. It is a read-only consumer of the public kernel API, so
-measuring a world never changes it, and it never writes authoritative state.
+From the repository root, run the doctor to see what residents did over one simulated week:
 
 ```powershell
 cargo run --release -p sim_doctor -- --seed 42 --days 7
-cargo run --release -p sim_doctor -- --scenario outage --days 3 --json
-cargo run --release -p sim_doctor -- --scenario storm --seed 7 --check
-cargo run --release -p sim_doctor -- --days 7 --scenario storm --against earlier.json
-cargo run --release -p sim_doctor -- --list
 ```
 
-`--people`, `--chunk`, `--workers`, `--minutes`, `--stall-minutes`,
-`--failure-loop` and `--reversals` adjust the run and the detector thresholds. The
-default is seed 42, the full fixture, seven days, a 15 minute sample grid and one
-worker. `--json` prints the machine-readable report, `--check` exits 1 when any
-finding is present, and exit code 3 means a determinism check failed.
+The doctor runs an independent scenario and reads the kernel’s public reports. It does not write authoritative state. Use `--list` to see scenario names. To run a storm and treat findings as failures:
+
+```powershell
+cargo run --release -p sim_doctor -- --list
+cargo run --release -p sim_doctor -- --scenario storm --seed 7 --check
+```
+
+Defaults are seed 42, the full fixture, seven days, a 15-minute sample grid, and one worker. `--people`, `--days`, `--minutes`, `--chunk`, and `--workers` control the run. `--stall-minutes`, `--failure-loop`, and `--reversals` control detectors. `--check` exits 1 if there are findings. Exit 3 means a determinism check failed or the event reader dropped events.
 
 ## Inspecting one life
 
@@ -56,10 +53,14 @@ mechanism. Icons report no hunger because the kernel gives them no appetite.
 
 ## Comparing two runs
 
-`--against <report.json>` reads a `--json` report from an earlier build and lists what
-moved, so a kernel change is reviewed as a diff instead of a claim. The header says
-whether the two runs ended in the same serialised state. The comparison has three
-sections:
+Save a report with `--json`, then compare a later run against it with `--against`. Use the same scenario, seed, and duration to compare builds:
+
+```sh
+cargo run --release -p sim_doctor -- --scenario storm --seed 42 --days 7 --json > earlier.json
+cargo run --release -p sim_doctor -- --scenario storm --seed 42 --days 7 --against earlier.json
+```
+
+The header says whether the final serialised states match. Read the three sections for different kinds of change:
 
 - **behaviour** the named metrics that moved, biggest move first in either direction.
   Metrics that measure the machine rather than the world (`wall advance ms` and the
@@ -75,7 +76,9 @@ sections:
   activity budget of that inhabitant is compared in every pair, with `share` naming
   this inhabitant's share of the window.
 
-```
+Example comparison from an earlier run:
+
+```text
 compare  earlier.json: seed 42 vs 42, 10080 vs 10080 minutes, state DIFFERENT
          behaviour:
            metric                                before       after        move
