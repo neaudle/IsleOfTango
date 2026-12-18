@@ -233,6 +233,8 @@ impl Sim {
                     if self.light_kept(i, to) {
                         self.practise(i, builds, d as u64);
                         self.mastery(i, builds, d as u64, false);
+                        // The shift is a look at the part before it is worn.
+                        self.inspect_duty_part(i, to);
                         // And a kept shift uses the part it was named for: the
                         // lamp that was lit this morning is one lamp poorer.
                         self.spend_duty_part(i, to);

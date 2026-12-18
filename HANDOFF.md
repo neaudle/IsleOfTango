@@ -1,5 +1,9 @@
 # Development handoff
 
+## 18 December 2026 / LightInspection port (review worktree, detached from 3e924e5)
+
+Main had no keeper observation. Added `inspect_duty_part` (supply.rs): a kept lamp shift tells `work/seen` (`Payload::Seen`, uses left of made, read from the registry thing's durability) just before `spend_duty_part` wears it. No order, move or mend. Test `the_keeper_tells_the_lamp_condition_seen_before_the_shift_wears_it` passes. Not done: docs/FEATURES.md line (left to the landing slice).
+
 ## 18 December 2026 / Physical objects and everyday activities (branch claude/objects, worktree C:\IsleOfTango-objects)
 
 Objective: residents interact with real objects (identity, owner, wear, place), containers, a shared chore mechanism, lending and return, workplace chains, shared activities, observation, persistence. Design, acceptance table and limits: [docs/OBJECTS.md](docs/OBJECTS.md).
