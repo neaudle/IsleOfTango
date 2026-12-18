@@ -247,7 +247,11 @@ fn ribbon(paths: &Paths, class: sim_core::geography::network::Class, width: f64)
                 for sign in [1., -1.] {
                     let (x, z) = (p[k][0] + sign * nx, p[k][1] + sign * nz);
                     let h = paths.1.height(x, z);
-                    let y = if h >= 0. { h.max(p[k][2] - 0.6) } else { p[k][2] };
+                    let y = if h >= 0. {
+                        h.max(p[k][2] - 0.6)
+                    } else {
+                        p[k][2]
+                    };
                     pos.push([x as f32, (y + lift) as f32, z as f32]);
                 }
                 if k + 1 < p.len() {
