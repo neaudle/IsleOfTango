@@ -622,6 +622,12 @@ for (item,slot) in d.items.iter().zip(&a.inventory) {
     let n=slot.count;
     if n>0 && item.category=="meal" {ui.colored_label(MINT,format!("Packed for home   {n} x {}",item.name));}
 }
+if let Some(storm)=&f.storm{ui.colored_label(GOLD,format!("Storm: {storm}"));}
+if let Some(w)=&f.why{ui.colored_label(MINT,format!("Because: {w}"));}
+ui.weak(format!("At {}",f.place));
+for (name,v) in f.needs{ui.add(egui::ProgressBar::new(v as f32/100.).text(format!("{name} {v}")));}
+if !f.feuds.is_empty(){ui.colored_label(GOLD,format!("Feuding with {}",f.feuds.iter().filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
+ui.collapsing("Island chronicle",|ui|{if f.chronicle.is_empty(){ui.weak("Nothing storied yet");}for line in &f.chronicle{ui.label(line);}});
 ui.strong("Why");
 let lines=why::account(d,i,a);
 if let Some(((chose,best),rest))=lines.split_first().map(|(c,r)|(c,r)){

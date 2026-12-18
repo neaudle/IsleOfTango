@@ -50,6 +50,12 @@ pub struct Frame {
     pub poses: Vec<Pose>,
     pub events: Vec<Event>,
     pub focus: (Id, Agent),
+    pub why: Option<String>,
+    pub needs: [(&'static str, i32); 7],
+    pub storm: Option<String>,
+    pub feuds: Vec<Id>,
+    pub chronicle: Vec<String>,
+    pub place: String,
     pub reserved: Vec<usize>,
     pub seats: Vec<usize>,
     pub stock: Vec<usize>,
@@ -119,6 +125,20 @@ impl Frame {
             poses,
             events: s.state().events.iter().rev().take(384).cloned().collect(),
             focus: (selected, s.get(selected).clone()),
+            why: s.why(selected),
+            needs: {
+                let n = s.needs(selected);
+                [("Food", n.food), ("Sleep", n.sleep), ("Ease", n.ease), ("Purpose", n.purpose), ("Company", n.company), ("Play", n.play), ("Order", n.order)]
+            },
+            storm: {
+                let now = s.state().clock.now;
+                s.spell().map(|x| format!("{:?} (severity {}) - {} h left", x.kind, x.severity, x.ends.saturating_sub(now) / 60)).or_else(|| {
+                    s.spell_forecast().map(|x| format!("{:?} forecast (severity {}) in {} h", x.kind, x.severity, x.starts.saturating_sub(now) / 60))
+                })
+            },
+            feuds: s.feuds(selected),
+            chronicle: s.history().chronicle.iter().rev().take(10).map(|m| m.what.clone()).collect(),
+            place: s.storied_name(s.get(selected).room),
             reserved: s.inbound().to_vec(),
             seats: s.occupied_seats().to_vec(),
             stock: s.state().stock.clone(),
