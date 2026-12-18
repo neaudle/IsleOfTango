@@ -655,6 +655,7 @@ impl Sim {
             },
             Payload::Harvest {
             site,
+            resource: Some(j),
             kg,
             destination: Some(destination),
             tool: tool_item,

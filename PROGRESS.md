@@ -1,3 +1,9 @@
+# A logbook for the island
+
+`--logbook` adds five views to the CLI observer, with a single filter for names and places and event numbers for tracing the accounts. The seed-42 month shows Sam Lim taking Skua to Ribbon Beds (#223526), Eli Watt harvesting 6 kg of groundfish after taking Murre out (#222880, #223676), and Tess Pike mending the split seam recorded on Fulmar (#215904, #216269). The forecast changes Ola Brandt's plan from time off to a conversation at the Pavilion (#209037, #209038). Tao Li makes a hand sledge from basalt and salvaged cable and puts it in the Workshop tool cabinet (#223725). Lee Kwon's attempt at mending at home comes to nothing (#216776). The same 30-day run shows all five sections, and following Fulmar shows its voyages and repair history.
+
+The initial sample exposed that Harvest.site is a landmark shared by multiple harvests. The event now carries the actual resource ID, with a default for pre-existing save events. The logbook does not infer a catch from a departure alone and requires an actual resource identity to name it. Errands show their simulated result without treating authored flavor as an inventory transfer. The focused logbook test passed on actual events, including a case-insensitive boat search and per-section limits.
+
 # Help accounts for the work already done
 
 Previously the interrupted peer's Work accumulated strain only after the simulation calculated the relief from help. An Island hall exchange (#25555, seed 42) reported zero relief even though the worker had been on shift for 31 minutes. The existing charge for the elapsed shift now applies before calculating relief, so the event reports strain at the time of the agreement.

@@ -1,5 +1,6 @@
 mod audit;
 mod chronicle;
+mod logbook;
 mod storage;
 mod stories;
 use audit::{Audit, audit_chunk};
@@ -266,11 +267,12 @@ fn main() -> Result<()> {
             roads: has("--roads"),
             chronicle: Request {
                 summary: has("--chronicle"),
-                stories: has("--stories") || val("--follow").is_some(),
+                stories: has("--stories") || (!has("--logbook") && val("--follow").is_some()),
+                logbook: has("--logbook"),
                 follow: val("--follow"),
                 search: val("--search"),
                 trace: val("--trace").map(str::parse).transpose()?,
-                limit: num("--limit", 30)? as usize,
+                limit: num("--limit", if has("--logbook") { 5 } else { 30 })? as usize,
             },
         },
     )?;
