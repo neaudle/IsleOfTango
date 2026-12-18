@@ -109,6 +109,29 @@ pub struct Seen {
     pub made: usize,
 }
 
+/// One word one pair of hands carries for another pair of lips: the news a
+/// resident gives away on the minute the carrier stands in their room with the
+/// walk already begun, named for the one resident it is for, and told to that
+/// one resident on the minute the carrier walks into their room. It carries the
+/// day's weather as the speaker had it, no more and no less; `issued` is the
+/// bulletin heard, and `said` is the `word/spoke` telling that gave the word in
+/// charge, so the word's whole life is two events the island already keeps.
+/// `said` is `0` when there is no word: hands that were asked to carry nothing
+/// carry nothing, and the island writes no word for a walk it did not speak.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Word {
+    /// The resident who spoke it.
+    pub from: Id,
+    /// The resident it is named for, and the only one it is told to.
+    pub to: Id,
+    /// The room it was spoken in, which is the room the carrier walked out of.
+    pub room: Id,
+    /// The issue minute of the bulletin the word carries.
+    pub issued: Minute,
+    /// The `word/spoke` telling that gave the word in charge.
+    pub said: u64,
+}
+
 /// One material one pair of hands is carrying for one deferred job. It is
 /// written when the resident sets out, filled in when the load is lifted, and
 /// spent when it is put into the store of the room that asked for it.
@@ -197,6 +220,12 @@ pub struct Agent {
     /// aside for this resident to walk to the station that asked for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<CarriedPart>,
+    /// The word a resident asked this pair of hands to carry, named for one
+    /// resident at the far end of a walk these hands are walking anyway: it is
+    /// taken up in the room the walk sets out from and given up in the room it
+    /// arrives at, and it is told to nobody in between.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<Word>,
     pub hunger: i32,
     pub fatigue: i32,
     pub strain: i32,
@@ -312,6 +341,11 @@ pub struct Stats {
     /// once each.
     #[serde(default)]
     pub swapped: u64,
+    /// Words one settlement left with the hands walking out of it, named for one
+    /// resident at the far end, and heard there: counted once each, on the walk
+    /// the island was walking anyway.
+    #[serde(default)]
+    pub words: u64,
     /// Shifts spent at a place that had nothing to do the job with: the work
     /// was done, the thing it was for was not kept.
     #[serde(default)]

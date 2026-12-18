@@ -167,6 +167,7 @@ impl Sim {
                 cause: 0,
                 carried: Default::default(),
                 order: None,
+                word: None,
                 last_chat: 0,
                 heard: 0,
                 counts: Default::default(),

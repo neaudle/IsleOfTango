@@ -46,6 +46,7 @@ impl Sim {
                 "at the quay notice",
                 "from a neighbour",
                 "at the station notice",
+                "carried by hand from over the water",
             ][channel as usize]
                 .into(),
             Payload::Heard { channel },

@@ -63,6 +63,15 @@
 //! with, so the core the shop is left with and the spare walked out with are the
 //! two parts that were in the room. A shop with no whole spare to give, and a
 //! cabinet with no free slot for the core, leave both parts where they stood.
+//!
+//! The same walk carries a word. A resident standing in the depot's room on the
+//! minute the part is lifted there leaves the day's weather with the hands walking
+//! out of it, named for the one keeper who keeps the shelf the part is for, and
+//! that keeper hears it on the one minute the carrier walks into their room - by
+//! their own ears and by nobody else's, on the walk and not before it. There is no
+//! post here: no box, no route, no round, no reader. A word is a thing in a
+//! resident's keeping, told to the person it names in the room its carrier
+//! arrives at, and left unsaid where that person is not standing.
 use super::*;
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
@@ -99,6 +108,11 @@ const SPENT_BIN: &str = "bay-ferry-spent-bin";
 /// is no longer the station's to keep: it goes home to the shop that made it, on
 /// the next walk that is walked that way anyway.
 const WEAR_WORN: usize = 4;
+/// The channel a word carried by hand is heard by, as `Payload::Heard` numbers
+/// them: after the radio, the quay notice, the neighbour and the station's own
+/// board. A word is news the island already has a field and an event for; this
+/// slice only adds the feet it came on.
+const CARRIED_WORD: u8 = 4;
 
 /// Where a part is asked at, where it is wanted and where it is put down: the
 /// depot and its own cabinet, one working place and its own shelf, every id read
@@ -562,6 +576,9 @@ impl Sim {
             },
             vec![carried.request],
         );
+        // A word the depot's room leaves with the hands walking out of it rides
+        // the walk on their own feet, named for one keeper at the far end of it.
+        self.speak_word(i, carried.to);
         let home = carried.to;
         self.run_plan(
             i,
@@ -679,6 +696,10 @@ impl Sim {
         } else {
             self.walk_worn_home(i, order, carried, taken, self.s.clock.now);
         }
+        // And the word the depot's room left with those hands is told here, in the
+        // room the carrier walked into, to the one keeper it is named for - and to
+        // nobody else standing in it.
+        self.carry_word(i, carried.to);
     }
     /// The station's worked-down part taken up by the hands that brought its
     /// replacement: it is written into the keeper's own keeping, the filled order
@@ -1000,6 +1021,132 @@ impl Sim {
         self.edit(told).cause = report.id;
         self.remember(told, heard, detail);
         true
+    }
+    /// The word one resident leaves with the hands that are walking out of the
+    /// depot's room: it is named for the one keeper who keeps the very shelf this
+    /// walk is for, and it carries no more than the news the speaker holds - the
+    /// weather they have actually heard. It is given in charge on the minute the
+    /// carrier stands in that room with the part in hand, and only by a resident
+    /// standing in it: nothing is spoken to an empty room, no word is composed for
+    /// a walk, and no word is spoken by lips that do not have the news. Nothing is
+    /// posted, no box receives it and no route is worked out for it: it rides on a
+    /// resident's feet, along the road this walk was written for, or it goes
+    /// nowhere at all.
+    fn speak_word(&mut self, i: Id, to: Id) {
+        let (issued, room) = (self.bulletin_issued(), self.get(i).room);
+        if issued == 0 {
+            return;
+        }
+        let Some(from) = (0..self.s.data.people.len()).find(|&k| {
+            k != i
+                && self.s.data.people[k].machine.is_none()
+                && self.occupants(room).contains(&k)
+                && self.get(k).heard >= issued
+        }) else {
+            return;
+        };
+        // The word is named for somebody, and named by their own id: the keeper
+        // who keeps the shelf this walk is for, the one the island's own book
+        // already asks for the part. It is not left for whoever stands nearest.
+        let posted = |room: Id| {
+            self.s
+                .data
+                .people
+                .iter()
+                .find(|p| p.machine.is_none() && p.job == room)
+        };
+        let town = self.s.data.district(to);
+        let Some(for_whom) = posted(to)
+            .or_else(|| {
+                self.s
+                    .data
+                    .people
+                    .iter()
+                    .find(|p| p.machine.is_none() && self.s.data.district(p.job) == town)
+            })
+            .map(|p| p.id)
+        else {
+            return;
+        };
+        let (speaker, keeper, carrier, at) = (
+            self.s.data.people[from].name.clone(),
+            self.s.data.people[for_whom].name.clone(),
+            self.s.data.people[i].name.clone(),
+            self.s.data.rooms[room].name.clone(),
+        );
+        let said = self.log(
+            from,
+            "word",
+            "spoke",
+            Some(i),
+            format!("{speaker} leaves the day's weather with {carrier} for {keeper} at the {at}"),
+            Payload::Word {
+                from,
+                to: for_whom,
+                room,
+                issued,
+            },
+            vec![],
+        );
+        self.edit(i).word = Some(Word {
+            from,
+            to: for_whom,
+            room,
+            issued,
+            said,
+        });
+    }
+    /// The word told, on the minute the hands that carried it walk into the room
+    /// its addressee is standing in, and to that one addressee: they hear the
+    /// weather as the speaker had it, by the island's own field and its own
+    /// channel, and remember who it came from and whose feet brought it. Nobody
+    /// else in that room hears it, nobody on the road hears it, and a word whose
+    /// addressee is not standing there is not told at all - it stays in the
+    /// carrier's keeping for the next time those two are in one room. It changes
+    /// nothing the walk is for: no order, shelf, part, hour or plan moves by it.
+    fn carry_word(&mut self, i: Id, at: Id) {
+        let Some(carried) = self.get(i).word else {
+            return;
+        };
+        if carried.to >= self.s.data.people.len() || !self.occupants(at).contains(&carried.to) {
+            return;
+        }
+        if self.get(carried.to).heard >= carried.issued {
+            // The word is no news where the news is already pinned up, and the
+            // speaker had it off a notice too: it is given up, and said to nobody.
+            self.edit(i).word = None;
+            return;
+        }
+        let (keeper, speaker, carrier, from) = (
+            self.s.data.people[carried.to].name.clone(),
+            self.s.data.people[carried.from].name.clone(),
+            self.s.data.people[i].name.clone(),
+            self.s.data.rooms[carried.room].name.clone(),
+        );
+        let detail = format!(
+            "the day's weather told to {keeper} as {speaker} gave it, carried from the {from} by {carrier}"
+        );
+        // It is heard as news is always heard here: by the ears it is spoken to,
+        // and by nobody else.
+        self.hear_bulletin(carried.to, CARRIED_WORD);
+        let heard = self.log(
+            carried.to,
+            "word",
+            "carried",
+            Some(i),
+            detail.clone(),
+            Payload::Word {
+                from: carried.from,
+                to: carried.to,
+                room: at,
+                issued: carried.issued,
+            },
+            vec![carried.said],
+        );
+        self.edit(carried.to).cause = carried.said;
+        self.remember(carried.to, heard, detail);
+        self.edit(i).word = None;
+        self.s.stats.words += 1;
     }
     /// A keeper who turns from an order leaves the walk behind them, not the
     /// part. The order is read out of the book before the keeper's own record is
@@ -2850,6 +2997,470 @@ mod tests {
         println!(
             "  a second seed, a fortnight: {} swaps at the workshop",
             island.s.stats.swapped
+        );
+    }
+
+    /// The word one settlement leaves with the hands walking out of it, told by
+    /// the one keeper it is named for. A Lantern Bay resident at the ferry depot
+    /// leaves the day's weather with the keeper carrying the depot's lamp over the
+    /// cape, named for the storekeeper who keeps the shelf that lamp is for: that
+    /// one keeper hears it on the minute the carrier walks in, and on no minute of
+    /// the walk over. The word reaches exactly the ears it is named for: the keeper
+    /// standing in the same room is told nothing by it, and the news the island
+    /// carries on its own - the yard board, a neighbour's talk, the quay notice -
+    /// goes on reaching everybody it has always reached.
+    #[test]
+    fn the_keeper_a_word_is_named_for_hears_it_on_the_minute_the_carrier_walks_in() {
+        /// One resident keeps one room until the walk is over: the word has to be
+        /// spoken to somebody standing at the depot and heard by somebody standing
+        /// at the store, and nobody here is walked anywhere to make that true.
+        fn keep(sim: &mut Sim, i: Id, until: Minute) {
+            let now = sim.s.clock.now;
+            let sitting = sim.get(i).end;
+            sim.s.clock.queue.remove(&(sitting, i));
+            let a = sim.edit(i);
+            a.act = Rest;
+            a.start = now;
+            a.end = until;
+            a.last_chat = 0;
+            sim.s.clock.queue.insert((until, i));
+        }
+        let mut sim = Sim::new(42, VILLAGE);
+        let run = sim.supply_run().expect("the authored depot and shelf");
+        let made = sim.s.data.items[run.part].uses;
+        // The world the walk needs: the station is out of the lamp its own duties
+        // are named for, the depot's cabinet holds the island's one spare, and the
+        // word is named for the keeper the order book itself asks.
+        sim.s.container_inventory[run.shelf][run.part] = ItemStack::default();
+        sim.s.container_inventory[run.cabinet][run.part] = ItemStack {
+            count: 1,
+            uses: made,
+        };
+        let keeper = sim
+            .station_keeper(&run)
+            .expect("a keeper posted to the shelf the part is for");
+        let carrier = (0..sim.s.data.people.len())
+            .find(|&k| {
+                k != keeper
+                    && sim.s.data.people[k].machine.is_none()
+                    && sim.s.data.district(sim.s.data.people[k].job)
+                        == sim.s.data.district(run.station)
+            })
+            .expect("a second pair of hands posted to the station");
+        let bystander = (0..sim.s.data.people.len())
+            .find(|&k| {
+                ![carrier, keeper].contains(&k)
+                    && sim.s.data.people[k].machine.is_none()
+                    && sim.s.data.district(sim.s.data.people[k].job)
+                        == sim.s.data.district(run.station)
+            })
+            .expect("a keeper standing in the same room the word is told in");
+        // The day the walk is walked: a morning the cape road is walked on, with a
+        // bulletin out to be read at the quay notice the depot's freight comes
+        // ashore at. The trip is the island's own, between two of its settlements.
+        let from = sim.s.data.people[carrier].job;
+        let (mut speaker, mut issued, mut set_out, mut by) = (0, 0, 0, 0);
+        let mut walked = false;
+        for day in 1..=20u64 {
+            for morning in [7 * 60, 7 * 60 + 5, 7 * 60 + 10] {
+                let morning = day * 1440 + morning;
+                sim.s.clock.now = morning;
+                if sim.bulletin_issued() == 0
+                    || !sim.road_open()
+                    || sim.s.data.route_for(carrier, from, run.depot).is_none()
+                {
+                    continue;
+                }
+                issued = sim.bulletin_issued();
+                let Some(k) = (0..sim.s.data.people.len()).find(|&k| {
+                    ![carrier, keeper, bystander].contains(&k)
+                        && sim.s.data.people[k].machine.is_none()
+                        && sim.s.data.district(sim.s.data.people[k].home)
+                            == sim.s.data.district(run.depot)
+                }) else {
+                    continue;
+                };
+                speaker = k;
+                // The day's weather, heard the island's own way: the notice pinned
+                // at the ferry quay, where the depot's freight comes ashore.
+                stand_in(&mut sim, speaker, run.depot);
+                sim.hear_bulletin(speaker, 1);
+                // Nobody at the store has the day's weather, and nobody can be
+                // walked out to the yard to read it off the station's own board:
+                // that board is the island's other way in, and this fixture keeps
+                // every keeper off the yard, so a word carried over the cape is the
+                // only news that reaches the store.
+                for k in [keeper, carrier, bystander] {
+                    sim.edit(k).heard = 0;
+                }
+                assert_eq!(
+                    sim.get(speaker).heard,
+                    issued,
+                    "the speaker has the day's weather"
+                );
+                // The carrier sets out from the station they are posted to, so the
+                // walk the word rides is the island's own trip between two of its
+                // settlements: out over the cape to the Lantern Bay depot, and home
+                // to the store the lamp it carries is for.
+                stand_in(&mut sim, bystander, run.station);
+                stand_in(&mut sim, keeper, run.station);
+                stand_in(&mut sim, carrier, from);
+                sim.write_orders();
+                assert_eq!(sim.s.orders.len(), 1, "one open line: {:?}", sim.s.orders);
+                set_out = morning;
+                sim.run_plan(
+                    carrier,
+                    Plan {
+                        packed: None,
+                        errand: None,
+                        act: Act::Supply,
+                        to: run.depot,
+                        peer: None,
+                        score: 1,
+                    },
+                );
+                assert!(
+                    sim.get(carrier)
+                        .plan
+                        .as_ref()
+                        .is_some_and(|p| p.act == Act::Supply),
+                    "the keeper is given the walk over the cape: {:?}",
+                    supply_told(&sim)
+                );
+                assert_ne!(
+                    sim.s.data.district(from),
+                    sim.s.data.district(run.depot),
+                    "and it is walked between two settlements, {from} and the depot"
+                );
+                by = morning + 3 * 1440;
+                keep(&mut sim, speaker, by);
+                keep(&mut sim, bystander, by);
+                keep(&mut sim, keeper, by);
+                walked = true;
+                break;
+            }
+            if walked {
+                break;
+            }
+        }
+        assert!(
+            walked,
+            "the island walks the cape road on no morning of twenty days: {:?}",
+            supply_told(&sim)
+        );
+        // What one resident knows of the day's weather, read as a whole: what they
+        // remember, what they have seen, and the bulletin they have heard.
+        let known = |sim: &Sim, i: Id| {
+            (
+                sim.get(i)
+                    .memories
+                    .iter()
+                    .map(|(e, n)| (*e, n.clone()))
+                    .collect::<Vec<_>>(),
+                sim.get(i).observations.iter().copied().collect::<Vec<_>>(),
+                sim.get(i).heard,
+            )
+        };
+        assert_eq!(
+            sim.get(keeper).heard,
+            0,
+            "the keeper the word is named for has no news of the day"
+        );
+        assert_eq!(
+            sim.get(bystander).heard,
+            0,
+            "and neither has the keeper standing in the same room"
+        );
+        assert_eq!(
+            sim.get(carrier).heard,
+            0,
+            "and the hands that are to carry it have none either"
+        );
+        let before = known(&sim, keeper);
+        let (mut rode, mut on) = (vec![], vec![]);
+        let (mut arrive, mut spoke) = (0, 0);
+        let mut at = set_out;
+        // The walk, minute by minute, from the minute the keeper sets out for the
+        // depot to the minute they walk back in at the store.
+        while sim.s.stats.words == 0 && at < by {
+            at = sim.s.clock.now + 1;
+            sim.advance(at);
+            // Three residents hold their rooms for the whole of it: the one at the
+            // depot with a word to leave, the one the word is for, and the keeper
+            // standing beside them. A resident asked into a talk, or walked off to
+            // a meal, is not standing where the word arrives, so all three are set
+            // down in their room again on every minute of the watched walk.
+            for k in [speaker, bystander, keeper] {
+                keep(&mut sim, k, by);
+            }
+            if sim.s.stats.words > 0 {
+                arrive = at;
+                break;
+            }
+            // The word rides on the carrier's own feet, and is in nobody's keeping
+            // but theirs the whole way over.
+            if let Some(w) = sim.get(carrier).word {
+                spoke = at;
+                assert_eq!(
+                    (w.from, w.to, w.room, w.issued),
+                    (speaker, keeper, run.depot, issued),
+                    "the word names the lips that spoke it, the keeper it is for, the room it was spoken in and the weather it carries"
+                );
+                assert!(w.said > 0, "a word is a telling the island keeps: {w:?}");
+                rode.push((at, w));
+            }
+            assert_eq!(
+                known(&sim, keeper),
+                before,
+                "the keeper is told nothing on the road, minute {at}"
+            );
+            // The word is not told on the road, in this room or in any other: the
+            // only telling of it is the one the carrier's arrival writes. Keepers
+            // do read the station's own board out on the yard and take the news
+            // from each other, and this island keeps doing that on its own.
+            assert!(
+                sim.s.stats.words == 0
+                    && sim
+                        .s
+                        .events
+                        .iter()
+                        .all(|e| e.system != "word" || e.kind != "carried"),
+                "the word is told on no minute of the road, m{at}: {:?}",
+                sim.s
+                    .events
+                    .iter()
+                    .filter(|e| e.system == "word")
+                    .map(|e| (e.id, e.kind.clone(), e.time))
+                    .collect::<Vec<_>>()
+            );
+            on.push(at);
+        }
+        assert!(
+            arrive > set_out,
+            "the word is never told on the walk over: the carrier held it to m{spoke} of m{set_out}..m{by}, {:?}",
+            supply_told(&sim)
+        );
+        sim.check();
+        // The one focused check: the keeper the word is named for learns it on the
+        // minute the carrier walks in, and on no minute of the walk over.
+        assert_eq!(
+            sim.s.clock.now, arrive,
+            "the walk is watched minute by minute to its end"
+        );
+        let after = known(&sim, keeper);
+        assert_eq!(
+            sim.get(keeper).heard,
+            issued,
+            "the keeper hears the weather the speaker had, and no other"
+        );
+        assert_eq!(
+            after.0.len(),
+            before.0.len() + 1,
+            "one word heard, one thing remembered: {:?}",
+            after.0
+        );
+        assert_eq!(after.1.len(), before.1.len() + 1, "one observation");
+        // The carrier has the day's weather as well, and not from the word in their
+        // keeping: the depot is a ferry quay, its notice is pinned where the island's
+        // freight comes ashore, and a keeper who walks in under it reads it, as the
+        // island has always let anybody do.
+        let read = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.system == "weather" && e.kind == "heard" && e.actor == carrier)
+            .expect("the carrier hears the weather somewhere on the walk");
+        assert!(
+            !matches!(read.payload, Payload::Heard { channel } if channel == CARRIED_WORD),
+            "and what they heard came off the quay notice, not off the word: {read:?}"
+        );
+        assert_eq!(
+            sim.get(carrier).word,
+            None,
+            "the word is off the carrier's hands with the lamp off them"
+        );
+        assert_eq!(
+            sim.s.stats.words, 1,
+            "one word over the cape, and told once"
+        );
+        // The word reached the ears it names and nobody else's. The island's own
+        // ways of hearing weather - the radio, the quay notice, a neighbour's talk,
+        // the station's own board - all go on working, and are not what told this
+        // keeper anything: of every resident the island has, exactly the one the
+        // word is named for hears it, and hears it as a word carried by hand.
+        for k in [keeper, bystander] {
+            assert!(
+                sim.occupants(run.station).contains(&k),
+                "the two keepers stand in the room the lamp is carried into: {:?}",
+                sim.occupants(run.station)
+            );
+        }
+        let heard = sim
+            .s
+            .events
+            .iter()
+            .filter(|e| {
+                e.system == "weather"
+                    && e.kind == "heard"
+                    && matches!(e.payload, Payload::Heard { channel } if channel == CARRIED_WORD)
+            })
+            .map(|e| e.actor)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            heard,
+            vec![keeper],
+            "the word is heard by exactly the pair of ears it is named for: {heard:?}"
+        );
+        let spoke_at = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.system == "word" && e.kind == "spoke")
+            .expect("the depot's room left a word with the hands walking out of it");
+        let told = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.system == "word" && e.kind == "carried")
+            .expect("the word was told to the keeper it names");
+        assert!(
+            spoke_at.time > set_out && spoke_at.time < arrive,
+            "the word is spoken on the walk, at the depot and before the arrival: m{} of m{set_out}..m{arrive}",
+            spoke_at.time
+        );
+        assert_eq!(
+            (spoke_at.actor, spoke_at.room, spoke_at.peer),
+            (speaker, run.depot, Some(carrier)),
+            "spoken by the resident standing at the depot, to the hands walking out of it"
+        );
+        assert_eq!(
+            (told.actor, told.room, told.time, told.peer),
+            (keeper, run.station, arrive, Some(carrier)),
+            "heard by the one keeper the word names, on the minute the carrier walks in, from the hands that carried it"
+        );
+        assert!(
+            told.parents.contains(&spoke_at.id),
+            "the telling is caused by the word it tells: {:?}",
+            told.parents
+        );
+        assert!(
+            matches!(told.payload, Payload::Word { from, to, .. } if from == speaker && to == keeper),
+            "the word is told with the two residents it is between: {told:?}"
+        );
+        assert_eq!(
+            rode.first().map(|(at, _)| *at),
+            Some(spoke_at.time),
+            "the word is in the carrier's keeping from the minute it is spoken to the minute it is told: {}",
+            rode.len()
+        );
+        assert_eq!(
+            on.last(),
+            Some(&(arrive - 1)),
+            "and the walk is watched on every one of its minutes"
+        );
+        for name in [
+            sim.s.data.people[speaker].name.as_str(),
+            sim.s.data.people[carrier].name.as_str(),
+            sim.s.data.people[keeper].name.as_str(),
+        ] {
+            assert!(
+                told.detail.contains(name),
+                "the telling names whose word it was, whose feet brought it and whose ears it reached ({}): {name}",
+                told.detail
+            );
+        }
+        // It is heard as news is always heard here: the island's own field for the
+        // bulletin, told by the island's own event, with one more channel on the
+        // list the island already reads news off.
+        let heard = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.system == "weather" && e.kind == "heard" && e.actor == keeper)
+            .expect("the keeper hears the word as the island hears news");
+        assert!(
+            matches!(heard.payload, Payload::Heard { channel } if channel == CARRIED_WORD),
+            "and it is heard by the channel a carried word is heard by: {heard:?}"
+        );
+        assert_eq!(
+            sim.s.events.iter().filter(|e| e.system == "word").count(),
+            2,
+            "one word: spoken once, told once, and put on no channel at all"
+        );
+        assert_eq!(
+            sim.s
+                .events
+                .iter()
+                .filter(|e| e.time == arrive && e.room == run.station && e.system == "social")
+                .count(),
+            0,
+            "no conversation carries it: the word came on the walk"
+        );
+        assert_eq!(
+            sim.s
+                .events
+                .iter()
+                .filter(|e| e.system == "social"
+                    && ((e.actor == carrier && e.peer == Some(keeper))
+                        || (e.actor == keeper && e.peer == Some(carrier))))
+                .count(),
+            0,
+            "the carrier and the keeper never met on the way: the word came on their feet, not in a talk"
+        );
+        // The consequence, read where the island reads the news. A resident without
+        // the bulletin is turned away before a storm's worth of work is scored
+        // (`planning.rs`), and an outing into a forecast gale is offered only to a
+        // resident who has it (`errands.rs`): the keeper the word was named for is
+        // now in that book, and the word told no one else standing in that room.
+        assert!(
+            issued > 0 && sim.get(keeper).heard >= issued,
+            "the keeper the word was for now plans by the day's weather"
+        );
+        assert_eq!(
+            sim.s
+                .events
+                .iter()
+                .filter(|e| e.system == "word" && e.kind == "carried" && e.actor == bystander)
+                .count(),
+            0,
+            "and the keeper standing beside them is told nothing by the word"
+        );
+        // The walk the word rode is the island's own, and the word moved nothing of
+        // it: one lamp over the cape, on one line of one book, put down once.
+        assert_eq!(sim.s.stats.supplied, 1, "one lamp over the cape");
+        assert_eq!(sim.s.orders.len(), 1, "one line in the book");
+        assert_eq!(
+            sim.s.orders[0].filled,
+            Some(arrive),
+            "the shelf is filled on the minute the word is told"
+        );
+        assert_eq!(
+            lamp(&sim, run.shelf, run.part),
+            (1, made),
+            "and the lamp on the station's shelf is the depot's whole one"
+        );
+        assert_eq!(
+            sim.get(carrier).room,
+            run.station,
+            "the word is told in the room the carrier walked into"
+        );
+        assert_eq!(
+            sim.get(keeper).room,
+            run.station,
+            "and heard by a keeper standing in that room, not met on the road"
+        );
+        println!(
+            "  {speaker} spoke the word m{}, {carrier} carried it over the cape, {keeper} heard it m{arrive}: {}",
+            spoke_at.time, told.detail
+        );
+        // How often the island reaches this on its own, with nothing set up for it:
+        // the same rule, a second seed, a fortnight. Measured and recorded here, not
+        // promised anywhere.
+        let mut island = Sim::new(7, VILLAGE);
+        island.advance(14 * 1440);
+        println!(
+            "  a second seed, a fortnight: {} words carried from one settlement to another",
+            island.s.stats.words
         );
     }
 }

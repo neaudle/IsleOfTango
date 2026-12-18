@@ -178,9 +178,22 @@ pub enum Payload {
         limit: u64,
     },
     /// A resident learned the bulletin: `channel` 0 radio, 1 quay notice,
-    /// 2 a neighbour, 3 the notice at a station reached on foot.
+    /// 2 a neighbour, 3 the notice at a station reached on foot, 4 a word
+    /// carried by hand from the settlement that had it.
     Heard {
         channel: u8,
+    },
+    /// One word given into a pair of hands in one settlement and told, by the
+    /// resident it is named for, in the one they walked to: `from` spoke it, `to`
+    /// is named for it, `room` is where it was spoken, and `issued` is the
+    /// bulletin it carries. It is the word's own life, not a mail system: there is
+    /// no box it is delivered to and no route it is put on, and a word whose
+    /// addressee is not where the carrier arrives is a word not told.
+    Word {
+        from: Id,
+        to: Id,
+        room: Id,
+        issued: Minute,
     },
     /// A boat put out: which, from where, to where, and the minutes it will take.
     Voyage {

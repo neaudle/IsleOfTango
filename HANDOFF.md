@@ -1,5 +1,94 @@
 # Development handoff
 
+## 18 December 2026 / FPostcards: a word is carried over the cape and told to the one keeper it names (done, one focused check, committed)
+
+Objective (overnight task FPostcards): attach ONE named message to a resident making an
+existing trip between two settlements, and prove with ONE focused test that the intended
+recipient learns it at the arrival and on no minute before. No mail network, no routing,
+no inbox, no new way of communicating. Worked in this checkout only, on
+`cline/continuous-20261217` at `74c6361`, all builds at `-j 2`.
+
+Landed, in the shape the island already has:
+
+* `state.rs::Word` + `Agent.word` + `Stats.words` - the word is a record in a pair of
+  hands: `from` (who spoke it), `to` (who it is named for, by id), `room` (where it was
+  spoken), `issued` (the bulletin it carries) and `said` (the `word/spoke` telling that
+  gave it in charge). It is carried by a resident, on a walk that was already written, and
+  it is in exactly one keeping at a time. All three additions are additive for saves.
+* `supply.rs::speak_word`, called from `lift_order` - on the minute the carrier stands in
+  the depot's room with the station's part in hand, the first resident standing in that
+  room who has the current bulletin leaves it with them, named for the keeper who keeps
+  the very shelf the part is for (posted to `carried.to`, the keeper `write_order` asks).
+  The word carries only what the speaker holds - `issued` is their own `Agent.heard` - so
+  nothing is composed for a walk, and a room with nobody in it is told nothing.
+* `supply.rs::carry_word`, called from `fill_order` - on the minute the carrier walks into
+  the station room, the resident the word is named for hears it, and hears it as news is
+  always heard here: `hear_bulletin(to, 4)` moves `Agent.heard`, the island's one field
+  for the bulletin, and `remember` puts the telling in their `memories`/`observations`;
+  `word/carried` (`Payload::Word`) names the speaker, the addressee, the room and the
+  bulletin, and is caused by the `word/spoke` telling. Where the addressee is not standing
+  in the room the carrier arrives at, the word is not told at all and stays in the
+  carrier's keeping for the next time those two are in one room.
+* `events.rs::Payload::Word` and one more `Payload::Heard` channel (4, "carried by hand
+  from over the water", the name read out in `forecast.rs::hear_bulletin`) - one typed
+  event for the word's own life, and one more entry on the list of channels the island
+  already reads news off. No box, no post, no route, no round, no reader, no inbox.
+* The consequence is an existing mechanic, not a new one: a resident who has the bulletin
+  is scored by it (`planning.rs` turns a resident without it away before a storm's worth
+  of work is scored, `errands.rs` offers an outing into a forecast gale only to a resident
+  who has it), so being told is being in that book. The focused test asserts the told
+  keeper is in it and that the keeper standing beside them was not told by the word.
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core the_keeper_a_word_is_named_for_hears_it_on_the_minute_the_carrier_walks_in`
+-> `1 passed, 0 failed` (126 filtered out); the same filter through `cargo test --locked
+-j 2 -p sim_core --lib ... -- --nocapture` prints "42 spoke the word m1993, 74 carried it
+over the cape, 77 heard it m2126: the day's weather told to Rafe Oyelaran as Pia Vale gave
+it, carried from the Ferry by Ned Crane". Its assertions are the focused check: the word is
+in the carrier's keeping from the minute it is spoken at the depot to the minute it is
+told, naming its speaker, its addressee, the room it was spoken in and the bulletin it
+carries; the addressee's `(memories, observations, heard)` is identical on every minute of
+the walked trip (their `heard` is 0 the whole way) and is the speaker's own issue minute on
+the arrival minute, one memory and one observation larger; the `word/carried` telling is a
+`weather/heard` channel-4 telling by that keeper, at that room, on that minute, parented on
+the speaking telling and naming all three residents in its detail; every channel-4 hearing
+in the run belongs to that keeper and to nobody else, while the carrier's own copy of the
+news came off the quay notice and not off the word in their keeping; `stats.words == 1`,
+two `word/*` tellings in the run (spoken once, told once), and no conversation anywhere in
+the run between carrier and addressee; and the walk the word rode is untouched - one lamp
+over the cape, one line of one book, `filled == Some(arrival)`, the depot's whole lamp on
+the station's own shelf. `python scripts/verify.py check` (with `cargo fmt --all --
+--check`) PASS. `python scripts/verify.py smoke` -> `189 passed, 1 failed` in 35.2s:
+`sim_core` 124 (this test included, where HEAD runs 123), `sim_doctor` 43 and 7 all pass,
+and the one failure is `sim_cli stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited`
+(panicking at `crates/sim_cli/src/stories.rs:847:5`) - the Harbor-filtered bench chronicle
+the reviewer note already gates `719163c` on, and which the Recover18, LightInspection,
+LightDutyLog and ShopSwapAndBarter entries measured failing the same way at HEAD. Not
+touched, not weakened, still open; this slice touches no `sim_cli` file.
+Limits kept as landed, and the measured one a later agent must know: one word per walk, one
+addressee, and the word is the weather the speaker holds - nothing is invented for the sake
+of a walk. It is told only where its addressee is standing when the carrier arrives; the
+addressee's co-present neighbours are told nothing by it, and keepers do go on taking the
+weather from each other and off the station's own board - the test measures that the word
+itself reaches exactly one pair of ears, not that the weather spreads by one path only.
+Only the depot end speaks and only the station end hears: `speak_word` is called from
+`lift_order`, so a word is carried out to a station and not back into the Bay. The island
+rarely arranges the meeting on its own: the test's own seed-7 fortnight of the whole island
+counted 0 carried words, because a resident who has the day's weather and is standing at
+the quay on the minute the lamp is lifted is a coincidence. The rule is landed and tested;
+the opportunity is not scheduled and nothing was invented to force it. Not run, on purpose
+(this slice's budget): the month scenario, the doctor, release builds, `integration`,
+`full`, any long trace, and any second seed beyond the fortnight inside the focused test.
+Transient evidence stays in the ignored `target/` (`fpw-unit.log`, `fpw-one.log`,
+`fpw-check.log`, `fpw-smoke.log`; the tiers' own logs are in `target/verify/`). For review:
+committed on `cline/continuous-20261217` directly on top of `74c6361` (ShopSwapAndBarter),
+no unrelated commit between them; nothing merged, nothing pushed, no other checkout
+touched, and `LighthousePurpose`'s worktree was left untouched, so a window without live
+overlap was never observed. Next, if picked up: let what a word brings be why a station
+asks early (`write_orders` reads shelves, not knowledge), let a word be spoken at the
+station and carried into the Bay (the same two rules, called from the home leg's
+`hand_in`/`fill_order`), then the Harbor bench chronicle the review blocks.
+
+
 ## 18 December 2026 / ShopSwapAndBarter: a workshop swaps its whole spare for a worked-out core carried in (done, one focused check, committed)
 
 Objective (overnight task ShopSwapAndBarter): at ONE workshop (the authored Forge in
