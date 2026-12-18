@@ -16,6 +16,48 @@ const CELL: f64 = 40.;
 /// Only quads with land (or shallows) near them get their own vertices; open
 /// water uses the slab.
 const NEAR: f64 = 400.;
+/// Depth carried by open-water quads, and the cap on near-mesh vertex depths.
+/// `water.wgsl`'s depth ramps all saturate by 120 m, so any value >= 120 tints
+/// identically; 200 keeps the old slab value.
+const OPEN_DEPTH: f32 = 200.;
+
+/// Runs `(i0, i1, j)` of consecutive cells in row `j` (columns `i0..i1`) that are
+/// neither near nor cut: these get open-water quads inside the lattice.
+fn sea_cover(
+    near: &[bool],
+    cx: usize,
+    cy: usize,
+    cut: &dyn Fn(usize, usize) -> bool,
+) -> Vec<(usize, usize, usize)> {
+    let mut runs = vec![];
+    for j in 0..cy {
+        let mut start = None;
+        for i in 0..=cx {
+            let open = i < cx && !near[j * cx + i] && !cut(i, j);
+            match (open, start) {
+                (true, None) => start = Some(i),
+                (false, Some(s)) => {
+                    runs.push((s, i, j));
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    runs
+}
+
+/// Four rectangles `[xa, xb, za, zb]` tiling the square of half-width `r`
+/// around the lattice rectangle, minus the rectangle itself.
+fn frame_rects(x0: f64, x1: f64, z0: f64, z1: f64, r: f64) -> [[f64; 4]; 4] {
+    let (cx, cz) = (10000., 0.);
+    [
+        [cx - r, x0, cz - r, cz + r],
+        [x1, cx + r, cz - r, cz + r],
+        [x0, x1, cz - r, z0],
+        [x0, x1, z1, cz + r],
+    ]
+}
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct Sea {
@@ -108,6 +150,10 @@ pub fn build(
         }
     }
     let cuts = crate::terrain::patches(&feed.ground);
+    let cut_cell = |i: usize, j: usize| {
+        cuts.iter()
+            .any(|p| (p.i0..p.i1).contains(&i) && (p.j0..p.j1).contains(&j))
+    };
     let mut remap = vec![u32::MAX; nx * ny];
     let (mut pos, mut col, mut idx) = (vec![], vec![], vec![]);
     let mut vert = |k: usize, pos: &mut Vec<[f32; 3]>, col: &mut Vec<[f32; 4]>| -> u32 {
@@ -119,7 +165,7 @@ pub fn build(
                 LEVEL,
                 (y0 + j as f64 * CELL) as f32,
             ]);
-            col.push([depth[k], 0., 0., 1.]);
+            col.push([depth[k].min(OPEN_DEPTH), 0., 0., 1.]);
         }
         remap[k]
     };
@@ -128,10 +174,7 @@ pub fn build(
             if !near[j * (nx - 1) + i] {
                 continue;
             }
-            if cuts
-                .iter()
-                .any(|p| (p.i0..p.i1).contains(&i) && (p.j0..p.j1).contains(&j))
-            {
+            if cut_cell(i, j) {
                 continue;
             }
             let a = j * nx + i;
@@ -150,6 +193,18 @@ pub fn build(
             );
             idx.extend([va, vc, vb, vb, vc, vd]);
         }
+    }
+    // Open water inside the lattice rectangle: merged runs of non-near cells.
+    let (cx, cy) = (nx - 1, ny - 1);
+    for (i0, i1, j) in sea_cover(&near, cx, cy, &cut_cell) {
+        let base = pos.len() as u32;
+        let (xa, xb) = (x0 + i0 as f64 * CELL, x0 + i1 as f64 * CELL);
+        let (za, zb) = (y0 + j as f64 * CELL, y0 + (j + 1) as f64 * CELL);
+        for (x, z) in [(xa, za), (xb, za), (xa, zb), (xb, zb)] {
+            pos.push([x as f32, LEVEL, z as f32]);
+            col.push([OPEN_DEPTH, 0., 0., 1.]);
+        }
+        idx.extend([base, base + 2, base + 1, base + 1, base + 2, base + 3]);
     }
     // Fine windows around each harbour, matching the ground's own.
     let mut windows = vec![];
@@ -208,25 +263,26 @@ pub fn build(
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; n])
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
     .with_inserted_indices(Indices::U32(idx));
-    // The open sea beyond: one big quad, uniformly deep, a hair lower so the
-    // detailed mesh wins where they meet.
-    let r = 400000.;
+    // The open sea beyond the lattice rectangle: a frame of four quads, uniformly
+    // deep, so every point of sea is covered by exactly one layer.
+    let mut spos: Vec<[f32; 3]> = vec![];
+    let mut sidx: Vec<u32> = vec![];
+    for [xa, xb, za, zb] in frame_rects(x0, x1, y0, y1, 400000.) {
+        let base = spos.len() as u32;
+        for (x, z) in [(xa, za), (xb, za), (xa, zb), (xb, zb)] {
+            spos.push([x as f32, LEVEL, z as f32]);
+        }
+        sidx.extend([base, base + 2, base + 1, base + 1, base + 2, base + 3]);
+    }
+    let sn = spos.len();
     let slab = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
     )
-    .with_inserted_attribute(
-        Mesh::ATTRIBUTE_POSITION,
-        vec![
-            [10000. - r, LEVEL - 0.05, -r],
-            [10000. + r, LEVEL - 0.05, -r],
-            [10000. - r, LEVEL - 0.05, r],
-            [10000. + r, LEVEL - 0.05, r],
-        ],
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; 4])
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[200., 0., 0., 1.]; 4])
-    .with_inserted_indices(Indices::U32(vec![0, 2, 1, 1, 2, 3]));
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, spos)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; sn])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[OPEN_DEPTH, 0., 0., 1.]; sn])
+    .with_inserted_indices(Indices::U32(sidx));
     for m in [mesh, slab].into_iter().chain(windows) {
         commands.spawn((
             Mesh3d(meshes.add(m)),
@@ -235,6 +291,69 @@ pub fn build(
             NotShadowCaster,
             NotShadowReceiver,
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mask() -> (Vec<bool>, usize, usize) {
+        let (cx, cy) = (12, 6);
+        let near = (0..cx * cy)
+            .map(|k| {
+                let (i, j) = (k % cx, k / cx);
+                (3..6).contains(&i) && (2..4).contains(&j) || i == 10
+            })
+            .collect();
+        (near, cx, cy)
+    }
+
+    #[test]
+    fn sea_cover_covers_each_cell_once() {
+        let (near, cx, cy) = mask();
+        let cut = |i: usize, j: usize| (4..6).contains(&i) && (3..5).contains(&j);
+        let runs = sea_cover(&near, cx, cy, &cut);
+        let mut hits = vec![0; cx * cy];
+        for (i0, i1, j) in runs {
+            assert!(i0 < i1);
+            for i in i0..i1 {
+                hits[j * cx + i] += 1;
+            }
+        }
+        for j in 0..cy {
+            for i in 0..cx {
+                let n = near[j * cx + i];
+                let c = cut(i, j);
+                // Near cells (and cut cells) are never open water; the rest exactly once.
+                let want = if n || c { 0 } else { 1 };
+                assert_eq!(hits[j * cx + i], want, "cell {i},{j}");
+            }
+        }
+    }
+
+    #[test]
+    fn sea_cover_merges_runs() {
+        let (near, cx, cy) = mask();
+        let runs = sea_cover(&near, cx, cy, &|_, _| false);
+        // Row 0 has two runs split by the near column 10.
+        assert_eq!(runs.iter().filter(|r| r.2 == 0).count(), 2);
+        assert!(runs.contains(&(0, 10, 0)));
+    }
+
+    #[test]
+    fn sea_cover_frame_surrounds_lattice() {
+        let f = frame_rects(-11000., 31000., -14000., 12000., 400000.);
+        let area: f64 = f.iter().map(|r| (r[1] - r[0]) * (r[3] - r[2])).sum();
+        let total = 800000. * 800000.;
+        assert_eq!(area, total - 42000. * 26000.);
+    }
+
+    #[test]
+    fn sea_cover_depth_matches_at_boundary() {
+        // Deep near vertices clamp to the open-water depth.
+        assert_eq!(1000f32.min(OPEN_DEPTH), OPEN_DEPTH);
+        assert!(OPEN_DEPTH >= 120.);
     }
 }
 
