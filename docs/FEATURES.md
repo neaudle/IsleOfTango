@@ -97,6 +97,7 @@ for the wishlist and [PROGRESS.md](../PROGRESS.md) for run evidence.
 - Headless CLI reports, saves, resumes, history archives and benchmarks.
 - CLI audit folding for events, failure reasons, service stock and resource flow.
 - CLI chronicle: daily and weekly summaries, event search and parent-chain traces (`--chronicle`, `--search`, `--trace`).
+- Island logbook (`--logbook`): see voyages and catches, boat repairs, changed plans after weather bulletins, goods and exchanges, and off-duty errands. Filter by name with `--follow` and open event numbers with `--trace`. Entries cover the observed interval and name catches only when the harvested resource was recorded.
 - egui inspector for the map and selected resident details.
 - Bevy 3D preview with resident following, camera controls and room inspection.
 - Seeded low heath and grass patches on the landscape; fruit in the upper meadow
@@ -146,9 +147,9 @@ A positive conversation with a trusted acquaintance can prompt a trial of their 
 
 ## Lunch away from home
 
-Residents eat a carried meal in their current room in 25 minutes, including at an empty counter. No additional serving or dining seat is required. A traveler can unpack food from a personal bag. A counter with surplus can supply one extra serving before a weekday shift even without a bag. Bag owners can also pack at other times. The meal planner sees stock at its current counter and relies on beliefs and retries elsewhere. While a portion is in hand the planner offers no other meal, so a packed lunch never replaces a counter visit; measured on seed 42, a portion is still eaten at hunger 238 and a morning check is never reached from the bag. Sleep and rest have separate fatigue effects. Serving supply still resets daily and packaged meals do not spoil.
+Residents eat a carried meal in their current room in 25 minutes, including at an empty counter. No additional serving or dining seat is required. A traveler can unpack food from a personal bag. A counter with surplus can supply one extra serving before a weekday shift even without a bag. Bag owners can also pack at other times. The meal planner sees stock at its current counter and relies on beliefs and retries elsewhere. While a portion is in hand the planner offers no other meal, so a packed lunch never replaces a counter visit; measured on seed 42, a portion is still eaten at hunger 238 and a morning check is never reached from the bag. At bedtime, a counter meal that would cover the overnight deficit gets the same priority boost as a due packed meal. Sleep and rest have separate fatigue effects. Serving supply still resets daily and packaged meals do not spoil.
 
-A person who owes someone a favor can return once to the original public meeting place to look for them. They may find the person busy or absent. The planner uses remembered locations and local access, without tracking a distant person.
+A person who owes someone a favor can return once to the original public meeting place to look for them. They may find the person busy or absent. The planner uses the remembered location and estimates an arrival within an hour of the original encounter's clock time. It checks availability on arrival.
 
 ## Reading connected events
 

@@ -42,9 +42,10 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Harvest {
+            resource: Some(resource),
             destination: Some(destination),
             ..
-        } if *destination == fish_room
+        } if *resource == fish && *destination == fish_room
     ));
     assert!(sim.s.events.back().unwrap().detail.contains("reach-cafe"));
 
