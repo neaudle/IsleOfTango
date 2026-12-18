@@ -67,6 +67,15 @@ impl Sim {
             {
                 return Err("invalid activity or belief reference".into());
             }
+            if a.carried.is_some_and(|asked| {
+                asked.kg == 0
+                    || asked.resource >= s.data.resources.len()
+                    || asked.from >= s.data.rooms.len()
+                    || asked.to >= s.data.rooms.len()
+                    || (asked.lifted != Minute::MAX && asked.lifted > s.clock.now)
+            }) {
+                return Err(format!("invalid carried material for resident {id}"));
+            }
         }
         let mut present = vec![BTreeSet::new(); s.data.rooms.len()];
         let mut reserved = vec![0; present.len()];
@@ -219,6 +228,19 @@ impl Sim {
 
             if let Some(k) = a.packed {
                 assert!(a.act == Eat && a.seat.is_none() && a.inventory[k].count > 0);
+            }
+            // A load carried for a deferred job is one hand-load of one real
+            // material, between two real rooms.
+            if let Some(asked) = a.carried {
+                assert!(
+                    asked.kg > 0
+                        && asked.kg <= crate::production::HAND_KG
+                        && asked.resource < self.s.data.resources.len()
+                        && asked.from < self.s.data.rooms.len()
+                        && asked.to < self.s.data.rooms.len()
+                        && (asked.lifted == Minute::MAX || asked.lifted <= self.s.clock.now),
+                    "invalid carried load for resident {i}: {asked:?}"
+                );
             }
             if a.act != Eat {
                 assert!(a.seat.is_none())

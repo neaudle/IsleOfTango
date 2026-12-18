@@ -15,6 +15,31 @@ pub enum Act {
     Talk,
     Assist,
     Wait,
+    /// Walking to a room for a material a deferred job is waiting on, and
+    /// walking back with it.
+    Fetch,
+}
+
+/// One material one pair of hands is carrying for one deferred job. It is
+/// written when the resident sets out, filled in when the load is lifted, and
+/// spent when it is put into the store of the room that asked for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Carried {
+    /// The material, as a resource ordinal.
+    pub resource: Id,
+    /// Kilograms in hand. The ask is the same record before the load is lifted.
+    pub kg: usize,
+    /// The room the material is lifted from.
+    pub from: Id,
+    /// The room whose work is waiting on it.
+    pub to: Id,
+    /// The choice that asked for it, as an event ordinal.
+    pub request: u64,
+    /// The deferred job it is meant to unblock, as a recipe ordinal.
+    pub recipe: Id,
+    /// The minute the load was lifted, or `usize::MAX` while this is only the
+    /// ask: the material is in the hands from that minute, not before.
+    pub lifted: Minute,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -72,6 +97,10 @@ pub struct Agent {
     pub end: u64,
     pub target: Id,
     pub plan: Option<Plan>,
+    /// The material a deferred job at this resident's own bench is waiting on,
+    /// asked for by name and carried by hand from the room that has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried: Option<Carried>,
     pub hunger: i32,
     pub fatigue: i32,
     pub strain: i32,
@@ -163,6 +192,9 @@ pub struct Stats {
     /// Kilograms carried from the source of a resource to the room that uses it.
     #[serde(default)]
     pub hauled: u64,
+    /// Kilograms carried by hand to a bench whose job was waiting on them.
+    #[serde(default)]
+    pub fetched: u64,
     pub events: u64,
     pub decisions: u64,
     pub completed: u64,
