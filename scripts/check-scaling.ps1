@@ -1,12 +1,16 @@
 [CmdletBinding()]
 param(
-    [string] $CliPath = (Join-Path $PSScriptRoot '../target/release/sim_cli.exe'),
+    [string] $CliPath = '',
     [ValidateRange(0, [long]::MaxValue)] [long] $Seed = 42,
     [ValidateRange(1, 365)] [int] $Days = 30,
     [ValidateRange(2, 64)] [int] $Workers = 4,
     [ValidateRange(1, 20)] [int] $Trials = 5,
-    [string] $OutputRoot = (Join-Path $PSScriptRoot '../target/scaling-checks')
+    [string] $OutputRoot = ''
 )
+# $PSScriptRoot is empty inside parameter defaults on Windows PowerShell 5.1, so default here.
+$root = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $CliPath) { $CliPath = Join-Path $root '../target/release/sim_cli.exe' }
+if (-not $OutputRoot) { $OutputRoot = Join-Path $root '../target/scaling-checks' }
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $binary = Get-Item -LiteralPath $CliPath

@@ -391,7 +391,11 @@ mod tests {
 
     #[test]
     fn a_broken_report_is_named_not_guessed() {
-        let path = std::env::temp_dir().join(format!("sim_doctor_broken_{}.json", file!().len()));
+        let path = std::env::temp_dir().join(format!(
+            "sim_doctor_broken_{}_{}.json",
+            std::process::id(),
+            file!().len()
+        ));
         std::fs::write(&path, "{\"seed\": 1}").unwrap();
         let args = ["--against".to_string(), path.to_string_lossy().into_owned()];
         let error = run(&args).err().unwrap().to_string();

@@ -1,8 +1,20 @@
 # Development handoff
 
+<<<<<<< HEAD
 ## Lighthouse weather notice
 
 The lighthouse yard carries the current weather bulletin for residents arriving by trail. The focused regression schedules a real walk from the Bay pier and checks the arrival minute, receiver, room and channel. The bulletin is still priced only against ferry legs.
+=======
+## 18 December 2026 / Build, test and integration latency (branch `claude/build-latency`, worktree ../IsleOfTango-buildspeed)
+
+Objective: cut development feedback latency, especially with several agents in separate worktrees. Evidence, tier definitions and limits live in [docs/BUILD.md](docs/BUILD.md); agents follow the verification rules in [AGENTS.md](AGENTS.md).
+
+- **Done and measured:** dev profile `opt-level=1` (sim_core suite 106 s -> 16 s; incremental sim_core rebuild still under 2 s), `rust-lld` linker, `default-members` that exclude the Bevy and egui crates, `scripts/verify.py` tiers (`check`, `unit`, `smoke`, `integration`, `full`) with machine-wide build/test slots and background mode, `scripts/new-worktree.ps1` that seeds a new worktree's `target\` (first `integration` run 273 s -> 74 s; first headless build 34 s vs 42-55 s), benchmark helpers (`bench-build.ps1`, `timings-summary.py`).
+- **Fixed on the way:** the sim_doctor isolation test looped 21 seeds serially (80 s); it now evaluates seeds in parallel with every per-seed assertion kept. A sim_doctor test wrote a temp file named without the process id, so concurrent worktrees deleted each other's file and failed at random; it is now per process. `cargo fmt` had drifted on `sim_preview/terrain.rs`; formatted so the `check` tier is green on main.
+- **Not adopted, with evidence:** sccache (no gain on headless builds; 15% on a cold Bevy build) and a shared `CARGO_TARGET_DIR` (Cargo trusts source mtimes for path crates, so a worktree can silently reuse another's differing build).
+- **Known limits:** `verify.py` is Windows-first (tested on Windows only). The `full` tier's replay check uses `pwsh` or falls back to Windows PowerShell. Opt-level 1 makes a cold Bevy build slower (see BUILD.md); graphics crates are only built by `integration`/`full` or `-p`.
+- **Next steps:** merge `claude/build-latency` to main after the final `full` run recorded in docs/BUILD.md; tell other agents to rebase (new `Cargo.toml` profile and `.cargo/config.toml`, new AGENTS.md verification rules). Remove scratch worktrees `../IsleOfTango-buildspeed-{b,c,d,base}` and branches `scratch/*` (not yet done if listed by `git worktree list`).
+>>>>>>> claude/build-latency
 
 ## TrailAid integration
 
