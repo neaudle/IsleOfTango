@@ -1,5 +1,9 @@
 # Development handoff
 
+## README quick start
+
+Objective: simplify the root README into a run guide with more tango and humor. Root README rewritten around the preview, VS Code, and two CLI examples. Included the intentional scope creep line. README links and diff passed validation. The static check passed on the first draft. The rebuilt CLI emitted Fulmar voyages and repairs with the documented filter. Preview inputs were checked against source and VS Code configuration. Both terminal examples and the Fulmar filter ran successfully. Smoke passed all 197 tests. The graphical launch was checked against source and configuration. No follow-up is pending for this documentation slice.
+
 ## Current integration candidate
 
 Objective to land the Codex island logbook and its simulation changes on main. The tested preview combination passed 214 tests. After individual lunches landed, integration exposed a routine-spread median of 0.780917 against the existing upper bound of 0.78. Adding a cost for the estimated walk on optional favor revisits brought the same seed-42 month to 0.779648 with eight contacts at minimum and nobody isolated. Main subsequently advanced to 284ff5f. The current candidate preserves its lighthouse and chronicle changes and reapplies the measured travel cost. Integration passed the unchanged monthly bounds and 216 tests. Two observer fixtures failed: Fulmar sailed and was repaired without a catch in the test window, and the weekly keepsake selection favored the later gifts. The tests now use separate filters to verify a real catch and a standalone find, while still checking Fulmar and the gift and stranding stories. The user requested immediate landing while the exact-tree integration rerun was pending. Read the integration worktree's verify status for its eventual result.
