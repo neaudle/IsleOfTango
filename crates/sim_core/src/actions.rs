@@ -697,7 +697,7 @@ impl Sim {
             Eat => {
                 if plan.packed.is_some() || self.s.data.index.counters[here].is_none() {
                     // Legacy v3 plans for home meals have no item ID.
-                    let Some(item) = plan.packed.or_else(|| self.carried_meal(i)) else {
+                    let Some(mut item) = plan.packed.or_else(|| self.carried_meal(i)) else {
                         return self.fail(i, "no carried meal");
                     };
                     if self.get(i).inventory[item].count == 0
@@ -706,6 +706,16 @@ impl Sim {
                         self.take_item_from_container(i, item, k);
                     }
                     let my_home = self.s.data.people[i].home;
+                    // Someone who walked home for a dish the household ate on
+                    // the way takes what the larder holds now.
+                    if self.get(i).inventory[item].count == 0
+                        && here == my_home
+                        && let Some(l) = self.larder(here)
+                        && self.s.container_inventory[l][item].count == 0
+                        && let Some(other) = self.larder_meal(here)
+                    {
+                        item = other;
+                    }
                     if self.get(i).inventory[item].count == 0
                         && here == my_home
                         && let Some(l) = self.larder(here)

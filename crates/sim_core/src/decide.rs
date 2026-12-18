@@ -28,6 +28,30 @@ const AGENDA_MINUTES: Minute = 300;
 /// How many options one provider may put forward of a kind.
 const OFFERS: usize = 3;
 
+/// "walk": the way to another room; flat for most options, a third of the real minutes for a meal.
+const WALK: &str = "walk";
+/// "walk home": a third of the real minutes from where they stand to their own larder.
+const WALK_HOME: &str = "walk home";
+/// "eating out": what a counter meal costs that a home meal does not; least at a workday midday, most at breakfast and supper.
+const EATING_OUT: &str = "eating out";
+/// "family table": a home meal is worth a little more when another of the household is in.
+const FAMILY_TABLE: &str = "family table";
+/// "appetite": hunger settles whether to eat and the costs only where, so the best meal offered is lifted back to what the counter alone was worth.
+const APPETITE: &str = "appetite";
+
+/// What the family table adds to a meal at home.
+const FAMILY: i32 = 8;
+
+/// The cost of eating at a counter at this hour: a meal near work is the
+/// habit of a workday midday, breakfast and supper are eaten at home.
+fn eating_out(hour: u64, workday: bool) -> i32 {
+    match hour {
+        11..=13 if workday => 4,
+        6..=8 | 17..=20 => 22,
+        _ => 12,
+    }
+}
+
 /// What a resident knows at the moment of deciding. Built once per decision
 /// and shared by every provider and bias.
 pub(crate) struct Ctx<'a> {
@@ -44,7 +68,8 @@ pub(crate) struct Ctx<'a> {
     pub service: Id,
     pub service_out: bool,
     pub avoid: bool,
-    /// A meal in hand, or in the larder of the home they are in.
+    /// A meal in hand, or in the larder of the home they are in. A larder
+    /// they are away from is weighed by `Body` beside the counter instead.
     pub packed: Option<Id>,
     pub bedtime: bool,
     /// What a shift is worth right now.
@@ -62,6 +87,23 @@ pub(crate) struct Offers<'a> {
 impl Offers<'_> {
     /// Offer one option. The walk to another room costs a little, and says so.
     pub fn add(&mut self, need: Need, act: Act, to: Id, score: i32, peer: Option<Id>) -> &mut Plan {
+        let walk = if self.cx.a.room == to { 0 } else { 6 };
+        self.add_walked(need, act, to, score, peer, WALK, walk)
+    }
+
+    /// Offer one option whose walk has been measured by its provider, and
+    /// is written on the reason under `name`.
+    #[allow(clippy::too_many_arguments)]
+    fn add_walked(
+        &mut self,
+        need: Need,
+        act: Act,
+        to: Id,
+        score: i32,
+        peer: Option<Id>,
+        name: &str,
+        walk: i32,
+    ) -> &mut Plan {
         let cx = self.cx;
         let mut why = Reason {
             provider: self.provider.into(),
@@ -70,9 +112,8 @@ impl Offers<'_> {
             base: score,
             ..Reason::default()
         };
-        let walk = if cx.a.room == to { 0 } else { 6 };
         if walk != 0 {
-            why.factors.push(("walk".into(), -walk));
+            why.factors.push((name.into(), -walk));
         }
         self.options.push(Plan {
             packed: if act == Eat { cx.packed } else { None },
@@ -157,13 +198,50 @@ impl Provider for Body {
                     + sim.travel_minutes(cx.i, p.home, counter.room);
             }
             let due = i64::from(a.hunger) + overnight as i64 > 430;
-            out.add(
-                Need::Food,
-                Eat,
-                counter.room,
-                a.hunger / 2 + if due { if bedtime { 270 } else { 250 } } else { 0 },
-                None,
-            );
+            let base = a.hunger / 2 + if due { if bedtime { 270 } else { 250 } } else { 0 };
+            // What the counter was worth while it was the only meal on offer.
+            let alone = base - if a.room == counter.room { 0 } else { 6 };
+            // Each meal pays its real walk, a third of the minutes.
+            let walk = |to: Id| {
+                if a.room == to {
+                    0
+                } else {
+                    (sim.travel_minutes(cx.i, a.room, to) / 3).clamp(1, 240) as i32
+                }
+            };
+            // Their own larder is theirs to know from anywhere: a meal waiting
+            // at home is weighed beside the counter, where there is a way home.
+            let home = (a.room != p.home && sim.s.data.route_for(cx.i, a.room, p.home).is_some())
+                .then(|| sim.larder_meal(p.home))
+                .flatten()
+                .map(|item| {
+                    let family = sim.s.data.people.iter().any(|q| {
+                        q.id != cx.i
+                            && q.home == p.home
+                            && q.machine.is_none()
+                            && sim.get(q.id).room == p.home
+                    });
+                    (item, walk(p.home), if family { FAMILY } else { 0 })
+                });
+            let to_counter = walk(counter.room);
+            let out_cost = eating_out(cx.hour, cx.workday);
+            let at_counter = base - to_counter - out_cost;
+            let best = home.map_or(at_counter, |(_, to_home, family)| {
+                at_counter.max(base - to_home + family)
+            });
+            // The costs set the two meals against each other, never a meal
+            // against the rest of the day: a meal that is due beats leisure,
+            // work and sleep exactly as it did.
+            let appetite = (alone - best).max(0);
+            let o = out.add_walked(Need::Food, Eat, counter.room, base, None, WALK, to_counter);
+            nudge(o, EATING_OUT, -out_cost);
+            nudge(o, APPETITE, appetite);
+            if let Some((item, to_home, family)) = home {
+                let o = out.add_walked(Need::Food, Eat, p.home, base, None, WALK_HOME, to_home);
+                o.packed = Some(item);
+                nudge(o, FAMILY_TABLE, family);
+                nudge(o, APPETITE, appetite);
+            }
         }
     }
 }
@@ -1357,6 +1435,202 @@ mod tests {
         crate::tests::relocate(&mut sim, 0, first.to);
         assert_ne!(sim.choose(0).0.to, first.to);
     }
+    /// Every room the resident may stand in away from home, with the minutes
+    /// home and the minutes to the farther of the two counters of its town.
+    fn home_meal_rooms(sim: &Sim, i: Id) -> Vec<(Id, Minute, Minute)> {
+        let d = &sim.s.data;
+        let home = d.people[i].home;
+        (0..d.rooms.len())
+            .filter(|&r| {
+                r != home
+                    && d.can_enter(i, r)
+                    && !matches!(d.rooms[r].portal, Portal::Sea)
+                    && d.route_for(i, r, home).is_some()
+            })
+            .filter_map(|r| {
+                let town = &d.index.towns[d.district(r)];
+                let mut counter = 0;
+                for k in [town.primary, town.backup] {
+                    d.route_for(i, r, d.objects[k].room)?;
+                    counter = counter.max(sim.travel_minutes(i, r, d.objects[k].room));
+                }
+                Some((r, sim.travel_minutes(i, r, home), counter))
+            })
+            .collect()
+    }
+
+    /// The room nearest the resident's home, a short walk from the door.
+    fn home_meal_near(sim: &Sim, i: Id) -> Id {
+        home_meal_rooms(sim, i)
+            .into_iter()
+            .filter(|&(_, home, _)| home <= 30)
+            .min_by_key(|&(r, home, _)| (home, r))
+            .expect("a room a short walk from home")
+            .0
+    }
+
+    /// A room far from home with both counters much nearer: the resident's own
+    /// workplace where it lies that far out, else the room that is farthest.
+    fn home_meal_far(sim: &Sim, i: Id) -> Id {
+        let rooms = home_meal_rooms(sim, i);
+        let job = sim.s.data.people[i].job;
+        let far = |x: &&(Id, Minute, Minute)| x.1 >= x.2 + 90;
+        rooms
+            .iter()
+            .find(|x| x.0 == job && far(x))
+            .or_else(|| {
+                rooms
+                    .iter()
+                    .filter(far)
+                    .max_by_key(|x| (x.1 - x.2, std::cmp::Reverse(x.0)))
+            })
+            .expect("a room far from home with a counter near")
+            .0
+    }
+
+    /// Seed 42 with the first resident who keeps a larder stood in the room
+    /// `pick` finds for them: hungry enough that a meal is due, otherwise at
+    /// ease, empty-handed, and with one cooked dish in the larder if `stocked`.
+    fn home_meal_scene(stocked: bool, pick: fn(&Sim, Id) -> Id) -> (Sim, Id, Id) {
+        let scout = Sim::new(42, VILLAGE);
+        let i = (0..scout.agents.len())
+            .find(|&i| {
+                let p = &scout.s.data.people[i];
+                p.machine.is_none() && scout.larder(p.home).is_some()
+            })
+            .expect("a resident who keeps a larder");
+        let room = pick(&scout, i);
+        let (mut s, mut people) = Sim::initial_state(42, VILLAGE);
+        let larder = s.data.index.larders[s.data.people[i].home].unwrap();
+        let meal = s
+            .data
+            .items
+            .iter()
+            .position(|m| m.category == "meal")
+            .unwrap();
+        s.container_inventory[larder][meal].count = usize::from(stocked);
+        let a = &mut people[i];
+        a.room = room;
+        a.target = room;
+        a.inventory.fill(ItemStack::default());
+        (a.hunger, a.fatigue, a.strain, a.cold, a.mood) = (390, 0, 0, 0, 0);
+        (Sim::restore(s, people).unwrap(), i, meal)
+    }
+
+    /// What a named factor moved an option by, or 0 where it is not listed.
+    fn home_meal_factor(o: &Plan, name: &str) -> i32 {
+        let why = o.why.as_ref().unwrap();
+        why.factors.iter().filter(|f| f.0 == name).map(|f| f.1).sum()
+    }
+
+    #[test]
+    fn home_meal_close_to_home_beats_the_cafe_at_supper() {
+        let (mut sim, i, meal) = home_meal_scene(true, home_meal_near);
+        sim.s.clock.now = 18 * 60 + 30;
+        let home = sim.s.data.people[i].home;
+        let (plan, trace, weighed, _) = sim.choose(i);
+        assert_eq!(
+            (plan.act, plan.to, plan.packed),
+            (Eat, home, Some(meal)),
+            "{trace}"
+        );
+        assert!(home_meal_factor(&plan, WALK_HOME) < 0, "{trace}");
+        // The counter was weighed beside it, and lost by eating out at supper.
+        let counter = weighed
+            .iter()
+            .find(|o| o.act == Eat && o.packed.is_none())
+            .unwrap_or_else(|| panic!("the counter is still offered: {trace}"));
+        assert!(sim.s.data.index.counters[counter.to].is_some(), "{trace}");
+        assert_eq!(home_meal_factor(counter, EATING_OUT), -22, "{trace}");
+        assert_eq!(trace.matches("act: Eat").count(), 2, "{trace}");
+        // Someone of the household at the table is worth a little more.
+        let family = sim.s.data.people.iter().any(|q| {
+            q.id != i && q.home == home && q.machine.is_none() && sim.get(q.id).room == home
+        });
+        assert_eq!(
+            home_meal_factor(&plan, FAMILY_TABLE),
+            if family { FAMILY } else { 0 },
+            "{trace}"
+        );
+        // Named on the reason a reader is shown.
+        let told = plan.why.as_ref().unwrap().explain();
+        assert!(told.contains(WALK_HOME), "{told}");
+    }
+
+    #[test]
+    fn home_meal_workday_lunch_near_work_goes_to_the_counter() {
+        let (mut sim, i, meal) = home_meal_scene(true, home_meal_far);
+        sim.s.clock.now = 12 * 60 + 30;
+        assert!(sim.s.clock.now / 1440 % 7 < 5, "a workday");
+        let home = sim.s.data.people[i].home;
+        let (plan, trace, weighed, _) = sim.choose(i);
+        assert_eq!((plan.act, plan.packed), (Eat, None), "{trace}");
+        assert_ne!(plan.to, home, "{trace}");
+        assert!(sim.s.data.index.counters[plan.to].is_some(), "{trace}");
+        // A meal near work at midday is the habit: eating out costs least.
+        assert_eq!(home_meal_factor(&plan, EATING_OUT), -4, "{trace}");
+        // The larder was weighed too, and lost by the long walk to it.
+        let larder = weighed
+            .iter()
+            .find(|o| o.act == Eat && o.to == home)
+            .unwrap_or_else(|| panic!("the home meal is offered: {trace}"));
+        assert_eq!(larder.packed, Some(meal), "{trace}");
+        assert!(
+            home_meal_factor(larder, WALK_HOME) < home_meal_factor(&plan, WALK) - 4,
+            "{trace}"
+        );
+    }
+
+    #[test]
+    fn home_meal_empty_larder_still_offers_the_counter() {
+        let (mut sim, i, _) = home_meal_scene(false, home_meal_near);
+        sim.s.clock.now = 18 * 60 + 30;
+        let (plan, trace, _, _) = sim.choose(i);
+        assert_eq!((plan.act, plan.packed), (Eat, None), "{trace}");
+        assert!(sim.s.data.index.counters[plan.to].is_some(), "{trace}");
+        assert_eq!(trace.matches("act: Eat").count(), 1, "{trace}");
+        // With nothing at home to weigh it against, the counter is worth what
+        // it always was: its costs are named, and appetite carries them.
+        assert_eq!(home_meal_factor(&plan, EATING_OUT), -22, "{trace}");
+        let flat = if sim.get(i).room == plan.to { 0 } else { -6 };
+        assert_eq!(
+            [WALK, EATING_OUT, APPETITE]
+                .iter()
+                .map(|name| home_meal_factor(&plan, name))
+                .sum::<i32>(),
+            flat,
+            "{trace}"
+        );
+        // A meal that is due still beats everything else on offer.
+        assert!(plan.why.as_ref().unwrap().base >= 390 / 2 + 250, "{trace}");
+    }
+
+    #[test]
+    fn home_meal_walked_home_is_taken_from_the_larder() {
+        let (mut sim, i, meal) = home_meal_scene(true, home_meal_near);
+        let home = sim.s.data.people[i].home;
+        let larder = sim.larder(home).unwrap();
+        let (plan, trace, _, _) = sim.choose(i);
+        assert_eq!(
+            (plan.act, plan.to, plan.packed),
+            (Eat, home, Some(meal)),
+            "{trace}"
+        );
+        sim.run_plan(i, plan);
+        // The walk home, leg by leg, then the meal itself.
+        for _ in 0..40 {
+            if sim.get(i).hunger < 390 {
+                break;
+            }
+            let end = sim.get(i).end;
+            sim.advance(end);
+        }
+        assert_eq!(sim.get(i).room, home);
+        assert_eq!(sim.container_item_count(larder, meal), Some(0));
+        assert_eq!(sim.get(i).inventory[meal].count, 0);
+        assert!(sim.get(i).hunger < 390, "the meal was eaten at home");
+    }
+
     #[test]
     fn a_counter_meal_can_win_against_sleep_to_cover_a_long_morning_walk() {
         // Recreate a choice the year-scale experiment produced at the Reach counter.
