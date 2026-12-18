@@ -542,6 +542,11 @@ impl Sim {
         let part = duty.needs.filter(|&need| need == run.part)?;
         (duty.room == room).then_some((part, run.shelf))
     }
+    /// Whether the station's own shelf holds the lamp its light is trimmed with.
+    pub(super) fn lighthouse_lit(&self) -> bool {
+        self.supply_run()
+            .is_some_and(|run| self.stock(run.shelf, run.part) > 0)
+    }
     /// Whether this shift has what it is named for. Everything that does not
     /// name a part is kept exactly as it always was.
     pub(super) fn light_kept(&self, i: Id, room: Id) -> bool {
@@ -593,6 +598,30 @@ mod tests {
     /// of the part its duties are named for, the bay depot is asked for one, a
     /// keeper walks the cape road for it, and the depot's own lamp is carried
     /// over and put on the shelf once. The order stays in the book closed.
+    #[test]
+    fn a_lit_lighthouse_halves_the_fog_delay_on_the_ferry() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let run = sim.supply_run().unwrap();
+        let ferry_room = crate::tests::room(&sim.s.data, "bay-ferry");
+        let local = sim.s.data.district(ferry_room);
+        let other = sim.s.data.index.towns[(local + 1) % 2].center;
+        // Find a foggy minute and compare the leg with the shelf empty and stocked.
+        let foggy = (0..90 * 1440)
+            .step_by(60)
+            .find(|&t| sim.weather_at(t).fog)
+            .expect("fog in 90 days");
+        sim.s.clock.now = foggy;
+        sim.s.container_inventory[run.shelf][run.part].count = 0;
+        assert!(!sim.lighthouse_lit());
+        let dark = sim.leg_minutes(ferry_room, other);
+        sim.s.container_inventory[run.shelf][run.part].count = 1;
+        assert!(sim.lighthouse_lit());
+        let lit = sim.leg_minutes(ferry_room, other);
+        let delay = sim.s.data.ferry_fog_delay(ferry_room);
+        assert!(delay >= 2, "authored ferry fog delay");
+        assert_eq!(dark - lit, delay - delay / 2);
+    }
+
     #[test]
     fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
         let mut sim = Sim::new(42, VILLAGE);

@@ -369,7 +369,14 @@ impl Sim {
             ferry.map_or(36, |ferry| {
                 self.s.data.ferry_minutes(ferry)
                     + if self.weather().fog {
-                        self.s.data.ferry_fog_delay(ferry)
+                        // Under a lit lighthouse the skipper finds the quay in
+                        // half the time the fog would otherwise cost.
+                        let delay = self.s.data.ferry_fog_delay(ferry);
+                        if self.lighthouse_lit() {
+                            delay / 2
+                        } else {
+                            delay
+                        }
                     } else {
                         0
                     }
@@ -455,6 +462,10 @@ impl Sim {
                 let next_boat = self.ready_boat_for(here, leisure);
                 if self.rough_water(next, next_boat) {
                     let delay = 180 - self.s.clock.now % 180;
+                    // Everyone sent back from the slip by the same sea has
+                    // taken the same disappointment together.
+                    let wind = self.weather().wind_kmh;
+                    self.share_hardship(i, wind);
                     return self.fail_after(i, "too rough to put out", delay);
                 }
             } else if at_sea {

@@ -359,7 +359,7 @@ impl Sim {
                 self.remember(
                     x,
                     event,
-                    format!("stuck at the ferry with #{y}, trust +{trust}"),
+                    format!("held back by the wind with #{y}, trust +{trust}"),
                 );
             }
         }
@@ -393,6 +393,25 @@ mod stranded_tests {
         let (a, b, trust) = pair.expect("no pair was stranded together in 60 days");
         assert!(sim.get(a).bonds[&b].trust >= trust.min(1) || sim.get(a).bonds[&b].familiar > 0);
     }
+}
+
+#[test]
+fn crews_turned_back_from_the_slip_by_rough_water_bond_too() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut last = 0;
+    let mut at_slip = 0;
+    for day in 1..=90 {
+        sim.advance(day * 1440);
+        for e in sim.s.events.iter().filter(|e| e.id > last) {
+            if matches!(e.payload, Payload::Stranded { .. })
+                && !matches!(sim.s.data.rooms[e.room].portal, Portal::Ferry)
+            {
+                at_slip += 1;
+            }
+        }
+        last = sim.s.stats.events;
+    }
+    assert!(at_slip > 0, "nobody bonded over a sea turned them back");
 }
 
 #[test]

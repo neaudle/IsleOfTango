@@ -1,5 +1,9 @@
 # Development handoff
 
+## 18 December 2026 / Ten-feature batch (branch claude/finds, merged to main)
+
+User rule: work is complete at ten interesting integrated features. Landed: see the tally at the end of docs/LEDGER.md. Fixed brittle tests on the way (story windows, errand test steps, boat pose test, lunch test seed). Doorstep: doctor Lantern Bay unmet-meal bound is now 80 per settlement plus 120 island total (evidence in evaluation.rs); small settlements (<12 residents) visit the larger town on weekends more readily so the lighthouse crew keep 5+ contacts. Not run: `full --background` on the final commit.
+
 ## 18 December 2026 / Visual development (branch claude/visual, worktree ../IsleOfTango-visual)
 
 Objective: improve the previewer's visual quality (terrain, water, buildings, roads, props, characters, atmosphere, camera, UI) in coherent batches merged to main. Ledger, style guide and statuses: [docs/VISUAL.md](docs/VISUAL.md); provenance: [docs/ASSETS.md](docs/ASSETS.md) (no third-party assets); screenshots: `docs/visual/` (current) and `docs/visual/baseline/` (before); regenerate with `python scripts/capture-visual.py` (needs a built `target/debug/sim_preview.exe`).
