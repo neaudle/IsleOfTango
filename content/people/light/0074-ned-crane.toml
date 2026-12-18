@@ -1,0 +1,31 @@
+key = "ned-crane"
+
+[identity]
+name = "Ned Crane"
+age = 58
+body = "human"
+role = "head keeper"
+
+[place]
+home = "light-quarters"
+job = "light-tower"
+
+[personality]
+social = 22
+duty = 71
+community = 38
+trust = 15
+likes = "chess"
+dislikes = "careless logs"
+
+[story]
+task = "check the lens"
+goal = "keep the light until relieved"
+history = "Served a decade on the mainland lights before taking the cape"
+memory = "Ola found a flaw in the lens cap"
+
+[relations]
+friend = "ola-brandt"
+
+[craft]
+skill = "charts"

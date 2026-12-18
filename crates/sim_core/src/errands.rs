@@ -86,7 +86,9 @@ impl Sim {
             // Open air wants daylight for the whole of it.
             if !e.indoor {
                 let lit = match (light.sunrise, light.sunset) {
-                    (Some(rise), Some(set)) => minute + out >= rise as u64 && end + 10 <= set as u64,
+                    (Some(rise), Some(set)) => {
+                        minute + out >= rise as u64 && end + 10 <= set as u64
+                    }
                     _ => light.hours > 0.0,
                 };
                 if !lit {
@@ -106,9 +108,8 @@ impl Sim {
             } else {
                 -(done.min(6) as i64) * 2
             };
-            let gale = e.storm
-                && heard
-                && self.expected_gale(now, now + 360, ERRAND_WIND).is_some();
+            let gale =
+                e.storm && heard && self.expected_gale(now, now + 360, ERRAND_WIND).is_some();
             let appeal = a.interest[family] as i64 / 8
                 + self.skill_level(i, Domain::ALL[family]) as i64 * 4
                 + a.efficacy[family] as i64 / 32
@@ -137,7 +138,8 @@ impl Sim {
         let gale = !e.indoor && weather.wind_kmh > ERRAND_WIND;
         // Whether anything came of it is the day's: a seeded roll that skill
         // helps and weather spoils. Nobody is promised a find.
-        let chance = (55 + skill.min(10) * 4) as i64 - if wet { 25 } else { 0 } - if gale { 15 } else { 0 };
+        let chance =
+            (55 + skill.min(10) * 4) as i64 - if wet { 25 } else { 0 } - if gale { 15 } else { 0 };
         let good = ((draw(self.s.seed, i, now + k as u64) % 100) as i64) < chance;
         let d = minutes as i32;
         let body = &self.s.data.bodies[self.s.data.people[i].body];
@@ -263,7 +265,10 @@ mod tests {
             sim.advance(end);
             guard += 1;
         }
-        assert!(sim.get(0).errands.contains_key(&k), "the errand never settled");
+        assert!(
+            sim.get(0).errands.contains_key(&k),
+            "the errand never settled"
+        );
         assert_eq!(sim.get(0).errand, None);
         assert!(sim.get(0).memories.len() > before);
         assert!(sim.state().events.iter().any(|e| e.actor == 0

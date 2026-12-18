@@ -1,0 +1,7 @@
+key = "light-fog-house-compressor"
+room = "light-fog-house"
+name = "Servicing the air line"
+line = "bled and greased the compressor lines"
+stance = "bench"
+minutes = 100
+effort = 120

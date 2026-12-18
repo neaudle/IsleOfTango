@@ -1,0 +1,7 @@
+key = "kitt-store-freight"
+room = "kitt-store"
+name = "Unloading freight"
+line = "carried the ferry freight in from the pier"
+stance = "carry"
+minutes = 100
+effort = 120

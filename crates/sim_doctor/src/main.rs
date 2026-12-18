@@ -8,7 +8,7 @@ const HELP: &str = "\
 sim_doctor: measure a simulated world and report behavioural findings
 
   cargo run --release -p sim_doctor -- --seed 42 --days 7 [--scenario baseline]
-      [--people 74] [--chunk 15] [--workers 1] [--stall-minutes 360]
+      [--people 89] [--chunk 15] [--workers 1] [--stall-minutes 360]
       [--failure-loop 4] [--reversals 3] [--against earlier.json] [--json] [--check]
       [--resident 50 | --watch 50 [--every 60]] [--list]
 

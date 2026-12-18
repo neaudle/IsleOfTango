@@ -40,3 +40,7 @@ Things refer to each other by `key`, never by position. Keys are unique within a
 Those indices (persistent ids) come from the order of file names within a kind, so every file is `NNNN-key.toml`. Give a new thing the next number; leave existing numbers alone, even when the new thing belongs to an earlier district, because renumbering changes every id after it. The folder a file sits in does not affect order.
 
 Update `VILLAGE` in [lib.rs](../crates/sim_core/src/lib.rs) when growing the roster. Run `cargo test --release -p sim_core --locked`. For structural edits compare fresh seed-42 month saves before and after. See [world constraints](../docs/WORLD.md) before adding setting details.
+
+## Stations and islands
+
+A settlement away from the villages is still a settlement: its own `world/settlements/` file, two counters in `services/`, rooms under `rooms/<key>/`, residents under `people/<key>/` and duties for its workplaces. It is entered one of two ways. A **station** on this island has a centre room with `portal = "trail"` whose `parent` is a room of the town it is walked from; leave `trail` out and the kernel lays the road between the two settlements as its path (`outposts.rs`). An **island** has a room with `portal = "ferry"` whose parent is a room on the home shore; `ferry = { capacity, max_wind_kmh, fog_delay_minutes, minutes }` where `minutes` is the clear-weather crossing (36 when left out). A landmark within 1,500 m of a station's centre belongs to it and its expedition work ends at the station. Raise `VILLAGE` in `lib.rs` for new residents.

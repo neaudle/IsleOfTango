@@ -27,6 +27,23 @@ Objective: record the user's taste decisions so later slices follow them. No cod
 8. Wanted: residents have little adventures and off-work tasks (errands, small personal projects, outings with a point), beyond today's pastimes. Not designed yet; should reuse outposts, packed meals, weather news and the named places, and never script outcomes.
 
 Next: pick one slice (weather news channels plus shared-hardship bonding is the highest story value), implement, measure with the doctor, update docs/FEATURES.md.
+## 17 December 2026 / Manned stations and a second island (branch `islands`, worktree ../IsleOfTango-islands)
+
+Objective (user): "just the two villages seems bare": man other places on the island, such as a lighthouse, and bring a second island in. Plan: a new settlement is the unit (the kernel already supports a third town). (1) Storm Cape Light: lighthouse station reached on foot from Lantern Bay by an authored trail room whose path is computed from the road network. (2) Kittiwake Island: a hamlet across the water on its own ferry leg, with its own crossing time. Names are plain English local inventions, not Unangax pseudo-terms.
+
+Worktree note: the main tree had another session's uncommitted `errands` work and did not build, so this branch was cut from 3fc5d3c in a separate worktree. Merge by rebasing on main; kernel edits here are small (ferry minutes, trail rooms for stations).
+
+Done and verified (release, locked): sim_core 100 tests, full workspace green (sim_doctor 43 + 7 + 6, sim_cli 11, sim_preview).
+- Kernel: `FerryService.minutes` (serde default 36, read by `leg_minutes`); `outposts.rs::lay_station_trails` lays the road between two settlements as an authored trail-centre room's path; `Ground` gives a station centre a foundation; `Resource.field` falls back to the centre of a station that annexes the landmark (Storm Cape driftwood now ends at the lighthouse).
+- Content: settlements `light` (Storm Cape Light: 8 rooms, 5 residents, ids 74 to 78) and `kittiwake` (Kittiwake Island: 12 rooms plus `bay-isle-pier`, 10 residents, ids 79 to 88), services 4 to 7, duties 102 to 138. `VILLAGE` is 89. Doctor: `report.settlements` 4, `--people 89`, `entropy_median` re-baselined 0.78 to 0.76 (+/- 0.02). The measured 0.760 is composition, since 15 residents live in towns of four to eight places; original residents are not disturbed (61 hours in a month at the lighthouse, none at the island).
+- Preview: hand-placed piers, sheds and scattered trees are gated to Kettle Reach and Lantern Bay (`scene.rs::hand_placed`). Captures `--capture-town 27700 -4300 350` and `17450 9300 450` show the lighthouse yard with its trail to the bay and the island as a flat islet with buildings and paths.
+- Evidence (`cargo run --release -p sim_cli --example stations -- 42 90`): everyone lives, works, eats and sleeps at their station; no starvation. 90 days seed 42: original residents hungry checks 99 (worst 28), new residents 48 (worst 21, the lighthouse storekeeper); seed 7: 69 and 15. Island landing used (77 resident-hours), 645 wind suspensions in 90 days island-wide.
+
+Known issues / limits: the stations have no harvests, recipes or tools of their own; nobody from the villages uses the Kittiwake ferry (only its people cross); the island has no relief (flat foundation pad); the ferry is a jump, not a leg over water; `production.rs` still assumes 36 minutes for a cross-district haul; hand-placed decor for the two villages still uses fixed coordinates.
+
+Branch: `islands` in worktree `../IsleOfTango-islands` (cut from 3fc5d3c). The main tree has another session's uncommitted `errands` work that did not build; merge by rebasing, expect conflicts only in lib.rs (`VILLAGE`, `mod`), HANDOFF.md and docs.
+
+Next: give the stations work that matters (a lamp or fog signal that warns the ferry in bad weather; a supply boat run that carries tools and food), let village residents visit or be posted to Kittiwake, make the ferry a leg over water, add a manned Radar Mast Hill weather post and Old Airstrip crew, then archipelago ids (decision 0003 slice 5).
 
 ## 17 December 2026 / Work expeditions: basalt is cut at Basalt Cut
 

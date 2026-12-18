@@ -1,0 +1,7 @@
+key = "kitt-hall-notices"
+room = "kitt-hall"
+name = "Writing the notices"
+line = "wrote the island notices and the tide table up"
+stance = "desk"
+minutes = 100
+effort = 50

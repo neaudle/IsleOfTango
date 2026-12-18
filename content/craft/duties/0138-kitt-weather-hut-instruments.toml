@@ -1,0 +1,7 @@
+key = "kitt-weather-hut-instruments"
+room = "kitt-weather-hut"
+name = "Servicing the instruments"
+line = "cleaned and recalibrated the gauges at the bench"
+stance = "bench"
+minutes = 100
+effort = 100

@@ -36,6 +36,12 @@ const PAINT: [u32; 6] = [0xb95740, 0xf1b851, 0x4d8686, 0x66849b, 0x973f39, 0xd9c
 pub fn color(c: u32) -> Color {
     Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
+/// Piers, sheds and scattered trees are laid out by hand for the two towns
+/// first built. A station or island has only its rooms and its ground.
+fn hand_placed(key: &str) -> bool {
+    matches!(key, "reach" | "bay")
+}
+
 fn sunbeam_visor() -> Mesh {
     // Cross-sections follow the broad brow into the downturned tip.
     // The face is one continuous shell, not overlapping spheres.
@@ -231,7 +237,7 @@ pub fn setup(
         .build(),
     ));
     // Warm dock fixtures make each pier legible even when the town goes dark.
-    for town in &d.settlements {
+    for town in d.settlements.iter().filter(|t| hand_placed(&t.key)) {
         for z in [358., 383.] {
             commands.spawn((
                 PierLight,
@@ -288,7 +294,7 @@ pub fn setup(
         Vec3::new(160000., 1., 120000.),
         None,
     );
-    for town in &d.settlements {
+    for town in d.settlements.iter().filter(|t| hand_placed(&t.key)) {
         let x = town.origin_x as f32;
         for k in 0..390 {
             let p = Vec3::new(

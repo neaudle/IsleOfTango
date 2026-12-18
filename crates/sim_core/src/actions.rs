@@ -341,12 +341,13 @@ impl Sim {
             return regional_minutes(leg.length(), leg.ascent());
         }
         if self.s.data.district(next) != self.s.data.district(here) {
-            36 + ferry.map_or(0, |ferry| {
-                if self.weather().fog {
-                    self.s.data.ferry_fog_delay(ferry)
-                } else {
-                    0
-                }
+            ferry.map_or(36, |ferry| {
+                self.s.data.ferry_minutes(ferry)
+                    + if self.weather().fog {
+                        self.s.data.ferry_fog_delay(ferry)
+                    } else {
+                        0
+                    }
             })
         } else {
             self.walk_minutes(here, next).unwrap_or_else(|| {

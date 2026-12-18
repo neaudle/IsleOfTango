@@ -126,6 +126,7 @@ fn wild_places_are_walked_out_to() {
             ["ridge-trail", "north-point", "upper-meadow", "strand"]
                 .iter()
                 .any(|k| s.s.data.rooms[j].key.ends_with(k))
+                && ["reach", "bay"].contains(&s.s.data.rooms[j].town.as_str())
         })
         .collect();
     assert_eq!(wild.len(), 4);
