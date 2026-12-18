@@ -1,5 +1,63 @@
 # Development handoff
 
+## 17 December 2026 / Done: a favor that sends somebody walking
+
+Objective on this branch (task TrailAid, one slice, this checkout only): trace an
+accepted favor into a later decision taken at another location, joined by the
+kernel's own event ids and not by proximity. The reader already tells a favor that
+was repaid and a return visit that found nobody in; what it cannot yet tell is the
+choice to set out - the evening decision, written at the room the resident is
+standing in, to walk back to the room the help was done in. Plan: have the kernel
+name the accepted exchange's id as the cause of that decision
+(`knowledge.rs:reason`, the same way `planning.rs:156-177` scores the option and
+`actions.rs:398-418` logs the arrival), let `sim_cli/src/stories.rs` join the
+decision to the favor by that id, and tell the pair as one story. Cap builds and
+tests at `-j 2`; one short focused test per side; no release build, no year rerun,
+no push, no second worktree.
+
+Status: done and verified in this pass; the slice is committed on this branch.
+
+The kernel now names the accepted exchange's own id as the reason of the evening
+choice that sends the owed resident back to the room the help was done in
+(`knowledge.rs:reason`), which is what `planning.rs:156-177` scores and
+`actions.rs:398-418` later logs an arrival against; `sim_cli/src/stories.rs` keeps
+each unrepaid accepted help under its own id, joins a `Personal` decision to the
+help only when that id is among the decision's parents, and tells the pair as one
+"A favor that sent them walking" story naming both rooms and both ids.
+
+Evidence, all at this tree with `-j 2`:
+`social::a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on` passed
+(63 choices walked back to a favor in 15 days at seed 7; it asserts the chooser is
+the owed resident, the peer is the helper, the chosen room is the room the help was
+done in, the room the choice is written in differs from it, and the choice is a day
+or more after the help). `stories::a_walk_sent_by_a_favor_is_told_only_where_the_favor_is_named`
+passed, and the join was shown to bind, not to be vacuous: replacing the
+cause-id lookup in `stories.rs` with a guess from the favor that resident most
+recently owed makes that test fail at its own assertion `no cause written, no walk
+joined` (`stories.rs:1672`), and the edit was reverted - `git diff --stat` returns
+to the pre-mutation counts, so `stories.rs` is byte-identical to the verified draft.
+The whole kernel suite passes at the new rule (97 tests, run in four chunks to keep
+each command short), all 16 `sim_cli` binary tests pass, and
+`cargo fmt --all -- --check` is clean. Two debug runs of
+`cargo run -j 2 -q -p sim_cli -- --seed 7 --days 7 --stories --limit 500` printed the
+one story line quoted in [docs/CHRONICLES.md](docs/CHRONICLES.md) byte for byte,
+identically, and `--trace 36412` on the same command ends at #17953, the accepted
+offer of help three days earlier, with the chosen option listed at
+`Personal, to: 8, peer: Some(23), score: 105` against the plain evening out at 104.
+Logs stayed in the git-ignored `evidence/` directory.
+
+Limitations: the chronicle tells the choice and the later arrival as two stories
+built from one chain, and cannot say the walk was taken for the favor alone. The
+kernel slice changes event causality only, so no snapshot hash, month bound, year
+baseline or doctor bound was re-measured here and their recorded values are not
+reconfirmed by this pass. No release build, month, year, doctor run, push, second
+worktree or main change was made.
+
+Next, in order: (1) a release-built chronicle sample, if one is wanted, since the
+quoted line is from the debug profile; (2) the month snapshot hashes and doctor
+bounds if the kernel slice is landed; (3) leave meal, routing, haul and preview work
+alone.
+
 ## 17 December 2026 / Done: the no-handoff half of the bench story
 
 Objective on this branch (task BenchCheckpoint, one slice, this checkout only): the

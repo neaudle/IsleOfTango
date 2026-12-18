@@ -22,6 +22,10 @@ pub(super) struct Stories {
     /// The help each resident is party to, newest last, so a half hour spent at
     /// a bench can be joined back to the help it came out of.
     owing: BTreeMap<Id, Vec<u64>>,
+    /// Each accepted help the island owes an answer to, kept under its own id,
+    /// so a later choice that names that id as its reason can be told beside the
+    /// help it was written as the effect of.
+    favors: BTreeMap<u64, Event>,
     /// Each event's actor and parents, so a join can follow the kernel's own
     /// cause link across the one event it logged in between.
     causes: BTreeMap<u64, (Id, Vec<u64>)>,
@@ -98,6 +102,11 @@ impl Stories {
                 // out of it are cited beside it. A help that grows into a
                 // repayment keeps joining the exchange it repays, as before.
                 self.hands.insert(e.id, hand);
+                // An accepted help that leaves one of them owing is the one a
+                // later walk can be told as standing on.
+                if !aid.repayment {
+                    self.favors.insert(e.id, e.clone());
+                }
                 for &who in &[aid.helper, aid.recipient] {
                     let owed = self.owing.entry(who).or_default();
                     owed.push(e.id);
@@ -129,6 +138,22 @@ impl Stories {
             Payload::Pastime { trial, .. } => trial.root,
             Payload::Exchange { aid: Some(a), .. } => a.origin.unwrap_or(e.id),
             Payload::Revisit { origin, .. } => *origin,
+            // A walk taken in search of the person who helped stands on that
+            // help: the kernel writes the accepted exchange's own id into the
+            // choice that sends them off for them. It is that id which joins
+            // the two, never the minute the pair of events fell at, nor the two
+            // residents being seen in one room.
+            Payload::Decision(p) if p.act == Act::Personal && p.peer.is_some() => {
+                let Some(helped) = e.parents.iter().find_map(|id| self.favors.get(id)).cloned()
+                else {
+                    return;
+                };
+                // The help keeps its own chain, where the arrival and any
+                // repayment are told. This is the choice to set out, told by
+                // itself, and the help it stands on opens it.
+                self.threads.insert(e.id, vec![helped]);
+                e.id
+            }
             Payload::Learned { specialty } => {
                 if let Some(&lesson) = self.taught.get(&(e.peer.unwrap(), *specialty)) {
                     let prior = self.threads[&lesson].last().unwrap().clone();
@@ -413,6 +438,50 @@ impl Stories {
                         Some(told) => told,
                         None => continue,
                     }
+                }
+                // A favor that sent somebody walking: the help accepted at one
+                // room, and the later choice, written at another room, that the
+                // kernel wrote as standing on that very help. Both rooms are
+                // the kernel's own record - of where the help was done and of
+                // where the choice to go back for the helper was made.
+                Payload::Decision(p)
+                    if p.act == Act::Personal
+                        && p.peer.is_some()
+                        && e.parents.contains(&first.id) =>
+                {
+                    let Payload::Exchange {
+                        aid: Some(aid),
+                        intent,
+                        ..
+                    } = &first.payload
+                    else {
+                        continue;
+                    };
+                    // The room they chose is the room the help was done in, and
+                    // the choice is written at the room they were standing in.
+                    if p.to != first.room {
+                        continue;
+                    }
+                    let (giver, taker) = (name(aid.helper), name(aid.recipient));
+                    let venue = format!(
+                        "{}, {}",
+                        d.rooms[p.to].name,
+                        d.settlements[d.district(p.to)].name
+                    );
+                    let help = if intent == "request help" {
+                        format!("{taker} asked {giver} for help")
+                    } else {
+                        format!("{giver} offered {taker} a hand")
+                    };
+                    let where_helped = place(first);
+                    (
+                        "A favor that sent them walking",
+                        (day - first.time / 1440).min(364),
+                        format!(
+                            "On day {} at {where_helped}, {help}. On day {day} at {at}, {taker} chose to walk to {venue} in search of {giver}: the room the help was done in, and not the room they chose in.",
+                            first.time / 1440
+                        ),
+                    )
                 }
                 Payload::Decision(p) if p.act != Act::Fetch => {
                     let source = name(first.actor);
@@ -1437,4 +1506,195 @@ fn a_walk_for_a_material_is_told_as_the_reason_a_resident_was_away() {
     let told = stories.render(&sim, Some(&bench), 40);
     assert!(told.contains("On errand"), "{told}");
     assert!(told.contains(&bench), "the store the load came to: {told}");
+}
+
+/// One accepted help and the choice to walk back for the person who gave it,
+/// written event by event the way the kernel writes them: the exchange the two
+/// of them agreed at one room, the resident standing at a second room the next
+/// day, and the choice made there that names the exchange's own id as its
+/// reason. `linked` is whether the kernel wrote that id into the choice; with
+/// it left out the two events share nothing but a pair of names.
+#[cfg(test)]
+fn help_and_the_walk_it_sends(
+    stories: &mut Stories,
+    next: &mut u64,
+    venue: Id,
+    from: Id,
+    at: Minute,
+    giver: Id,
+    taker: Id,
+    linked: bool,
+) -> (u64, u64) {
+    let mut write = |actor: Id,
+                     peer: Option<Id>,
+                     kind: &str,
+                     system: &str,
+                     room: Id,
+                     time: Minute,
+                     parents: Vec<u64>,
+                     payload: Payload| {
+        *next += 1;
+        let e = Event {
+            payload,
+            id: *next,
+            time,
+            actor,
+            room,
+            peer,
+            kind: kind.into(),
+            detail: String::new(),
+            parents,
+            system: system.into(),
+        };
+        stories.observe(&e);
+        e
+    };
+    let helped = write(
+        giver,
+        Some(taker),
+        "accepted",
+        "social",
+        venue,
+        at,
+        vec![],
+        Payload::Exchange {
+            intent: "offer help".into(),
+            trust_delta: [2, 2],
+            aid: Some(Aid {
+                helper: giver,
+                recipient: taker,
+                repayment: false,
+                origin: None,
+                strain_before: 180,
+                relief: 60,
+            }),
+        },
+    );
+    // The next evening the owed resident is standing somewhere else, and the
+    // kernel writes the minute they spent there as their own cause.
+    let standing = write(
+        taker,
+        None,
+        "complete",
+        "activity",
+        from,
+        at + 1440,
+        vec![],
+        Payload::Activity {
+            act: Act::Rest,
+            object: None,
+            hobby: None,
+            precip: false,
+        },
+    );
+    // The choice to walk back to the room the help was done in, written at the
+    // room they are standing in.
+    let parents = if linked {
+        vec![standing.id, helped.id]
+    } else {
+        vec![standing.id]
+    };
+    let chose = write(
+        taker,
+        Some(giver),
+        "choose",
+        "utility",
+        from,
+        at + 1440 + 12,
+        parents,
+        Payload::Decision(Plan {
+            packed: None,
+            act: Act::Personal,
+            to: venue,
+            peer: Some(giver),
+            score: 62,
+        }),
+    );
+    (helped.id, chose.id)
+}
+
+/// The chronicle tells a walk taken in search of the person who helped, and
+/// tells it as that help's doing, only where the kernel wrote the help's own id
+/// into the choice to set out for them. The same two events between two other
+/// residents, with the cause id left out of the choice, name the same two rooms
+/// and are told as no help's doing at all.
+#[test]
+fn a_walk_sent_by_a_favor_is_told_only_where_the_favor_is_named() {
+    let sim = Sim::new(42, VILLAGE);
+    let d = &sim.state().data;
+    // Two real rooms of one village: the yard anyone may walk into, where a
+    // help is done in front of people, and a shop across the square a resident
+    // can be standing in when they choose to walk back.
+    let venue = d
+        .rooms
+        .iter()
+        .position(|r| r.key == "reach-hall-yard")
+        .expect("the hall yard is a room");
+    let from = d
+        .rooms
+        .iter()
+        .position(|r| r.key == "reach-co-op-shop")
+        .expect("the co-op shop is a room");
+    assert_ne!(venue, from, "the help and the choice are two rooms apart");
+    let mut stories = Stories::default();
+    let mut next = 0;
+    let at = 18 * 60;
+    // One help, and the choice the kernel wrote as standing on it.
+    let (helped, chose) =
+        help_and_the_walk_it_sends(&mut stories, &mut next, venue, from, at, 0, 1, true);
+    // The same two events, the same two rooms, the same minutes, between two
+    // other residents - and no cause id written into the choice.
+    let (same_help, same_choice) =
+        help_and_the_walk_it_sends(&mut stories, &mut next, venue, from, at, 2, 3, false);
+    // The chain the reader joined is the help and the choice that names it, and
+    // the two are written at two different rooms.
+    let chain = &stories.threads[&chose];
+    assert_eq!(chain.len(), 2, "the help and the choice: {chain:?}");
+    assert_eq!(chain[0].id, helped, "the help opens it");
+    assert_eq!(chain[1].id, chose, "the choice closes it");
+    assert!(
+        chain[1].parents.contains(&helped),
+        "the choice names the help: {:?}",
+        chain[1].parents
+    );
+    assert_eq!(chain[0].room, venue, "helped in the first room");
+    assert_eq!(chain[1].room, from, "and chosen in the second");
+    assert_ne!(chain[0].room, chain[1].room, "a choice at another place");
+    assert_eq!(
+        chain[1].time / 1440 - chain[0].time / 1440,
+        1,
+        "and a day at least after it"
+    );
+    // The help nobody was sent for stays the one event it is: no chain grown,
+    // and no walk told from two residents standing in the same rooms.
+    assert!(
+        !stories.threads.contains_key(&same_choice),
+        "no cause written, no walk joined"
+    );
+    assert_eq!(
+        stories.threads.get(&same_help).map_or(0, Vec::len),
+        1,
+        "the unjoined help tells no walk"
+    );
+    let (venue_name, from_name) = (d.rooms[venue].name.clone(), d.rooms[from].name.clone());
+    let printed = stories.render(&sim, None, usize::MAX);
+    let lines = printed
+        .lines()
+        .filter(|line| line.contains("A favor that sent them walking"))
+        .collect::<Vec<_>>();
+    assert_eq!(lines.len(), 1, "only the joined pair is told:\n{printed}");
+    let line = lines[0];
+    assert!(
+        line.contains(&venue_name) && line.contains(&from_name),
+        "both rooms are named: {line}"
+    );
+    assert!(
+        line.contains(&format!("#{helped}")) && line.contains(&format!("#{chose}")),
+        "the pair is cited by its own ids: {line}"
+    );
+    assert!(
+        !printed.contains(&format!("#{same_help}"))
+            && !printed.contains(&format!("#{same_choice}")),
+        "the unjoined pair tells no walk:\n{printed}"
+    );
 }

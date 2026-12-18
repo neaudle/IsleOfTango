@@ -141,10 +141,18 @@ A positive conversation with a trusted acquaintance can prompt a trial of their 
 
 Residents eat a carried meal in their current room in 25 minutes, including at an empty counter. No additional serving or dining seat is required. A traveler can unpack food from a personal bag. A counter with surplus can supply one extra serving before a weekday shift even without a bag. Bag owners can also pack at other times. The meal planner sees stock at its current counter and relies on beliefs and retries elsewhere. While a portion is in hand the planner offers no other meal, so a packed lunch never replaces a counter visit; measured on seed 42, a portion is still eaten at hunger 238 and a morning check is never reached from the bag. Sleep and rest have separate fatigue effects. Serving supply still resets daily and packaged meals do not spoil.
 
-A person who owes someone a favor can return once to the original public meeting place to look for them. They may find the person busy or absent. The planner uses remembered locations and local access, without tracking a distant person.
+A person who owes someone a favor can return once to the original public meeting place to look for them. They may find the person busy or absent. The planner uses remembered locations and local access, without tracking a distant person. The evening choice to set out for that place is logged where the resident is standing at the time, and names the accepted exchange it stands on by that event's id; the walk is attributed to that favor by that id, not by the two of them later meeting in one room.
 
 ## Reading connected events
 
 The [CLI](../README.md#read-the-island) follows a person, place, activity or item name through selected events. Stories include opposing reactions, earlier disagreements, missed attempts to repay help, transmitted closure reports used in meal plans, changing interests, tool handovers, lessons and packed food eaten elsewhere. Exact IDs lead back to the event history. A decline in trust does not prove a grudge. Help about a task does not establish that the work was completed. The same tool type may represent different copies. Reports use templates and have no effect on resident knowledge.
+
+A favor that sent somebody walking is told as the pair it is: the help accepted at
+one room, and the later choice, written at a different room, that names that very
+help as its reason. The two are joined only by the cause id the kernel writes into
+the choice, so the same two residents, in the same two rooms, at the same minutes,
+with no cause written tell no walk at all. The story names both rooms - where the
+help was done and where the decision was made - and cites both event ids. It does
+not say the walk was taken for the favor alone.
 
 A walk for a material is told as one errand: the choice that asked for it by name, the load lifted at the room that had it, the load put in a store and the job worked with it afterwards. The three are joined by the event id of the choice, which the kernel writes into the load, and by the material the job took out of that store. The story says the bench spent the material it was sent for. It does not say the job would not have been worked without the walk.

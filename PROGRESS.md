@@ -1,3 +1,41 @@
+# 17 December 2026 / A favor that sent somebody walking
+
+The reader tells a consequence, not a coincidence. A help accepted at a public room
+leaves one resident owing; the evening choice that later sends them back to that
+room is logged at the room they are standing in and names that accepted exchange by
+its own event id as its reason (`knowledge.rs:reason`, the id `planning.rs:156-177`
+scores the option on and `actions.rs:398-418` logs the arrival against).
+`sim_cli/src/stories.rs` joins the two only on that id and prints one "A favor that
+sent them walking" story naming the room the help was done in, the room the decision
+was written in, and both ids. Nothing is joined by the minute two events fell at.
+
+| Check at this tree | result |
+| --- | ---: |
+| `social::a_favor_that_sends...names_the_favor_it_stands_on` | passed, 63 walks joined in 15 days |
+| `stories::a_walk_sent_by_a_favor_is_told_only_where_the_favor_is_named` | passed |
+| Kernel suite, four chunks (`cargo test -j 2 -p sim_core --lib`) | 97 passed, 0 failed |
+| `cargo test -j 2 -p sim_cli --bins` | 16 passed, 0 failed |
+| `cargo fmt --all -- --check` | clean |
+| Walk stories printed, seed 7, seven days | 1 |
+
+Both tests bind. The kernel test asserts the chooser is the owed resident, the peer
+is the helper, the room chosen is the room the help was done in, the room the choice
+is written in is a different one, and the choice is at least a day after the help.
+The reader test is a matched pair on the same two rooms and minutes, and it fails at
+its own `no cause written, no walk joined` assertion when the join is replaced by a
+guess from the favor that resident most recently owed; that mutation was reverted.
+Two debug runs of `cargo run -j 2 -q -p sim_cli -- --seed 7 --days 7 --stories
+--limit 500` printed the line quoted in [chronicles](docs/CHRONICLES.md) identically,
+and `--trace 36412` on that run ends at #17953, the accepted offer of help three days
+and one street earlier, with the chosen option at `Personal, to: 8, peer: Some(23),
+score: 105` against the plain evening out at 104. The story is a choice and an
+arrival from one chain; it does not claim the walk was taken for the favor alone.
+
+The kernel edit adds causal parents only, so no rule under `crates/sim_core/src`
+besides `knowledge.rs` changed. No snapshot hash, month bound, year baseline, doctor
+bound, release build, push, remote or second worktree was touched, so those recorded
+values stay open for this rule; logs stayed in the git-ignored `evidence/` directory.
+
 # 17 December 2026 / The bench story names a tool only when one changed hands
 
 The bench draft is committed as `be92f2b`; its paired no-handoff case was verified
