@@ -941,8 +941,18 @@ mod tests {
         let own = sim.parts_in(run.shelf, run.part)[0];
         sim.things
             .set::<crate::things::Durability>(own, |d| d.0 = 3);
-        stand_in(&mut sim, keeper, run.station);
-        sim.fill_order(keeper);
+        for _ in 0..sim.s.data.rooms.len() {
+            if sim.get(keeper).room == run.station {
+                break;
+            }
+            assert_eq!(sim.get(keeper).act, Travel, "walking to the station");
+            sim.advance(sim.get(keeper).end);
+        }
+        assert_eq!(sim.get(keeper).room, run.station, "the keeper arrives");
+        assert!(
+            sim.get(keeper).end > sim.s.clock.now,
+            "the keeper who cannot put the lamp down stays scheduled"
+        );
         sim.check();
         assert_eq!(
             lamp(&sim, run.shelf, run.part),

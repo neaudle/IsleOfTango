@@ -64,8 +64,11 @@ impl Sim {
                 self.deliver(i);
             }
             // A part carried for a station's order is put on that station's own
-            // shelf, once, whoever walks it over.
-            if self.get(i).order.is_some_and(|line| line.to == to) {
+            // shelf. A Supply plan handles its own delivery below.
+            let a = self.get(i);
+            if a.order.is_some_and(|line| line.to == to)
+                && !a.plan.as_ref().is_some_and(|plan| plan.act == Supply)
+            {
                 self.fill_order(i);
             }
         }
@@ -602,6 +605,8 @@ impl Sim {
                 self.lift_order(i);
             } else if carried.is_some_and(|line| line.to == to) {
                 self.fill_order(i);
+                // A full shelf keeps the lamp in hand, not the keeper off the clock.
+                self.start(i, Wait, to, 5);
             } else {
                 self.fail(i, "no station order to walk");
             }
