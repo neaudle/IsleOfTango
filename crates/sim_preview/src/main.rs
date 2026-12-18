@@ -10,6 +10,7 @@ mod pip;
 mod scene;
 mod smoke;
 mod terrain;
+mod water;
 mod wild;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -147,6 +148,7 @@ fn main() {
             }),
             ..default()
         }))
+        .add_plugins(water::WaterPlugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
             auto_create_primary_context: false,
@@ -164,6 +166,7 @@ fn main() {
                 goods::build,
                 pip::build,
                 terrain::build,
+                water::build,
                 terrain::build_roads,
                 wild::build,
             ),
@@ -194,6 +197,7 @@ fn main() {
             )
                 .chain(),
         )
+        .add_systems(Update, water::update)
         .add_systems(EguiPrimaryContextPass, (panel::panel, observer::ui).chain())
         .run();
 }

@@ -1,0 +1,88 @@
+// Stylised sea: depth tint, wind-driven ripples, travelling swell and animated
+// shoreline foam. Vertex colour red carries the water depth in metres (negative
+// over land). Presentation only.
+#import bevy_pbr::{
+    pbr_fragment::pbr_input_from_standard_material,
+    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    forward_io::{VertexOutput, FragmentOutput},
+    mesh_view_bindings::globals,
+}
+
+struct SeaParams {
+    // x: chop (0..1 from wind), y: haze/white-cap amount, z: shelter 0..1 (harbour), w: night 0..1
+    v: vec4<f32>,
+}
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> sea: SeaParams;
+
+fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(123.34, 456.21));
+    let r = q + dot(q, q + 45.32);
+    return fract(r.x * r.y);
+}
+fn vnoise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x),
+               mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+fn height(p: vec2<f32>, t: f32, chop: f32) -> f32 {
+    var h = 0.0;
+    h += sin(dot(p, vec2<f32>(0.021, 0.013)) + t * 0.55) * 0.6;
+    h += sin(dot(p, vec2<f32>(-0.034, 0.027)) + t * 0.8) * 0.35;
+    h += (vnoise(p * 0.12 + vec2<f32>(t * 0.35, t * 0.2)) - 0.5) * 1.2 * (0.35 + chop);
+    h += (vnoise(p * 0.45 - vec2<f32>(t * 0.6, t * 0.1)) - 0.5) * 0.5 * chop;
+    return h;
+}
+
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    var pbr_input = pbr_input_from_standard_material(in, is_front);
+    let t = globals.time;
+    let p = in.world_position.xz;
+    let chop = sea.v.x;
+    let depth = in.color.r;
+
+    // Ripple normal from finite differences of the height field.
+    let e = 1.5;
+    let h0 = height(p, t, chop);
+    let hx = height(p + vec2<f32>(e, 0.0), t, chop);
+    let hz = height(p + vec2<f32>(0.0, e), t, chop);
+    let slope = 0.22 + 0.5 * chop;
+    pbr_input.N = normalize(vec3<f32>(-(hx - h0) / e * slope * 3.0, 1.0, -(hz - h0) / e * slope * 3.0));
+
+    // Depth colour: pale teal in the shallows, slate in the open sea.
+    let shallow = vec3<f32>(0.20, 0.50, 0.50);
+    let mid = vec3<f32>(0.09, 0.26, 0.32);
+    let deep = vec3<f32>(0.035, 0.12, 0.17);
+    var col = mix(shallow, mid, smoothstep(0.0, 18.0, depth));
+    col = mix(col, deep, smoothstep(14.0, 120.0, depth));
+    // Sheltered harbour water is calmer and greener.
+    col = mix(col, col * vec3<f32>(0.92, 1.12, 1.05), sea.v.z * 0.5);
+    // Slow broad patches of lighter and darker water.
+    col *= 0.9 + 0.2 * vnoise(p * 0.004 + vec2<f32>(t * 0.01, 0.0));
+    // Wave crests catch light.
+    col += vec3<f32>(0.05, 0.07, 0.08) * smoothstep(0.55, 1.2, h0) * (0.4 + chop);
+
+    // Shoreline surf: bands that run up the beach and fall back.
+    let surge = 0.5 + 0.5 * sin(t * (0.7 + chop) + vnoise(p * 0.05) * 6.0);
+    let reach = 1.0 + 3.0 * surge;
+    let edge = 1.0 - smoothstep(0.0, reach, depth);
+    let lace = vnoise(p * 0.9 + vec2<f32>(t * 0.3, 0.0));
+    let foam_band = edge * smoothstep(0.25, 0.7, lace + edge * 0.6);
+    let line = (1.0 - smoothstep(0.0, 0.5, abs(depth - (1.5 + 2.5 * surge)))) * 0.5 * step(0.0, depth)
+        * smoothstep(0.35, 0.65, vnoise(p * 0.35 + 3.0));
+    // White caps on rough open water.
+    let caps = smoothstep(0.78, 1.0, vnoise(p * 0.22 + vec2<f32>(t * 0.5, t * 0.3))) * chop * smoothstep(8.0, 40.0, depth);
+    let foam = clamp(foam_band + line * 0.7 + caps * 0.8, 0.0, 1.0);
+    col = mix(col, vec3<f32>(0.86, 0.92, 0.93), foam * (1.0 - sea.v.w * 0.55));
+
+    pbr_input.material.base_color = vec4<f32>(col, 1.0);
+    pbr_input.material.perceptual_roughness = mix(0.08, 0.7, foam);
+    pbr_input.material.reflectance = vec3<f32>(0.5);
+
+    var out: FragmentOutput;
+    out.color = apply_pbr_lighting(pbr_input);
+    out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    return out;
+}

@@ -28,7 +28,6 @@ pub fn world([x, y, z]: sim_core::Waypoint) -> Vec3 {
 pub fn facing(d: &sim_core::Content, j: usize) -> Quat {
     Quat::from_rotation_y(d.yaw(j) as f32)
 }
-const SEA: u32 = 0x245464;
 const WOOD: u32 = 0xa17454;
 const CREAM: u32 = 0xf2dec0;
 const SLATE: u32 = 0x354959;
@@ -126,6 +125,10 @@ pub fn solar_elevation(minute: u64) -> f32 {
     let declination = 23.44_f32.to_radians() * (std::f32::consts::TAU * (day - 80.) / 365.).sin();
     (latitude.sin() * declination.sin() + latitude.cos() * declination.cos() * hour_angle.cos())
         .asin()
+}
+
+pub fn day_amount(minute: u64) -> f32 {
+    fade(-0.13, 0.22, solar_elevation(minute))
 }
 
 fn fade(lo: f32, hi: f32, x: f32) -> f32 {
@@ -285,15 +288,7 @@ pub fn setup(
         }
     };
     let id = Quat::IDENTITY;
-    // One sea slab under the whole region, so no settlement drowns in a square.
-    make(
-        &cube,
-        SEA,
-        Vec3::new(10000., -3.2, 0.),
-        id,
-        Vec3::new(160000., 1., 120000.),
-        None,
-    );
+    // The sea is `water::build`'s animated material.
     for town in d.settlements.iter().filter(|t| hand_placed(&t.key)) {
         let x = town.origin_x as f32;
         for k in 0..390 {
