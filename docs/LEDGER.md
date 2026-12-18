@@ -6,9 +6,9 @@ Source of truth for items is [WANTED.md](WANTED.md) (one checkbox = one requirem
 
 - Identified requirements: 805 open checkboxes in 36 areas; 0 complete and integrated (no box is ticked).
 - Partially implemented (carry a "first version" note): 40. Unimplemented: 765.
-- Verified, awaiting integration: the two workstreams marked in the table below (branch `claude/backlog-sweep`).
+- Verified, awaiting integration: none.
 - Assigned to other active agents: none found; the 20-odd sibling worktrees and branches are archived or merged work, listed under Branch triage.
-- Pending comprehensive verification: `full` on main after this batch lands (see HANDOFF.md).
+- Comprehensive verification: `full` passed (143 s, replay check included) on ed5be42, which is on main.
 - Externally blocked: none.
 
 ## By area
@@ -56,8 +56,8 @@ Source of truth for items is [WANTED.md](WANTED.md) (one checkbox = one requirem
 
 | Id | Group | WANTED areas | Status | Evidence |
 | --- | --- | --- | --- | --- |
-| WS-1 | Shared hardship: residents turned back together by a gale bond (wishlist decision 2) | 13, 25, 2 | verified, awaiting integration | commit from 39f015e; seed 42, 60 days: 427 turn-backs, 929 bonding pairs; smoke 183 pass |
-| WS-2 | Bulletin governs sea outings and sea-resource work, not only ferry legs | 2, 21, 10 | verified, awaiting integration | `forecast::bulletin_warns_of_sea`, test `a_bulletin_that_expects_high_seas_...`; smoke 183 pass; only residents who heard the bulletin stay ashore |
+| WS-1 | Shared hardship: residents turned back together by a gale bond (wishlist decision 2) | 13, 25, 2 | complete and integrated (ed5be42) | commit from 39f015e; seed 42, 60 days: 427 turn-backs, 929 bonding pairs; smoke 183 pass |
+| WS-2 | Bulletin governs sea outings and sea-resource work, not only ferry legs | 2, 21, 10 | complete and integrated (ed5be42) | `forecast::bulletin_warns_of_sea`, test `a_bulletin_that_expects_high_seas_...`; smoke 183 pass; only residents who heard the bulletin stay ashore |
 | WS-3 | Station lamp supply (cline/continuous ce6356b, 719163c) | 22, 26 | partially implemented on a branch; conflicts with main's forecast/events | cherry-pick conflicts in forecast.rs and events.rs; port by hand |
 | WS-4 | Errands that bring home finds as gifts (claude/backlog 2338f73) | 13, 16 | WIP, uncompiled; unverified | needs port and tests |
 | WS-5 | Packed lunch varies by person, companions on errands | 18, 16 | unimplemented (HANDOFF decisions 2, 3) | next |
