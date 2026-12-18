@@ -2,7 +2,7 @@
 
 ## 18 December 2026 / Backlog sweep (branch claude/backlog-sweep, worktree C:\IsleOfTango-backlog-sweep)
 
-Objective: work the whole wishlist by workstream. Ledger and counts: [docs/LEDGER.md](docs/LEDGER.md). Done and `smoke`-verified here (183 pass): WS-1 shared-hardship bonding (cherry-picked 39f015e) and WS-2 bulletin applied to sea outings and sea work (`forecast.rs::bulletin_warns_of_sea`, used in `skills.rs::fit_to_sail` and the work-site filter in `planning.rs`). `stories.rs` shared-bench test no longer hard-codes the "harbor" filter (it uses the room where the help happened). Next: `integration` then merge to main, `full --background`; then WS-3 (port lamp supply by hand, cherry-pick conflicts), WS-5 (per-person lunch, companions). Not measured: how much sea work WS-2 removes over 90 days; run the `sea_season` ignored test.
+Objective: work the whole wishlist by workstream. Ledger and counts: [docs/LEDGER.md](docs/LEDGER.md). Done and `smoke`-verified here (183 pass): WS-1 shared-hardship bonding (cherry-picked 39f015e) and WS-2 bulletin applied to sea outings and sea work (`forecast.rs::bulletin_warns_of_sea`, used in `skills.rs::fit_to_sail` and the work-site filter in `planning.rs`). `stories.rs` shared-bench test no longer hard-codes the "harbor" filter (it uses the room where the help happened). Next: `integration` then merge to main, `full --background`; then WS-3 (port lamp supply by hand, cherry-pick conflicts), WS-5 (per-person lunch, companions). `integration` passes at commit after b45d102 (a 6 km/h margin failed the doctor month at 61 unmet meals). Not measured: how much sea work WS-2 removes over 90 days; run the `sea_season` ignored test.
 
 ## Lighthouse weather notice
 

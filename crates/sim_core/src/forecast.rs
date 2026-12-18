@@ -155,7 +155,7 @@ impl Sim {
             return false;
         }
         let now = self.s.clock.now;
-        self.expected_gale(now, now + minutes, self.boat_wind_limit(None) as u64 - 6)
+        self.expected_gale(now, now + minutes, self.boat_wind_limit(None) as u64)
             .is_some()
     }
     /// The first minute in `from..=to` at which the bulletin expects wind above
