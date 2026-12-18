@@ -1,0 +1,13 @@
+key = "bay-salt-run"
+name = "Mainland salt run"
+item = "coarse-salt"
+depot = "bay-ferry"
+container = "bay-ferry-freight"
+shop = "bay-market"
+count = 8
+every_days = 6
+first_day = 2
+skip_percent = 20
+patience_days = 3
+low = 3
+batch = 4

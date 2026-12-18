@@ -719,8 +719,57 @@ impl Content {
             }
         }
         self.index = index;
+        self.resolve_mainland()?;
         self.index.sites = self.resolve_sites();
         self.validate_access()
+    }
+
+    /// Turn every mainland boat's keys into ids and refuse one that could not
+    /// be run: an individual good (a boat brings counted stock only), a depot
+    /// store that is not in the depot room, or a shop with no shelf.
+    fn resolve_mainland(&mut self) -> Result<(), String> {
+        let mut seen = BTreeSet::new();
+        for k in 0..self.mainland.len() {
+            let run = &self.mainland[k];
+            let bad = |what: &str| Err(format!("mainland run {}: {what}", run.key));
+            let Some(item) = self.items.iter().position(|i| i.key == run.item) else {
+                return bad("unknown item");
+            };
+            let Some(depot) = self.rooms.iter().position(|r| r.key == run.depot) else {
+                return bad("unknown depot room");
+            };
+            let Some(shop) = self.rooms.iter().position(|r| r.key == run.shop) else {
+                return bad("unknown shop room");
+            };
+            let Some(container) = self.containers.iter().position(|c| c.key == run.container)
+            else {
+                return bad("unknown depot store");
+            };
+            let Some(shelf) = self.index.shelves[shop] else {
+                return bad("the shop has no shelf");
+            };
+            let stack = self.items[item].stack;
+            if self.items[item].is_individual()
+                || self.containers[container].room != Some(depot)
+                || self.index.districts[depot] != self.index.districts[shop]
+                || run.count == 0
+                || run.every_days == 0
+                || run.skip_percent > 100
+                || run.batch == 0
+                || run.batch > stack
+                || run.low == 0
+                || !seen.insert((item, shop))
+            {
+                return bad("invalid definition");
+            }
+            let run = &mut self.mainland[k];
+            run.item_id = item;
+            run.depot_id = depot;
+            run.shop_id = shop;
+            run.container_id = container;
+            run.shelf_id = shelf;
+        }
+        Ok(())
     }
 
     /// The workplace whose harvest is done in this outpost room, if any.

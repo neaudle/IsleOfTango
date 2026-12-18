@@ -109,6 +109,16 @@ pub enum Payload {
         to: Id,
         stage: Supply,
     },
+    /// What became of one sailing of an off-map mainland boat: `offered` units
+    /// aboard, `units` of them put into the depot's freight shed.
+    Freight {
+        /// Index into `State::shipments`.
+        shipment: u64,
+        item: Id,
+        offered: usize,
+        units: usize,
+        stage: Landing,
+    },
     /// A shift spent at a place with nothing to do the job with: the work was
     /// done, the thing it was for was not kept.
     /// A birthday: how many friends were glad of it.
@@ -329,6 +339,16 @@ pub enum Over {
     Words,
     /// A favor left unreturned for too long.
     Unpaid,
+}
+/// How far a mainland boat got.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Landing {
+    /// Held at the mainland quay by wind for a day.
+    Held,
+    /// Landed at the depot, in whole or as far as the freight shed had room.
+    Landed,
+    /// The boat did not sail, or gave up the run after waiting for a crossing.
+    Missed,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Supply {

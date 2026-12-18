@@ -28,6 +28,7 @@ const KINDS: &[(&str, &str)] = &[
     ("craft/duties/", "duties"),
     ("craft/errands/", "errands"),
     ("craft/chores/", "chores"),
+    ("trade/mainland/", "mainland"),
     ("things/kinds/", "thing_kinds"),
     ("things/placed/", "things"),
     ("craft/specialties/", "specialties"),
@@ -85,6 +86,10 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
         let table: Table = toml::from_str(text).map_err(|e| format!("{path}: {e}"))?;
         if *path == "world/world.toml" {
             root.extend(table);
+            continue;
+        }
+        // A file with no fields is a retired placeholder, not an entry.
+        if table.is_empty() {
             continue;
         }
         let (_, array) = KINDS

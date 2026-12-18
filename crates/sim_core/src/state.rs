@@ -70,6 +70,36 @@ pub struct Order {
     /// in anybody's pocket, and nothing else can take it.
     #[serde(default)]
     pub reserved: Option<u32>,
+    /// Units of a counted good (not a registry thing) the depot has given up to
+    /// this order and the carrier is walking over; zero for a part that is
+    /// `reserved` as one thing. Like `reserved`, it is in no store while it is
+    /// walked.
+    #[serde(default)]
+    pub batch: usize,
+    /// The event that wrote this ask, and the freight landing it was written
+    /// for when there was one, so the walk's own events can name their cause.
+    #[serde(default)]
+    pub event: u64,
+}
+
+/// One sailing of an off-map mainland boat (`Content::mainland`) as the island
+/// keeps it: due on a day, then landed at the depot, or given up for good.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shipment {
+    /// The run, as an index into `Content::mainland`.
+    pub run: Id,
+    /// The day the boat was due.
+    pub due: u64,
+    /// Units the boat carried and units the depot's freight shed had room for.
+    pub offered: usize,
+    pub landed: usize,
+    /// The minute it was landed, or the minute it was given up on; `None` while
+    /// it is still waiting for a crossing.
+    pub settled: Option<Minute>,
+    /// Days the boat has been held off by wind.
+    pub held: u64,
+    /// The event that told of the landing or of the boat that did not come.
+    pub event: u64,
 }
 
 /// One material one pair of hands is carrying for one deferred job. It is
@@ -416,6 +446,15 @@ pub struct Stats {
     /// own store asked for one.
     #[serde(default)]
     pub supplied: u64,
+    /// Units the mainland boats have landed at the depot, and sailings that
+    /// never came.
+    #[serde(default)]
+    pub landed: u64,
+    /// Units of counted stock walked from the depot to a shop shelf.
+    #[serde(default)]
+    pub restocked: u64,
+    #[serde(default)]
+    pub missed: u64,
     /// Shifts spent at a place that had nothing to do the job with: the work
     /// was done, the thing it was for was not kept.
     #[serde(default)]
@@ -492,4 +531,7 @@ pub struct State {
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]
     pub orders: Vec<Order>,
+    /// The mainland boats' sailings, one line each, kept after they settle.
+    #[serde(default)]
+    pub shipments: Vec<Shipment>,
 }

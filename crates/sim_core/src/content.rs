@@ -266,6 +266,48 @@ pub struct ChoreItem {
     pub item_id: Id,
 }
 
+/// One regular boat from off the map, authored in `content/trade/mainland/`.
+/// The mainland is never drawn and never simulated: all the island knows of it
+/// is this timetable and the one thing its boat leaves at the island's own
+/// depot. What lands is counted into the depot's freight store, limited by the
+/// store's room, and nothing else on the island makes up a shortfall.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Mainland {
+    pub key: String,
+    pub name: String,
+    /// The stackable good the boat brings, as an item key.
+    pub item: String,
+    /// The depot room it is landed at, and the store in that room it is put in.
+    pub depot: String,
+    pub container: String,
+    /// The shop room whose own shelf sells it.
+    pub shop: String,
+    /// Units the boat brings when it sails.
+    pub count: usize,
+    /// A boat is due on `first_day` and every `every_days` after.
+    pub every_days: u64,
+    pub first_day: u64,
+    /// Chance in a hundred that the boat does not sail at all.
+    pub skip_percent: u64,
+    /// Days a boat held off by wind waits for a crossing before it gives the
+    /// run up for good.
+    pub patience_days: u64,
+    /// The shelf asks the depot for more once it holds fewer units than this.
+    pub low: usize,
+    /// Units one pair of hands moves from the depot to the shelf in one walk.
+    pub batch: usize,
+    #[serde(skip, default)]
+    pub item_id: Id,
+    #[serde(skip, default)]
+    pub depot_id: Id,
+    #[serde(skip, default)]
+    pub container_id: Id,
+    #[serde(skip, default)]
+    pub shop_id: Id,
+    #[serde(skip, default)]
+    pub shelf_id: Id,
+}
+
 /// A kind of everyday physical activity, authored in `content/craft/chores/`.
 /// It names what it needs (functions of equipment, units of supplies), where it
 /// is done, how long it takes and what it leaves behind. One mechanism
@@ -665,6 +707,9 @@ pub struct Content {
     pub errands: Vec<Errand>,
     #[serde(default)]
     pub chores: Vec<Chore>,
+    /// The regular boats from off the map, in content order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mainland: Vec<Mainland>,
     /// Kinds of made thing, and the examples placed on the island at the start.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub thing_kinds: Vec<ThingKind>,

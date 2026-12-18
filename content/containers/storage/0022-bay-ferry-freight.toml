@@ -1,0 +1,5 @@
+key = "bay-ferry-freight"
+name = "Ferry freight shed"
+category = "storage"
+capacity = 16
+location = "bay-ferry"
