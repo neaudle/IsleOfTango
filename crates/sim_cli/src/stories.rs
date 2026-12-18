@@ -612,7 +612,10 @@ fn a_walk_for_a_material_is_told_as_the_reason_a_resident_was_away() {
             break;
         }
     }
-    assert!(!bench.is_empty(), "a delivery is associated with a later same-material job");
+    assert!(
+        !bench.is_empty(),
+        "a delivery is associated with a later same-material job"
+    );
     let text = stories.render(&sim, None, 40);
     assert!(
         text.contains("Lee Kwon carried 3 kg of driftwood"),
