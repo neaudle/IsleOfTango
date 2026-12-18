@@ -581,7 +581,7 @@ fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
         (steel, 7, market, forge),
         "the ask names the material, the amount, the source and the job"
     );
-    let (plan, trace) = sim.choose(smith);
+    let (plan, trace, _, _) = sim.choose(smith);
     assert_eq!((plan.act, plan.to), (Act::Fetch, market), "{trace}");
     sim.run_plan(smith, plan);
     assert_eq!(sim.get(smith).act, Travel);
@@ -673,7 +673,7 @@ fn a_stocked_store_keeps_the_smith_at_the_bench() {
         sim.material_request(smith).is_none(),
         "the store already holds what the tongs need"
     );
-    let (_, trace) = sim.choose(smith);
+    let (_, trace, _, _) = sim.choose(smith);
     assert!(!trace.contains("act: Fetch"), "{trace}");
     sim.advance(sim.state().clock.now + 1440);
     for kind in ["fetch", "deliver"] {
@@ -694,7 +694,7 @@ fn a_stock_behind_a_locked_door_is_left_where_it_lies() {
         sim.material_request(smith).is_none(),
         "the smith may not walk into the market"
     );
-    let (_, trace) = sim.choose(smith);
+    let (_, trace, _, _) = sim.choose(smith);
     assert!(!trace.contains("act: Fetch"), "{trace}");
     sim.advance(sim.state().clock.now + 1440);
     for kind in ["fetch", "deliver"] {

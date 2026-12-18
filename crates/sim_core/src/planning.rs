@@ -2,8 +2,14 @@
 
 use super::*;
 
+/// How many of the options weighed at a decision the resident keeps for the observer.
+const WEIGHED: usize = 4;
+
 impl Sim {
-    pub(super) fn choose(&self, i: Id) -> (Plan, String) {
+    /// The plan taken, the score trace, the few options that came closest,
+    /// best first, and what the bulletin talked the resident out of, if it
+    /// changed the pick: the observer's account of why.
+    pub(super) fn choose(&self, i: Id) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
         let a = self.get(i);
         let p = &self.s.data.people[i];
         let now = self.s.clock.now;
@@ -315,15 +321,25 @@ impl Sim {
                 ));
             }
         }
-        if chosen != unheeded
-            && let Some((wind, limit)) = outlook
-        {
-            trace.push_str(&format!(
-                " | {HEED}{:?}|{}|{wind}|{limit}",
-                options[unheeded].act, options[unheeded].to
-            ));
-        }
-        (best, trace)
+        let gave_way = outlook
+            .filter(|_| chosen != unheeded)
+            .map(|(wind_kmh, limit)| GaveWay {
+                act: options[unheeded].act,
+                to: options[unheeded].to,
+                wind_kmh,
+                limit,
+            });
+        let mut weighed = options.clone();
+        weighed.sort_by_key(|o| std::cmp::Reverse(o.score));
+        let mut seen = vec![];
+        weighed.retain(|o| {
+            let key = (o.act, o.to, o.peer, o.errand, o.chore);
+            let fresh = !seen.contains(&key);
+            seen.push(key);
+            fresh
+        });
+        weighed.truncate(WEIGHED);
+        (best, trace, weighed, gave_way)
     }
 
     /// Where the bulletin changes the ferry's worth to this resident: a
@@ -400,26 +416,6 @@ impl Sim {
     }
 }
 
-pub(super) const HEED: &str = "bulletin ";
-
-/// Reads back the note `choose` appended when the bulletin changed the pick:
-/// the act it replaced, its room, the forecast wind and the ferry's limit.
-pub(super) fn heeded(trace: &str) -> Option<(Act, Id, u64, u64)> {
-    let mut f = trace.rsplit_once(HEED)?.1.split('|');
-    let name = f.next()?;
-    let act = [
-        Service, Wake, Travel, Sleep, Eat, Work, Rest, Personal, Talk, Assist, Wait,
-    ]
-    .into_iter()
-    .find(|a| format!("{a:?}") == name)?;
-    Some((
-        act,
-        f.next()?.parse().ok()?,
-        f.next()?.parse().ok()?,
-        f.next()?.parse().ok()?,
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -478,16 +474,11 @@ mod tests {
         sim.edit(0).hunger = 400;
         let mut options = [option(Rest, home)];
         assert!(sim.heed_bulletin(0, &mut options).is_none());
-        // The note on a changed choice reads back.
-        assert_eq!(
-            heeded("x | bulletin Personal|12|52|48"),
-            Some((Personal, 12, 52, 48))
-        );
         // Where the ferry sails in any wind the bulletin changes nothing.
         let mut calm = Sim::new(42, VILLAGE);
         crate::tests::relocate(&mut calm, 0, away);
         calm.edit(0).hunger = 0;
-        assert!(!calm.choose(0).1.contains(HEED));
+        assert!(calm.choose(0).3.is_none());
     }
     #[test]
     fn packed_food_does_not_pull_a_hungry_visitor_across_the_ferry() {
@@ -560,7 +551,7 @@ mod tests {
             a.inventory[meal].count = 1;
             (a.hunger, a.fatigue, a.strain, a.cold, a.mood) = (hunger, 0, 0, 0, 0);
         }
-        let (plan, trace) = sim.choose(0);
+        let (plan, trace, _, _) = sim.choose(0);
         assert_eq!(
             (plan.act, plan.packed, plan.to),
             (Eat, Some(meal), room),
@@ -573,7 +564,7 @@ mod tests {
         );
         // Empty the same hands and the breakfast the evening owes is offered.
         sim.edit(0).inventory.fill(ItemStack::default());
-        let (plan, trace) = sim.choose(0);
+        let (plan, trace, _, _) = sim.choose(0);
         assert_eq!((plan.act, plan.packed), (Eat, None), "{trace}");
         assert_ne!(plan.to, room, "{trace}");
         assert_eq!(trace.matches("act: Eat").count(), 1, "{trace}");
@@ -656,7 +647,7 @@ mod tests {
         agent.inventory.fill(ItemStack::default());
         agent.fatigue = 1039;
         agent.hunger = 165;
-        let (plan, trace) = sim.choose(resident);
+        let (plan, trace, _, _) = sim.choose(resident);
         assert_eq!(
             (plan.act, plan.to, plan.packed),
             (Eat, room, None),
@@ -694,12 +685,12 @@ mod tests {
         sim.s.stock[primary] = 0;
         sim.s.stock[backup] = 1;
         sim.edit(0).hunger = 430;
-        let (meal, _) = sim.choose(0);
+        let (meal, _, _, _) = sim.choose(0);
         assert_eq!(meal.act, Eat);
         assert_eq!(meal.to, sim.s.data.objects[backup].room);
         sim.s.stock[primary] = 20;
         sim.s.stock[backup] = 100;
-        let (meal, _) = sim.choose(0);
+        let (meal, _, _, _) = sim.choose(0);
         assert_eq!(meal.act, Eat);
         assert_eq!(meal.to, sim.s.data.objects[backup].room);
 
