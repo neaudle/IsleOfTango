@@ -26,6 +26,15 @@ impl MaterialExtension for Sea {
     fn fragment_shader() -> ShaderRef {
         "embedded://sim_preview/water.wgsl".into()
     }
+    fn alpha_mode() -> Option<AlphaMode> {
+        Some(AlphaMode::Blend)
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
 }
 pub type SeaMaterial = ExtendedMaterial<StandardMaterial, Sea>;
 

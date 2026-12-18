@@ -34,18 +34,18 @@ Statuses: `U` unimplemented, `P` partial, `I` in progress, `V` implemented and v
 | V03 | Terrain materials by height, slope, moisture; no uniform colour | V | moss/ochre/peat mosaic, basalt on slopes, snow on the summit, mip-mapped detail texture; island.png, street.png |
 | V04 | Streams, ponds, wetlands | U | kernel has drainage (`geography/drainage`) not yet drawn as water |
 | V05 | Treeless vegetation (no pines) | V | pines removed; tussock mounds and basalt boulders around towns; existing heath (`flora.rs`) stays |
-| V10 | Animated sea, depth tint, wind chop | V | `water.rs`/`water.wgsl`, wind from the kernel weather; before/after harbor.png |
+| V10 | Animated sea, depth tint, wind chop | V | `water.rs`/`water.wgsl`, wind from the kernel weather; the sea now blends over the shallows using the camera's depth prepass (exact shoreline foam, translucent shelf); before/after harbor.png |
 | V11 | Shoreline foam and surf | V | animated foam bands from per-vertex depth |
 | V12 | Sheltered harbour water with the pier over water | V | `terrain.rs::dig_harbours` and 2.5 m harbour patches (presentation-only slip) |
 | V13 | Reflections / sky reflection, horizon blending | U | |
 | V14 | Boats and vessels | P | `boat.rs` exists (preview boats on offshore legs); no new work yet |
-| V15 | Maritime clutter (buoys, nets, floats, crates) | U | |
-| V20 | Building exteriors: gable ends, trim, foundations, doors, chimneys | U | |
+| V15 | Maritime clutter (buoys, nets, floats, crates) | V | `props.rs`: bollards, life rings, crates on pallets, barrels, net piles with floats, fish racks, moored buoys at the Reach and Bay quays; no boats' own gear yet |
+| V20 | Building exteriors: gable ends, trim, foundations, doors, chimneys | P | `scene.rs` exterior kit: gable fills, ridge cap, corner boards, shutters and sills, door canopy with steps, firewood and rain barrel; house.png. Not yet: siding texture, per-function silhouettes (V21) |
 | V21 | Building families by function | U | |
 | V22 | Signage | U | |
-| V23 | Exterior and street lighting | P | window glow exists (`lights.rs`); no streetlights |
+| V23 | Exterior and street lighting | V | `infra.rs` street lamps with light pools, lit from dusk or in fog from the kernel clock/weather; night.png; window glow (`lights.rs`) pre-existing |
 | V30 | Roads drape on the ground, curves | V | `scene.rs::strip`, `terrain.rs::ribbon` sample `terrain::surface`; street.png |
-| V31 | Sidewalks, junction detail, streetlights, utility poles, bridges, culverts | U | |
+| V31 | Sidewalks, junction detail, streetlights, utility poles, bridges, culverts | P | utility poles with sagging wires and street lamps done (`infra.rs`); sidewalks, junction markings, bridges, culverts not |
 | V40 | Context-sensitive props | U | |
 | V50 | Character models, clothing, differentiation | U | |
 | V51 | Animations (walk/sit/work exist, first versions) | P | |
@@ -55,8 +55,8 @@ Statuses: `U` unimplemented, `P` partial, `I` in progress, `V` implemented and v
 | V71 | UI typography and layout | U | |
 | V80 | Asset provenance manifest | V | [ASSETS.md](ASSETS.md): nothing third-party in use |
 
-Totals after the first batch: 25 requirements; 9 verified awaiting integration; 4 partial; 12 unimplemented.
+Totals after batch 2: 25 requirements; 11 verified (batch 1 integrated on main; batch 2 awaiting integration), 6 partial, 8 unimplemented.
 
 ## Performance (debug-profile preview, RTX 3090, seed 42, minute 5100)
 
-Frame rate read from the previewer's own counter at capture time. Before: 76-101 fps (harbor, village). After the sea/terrain changes: 62-102 fps, village 101 fps at span 400, harbor 62 fps (flat shading cost of the 2.5 m patch is negligible; the dip is the larger lit area in view). Mesh counts: ground 1.05 M cells (unchanged), sea mesh only near shallows. No frame-time regression large enough to act on; re-measure on release builds before drawing conclusions.
+Frame rate is read from the previewer's own counter a few seconds after launch on a debug-profile build (opt-level 1), so it includes shader compilation and is only indicative. Baseline: 76-101 fps in the harbor and village scenes. After batch 2 (sea with depth prepass and blending, 1.05 M-cell ground, merged pole/wire/prop meshes): village 100 fps at span 300, harbor 55-64 fps, house close-up 20-99 fps (the low readings coincide with first-frame pipeline compilation). The prepass roughly costs 10-30 fps in the harbor view on a debug build; there is no release-profile measurement yet, so the cost is unresolved rather than accepted.

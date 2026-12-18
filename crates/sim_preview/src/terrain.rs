@@ -312,7 +312,7 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64) -> ([f32; 4], f32) {
         peat,
         smooth(0.62, 0.8, vnoise(x / 130. + 9., z / 130.)) * 0.7,
     );
-    c = mix(c, tundra, smooth(2., 14., h));
+    c = mix(c, tundra, smooth(0.6, 3.0, h));
     // Upland heath fades to brown fell and grey stone with height.
     c = mix(
         c,
@@ -454,7 +454,7 @@ pub fn build(
             let k = j * nx + i;
             let h = heights[k];
             // Deep water stays under the sea; only the shallows show.
-            let y = h.max(-4.);
+            let y = h.max(-80.);
             pos.push([x as f32, y as f32, z as f32]);
             let at = |di: isize, dj: isize| {
                 let (a, b) = (
@@ -477,7 +477,7 @@ pub fn build(
                         .any(|&(i0, i1, j0, j1)| (i0..=i1).contains(&i) && (j0..=j1).contains(&j)),
             );
             green.push(
-                (smooth(0., 12., h + 2.7)
+                (smooth(2.7, 8., h + 2.7)
                     * (1. - smooth(320., 440., h))
                     * (1. - smooth(0.45, 0.8, slope))) as f32,
             );
@@ -544,7 +544,7 @@ pub fn build(
             for a in 0..w {
                 let (x, z) = (p.x0 + a as f64 * PATCH_STEP, p.z0 + b as f64 * PATCH_STEP);
                 let h = at(a as isize, b as isize);
-                pos.push([x as f32, h.max(-4.) as f32, z as f32]);
+                pos.push([x as f32, h.max(-80.) as f32, z as f32]);
                 let (ai, bi) = (a as isize, b as isize);
                 let slope = (at(ai + 1, bi) - at(ai - 1, bi))
                     .hypot(at(ai, bi + 1) - at(ai, bi - 1))
@@ -553,7 +553,7 @@ pub fn build(
                 col.push(far);
                 near.push(n);
                 land.push(h > -2.7);
-                green.push((smooth(0., 12., h + 2.7) * (1. - smooth(0.45, 0.8, slope))) as f32);
+                green.push((smooth(2.7, 8., h + 2.7) * (1. - smooth(0.45, 0.8, slope))) as f32);
             }
         }
         let mut idx = vec![];
