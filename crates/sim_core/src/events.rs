@@ -26,7 +26,7 @@ impl Outcome {
         match (system, kind) {
             ("activity" | "chore", "failed") | ("chore", "broken") | ("vessel", "fault") | ("errand", "thin") => Outcome::Failed,
             ("social", "declined" | "quarrel") => Outcome::Refused,
-            ("social", "stranded") | ("resources", "rough_seas") | ("work", "dark") | ("weather", "heed" | "damage") | ("health", "ill") => Outcome::Hindered,
+            ("social", "stranded") | ("resources", "rough_seas") | ("work", "dark") | ("weather", "heed" | "damage" | "battered" | "spoiled") | ("health", "ill") => Outcome::Hindered,
             _ => Outcome::Fine,
         }
     }

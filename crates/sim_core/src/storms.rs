@@ -231,6 +231,68 @@ impl Sim {
             what.clone(),
             vec![],
         );
+        // Boats at their moorings are battered, far less if someone doubled the lines.
+        if sp.kind == SpellKind::Gale {
+            let secured = folk.iter().any(|&i| {
+                self.get(i).storm_ready == sp.starts && {
+                    let role = self.s.data.people[i].role.to_lowercase();
+                    ["ferry", "fish", "boat", "sail", "harbour", "harbor", "dock"].iter().any(|w| role.contains(w))
+                }
+            });
+            let boats: Vec<u32> = self
+                .things
+                .serials()
+                .into_iter()
+                .filter(|&b| self.kind_of(b).class == "vessel")
+                .collect();
+            let mut battered = 0;
+            for b in boats {
+                if draw(seed, 8911 + b as usize, day) % 100 >= 20 + 20 * sp.severity as u64 {
+                    continue;
+                }
+                let full = self.kind_of(b).durability;
+                let loss = full * sp.severity / if secured { 40 } else { 10 };
+                self.things.set::<things::Durability>(b, |d| d.0 = (d.0 - loss).max(0));
+                battered += 1;
+            }
+            if battered > 0 {
+                self.log(
+                    witness,
+                    "weather",
+                    "battered",
+                    None,
+                    format!(
+                        "{battered} boats are knocked about at their moorings{}",
+                        if secured { ", though the doubled lines held" } else { "; nobody had made them fast" }
+                    ),
+                    what.clone(),
+                    vec![root],
+                );
+            }
+        }
+        // The harvest suffers: a gale flattens what stands, a frost blackens it,
+        // and what was not laid in spoils. The counters run thin for days.
+        let mut lost = 0u64;
+        for j in 0..self.s.resources.len() {
+            if !self.s.data.resources[j].edible {
+                continue;
+            }
+            let r = &mut self.s.resources[j];
+            let cut = r.source as u64 * (12 * sp.severity as u64) / 100;
+            lost += cut;
+            r.source = r.source.saturating_sub(cut as _);
+        }
+        if lost > 0 {
+            self.log(
+                witness,
+                "weather",
+                "spoiled",
+                None,
+                format!("The {} costs the island {lost} measures of standing harvest", sp.name()),
+                what.clone(),
+                vec![root],
+            );
+        }
         // Shared shelter: the vulnerable are taken in by a readier neighbour.
         let mut sheltered = vec![];
         for &j in folk {
