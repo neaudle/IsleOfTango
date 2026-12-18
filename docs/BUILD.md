@@ -32,7 +32,8 @@ Every tier compiles once with `cargo test --no-run`, then launches the test exec
 | Edit, then check | `cargo check` not in the habit; `fmt --check` 0.5 s | `verify.py check`: 1.6 s |
 | sim_core test suite in the dev profile | 106 s | 16 s |
 | sim_doctor lib suite in the dev profile | more than 80 s (one test 80 s) | ~25 s (that test 10 s) |
-| New worktree, first headless build | 42-55 s cold | 3.8 s after `new-worktree.ps1` seeding |
+| New worktree, first headless build | 42-55 s cold | 34 s after `new-worktree.ps1` seeding (workspace crates must rebuild) |
+| New worktree, first `integration` run (graphics included) | 273 s cold build + 45 s | 74 s total after seeding from a donor that has built graphics (3.6 GB copied) |
 | Four agents, each editing then running `smoke` at once | not measured (would be ~4x unrestricted) | first result 41 s, mean 95 s, last 149 s; unrestricted: all four at 134 s |
 
 ### What dominated, and what was done about it
@@ -49,7 +50,7 @@ Every tier compiles once with `cargo test --no-run`, then launches the test exec
 
 - **sccache.** Headless cold build 42 s without, 41 s with a warm cache (68 hits, 10 misses): the critical path is proc-macros and build scripts, which it does not cache, plus the workspace crates. For a cold Bevy workspace it hit 73% but took 187 s against 183 s uncached, because build scripts embed their `OUT_DIR`, which differs per worktree, and the misses cascade to every dependent. Not worth a required tool.
 - **One shared `CARGO_TARGET_DIR` for all worktrees.** Registry dependencies are shared perfectly (a second worktree compiled nothing), but so are the workspace crates: Cargo decides freshness for path crates from source mtimes, so a worktree whose files are older than another worktree's build is silently treated as up to date, and an alternating pair would rebuild or, worse, reuse the other's code. Builds would also serialize on Cargo's directory lock. Do not do this.
-- **Seeding instead.** `scripts/new-worktree.ps1` checks the branch out first, then copies a donor's `target\` (0.75 GB headless, 0.8 s). Dependencies are fresh, workspace crates rebuild because their sources are newer, and each worktree keeps a private target directory.
+- **Seeding instead.** `scripts/new-worktree.ps1` checks the branch out first, then copies a donor's `target\` (0.75 GB headless, 0.8 s; 3.6 GB with graphics). Dependencies are fresh, workspace crates rebuild because their sources are newer, and each worktree keeps a private target directory.
 - **Reduced-detail or mocked simulation for tests.** Not done. The simulation tests exercise the real kernel; faster execution came from the compiler profile and parallelism, not weaker tests.
 
 ### Remaining bottlenecks
@@ -65,7 +66,7 @@ Every tier compiles once with `cargo test --no-run`, then launches the test exec
 powershell -NoProfile -File scripts/new-worktree.ps1 -Name my-task -Branch claude/my-task
 ```
 
-Creates `../IsleOfTango-my-task` from `main` and seeds its `target\` from the current checkout. Keep one `target\` per worktree. Remove finished worktrees (`git worktree remove`) so their targets do not accumulate; a headless target is ~0.75 GB, with graphics ~7 GB.
+Creates `../IsleOfTango-my-task` from `main` and seeds its `target\` from the current checkout. Seeding saves little for the headless crates (the workspace crates always rebuild) but removes the ~220 s Bevy build from a first `integration` run. Keep one `target\` per worktree. Remove finished worktrees (`git worktree remove`) so their targets do not accumulate; a headless target is ~0.75 GB, with graphics ~7 GB.
 
 ## Integration batching
 
