@@ -1,5 +1,166 @@
 # Development handoff
 
+## 18 December 2026 / ShopPartsCounter round 2: BLOCKED - the registry baseline is still not in this checkout (no code changed, no test tier run, no code commit)
+
+Re-measured from `git` and the working tree, not from the entry below (which was this same task's
+first round). Objective unchanged: one resident buys one existing compatible spare from a real
+workshop and can use it on a subsequent repair, on the existing registry, owner and payment
+transfer, with one focused check proving stock/ownership and payment move together.
+
+Checked the current main baseline first, as asked, without changing branch and without touching
+`main` (read with `git show`/`git grep <rev> -- <path>` only): `main` is `3e924e5` with the
+follow-ups `62e8140`, `4220149`, `3e924e5`; this checkout is `cline/continuous-20261217` at `d3898d0`;
+the merge-base of `HEAD` and `main` is `d834d31`; `git merge-base --is-ancestor c1fdb7b HEAD`
+exits 1. So the objects landing is not in this lane's history, and the task's fallback branch is
+gated on the same code as its primary branch.
+
+Both branches of the task are closed off by the same missing code, all of it main-only:
+
+* **the purchase already exists on `main`, so it is not to be rebuilt** - `main`'s
+  `crates/sim_core/src/chores.rs:980 fn shop` does the whole observable behaviour on one tree:
+  `self.s.container_inventory[shelf][k].count -= 1` (stock down) with
+  `self.edit(i).money -= price` (paid) and `self.s.stats.bought += 1` in the same branch, and, for
+  a thing, `self.set_owner(t, Owner::Household(home))` with
+  `Payload::Object { act: ObjectAct::Bought, .. }`; `fn mend_worn` (1103) with `ObjectAct::Mended`
+  (1135, 1175) is the use-on-a-repair half, and `chores.rs:1580 assert!(sim.s.stats.bought > 0)`
+  is the existing focused check for the buy.
+* **the fallback ("why does a resident choose the workshop when a compatible part is in stock")
+  reads main-only mechanics too** - `shopping_list` (200), `enum Wanted`, `price_of` (459),
+  `lender_for` (478), `shelf`, `things_at`, `can_do`, and the item's `price`.
+
+Exact missing paths/symbols in this checkout (each verified absent at `HEAD`, present on `main`):
+
+* `crates/sim_core/src/objects.rs`, `chores.rs`, `community.rs`, `affairs.rs`, `households.rs` -
+  all five are in `git ls-tree main crates/sim_core/src/` and none is in `git ls-tree HEAD` of the
+  same directory; `git grep -E "ObjectAct|spawn_object|set_owner|price_of|Bought" HEAD -- crates`
+  exits 1, and `git grep -E "enum Owner|Owner::|ObjectAct" HEAD -- crates` exits 1, so there is no
+  owner to transfer and no purchase act to log.
+* `main`'s owner model: `things.rs:78 enum Owner`, `:117 pub owner`, `:136 Whereabouts`,
+  `:140 Instance`, `:142 Owned`, `:144 Lent`, `:146 Handled`; `objects.rs:195 spawn_object`,
+  `:226 set_owner`, `:268 mend_thing`, `:37` `thing`, `:42` `things_at`, `:57` `carried_things`,
+  `:185` `owner_name`, `:242` `can_do`, `:306` `take_thing`, `:330` `put_thing`, `:20 enum ObjectAct`.
+* `main`'s `content.rs:432 pub price: u64` on the item record. `git grep "pub price" HEAD --
+  crates/sim_core/src/content.rs` exits 1, and no `content/items/**.toml` here names a price, so
+  nothing in this checkout is priceable. `content/craft/chores/` (the buy chore) is main-only.
+
+What this checkout does have, so the gap is precise and not a blanket "no economy":
+`state.rs:176 pub money: u64` and `economy.rs` `pay_work` (5) / `peer_sale` (23) - a carried-meal
+barter at a flat one unit between two peers. `d3898d0` (ShopPartsStock) put one counted
+`signal-lamp` spare on the Forge's own tool cabinet through `supply.rs`, so there is a real
+workshop with a real spare in stock here, and the Forge's fitting duty wears it. What is missing
+is the object registry (a spare is a counted stack in `container_inventory`, not a thing with a
+serial), ownership, and any per-item price - so "stock/ownership and payment change together"
+has nothing to assert on: two of the three terms do not exist as data.
+
+Not done, per the task's stop rule: no branch switch, no `main` checkout/merge/rebase, no
+parallel registry/inventory/commerce module standing in for main's, no test written against
+absent symbols (it would not compile), no speculative retry of the first round's conclusion. No
+code was edited, so no test tier was run; the one tier started was `python scripts/verify.py
+check` (see the formatting finding below), and the tree is `d3898d0` plus this handoff note.
+
+One known issue found while running the tier, and left alone (it is not this task's slice, and
+the supply line it lives in is what the reviewer is gating `719163c`/LightStockConserve on): the
+`check` tier is RED at `d3898d0`. `cargo fmt --all -- --check` exits 1 on HEAD's own sources - two
+rustfmt diffs, both in `crates/sim_core/src/supply.rs` at lines 2399 and 2479, inside the test code
+the ShopPartsStock commit landed - so the entry below's "cargo fmt --all -- --check clean" is not
+true of the tree it committed, and the entry above's `verify.py check` line needs re-measuring.
+Proved pre-existing, not inherited from this round: `git status --porcelain` shows only
+` M HANDOFF.md`, so every `.rs` file equals HEAD's, and `cargo fmt --all -- --check` on that tree
+exits 1 (log: ignored `target/spc-fmt.log`). `cargo check --all-targets` on the same tree reached
+the compile stage; the failure is the format stage, and ShopPartsCounter started no tier of its
+own beyond that one `check` (no code was edited).
+
+Next, for whoever picks this up: write the slice against `main` at `3e924e5` (a HEAD descending
+from `c1fdb7b`), and note that `main`'s shop shelf is `content/containers/storage/0017-reach-shop-
+cabinet.toml` in Reach, with `0059..0062-reach-co-op-shop-*` and `0088..0093-reach-workshop-*`
+duties serving it - `main` has no `signal-lamp` spare on a shop shelf, because this lane's
+ShopPartsStock stocking (`d3898d0`) is on the supply line, not on `main`. So the "compatible part
+in stock at a workshop" premise has to be landed on `main` first, and the slice is then "a
+resident with the money and a `needs`-shortage walks to that shop, buys the thing off the shelf,
+and spends it on a `Mended` shift" - one focused check on shelf count, `Owner`, `money` and
+`stats.bought` at the same minute. The reviewer note to recheck `main` and fast-forward a tested
+candidate once `LighthousePurpose` is idle still applies.
+
+
+## 18 December 2026 / ShopPartsCounter: BLOCKED - this checkout lacks the registry baseline (no code changed, nothing committed)
+
+Objective (overnight task ShopPartsCounter): one resident buys one existing compatible spare
+from a real workshop and can use it on a subsequent repair, using the existing registry, owner
+and payment transfer, with one focused check proving stock/ownership and payment change
+together. Stop rule honoured: the checkout lacks the landed prerequisites, so the exact missing
+paths and symbols are reported and the task stops there. No branch was changed, `main` was not
+touched, nothing was committed.
+
+Measured, not assumed, in this checkout (`C:\Users\you\IsleOfTango-cline-continuous`,
+branch `cline/continuous-20261217` at `d3898d0`, clean tree):
+
+* `git merge-base --is-ancestor c1fdb7b HEAD` exits 1 - the objects landing (`c1fdb7b Merge main
+  into objects: station lamps become registry objects, shop stands, community Plans`) is NOT in
+  this checkout's history. `git branch --contains c1fdb7b` -> `main`, `claude/objects` only. The
+  merge-base of `HEAD` and `main` is `d834d31`, i.e. this lane branched off before the landing;
+  `main`'s tip is `3e924e5` with the follow-ups `62e8140`, `4220149`, `3e924e5`.
+* `git grep -E "ObjectAct|spawn_object|set_owner|\bOwner::|Bought|price_of" HEAD -- crates` ->
+  no hits (exit 1), so the registry, object ownership and the purchase are absent wholesale,
+  not merely unused.
+
+Exact missing paths (present on `main`, absent from `HEAD`):
+
+* `crates/sim_core/src/objects.rs` - the object registry: design comment "One registry
+  (`things.rs`) holds every object that exists one by one. Each has an identity (serial), a kind
+  of item, an owner, a place ..."; `enum ObjectAct { ..., Bought, ..., Mended, ... }`,
+  `Sim::thing(serial)`, `things_at`, `carried_things`, `spawn_object(item, owner, place)`,
+  `set_owner(serial, owner)`, `take_thing`/`put_thing`/`set_down`/`pick_up`, the lend/return pair,
+  `can_do(serial, function)`, `owner_name`, `mend_thing`.
+* `crates/sim_core/src/chores.rs` - the buy path: `shopping_list`, `enum Wanted {Item, Function}`,
+  `price_of`, `lender_for`, `fn shop(i, chore)` which does `self.edit(i).money -= price`
+  (lines 1008 and 1055), `self.s.stats.bought += 1`, the telling `"{name} bought {thing} for
+  {price}"`, the `act: ObjectAct::Bought` registry event (line 1076) and `"could not pay"`;
+  plus `fn mend_worn` and the `ObjectAct::Mended` tellings (lines 1135, 1175) for the
+  use-after-purchase half. `content/craft/chores/0008-buy-groceries.toml` and the rest of
+  `content/craft/chores/` exist on `main` only - `git ls-tree -r --name-only HEAD content` has no
+  `content/craft/chores/` entry.
+* `crates/sim_core/src/community.rs`, `affairs.rs`, `households.rs` - main only (the landing's
+  community Plans and the social ledger this lane never had).
+* `crates/sim_core/src/content.rs:432 pub price: u64` on the item record - the price the buy
+  chore charges. `HEAD`'s `content.rs` has no `price` field and no `content/items/**.toml` names
+  one, so nothing here is priceable.
+* `crates/sim_core/src/things.rs` diverges: `main`'s registry needs the `Owned`, `Handled`,
+  `Instance`, `Lent`, `Whereabouts` components (`use crate::things::{...}` in `objects.rs`);
+  `HEAD`'s `things.rs` has only `ThingKind`, `FaultKind`, `Placed`, `Place`, `ThingRecord`,
+  `Things::impl`, `Sim::things()`, `Sim::ability()` - no owner component, so there is no "owner"
+  to transfer.
+
+
+What this checkout does have, so the gap is precise and not a blanket "no economy":
+`state.rs:176 pub money: u64` and `economy.rs` with `pay_work` (1 unit per shift) and
+`peer_sale` (a spare carried meal for one unit, `buyer.money -= 1` / `seller.money += 1`).
+That is a carried-meal barter between two peers; there is no shop, no stand, no stock of
+individual objects and no object ownership here, so "stock/ownership and payment change
+together" has nothing to assert on. This lane's own landed slice `d3898d0` (ShopPartsStock) put a
+counted spare on the Forge's cabinet, which is the most a shop is a shop as `HEAD` stands.
+
+Both branches of the task are gated on the same missing code, so neither was attempted:
+* the purchase itself is already `main`'s, not to be rebuilt here (`chores.rs::shop` +
+  `ObjectAct::Bought` + `stats.bought`, with `chores.rs:1580 assert!(sim.s.stats.bought > 0)`);
+* the fallback ("show why one existing resident chooses the workshop when a compatible part is
+  in stock, using existing item/choice mechanics") reads that same registry, `Wanted`/`price_of`
+  and item `price`, which are exactly the main-only paths above.
+
+Deliberately NOT done, per the task's stop rule: no branch switch, no `main` checkout, no merge
+or rebase of `c1fdb7b` into this lane, no parallel inventory/commerce/registry module to stand in
+for it, no speculative test against absent symbols (it would not compile). No build was run -
+`python scripts/verify.py check` would only re-check an untouched tree, so nothing was built and
+no tier was started.
+
+Next, for whoever picks this up (nothing to do inside this checkout): run the slice from a
+checkout whose HEAD descends from `c1fdb7b` (e.g. `main` at `3e924e5`, per the reviewer note to
+recheck `main` and fast-forward the tested candidate once `LighthousePurpose` is idle), and pick
+a place that has both a workshop with stock and a `needs`-linked duty. This lane's ShopPartsStock
+spare-on-the-cabinet work (`d3898d0`) is on the supply line, not on `main`, so a purchase slice
+written against `main` cannot assume the Forge's cabinet starts stocked. Transient evidence for
+this investigation is all in git output (no files added, no logs written).
+
+
 ## 18 December 2026 / ShopPartsStock: the repair shop runs out of its spare and is walked one (done, one focused check, committed)
 
 Objective (overnight task ShopPartsStock): reuse the existing depot resupply path
