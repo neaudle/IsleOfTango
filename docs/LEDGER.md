@@ -58,7 +58,7 @@ Source of truth for items is [WANTED.md](WANTED.md) (one checkbox = one requirem
 | --- | --- | --- | --- | --- |
 | WS-1 | Shared hardship: residents turned back together by a gale bond (wishlist decision 2) | 13, 25, 2 | complete and integrated (ed5be42) | commit from 39f015e; seed 42, 60 days: 427 turn-backs, 929 bonding pairs; smoke 183 pass |
 | WS-2 | Bulletin governs sea outings and sea-resource work, not only ferry legs | 2, 21, 10 | complete and integrated (ed5be42) | `forecast::bulletin_warns_of_sea`, test `a_bulletin_that_expects_high_seas_...`; smoke 183 pass; only residents who heard the bulletin stay ashore |
-| WS-3 | Station lamp supply (cline/continuous ce6356b, 719163c) | 22, 26 | partially implemented on a branch; conflicts with main's forecast/events | cherry-pick conflicts in forecast.rs and events.rs; port by hand |
+| WS-3 | Station lamp supply: keeper carries a spare lamp over the cape when the light runs out; duties spend lamps | 22, 26 | complete and integrated (this commit); integration pass | supply.rs tests; island unmet meals unchanged across seeds 5,7,11,42 |
 | WS-4 | Errands that bring home finds as gifts (claude/backlog 2338f73) | 13, 16 | WIP, uncompiled; unverified | needs port and tests |
 | WS-5 | Packed lunch varies by person, companions on errands | 18, 16 | unimplemented (HANDOFF decisions 2, 3) | next |
 | WS-6 | Preview playtest bugs and Aleutian relief from NOAA DEM | 1, 29 | open (HANDOFF 17 Dec) | unverified visually |

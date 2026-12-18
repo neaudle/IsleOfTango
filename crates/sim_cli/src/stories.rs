@@ -1041,8 +1041,8 @@ fn a_told_help_names_a_tool_only_where_the_kernel_wrote_a_handover() {
     // cause link is checked against the events and not against the reader.
     let mut written: BTreeMap<u64, (Id, Vec<u64>)> = BTreeMap::new();
     let mut prior = 0;
-    while sim.state().clock.now < 1440 * 60 {
-        sim.advance((sim.state().clock.now + 60).min(1440 * 60));
+    while sim.state().clock.now < 1440 * 120 {
+        sim.advance((sim.state().clock.now + 60).min(1440 * 120));
         for e in sim.state().events.iter().filter(|e| e.id > prior) {
             written.insert(e.id, (e.actor, e.parents.clone()));
             stories.observe(e);
