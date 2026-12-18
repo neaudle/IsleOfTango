@@ -1,6 +1,6 @@
 # Editing the island
 
-The island is a tree of small files, one thing per file. `crates/sim_core/build.rs` embeds every `.toml` under `content/` at compile time and [the loader](../crates/sim_core/src/layout/tree.rs) gathers them by the directory they sit in. Nothing lists the files: add, move or delete one and rebuild. A file in a directory the loader does not know, a duplicate key, or a reference to a key that does not exist stops the build of the world with the file named.
+The island is a tree of small files, one thing per file. [`build.rs`](../crates/sim_core/build.rs) embeds the TOML at compile time. The [loader](../crates/sim_core/src/layout/tree.rs) uses each file’s folder to decide what it contains. After adding or editing content, rebuild so the change is included. The loader rejects unknown folders, duplicate keys, and references to missing keys.
 
 | Directory | One file is | Notes |
 | --- | --- | --- |
@@ -40,11 +40,20 @@ Things refer to each other by `key`, never by position. Keys are unique within a
 
 Those indices (persistent ids) come from the order of file names within a kind, so every file is `NNNN-key.toml`. Give a new thing the next number; leave existing numbers alone, even when the new thing belongs to an earlier district, because renumbering changes every id after it. The folder a file sits in does not affect order.
 
-Update `VILLAGE` in [lib.rs](../crates/sim_core/src/lib.rs) when growing the roster. Run `cargo test --release -p sim_core --locked`. For structural edits compare fresh seed-42 month saves before and after. See [world constraints](../docs/WORLD.md) before adding setting details.
+Update `VILLAGE` in [lib.rs](../crates/sim_core/src/lib.rs) when growing the standard roster. To check that the shipped tree assembles, run from the repository root:
+
+```sh
+python scripts/verify.py unit -p sim_core the_shipped_tree_assembles
+```
+
+Use the [verification guide](../docs/BUILD.md) to choose checks for behavior changes. For structural edits, compare fresh seed-42 month saves before and after. See [world constraints](../docs/WORLD.md) before adding setting details.
 
 ## Tool components
 
 Singleton tools may declare `[[components]]` with a name, `abilities` (inline tables with `kind = "harvest"` or `"carry"` and positive `value`) and `faults` (a name and `at_uses` threshold). At or below the threshold that component stops contributing abilities; base `harvest_bonus` and `carry_kg` still apply. Faults derive from the tool remaining uses and cannot yet be repaired separately. Components are currently restricted to tools.
 ## Stations and islands
 
-A settlement away from the villages is still a settlement: its own `world/settlements/` file, two counters in `services/`, rooms under `rooms/<key>/`, residents under `people/<key>/` and duties for its workplaces. It is entered one of two ways. A **station** on this island has a centre room with `portal = "trail"` whose `parent` is a room of the town it is walked from; leave `trail` out and the kernel lays the road between the two settlements as its path (`outposts.rs`). An **island** has a room with `portal = "ferry"` whose parent is a room on the home shore; `ferry = { capacity, max_wind_kmh, fog_delay_minutes, minutes }` where `minutes` is the clear-weather crossing (36 when left out). A landmark within 1,500 m of a station's centre belongs to it and its expedition work ends at the station. Raise `VILLAGE` in `lib.rs` for new residents.
+An outlying settlement needs an entry in `world/settlements/`, two meal counters in `services/`, rooms under `rooms/<key>/`, residents under `people/<key>/`, and duties for its workplaces.
+
+- **Station reached on foot:** Give the centre room `portal = "trail"` and set `parent` to a room in the town the trail starts from. If you omit `trail`, [`outposts.rs`](../crates/sim_core/src/outposts.rs) uses the regional road between the settlements. A landmark within 1,500 m of the station’s centre belongs to the station, and expedition work at that landmark ends there.
+- **Settlement reached by ferry:** Give the landing room `portal = "ferry"` and set `parent` to a room on the home shore. For example, use `ferry = { capacity = 8, max_wind_kmh = 48, fog_delay_minutes = 15, minutes = 24 }` for Kittiwake’s service. `minutes` is the clear-weather crossing time and defaults to 36.
