@@ -1,5 +1,64 @@
 # Development handoff
 
+## 18 December 2026 / LightInspection: the keeper reads the lamp's condition (done, one focused check, committed)
+
+Objective (overnight task LightInspection): at Storm Cape Light, let the keeper inspect the
+lamp that already exists on the station's own shelf during one of the duties the island already
+schedules there, and record the condition actually observed. One focused check of that
+observation. No new visitor, route, repair loop and no inspection system.
+
+Landed, in the shape the island already has: `light-tower-lamp` (`content/craft/duties/0102-…`,
+authored before this slice, the duty that already names `needs = "signal-lamp"`) is the inspection.
+Its shift ends at the tower like any other shift; `supply.rs::inspect_duty_part`, called from the
+same `light_kept` branch of `actions.rs::finish` that already wears the part, reads the station's
+own lamp off the shelf it lies on and tells `work/seen` with `Payload::Seen { duty, part, room,
+container, uses, made }`. The observation is read, not written: the fixture wears the lamp to 150
+of its 200 uses and the telling has to say 150. Nothing is authored new (no duty, room, person,
+route, order or content file), the shift wears the lamp by the one use it always wore
+(`spend_duty_part` untouched), a station with no lamp on its shelf tells only `work/dark`
+(`inspect_duty_part` returns on an empty slot), and the order book is still written only by the
+midnight count.
+
+Status: VERIFIED by the one focused check, then committed.
+`python scripts/verify.py unit -p sim_core the_lamp_the_keeper_looks_at_is_the_one_on_the_station_shelf`
+-> `1 passed, 0 failed` (`test supply::tests::the_lamp_the_keeper_looks_at_is_the_one_on_the_station_shelf ... ok`,
+`122 filtered out`, 0.52s), printing
+`keeper 74, m445: signal lamp at the Lighthouse tower on the Spare gear shelf: 150 of 200 uses left`.
+Its assertions are the observation: exactly one `work/seen` telling, by the keeper posted to the
+tower, at the tower, on the minute the shift ended; its payload carries the tower's own duty, the
+signal-lamp part, the tower room and the station's own shelf, with `uses == 150` of `made == 200`;
+the detail line says "150 of 200 uses"; the shelf then holds 1 lamp at 149 uses (the shift's own
+one wear); and the look wrote no order, carried nothing over the cape and returned nothing.
+`python scripts/verify.py check` (with `cargo fmt --check`) and `git diff --check` clean.
+`python scripts/verify.py smoke` FAILS on one test that fails the same way without this slice:
+`sim_cli stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited` - the
+Harbor-filtered bench chronicle the reviewer note already blocks `719163c` on. Measured both ways
+in this checkout against one test executable: built from HEAD's `crates/sim_core/src` with this
+slice reverted it fails (`0 passed; 1 failed`, 0.95s), built with this slice applied it fails
+(`0 passed; 1 failed`, 1.14s), and the event ids its chronicle cites move between two runs of the
+same tree, so it is not stable at HEAD. The rest of the tier was green on this tree: `sim_cli` 15
+of 16, `sim_doctor` 7 and 43 passed. Two things a later agent needs to know about measuring here:
+that smoke's `sim_core` line (`119 passed, 3 ignored`) came from a cached test binary that
+predated this test - cargo served the stale artifact after the sources were restored, so
+`scripts/verify.py` ran 122 tests, not 123; touching the changed sources forces the relink, and the
+rebuilt artifact runs this slice's test green (`1 passed; 0 failed; 122 filtered out`). And
+`verify.py --background` drops `-p` and the filter (its child is re-spawned with only the tier
+name), so a filtered run has to be run in the foreground. Not run, on purpose (this slice's
+budget): the month scenario, the doctor, release builds, any long trace. Transient evidence stays
+in the ignored `target/` (`li-check.log`, `li-unit.log`, `li-smoke.log`, `li-base-cli.log`,
+`li-patched-cli.log`, `li-committed.log`, `li-one.log`).
+
+Limits kept deliberately: one look per shift, only where a duty already names a part (the two
+lighthouse duties); the telling decides nothing - no repair, no order, no visit and no route
+follows from it, and a keeper who looks at a worn lamp is not any wiser for it the next day. The
+fog-signal duty names the same lamp, so it is told at the fog house too. Next, if picked up: let
+the keeper's own reading of a worn lamp be why a station asks early, let a shop take a lamp in for
+mending, then a wider suite and the doctor.
+
+REVIEW NOTE: nothing merged or pushed; only this checkout was touched. `LighthousePurpose`
+overlap is still unverified - that Cline worktree stayed live, so a window without live overlap
+was never observed.
+
 ## 18 December 2026 / LightPartsReturn recovery: the worn lamp walks home (done, one focused check, committed)
 
 Objective (overnight task Recover13): apply only the return-trip behaviour saved at

@@ -104,6 +104,22 @@ pub enum Payload {
         part: Id,
         room: Id,
     },
+    /// The condition a station's own part was found in by the shift spent on the
+    /// duty that is named for it: `uses` of the `made` it was made with, read off
+    /// the container it lies on. An observation, not a verdict: nothing is asked,
+    /// mended or replaced by it.
+    Seen {
+        /// The shift the part was looked at on.
+        duty: Id,
+        part: Id,
+        /// The room the shift was spent at.
+        room: Id,
+        /// The container the part was lying on.
+        container: Id,
+        /// Uses left of the uses the part was made with.
+        uses: usize,
+        made: usize,
+    },
     Craft {
         recipe: Id,
         inputs: Vec<(Id, usize)>,

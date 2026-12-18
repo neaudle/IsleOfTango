@@ -10,6 +10,13 @@
 //! once per real depletion, a depot with nothing on its shelf is asked once, and
 //! nothing is asked of anywhere the ferry goes out to.
 //!
+//! The shift that is spent on such a part is also the look taken at it: the
+//! keeper who works the duty the part is named for sees the condition the
+//! station's own part is actually in, and the island records that condition as
+//! observed (`work/seen`). The telling decides nothing: the shift wears the part
+//! the one use it always wore, a station out of it is told as it always was
+//! (`work/dark`), and the book is written by the midnight count, not by a look.
+//!
 //! A part is only ever in one holder. It leaves the depot's cabinet when a
 //! keeper commits to the walk, is held by the order while it is walked, and is
 //! given up only on the minute a valid transfer puts it where it is wanted: an
@@ -788,6 +795,50 @@ impl Sim {
         }
         self.wear_tool(i, part, Some(shelf));
     }
+    /// The look the keeper takes at the part on the shift that is spent on it:
+    /// the condition the station's own part is actually in, read off the shelf it
+    /// lies on and told as it stands. Nothing is decided by the telling: the
+    /// shift wears the part the same one use it always wore, a station out of the
+    /// part has its own tell (`work/dark`), and the order book is written by the
+    /// midnight count, not by an opinion about a lamp.
+    pub(super) fn inspect_duty_part(&mut self, i: Id, room: Id) {
+        let Some((part, shelf)) = self.duty_need(i, room) else {
+            return;
+        };
+        let Some(duty) = self.get(i).duty else {
+            return;
+        };
+        let lamp = self.s.container_inventory[shelf][part];
+        if lamp.count == 0 {
+            // Nothing lying there to look at: the shift is told as `work/dark`.
+            return;
+        }
+        let made = self.s.data.items[part].uses;
+        let (name, at, box_) = (
+            self.s.data.items[part].name.clone(),
+            self.s.data.rooms[room].name.clone(),
+            self.s.data.containers[shelf].name.clone(),
+        );
+        self.log(
+            i,
+            "work",
+            "seen",
+            None,
+            format!(
+                "{name} at the {at} on the {box_}: {} of {made} uses left",
+                lamp.uses
+            ),
+            Payload::Seen {
+                duty,
+                part,
+                room,
+                container: shelf,
+                uses: lamp.uses,
+                made,
+            },
+            vec![],
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1467,5 +1518,138 @@ mod tests {
             lamp(&sim, run.cabinet, run.part).0,
             lamp(&sim, run.shelf, run.part).0,
         );
+    }
+
+    /// The one look a station's own part gets: the shift spent on the duty that
+    /// part is named for is spent with it in front of the keeper, and what the
+    /// island records is the condition that part is actually in on its own shelf
+    /// - a number read off the shelf, not a number written into a rule. The look
+    /// asks for nothing, moves nothing and mends nothing.
+    #[test]
+    fn the_lamp_the_keeper_looks_at_is_the_one_on_the_station_shelf() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let run = sim.supply_run().expect("the authored depot and shelf");
+        let made = sim.s.data.items[run.part].uses;
+        // The station's own lamp, worked down by its own shifts to three quarters
+        // of the uses it was made with. The look has to tell *that*: a condition
+        // written from a rule instead of read off the shelf cannot.
+        let worn = made - made / 4;
+        sim.s.container_inventory[run.shelf][run.part] = ItemStack {
+            count: 1,
+            uses: worn,
+        };
+        // Tower, keeper and duty are all content's own: nothing here is authored
+        // new for the sake of looking at a lamp.
+        let tower = sim
+            .s
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "light-tower")
+            .expect("the authored tower");
+        let lamp_duty = (0..sim.s.data.duties.len())
+            .find(|&k| sim.s.data.duties[k].key == "light-tower-lamp")
+            .expect("the authored lamp duty");
+        assert_eq!(
+            sim.s.data.duties[lamp_duty].needs,
+            Some(run.part),
+            "the duty is already the one the lamp is named for"
+        );
+        let keeper = sim
+            .s
+            .data
+            .people
+            .iter()
+            .find(|p| p.job == tower)
+            .expect("a keeper posted to the tower")
+            .id;
+        // The minute of a working day the island puts that keeper on that duty:
+        // the pick is the island's own seeded one, so the day is walked until it
+        // lands there, and the shift is worked from that minute.
+        let mut at = 0;
+        for minute in (7 * 60..16 * 60).step_by(5) {
+            sim.s.clock.now = minute;
+            if sim.pick_duty(keeper, tower) == Some(lamp_duty) {
+                at = minute;
+                break;
+            }
+        }
+        assert!(at > 0, "the lamp duty is never offered to keeper {keeper}");
+        sim.s.clock.now = at;
+        stand_in(&mut sim, keeper, tower);
+        sim.run_plan(
+            keeper,
+            Plan {
+                packed: None,
+                errand: None,
+                act: Act::Work,
+                to: tower,
+                peer: None,
+                score: 1,
+            },
+        );
+        assert_eq!(
+            sim.get(keeper).duty,
+            Some(lamp_duty),
+            "the shift is spent on the duty the lamp is named for"
+        );
+        let end = sim.get(keeper).end;
+        sim.advance(end + 1);
+        sim.check();
+        // What the island told of the look, and told once: by the keeper who
+        // worked, at the tower, on the minute the shift ended.
+        let told: Vec<_> = sim
+            .s
+            .events
+            .iter()
+            .filter(|e| e.system == "work" && e.kind == "seen")
+            .collect();
+        assert_eq!(told.len(), 1, "one shift, one look: {told:?}");
+        let seen = told[0];
+        println!("  keeper {keeper}, m{at}: {}", seen.detail);
+        assert_eq!(seen.actor, keeper, "told by the hands that looked");
+        assert_eq!(seen.room, tower, "told where the shift was spent");
+        assert_eq!(seen.time, end, "told on the minute the shift ended");
+        let Payload::Seen {
+            duty,
+            part,
+            room,
+            container,
+            uses,
+            made: told_of,
+        } = seen.payload.clone()
+        else {
+            panic!("the look is told as its own typed event: {seen:?}");
+        };
+        assert_eq!(
+            (duty, part, room, container),
+            (lamp_duty, run.part, tower, run.shelf),
+            "the tower's keeper, on the tower's own duty, at the shelf the lamp lies on"
+        );
+        assert_eq!(
+            (uses, told_of),
+            (worn, made),
+            "the condition told is the condition the lamp is in, read off its own shelf"
+        );
+        assert!(
+            seen.detail.contains(&format!("{worn} of {made} uses")),
+            "the telling says what was seen: {}",
+            seen.detail
+        );
+        // And the look left the station as it found it: the shift wore the lamp
+        // by the one use a shift has always worn it by, and no order, walk,
+        // return or mending follows from having looked.
+        assert_eq!(
+            lamp(&sim, run.shelf, run.part),
+            (1, worn - 1),
+            "the shift spent its one use on the lamp, as it always did"
+        );
+        assert!(
+            sim.s.orders.is_empty(),
+            "a look at a worn lamp writes no order: {:?}",
+            sim.s.orders
+        );
+        assert_eq!(sim.s.stats.supplied, 0, "nothing is walked over for it");
+        assert_eq!(sim.s.stats.returned, 0, "and nothing is walked home");
     }
 }

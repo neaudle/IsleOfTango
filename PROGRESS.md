@@ -1,3 +1,33 @@
+# 18 December 2026 / The keeper's own look at the station's lamp
+
+Storm Cape Light's lamp is now looked at on a shift the island already schedules at the tower,
+and the condition told is the condition the lamp is actually in. `light-tower-lamp` - the authored
+duty that already names `needs = "signal-lamp"` - ends its shift at the tower; the shift that ends
+there reads the station's own lamp off the shelf it lies on and tells `work/seen` with the uses
+left of the uses it was made with (`Payload::Seen`: duty, part, room, container, uses, made).
+Nothing is asked, carried, mended or replaced by the telling: the shift wears the lamp by the one
+use it always wore, and a station with no lamp on its shelf is told as it was, `work/dark`. No new
+duty, room, person, route or order is authored for the look.
+
+| Seed 42, one shift on the tower's lamp duty | the run |
+| --- | ---: |
+| Telling | "signal lamp at the Lighthouse tower on the Spare gear shelf: 150 of 200 uses left" |
+| Who and when | keeper 74 (Ned Crane, head keeper), m445, on the island's own duty pick |
+| Toldings of one shift | 1, at the tower, on the minute the shift ended |
+| Lamp on the shelf after the shift | 1 lamp, 149 of 200 uses (the shift's own one use) |
+| Lines written in the order book by the look | 0 |
+
+`python scripts/verify.py unit -p sim_core
+the_lamp_the_keeper_looks_at_is_the_one_on_the_station_shelf` passed (1 passed, 0 failed, 122
+filtered out); the fixture sets the shelf's lamp to 150 of its 200 uses, so a condition written
+from a rule instead of read off the shelf cannot pass. `python scripts/verify.py check`
+(including `cargo fmt --check`) passed. `python scripts/verify.py smoke` left the rest of the
+headless suites green on this slice - `sim_cli` 15 of 16, `sim_doctor` 7 and 43 - except
+`sim_cli stories::a_half_hour_at_a_shared_bench_is_told_before_the_help_is_credited`, which fails
+identically with this slice reverted (the Harbor-filtered bench chronicle already recorded as
+blocking `719163c`); its evidence, and the note that smoke's `sim_core` line came from a stale
+cached test binary, are in the [handoff](HANDOFF.md).
+
 # 18 December 2026 / Fetch and seafaring integration
 
 Merged physical fetch and chronicle with the committed seafaring, weather and replay baseline. The chronicle reports the delivered amount and a later craft using the same material from the store without asserting lot provenance. Seed 42 verifies a 3 kg delivery and a later 5 kg store consumption. The baseline seed-42 hobby story test passes at 33412b6; the merged simulation instead has a seed-1 suggestion, practice and adoption, covered by a focused test. Release core: 108 passed, 1 ignored; CLI: 13 passed and offshore replay passed. Audit thresholds unchanged.
