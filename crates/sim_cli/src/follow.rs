@@ -15,6 +15,7 @@ struct Note {
 }
 
 struct Beat {
+    act: Option<Act>,
     time: Minute,
     head: String,
     why: String,
@@ -149,6 +150,7 @@ impl Follow {
     fn note(&mut self, e: &Event, text: String, bad: bool) {
         if self.beats.is_empty() {
             self.beats.push(Beat {
+                act: None,
                 time: e.time,
                 head: "Woke".into(),
                 why: String::new(),
@@ -222,6 +224,7 @@ impl Follow {
                     }
                 }
                 self.beats.push(Beat {
+                    act: Some(plan.act),
                     time: e.time,
                     head,
                     why,
@@ -278,6 +281,22 @@ impl Follow {
         };
         let p = &sim.state().data.people[me];
         let mut out = format!("\n# Following {}\n", p.name);
+        // The shape of each day: the hours each kind of choice held them.
+        let mut shape: BTreeMap<u64, BTreeMap<&str, u64>> = BTreeMap::new();
+        let end = sim.state().clock.now;
+        for (k, b) in self.beats.iter().enumerate() {
+            let until = self.beats.get(k + 1).map_or(end, |n| n.time);
+            let word = match b.act {
+                Some(Act::Work | Act::Fetch | Act::Supply) => "working",
+                Some(Act::Eat) => "over meals",
+                Some(Act::Sleep) => "asleep",
+                Some(Act::Rest) => "resting",
+                Some(Act::Talk | Act::Assist) => "with others",
+                Some(Act::Personal) => "on their own time",
+                _ => continue,
+            };
+            *shape.entry(b.time / 1440).or_default().entry(word).or_default() += until - b.time;
+        }
         let mut day = u64::MAX;
         for b in &self.beats {
             let d = b.time / 1440;
@@ -285,6 +304,14 @@ impl Follow {
                 day = d;
                 let t = self.days.get(&d);
                 out.push_str(&format!("\n## Day {d}\n"));
+                if let Some(h) = shape.get(&d) {
+                    let mut h: Vec<_> = h.iter().filter(|(_, m)| **m >= 15).collect();
+                    h.sort_by(|a, b| b.1.cmp(a.1));
+                    let h: Vec<_> = h.iter().map(|(w, m)| format!("{}h{:02} {w}", **m / 60, **m % 60)).collect();
+                    if !h.is_empty() {
+                        out.push_str(&format!("The shape of it: {} (walks included).\n", h.join(", ")));
+                    }
+                }
                 if let Some(t) = t {
                     let mut needs: Vec<_> = t.needs.iter().collect();
                     needs.sort_by(|a, b| b.1.cmp(a.1));
