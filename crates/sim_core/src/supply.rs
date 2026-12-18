@@ -728,8 +728,7 @@ impl Sim {
         let Some((part, shelf)) = self.duty_need(i, room) else {
             return;
         };
-        let (Some(duty), Some(&t)) = (self.get(i).duty, self.parts_in(shelf, part).first())
-        else {
+        let (Some(duty), Some(&t)) = (self.get(i).duty, self.parts_in(shelf, part).first()) else {
             return;
         };
         let left = self.thing(t).unwrap().left;
@@ -745,7 +744,14 @@ impl Sim {
             "seen",
             None,
             format!("{name} at the {at} on the {box_}: {left} of {made} uses left"),
-            Payload::Seen { duty, part, room, container: shelf, uses: left, made },
+            Payload::Seen {
+                duty,
+                part,
+                room,
+                container: shelf,
+                uses: left,
+                made,
+            },
             vec![],
         );
     }
@@ -1467,13 +1473,27 @@ mod tests {
         assert_eq!(told.len(), 1, "{told:?}");
         assert_eq!(told[0].actor, keeper);
         assert_eq!(told[0].room, tower);
-        let Payload::Seen { duty, part, room, container, uses, made: m } = told[0].payload.clone()
+        let Payload::Seen {
+            duty,
+            part,
+            room,
+            container,
+            uses,
+            made: m,
+        } = told[0].payload.clone()
         else {
             panic!("typed event expected");
         };
-        assert_eq!((duty, part, room, container), (lamp_duty, run.part, tower, run.shelf));
+        assert_eq!(
+            (duty, part, room, container),
+            (lamp_duty, run.part, tower, run.shelf)
+        );
         assert_eq!((uses, m), (worn, made), "seen before wear, from the thing");
-        assert_eq!(lamp(&sim, run.shelf, run.part), (1, worn - 1), "one use worn, as always");
+        assert_eq!(
+            lamp(&sim, run.shelf, run.part),
+            (1, worn - 1),
+            "one use worn, as always"
+        );
         assert!(sim.s.orders.is_empty());
         assert_eq!((sim.s.stats.supplied, sim.s.stats.returned), (0, 0));
     }
