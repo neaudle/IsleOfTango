@@ -19,3 +19,22 @@ These rules apply to every agent (Claude Code, Codex, runner workers) and to man
 - Use the smallest applicable verification in [docs/BUILD.md](docs/BUILD.md): a focused `unit -p CRATE FILTER`, static `check`, or a real preview capture. Reuse proof for unchanged code. No routine unfiltered smoke, integration, or full run per commit or review. Integration already includes smoke; run it on the combined snapshot after several landings or before a risky change lands. Record deferrals and regressions; do not waive a known failure introduced by the change.
 - Visible or behavioral changes need evidence, not only passing tests: a preview screenshot (`scripts/capture-visual.py`), a before/after pair, or a simulation trace (`sim_cli` stories or `scripts/trace-event.py`). Put it in the change description or `docs/visual/`.
 - Update [FEATURES.md](docs/FEATURES.md) for shipped behavior and limits. Leave a short current blocker in HANDOFF.md only when another agent needs it; use Git for old work and log history.
+
+## How residents decide (decision core)
+
+All choice goes through `crates/sim_core/src/decide.rs`; nothing else scores options.
+
+1. `Sim::choose(i)` builds a `Ctx` (body, hour, `Needs`, the counter they would eat at).
+   A workshop job in hand or a queued `agent.plan` is a standing order and is returned unweighed.
+2. Every `Provider` in `PROVIDERS` offers options through `Offers::add(need, act, to, score, peer)`:
+   `Body`, `Shift`, `Haulage`, `Repose`, `Leisure`, `Company`, `Errands`, `Chores`.
+   Chores, errands and talk put forward up to three options each.
+3. Every `Bias` in `BIASES` returns a nudge per option, written on the option's `Reason` by name:
+   `Urgency` (needs), `Temperament` (personality), `Bonds` (relationships), `Memory`,
+   `Commitment` (the held `Intention`), `Agenda` (the next `Step` of the small plan).
+4. Illness and the wind bulletin are constraints with the last word; they sign their changes too.
+5. The best option is taken. `Plan.why: Reason` rides on the `utility/choose` event;
+   `Sim::intend` updates `agent.intention`, `agent.agenda` and `agent.interruptions`.
+
+To add behaviour, add a `Provider` or a `Bias` and list it in the registry. Read a choice back with
+`Sim::why(i)`, `Sim::needs(i)`, or `Reason::explain()` on the event's plan.

@@ -270,16 +270,24 @@ impl Provider for Leisure {
         } else {
             p.home
         };
-        let (gathering, appeal) = sim
-            .leisure_offer(i)
-            .map_or((gather, 0i64), |(_, room, _, appeal)| (room, appeal));
-        // A pastime is worth the hour it takes and no more: it never outranks
-        // a meal that is due or the night's sleep.
-        let appeal = appeal
-            .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
-            .max(0) as i32;
-        let need = if gathering == p.home { Need::Play } else { Need::Company };
-        out.add(need, Personal, gathering, 45 + noise + a.mood + appeal, None);
+        let idle = 45 + noise + a.mood;
+        let need = |room: Id| if room == p.home { Need::Play } else { Need::Company };
+        // The pastime first, so it keeps the hour when nothing else tips it;
+        // the hall or the hearth stays on the table beside it, and a lonely
+        // body may leave the hobby for the company.
+        if let Some((_, room, _, appeal)) = sim.leisure_offer(i) {
+            // A pastime is worth the hour it takes and no more: it never
+            // outranks a meal that is due or the night's sleep.
+            let appeal = appeal
+                .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
+                .max(0) as i32;
+            out.add(Need::Play, Personal, room, idle + appeal, None);
+            if room != gather {
+                out.add(need(gather), Personal, gather, idle, None);
+            }
+        } else {
+            out.add(need(gather), Personal, gather, idle, None);
+        }
         // A gale blowing at dusk makes people want company.
         if sim.weather().wind_kmh >= 45
             && (17..21).contains(&hour)
