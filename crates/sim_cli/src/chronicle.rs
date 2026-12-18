@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, HashMap};
 pub(super) struct Request<'a> {
     pub summary: bool,
     pub stories: bool,
+    pub logbook: bool,
     pub follow: Option<&'a str>,
     pub search: Option<&'a str>,
     pub trace: Option<u64>,
@@ -19,7 +20,11 @@ pub(super) struct Request<'a> {
 }
 impl Request<'_> {
     pub(super) fn wanted(&self) -> bool {
-        self.stories || self.summary || self.search.is_some() || self.trace.is_some()
+        self.stories
+            || self.logbook
+            || self.summary
+            || self.search.is_some()
+            || self.trace.is_some()
     }
 }
 
@@ -86,6 +91,7 @@ pub(super) struct Chronicle<'a> {
     hits: Vec<u64>,
     hit_total: u64,
     stories: crate::stories::Stories,
+    logbook: Option<crate::logbook::Logbook>,
 }
 
 fn clock(t: Minute) -> String {
@@ -104,8 +110,12 @@ fn top(map: &BTreeMap<String, u64>, n: usize) -> String {
 
 impl<'a> Chronicle<'a> {
     pub(super) fn new(req: Request<'a>) -> Self {
+        let logbook = req
+            .logbook
+            .then(|| crate::logbook::Logbook::new(req.follow, req.limit));
         Self {
             req,
+            logbook,
             days: BTreeMap::new(),
             seen: 0,
             index: HashMap::new(),
@@ -149,6 +159,9 @@ impl<'a> Chronicle<'a> {
         for e in sim.state().events.iter().rev().take(fresh as usize).rev() {
             if self.req.stories {
                 self.stories.observe(e);
+            }
+            if let Some(logbook) = &mut self.logbook {
+                logbook.observe(sim, e);
             }
             let day = self.days.entry(e.time / 1440).or_default();
             *day.kinds
@@ -249,6 +262,9 @@ impl<'a> Chronicle<'a> {
                 "{}",
                 self.stories.render(sim, self.req.follow, self.req.limit)
             );
+        }
+        if let Some(logbook) = &self.logbook {
+            print!("{}", logbook.render());
         }
         if self.req.summary {
             let mut week = Day::default();
