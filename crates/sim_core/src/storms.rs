@@ -179,6 +179,9 @@ impl Sim {
                 ("batten", None, format!("{name} shutters the house against the {}", sp.name()))
             };
             let event = self.log(i, "weather", kind, peer, detail, what.clone(), vec![root]);
+            if let Some(j) = peer {
+                self.fabric_owe(j, i, 2);
+            }
             self.edit(i).storm_ready = sp.starts;
             if let Some(j) = peer {
                 // Being looked in on is itself a comfort, and readies them too.
@@ -315,6 +318,7 @@ impl Sim {
                 what.clone(),
                 vec![root],
             );
+            self.fabric_owe(j, i, 6);
             let a = self.edit(j);
             a.strain = (a.strain - 60).max(0);
             a.storm_ready = sp.starts;
@@ -389,6 +393,7 @@ impl Sim {
                 what.clone(),
                 vec![root],
             );
+            self.fabric_owe(j, i, 4);
             let s = self.edit(j);
             s.strain = (s.strain - 40).max(0);
             self.remember(j, event, format!("{a} helped me clear up after the {}", sp.name()));
