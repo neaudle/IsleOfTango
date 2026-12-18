@@ -58,14 +58,12 @@ impl Sim {
                         Bond {
                             trust: if q.id == p.friend { p.trust } else { 3 },
                             familiar: 6,
-                            cause: 0,
-                            favor_event: None,
-                            revisit: None,
                             owed: if q.id == p.friend && p.trust > 8 {
                                 1
                             } else {
                                 0
                             },
+                            ..Default::default()
                         },
                     );
                 }
@@ -143,6 +141,7 @@ impl Sim {
                 errand: None,
                 errands: BTreeMap::new(),
                 keepsakes: BTreeMap::new(),
+                tidings: Vec::new(),
                 retry_meal: BTreeMap::new(),
                 inventory,
                 seat: None,
@@ -222,6 +221,23 @@ impl Sim {
                     stock[item].count = 4;
                 }
             }
+        }
+        // Friendships the island starts with: both sides already trust each other.
+        let pairs: Vec<(Id, Id)> = agents
+            .iter()
+            .enumerate()
+            .flat_map(|(i, a)| {
+                a.bonds
+                    .iter()
+                    .filter(move |(j, b)| i < **j && b.trust >= 10)
+                    .map(move |(&j, _)| (i, j))
+            })
+            .filter(|&(i, j)| agents[j].bonds.get(&i).is_some_and(|b| b.trust >= 10))
+            .collect();
+        for (i, j) in pairs {
+            // Event 0 marks a friendship that was there before the record began.
+            agents[i].bonds.get_mut(&j).unwrap().friends = Some(0);
+            agents[j].bonds.get_mut(&i).unwrap().friends = Some(0);
         }
         (
             State {

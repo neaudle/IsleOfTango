@@ -36,6 +36,12 @@ impl Sim {
                     + p.community / 5
                     + a.mood
                     + bond.map_or(0, |b| b.trust / 2 + b.owed * 9)
+                    // A friend is sought out; someone fallen out with is
+                    // avoided until the one choosing is ready to make it up.
+                    + if self.friends(i, j) { 14 } else { 0 }
+                    + bond.and_then(|b| b.rift).map_or(0, |_| {
+                        if self.ready(i, j) { 45 } else { -90 }
+                    })
                     + (draw(self.s.seed, j, now) % 40) as i32;
                 (j, score)
             })
@@ -53,19 +59,40 @@ impl Sim {
         let organic = q.machine.is_none();
         let resistance = if b.act == Work { q.duty / 2 } else { 0 } + b.hunger / 12;
         let roll = (draw(self.s.seed, j, now + 2) % 100) as i32;
-        let accepts = q.social + trust + b.mood + roll > 48 + resistance;
+        // A quarrel not yet put down colors everything: the one ready to make
+        // it up may be forgiven or turned away; nobody is easy company before.
+        let rifts = [
+            self.get(i).bonds.get(&j).and_then(|x| x.rift),
+            b.bonds.get(&i).and_then(|x| x.rift),
+        ];
+        let amending = rifts[0].is_some() && self.ready(i, j);
+        let cold = rifts[0].is_some() && !amending;
+        let accepts = if amending {
+            roll < if self.ready(j, i) {
+                30 + q.community / 2 + q.duty / 4
+            } else {
+                6
+            }
+        } else {
+            !cold && q.social + trust + b.mood + roll > 48 + resistance
+        };
         let old_trust = self.get(i).bonds.get(&j).map_or(0, |x| x.trust);
         let prior = b.cause;
         let until = b.end;
         let elapsed = (now - b.start) as i32;
         let owes = |x, y| self.get(x).bonds.get(&y).is_some_and(|bond| bond.owed > 0);
         let returning = owes(i, j);
-        let helping = returning || roll % 6 == 0;
+        let friends = self.friends(i, j);
+        let helping = !amending && !cold && (returning || roll % if friends { 4 } else { 6 } == 0);
         // A strained initiator can ask for help without inspecting the peer's needs.
         let requesting = helping && !returning && self.get(i).strain >= 120;
         let (helper, recipient) = if requesting { (j, i) } else { (i, j) };
         let repaying = helping && owes(helper, recipient);
-        let intent = if helping {
+        let intent = if amending {
+            "make amends"
+        } else if cold {
+            "keep away"
+        } else if helping {
             if !requesting {
                 "offer help"
             } else {
@@ -100,6 +127,12 @@ impl Sim {
                 vec![prior],
             );
             self.edit(i).emotion = -3;
+            if amending {
+                // A turned-down apology starts the waiting again.
+                let b = self.edit(i).bonds.get_mut(&j).unwrap();
+                b.rift.as_mut().unwrap().since = now;
+                b.trust = (b.trust - 1).max(-40);
+            }
             self.start(i, Wait, room, 5);
             return;
         }
@@ -122,7 +155,7 @@ impl Sim {
                     3
                 } else if conflict || matches!(intent, "complain" | "disagree") {
                     -4
-                } else if compatible || intent == "apologize" {
+                } else if compatible || matches!(intent, "apologize" | "make amends") {
                     3
                 } else {
                     0
@@ -189,14 +222,7 @@ impl Sim {
             .then_some((room, now));
         for (x, y, feeling, old, new) in reactions {
             let a = self.edit(x);
-            let bond = a.bonds.entry(y).or_insert(Bond {
-                trust: 0,
-                familiar: 0,
-                cause: 0,
-                owed: 0,
-                favor_event: None,
-                revisit: None,
-            });
+            let bond = a.bonds.entry(y).or_default();
             bond.trust = new;
             bond.familiar += 1;
             // One outstanding favor per direction. A return never creates a new debt.
@@ -208,6 +234,7 @@ impl Sim {
                 bond.favor_event = Some(event);
                 bond.revisit = revisit;
                 bond.owed = 1;
+                bond.owed_at = now;
             }
             if old != new {
                 bond.cause = event;
@@ -243,6 +270,15 @@ impl Sim {
         if !helping && matches!(intent, "question" | "appreciate") && reactions[0].2 > 0 {
             self.consider_pastime(i, j, event);
         }
+        self.affairs(
+            i,
+            j,
+            event,
+            intent,
+            helping.then_some((helper, recipient, repaying)),
+            [reactions[0].2, reactions[1].2],
+            rifts,
+        );
     }
 }
 

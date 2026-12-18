@@ -1,6 +1,7 @@
 mod audit;
 mod chronicle;
 mod logbook;
+mod social;
 mod storage;
 mod stories;
 use audit::{Audit, audit_chunk};
@@ -269,6 +270,7 @@ fn main() -> Result<()> {
                 summary: has("--chronicle"),
                 stories: has("--stories") || (!has("--logbook") && val("--follow").is_some()),
                 logbook: has("--logbook"),
+                social: has("--social"),
                 follow: val("--follow"),
                 search: val("--search"),
                 trace: val("--trace").map(str::parse).transpose()?,
