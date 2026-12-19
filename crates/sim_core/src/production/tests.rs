@@ -635,35 +635,29 @@ fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
         delivered.iter().any(|d| d.contains("7 kg carried")),
         "{delivered:?}"
     );
-    let (_, tongs, cabinet) = the_tongs(&sim);
+    let (recipe, tongs, cabinet) = the_tongs(&sim);
     assert_eq!(stored_count(&sim, cabinet, tongs), 0);
-    let crafted = sim.state().stats.crafted;
-    // The job is worked by whoever next works the bench: the steel only opens
-    // the door, it does not do the work.
-    let mut made = vec![];
-    for _ in 0..144 {
-        sim.advance(sim.state().clock.now + 10);
-        if stored_count(&sim, cabinet, tongs) == 1 {
-            made = sim
-                .state()
-                .events
-                .iter()
-                .filter(|e| e.kind == "crafted" && e.detail.contains("tongs"))
-                .map(|e| e.detail.clone())
-                .collect();
-            break;
-        }
+    let delivered_at = sim.state().clock.now;
+    let after_delivery = sim.state().stats.events;
+    // The first shift can work on something else (at seed 42, a whetstone).
+    // Give the next full workday a chance, without forcing a shift or adding stock.
+    let deadline = (delivered_at / 1440 + 2) * 1440;
+    let mut made = false;
+    while sim.state().clock.now < deadline && !made {
+        sim.advance((sim.state().clock.now + 10).min(deadline));
+        made = sim.state().events.iter().any(|e| {
+            e.id > after_delivery
+                && e.room == forge
+                && matches!(&e.payload, Payload::Craft {recipe: id, item, container, inputs}
+                    if *id == recipe && *item == tongs && *container == cabinet
+                        && inputs.contains(&(steel, 5)))
+        });
     }
     assert!(
-        sim.state().stats.crafted > crafted,
-        "the forge works something after the steel arrives"
+        made,
+        "the forge must finish the requested tongs by the end of the next workday"
     );
-    assert_eq!(
-        stored_count(&sim, cabinet, tongs),
-        1,
-        "the tongs the steel was fetched for are made"
-    );
-    assert!(!made.is_empty(), "the deferred job is worked by the forge");
+    assert_eq!(stored_count(&sim, cabinet, tongs), 1);
 }
 
 #[test]
