@@ -27,6 +27,34 @@ Test tiers compile once with `cargo test --no-run` and launch the test executabl
 
 `cargo test` at the root builds only the headless crates (`default-members`). Name the graphical crates with `-p sim_preview -p sim_inspector`, or use `integration`.
 
+## Time limits
+
+Tests should keep moving along instead of the test suite getting heavier and heavier. So `scripts/verify.py` puts two kinds of time limit on every test run.
+
+- **Per-test budget.** Each test gets a warning time and a failure time. The script passes them to the Rust test harness (libtest) with its `--ensure-time` option. A test that passes the warning time is marked as slow in the log. A test that passes the failure time fails with `FAILED (time limit exceeded)`, even if its checks passed. A "unit test" here is a test inside a crate's `src/`; an "integration test" is one in a crate's `tests/` folder. The budget does not apply to `#[ignore]` tests, which run only in the `full` tier.
+- **Hard limit per test executable.** Cargo builds each crate's tests into one program, the test executable. If that program is still running when the hard limit is reached, the script kills it and everything it started. This catches a run that has hung, not just one that is slow.
+
+| Limit | Default | Override |
+| --- | --- | --- |
+| Unit test budget (warn, fail) | 10 s, 30 s | `ISLE_TEST_BUDGET_UNIT` (default `10000,30000`) |
+| Integration test budget (warn, fail) | 30 s, 60 s | `ISLE_TEST_BUDGET_INTEGRATION` (default `30000,60000`) |
+| Hard limit per test executable | 180 s; 900 s for the `full` tier's `#[ignore]` tests | `ISLE_TEST_TIMEOUT` (seconds) |
+| Doc tests (`cargo test --doc`, in `integration` and `full`) | 300 s | `ISLE_DOCTEST_TIMEOUT` (seconds) |
+| Replay determinism check (in `full`) | 1200 s | `ISLE_REPLAY_TIMEOUT` (seconds) |
+
+The two budget variables take two numbers in milliseconds, warning time first, separated by a comma. `ISLE_TEST_TIMEOUT` sets one value for every executable in the run, so it also replaces the 900 s limit for `#[ignore]` tests. When the doc tests or the replay check run out of time, the script prints `[integration] timed out after 300 s` (or the `full` equivalent) and the tier fails.
+
+### Reading the results
+
+After a test run, the script prints one row per test executable. The row starts with `ok`, `FAIL` or `TIME`. A test that broke its budget shows up as a `FAIL` row, with the usual `failures:` section.
+
+A `TIME` row means the executable hit the hard limit and was killed. Usually a simulation loop hung: a loop waited for something that never happened, so it never ended. Under the row the script prints:
+
+1. `Unfinished tests:` followed by test names. The script asks the executable for its full list of tests (with the same name filter) and removes every test that has a result line (`ok`, `FAILED` or `ignored`) in the log. What is left had started but not finished, or had not started yet. Tests run in parallel, so the list can hold several names. The hung test is among them. To find it, run each name alone: `python scripts/verify.py unit -p CRATE NAME` for a unit test, or `python scripts/verify.py integration NAME` for a test in `tests/`. The one that hits the limit again is the hung test. If the list cannot be read, the script says `Could not list unfinished tests` or `none listed`.
+2. The last 40 lines of that executable's output, and the path of the full log under `target/verify/`.
+
+Every test run ends with `slowest tests`: the five slowest tests across all executables, with their times. Use it to spot a test that is drifting toward its budget before it fails.
+
 ## Worktrees
 
 ```powershell
@@ -65,7 +93,7 @@ Measured on 18 December 2026 on Windows 10, Ryzen 7 5800X3D (8 cores, 16 threads
 3. **Graphics dependencies in every build.** Bevy and egui are 440 of 492 compile units. `default-members` now keeps them out of plain `cargo build/test/check`. Opt-level 1 makes a cold Bevy build slower (dev workspace from scratch is now 273 s inside `integration`, versus 105 s at opt-level 0), which is why it is paid only by the batched integration worktree, once, and amortized by seeding.
 4. **Linker.** `rust-lld` (ships with the toolchain, set in `.cargo/config.toml`) cut workspace relinks from 6.1 s to 4.3 s. Linking is a small part of the total.
 5. **Test binaries ran one after another.** `cargo test` executes binaries sequentially. `verify.py` runs them concurrently: the headless suites took ~58 s serially, 33 s in parallel.
-6. **Contention between worktrees.** CPU is the shared resource (memory stayed above 38 GB free, the SSD was not a limit). Four unrestricted agents all finish together at 134 s, so everyone waits for everyone. Machine-wide slot files (`%TEMP%\isleoftango-locks`, released by the OS if a process dies) allow two concurrent compiles (`-j` = cores/2) and one test run. Results: 41 s, 76 s, 113 s, 149 s. Total work takes about 11% longer than unrestricted but the mean wait drops 29% and the first agent is unblocked in a third of the time. Two test slots gave a similar mean (105 s). Name-filtered runs skip the queue. Override with `ISLE_SLOTS_BUILD`, `ISLE_SLOTS_TEST`, `ISLE_SLOTS_FULL`, `ISLE_BUILD_JOBS`, `ISLE_TEST_THREADS`.
+6. **Contention between worktrees.** CPU is the shared resource (memory stayed above 38 GB free, the SSD was not a limit). Four unrestricted agents all finish together at 134 s, so everyone waits for everyone. Machine-wide slot files (`%TEMP%\isleoftango-locks`, released by the OS if a process dies) allow two concurrent compiles (`-j` = cores/2) and one test run. Results: 41 s, 76 s, 113 s, 149 s. Total work takes about 11% longer than unrestricted but the mean wait drops 29% and the first agent is unblocked in a third of the time. Two test slots gave a similar mean (105 s). Name-filtered runs skip the queue. Override with `ISLE_SLOTS_BUILD`, `ISLE_SLOTS_TEST`, `ISLE_SLOTS_FULL`, `ISLE_BUILD_JOBS`, `ISLE_TEST_THREADS`. Time limits (see [Time limits](#time-limits)) are overridden with `ISLE_TEST_TIMEOUT`, `ISLE_TEST_BUDGET_UNIT` and `ISLE_TEST_BUDGET_INTEGRATION`.
 7. **A race the concurrency test exposed.** `a_broken_report_is_named_not_guessed` wrote a temp file with no process id in its name, so concurrent worktrees deleted each other's file and failed at random. Its name now includes the process id. Write new tests that touch shared locations the same way.
 
 ### Measured and rejected

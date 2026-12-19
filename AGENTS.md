@@ -17,6 +17,7 @@ These rules apply to every agent (Claude Code, Codex, runner workers) and to man
 ## Verification and evidence
 
 - Use the smallest applicable verification in [docs/BUILD.md](docs/BUILD.md): a focused `unit -p CRATE FILTER`, static `check`, or a real preview capture. Reuse proof for unchanged code. No routine unfiltered smoke, integration, or full run per commit or review. Integration already includes smoke; run it on the combined snapshot after several landings or before a risky change lands. Record deferrals and regressions; do not waive a known failure introduced by the change.
+- Every test must finish inside its per-test budget (see "Time limits" in [docs/BUILD.md](docs/BUILD.md)). If a test needs longer, shorten it or split it. If it truly must be long, mark it `#[ignore]` with a one-line reason, so it runs only in the `full` tier. Do not raise a budget to make a slow test pass unless the operator agrees. A test that hangs or hits the hard limit is a bug to fix, not a test to rerun.
 - Visible or behavioral changes need evidence, not only passing tests: a preview screenshot (`scripts/capture-visual.py`), a before/after pair, or a simulation trace (`sim_cli` stories or `scripts/trace-event.py`). Put it in the change description or `docs/visual/`.
 - Update [FEATURES.md](docs/FEATURES.md) for shipped behavior and limits. Leave a short current blocker in HANDOFF.md only when another agent needs it; use Git for old work and log history.
 
