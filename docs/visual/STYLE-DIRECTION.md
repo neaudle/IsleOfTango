@@ -38,7 +38,7 @@ and [asset guide](../ASSETS.md). The files below live in
 | Colour | In `style.rs`, use `CHROMA` to control colour intensity and `CONTRAST` for light and dark separation. Choose subdued base colours in the paint palette `PAINT`. Check how the scene lighting in `mood` affects them at dusk. |
 | Matte shading | Keep highlights broad and faint on figures in `scene.rs`, ground in `terrain.rs` and props in `cc0.rs` and `kenney.rs`. Use the lighting in `style.rs` to keep shadowed faces readable. |
 | Species | In `scene.rs`, vary ear width and tilt, muzzle length and tail curve. Use cones for taper, capsules for blunt tips and a small generated mesh for a bent ear or swept tail. Test the outline in one solid colour. |
-| Clothes | In `scene.rs`, draw a separate garment over the torso. Keep fur choices from the coat colours `COATS` in `style.rs` independent of garment paint. Check that the collar stays visible against both pale and dark fur. |
+| Clothes | In `scene.rs`, draw a separate garment over the torso. Body tones come from `figure.rs::palette` (the hex lists in CHARACTERS.md), never from the cloth colours `COATS` in `style.rs`; the test `body_and_clothing` checks this. Check that the collar stays visible against both pale and dark fur. |
 
 ## Palette decision
 

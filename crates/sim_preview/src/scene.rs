@@ -483,13 +483,6 @@ pub fn setup(
                 materials.add(StandardMaterial {
                     base_color: color(c),
                     perceptual_roughness: 0.87,
-                    // Coats carry a little light of their own so a resident
-                    // still reads against dark ground, in haze and at night.
-                    emissive: if crate::style::COATS.contains(&c) {
-                        color(c).to_linear() * 0.3
-                    } else {
-                        LinearRgba::BLACK
-                    },
                     ..default()
                 })
             })
@@ -1844,12 +1837,20 @@ pub fn setup(
         let organic = kind != FigureKind::Machine;
         let design = model(kind);
         let skin = mat(if organic {
-            design.fur
+            design.body_tone(p.id)
         } else {
             [0xcaa273, 0x987054, 0x564846][p.id % 3]
         });
         let pale = mat(design.pale);
+        let cloth = mat(crate::figure::CLOTH);
         let ink = mat(0x191619);
+        let dress = |slot: Slot| match slot {
+            Slot::Coat => coat.clone(),
+            Slot::Cloth => cloth.clone(),
+            Slot::Body => skin.clone(),
+            Slot::Pale => pale.clone(),
+            Slot::Ink => ink.clone(),
+        };
         let render = |part: &Part| {
             let mesh = match part.mesh {
                 Shape::Oval => &oval,
@@ -1859,7 +1860,8 @@ pub fn setup(
             };
             let material = match part.slot {
                 Slot::Coat => &coat,
-                Slot::Fur => &skin,
+                Slot::Cloth => &cloth,
+                Slot::Body => &skin,
                 Slot::Pale => &pale,
                 Slot::Ink => &ink,
             };
@@ -1889,8 +1891,10 @@ pub fn setup(
                         });
                     }
                 }
-                // A pawn's base in the coat colour: from across the village a
-                // resident is a bright dot before the body resolves.
+                // A pawn's base, recoloured by `show_activity` to what the
+                // resident is doing: from across the village a resident is a
+                // bright dot before the body resolves. The only resident
+                // material that glows.
                 c.spawn((
                     Base(p.id),
                     Mesh3d(rock.clone()),
@@ -1968,7 +1972,11 @@ pub fn setup(
                     c.spawn((
                         Limb(p.id, f),
                         Mesh3d(cube.clone()),
-                        MeshMaterial3d(if organic { coat.clone() } else { dark.clone() }),
+                        MeshMaterial3d(if organic {
+                            dress(design.legs)
+                        } else {
+                            dark.clone()
+                        }),
                         Transform::from_xyz(
                             f * if organic {
                                 design.shoulder * 0.47
@@ -2009,7 +2017,11 @@ pub fn setup(
                     .with_children(|arm| {
                         arm.spawn((
                             Mesh3d(cube.clone()),
-                            MeshMaterial3d(coat.clone()),
+                            MeshMaterial3d(if organic {
+                                dress(design.sleeve)
+                            } else {
+                                coat.clone()
+                            }),
                             Transform::from_xyz(0., -0.295, 0.)
                                 .with_scale(Vec3::new(0.17, 0.59, 0.19)),
                         ));

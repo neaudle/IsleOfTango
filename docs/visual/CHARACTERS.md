@@ -37,8 +37,14 @@ Paw lengths refer to hands. Feet share a flattened oval shape. Only the
 human and seal have separate thumbs. The wolf muzzle is a blunt block.
 Small noses use ovals or inverted cones without sculpted dips. The seal
 has no ear marks. Tail lengths are approximate where overlapping ovals
-form bends or enter the coat. Patches use two fur colours. Clothing cuts,
-the scarf and finer markings remain design targets.
+form bends or enter the coat. Each resident's body and head take one
+natural tone from their kind's list below (`figure.rs::palette`, chosen
+by resident ID), with the lightest listed tone on muzzle and cheeks.
+Bodies are smooth flat-shaded shapes with no fur geometry or texture.
+The identity colour (`style.rs::COATS`) sits only on cloth: the coat or
+smock over the torso and sleeves, or the seal's scarf. Trousers are
+plain undyed cloth. Nothing on the figure glows; only the activity disc
+underneath does. Finer clothing cuts and markings remain design targets.
 
 ## 0000 · Human
 

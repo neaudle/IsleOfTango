@@ -160,6 +160,8 @@ Files: `crates/sim_preview/src/style.rs` (`SLATE`) and `crates/sim_preview/src/s
 
 That gives `COATS` three accents and four quiet bases, where today it has seven accents. The clothing pass should confirm the split.
 
+Applied by the figures-fur-and-clothing job: `COATS` now holds the seven target values in this order, worn on cloth only and no longer emissive.
+
 ### Roads
 
 | Use | Today | Target | File | Informed by |

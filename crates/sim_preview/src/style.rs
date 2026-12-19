@@ -25,10 +25,13 @@ pub const SLATE: u32 = 0x2f4558;
 /// lime wash. Roof choice in `scene::roof_colour` depends on this order.
 pub const PAINT: [u32; 6] = [0xa8503e, 0xc29a52, 0x4f7f7c, 0x5f84a2, 0x84403c, 0xd8cfb4];
 
-/// Resident coats: the most saturated pigments on the island, kept off the
-/// greens and greys of the ground so people are the first thing the eye finds.
+/// Resident identity colours, worn only as cloth (coat, smock or scarf):
+/// weathered dyed tones, three accents (madder red, teal, weld yellow) and
+/// four quiet bases (greyed blue, olive, clay, undyed), per
+/// docs/visual/style/palette.md. Never emissive; the activity-coloured
+/// base disc is what makes a resident read from across the village.
 pub const COATS: [u32; 7] = [
-    0xf2643c, 0x0f7f9c, 0xf5b02e, 0xb0365c, 0x7a4fc0, 0x3c5fd0, 0xf4ead2,
+    0xd9573a, 0x2f8a8a, 0xd9a441, 0x967a71, 0x6e6a45, 0x7f93a8, 0xdcd3c0,
 ];
 
 /// Light that people make: window panes, the spill under them, pier lamps.
@@ -208,7 +211,7 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
 
 #[test]
 fn grade_never_adds_chroma() {
-    for c in PAINT {
+    for c in PAINT.into_iter().chain(COATS) {
         let input = Oklcha::from(raw(c)).chroma;
         let output = Oklcha::from(color(c)).chroma;
         assert!(
