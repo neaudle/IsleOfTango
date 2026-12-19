@@ -8,7 +8,7 @@ the Python console or the Blender MCP:
 
 Everything is built from boxes, extruded outlines and lathed rings made in
 this file: no imported, generated or textured parts. Each batch gets its own
-scene (`TangoHome`, `TangoFood`, `TangoHousehold`), is exported to
+scene (`TangoHome`, `TangoFood`, `TangoHousehold`, `TangoWorkshop`), is exported to
 crates/sim_preview/assets/models/tango/<folder>/<name>.glb (FOLDERS names
 the folder when it is not the batch), rendered to
 docs/visual/blender-props/<batch>.png and saved, scene only, to
@@ -60,6 +60,8 @@ PALETTE = {
     # Batch 3, household goods.
     "driftwood": 0xA89F8E,
     "tar": 0x3A332E,
+    # Batch 4, workshop. The red-oxide paint of the Reach bench's old block vise.
+    "oxide": 0xA34F36,
 }
 
 
@@ -705,6 +707,53 @@ def tool_oil():
     return m
 
 
+# --- Batch 4: workshop ------------------------------------------------------
+# Bench-top tools for the Reach repair bench, at true size.
+
+
+def cylinder_y(m, key, c, r, y0, y1, n=6, caps=None):
+    """An n-sided bar along y from y0 to y1 through (c[0], c[2])."""
+    before = set(m.bm.verts)
+    m.lathe(key, (0, 0, 0), [(r, 0), (r, y1 - y0)], n, caps=(caps, caps), smooth=False)
+    new = [v for v in m.bm.verts if v not in before]
+    # Turn the vertical lathe onto -y, then move its start face to y0.
+    bmesh.ops.rotate(m.bm, verts=new, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(-90), 3, "X"))
+    bmesh.ops.translate(m.bm, verts=new, vec=(c[0], y0, c[2]))
+
+
+def bench_vise():
+    # The Reach repair bench vise: cast body in worn red-oxide paint on a
+    # swivel base, a 0.14 m jaw gap (the paddle blade the bench holds is
+    # 0.14 m thick) with bare steel jaw plates, the anvil at the back and the
+    # screw, hub and a short tilted T-handle to the front (-Y, +Z in Bevy).
+    m = Model("bench_vise")
+    # Swivel base: a tapered foot with bolt lugs and a turned ring.
+    m.box("oxide", (0, 0.06, 0.025), (0.44, 0.34, 0.05), taper=(0.92, 0.9))
+    m.box("oxide", (0, 0.06, 0.015), (0.58, 0.12, 0.03))
+    m.lathe("iron", (0, 0.06, 0.05), [(R(0.3, 6), 0), (R(0.3, 6), 0.03)], 6, caps=(None, "iron"), smooth=False)
+    # Fixed (rear) jaw: body, head, steel plate and anvil.
+    m.box("oxide", (0, 0.17, 0.205), (0.3, 0.24, 0.25), taper=(0.92, 0.85))
+    m.box("oxide", (0, 0.15, 0.395), (0.6, 0.12, 0.13), taper=(0.97, 1))
+    m.box("lead", (0, 0.08, 0.405), (0.56, 0.02, 0.11))
+    m.box("oxide", (0, 0.275, 0.395), (0.2, 0.13, 0.11))
+    m.box("lead", (0, 0.275, 0.454), (0.19, 0.12, 0.012))
+    # Sliding jaw: head, plate, leg and the bare slide running into the body.
+    m.box("oxide", (0, -0.15, 0.39), (0.6, 0.12, 0.14), taper=(0.97, 1))
+    m.box("lead", (0, -0.08, 0.405), (0.56, 0.02, 0.11))
+    m.box("oxide", (0, -0.16, 0.24), (0.24, 0.14, 0.18), taper=(1.15, 1))
+    m.box("iron", (0, -0.01, 0.22), (0.16, 0.18, 0.11))
+    # Worn paint: bare cast iron where hands and work rub.
+    m.box("lead", (-0.19, -0.212, 0.42), (0.1, 0.006, 0.05))
+    m.box("lead", (0.235, -0.212, 0.35), (0.07, 0.006, 0.04))
+    # Screw, hub and a short T-handle slid to one side and hanging tilted.
+    m.box("lead", (0, -0.27, 0.23), (0.04, 0.08, 0.04))
+    cylinder_y(m, "iron", (0, 0, 0.23), 0.04, -0.31, -0.35, caps="iron")
+    m.bar("lead", (-0.21, -0.33, 0.165), (0.13, -0.33, 0.29), 0.022)
+    m.box("iron", (-0.22, -0.33, 0.16), (0.045, 0.045, 0.045))
+    m.box("iron", (0.14, -0.33, 0.295), (0.045, 0.045, 0.045))
+    return m
+
+
 # name -> (builder, place in the batch scene)
 BATCHES = {
     "home": [
@@ -741,6 +790,9 @@ BATCHES = {
         (tool_oil, (0.85, -0.1, 0)),
         (lye_soap, (1.2, -0.1, 0)),
     ],
+    "workshop": [
+        (bench_vise, (0, 0, 0)),
+    ],
 }
 
 # batch -> (camera ortho scale, point the camera looks at)
@@ -748,6 +800,7 @@ STAGES = {
     "home": (15.5, (-1.7, 2.3, 1.6)),
     "food": (3.1, (0.02, 0.22, 0.12)),
     "household": (3.7, (-0.05, 0.5, 0.42)),
+    "workshop": (1.7, (0.0, 0.0, 0.2)),
 }
 
 # batch -> GLB folder, where it differs from the batch name

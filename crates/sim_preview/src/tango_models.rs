@@ -151,3 +151,10 @@ fn tango_models_household() {
         150,
     );
 }
+
+/// Batch 4, docs/visual/blender-props/README.md: the Reach repair bench vise,
+/// width x height x depth.
+#[test]
+fn tango_models_workshop() {
+    check(&[("workshop/bench_vise.glb", [0.6, 0.46, 0.69])]);
+}

@@ -202,12 +202,57 @@ most like the rest:
 | `tango_driftwood` | Weathered stove wood | `#a89f8e` |
 | `tango_tar` | Tarred twine | `#3a332e` |
 
+## Batch 4: workshop
+
+![The bench vise](workshop.png)
+
+`workshop.png` is a Blender (Eevee) render of the model. It was requested by
+[the Reach vise request](../../asset-requests/repair-bench-vise.md) to replace
+the box-built vise on the Reach repair bench (`Item::RepairBench` in
+`crates/sim_preview/src/furniture.rs`). No earlier project model was a vise, so
+this is new. The Game job owns wiring it in; nothing loads `models/tango/workshop/`
+yet. Same rules as batch 1 (one mesh, origin at the floor centre of the
+bounding box, metallic 0, roughness 0.9, at most 250 triangles); all flat-shaded.
+
+| File | Size | Triangles | Materials | Represents | Content or code |
+| --- | --- | ---: | ---: | --- | --- |
+| `workshop/bench_vise.glb` | 0.60 x 0.69 x 0.46 | 240 | 3 | A cast-iron swivel bench vise in worn red-oxide paint: bolted foot and turned swivel ring, rear jaw with anvil, sliding front jaw on a bare slide, steel jaw plates with a 0.14 m gap, bare-iron chips on the front jaw, and the screw, hub and a short T-handle slid to one side and hanging tilted | The vise blocks under `RepairBench` in `furniture.rs` |
+
+### Notes for whoever places it
+
+- **Orientation.** The screw and handle are the front: +Z in Bevy (-Y in
+  Blender). The jaws open along Z, so the jaw gap is a slot running along X,
+  like the old blocks (jaw blocks at z = ±0.15, handle bar at z = 0.54). With
+  the bench's `front` toward the aisle, the handle faces the aisle.
+- **Scale and placement.** True size, metres; don't scale it. The old block
+  vise spanned 0.68 x 0.52 x 0.79 m and stood on top of the bench's iron foot
+  (`block(iron, 0.7, 1.3, 0., ...)`, top at y = 1.4). Put the origin at
+  (0.7, 1.4, 0) in the piece's frame and keep the iron foot and worktop.
+- **Jaw gap.** The gap is 0.14 m, from z = -0.076 to z = 0.064 (centre
+  z = -0.006, from the 0.006 m bounding-box shift), with the jaw tops at
+  y = 0.46. The paddle blade the bench holds is 0.14 m thick at z = 0 with
+  its foot at y = 1.62, 0.22 m above the vise base, so it stays clamped in
+  the jaws without moving.
+- **Off-centre parts.** The handle is slid toward -X and tilted, which
+  doesn't move the origin: the 0.6 m jaws set the width.
+
+### Colours
+
+Batch 1 colours (`iron` for the swivel ring, slide, hub and knobs, `lead` for
+bare steel plates, worn chips, screw and handle) with one new one, pulled to
+saturation 0.36 like the rest:
+
+| Material | Used for | Base value |
+| --- | --- | --- |
+| `tango_oxide` | Red-oxide paint of the cast body (the old block vise's colour) | `#a34f36` |
+
 ## Checking
 
 ```sh
 python scripts/verify.py unit -p sim_preview tango_models_home
 python scripts/verify.py unit -p sim_preview tango_models_food
 python scripts/verify.py unit -p sim_preview tango_models_household
+python scripts/verify.py unit -p sim_preview tango_models_workshop
 ```
 
 `crates/sim_preview/src/tango_models.rs` reads each GLB's JSON chunk and
@@ -222,7 +267,8 @@ table and reuse `tango_models::check`; the food and household batches use
 Each batch has its own source: `assets/blend/home.blend` (scene `TangoHome`)
 `assets/blend/food.blend` (scene `TangoFood`, the ten foods in the
 `TangoFood` collection in two rows, the stage in `TangoFoodStage`) and
-`assets/blend/household.blend` (scene `TangoHousehold`). All are laid out
+`assets/blend/household.blend` (scene `TangoHousehold`) and
+`assets/blend/workshop.blend` (scene `TangoWorkshop`, the vise). All are laid out
 the same way; the home file is described here.
 
 The source is `assets/blend/home.blend`, saved uncompressed. It opens on the
@@ -242,6 +288,7 @@ exec(open(ROOT + "/scripts/blender-props.py").read())
 ```
 
 Use `BATCH = "food"` for the food batch and `BATCH = "household"` for the
-household goods, which export to `goods/` (see `FOLDERS` in the script). It rebuilds the `TangoHome` scene, exports the nine GLB files with
+household goods, which export to `goods/` (see `FOLDERS` in the script), and
+`BATCH = "workshop"` for the vise. It rebuilds the `TangoHome` scene, exports the nine GLB files with
 `bpy.ops.export_scene.gltf(export_format="GLB", export_yup=True)`, renders
 `home.png` and writes the scene to `assets/blend/home.blend`.
