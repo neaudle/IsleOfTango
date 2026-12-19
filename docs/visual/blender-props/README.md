@@ -6,8 +6,9 @@ addon by [scripts/blender-props.py](../../../scripts/blender-props.py) and
 exported as GLB to `crates/sim_preview/assets/models/tango/<batch>/`.
 
 **In the preview.** Homes load the authored chimney on the existing roof
-anchor, with smoke starting at its cap. Other models in the home-fixtures
-batch still need their scene bindings.
+anchor, with smoke starting at its cap. The pantry cupboards appear in the
+Reach co-op and Lantern Bay market, and the tool cabinet appears in the Reach
+workshop. Other home fixtures still need their scene bindings.
 
 **Provenance.** Every model is built in that script from boxes, extruded
 outlines and lathed rings. No paid or generated service was used

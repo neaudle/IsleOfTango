@@ -21,6 +21,7 @@ mod pip;
 mod props;
 mod scene;
 mod smoke;
+mod storage_scenes;
 mod streams;
 mod style;
 #[cfg(test)]
@@ -241,6 +242,7 @@ fn main() {
             (
                 setup,
                 interior::build,
+                storage_scenes::build,
                 boat::build,
                 ferry::build,
                 build_roads,
