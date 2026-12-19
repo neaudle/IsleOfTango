@@ -92,6 +92,7 @@ pub fn changed(d: &Content, who: usize, a: &Agent) -> Option<String> {
         packed: None,
         errand: None,
         chore: None,
+        visit: None,
     };
     Some(format!(
         "Changed plans: the bulletin gives {wind_kmh} km/h, over the ferry's {limit}, so they did not {}",
@@ -210,6 +211,7 @@ fn plan(act: Act, to: usize) -> Plan {
         packed: None,
         errand: None,
         chore: None,
+        visit: None,
     }
 }
 

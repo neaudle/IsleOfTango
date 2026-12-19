@@ -31,7 +31,8 @@ impl Outcome {
             ("workshop", "gave-up") => Outcome::Failed,
             ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
             ("workshop", "refused") => Outcome::Refused,
-            ("social", "stranded")
+            ("visit", "rescheduled")
+            | ("social", "stranded")
             | ("resources", "rough_seas")
             | ("work", "dark")
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
@@ -63,6 +64,10 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    Visit {
+        venue: Id,
+        moment: VisitMoment,
+    },
     Potluck {
         venue: Id,
         item: Option<Id>,

@@ -529,6 +529,7 @@ impl Sim {
                 packed: None,
                 errand: None,
                 chore: None,
+                visit: None,
                 act: Act::Fetch,
                 to,
                 peer: None,

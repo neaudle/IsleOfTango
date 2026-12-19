@@ -294,6 +294,11 @@ impl Stories {
                 }
                 e.id
             }
+            Payload::Visit {
+                moment:
+                    sim_core::VisitMoment::Welcomed { .. } | sim_core::VisitMoment::Rescheduled { .. },
+                ..
+            } => e.id,
             Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => e.id,
             // The first to arrive opens the evening's story; the rest are counted.
             Payload::Festival { .. } => {
@@ -1241,6 +1246,16 @@ impl Stories {
                             "On day {day}, {who} had a birthday, and {n} friends were glad of it."
                         ),
                     },
+                ),
+                Payload::Visit {
+                    moment:
+                        sim_core::VisitMoment::Welcomed { .. }
+                        | sim_core::VisitMoment::Rescheduled { .. },
+                    ..
+                } => (
+                    "Visits between settlements",
+                    9,
+                    format!("On day {day}, {}", e.detail),
                 ),
                 Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => (
                     "Hall yard potluck",
@@ -2322,6 +2337,7 @@ fn help_and_the_walk_it_sends(
             score: 62,
             errand: None,
             chore: None,
+            visit: None,
         }),
     );
     (helped.id, chose.id)

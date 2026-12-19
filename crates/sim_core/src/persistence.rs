@@ -29,6 +29,7 @@ impl Sim {
         }
         s.validate_inventories(&agents)?;
         s.potluck.validate(&s.data, s.clock.now)?;
+        s.validate_visits(&agents)?;
         let meal = |item: Id| s.data.items.get(item).is_some_and(|m| m.category == "meal");
         for (id, a) in agents.iter_mut().enumerate() {
             if let Some(task) = a.workshop_task {

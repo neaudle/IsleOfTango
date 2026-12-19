@@ -586,6 +586,7 @@ mod tests {
             score: 0,
             errand: Some(k),
             chore: None,
+            visit: None,
         };
         let servings = |sim: &Sim| -> usize {
             (0..sim.s.data.people.len())

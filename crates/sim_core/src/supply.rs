@@ -439,6 +439,7 @@ impl Sim {
                 peer: None,
                 score: 1,
                 chore: None,
+                visit: None,
             },
         );
     }

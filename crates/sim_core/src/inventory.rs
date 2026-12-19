@@ -245,6 +245,7 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
             packed: None,
             errand: None,
             chore: None,
+            visit: None,
             act: Eat,
             to: home,
             peer: None,

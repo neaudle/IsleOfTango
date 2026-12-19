@@ -310,6 +310,7 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
             packed: None,
             errand: None,
             chore: None,
+            visit: None,
             act: Work,
             to: workplace,
             peer: None,
@@ -766,6 +767,7 @@ fn food_counter_ledger() {
         packed: None,
         errand: None,
         chore: None,
+        visit: None,
         why: None,
     };
     relocate(&mut sim, 0, cafe);

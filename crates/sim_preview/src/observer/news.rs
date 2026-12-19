@@ -46,7 +46,10 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
                     Local
                 }
             },
-            ("potluck", _) => Highlights,
+            ("potluck", _) | ("visit", "departed" | "ferry" | "welcomed" | "rescheduled") => {
+                Highlights
+            }
+            ("visit", "arrived") => Arrivals,
             ("social", "quarrel" | "feud" | "care" | "stranded")
             | ("health", "ill")
             | ("vessel", "fault")
@@ -135,7 +138,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
     let a = &d.people[e.actor].name;
     let peer = e.peer.map(|p| d.people[p].name.as_str());
     match (e.system.as_str(), e.kind.as_str(), peer) {
-        ("potluck", _, _) => e.detail.clone(),
+        ("potluck" | "visit", _, _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),
@@ -283,7 +286,8 @@ mod tests {
             .find(|(_, e)| e.system == "sledge-refit" && e.kind == "handoff")
             .unwrap();
         let headline = sentence(&sim.state().data, handoff);
-        assert!(headline.contains("Tao Li") && headline.contains("inspection station"));
+        assert!(headline.contains(&sim.state().data.people[handoff.actor].name));
+        assert!(headline.contains("inspection station"));
 
         // At the preview's normal starting time the latest regular events
         // have displaced the delivery, but the object history still has it.
@@ -293,9 +297,27 @@ mod tests {
         assert!(!frame.events.iter().any(|e| e.id == delivery.event));
         assert_eq!(delivery.what, "sledge-refit/deliver");
         assert!(
-            delivery.detail.contains("Gus Roy")
+            delivery
+                .detail
+                .contains(&sim.state().data.people[delivery.actor].name)
                 && delivery.detail.contains("Workshop tool cabinet")
         );
+    }
+
+    #[test]
+    fn news_shows_the_named_cafe_welcome_and_both_arrivals() {
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        sim.advance(1121);
+        let frame = crate::bridge::Frame::read(&sim, 0);
+        let headline = filter_stories(&frame.events, Some(Section::Highlights))
+            .find(|(_, event)| event.system == "visit" && event.kind == "welcomed")
+            .map(|(_, event)| sentence(&sim.state().data, event))
+            .unwrap();
+        assert!(headline.contains("Ana Li welcomed Pia Vale at the Cafe in Kettle Reach"));
+        let arrivals = filter_stories(&frame.events, Some(Section::Arrivals))
+            .filter(|(_, event)| event.system == "visit" && event.kind == "arrived")
+            .count();
+        assert_eq!(arrivals, 2);
     }
 
     #[test]

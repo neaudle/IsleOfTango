@@ -266,6 +266,7 @@ fn a_postcard_changes_hands_only_on_arrival_with_its_addressee_present() {
                 score: 1,
                 errand: None,
                 chore: None,
+                visit: None,
             },
         );
         let card = sim.get(carrier).postcard.expect("a postcard in hand");
@@ -373,6 +374,7 @@ fn a_keeper_turned_aside_gives_the_depot_lamp_back() {
             peer: None,
             score: 1,
             chore: None,
+            visit: None,
         },
     );
     sim.check();
@@ -505,6 +507,7 @@ fn a_station_shelf_that_is_full_keeps_the_lamp_in_hand() {
         peer: None,
         score: 1,
         chore: None,
+        visit: None,
     });
     sim.advance(sim.get(keeper).end);
     sim.check();
@@ -682,6 +685,7 @@ fn the_keeper_tells_the_lamp_condition_seen_before_the_shift_wears_it() {
             packed: None,
             errand: None,
             chore: None,
+            visit: None,
             act: Act::Work,
             to: tower,
             peer: None,

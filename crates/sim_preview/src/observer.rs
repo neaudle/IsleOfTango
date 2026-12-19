@@ -116,6 +116,8 @@ fn clock(minute: u64) -> String {
 fn weight(system: &str, kind: &str) -> u32 {
     match (system, kind) {
         ("social", "declined") => 5,
+        ("visit", "welcomed") => 20,
+
         ("social", "accepted") => 3,
         ("resources", _) => 2,
         ("items", "crafted") => 3,

@@ -161,8 +161,16 @@ pub struct Upkeep {
     pub dishes: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VisitRole {
+    Visitor,
+    Host,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Plan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visit: Option<VisitRole>,
     /// The specific carried portion selected instead of counter service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packed: Option<Id>,
@@ -540,6 +548,8 @@ pub struct Agent {
     /// The room and minute of the last time this resident was turned back at a ferry by wind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_back: Option<(Id, Minute)>,
+    #[serde(default)]
+    pub(crate) visit_after: Minute,
     pub counts: BTreeMap<Act, u64>,
     pub hungry: u64,
     /// Minutes of practice behind each skill family, in `Domain::ALL` order.
@@ -770,6 +780,8 @@ pub struct State {
     pub ecology: ecology::Ecology,
     #[serde(default, skip_serializing_if = "potluck::Potlucks::is_empty")]
     pub(super) potluck: potluck::Potlucks,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) visits: BTreeMap<Id, visits::Visit>,
 }
 
 fn is_zero(x: &i32) -> bool {

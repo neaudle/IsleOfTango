@@ -38,6 +38,7 @@ pub mod storms;
 mod supply;
 mod things;
 mod tides;
+mod visits;
 mod walk;
 mod weather;
 mod wind;
@@ -62,6 +63,7 @@ pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
 pub use things::{FaultKind, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, ThingRecord};
 pub use tides::{SeaState, TideState};
+pub use visits::VisitMoment;
 pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, TrailSummary, Waypoint, WorldPos};
 
 use Act::*;
@@ -204,6 +206,7 @@ impl Sim {
                     self.invite_on_errand(i);
                 }
             }
+            self.update_visits();
             self.update_potluck();
             let mut batch = batch;
             if self.s.potluck.gathering.is_some() {

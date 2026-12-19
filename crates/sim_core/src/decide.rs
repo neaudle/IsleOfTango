@@ -127,6 +127,7 @@ impl Offers<'_> {
             packed: if act == Eat { cx.packed } else { None },
             errand: None,
             chore: None,
+            visit: None,
             act,
             to,
             score: score - walk,
@@ -986,6 +987,7 @@ impl Sim {
                     packed: None,
                     errand: None,
                     chore: None,
+                    visit: None,
                     act: Talk,
                     to: cx.a.room,
                     score: s,
@@ -1222,6 +1224,8 @@ impl Sim {
             out.provider = provider.name();
             provider.offer(self, &cx, &mut out);
         }
+        out.provider = "friend visit";
+        self.offer_visit(&cx, &mut out);
         let mut options = out.options;
         if let Some((peer, trips)) = company {
             for option in &mut options {
@@ -1316,7 +1320,7 @@ impl Sim {
         weighed.sort_by_key(|o| std::cmp::Reverse(o.score));
         let mut seen = vec![];
         weighed.retain(|o| {
-            let key = (o.act, o.to, o.peer, o.errand, o.chore);
+            let key = (o.act, o.to, o.peer, o.errand, o.chore, o.visit);
             let fresh = !seen.contains(&key);
             seen.push(key);
             fresh
@@ -1544,6 +1548,7 @@ mod tests {
             packed: None,
             errand: None,
             chore: None,
+            visit: None,
             act,
             to,
             peer: None,
@@ -1711,6 +1716,7 @@ mod tests {
             packed: None,
             errand: None,
             chore: None,
+            visit: None,
             act,
             to,
             peer: None,
@@ -2262,6 +2268,7 @@ mod tests {
             packed: None,
             errand: None,
             chore: None,
+            visit: None,
             act: Work,
             to: job,
             peer: None,
@@ -2281,6 +2288,7 @@ mod tests {
             packed: None,
             errand: None,
             chore: None,
+            visit: None,
             act: Talk,
             to: cx.a.room,
             peer: Some(1),

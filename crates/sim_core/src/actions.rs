@@ -502,6 +502,14 @@ impl Sim {
     }
 
     pub(super) fn run_plan(&mut self, i: Id, plan: Plan) {
+        if plan.visit.is_some() {
+            self.run_visit(i, plan);
+        } else {
+            self.run_activity_plan(i, plan);
+        }
+    }
+
+    pub(super) fn run_activity_plan(&mut self, i: Id, plan: Plan) {
         if plan.act != Fetch {
             // A load promised for a deferred job is only promised while the
             // walk for it is the plan.
@@ -555,7 +563,11 @@ impl Sim {
                 if weather.wind_kmh > self.s.data.ferry_max_wind(ferry) {
                     let delay = 180 - self.s.clock.now % 180;
                     self.share_hardship(i, weather.wind_kmh);
-                    return self.fail_after(i, "ferry suspended by wind", delay);
+                    self.fail_after(i, "ferry suspended by wind", delay);
+                    if plan.visit.is_some() {
+                        self.cancel_visit_journey(i, "high winds suspended the ferry");
+                    }
+                    return;
                 }
                 if self.ferry_reserved[ferry] >= self.s.data.ferry_capacity(ferry) {
                     return self.fail(i, "ferry at capacity");

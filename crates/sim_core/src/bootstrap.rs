@@ -196,6 +196,7 @@ impl Sim {
                 storm_ready: 0,
                 festival: 0,
                 turned_back: None,
+                visit_after: 0,
                 counts: Default::default(),
                 hungry: 0,
             })
@@ -354,6 +355,7 @@ impl Sim {
                 history: History::default(),
                 ecology: Default::default(),
                 potluck: Default::default(),
+                visits: Default::default(),
                 events: Default::default(),
             },
             agents,

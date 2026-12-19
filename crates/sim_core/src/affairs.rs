@@ -46,7 +46,7 @@ impl Sim {
     fn person(&self, i: Id) -> &Person {
         &self.s.data.people[i]
     }
-    fn name(&self, i: Id) -> String {
+    pub(super) fn name(&self, i: Id) -> String {
         self.person(i).name.clone()
     }
 

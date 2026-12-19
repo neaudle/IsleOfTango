@@ -434,6 +434,7 @@ impl Sim {
                 score: 0,
                 errand: None,
                 chore: None,
+                visit: None,
                 why: None,
             },
         );

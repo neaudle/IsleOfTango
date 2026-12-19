@@ -454,6 +454,7 @@ mod tests {
                 score: 90,
                 errand: None,
                 chore: None,
+                visit: None,
             },
             Plan {
                 why: None,
@@ -464,6 +465,7 @@ mod tests {
                 score: 5,
                 errand: None,
                 chore: None,
+                visit: None,
             },
         ];
         sim.heed_illness(i, &mut options);
@@ -558,6 +560,7 @@ mod tests {
                     score: 1,
                     errand: None,
                     chore: None,
+                    visit: None,
                 },
             );
             sim.s.clock.now = sim.get(who).end;
