@@ -38,5 +38,7 @@ solid materials, no textures, in metres with the origin at the floor centre.
 | models/tango/basket.glb | lidded twined grass basket, 0.4 m tall | 198 | original, made for this project | on the home shelf (src/furniture.rs) |
 | models/tango/stove.glb | cast-iron home stove: slate plinth, iron body with dark oven door and brass handle, bevelled top plate, two hotplates, kettle, square flue; 2.18 x 1.86 m, 3.48 m high, door facing +Z | 322 | original, made for this project in Blender from primitives | not yet wired; replaces the Stove/Range cuboids in src/furniture.rs |
 | models/tango/range.glb | cafe range, the same design with a 3.8 m body; 4.18 x 1.86 m, 3.48 m high, door facing +Z | 322 | original, made for this project in Blender from primitives | not yet wired; replaces the Stove/Range cuboids in src/furniture.rs |
+| models/tango/shelf.glb | open plank shelf: two oak uprights, four wood boards, no back; fifteen six-sided crocks in teal, cream, terracotta, slate and straw with narrower oak lids on the three lower boards; 4.02 x 0.95 m, 2.65 m high, open side facing +Z | 552 | original, made for this project in Blender from primitives | not yet wired; replaces the Shelf cuboids in src/furniture.rs |
 
 The Blender source of `stove.glb` and `range.glb` (both objects and their materials) is `assets/blend/stove.blend` at the repository root.
+The Blender source of `shelf.glb` (the object, its materials and a `shelf` scene to open it in) is `assets/blend/shelf.blend`.
