@@ -154,12 +154,16 @@ impl Sim {
         self.mastery(i, e.domain_index, minutes, true);
         self.practise(i, e.domain_index, minutes / 4);
         let who = self.s.data.people[i].name.clone();
-        let told = format!("{who} {}", if good { &e.line } else { &e.thin });
+        let peer = self.get(i).partner;
+        let mut told = format!("{who} {}", if good { &e.line } else { &e.thin });
+        if let Some(j) = peer {
+            told.push_str(&format!(" (with {})", self.s.data.people[j].name));
+        }
         let id = self.log(
             i,
             "errand",
             if good { "done" } else { "thin" },
-            None,
+            peer,
             told.clone(),
             Payload::Errand {
                 errand: k,
@@ -329,6 +333,105 @@ fn with_article(name: &str) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn friends_share_an_errand() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let i = 0;
+        let room = sim.get(i).room;
+        let j = (1..sim.s.data.people.len())
+            .find(|&j| {
+                let p = &sim.s.data.people[j];
+                p.machine.is_none() && sim.s.data.district(p.home) == sim.s.data.district(room)
+            })
+            .unwrap();
+        crate::tests::relocate(&mut sim, j, room);
+        // Only the two speakers are due during this test.
+        sim.s.clock.queue.clear();
+        for (x, y) in [(i, j), (j, i)] {
+            let a = sim.edit(x);
+            a.hunger = 0;
+            a.fatigue = 0;
+            a.mood = 60;
+            a.interest.fill(0);
+            a.bonds.entry(y).or_default().friends = Some(0);
+        }
+        // Find a free morning with a walk both can take, using real content.
+        let (k, to) = (0..100)
+            .find_map(|week| {
+                sim.s.clock.now = (5 + week * 7) * 1440 + 600;
+                let other = sim.errand_offers(j);
+                for (k, to, _) in sim.errand_offers(i) {
+                    if to == room
+                        || !other.iter().any(|&(l, r, _)| (k, to) == (l, r))
+                        || sim.s.data.route_for(i, room, to) != sim.s.data.route_for(j, room, to)
+                    {
+                        continue;
+                    }
+                    let domain = sim.s.data.errands[k].domain_index;
+                    for x in [i, j] {
+                        sim.edit(x).interest.fill(0);
+                        sim.edit(x).interest[domain] = 1000;
+                    }
+                    if [i, j].iter().all(|&x| sim.choose(x).0.errand == Some(k)) {
+                        return Some((k, to));
+                    }
+                }
+                None
+            })
+            .expect("a common walk");
+        let end = sim.s.clock.now;
+        for (x, y) in [(i, j), (j, i)] {
+            let a = sim.edit(x);
+            a.act = Talk;
+            a.partner = Some(y);
+            a.started_talk = x == i;
+            a.start = end - 16;
+            a.last_chat = a.start;
+            a.end = end;
+            a.target = room;
+            sim.s.clock.queue.insert((end, x));
+        }
+        sim.edit(j).end += 1;
+        sim.invite_on_errand(i);
+        assert!(sim.get(i).plan.is_none() && sim.get(j).plan.is_none());
+        sim.edit(j).end = end;
+        sim.edit(j).bonds.get_mut(&i).unwrap().friends = None;
+        sim.invite_on_errand(i);
+        assert!(sim.get(i).plan.is_none() && sim.get(j).plan.is_none());
+        sim.edit(j).bonds.get_mut(&i).unwrap().friends = Some(0);
+
+        sim.s.clock.now = end - 1;
+        sim.advance(end);
+        for (x, y) in [(i, j), (j, i)] {
+            let p = sim.get(x).plan.as_ref().unwrap();
+            assert_eq!((p.errand, p.to, p.peer), (Some(k), to, Some(y)));
+        }
+        while sim.get(i).act == Travel {
+            assert_eq!(sim.get(i).target, sim.get(j).target);
+            assert_eq!(sim.get(i).end, sim.get(j).end);
+            sim.advance(sim.get(i).end);
+        }
+        assert_eq!(sim.get(i).errand, Some(k));
+        assert_eq!(sim.get(j).errand, Some(k));
+        sim.advance(sim.get(i).end);
+        for (x, y) in [(i, j), (j, i)] {
+            let event = sim
+                .s
+                .events
+                .iter()
+                .find(|e| {
+                    e.actor == x
+                        && e.room == to
+                        && e.peer == Some(y)
+                        && matches!(&e.payload, Payload::Errand { errand, .. } if *errand == k)
+                })
+                .expect("each friend logs the outing");
+            for person in [i, j] {
+                assert!(event.detail.contains(&sim.s.data.people[person].name));
+            }
+        }
+    }
+
     /// A good errand can bring something home, and a keepsake can be given
     /// on: the gift event names the exchange it came out of and the walk that
     /// first found it, the pocket moves and both bonds warm.
@@ -416,7 +519,12 @@ mod tests {
         assert!(sim.errand_offers(0).is_empty());
         // And the same errand is not taken again within three days.
         sim.s.clock.now = now + 1440;
-        assert!(sim.errand_offers(0).first().copied().is_none_or(|(next, _, _)| next != k));
+        assert!(
+            sim.errand_offers(0)
+                .first()
+                .copied()
+                .is_none_or(|(next, _, _)| next != k)
+        );
     }
     /// The one serving two residents at one coast outing eat off one pair of
     /// hands: measured off the serving that really leaves the hands, the hunger

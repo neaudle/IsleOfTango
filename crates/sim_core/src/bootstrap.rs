@@ -163,6 +163,7 @@ impl Sim {
                 seat: None,
                 packed: None,
                 partner: None,
+                started_talk: false,
                 room: p.home,
                 act: Wake,
                 start: 0,

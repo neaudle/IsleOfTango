@@ -4,6 +4,7 @@ impl Sim {
         let a = self.get(j);
         let now = self.s.clock.now;
         matches!(a.act, Personal | Rest | Work)
+            && !(a.errand.is_some() && a.partner.is_some())
             && a.end > now
             && now > a.last_chat + 105
             && now >= a.start + 10
@@ -222,6 +223,7 @@ impl Sim {
                 if helping { 30 } else { 16 },
             );
             self.edit(x).partner = Some(y);
+            self.edit(x).started_talk = !helping && x == i;
         }
         if helping && self.hand_over(helper, recipient).is_some() {
             self.s.stats.help_items += 1;

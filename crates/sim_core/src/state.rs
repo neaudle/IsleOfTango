@@ -423,6 +423,8 @@ pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packed: Option<Id>,
     pub partner: Option<Id>,
+    #[serde(default)]
+    pub started_talk: bool,
     pub room: Id,
     pub act: Act,
     pub start: u64,

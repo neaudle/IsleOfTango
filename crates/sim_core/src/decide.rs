@@ -1158,6 +1158,14 @@ impl Sim {
     /// best first, and what the bulletin talked the resident out of, if it
     /// changed the pick: the observer's account of why.
     pub(super) fn choose(&self, i: Id) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
+        self.choose_with_company(i, None)
+    }
+
+    fn choose_with_company(
+        &self,
+        i: Id,
+        company: Option<(Id, &[(Id, Id)])>,
+    ) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
         // Standing orders are not weighed: a workshop job in hand and a step
         // already queued are carried out, and say so.
         let standing = |provider: &str, mut plan: Plan| {
@@ -1189,6 +1197,16 @@ impl Sim {
             provider.offer(self, &cx, &mut out);
         }
         let mut options = out.options;
+        if let Some((peer, trips)) = company {
+            for option in &mut options {
+                if option
+                    .errand
+                    .is_some_and(|k| trips.contains(&(k, option.to)))
+                {
+                    option.peer = Some(peer);
+                }
+            }
+        }
         for bias in BIASES {
             for o in options.iter_mut() {
                 let d = bias.nudge(self, &cx, o);

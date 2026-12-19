@@ -24,7 +24,13 @@ impl Sim {
         }
         // A body that moves slowly is simply further from everywhere.
         let d = if act == Travel {
-            self.paced_minutes(i, d)
+            let own = self.paced_minutes(i, d);
+            match &self.get(i).plan {
+                Some(p) if p.errand.is_some() => {
+                    p.peer.map_or(own, |j| own.max(self.paced_minutes(j, d)))
+                }
+                _ => own,
+            }
         } else {
             d
         };
@@ -47,6 +53,7 @@ impl Sim {
         self.s.clock.schedule(now + d, i);
         let a = self.edit(i);
         a.partner = None;
+        a.started_talk = false;
         a.start = now;
         a.end = now + d;
         a.act = act;
@@ -648,6 +655,7 @@ impl Sim {
             return;
         }
         if plan.act == Personal
+            && plan.errand.is_none()
             && let Some(j) = plan.peer
             && let Some(origin) = self.get(i).bonds[&j].favor_event
         {
@@ -767,7 +775,18 @@ impl Sim {
             Talk => return self.talk(i, plan.peer.unwrap()),
             _ => unreachable!(),
         };
-        self.start(i, plan.act, to, d)
+        self.start(i, plan.act, to, d);
+        if plan.errand.is_some() {
+            // A blocked route may have separated the pair along the way.
+            let peer = plan.peer.filter(|&j| {
+                let b = self.get(j);
+                b.room == to
+                    && (b.plan.as_ref().is_some_and(|p| {
+                        p.peer == Some(i) && p.errand == plan.errand && p.to == to
+                    }) || (b.partner == Some(i) && b.errand == plan.errand))
+            });
+            self.edit(i).partner = peer;
+        }
     }
     fn defer_counter(&mut self, i: Id, k: Id) {
         let now = self.s.clock.now;

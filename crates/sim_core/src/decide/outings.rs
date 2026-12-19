@@ -4,13 +4,59 @@ use super::*;
 use crate::errands::{ERRAND_END, ERRAND_SPARE, ERRAND_WIND};
 
 impl Sim {
+    pub(crate) fn invite_on_errand(&mut self, i: Id) {
+        let Some(j) = self.get(i).partner else { return };
+        let room = self.get(i).room;
+        for (x, y) in [(i, j), (j, i)] {
+            let a = self.get(x);
+            if a.act != Talk
+                || a.partner != Some(y)
+                || a.room != room
+                || a.end != self.s.clock.now
+                || !self.friends(x, y)
+                || a.plan.is_some()
+                || a.order.is_some()
+                || a.carried.is_some()
+                || self.workshop_plan(x).is_some()
+            {
+                return;
+            }
+        }
+        // Only pair walks both can make along the same path at the slower pace.
+        let other = self.errand_scores(j, Some(i)).unwrap_or_default();
+        let trips: Vec<_> = self
+            .errand_scores(i, Some(j))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&(k, to, _)| {
+                other.iter().any(|&(l, r, _)| (k, to) == (l, r))
+                    && self.s.data.route_for(i, room, to) == self.s.data.route_for(j, room, to)
+            })
+            .map(|(k, to, _)| (k, to))
+            .collect();
+        if trips.is_empty() {
+            return;
+        }
+        let first = self.choose_with_company(i, Some((j, &trips))).0;
+        let Some(k) = first.errand else { return };
+        if first.peer != Some(j) {
+            return;
+        }
+        let proposal = [(k, first.to)];
+        let second = self.choose_with_company(j, Some((i, &proposal))).0;
+        if second.peer == Some(i) && second.errand == Some(k) && second.to == first.to {
+            self.edit(i).plan = Some(first);
+            self.edit(j).plan = Some(second);
+        }
+    }
+
     /// Every errand worth the hour right now, the most wanted first: which,
     /// the room it is done in, and how much it is wanted (a pastime's scale).
     pub(crate) fn errand_offers(&self, i: Id) -> Vec<(Id, Id, i32)> {
-        self.errand_scores(i).unwrap_or_default()
+        self.errand_scores(i, None).unwrap_or_default()
     }
 
-    fn errand_scores(&self, i: Id) -> Option<Vec<(Id, Id, i32)>> {
+    fn errand_scores(&self, i: Id, peer: Option<Id>) -> Option<Vec<(Id, Id, i32)>> {
         let data = &self.s.data;
         let p = &data.people[i];
         if p.machine.is_some() || data.errands.is_empty() {
@@ -76,7 +122,10 @@ impl Sim {
             if data.route_for(i, a.room, room).is_none() {
                 continue;
             }
-            let out = self.travel_minutes(i, a.room, room);
+            let mut out = self.travel_minutes(i, a.room, room);
+            if let Some(j) = peer {
+                out = out.max(self.travel_minutes(j, a.room, room));
+            }
             let back = self.travel_minutes(i, room, p.home);
             let end = minute + out + e.minutes;
             if a.hunger as u64 + out + e.minutes + back + ERRAND_SPARE >= due

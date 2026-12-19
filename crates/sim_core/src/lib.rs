@@ -198,6 +198,11 @@ impl Sim {
             for &i in &batch {
                 self.finish(i)
             }
+            for &i in &batch {
+                if self.get(i).started_talk {
+                    self.invite_on_errand(i);
+                }
+            }
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
             let evaluate = |&i: &Id| self.choose(i);
