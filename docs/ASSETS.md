@@ -11,3 +11,5 @@ By default the ground is generated from code: the procedural ground detail textu
 If a licensed asset is added, record its name, creator, URL, licence, required attribution, modifications and local path here and keep the licence text beside the file.
 
 The resident character models in `crates/sim_preview/assets/models/tango/cast/` (`wolf`, `fox`, `lynx`, `dragon`, `tanny`) are original to this project: built from code by `scripts/blender-cast.py`, with no imported, generated or textured parts. See [the cast page](visual/cast/README.md).
+
+The home stove and cafe range models `crates/sim_preview/assets/models/tango/stove.glb` (322 triangles) and `range.glb` (322 triangles) are original, made for this project in Blender from primitives, with no imported, generated or textured parts. Their Blender source is `assets/blend/stove.blend`. Not yet wired; they replace the Stove/Range cuboids in `src/furniture.rs`. Sizes match those cuboids: metres, origin at the floor centre, oven door facing +Z, Y up.

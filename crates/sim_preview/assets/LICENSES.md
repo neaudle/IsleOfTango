@@ -36,3 +36,7 @@ solid materials, no textures, in metres with the origin at the floor centre.
 | models/tango/bed.glb | sleeping bench with a banded grass mat, blue-grey blanket and plank headboard, 2 x 3.5 m | 228 | original, made for this project | every bed (src/furniture.rs) |
 | models/tango/lamp.glb | seal-head stone oil lamp, 0.4 m long | 204 | original, made for this project | on the table top (src/furniture.rs) |
 | models/tango/basket.glb | lidded twined grass basket, 0.4 m tall | 198 | original, made for this project | on the home shelf (src/furniture.rs) |
+| models/tango/stove.glb | cast-iron home stove: slate plinth, iron body with dark oven door and brass handle, bevelled top plate, two hotplates, kettle, square flue; 2.18 x 1.86 m, 3.48 m high, door facing +Z | 322 | original, made for this project in Blender from primitives | not yet wired; replaces the Stove/Range cuboids in src/furniture.rs |
+| models/tango/range.glb | cafe range, the same design with a 3.8 m body; 4.18 x 1.86 m, 3.48 m high, door facing +Z | 322 | original, made for this project in Blender from primitives | not yet wired; replaces the Stove/Range cuboids in src/furniture.rs |
+
+The Blender source of `stove.glb` and `range.glb` (both objects and their materials) is `assets/blend/stove.blend` at the repository root.
