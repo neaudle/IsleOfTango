@@ -141,7 +141,8 @@ fn main() {
     };
     println!("Preview seed: {seed}, minute {minute}");
     let mut app = App::new();
-    if capture_run() {
+    let capturing = capture_run();
+    if capturing {
         // A hidden or covered window gets no redraw requests on macOS, so keep
         // drawing whether or not the window is focused.
         app.insert_resource(bevy::winit::WinitSettings {
@@ -149,20 +150,35 @@ fn main() {
             unfocused_mode: bevy::winit::UpdateMode::Continuous,
         });
     }
-    app.insert_resource(Feed::at(seed, minute))
+    let mut plugins = DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(Window {
+            title: format!("Tango / Island survey - Seed {seed}"),
+            resolution: (1440, 900).into(),
+            ..default()
+        }),
+        ..default()
+    });
+    if capturing {
+        // Pipelined rendering draws on a second thread. When the app quits, the
+        // main thread waits for that thread to hand its work back, and on macOS
+        // the two sometimes wait on each other forever: the screenshot is saved
+        // but the window never closes. A capture does not need the speed, so it
+        // renders on the main thread instead.
+        plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
+    }
+    let feed = Feed::at(seed, minute);
+    if capturing {
+        // Started once the world has been simulated up to `minute`, which can
+        // take a while for late minutes, so only the drawing is timed.
+        start_capture_watchdog(CAPTURE_LIMIT_SECS + 20);
+    }
+    app.insert_resource(feed)
         .init_resource::<View>()
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
         .init_resource::<observer::Watch>()
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: format!("Tango / Island survey - Seed {seed}"),
-                resolution: (1440, 900).into(),
-                ..default()
-            }),
-            ..default()
-        }))
+        .add_plugins(plugins)
         .add_plugins(water::WaterPlugin)
         .add_plugins(cc0::Cc0Plugin)
         .add_plugins(kenney::KenneyPlugin)
@@ -230,6 +246,16 @@ const CAPTURE_LIMIT_SECS: u64 = 50;
 fn capture_run() -> bool {
     std::env::args()
         .any(|s| s.starts_with("--capture") || s == "--sequence" || s.starts_with("--list-"))
+}
+/// Ends the process after `secs` seconds whatever the app is doing. The deadline
+/// check in `capture` runs once per frame, so it cannot fire if frames stop; this
+/// thread can, so a capture never sits on screen forever.
+fn start_capture_watchdog(secs: u64) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(secs));
+        eprintln!("Capture still running after {secs} seconds; ending the process.");
+        std::process::exit(2);
+    });
 }
 /// True once a capture run has been going for `limit_secs` seconds or more.
 fn capture_deadline_passed(started: std::time::Duration, limit_secs: u64) -> bool {

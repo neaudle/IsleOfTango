@@ -46,7 +46,7 @@ def main():
         src.unlink(missing_ok=True)
         try:
             r = subprocess.run([os.path.abspath(exe), str(seed), "--minute", str(minute), *extra],
-                               capture_output=True, text=True, timeout=60)
+                               capture_output=True, text=True, timeout=120)
         except subprocess.TimeoutExpired:
             bad += 1
             print(f"{name:10s} seed {seed} minute {minute}: FAIL (timed out)")
