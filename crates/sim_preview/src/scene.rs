@@ -230,6 +230,30 @@ pub struct IslandSun;
 #[derive(Component)]
 pub struct PierLight;
 
+/// The rust-red roof tile colour.
+const RUST_ROOF: u32 = 0x923f32;
+
+/// Roof colour for a house with the given wall paint. Every third house gets
+/// the rust roof, but only over cream, ochre or teal walls; red walls
+/// (brick, oxblood) and blue walls always get slate.
+pub fn roof_colour(wall: u32, j: usize) -> u32 {
+    let rusty_ok = [PAINT[1], PAINT[2], PAINT[5]].contains(&wall);
+    if j % 3 == 1 && rusty_ok {
+        RUST_ROOF
+    } else {
+        SLATE
+    }
+}
+
+#[test]
+fn rust_roofs_never_cap_red_walls() {
+    for j in 0..12 {
+        assert_ne!(roof_colour(PAINT[0], j), RUST_ROOF, "brick");
+        assert_ne!(roof_colour(PAINT[4], j), RUST_ROOF, "oxblood");
+    }
+    assert_eq!(roof_colour(PAINT[1], 1), RUST_ROOF);
+}
+
 pub fn solar_elevation(minute: u64) -> f32 {
     // Approximate daylight at 53 degrees north; local clock noon is solar noon.
     let day = (minute / 1440 % 365) as f32;
@@ -1127,7 +1151,7 @@ pub fn setup(
                 }
                 if !duplex {
                     block(
-                        if j % 3 == 1 { 0x923f32 } else { SLATE },
+                        roof_colour(paint, j),
                         sign * w * 0.25,
                         h + w * 0.052,
                         0.,

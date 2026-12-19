@@ -4,22 +4,26 @@
 //! of mixing their own colours, so a change of direction is a change to this
 //! file.
 //!
-//! Direction: "north-sea gouache". Warm cream sunlight against cool blue
-//! fill, a saturated teal sea that mirrors the sky, peach haze when the sun is
-//! low, indigo nights that leave lamps and lit windows as the warm accents,
-//! and weather that flattens everything toward slate (rain) or milk (fog).
+//! Direction: a muted, weathered maritime palette (see
+//! docs/visual/STYLE-DIRECTION.md). Authored colours are used as written, never
+//! pushed brighter. Warm cream sunlight against cool blue fill, a teal sea that
+//! mirrors the sky, peach haze when the sun is low, indigo nights that leave
+//! lamps and lit windows as the warm accents, and weather that flattens
+//! everything toward slate (rain) or milk (fog).
 use bevy::prelude::*;
 use sim_core::Weather;
 
-/// How far flat colours are pushed from the authored hex values.
-const CHROMA: f32 = 1.22;
-const CONTRAST: f32 = 1.08;
+/// How far flat colours are pushed from the authored hex values. At 1.0 the
+/// grade leaves them alone; it must never go above 1.0.
+const CHROMA: f32 = 1.0;
+const CONTRAST: f32 = 1.0;
 
 pub const WOOD: u32 = 0xa6714a;
 pub const CREAM: u32 = 0xf6e2be;
 pub const SLATE: u32 = 0x2f4558;
-/// House paints: brick, ochre, teal, harbour blue, oxblood, lime wash.
-pub const PAINT: [u32; 6] = [0xc4513a, 0xf3b23f, 0x3f8f8c, 0x5a86ad, 0x9c3a36, 0xe2d6b6];
+/// House paints, weathered: brick, ochre, grey teal, harbour blue, oxblood,
+/// lime wash. Roof choice in `scene::roof_colour` depends on this order.
+pub const PAINT: [u32; 6] = [0xa8503e, 0xc29a52, 0x4f7f7c, 0x5f84a2, 0x84403c, 0xd8cfb4];
 
 /// Resident coats: the most saturated pigments on the island, kept off the
 /// greens and greys of the ground so people are the first thing the eye finds.
@@ -168,6 +172,18 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         } else {
             1.
         },
+    }
+}
+
+#[test]
+fn grade_never_adds_chroma() {
+    for c in PAINT {
+        let input = Oklcha::from(raw(c)).chroma;
+        let output = Oklcha::from(color(c)).chroma;
+        assert!(
+            output <= input + 1e-4,
+            "{c:#08x}: chroma {input} became {output}"
+        );
     }
 }
 
