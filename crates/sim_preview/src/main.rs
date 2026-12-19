@@ -694,8 +694,12 @@ fn capture(
         None
     };
     let room = arg_after(&args, "--capture-room")
-        .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&i| i < feed.data.rooms.len())
+        .and_then(|s| {
+            s.parse::<usize>()
+                .ok()
+                .filter(|&i| i < feed.data.rooms.len())
+                .or_else(|| feed.data.rooms.iter().position(|room| room.key == s))
+        })
         .or_else(|| bench_learner.map(|i| feed.view.poses[i].room));
     let mut town: Vec<f32> = args
         .iter()

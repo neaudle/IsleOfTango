@@ -268,6 +268,11 @@ pub fn build(
                 models.push((server.load(path), local));
                 continue;
             }
+            if let Some(server) = &assets
+                && let Some((path, local)) = piece.repair_vise_scene()
+            {
+                models.push((server.load(path), local));
+            }
             piece.blocks(|c, at, size| {
                 let p = at + FLOOR * Vec3::Y;
                 room.add(c, p.x, p.y, p.z, size.x, size.y, size.z);

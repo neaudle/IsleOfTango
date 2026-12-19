@@ -189,6 +189,20 @@ impl Piece {
         ))
     }
 
+    /// Mount the authored vise on the iron foot with its screw toward the aisle.
+    pub fn repair_vise_scene(self) -> Option<(&'static str, Transform)> {
+        if self.item != Item::RepairBench {
+            return None;
+        }
+        let right = Vec2::new(self.front.y, -self.front.x);
+        let mount = self.at + right * 0.7;
+        Some((
+            "models/tango/workshop/bench_vise.glb#Scene0",
+            Transform::from_xyz(mount.x, 1.4, mount.y)
+                .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y))),
+        ))
+    }
+
     /// Emit the actual cuboids for both drawing and footprint checks.
     pub fn blocks(self, mut emit: impl FnMut(u32, Vec3, Vec3)) {
         use Item::*;
@@ -300,15 +314,6 @@ impl Piece {
                     }
                     block(0xabb3ab, -0.49, 2.27, -0.38, 0.13, 0.62, 0.1);
                     block(oxide, -0.49, 1.83, -0.38, 0.17, 0.26, 0.14);
-
-                    // Cast vise on the existing iron foot, screw facing the aisle.
-                    block(oxide, 0.7, 1.51, 0., 0.54, 0.22, 0.4);
-                    for z in [-0.15, 0.15] {
-                        block(oxide, 0.7, 1.73, z, 0.54, 0.22, 0.16);
-                        block(iron, 0.7, 1.88, z, 0.6, 0.08, 0.16);
-                    }
-                    block(iron, 0.7, 1.72, 0.36, 0.14, 0.14, 0.26);
-                    block(0xbcc0ac, 0.7, 1.72, 0.54, 0.68, 0.08, 0.1);
 
                     // A paddle blade held edge-on with a pale inset repair strip.
                     block(ash, 0.7, 2.03, 0., 0.42, 0.82, 0.14);
