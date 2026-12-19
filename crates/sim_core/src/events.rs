@@ -276,6 +276,9 @@ pub enum Payload {
     Service {
         closed: bool,
         confidence: i32,
+        /// Why the counter was shut ("the cook is ill"), when it was.
+        #[serde(default)]
+        cause: Option<String>,
     },
     Exchange {
         intent: String,

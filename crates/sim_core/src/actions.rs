@@ -754,10 +754,12 @@ impl Sim {
                     let k = self.s.data.counter(here);
                     let obj = &self.s.data.objects[k];
                     assert_eq!(obj.room, here);
-                    if self.s.data.primary(here) && self.closed(self.s.data.district(here)) {
+                    if self.s.data.primary(here)
+                        && let Some(cause) = self.closed(self.s.data.district(here))
+                    {
                         self.observe(i);
                         self.defer_counter(i, k);
-                        return self.fail(i, "counter closed");
+                        return self.fail(i, &format!("counter closed: {cause}"));
                     }
                     if self.seats[k] >= obj.slots || self.s.stock[k] == 0 {
                         if self.s.stock[k] == 0 {

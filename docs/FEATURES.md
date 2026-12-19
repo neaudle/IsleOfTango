@@ -78,6 +78,7 @@ affect choices. They do not force attendance or interrupt a duty in progress.
 
 - Trust runs one way: how much A trusts B can differ from how much B trusts A. A conversation can end with a trade, with a decline, or with greater confidence in each other.
 - A resident can hold a belief about one topic. It has a date, and it records the evidence, who said it and how sure the resident is.
+- The main counter shuts only for a cause the island tracks: it has no stock, a storm (gale) is blowing, or everyone posted to it is ill. The cause is in the `read sign` event's text and payload (for example "the cafe was shut: no stock") and in the "counter closed: ..." failure (`knowledge.rs::closed`). There is no random closure day. Test `counter_closes_only_for_a_cause`. Limits: staff who are away for other reasons do not close it, and a counter with nobody posted to it never closes for staff.
 - Residents can pass on believable reports that a local counter is closed. Residents who receive a report choose another place to eat.
 - The count of residents who changed where they eat because of a report leaves out those who would have gone to the backup counter anyway.
 - A resident can have several activities to choose from, and can be invited to join. Their choice leans towards duty or towards the community.

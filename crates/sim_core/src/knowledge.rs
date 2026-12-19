@@ -1,8 +1,32 @@
 use super::*;
 impl Sim {
-    pub(super) fn closed(&self, local: usize) -> bool {
-        self.s.stock[self.s.data.index.towns[local].primary] == 0
-            || draw(self.s.seed, 901 + local, self.s.clock.now / 1440) % 5 == 0
+    /// Why the district's main counter is shut right now, or `None` when it
+    /// is open. Only causes the island already tracks count: no stock, a
+    /// storm blowing, or every resident posted to the counter being ill.
+    pub(super) fn closed(&self, local: usize) -> Option<String> {
+        let counter = self.s.data.index.towns[local].primary;
+        if self.s.stock[counter] == 0 {
+            return Some("no stock".into());
+        }
+        let now = self.s.clock.now;
+        if let Some(spell) = storms::spell_at(self.s.seed, now)
+            && spell.kind == storms::SpellKind::Gale
+        {
+            return Some("a storm is on".into());
+        }
+        let room = self.s.data.objects[counter].room;
+        let staff: Vec<Id> = (0..self.s.data.people.len())
+            .filter(|&j| self.s.data.people[j].job == room)
+            .collect();
+        if !staff.is_empty() && staff.iter().all(|&j| self.get(j).ill_until > now) {
+            let who = &self.s.data.people[staff[0]].name;
+            return Some(if staff.len() == 1 {
+                format!("the cook is ill ({who})")
+            } else {
+                "the counter staff are ill".into()
+            });
+        }
+        None
     }
     pub(super) fn remember(&mut self, i: Id, e: u64, note: String) {
         let a = self.edit(i);
@@ -19,8 +43,12 @@ impl Sim {
         let local = self.s.data.district(self.get(i).room);
         assert!(self.s.data.primary(self.get(i).room));
         let time = self.s.clock.now;
-        let closed = self.closed(local);
-        let note = format!("Cafe closed = {closed}");
+        let cause = self.closed(local);
+        let closed = cause.is_some();
+        let note = match &cause {
+            Some(c) => format!("the cafe was shut: {c}"),
+            None => "Cafe closed = false".to_string(),
+        };
         let evidence = self.log(
             i,
             "perception",
@@ -30,6 +58,7 @@ impl Sim {
             Payload::Service {
                 closed,
                 confidence: 100,
+                cause,
             },
             vec![],
         );
@@ -131,6 +160,7 @@ impl Sim {
                         Payload::Service {
                             closed: b.closed,
                             confidence,
+                            cause: None,
                         },
                         vec![b.evidence, event, existing.evidence],
                     );
@@ -158,6 +188,7 @@ impl Sim {
                     Payload::Service {
                         closed: b.closed,
                         confidence,
+                        cause: None,
                     },
                     vec![b.evidence, event],
                 );
@@ -228,6 +259,53 @@ fn conflicting_service_accounts_are_remembered_without_overwrite() {
             .any(|(_, note)| note.contains("Competing account"))
     );
     assert_eq!(sim.s.stats.help_outcomes, 1);
+}
+
+#[test]
+fn counter_closes_only_for_a_cause() {
+    // A seed with no gale on any of the first 30 middays.
+    let seed = (1..2000u64)
+        .find(|&s| {
+            (0..30).all(|d| {
+                storms::spell_at(s, d * 1440 + 720)
+                    .is_none_or(|sp| sp.kind != storms::SpellKind::Gale)
+            })
+        })
+        .expect("some seed has 30 calm days");
+    let mut sim = Sim::new(seed, VILLAGE);
+    let counter = sim.s.data.index.towns[0].primary;
+    let room = sim.s.data.objects[counter].room;
+    let local = sim.s.data.district(room);
+    sim.s.stock[counter] = 10;
+    for j in 0..sim.s.data.people.len() {
+        sim.edit(j).ill_until = 0;
+    }
+    for day in 0..30 {
+        sim.s.clock.now = day * 1440 + 720;
+        assert_eq!(sim.closed(local), None, "open on day {day}");
+    }
+    // Without stock it is shut, and the sign says why.
+    sim.s.stock[counter] = 0;
+    assert_eq!(sim.closed(local).as_deref(), Some("no stock"));
+    let reader = (0..sim.s.data.people.len()).next().unwrap();
+    sim.edit(reader).room = room;
+    sim.observe(reader);
+    let e = sim
+        .s
+        .events
+        .iter()
+        .rev()
+        .find(|e| e.kind == "read sign")
+        .expect("sign read");
+    assert!(
+        e.detail.contains("the cafe was shut: no stock"),
+        "{}",
+        e.detail
+    );
+    assert!(matches!(
+        &e.payload,
+        Payload::Service { closed: true, cause: Some(c), .. } if c == "no stock"
+    ));
 }
 
 #[test]
