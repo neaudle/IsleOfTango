@@ -1,6 +1,9 @@
 """Run with python -m unittest scripts/test_capture_visual.py."""
 
+import json
+import os
 import runpy
+import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -49,3 +52,34 @@ class CaptureTests(unittest.TestCase):
         frame = Image.new("RGB", (320, 200), "#4788bd")
         ImageDraw.Draw(frame).ellipse((104, 80, 127, 91), fill="#667748")
         self.assertEqual(scene_verdict(frame), "ok")
+
+    def test_bay_street_and_shore_are_different_named_views(self):
+        self.assertEqual(capture["SCENES"]["bay-shore"],
+                         (42, 5100, ["--capture-town", "20030", "620", "200"], "town.png"))
+        self.assertNotEqual(capture["SCENES"]["bay-street"][2], capture["SCENES"]["bay-shore"][2])
+
+    def test_custom_view_passes_exact_coordinates_and_records_them(self):
+        with tempfile.TemporaryDirectory() as root:
+            previous = os.getcwd()
+            os.chdir(root)
+            try:
+                Path("target").mkdir()
+
+                def render(args, **_):
+                    self.assertEqual(args[1:], ["42", "--minute", "5100", "--capture-town", "20030", "620", "200"])
+                    frame = Image.new("RGB", (320, 200), "#4788bd")
+                    ImageDraw.Draw(frame).rectangle((110, 80, 200, 150), fill="#667748")
+                    frame.save("target/town.png")
+                    return mock.Mock(returncode=0, stdout="", stderr="")
+
+                with mock.patch("sys.argv", ["capture-visual.py", "--out", "files",
+                                             "--camera", "42", "5100", "20030", "620", "200"]), \
+                        mock.patch("subprocess.run", side_effect=render), self.assertRaises(SystemExit) as result:
+                    capture["main"]()
+                self.assertEqual(result.exception.code, 0)
+                actual = json.loads(Path("files/custom.camera.json").read_text())
+                self.assertEqual(actual, {"scene": "custom", "seed": 42, "minute": 5100,
+                                           "argv": ["--capture-town", "20030", "620", "200"]})
+                self.assertTrue(Path("files/custom.png").exists())
+            finally:
+                os.chdir(previous)

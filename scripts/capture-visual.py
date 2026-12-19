@@ -3,13 +3,13 @@
 
     python scripts/capture-visual.py [--exe target/debug/sim_preview.exe] [--out docs/visual] [scene ...]
 
-Each scene is a deterministic seed, minute and camera taken from the previewer's
+Pass --camera SEED MINUTE X Z SPAN for one exact town camera instead of a preset.\nEach scene is a deterministic seed, minute and camera taken from the previewer's
 own --capture-* flags. Output is a half-size PNG per scene plus a verdict line:
 a missing file, a panic in the log, or an almost uniform viewport is
 reported as FAIL and the script exits non-zero. Appearance is still judged by
 looking at the images; this only catches missing assets and rendering failures.
 """
-import subprocess, sys, os, pathlib
+import json, subprocess, sys, os, pathlib
 
 MAC_PYTHONS = ("/opt/homebrew/bin/python3", "/usr/local/bin/python3")
 
@@ -65,6 +65,8 @@ SCENES = {
     # Lantern Bay at street distance (span 140), minute 5100. Same centre from
     # content/rooms/bay/0040-bay-pier-walk.toml.
     "bay-street": (42, 5100, ["--capture-town", "20260", "250", "140"], "town.png"),
+    # Natural south bank outside the dredged slip; bay-street is inland.
+    "bay-shore": (42, 5100, ["--capture-town", "20030", "620", "200"], "town.png"),
     # Storm Cape Light, minute 5100. (27700, -4300) is the Lighthouse yard,
     # content/rooms/light/0066-light-yard.toml.
     "lighthouse": (42, 5100, ["--capture-town", "27700", "-4300", "700"], "town.png"),
@@ -111,23 +113,49 @@ def scene_verdict(im):
     return "FAIL (world viewport nearly uniform)"
 
 
+def camera_scene(fields):
+    """The exact camera can be shared without changing the game's world or camera presets."""
+    if len(fields) != 5:
+        raise ValueError("--camera requires SEED MINUTE X Z SPAN")
+    seed, minute, x, z, span = map(int, fields)
+    if not (0 <= seed < 2**32 and 0 <= minute <= 525600 and -100000 <= x <= 100000 and
+            -100000 <= z <= 100000 and 10 <= span <= 50000):
+        raise ValueError("camera seed, minute, coordinates or span are out of range")
+    return seed, minute, ["--capture-town", str(x), str(z), str(span)], "town.png"
+
+
 def main():
-    Image = load_image()
     args = sys.argv[1:]
+    if "-h" in args or "--help" in args:
+        print(__doc__)
+        print("Named scenes: " + ", ".join(SCENES))
+        return
     exe, out = "target/debug/sim_preview.exe", "docs/visual"
     if exe.endswith(".exe") and os.name != "nt":
         exe = exe[: -len(".exe")]
     names = []
+    custom = None
     while args:
         a = args.pop(0)
         if a == "--exe": exe = args.pop(0)
         elif a == "--out": out = args.pop(0)
+        elif a == "--camera":
+            try:
+                custom = camera_scene(args[:5])
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from exc
+            del args[:5]
         else: names.append(a)
-    names = names or list(SCENES)
+    if custom and names:
+        raise SystemExit("--camera cannot be combined with named scenes")
+    names = ["custom"] if custom else names or list(SCENES)
+    Image = load_image()
     pathlib.Path(out).mkdir(parents=True, exist_ok=True)
     bad = 0
     for name in names:
-        seed, minute, extra, produced = SCENES[name]
+        seed, minute, extra, produced = custom if custom else SCENES[name]
+        sidecar = pathlib.Path(out) / f"{name}.camera.json"
+        sidecar.unlink(missing_ok=True)
         src = pathlib.Path("target") / produced
         src.unlink(missing_ok=True)
         try:
@@ -147,6 +175,9 @@ def main():
             im = Image.open(src).convert("RGB")
             verdict = scene_verdict(im)
             im.resize((im.width // 2, im.height // 2), Image.LANCZOS).save(pathlib.Path(out) / f"{name}.png", optimize=True)
+        if verdict == "ok":
+            sidecar.write_text(json.dumps({"scene": name, "seed": seed, "minute": minute, "argv": extra}) + chr(10),
+                               encoding="utf-8")
         bad += verdict != "ok"
         print(f"{name:10s} seed {seed} minute {minute}: {verdict}")
     sys.exit(1 if bad else 0)
