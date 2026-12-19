@@ -13,29 +13,24 @@
 #import bevy_pbr::prepass_utils::prepass_depth
 #endif
 
+// Keep field order and types in sync with water.rs's Sea uniform block.
 struct SeaParams {
     // x: chop (0..1 from wind), y: whitecap cover (0 below 30 km/h),
     // z: downwind heading in the xz plane (radians), w: night 0..1
     v: vec4<f32>,
+    tint: vec4<f32>,
+    sky: vec4<f32>,
+    shallow: vec4<f32>,
+    deep: vec4<f32>,
+    foam: vec4<f32>,
+    bay_shore: vec4<f32>,
+    // Zone centre xz, radius and mean energy; then each rock's position,
+    // radius, energy and seaward direction. Unused rocks have zero energy.
+    cape: vec4<f32>,
+    rocks: array<vec4<f32>, 8>,
+    rock_sea: array<vec4<f32>, 8>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> sea: SeaParams;
-// Light on the water (rgb) from the style module's mood.
-@group(#{MATERIAL_BIND_GROUP}) @binding(101) var<uniform> sea_tint: vec4<f32>;
-// Sky colour the surface mirrors (rgb) and how strongly (a).
-@group(#{MATERIAL_BIND_GROUP}) @binding(102) var<uniform> sea_sky: vec4<f32>;
-// Palette from style.rs (see `water::base_colour`): shallow tint (rgb) and the
-// depth over which it fades (a); open-sea colour (rgb) and open-sea depth (a);
-// foam (rgb).
-@group(#{MATERIAL_BIND_GROUP}) @binding(103) var<uniform> sea_shallow: vec4<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(104) var<uniform> sea_deep: vec4<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(105) var<uniform> sea_foam: vec4<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(106) var<uniform> bay_shore: vec4<f32>;
-// Exposed-coast breakers from `surf.rs`: the zone the rocks share (centre xz,
-// radius, mean energy), each rock (x, z, radius, energy) and its seaward
-// direction (xy). Energy is 0 for an unused slot.
-@group(#{MATERIAL_BIND_GROUP}) @binding(107) var<uniform> cape: vec4<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(108) var<uniform> rocks: array<vec4<f32>, 8>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(109) var<uniform> rock_sea: array<vec4<f32>, 8>;
 
 // Foam line width at the waterline, metres.
 const FOAM_M: f32 = 3.0;
@@ -92,13 +87,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     // Depth colour: a dark, greyed shallow tint at the waterline easing into
     // the open-sea colour. Inside a harbour basin the colour depth is pulled
     // to the open sea's, so the basin matches it (`water::tint_depth`).
-    let tint_d = mix(depth, sea_deep.a, clamp(in.color.g, 0.0, 1.0));
-    var col = mix(sea_shallow.rgb, sea_deep.rgb, smoothstep(0.0, sea_shallow.a, tint_d));
+    let tint_d = mix(depth, sea.deep.a, clamp(in.color.g, 0.0, 1.0));
+    var col = mix(sea.shallow.rgb, sea.deep.rgb, smoothstep(0.0, sea.shallow.a, tint_d));
     // Slow broad patches of lighter and darker water.
     col *= 0.9 + 0.2 * vnoise(p * 0.004 + vec2<f32>(t * 0.01, 0.0));
     // The hour and the weather: tint the water, then let open water mirror the sky.
-    col *= sea_tint.rgb;
-    col = mix(col, sea_sky.rgb, sea_sky.a * (0.3 + 0.7 * smoothstep(4.0, 60.0, tint_d)));
+    col *= sea.tint.rgb;
+    col = mix(col, sea.sky.rgb, sea.sky.a * (0.3 + 0.7 * smoothstep(4.0, 60.0, tint_d)));
     // Wave crests catch light.
     col += vec3<f32>(0.05, 0.07, 0.08) * smoothstep(0.55, 1.2, h0) * (0.4 + chop);
 
@@ -121,17 +116,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     // comes from the rock's exposure and the wind (`surf::breaker_energy`).
     // Between the rocks the ordinary shore foam is held back, so the water
     // there stays dark.
-    let zone = step(0.001, cape.z) * (1.0 - smoothstep(cape.z, cape.z + 80.0, distance(p, cape.xy)));
+    let zone = step(0.001, sea.cape.z) * (1.0 - smoothstep(sea.cape.z, sea.cape.z + 80.0, distance(p, sea.cape.xy)));
     if zone > 0.0 {
         var surf = 0.0;
         let spray = vnoise(p * 0.6 + vec2<f32>(t * 0.7, -t * 0.4));
         for (var i = 0; i < 8; i++) {
-            let r = rocks[i];
+            let r = sea.rocks[i];
             let e = r.w;
             if e <= 0.0 {
                 continue;
             }
-            let s = rock_sea[i].xy;
+            let s = sea.rock_sea[i].xy;
             let rel = p - r.xy;
             let across = dot(rel, s);
             let along = dot(rel, vec2<f32>(-s.y, s.x));
@@ -149,16 +144,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
             surf = max(surf, e * max(core, fan * (0.3 + 0.7 * rings) * broken));
         }
         surf = clamp(surf * step(0.0, depth), 0.0, 1.0);
-        let gap = zone * clamp(cape.w * 1.6, 0.0, 1.0) * (1.0 - surf);
+        let gap = zone * clamp(sea.cape.w * 1.6, 0.0, 1.0) * (1.0 - surf);
         foam_band = max(foam_band * (1.0 - 0.88 * gap), surf * zone);
         col *= 1.0 - 0.18 * gap * (1.0 - smoothstep(0.0, 25.0, dist));
     }
 
     // Sheltered wash on Lantern Bay's natural bank. The blend ends before
     // the worked slip. Keep the gaps fixed to the shore as the wash moves.
-    let shelter = bay_shore.z * (1.0 - smoothstep(105.0, 150.0, distance(p, bay_shore.xy)));
+    let shelter = sea.bay_shore.z * (1.0 - smoothstep(105.0, 150.0, distance(p, sea.bay_shore.xy)));
     if shelter > 0.0 {
-        let q = p - bay_shore.xy;
+        let q = p - sea.bay_shore.xy;
         let patches = vnoise(q * 0.14) * 0.72 + vnoise(q * 0.39) * 0.28;
         let pulse = 0.5 + 0.5 * sin(t * (0.7 + chop) + patches * 5.0);
         let reach = mix(0.45, 1.65, pulse) * mix(0.65, 1.15, patches);
@@ -179,7 +174,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     let caps = lanes * smoothstep(1.0 - 0.45 * cover, 1.05 - 0.3 * cover, crest)
         * step(0.001, cover) * smoothstep(8.0, 40.0, depth);
     let foam = clamp(foam_band + caps * 0.8, 0.0, 1.0);
-    col = mix(col, sea_foam.rgb, foam * (1.0 - sea.v.w * 0.55));
+    col = mix(col, sea.foam.rgb, foam * (1.0 - sea.v.w * 0.55));
 
     var alpha = 1.0;
 #ifdef DEPTH_PREPASS

@@ -89,34 +89,37 @@ fn frame_rects(x0: f64, x1: f64, z0: f64, z1: f64, r: f64) -> [[f64; 4]; 4] {
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct Sea {
+    // Fields sharing binding 100 form one uniform block, in this order.
+    // Separate bindings also reserve vertex-stage slots, colliding with
+    // Metal's vertex input when the transparent water pipeline is built.
     #[uniform(100)]
     pub params: Vec4,
     /// Light on the water: rgb multiplies the depth colours.
-    #[uniform(101)]
+    #[uniform(100)]
     pub tint: Vec4,
     /// Sky colour the surface mirrors (rgb) and how strongly (a).
-    #[uniform(102)]
+    #[uniform(100)]
     pub sky: Vec4,
     /// Shallow tint at the waterline (rgb) and `SHALLOW_FADE` (a).
-    #[uniform(103)]
+    #[uniform(100)]
     pub shallow: Vec4,
     /// Open-sea colour (rgb) and `OPEN_DEPTH` (a).
-    #[uniform(104)]
+    #[uniform(100)]
     pub deep: Vec4,
     /// Foam colour (rgb); a unused.
-    #[uniform(105)]
+    #[uniform(100)]
     pub foam: Vec4,
     /// Centre of the natural Lantern Bay shore (xz metres) and enable weight (z).
-    #[uniform(106)]
+    #[uniform(100)]
     pub bay_shore: Vec4,
     /// Exposed-coast breakers (`surf`): the zone the rocks share (centre xz,
     /// radius, mean energy), then per rock `(x, z, radius, energy)` and its
     /// seaward direction.
-    #[uniform(107)]
+    #[uniform(100)]
     pub cape: Vec4,
-    #[uniform(108)]
+    #[uniform(100)]
     pub rocks: [Vec4; crate::surf::MAX_ROCKS],
-    #[uniform(109)]
+    #[uniform(100)]
     pub rock_sea: [Vec4; crate::surf::MAX_ROCKS],
 }
 impl MaterialExtension for Sea {
