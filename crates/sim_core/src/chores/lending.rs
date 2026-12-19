@@ -280,7 +280,7 @@ impl Sim {
     }
 
     /// Trust moves between two residents who did each other a service.
-    pub(super) fn bond_over(&mut self, i: Id, j: Id, trust: i32) {
+    pub(crate) fn bond_over(&mut self, i: Id, j: Id, trust: i32) {
         for (x, y) in [(i, j), (j, i)] {
             let b = self.edit(x).bonds.entry(y).or_default();
             b.trust = (b.trust + trust).clamp(-40, 40);

@@ -340,6 +340,7 @@ impl Sim {
                 orders: vec![],
                 history: History::default(),
                 ecology: Default::default(),
+                potluck: Default::default(),
                 events: Default::default(),
             },
             agents,

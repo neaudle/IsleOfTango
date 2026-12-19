@@ -63,6 +63,11 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    Potluck {
+        venue: Id,
+        item: Option<Id>,
+        quantity: usize,
+    },
     /// A wildlife count worth telling: which of `ecology::SPECIES`, and how many.
     Wildlife {
         species: u8,

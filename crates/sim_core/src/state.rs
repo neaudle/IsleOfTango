@@ -768,6 +768,8 @@ pub struct State {
     /// The island's wildlife; see `ecology`.
     #[serde(default)]
     pub ecology: ecology::Ecology,
+    #[serde(default, skip_serializing_if = "potluck::Potlucks::is_empty")]
+    pub(super) potluck: potluck::Potlucks,
 }
 
 fn is_zero(x: &i32) -> bool {

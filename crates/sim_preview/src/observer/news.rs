@@ -46,6 +46,7 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
                     Local
                 }
             },
+            ("potluck", _) => Highlights,
             ("social", "quarrel" | "feud" | "care" | "stranded")
             | ("health", "ill")
             | ("vessel", "fault")
@@ -133,6 +134,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
     let a = &d.people[e.actor].name;
     let peer = e.peer.map(|p| d.people[p].name.as_str());
     match (e.system.as_str(), e.kind.as_str(), peer) {
+        ("potluck", _, _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),

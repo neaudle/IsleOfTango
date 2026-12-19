@@ -59,6 +59,35 @@ impl Sim {
         a.act = act;
         a.target = target;
     }
+    pub(super) fn counter_dish(&self, i: Id, counter: Id) -> Option<Id> {
+        let menu = &self.s.data.objects[counter].resolved_meals;
+        if menu.is_empty() {
+            return None;
+        }
+        // A dish is cooked from the day's harvest, so a cook reaches for
+        // it in proportion to how well stocked its scarcest ingredient is.
+        // Pantry fare is always at hand (weight 2), and nothing is ever off the menu.
+        let weight = |m: Id| {
+            self.s.data.items[m]
+                .resolved_ingredients
+                .iter()
+                .map(|&r| {
+                    let limit = self.s.data.resources[r].limit;
+                    (self.s.resources[r].source * 4 / limit.max(1)).min(3) as u64 + 1
+                })
+                .min()
+                .unwrap_or(2)
+        };
+        let total: u64 = menu.iter().map(|&m| weight(m)).sum();
+        let mut pick = draw(self.s.seed, i, self.s.clock.now) as u64 % total;
+        menu.iter().copied().find(|&item| {
+            let w = weight(item);
+            let hit = pick < w;
+            pick = pick.saturating_sub(w);
+            hit
+        })
+    }
+
     pub(super) fn finish(&mut self, i: Id) {
         let a = self.get(i);
         let (act, old, to, d) = (a.act, a.room, a.target, (a.end - a.start) as i32);
@@ -106,34 +135,8 @@ impl Sim {
         let mut relief = None;
         if act == Eat {
             if let Some(k) = service {
-                let menu = &self.s.data.objects[k].resolved_meals;
                 relief = Some(i32::MAX);
-                if !menu.is_empty() {
-                    // A dish is cooked from the day's harvest, so a cook reaches for
-                    // it in proportion to how well stocked its scarcest ingredient is.
-                    // Pantry fare is always at hand (weight 2), and nothing is ever off the menu.
-                    let weight = |m: Id| {
-                        self.s.data.items[m]
-                            .resolved_ingredients
-                            .iter()
-                            .map(|&r| {
-                                let limit = self.s.data.resources[r].limit;
-                                (self.s.resources[r].source * 4 / limit.max(1)).min(3) as u64 + 1
-                            })
-                            .min()
-                            .unwrap_or(2)
-                    };
-                    let total: u64 = menu.iter().map(|&m| weight(m)).sum();
-                    let mut pick = draw(self.s.seed, i, self.s.clock.now) as u64 % total;
-                    let item = *menu
-                        .iter()
-                        .find(|&&m| {
-                            let w = weight(m);
-                            let hit = pick < w;
-                            pick = pick.saturating_sub(w);
-                            hit
-                        })
-                        .unwrap();
+                if let Some(item) = self.counter_dish(i, k) {
                     let food = &self.s.data.items[item];
                     let note = format!("Ate {} at {}", food.name, self.s.data.rooms[old].name);
                     self.log(

@@ -294,6 +294,7 @@ impl Stories {
                 }
                 e.id
             }
+            Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => e.id,
             // The first to arrive opens the evening's story; the rest are counted.
             Payload::Festival { .. } => {
                 let seen = self.feasts.entry((e.time / 1440, e.room)).or_default();
@@ -1240,6 +1241,11 @@ impl Stories {
                             "On day {day}, {who} had a birthday, and {n} friends were glad of it."
                         ),
                     },
+                ),
+                Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => (
+                    "Hall yard potluck",
+                    9,
+                    format!("On day {day}, {}", e.detail),
                 ),
                 Payload::Festival { which } => {
                     let n = self

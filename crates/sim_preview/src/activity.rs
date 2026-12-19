@@ -314,7 +314,9 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
 
 /// Eating at a counter seat the kernel assigned, or at the household table.
 pub fn at_table(d: &Content, a: &Pose) -> bool {
-    a.seat.is_some() || (a.act == Act::Eat && !d.rooms[a.room].beds.is_empty())
+    a.seat.is_some()
+        || a.potluck_place.is_some()
+        || (a.act == Act::Eat && !d.rooms[a.room].beds.is_empty())
 }
 
 /// Whether the resident is at home doing something done sitting at the

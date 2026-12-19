@@ -1171,6 +1171,12 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         at.y = -2.7;
         return (at, None, false);
     }
+    if let Some(place) = a.potluck_place {
+        let angle = place as f32 * std::f32::consts::FRAC_PI_2;
+        let center = world(d.anchor(a.room));
+        let at = center + Vec3::new(angle.cos(), 0., angle.sin()) * 2.5;
+        return (at, Some(f64::from(angle + std::f32::consts::PI)), false);
+    }
     let t = progress(f, a);
     if let Some((at, h, moving)) = activity::station(feed, i) {
         return (at, Some(h), moving);
@@ -1297,6 +1303,7 @@ fn animate(
             Act::Sleep | Act::Wake => (1.57, 0.36),
             Act::Work | Act::Assist => (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.),
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
+            Act::Eat if a.potluck_place.is_some() => (0.06, 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),
             Act::Personal if activity::seat(&feed, i).is_some() => (0.13, -0.35),
 
@@ -1329,6 +1336,7 @@ fn animate(
         let a = &feed.view.poses[l.0];
         let angle = match a.act {
             _ if poses[l.0].2 => l.1 * (now * 11.).sin() * 0.62,
+            Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat | Act::Rest => -1.32,
             _ => 0.,
         };

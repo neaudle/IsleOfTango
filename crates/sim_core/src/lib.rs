@@ -27,6 +27,7 @@ mod objects;
 mod outposts;
 mod pastimes;
 mod persistence;
+mod potluck;
 mod production;
 mod sites;
 mod skills;
@@ -202,6 +203,11 @@ impl Sim {
                 if self.get(i).started_talk {
                     self.invite_on_errand(i);
                 }
+            }
+            self.update_potluck();
+            let mut batch = batch;
+            if self.s.potluck.gathering.is_some() {
+                batch.retain(|&i| !self.keep_potluck(i));
             }
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
