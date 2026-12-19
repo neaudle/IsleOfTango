@@ -167,6 +167,46 @@ fn inspector_links_both_sides_of_completed_gifts_and_shared_meals() {
     );
 }
 
+fn hobby_trial<'a>(
+    data: &'a sim_core::Content,
+    resident: &sim_core::Agent,
+) -> Option<(&'a str, usize, u8, u64)> {
+    let trial = resident.trial?;
+    let hobby = data.hobby_list.get(resident.hobby?)?;
+    data.people.get(trial.source)?;
+    Some((&hobby.name, trial.source, trial.visits, trial.root))
+}
+
+#[test]
+fn inspector_distinguishes_trying_a_hobby_from_having_adopted_it() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let data = &sim.state().data;
+    let mut resident = sim.get(0).clone();
+    resident.hobby = data.leisure("drumming");
+    assert_eq!(hobby_trial(data, &resident), None);
+    resident.trial = Some(sim_core::Trial {
+        source: 1,
+        previous: 0,
+        started: 20,
+        last_day: Some(0),
+        visits: 1,
+        enjoyment: 2,
+        root: 17,
+        last: 23,
+    });
+    assert_eq!(
+        hobby_trial(data, &resident),
+        Some((
+            data.hobby_list[resident.hobby.unwrap()].name.as_str(),
+            1,
+            1,
+            17
+        ))
+    );
+    resident.trial = None;
+    assert_eq!(hobby_trial(data, &resident), None);
+}
+
 fn focus(v: &mut View, p: Vec3, z: f32) {
     v.follow = false;
     v.aim = p;
@@ -779,6 +819,23 @@ if let Some((verb, item, direction, peer, event)) = last_exchange(f, i)
         if ui.link("See exchange").clicked() {
             v.history = true;
             v.visit_event(event);
+        }
+    });
+}
+if let Some((hobby, source, visits, root)) = hobby_trial(d, a) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(format!("Trying {hobby}, suggested by"));
+        if ui.link(&d.people[source].name).clicked() {
+            select(v, feed, source);
+        }
+        ui.weak(match visits {
+            0 => "Not practised yet".to_string(),
+            1 => "Practised on 1 day".to_string(),
+            _ => format!("Practised on {visits} days"),
+        });
+        if f.events.iter().any(|e| e.id == root) && ui.link("See conversation").clicked() {
+            v.history = true;
+            v.visit_event(root);
         }
     });
 }
