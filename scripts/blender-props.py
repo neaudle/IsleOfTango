@@ -628,6 +628,67 @@ def meal_bake():
     return m
 
 
+def meal_noodles():
+    # Kelp noodles: a deep teal-glazed bowl of broth, the dark noodles heaped
+    # in the middle with two strands lifted over, chopsticks across the rim.
+    m = Model("meal_noodles")
+    r = R(0.24)
+    m.lathe(
+        "teal",
+        (0, 0, 0),
+        [(r * 0.5, 0), (r * 0.86, 0.06), (r, 0.11), (r * 0.9, 0.11)],
+        8,
+        caps=("teal", "dough"),
+    )
+    m.lathe("kelp", (0, 0, 0.1), [(R(0.15, 6), 0), (R(0.08, 6), 0.02)], 6, caps=(None, "kelp"), smooth=False)
+    for y, a in ((-0.035, 14), (0.0, -10), (0.03, 22)):
+        m.box("kelp", (0.0, y, 0.123), (0.15, 0.012, 0.01), rot=(0, 0, a))
+    for y in (0.045, 0.075):
+        m.bar("timber", (-0.17, y, 0.117), (0.17, y - 0.03, 0.117), 0.012)
+    return m
+
+
+def meal_pancakes():
+    # Sweet kelp pancakes: three stacked, each a little off the one below, on
+    # a stoneware plate with a pool of berry on top.
+    m = Model("meal_pancakes")
+    r = R(0.28)
+    m.lathe("stoneware", (0, 0, 0), [(r * 0.62, 0), (r * 0.94, 0.016), (r, 0.022)], 8, caps=("stoneware", "trim"))
+    rp = R(0.19)
+    z = 0.022
+    for x, y in ((0.0, 0.0), (0.012, -0.008), (-0.006, 0.01)):
+        m.lathe("dough", (x, y, z), [(rp, 0), (rp * 0.95, 0.024)], 8, caps=(None, "crust"))
+        z += 0.024
+    m.lathe("berry", (-0.012, 0.012, z - 0.002), [(R(0.1, 6), 0), (R(0.08, 6), 0.008)], 6, caps=(None, "berry"), smooth=False)
+    m.box("berry", (0.07, -0.055, z - 0.02), (0.025, 0.018, 0.04), rot=(0, 0, -40))
+    return m
+
+
+def meal_platter():
+    # A shared platter, fish and shellfish or a heap of steamed shells: an
+    # oval pewter platter with a whole fish down one side and dark shells by it.
+    m = Model("meal_platter")
+    r = 0.15
+    m.lathe("lead", (0, 0, 0), [(r * 0.85, 0), (r, 0.018), (r * 0.9, 0.024)], 8, caps=("lead", "lead"), stretch=(R(0.42) / r, R(0.26) / r))
+    fish(m, -0.17, 0.14, -0.045, 0.085, 0.022, 0.06)
+    for x, y, a in ((-0.1, 0.06, 20), (-0.03, 0.065, -15), (0.04, 0.06, 35), (0.11, 0.04, -30)):
+        m.box("iron", (x, y, 0.036), (0.06, 0.04, 0.03), rot=(0, 0, a), taper=(0.75, 0.45))
+    return m
+
+
+def meal_strips():
+    # A small plate of toast with berry compote, or of crisped, smoked or
+    # glazed kelp strips: a slice of toast and four ribbons fanned beside it.
+    m = Model("meal_strips")
+    r = R(0.24)
+    m.lathe("stoneware", (0, 0, 0), [(r * 0.62, 0), (r * 0.94, 0.014), (r, 0.02)], 8, caps=("stoneware", "trim"))
+    m.box("crust", (-0.045, 0.0, 0.032), (0.1, 0.11, 0.024), rot=(0, 0, 12))
+    m.box("berry", (-0.045, 0.0, 0.047), (0.08, 0.09, 0.006), rot=(0, 0, 12))
+    for x, length, a in ((0.035, 0.15, 84), (0.058, 0.15, 95), (0.08, 0.13, 86), (0.1, 0.1, 97)):
+        m.box("kelp", (x, 0.0, 0.025), (length, 0.016, 0.01), rot=(0, 0, a))
+    return m
+
+
 # --- Batch 3: household goods -----------------------------------------------
 # Hand-sized things, so parts go below 0.08 m; nothing is thinner than 0.01 m.
 # Round parts are lathed with 8 or 12 sides; a lathe's flat sides face the
@@ -1304,6 +1365,10 @@ BATCHES = {
         (meal_roll, (-0.25, -0.7, 0)),
         (meal_greens, (0.3, -0.7, 0)),
         (meal_bake, (0.85, -0.7, 0)),
+        (meal_noodles, (-0.85, -1.2, 0)),
+        (meal_pancakes, (-0.25, -1.2, 0)),
+        (meal_platter, (0.3, -1.2, 0)),
+        (meal_strips, (0.85, -1.2, 0)),
     ],
     "household": [
         (straw_broom, (-1.25, 0.75, 0)),
@@ -1350,7 +1415,7 @@ BATCHES = {
 # batch -> (camera ortho scale, point the camera looks at)
 STAGES = {
     "home": (15.5, (-1.7, 2.3, 1.6)),
-    "food": (3.4, (0.02, -0.05, 0.12)),
+    "food": (3.7, (0.02, -0.3, 0.12)),
     "household": (3.7, (-0.05, 0.5, 0.42)),
     "workshop": (1.7, (0.0, 0.0, 0.2)),
     "keepsakes": (2.3, (0.08, 0.3, 0.15)),
