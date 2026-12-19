@@ -479,7 +479,7 @@ def main():
     ap.add_argument("--graphics", action="store_true", help="include sim_preview and sim_inspector in `check`")
     ap.add_argument("--background", action="store_true", help="detach; poll with `status`")
     ap.add_argument("--_child", action="store_true", help=argparse.SUPPRESS)
-    a = ap.parse_args()
+    a = ap.parse_intermixed_args()
     if a.tier == "status":
         return status()
     commit = run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()

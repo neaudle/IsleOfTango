@@ -191,6 +191,49 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
 mod tests {
     use super::*;
 
+    /// Files in the same folder whose names start with the same number, as
+    /// one message per pair naming both. The number fixes a file's place in
+    /// its kind (and so its persistent id); two files with one number in a
+    /// folder are almost always a copy whose number was not changed.
+    fn number_prefix_clashes(files: &[(&str, &str)]) -> Vec<String> {
+        let mut seen: BTreeMap<(&str, &str), &str> = BTreeMap::new();
+        let mut clashes = Vec::new();
+        for (path, _) in files {
+            let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+            let Some((number, _)) = name.split_once('-') else {
+                continue;
+            };
+            if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            if let Some(first) = seen.insert((folder, number), path) {
+                clashes.push(format!(
+                    "{first} and {path} share number prefix {number} in {folder}/"
+                ));
+            }
+        }
+        clashes
+    }
+
+    #[test]
+    fn content_number_prefixes_clash_names_both_files() {
+        let clashes = number_prefix_clashes(&[
+            ("items/tools/0010-axe.toml", ""),
+            ("items/tools/0010-axe-copy.toml", ""),
+            ("items/meals/0010-stew.toml", ""),
+            ("world/world.toml", ""),
+        ]);
+        assert_eq!(clashes.len(), 1, "{clashes:?}");
+        assert!(clashes[0].contains("items/tools/0010-axe.toml"));
+        assert!(clashes[0].contains("items/tools/0010-axe-copy.toml"));
+    }
+
+    #[test]
+    fn content_number_prefixes_are_unique_within_each_folder() {
+        let clashes = number_prefix_clashes(FILES);
+        assert!(clashes.is_empty(), "{}", clashes.join("\n"));
+    }
+
     #[test]
     fn keys_become_positions_in_file_name_order() {
         let table = assemble(&[
