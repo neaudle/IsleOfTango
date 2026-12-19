@@ -11,11 +11,13 @@ sim_doctor: measure a simulated world and report behavioural findings
       [--scenario baseline]
       [--people 89] [--chunk 15] [--workers 1] [--stall-minutes 360]
       [--failure-loop 4] [--reversals 3] [--against earlier.json [--timings]]
-      [--resident 50 | --watch 50 [--every 60]] [--json] [--check]
+      [--resident INDEX_OR_NAME | --watch INDEX_OR_NAME [--every 60]] [--json] [--check]
       [--peak-hunger 900] [--hungry-mornings 10] [--far-hungry-mornings 15]
       [--list] [--help | -h]
 
 --minutes sets the simulation length in minutes and overrides --days.
+--resident and --watch accept an index or a name (for example, \"Ada Cho\").
+Names ignore case. An exact match wins, otherwise the first partial match is used.
 --timings adds wall-clock metrics to an --against comparison.
 --list prints the available scenarios and exits.
 --help or -h prints this help and exits.
@@ -110,7 +112,9 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
     let peak = number("--peak-hunger", d.max_peak_hunger as u64)?;
     let all = share("--hungry-mornings", d.max_hungry_morning_share)?;
     let far = share("--far-hungry-mornings", d.max_far_hungry_morning_share)?;
-    let config = Config {
+    let resident = value(args, "--resident", "");
+    let watch = value(args, "--watch", "");
+    let mut config = Config {
         seed: number("--seed", 42)?,
         people: number("--people", VILLAGE as u64)? as usize,
         minutes: number("--minutes", days.saturating_mul(1440))?,
@@ -120,29 +124,11 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
         stall_minutes: number("--stall-minutes", 360)?,
         loop_threshold: number("--failure-loop", 4)? as usize,
         reversal_threshold: number("--reversals", 3)?,
-        focus: match (
-            value(args, "--resident", "").as_str(),
-            value(args, "--watch", "").as_str(),
-        ) {
-            ("", "") => None,
-            ("", watch) => {
-                Some(watch.parse().map_err(|_| {
-                    Error(format!("--watch needs a resident number, not {watch:?}"))
-                })?)
-            }
-            (text, "") => Some(
-                text.parse()
-                    .map_err(|_| Error(format!("--resident needs a number, not {text:?}")))?,
-            ),
-            (resident, watch) => {
-                return Err(Error(format!(
-                    "--resident {resident:?} and --watch {watch:?} name the same inhabitant: pick one"
-                )));
-            }
-        },
-        watch_minutes: match value(args, "--watch", "").as_str() {
-            "" => 0,
-            _ => number("--every", 60)?,
+        focus: None,
+        watch_minutes: if watch.is_empty() {
+            0
+        } else {
+            number("--every", 60)?
         },
         hunger_bounds: HungerBounds {
             max_peak_hunger: peak.min(i32::MAX as u64) as i32,
@@ -151,6 +137,15 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
         },
         walk_cuts: None,
         fabric_bounds: Default::default(),
+    };
+    config.focus = match (resident.as_str(), watch.as_str()) {
+        ("", "") => None,
+        ("", text) | (text, "") => Some(resident_index(&config, text)?),
+        _ => {
+            return Err(Error(format!(
+                "--resident {resident:?} and --watch {watch:?} name the same inhabitant: pick one"
+            )));
+        }
     };
     config.validate()?;
     if config.chunk > 1 {
@@ -201,6 +196,29 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
         return Ok(ExitCode::from(1));
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn resident_index(config: &Config, text: &str) -> sim_doctor::Result<usize> {
+    if let Ok(index) = text.parse() {
+        return Ok(index);
+    }
+    // Check the fixture size before building the lookup world.
+    config.validate()?;
+    let sim = config.scenario.build(config.seed, config.people)?;
+    let index = sim_core::narrative::resident(&sim, text)
+        .ok_or_else(|| Error(format!("no resident named {text:?}")))?;
+    let people = &sim.state().data.people;
+    let needle = text.to_lowercase();
+    if people
+        .iter()
+        .any(|p| p.id != index && p.name.to_lowercase().contains(&needle))
+    {
+        eprintln!(
+            "sim_doctor: {text:?} matches several residents, using {} (index {index})",
+            people[index].name
+        );
+    }
+    Ok(index)
 }
 
 /// The metric diff between this run and a saved report, biggest relative move
@@ -394,6 +412,35 @@ mod tests {
             "20".to_string(),
         ];
         assert_eq!(run(&args).ok().unwrap(), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn resident_by_name_accepts_names_and_numbers_and_rejects_unknown_names() {
+        let config = Config::new(42, 20, 600);
+        let sim = config.scenario.build(config.seed, config.people).unwrap();
+        let name = &sim.state().data.people[3].name;
+        assert_eq!(resident_index(&config, name).unwrap(), 3);
+        assert_eq!(resident_index(&config, "3").unwrap(), 3);
+
+        let args = |flag: &str, text: &str| {
+            [
+                "--minutes",
+                "600",
+                "--chunk",
+                "10",
+                "--people",
+                "20",
+                flag,
+                text,
+            ]
+            .map(String::from)
+        };
+        for flag in ["--resident", "--watch"] {
+            assert_eq!(run(&args(flag, name)).unwrap(), ExitCode::SUCCESS);
+            assert_eq!(run(&args(flag, "3")).unwrap(), ExitCode::SUCCESS);
+            let error = run(&args(flag, "Missing Person")).unwrap_err();
+            assert!(error.to_string().contains("Missing Person"));
+        }
     }
 
     #[test]
