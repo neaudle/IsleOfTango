@@ -1,0 +1,29 @@
+{
+  "approval_to_claim_s": 4665.2,
+  "attempt": 1,
+  "checks_recorded": 0,
+  "elapsed_s": 20.3,
+  "extra_builds": [],
+  "focused_check": "check",
+  "landing_replay_s": 3.0,
+  "last_check_exit": null,
+  "last_reported_round_tokens": {
+    "cached_input_tokens": 79533,
+    "input_tokens": 92019,
+    "output_tokens": 723
+  },
+  "model": "gpt-6.1-terra",
+  "phase_seconds": {
+    "Prepare candidate": 0.9,
+    "Setup": 0.3,
+    "Worker": 19.2
+  },
+  "post_push_verification": {
+    "exit_code": null,
+    "seconds": null,
+    "status": "pending"
+  },
+  "review_wait_s": 0.0,
+  "size": "small",
+  "version": 1
+}
