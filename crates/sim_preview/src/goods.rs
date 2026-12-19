@@ -7,6 +7,32 @@ use bevy::{light::NotShadowCaster, prelude::*};
 
 const DISHES: usize = 8;
 const PER_DISH: usize = 12;
+const COUNTER_TOP: f32 = 1.25;
+const DISH_SCALE: f32 = 2.0;
+
+// Counter stock is counted in portions. The models represent the house's menu.
+const MEAL_MODELS: &[(&str, &[&str])] = &[
+    (
+        "models/tango/food/meal_bake.glb#Scene0",
+        &["berry-bake", "shellfish-kelp-bake"],
+    ),
+    (
+        "models/tango/food/meal_cakes.glb#Scene0",
+        &[
+            "groundfish-cakes",
+            "shellfish-fritters",
+            "tidepool-fritters",
+        ],
+    ),
+    (
+        "models/tango/food/meal_greens.glb#Scene0",
+        &["wilted-beet-greens", "kelp-berry-salad"],
+    ),
+    (
+        "models/tango/food/meal_roll.glb#Scene0",
+        &["smoked-groundfish-roll", "urchin-kelp-roll"],
+    ),
+];
 
 #[derive(Component)]
 pub struct Dish {
@@ -17,11 +43,11 @@ pub struct Dish {
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
+    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let d = &feed.data;
-    let cube = meshes.add(Cuboid::default());
     let bowl = meshes.add(Cylinder::new(0.5, 0.5));
     let shades: Vec<_> = [0xd9cfb5, 0xc89a5a, 0xb95740, 0x66849b]
         .into_iter()
@@ -33,22 +59,34 @@ pub fn build(
             })
         })
         .collect();
-    let _ = cube;
     for (k, o) in d.objects.iter().enumerate() {
         let r = &d.rooms[o.room];
         let q = Quat::from_rotation_y(d.yaw(o.room) as f32);
+        let menu_models: Vec<Handle<Scene>> = MEAL_MODELS
+            .iter()
+            .filter(|(_, keys)| o.meals.iter().any(|key| keys.contains(&key.as_str())))
+            .map(|(path, _)| server.load(*path))
+            .collect();
         for slot in 0..DISHES {
             let counter = crate::furniture::COUNTER;
-            let local = Vec3::new(counter.x - 3.85 + slot as f32 * 1.1, 1.525, counter.y);
-            commands.spawn((
-                Dish { service: k, slot },
-                Mesh3d(bowl.clone()),
-                MeshMaterial3d(shades[(k + slot) % shades.len()].clone()),
-                Transform::from_translation(center(r) + q * local)
-                    .with_scale(Vec3::new(0.7, 0.34, 0.7)),
-                Visibility::Hidden,
-                NotShadowCaster,
-            ));
+            let local = Vec3::new(counter.x - 3.85 + slot as f32 * 1.1, COUNTER_TOP, counter.y);
+            let transform = Transform::from_translation(center(r) + q * local).with_rotation(q);
+            let mut dish = commands.spawn((Dish { service: k, slot }, Visibility::Hidden));
+            if menu_models.is_empty() {
+                dish.insert((
+                    Mesh3d(bowl.clone()),
+                    MeshMaterial3d(shades[(k + slot) % shades.len()].clone()),
+                    transform
+                        .with_translation(transform.translation + Vec3::Y * 0.275)
+                        .with_scale(Vec3::new(0.7, 0.34, 0.7)),
+                    NotShadowCaster,
+                ));
+            } else {
+                dish.insert((
+                    SceneRoot(menu_models[slot % menu_models.len()].clone()),
+                    transform.with_scale(Vec3::splat(DISH_SCALE)),
+                ));
+            }
         }
     }
 }
