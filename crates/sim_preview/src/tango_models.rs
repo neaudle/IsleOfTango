@@ -199,3 +199,11 @@ fn tango_models_tools() {
         ("tools/signal_lamp.glb", [0.3, 0.5, 0.3]),
     ]);
 }
+
+/// The rowing skiff, docs/ASSETS.md: sized to the `boat.rs` stand-ins
+/// (width x height to the stem top x length), origin at the centre of the hull
+/// bottom, bow facing +Z, under 400 triangles.
+#[test]
+fn tango_models_skiff() {
+    check_within(&[("skiff.glb", [2.7, 0.95, 5.2])], 400);
+}
