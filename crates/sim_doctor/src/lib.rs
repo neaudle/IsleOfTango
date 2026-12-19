@@ -140,8 +140,14 @@ mod tests {
                 need.settlement
             );
             let working_at = peak(&working);
+            // Three of the five lighthouse residents work the 19:00–03:00 shift.
+            let on_shift = if need.settlement == "Storm Cape Light" {
+                working_at >= 19 || working_at < 3
+            } else {
+                (8..17).contains(&working_at)
+            };
             assert!(
-                (8..17).contains(&working_at) && working[working_at] > 0.3,
+                on_shift && working[working_at] > 0.3,
                 "{} is most working at {working_at}: {working:?}",
                 need.settlement
             );

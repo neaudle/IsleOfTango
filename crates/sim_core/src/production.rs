@@ -36,8 +36,25 @@ impl Sim {
         }
     }
 
+    /// Called after checking seat or takeaway availability. Both draw oldest first.
+    pub(super) fn take_serving(&mut self, counter: Id) {
+        self.s.stock[counter] -= 1;
+        if self.s.data.objects[counter].key == "reach-main" {
+            self.s.reach_aged = self.s.reach_aged.saturating_sub(1);
+        }
+    }
+
     pub(super) fn refresh_supplies(&mut self, day: u64) {
-        self.s.stock = self.s.data.supplies(self.agents.len());
+        for (k, object) in self.s.data.objects.iter().enumerate() {
+            if object.key == "reach-main" {
+                // Reach starts with the configured opening supply. After that
+                // only routed harvests replenish it. Discard two-dawn leftovers.
+                self.s.stock[k] = self.s.stock[k].saturating_sub(self.s.reach_aged);
+                self.s.reach_aged = self.s.stock[k];
+            } else {
+                self.s.stock[k] = object.supply * self.agents.len();
+            }
+        }
         for (j, r) in self.s.data.resources.iter().enumerate() {
             let supply = self
                 .drainage

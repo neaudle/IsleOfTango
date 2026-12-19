@@ -170,7 +170,7 @@ impl Sim {
                     {
                         let note =
                             format!("Packed {} at {}", food.name, self.s.data.rooms[old].name);
-                        self.s.stock[k] -= 1;
+                        self.take_serving(k);
                         self.edit(i).inventory[item].count += 1;
                         self.s.stats.item_taken += 1;
                         self.log(
@@ -774,7 +774,7 @@ impl Sim {
                         .collect();
                     let slot = (0..obj.slots).find(|s| !taken.contains(s)).unwrap();
                     self.edit(i).seat = Some(slot);
-                    self.s.stock[k] -= 1;
+                    self.take_serving(k);
                     self.seats[k] += 1;
                     minutes
                 }

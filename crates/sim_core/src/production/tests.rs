@@ -721,3 +721,74 @@ fn a_source_that_came_empty_is_a_trip_spent() {
         "{failed:?}"
     );
 }
+
+#[test]
+fn food_counter_ledger() {
+    let mut sim = Sim::new(42, VILLAGE);
+    clear_stored_tools(&mut sim);
+    let fish = sim
+        .s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == "groundfish")
+        .unwrap();
+    let resource = &sim.s.data.resources[fish];
+    let work = resource.work;
+    let k = resource.service.unwrap();
+    let cafe = resource.destination_room.unwrap();
+    assert_eq!(sim.s.data.objects[k].key, "reach-main");
+    sim.s.stock[k] = 0;
+    let before = sim.s.resources[fish].source;
+    sim.harvest(0, work);
+    let landed = before - sim.s.resources[fish].source;
+    assert!(landed > 1);
+    assert_eq!(sim.s.stock[k], landed);
+    let delivery = sim.s.events.back().unwrap().detail.clone();
+    assert!(delivery.contains("groundfish") && delivery.contains("reach-cafe"));
+
+    sim.refresh_supplies(1);
+    assert_eq!(sim.s.stock[k], landed);
+    let (state, agents) = sim.snapshot();
+    let mut mixed = Sim::restore(state, agents).unwrap();
+    mixed.harvest(0, work);
+    let fresh = mixed.s.stock[k] - landed;
+    assert!(fresh > 0);
+    mixed.take_serving(k);
+    mixed.refresh_supplies(2);
+    assert_eq!(mixed.s.stock[k], fresh);
+
+    let meal = Plan {
+        act: Eat,
+        to: cafe,
+        peer: None,
+        score: 1,
+        packed: None,
+        errand: None,
+        chore: None,
+        why: None,
+    };
+    relocate(&mut sim, 0, cafe);
+    sim.run_plan(0, meal.clone());
+    assert_eq!(sim.get(0).act, Eat);
+    assert_eq!(sim.s.stock[k], landed - 1);
+    sim.s.clock.now = sim.get(0).end;
+    sim.finish(0);
+    let ate = &sim
+        .s
+        .events
+        .iter()
+        .rev()
+        .find(|e| e.kind == "ate")
+        .unwrap()
+        .detail;
+    let spoiled = sim.s.reach_aged;
+    assert_eq!(landed, 1 + spoiled);
+    println!("{delivery} | {ate} | {spoiled} spoiled at second dawn");
+    sim.refresh_supplies(2);
+    assert_eq!(sim.s.stock[k], 0);
+    relocate(&mut sim, 1, cafe);
+    sim.run_plan(1, meal);
+    assert_eq!(sim.get(1).act, Wait);
+    assert_eq!(sim.seats[k], 0);
+}

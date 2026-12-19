@@ -745,6 +745,10 @@ pub struct State {
     pub stats: Stats,
     pub events: VecDeque<Event>,
     pub stock: Vec<usize>,
+    /// Portion of reach-main stock that has already seen one dawn.
+    /// Older saves keep their full opening stock as fresh.
+    #[serde(default)]
+    pub reach_aged: usize,
     /// The made objects as saved; see `Sim::things`.
     #[serde(default)]
     pub things: Vec<ThingRecord>,

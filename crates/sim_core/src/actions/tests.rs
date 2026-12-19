@@ -112,6 +112,7 @@ fn takeaway_needs_surplus_space_and_an_empty_lunch_bag() {
         s.present[1].insert(0);
         s.edit(0).room = 1;
         s.s.stock[0] = stock;
+        s.s.reach_aged = stock;
         s.run_plan(
             0,
             Plan {
@@ -129,6 +130,7 @@ fn takeaway_needs_surplus_space_and_an_empty_lunch_bag() {
         s.s.clock.now = s.get(0).end;
         s.finish(0);
         assert_eq!(s.s.stock[0], stock - 1 - expected);
+        assert_eq!(s.s.reach_aged, s.s.stock[0]);
         assert_eq!(
             s.get(0)
                 .inventory

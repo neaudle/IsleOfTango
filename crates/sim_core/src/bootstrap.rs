@@ -331,6 +331,7 @@ impl Sim {
                 seed,
                 clock: Clock::default(),
                 stock: data.supplies(n),
+                reach_aged: 0,
                 data,
                 stats: Stats::default(),
                 thing_next: things.len() as u32,
