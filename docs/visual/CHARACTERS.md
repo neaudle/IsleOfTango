@@ -27,6 +27,19 @@ directly into the face. Never add white eyeball spheres. At the default
 and slightly to one side. These are design targets, not verified captures.
 Keep the defining outline clear of sleeves, hems and ground shadows.
 
+### Preview approximations
+
+The preview uses the dimensions below before camera and body scaling.
+It omits human ears to keep the crown clear. Low-detail ellipsoids stand
+in for the head outlines, including the bear block and canine wedges.
+Two overlapping ovals form the coat. Sleeves and legs still use blocks.
+Paw lengths refer to hands. Feet share a flattened oval shape. Only the
+human and seal have separate thumbs. The wolf muzzle is a blunt block.
+Small noses use ovals or inverted cones without sculpted dips. The seal
+has no ear marks. Tail lengths are approximate where overlapping ovals
+form bends or enter the coat. Patches use two fur colours. Clothing cuts,
+the scarf and finer markings remain design targets.
+
 ## 0000 · Human
 
 - **Shape** — 1:5.5. A 0.20 × 0.26 egg above a 0.44 wide gently tapered

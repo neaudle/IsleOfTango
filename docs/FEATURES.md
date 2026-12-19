@@ -104,6 +104,9 @@ This page follows the features on local main. See [WORLD.md](WORLD.md) for setti
 - An inspector panel (built with egui) shows the map and the details of the selected resident.
 - **Why** in the preview inspector: the selected resident's last decision in words, with the options it beat and by how much, the need behind it, the next queued plan, and a "Changed plans" line when the wind bulletin talked them out of something. A gold caption under the selected resident shows the choice. The kernel keeps the four closest options (`Agent::weighed`) and the bulletin's put-off option (`Agent::gave_way`) at each decision; nothing reads them back into planning. Evidence: [why readout](visual/why-readout/README.md). Limits: the need shown is current, not as it stood at the decision; workshop and queued plans keep the previous explanation; only the bulletin is named as a reason to change plans (illness and closures are not).
 - A 3D preview window (built with Bevy) lets you follow a resident, move the camera and look into rooms.
+- Humans and six beast kinds have distinct heads, paws and body shapes.
+  The preview uses the numbered body order in [the character sheet](visual/CHARACTERS.md).
+  Adding or reordering bodies requires updating that lookup in `figure.rs`.
 - Seeded low heath and grass patches on the landscape; fruit in the upper meadow
   follows actual berry stock, thinning with harvest and returning with regrowth.
 - The preview can start paused, or start at a chosen minute. Screenshots come out the same every time for the same seed and camera.

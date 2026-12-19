@@ -364,7 +364,8 @@ pub fn setup(
     }
     let cube = meshes.add(Cuboid::default());
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
-    let ball = meshes.add(Sphere::new(0.5).mesh().ico(3).unwrap());
+    let oval = meshes.add(Sphere::new(0.5).mesh().ico(0).unwrap());
+    let point = meshes.add(Cone::new(0.5, 1.).mesh().resolution(8));
     let pine = meshes.add(Cone::new(0.5, 1.0));
     let body = meshes.add(Capsule3d::new(0.29, 0.53));
     let visor = meshes.add(sunbeam_visor());
@@ -1725,31 +1726,43 @@ pub fn setup(
         };
         let coat = mat(crate::style::COATS[p.id % crate::style::COATS.len()]);
         let dark = mat(SLATE);
-        let skin = mat(if p.body == 0 {
-            0xd49972
+        use crate::figure::{Feature, FigureKind, Part, Shape, Slot, body_kind, model};
+        let kind = if p.machine.is_some() {
+            FigureKind::Machine
+        } else {
+            body_kind(p.body)
+        };
+        let organic = kind != FigureKind::Machine;
+        let design = model(kind);
+        let skin = mat(if organic {
+            design.fur
         } else {
             [0xcaa273, 0x987054, 0x564846][p.id % 3]
         });
-        // Beast-folk: every resident who is not a machine is a chunky
-        // creature — oversized head, round belly, big paws, thick tail, a
-        // ruff at the neck — varied deterministically by id.
-        let beast = p.machine.is_none();
-        let coat_hex = crate::style::COATS[p.id % crate::style::COATS.len()];
-        let accent = mat(if coat_hex == 0xf4ead2 {
-            0xf2643c
-        } else {
-            CREAM
-        });
-        let mane_hex = crate::style::COATS[(p.id * 3 + 2) % crate::style::COATS.len()];
-        let mane = mat(if mane_hex == coat_hex {
-            0xffffff
-        } else {
-            mane_hex
-        });
-        let horn = mat(0xf6e2be);
-        let white = mat(0xffffff);
-        let species = p.id % 3;
-        let tail_len = 4 + (p.id / 3) % 3;
+        let pale = mat(design.pale);
+        let ink = mat(0x191619);
+        let render = |part: &Part| {
+            let mesh = match part.mesh {
+                Shape::Oval => &oval,
+                Shape::Point => &point,
+                Shape::Block => &cube,
+                Shape::Dome => &rock,
+            };
+            let material = match part.slot {
+                Slot::Coat => &coat,
+                Slot::Fur => &skin,
+                Slot::Pale => &pale,
+                Slot::Ink => &ink,
+            };
+            let [x, y, z] = part.rotation;
+            (
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(part.at.into())
+                    .with_rotation(Quat::from_euler(EulerRot::XYZ, x, y, z))
+                    .with_scale(part.size.into()),
+            )
+        };
         commands
             .spawn((
                 Figure(p.id),
@@ -1757,107 +1770,14 @@ pub fn setup(
                 Visibility::default(),
             ))
             .with_children(|c| {
-                if beast {
-                    let idle = std::cell::Cell::new([0f32; 2]);
-                    let mut part = |mesh: &Handle<Mesh>,
-                                    m: &Handle<StandardMaterial>,
-                                    at: [f32; 3],
-                                    size: [f32; 3],
-                                    rot: Quat| {
-                        c.spawn((
-                            Mesh3d(mesh.clone()),
-                            MeshMaterial3d(m.clone()),
-                            Sway {
-                                id: p.id,
-                                amp: idle.get(),
-                                home: at.into(),
-                            },
-                            Transform::from_translation(at.into())
-                                .with_rotation(rot)
-                                .with_scale(size.into()),
-                        ));
-                    };
-                    let id = Quat::IDENTITY;
-                    // Stocky body with a contrasting belly.
-                    part(&ball, &coat, [0., 0.98, 0.], [0.86, 0.92, 0.76], id);
-                    part(&ball, &accent, [0., 0.92, 0.13], [0.64, 0.72, 0.58], id);
-                    idle.set([0., 0.025]);
-                    // Oversized head, pale muzzle, nose and large eyes.
-                    part(&ball, &coat, [0., 1.78, 0.04], [1.04, 0.96, 0.98], id);
-                    part(&ball, &accent, [0., 1.63, 0.42], [0.52, 0.36, 0.44], id);
-                    part(&ball, &dark, [0., 1.71, 0.63], [0.14, 0.1, 0.1], id);
-                    for f in [-1., 1.] {
-                        part(&ball, &white, [f * 0.24, 1.88, 0.4], [0.28, 0.32, 0.2], id);
-                        part(&ball, &dark, [f * 0.24, 1.87, 0.48], [0.15, 0.2, 0.1], id);
-                        let out = Quat::from_rotation_z(-f * 0.45);
-                        if species != 1 {
-                            // Horns: long and swept on dragons, stubs on the mixed kind.
-                            let l = if species == 0 { 0.56 } else { 0.3 };
-                            part(
-                                &pine,
-                                &horn,
-                                [f * 0.3, 2.2 + l * 0.4, -0.08],
-                                [0.2, l, 0.2],
-                                out * Quat::from_rotation_x(-0.35),
-                            );
-                        }
-                        if species != 0 {
-                            // Ears: tall points on foxes, round on the mixed kind.
-                            let (mesh, size, y) = if species == 1 {
-                                (&pine, [0.4, 0.66, 0.16], 2.36)
-                            } else {
-                                (&ball, [0.4, 0.4, 0.14], 2.1)
-                            };
-                            let x = if species == 1 { 0.34 } else { 0.56 };
-                            part(mesh, &coat, [f * x, y, 0.], size, out);
-                            part(
-                                mesh,
-                                &accent,
-                                [f * x, y - 0.04, 0.05],
-                                [size[0] * 0.6, size[1] * 0.7, size[2]],
-                                out,
-                            );
-                        }
-                    }
-                    idle.set([0., 0.]);
-                    // Fluffy ruff round the neck and tufts on the crown.
-                    for k in 0..8 {
-                        let a = k as f32 * std::f32::consts::TAU / 8.;
-                        part(
-                            &ball,
-                            &mane,
-                            [a.sin() * 0.4, 1.36 + 0.04 * (k % 2) as f32, a.cos() * 0.36],
-                            [0.4, 0.34, 0.4],
-                            id,
-                        );
-                    }
-                    idle.set([0., 0.025]);
-                    for (k, x) in [-0.16, 0., 0.16].into_iter().enumerate() {
-                        part(
-                            &ball,
-                            &mane,
-                            [x, 2.26 + 0.07 * (k % 2) as f32, 0.08 - 0.1 * k as f32],
-                            [0.26, 0.3, 0.3],
-                            id,
-                        );
-                    }
-                    // Long thick tail curling up behind, tipped in the mane colour.
-                    for k in 0..tail_len {
-                        let t = k as f32 / (tail_len - 1) as f32;
-                        let s = 0.42 - 0.2 * t;
-                        idle.set([0.26 * t * t, 0.03 * t]);
-                        let reach = 0.22 * tail_len as f32;
-                        part(
-                            &ball,
-                            if k + 1 == tail_len { &mane } else { &coat },
-                            [0., 0.62 + 0.5 * t * t, -0.36 - reach * t],
-                            if k + 1 == tail_len {
-                                [0.36, 0.36, 0.4]
-                            } else {
-                                [s, s, s + 0.12]
-                            },
-                            id,
-                        );
+                for part in design.parts.iter().filter(|p| p.feature != Feature::Paw) {
+                    let mut entity = c.spawn(render(part));
+                    if part.amp != [0.; 2] {
+                        entity.insert(Sway {
+                            id: p.id,
+                            amp: part.amp,
+                            home: part.at.into(),
+                        });
                     }
                 }
                 // A pawn's base in the coat colour: from across the village a
@@ -1869,7 +1789,7 @@ pub fn setup(
                     Transform::from_xyz(0., 0.04, 0.).with_scale(Vec3::new(1.7, 0.05, 1.7)),
                     bevy::light::NotShadowCaster,
                 ));
-                if !beast {
+                if !organic {
                     c.spawn((
                         Mesh3d(if p.machine.is_some() {
                             cube.clone()
@@ -1912,7 +1832,7 @@ pub fn setup(
                     Transform::from_xyz(-0.42, 0.78, 0.),
                     Visibility::Hidden,
                 ));
-                if !beast {
+                if !organic {
                     c.spawn((
                         Mesh3d(cube.clone()),
                         MeshMaterial3d(dark.clone()),
@@ -1929,7 +1849,7 @@ pub fn setup(
                                 .with_scale(Vec3::new(0.19, 0.42, 1.4)),
                         ));
                     }
-                    if p.body != 0 && !beast {
+                    if p.body != 0 && !organic {
                         c.spawn((
                             Mesh3d(pine.clone()),
                             MeshMaterial3d(skin.clone()),
@@ -1939,22 +1859,30 @@ pub fn setup(
                     c.spawn((
                         Limb(p.id, f),
                         Mesh3d(cube.clone()),
-                        MeshMaterial3d(if beast { coat.clone() } else { dark.clone() }),
-                        Transform::from_xyz(f * if beast { 0.22 } else { 0.16 }, 0.36, 0.)
-                            .with_scale(if beast {
-                                Vec3::new(0.3, 0.7, 0.32)
+                        MeshMaterial3d(if organic { coat.clone() } else { dark.clone() }),
+                        Transform::from_xyz(
+                            f * if organic {
+                                design.shoulder * 0.47
                             } else {
-                                Vec3::new(0.21, 0.7, 0.24)
-                            }),
+                                0.16
+                            },
+                            0.36,
+                            0.,
+                        )
+                        .with_scale(if organic {
+                            Vec3::new(design.shoulder * 0.83, 0.7, 0.16)
+                        } else {
+                            Vec3::new(0.21, 0.7, 0.24)
+                        }),
                     ))
                     .with_children(|leg| {
-                        if beast {
+                        if organic {
                             // Big paw; the leg's own scale flattens it.
                             leg.spawn((
-                                Mesh3d(ball.clone()),
-                                MeshMaterial3d(accent.clone()),
+                                Mesh3d(oval.clone()),
+                                MeshMaterial3d(skin.clone()),
                                 Transform::from_xyz(0., -0.42, 0.3)
-                                    .with_scale(Vec3::new(1.5, 0.34, 1.8)),
+                                    .with_scale(Vec3::new(1.15, 0.19, 1.55)),
                             ));
                         }
                     });
@@ -1962,7 +1890,11 @@ pub fn setup(
                     // right hand holds whatever the resident is working with.
                     c.spawn((
                         crate::activity::Arm(p.id, f),
-                        Transform::from_xyz(f * 0.35, 1.335, 0.),
+                        Transform::from_xyz(
+                            f * if organic { design.shoulder } else { 0.35 },
+                            1.335,
+                            0.,
+                        ),
                         Visibility::default(),
                     ))
                     .with_children(|arm| {
@@ -1972,13 +1904,8 @@ pub fn setup(
                             Transform::from_xyz(0., -0.295, 0.)
                                 .with_scale(Vec3::new(0.17, 0.59, 0.19)),
                         ));
-                        if beast {
-                            arm.spawn((
-                                Mesh3d(ball.clone()),
-                                MeshMaterial3d(accent.clone()),
-                                Transform::from_xyz(0., -0.6, 0.02)
-                                    .with_scale(Vec3::new(0.3, 0.28, 0.32)),
-                            ));
+                        for part in design.parts.iter().filter(|p| p.feature == Feature::Paw) {
+                            arm.spawn(render(part));
                         }
                         if f > 0. {
                             for (kind, parts) in crate::activity::implements() {
