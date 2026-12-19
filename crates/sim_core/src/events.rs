@@ -443,6 +443,13 @@ pub enum Payload {
     /// One step of asking a named resident to repair a broken personal tool:
     /// who asks, who is asked, which tool (serial and item), and which step
     /// this is. Appended last.
+    HarborAccount {
+        boat: u32,
+        fault: usize,
+        harbor: Id,
+        incident: u64,
+        conversation: u64,
+    },
     RepairAsk {
         asker: Id,
         repairer: Id,

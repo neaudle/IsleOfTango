@@ -382,12 +382,16 @@ impl Sim {
             self.things.set::<Defects>(boat, |d| d.0.push((k, now)));
             self.s.stats.faults += 1;
             let name = self.things.record(boat).unwrap().name;
-            self.log(
+            let incident = self.log(
                 i,
                 "vessel",
                 "fault",
                 None,
-                format!("{name}: {} ({left} wear left)", fault.name),
+                if fault.disables {
+                    format!("{name} put out of service by {}", fault.name)
+                } else {
+                    format!("{name}: {} ({left} wear left)", fault.name)
+                },
                 Payload::Fault {
                     thing: boat,
                     fault: k,
@@ -395,6 +399,22 @@ impl Sim {
                 },
                 vec![],
             );
+            if fault.disables && kind.traits.iter().any(|t| t == "working") {
+                let harbor = if docked {
+                    to
+                } else {
+                    self.s.data.rooms[to].parent
+                };
+                self.edit(i).harbor_account = Some(HarborAccount {
+                    boat,
+                    fault: k,
+                    harbor,
+                    at: now,
+                    witness: i,
+                    incident,
+                    report: None,
+                });
+            }
         }
         if docked {
             self.things.set::<User>(boat, |u| u.0 = None);

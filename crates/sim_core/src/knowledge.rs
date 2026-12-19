@@ -77,6 +77,14 @@ impl Sim {
     /// reason is an event id the kernel has in hand, never a guess from what
     /// two residents were seen doing near each other.
     pub(super) fn reason(&mut self, i: Id, p: &Plan) -> Vec<u64> {
+        if p.act == MendBoat {
+            return self
+                .get(i)
+                .harbor_account
+                .and_then(|a| a.report)
+                .into_iter()
+                .collect();
+        }
         // A walk back to the room a help was done in stands on that help. The
         // kernel writes the accepted exchange's own id into the choice that
         // sends the owed resident out for the person who helped them, so the

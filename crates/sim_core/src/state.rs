@@ -21,6 +21,7 @@ pub enum Act {
     /// Walking to the shore depot for a part a station's own store is short of,
     /// and walking back with it.
     Supply,
+    MendBoat,
 }
 
 /// One part or consumable one pair of hands is carrying for one station order.
@@ -454,6 +455,18 @@ pub struct RepairJob {
     pub accepted: Minute,
 }
 
+/// A firsthand account, or the one report received in conversation.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct HarborAccount {
+    pub boat: u32,
+    pub fault: usize,
+    pub harbor: Id,
+    pub at: Minute,
+    pub witness: Id,
+    pub incident: u64,
+    pub report: Option<u64>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -516,6 +529,8 @@ pub struct Agent {
     pub emotion: i32,
     pub bonds: BTreeMap<Id, Bond>,
     pub belief: Option<Belief>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harbor_account: Option<HarborAccount>,
     pub memories: VecDeque<(u64, String)>,
     pub observations: VecDeque<u64>,
     pub scores: String,

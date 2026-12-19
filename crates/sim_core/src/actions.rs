@@ -215,7 +215,7 @@ impl Sim {
                 a.strain = (a.strain
                     + match act {
                         Work => d * effort / 100,
-                        Travel | Assist => d,
+                        Travel | Assist | MendBoat => d,
                         Rest | Service | Sleep => -3 * d,
                         _ => -d / 2,
                     })
@@ -387,6 +387,9 @@ impl Sim {
                 let a = self.edit(i);
                 a.emotion = (a.emotion + 2 * treasures).min(1000);
             }
+        }
+        if act == MendBoat {
+            self.finish_harbor_repair(i);
         }
         if act == Wait {
             self.finish_workshop_step(i);
@@ -796,6 +799,7 @@ impl Sim {
                 }
             }
             Talk => return self.talk(i, plan.peer.unwrap()),
+            MendBoat => return self.start_harbor_repair(i),
             _ => unreachable!(),
         };
         self.start(i, plan.act, to, d);

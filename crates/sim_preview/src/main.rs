@@ -1307,7 +1307,9 @@ fn animate(
             Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),
-            Act::Work | Act::Assist => (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.),
+            Act::Work | Act::Assist | Act::MendBoat => {
+                (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.)
+            }
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
             Act::Eat if a.potluck_place.is_some() => (0.06, 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),

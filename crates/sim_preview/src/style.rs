@@ -80,7 +80,7 @@ pub const HEATH: [(u32, u32); 5] = [
 pub fn activity(act: sim_core::Act) -> u32 {
     use sim_core::Act::*;
     match act {
-        Work | Service | Assist => 0xffb020,
+        Work | Service | Assist | MendBoat => 0xffb020,
         Eat => 0x58c94a,
         Talk => 0xff5c8a,
         Sleep => 0x4a4fb8,

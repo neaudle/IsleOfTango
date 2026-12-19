@@ -1207,7 +1207,9 @@ impl Sim {
         if let Some(plan) = self.workshop_plan(i) {
             return standing("workshop", plan);
         }
-        if let Some(plan) = self.get(i).plan.clone() {
+        if let Some(plan) = self.get(i).plan.clone()
+            && (plan.act != MendBoat || self.harbor_repair_offer(i).is_some())
+        {
             return standing("queued", plan);
         }
         if let Some(plan) = self.refit_plan(i) {
@@ -1226,6 +1228,26 @@ impl Sim {
         }
         out.provider = "friend visit";
         self.offer_visit(&cx, &mut out);
+        if let Some(peer) = self.harbor_story_partner(i) {
+            out.provider = "harbor account";
+            out.add(
+                Need::Company,
+                Talk,
+                a.room,
+                105 + cx.p.social / 4,
+                Some(peer),
+            );
+        }
+        if let Some(account) = self.harbor_repair_offer(i) {
+            out.provider = "harbor account";
+            out.add(
+                Need::Purpose,
+                MendBoat,
+                account.harbor,
+                128 + cx.p.community / 5,
+                None,
+            );
+        }
         let mut options = out.options;
         if let Some((peer, trips)) = company {
             for option in &mut options {

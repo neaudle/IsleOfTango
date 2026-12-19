@@ -89,6 +89,7 @@ fn deed(act: Act, place: &str, peer: Option<&str>) -> String {
         Act::Assist => format!("went to help {with} at {place}"),
         Act::Wait => format!("waited at {place}"),
         Act::Fetch => format!("went to fetch materials via {place}"),
+        Act::MendBoat => format!("went to mend a grounded skiff at {place}"),
         Act::Supply => format!("went for station parts via {place}"),
         other => format!("{other:?} at {place}").to_lowercase(),
     }
@@ -327,7 +328,7 @@ impl Follow {
         for (k, b) in self.beats.iter().enumerate() {
             let until = self.beats.get(k + 1).map_or(end, |n| n.time);
             let word = match b.act {
-                Some(Act::Work | Act::Fetch | Act::Supply) => "working",
+                Some(Act::Work | Act::Fetch | Act::Supply | Act::MendBoat) => "working",
                 Some(Act::Eat) => "over meals",
                 Some(Act::Sleep) => "asleep",
                 Some(Act::Rest) => "resting",

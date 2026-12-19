@@ -229,6 +229,7 @@ impl Sim {
             self.s.stats.help_items += 1;
         }
         self.share_service(i, j, room, event);
+        self.share_harbor_account(i, j, event);
         if !helping {
             self.maybe_gift(i, j, event);
         }

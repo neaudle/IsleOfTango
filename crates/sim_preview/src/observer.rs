@@ -6,6 +6,7 @@ use crate::{View, bridge::*, scene::center};
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::Act;
+use std::collections::BTreeMap;
 
 mod news;
 
@@ -203,9 +204,9 @@ pub fn ui(
         .default_width(380.)
         .show(ctx, |ui| {
             // What the village is doing at this minute.
-            let mut census = [0usize; 11];
+            let mut census = BTreeMap::new();
             for a in &f.poses {
-                census[a.act as usize] += 1;
+                *census.entry(a.act).or_insert(0usize) += 1;
             }
             let acts = [
                 (Act::Sleep, "asleep"),
@@ -219,8 +220,7 @@ pub fn ui(
             ];
             let line: Vec<String> = acts
                 .iter()
-                .filter(|(a, _)| census[*a as usize] > 0)
-                .map(|(a, what)| format!("{} {what}", census[*a as usize]))
+                .filter_map(|(a, what)| census.get(a).map(|count| format!("{count} {what}")))
                 .collect();
             ui.label(format!("{}  {}", clock(f.minute), line.join(" · ")));
             ui.separator();

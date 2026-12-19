@@ -1119,6 +1119,7 @@ fn live_room_moments(
                 Act::Talk => "is talking",
                 Act::Assist => "is helping out",
                 Act::Wait => "is waiting",
+                Act::MendBoat => "is mending a skiff",
                 Act::Fetch | Act::Supply => "is on an errand",
                 Act::Travel => unreachable!(),
             };

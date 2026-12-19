@@ -60,7 +60,7 @@ impl ResidentSamples {
         slot.samples += dt;
         match a.act {
             Act::Sleep => slot.asleep += dt,
-            Act::Work => slot.working += dt,
+            Act::Work | Act::MendBoat => slot.working += dt,
             Act::Travel => slot.travelling += dt,
             _ => {}
         }

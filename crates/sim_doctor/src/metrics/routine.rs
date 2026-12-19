@@ -4,7 +4,7 @@ use sim_core::Act;
 
 /// Every activity the kernel can put an inhabitant in, in one fixed order so the
 /// per-resident hour clock has a stable index.
-pub(super) const ACTS: [Act; 12] = [
+pub(super) const ACTS: [Act; 14] = [
     Act::Service,
     Act::Wake,
     Act::Travel,
@@ -17,6 +17,8 @@ pub(super) const ACTS: [Act; 12] = [
     Act::Assist,
     Act::Wait,
     Act::Fetch,
+    Act::Supply,
+    Act::MendBoat,
 ];
 
 pub(super) fn slot(act: Act) -> usize {
@@ -151,7 +153,7 @@ pub(super) fn profile(hours: &[[u32; 24]; ACTS.len()]) -> (String, f64, String, 
 fn mark(act: Act, minutes: u32, total: u32) -> char {
     match act {
         Act::Sleep if minutes * 2 > total => 'S',
-        Act::Work if minutes * 2 > total => 'W',
+        Act::Work | Act::MendBoat if minutes * 2 > total => 'W',
         Act::Travel if minutes * 4 > total => 'T',
         _ => '.',
     }

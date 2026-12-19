@@ -29,6 +29,7 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
         Act::Work => format!("work {at}"),
         Act::Rest => format!("rest {at}"),
         Act::Fetch => format!("fetch a material from {room}"),
+        Act::MendBoat => format!("mend a grounded skiff {at}"),
         Act::Supply => format!("carry a part by way of {room}"),
         Act::Talk => match peer {
             Some(n) => format!("talk with {n}"),
@@ -143,6 +144,7 @@ pub fn act_word(act: Act) -> &'static str {
         Act::Sleep => "Sleeping",
         Act::Service => "Recharging",
         Act::Work => "Working",
+        Act::MendBoat => "Mending a skiff",
         Act::Rest => "Resting",
         Act::Talk => "Talking",
         Act::Travel => "Walking",

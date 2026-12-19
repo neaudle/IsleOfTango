@@ -99,6 +99,13 @@ impl Sim {
             {
                 return Err("invalid activity or belief reference".into());
             }
+            if a.harbor_account.is_some_and(|account| {
+                account.harbor >= s.data.rooms.len()
+                    || account.witness >= s.data.people.len()
+                    || account.at > s.clock.now
+            }) {
+                return Err(format!("invalid harbor account for resident {id}"));
+            }
             if a.carried.is_some_and(|asked| {
                 asked.kg == 0
                     || asked.resource >= s.data.resources.len()
