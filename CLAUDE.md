@@ -1,1 +1,2 @@
+@CORE_RULES.md
 @AGENTS.md
