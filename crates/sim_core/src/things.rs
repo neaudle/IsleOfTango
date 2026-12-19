@@ -162,6 +162,8 @@ pub(super) struct Things {
     pub(super) index: BTreeMap<u32, Entity>,
     /// The next serial to hand out. Serials are never reused.
     pub(super) next: u32,
+    #[cfg(test)]
+    pub(super) uses_restored: BTreeMap<Id, i32>,
 }
 
 impl Things {

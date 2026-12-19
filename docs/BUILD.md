@@ -38,11 +38,13 @@ milestone that genuinely requires a long simulation.
 | --- | --- | --- |
 | Optional per-unit-test budget | Off | `ISLE_TEST_BUDGET_UNIT` (e.g. `10000,30000`) |
 | Optional per-integration-test budget | Off | `ISLE_TEST_BUDGET_INTEGRATION` (e.g. `30000,60000`) |
-| Hard limit per test executable | 180 s; 900 s for the `full` tier's `#[ignore]` tests | `ISLE_TEST_TIMEOUT` (seconds) |
+| Hard limit per test executable | 180 s for unit and smoke, 360 s for integration, 900 s for ignored tests | `ISLE_TEST_TIMEOUT` (seconds) |
 | Test executable build (after it gets a slot) | 900 s | `ISLE_TEST_BUILD_TIMEOUT` (seconds) |
 | Wait for a machine-wide slot | 600 s | `ISLE_SLOT_TIMEOUT` (seconds) |
 | Doc tests (`cargo test --doc`, in `integration` and `full`) | 300 s | `ISLE_DOCTEST_TIMEOUT` (seconds) |
 | Replay determinism check (in `full`) | 1200 s | `ISLE_REPLAY_TIMEOUT` (seconds) |
+
+The full integration preset has a larger executable budget because concurrent simulation suites can take over three minutes even on a passing run.
 
 The two budget variables take two numbers in milliseconds, warning time first, separated by a comma. `ISLE_TEST_TIMEOUT` sets one value for every executable in the run, so it also replaces the 900 s limit for `#[ignore]` tests. When the doc tests or the replay check run out of time, the script prints `[integration] timed out after 300 s` (or the `full` equivalent) and the tier fails.
 

@@ -26,6 +26,8 @@ const FRIEND_MET: u32 = 8;
 const PATIENCE: Minute = 7 * DAY;
 /// A second sharp exchange this soon after the first opens a rift.
 const SHARP_WINDOW: Minute = 7 * DAY;
+/// Quarrels can be retold second-hand, with a finite chain of retellings.
+const QUARREL_HOPS: u8 = 2;
 
 fn weight(t: Tale) -> u8 {
     match t {
@@ -266,11 +268,13 @@ impl Sim {
                 + if sour { 5 } else { 0 }
                 + if angry { 3 } else { 0 }
                 - if bond.friends.is_some() { 6 } else { 0 };
-            if roll < heat.clamp(1, 30) {
-                // A sharp exchange. Only a second one within a week opens a rift.
-                let prev = bond.sharp_at;
+            // A sharp word is easier to provoke than a rift. The pair must
+            // trade two sharp words within a week, whoever starts the talk.
+            if roll < (heat * 5).clamp(1, 75) {
+                let prev = bond.sharp_at.max(owed.sharp_at);
                 if prev.is_some_and(|p| now >= p && now - p <= SHARP_WINDOW) {
                     self.edit(i).bonds.get_mut(&j).unwrap().sharp_at = None;
+                    self.edit(j).bonds.get_mut(&i).unwrap().sharp_at = None;
                     return Some(Over::Words);
                 }
                 self.edit(i).bonds.get_mut(&j).unwrap().sharp_at = Some(now);
@@ -414,6 +418,7 @@ impl Sim {
                     k.told < if k.hops == 0 { 3 } else { 1 }
                         // Only news of someone the listener knows is worth the telling.
                         && (self.get(l).bonds.contains_key(&k.who) || self.get(l).bonds.contains_key(&k.other))
+                        && (k.tale != Tale::Quarrel || k.hops < QUARREL_HOPS)
                         && now < k.at + HOT
                         && k.who != l
                         && k.other != l

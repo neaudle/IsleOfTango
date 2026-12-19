@@ -408,7 +408,7 @@ mod tests {
         assert!(data.resolve().is_err());
     }
 
-    /// Wear spent on every tool anywhere, plus what was made and what broke.
+    /// Remaining uses of every tool of this item kind, wherever it is.
     fn total_uses(sim: &Sim, item: Id) -> i32 {
         things_of(sim, item)
             .into_iter()
@@ -433,6 +433,7 @@ mod tests {
                 .map(|i| total_uses(&sim, i) as usize)
                 .collect();
             let (mut takes, mut returns, mut hands, mut assisted) = (0, 0, 0, 0);
+            let mut workplace_takes = 0;
             // Inspect each batch before the bounded event ring evicts any of it.
             while sim.s.clock.now < 30 * 1440 {
                 let last = sim.s.stats.events;
@@ -446,6 +447,8 @@ mod tests {
                         Payload::Harvest { tool: Some(_), .. } => assisted += 1,
                         Payload::Object {
                             item: Some(item),
+                            from,
+                            to,
                             act,
                             ..
                         } if tools.contains(item) => {
@@ -453,7 +456,29 @@ mod tests {
                             match (e.kind.as_str(), act) {
                                 ("take", _) => {
                                     assert_eq!(a.room, e.room);
-                                    assert_eq!(Some(e.room), sim.s.data.items[*item].work_room);
+                                    match from {
+                                        Place::Room(room) => assert_eq!(*room, e.room),
+                                        Place::Stored(container) => {
+                                            let source = &sim.s.data.containers[*container];
+                                            if source.category == "storage" {
+                                                assert_eq!(source.room, Some(e.room));
+                                                workplace_takes += usize::from(
+                                                    source.room
+                                                        == sim.s.data.items[*item].work_room,
+                                                );
+                                            } else {
+                                                assert!(matches!(
+                                                    source.category.as_str(),
+                                                    "bag" | "backpack"
+                                                ));
+                                                assert_eq!(source.owner, Some(e.actor));
+                                            }
+                                        }
+                                        Place::Carried(_) => {
+                                            panic!("take must have a physical source")
+                                        }
+                                    }
+                                    assert_eq!(*to, Place::Carried(e.actor));
                                     takes += 1
                                 }
                                 ("place", _) => {
@@ -472,19 +497,20 @@ mod tests {
                     }
                 }
             }
-            assert!(takes > 0 && returns > 0 && assisted > 0);
+            assert!(takes > 0 && workplace_takes > 0 && returns > 0 && assisted > 0);
             assert_eq!(hands as u64, sim.s.stats.help_items);
             if seed == 42 {
                 assert!(hands > 0);
             }
+            let mut spent = 0;
             for &item in &tools {
-                assert!(total_uses(&sim, item) <= budget[item] as i32);
+                let available =
+                    budget[item] as i32 + sim.things.uses_restored.get(&item).copied().unwrap_or(0);
+                let remaining = total_uses(&sim, item);
+                assert!(remaining <= available, "unaccounted uses for item {item}");
+                spent += available - remaining;
             }
-            assert!(
-                tools
-                    .iter()
-                    .any(|&item| total_uses(&sim, item) < budget[item] as i32)
-            );
+            assert!(spent > 0);
             // Every tool is somewhere real and loans have their borrower.
             sim.check();
             let _ = (stored_count(&sim, 0, tools[0]),);

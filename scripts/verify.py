@@ -13,7 +13,8 @@ parallel, so a run never pays for a second cargo invocation. Heavy phases take a
 (see SLOTS below) so concurrent agents in different worktrees queue instead of thrashing the CPU.
 Nothing here weakens a test: tiers differ in which tests run, never in how they are judged.
 
-ISLE_TEST_TIMEOUT limits each executable to 180 seconds (900 for ignored tests).
+ISLE_TEST_TIMEOUT overrides the per-executable defaults of 180 seconds for unit
+and smoke, 360 for integration, and 900 for ignored tests.
 Per-test runtimes are reported, not gated by default. ISLE_TEST_BUDGET_UNIT and
 ISLE_TEST_BUDGET_INTEGRATION optionally enforce warning and failure times (milliseconds)
 for non-ignored tests. ISLE_DOCTEST_TIMEOUT defaults to 300 seconds and
@@ -242,14 +243,14 @@ def test_time_flags(kind, ignored, environ):
     return flags
 
 
-def run_tests(exes, filt=None, ignored=False, label="tests"):
+def run_tests(exes, filt=None, ignored=False, label="tests", default_timeout=180):
     """Run test executables concurrently under one test slot. Returns (ok, rows).
 
     A name-filtered run is a few seconds, so it skips the queue instead of waiting behind a
     35-second smoke run from another worktree."""
     os.makedirs(OUT, exist_ok=True)
     threads = os.environ.get("ISLE_TEST_THREADS") or str(max(2, CORES // SLOTS["test"]))
-    timeout = float(os.environ.get("ISLE_TEST_TIMEOUT", 900 if ignored else 180))
+    timeout = float(os.environ.get("ISLE_TEST_TIMEOUT", 900 if ignored else default_timeout))
     group = (dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt"
              else dict(start_new_session=True))
     timings, timeouts, kinds = [], {}, {}
@@ -433,7 +434,7 @@ def timed_check(tier, cmd, variable, default):
 
 def tier_integration(a):
     exes = compile_tests(True)
-    ok = run_tests(exes, a.filter, label="integration")[0]
+    ok = run_tests(exes, a.filter, label="integration", default_timeout=360)[0]
     with Slot("test"):
         d = timed_check("integration", ["cargo", "test", "--doc"] + pkgs(False),
                         "ISLE_DOCTEST_TIMEOUT", 300)

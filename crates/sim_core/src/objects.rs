@@ -294,10 +294,16 @@ impl Sim {
 
     /// Wear restored by a repair; never above what the item was made with.
     pub(super) fn mend_thing(&mut self, serial: u32, uses: i32) -> i32 {
-        let max = self.item_of(serial).map_or(0, |i| i.uses as i32);
+        let item = self.things.record(serial).unwrap();
+        let max = item.item.map_or(0, |i| self.s.data.items[i].uses as i32);
+        let left = (item.left + uses).min(max);
         self.things
-            .set::<crate::things::Durability>(serial, |d| d.0 = (d.0 + uses).min(max));
-        self.things.record(serial).unwrap().left
+            .set::<crate::things::Durability>(serial, |d| d.0 = left);
+        #[cfg(test)]
+        if let Some(id) = item.item {
+            *self.things.uses_restored.entry(id).or_default() += left - item.left;
+        }
+        left
     }
 
     fn held_for_repair(&self, i: Id, thing: u32) -> bool {

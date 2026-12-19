@@ -551,9 +551,33 @@ mod tests {
         assert!(remaining.is_empty(), "missing hulls {remaining:?}");
     }
 
+    // Pin the active legs in a real kernel snapshot so changes to resident
+    // schedules cannot remove the crossings this rendering test exercises.
+    fn crossing_fixture(service: &str, riders: &[(usize, u64)]) -> Sim {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.advance(1);
+        let (state, mut agents) = sim.snapshot();
+        let to = state
+            .data
+            .rooms
+            .iter()
+            .position(|room| room.key == service)
+            .unwrap();
+        for &(id, start) in riders {
+            let rider = &mut agents[id];
+            rider.room = state.data.rooms[to].parent;
+            rider.target = to;
+            rider.act = Act::Travel;
+            rider.start = start;
+            rider.end = start + 36;
+            rider.plan = None;
+        }
+        Sim::restore(state, agents).unwrap()
+    }
+
     #[test]
     fn ferry_shares_only_one_departure_and_returns_both_riders_to_land() {
-        let mut sim = Sim::new(42, VILLAGE);
+        let mut sim = crossing_fixture("bay-ferry", &[(48, 0), (47, 1)]);
         let mut app = App::new();
         app.add_plugins((
             MinimalPlugins,
@@ -565,14 +589,13 @@ mod tests {
         .add_systems(Startup, build)
         .add_systems(Update, update);
         // Two people on the same route a minute apart have separate boats.
-        sim.advance(1184);
         display(&mut app, &sim, 0.);
         let fleet = &app.world().resource::<Feed>().fleet;
         let first = fleet.passenger(48).unwrap().0;
         let next = fleet.passenger(47).unwrap().0;
         assert!(first.deck().distance(next.deck()) > 14.);
         assert!(next.moored().is_none());
-        sim.advance(1190);
+        sim.advance(7);
         display(&mut app, &sim, 0.);
         let fleet = &app.world().resource::<Feed>().fleet;
         assert_eq!(fleet.live.len(), 2);
@@ -580,14 +603,14 @@ mod tests {
             fleet.passenger(47).unwrap().0.id,
             fleet.passenger(48).unwrap().0.id
         );
-        sim.advance(8522);
+        sim = crossing_fixture("kitt-ferry", &[(87, 0)]);
         display(&mut app, &sim, 0.);
         let feed = app.world().resource::<Feed>();
         let island = feed.fleet.passenger(87).unwrap().0;
         assert_eq!(feed.data.rooms[island.id.to].key, "kitt-ferry");
         assert!(!crate::sample_pose(feed, 87).2);
 
-        sim.advance(8551);
+        sim = crossing_fixture("bay-ferry", &[(9, 1), (31, 1)]);
         display(&mut app, &sim, 0.89);
         let feed = app.world().resource::<Feed>();
         let s = feed.fleet.passenger(9).unwrap().0;
@@ -603,7 +626,7 @@ mod tests {
             assert!(walking && p.y > s.deck().y && p.y < scene::deck_top());
         }
 
-        for minute in 8552..=8586 {
+        for minute in 2..=36 {
             sim.advance(minute);
             display(&mut app, &sim, 0.);
             let feed = app.world().resource::<Feed>();
@@ -622,7 +645,7 @@ mod tests {
                 spots.push(p);
             }
             assert!(spots[0].distance(spots[1]) > 1.);
-            if minute == 8569 {
+            if minute == 19 {
                 assert_eq!(s.dock(), None);
                 assert_eq!(s.progress, 0.5);
                 let (state, agents) = sim.snapshot();
