@@ -213,6 +213,7 @@ pub fn build(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
+    assets: Option<Res<AssetServer>>,
 ) {
     let d = &feed.data;
     let matte = materials.add(StandardMaterial {
@@ -257,13 +258,33 @@ pub fn build(
             r.z > 0.,
             matches!(kind, furniture::Kind::Home(_)),
         );
+        let mut models = Vec::new();
         for piece in furniture::layout(kind, size) {
+            if let Some(server) = &assets
+                && let Some((path, local)) = piece.appliance_scene()
+            {
+                models.push((server.load(path), local));
+                continue;
+            }
             piece.blocks(|c, at, size| {
                 let p = at + FLOOR * Vec3::Y;
                 room.add(c, p.x, p.y, p.z, size.x, size.y, size.z);
             });
         }
         spawn(room.0.mesh(), Vec3::ZERO, Quat::IDENTITY, None);
+        for (scene, local) in models {
+            commands.spawn((
+                SceneRoot(scene),
+                Transform::from_translation(center(r) + q * (local.translation + FLOOR * Vec3::Y))
+                    .with_rotation(q * local.rotation),
+                Visibility::Inherited,
+                Part {
+                    room: j,
+                    roof: false,
+                    wall: false,
+                },
+            ));
+        }
     }
 }
 

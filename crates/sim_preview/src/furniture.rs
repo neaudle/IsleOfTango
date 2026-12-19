@@ -159,6 +159,21 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
 }
 
 impl Piece {
+    /// The authored appliances share the placeholder footprint and face +Z.
+    /// Keep layout here so a mesh swap cannot move the kitchen station.
+    pub fn appliance_scene(self) -> Option<(&'static str, Transform)> {
+        let path = match self.item {
+            Item::Stove => "models/tango/stove.glb#Scene0",
+            Item::Range => "models/tango/range.glb#Scene0",
+            _ => return None,
+        };
+        let rotation = Quat::from_rotation_y(self.front.x.atan2(self.front.y));
+        Some((
+            path,
+            Transform::from_xyz(self.at.x, 0., self.at.y).with_rotation(rotation),
+        ))
+    }
+
     /// Emit the actual cuboids for both drawing and footprint checks.
     pub fn blocks(self, mut emit: impl FnMut(u32, Vec3, Vec3)) {
         use Item::*;
@@ -459,5 +474,53 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn authored_appliances_keep_the_existing_kitchen_anchors() {
+    let home = layout(Kind::Home(&[]), Vec2::new(16., 12.));
+    let cafe = layout(
+        Kind::Cafe {
+            tables: &[],
+            capacity: 24,
+        },
+        Vec2::new(32., 20.),
+    );
+    for (pieces, item, filename) in [
+        (home, Item::Stove, "stove.glb"),
+        (cafe, Item::Range, "range.glb"),
+    ] {
+        let models: Vec<_> = pieces
+            .iter()
+            .copied()
+            .filter_map(Piece::appliance_scene)
+            .collect();
+        assert_eq!(models.len(), 1);
+        let piece = pieces.iter().find(|p| p.item == item).unwrap();
+        let (path, model) = &models[0];
+        assert_eq!(
+            path.strip_prefix("models/tango/").unwrap(),
+            format!("{filename}#Scene0")
+        );
+        assert_eq!(model.translation, Vec3::new(piece.at.x, 0., piece.at.y));
+        assert!(
+            (model.rotation * Vec3::Z)
+                .abs_diff_eq(Vec3::new(piece.front.x, 0., piece.front.y), 0.0001)
+        );
+        let glb = crate::tango_models::read(filename);
+        assert_eq!(glb.min[1], 0.);
+        let mut min = Vec3::splat(f32::INFINITY);
+        let mut max = Vec3::splat(f32::NEG_INFINITY);
+        piece.blocks(|_, at, size| {
+            min = min.min(at - size * 0.5);
+            max = max.max(at + size * 0.5);
+        });
+        let authored = Vec3::from_array(glb.max) - Vec3::from_array(glb.min);
+        let fitted = (model.rotation * authored).abs();
+        assert!(
+            fitted.abs_diff_eq(max - min, 0.02),
+            "{filename} does not fit the old footprint"
+        );
     }
 }
