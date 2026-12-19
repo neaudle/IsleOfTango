@@ -650,9 +650,9 @@ impl History {
     pub fn season(&self, season: u64) -> impl Iterator<Item = &Moment> {
         self.chronicle.iter().filter(move |m| m.season() == season)
     }
-    /// The few moments that most define a week: heaviest first, earliest on
-    /// ties. A week that had trouble owns up to exactly one trouble moment, in
-    /// the last slot; a week that had none shows none.
+    /// Choose a week's moments by weight, rarity and variety. With at least
+    /// two slots, reserve one for trouble if any occurred. Return all chosen
+    /// moments, including trouble, in time order, breaking ties by event ID.
     pub fn notable(&self, week: u64, n: usize) -> Vec<&Moment> {
         let all: Vec<&Moment> = self.week(week).collect();
         let mut count: BTreeMap<Mark, usize> = BTreeMap::new();
@@ -678,7 +678,7 @@ impl History {
             .or_else(|| v.iter().find(|m| m.mark.trouble()))
             .copied();
         v.retain(|m| !m.mark.trouble());
-        // The trouble keeps the last slot whenever there is more than one to fill.
+        // Reserve room for trouble whenever there is more than one slot.
         let room = if trouble.is_some() && n > 1 { n - 1 } else { n };
         // One of a kind first; only widen when the week has nothing else to say.
         let mut out: Vec<&Moment> = Vec::new();
@@ -698,6 +698,7 @@ impl History {
         if let Some(t) = trouble.filter(|_| out.len() < n) {
             out.push(t);
         }
+        out.sort_by_key(|m| (m.time, m.event));
         out
     }
     /// Places with a name or a strong standing, strongest feeling first.
@@ -1072,6 +1073,18 @@ mod tests {
     }
 
     #[test]
+    fn weekly_notables_list_moments_in_time_order() {
+        let (mut h, mut id) = (History::default(), 0);
+        daily(&mut h, &mut id, 3, 3..4, &[("community", "festival")]);
+        daily(&mut h, &mut id, 1, 1..2, &[("social", "gift")]);
+        daily(&mut h, &mut id, 2, 2..3, &[("social", "quarrel")]);
+
+        let week = h.notable(0, 3);
+        let days: Vec<_> = week.iter().map(|m| m.time / DAY).collect();
+        assert_eq!(days, [1, 2, 3]);
+    }
+
+    #[test]
     fn weekly_notables_hold_one_trouble_moment_only_in_a_week_that_had_one() {
         let (mut h, mut id) = (History::default(), 0);
         // Week 0: several kinds of trouble among the good.
@@ -1117,11 +1130,7 @@ mod tests {
             assert_eq!(week.len(), n);
             assert_eq!(troubles(&week), usize::from(n > 1), "{n} slots");
             if n > 1 {
-                assert_eq!(
-                    week[n - 1].mark,
-                    Mark::Quarrel,
-                    "the trouble takes the last slot"
-                );
+                assert!(week.iter().any(|m| m.mark == Mark::Quarrel));
             }
             assert_eq!(troubles(&h.notable(1, n)), 0);
             assert_eq!(
