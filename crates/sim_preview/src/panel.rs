@@ -303,9 +303,14 @@ fn focus(v: &mut View, p: Vec3, z: f32) {
         v.focus = p
     }
 }
+fn time_of_day(minute: u64) -> String {
+    format!("{:02}:{:02}", minute / 60 % 24, minute % 60)
+}
+
 fn calendar(minute: u64) -> String {
     let mut year = 2410;
-    let mut day = minute / 1440;
+    let sim_day = minute / 1440;
+    let mut day = sim_day;
     loop {
         let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
         let days = 365 + u64::from(leap);
@@ -332,12 +337,17 @@ fn calendar(minute: u64) -> String {
         .enumerate()
         {
             if day < *len {
+                let month = m + 1;
+                let season = match month {
+                    3..=5 => "spring",
+                    6..=8 => "summer",
+                    9..=11 => "autumn",
+                    _ => "winter",
+                };
                 return format!(
-                    "{year}-{:02}-{:02}   {:02}:{:02}",
-                    m + 1,
+                    "{year}-{month:02}-{:02} {} · day {sim_day} · {season}",
                     day + 1,
-                    minute / 60 % 24,
-                    minute % 60
+                    time_of_day(minute)
                 );
             }
             day -= len;
@@ -1055,7 +1065,7 @@ ui.collapsing("Island chronicle",|ui|{if f.chronicle.is_empty(){ui.weak("Nothing
 ui.strong("Why");
 let lines=why::account(d,i,a);
 if let Some((chose,_))=lines.first(){
-    ui.weak(format!("Decided {}   ({} min ago)",&calendar(a.decided)[13..],f.minute.saturating_sub(a.decided)));
+    ui.weak(format!("Decided {}   ({} min ago)",time_of_day(a.decided),f.minute.saturating_sub(a.decided)));
     ui.colored_label(GOLD,format!("Chose to {chose}"));
     if let Some(top)=a.weighed.first()&&let Some(need)=why::pressure(a,top.act){ui.weak(format!("now: {need}"));}
     if let Some(note)=why::changed(d,i,a){ui.colored_label(GOLD,note);}
@@ -1614,6 +1624,20 @@ fn chart_image(seed: u64, span: f64) -> egui::ColorImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calendar_shows_sim_day_and_season_across_years() {
+        for (minute, expected) in [
+            (0, "2410-01-01 00:00 · day 0 · winter"),
+            (59 * 1440, "2410-03-01 00:00 · day 59 · spring"),
+            (181 * 1440 + 740, "2410-07-01 12:20 · day 181 · summer"),
+            (243 * 1440, "2410-09-01 00:00 · day 243 · autumn"),
+            (365 * 1440 - 1, "2410-12-31 23:59 · day 364 · winter"),
+            (365 * 1440, "2411-01-01 00:00 · day 365 · winter"),
+        ] {
+            assert_eq!(calendar(minute), expected);
+        }
+    }
 
     fn keys() -> Vec<&'static str> {
         SHORTCUTS.iter().map(|(key, _)| *key).collect()
