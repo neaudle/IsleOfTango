@@ -66,6 +66,7 @@ How residents deal with each other, and what they learn and practice.
 - `affairs.rs` holds what a conversation leaves behind. That means quarrels and rifts that steer `contact`, amends, friendships and news that spreads by mouth. See [SOCIAL.md](SOCIAL.md).
 - `knowledge.rs` handles what residents observe, the reports they pass on and the evidence they hold.
 - `skills.rs` handles practice, teaching and leisure.
+- `lost_found.rs` follows one personal thing left at a counter table: who saw it set down, who found it, who named the owner in conversation, and how it went back by hand or by a counter cabinet, all on the thing's own serial.
 
 ### Goods
 

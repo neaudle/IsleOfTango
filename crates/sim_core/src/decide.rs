@@ -1250,6 +1250,10 @@ impl Sim {
                 Some(peer),
             );
         }
+        if let Some((act, to, score, peer)) = self.lost_find_offer(i) {
+            out.provider = "lost and found";
+            out.add(Need::Purpose, act, to, score, peer);
+        }
         if let Some(account) = self.harbor_repair_offer(i) {
             out.provider = "harbor account";
             out.add(

@@ -30,7 +30,7 @@ impl Outcome {
             | ("errand", "thin") => Outcome::Failed,
             ("workshop", "gave-up") => Outcome::Failed,
             ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
-            ("workshop", "refused") => Outcome::Refused,
+            ("workshop", "refused") | ("lost", "refused") => Outcome::Refused,
             ("visit", "rescheduled")
             | ("social", "stranded")
             | ("resources", "rough_seas")
@@ -64,6 +64,18 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    /// A stage in the story of one lost thing (`lost_found.rs`): whose it is,
+    /// where it was left, who found it, who saw it set down and named the
+    /// owner, and the counter shelf it waits on, as far as each is known.
+    LostFound {
+        thing: u32,
+        owner: Id,
+        venue: Id,
+        moment: crate::lost_found::FindMoment,
+        finder: Option<Id>,
+        witness: Option<Id>,
+        shelf: Option<Id>,
+    },
     /// A forager's off-season trade: `home` is the gathering workplace, `host`
     /// the indoor one whose worn tool `thing` is mended with `inputs` (resource,
     /// kg) taken from the store, leaving it `left` uses.

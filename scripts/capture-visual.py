@@ -85,6 +85,11 @@ SCENES = {
     # crates/sim_core/src/storms.rs or the tests, so this is a late-January
     # weather sample that may not show a storm.
     "storm": (42, 39600, ["--capture-town", "600", "400", "1800"], "town.png"),
+    # Lost and found handoff: Zoe Hill (resident 48) one minute after taking
+    # her reading spectacles out of the Market tool cabinet, where Lin Oka
+    # left them after Sue Ware named her (day 38, 14:52 = minute 55612).
+    # The caption over her names the cabinet, the finder and the witness.
+    "lost-found": (42, 38 * 1440 + 14 * 60 + 53, ["--capture-resident", "48"], "resident.png"),
 }
 
 # Seconds each scene may run before it is reported as timed out. A debug build
@@ -94,6 +99,7 @@ DEFAULT_TIMEOUT = 600
 TIMEOUTS = {
     "autumn": 1200,  # minute 394000 takes far longer to simulate than 5100
     "storm": 1200,  # minute 39600 simulates about eight times longer than 5100
+    "lost-found": 1200,  # minute 55613 simulates longer than the storm scene
 }
 
 

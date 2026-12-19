@@ -36,6 +36,7 @@ impl Sim {
         };
         if act == Travel && self.get(i).room != target {
             self.return_tools(i, self.get(i).room);
+            self.leaving_table(i, self.get(i).room);
         }
         let session =
             if act == Personal && self.get(i).errand.is_none() && self.get(i).chore_run.is_none() {
@@ -412,6 +413,7 @@ impl Sim {
             self.borrow_tool(i, to);
             self.begin_workshop_repair(i, to);
         }
+        self.lost_found_here(i);
         if self.s.data.primary(to) && act == Travel {
             self.observe(i)
         }
@@ -808,6 +810,7 @@ impl Sim {
                     self.edit(i).seat = Some(slot);
                     self.take_serving(k);
                     self.seats[k] += 1;
+                    self.maybe_set_down(i, here);
                     minutes
                 }
             }

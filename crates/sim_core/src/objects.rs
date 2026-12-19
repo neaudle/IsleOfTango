@@ -125,6 +125,10 @@ impl Sim {
     /// Whether the resident has a hand (or a loop on the work belt) free for
     /// this object.
     pub(super) fn can_hold(&self, i: Id, serial: u32) -> bool {
+        // A pocketed thing (spectacles) never needs a free hand, nor takes one.
+        if self.item_of(serial).is_some_and(|item| item.pocket) {
+            return true;
+        }
         let workplace = self
             .thing(serial)
             .is_some_and(|r| matches!(r.owner, Owner::Workplace(_)));
@@ -132,8 +136,10 @@ impl Sim {
             .carried_things(i)
             .into_iter()
             .filter(|&t| {
-                self.thing(t)
-                    .is_some_and(|r| matches!(r.owner, Owner::Workplace(_)) == workplace)
+                !self.item_of(t).is_some_and(|item| item.pocket)
+                    && self
+                        .thing(t)
+                        .is_some_and(|r| matches!(r.owner, Owner::Workplace(_)) == workplace)
             })
             .count();
         held < if workplace { WORK_KIT } else { HANDS }

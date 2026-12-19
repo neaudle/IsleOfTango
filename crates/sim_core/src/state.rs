@@ -801,6 +801,8 @@ pub struct State {
     pub(super) surge: Option<surge::Surge>,
     #[serde(default, skip_serializing_if = "second_trade::Seasonal::is_empty")]
     pub(super) seasonal: second_trade::Seasonal,
+    #[serde(default, skip_serializing_if = "lost_found::LostAndFound::is_empty")]
+    pub(super) lost: lost_found::LostAndFound,
 }
 
 fn is_zero(x: &i32) -> bool {

@@ -96,6 +96,80 @@ fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(
     Some((load, leg))
 }
 
+/// How long after a lost thing comes home its caption stays over the owner.
+const LOST_AFTERGLOW: u64 = 180;
+
+/// The caption over a resident in the story of a lost thing: the finder
+/// carrying it and why, and the owner once it is back in their hands.
+fn lost_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(String, String)> {
+    use sim_core::{FindEnd, FindStage};
+    let (l, what, place) = f.lost.as_ref()?;
+    let who = |j: usize| d.people[j].name.as_str();
+    let venue = &d.rooms[l.venue].name;
+    match l.stage {
+        FindStage::Found if l.finder == Some(i) => {
+            let load = match l.named_by {
+                Some(w) if w == l.owner => {
+                    format!(
+                        "Carrying {}'s {what}\n{} knew them for their own",
+                        who(l.owner),
+                        who(w)
+                    )
+                }
+                Some(w) if w != i => format!(
+                    "Carrying {}'s {what}\n{} saw them set down at the {venue}",
+                    who(l.owner),
+                    who(w)
+                ),
+                Some(_) => format!(
+                    "Carrying {}'s {what}\nSaw them set down at the {venue}",
+                    who(l.owner)
+                ),
+                None => format!("Found {what} at the {venue}\nNobody has said whose yet"),
+            };
+            let leg = match l.named_by {
+                Some(_) => format!("Taking them back to {}", who(l.owner)),
+                None if f.poses[i].act == sim_core::Act::Talk => "Asking who left them".to_string(),
+                None => "Asking around".to_string(),
+            };
+            Some((load, leg))
+        }
+        FindStage::Shelved if l.owner == i => {
+            let sim_core::Place::Stored(c) = *place else {
+                return None;
+            };
+            Some((
+                format!("Lost {what} at the {venue}"),
+                format!("Waiting in the {}", d.containers[c].name),
+            ))
+        }
+        FindStage::Closed(end)
+            if l.owner == i
+                && matches!(end, FindEnd::Returned | FindEnd::Collected)
+                && f.minute < l.closed_at + LOST_AFTERGLOW =>
+        {
+            let finder = who(l.finder?);
+            let load = match end {
+                FindEnd::Returned => format!("Got the {what} back from {finder}"),
+                _ => {
+                    let shelf = l
+                        .shelf
+                        .map_or(String::new(), |c| d.containers[c].name.clone());
+                    format!("Collected the {what} from the {shelf}\nleft there by {finder}")
+                }
+            };
+            let leg = match l.named_by {
+                Some(w) if w != l.owner && Some(w) != l.finder => {
+                    format!("{} had seen whose they were", who(w))
+                }
+                _ => format!("Left behind at the {venue}"),
+            };
+            Some((load, leg))
+        }
+        _ => None,
+    }
+}
+
 fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
     let area = p.clip_rect().shrink(8.);
     let padding = egui::vec2(8., 5.);
@@ -962,10 +1036,15 @@ pub fn panel(
                     && v.span > 120.
                     && supply.is_none()
                     && on_trade_shift));
+        let show_lost = !v.options[2]
+            && painter.clip_rect().contains(c)
+            && ((selected && (v.follow || v.inspect))
+                || (!v.follow && !v.inspect && v.span > 120. && supply.is_none()));
         let caption = show_supply
             .then(|| supply_caption(d, f, &feed.fleet, i))
             .flatten()
-            .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten());
+            .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten())
+            .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten());
         let marked = caption.is_some();
         if let Some((load, leg)) = caption {
             supply = Some((c, format!("{}\n{load}\n{leg}", d.people[i].name)));
@@ -1720,6 +1799,43 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
         });
 }
 #[test]
+fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = sim.state().data.clone();
+    let person = |name: &str| d.people.iter().position(|p| p.name == name).unwrap();
+    let (zoe, lin) = (person("Zoe Hill"), person("Lin Oka"));
+    // Day 37, 12:00: Sue Ware has told Lin whose the spectacles are (07:58),
+    // and Lin has not yet left them at the Market (12:34).
+    sim.advance(37 * 1440 + 12 * 60);
+    let f = bridge::Frame::read(&sim, lin);
+    let (load, leg) = lost_caption(&d, &f, lin).unwrap();
+    assert_eq!(
+        load,
+        "Carrying Zoe Hill's reading spectacles\nSue Ware saw them set down at the Market"
+    );
+    assert_eq!(leg, "Taking them back to Zoe Hill");
+    assert!(lost_caption(&d, &f, zoe).is_none());
+    // Day 38, 14:52: Zoe takes them out of the Market tool cabinet.
+    sim.advance(38 * 1440 + 14 * 60 + 53);
+    let f = bridge::Frame::read(&sim, zoe);
+    let (load, leg) = lost_caption(&d, &f, zoe).unwrap();
+    assert_eq!(
+        load,
+        "Collected the reading spectacles from the Market tool cabinet\nleft there by Lin Oka"
+    );
+    assert_eq!(leg, "Sue Ware had seen whose they were");
+    let news = crate::observer::news_lines(&d, &f.events);
+    assert!(
+        news.iter()
+            .any(|l| l.contains("Zoe Hill found their reading spectacles waiting")),
+        "{news:?}"
+    );
+    sim.advance(38 * 1440 + 14 * 60 + 52 + LOST_AFTERGLOW + 1);
+    let f = bridge::Frame::read(&sim, zoe);
+    assert!(lost_caption(&d, &f, zoe).is_none(), "the caption fades");
+}
+
+#[test]
 fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let d = sim.state().data.clone();
@@ -1731,8 +1847,10 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         .unwrap();
     let mut captions = vec![];
     let mut walking = None;
-    // Day 37: the trade opens at dawn and the first winter shift starts at 09:09.
-    for minute in (37 * 1440..37 * 1440 + 600).step_by(5) {
+    // Day 36: the trade opens at dawn and the first winter shift starts at
+    // 08:40. (Day 37 at 09:09 before reading spectacles and their
+    // lost-and-found talks shifted the seed's timing.)
+    for minute in (36 * 1440..36 * 1440 + 600).step_by(5) {
         sim.advance(minute);
         let f = bridge::Frame::read(&sim, leo);
         let a = &f.poses[leo];
@@ -1746,7 +1864,7 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
             let (load, leg) = trade_caption(&d, &f, leo).unwrap();
             assert_eq!(
                 load,
-                "Winter trade at the Kelp shed\nThe boat grapnel is worn to 71 of 150 uses"
+                "Winter trade at the Kelp shed\nThe boat grapnel is worn to 72 of 150 uses"
             );
             assert_eq!(leg, "Mending gear at the Kelp shed");
             captions.push(format!("{minute} {}\n{load}\n{leg}", d.people[leo].name));
@@ -1758,9 +1876,10 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         "the caption follows the walk to the shed"
     );
     assert!(captions.len() == 2, "{captions:?}");
-    // Once the grapnel is mended (the shift ends at 11:24) the caption counts
-    // the work done and the news tells it.
-    sim.advance(37 * 1440 + 11 * 60 + 25);
+    // Once the grapnel is mended (the first shift is cut short to help a
+    // neighbour; the second ends at 13:07) the caption counts the work done
+    // and the news tells it.
+    sim.advance(36 * 1440 + 13 * 60 + 8);
     let f = bridge::Frame::read(&sim, leo);
     let (load, _) = trade_caption(&d, &f, leo).unwrap();
     assert_eq!(
@@ -1770,7 +1889,7 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
     let news: Vec<_> = crate::observer::news_lines(&d, &f.events);
     assert!(
         news.iter()
-            .any(|l| l.contains("mends the boat grapnel from 68 to 150 uses")),
+            .any(|l| l.contains("mends the boat grapnel from 72 to 150 uses")),
         "{news:?}"
     );
     if let Some(path) = std::env::var_os("ISLE_TRADE_CAPTIONS") {

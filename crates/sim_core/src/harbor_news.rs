@@ -157,8 +157,11 @@ impl Sim {
 
 #[test]
 fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
-    let mut heard = Sim::new(17, VILLAGE);
-    heard.advance(61_375);
+    // Seed 2: a sailor's report at minute 31265 (re-pinned from seed 17 when
+    // reading spectacles and their lost-and-found talks shifted that seed's
+    // timing; the behaviour asserted is unchanged).
+    let mut heard = Sim::new(2, VILLAGE);
+    heard.advance(31_265);
     let report = heard
         .s
         .events
@@ -208,7 +211,7 @@ fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
     agents[listener].harbor_account = None;
     let mut unheard = Sim::restore(state, agents).unwrap();
     for sim in [&mut heard, &mut unheard] {
-        sim.advance(61_391);
+        sim.advance(31_281);
     }
     let choice = heard
         .s
@@ -216,18 +219,18 @@ fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
         .iter()
         .find(|e| {
             e.actor == listener
-                && e.time == 61_391
+                && e.time == 31_281
                 && matches!(&e.payload, Payload::Decision(plan) if plan.act == MendBoat)
         })
         .unwrap();
     assert!(choice.parents.contains(&report_id));
     assert!(unheard.s.events.iter().any(|e| {
         e.actor == listener
-            && e.time == 61_391
+            && e.time == 31_281
             && matches!(&e.payload, Payload::Decision(plan) if plan.act != MendBoat)
     }));
 
-    heard.advance(61_504);
+    heard.advance(31_400);
     assert!(heard.s.events.iter().any(|e| {
         e.actor == listener && e.parents.contains(&report_id)
             && matches!(e.payload, Payload::Mend { thing, fault: Some(k), .. } if (thing, k) == (boat, fault))

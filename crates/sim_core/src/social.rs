@@ -230,6 +230,7 @@ impl Sim {
         }
         self.share_service(i, j, room, event);
         self.share_harbor_account(i, j, event);
+        self.lost_found_talk(i, j, event);
         if !helping {
             self.maybe_gift(i, j, event);
         }

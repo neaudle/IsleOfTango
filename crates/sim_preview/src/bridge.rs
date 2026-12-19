@@ -74,6 +74,9 @@ pub struct Frame {
     /// (name, uses left, uses new).
     pub second_trade: Option<sim_core::SecondTrade>,
     pub second_gear: Option<(String, i32, i32)>,
+    /// The lost thing being followed (or the last one returned), its name and
+    /// where it is now.
+    pub lost: Option<(sim_core::LostFind, String, sim_core::Place)>,
 }
 fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
     bag.iter()
@@ -282,6 +285,10 @@ impl Frame {
                 .filter(|t| t.ended.is_none())
                 .and_then(|t| s.worn_gear(t.host))
                 .and_then(|g| Some((s.thing(g.serial)?.name, g.left, g.uses))),
+            lost: s.lost_find().and_then(|l| {
+                let thing = s.thing(l.thing)?;
+                Some((l.clone(), thing.name, thing.place))
+            }),
         }
     }
     pub fn visual_time(&self) -> f64 {

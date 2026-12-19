@@ -292,6 +292,22 @@ impl Sim {
             things.push(record);
         }
         Self::stock_households(&data, seed, &mut container_inventory, &mut things);
+        // Older residents keep reading spectacles of their own in a pocket:
+        // the ordinary personal thing that can be left on a cafe table.
+        if let Some(item) = data.item_id("reading-spectacles") {
+            for (i, p) in data.people.iter().enumerate() {
+                if p.machine.is_none() && (50..100).contains(&p.age) {
+                    let record = made(
+                        &data,
+                        item,
+                        Owner::Person(i),
+                        Place::Carried(i),
+                        things.len(),
+                    );
+                    things.push(record);
+                }
+            }
+        }
         for (container, stock) in container_inventory.iter_mut().enumerate() {
             if data.containers[container].key == "reach-pantry" {
                 if let Some(item) = data
@@ -359,6 +375,7 @@ impl Sim {
                 visits: Default::default(),
                 surge: None,
                 seasonal: Default::default(),
+                lost: Default::default(),
                 events: Default::default(),
             },
             agents,

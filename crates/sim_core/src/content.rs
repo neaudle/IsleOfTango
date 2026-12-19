@@ -440,6 +440,9 @@ pub struct Item {
     /// Kilograms a trip carries when the tool is a vehicle; zero for any other tool.
     #[serde(default)]
     pub carry_kg: usize,
+    /// Carried in a pocket, not in the hands: it takes no hand from work or chores.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pocket: bool,
     /// How fast a vehicle goes, in percent of a walking pace; zero means walking pace.
     #[serde(default)]
     pub pace: usize,
