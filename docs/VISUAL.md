@@ -19,6 +19,8 @@ These seed 42 scenes show places that the reference set does not cover yet. Use 
 | `bay` | Lantern Bay at village distance, centred on the Pier walk (20260, 250) | 5100 |
 | `bay-street` | Lantern Bay at street distance (span 140), same centre | 5100 |
 | `lighthouse` | Storm Cape Light, Lighthouse yard (27700, -4300) | 5100 |
+| `cape-surf` | Storm Cape Light's seaward rocks (29070, -4300), span 300, sea drawn for a 60 km/h wind | 5100 |
+| `bay-surf` | Lantern Bay's natural south bank (20030, 620), span 300, the same 60 km/h wind | 5100 |
 | `kittiwake` | Kittiwake Island, Boat shed (17500, 9300) | 5100 |
 | `hillside` | Hill path above Kettle Reach at street distance (600, 250) | 5100 |
 | `home-interior` | The home of the `house` scene from close up (span 30), where the preview hides the roof and the furniture shows | 5100 |
@@ -26,6 +28,8 @@ These seed 42 scenes show places that the reference set does not cover yet. Use 
 | `storm` | Village camera on a stormy day. **Unconfirmed:** no seed 42 storm minute is documented, so this is a late-January weather sample (day 27, 12:00) that may not show a storm. | 39600 |
 
 The `storm` scene may also take up to 1200 seconds.
+
+`cape-surf` and `bay-surf` are a matched pair for the sea's exposure (`surf.rs`). Each rock off Storm Cape gets an exposure from how many 2 km rays from it stay over water, and the surf on it grows with that exposure, the wind speed and how directly the wind blows onshore. Breakers gather on the rocks and the shore foam between them is held back, so the gaps stay dark. Lantern Bay's enclosed bank scores less than half the cape's exposure and keeps its short broken wash.
 
 ## Style guide (short)
 

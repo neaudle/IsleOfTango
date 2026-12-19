@@ -30,6 +30,12 @@ struct SeaParams {
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var<uniform> sea_deep: vec4<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var<uniform> sea_foam: vec4<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var<uniform> bay_shore: vec4<f32>;
+// Exposed-coast breakers from `surf.rs`: the zone the rocks share (centre xz,
+// radius, mean energy), each rock (x, z, radius, energy) and its seaward
+// direction (xy). Energy is 0 for an unused slot.
+@group(#{MATERIAL_BIND_GROUP}) @binding(107) var<uniform> cape: vec4<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(108) var<uniform> rocks: array<vec4<f32>, 8>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(109) var<uniform> rock_sea: array<vec4<f32>, 8>;
 
 // Foam line width at the waterline, metres.
 const FOAM_M: f32 = 3.0;
@@ -108,6 +114,45 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
         * (1.0 - smoothstep(0.8, 1.6, depth));
     let lace = vnoise(p * 0.9 + vec2<f32>(t * 0.3, 0.0));
     var foam_band = edge * smoothstep(0.35, 0.7, lace + edge * 0.3);
+
+    // Breakers on an exposed coast (Storm Cape Light). Surf gathers on each
+    // projecting rock: a white core where the sea bursts on it, then sets of
+    // crests rolling in to it, fanned along the shore and out to sea. Energy
+    // comes from the rock's exposure and the wind (`surf::breaker_energy`).
+    // Between the rocks the ordinary shore foam is held back, so the water
+    // there stays dark.
+    let zone = step(0.001, cape.z) * (1.0 - smoothstep(cape.z, cape.z + 80.0, distance(p, cape.xy)));
+    if zone > 0.0 {
+        var surf = 0.0;
+        let spray = vnoise(p * 0.6 + vec2<f32>(t * 0.7, -t * 0.4));
+        for (var i = 0; i < 8; i++) {
+            let r = rocks[i];
+            let e = r.w;
+            if e <= 0.0 {
+                continue;
+            }
+            let s = rock_sea[i].xy;
+            let rel = p - r.xy;
+            let across = dot(rel, s);
+            let along = dot(rel, vec2<f32>(-s.y, s.x));
+            // Edge distance, stretched so the fan runs further along the shore.
+            let dd = length(vec2<f32>(along / 1.7, across)) - r.z;
+            let fi = f32(i);
+            let reach = 5.0 + 17.0 * e;
+            let fan = 1.0 - smoothstep(reach * 0.3, reach, dd);
+            // Crests travel inwards: phase rises with distance, falls with time.
+            let swell = 0.5 + 0.5 * sin(dd * 0.42 - t * (1.3 + chop) + fi * 1.9);
+            let rings = smoothstep(0.5, 0.88, swell);
+            let burst = pow(0.5 + 0.5 * sin(t * 0.75 + fi * 2.3), 5.0);
+            let core = 1.0 - smoothstep(0.0, 1.5 + 6.0 * e * (0.35 + burst), dd);
+            let broken = smoothstep(0.2, 0.7, spray + 0.25 * e);
+            surf = max(surf, e * max(core, fan * (0.3 + 0.7 * rings) * broken));
+        }
+        surf = clamp(surf * step(0.0, depth), 0.0, 1.0);
+        let gap = zone * clamp(cape.w * 1.6, 0.0, 1.0) * (1.0 - surf);
+        foam_band = max(foam_band * (1.0 - 0.88 * gap), surf * zone);
+        col *= 1.0 - 0.18 * gap * (1.0 - smoothstep(0.0, 25.0, dist));
+    }
 
     // Sheltered wash on Lantern Bay's natural bank. The blend ends before
     // the worked slip. Keep the gaps fixed to the shore as the wash moves.

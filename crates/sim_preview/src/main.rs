@@ -24,6 +24,7 @@ mod smoke;
 mod storage_scenes;
 mod streams;
 mod style;
+mod surf;
 #[cfg(test)]
 mod tango_models;
 mod terrain;

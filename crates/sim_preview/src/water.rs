@@ -109,6 +109,15 @@ pub struct Sea {
     /// Centre of the natural Lantern Bay shore (xz metres) and enable weight (z).
     #[uniform(106)]
     pub bay_shore: Vec4,
+    /// Exposed-coast breakers (`surf`): the zone the rocks share (centre xz,
+    /// radius, mean energy), then per rock `(x, z, radius, energy)` and its
+    /// seaward direction.
+    #[uniform(107)]
+    pub cape: Vec4,
+    #[uniform(108)]
+    pub rocks: [Vec4; crate::surf::MAX_ROCKS],
+    #[uniform(109)]
+    pub rock_sea: [Vec4; crate::surf::MAX_ROCKS],
 }
 impl MaterialExtension for Sea {
     fn fragment_shader() -> ShaderRef {
@@ -141,8 +150,14 @@ pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
+    mut stone: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
 ) {
+    let rocks = crate::surf::cape_rocks(&feed.ground, &feed.data);
+    crate::surf::spawn_rocks(&mut commands, &mut meshes, &mut stone, &rocks);
+    let (rock_at, rock_sea, cape) =
+        crate::surf::uniforms(&rocks, wind_kmh(&feed), crate::smoke::drift(&feed));
+    commands.insert_resource(crate::surf::Breakers(rocks));
     let bay_shore = feed
         .data
         .settlements
@@ -168,6 +183,9 @@ pub fn build(
                 .to_vec3()
                 .extend(1.),
             bay_shore,
+            cape,
+            rocks: rock_at,
+            rock_sea,
         },
     });
     commands.insert_resource(SeaHandle(handle.clone()));
@@ -451,17 +469,38 @@ mod tests {
     }
 }
 
-/// Wind and daylight drive the sea's chop and its brightness.
+/// `--force-wind KMH` sets the wind the sea shows, for matched captures of
+/// the same minute in a blow; the kernel's weather is untouched.
+fn forced_wind() -> Option<f32> {
+    static FORCED: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    *FORCED.get_or_init(|| {
+        let args: Vec<String> = std::env::args().collect();
+        args.iter()
+            .position(|a| a == "--force-wind")
+            .and_then(|i| args.get(i + 1))
+            .and_then(|v| v.parse::<f32>().ok())
+            .map(|v| v.clamp(0., 150.))
+    })
+}
+
+/// The wind speed the sea is drawn for, km/h.
+pub fn wind_kmh(feed: &Feed) -> f32 {
+    forced_wind().unwrap_or(feed.view.weather.wind_kmh as f32)
+}
+
+/// Wind and daylight drive the sea's chop, its brightness and the breakers
+/// on exposed rocks.
 pub fn update(
     feed: Res<Feed>,
     sea: Option<Res<SeaHandle>>,
+    breakers: Option<Res<crate::surf::Breakers>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
 ) {
     let Some(sea) = sea else { return };
     let Some(m) = materials.get_mut(&sea.0) else {
         return;
     };
-    let wind = feed.view.weather.wind_kmh as f32;
+    let wind = wind_kmh(&feed);
     let chop = (wind / 50.).clamp(0.05, 1.);
     let mood = crate::style::mood(
         crate::scene::solar_elevation(feed.view.minute),
@@ -483,5 +522,13 @@ pub fn update(
     }
     if m.extension.params != p {
         m.extension.params = p;
+    }
+    if let Some(breakers) = breakers {
+        let (rocks, rock_sea, cape) = crate::surf::uniforms(&breakers.0, wind, down);
+        if m.extension.cape != cape || m.extension.rocks != rocks {
+            m.extension.cape = cape;
+            m.extension.rocks = rocks;
+            m.extension.rock_sea = rock_sea;
+        }
     }
 }

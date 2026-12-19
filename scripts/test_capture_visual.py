@@ -58,6 +58,12 @@ class CaptureTests(unittest.TestCase):
                          (42, 5100, ["--capture-town", "20030", "620", "200"], "town.png"))
         self.assertNotEqual(capture["SCENES"]["bay-street"][2], capture["SCENES"]["bay-shore"][2])
 
+    def test_surf_pair_matches_seed_minute_span_and_wind(self):
+        cape, bay = capture["SCENES"]["cape-surf"], capture["SCENES"]["bay-surf"]
+        self.assertEqual(cape[:2], bay[:2])
+        self.assertEqual(cape[2][3:], bay[2][3:])
+        self.assertIn("--force-wind", cape[2])
+
     def test_custom_view_passes_exact_coordinates_and_records_them(self):
         with tempfile.TemporaryDirectory() as root:
             previous = os.getcwd()

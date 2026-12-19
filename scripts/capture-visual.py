@@ -71,6 +71,13 @@ SCENES = {
     # Storm Cape Light, minute 5100. (27700, -4300) is the Lighthouse yard,
     # content/rooms/light/0066-light-yard.toml.
     "lighthouse": (42, 5100, ["--capture-town", "27700", "-4300", "700"], "town.png"),
+    # Matched windy shoreline pair: same seed, minute, span and a forced
+    # 60 km/h wind (`--force-wind` changes only the drawn sea). At Storm Cape
+    # the breakers gather on the projecting rocks east of the Cape rocks room
+    # (content/rooms/light/0073-light-rocks.toml) with dark water between
+    # them; Lantern Bay's natural south bank keeps its short sheltered wash.
+    "cape-surf": (42, 5100, ["--capture-town", "29070", "-4300", "300", "--force-wind", "60"], "town.png"),
+    "bay-surf": (42, 5100, ["--capture-town", "20030", "620", "300", "--force-wind", "60"], "town.png"),
     # Kittiwake Island, minute 5100. (17500, 9300) is the Boat shed,
     # content/rooms/kittiwake/0079-kitt-boatshed.toml.
     "kittiwake": (42, 5100, ["--capture-town", "17500", "9300", "700"], "town.png"),
