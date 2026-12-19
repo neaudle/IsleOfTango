@@ -1736,19 +1736,14 @@ for p in d.people.iter().filter(|p| p.home == j) {
     ui.weak(format!("Home of {}", p.name));
 }
 return}
-if f.focus.0!=v.selected{ui.spinner();return}
-let i=v.selected;let p=&d.people[i];let a=&f.focus.1;
-ui.horizontal_wrapped(|ui| {
-    ui.checkbox(&mut v.follow, "Follow");
-    if ui.button("Locate").clicked() {
-        focus(v, location(feed, i), 32.);
-    }
-    if ui.small_button("Copy CLI follow").clicked() {
-        ctx.copy_text(follow_command(feed.seed, f.minute, &p.name));
-    }
-});
-if let Some((s,_)) = feed.fleet.passenger(i) && ui.button("Inspect and follow ferry").clicked() { follow_ferry(v,feed,s); }
+let i = v.selected;
+let p = &d.people[i];
 ui.heading(&p.name);
+if f.focus.0 != i {
+    ui.spinner();
+    return;
+}
+let a = &f.focus.1;
 let pos = location(feed, i);
 let left = a.end.saturating_sub(f.minute);
 let failure = if a.act == Act::Wait {
@@ -1774,6 +1769,15 @@ if show_trip {
     ui.weak(format!("Last stop · {}", d.rooms[a.room].name));
 } else {
     ui.strong(activity);
+    if supply.is_none() {
+        let place = &d.rooms[a.room];
+        ui.horizontal_wrapped(|ui| {
+            ui.weak("At");
+            if ui.link(&place.name).clicked() {
+                open_room(v, feed, a.room, Some(52.));
+            }
+        });
+    }
 }
 if let Some(event) = failure {
     ui.colored_label(GOLD, why::blocked_action(&event.detail));
@@ -1783,9 +1787,33 @@ if let Some(event) = failure {
     ui.weak("No reason recorded for this trip.");
 }
 ui.add(egui::ProgressBar::new(
-    ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64) as f32
+    ((f.visual_time() - a.start as f64) / (a.end - a.start).max(1) as f64).clamp(0., 1.) as f32
 ));
+ui.horizontal_wrapped(|ui| {
+    let mut follow = v.follow;
+    if ui.checkbox(&mut follow, "Follow").changed() {
+        crate::navigation::remember(v);
+        v.follow = follow;
+    }
+    if ui.button("Locate").clicked() {
+        crate::navigation::remember(v);
+        focus(v, location(feed, i), 32.);
+    }
+    if let Some((s, _)) = feed.fleet.passenger(i)
+        && ui.button("Inspect ferry").clicked()
+    {
+        follow_ferry(v, feed, s);
+    }
+});
+if let Some(meal) = why::active_meal_caption(d, i, a) {
+    ui.colored_label(MINT, meal);
+}
 ui.collapsing("Diagnostics",|ui|{
+    if ui.small_button("Copy CLI follow").clicked() {
+        ctx.copy_text(follow_command(feed.seed, f.minute, &p.name));
+    }
+    if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
+    if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
     ui.label(format!("#{} · {} years · {}\n{} / home {}", i, p.age, d.bodies[p.body].name, p.role, d.rooms[p.home].name));
     if let Some(m) = &p.machine { ui.label(&m.platform); }
     ui.label(format!("Task: {}\nGoal: {}", p.task, p.goal));
@@ -1866,26 +1894,45 @@ if let Some(boat) = f.poses[i].boat.and_then(|id| f.vessels.iter().find(|boat| b
         open_room(v, feed, mooring, Some(64.));
     }
 }
-if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
-if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
 ui.separator();
-if let Some(meal) = why::active_meal_caption(d, i, a) {
-    ui.colored_label(MINT, meal);
-} else {
-    for (item,slot) in d.items.iter().zip(&a.inventory) {
-        let n=slot.count;
-        if n>0 && item.category=="meal" {ui.colored_label(MINT,format!("Packed for home   {n} x {}",item.name));}
-    }
-}
 if let Some(storm)=&f.storm{ui.colored_label(GOLD,format!("Storm: {storm}"));}
-for (name,v) in f.needs{ui.add(egui::ProgressBar::new(v as f32/100.).text(format!("{name} {v}")));}
+ui.collapsing("Needs", |ui| {
+    for (name, value) in f.needs {
+        ui.add(egui::ProgressBar::new(value as f32 / 100.).text(format!("{name} {value}")));
+    }
+});
+ui.collapsing("Carried meals", |ui| {
+    let mut packed = false;
+    for (item, slot) in d.items.iter().zip(&a.inventory) {
+        if slot.count > 0 && item.category == "meal" {
+            packed = true;
+            ui.label(format!("{} × {}", slot.count, item.name));
+        }
+    }
+    if !packed {
+        ui.weak("No meals packed.");
+    }
+});
 if !f.feuds.is_empty(){ui.colored_label(GOLD,format!("Feuding with {}",f.feuds.iter().filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
 if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.iter().filter(|&&k|k!=i).take(6).filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
 ui.collapsing("Island chronicle",|ui|{if f.chronicle.is_empty(){ui.weak("Nothing storied yet");}for line in &f.chronicle{ui.label(line);}});
 ui.collapsing("Memories",|ui|{for (id,note) in a.memories.iter().rev(){ui.label(format!("#{id} {note}"));}});
 ui.collapsing("Relationships",|ui|{for (&j,b) in &a.bonds{if ui.link(format!("{}   trust {:+}   met {}",d.people[j].name,b.trust,b.familiar)).clicked(){select(v,feed,j)}}});
-ui.strong("Recent events");
-for e in f.events.iter().filter(|e|e.actor==i||e.peer==Some(i)).take(8){if ui.link(format!("#{}  {}  {}",e.id,e.kind,e.detail.split('|').next().unwrap())).clicked(){v.history=true;v.event_back.clear();v.event=Some(e.id)}}
+ui.collapsing("Recent events", |ui| {
+    let mut found = false;
+    for e in f.events.iter().filter(|e| e.actor == i || e.peer == Some(i)).take(8) {
+        found = true;
+        let caption = e.detail.split('|').next().filter(|s| !s.trim().is_empty()).unwrap_or(&e.kind);
+        if ui.link(format!("{} · {caption}", time_of_day(e.time))).clicked() {
+            v.history = true;
+            v.event_back.clear();
+            v.event = Some(e.id);
+        }
+    }
+    if !found {
+        ui.weak("No recent events for this resident.");
+    }
+});
 });});
 }
 
