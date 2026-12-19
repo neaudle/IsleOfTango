@@ -1,7 +1,7 @@
 key = "billiards"
 name = "billiards"
 domain = "mind"
-venue = "home"
+venue = "gather"
 indoor = true
 rest = 20
 social = 12

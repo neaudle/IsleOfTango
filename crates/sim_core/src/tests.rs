@@ -132,6 +132,36 @@ fn derived_geography_in_pool(threads: usize) -> Sim {
 }
 
 #[test]
+fn hall_pastimes_are_indoor() {
+    macro_rules! hobby {
+        ($file:literal) => {
+            include_str!(concat!("../../../content/craft/hobbies/", $file, ".toml"))
+        };
+    }
+
+    for (name, source) in [
+        ("tango", hobby!("0036-tango")),
+        ("dancing", hobby!("0010-dancing")),
+        ("singing", hobby!("0033-singing")),
+        ("theater", hobby!("0037-theater")),
+        ("fiddling", hobby!("0013-fiddling")),
+        ("drumming", hobby!("0011-drumming")),
+        ("drums", hobby!("0012-drums")),
+        ("jazz", hobby!("0018-jazz")),
+    ] {
+        assert!(
+            source.lines().any(|line| line.trim() == "indoor = true"),
+            "{name} should be indoors"
+        );
+    }
+    assert!(
+        hobby!("0001-billiards")
+            .lines()
+            .any(|line| line.trim() == r#"venue = "gather""#)
+    );
+}
+
+#[test]
 fn derived_geography_matches_across_thread_counts() {
     let wide = derived_geography_in_pool(4);
     let narrow = derived_geography_in_pool(1);

@@ -216,3 +216,7 @@ Residents keep individual tools and household equipment (pot, broom, basin, mend
 - A learner can request another specialty from their previous teacher. Only the named teacher can fulfill that request, and the log distinguishes asking from completing a lesson.
 - The preview keeps an actual vessel visible with residents working offshore. Workers wait at the harbor if their vessel is unavailable. Fishing cannot begin on a dry fallback tile; shore fishing still needs a valid fishable water target.
 - The quay joins the pier to the harbor service yard in the preview, without changing routing. A water shading seam remains. Zoom-related road mesh rebuild stalls and one Bay Quay foundation clipping case are reproduced but not fixed.
+**Winter evenings.** Tango, dancing, singing, theater, fiddling, drumming,
+drums and jazz take place indoors at the gathering place, so rain no longer
+rules them out. Residents also play billiards there. Swimming stays outdoors.
+
