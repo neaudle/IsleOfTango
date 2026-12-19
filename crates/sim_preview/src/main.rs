@@ -711,6 +711,22 @@ fn capture(
         }
     }
 }
+
+const SPEED_KEYS: [(KeyCode, u32); 6] = [
+    (KeyCode::Digit1, 1),
+    (KeyCode::Digit2, 5),
+    (KeyCode::Digit3, 10),
+    (KeyCode::Digit4, 50),
+    (KeyCode::Digit5, 100),
+    (KeyCode::Digit6, u32::MAX),
+];
+
+fn speed_for_key(key: KeyCode) -> Option<u32> {
+    SPEED_KEYS
+        .into_iter()
+        .find_map(|(digit, speed)| (key == digit).then_some(speed))
+}
+
 fn control(
     mut feed: ResMut<Feed>,
     mut v: ResMut<View>,
@@ -735,6 +751,20 @@ fn control(
             let _ = feed
                 .input
                 .try_send(Cmd::Rate(if feed.view.speed == 0 { 10 } else { 0 }));
+        }
+        if let Some(speed) = keys.get_just_pressed().copied().find_map(speed_for_key) {
+            let _ = feed.input.try_send(Cmd::Rate(speed));
+        }
+        if keys.just_pressed(KeyF) {
+            v.room = None;
+            v.inspect = true;
+            v.follow = true;
+            v.zoom = v.zoom.min(38.);
+        }
+        if keys.just_pressed(Escape) {
+            v.inspect = false;
+            v.room = None;
+            v.follow = false;
         }
         if keys.just_pressed(ArrowRight) {
             let _ = feed.input.try_send(Cmd::Step);
@@ -781,6 +811,23 @@ fn control(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn speed_for_key_matches_top_bar_order() {
+        use KeyCode::*;
+        let digits = [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6];
+        let speeds = [1, 5, 10, 50, 100, u32::MAX];
+        assert_eq!(SPEED_KEYS.map(|(_, speed)| speed), speeds);
+        assert_eq!(digits.map(speed_for_key), speeds.map(Some));
+    }
+
+    #[test]
+    fn speed_for_key_ignores_other_keys() {
+        use KeyCode::*;
+        for key in [Digit0, Digit7, Space, KeyF, Escape] {
+            assert_eq!(speed_for_key(key), None);
+        }
+    }
 
     #[test]
     fn arg_after_returns_value_of_first_matching_flag() {

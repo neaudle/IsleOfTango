@@ -411,7 +411,7 @@ pub fn panel(
                 if ui.button("+1m").clicked() {
                     let _ = feed.input.try_send(Cmd::Step);
                 }
-                for n in [1, 5, 10, 50, 100, u32::MAX] {
+                for (_, n) in SPEED_KEYS {
                     if ui
                         .selectable_label(
                             n == f.speed,
