@@ -4,7 +4,7 @@ New here? [Run the demo](../README.md) or [read about the island](WORLD.md).
 
 | What are you looking for? | Start here |
 | --- | --- |
-| What already works, and what we want next | [Features](FEATURES.md), [wanted features](WANTED.md), [roadmap](../ROADMAP.md) |
+| What already works, and what we want next | [Features](FEATURES.md) and [planning and Programs](../ROADMAP.md) |
 | How residents make choices | [Simulation rules](SIMULATION.md), [social life](SOCIAL.md), [objects and chores](OBJECTS.md) |
 | How the island is laid out | [Map and movement](SPATIAL_MODEL.md), [world data](../content/README.md) |
 | How the island looks | [Visual guide](VISUAL.md), [art assets](ASSETS.md) |

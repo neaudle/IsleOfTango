@@ -81,5 +81,5 @@ Add `--trace <event id>` to any of these to follow an event back through its cau
 
 - [The world of Tango](docs/WORLD.md)
 - [What works today](docs/FEATURES.md)
-- [What’s planned](ROADMAP.md)
+- [How planned work is organized](ROADMAP.md)
 - [Project documentation](docs/README.md)

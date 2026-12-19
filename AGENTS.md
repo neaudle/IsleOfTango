@@ -7,6 +7,7 @@ These rules apply to every agent (Claude Code, Codex, runner workers) and to man
 ## Guidelines
 
 - **Start here.** [HANDOFF.md](HANDOFF.md) lists what is open; [docs/README.md](docs/README.md) links the rest. How the code fits together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- **Upcoming work.** Read the relevant part of the [requested feature index](docs/requested-features/README.md) when a job touches another planned system. Live scheduling and status stay in Programs; don't load the whole index.
 - **Worktrees.** Work in your own worktree (`git worktree add ../Worktrees/Game/<task> -b <agent>/<task>`), so you don't collide with other sessions or the runner. For ordinary Game jobs, hand the change to the runner to push; don't wait for its tests or push manually.
 - **Checking.** Put the check and any needed capture in the job brief. The separate Verification queue checks the exact pushed commit and files repairs. Run a small probe during implementation only if it answers a specific question. See the [testing guide](docs/TESTING.md).
 - **Preview.** Make the island interesting to watch and read. Show what named residents are doing, where, and why it matters in plain language. Keep raw diagnostics available separately. Check what the observer actually sees at normal play zoom.

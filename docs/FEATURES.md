@@ -1,6 +1,6 @@
 # Implemented features
 
-This page follows the features on local main. See [WORLD.md](WORLD.md) for setting and local inventions, [WANTED.md](WANTED.md) for proposed work, and [PROGRESS.md](../PROGRESS.md) for past runs. In this page, "the kernel" means the simulation itself (`sim_core`), the part that decides what residents do and keeps the island's state.
+This page follows the features on local main. See [WORLD.md](WORLD.md) for setting and local inventions, [planning and Programs](../ROADMAP.md) for where proposed work now lives, and [PROGRESS.md](../PROGRESS.md) for past runs. In this page, "the kernel" means the simulation itself (`sim_core`), the part that decides what residents do and keeps the island's state.
 
 ## Simulation kernel
 

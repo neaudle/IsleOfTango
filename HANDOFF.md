@@ -60,7 +60,7 @@ Nobody has run this. It needs a run to confirm.
 
 - Avoid duplicate broad tests. Run `integration` once over several landings, not after each one.
 - [docs/BUILD.md](docs/BUILD.md) describes the checks a change must pass.
-- [ROADMAP.md](ROADMAP.md) lists priorities.
+- Use the Runner’s Programs tab for live priorities. See [planning and Programs](ROADMAP.md) for the distinction between live work and historical ideas.
 - [docs/README.md](docs/README.md) links to the reference for each subsystem.
 
 ## Older handoff notes
