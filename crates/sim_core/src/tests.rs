@@ -297,7 +297,13 @@ fn island_roster() {
     for (j, r) in s.s.data.resources.iter().enumerate() {
         assert!(s.s.resources[j].source <= r.limit);
         if r.edible {
-            assert!(s.s.resources[j].source >= r.limit / 4)
+            assert!(
+                s.s.resources[j].source >= r.limit / 4,
+                "{}: {} below reserve {}",
+                r.key,
+                s.s.resources[j].source,
+                r.limit / 4
+            )
         }
     }
 }

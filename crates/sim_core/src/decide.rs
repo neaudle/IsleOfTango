@@ -874,7 +874,14 @@ impl Bias for Bonds {
         // Returning a favor is how a quarrel gets mended; only idle talk shies
         // from it, until the one choosing is ready to make it up.
         if b.rift.is_some() && talk {
-            fond - 8 + if sim.ready(cx.i, j) { 45 } else { -90 }
+            let repair = if sim.ready(cx.i, j) {
+                // Once ready, a resident who values community makes room for
+                // the apology when the other person is there to hear it.
+                45 + (cx.p.community - 55).max(0) * 3
+            } else {
+                -90
+            };
+            fond - 8 + repair
         } else if b.friends.is_some() {
             fond + 6
         } else {

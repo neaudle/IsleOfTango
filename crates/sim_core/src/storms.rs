@@ -339,13 +339,18 @@ impl Sim {
         // and what was not laid in spoils. The counters run thin for days.
         let mut lost = 0u64;
         for j in 0..self.s.resources.len() {
-            if !self.s.data.resources[j].edible {
+            let resource = &self.s.data.resources[j];
+            if !resource.edible {
                 continue;
             }
             let r = &mut self.s.resources[j];
-            let cut = r.source as u64 * (12 * sp.severity as u64) / 100;
+            // Weather spoils the standing harvest. The protected stock
+            // below the harvest floor is left to seed its recovery.
+            let exposed = r.source.saturating_sub(resource.limit / 4);
+            let damage = r.source as u64 * (12 * sp.severity as u64) / 100;
+            let cut = damage.min(exposed as u64);
             lost += cut;
-            r.source = r.source.saturating_sub(cut as _);
+            r.source -= cut as usize;
         }
         if lost > 0 {
             self.log(

@@ -57,11 +57,11 @@ impl Sim {
     /// waits two days longer than one who knows they were at fault.
     fn cooling(&self, x: Id, r: &Rift) -> Minute {
         let p = self.person(x);
-        let base =
-            2 + ((100 - p.community).max(0) / 20) as Minute + if p.trust < 0 { 2 } else { 0 };
+        let reluctance = (75 - p.community).clamp(0, 75) as Minute;
+        let base = 1 + if p.trust < 0 { 2 } else { 0 };
         let pride = if r.blame == x { 0 } else { 2 };
         let eased = if r.mediator.is_some() { 2 } else { 0 };
-        (base + pride).saturating_sub(eased) * DAY
+        ((base + pride) * DAY + reluctance * DAY / 10).saturating_sub(eased * DAY)
     }
 
     /// Whether `x` is now willing to make it up with `y`.
