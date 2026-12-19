@@ -33,7 +33,7 @@ pub fn build(
     mut mats: ResMut<Assets<StandardMaterial>>,
     server: Res<AssetServer>,
 ) {
-    let model = crate::kenney::scene(&server, "pirate/boat-row-large");
+    let model = server.load("models/tango/skiff.glb#Scene0");
     let cube = meshes.add(Cuboid::default());
     let hull = mats.add(color(0x704a35));
     let trim = mats.add(color(0xd4c4a1));
@@ -42,11 +42,8 @@ pub fn build(
         commands
             .spawn((Skiff(i), Transform::default(), Visibility::Hidden))
             .with_children(|c| {
-                // Kenney row boat (CC0), scaled to the skiff's 5 m length.
-                c.spawn((
-                    SceneRoot(model.clone()),
-                    Transform::from_scale(Vec3::splat(1.8)),
-                ));
+                // The authored skiff is already sized and oriented for this renderer.
+                c.spawn((SceneRoot(model.clone()), Transform::default()));
                 for (mesh, mat, pos, scale, angle) in [
                     (
                         cube.clone(),
