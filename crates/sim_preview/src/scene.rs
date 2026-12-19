@@ -1999,6 +1999,62 @@ fn strip(
     .with_inserted_indices(Indices::U32(idx))
 }
 
+/// A closed room's ground footprint: centre, yaw, and half width / half depth.
+#[derive(Clone, Copy)]
+pub struct Footprint {
+    pub centre: Vec3,
+    pub yaw: f32,
+    pub half: Vec2,
+}
+
+/// Extra metres kept clear around a house wall.
+const ROAD_MARGIN: f32 = 1.5;
+
+/// Splits the edge `a`-`b` into the parts outside every footprint (grown by
+/// `margin`). A clear edge comes back whole, as a single piece.
+pub fn road_strip_pieces(a: Vec3, b: Vec3, rooms: &[Footprint], margin: f32) -> Vec<(Vec3, Vec3)> {
+    let mut cuts: Vec<(f32, f32)> = vec![];
+    for r in rooms {
+        let q = Quat::from_rotation_y(-r.yaw);
+        let (la, lb) = (q * (a - r.centre), q * (b - r.centre));
+        let (mut t0, mut t1) = (0f32, 1f32);
+        let mut hit = true;
+        for (s, e, h) in [
+            (la.x, lb.x, r.half.x + margin),
+            (la.z, lb.z, r.half.y + margin),
+        ] {
+            let d = e - s;
+            if d.abs() < 1e-6 {
+                if s.abs() > h {
+                    hit = false;
+                }
+            } else {
+                let (u, v) = ((-h - s) / d, (h - s) / d);
+                t0 = t0.max(u.min(v));
+                t1 = t1.min(u.max(v));
+            }
+        }
+        if hit && t0 < t1 {
+            cuts.push((t0, t1));
+        }
+    }
+    cuts.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut out = vec![];
+    let mut from = 0f32;
+    for (c0, c1) in cuts {
+        if c0 > from {
+            out.push((a.lerp(b, from), a.lerp(b, c0)));
+        }
+        from = from.max(c1);
+    }
+    if from < 1. {
+        out.push((a.lerp(b, from), a.lerp(b, 1.)));
+    }
+    // Drop slivers too short to read as road.
+    out.retain(|(p, q)| (*q - *p).xz().length() > 0.5);
+    out
+}
+
 pub fn build_roads(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -2006,38 +2062,90 @@ pub fn build_roads(
     feed: Res<Feed>,
 ) {
     let shoulder = materials.add(color(0x82765b));
+    let d = &feed.data;
+    let footprints: Vec<Footprint> = d
+        .rooms
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| !r.outdoor && r.building != "outside" && r.z == 0.)
+        .map(|(j, r)| Footprint {
+            centre: center(r),
+            yaw: d.yaw(j) as f32,
+            half: Vec2::new(r.width as f32 / 2., r.depth as f32 / 2.),
+        })
+        .filter(|f| f.yaw.is_finite())
+        .collect();
     for (id, street) in feed.data.streets().iter().enumerate() {
         let (a, b) = (world(street.a), world(street.b));
-        let v = b - a;
-        let mid = (a + b) * 0.5;
-        // Extend a little past each end so joints overlap.
-        let dir = Vec3::new(v.x, 0., v.z).normalize_or_zero();
-        let (a2, b2) = (a - dir * 0.6, b + dir * 0.6);
-        let yaw = Quat::from_rotation_y(dir.x.atan2(dir.z));
-        let mut transform =
-            Transform::from_translation(Vec3::new(mid.x, 0., mid.z)).with_rotation(yaw);
-        transform.scale = Vec3::new(6.4, 1., 1.);
-        if street.road {
+        let flat = Vec3::new(b.x - a.x, 0., b.z - a.z).normalize_or_zero();
+        let yaw = Quat::from_rotation_y(flat.x.atan2(flat.z));
+        let pieces = road_strip_pieces(a, b, &footprints, ROAD_MARGIN);
+        let whole = pieces.len() == 1 && pieces[0] == (a, b);
+        let last = pieces.len().saturating_sub(1);
+        for (n, (pa, pb)) in pieces.into_iter().enumerate() {
+            let mid = (pa + pb) * 0.5;
+            // Extend a little past each street end so joints overlap; cut
+            // ends stay square against the house.
+            let lead = if whole || n == 0 { 0.6 } else { 0. };
+            let tail = if whole || n == last { 0.6 } else { 0. };
+            let (a2, b2) = (pa - flat * lead, pb + flat * tail);
+            let mut transform =
+                Transform::from_translation(Vec3::new(mid.x, 0., mid.z)).with_rotation(yaw);
+            transform.scale = Vec3::new(6.4, 1., 1.);
+            if street.road {
+                commands.spawn((
+                    Mesh3d(meshes.add(strip(a2, b2, 0., 0.32, &feed.ground))),
+                    MeshMaterial3d(shoulder.clone()),
+                    transform,
+                    bevy::light::NotShadowCaster,
+                ));
+            }
             commands.spawn((
-                Mesh3d(meshes.add(strip(a2, b2, 0., 0.32, &feed.ground))),
-                MeshMaterial3d(shoulder.clone()),
+                Pavement(id),
+                Mesh3d(meshes.add(strip(
+                    a2,
+                    b2,
+                    0.,
+                    if street.road { 0.37 } else { 0.35 },
+                    &feed.ground,
+                ))),
+                MeshMaterial3d(materials.add(color(0xb5aa91))),
                 transform,
                 bevy::light::NotShadowCaster,
             ));
         }
-        commands.spawn((
-            Pavement(id),
-            Mesh3d(meshes.add(strip(
-                a2,
-                b2,
-                0.,
-                if street.road { 0.37 } else { 0.35 },
-                &feed.ground,
-            ))),
-            MeshMaterial3d(materials.add(color(0xb5aa91))),
-            transform,
-            bevy::light::NotShadowCaster,
-        ));
+    }
+}
+
+#[cfg(test)]
+mod road_tests {
+    use super::*;
+
+    fn inside(p: Vec3, r: &Footprint) -> bool {
+        let l = Quat::from_rotation_y(-r.yaw) * (p - r.centre);
+        l.x.abs() < r.half.x - 0.01 && l.z.abs() < r.half.y - 0.01
+    }
+
+    #[test]
+    fn road_strip_skips_rooms() {
+        let house = Footprint {
+            centre: Vec3::new(50., 0., 0.),
+            yaw: 0.6,
+            half: Vec2::new(8., 6.),
+        };
+        let (a, b) = (Vec3::new(0., 0., 0.), Vec3::new(100., 0., 0.));
+        let pieces = road_strip_pieces(a, b, &[house], 1.5);
+        assert_eq!(pieces.len(), 2);
+        for (p, q) in &pieces {
+            for k in 0..=40 {
+                assert!(!inside(p.lerp(*q, k as f32 / 40.), &house));
+            }
+        }
+        assert_eq!(pieces[0].0, a);
+        assert_eq!(pieces[1].1, b);
+        // An edge clear of every room comes back whole.
+        let (c, e) = (Vec3::new(0., 0., 40.), Vec3::new(100., 0., 40.));
+        assert_eq!(road_strip_pieces(c, e, &[house], 1.5), vec![(c, e)]);
     }
 }
 
@@ -2069,23 +2177,24 @@ pub fn refresh_roads(
         let (width, tint) = if road {
             (
                 5.2,
+                // Grey-brown gravel, darker as it wears.
                 if s.wear >= 55 {
-                    0xb48d68
+                    0x7f776a
                 } else if s.wear >= 30 {
-                    0xd0bd98
+                    0x8b8273
                 } else {
-                    0xeadfc4
+                    0x9a8f7c
                 },
             )
         } else {
             (
                 0.36 + 0.026 * s.tread as f32,
                 if s.tread >= 65 {
-                    0xc7aa79
+                    0x4a3b2c
                 } else if s.tread >= 20 {
-                    0x9a875f
+                    0x5a4a37
                 } else {
-                    0x757b50
+                    0x6a5d3f
                 },
             )
         };
