@@ -153,6 +153,24 @@ impl Sim {
             low: SHOP_LOW,
         })
     }
+
+    /// Leave room on the shared market shelf for a full delivery at the low-stock threshold.
+    pub(super) fn shop_restock_space(&self, container: Id, output: Id) -> usize {
+        let Some(room) = self.s.data.containers[container].room else {
+            return 0;
+        };
+        if self.s.data.rooms[room].key != SHOP_ROOM {
+            return 0;
+        }
+        let Some(run) = self
+            .shop_run()
+            .filter(|run| run.shelf == container && run.part != output)
+        else {
+            return 0;
+        };
+        (run.low - 1 + run.batch).saturating_sub(self.stock(container, run.part))
+    }
+
     /// Every run the order book keeps: the light's lamp, then the market's salt.
     pub(super) fn supply_runs(&self) -> Vec<Run> {
         self.supply_run()

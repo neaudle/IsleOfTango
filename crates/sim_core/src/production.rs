@@ -107,8 +107,10 @@ impl Sim {
     pub(super) fn recipe_ready(&self, recipe: &Recipe) -> bool {
         let output = recipe.output_item;
         let container = recipe.output_container;
-        let has_room = self.container_load(container) + recipe.count
-            <= self.s.data.containers[container].capacity;
+        let capacity = self.s.data.containers[container]
+            .capacity
+            .saturating_sub(self.shop_restock_space(container, output));
+        let has_room = self.container_load(container) + recipe.count <= capacity;
         let output_available = self.output_vacant(container, output);
         has_room
             && output_available
