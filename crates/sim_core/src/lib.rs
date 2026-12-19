@@ -198,6 +198,7 @@ impl Sim {
             let midnight = (previous_day + 1) * 1440;
             let surge_tick = self.next_surge_tick();
             let batch = self.s.clock.next_batch(end.min(midnight).min(surge_tick));
+            self.expire_lost_thanks();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
                 self.weather_streets(day);

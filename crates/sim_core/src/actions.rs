@@ -535,6 +535,7 @@ impl Sim {
     }
 
     pub(super) fn run_activity_plan(&mut self, i: Id, plan: Plan) {
+        self.begin_lost_thanks(i, &plan);
         if plan.act != Fetch {
             // A load promised for a deferred job is only promised while the
             // walk for it is the plan.
@@ -721,6 +722,9 @@ impl Sim {
             } else {
                 self.fail(i, "no station order to walk");
             }
+            return;
+        }
+        if self.finish_lost_thanks(i, &plan) {
             return;
         }
         if plan.act == Personal

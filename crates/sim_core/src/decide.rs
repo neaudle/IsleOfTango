@@ -1250,6 +1250,16 @@ impl Sim {
                 Some(peer),
             );
         }
+        if let Some((room, finder)) = self.lost_thanks_offer(i) {
+            out.provider = crate::lost_found::THANK_FINDER;
+            out.add(
+                Need::Company,
+                Personal,
+                room,
+                118 + p.community / 3,
+                Some(finder),
+            );
+        }
         if let Some((act, to, score, peer)) = self.lost_find_offer(i) {
             out.provider = "lost and found";
             out.add(Need::Purpose, act, to, score, peer);

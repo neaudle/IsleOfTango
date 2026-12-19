@@ -77,6 +77,10 @@ impl Sim {
     /// reason is an event id the kernel has in hand, never a guess from what
     /// two residents were seen doing near each other.
     pub(super) fn reason(&mut self, i: Id, p: &Plan) -> Vec<u64> {
+        if let Some(returned) = self.lost_thanks_reason(i, p) {
+            return vec![returned];
+        }
+
         if p.act == MendBoat {
             return self
                 .get(i)

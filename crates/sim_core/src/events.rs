@@ -362,6 +362,11 @@ pub enum Payload {
         origin: u64,
         available: bool,
     },
+    /// An optional visit to thank the finder of a witnessed hand-return.
+    ReturnThanks {
+        origin: u64,
+        thanked: bool,
+    },
     /// A choice the bulletin changed: what the resident gave up for it.
     Heed {
         instead: Act,

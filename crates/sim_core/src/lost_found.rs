@@ -30,6 +30,20 @@ const HOLD_FOR_OWNER: Minute = 240;
 const ASK_AROUND: Minute = 2 * 1440;
 /// Quiet after a story closes, before another thing can be set down.
 const QUIET: Minute = 1440;
+/// A one-shot visit around the return's time and place. It is courtesy, not a debt.
+pub(super) const THANK_FINDER: &str = "thank a finder";
+const THANKS_EXPIRES: Minute = 3 * 1440;
+const THANKS_WINDOW: Minute = 90;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct ThanksVisit {
+    owner: Id,
+    finder: Id,
+    room: Id,
+    at: Minute,
+    origin: u64,
+    set_out: bool,
+}
 
 /// Where the story of one lost thing has got to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,11 +151,13 @@ pub(super) struct LostAndFound {
     last: Option<LostFind>,
     /// No new thing is set down before this minute.
     quiet_until: Minute,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    thanks: Option<ThanksVisit>,
 }
 
 impl LostAndFound {
     pub(super) fn is_empty(&self) -> bool {
-        self.open.is_none() && self.last.is_none() && self.quiet_until == 0
+        self.open.is_none() && self.last.is_none() && self.quiet_until == 0 && self.thanks.is_none()
     }
 }
 
@@ -149,6 +165,128 @@ impl Sim {
     /// The lost thing being followed now, or else the last one whose story ended.
     pub fn lost_find(&self) -> Option<&LostFind> {
         self.s.lost.open.as_ref().or(self.s.lost.last.as_ref())
+    }
+
+    pub(super) fn expire_lost_thanks(&mut self) {
+        if self
+            .s
+            .lost
+            .thanks
+            .is_some_and(|visit| self.s.clock.now.saturating_sub(visit.at) >= THANKS_EXPIRES)
+        {
+            self.s.lost.thanks = None;
+        }
+    }
+
+    /// The owner knows the public place and time of the hand-back, not where
+    /// the finder is now. A real later need could offer a useful follow-up here;
+    /// a thank-you alone never becomes an outstanding favor or a forced meetup.
+    pub(super) fn lost_thanks_offer(&self, i: Id) -> Option<(Id, Id)> {
+        let visit = self.s.lost.thanks?;
+        let a = self.get(i);
+        let now = self.s.clock.now;
+        let age = now.saturating_sub(visit.at);
+        if visit.owner != i
+            || visit.set_out
+            || !(1440..THANKS_EXPIRES).contains(&age)
+            || a.room == visit.room
+            || self.s.data.district(a.room) != self.s.data.district(visit.room)
+            || a.hunger >= 180
+            || a.fatigue >= 750
+            || a.ill_until > now
+            || self.on_shift(i)
+            || self.s.data.route_for(i, a.room, visit.room).is_none()
+        {
+            return None;
+        }
+        let arrival = now + self.travel_minutes(i, a.room, visit.room);
+        let gap = (arrival % 1440).abs_diff(visit.at % 1440);
+        (gap.min(1440 - gap) <= THANKS_WINDOW).then_some((visit.room, visit.finder))
+    }
+
+    fn thanks_matches(visit: ThanksVisit, i: Id, plan: &Plan) -> bool {
+        plan.why
+            .as_ref()
+            .is_some_and(|why| why.provider == THANK_FINDER)
+            && visit.owner == i
+            && plan.peer == Some(visit.finder)
+            && plan.to == visit.room
+    }
+
+    pub(super) fn lost_thanks_reason(&self, i: Id, plan: &Plan) -> Option<u64> {
+        self.s
+            .lost
+            .thanks
+            .filter(|&visit| Self::thanks_matches(visit, i, plan))
+            .map(|visit| visit.origin)
+    }
+
+    pub(super) fn begin_lost_thanks(&mut self, i: Id, plan: &Plan) {
+        if let Some(visit) = self.s.lost.thanks.as_mut()
+            && Self::thanks_matches(*visit, i, plan)
+        {
+            visit.set_out = true;
+        }
+    }
+
+    pub(super) fn finish_lost_thanks(&mut self, i: Id, plan: &Plan) -> bool {
+        if !plan
+            .why
+            .as_ref()
+            .is_some_and(|why| why.provider == THANK_FINDER)
+        {
+            return false;
+        }
+        let room = self.get(i).room;
+        let Some(visit) = self
+            .s
+            .lost
+            .thanks
+            .filter(|&visit| Self::thanks_matches(visit, i, plan))
+        else {
+            self.start(i, Wait, room, 5);
+            return true;
+        };
+        self.s.lost.thanks = None;
+        let finder = visit.finder;
+        let thanked = self.present[room].contains(&finder)
+            && matches!(self.get(finder).act, Rest | Personal)
+            && self.available(finder);
+        let (kind, note) = if thanked {
+            (
+                "thanked",
+                format!(
+                    "{} came back to thank {} for returning their lost belongings",
+                    self.who(i),
+                    self.who(finder)
+                ),
+            )
+        } else {
+            (
+                "missed thanks",
+                format!(
+                    "{} came back to thank {}, but couldn't find them free",
+                    self.who(i),
+                    self.who(finder)
+                ),
+            )
+        };
+        let event = self.log(
+            i,
+            "lost",
+            kind,
+            Some(finder),
+            note.clone(),
+            Payload::ReturnThanks {
+                origin: visit.origin,
+                thanked,
+            },
+            vec![visit.origin],
+        );
+        self.remember(i, event, note);
+        // A passing thank-you doesn't end or interrupt the other resident's plan.
+        self.start(i, Personal, room, 12);
+        true
     }
 
     fn venue_ok(&self, room: Id) -> bool {
@@ -578,6 +716,22 @@ impl Sim {
         bond.familiar += 1;
         bond.cause = id;
         self.remember(owner, id, note);
+        self.expire_lost_thanks();
+        let room = self.get(owner).room;
+        if witness.is_some()
+            && self.s.lost.thanks.is_none()
+            && self.s.data.rooms[room].rule() == Entry::Public
+            && !self.s.data.rooms[room].private
+        {
+            self.s.lost.thanks = Some(ThanksVisit {
+                owner,
+                finder,
+                room,
+                at: self.s.clock.now,
+                origin: id,
+                set_out: false,
+            });
+        }
         self.close_lost(FindEnd::Returned);
         true
     }
@@ -833,5 +987,151 @@ mod tests {
         assert!(sim.claim_find(owner));
         assert_eq!(sim.thing(thing).unwrap().place, Place::Carried(owner));
         assert_eq!(sim.thing(thing).unwrap().owner, Owner::Person(owner));
+    }
+
+    #[test]
+    fn witnessed_return_changes_a_later_walk_without_creating_a_debt() {
+        let (mut sim, owner, witness, finder, thing) = staged();
+        let cafe = sim.s.lost.open.as_ref().unwrap().venue;
+        let away = sim.s.data.people[witness].home;
+        move_to(&mut sim, witness, away);
+        sim.leaving_table(owner, cafe);
+        move_to(&mut sim, owner, away);
+        move_to(&mut sim, finder, cafe);
+        sim.lost_found_here(finder);
+        move_to(&mut sim, witness, cafe);
+        sim.lost_found_talk(finder, witness, 0);
+        move_to(&mut sim, owner, cafe);
+        sim.s.clock.now = 4 * 1440 + 19 * 60; // Friday evening.
+        let debt = sim.edit(owner).bonds.entry(finder).or_default();
+        debt.owed = 1;
+        debt.favor_event = Some(1);
+        debt.revisit = None;
+        assert!(sim.claim_find(owner));
+        assert_eq!(sim.thing(thing).unwrap().place, Place::Carried(owner));
+        let receipt = sim.s.lost.thanks.unwrap();
+        let returned = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.id == receipt.origin)
+            .unwrap();
+        assert!(matches!(returned.payload, Payload::LostFound {
+            moment: FindMoment::Returned, witness: Some(j), .. } if j == witness));
+        assert_eq!(sim.get(owner).bonds[&finder].favor_event, Some(1));
+        assert!(
+            sim.lost_thanks_offer(owner).is_none(),
+            "not a same-minute routine"
+        );
+
+        let nearby = (0..sim.s.data.rooms.len())
+            .find(|&r| {
+                r != cafe
+                    && sim.s.data.district(r) == sim.s.data.district(cafe)
+                    && sim
+                        .s
+                        .data
+                        .route_for(owner, r, cafe)
+                        .is_some_and(|route| route.len() == 1)
+                    && sim.travel_minutes(owner, r, cafe) < 30
+            })
+            .expect("the public cafe has a nearby room reached on foot");
+        move_to(&mut sim, owner, nearby);
+        sim.s.clock.now += 1440; // Saturday, no interrupted shift.
+        let later = sim.s.clock.now;
+        let a = sim.edit(owner);
+        a.hunger = 35;
+        a.fatigue = 20;
+        a.last_chat = 0;
+        a.plan = None;
+        a.intention = None;
+        let a = sim.edit(finder);
+        a.act = Rest;
+        a.start = later - 30;
+        a.end = later + 120;
+        a.last_chat = 0;
+
+        // Same return, warmth, ownership, clock and residents: remove only the
+        // one intentional opportunity, never fake a different trust score.
+        let record = sim.s.lost.thanks.take();
+        let control = sim.choose(owner).0;
+        assert!(
+            !control
+                .why
+                .as_ref()
+                .is_some_and(|w| w.provider == THANK_FINDER)
+        );
+        sim.s.lost.thanks = record;
+        let (choice, explained, _, _) = sim.choose(owner);
+        assert_eq!(
+            choice.why.as_ref().unwrap().provider,
+            THANK_FINDER,
+            "{explained}"
+        );
+        assert_eq!(
+            (choice.act, choice.to, choice.peer),
+            (Personal, cafe, Some(finder))
+        );
+        assert_ne!(
+            control.to, choice.to,
+            "the return changed where the resident went"
+        );
+        assert_eq!(sim.reason(owner, &choice), vec![receipt.origin]);
+
+        sim.run_plan(owner, choice);
+        assert_eq!(sim.get(owner).act, Travel);
+        assert_eq!(sim.get(owner).target, cafe);
+        assert!(
+            sim.lost_thanks_offer(owner).is_none(),
+            "no second outing was offered"
+        );
+        sim.s.clock.now = sim.get(owner).end;
+        sim.finish(owner);
+        let arrival = sim.get(owner).plan.clone().unwrap();
+        sim.run_plan(owner, arrival);
+        assert_eq!(
+            sim.get(finder).act,
+            Rest,
+            "thanks did not interrupt the finder"
+        );
+        assert!(
+            sim.s.lost.thanks.is_none(),
+            "the return cannot restart this after arrival"
+        );
+        let thanks = sim.s.events.iter().rev().find(|e|
+            matches!(e.payload, Payload::ReturnThanks { origin, thanked: true } if origin == receipt.origin)
+        ).expect("owner's later visit had a visible outcome");
+        assert_eq!(
+            (thanks.actor, thanks.room, thanks.peer),
+            (owner, cafe, Some(finder))
+        );
+        assert!(thanks.parents.contains(&receipt.origin));
+        assert_eq!(
+            sim.get(owner).bonds[&finder].favor_event,
+            Some(1),
+            "existing debt was not changed"
+        );
+    }
+
+    #[test]
+    fn a_reminder_or_solo_recovery_does_not_create_a_thank_you_trip() {
+        let (mut sim, owner, _, _, _) = staged();
+        let cafe = sim.s.lost.open.as_ref().unwrap().venue;
+        sim.leaving_table(owner, cafe);
+        assert!(sim.s.lost.thanks.is_none());
+        let (mut sim, owner, witness, _, _) = staged();
+        let cafe = sim.s.lost.open.as_ref().unwrap().venue;
+        let away = sim.s.data.people[witness].home;
+        move_to(&mut sim, witness, away);
+        sim.leaving_table(owner, cafe);
+        sim.lost_found_here(owner);
+        assert_eq!(
+            sim.s.lost.last.as_ref().unwrap().stage,
+            FindStage::Closed(FindEnd::Recovered)
+        );
+        assert!(
+            sim.s.lost.thanks.is_none(),
+            "a recovery with no helper does not mint credit"
+        );
     }
 }
