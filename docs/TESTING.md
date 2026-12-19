@@ -12,7 +12,9 @@ This guide is editable. [CORE_RULES.md](../CORE_RULES.md) holds the limits on ro
 ## Keep the checks focused
 
 - Use one focused gate per unchanged candidate; reuse valid results at review. A static check catches formatting and compile errors, not behavior. For a named regression, run `python3 scripts/verify.py unit -p sim_core FILTER` and confirm it actually ran a test.
-- If a test fails, narrow the case or change a relevant input to isolate the cause, then verify the fix. Repeat identical inputs only once to confirm a documented transient failure. Report a flaky result as flaky. Use a longer scenario once if the behavior depends on elapsed time or interacting systems; don’t add a recurring full-season test when a short boundary check catches the regression.
+- If a test fails, narrow the case or change a relevant input to isolate the cause, then verify the fix. Repeat identical inputs only once to confirm a documented transient failure. Report a flaky result as flaky. Aim for a ten-second routine unit test and stay below thirty seconds on a warm build. Give features that genuinely depend on long periods or restructuring a separate proof with an explicit time limit; run it at the milestone, not after every edit; don’t add a recurring full-season test when a short boundary check catches the regression.
 - Run routine integration on the combined main snapshot after six landings, or after two hours if there is a partial batch. Don’t run `full` as a per-job or per-landing check. For a concrete shared-contract or release risk the focused gate cannot cover, state the exception and run the smallest targeted check that answers it. See [verification tiers](BUILD.md#verification-tiers) and [integration batching](BUILD.md#integration-batching).
+
+A focused check compiles only its selected package. A build or machine-wide slot wait that hits its limit is a reported failure, not a reason to immediately run the same command again.
 
 In the handoff, name the check or scene, its result, and what you didn’t verify.

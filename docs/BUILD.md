@@ -39,6 +39,8 @@ Tests should keep moving along instead of the test suite getting heavier and hea
 | Unit test budget (warn, fail) | 10 s, 30 s | `ISLE_TEST_BUDGET_UNIT` (default `10000,30000`) |
 | Integration test budget (warn, fail) | 30 s, 60 s | `ISLE_TEST_BUDGET_INTEGRATION` (default `30000,60000`) |
 | Hard limit per test executable | 180 s; 900 s for the `full` tier's `#[ignore]` tests | `ISLE_TEST_TIMEOUT` (seconds) |
+| Test executable build (after it gets a slot) | 900 s | `ISLE_TEST_BUILD_TIMEOUT` (seconds) |
+| Wait for a machine-wide slot | 600 s | `ISLE_SLOT_TIMEOUT` (seconds) |
 | Doc tests (`cargo test --doc`, in `integration` and `full`) | 300 s | `ISLE_DOCTEST_TIMEOUT` (seconds) |
 | Replay determinism check (in `full`) | 1200 s | `ISLE_REPLAY_TIMEOUT` (seconds) |
 

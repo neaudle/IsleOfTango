@@ -42,7 +42,10 @@ class Slot:
 
     def __enter__(self):
         os.makedirs(LOCKDIR, exist_ok=True)
-        waited, announced = time.time(), False
+        waited, announced = time.monotonic(), False
+        limit = float(os.environ.get("ISLE_SLOT_TIMEOUT", "600"))
+        if SLOTS[self.name] < 1:
+            raise TimeoutError(f"{self.name} has no configured slots")
         while True:
             for i in range(SLOTS[self.name]):
                 fd = os.open(os.path.join(LOCKDIR, f"{self.name}-{i}.lock"), os.O_RDWR | os.O_CREAT)
@@ -50,14 +53,16 @@ class Slot:
                     _lock(fd)
                     self.fd = fd
                     if announced:
-                        say(f"[{self.name}] slot acquired after {time.time() - waited:.0f}s")
+                        say(f"[{self.name}] slot acquired after {time.monotonic() - waited:.0f}s")
                     return self
                 except OSError:
                     os.close(fd)
             if not announced:
                 say(f"[{self.name}] all {SLOTS[self.name]} machine-wide slots busy; queued")
                 announced = True
-            time.sleep(0.5)
+            if time.monotonic() - waited >= limit:
+                raise TimeoutError(f"no {self.name} slot opened within {limit:g}s; identify its holder instead of retrying")
+            time.sleep(min(0.5, max(0., limit - (time.monotonic() - waited))))
 
     def __exit__(self, *a):
         _unlock(self.fd)
@@ -112,30 +117,39 @@ def run(cmd, **kw):
     return subprocess.run(cmd, **kw)
 
 
-def compile_tests(graphics, release=False):
-    """Compile every test target once. Returns [(package, kind, exe, manifest_dir)]."""
-    cmd = ["cargo", "test", "--no-run", "--message-format=json-render-diagnostics", "-j", build_jobs()] + pkgs(graphics)
+def compile_tests(graphics, release=False, crates=None):
+    """Compile only the requested packages when a focused unit check chose them."""
+    packages = pkgs(graphics) if crates is None else [x for p in dict.fromkeys(crates) for x in ("-p", p)]
+    cmd = ["cargo", "test", "--no-run", "--message-format=json-render-diagnostics", "-j", build_jobs()] + packages
     if release:
         cmd.append("--release")
-    t = time.time()
-    with Slot("build"):
+    t = time.monotonic()
+    limit = float(os.environ.get("ISLE_TEST_BUILD_TIMEOUT", "900"))
+    group = (dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt"
+             else dict(start_new_session=True))
+    with Slot("build"), ThreadPoolExecutor(max_workers=1) as pool:
         say(f"[build] {' '.join(cmd)}")
-        p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+        start = time.monotonic()
+        p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True, **group)
+        watchdog = pool.submit(wait_test, p, start, limit)
         exes = []
-        for line in p.stdout:
-            try:
-                m = json.loads(line)
-            except ValueError:
-                continue
-            if m.get("reason") == "compiler-artifact" and m.get("profile", {}).get("test") and m.get("executable"):
-                kinds = m["target"]["kind"]
-                kind = "integration" if "test" in kinds else "unit"
-                pkg = os.path.basename(os.path.dirname(m["manifest_path"]))
-                exes.append((pkg, kind, m["executable"], os.path.dirname(m["manifest_path"]), m["target"]["name"]))
-        if p.wait():
-            say("[build] FAILED (diagnostics above)")
-            sys.exit(1)
-    say(f"[build] ok in {time.time() - t:.1f}s, {len(exes)} test executables")
+        with p.stdout:
+            for line in p.stdout:
+                try:
+                    m = json.loads(line)
+                except ValueError:
+                    continue
+                if m.get("reason") == "compiler-artifact" and m.get("profile", {}).get("test") and m.get("executable"):
+                    kinds = m["target"]["kind"]
+                    kind = "integration" if "test" in kinds else "unit"
+                    pkg = os.path.basename(os.path.dirname(m["manifest_path"]))
+                    exes.append((pkg, kind, m["executable"], os.path.dirname(m["manifest_path"]), m["target"]["name"]))
+        rc, _ = watchdog.result()
+        if rc is None:
+            raise TimeoutError(f"test compilation exceeded {limit:g}s; check Cargo/lock activity before retrying")
+        if rc != 0:
+            raise RuntimeError("test compilation failed; see Cargo diagnostics")
+    say(f"[build] ok in {time.monotonic() - t:.1f}s, {len(exes)} test executables")
     return exes
 
 
@@ -394,7 +408,7 @@ def tier_unit(a):
         say("[unit] no changed crate found; use -p CRATE or `smoke`")
         return True
     say(f"[unit] crates: {', '.join(crates)}")
-    exes = [e for e in compile_tests(any(c in GRAPHICS for c in crates)) if e[0] in crates and e[1] == "unit"]
+    exes = [e for e in compile_tests(any(c in GRAPHICS for c in crates), crates=crates) if e[0] in crates and e[1] == "unit"]
     return run_tests(exes, a.filter, label="unit")[0]
 
 
@@ -511,6 +525,10 @@ def main():
     if a.background and not a._child:
         flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else 0
         argv = [sys.executable, os.path.abspath(__file__), a.tier, "--_child"] + (["--graphics"] if a.graphics else [])
+        for crate in a.p or []:
+            argv.extend(["-p", crate])
+        if a.filter:
+            argv.append(a.filter)
         write_status(a.tier, state="queued", commit=commit, log=log)
         with open(log, "w") as f:
             subprocess.Popen(argv, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, creationflags=flags)
@@ -520,7 +538,11 @@ def main():
     global CURRENT_TIER, CURRENT_STATUS
     CURRENT_TIER, CURRENT_STATUS = a.tier, dict(commit=commit, log=log, started=t)
     write_status(a.tier, state="running", **CURRENT_STATUS)
-    ok = TIERS[a.tier](a)
+    try:
+        ok = TIERS[a.tier](a)
+    except (TimeoutError, RuntimeError) as exc:
+        say(f"[{a.tier}] {exc}")
+        ok = False
     secs = time.time() - t
     write_status(a.tier, state="pass" if ok else "FAIL", commit=commit, log=log, seconds=secs)
     say(f"== {a.tier}: {'PASS' if ok else 'FAIL'} in {secs:.1f}s")
