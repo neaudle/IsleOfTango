@@ -38,6 +38,16 @@ pub const LAMP_SPILL_ALPHA: f32 = 0.16;
 /// Fresh water shares the sea's shallow teal so streams and coves read as one.
 pub const FRESH_WATER: u32 = 0x3fa3a0;
 
+/// The sea (`water.wgsl`). Shallow water at the shoreline is a dark, greyed
+/// teal that fades into the open-sea slate within about 20 m of depth; the
+/// harbour basins wear the open-sea colour. Foam is an off-white, never pure.
+pub const SEA_SHALLOW: u32 = 0x3d6a6a;
+pub const SEA_DEEP: u32 = 0x285f7c;
+pub const SEA_FOAM: u32 = 0xd9e2e1;
+/// The seabed seen through the shallows (`terrain::paint`): wet grey-olive
+/// sand that darkens toward the open-sea colour with depth.
+pub const SEABED: u32 = 0x50594f;
+
 /// Ground cover on the open moor (`terrain::ground_cover`). Peat, rock and
 /// shingle keep one colour all year; only the heath follows the season.
 /// Dark wet peat in hollows and along streams.

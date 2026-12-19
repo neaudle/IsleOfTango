@@ -20,6 +20,34 @@ const NEAR: f64 = 400.;
 /// `water.wgsl`'s depth ramps all saturate by 120 m, so any value >= 120 tints
 /// identically; 200 keeps the old slab value.
 const OPEN_DEPTH: f32 = 200.;
+/// Depth in metres over which the shallow tint fades into the open-sea colour.
+pub const SHALLOW_FADE: f32 = 20.;
+/// Wind in km/h below which the sea carries no whitecaps.
+pub const CAPS_FROM_KMH: f32 = 30.;
+
+/// Share of the whitecap threshold the wind reaches, 0..1: zero up to
+/// `CAPS_FROM_KMH`, then rising linearly to 1 at 70 km/h. The shader turns it
+/// into caps that cluster in streaks along the wind.
+pub fn whitecap_cover(wind_kmh: f32) -> f32 {
+    ((wind_kmh - CAPS_FROM_KMH) / 40.).clamp(0., 1.)
+}
+
+/// The depth the shader colours by: the true depth, pulled to the open-sea
+/// depth inside a harbour basin (`basin` 1 inside, 0 outside), so the basin
+/// wears the same colour as the open sea.
+pub fn tint_depth(depth: f32, basin: f32) -> f32 {
+    depth + (OPEN_DEPTH - depth) * basin.clamp(0., 1.)
+}
+
+/// The sea's base colour (linear) before light and sky: the shallow tint at
+/// the waterline easing into the deep colour by `SHALLOW_FADE`. Mirrors
+/// `water.wgsl`, which gets the same colours and limits through `Sea`.
+pub fn base_colour(depth: f32, basin: f32) -> LinearRgba {
+    let shallow = crate::style::color(crate::style::SEA_SHALLOW).to_linear();
+    let deep = crate::style::color(crate::style::SEA_DEEP).to_linear();
+    let t = crate::style::fade(0., SHALLOW_FADE, tint_depth(depth, basin));
+    shallow.mix(&deep, t)
+}
 
 /// Runs `(i0, i1, j)` of consecutive cells in row `j` (columns `i0..i1`) that are
 /// neither near nor cut: these get open-water quads inside the lattice.
@@ -69,6 +97,15 @@ pub struct Sea {
     /// Sky colour the surface mirrors (rgb) and how strongly (a).
     #[uniform(102)]
     pub sky: Vec4,
+    /// Shallow tint at the waterline (rgb) and `SHALLOW_FADE` (a).
+    #[uniform(103)]
+    pub shallow: Vec4,
+    /// Open-sea colour (rgb) and `OPEN_DEPTH` (a).
+    #[uniform(104)]
+    pub deep: Vec4,
+    /// Foam colour (rgb); a unused.
+    #[uniform(105)]
+    pub foam: Vec4,
 }
 impl MaterialExtension for Sea {
     fn fragment_shader() -> ShaderRef {
@@ -113,6 +150,12 @@ pub fn build(
             params: Vec4::ZERO,
             tint: Vec4::ONE,
             sky: Vec4::ZERO,
+            shallow: base_colour(0., 0.).to_vec3().extend(SHALLOW_FADE),
+            deep: base_colour(OPEN_DEPTH, 0.).to_vec3().extend(OPEN_DEPTH),
+            foam: crate::style::color(crate::style::SEA_FOAM)
+                .to_linear()
+                .to_vec3()
+                .extend(1.),
         },
     });
     commands.insert_resource(SeaHandle(handle.clone()));
@@ -215,12 +258,15 @@ pub fn build(
         let mut idx = vec![];
         for b in 0..dp {
             for a in 0..wd {
-                pos.push([
-                    (p.x0 + a as f64 * crate::terrain::PATCH_STEP) as f32,
-                    LEVEL,
-                    (p.z0 + b as f64 * crate::terrain::PATCH_STEP) as f32,
-                ]);
-                col.push([-(p.h[b * wd + a] as f32 + 3.0), 0., 0., 1.]);
+                let (x, z) = (
+                    p.x0 + a as f64 * crate::terrain::PATCH_STEP,
+                    p.z0 + b as f64 * crate::terrain::PATCH_STEP,
+                );
+                pos.push([x as f32, LEVEL, z as f32]);
+                // Green carries how far inside the dug basin this is, so the
+                // shader colours basin water like the open sea.
+                let inside = crate::terrain::basin(x, z) as f32;
+                col.push([-(p.h[b * wd + a] as f32 + 3.0), inside, 0., 1.]);
             }
         }
         for b in 0..dp - 1 {
@@ -350,6 +396,42 @@ mod tests {
     }
 
     #[test]
+    fn sea_surface_whitecaps_only_above_30_kmh_and_grow_with_wind() {
+        for w in [0., 10., 15., 25., 30.] {
+            assert_eq!(whitecap_cover(w), 0., "{w} km/h");
+        }
+        let mut last = whitecap_cover(30.);
+        for w in 31..=60 {
+            let c = whitecap_cover(w as f32);
+            assert!(c > last, "cover must grow at {w} km/h: {c} <= {last}");
+            last = c;
+        }
+        assert!(whitecap_cover(60.) < 1.);
+    }
+
+    #[test]
+    fn sea_surface_shallow_tint_is_darker_and_greyer_than_the_old_cyan_band() {
+        // The old shader's shallow colour (linear), which drew the cyan band.
+        let old = Oklcha::from(Color::linear_rgb(0.15, 0.60, 0.56));
+        let now = Oklcha::from(Color::from(base_colour(0., 0.)));
+        assert!(now.lightness < old.lightness, "{now:?} vs {old:?}");
+        assert!(now.chroma < old.chroma, "{now:?} vs {old:?}");
+        // It fades out to the open-sea colour.
+        assert_eq!(base_colour(SHALLOW_FADE, 0.), base_colour(OPEN_DEPTH, 0.));
+    }
+
+    #[test]
+    fn sea_surface_basin_and_open_sea_share_a_base_colour() {
+        // The basin is about 4 m deep; inside it the colour is the open sea's.
+        let open = base_colour(OPEN_DEPTH, 0.);
+        for depth in [0.5, 4., 7.] {
+            assert_eq!(base_colour(depth, 1.), open, "basin depth {depth}");
+        }
+        // Outside a basin, the same depth is tinted as shallows.
+        assert_ne!(base_colour(4., 0.), open);
+    }
+
+    #[test]
     fn sea_cover_depth_matches_at_boundary() {
         // Deep near vertices clamp to the open-water depth.
         assert_eq!(1000f32.min(OPEN_DEPTH), OPEN_DEPTH);
@@ -373,7 +455,14 @@ pub fn update(
         crate::scene::solar_elevation(feed.view.minute),
         Some(&feed.view.weather),
     );
-    let p = Vec4::new(chop, mood.murk, 0., 1. - mood.day);
+    // Downwind heading in the ground plane (x east, z south), as the smoke uses.
+    let down = crate::smoke::drift(&feed);
+    let p = Vec4::new(
+        chop,
+        whitecap_cover(wind),
+        down.y.atan2(down.x),
+        1. - mood.day,
+    );
     let tint = mood.sea_tint.to_linear().to_vec4();
     let sky = mood.sky.to_linear().to_vec3().extend(mood.sea_mirror);
     if m.extension.tint != tint || m.extension.sky != sky {

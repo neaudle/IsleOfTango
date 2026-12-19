@@ -184,7 +184,10 @@ pub fn dig_harbours(origins: &[f64]) {
     let _ = HARBOURS.set(origins.to_vec());
 }
 
-fn basin(x: f64, z: f64) -> f64 {
+/// How far a point lies inside a dug harbour basin: 1 in the basin, falling
+/// to 0 across its 16 m bank. `water::build` uses it to give basin water the
+/// open-sea colour.
+pub fn basin(x: f64, z: f64) -> f64 {
     let Some(origins) = HARBOURS.get() else {
         return 0.;
     };
@@ -457,10 +460,16 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     let lin = |c| color(c).to_linear();
     let mix = |a: LinearRgba, b: LinearRgba, t: f64| a.mix(&b, t.clamp(0., 1.) as f32);
     if h < 0. {
-        // Shallows: pale teal deepening into the open-sea colour.
+        // Shallows: a muted wet seabed darkening into the open-sea colour, so
+        // the water over it reads as a tint, not a bright band.
         return (
             Tone {
-                rest: mix(lin(0x4f9a99), lin(0x245464), -h / 60.).to_f32_array(),
+                rest: mix(
+                    lin(crate::style::SEABED),
+                    lin(crate::style::SEA_DEEP),
+                    -h / 20.,
+                )
+                .to_f32_array(),
                 heath: 0.,
             },
             0.,
@@ -715,6 +724,18 @@ mod tests {
             assert_eq!(heights[k].to_bits(), want_h[k].to_bits(), "height at {k}");
             assert_eq!(gaps[k].to_bits(), want_g[k].to_bits(), "gap at {k}");
         }
+    }
+
+    #[test]
+    fn sea_surface_seabed_at_the_shore_is_muted() {
+        // The seabed just under the waterline used to be pale teal 0x4f9a99,
+        // which glowed through the clear shallows as a cyan band.
+        let old = Oklcha::from(color(0x4f9a99));
+        let (tone, _) = paint(0., 0., -0.5, 0.02, 5000., None);
+        let [r, g, b, _] = tone.rest;
+        let now = Oklcha::from(Color::linear_rgb(r, g, b));
+        assert!(now.lightness < old.lightness, "{now:?} vs {old:?}");
+        assert!(now.chroma < old.chroma, "{now:?} vs {old:?}");
     }
 
     fn synthetic(x: f64, z: f64) -> f64 {

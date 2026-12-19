@@ -107,8 +107,9 @@ pub fn build(
     commands.insert_resource(Chimneys { list, shades });
 }
 
-/// The way the wind carries smoke, in the preview's ground plane.
-fn drift(feed: &Feed) -> Vec2 {
+/// The way the wind carries smoke, in the preview's ground plane. The sea's
+/// whitecap streaks (`water::update`) follow the same direction.
+pub(crate) fn drift(feed: &Feed) -> Vec2 {
     let from = feed.view.seas.iter().flatten().next().map(|s| s.from);
     let (east, south) = match from {
         Some("N") => (0., -1.),

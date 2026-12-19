@@ -1,6 +1,8 @@
-// Stylised sea: depth tint, wind-driven ripples, travelling swell and animated
-// shoreline foam. Vertex colour red carries the water depth in metres (negative
-// over land). Presentation only.
+// Stylised sea: depth tint, wind-driven ripples, travelling swell, a narrow
+// shoreline foam line and wind-streaked whitecaps. Vertex colour red carries
+// the water depth in metres (negative over land); green how far inside a dug
+// harbour basin the point is (basin water takes the open-sea colour).
+// Presentation only.
 #import bevy_pbr::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
@@ -12,7 +14,8 @@
 #endif
 
 struct SeaParams {
-    // x: chop (0..1 from wind), y: haze/white-cap amount, z: shelter 0..1 (harbour), w: night 0..1
+    // x: chop (0..1 from wind), y: whitecap cover (0 below 30 km/h),
+    // z: downwind heading in the xz plane (radians), w: night 0..1
     v: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> sea: SeaParams;
@@ -20,6 +23,15 @@ struct SeaParams {
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var<uniform> sea_tint: vec4<f32>;
 // Sky colour the surface mirrors (rgb) and how strongly (a).
 @group(#{MATERIAL_BIND_GROUP}) @binding(102) var<uniform> sea_sky: vec4<f32>;
+// Palette from style.rs (see `water::base_colour`): shallow tint (rgb) and the
+// depth over which it fades (a); open-sea colour (rgb) and open-sea depth (a);
+// foam (rgb).
+@group(#{MATERIAL_BIND_GROUP}) @binding(103) var<uniform> sea_shallow: vec4<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(104) var<uniform> sea_deep: vec4<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(105) var<uniform> sea_foam: vec4<f32>;
+
+// Foam line width at the waterline, metres.
+const FOAM_M: f32 = 3.0;
 
 fn hash(p: vec2<f32>) -> f32 {
     let q = fract(p * vec2<f32>(123.34, 456.21));
@@ -70,34 +82,44 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     let slope = 0.22 + 0.5 * chop;
     pbr_input.N = normalize(vec3<f32>(-(hx - h0) / e * slope * 3.0, 1.0, -(hz - h0) / e * slope * 3.0));
 
-    // Depth colour: pale teal in the shallows, slate in the open sea.
-    let shallow = vec3<f32>(0.15, 0.60, 0.56);
-    let mid = vec3<f32>(0.05, 0.30, 0.42);
-    let deep = vec3<f32>(0.02, 0.12, 0.24);
-    var col = mix(shallow, mid, smoothstep(0.0, 18.0, depth));
-    col = mix(col, deep, smoothstep(14.0, 120.0, depth));
-    // Sheltered harbour water is calmer and greener.
-    col = mix(col, col * vec3<f32>(0.92, 1.12, 1.05), sea.v.z * 0.5);
+    // Depth colour: a dark, greyed shallow tint at the waterline easing into
+    // the open-sea colour. Inside a harbour basin the colour depth is pulled
+    // to the open sea's, so the basin matches it (`water::tint_depth`).
+    let tint_d = mix(depth, sea_deep.a, clamp(in.color.g, 0.0, 1.0));
+    var col = mix(sea_shallow.rgb, sea_deep.rgb, smoothstep(0.0, sea_shallow.a, tint_d));
     // Slow broad patches of lighter and darker water.
     col *= 0.9 + 0.2 * vnoise(p * 0.004 + vec2<f32>(t * 0.01, 0.0));
     // The hour and the weather: tint the water, then let open water mirror the sky.
     col *= sea_tint.rgb;
-    col = mix(col, sea_sky.rgb, sea_sky.a * (0.3 + 0.7 * smoothstep(4.0, 60.0, depth)));
+    col = mix(col, sea_sky.rgb, sea_sky.a * (0.3 + 0.7 * smoothstep(4.0, 60.0, tint_d)));
     // Wave crests catch light.
     col += vec3<f32>(0.05, 0.07, 0.08) * smoothstep(0.55, 1.2, h0) * (0.4 + chop);
 
-    // Shoreline surf: bands that run up the beach and fall back.
+    // Shoreline foam: a narrow broken line at most FOAM_M metres out from the
+    // waterline, breathing with the surge. Distance from the waterline is the
+    // depth over the local seabed slope, so a gentle shelf does not widen it.
+    let run = max(length(fwidth(p)), 1e-3);
+    let slope = max(fwidth(depth) / run, 0.03);
+    let dist = depth / slope;
     let surge = 0.5 + 0.5 * sin(t * (0.7 + chop) + vnoise(p * 0.05) * 6.0);
-    let reach = 0.35 + 1.1 * surge;
-    let edge = 1.0 - smoothstep(0.0, reach, depth);
+    let width = FOAM_M * (0.45 + 0.55 * surge);
+    let edge = (1.0 - smoothstep(0.0, width, dist)) * step(0.0, depth)
+        * (1.0 - smoothstep(0.8, 1.6, depth));
     let lace = vnoise(p * 0.9 + vec2<f32>(t * 0.3, 0.0));
-    let foam_band = edge * smoothstep(0.5, 0.85, lace + edge * 0.35);
-    let line = (1.0 - smoothstep(0.0, 0.25, abs(depth - (0.5 + 1.0 * surge)))) * 0.5 * step(0.0, depth)
-        * smoothstep(0.35, 0.65, vnoise(p * 0.35 + 3.0));
-    // White caps on rough open water.
-    let caps = smoothstep(0.78, 1.0, vnoise(p * 0.22 + vec2<f32>(t * 0.5, t * 0.3))) * chop * smoothstep(8.0, 40.0, depth);
-    let foam = clamp(foam_band + line * 0.7 + caps * 0.8, 0.0, 1.0);
-    col = mix(col, vec3<f32>(0.86, 0.92, 0.93), foam * (1.0 - sea.v.w * 0.55));
+    let foam_band = edge * smoothstep(0.35, 0.7, lace + edge * 0.3);
+
+    // Whitecaps: none below 30 km/h (cover 0), then more with the wind,
+    // gathered in long streaks that lie along the wind and drift downwind.
+    let cover = sea.v.y;
+    let dw = vec2<f32>(cos(sea.v.z), sin(sea.v.z));
+    let q = vec2<f32>(dot(p, dw), dot(p, vec2<f32>(-dw.y, dw.x)));
+    let streak = vnoise(vec2<f32>((q.x - t * 2.0) * 0.006, q.y * 0.05));
+    let lanes = smoothstep(0.75 - 0.3 * cover, 0.95 - 0.25 * cover, streak);
+    let crest = vnoise(vec2<f32>((q.x - t * 3.0) * 0.12, q.y * 0.3));
+    let caps = lanes * smoothstep(1.0 - 0.45 * cover, 1.05 - 0.3 * cover, crest)
+        * step(0.001, cover) * smoothstep(8.0, 40.0, depth);
+    let foam = clamp(foam_band + caps * 0.8, 0.0, 1.0);
+    col = mix(col, sea_foam.rgb, foam * (1.0 - sea.v.w * 0.55));
 
     var alpha = 1.0;
 #ifdef DEPTH_PREPASS
