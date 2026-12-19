@@ -9,7 +9,9 @@
 //! 3. Every [`Bias`] in [`BIASES`] (temperament, bonds, memory, commitment)
 //!    nudges those worths and names its nudge on the reason.
 //! 4. Constraints (illness, the wind bulletin) have the last word.
-//! 5. The best option is taken; its reason says what it carried on or dropped.
+//! 5. The best option is taken, unless the access rules give the resident no
+//!    permitted route to it: then the next best is taken, and both reasons
+//!    say so. The reason also says what it carried on or dropped.
 //!
 //! To teach residents something new, add a provider or a bias to the
 //! registry. Nothing else scores options.
@@ -27,6 +29,12 @@ const INTENT_MINUTES: Minute = 360;
 const AGENDA_MINUTES: Minute = 300;
 /// How many options one provider may put forward of a kind.
 const OFFERS: usize = 3;
+/// How many of the best options a decision checks for a permitted route
+/// before it settles for the next one unchecked.
+const ROUTE_CHECKS: usize = 3;
+/// "unroutable": the access rules give the resident no permitted route to
+/// this place from where they stand, so the option was passed over.
+const UNROUTABLE: &str = "unroutable";
 
 /// "walk": the way to another room; flat for most options, a third of the real minutes for a meal.
 const WALK: &str = "walk";
@@ -145,12 +153,32 @@ pub(crate) trait Bias: Sync {
 
 /// Every provider, in the order their options are listed. Order breaks ties.
 pub(crate) static PROVIDERS: &[&dyn Provider] = &[
-    &Body, &Shift, &Haulage, &Repose, &Leisure, &Festival, &Company, &Errands, &Chores, &Stormwatch, &Wildwatch,
+    &Body,
+    &Shift,
+    &Haulage,
+    &Repose,
+    &Leisure,
+    &Festival,
+    &Company,
+    &Errands,
+    &Chores,
+    &Stormwatch,
+    &Wildwatch,
 ];
 
 /// Every bias, applied in order.
-pub(crate) static BIASES: &[&dyn Bias] =
-    &[&Urgency, &Temperament, &Bonds, &Standing, &Memory, &Commitment, &Agenda, &Lore, &Foreboding, &Restraint];
+pub(crate) static BIASES: &[&dyn Bias] = &[
+    &Urgency,
+    &Temperament,
+    &Bonds,
+    &Standing,
+    &Memory,
+    &Commitment,
+    &Agenda,
+    &Lore,
+    &Foreboding,
+    &Restraint,
+];
 
 fn need_of(o: &Plan) -> Need {
     o.why.as_ref().map_or(Need::Play, |w| w.need)
@@ -176,18 +204,34 @@ impl Provider for Body {
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let (a, p) = (cx.a, cx.p);
         if p.machine.is_some() {
-            let score = if a.fatigue >= 1100 || a.strain > 500 { 400 } else { a.fatigue / 15 };
+            let score = if a.fatigue >= 1100 || a.strain > 500 {
+                400
+            } else {
+                a.fatigue / 15
+            };
             out.add(Need::Upkeep, Service, p.home, score, None);
             return;
         }
         let bedtime = cx.bedtime;
-        out.add(Need::Sleep, Sleep, p.home, if bedtime { 350 } else { a.fatigue / 12 }, None);
+        out.add(
+            Need::Sleep,
+            Sleep,
+            p.home,
+            if bedtime { 350 } else { a.fatigue / 12 },
+            None,
+        );
         if let Some(item) = cx.packed {
             // Prefer a full portion, but don't buy a second meal just
             // because the one in hand is a little larger than needed.
             let due = a.hunger >= sim.s.data.items[item].hunger
                 || (bedtime && a.hunger + sim.s.data.bodies[p.body].sleep as i32 / 3 + 25 > 430);
-            out.add(Need::Food, Eat, a.room, a.hunger / 2 + if due { 270 } else { 0 }, None);
+            out.add(
+                Need::Food,
+                Eat,
+                a.room,
+                a.hunger / 2 + if due { 270 } else { 0 },
+                None,
+            );
         } else if !cx.service_out {
             let counter = &sim.s.data.objects[cx.service];
             // Leave enough margin to finish breakfast after a full night's sleep.
@@ -198,7 +242,12 @@ impl Provider for Body {
                     + sim.travel_minutes(cx.i, p.home, counter.room);
             }
             let due = i64::from(a.hunger) + overnight as i64 > 430;
-            let base = a.hunger / 2 + if due { if bedtime { 270 } else { 250 } } else { 0 };
+            let base = a.hunger / 2
+                + if due {
+                    if bedtime { 270 } else { 250 }
+                } else {
+                    0
+                };
             // What the counter was worth while it was the only meal on offer.
             let alone = base - if a.room == counter.room { 0 } else { 6 };
             // Each meal pays its real walk, a third of the minutes.
@@ -313,7 +362,13 @@ impl Provider for Repose {
     }
     fn offer(&self, _: &Sim, cx: &Ctx, out: &mut Offers) {
         let a = cx.a;
-        out.add(Need::Ease, Rest, cx.p.home, a.strain / 3 + a.cold + a.fatigue / 23, None);
+        out.add(
+            Need::Ease,
+            Rest,
+            cx.p.home,
+            a.strain / 3 + a.cold + a.fatigue / 23,
+            None,
+        );
     }
 }
 
@@ -352,7 +407,13 @@ impl Provider for Leisure {
             p.home
         };
         let idle = 45 + noise + a.mood;
-        let need = |room: Id| if room == p.home { Need::Play } else { Need::Company };
+        let need = |room: Id| {
+            if room == p.home {
+                Need::Play
+            } else {
+                Need::Company
+            }
+        };
         // The pastime first, so it keeps the hour when nothing else tips it;
         // the hall or the hearth stays on the table beside it, and a lonely
         // body may leave the hobby for the company.
@@ -377,7 +438,13 @@ impl Provider for Leisure {
             && a.hunger < 230
             && a.fatigue < 900
         {
-            out.add(Need::Company, Personal, town.gather, 60 + noise + p.social / 4, None);
+            out.add(
+                Need::Company,
+                Personal,
+                town.gather,
+                60 + noise + p.social / 4,
+                None,
+            );
         }
     }
 }
@@ -400,7 +467,13 @@ impl Provider for Festival {
             return;
         }
         let room = sim.s.data.index.towns[cx.local].gather;
-        out.add(Need::Company, Personal, room, 90 + p.social / 3 + cx.noise, None);
+        out.add(
+            Need::Company,
+            Personal,
+            room,
+            90 + p.social / 3 + cx.noise,
+            None,
+        );
     }
 }
 
@@ -422,7 +495,8 @@ impl Provider for Company {
                 .iter()
                 .filter_map(|(&j, b)| {
                     let (room, when) = b.revisit?;
-                    if now < when + 1440 || sim.s.data.district(room) != cx.local || room == a.room {
+                    if now < when + 1440 || sim.s.data.district(room) != cx.local || room == a.room
+                    {
                         return None;
                     }
                     let walk = sim.travel_minutes(i, a.room, room);
@@ -444,7 +518,11 @@ impl Provider for Company {
         // resident calls on a friend at home: the friend they trust most who
         // lives in the settlement they are standing in. They know the door,
         // not whether anyone is behind it.
-        let free = if cx.workday { (17..21).contains(&cx.hour) } else { (10..20).contains(&cx.hour) };
+        let free = if cx.workday {
+            (17..21).contains(&cx.hour)
+        } else {
+            (10..20).contains(&cx.hour)
+        };
         if p.machine.is_none()
             && free
             && cx.needs.company >= 70
@@ -500,7 +578,11 @@ fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
         .map(|j| {
             let score = 48
                 + p.social / 2
-                + if a.trial.is_some_and(|t| t.source == j) { 22 } else { 0 }
+                + if a.trial.is_some_and(|t| t.source == j) {
+                    22
+                } else {
+                    0
+                }
                 + p.community / 5
                 + a.mood
                 + a.bonds.get(&j).map_or(0, |b| b.trust / 2 + b.owed * 9)
@@ -522,8 +604,14 @@ impl Provider for Errands {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         for (k, room, appeal) in sim.errand_offers(cx.i).into_iter().take(OFFERS) {
-            out.add(Need::Play, Personal, room, 45 + cx.noise + cx.a.mood + appeal, None)
-                .errand = Some(k);
+            out.add(
+                Need::Play,
+                Personal,
+                room,
+                45 + cx.noise + cx.a.mood + appeal,
+                None,
+            )
+            .errand = Some(k);
         }
     }
 }
@@ -536,7 +624,8 @@ impl Provider for Chores {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         for o in sim.chore_offers(cx.i).into_iter().take(OFFERS) {
-            out.add(Need::Order, Personal, o.room, o.score, o.peer).chore = Some(o.chore);
+            out.add(Need::Order, Personal, o.room, o.score, o.peer)
+                .chore = Some(o.chore);
         }
     }
 }
@@ -597,9 +686,26 @@ impl Provider for Stormwatch {
             })
             .min_by_key(|&j| draw(seed, 8921 + cx.i * 131 + j, day));
         if let Some(j) = ward {
-            let door = sim.s.data.people[j].home;
-            if cx.a.room != door {
-                out.add(Need::Company, Personal, door, 48 + cx.noise + 8 * sp.severity, None);
+            // Their home is private to their household, so the call is made
+            // at the doorstep, as a neighbour knocking to borrow a pot does.
+            // Aiming at the home itself left every caller with no permitted
+            // route; the old aim is kept only for the test that measures that.
+            let home = sim.s.data.people[j].home;
+            let door = if sim.skip_unroutable {
+                sim.s.data.rooms[home].parent
+            } else {
+                home
+            };
+            if cx.a.room != door
+                && (!sim.skip_unroutable || sim.s.data.route_for(cx.i, cx.a.room, door).is_some())
+            {
+                out.add(
+                    Need::Company,
+                    Personal,
+                    door,
+                    48 + cx.noise + 8 * sp.severity,
+                    None,
+                );
             }
         }
     }
@@ -614,8 +720,14 @@ impl Provider for Wildwatch {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let day = cx.now / 1440;
-        let Some((k, noted)) = sim.s.ecology.notable else { return };
-        if day > noted + 1 || cx.p.machine.is_some() || !(9..18).contains(&cx.hour) || sim.vulnerable(cx.i) {
+        let Some((k, noted)) = sim.s.ecology.notable else {
+            return;
+        };
+        if day > noted + 1
+            || cx.p.machine.is_some()
+            || !(9..18).contains(&cx.hour)
+            || sim.vulnerable(cx.i)
+        {
             return;
         }
         let seed = sim.s.seed;
@@ -760,9 +872,11 @@ impl Bias for Standing {
             }
         }
         if o.to != cx.a.room
-            && cx.a.bonds.iter().any(|(k, b)| {
-                b.feud.is_some() && Some(*k) != o.peer && sim.get(*k).room == o.to
-            })
+            && cx
+                .a
+                .bonds
+                .iter()
+                .any(|(k, b)| b.feud.is_some() && Some(*k) != o.peer && sim.get(*k).room == o.to)
         {
             d -= 12;
         }
@@ -874,8 +988,15 @@ impl Sim {
             food: pct(a.hunger, 430),
             sleep: pct(a.fatigue, 1030),
             ease: pct(a.strain / 3 + a.cold, 200),
-            purpose: if on_shift { pct(60 + p.duty / 3, 100) } else { 10 },
-            company: pct((now.saturating_sub(a.last_chat) / 4).min(600) as i32 + p.social, 300),
+            purpose: if on_shift {
+                pct(60 + p.duty / 3, 100)
+            } else {
+                10
+            },
+            company: pct(
+                (now.saturating_sub(a.last_chat) / 4).min(600) as i32 + p.social,
+                300,
+            ),
             play: pct(100 - a.mood, 200),
             order: {
                 let up = self.upkeep(p.home);
@@ -886,7 +1007,12 @@ impl Sim {
 
     /// Why the resident is doing what they last chose, in one line.
     pub fn why(&self, i: Id) -> Option<String> {
-        self.get(i).weighed.first()?.why.as_ref().map(Reason::explain)
+        self.get(i)
+            .weighed
+            .first()?
+            .why
+            .as_ref()
+            .map(Reason::explain)
     }
 
     /// The intention a taken plan leaves the resident holding.
@@ -911,7 +1037,10 @@ impl Sim {
             a.agenda_since = now;
         }
         a.intention = Some(match a.intention {
-            Some(g) if why.committed => Intention { steps: g.steps + 1, ..g },
+            Some(g) if why.committed => Intention {
+                steps: g.steps + 1,
+                ..g
+            },
             _ => Intention {
                 need: why.need,
                 act: plan.act,
@@ -933,8 +1062,16 @@ impl Sim {
         }
         let now = self.s.clock.now;
         let on_shift = (8..16).contains(&(now % 1440 / 60)) && now / 1440 % 7 < 5;
-        let work = Step { need: Need::Purpose, act: Work, to: p.job };
-        let home = Step { need: Need::Ease, act: Rest, to: p.home };
+        let work = Step {
+            need: Need::Purpose,
+            act: Work,
+            to: p.job,
+        };
+        let home = Step {
+            need: Need::Ease,
+            act: Rest,
+            to: p.home,
+        };
         match plan.act {
             // The material is for the bench, the part for the station.
             Act::Fetch | Act::Supply => vec![work],
@@ -959,8 +1096,18 @@ impl Sim {
         let avoid = a.belief.as_ref().is_some_and(|b| {
             b.district == local && b.day == now / 1440 && b.closed && b.confidence >= 40
         });
-        let preferred = if avoid || noise < 12 { town.backup } else { town.primary };
-        let other = |k: Id| if k == town.primary { town.backup } else { town.primary };
+        let preferred = if avoid || noise < 12 {
+            town.backup
+        } else {
+            town.primary
+        };
+        let other = |k: Id| {
+            if k == town.primary {
+                town.backup
+            } else {
+                town.primary
+            }
+        };
         // They can see a thin counter in front of them, not the exact
         // supplies at two distant establishments.
         let service = if self.s.data.index.counters[a.room] == Some(preferred)
@@ -971,7 +1118,11 @@ impl Sim {
             preferred
         };
         let waiting = |k: Id| a.retry_meal.get(&k).is_some_and(|&until| now < until);
-        let service = if waiting(service) { other(service) } else { service };
+        let service = if waiting(service) {
+            other(service)
+        } else {
+            service
+        };
         // A meal in hand, or else one in the larder of the home they are in.
         let packed = self.carried_meal(i).or_else(|| {
             (a.room == p.home && p.machine.is_none())
@@ -1031,7 +1182,11 @@ impl Sim {
         }
         let cx = self.context(i);
         let (a, p, now) = (cx.a, cx.p, cx.now);
-        let mut out = Offers { cx: &cx, provider: "", options: vec![] };
+        let mut out = Offers {
+            cx: &cx,
+            provider: "",
+            options: vec![],
+        };
         for provider in PROVIDERS {
             out.provider = provider.name();
             provider.offer(self, &cx, &mut out);
@@ -1056,18 +1211,23 @@ impl Sim {
         let before: Vec<i32> = options.iter().map(|o| o.score).collect();
         self.heed_illness(i, &mut options);
         for (o, &was) in options.iter_mut().zip(&before) {
-            if let Some(w) = &mut o.why && o.score != was {
+            if let Some(w) = &mut o.why
+                && o.score != was
+            {
                 w.factors.push(("illness".into(), o.score - was));
             }
         }
         let before: Vec<i32> = options.iter().map(|o| o.score).collect();
         let outlook = self.heed_bulletin(i, &mut options);
         for (o, &was) in options.iter_mut().zip(&before) {
-            if let Some(w) = &mut o.why && o.score != was {
+            if let Some(w) = &mut o.why
+                && o.score != was
+            {
                 w.factors.push(("bulletin".into(), o.score - was));
             }
         }
-        let chosen = best_of(&options);
+        let heeded = best_of(&options);
+        let chosen = self.pass_over_unroutable(i, &mut options, heeded);
         if let Some(g) = a.intention.filter(|g| now < g.since + INTENT_MINUTES) {
             let carried = carries_on(&g, &options[chosen], now);
             if let Some(w) = &mut options[chosen].why {
@@ -1101,8 +1261,10 @@ impl Sim {
                 ));
             }
         }
+        // The bulletin's own doing only: a pick it changed, before any place
+        // without a permitted route was passed over.
         let gave_way = outlook
-            .filter(|_| chosen != unheeded)
+            .filter(|_| heeded != unheeded)
             .map(|(wind_kmh, limit)| GaveWay {
                 act: options[unheeded].act,
                 to: options[unheeded].to,
@@ -1120,6 +1282,61 @@ impl Sim {
         });
         weighed.truncate(WEIGHED);
         (best, trace, weighed, gave_way)
+    }
+
+    /// The option to take, starting from `best`: a place the access rules give
+    /// the resident no permitted route to is no choice at all, so it is passed
+    /// over for the next best, and so on. Only the top `ROUTE_CHECKS` are
+    /// looked at, which keeps the cost near one path search per decision. A
+    /// passed-over option sinks below every other and says why
+    /// (`UNROUTABLE`); the option taken instead names what it was taken over,
+    /// so `Sim::why` can tell the story.
+    fn pass_over_unroutable(&self, i: Id, options: &mut [Plan], best: usize) -> usize {
+        if !self.skip_unroutable {
+            return best;
+        }
+        let here = self.get(i).room;
+        let best_of = |options: &[Plan]| {
+            options
+                .iter()
+                .enumerate()
+                .max_by_key(|&(k, o)| (o.score, std::cmp::Reverse(k)))
+                .map_or(best, |(k, _)| k)
+        };
+        let mut floor = options.iter().map(|o| o.score).min().unwrap_or(0);
+        let mut chosen = best;
+        let mut passed = vec![];
+        for _ in 0..ROUTE_CHECKS {
+            let o = &options[chosen];
+            if passed.contains(&chosen)
+                || o.to == here
+                || self.s.data.route_for(i, here, o.to).is_some()
+            {
+                break;
+            }
+            passed.push(chosen);
+            floor -= 1;
+            let d = floor - o.score;
+            nudge(&mut options[chosen], UNROUTABLE, d);
+            chosen = best_of(&*options);
+        }
+        if passed.is_empty() || passed.contains(&chosen) {
+            return chosen;
+        }
+        let d = &self.s.data;
+        let note = passed
+            .iter()
+            .map(|&k| {
+                let act = format!("{:?}", options[k].act).to_lowercase();
+                format!("{act} at {}", d.rooms[options[k].to].name)
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        if let Some(w) = &mut options[chosen].why {
+            w.factors
+                .push((format!("{UNROUTABLE}: passed over {note}"), 0));
+        }
+        chosen
     }
 
     /// Where the bulletin changes the ferry's worth to this resident: a
@@ -1199,6 +1416,165 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A resident due for bed, standing in the town's gathering room, whose
+    /// home has just been closed to them: bed at home is the best option and
+    /// has no permitted route. The decision takes the next best option it can
+    /// reach, sinks the closed home below everything, and says so.
+    #[test]
+    fn an_unroutable_best_option_gives_way_to_the_next_best_reachable_one() {
+        let mut sim = Sim::new(42, VILLAGE);
+        // Ten at night: past the hours a pastime may outbid bed.
+        sim.advance(22 * 60);
+        let home = sim.s.data.people[0].home;
+        let gather = sim.s.data.index.towns[sim.s.data.district(home)].gather;
+        assert_ne!(home, gather);
+        crate::tests::relocate(&mut sim, 0, gather);
+        {
+            let a = sim.edit(0);
+            a.plan = None;
+            a.workshop_task = None;
+            a.hunger = 0;
+            a.fatigue = 1100;
+        }
+        sim.s.data.rooms[home].restricted = Some(true);
+        assert!(sim.s.data.route_for(0, gather, home).is_none());
+        // Without the check, the closed home is the pick: the failure this fixes.
+        sim.skip_unroutable = false;
+        let blind = sim.choose(0).0;
+        assert_eq!(blind.to, home, "bed at home is the best-scoring option");
+        sim.skip_unroutable = true;
+        let (plan, _, weighed, _) = sim.choose(0);
+        assert_ne!(plan.to, home);
+        assert!(plan.to == gather || sim.s.data.route_for(0, gather, plan.to).is_some());
+        // It is the best of what is left: first among the options weighed.
+        assert_eq!((weighed[0].act, weighed[0].to), (plan.act, plan.to));
+        let why = plan.why.as_ref().unwrap().explain();
+        let name = &sim.s.data.rooms[home].name;
+        assert!(
+            why.contains("unroutable: passed over") && why.contains(name.as_str()),
+            "{why}"
+        );
+        // Sim::why reads the taken option back with the skip named.
+        sim.edit(0).weighed = weighed;
+        assert!(sim.why(0).unwrap().contains("unroutable"));
+        // The passed-over option keeps its own account of why it lost, and
+        // sinks below the option taken instead.
+        let option = |act, to, score| Plan {
+            why: Some(Reason::default()),
+            packed: None,
+            errand: None,
+            chore: None,
+            act,
+            to,
+            peer: None,
+            score,
+        };
+        let mut options = [option(Sleep, home, 300), option(Personal, gather, 50)];
+        assert_eq!(sim.pass_over_unroutable(0, &mut options, 0), 1);
+        assert!(options[0].score < options[1].score);
+        let lost = options[0].why.as_ref().unwrap();
+        assert!(
+            lost.factors.iter().any(|f| f.0 == UNROUTABLE && f.1 < 0),
+            "{lost:?}"
+        );
+        assert!(
+            options[1]
+                .why
+                .as_ref()
+                .unwrap()
+                .explain()
+                .contains("passed over sleep at")
+        );
+    }
+
+    /// Diagnosis of "no permitted route", the island's most common failure:
+    /// the seed-42 village for two days, each failure traced back to the
+    /// decision that sent the resident (the `utility/choose` event logged at
+    /// the same minute) and keyed by provider, act, destination and the
+    /// destination's entry rule; a failure with no decision that minute came
+    /// from a standing order (a workshop job or a queued step).
+    ///
+    /// What the code shows: the `stormwatch` provider, on the day before a
+    /// storm or during a cold snap, sends a third of the able residents to
+    /// look in on an old, young or ill neighbour by walking to that
+    /// neighbour's home. Homes are private to their household
+    /// (`Entry::Household`), so that walk never had a permitted route, and
+    /// the resident retried it after each failure pause for as long as it
+    /// stayed their best option. Stormwatch now aims at the doorstep (the
+    /// home's parent room), as lending does. Any other provider that offers
+    /// a place the resident cannot reach is passed over by `choose`.
+    ///
+    /// The run prints its breakdown (`-- --nocapture`) for both runs. The
+    /// counts were not recorded here: this change was written without being
+    /// able to run the suite, so the assertion compares the two runs, not
+    /// fixed numbers.
+    #[test]
+    fn unroutable_failures_on_seed_42_fall_by_nine_tenths() {
+        use std::collections::BTreeMap;
+        let run = |skip: bool| {
+            let mut sim = Sim::new(42, VILLAGE);
+            sim.skip_unroutable = skip;
+            let mut seen = 0;
+            let mut last: Vec<Option<(Minute, Plan)>> = vec![None; sim.agents.len()];
+            let mut causes: BTreeMap<String, usize> = BTreeMap::new();
+            let mut failures = 0;
+            for step in 1..=2 * 48 {
+                sim.advance(step * 30);
+                let d = &sim.s.data;
+                let fresh: Vec<_> = sim.s.events.iter().filter(|e| e.id > seen).collect();
+                if let Some(e) = fresh.first() {
+                    assert_eq!(e.id, seen + 1, "events fell out of the log unread");
+                }
+                for e in fresh {
+                    match (e.system.as_str(), e.kind.as_str(), &e.payload) {
+                        ("utility", "choose", Payload::Decision(plan)) => {
+                            last[e.actor] = Some((e.time, plan.clone()));
+                        }
+                        ("activity", "failed", _) if e.detail == "no permitted route" => {
+                            failures += 1;
+                            let from = if d.can_enter(e.actor, e.room) {
+                                ""
+                            } else {
+                                ", from a room they may not enter"
+                            };
+                            let key = match &last[e.actor] {
+                                Some((t, plan)) if *t == e.time => format!(
+                                    "{} {:?} -> {} ({:?}){from}",
+                                    plan.why.as_ref().map_or("?", |w| w.provider.as_str()),
+                                    plan.act,
+                                    d.rooms[plan.to].key,
+                                    d.rooms[plan.to].rule()
+                                ),
+                                _ => format!("standing order{from}"),
+                            };
+                            *causes.entry(key).or_default() += 1;
+                        }
+                        _ => {}
+                    }
+                }
+                seen = sim.s.stats.events;
+            }
+            (failures, causes)
+        };
+        let (before, without) = run(false);
+        let (after, with) = run(true);
+        println!("without the fallback: {before} 'no permitted route' failures");
+        for (k, n) in &without {
+            println!("  {n:5}  {k}");
+        }
+        println!("with the fallback: {after}");
+        for (k, n) in &with {
+            println!("  {n:5}  {k}");
+        }
+        assert!(
+            before > 0,
+            "the diagnosis found nothing to fix: {without:?}"
+        );
+        assert!(
+            after * 10 <= before,
+            "{before} failures fell only to {after}; left: {with:?}"
+        );
+    }
     #[test]
     fn every_option_explains_itself_and_an_intention_is_carried_on_or_dropped() {
         let mut sim = Sim::new(42, VILLAGE);
@@ -1250,7 +1626,8 @@ mod tests {
             a.mood = 200;
         }
         // The bulletin cannot promise calm against a ferry that sails in no wind.
-        let option = |act, to| Plan { why: None,
+        let option = |act, to| Plan {
+            why: None,
             packed: None,
             errand: None,
             chore: None,
@@ -1520,7 +1897,11 @@ mod tests {
     /// What a named factor moved an option by, or 0 where it is not listed.
     fn home_meal_factor(o: &Plan, name: &str) -> i32 {
         let why = o.why.as_ref().unwrap();
-        why.factors.iter().filter(|f| f.0 == name).map(|f| f.1).sum()
+        why.factors
+            .iter()
+            .filter(|f| f.0 == name)
+            .map(|f| f.1)
+            .sum()
     }
 
     #[test]
@@ -1636,7 +2017,9 @@ mod tests {
         let home = sim.s.data.people[i].home;
         assert_eq!(sim.meals_ready(home), 0);
         let (plan, trace, _, _) = sim.choose(i);
-        let k = plan.chore.unwrap_or_else(|| panic!("a chore was chosen: {trace}"));
+        let k = plan
+            .chore
+            .unwrap_or_else(|| panic!("a chore was chosen: {trace}"));
         assert_eq!(sim.s.data.chores[k].kind, "cook", "{trace}");
         assert_eq!(plan.to, home, "{trace}");
     }
@@ -1782,7 +2165,14 @@ mod tests {
     /// Put resident 0 on the job that harvests `key` and weigh a shift there
     /// with the `Restraint` bias alone.
     fn scarcity_work_nudge(sim: &mut Sim, key: &str) -> i32 {
-        let job = sim.s.data.resources.iter().find(|r| r.key == key).unwrap().work;
+        let job = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .find(|r| r.key == key)
+            .unwrap()
+            .work;
         sim.s.data.people[0].job = job;
         sim.s.data.resolve().unwrap();
         let cx = sim.context(0);
@@ -1802,7 +2192,10 @@ mod tests {
 
     fn scarcity_talk_nudge(sim: &Sim) -> i32 {
         let cx = sim.context(0);
-        let why = Reason { need: Need::Company, ..Reason::default() };
+        let why = Reason {
+            need: Need::Company,
+            ..Reason::default()
+        };
         let talk = Plan {
             why: Some(why),
             packed: None,
@@ -1835,7 +2228,10 @@ mod tests {
         let mut sim = Sim::new(42, VILLAGE);
         sim.s.ecology.counts = [400, 80, 50, 700];
         let scarce = scarcity_work_nudge(&mut sim, "groundfish");
-        assert!(scarce < 0, "fishing on thin shoals should be worth less, got {scarce}");
+        assert!(
+            scarce < 0,
+            "fishing on thin shoals should be worth less, got {scarce}"
+        );
         assert!(scarcity_talk_nudge(&sim) > 0);
 
         sim.s.ecology.counts[2] = 700; // the shoals are back

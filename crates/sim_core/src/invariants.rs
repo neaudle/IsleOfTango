@@ -148,6 +148,7 @@ impl Sim {
             Err(e) => return fail(format!("the world's own save was rejected: {e}")),
         };
         copy.parallel = self.parallel;
+        copy.skip_unroutable = self.skip_unroutable;
         let end = at + minutes;
         self.advance(end);
         copy.advance(end);

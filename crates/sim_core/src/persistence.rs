@@ -169,6 +169,7 @@ impl Sim {
             things,
             violations: vec![],
             parallel: false,
+            skip_unroutable: true,
             eval_ns: 0,
             commit_ns: 0,
             finish_ns: 0,

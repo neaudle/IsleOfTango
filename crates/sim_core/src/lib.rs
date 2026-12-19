@@ -9,8 +9,8 @@ mod conditions;
 mod content;
 mod decide;
 mod duties;
-mod economy;
 pub mod ecology;
+mod economy;
 mod errands;
 mod events;
 mod fabric;
@@ -21,8 +21,8 @@ mod households;
 mod invariants;
 mod inventory;
 mod knowledge;
-pub mod narrative;
 mod layout;
+pub mod narrative;
 mod objects;
 mod outposts;
 mod pastimes;
@@ -125,6 +125,10 @@ pub struct Sim {
     /// What the daily audit found; see `invariants.rs`.
     violations: Vec<Violation>,
     pub parallel: bool,
+    /// Whether a decision passes over a place the resident has no permitted
+    /// route to (see `Sim::choose`). Always on; not saved. Only the test that
+    /// measures what it saves turns it off, to count the failures without it.
+    skip_unroutable: bool,
     pub eval_ns: u128,
     pub commit_ns: u128,
     /// Time spent processing completions (`finish`), not saved.

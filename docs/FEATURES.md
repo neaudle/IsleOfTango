@@ -86,6 +86,8 @@ This page follows the features on local main. See [WORLD.md](WORLD.md) for setti
 - Doors, stair landings, aisles between tables and the paths to beds are all placed inside each room.
 - Any walk can be made in reverse, and a room holds only a limited number of people.
 - A route is checked to see whether the walker may go in: a public place, a household or a staff area.
+- A resident does not pick a place they are not allowed to reach. When the best option at a decision has no permitted route from where they stand, they take the next best one instead, and so on. Only the top three options are checked, to keep the cost to about one route search per decision, so a fourth unreachable option in a row can still fail on the way. The option passed over is marked "unroutable" in its reasons, and the option taken names what it was taken over, so `Sim::why` (the readout of why a resident chose what they did) can explain it. Plans already under way, such as a workshop job or the next leg of a walk, are not re-checked.
+- Before a storm or in a cold snap, a resident who looks in on a vulnerable neighbour knocks at the neighbour's doorstep (the room the home opens onto). They used to aim at the home itself, which is private to its household, so every such walk failed for lack of a permitted route.
 - Ferries cross between settlements on a timetable.
 - Ferry seats are shared in both directions. The Bay crossing has 16 seats and takes 36 minutes in clear weather. Kittiwake has eight seats and takes 24 minutes. See [map and movement](SPATIAL_MODEL.md).
 - The preview takes paths, positions and who is in each room from the simulation. It does not work them out itself.
