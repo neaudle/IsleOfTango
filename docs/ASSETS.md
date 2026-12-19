@@ -9,3 +9,5 @@ By default the ground is generated from code: the procedural ground detail textu
 | Pirate Kit models drawn by `src/kenney.rs` and `src/boat.rs`: `boat-row-large` (also the sea-leg boat), `boat-row-small`, `barrel`, `crate`. They share the kit colour map. | Kenney | https://kenney.nl/assets/pirate-kit | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | None; GLB files copied unmodified | `crates/sim_preview/assets/models/kenney/pirate/<name>.glb`, colour map `crates/sim_preview/assets/models/kenney/pirate/Textures/colormap.png` |
 
 If a licensed asset is added, record its name, creator, URL, licence, required attribution, modifications and local path here and keep the licence text beside the file.
+
+The resident character models in `crates/sim_preview/assets/models/tango/cast/` (`wolf`, `fox`, `lynx`, `dragon`, `tanny`) are original to this project: built from code by `scripts/blender-cast.py`, with no imported, generated or textured parts. See [the cast page](visual/cast/README.md).

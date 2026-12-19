@@ -11,6 +11,12 @@ from every beast. Let the head meet the shoulders through a short neck
 inside the collar. Keep fur and skin natural. Put the resident's identity
 colour on one broad, uninterrupted area of cloth.
 
+Wolves, foxes, lynxes and two of the Icons now have modelled designs,
+described in [cast/README.md](cast/README.md). Where that page and this
+sheet differ, the modelled design is following its references: Tanny
+keeps a crest and the dragon keeps horns, and ears and tails are larger
+than the figures below.
+
 ## Reading the shapes
 
 These are proposed drawing dimensions in metres. For a 1.70 m adult,

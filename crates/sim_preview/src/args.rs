@@ -78,6 +78,7 @@ General flags:
   --plain                    no rain streaks; with --capture-resident also survey light and no labels
   --no-flora                 skip the generated shrub and grass patches
   --no-models                skip the scattered kit models (rocks, bushes, flowers)
+  --no-cast                  draw every resident as a block figure, not a modelled design
   --pip                      open the picture-in-picture view at start
 
 Capture flags (save a PNG under target/ and exit):

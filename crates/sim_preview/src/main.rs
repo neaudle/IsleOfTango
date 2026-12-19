@@ -3,6 +3,8 @@ mod ambient;
 mod args;
 mod boat;
 mod bridge;
+mod cast;
+mod cast_data;
 mod cc0;
 mod figure;
 mod furniture;
@@ -1080,6 +1082,7 @@ fn animate(
     mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
     mut walk: ResMut<activity::Walking>,
     v: Res<View>,
+    cast: Option<Res<cast::Scales>>,
     mut people: Query<(&Figure, &mut Transform, &mut Visibility), Without<Part>>,
     mut limbs: Query<(&Limb, &mut Transform), Without<Figure>>,
     mut parts: Query<(&Part, &Transform, &mut Visibility), (Without<Figure>, Without<Limb>)>,
@@ -1146,7 +1149,10 @@ fn animate(
         // Seen from afar a resident would shrink to nothing, so grow them with
         // the camera until they stay readable as a person-shaped mark.
         let p_ = &d.people[i];
-        let base = if p_.machine.is_some() {
+        let base = if let Some(modelled) = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten())
+        {
+            modelled
+        } else if p_.machine.is_some() {
             4.
         } else if p_.body == 0 {
             1.

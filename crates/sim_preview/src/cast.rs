@@ -1,0 +1,397 @@
+//! The modelled resident set: one GLB per design under
+//! `assets/models/tango/cast/`, built by `scripts/blender-cast.py` (see
+//! `docs/visual/cast/README.md`). A design is a handful of rigid parts, each
+//! with its origin at its joint, so it hangs on the same entities the block
+//! figures use: `Limb` swings the legs, `Arm` the arms, `Sway` idles the head
+//! and tail. A resident whose design has no file on disk, or who has no
+//! design, keeps the block figure from `figure.rs`.
+use crate::figure::{FigureKind, Slot};
+use crate::scene::{Base, Figure, Limb, Sway};
+use bevy::gltf::GltfAssetLabel;
+use bevy::prelude::*;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Role {
+    Body,
+    Head,
+    Tail,
+    /// Side: -1 or 1, as for `Limb` and `Arm`.
+    Leg(f32),
+    Arm(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Paint {
+    /// Dressed per resident, like the block figure's parts.
+    Slot(Slot),
+    /// A colour that belongs to the design itself.
+    Hex(u32),
+}
+
+pub(crate) struct Piece {
+    pub role: Role,
+    /// Index of the part's mesh in the GLB; its primitives follow `paint`.
+    pub mesh: usize,
+    /// The part's joint in the figure's space: metres, Y up, facing +Z.
+    pub pivot: [f32; 3],
+    pub paint: &'static [Paint],
+}
+
+pub(crate) struct Design {
+    pub key: &'static str,
+    #[allow(dead_code)]
+    pub triangles: u32,
+    /// Height of the highest point (ear, horn or crest tip) above the soles.
+    pub top: f32,
+    /// Where the hand holds a tool, from the shoulder.
+    pub hand: [f32; 3],
+    pub parts: &'static [Piece],
+}
+
+impl Design {
+    /// The right shoulder joint.
+    pub(crate) fn shoulder(&self) -> [f32; 3] {
+        self.parts
+            .iter()
+            .find(|p| p.role == Role::Arm(1.))
+            .map_or([0.25, 1.4, 0.], |p| p.pivot)
+    }
+}
+
+pub(crate) use crate::cast_data::DESIGNS;
+
+/// The scale each resident's modelled design is drawn at, by resident id;
+/// `None` for a block figure. `animate` reads it for the camera-distance
+/// growth it applies to every resident.
+#[derive(Resource, Default)]
+pub struct Scales(pub Vec<Option<f32>>);
+
+/// How tall the two machine designs stand in the world, crest tip included.
+/// These match the block figures they replace (drawn at scale 4 on builds
+/// about 2.45 m and 2.25 m tall), so the Icons stay the giants they were.
+const SUNBEAM_HEIGHT: f32 = 10.;
+const FRAME_HEIGHT: f32 = 9.;
+
+/// Which design a resident wears, and the scale it is drawn at.
+///
+/// Beast-folk follow their authored body kind, and are modelled at their own
+/// height, so they are drawn as built. The Icons are named designs: Tanny's
+/// own references give the raven-like Sunbeam, and the dragon stands in for
+/// the amphibious salvage frame, the one Icon whose content names no animal.
+pub(crate) fn design_for(
+    person: &sim_core::Person,
+    kind: FigureKind,
+) -> Option<(&'static Design, f32)> {
+    let platform = person.machine.as_ref().map(|m| m.platform.as_str());
+    let key = match (platform, kind) {
+        (Some(p), _) if p.contains("Sunbeam") => "tanny",
+        (Some(p), _) if p.contains("amphibious") => "dragon",
+        (Some(_), _) => return None,
+        (None, FigureKind::Wolf) => "wolf",
+        (None, FigureKind::Fox) => "fox",
+        (None, FigureKind::Lynx) => "lynx",
+        _ => return None,
+    };
+    let design = DESIGNS.iter().find(|d| d.key == key)?;
+    let scale = match key {
+        "tanny" => SUNBEAM_HEIGHT / design.top,
+        "dragon" => FRAME_HEIGHT / design.top,
+        _ => 1.,
+    };
+    Some((design, scale))
+}
+
+fn path(key: &str) -> String {
+    format!("models/tango/cast/{key}.glb")
+}
+
+/// True when the design's file is where the asset server will look for it
+/// (the same roots Bevy tries, in its order).
+pub(crate) fn on_disk(key: &str) -> bool {
+    let roots = [
+        std::env::var_os("BEVY_ASSET_ROOT").map(std::path::PathBuf::from),
+        std::env::var_os("CARGO_MANIFEST_DIR").map(std::path::PathBuf::from),
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|p| p.to_path_buf())),
+    ];
+    roots
+        .into_iter()
+        .flatten()
+        .next()
+        .is_some_and(|root| root.join("assets").join(path(key)).is_file())
+}
+
+/// False under `--no-cast`, which keeps every resident a block figure.
+pub(crate) fn enabled() -> bool {
+    !std::env::args().any(|a| a == "--no-cast")
+}
+
+/// The colours a resident brings to a design's slots.
+pub(crate) struct Dress {
+    pub coat: Handle<StandardMaterial>,
+    pub cloth: Handle<StandardMaterial>,
+    pub body: Handle<StandardMaterial>,
+    pub pale: Handle<StandardMaterial>,
+    pub ink: Handle<StandardMaterial>,
+}
+
+/// Legs hang from `Limb`, which `animate` moves as if the hip were 0.7 m up
+/// with the limb's centre 0.35 m below it. A mount shifts that frame to the
+/// design's own hip, and the mesh sits 0.35 m above the limb's centre, so the
+/// leg turns about its modelled hip joint whatever its length.
+const LIMB_HIP: f32 = 0.7;
+const LIMB_REACH: f32 = 0.35;
+
+/// Spawn resident `id` as `design`. Returns the entity of the right arm, to
+/// which the caller attaches the tools.
+pub(crate) fn spawn(
+    commands: &mut Commands,
+    server: &AssetServer,
+    mat: &mut dyn FnMut(u32) -> Handle<StandardMaterial>,
+    base: &Handle<Mesh>,
+    id: usize,
+    design: &'static Design,
+    scale: f32,
+    dress: &Dress,
+) -> (Entity, Entity) {
+    let mut right_arm = Entity::PLACEHOLDER;
+    let file = path(design.key);
+    let mut paint = |p: &Paint| match p {
+        Paint::Slot(Slot::Coat) => dress.coat.clone(),
+        Paint::Slot(Slot::Cloth) => dress.cloth.clone(),
+        Paint::Slot(Slot::Body) => dress.body.clone(),
+        Paint::Slot(Slot::Pale) => dress.pale.clone(),
+        Paint::Slot(Slot::Ink) => dress.ink.clone(),
+        Paint::Hex(c) => mat(*c),
+    };
+    let pieces: Vec<(&Piece, Vec<(Handle<Mesh>, Handle<StandardMaterial>)>)> = design
+        .parts
+        .iter()
+        .map(|piece| {
+            let prims = piece
+                .paint
+                .iter()
+                .enumerate()
+                .map(|(primitive, p)| {
+                    let label = GltfAssetLabel::Primitive {
+                        mesh: piece.mesh,
+                        primitive,
+                    };
+                    (server.load(label.from_asset(file.clone())), paint(p))
+                })
+                .collect();
+            (piece, prims)
+        })
+        .collect();
+    let root = commands
+        .spawn((
+            Figure(id),
+            Transform::from_scale(Vec3::splat(scale)),
+            Visibility::default(),
+        ))
+        .with_children(|c| {
+            // The activity disc under the feet, as for the block figures.
+            c.spawn((
+                Base(id),
+                Mesh3d(base.clone()),
+                MeshMaterial3d(dress.coat.clone()),
+                Transform::from_xyz(0., 0.04, 0.).with_scale(Vec3::new(1.7, 0.05, 1.7)),
+                bevy::light::NotShadowCaster,
+            ));
+            for (piece, prims) in &pieces {
+                let pivot = Vec3::from_array(piece.pivot);
+                let meshes = |parent: &mut ChildSpawnerCommands, at: Vec3| {
+                    for (mesh, material) in prims {
+                        parent.spawn((
+                            Mesh3d(mesh.clone()),
+                            MeshMaterial3d(material.clone()),
+                            Transform::from_translation(at),
+                        ));
+                    }
+                };
+                match piece.role {
+                    Role::Body => meshes(c, pivot),
+                    Role::Head | Role::Tail => {
+                        let amp = if piece.role == Role::Tail {
+                            [0.03, 0.006]
+                        } else {
+                            [0., 0.008]
+                        };
+                        c.spawn((
+                            Sway {
+                                id,
+                                amp,
+                                home: pivot,
+                            },
+                            Transform::from_translation(pivot),
+                            Visibility::default(),
+                        ))
+                        .with_children(|part| meshes(part, Vec3::ZERO));
+                    }
+                    Role::Leg(side) => {
+                        c.spawn((
+                            Transform::from_xyz(0., pivot.y - LIMB_HIP, pivot.z),
+                            Visibility::default(),
+                        ))
+                        .with_children(|mount| {
+                            mount
+                                .spawn((
+                                    Limb(id, side),
+                                    Transform::from_xyz(pivot.x, LIMB_HIP - LIMB_REACH, 0.),
+                                    Visibility::default(),
+                                ))
+                                .with_children(|limb| meshes(limb, Vec3::Y * LIMB_REACH));
+                        });
+                    }
+                    Role::Arm(side) => {
+                        let arm = c
+                            .spawn((
+                                crate::activity::Arm(id, side),
+                                Transform::from_translation(pivot),
+                                Visibility::default(),
+                            ))
+                            .with_children(|arm| meshes(arm, Vec3::ZERO))
+                            .id();
+                        if side > 0. {
+                            right_arm = arm;
+                        }
+                    }
+                }
+            }
+        })
+        .id();
+    (root, right_arm)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every design has the parts the animation hangs on, feet on the
+    /// ground plane and legs that pivot at a hip above the knee.
+    #[test]
+    fn cast_designs() {
+        assert!(DESIGNS.len() >= 5);
+        for d in DESIGNS {
+            let count = |want: fn(&Role) -> bool| d.parts.iter().filter(|p| want(&p.role)).count();
+            assert_eq!(count(|r| *r == Role::Body), 1, "{}", d.key);
+            assert_eq!(count(|r| *r == Role::Head), 1, "{}", d.key);
+            assert_eq!(count(|r| matches!(r, Role::Leg(_))), 2, "{}", d.key);
+            assert_eq!(count(|r| matches!(r, Role::Arm(_))), 2, "{}", d.key);
+            for p in d.parts {
+                assert!(!p.paint.is_empty(), "{}", d.key);
+                match p.role {
+                    Role::Leg(s) | Role::Arm(s) => {
+                        assert_eq!(p.pivot[0].signum(), s, "{}", d.key);
+                        assert!(p.pivot[1] > 0.4 && p.pivot[1] < d.top, "{}", d.key);
+                    }
+                    Role::Head => assert!(p.pivot[1] > d.top * 0.6, "{}", d.key),
+                    _ => {}
+                }
+            }
+            assert!(d.hand[1] < -0.3, "{}", d.key);
+            // The file ships with the preview.
+            let file = format!("{}/assets/{}", env!("CARGO_MANIFEST_DIR"), path(d.key));
+            assert!(std::path::Path::new(&file).is_file(), "{file}");
+        }
+    }
+
+    /// The table agrees with the files: each part's mesh has one primitive
+    /// per paint entry, in material order, and its node sits at the pivot.
+    /// A mismatch would load as a missing or wrongly coloured part.
+    #[test]
+    fn cast_files_match_table() {
+        for d in DESIGNS {
+            let file = format!("{}/assets/{}", env!("CARGO_MANIFEST_DIR"), path(d.key));
+            let data = std::fs::read(&file).unwrap();
+            let len = u32::from_le_bytes(data[12..16].try_into().unwrap()) as usize;
+            let doc: serde_json::Value = serde_json::from_slice(&data[20..20 + len]).unwrap();
+            let nodes = doc["nodes"].as_array().unwrap();
+            assert_eq!(nodes.len(), d.parts.len(), "{}", d.key);
+            for p in d.parts {
+                let node = nodes
+                    .iter()
+                    .find(|n| n["mesh"].as_u64() == Some(p.mesh as u64))
+                    .unwrap_or_else(|| panic!("{}: no node for mesh {}", d.key, p.mesh));
+                let at: Vec<f32> = node["translation"].as_array().map_or(vec![0.; 3], |t| {
+                    t.iter().map(|v| v.as_f64().unwrap() as f32).collect()
+                });
+                for k in 0..3 {
+                    assert!((at[k] - p.pivot[k]).abs() < 0.002, "{} {:?}", d.key, p.role);
+                }
+                let prims = doc["meshes"][p.mesh]["primitives"].as_array().unwrap();
+                assert_eq!(prims.len(), p.paint.len(), "{} {:?}", d.key, p.role);
+                for (prim, paint) in prims.iter().zip(p.paint) {
+                    assert!(prim["attributes"]["NORMAL"].is_u64(), "{}", d.key);
+                    let material = prim["material"].as_u64().unwrap() as usize;
+                    let name = doc["materials"][material]["name"].as_str().unwrap();
+                    let name = name.rsplit('/').next().unwrap().to_lowercase();
+                    let want = match paint {
+                        Paint::Slot(s) => format!("slot:{s:?}").to_lowercase(),
+                        Paint::Hex(c) => format!("hex:{c:06x}"),
+                    };
+                    assert!(name.starts_with(&want), "{}: {name} is not {want}", d.key);
+                }
+            }
+        }
+    }
+
+    /// Who wears what: beast-folk by body kind at their modelled size, the
+    /// two named Icons at the height of the figures they replace, and
+    /// everyone else no design at all.
+    #[test]
+    fn cast_residents() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let content = &sim.state().data;
+        let mut worn = std::collections::BTreeMap::new();
+        for p in &content.people {
+            let kind = if p.machine.is_some() {
+                FigureKind::Machine
+            } else {
+                crate::figure::body_kind(p.body)
+            };
+            match design_for(p, kind) {
+                Some((d, scale)) => {
+                    *worn.entry(d.key).or_insert(0) += 1;
+                    let tall = d.top * scale;
+                    if p.machine.is_some() {
+                        assert!((8.0..=10.5).contains(&tall), "{}: {tall}", p.name);
+                    } else {
+                        assert!((1.7..=2.3).contains(&tall), "{}: {tall}", p.name);
+                    }
+                }
+                None => assert!(!matches!(
+                    kind,
+                    FigureKind::Wolf | FigureKind::Fox | FigureKind::Lynx
+                )),
+            }
+        }
+        assert_eq!(worn.get("tanny"), Some(&1));
+        assert_eq!(worn.get("dragon"), Some(&1));
+        for key in ["wolf", "fox", "lynx"] {
+            assert!(worn.get(key).copied().unwrap_or(0) >= 10, "{key}: {worn:?}");
+        }
+    }
+
+    /// The identity colour stays on cloth: no beast design paints head,
+    /// tail or bare limbs with the coat slot.
+    #[test]
+    fn cast_coat_is_cloth() {
+        for d in DESIGNS
+            .iter()
+            .filter(|d| matches!(d.key, "wolf" | "fox" | "lynx"))
+        {
+            for p in d.parts {
+                if matches!(p.role, Role::Head | Role::Tail | Role::Leg(_)) {
+                    assert!(!p.paint.contains(&Paint::Slot(Slot::Coat)), "{}", d.key);
+                }
+            }
+            assert!(
+                d.parts
+                    .iter()
+                    .any(|p| p.paint.contains(&Paint::Slot(Slot::Coat)))
+            );
+        }
+    }
+}

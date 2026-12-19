@@ -411,6 +411,7 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
+    server: Res<AssetServer>,
 ) {
     let d = &feed.data;
     commands.spawn((
@@ -1252,7 +1253,80 @@ pub fn setup(
         shrub: Some(mat(0x70834b)),
     });
     commands.insert_resource(crate::ambient::PineMesh(pine.clone()));
+    let mut cast_scales = crate::cast::Scales(vec![None; d.people.len()]);
+    let use_cast = crate::cast::enabled();
     for p in &d.people {
+        // A modelled design, where this resident has one and its file is
+        // there; otherwise the block figures below.
+        let kind = if p.machine.is_some() {
+            crate::figure::FigureKind::Machine
+        } else {
+            crate::figure::body_kind(p.body)
+        };
+        if let Some((design, scale)) = crate::cast::design_for(p, kind)
+            .filter(|(design, _)| use_cast && crate::cast::on_disk(design.key))
+        {
+            let tones = crate::figure::model(kind);
+            let dress = crate::cast::Dress {
+                coat: mat(crate::style::COATS[p.id % crate::style::COATS.len()]),
+                cloth: mat(crate::figure::CLOTH),
+                body: mat(tones.body_tone(p.id)),
+                pale: mat(tones.pale),
+                ink: mat(0x191619),
+            };
+            let (root, arm) = crate::cast::spawn(
+                &mut commands,
+                &server,
+                &mut mat,
+                &rock,
+                p.id,
+                design,
+                scale,
+                &dress,
+            );
+            cast_scales.0[p.id] = Some(scale);
+            // What the resident carries, placed against this design's back
+            // and hip, and the tools in its right hand.
+            let [sx, sy, sz] = design.shoulder();
+            let packs = [
+                (0, 0x8a6a44, Vec3::new(0., sy - 0.2, sz - 0.33)),
+                (2, 0xe4b93b, Vec3::new(0., sy - 0.4, sz - 0.28)),
+                (1, 0xf2dec0, Vec3::new(-sx - 0.16, sy - 0.62, sz)),
+            ];
+            for (slot, colour, at) in packs {
+                let pack = commands
+                    .spawn((
+                        crate::activity::Pack(p.id, slot),
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(mat(colour)),
+                        Transform::from_translation(at),
+                        Visibility::Hidden,
+                    ))
+                    .id();
+                commands.entity(root).add_child(pack);
+            }
+            for (tool, parts) in crate::activity::implements() {
+                let held = commands
+                    .spawn((
+                        crate::activity::Tool(p.id, tool),
+                        Transform::from_translation(design.hand.into()),
+                        Visibility::Hidden,
+                    ))
+                    .id();
+                for (colour, at, size) in parts {
+                    let piece = commands
+                        .spawn((
+                            Mesh3d(cube.clone()),
+                            MeshMaterial3d(mat(colour)),
+                            Transform::from_translation(at).with_scale(size),
+                        ))
+                        .id();
+                    commands.entity(held).add_child(piece);
+                }
+                commands.entity(arm).add_child(held);
+            }
+            continue;
+        }
         let raven = p
             .machine
             .as_ref()
@@ -1763,6 +1837,7 @@ pub fn setup(
                 }
             });
     }
+    commands.insert_resource(cast_scales);
 }
 
 #[derive(Component)]
