@@ -209,41 +209,110 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
                 start = time.monotonic()
                 p = subprocess.Popen(args + flags, cwd=cwd, env=env, stdout=f,
                                      stderr=subprocess.STDOUT, **group)
-            procs.append((pkg, name, log, args, cwd, env, pool.submit(wait_test, p, start, timeout)))
+            procs.append((pkg, name, log, args, cwd, env, p, pool.submit(wait_test, p, start, timeout)))
         rows, ok = [], True
-        for pkg, name, log, args, cwd, env, future in procs:
-            rc, elapsed = future.result()
-            with open(log, encoding="utf-8", errors="replace") as f:
-                text = f.read()
-            timings.extend((float(seconds), pkg, name, test)
-                           for test, seconds in RESULT_LINE.findall(text) if seconds)
-            res = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", text)
-            passed = sum(int(r[1]) for r in res)
-            failed = sum(int(r[2]) for r in res)
+        heartbeat = float(os.environ.get("ISLE_PROGRESS_SECS") or 10)
+        last_say = time.monotonic()
+
+        def out(line):
+            nonlocal last_say
+            say(line)
+            last_say = time.monotonic()
+
+        live = {}  # log -> [offset, partial line, planned, passed, failed, ignored, warned]
+        for pkg, name, log, args, cwd, env, p, future in procs:
+            live[log] = [0, "", None, 0, 0, 0, set()]
+
+        def read_new(pkg, name, log):
+            st = live[log]
+            try:
+                with open(log, "rb") as f:
+                    f.seek(st[0])
+                    data = f.read()
+            except OSError:
+                return
+            st[0] += len(data)
+            buf = st[1] + data.decode("utf-8", errors="replace")
+            *lines, st[1] = buf.split("\n")
+            for line in lines:
+                line = line.rstrip("\r")
+                m = re.match(r"running (\d+) tests?\b", line)
+                if m:
+                    st[2] = (st[2] or 0) + int(m.group(1))
+                    continue
+                m = re.match(r"test (.+?) \.\.\. (ok|FAILED|ignored)", line)
+                if m:
+                    if m.group(2) == "ok":
+                        st[3] += 1
+                    elif m.group(2) == "ignored":
+                        st[5] += 1
+                    else:
+                        st[4] += 1
+                        out(f"[{label}] FAILED {pkg}/{name} {m.group(1)}")
+                    continue
+                m = re.match(r"test (.+?) has been running for over 60 seconds", line)
+                if m and line not in st[6]:
+                    st[6].add(line)
+                    out(f"[{label}] {pkg}/{name} {line}")
+
+        def report_failure(log, text, rc):
+            lines = text.splitlines()
             if rc is None:
-                failed = max(1, failed)
-                timeouts[log] = (args, cwd, env, text)
-            if rc != 0 or failed:
-                ok = False
-            rows.append((pkg, name, passed, failed, elapsed, rc, log))
+                show_unfinished(*timeouts[log])
+                say("\n".join("      " + line for line in lines[-40:]))
+            else:
+                start = next((i for i, l in enumerate(lines) if l.strip() == "failures:"), max(0, len(lines) - 40))
+                say("\n".join("      " + l for l in lines[start:start + 60]))
+                # Long panic output can push libtest's list of failed names past the excerpt.
+                for i in range(start + 60, len(lines)):
+                    if lines[i].strip() == "failures:":
+                        say("\n".join("      " + l for l in lines[i:]))
+                        break
+            out(f"      full log: {log}")
+
+        pending = list(procs)
+        while pending:
+            for item in list(pending):
+                pkg, name, log, args, cwd, env, p, future = item
+                read_new(pkg, name, log)
+                if p.poll() is None and not future.done():
+                    continue
+                pending.remove(item)
+                rc, elapsed = future.result()
+                read_new(pkg, name, log)
+                with open(log, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+                timings.extend((float(seconds), pkg, name, test)
+                               for test, seconds in RESULT_LINE.findall(text) if seconds)
+                res = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", text)
+                passed = sum(int(r[1]) for r in res)
+                failed = sum(int(r[2]) for r in res)
+                if rc is None:
+                    failed = max(1, failed)
+                    timeouts[log] = (args, cwd, env, text)
+                if rc != 0 or failed:
+                    ok = False
+                rows.append((pkg, name, passed, failed, elapsed, rc, log))
+                mark = "TIME" if rc is None else "FAIL" if rc or failed else "ok"
+                out(f"[{label}] {len(rows)}/{len(procs)} {mark} {pkg}/{name} "
+                    f"{passed} passed {failed} failed {elapsed:.1f}s")
+                if mark != "ok":
+                    report_failure(log, text, rc)
+            if pending:
+                time.sleep(0.5)
+                now = time.monotonic()
+                if now - last_say >= heartbeat:
+                    done = list(live.values())
+                    running = " ".join(
+                        f"{pkg}/{name} {live[log][3] + live[log][4] + live[log][5]}/"
+                        f"{live[log][2] if live[log][2] is not None else '?'}"
+                        for pkg, name, log, *_ in pending)
+                    out(f"[{label}] {now - t0:.0f}s elapsed, {sum(s[3] for s in done)} passed, "
+                        f"{sum(s[4] for s in done)} failed so far; running: {running}")
     say(f"[{label}] {sum(r[2] for r in rows)} passed, {sum(r[3] for r in rows)} failed, wall {time.monotonic() - t0:.1f}s")
     for pkg, name, passed, failed, secs, rc, log in sorted(rows, key=lambda r: -r[4]):
         mark = "TIME" if rc is None else "FAIL" if rc or failed else "ok  "
         say(f"  {mark} {pkg}/{name:<24} {passed:4d} passed {failed} failed {secs:6.1f}s")
-        if mark == "TIME":
-            show_unfinished(*timeouts[log])
-            say("\n".join("      " + line for line in timeouts[log][-1].splitlines()[-40:]))
-            say(f"      full log: {log}")
-        elif mark == "FAIL":
-            lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
-            start = next((i for i, l in enumerate(lines) if l.strip() == "failures:"), max(0, len(lines) - 40))
-            say("\n".join("      " + l for l in lines[start:start + 60]))
-            # Long panic output can push libtest's list of failed names past the excerpt.
-            for i in range(start + 60, len(lines)):
-                if lines[i].strip() == "failures:":
-                    say("\n".join("      " + l for l in lines[i:]))
-                    break
-            say(f"      full log: {log}")
     if timings:
         say(f"[{label}] slowest tests")
         for seconds, pkg, name, test in sorted(timings, reverse=True)[:5]:
