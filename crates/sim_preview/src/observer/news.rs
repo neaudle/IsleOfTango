@@ -50,6 +50,7 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
                 Highlights
             }
             ("visit", "arrived") => Arrivals,
+            ("housing", _) => Highlights,
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
@@ -154,7 +155,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
         ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
-        ("sledge-refit", _, _) => e.detail.clone(),
+        ("sledge-refit" | "housing", _, _) => e.detail.clone(),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
             Payload::Activity {

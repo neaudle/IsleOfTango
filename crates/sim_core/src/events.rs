@@ -64,6 +64,11 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    RoomMove {
+        from: Id,
+        to: Id,
+        thing: u32,
+    },
     /// A stage in the story of one lost thing (`lost_found.rs`): whose it is,
     /// where it was left, who found it, who saw it set down and named the
     /// owner, and the counter shelf it waits on, as far as each is known.

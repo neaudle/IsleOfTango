@@ -1,0 +1,16 @@
+key = "bay-council-bedroom"
+name = "Council upstairs bedroom"
+town = "bay"
+building = "east-7"
+parent = "bay-council"
+outdoor = false
+width = 20.0
+depth = 22.0
+portal = "stairs"
+private = true
+beds = [[0.0, -8.0]]
+x = 20410.0
+y = 40.0
+z = 4.0
+capacity = 1
+temperature = 19

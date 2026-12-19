@@ -31,6 +31,7 @@ mod pastimes;
 mod persistence;
 mod potluck;
 mod production;
+mod room_move;
 mod second_trade;
 mod sites;
 mod skills;
@@ -232,6 +233,7 @@ impl Sim {
                 batch.retain(|&i| !self.keep_potluck(i));
             }
             batch.retain(|&i| !self.work_surge(i));
+            batch.retain(|&i| !self.consider_room_move(i));
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
             let evaluate = |&i: &Id| self.choose(i);

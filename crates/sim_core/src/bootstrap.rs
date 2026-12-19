@@ -329,6 +329,20 @@ impl Sim {
                 }
             }
         }
+        if let Some((p, item)) = data
+            .people
+            .iter()
+            .find(|p| p.name == "Joy Lim")
+            .zip(data.item_id("mending-kit"))
+        {
+            things.push(made(
+                &data,
+                item,
+                Owner::Person(p.id),
+                Place::Room(p.home),
+                things.len(),
+            ));
+        }
         // Friendships the island starts with: both sides already trust each other.
         let pairs: Vec<(Id, Id)> = agents
             .iter()
@@ -374,6 +388,8 @@ impl Sim {
                 ecology: Default::default(),
                 potluck: Default::default(),
                 visits: Default::default(),
+                room_move_decided: Default::default(),
+                room_claim: None,
                 surge: None,
                 seasonal: Default::default(),
                 lost: Default::default(),

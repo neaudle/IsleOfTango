@@ -799,6 +799,10 @@ pub struct State {
     pub(super) potluck: potluck::Potlucks,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) visits: BTreeMap<Id, visits::Visit>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) room_move_decided: BTreeSet<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) room_claim: Option<room_move::RoomClaim>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) surge: Option<surge::Surge>,
     #[serde(default, skip_serializing_if = "second_trade::Seasonal::is_empty")]

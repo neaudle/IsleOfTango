@@ -338,29 +338,31 @@ impl Frame {
         self.minute as f64 + (self.fraction + dt).min(1.)
     }
 }
+type PublishedFrame = (Arc<Frame>, Arc<Content>);
+
 #[derive(Resource)]
 pub struct Feed {
     pub seed: u64,
-    pub data: Content,
+    pub data: Arc<Content>,
     pub network: Arc<sim_core::geography::network::RoadNetwork>,
     /// The one ground every thing in the scene stands on.
     pub ground: Arc<sim_core::geography::ground::Ground>,
     pub view: Arc<Frame>,
     pub fleet: crate::ferry::Fleet,
     pub input: SyncSender<Cmd>,
-    latest: Arc<Mutex<Arc<Frame>>>,
+    latest: Arc<Mutex<PublishedFrame>>,
 }
 impl Feed {
     pub fn refresh(&mut self) {
-        if let Ok(f) = self.latest.try_lock() {
-            self.view = f.clone()
+        if let Ok(published) = self.latest.try_lock() {
+            (self.view, self.data) = published.clone();
         }
         self.fleet.refresh(&self.data, &self.view);
     }
     pub fn at(seed: u64, minute: u64) -> Self {
         let mut sim = Sim::new(seed, VILLAGE);
         sim.advance(minute);
-        let data = sim.state().data.clone();
+        let data = Arc::new(sim.state().data.clone());
         crate::terrain::dig_harbours(
             &data
                 .settlements
@@ -372,7 +374,8 @@ impl Feed {
         let network = sim.roads().clone();
         let mut circles = CircleCache::default();
         let view = Arc::new(Frame::read_cached(&sim, 0, &mut circles));
-        let latest = Arc::new(Mutex::new(view.clone()));
+        let latest = Arc::new(Mutex::new((view.clone(), data.clone())));
+        let mut live_data = data.clone();
         let output = latest.clone();
         let (input, rx) = mpsc::sync_channel(32);
         thread::spawn(move || {
@@ -443,7 +446,16 @@ impl Feed {
                     f.cost = cost;
                     if let Ok(mut out) = output.try_lock() {
                         retry = false;
-                        *out = Arc::new(f);
+                        let current = &sim.state().data;
+                        if live_data
+                            .people
+                            .iter()
+                            .zip(&current.people)
+                            .any(|(old, new)| old.home != new.home)
+                        {
+                            live_data = Arc::new(current.clone());
+                        }
+                        *out = (Arc::new(f), live_data.clone());
                         published = Instant::now()
                     } else {
                         retry = true;
