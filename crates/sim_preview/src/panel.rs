@@ -597,7 +597,10 @@ fn calendar(minute: u64) -> String {
 pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Space", "Pause or resume the island"),
     ("Right arrow", "Step one minute"),
-    ("1 to 6", "Set the speed (1×, 5×, 10×, 50×, 100×, max)"),
+    (
+        "1 to 9",
+        "Set the speed (1×, 5×, 10×, 50×, 100×, 200×, 500×, 1000×, max)",
+    ),
     ("F", "Follow and inspect the selected resident"),
     ("Escape", "Stop following and close the inspector"),
     ("WASD", "Pan the camera"),
@@ -2476,7 +2479,7 @@ mod tests {
         for key in [
             "Space",
             "Right arrow",
-            "1 to 6",
+            "1 to 9",
             "F",
             "Escape",
             "R",
@@ -2519,7 +2522,7 @@ mod tests {
         let rows: &[(&str, &str)] = &[
             ("Space", "Space"),
             ("ArrowRight", "Right arrow"),
-            ("speed_for_key", "1 to 6"),
+            ("speed_for_key", "1 to 9"),
             ("KeyF", "F"),
             ("Escape", "Escape"),
             ("KeyR", "R"),
