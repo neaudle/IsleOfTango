@@ -187,6 +187,13 @@ fn main() {
         ..default()
     });
     if capturing {
+        // The screenshot runs on a fixed frame. On a cold shader cache the UI
+        // can already draw while the depth and world pipelines are still queued.
+        // Finish compiling each visible pipeline before drawing that frame.
+        plugins = plugins.set(bevy::render::RenderPlugin {
+            synchronous_pipeline_compilation: true,
+            ..default()
+        });
         // Pipelined rendering draws on a second thread. When the app quits, the
         // main thread waits for that thread to hand its work back, and on macOS
         // the two sometimes wait on each other forever: the screenshot is saved
@@ -839,20 +846,64 @@ fn control(
     v.focus = v.focus.lerp(v.aim, alpha);
     v.span += (v.zoom - v.span) * alpha;
     let (mut camera, mut proj) = cam.into_inner();
-    if let Projection::Orthographic(p) = &mut *proj {
+    *camera = main_camera_transform(&v, &mut proj);
+}
+
+fn main_camera_transform(v: &View, proj: &mut Projection) -> Transform {
+    if let Projection::Orthographic(p) = proj {
         p.far = v.span * 3. + 5000.;
         p.scaling_mode = bevy::camera::ScalingMode::FixedVertical {
             viewport_height: v.span,
         };
     }
-    let dir = rot * Vec3::new(0., v.tilt.sin(), v.tilt.cos());
-    *camera = Transform::from_translation(v.focus + dir * (v.span * 0.95 + 20.))
-        .looking_at(v.focus, Vec3::Y)
+    let dir = Quat::from_rotation_y(v.yaw) * Vec3::new(0., v.tilt.sin(), v.tilt.cos());
+    Transform::from_translation(v.focus + dir * (v.span * 0.95 + 20.)).looking_at(v.focus, Vec3::Y)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn streetzoom_keeps_ground_and_buildings_in_view() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let data = &sim.state().data;
+        let ground = sim_core::geography::ground::Ground::new(42, data);
+        let focus = Vec3::new(560., 0., 330.);
+        let terrain = focus.with_y(terrain::surface(&ground, 560., 330.) as f32);
+        let street = data
+            .streets()
+            .iter()
+            .map(|s| world(s.a).midpoint(world(s.b)))
+            .min_by_key(|p| p.distance_squared(focus) as u32)
+            .unwrap();
+        let building = data
+            .rooms
+            .iter()
+            .filter(|r| !r.outdoor && r.building != "outside" && r.z == 0.)
+            .map(center)
+            .min_by_key(|p| p.distance_squared(focus) as u32)
+            .unwrap();
+        let mut projection = main_projection();
+        for span in (140..=300).rev() {
+            let view = View {
+                focus,
+                span: span as f32,
+                tilt: 0.75,
+                ..default()
+            };
+            let camera = main_camera_transform(&view, &mut projection);
+            projection.update(1440., 900.);
+            let clip = projection.get_clip_from_view() * camera.to_matrix().inverse();
+            for point in [terrain, street, building, building + Vec3::Y * 6.] {
+                let ndc = clip.project_point3(point);
+                assert!(
+                    ndc.x.abs() < 1. && ndc.y.abs() < 1. && (0.0..1.).contains(&ndc.z),
+                    "span {span}, point {point}, ndc {ndc}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn reset_camera_restores_defaults_and_keeps_ui_state() {

@@ -412,6 +412,14 @@ fn approximate_aleutian_light_has_shorter_and_lower_winter_days() {
     assert!(solar_elevation(172 * 1440 + 300) > solar_elevation(300));
 }
 
+pub fn main_projection() -> Projection {
+    Projection::Orthographic(OrthographicProjection {
+        near: -3000.,
+        far: 5000.,
+        ..OrthographicProjection::default_3d()
+    })
+}
+
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -426,11 +434,7 @@ pub fn setup(
         bevy::core_pipeline::prepass::DepthPrepass,
         bevy_egui::PrimaryEguiContext,
         DistanceFog::default(),
-        Projection::Orthographic(OrthographicProjection {
-            near: -3000.,
-            far: 5000.,
-            ..OrthographicProjection::default_3d()
-        }),
+        main_projection(),
         Transform::from_xyz(500., 750., 850.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.insert_resource(GlobalAmbientLight {
