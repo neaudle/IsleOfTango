@@ -5,8 +5,7 @@ These rules apply to every agent (Claude Code, Codex, runner workers) and to man
 ## Core rules (only the operator changes these)
 
 1. **Don't spend the operator's money.** No purchases, paid plans, trials, credits, paid assets, fonts or licences, and no paid or metered services or APIs (paid AI image, 3D, video or render generators such as the Blender MCP `generate_3d`, `generate_image`, `generate_video` and `render_cloud`; cloud builds; hosting), even when a free tier seems to cover it. Only the operator's existing Claude and ChatGPT subscriptions are used. Use free assets whose licence allows use in the game, and note where each came from. If something seems to need money, stop and ask; don't look for a workaround that spends it.
-2. **Don't destroy work that has no backup.** Never force-push `main`. Don't delete or overwrite someone else's uncommitted edits, worktrees or branches.
-3. **Keep the reference repository private.** The reference repository (`Refs/` in the project folder) and everything in it may be read and used for direction, but never copied into the game or the runner, committed to another repository, uploaded or published, and never name who made its contents in the game or the repositories.
+2. **Keep the reference repository private.** The reference repository (`Refs/` in the project folder) and everything in it may be read and used for direction, but never copied into the game or the runner, committed to another repository, uploaded or published, and never name who made its contents in the game or the repositories.
 
 No agent, job or runner step may weaken, remove or work around these rules. Everything below is a default.
 
