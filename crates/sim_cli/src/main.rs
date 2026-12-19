@@ -1,5 +1,6 @@
 mod audit;
 mod chronicle;
+mod follow;
 mod logbook;
 mod social;
 mod storage;
@@ -261,6 +262,10 @@ Reports (off by default)
   --logbook         Show voyages and harbor news.
   --social          Show relationships, disputes and gossip.
   --follow NAME     Narrate a resident's days or filter stories and ledgers.
+                    Part of a name picks the first match and says which.
+  --list-residents  Print each resident's index, name and home settlement, then exit.
+                    The index is what sim_doctor --resident and the preview's
+                    --capture-resident take.
   --search TEXT     Find matching events.
   --trace ID        Trace an event through its causes.
   --limit N         Limit results (default 30, or 5 with --logbook).
@@ -274,6 +279,7 @@ struct Args<'a> {
     workers: usize,
     bench: bool,
     original: bool,
+    list_residents: bool,
     load: Option<&'a str>,
     save: Option<&'a str>,
     output: Output<'a>,
@@ -307,7 +313,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
                 values.entry(flag).or_insert(value()?);
             }
             "--bench" | "--original" | "--brief" | "--report" | "--audit" | "--roads"
-            | "--chronicle" | "--stories" | "--logbook" | "--social" => {}
+            | "--chronicle" | "--stories" | "--logbook" | "--social" | "--list-residents" => {}
             _ => return Err(format!("unknown flag {flag} (try --help)").into()),
         }
     }
@@ -331,6 +337,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
         workers,
         bench,
         original: has("--original"),
+        list_residents: has("--list-residents"),
         load: val("--load"),
         save: val("--save"),
         output: Output {
@@ -364,6 +371,7 @@ fn main() -> Result<()> {
         workers,
         bench,
         original,
+        list_residents,
         load,
         save,
         mut output,
@@ -378,10 +386,12 @@ fn main() -> Result<()> {
             std::process::exit(2);
         }
     };
-    if let Some(path) = save {
+    if let Some(path) = save
+        && !list_residents
+    {
         storage::check_save_path(path)?;
     }
-    if bench {
+    if bench && !list_residents {
         for n in [15, VILLAGE, 100, 500, 1000] {
             for w in [1, workers] {
                 run(Sim::new(seed, n), days * 1440, w, Output::default())?;
@@ -394,7 +404,22 @@ fn main() -> Result<()> {
     } else {
         Sim::new(seed, if original { 15 } else { VILLAGE })
     };
+    if list_residents {
+        print!("{}", follow::list(&sim));
+        return Ok(());
+    }
     let request = &mut output.chronicle;
+    if let Some(name) = request.follow {
+        // Name a part-match or a miss, so the reader knows what is followed.
+        let filter = if request.logbook && !request.stories {
+            "logbook filter"
+        } else {
+            "stories filter"
+        };
+        if let Some(line) = follow::note_for(&sim, name, filter) {
+            eprintln!("sim_cli: {line}");
+        }
+    }
     if let Some(name) = request.follow
         && !request.stories
         && !request.logbook
