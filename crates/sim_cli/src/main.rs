@@ -8,11 +8,12 @@ mod stories;
 use audit::{Audit, audit_chunk};
 use chronicle::{Chronicle, Request};
 use sim_core::*;
-use std::{error::Error, fs, time::Instant};
+use std::{error::Error, fs, io::IsTerminal, time::Instant};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 #[derive(Default)]
 struct Output<'a> {
+    quiet: bool,
     history: Option<&'a str>,
     retain: u64,
     brief: bool,
@@ -20,6 +21,18 @@ struct Output<'a> {
     audit: bool,
     roads: bool,
     chronicle: Request<'a>,
+}
+
+// Minutes are relative to the start of this run, including when resuming a save.
+fn progress_line(previous: u64, now: u64, total: u64) -> Option<String> {
+    let days = total.div_ceil(1440);
+    if now == total {
+        Some(format!("day {days}/{days}"))
+    } else if now / 1440 > previous / 1440 {
+        Some(format!("day {}/{days}", now / 1440))
+    } else {
+        None
+    }
 }
 
 fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim> {
@@ -48,10 +61,12 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         .chronicle
         .wanted()
         .then(|| Chronicle::new(output.chronicle.clone()));
+    let progress = !output.quiet && std::io::stderr().is_terminal();
     let t = Instant::now();
     while sim.state().clock.now < end {
         let last = sim.state().stats.events;
-        let until = end.min(sim.state().clock.now + chunk);
+        let previous = sim.state().clock.now;
+        let until = end.min(previous + chunk);
         if sim.parallel {
             pool.install(|| sim.advance(until))
         } else {
@@ -69,6 +84,13 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
             storage::flush(c, &sim, last, output.retain, output.brief)?;
             io += t.elapsed().as_secs_f64()
         }
+        if progress && let Some(line) = progress_line(previous - start, until - start, end - start)
+        {
+            eprint!("\r{line}");
+        }
+    }
+    if progress && end > start {
+        eprintln!();
     }
     if let Some(a) = &tally {
         a.report(&sim, chunk)
@@ -76,22 +98,24 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
     if let Some(c) = &log {
         c.report(&sim)
     }
-    let elapsed = t.elapsed().as_secs_f64().max(1e-9);
-    let stats = &sim.state().stats;
-    let bytes = serde_json::to_vec(&sim.save_view())?.len();
-    println!(
-        "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} finish_ms={:.2} daily_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes}",
-        end - start,
-        (end - start) as f64 * 60. / elapsed,
-        (stats.decisions - before.decisions) as f64 / elapsed,
-        (stats.events - before.events) as f64 / elapsed,
-        sim.eval_ns as f64 / 1e6,
-        sim.commit_ns as f64 / 1e6,
-        sim.finish_ns as f64 / 1e6,
-        sim.daily_ns as f64 / 1e6,
-        io * 1000.,
-        sim.state().clock.queue.len()
-    );
+    if !output.quiet {
+        let elapsed = t.elapsed().as_secs_f64().max(1e-9);
+        let stats = &sim.state().stats;
+        let bytes = serde_json::to_vec(&sim.save_view())?.len();
+        println!(
+            "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} finish_ms={:.2} daily_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes}",
+            end - start,
+            (end - start) as f64 * 60. / elapsed,
+            (stats.decisions - before.decisions) as f64 / elapsed,
+            (stats.events - before.events) as f64 / elapsed,
+            sim.eval_ns as f64 / 1e6,
+            sim.commit_ns as f64 / 1e6,
+            sim.finish_ns as f64 / 1e6,
+            sim.daily_ns as f64 / 1e6,
+            io * 1000.,
+            sim.state().clock.queue.len()
+        );
+    }
     if output.report {
         print_report(&sim);
     }
@@ -244,6 +268,7 @@ Simulation
   --workers N       Use N worker threads (default available cores, capped at 8).
   --scenario NAME   Select the scenario (default and only option is village).
   --original        Start with 15 residents instead of 89.
+  --quiet           Hide daily progress and the final timing line.
   --bench           Benchmark several populations with one and N workers.
 
 Files (off by default)
@@ -312,8 +337,9 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
             "--scenario" | "--load" | "--save" | "--history" | "--follow" | "--search" => {
                 values.entry(flag).or_insert(value()?);
             }
-            "--bench" | "--original" | "--brief" | "--report" | "--audit" | "--roads"
-            | "--chronicle" | "--stories" | "--logbook" | "--social" | "--list-residents" => {}
+            "--quiet" | "--bench" | "--original" | "--brief" | "--report" | "--audit"
+            | "--roads" | "--chronicle" | "--stories" | "--logbook" | "--social"
+            | "--list-residents" => {}
             _ => return Err(format!("unknown flag {flag} (try --help)").into()),
         }
     }
@@ -341,6 +367,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
         load: val("--load"),
         save: val("--save"),
         output: Output {
+            quiet: has("--quiet"),
             history: val("--history"),
             retain: num("--retain").unwrap_or(0),
             brief: has("--brief"),
@@ -394,7 +421,15 @@ fn main() -> Result<()> {
     if bench && !list_residents {
         for n in [15, VILLAGE, 100, 500, 1000] {
             for w in [1, workers] {
-                run(Sim::new(seed, n), days * 1440, w, Output::default())?;
+                run(
+                    Sim::new(seed, n),
+                    days * 1440,
+                    w,
+                    Output {
+                        quiet: output.quiet,
+                        ..Output::default()
+                    },
+                )?;
             }
         }
         return Ok(());
@@ -461,6 +496,26 @@ mod default_workers_tests {
 #[cfg(test)]
 mod cli_args {
     use super::*;
+
+    #[test]
+    fn progress_line_updates_once_per_day() {
+        assert_eq!(progress_line(0, 360, 43200), None);
+        assert_eq!(
+            progress_line(16920, 17280, 43200).as_deref(),
+            Some("day 12/30")
+        );
+        assert_eq!(progress_line(17280, 17640, 43200), None);
+        assert_eq!(
+            progress_line(42840, 43200, 43200).as_deref(),
+            Some("day 30/30")
+        );
+    }
+
+    #[test]
+    fn progress_line_counts_a_partial_final_day() {
+        assert_eq!(progress_line(0, 1440, 1500).as_deref(), Some("day 1/2"));
+        assert_eq!(progress_line(1440, 1500, 1500).as_deref(), Some("day 2/2"));
+    }
 
     fn error(args: &[&str]) -> String {
         let args: Vec<_> = args.iter().map(|s| s.to_string()).collect();
