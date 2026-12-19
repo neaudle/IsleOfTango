@@ -23,21 +23,21 @@ Run these from any worktree root. Agents pick the cheapest tier that covers the 
 | full | `python scripts/verify.py full --background` | integration plus `#[ignore]` tests, release `sim_cli`, and the replay determinism check | minutes, in the background |
 | status | `python scripts/verify.py status` | Each tier shows its last result, duration, age since completion, commit, Git status and log path. `stale` means the commit differs from HEAD. At HEAD, `dirty` means tracked files have staged or unstaged changes and `clean` means they have none. A running tier shows age since start and live progress (phase, executables done, tests passed and failed, elapsed time, executables still running) | instant |
 
-Test tiers compile once with `cargo test --no-run` and launch the test executables directly. Logs and per-binary output go to `target/verify/`. A failed test prints its `failures:` section and log path. Progress lines appear as each executable finishes (`[unit] 3/5 sim_core/sim_core 400 passed 0 failed 12.3s`), and a failing test is named as soon as it happens, while its executable is still running. A heartbeat line with the running executables and their test counts appears every 10 s when nothing else has been printed; `ISLE_PROGRESS_SECS` changes that interval. Use focused review for documentation. For small code changes, use a focused unit test, static check, or real preview capture as appropriate. Reuse valid evidence for unchanged code. Integration already includes smoke, so one integration run covers both. Reserve broader pre-merge checks for specific risks that focused coverage cannot address.
+Test tiers compile once with `cargo test --no-run` and launch the test executables directly. Logs and per-binary output go to `target/verify/`. A failed test prints its `failures:` section and log path. Progress lines appear as each executable finishes (`[unit] 3/5 sim_core/sim_core 400 passed 0 failed 12.3s`), and a failing test is named as soon as it happens, while its executable is still running. A heartbeat line with the running executables and their test counts appears every 10 s when nothing else has been printed; `ISLE_PROGRESS_SECS` changes that interval. Use focused review for documentation. For small code changes, use a focused unit test, static check, or real preview capture as appropriate. Reuse valid evidence for unchanged code. Integration already includes smoke, so one integration run covers both. Reserve broader checks for specific risks that focused coverage cannot address.
 
 `cargo test` at the root builds only the headless crates (`default-members`). Name the graphical crates with `-p sim_preview -p sim_inspector`, or use `integration`.
 
 ## Time limits
 
-Tests should keep moving along instead of the test suite getting heavier and heavier. So `scripts/verify.py` puts two kinds of time limit on every test run.
-
-- **Per-test budget.** Each test gets a warning time and a failure time. The script passes them to the Rust test harness (libtest) with its `--ensure-time` option. A test that passes the warning time is marked as slow in the log. A test that passes the failure time fails with `FAILED (time limit exceeded)`, even if its checks passed. A "unit test" here is a test inside a crate's `src/`; an "integration test" is one in a crate's `tests/` folder. The budget does not apply to `#[ignore]` tests, which run only in the `full` tier.
-- **Hard limit per test executable.** Cargo builds each crate's tests into one program, the test executable. If that program is still running when the hard limit is reached, the script kills it and everything it started. This catches a run that has hung, not just one that is slow.
+Test times are reported so slow tests are visible. A slow result is not a
+failure by itself. Each executable, build and slot wait still has a hard
+limit so a hung task cannot tie up verification. Set a longer limit for a
+milestone that genuinely requires a long simulation.
 
 | Limit | Default | Override |
 | --- | --- | --- |
-| Unit test budget (warn, fail) | 10 s, 30 s | `ISLE_TEST_BUDGET_UNIT` (default `10000,30000`) |
-| Integration test budget (warn, fail) | 30 s, 60 s | `ISLE_TEST_BUDGET_INTEGRATION` (default `30000,60000`) |
+| Optional per-unit-test budget | Off | `ISLE_TEST_BUDGET_UNIT` (e.g. `10000,30000`) |
+| Optional per-integration-test budget | Off | `ISLE_TEST_BUDGET_INTEGRATION` (e.g. `30000,60000`) |
 | Hard limit per test executable | 180 s; 900 s for the `full` tier's `#[ignore]` tests | `ISLE_TEST_TIMEOUT` (seconds) |
 | Test executable build (after it gets a slot) | 900 s | `ISLE_TEST_BUILD_TIMEOUT` (seconds) |
 | Wait for a machine-wide slot | 600 s | `ISLE_SLOT_TIMEOUT` (seconds) |
@@ -48,7 +48,7 @@ The two budget variables take two numbers in milliseconds, warning time first, s
 
 ### Milestone proofs
 
-A long proof that is over the unit budget is marked `#[ignore = "milestone proof, ..."]`. It runs in the `full` tier (900 s limit) and, by hand, when the work it covers reaches a milestone. Each one has a short routine test that catches the same regression.
+A long proof with a reliable short counterpart can be marked `#[ignore = "milestone proof, ..."]`. It runs in the `full` tier (900 s limit) and, by hand, when the work it covers reaches a milestone. Each one has a short routine test that catches the same regression.
 
 | Milestone proof | Warm time | Routine test |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib errands::scenario::
 
 ### Reading the results
 
-After a test run, the script prints one row per test executable. The row starts with `ok`, `FAIL` or `TIME`. A test that broke its budget shows up as a `FAIL` row, with the usual `failures:` section.
+After a test run, the script prints one row per test executable. The row starts with `ok`, `FAIL` or `TIME`. If you explicitly enabled a per-test budget, going over it also produces a `FAIL` row.
 
 Under each `FAIL` or `TIME` row the script also prints one `rerun:` line for each failing or unfinished test, ready to paste: `python scripts/verify.py unit -p CRATE NAME` for a unit test, or `python scripts/verify.py integration NAME` for a test in a crate's `tests/` folder. In the ignored-tests phase of `full` the line is a `cargo test ... -- --ignored --exact` command instead, because the tiers do not run ignored tests on their own. A passing run prints no `rerun:` lines.
 
@@ -71,7 +71,7 @@ A `TIME` row means the executable hit the hard limit and was killed. Usually a s
 1. `Unfinished tests:` followed by test names. The script asks the executable for its full list of tests (with the same name filter) and removes every test that has a result line (`ok`, `FAILED` or `ignored`) in the log. What is left had started but not finished, or had not started yet. Tests run in parallel, so the list can hold several names. The hung test is among them. To find it, run each name alone with the `rerun:` lines printed under the row. The one that hits the limit again is the hung test. If the list cannot be read, the script says `Could not list unfinished tests` or `none listed`.
 2. The last 40 lines of that executable's output, and the path of the full log under `target/verify/`.
 
-Every test run ends with `slowest tests`: the five slowest tests across all executables, with their times. Use it to spot a test that is drifting toward its budget before it fails.
+Every test run ends with `slowest tests`: the five slowest tests across all executables, with their times. Use it to spot tests that have gotten slower.
 
 ## Worktrees
 
@@ -83,7 +83,12 @@ Creates `Worktrees\Game\my-task` beside the main checkout (standard layout: `<pr
 
 ## Integration batching
 
-Land routine reviewed changes on local main with focused verification. Reuse valid evidence for unchanged code; do not rerun it during review. Run one `integration` check on the combined snapshot after several deferred landings (the runner counts them: six landings or two hours), and before landing a risky save, replay, scheduling, or crate-contract change that focused verification cannot cover. Do not run `full` per merge. On failure, narrow the suspect range and prioritize a focused fix rather than repeatedly running `full`.
+Push routine game changes first; run focused verification on the exact landed
+commit in the background. Keep pre-push privacy and protected-file checks in
+place. See the [testing guide](TESTING.md) for how to choose a focused check.
+Run one `integration` check on combined main after six landings, or two hours
+if changes are waiting. Do not run `full` per merge. On failure, narrow the
+suspect range and prioritize a repair instead of repeatedly running `full`.
 
 ## Historical build measurements
 

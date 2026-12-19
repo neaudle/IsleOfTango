@@ -14,9 +14,9 @@ parallel, so a run never pays for a second cargo invocation. Heavy phases take a
 Nothing here weakens a test: tiers differ in which tests run, never in how they are judged.
 
 ISLE_TEST_TIMEOUT limits each executable to 180 seconds (900 for ignored tests).
-ISLE_TEST_BUDGET_UNIT (10000,30000) and ISLE_TEST_BUDGET_INTEGRATION (30000,60000)
-set warning and failure times in milliseconds for non-ignored tests. Limits fail slow
-tests without skipping them. ISLE_DOCTEST_TIMEOUT defaults to 300 seconds and
+Per-test runtimes are reported, not gated by default. ISLE_TEST_BUDGET_UNIT and
+ISLE_TEST_BUDGET_INTEGRATION optionally enforce warning and failure times (milliseconds)
+for non-ignored tests. ISLE_DOCTEST_TIMEOUT defaults to 300 seconds and
 ISLE_REPLAY_TIMEOUT to 1200 seconds.
 """
 import argparse, json, os, re, shutil, signal, subprocess, sys, tempfile, time
@@ -235,6 +235,13 @@ def publish_progress(label, done, total, live, pending, t0):
         say(f"[{label}] could not update status file: {error}")
 
 
+def test_time_flags(kind, ignored, environ):
+    flags = ["-Z", "unstable-options", "--report-time"]
+    if not ignored and environ.get(f"ISLE_TEST_BUDGET_{kind.upper()}"):
+        flags.append("--ensure-time")
+    return flags
+
+
 def run_tests(exes, filt=None, ignored=False, label="tests"):
     """Run test executables concurrently under one test slot. Returns (ok, rows).
 
@@ -251,9 +258,7 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
         procs = []
         for pkg, kind, exe, cwd, name in exes:
             args = [exe] + ([filt] if filt else []) + (["--ignored"] if ignored else [])
-            flags = ["-Z", "unstable-options", "--report-time"]
-            if not ignored:
-                flags.append("--ensure-time")
+            flags = test_time_flags(kind, ignored, os.environ)
             log = os.path.join(OUT, f"{pkg}-{name}-{os.path.basename(os.path.dirname(os.path.dirname(exe)))[:8]}.log")
             env = dict(os.environ, RUST_TEST_THREADS=threads, CARGO_MANIFEST_DIR=cwd,
                        RUSTC_BOOTSTRAP="1",

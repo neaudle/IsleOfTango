@@ -30,6 +30,15 @@ class VerifyBoundsTests(unittest.TestCase):
             with self.assertRaisesRegex(TimeoutError, "test compilation exceeded"):
                 verify.compile_tests(False, crates=["sim_core"])
 
+    def test_test_duration_is_reported_but_not_a_default_failure(self):
+        flags = verify.test_time_flags("unit", False, {})
+        self.assertIn("--report-time", flags)
+        self.assertNotIn("--ensure-time", flags)
+        env = {"ISLE_TEST_BUDGET_UNIT": "10000,30000"}
+        self.assertIn("--ensure-time", verify.test_time_flags("unit", False, env))
+        self.assertNotIn("--ensure-time", verify.test_time_flags("integration", False, env))
+        self.assertNotIn("--ensure-time", verify.test_time_flags("unit", True, env))
+
     def test_wait_for_build_slot_is_finite(self):
         with tempfile.TemporaryDirectory() as td, patch.object(verify, "LOCKDIR", td), patch.dict(
             verify.SLOTS, build=1
