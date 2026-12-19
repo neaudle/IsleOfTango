@@ -15,8 +15,12 @@ The Game queue pushes routine changes to main, then verifies the exact pushed
 commit in the background. A push is not a pass. If the check finds a real
 failure, the runner files a priority repair job against current main. The
 repair should confirm the problem still exists before editing. Runner and
-asset jobs keep their usual pre-landing checks. Game changes still go through
+asset jobs and explicit Direct work keep their usual pre-landing checks. Game changes still go through
 the privacy, protected-file and licensing safeguards before push.
+
+Open Runner’s **Verification** tab to see the exact commit being checked,
+recent results, and the evidence folder. The queue also checks combined
+Game main after six published landings or two hours with changes waiting.
 
 ## Choose one check worth running
 

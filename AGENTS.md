@@ -7,8 +7,8 @@ These rules apply to every agent (Claude Code, Codex, runner workers) and to man
 ## Guidelines
 
 - **Start here.** [HANDOFF.md](HANDOFF.md) lists what is open; [docs/README.md](docs/README.md) links the rest. How the code fits together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-- **Worktrees.** Work in your own worktree (`git worktree add ../Worktrees/Game/<task> -b <agent>/<task>`), so you don't collide with other sessions or the runner. Land on local `main` when the work is checked.
-- **Checking.** See the [testing guide](docs/TESTING.md) for choosing a focused check, inspecting a live scene, and reporting what you verified.
+- **Worktrees.** Work in your own worktree (`git worktree add ../Worktrees/Game/<task> -b <agent>/<task>`), so you don't collide with other sessions or the runner. For ordinary Game jobs, hand the change to the runner to push; don't wait for its tests or push manually.
+- **Checking.** Put the check and any needed capture in the job brief. The separate Verification queue checks the exact pushed commit and files repairs. Run a small probe during implementation only if it answers a specific question. See the [testing guide](docs/TESTING.md).
 - **Preview.** Make the island interesting to watch and read. Show what named residents are doing, where, and why it matters in plain language. Keep raw diagnostics available separately. Check what the observer actually sees at normal play zoom.
 - **Asset requests.** Start with what players should see in the actual scene. Reuse a suitable model before requesting one. For a single missing prop, one Game pass can make the asset in Blender, wire it in, and capture it. For specialist work, the Game brief requests the exact GLB from Assets and keeps ownership of the integration. Use an `AssetRequest` header, as in [the Reach vise example](docs/asset-requests/repair-bench-vise.md). An export isn’t a visible feature until it’s in the running game.
-- **Commits.** A subject that says what changed, in plain words; a body on why and how it was checked.
+- **Commits.** A subject that says what changed, in plain words; a body on why, with any proof already collected; don't call pending verification a pass.
