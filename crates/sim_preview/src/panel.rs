@@ -612,7 +612,7 @@ ui.horizontal(|ui|{ui.checkbox(&mut v.follow,"Follow");if ui.button("Locate").cl
 ui.heading(&p.name);ui.label(format!("#{}   {} years   {}\n{} / home {}",i,p.age,d.bodies[p.body].name,p.role,d.rooms[p.home].name));
 if let Some(m)=&p.machine{ui.label(&m.platform);}
 let pos=location(feed,i);ui.label(&d.rooms[a.room].name);
-ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(why::progress_label(a.act,&d.rooms[a.room].name,&d.rooms[f.poses[i].dest].name,a.end.saturating_sub(f.minute))));
+ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(why::progress_label(d,a,a.end.saturating_sub(f.minute))));
 if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
 if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
 let next=a.plan.as_ref().map_or("nothing queued".to_string(),|o|why::phrase(d,i,o));

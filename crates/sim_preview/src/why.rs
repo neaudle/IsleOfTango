@@ -150,13 +150,36 @@ pub fn act_word(act: Act) -> &'static str {
     }
 }
 
-/// The progress bar text: "Resting at Tern · 12 min left" when the
-/// destination is the room they are in, else "Heading to Tern · 12 min left".
-pub fn progress_label(act: Act, here: &str, dest: &str, left: u64) -> String {
-    if here == dest {
-        format!("{} at {here} · {left} min left", act_word(act))
+/// Name the activity actually in progress, not the resident's next plan.
+fn live_activity<'a>(d: &'a Content, a: &Agent) -> &'a str {
+    if a.act == Act::Personal {
+        if let Some(chore) = a.chore_run.and_then(|k| d.chores.get(k)) {
+            return &chore.verb;
+        }
+        if let Some(errand) = a.errand.and_then(|k| d.errands.get(k)) {
+            return &errand.name;
+        }
+        if let Some(hobby) = a.session.and_then(|k| d.hobby_list.get(k)) {
+            return &hobby.name;
+        }
+    }
+    act_word(a.act)
+}
+
+/// The progress bar times this leg or activity, not the whole outing.
+pub fn progress_label(d: &Content, a: &Agent, left: u64) -> String {
+    let here = &d.rooms[a.room].name;
+    if a.act == Act::Travel && a.target != a.room {
+        let there = &d.rooms[a.target].name;
+        let travel = if a.boat.is_some() {
+            "Sailing"
+        } else {
+            "Heading"
+        };
+        format!("{travel} to {there} · {left} min left")
     } else {
-        format!("{} to {dest} · {left} min left", act_word(act))
+        let activity = live_activity(d, a);
+        format!("{activity} at {here} · {left} min left")
     }
 }
 
@@ -208,12 +231,55 @@ fn inspector_runner_up_reads_beat_with_margin() {
 }
 
 #[test]
-fn inspector_progress_at_destination_names_the_room() {
+fn inspector_progress_names_ongoing_work_at_its_location() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = &sim.state().data;
+    let mut a = sim.get(0).clone();
+    let here = &d.rooms[a.room].name;
+    a.act = Act::Rest;
     assert_eq!(
-        progress_label(Act::Rest, "Tern", "Tern", 12),
-        "Resting at Tern · 12 min left"
+        progress_label(d, &a, 12),
+        format!("Resting at {here} · 12 min left")
     );
-    assert!(!progress_label(Act::Travel, "Tern", "Bay", 5).contains(" > "));
+
+    a.act = Act::Personal;
+    a.plan = Some(Plan {
+        errand: Some(0),
+        ..plan(Act::Personal, a.room)
+    });
+    a.errand = None;
+    a.chore_run = None;
+    a.session = None;
+    assert!(progress_label(d, &a, 12).starts_with("Passing the time"));
+    a.errand = Some(0);
+    assert!(progress_label(d, &a, 12).starts_with(&d.errands[0].name));
+    a.errand = None;
+    a.chore_run = Some(0);
+    assert!(progress_label(d, &a, 12).starts_with(&d.chores[0].verb));
+    a.chore_run = None;
+    a.session = Some(0);
+    assert!(progress_label(d, &a, 12).starts_with(&d.hobby_list[0].name));
+}
+
+#[test]
+fn inspector_progress_names_the_leg_now_in_progress() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = &sim.state().data;
+    let mut a = sim.get(0).clone();
+    a.target = (a.room + 1) % d.rooms.len();
+    let destination = &d.rooms[a.target].name;
+    a.plan = Some(plan(Act::Eat, a.room));
+    a.act = Act::Travel;
+    a.boat = None;
+    assert_eq!(
+        progress_label(d, &a, 5),
+        format!("Heading to {destination} · 5 min left")
+    );
+    a.boat = Some(0);
+    assert_eq!(
+        progress_label(d, &a, 5),
+        format!("Sailing to {destination} · 5 min left")
+    );
     assert_eq!(wind_label(12, Some(50)), "12 km/h (bulletin 50 km/h)");
 }
 
