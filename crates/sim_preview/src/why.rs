@@ -42,7 +42,7 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
             } else if let Some(n) = peer {
                 format!("go back to {room} to see {n}")
             } else if o.to == p.home {
-                "pass the time at home".into()
+                "potter about at home".into()
             } else {
                 format!("spend time at {room}")
             }
@@ -106,6 +106,115 @@ pub fn account(d: &Content, who: usize, a: &Agent) -> Vec<(String, i32)> {
         .iter()
         .map(|o| (phrase(d, who, o), o.score))
         .collect()
+}
+
+/// Whether the wind bulletin is what ruled this option out.
+pub fn vetoed(a: &Agent, o: &Plan) -> bool {
+    a.gave_way.is_some_and(|g| g.act == o.act && g.to == o.to)
+}
+
+/// A runner-up as one line: "beat: rest at home (by 3)", or, when the wind
+/// bulletin ruled it out, "ruled out by the wind bulletin" with no margin.
+pub fn runner_up_line(text: &str, margin: i32, vetoed: bool) -> String {
+    if vetoed {
+        format!("{text}: ruled out by the wind bulletin")
+    } else {
+        format!("beat: {text} (by {margin})")
+    }
+}
+
+/// Every option after the choice, as a ready-to-print line.
+pub fn runner_up_lines(d: &Content, who: usize, a: &Agent) -> Vec<String> {
+    let Some(best) = a.weighed.first() else {
+        return vec![];
+    };
+    a.weighed
+        .iter()
+        .skip(1)
+        .map(|o| runner_up_line(&phrase(d, who, o), best.score - o.score, vetoed(a, o)))
+        .collect()
+}
+
+/// A word for what someone is doing, as a gerund: "Resting".
+pub fn act_word(act: Act) -> &'static str {
+    match act {
+        Act::Eat => "Eating",
+        Act::Sleep => "Sleeping",
+        Act::Service => "Recharging",
+        Act::Work => "Working",
+        Act::Rest => "Resting",
+        Act::Talk => "Talking",
+        Act::Travel => "Walking",
+        Act::Personal => "Passing the time",
+        _ => "Busy",
+    }
+}
+
+/// The progress bar text: "Resting at Tern · 12 min left" when the
+/// destination is the room they are in, else "Heading to Tern · 12 min left".
+pub fn progress_label(act: Act, here: &str, dest: &str, left: u64) -> String {
+    if here == dest {
+        format!("{} at {here} · {left} min left", act_word(act))
+    } else {
+        format!("{} to {dest} · {left} min left", act_word(act))
+    }
+}
+
+/// The wind for the header: "12 km/h", plus "bulletin 50 km/h" when one is in force.
+pub fn wind_label(now: u64, bulletin: Option<u64>) -> String {
+    match bulletin {
+        Some(b) => format!("{now} km/h (bulletin {b} km/h)"),
+        None => format!("{now} km/h"),
+    }
+}
+
+#[cfg(test)]
+fn plan(act: Act, to: usize) -> Plan {
+    Plan {
+        why: None,
+        act,
+        to,
+        peer: None,
+        score: 0,
+        packed: None,
+        errand: None,
+        chore: None,
+    }
+}
+
+#[test]
+fn inspector_vetoed_option_has_no_margin() {
+    let line = runner_up_line("spend time at Harbor", 3, true);
+    assert_eq!(line, "spend time at Harbor: ruled out by the wind bulletin");
+    assert!(!line.contains("by 3"));
+}
+
+#[test]
+fn inspector_at_home_personal_is_potter_not_rest() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = &sim.state().data;
+    let home = d.people[0].home;
+    let said = phrase(d, 0, &plan(Act::Personal, home));
+    assert_eq!(said, "potter about at home");
+    assert_ne!(said, phrase(d, 0, &plan(Act::Rest, home)));
+}
+
+#[test]
+fn inspector_runner_up_reads_beat_with_margin() {
+    assert_eq!(
+        runner_up_line("rest at home", 4, false),
+        "beat: rest at home (by 4)"
+    );
+}
+
+#[test]
+fn inspector_progress_at_destination_names_the_room() {
+    assert_eq!(
+        progress_label(Act::Rest, "Tern", "Tern", 12),
+        "Resting at Tern · 12 min left"
+    );
+    assert!(!progress_label(Act::Travel, "Tern", "Bay", 5).contains(" > "));
+    assert_eq!(wind_label(12, Some(50)), "12 km/h (bulletin 50 km/h)");
 }
 
 #[test]

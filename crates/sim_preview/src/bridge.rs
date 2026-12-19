@@ -53,6 +53,8 @@ pub struct Frame {
     pub why: Option<String>,
     pub needs: [(&'static str, i32); 7],
     pub storm: Option<String>,
+    /// The wind the current bulletin gives for now, in km/h.
+    pub bulletin_kmh: Option<u64>,
     pub feuds: Vec<Id>,
     pub chronicle: Vec<String>,
     pub place: String,
@@ -166,6 +168,7 @@ impl Frame {
                     ("Order", n.order),
                 ]
             },
+            bulletin_kmh: Some(s.wind_outlook(s.state().clock.now)),
             storm: {
                 let now = s.state().clock.now;
                 s.spell()
