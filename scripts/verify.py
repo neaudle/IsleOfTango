@@ -441,12 +441,35 @@ def tier_full(a):
 TIERS = {"check": tier_check, "unit": tier_unit, "smoke": tier_smoke, "integration": tier_integration, "full": tier_full}
 
 
+def format_age(seconds):
+    for scale, unit in ((86400, "d"), (3600, "h"), (60, "min")):
+        if seconds >= scale:
+            return f"{int(seconds // scale)} {unit} ago"
+    return f"{max(0, int(seconds))} s ago"
+
+
 def status():
+    head = run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    changes = run(["git", "--no-optional-locks", "status", "--porcelain", "-uno"], capture_output=True)
+    now = time.time()
     for t in TIERS:
         p = os.path.join(OUT, f"status-{t}.json")
         if os.path.exists(p):
-            s = json.load(open(p))
-            say(f"{t:<12} {s['state']:<8} {s.get('seconds', 0):6.0f}s  commit {s.get('commit', '?')}  log {s.get('log', '-')}")
+            with open(p) as f:
+                s = json.load(f)
+                # Progress updates replace the file, so keep the running tier's start time.
+                age = format_age(now - s.get("started", os.fstat(f.fileno()).st_mtime))
+            commit = s.get("commit") or "?"
+            if not head or commit == "?":
+                marker = "?"
+            elif not head.startswith(commit):
+                marker = "stale"
+            elif changes.returncode:
+                marker = "?"
+            else:
+                marker = "dirty" if changes.stdout else "clean"
+            say(f"{t:<12} {s['state']:<8} {s.get('seconds', 0):6.0f}s  {age:>12}  "
+                f"commit {commit}  {marker:<5}  log {s.get('log', '-')}")
             g = s.get("progress")
             if s["state"] == "running" and isinstance(g, dict):
                 running = ", ".join(g.get("running") or []) or "none"
@@ -494,9 +517,9 @@ def main():
         say(f"{a.tier} running in the background; `python scripts/verify.py status` or read {log}")
         return 0
     t = time.time()
-    write_status(a.tier, state="running", commit=commit, log=log)
     global CURRENT_TIER, CURRENT_STATUS
-    CURRENT_TIER, CURRENT_STATUS = a.tier, dict(commit=commit, log=log)
+    CURRENT_TIER, CURRENT_STATUS = a.tier, dict(commit=commit, log=log, started=t)
+    write_status(a.tier, state="running", **CURRENT_STATUS)
     ok = TIERS[a.tier](a)
     secs = time.time() - t
     write_status(a.tier, state="pass" if ok else "FAIL", commit=commit, log=log, seconds=secs)
