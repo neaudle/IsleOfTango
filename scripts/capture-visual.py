@@ -104,6 +104,9 @@ SCENES = {
     # Ash Dunn shaping a basalt blank while Tao Li watches in Reach.
     "harbor-help": (42, 0, ["--capture-harbor-help"], "harbor-help.png"),
     "bench-lesson": (42, 3410, ["--capture-bench-lesson"], "room.png"),
+    # Tao Li handling registry drill #21 at the Workshop bench. The cabinet
+    # holds the same drill at minute 2245 and again at minute 2366.
+    "workshop-drill": (42, 2250, ["--capture-resident", "39", "--close"], "resident.png"),
     # Lost and found handoff: Zoe Hill (resident 48) one minute after taking
     # her reading spectacles out of the Market tool cabinet, where Lin Oka
     # left them after Sue Ware named her (day 38, 14:52 = minute 55612).

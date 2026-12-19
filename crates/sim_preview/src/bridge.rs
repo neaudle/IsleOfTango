@@ -27,6 +27,7 @@ pub struct Pose {
     /// The duty the current shift is spent on, while the resident is at work.
     pub duty: Option<Id>,
     pub chisel_lesson: Option<ChiselLesson>,
+    pub hand_object: Option<u32>,
     pub order: Option<sim_core::CarriedPart>,
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
     pub tools: usize,
@@ -73,6 +74,7 @@ pub struct Frame {
     pub decisions: u64,
     pub total: u64,
     pub poses: Vec<Pose>,
+    pub workshop_drills: Vec<sim_core::ThingRecord>,
     pub events: Vec<Event>,
     pub workshop_news: Option<sim_core::Moment>,
     pub focus: (Id, Agent),
@@ -174,6 +176,7 @@ impl Frame {
                     hobby: a.session,
                     duty: a.duty.filter(|_| a.act == Act::Work),
                     chisel_lesson: None,
+                    hand_object: None,
                     order,
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal") + s.potluck_portions(p.id),
@@ -205,6 +208,30 @@ impl Frame {
                 });
             }
         }
+        let workshop_drills: Vec<_> = s
+            .things()
+            .iter()
+            .filter(|thing| {
+                thing
+                    .item
+                    .is_some_and(|item| s.state().data.items[item].key == "basalt-drill")
+                    && matches!(thing.owner, sim_core::Owner::Workplace(_))
+            })
+            .cloned()
+            .collect();
+        for thing in &workshop_drills {
+            if let (sim_core::Place::Carried(i), sim_core::Owner::Workplace(workshop)) =
+                (thing.place, thing.owner)
+            {
+                let pose = &mut poses[i];
+                let at_work = pose.room == workshop && matches!(pose.act, Act::Work | Act::Assist);
+                let on_leg =
+                    pose.act == Act::Travel && (pose.room == workshop || pose.dest == workshop);
+                if at_work || on_leg {
+                    pose.hand_object.get_or_insert(thing.serial);
+                }
+            }
+        }
         Self {
             drainage: s.drainage().clone(),
             surfaces: s.state().surfaces.clone(),
@@ -224,6 +251,7 @@ impl Frame {
             decisions: s.state().stats.decisions,
             total: s.state().stats.events,
             poses,
+            workshop_drills,
             events: s.state().events.iter().rev().take(384).cloned().collect(),
             workshop_news: s
                 .state()

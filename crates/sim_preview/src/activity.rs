@@ -16,6 +16,49 @@ pub struct Pack(pub usize, pub u8);
 #[derive(Component)]
 pub struct Tool(pub usize, pub Kind);
 
+/// A socket at the centre of the right hand, shared by registry objects.
+#[derive(Component)]
+pub struct Grip(pub usize);
+
+#[derive(Clone, Copy)]
+pub enum GripPose {
+    Carry,
+    Bench,
+}
+
+impl GripPose {
+    pub fn shoulder(self, now: f32) -> f32 {
+        match self {
+            Self::Carry => -0.53 + 0.08 * (now * 11.).sin(),
+            Self::Bench => -0.94 + 0.13 * (now * 5.).sin(),
+        }
+    }
+
+    pub fn pitch(self, now: f32) -> f32 {
+        // Counter the shoulder so the grip stays upright. At the bench the
+        // resident tips the barrel down and draws it back to look at the bit.
+        -self.shoulder(now)
+            + match self {
+                Self::Carry => 0.13,
+                Self::Bench => 0.23 + 0.14 * (now * 5.).sin(),
+            }
+    }
+}
+
+pub fn grip_pose(d: &Content, a: &Pose, walking: bool) -> Option<GripPose> {
+    a.hand_object?;
+    if a.chisel_lesson.is_some() || a.order.is_some_and(|trip| trip.lifted != u64::MAX) {
+        return None;
+    }
+    Some(
+        if !walking && a.act == Act::Work && matches!(stance(d, a), None | Some("bench")) {
+            GripPose::Bench
+        } else {
+            GripPose::Carry
+        },
+    )
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Hammer,
@@ -96,6 +139,9 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
     if let Some(lesson) = a.chisel_lesson {
         return lesson.working().then_some(Kind::Hammer);
     }
+    if a.hand_object.is_some() {
+        return None;
+    }
     match a.act {
         Act::Eat if at_table(d, a) => Some(Kind::Cup),
         // A duty names how the hands are placed before the room's trade does.
@@ -104,6 +150,7 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
         Act::Work | Act::Assist => match d.rooms[a.room].domain.as_deref() {
             Some("sea") => Some(Kind::Rod),
             Some("mind") | Some("social") => Some(Kind::Book),
+            Some("craft") if d.rooms[a.room].key == "reach-workshop" => None,
             Some("craft") | Some("land") => Some(Kind::Hammer),
             // The kernel names no tool for this work, so none is drawn.
             _ => None,
@@ -233,6 +280,11 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
 
 /// Shoulder angle for one arm. Negative raises the hand forward.
 pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) -> f32 {
+    if side > 0.
+        && let Some(grip) = grip_pose(d, a, walking)
+    {
+        return grip.shoulder(now);
+    }
     let phase = now + i as f32 * 0.37;
     if walking {
         return -side * (now * 11.).sin() * 0.62;

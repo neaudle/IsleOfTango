@@ -12,6 +12,7 @@ mod ferry;
 mod figure;
 mod furniture;
 mod goods;
+mod hand_objects;
 mod infra;
 mod interior;
 mod kenney;
@@ -252,6 +253,7 @@ fn main() {
             auto_create_primary_context: false,
             ..default()
         })
+        .add_systems(Startup, hand_objects::build)
         .add_systems(
             Startup,
             (
@@ -285,7 +287,7 @@ fn main() {
                 terrain::narrow_roads,
                 terrain::repaint,
                 (animate, boat::update, ferry::update).chain(),
-                activity::swing,
+                (activity::swing, hand_objects::update).chain(),
                 (activity::carry, props::update_apron).chain(),
                 smoke::rise,
                 lights::shine,
@@ -584,6 +586,12 @@ fn capture(
         fresh.sort_by_key(|e| e.id);
         for e in fresh {
             *seen = (*seen).max(e.id);
+            if let sim_core::Payload::Object {
+                thing, from, to, ..
+            } = e.payload
+            {
+                println!("  object #{thing} {from:?} -> {to:?} at m{}", e.time);
+            }
             if e.kind != "choose" {
                 println!(
                     "  event #{} m{} {} actor {} peer {:?} {} parents {:?}",

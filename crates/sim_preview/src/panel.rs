@@ -1550,6 +1550,14 @@ let activity = if let Some((load, leg)) = supply_caption(d, f, &feed.fleet, i) {
 } else {
     why::progress_label(d, a, left)
 };
+if crate::activity::grip_pose(d, &f.poses[i], false).is_some()
+    && let Some(drill) = f
+        .workshop_drills
+        .iter()
+        .find(|drill| Some(drill.serial) == f.poses[i].hand_object)
+{
+    ui.label(format!("Holding the {}", drill.name));
+}
 ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(activity));
 if let Some((action, j)) = social_partner(f, i) {
     ui.horizontal_wrapped(|ui| {

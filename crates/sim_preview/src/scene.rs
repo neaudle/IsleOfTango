@@ -1471,11 +1471,19 @@ pub fn setup(
                     .id();
                 commands.entity(root).add_child(pack);
             }
+            let grip = commands
+                .spawn((
+                    crate::activity::Grip(p.id),
+                    Transform::from_translation(design.hand.into()),
+                    Visibility::Inherited,
+                ))
+                .id();
+            commands.entity(arm).add_child(grip);
             for (tool, parts) in crate::activity::implements() {
                 let held = commands
                     .spawn((
                         crate::activity::Tool(p.id, tool),
-                        Transform::from_translation(design.hand.into()),
+                        Transform::IDENTITY,
                         Visibility::Hidden,
                     ))
                     .id();
@@ -1489,7 +1497,7 @@ pub fn setup(
                         .id();
                     commands.entity(held).add_child(piece);
                 }
-                commands.entity(arm).add_child(held);
+                commands.entity(grip).add_child(held);
             }
             continue;
         }
@@ -1978,22 +1986,29 @@ pub fn setup(
                             arm.spawn(render(part));
                         }
                         if f > 0. {
-                            for (kind, parts) in crate::activity::implements() {
-                                arm.spawn((
-                                    crate::activity::Tool(p.id, kind),
-                                    Transform::from_xyz(0., -0.62, 0.1),
-                                    Visibility::Hidden,
-                                ))
-                                .with_children(|t| {
-                                    for (colour, at, size) in parts {
-                                        t.spawn((
-                                            Mesh3d(cube.clone()),
-                                            MeshMaterial3d(mat(colour)),
-                                            Transform::from_translation(at).with_scale(size),
-                                        ));
-                                    }
-                                });
-                            }
+                            arm.spawn((
+                                crate::activity::Grip(p.id),
+                                Transform::from_xyz(0., -0.62, 0.1),
+                                Visibility::Inherited,
+                            ))
+                            .with_children(|grip| {
+                                for (kind, parts) in crate::activity::implements() {
+                                    grip.spawn((
+                                        crate::activity::Tool(p.id, kind),
+                                        Transform::IDENTITY,
+                                        Visibility::Hidden,
+                                    ))
+                                    .with_children(|t| {
+                                        for (colour, at, size) in parts {
+                                            t.spawn((
+                                                Mesh3d(cube.clone()),
+                                                MeshMaterial3d(mat(colour)),
+                                                Transform::from_translation(at).with_scale(size),
+                                            ));
+                                        }
+                                    });
+                                }
+                            });
                         }
                     });
                 }
