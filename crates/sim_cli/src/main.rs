@@ -232,26 +232,153 @@ fn default_workers() -> usize {
         .clamp(1, 8)
 }
 
+const HELP: &str = "\
+sim_cli runs the island simulation and prints performance statistics.
+Usage: cargo run -p sim_cli -- [options]
+
+Simulation
+  --seed N          Set the world seed (default 42).
+  --days N          Run for N days (default 1, or 3 with --bench).
+  --until MINUTE    Stop at an absolute minute instead of using --days.
+  --workers N       Use N worker threads (default available cores, capped at 8).
+  --scenario NAME   Select the scenario (default and only option is village).
+  --original        Start with 15 residents instead of 89.
+  --bench           Benchmark several populations with one and N workers.
+
+Files (off by default)
+  --load FILE       Resume a saved simulation.
+  --save FILE       Write the final state to a new JSON file.
+  --history FILE    Archive events in a fresh SQLite database.
+  --retain N        Keep the last N event IDs in history (default 0 keeps all).
+  --brief           Omit choice events from history.
+
+Reports (off by default)
+  --report          Show village statistics and resident details.
+  --audit           Audit events during the run and print the results.
+  --roads           List regional routes, grades and bridges.
+  --chronicle       Print island history and daily and weekly summaries.
+  --stories         Tell village stories from recorded events.
+  --logbook         Show voyages and harbor news.
+  --social          Show relationships, disputes and gossip.
+  --follow NAME     Narrate a resident's days or filter stories and ledgers.
+  --search TEXT     Find matching events.
+  --trace ID        Trace an event through its causes.
+  --limit N         Limit results (default 30, or 5 with --logbook).
+  --help, -h        Show this help and exit.
+";
+
+struct Args<'a> {
+    seed: u64,
+    days: u64,
+    until: Option<u64>,
+    workers: usize,
+    bench: bool,
+    original: bool,
+    load: Option<&'a str>,
+    save: Option<&'a str>,
+    output: Output<'a>,
+}
+
+// None requests help. Resolve resident names only after creating or loading the world.
+fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
+    let has = |flag: &str| args.iter().any(|arg| arg == flag);
+    if has("--help") || has("-h") {
+        return Ok(None);
+    }
+    let mut values = std::collections::HashMap::new();
+    let mut numbers = std::collections::HashMap::new();
+    let mut iter = args.iter().map(String::as_str);
+    while let Some(flag) = iter.next() {
+        let mut value = || {
+            iter.next()
+                .filter(|v| !v.starts_with("--"))
+                .ok_or_else(|| format!("{flag} needs a value"))
+        };
+        // Keep the first value for repeated options, as before.
+        match flag {
+            "--seed" | "--days" | "--until" | "--workers" | "--retain" | "--trace" | "--limit" => {
+                let text = value()?;
+                let n = text
+                    .parse::<u64>()
+                    .map_err(|_| format!("{flag} needs a number, not {text:?}"))?;
+                numbers.entry(flag).or_insert(n);
+            }
+            "--scenario" | "--load" | "--save" | "--history" | "--follow" | "--search" => {
+                values.entry(flag).or_insert(value()?);
+            }
+            "--bench" | "--original" | "--brief" | "--report" | "--audit" | "--roads"
+            | "--chronicle" | "--stories" | "--logbook" | "--social" => {}
+            _ => return Err(format!("unknown flag {flag} (try --help)").into()),
+        }
+    }
+    let val = |flag: &str| values.get(flag).copied();
+    let num = |flag: &str| numbers.get(flag).copied();
+    if let Some(name) = val("--scenario")
+        && name != "village"
+    {
+        return Err(format!("unknown scenario {name:?} for --scenario").into());
+    }
+    let workers = num("--workers").map_or_else(default_workers, |n| n as usize);
+    if workers == 0 {
+        return Err("--workers must be positive".into());
+    }
+    let bench = has("--bench");
+    let logbook = has("--logbook");
+    Ok(Some(Args {
+        seed: num("--seed").unwrap_or(42),
+        days: num("--days").unwrap_or(if bench { 3 } else { 1 }),
+        until: num("--until"),
+        workers,
+        bench,
+        original: has("--original"),
+        load: val("--load"),
+        save: val("--save"),
+        output: Output {
+            history: val("--history"),
+            retain: num("--retain").unwrap_or(0),
+            brief: has("--brief"),
+            report: has("--report"),
+            audit: has("--audit"),
+            roads: has("--roads"),
+            chronicle: Request {
+                summary: has("--chronicle"),
+                stories: has("--stories"),
+                narrate: false,
+                logbook,
+                social: has("--social"),
+                follow: val("--follow"),
+                search: val("--search"),
+                trace: num("--trace"),
+                limit: num("--limit").unwrap_or(if logbook { 5 } else { 30 }) as usize,
+            },
+        },
+    }))
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let has = |k: &str| args.iter().any(|a| a == k);
-    let val = |k: &str| {
-        args.iter()
-            .position(|a| a == k)
-            .map(|i| args.get(i + 1).expect("missing argument").as_str())
+    let Args {
+        seed,
+        days,
+        until,
+        workers,
+        bench,
+        original,
+        load,
+        save,
+        mut output,
+    } = match parse_args(&args) {
+        Ok(Some(options)) => options,
+        Ok(None) => {
+            print!("{HELP}");
+            return Ok(());
+        }
+        Err(error) => {
+            eprintln!("sim_cli: {error}");
+            std::process::exit(2);
+        }
     };
-    let num =
-        |k: &str, d: u64| -> Result<u64> { Ok(val(k).map(str::parse).transpose()?.unwrap_or(d)) };
-    if val("--scenario").unwrap_or("village") != "village" {
-        return Err("unknown scenario".into());
-    }
-    let seed = num("--seed", 42)?;
-    let days = num("--days", if has("--bench") { 3 } else { 1 })?;
-    let workers = num("--workers", default_workers() as u64)? as usize;
-    if workers == 0 {
-        return Err("workers must be positive".into());
-    }
-    if has("--bench") {
+    if bench {
         for n in [15, VILLAGE, 100, 500, 1000] {
             for w in [1, workers] {
                 run(Sim::new(seed, n), days * 1440, w, Output::default())?;
@@ -259,43 +386,22 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let sim = if let Some(path) = val("--load") {
+    let sim = if let Some(path) = load {
         storage::load(&fs::read(path)?)?
     } else {
-        Sim::new(seed, if has("--original") { 15 } else { VILLAGE })
+        Sim::new(seed, if original { 15 } else { VILLAGE })
     };
-    // A follow that names a resident tells their days; any other follow
-    // filters the stories as before.
-    let explicit = has("--stories") || has("--logbook") || has("--social");
-    let narrate =
-        !explicit && val("--follow").is_some_and(|n| narrative::resident(&sim, n).is_some());
-    let end = num("--until", sim.state().clock.now + days * 1440)?;
-    let sim = run(
-        sim,
-        end,
-        workers,
-        Output {
-            history: val("--history"),
-            retain: num("--retain", 0)?,
-            brief: has("--brief"),
-            report: has("--report"),
-            audit: has("--audit"),
-            roads: has("--roads"),
-            chronicle: Request {
-                summary: has("--chronicle"),
-                stories: has("--stories")
-                    || (!has("--logbook") && !narrate && val("--follow").is_some()),
-                narrate,
-                logbook: has("--logbook"),
-                social: has("--social"),
-                follow: val("--follow"),
-                search: val("--search"),
-                trace: val("--trace").map(str::parse).transpose()?,
-                limit: num("--limit", if has("--logbook") { 5 } else { 30 })? as usize,
-            },
-        },
-    )?;
-    if let Some(path) = val("--save") {
+    let request = &mut output.chronicle;
+    if let Some(name) = request.follow
+        && !request.stories
+        && !request.logbook
+    {
+        request.narrate = !request.social && narrative::resident(&sim, name).is_some();
+        request.stories = !request.narrate;
+    }
+    let end = until.unwrap_or_else(|| sim.state().clock.now + days * 1440);
+    let sim = run(sim, end, workers, output)?;
+    if let Some(path) = save {
         use std::io::Write;
         let bytes = serde_json::to_vec(&sim.save_view())?;
         fs::File::create_new(path)?.write_all(&bytes)?
@@ -316,6 +422,72 @@ mod default_workers_tests {
             assert!(
                 cores > 1,
                 "default_workers()={w} but only {cores} core reported"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod cli_args {
+    use super::*;
+
+    fn error(args: &[&str]) -> String {
+        let args: Vec<_> = args.iter().map(|s| s.to_string()).collect();
+        parse_args(&args)
+            .err()
+            .expect("expected usage error")
+            .to_string()
+    }
+
+    #[test]
+    fn help() {
+        for flag in ["--help", "-h"] {
+            assert!(parse_args(&[flag.into()]).unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn unknown_flag() {
+        assert!(error(&["--stores"]).contains("unknown flag --stores"));
+    }
+
+    #[test]
+    fn missing_value() {
+        for flag in ["--days", "--save", "--follow"] {
+            assert_eq!(error(&[flag]), format!("{flag} needs a value"));
+        }
+        assert_eq!(error(&["--load", "--stories"]), "--load needs a value");
+    }
+
+    #[test]
+    fn bad_number() {
+        for flag in [
+            "--seed",
+            "--days",
+            "--until",
+            "--workers",
+            "--retain",
+            "--trace",
+            "--limit",
+        ] {
+            assert_eq!(
+                error(&[flag, "soon"]),
+                format!("{flag} needs a number, not \"soon\"")
+            );
+        }
+    }
+
+    #[test]
+    fn defaults_depend_on_mode() {
+        for (flags, days, limit) in [
+            (vec![], 1, 30),
+            (vec!["--bench".into()], 3, 30),
+            (vec!["--logbook".into()], 1, 5),
+        ] {
+            let args = parse_args(&flags).unwrap().unwrap();
+            assert_eq!(
+                (args.seed, args.days, args.output.chronicle.limit),
+                (42, days, limit)
             );
         }
     }

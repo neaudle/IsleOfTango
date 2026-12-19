@@ -18,6 +18,8 @@ The first build takes a while. When the window opens, press **Space** to start o
 
 ## Tango in the terminal
 
+Run `cargo run -p sim_cli -- --help` to see all options and defaults.
+
 Run a week and read the village stories:
 
 ```powershell
