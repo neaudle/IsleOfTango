@@ -8,7 +8,7 @@ the Python console or the Blender MCP:
 
 Everything is built from boxes, extruded outlines and lathed rings made in
 this file: no imported, generated or textured parts. Each batch gets its own
-scene (`TangoHome`), is exported to
+scene (`TangoHome`, `TangoFood`), is exported to
 crates/sim_preview/assets/models/tango/<batch>/<name>.glb, rendered to
 docs/visual/blender-props/<batch>.png and saved, scene only, to
 assets/blend/<batch>.blend.
@@ -46,6 +46,16 @@ PALETTE = {
     "ochre": 0xB89A5C,
     "gutskin": 0xD6CCB4,
     "stage": 0xBDB9AC,
+    # Batch 2, food. Berry and beet are the accents; one per model.
+    "crust": 0xA8703F,
+    "dough": 0xD9BF8C,
+    "smoked": 0xA87A46,
+    "kelp": 0x4D5638,
+    "sacking": 0xB5A27C,
+    "stoneware": 0x8A7D68,
+    "salt": 0xEFEBE2,
+    "berry": 0x5E3A5E,
+    "beet": 0x7A3348,
 }
 
 
@@ -130,16 +140,30 @@ class Model:
         for i in range(n):
             self._face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], key)
 
-    def lathe(self, key, c, profile, n, caps=(None, None), smooth=True):
-        """Rings of (radius, z) turned round the vertical through c."""
+    def slab(self, key, pts, z0, z1, inset=1.0):
+        """An (x, y) outline extruded up from z0 to z1; inset scales the top
+        outline toward its centre, for a rounded back."""
+        cx = sum(p[0] for p in pts) / len(pts)
+        cy = sum(p[1] for p in pts) / len(pts)
+        a = [self.bm.verts.new((x, y, z0)) for x, y in pts]
+        b = [self.bm.verts.new((cx + (x - cx) * inset, cy + (y - cy) * inset, z1)) for x, y in pts]
+        self._face(a, key)
+        self._face(b, key)
+        n = len(pts)
+        for i in range(n):
+            self._face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], key)
+
+    def lathe(self, key, c, profile, n, caps=(None, None), smooth=True, stretch=(1, 1)):
+        """Rings of (radius, z) turned round the vertical through c; stretch
+        scales the rings in x and y for an oval."""
         rings = []
         for r, z in profile:
             rings.append(
                 [
                     self.bm.verts.new(
                         (
-                            c[0] + r * math.cos(math.tau * (i + 0.5) / n),
-                            c[1] + r * math.sin(math.tau * (i + 0.5) / n),
+                            c[0] + stretch[0] * r * math.cos(math.tau * (i + 0.5) / n),
+                            c[1] + stretch[1] * r * math.sin(math.tau * (i + 0.5) / n),
                             c[2] + z,
                         )
                     )
@@ -346,6 +370,180 @@ def peg_rail():
     return m
 
 
+# --- Batch 2: food -----------------------------------------------------------
+
+# An 8-sided lathe ring of radius r spans 2 r cos(22.5 deg) across its flats
+# and corners alike, so R(w) is the radius that spans w.
+def R(w, n=8):
+    return w / 2 / math.cos(math.pi / n)
+
+
+def fish(m, x0, x1, y, w, z0, z1, roll=0.0):
+    """A whole smoked fish lying on its side: a lens of a body and a forked
+    tail, rolled by `roll` degrees about its length."""
+    bm = m.bm
+    first = len(bm.verts)
+    L = x1 - x0
+    body_end = x0 + L * 0.8
+    h = w / 2
+    body = [
+        (x0, y),
+        (x0 + L * 0.08, y - h * 0.7),
+        (x0 + L * 0.3, y - h),
+        (x0 + L * 0.62, y - h * 0.8),
+        (body_end, y - h * 0.3),
+        (body_end, y + h * 0.3),
+        (x0 + L * 0.62, y + h * 0.8),
+        (x0 + L * 0.3, y + h),
+        (x0 + L * 0.08, y + h * 0.7),
+    ]
+    m.slab("smoked", body, z0, z1, inset=0.7)
+    tail = [(body_end - 0.01, y - h * 0.2), (x1, y - h * 0.9), (x1 - L * 0.06, y), (x1, y + h * 0.9), (body_end - 0.01, y + h * 0.2)]
+    m.slab("smoked", tail, z0, z0 + (z1 - z0) * 0.5)
+    if roll:
+        bm.verts.ensure_lookup_table()
+        bmesh.ops.rotate(
+            bm,
+            verts=bm.verts[first:],
+            cent=((x0 + x1) / 2, y, (z0 + z1) / 2),
+            matrix=Matrix.Rotation(math.radians(roll), 3, "X"),
+        )
+
+
+def smoked_fish():
+    # content/items/groceries/0166-smoked-fish.toml: two fish on a paper, the
+    # second shingled against the first.
+    m = Model("smoked_fish")
+    m.box("trim", (0, 0, 0.006), (0.5, 0.2, 0.012))
+    fish(m, -0.24, 0.2, -0.05, 0.088, 0.012, 0.058)
+    fish(m, 0.24, -0.2, 0.038, 0.09, 0.036, 0.089, roll=-24)
+    return m
+
+
+def dried_kelp():
+    # 0167-dried-kelp.toml: folded fronds in a bundle tied twice with twine.
+    m = Model("dried_kelp")
+    for y, z, w in ((-0.055, 0.025, 0.07), (0.0, 0.022, 0.075), (0.055, 0.025, 0.07)):
+        m.box("kelp", (0, y, z), (0.5, w, 0.044), taper=(1.0, 0.8))
+    for y in (-0.03, 0.03):
+        m.box("kelp", (0.01, y, 0.068), (0.46, 0.07, 0.044), taper=(0.96, 0.8))
+    m.box("kelp", (-0.01, 0, 0.108), (0.4, 0.07, 0.04), taper=(0.9, 0.7))
+    for x in (-0.13, 0.13):
+        m.box("gutskin", (x, 0, 0.065), (0.035, 0.2, 0.13), taper=(1.0, 0.72))
+    m.box("gutskin", (0.13, 0, 0.14), (0.06, 0.04, 0.02))
+    return m
+
+
+def berry_preserve():
+    # 0168-berry-preserve.toml: a jar of crowberry preserve under a tied cloth.
+    m = Model("berry_preserve")
+    r = R(0.14)
+    m.lathe("berry", (0, 0, 0), [(r * 0.86, 0), (r * 0.93, 0.015), (r * 0.93, 0.14), (r * 0.8, 0.152)], 8, caps=("berry", None))
+    m.lathe("cream", (0, 0, 0), [(r * 0.9, 0.128), (r * 0.9, 0.172), (r * 0.62, 0.2)], 8, caps=(None, "cream"))
+    m.lathe("timber", (0, 0, 0), [(r, 0.152), (r, 0.166)], 8, caps=("timber", "timber"))
+    return m
+
+
+def rye_flour():
+    # 0169-rye-flour.toml: a sack gathered and tied at the neck.
+    m = Model("rye_flour")
+    r = 0.24
+    stretch = (R(0.45) / r, R(0.35) / r)
+    m.lathe(
+        "sacking",
+        (0, 0, 0),
+        [(0.2, 0), (0.24, 0.06), (0.235, 0.3), (0.19, 0.42), (0.08, 0.5)],
+        8,
+        caps=("sacking", None),
+        stretch=stretch,
+    )
+    m.lathe("timber", (0, 0, 0), [(0.09, 0.48), (0.09, 0.53)], 8, caps=(None, "timber"), stretch=stretch)
+    m.lathe("sacking", (0, 0, 0), [(0.06, 0.53), (0.14, 0.6)], 8, caps=(None, "sacking"), stretch=stretch)
+    return m
+
+
+def coarse_salt():
+    # 0170-coarse-salt.toml: a stoneware crock, glazed at the shoulder,
+    # heaped with salt.
+    m = Model("coarse_salt")
+    r = R(0.25)
+    m.lathe("stoneware", (0, 0, 0), [(r * 0.8, 0), (r * 0.95, 0.03), (r, 0.17)], 8, caps=("stoneware", None))
+    m.lathe("slate", (0, 0, 0), [(r, 0.17), (r * 0.88, 0.245), (r * 0.93, 0.27)], 8)
+    m.lathe("salt", (0, 0, 0), [(r * 0.93, 0.27), (r * 0.6, 0.29), (r * 0.2, 0.3)], 8, caps=(None, "salt"))
+    return m
+
+
+def meal_bowl():
+    # A turned bowl of soup, chowder or porridge.
+    m = Model("meal_bowl")
+    r = R(0.3)
+    m.lathe(
+        "wood",
+        (0, 0, 0),
+        [(r * 0.42, 0), (r * 0.46, 0.02), (r * 0.8, 0.06), (r, 0.12), (r * 0.9, 0.12), (r * 0.85, 0.1)],
+        8,
+        caps=("wood", "cream"),
+    )
+    for x, y, a in ((-0.03, 0.02, 30), (0.04, -0.02, -20)):
+        m.box("kelp", (x, y, 0.103), (0.07, 0.02, 0.008), rot=(0, 0, a))
+    return m
+
+
+def meal_loaf():
+    # A scored loaf on a bread board.
+    m = Model("meal_loaf")
+    m.box("timber", (0, 0, 0.0125), (0.35, 0.2, 0.025))
+    m.box("crust", (0, 0, 0.065), (0.27, 0.15, 0.08), taper=(1.03, 1.03))
+    m.box("crust", (0, 0, 0.138), (0.278, 0.155, 0.066), taper=(0.82, 0.55))
+    for x in (-0.07, 0, 0.07):
+        m.box("dough", (x, 0, 0.174), (0.025, 0.075, 0.012), rot=(0, 0, 30))
+    return m
+
+
+def meal_pie():
+    # A lattice pie in an enamel dish; the filling shows beet red.
+    m = Model("meal_pie")
+    r = R(0.35)
+    m.lathe("lead", (0, 0, 0), [(r * 0.72, 0), (r * 0.92, 0.045), (r, 0.05)], 8, caps=("lead", None))
+    m.lathe("crust", (0, 0, 0), [(r, 0.05), (r * 0.94, 0.068), (r * 0.76, 0.066)], 8)
+    m.lathe("beet", (0, 0, 0), [(r * 0.78, 0.062)], 8, caps=("beet", None))
+    for t in (-0.05, 0.05):
+        m.box("crust", (t, 0, 0.072), (0.035, 0.27, 0.016))
+        m.box("crust", (0, t, 0.072), (0.27, 0.035, 0.016))
+    return m
+
+
+def meal_flatbread():
+    # A round flatbread on a paddle board, dotted with berry or beet.
+    m = Model("meal_flatbread")
+    m.box("oak", (-0.055, 0, 0.0125), (0.34, 0.3, 0.025))
+    m.box("oak", (0.17, 0, 0.0125), (0.11, 0.08, 0.025))
+    m.lathe(
+        "dough",
+        (-0.055, 0, 0.025),
+        [(R(0.29), 0), (R(0.29), 0.018), (R(0.26), 0.03)],
+        8,
+        caps=("dough", "dough"),
+        stretch=(1, 0.9),
+    )
+    for x, y in ((-0.12, 0.05), (-0.02, 0.07), (0.03, -0.04), (-0.08, -0.06), (-0.05, 0.0)):
+        m.box("berry", (x - 0.0, y, 0.0545), (0.036, 0.036, 0.011), rot=(0, 0, 25))
+    return m
+
+
+def meal_skillet():
+    # An iron skillet of fried fish and beet, the handle rising to the right.
+    m = Model("meal_skillet")
+    r = R(0.3)
+    m.lathe("iron", (0, 0, 0), [(r * 0.8, 0), (r, 0.065), (r * 0.9, 0.065), (r * 0.84, 0.03)], 8, caps=("iron", "oak"))
+    for y, a in ((-0.04, 12), (0.045, -8)):
+        m.box("cream", (-0.01, y, 0.045), (0.16, 0.065, 0.03), rot=(0, 0, a), taper=(0.9, 0.8))
+    for x, y in ((0.08, 0.0), (-0.1, 0.01)):
+        m.box("beet", (x, y, 0.045), (0.035, 0.035, 0.03), rot=(0, 0, 20))
+    m.bar("iron", (0.13, 0, 0.05), (0.347, 0, 0.088), 0.03)
+    return m
+
+
 # name -> (builder, place in the batch scene)
 BATCHES = {
     "home": [
@@ -359,6 +557,24 @@ BATCHES = {
         (wash_stand, (1.0, -0.4, 0)),
         (peg_rail, (3.1, -0.4, 0)),
     ],
+    "food": [
+        (smoked_fish, (-1.15, 0.55, 0)),
+        (dried_kelp, (-0.5, 0.55, 0)),
+        (berry_preserve, (0.0, 0.55, 0)),
+        (rye_flour, (0.5, 0.6, 0)),
+        (coarse_salt, (1.1, 0.55, 0)),
+        (meal_bowl, (-1.15, -0.15, 0)),
+        (meal_loaf, (-0.6, -0.15, 0)),
+        (meal_pie, (-0.05, -0.15, 0)),
+        (meal_flatbread, (0.55, -0.15, 0)),
+        (meal_skillet, (1.2, -0.15, 0)),
+    ],
+}
+
+# batch -> (camera ortho scale, point the camera looks at)
+STAGES = {
+    "home": (15.5, (-1.7, 2.3, 1.6)),
+    "food": (3.1, (0.02, 0.22, 0.12)),
 }
 
 
@@ -397,10 +613,11 @@ def build(root, batch):
         stage.objects.link(obj)
     cam = bpy.data.cameras.new("stage_camera")
     cam.type = "ORTHO"
-    cam.ortho_scale = 15.5
+    ortho, target = STAGES[batch]
+    cam.ortho_scale = ortho
     cam_obj = bpy.data.objects.new("stage_camera", cam)
     cam_obj.rotation_euler = (math.radians(66), 0, math.radians(-24))
-    target = Vector((-1.7, 2.3, 1.6))
+    target = Vector(target)
     cam_obj.location = target + cam_obj.rotation_euler.to_matrix() @ Vector((0, 0, 40))
     stage.objects.link(cam_obj)
     scene.camera = cam_obj

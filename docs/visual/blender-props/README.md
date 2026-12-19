@@ -86,19 +86,89 @@ which changes four of the base values.
 | `tango_ochre` | new, for the oilskin (`#b89a5c`) | `#b49960` |
 | `tango_gutskin` | new, for the rain cape | `#d6ccb4` |
 
+## Batch 2: food
+
+![The ten foods](food.png)
+
+`food.png` is a Blender (Eevee) render of the batch. Back row, the five
+groceries: smoked fish, dried kelp, berry preserve, rye flour, coarse salt.
+Front row, the five meal dishes: bowl, loaf, pie, flatbread, skillet.
+
+Groceries and meals exist as items, but the preview draws every dish on a
+counter as a plain cylinder (`crates/sim_preview/src/goods.rs`). Each grocery
+has its own model; each meal dish is one shape shared by the meals listed
+next to it. Same rules as batch 1 (one mesh, origin at the floor centre of the
+bounding box, front on +Z, metallic 0, roughness 0.9), with a tighter budget
+of 150 triangles. The round pieces (jar, sack, crock, bowl, pie dish, skillet)
+are 8-sided lathes and smooth-shaded; the rest is flat. Sizes are width x
+depth x height in metres, read back from the exported files.
+
+| File | Size | Triangles | Materials | Represents | Content files |
+| --- | --- | ---: | ---: | --- | --- |
+| `food/smoked_fish.glb` | 0.50 x 0.20 x 0.10 | 108 | 2 | Two smoked fish on their sides on a paper, the second leaning on the first | `content/items/groceries/0166-smoked-fish.toml` |
+| `food/dried_kelp.glb` | 0.50 x 0.20 x 0.15 | 108 | 2 | Folded kelp fronds in a bundle tied twice with twine | `content/items/groceries/0167-dried-kelp.toml` |
+| `food/berry_preserve.glb` | 0.14 x 0.14 x 0.20 | 120 | 3 | A jar of crowberry preserve under a cloth cover tied with twine | `content/items/groceries/0168-berry-preserve.toml` |
+| `food/rye_flour.glb` | 0.45 x 0.35 x 0.60 | 114 | 2 | A sacking flour sack gathered and tied at the neck | `content/items/groceries/0169-rye-flour.toml` |
+| `food/coarse_salt.glb` | 0.25 x 0.25 x 0.30 | 108 | 3 | A stoneware crock, glazed slate blue at the shoulder, heaped with salt | `content/items/groceries/0170-coarse-salt.toml` |
+| `food/meal_bowl.glb` | 0.30 x 0.30 x 0.12 | 116 | 3 | A turned wooden bowl of pale soup with two shreds of kelp | `content/items/meals/0000-groundfish-chowder.toml`, `0001-kelp-bowl.toml`, `0009-shellfish-stew.toml`, `0017-shellfish-beet-broth.toml`, `0024-kelp-broth.toml`, `0027-berry-porridge.toml`, `0119-mussel-congee.toml`, `0124-spiced-seaweed-broth.toml`, `0140-harbor-hotpot.toml`, `0171-fish-porridge.toml`, `0172-kelp-pottage.toml` |
+| `food/meal_loaf.glb` | 0.35 x 0.20 x 0.18 | 72 | 3 | A scored loaf on a bread board | `content/items/meals/0002-pantry-bread.toml`, `0026-berry-kelp-loaf.toml` |
+| `food/meal_pie.glb` | 0.35 x 0.35 x 0.08 | 124 | 3 | A lattice pie in an enamel dish, beet-red filling between the strips | `content/items/meals/0012-groundfish-beet-pie.toml`, `0123-aurora-fish-pie.toml` |
+| `food/meal_flatbread.glb` | 0.45 x 0.30 x 0.06 | 128 | 3 | A round flatbread dotted with berry on a paddle board, handle to +X | `content/items/meals/0173-berry-flatbread.toml`, `0020-beet-flatbread.toml`, `0122-sunfall-flatbread.toml` |
+| `food/meal_skillet.glb` | 0.50 x 0.30 x 0.10 | 120 | 4 | An iron skillet of two fried fillets and beet, handle rising to +X | `content/items/meals/0146-fisherman-skillet.toml`, `0011-pan-fried-groundfish.toml`, `0141-groundfish-beet-hash.toml` |
+
+Meals not listed (bakes, rolls, fritters, cakes, salads, platters, noodles
+and the like) have no shape yet.
+
+### Notes for whoever places them
+
+- **Scale.** These are real sizes, a few tenths of a metre. A counter dish in
+  `goods.rs` stands in for a stock of meals, so a placer may scale them up
+  uniformly to read at play zoom; keep X, Y and Z together.
+- **Off-centre origins.** The skillet and the flatbread have their handles on
+  +X, so the origin (the bounding-box centre) is not the middle of the pan or
+  the bread: the pan centre is at x = -0.1, the bread centre at x = -0.055.
+- **Hand-sized parts.** Twine, garnish, scoring, lattice strips and berry
+  dots are 0.01 to 0.04 m: all fall under the hand-sized exception.
+
+### Colours
+
+Batch 1 colours are reused (`trim` paper, `gutskin` twine, `timber`, `oak`,
+`wood`, `cream`, `slate`, `lead`, `iron`) with these new ones, pulled to
+saturation 0.36 at most like the rest. Berry and beet are the accents, and a
+model carries one of them at most.
+
+| Material | Used for | Base value |
+| --- | --- | --- |
+| `tango_crust` | Bread and pie crust | `#a8703f` |
+| `tango_dough` | Flatbread, loaf scoring | `#d9bf8c` |
+| `tango_smoked` | Smoked fish | `#a87a46` |
+| `tango_kelp` | Dried kelp, garnish | `#4d5638` |
+| `tango_sacking` | Flour sack | `#b5a27c` |
+| `tango_stoneware` | Salt crock | `#8a7d68` |
+| `tango_salt` | Salt | `#efebe2` |
+| `tango_berry` | Preserve, flatbread dots (accent) | `#5e3a5e` |
+| `tango_beet` | Pie filling, skillet beet (accent) | `#7a3348` |
+
 ## Checking
 
 ```sh
 python scripts/verify.py unit -p sim_preview tango_models_home
+python scripts/verify.py unit -p sim_preview tango_models_food
 ```
 
 `crates/sim_preview/src/tango_models.rs` reads each GLB's JSON chunk and
 checks: at most 250 triangles, bounds within 5% of the size in its table,
 lowest point within 0.01 m of y = 0, origin centred in X and Z, and
 `metallicFactor` 0 on every material. Later batches add their own test and
-table and reuse `tango_models::check`.
+table and reuse `tango_models::check`; the food batch uses `check_within` for
+its 150-triangle budget.
 
 ## Rebuilding the models
+
+Each batch has its own source: `assets/blend/home.blend` (scene `TangoHome`)
+and `assets/blend/food.blend` (scene `TangoFood`, the ten foods in the
+`TangoFood` collection in two rows, the stage in `TangoFoodStage`). Both are
+laid out the same way; the home file is described here.
 
 The source is `assets/blend/home.blend`, saved uncompressed. It opens on the
 `TangoHome` scene: the nine objects are in the `TangoHome` collection, laid
@@ -116,6 +186,6 @@ ROOT = "<checkout>"; BATCH = "home"
 exec(open(ROOT + "/scripts/blender-props.py").read())
 ```
 
-It rebuilds the `TangoHome` scene, exports the nine GLB files with
+Use `BATCH = "food"` for the food batch. It rebuilds the `TangoHome` scene, exports the nine GLB files with
 `bpy.ops.export_scene.gltf(export_format="GLB", export_yup=True)`, renders
 `home.png` and writes the scene to `assets/blend/home.blend`.

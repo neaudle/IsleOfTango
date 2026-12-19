@@ -57,10 +57,15 @@ pub fn read(path: &str) -> Glb {
 /// documented width x height x depth (Bevy axes, metres), standing on y = 0
 /// with the origin at the floor centre, and matte.
 pub fn check(models: &[(&str, [f32; 3])]) {
+    check_within(models, 250);
+}
+
+/// `check` with a tighter triangle budget, for small batches such as food.
+pub fn check_within(models: &[(&str, [f32; 3])], max_triangles: usize) {
     for &(path, size) in models {
         let glb = read(path);
         assert!(
-            glb.triangles > 0 && glb.triangles <= 250,
+            glb.triangles > 0 && glb.triangles <= max_triangles,
             "{path}: {} triangles",
             glb.triangles
         );
@@ -104,4 +109,25 @@ fn tango_models_home() {
         ("home/linen_line.glb", [3.0, 2.0, 0.3]),
         ("home/peg_rail.glb", [1.6, 1.9, 0.3]),
     ]);
+}
+
+/// Batch 2, docs/visual/blender-props/README.md: width x height x depth, at
+/// most 150 triangles each.
+#[test]
+fn tango_models_food() {
+    check_within(
+        &[
+            ("food/smoked_fish.glb", [0.5, 0.1, 0.2]),
+            ("food/dried_kelp.glb", [0.5, 0.15, 0.2]),
+            ("food/berry_preserve.glb", [0.14, 0.2, 0.14]),
+            ("food/rye_flour.glb", [0.45, 0.6, 0.35]),
+            ("food/coarse_salt.glb", [0.25, 0.3, 0.25]),
+            ("food/meal_bowl.glb", [0.3, 0.12, 0.3]),
+            ("food/meal_loaf.glb", [0.35, 0.18, 0.2]),
+            ("food/meal_pie.glb", [0.35, 0.08, 0.35]),
+            ("food/meal_flatbread.glb", [0.45, 0.06, 0.3]),
+            ("food/meal_skillet.glb", [0.5, 0.1, 0.3]),
+        ],
+        150,
+    );
 }
