@@ -809,7 +809,7 @@ Follow a walk from home to the harbor. Inspect a shared stretch, compare a well-
 <a id="area-30"></a>
 ### 30. Observer interface
 
-- [ ] Selectable characters (first version: click or dropdown, bookmarks (not persisted))
+- [ ] Selectable characters (first version: click or dropdown, bookmarks kept between runs in `target/preview-bookmarks.txt` as `resident NAME` / `room KEY` lines, read on the first frame, unknown entries skipped, never read or written by capture runs)
 - [ ] Character profiles
 - [ ] Current activity inspection
 - [ ] Activity progress

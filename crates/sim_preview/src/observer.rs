@@ -16,6 +16,89 @@ pub struct Watch {
     pub pip: bool,
     /// Real seconds at which the auto-camera may move again.
     next: f32,
+    /// Whether bookmarks are read from and saved to `BOOKMARKS_FILE`. Off for
+    /// capture runs, so a capture never depends on or changes the file.
+    persist: bool,
+    /// The file has been read (on the first frame), or never will be.
+    loaded: bool,
+    /// The bookmarks as last read or written, so the file is saved only when
+    /// they change.
+    saved: (Vec<usize>, Vec<usize>),
+}
+
+impl Watch {
+    /// A watch that keeps its bookmarks in `BOOKMARKS_FILE` when `persist`.
+    pub fn new(persist: bool) -> Self {
+        Self {
+            persist,
+            ..default()
+        }
+    }
+}
+
+/// Where the preview keeps bookmarks between runs.
+pub const BOOKMARKS_FILE: &str = "target/preview-bookmarks.txt";
+
+/// Bookmarks as plain text, one per line: `resident NAME` or `room KEY`.
+/// Names and keys rather than indices, so the file survives content changes.
+fn bookmarks_text(marks: &[usize], rooms: &[usize], names: &[&str], keys: &[&str]) -> String {
+    let mut out = String::new();
+    for n in marks.iter().filter_map(|&i| names.get(i)) {
+        out += &format!("resident {n}\n");
+    }
+    for k in rooms.iter().filter_map(|&j| keys.get(j)) {
+        out += &format!("room {k}\n");
+    }
+    out
+}
+
+/// Reads bookmark text back into resident and room indices. Names or keys
+/// that no longer exist, unknown kinds of line and repeats are skipped.
+fn bookmarks_parse(text: &str, names: &[&str], keys: &[&str]) -> (Vec<usize>, Vec<usize>) {
+    let (mut marks, mut rooms) = (Vec::new(), Vec::new());
+    for line in text.lines() {
+        let line = line.trim();
+        let (list, found) = if let Some(n) = line.strip_prefix("resident ") {
+            (&mut marks, names.iter().position(|x| *x == n.trim()))
+        } else if let Some(k) = line.strip_prefix("room ") {
+            (&mut rooms, keys.iter().position(|x| *x == k.trim()))
+        } else {
+            continue;
+        };
+        if let Some(i) = found
+            && !list.contains(&i)
+        {
+            list.push(i);
+        }
+    }
+    (marks, rooms)
+}
+
+/// The bookmarks kept in `path`. A missing or unreadable file means none.
+fn read_bookmarks(
+    path: &std::path::Path,
+    names: &[&str],
+    keys: &[&str],
+) -> (Vec<usize>, Vec<usize>) {
+    std::fs::read_to_string(path)
+        .map(|text| bookmarks_parse(&text, names, keys))
+        .unwrap_or_default()
+}
+
+/// Saves the bookmarks to `path`, making its folder if needed.
+fn write_bookmarks(
+    path: &std::path::Path,
+    marks: &[usize],
+    rooms: &[usize],
+    names: &[&str],
+    keys: &[&str],
+) -> std::io::Result<()> {
+    if let Some(dir) = path.parent()
+        && !dir.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, bookmarks_text(marks, rooms, names, keys))
 }
 
 fn clock(minute: u64) -> String {
@@ -54,6 +137,16 @@ pub fn ui(
     let (d, f) = (&feed.data, &feed.view);
     let v = &mut *view;
     let now = time.elapsed_secs();
+    let names: Vec<&str> = d.people.iter().map(|p| p.name.as_str()).collect();
+    let keys: Vec<&str> = d.rooms.iter().map(|r| r.key.as_str()).collect();
+    let file = std::path::Path::new(BOOKMARKS_FILE);
+    if !watch.loaded {
+        watch.loaded = true;
+        if watch.persist {
+            (watch.marks, watch.rooms) = read_bookmarks(file, &names, &keys);
+        }
+        watch.saved = (watch.marks.clone(), watch.rooms.clone());
+    }
 
     // Auto-camera: the resident with the most notable recent events, else the
     // fullest room of people at an activity.
@@ -204,5 +297,80 @@ pub fn ui(
                 });
         });
     watch.news = open;
+    if watch.persist && (&watch.marks, &watch.rooms) != (&watch.saved.0, &watch.saved.1) {
+        if let Err(e) = write_bookmarks(file, &watch.marks, &watch.rooms, &names, &keys) {
+            eprintln!("Could not save bookmarks to {BOOKMARKS_FILE}: {e}");
+        }
+        // Remembered even after a failed write, so it is not retried every frame.
+        watch.saved = (watch.marks.clone(), watch.rooms.clone());
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NAMES: [&str; 3] = ["Eva Holt", "Mona Lim", "Ari Sand"];
+    const KEYS: [&str; 2] = ["bakery", "harbor_inn"];
+
+    /// A fresh path for one test, in the system's temporary folder.
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("tango-bookmarks-{}", std::process::id()));
+        let path = dir.join(name);
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    #[test]
+    fn bookmarks_file_writes_one_line_per_name_and_key() {
+        let path = scratch("write/preview-bookmarks.txt");
+        write_bookmarks(&path, &[1, 0], &[1], &NAMES, &KEYS).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "resident Mona Lim\nresident Eva Holt\nroom harbor_inn\n"
+        );
+    }
+
+    #[test]
+    fn bookmarks_file_reads_back_what_it_wrote() {
+        let path = scratch("round-trip.txt");
+        write_bookmarks(&path, &[2, 0], &[0, 1], &NAMES, &KEYS).unwrap();
+        assert_eq!(
+            read_bookmarks(&path, &NAMES, &KEYS),
+            (vec![2, 0], vec![0, 1])
+        );
+    }
+
+    #[test]
+    fn bookmarks_file_follows_names_when_content_is_reordered() {
+        let path = scratch("reordered.txt");
+        write_bookmarks(&path, &[0], &[0], &NAMES, &KEYS).unwrap();
+        let names = ["Ari Sand", "Eva Holt"];
+        let keys = ["harbor_inn", "bakery"];
+        assert_eq!(read_bookmarks(&path, &names, &keys), (vec![1], vec![1]));
+    }
+
+    #[test]
+    fn bookmarks_file_skips_unknown_entries() {
+        let path = scratch("unknown.txt");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            "resident Nobody Here\nroom gone_room\nresident Ari Sand\n\
+             junk line\nroom bakery\nresident Ari Sand\n\n",
+        )
+        .unwrap();
+        assert_eq!(read_bookmarks(&path, &NAMES, &KEYS), (vec![2], vec![0]));
+    }
+
+    #[test]
+    fn bookmarks_file_missing_means_no_bookmarks() {
+        let path = scratch("never-written.txt");
+        assert_eq!(read_bookmarks(&path, &NAMES, &KEYS), (vec![], vec![]));
+        // A folder in the file's place cannot be read as text either.
+        let dir = scratch("a-folder");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(read_bookmarks(&dir, &NAMES, &KEYS), (vec![], vec![]));
+    }
 }

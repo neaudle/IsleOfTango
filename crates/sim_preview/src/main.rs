@@ -204,7 +204,9 @@ fn main() {
         .init_resource::<View>()
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
-        .init_resource::<observer::Watch>()
+        // Capture runs neither read nor write the bookmarks file, so they stay
+        // reproducible.
+        .insert_resource(observer::Watch::new(!capturing))
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(plugins)
         .add_plugins(water::WaterPlugin)
