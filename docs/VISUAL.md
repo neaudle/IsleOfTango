@@ -12,6 +12,20 @@ python scripts/capture-visual.py --out target/visual-review harbor house
 
 The script uses seed 42 and a fixed minute and camera for each scene. With no scene names it captures all presets. It defaults to `target/debug/sim_preview.exe`. Use `--exe` for another build. The script flags a panic or nonzero exit, a missing screenshot, or a nearly uniform image. Open the PNGs to check appearance. A debug build can take several minutes per scene (the script waits up to 600 seconds, 1200 for `autumn`, and the previewer itself stops 240 seconds after its first frame) because it must simulate up to the requested minute and then load the wide views. See the [build guide](BUILD.md) and [capture script](../scripts/capture-visual.py).
 
+These seed 42 scenes show places that the reference set does not cover yet. Use them to compare a place before and after a change. Coordinates come from the room files named in the script.
+
+| Scene | Place | Minute |
+| --- | --- | --- |
+| `bay` | Lantern Bay at village distance, centred on the Pier walk (20260, 250) | 5100 |
+| `bay-street` | Lantern Bay at street distance (span 140), same centre | 5100 |
+| `lighthouse` | Storm Cape Light, Lighthouse yard (27700, -4300) | 5100 |
+| `kittiwake` | Kittiwake Island, Boat shed (17500, 9300) | 5100 |
+| `hillside` | Hill path above Kettle Reach at street distance (600, 250) | 5100 |
+| `breakfast` | Kettle Reach cafe at 07:30 on day 3 | 4770 |
+| `storm` | Village camera on a stormy day. **Unconfirmed:** no seed 42 storm minute is documented, so this is a late-January weather sample (day 27, 12:00) that may not show a storm. | 39600 |
+
+The `storm` scene may also take up to 1200 seconds.
+
 ## Style guide (short)
 
 Use a muted, weathered palette. See the [preview style direction](visual/STYLE-DIRECTION.md)

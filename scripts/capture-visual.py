@@ -24,6 +24,30 @@ SCENES = {
     "night": (42, 3 * 1440 + 22 * 60, ["--capture-town", "640", "380", "300"], "town.png"),
     "midsummer": (42, 262900, ["--capture-town", "440", "370", "700"], "town.png"),
     "autumn": (42, 394000, ["--capture-town", "440", "370", "700"], "town.png"),
+    # Lantern Bay at village distance, minute 5100. Centre (20260, 250) is the
+    # Pier walk room, content/rooms/bay/0040-bay-pier-walk.toml, which
+    # content/world/settlements/0001-bay.toml names as the settlement centre.
+    "bay": (42, 5100, ["--capture-town", "20260", "250", "1800"], "town.png"),
+    # Lantern Bay at street distance (span 140), minute 5100. Same centre from
+    # content/rooms/bay/0040-bay-pier-walk.toml.
+    "bay-street": (42, 5100, ["--capture-town", "20260", "250", "140"], "town.png"),
+    # Storm Cape Light, minute 5100. (27700, -4300) is the Lighthouse yard,
+    # content/rooms/light/0066-light-yard.toml.
+    "lighthouse": (42, 5100, ["--capture-town", "27700", "-4300", "700"], "town.png"),
+    # Kittiwake Island, minute 5100. (17500, 9300) is the Boat shed,
+    # content/rooms/kittiwake/0079-kitt-boatshed.toml.
+    "kittiwake": (42, 5100, ["--capture-town", "17500", "9300", "700"], "town.png"),
+    # Hill path above Kettle Reach at street distance, minute 5100. (600, 250)
+    # is content/rooms/reach/0011-reach-hill-path.toml.
+    "hillside": (42, 5100, ["--capture-town", "600", "250", "140"], "town.png"),
+    # Kettle Reach cafe at breakfast: 07:30 on day 3 (day = minute // 1440,
+    # time of day = minute % 1440), so minute 3 * 1440 + 450 = 4770.
+    "breakfast": (42, 3 * 1440 + 7 * 60 + 30, ["--capture-building", "cafe", "0", "26", "1.2"], "town.png"),
+    # Village camera on a stormy day, minute 39600 (day 27, 12:00).
+    # UNCONFIRMED: no seed 42 storm minute is documented in
+    # crates/sim_core/src/storms.rs or the tests, so this is a late-January
+    # weather sample that may not show a storm.
+    "storm": (42, 39600, ["--capture-town", "600", "400", "1800"], "town.png"),
 }
 
 # Seconds each scene may run before it is reported as timed out. A debug build
@@ -32,6 +56,7 @@ SCENES = {
 DEFAULT_TIMEOUT = 600
 TIMEOUTS = {
     "autumn": 1200,  # minute 394000 takes far longer to simulate than 5100
+    "storm": 1200,  # minute 39600 simulates about eight times longer than 5100
 }
 
 def main():
