@@ -864,6 +864,45 @@ fn crossing_uses(d: &sim_core::Content, from: usize, to: usize, ferry: usize) ->
             == Some(ferry)
 }
 
+fn ferry_passengers<'a>(
+    d: &'a sim_core::Content,
+    f: &'a bridge::Frame,
+    ferry: usize,
+) -> impl Iterator<Item = (usize, &'a bridge::Pose)> + 'a {
+    f.poses.iter().enumerate().filter(move |(_, trip)| {
+        trip.act == Act::Travel
+            && trip.start <= f.minute
+            && f.minute < trip.end
+            && crossing_uses(d, trip.room, trip.target, ferry)
+    })
+}
+
+#[test]
+fn atlas_lists_real_ferry_passengers_with_their_destination() {
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let ferry = sim.state().data.rooms.iter().position(|r| r.key == "bay-ferry").unwrap();
+    for minute in (0..4 * 1440).step_by(8) {
+        sim.advance(minute);
+        let d = &sim.state().data;
+        let Some(first) = (0..d.people.len()).find(|&i| {
+            let a = sim.get(i);
+            a.act == Act::Travel && crossing_uses(d, a.room, a.target, ferry)
+        }) else {
+            continue;
+        };
+        let mut f = bridge::Frame::read(&sim, first);
+        let expected = sim.get(first).target;
+        let name = &d.people[first].name;
+        let destination = &d.settlements[d.district(expected)].name;
+        println!("capture minute {minute}, {name} aboard to {destination}");
+        assert_eq!(ferry_passengers(d, &f, ferry).next().map(|(i, p)| (i, p.target)), Some((first, expected)));
+        f.poses[first].end = minute;
+        assert!(!ferry_passengers(d, &f, ferry).any(|(i, _)| i == first));
+        return;
+    }
+    panic!("expected a crossing in seed 42 during the first four days");
+}
+
 fn sailing_progress(start: u64, end: u64, now: f64) -> f32 {
     ((now - start as f64) / end.saturating_sub(start).max(1) as f64).clamp(0., 1.) as f32
 }
@@ -896,6 +935,7 @@ fn ferry_chart_distinguishes_boarded_crossings_from_local_walks() {
 }
 fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
+    let mut follow_passenger = None;
     egui::Window::new("Island chart  /  regional context")
         .open(&mut v.atlas)
         .resizable(false)
@@ -1006,11 +1046,9 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     lane,
                     egui::Stroke::new(1.5_f32, tint.gamma_multiply(0.70)),
                 ));
-                let mut aboard = 0;
-                for trip in feed.view.poses.iter().filter(|trip| {
-                    trip.act == Act::Travel && crossing_uses(d, trip.room, trip.target, id)
-                }) {
-                    aboard += 1;
+                let passengers: Vec<_> = ferry_passengers(d, &feed.view, id).collect();
+                let aboard = passengers.len();
+                for &(_, trip) in &passengers {
                     let progress = sailing_progress(trip.start, trip.end, now);
                     let t = if trip.room == id {
                         progress
@@ -1041,6 +1079,20 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                         d.settlements[d.district(id)].name
                     ),
                 );
+                if !passengers.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        for (resident, trip) in passengers {
+                            let name = &d.people[resident].name;
+                            let destination = &d.settlements[d.district(trip.target)].name;
+                            if ui.link(format!("{name} to {destination}"))
+                                .on_hover_text("Follow this passenger")
+                                .clicked()
+                            {
+                                follow_passenger = Some(resident);
+                            }
+                        }
+                    });
+                }
             }
             ui.label(format!(
                 "Seeded relief   /   {} km   /   ~{} regional population   /   {} simulated",
@@ -1077,6 +1129,11 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 }
             }
         });
+    if let Some(resident) = follow_passenger {
+        select(v, feed, resident);
+        v.atlas = false;
+        v.follow = true;
+    }
 }
 
 fn chart_image(seed: u64, span: f64) -> egui::ColorImage {
