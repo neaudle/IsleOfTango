@@ -61,7 +61,7 @@ fn inspector_links_to_the_other_side_of_a_live_conversation() {
     panic!("expected to find a conversation in the first day at seed 42");
 }
 
-/// The latest gift or shared meal in the recent log. Plans do not count.
+/// The latest gift, shared meal, or loan in the recent log. Plans do not count.
 fn last_exchange(
     frame: &bridge::Frame,
     resident: usize,
@@ -81,6 +81,28 @@ fn last_exchange(
                 item,
                 ("Shared", "with"),
                 ("Shared", "with"),
+            ),
+            Payload::Object {
+                item: Some(item),
+                act: sim_core::ObjectAct::Lent,
+                ..
+            } => (
+                event.actor,
+                event.peer?,
+                item,
+                ("Lent", "to"),
+                ("Borrowed", "from"),
+            ),
+            Payload::Object {
+                item: Some(item),
+                act: sim_core::ObjectAct::Returned,
+                ..
+            } => (
+                event.actor,
+                event.peer?,
+                item,
+                ("Returned", "to"),
+                ("Got back", "from"),
             ),
             _ => return None,
         };
@@ -165,6 +187,62 @@ fn inspector_links_both_sides_of_completed_gifts_and_shared_meals() {
         last_exchange(&frame, 1),
         Some(("Received", item, "from", 0, 21))
     );
+}
+
+#[test]
+fn inspector_traces_a_borrowed_tool_back_to_its_lender() {
+    use sim_core::{ObjectAct, Outcome, Owner, Payload, Place};
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let mut frame = bridge::Frame::read(&sim, 0);
+    let item = 0;
+    let mut exchange = sim_core::Event {
+        payload: Payload::Object {
+            thing: 15,
+            item: Some(item),
+            from: Place::Stored(0),
+            to: Place::Carried(1),
+            owner: Owner::Person(0),
+            act: ObjectAct::Lent,
+        },
+        id: 101,
+        time: 0,
+        actor: 0,
+        room: 0,
+        peer: Some(1),
+        kind: "lend".into(),
+        detail: String::new(),
+        parents: vec![],
+        system: "objects".into(),
+        outcome: Outcome::default(),
+    };
+    frame.events = vec![exchange.clone()];
+    assert_eq!(last_exchange(&frame, 0), Some(("Lent", item, "to", 1, 101)));
+    assert_eq!(
+        last_exchange(&frame, 1),
+        Some(("Borrowed", item, "from", 0, 101))
+    );
+    exchange.id = 102;
+    exchange.actor = 1;
+    exchange.peer = Some(0);
+    exchange.kind = "return".into();
+    exchange.payload = Payload::Object {
+        thing: 15,
+        item: Some(item),
+        from: Place::Carried(1),
+        to: Place::Stored(0),
+        owner: Owner::Person(0),
+        act: ObjectAct::Returned,
+    };
+    frame.events.insert(0, exchange);
+    assert_eq!(
+        last_exchange(&frame, 0),
+        Some(("Got back", item, "from", 1, 102))
+    );
+    assert_eq!(
+        last_exchange(&frame, 1),
+        Some(("Returned", item, "to", 0, 102))
+    );
+    assert_eq!(last_exchange(&frame, 2), None);
 }
 
 fn hobby_trial<'a>(
