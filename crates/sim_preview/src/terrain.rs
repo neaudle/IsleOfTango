@@ -281,60 +281,221 @@ pub fn surface(g: &sim_core::geography::ground::Ground, x: f64, z: f64) -> f64 {
     h + detail(x, z, h, g.gap(x, z))
 }
 
-/// Ground colour from height, slope, moisture and patchwork noise: dark
-/// volcanic shingle at the tide line, mossy and ochre tundra in mosaics, wet
-/// peat in hollows, bare basalt on steep faces and scree, snow on the summits.
-fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64) -> ([f32; 4], f32) {
+/// What covers a patch of open moor. See `ground_cover`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cover {
+    /// Crowberry, sedge and grass: the only cover whose colour follows the season.
+    Heath,
+    /// Dark wet peat in hollows and along streams.
+    Peat,
+    /// Grey scree and bare basalt on steep slopes and high ground.
+    Rock,
+    /// Pale shingle along the shore.
+    Shingle,
+}
+
+/// Ground below this many metres above the sea is shore shingle.
+const SHINGLE_TOP: f64 = 4.;
+/// Slope (rise per metre) from which the ground is bare rock and scree.
+const ROCK_SLOPE: f64 = 0.55;
+/// Height above the sea from which the fell is bare rock.
+const ROCK_HEIGHT: f64 = 380.;
+/// Wetness (0..1) from which low ground is peat rather than heath.
+const PEAT_WET: f64 = 0.55;
+/// Peat does not form above this height; wet high ground stays heath.
+const PEAT_TOP: f64 = 300.;
+/// The day of year the mesh is first painted for (mid-July).
+const MIDSUMMER: u32 = 196;
+
+/// The ground cover at one point and its colour (linear RGB), from:
+/// `h`, metres above the sea's surface; `slope`, rise per metre;
+/// `wet`, 0 (dry) to 1 (standing water) from the kernel's drainage, or `None`
+/// when there is no drainage data, in which case low flat ground counts as wet;
+/// and `day`, the day of the year (0 = 1 January).
+///
+/// Order of the rules: shore shingle, then rock on steep or high ground, then
+/// peat where it is wet and low, else heath. Only the heath colour depends on
+/// `day`. Pure: the same inputs always give the same answer.
+pub fn ground_cover(h: f64, slope: f64, wet: Option<f64>, day: u32) -> (Cover, LinearRgba) {
+    let cover = if h < SHINGLE_TOP && slope < ROCK_SLOPE {
+        Cover::Shingle
+    } else if slope >= ROCK_SLOPE || h >= ROCK_HEIGHT {
+        Cover::Rock
+    } else {
+        let wet =
+            wet.unwrap_or_else(|| (1. - smooth(0.02, 0.1, slope)) * (1. - smooth(5., 80., h)));
+        if wet >= PEAT_WET && h < PEAT_TOP {
+            Cover::Peat
+        } else {
+            Cover::Heath
+        }
+    };
+    let c = match cover {
+        Cover::Heath => heath(day),
+        Cover::Peat => color(crate::style::PEAT).to_linear(),
+        Cover::Rock => color(crate::style::ROCK).to_linear(),
+        Cover::Shingle => color(crate::style::SHINGLE).to_linear(),
+    };
+    (cover, c)
+}
+
+/// The heath's colour on `day` of the year, eased between the keyframes in
+/// `style::HEATH` (which wrap round from December into January).
+pub fn heath(day: u32) -> LinearRgba {
+    let k = &crate::style::HEATH;
+    let first = k[0].0;
+    let d = day % 365;
+    let d = if d < first { d + 365 } else { d };
+    for w in 0..k.len() {
+        let (a, ca) = k[w];
+        let (b, cb) = if w + 1 < k.len() {
+            k[w + 1]
+        } else {
+            (first + 365, k[0].1)
+        };
+        if d >= a && d < b {
+            let t = (d - a) as f32 / (b - a) as f32;
+            return color(ca).to_linear().mix(&color(cb).to_linear(), t);
+        }
+    }
+    color(k[0].1).to_linear()
+}
+
+/// How wet the ground is (0 dry .. 1 standing water) on a 200 m grid, drawn
+/// from the kernel's drainage: stream channels and their catchment, and
+/// pools in enclosed hollows, spread a little to their banks.
+pub struct Wetness {
+    nx: usize,
+    ny: usize,
+    v: Vec<f32>,
+}
+
+const WET_STEP: f64 = 200.;
+
+impl Wetness {
+    pub fn from_drainage(d: &sim_core::geography::Drainage) -> Self {
+        let nx = ((X1 - X0) / WET_STEP) as usize + 1;
+        let ny = ((Y1 - Y0) / WET_STEP) as usize + 1;
+        let mut v = vec![0f32; nx * ny];
+        let mut put = |x: f64, z: f64, w: f32| {
+            let (i, j) = (((x - X0) / WET_STEP).round(), ((z - Y0) / WET_STEP).round());
+            if i >= 0. && j >= 0. && (i as usize) < nx && (j as usize) < ny {
+                let k = j as usize * nx + i as usize;
+                v[k] = v[k].max(w);
+            }
+        };
+        for ((x, z), (u, w), cells) in d.channels() {
+            // Bigger catchments keep wider, wetter banks.
+            let s = 0.6 + 0.4 * smooth(20., 400., cells as f64) as f32;
+            put(x, z, s);
+            put((x + u) / 2., (z + w) / 2., s);
+        }
+        for (x, z) in d.pools() {
+            put(x, z, 1.);
+        }
+        // Spread to the banks: each cell keeps at least its 3x3 mean.
+        let mut out = v.clone();
+        for j in 0..ny {
+            for i in 0..nx {
+                let mut sum = 0.;
+                for dj in -1isize..=1 {
+                    for di in -1isize..=1 {
+                        let a = (i as isize + di).clamp(0, nx as isize - 1) as usize;
+                        let b = (j as isize + dj).clamp(0, ny as isize - 1) as usize;
+                        sum += v[b * nx + a];
+                    }
+                }
+                out[j * nx + i] = v[j * nx + i].max(sum / 9.);
+            }
+        }
+        Self { nx, ny, v: out }
+    }
+
+    /// Bilinear wetness at a world point.
+    pub fn at(&self, x: f64, z: f64) -> f64 {
+        let fx = ((x - X0) / WET_STEP).clamp(0., (self.nx - 1) as f64);
+        let fz = ((z - Y0) / WET_STEP).clamp(0., (self.ny - 1) as f64);
+        let (i, j) = (fx.floor() as usize, fz.floor() as usize);
+        let (i1, j1) = ((i + 1).min(self.nx - 1), (j + 1).min(self.ny - 1));
+        let (tx, tz) = (fx - i as f64, fz - j as f64);
+        let g = |a: usize, b: usize| self.v[b * self.nx + a] as f64;
+        let top = g(i, j) + (g(i1, j) - g(i, j)) * tx;
+        let bot = g(i, j1) + (g(i1, j1) - g(i, j1)) * tx;
+        top + (bot - top) * tz
+    }
+}
+
+/// A vertex's colour split so the season can repaint it: `rest` is all of it
+/// except the heath, `heath` the weight the heath colour of the day adds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Tone {
+    rest: [f32; 4],
+    heath: f32,
+}
+
+impl Tone {
+    fn on(&self, heath: [f32; 3]) -> [f32; 4] {
+        let r = self.rest;
+        [
+            r[0] + heath[0] * self.heath,
+            r[1] + heath[1] * self.heath,
+            r[2] + heath[2] * self.heath,
+            1.,
+        ]
+    }
+}
+
+fn rgb(c: LinearRgba) -> [f32; 3] {
+    [c.red, c.green, c.blue]
+}
+
+/// Ground colour of one vertex: the cover `ground_cover` picks, with
+/// broad noise bending its inputs so the covers lie in patches that follow
+/// the land, a little brightness mottling within each patch, and snow on the
+/// summits. Returns the tone and the settlement blend weight.
+fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Tone, f32) {
     let lin = |c| color(c).to_linear();
     let mix = |a: LinearRgba, b: LinearRgba, t: f64| a.mix(&b, t.clamp(0., 1.) as f32);
     if h < 0. {
         // Shallows: pale teal deepening into the open-sea colour.
         return (
-            mix(lin(0x4f9a99), lin(0x245464), -h / 60.).to_f32_array(),
+            Tone {
+                rest: mix(lin(0x4f9a99), lin(0x245464), -h / 60.).to_f32_array(),
+                heath: 0.,
+            },
             0.,
         );
     }
     let patch = fbm(x / 55., z / 55., 3);
     let broad = fbm(x / 600. + 40., z / 600., 2);
     let fine = vnoise(x / 9., z / 9.);
-    // Tide line: dark shingle and black sand rather than holiday gold.
-    let mut c = mix(lin(0x5d5a52), lin(0x7c7a6c), fine);
-    // Tundra mosaic.
-    let moss = mix(lin(0x4f7a42), lin(0x7d9448), patch);
-    let ochre = mix(lin(0x9a9552), lin(0x7c7a42), fine);
-    let tundra = mix(
-        moss,
-        ochre,
-        smooth(0.45, 0.7, broad * 0.8 + patch * 0.4 - 0.1),
-    );
-    let peat = lin(0x4a4a34);
-    let tundra = mix(
-        tundra,
-        peat,
-        smooth(0.62, 0.8, vnoise(x / 130. + 9., z / 130.)) * 0.7,
-    );
-    c = mix(c, tundra, smooth(0.6, 3.0, h));
-    // Upland heath fades to brown fell and grey stone with height.
-    c = mix(
-        c,
-        mix(lin(0x7f7a52), lin(0x6c6a4f), patch),
-        smooth(120., 260., h),
-    );
-    c = mix(
-        c,
-        mix(lin(0x625f58), lin(0x7a7468), fine),
-        smooth(330., 480., h),
-    );
-    // Steep faces show bare basalt and scree.
-    let rock = mix(lin(0x4b4b4e), lin(0x6b665d), fine);
-    c = mix(c, rock, smooth(0.38, 0.7, slope + (patch - 0.5) * 0.25));
+    // Ragged edges: the shore line by a metre or so, the rock line on the
+    // fell by up to 80 m, the scree on slopes and the bog margins by patch.
+    let hc = h + (fine - 0.5) * 2. + (broad - 0.5) * 160. * smooth(60., 200., h);
+    let sc = slope + (patch - 0.5) * 0.25;
+    let wc = wet.map(|w| (w + (patch - 0.5) * 0.5 + (broad - 0.5) * 0.3).clamp(0., 1.));
+    let (cover, base) = ground_cover(hc, sc, wc, MIDSUMMER);
+    let shade = (0.88 + 0.24 * patch) as f32;
     // Snow on the high ground, deeper in the hollows.
-    let snow = smooth(760., 980., h + (patch - 0.5) * 120. - slope * 160.);
-    c = mix(c, lin(0xe4edf0), snow);
+    let snow = smooth(760., 980., h + (patch - 0.5) * 120. - slope * 160.) as f32;
     // Everything gets a faint wash of local mottling.
-    let m = 0.92 + 0.16 * vnoise(x / 3.3, z / 3.3);
-    c = LinearRgba::new(c.red * m as f32, c.green * m as f32, c.blue * m as f32, 1.);
-    (c.to_f32_array(), 1. - smooth(0., 500., gap) as f32)
+    let m = (0.92 + 0.16 * vnoise(x / 3.3, z / 3.3)) as f32;
+    let snowc = rgb(lin(0xe4edf0));
+    let fixed = if cover == Cover::Heath {
+        [0.; 3]
+    } else {
+        rgb(base)
+    };
+    let mut rest = [0., 0., 0., 1.];
+    for k in 0..3 {
+        rest[k] = (fixed[k] * shade * (1. - snow) + snowc[k] * snow) * m;
+    }
+    let heath = if cover == Cover::Heath {
+        shade * (1. - snow) * m
+    } else {
+        0.
+    };
+    (Tone { rest, heath }, 1. - smooth(0., 500., gap) as f32)
 }
 
 /// Per-vertex inputs kept so the ground can be repainted when the season or
@@ -344,28 +505,25 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64) -> ([f32; 4], f32) {
 pub struct GroundPaint {
     layers: Vec<Layer>,
     grass: LinearRgba,
-    season_mix: f32,
+    /// Day of the year the heath is painted for.
+    day: u32,
     wet: LinearRgba,
     dirty: bool,
 }
 
 struct Layer {
     mesh: Handle<Mesh>,
-    far: Vec<[f32; 4]>,
+    tone: Vec<Tone>,
     near: Vec<f32>,
     land: Vec<bool>,
-    green: Vec<f32>,
 }
 
 impl GroundPaint {
-    pub fn season(&mut self, grass: LinearRgba, summer: LinearRgba) {
+    /// The plate grass for beside a settlement and the day of the year for
+    /// the heath; peat, rock and shingle do not change with the season.
+    pub fn season(&mut self, grass: LinearRgba, day: u32) {
         self.grass = grass;
-        // Midsummer is the palette itself; the further the grass has moved from
-        // it, the more of the island's vegetation follows.
-        let d = (grass.red - summer.red).abs()
-            + (grass.green - summer.green).abs()
-            + (grass.blue - summer.blue).abs();
-        self.season_mix = (d * 6.).clamp(0., 0.85);
+        self.day = day % 365;
         self.dirty = true;
     }
     /// The wet or snow sheet's colour with its opacity in alpha.
@@ -385,25 +543,22 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
     }
     p.dirty = false;
     let (g, w) = (p.grass, p.wet);
-    let luma = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     let want = [g.red, g.green, g.blue];
     let sheet = [w.red, w.green, w.blue];
-    let season_mix = p.season_mix;
+    // Only the heath follows the season; peat, rock, shingle, snow and sea
+    // are in each vertex's fixed `rest`.
+    let tint = rgb(heath(p.day));
     for layer in &p.layers {
         // Every vertex is independent; `collect` keeps index order.
-        let col: Vec<[f32; 4]> = (0..layer.far.len())
+        let col: Vec<[f32; 4]> = (0..layer.tone.len())
             .into_par_iter()
             .map(|i| {
-                let (f, n, v) = (layer.far[i], layer.near[i], layer.green[i]);
+                let (f, n) = (layer.tone[i].on(tint), layer.near[i]);
                 let a = if layer.land[i] { w.alpha } else { 0. };
-                // Vegetated land takes the season's grass hue at its own brightness
-                // (the midsummer palette is already about that grass); rock, snow
-                // and sea keep theirs.
-                let lit = luma([f[0], f[1], f[2]]) / luma(want).max(0.01);
                 let mut c = [0.; 4];
                 for k in 0..3 {
-                    let far = f[k] + (want[k] * lit - f[k]) * v * season_mix;
-                    let v = far + (want[k] - far) * n;
+                    // Beside a settlement the ground meets the plate's grass.
+                    let v = f[k] + (want[k] - f[k]) * n;
                     c[k] = v * (1. - a) + sheet[k] * a;
                 }
                 c[3] = 1.;
@@ -451,27 +606,29 @@ fn sample_rows(
 /// Per-vertex attributes of the coarse island mesh, row-major.
 struct Painted {
     pos: Vec<[f32; 3]>,
-    col: Vec<[f32; 4]>,
+    tone: Vec<Tone>,
     near: Vec<f32>,
     land: Vec<bool>,
     green: Vec<f32>,
 }
 
 /// Position, colour, settlement blend, land flag and vegetation weight of
-/// every vertex, a row per task over the finished `heights`.
+/// every vertex, a row per task over the finished `heights`. `wet` is the
+/// drainage wetness, or `None` to judge wet ground by height and slope.
 fn paint_rows(
     heights: &[f64],
     gaps: &[f64],
     nx: usize,
     ny: usize,
     holes: &[(usize, usize, usize, usize)],
+    wet: Option<&Wetness>,
 ) -> Painted {
     let rows: Vec<Painted> = (0..ny)
         .into_par_iter()
         .map(|j| {
             let mut r = Painted {
                 pos: Vec::with_capacity(nx),
-                col: Vec::with_capacity(nx),
+                tone: Vec::with_capacity(nx),
                 near: Vec::with_capacity(nx),
                 land: Vec::with_capacity(nx),
                 green: Vec::with_capacity(nx),
@@ -494,8 +651,8 @@ fn paint_rows(
                 let gap = gaps[k];
                 // The sea's surface sits just under the datum, so ground between
                 // the two is wet beach, not water.
-                let (far, w) = paint(x, z, h + 2.7, slope, gap);
-                r.col.push(far);
+                let (tone, w) = paint(x, z, h + 2.7, slope, gap, wet.map(|w| w.at(x, z)));
+                r.tone.push(tone);
                 r.near.push(w);
                 let cut = holes
                     .iter()
@@ -512,14 +669,14 @@ fn paint_rows(
         .collect();
     let mut out = Painted {
         pos: Vec::with_capacity(nx * ny),
-        col: Vec::with_capacity(nx * ny),
+        tone: Vec::with_capacity(nx * ny),
         near: Vec::with_capacity(nx * ny),
         land: Vec::with_capacity(nx * ny),
         green: Vec::with_capacity(nx * ny),
     };
     for r in rows {
         out.pos.extend(r.pos);
-        out.col.extend(r.col);
+        out.tone.extend(r.tone);
         out.near.extend(r.near);
         out.land.extend(r.land);
         out.green.extend(r.green);
@@ -636,7 +793,7 @@ mod tests {
         let (nx, ny) = (40, 5);
         let (heights, gaps) = sample_rows(&ground, nx, ny);
         let holes = [(3, 5, 1, 2)];
-        let got = paint_rows(&heights, &gaps, nx, ny, &holes);
+        let got = paint_rows(&heights, &gaps, nx, ny, &holes, None);
         assert_eq!(got.pos.len(), nx * ny);
         for j in 0..ny {
             for i in 0..nx {
@@ -652,12 +809,138 @@ mod tests {
                     heights[b * nx + a]
                 };
                 let slope = ((at(1, 0) - at(-1, 0)).hypot(at(0, 1) - at(0, -1))) / (2. * CELL);
-                let (far, w) = paint(x, z, h + 2.7, slope, gaps[k]);
-                assert_eq!(got.col[k], far);
+                let (far, w) = paint(x, z, h + 2.7, slope, gaps[k], None);
+                assert_eq!(got.tone[k], far);
                 assert_eq!(got.near[k].to_bits(), w.to_bits());
                 let hole = (3..=5).contains(&i) && (1..=2).contains(&j);
                 assert_eq!(got.land[k], h > -2.7 && !hole);
             }
+        }
+    }
+
+    const JULY: u32 = 196;
+    const OCTOBER: u32 = 288;
+    const JANUARY: u32 = 15;
+
+    #[test]
+    fn ground_cover_steep_or_high_ground_is_rock() {
+        for wet in [None, Some(0.), Some(0.9)] {
+            assert_eq!(ground_cover(120., 0.8, wet, JULY).0, Cover::Rock);
+            assert_eq!(ground_cover(520., 0.05, wet, JULY).0, Cover::Rock);
+        }
+    }
+
+    #[test]
+    fn ground_cover_low_wet_hollow_is_peat() {
+        assert_eq!(ground_cover(25., 0.02, Some(0.9), JULY).0, Cover::Peat);
+        // The same spot dry is heath.
+        assert_eq!(ground_cover(25., 0.02, Some(0.1), JULY).0, Cover::Heath);
+        // Without drainage data a low flat hollow still counts as wet.
+        assert_eq!(ground_cover(15., 0.01, None, JULY).0, Cover::Peat);
+        assert_eq!(ground_cover(150., 0.2, None, JULY).0, Cover::Heath);
+    }
+
+    #[test]
+    fn ground_cover_just_above_sea_is_shingle() {
+        for h in [0.2, 1.5, 3.5] {
+            for wet in [None, Some(0.), Some(0.9)] {
+                assert_eq!(ground_cover(h, 0.05, wet, JULY).0, Cover::Shingle, "{h}");
+            }
+        }
+    }
+
+    #[test]
+    fn ground_cover_july_heath_is_muted() {
+        let (cover, c) = ground_cover(60., 0.1, Some(0.1), JULY);
+        assert_eq!(cover, Cover::Heath);
+        let chroma = |c: Color| Oklcha::from(c).chroma;
+        let heath = chroma(Color::LinearRgba(c));
+        // The plate's summer lawn green and the old moss the island wore.
+        for lawn in [0x6c9a58, 0x7d9448, 0x4f7a42] {
+            let lawn = chroma(color(lawn));
+            assert!(heath < lawn * 0.75, "heath chroma {heath} vs lawn {lawn}");
+        }
+    }
+
+    #[test]
+    fn ground_cover_same_point_same_answer() {
+        for k in 0..400 {
+            let h = k as f64 * 1.7 - 5.;
+            let slope = (k % 13) as f64 * 0.06;
+            let wet = (k % 3 != 0).then_some((k % 7) as f64 / 6.);
+            let day = (k * 37) as u32;
+            let (a, ca) = ground_cover(h, slope, wet, day);
+            let (b, cb) = ground_cover(h, slope, wet, day);
+            assert_eq!(a, b);
+            assert_eq!(ca.to_f32_array(), cb.to_f32_array());
+        }
+        // `paint` too, so a repaint never reshuffles the patches.
+        let (x, z) = (1234.5, -678.9);
+        assert_eq!(
+            paint(x, z, 80., 0.2, 900., Some(0.4)),
+            paint(x, z, 80., 0.2, 900., Some(0.4))
+        );
+    }
+
+    #[test]
+    fn ground_cover_season_moves_only_the_heath() {
+        let points = [
+            (Cover::Peat, 25., 0.02, Some(0.9)),
+            (Cover::Rock, 520., 0.05, Some(0.1)),
+            (Cover::Shingle, 1.5, 0.05, Some(0.1)),
+        ];
+        for (want, h, s, w) in points {
+            let year: Vec<_> = (0..365)
+                .map(|d| {
+                    let (c, col) = ground_cover(h, s, w, d);
+                    assert_eq!(c, want);
+                    col.to_f32_array()
+                })
+                .collect();
+            assert!(year.iter().all(|c| *c == year[0]), "{want:?} changed");
+        }
+        let heath = |d| ground_cover(60., 0.1, Some(0.1), d).1;
+        let (jul, oct, jan) = (heath(JULY), heath(OCTOBER), heath(JANUARY));
+        // Greener in July, russet in October, brown-olive in January.
+        assert!(jul.green > jul.red, "July {jul:?}");
+        assert!(oct.red > oct.green * 1.2, "October {oct:?}");
+        assert!(
+            jan.red > jan.green && jan.red < jan.green * 1.2,
+            "January {jan:?}"
+        );
+        // The year wraps without a jump from December into January.
+        let (dec, new) = (heath(364).to_f32_array(), heath(0).to_f32_array());
+        for k in 0..3 {
+            assert!((dec[k] - new[k]).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn ground_cover_seed_42_island_shows_all_four_covers() {
+        // The island as the preview paints it, with the kernel's drainage.
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let ground = sim_core::geography::ground::Ground::new(42, &sim.state().data);
+        let wet = Wetness::from_drainage(sim.drainage());
+        let mut seen = std::collections::BTreeMap::new();
+        let step = 10. * CELL;
+        let mut z = Y0;
+        while z <= Y1 {
+            let mut x = X0;
+            while x <= X1 {
+                let h = surface(&ground, x, z);
+                if h > -2.7 {
+                    let slope = (surface(&ground, x + CELL, z) - surface(&ground, x - CELL, z))
+                        .hypot(surface(&ground, x, z + CELL) - surface(&ground, x, z - CELL))
+                        / (2. * CELL);
+                    let (cover, _) = ground_cover(h + 2.7, slope, Some(wet.at(x, z)), JULY);
+                    *seen.entry(format!("{cover:?}")).or_insert(0usize) += 1;
+                }
+                x += step;
+            }
+            z += step;
+        }
+        for c in ["Heath", "Peat", "Rock", "Shingle"] {
+            assert!(seen.get(c).copied().unwrap_or(0) > 0, "no {c}: {seen:?}");
         }
     }
 }
@@ -679,13 +962,16 @@ pub fn build(
         .map(|p| (p.i0, p.i1, p.j0, p.j1))
         .collect();
     let (heights, gaps) = sample_rows(ground, nx, ny);
+    let wetness = Wetness::from_drainage(&feed.view.drainage);
     let Painted {
         pos,
-        col,
+        tone,
         near,
         land,
         green,
-    } = paint_rows(&heights, &gaps, nx, ny, &holes);
+    } = paint_rows(&heights, &gaps, nx, ny, &holes, Some(&wetness));
+    let summer = rgb(heath(MIDSUMMER));
+    let col: Vec<[f32; 4]> = tone.iter().map(|t| t.on(summer)).collect();
     flora::build(
         &mut commands,
         &mut meshes,
@@ -717,7 +1003,7 @@ pub fn build(
         RenderAssetUsages::default(),
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col.clone())
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
     .with_inserted_indices(Indices::U32(idx));
     mesh.compute_smooth_normals();
@@ -731,17 +1017,16 @@ pub fn build(
     });
     let mut layers = vec![Layer {
         mesh: handle.clone(),
-        far: col,
+        tone,
         near,
         land,
-        green,
     }];
     for p in &cuts {
         let (w, d) = (p.na + 1, p.nb + 1);
         let at = |a: isize, b: isize| {
             p.h[(b.clamp(0, d as isize - 1) as usize) * w + a.clamp(0, w as isize - 1) as usize]
         };
-        let (mut pos, mut col, mut near, mut land, mut green) =
+        let (mut pos, mut col, mut tone, mut near, mut land) =
             (vec![], vec![], vec![], vec![], vec![]);
         for b in 0..d {
             for a in 0..w {
@@ -752,11 +1037,18 @@ pub fn build(
                 let slope = (at(ai + 1, bi) - at(ai - 1, bi))
                     .hypot(at(ai, bi + 1) - at(ai, bi - 1))
                     / (2. * PATCH_STEP);
-                let (far, n) = paint(x, z, h + 2.7, slope, ground.gap(x, z));
-                col.push(far);
+                let (t, n) = paint(
+                    x,
+                    z,
+                    h + 2.7,
+                    slope,
+                    ground.gap(x, z),
+                    Some(wetness.at(x, z)),
+                );
+                col.push(t.on(summer));
+                tone.push(t);
                 near.push(n);
                 land.push(h > -2.7);
-                green.push((smooth(2.7, 8., h + 2.7) * (1. - smooth(0.45, 0.8, slope))) as f32);
             }
         }
         let mut idx = vec![];
@@ -776,7 +1068,7 @@ pub fn build(
             RenderAssetUsages::default(),
         )
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col.clone())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
         .with_inserted_indices(Indices::U32(idx));
         m.compute_smooth_normals();
@@ -790,16 +1082,15 @@ pub fn build(
         ));
         layers.push(Layer {
             mesh: mh,
-            far: col,
+            tone,
             near,
             land,
-            green,
         });
     }
     commands.insert_resource(GroundPaint {
         layers,
         grass: color(0x728769).to_linear(),
-        season_mix: 0.,
+        day: MIDSUMMER,
         wet: LinearRgba::new(0., 0., 0., 0.),
         dirty: true,
     });

@@ -484,13 +484,11 @@ pub fn tint(
         mix(0x70834b, 0x7fa84f, turning * 0.5)
     };
     paint(&seasonal.shrub, shrub);
-    // The regional ground wears the same season as the plates: its vertex
-    // colours are midsummer, so `terrain::repaint` shifts its vegetation by
-    // how far the grass has moved.
-    let summer = crate::scene::color(0x6c9a58).to_linear();
-    // Beside a settlement the regional ground is repainted to the plate's own
-    // grass, so no seam shows where the detailed village meets the island.
+    // The regional ground's heath takes the day of the year's colour
+    // (`terrain::ground_cover`); peat, rock and shingle keep theirs. Beside a
+    // settlement it is repainted to the plate's own grass, so no seam shows
+    // where the detailed village meets the island.
     if let Some(mut p) = paint_map {
-        p.season(grass, summer);
+        p.season(grass, (day % 365) as u32);
     }
 }

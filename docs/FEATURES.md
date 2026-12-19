@@ -210,7 +210,7 @@ A walk for a material is told as one errand: the choice that asked for it by nam
 ## Preview visuals
 
 - The sea is an animated shader surface with depth tint, wind-driven chop and surf foam along every shore; it replaces the flat slab. Harbour slips are dug under the Reach and Bay piers so the piers stand over water. Limits: slips are a presentation device (not kernel geography); no reflections; harbour water is not calmer than open water.
-- Terrain has fine relief outside settlements, a moss/ochre/peat/basalt/snow palette driven by height and slope, dark shingle beaches and a tileable procedural detail texture. Limits: the kernel's hill masses are unchanged; streams and ponds follow the kernel drainage but are faint at island scale, no wetlands.
+- Terrain has fine relief outside settlements and is painted as patches of heath, peat, rock and shingle (`terrain.rs::ground_cover`, chosen by height, slope, drainage wetness and day of year; see VISUAL.md "Ground cover"), with snow on the summits and a tileable procedural detail texture. Only the heath changes with the season. Limits: the kernel's hill masses are unchanged; wetness comes from a 200 m drainage grid, so peat follows streams and pools but not smaller hollows; streams and ponds are faint at island scale. No preview capture of the new look has been taken yet.
 - Public buildings carry a pictogram signboard beside the door (cross, cup, striped awning, gear, flag). Limit: no lettering.
 - Roads and street ribbons follow the same ground surface as the terrain. The towns carry tussock mounds and boulders instead of pines.
 - `python scripts/capture-visual.py` regenerates fixed reference scenes under `docs/visual/`; see [VISUAL.md](VISUAL.md).

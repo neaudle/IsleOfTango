@@ -38,6 +38,24 @@ pub const LAMP_SPILL_ALPHA: f32 = 0.16;
 /// Fresh water shares the sea's shallow teal so streams and coves read as one.
 pub const FRESH_WATER: u32 = 0x3fa3a0;
 
+/// Ground cover on the open moor (`terrain::ground_cover`). Peat, rock and
+/// shingle keep one colour all year; only the heath follows the season.
+/// Dark wet peat in hollows and along streams.
+pub const PEAT: u32 = 0x45402f;
+/// Grey scree and bare basalt on steep and high ground.
+pub const ROCK: u32 = 0x67655f;
+/// Pale weathered shingle along the shore.
+pub const SHINGLE: u32 = 0x8b877c;
+/// Heath through the year as (day of year, colour): brown-olive in January,
+/// olive-green in July, russet in October. All well below lawn-green chroma.
+pub const HEATH: [(u32, u32); 5] = [
+    (15, 0x6b6446),
+    (140, 0x6c6e48),
+    (196, 0x6b7449),
+    (288, 0x86623f),
+    (345, 0x72634a),
+];
+
 /// What a resident is doing, as the colour of the base they stand on:
 /// amber work, green meals, rose company, indigo sleep, pale rest, white on
 /// the move, teal for errands and hauling.
