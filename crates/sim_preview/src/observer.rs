@@ -7,6 +7,8 @@ use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::Act;
 
+mod news;
+
 #[derive(Resource, Default)]
 pub struct Watch {
     pub news: bool,
@@ -266,33 +268,53 @@ pub fn ui(
             egui::ScrollArea::vertical()
                 .max_height(360.)
                 .show(ui, |ui| {
-                    let mut shown = 0;
-                    for e in f.events.iter() {
-                        if weight(&e.system, &e.kind) == 0 {
-                            continue;
+                    use news::Section;
+                    let mut previous = None;
+                    for (section, e) in news::stories(&f.events) {
+                        if previous != Some(section) {
+                            if previous.is_some() {
+                                ui.separator();
+                            }
+                            ui.strong(match section {
+                                Section::Highlights => "Top stories",
+                                Section::Arrivals => "Recent arrivals",
+                                Section::Local => "Around town",
+                            });
+                            previous = Some(section);
                         }
-                        let who = &d.people[e.actor].name;
-                        let with = e
-                            .peer
-                            .map(|p| format!(" with {}", d.people[p].name))
-                            .unwrap_or_default();
-                        let text = format!(
-                            "{}  {who}{with}: {} {} ({})",
-                            clock(e.time),
-                            e.kind,
-                            e.detail.split('|').next().unwrap_or(""),
-                            d.rooms[e.room].name
-                        );
-                        if ui.link(text).clicked() {
+                        let place = match e.payload {
+                            sim_core::Payload::Deliver { to, .. }
+                            | sim_core::Payload::Supply { to, .. } => to,
+                            _ => e.room,
+                        };
+                        let headline = news::sentence(d, e);
+                        let mut text = if section == Section::Arrivals {
+                            egui::RichText::new(format!("{}   {headline}", clock(e.time)))
+                        } else {
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{}   ·   {}",
+                                    clock(e.time),
+                                    d.rooms[place].name
+                                ))
+                                .size(12.),
+                            );
+                            egui::RichText::new(headline)
+                        };
+                        if section == Section::Highlights {
+                            text = text.size(15.).color(egui::Color32::from_rgb(255, 208, 114));
+                        }
+                        if ui
+                            .link(text)
+                            .on_hover_text(format!("Follow {}", d.people[e.actor].name))
+                            .clicked()
+                        {
                             go(v, &feed, e.actor);
                         }
-                        shown += 1;
-                        if shown >= 40 {
-                            break;
-                        }
+                        ui.add_space(3.);
                     }
-                    if shown == 0 {
-                        ui.weak("A quiet stretch: nothing notable in the recent events.");
+                    if previous.is_none() {
+                        ui.weak("All quiet for now.");
                     }
                 });
         });

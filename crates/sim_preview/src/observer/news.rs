@@ -1,0 +1,285 @@
+//! News reads the same newest-first events as the Log. Keep the original event
+//! for navigation, even when the sentence starts with the person who replied.
+use sim_core::{Act, Content, Event, Payload};
+use std::collections::HashSet;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Section {
+    Highlights,
+    Arrivals,
+    Local,
+}
+
+fn intent(e: &Event) -> &str {
+    match &e.payload {
+        Payload::Exchange { intent, .. } => intent,
+        // Refusals carry Failure, with just the proposed intent in detail.
+        Payload::Failure if e.kind == "declined" => e.detail.split('|').next().unwrap_or(""),
+        _ => "",
+    }
+}
+
+pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
+    use Section::*;
+    let mut rows = Vec::new();
+    let mut pairs = HashSet::new();
+    let mut arrivals = HashSet::new();
+    let mut rough_seas = HashSet::new();
+    for e in events {
+        let section = match (e.system.as_str(), e.kind.as_str()) {
+            ("social", "accepted" | "declined") => match intent(e) {
+                "offer help" | "request help" | "make amends" => Highlights,
+                action => {
+                    let p = e.peer.unwrap_or(e.actor);
+                    if !pairs.insert((p.min(e.actor), p.max(e.actor), action)) {
+                        continue;
+                    }
+                    Local
+                }
+            },
+            ("social", "quarrel" | "feud" | "care" | "stranded")
+            | ("health", "ill")
+            | ("vessel", "fault")
+            | ("work", "dark")
+            | ("postcard" | "supply", "deliver") => Highlights,
+            ("resources", "rough_seas") => {
+                if !rough_seas.insert(e.room) {
+                    continue;
+                }
+                Highlights
+            }
+            // A completed leg records the room reached. Never announce a
+            // departure as an arrival or fill the page with every step.
+            ("activity", "complete")
+                if matches!(
+                    e.payload,
+                    Payload::Activity {
+                        act: Act::Travel,
+                        ..
+                    }
+                ) && arrivals.len() < 2
+                    && arrivals.insert(e.actor) =>
+            {
+                Arrivals
+            }
+            ("resources", _) | ("items", "crafted") | (_, "repair" | "Repair") => Local,
+            _ => continue,
+        };
+        rows.push((section, e));
+    }
+    rows.sort_by_key(|row| row.0);
+    rows.truncate(40);
+    rows
+}
+
+fn exchange(e: &Event, a: &str, b: &str) -> String {
+    let action = intent(e);
+    if e.kind == "declined" {
+        return match action {
+            "request help" => format!("{b} declined {a}’s request for help."),
+            "offer help" => format!("{b} declined {a}’s offer to help."),
+            "make amends" | "apologize" => format!("{b} turned down {a}’s apology."),
+            "disagree" => format!("{b} declined to debate with {a}."),
+            "chat" | "greet" | "question" | "complain" | "appreciate" => {
+                format!("{b} declined to talk with {a}.")
+            }
+            "keep away" => format!("{a} kept away from {b}."),
+            _ => format!("{b} said no to {a}."),
+        };
+    }
+    // The topic is a task in the infinitive, except for workshop requests.
+    let task = e
+        .detail
+        .split('|')
+        .next()
+        .unwrap_or("")
+        .strip_prefix(action)
+        .and_then(|s| s.strip_prefix(" about "))
+        .filter(|s| !s.is_empty());
+    let topic = |prefix: &str| task.map(|t| format!("{prefix}{t}")).unwrap_or_default();
+    match action {
+        "request help" => match task {
+            Some(t) => {
+                if let Some(tool) = t.strip_prefix("repairing ") {
+                    format!("{b} agreed to help {a} repair {tool}.")
+                } else {
+                    format!("{b} agreed to help {a} {t}.")
+                }
+            }
+            None => format!("{b} agreed to help {a}."),
+        },
+        "offer help" => format!("{b} accepted {a}’s offer to help{}.", topic(" ")),
+        "disagree" => format!("{a} and {b} disagreed{}.", topic(" over how to ")),
+        "greet" => format!("{a} greeted {b}."),
+        "chat" => format!("{a} and {b} chatted{}.", topic(" about how to ")),
+        "question" => format!("{a} asked {b}{}.", topic(" how to ")),
+        "complain" => format!("{a} shared a complaint with {b}."),
+        "appreciate" => format!("{a} thanked {b}."),
+        "apologize" | "make amends" => format!("{b} accepted {a}’s apology."),
+        _ => format!("{b} said yes to {a}."),
+    }
+}
+
+pub(super) fn sentence(d: &Content, e: &Event) -> String {
+    let a = &d.people[e.actor].name;
+    let peer = e.peer.map(|p| d.people[p].name.as_str());
+    match (e.system.as_str(), e.kind.as_str(), peer) {
+        ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
+        ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
+        ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),
+        ("social", "care", Some(b)) => format!("{a} left something for {b}, who is ill."),
+        ("social", "stranded", Some(b)) => format!("High winds turned {a} and {b} back."),
+        ("health", "ill", _) => format!("{a} came down with a cold."),
+        ("vessel", "fault", _) => format!("{a} had boat trouble."),
+        ("work", "dark", _) => format!("{a} lacked a part for the shift."),
+        ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
+        ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
+        ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
+        _ => match e.payload {
+            Payload::Activity {
+                act: Act::Travel, ..
+            } if e.kind == "complete" => format!("{a} arrived at {}.", d.rooms[e.room].name),
+            Payload::Supply { part, .. } if e.kind == "deliver" => {
+                format!("{a} delivered the {}.", d.items[part].name)
+            }
+            Payload::Craft { item, .. } => format!("{a} made {}.", d.items[item].name),
+            Payload::Deliver { resource, kg, .. } => {
+                format!("{a} delivered {kg} kg of {}.", d.resources[resource].name)
+            }
+            Payload::Haul { resource, kg, .. } => {
+                format!("{a} hauled {kg} kg of {}.", d.resources[resource].name)
+            }
+            Payload::Fetch { resource, kg, .. } if kg > 0 => {
+                format!("{a} picked up {kg} kg of {}.", d.resources[resource].name)
+            }
+            Payload::Fetch { resource, .. } => {
+                format!("{a} left the {} behind.", d.resources[resource].name)
+            }
+            Payload::Harvest {
+                resource: Some(resource),
+                kg,
+                ..
+            } => format!("{a} gathered {kg} kg of {}.", d.resources[resource].name),
+            _ => match peer {
+                Some(b) => format!("The log mentions {a} and {b}."),
+                None => format!("The log mentions {a}."),
+            },
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim_core::Outcome;
+
+    fn social(action: &str, accepted: bool) -> Event {
+        Event {
+            actor: 0,
+            peer: Some(1),
+            room: 2,
+            time: 820,
+            id: 1,
+            parents: vec![],
+            system: "social".into(),
+            kind: if accepted { "accepted" } else { "declined" }.into(),
+            outcome: if accepted {
+                Outcome::Fine
+            } else {
+                Outcome::Refused
+            },
+            detail: if accepted {
+                format!("{action} about index maps|internal")
+            } else {
+                action.into()
+            },
+            payload: if accepted {
+                Payload::Exchange {
+                    intent: action.into(),
+                    trust_delta: [0, 0],
+                    aid: None,
+                }
+            } else {
+                Payload::Failure
+            },
+        }
+    }
+
+    #[test]
+    fn news_reports_the_reply_without_promising_results() {
+        for (action, yes, no) in [
+            (
+                "request help",
+                "May agreed to help Ana index maps.",
+                "May declined Ana’s request for help.",
+            ),
+            (
+                "offer help",
+                "May accepted Ana’s offer to help index maps.",
+                "May declined Ana’s offer to help.",
+            ),
+            (
+                "disagree",
+                "Ana and May disagreed over how to index maps.",
+                "May declined to debate with Ana.",
+            ),
+            (
+                "chat",
+                "Ana and May chatted about how to index maps.",
+                "May declined to talk with Ana.",
+            ),
+            ("unfamiliar", "May said yes to Ana.", "May said no to Ana."),
+        ] {
+            assert_eq!(exchange(&social(action, true), "Ana", "May"), yes);
+            assert_eq!(exchange(&social(action, false), "Ana", "May"), no);
+        }
+        let mut request = social("request help", true);
+        request.detail = "request help about repairing a saw".into();
+        assert_eq!(
+            exchange(&request, "Ana", "May"),
+            "May agreed to help Ana repair a saw."
+        );
+    }
+
+    #[test]
+    fn news_unknown_event_preserves_names_without_guessing() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let d = &sim.state().data;
+        let mut e = social("unfamiliar", false);
+        e.kind = "unknown".into();
+        assert_eq!(
+            sentence(d, &e),
+            format!(
+                "The log mentions {} and {}.",
+                d.people[0].name, d.people[1].name
+            )
+        );
+    }
+
+    #[test]
+    fn news_keeps_original_events_ahead_of_repeated_chatter() {
+        let mut events = vec![social("chat", true); 45];
+        events[1].actor = 1;
+        events[1].peer = Some(0);
+        let mut arrival = social("chat", true);
+        arrival.system = "activity".into();
+        arrival.kind = "complete".into();
+        arrival.peer = None;
+        arrival.payload = Payload::Activity {
+            act: Act::Travel,
+            object: None,
+            hobby: None,
+            precip: false,
+        };
+        events.push(arrival);
+        events.push(social("request help", false));
+        let mut trouble = social("chat", false);
+        trouble.kind = "quarrel".into();
+        events.push(trouble);
+        let rows = stories(&events);
+        assert_eq!(rows.len(), 4);
+        for ((_, row), index) in rows.iter().zip([46, 47, 45, 0]) {
+            assert!(std::ptr::eq(*row, &events[index]));
+        }
+    }
+}
