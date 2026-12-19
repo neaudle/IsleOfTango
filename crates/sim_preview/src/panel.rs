@@ -344,6 +344,42 @@ fn calendar(minute: u64) -> String {
         }
     }
 }
+/// Every keyboard and mouse control in the preview, as (key, meaning) pairs.
+/// The "?" tooltip in the top bar is built from this, and the README's
+/// "Take the island for a spin" section lists the same rows. Keys are read in
+/// `control`, `capture` (main.rs) and `cc0::apply`. Typing in a text box
+/// turns the keyboard controls off.
+pub const SHORTCUTS: &[(&str, &str)] = &[
+    ("Space", "Pause or resume the island"),
+    ("Right arrow", "Step one minute"),
+    ("1 to 6", "Set the speed (1×, 5×, 10×, 50×, 100×, max)"),
+    ("F", "Follow and inspect the selected resident"),
+    ("Escape", "Stop following and close the inspector"),
+    ("WASD", "Pan the camera"),
+    ("Middle-drag", "Pan the camera with the mouse"),
+    ("Q/E", "Orbit the camera"),
+    ("Up/Down arrows", "Tilt the camera"),
+    ("Mouse wheel", "Zoom in and out"),
+    ("Left click", "Select a resident"),
+    ("R", "Reset the camera"),
+    ("F12", "Save a screenshot to target/"),
+    ("F9", "Switch the ground to the photo texture and back"),
+];
+
+/// The "?" tooltip text: one control per line, keys lined up.
+pub fn shortcut_help() -> String {
+    let width = SHORTCUTS
+        .iter()
+        .map(|(k, _)| k.chars().count())
+        .max()
+        .unwrap_or(0);
+    SHORTCUTS
+        .iter()
+        .map(|(key, meaning)| format!("{key:<width$}  {meaning}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub fn panel(
     mut contexts: EguiContexts,
     feed: Res<Feed>,
@@ -530,7 +566,7 @@ pub fn panel(
                     ui.weak("Collision, sensory ranges and spatial partitions are not modeled.");
                 });
                 ui.weak("?")
-                    .on_hover_text("WASD pan   Q/E orbit   arrows tilt   wheel zoom   R reset");
+                    .on_hover_text(RichText::new(shortcut_help()).monospace());
             });
         });
     if v.history {
@@ -1573,4 +1609,113 @@ fn chart_image(seed: u64, span: f64) -> egui::ColorImage {
         }
     }
     egui::ColorImage::new([670, 355], pixels)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys() -> Vec<&'static str> {
+        SHORTCUTS.iter().map(|(key, _)| *key).collect()
+    }
+
+    #[test]
+    fn shortcut_table_names_every_control() {
+        let keys = keys();
+        for key in [
+            "Space",
+            "Right arrow",
+            "1 to 6",
+            "F",
+            "Escape",
+            "R",
+            "F12",
+            "WASD",
+            "Q/E",
+            "Up/Down arrows",
+            "Mouse wheel",
+            "Middle-drag",
+        ] {
+            assert!(keys.contains(&key), "SHORTCUTS is missing {key}");
+        }
+        assert!(SHORTCUTS.iter().all(|(_, meaning)| !meaning.is_empty()));
+    }
+
+    /// Body of `fn name(` in `source`, up to the next top-level `fn` or `const`.
+    fn body<'a>(source: &'a str, name: &str) -> &'a str {
+        let start = source.find(&format!("\nfn {name}(")).expect(name);
+        let rest = &source[start + 1..];
+        let end = ["\nfn ", "\nconst ", "\n#[cfg(test)]"]
+            .iter()
+            .filter_map(|m| rest.find(m))
+            .min()
+            .unwrap_or(rest.len());
+        &rest[..end]
+    }
+
+    #[test]
+    fn shortcut_table_covers_keys_read_in_control_and_capture() {
+        let main = include_str!("main.rs");
+        let cc0 = include_str!("cc0.rs");
+        let read = format!(
+            "{}{}{}",
+            body(main, "control"),
+            body(main, "capture"),
+            body(cc0, "apply")
+        );
+        // Each key name `control` or `capture` reads, and the table row that
+        // documents it. A key added there without a row here fails this test.
+        let rows: &[(&str, &str)] = &[
+            ("Space", "Space"),
+            ("ArrowRight", "Right arrow"),
+            ("speed_for_key", "1 to 6"),
+            ("KeyF", "F"),
+            ("Escape", "Escape"),
+            ("KeyR", "R"),
+            ("F12", "F12"),
+            ("F9", "F9"),
+            ("KeyW", "WASD"),
+            ("KeyA", "WASD"),
+            ("KeyS", "WASD"),
+            ("KeyD", "WASD"),
+            ("KeyQ", "Q/E"),
+            ("KeyE", "Q/E"),
+            ("ArrowUp", "Up/Down arrows"),
+            ("ArrowDown", "Up/Down arrows"),
+            ("scroll", "Mouse wheel"),
+            ("MouseButton::Middle", "Middle-drag"),
+        ];
+        let keys = keys();
+        for (code, row) in rows {
+            assert!(
+                read.contains(code),
+                "{code} is no longer read; update SHORTCUTS"
+            );
+            assert!(keys.contains(row), "SHORTCUTS is missing {row} for {code}");
+        }
+        // Every key name in those bodies must be one of the rows above.
+        let known: Vec<&str> = rows.iter().map(|(code, _)| *code).collect();
+        let words = read.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
+        for word in words {
+            let is_key = (word.starts_with("Key") && word.len() == 4)
+                || (word.starts_with("Arrow") && word.len() > 5)
+                || (word.starts_with('F') && word.len() <= 3 && word[1..].parse::<u8>().is_ok())
+                || word.starts_with("Digit")
+                || word == "Space"
+                || word == "Escape";
+            assert!(
+                !is_key || known.contains(&word),
+                "{word} has no SHORTCUTS row"
+            );
+        }
+    }
+
+    #[test]
+    fn shortcut_table_help_is_one_line_per_row() {
+        let help = shortcut_help();
+        assert_eq!(help.lines().count(), SHORTCUTS.len());
+        for ((key, meaning), line) in SHORTCUTS.iter().zip(help.lines()) {
+            assert!(line.starts_with(key) && line.ends_with(meaning), "{line}");
+        }
+    }
 }

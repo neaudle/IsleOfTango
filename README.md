@@ -12,7 +12,28 @@ You'll need stable Rust and Cargo. On Windows, you'll also need the MSVC C++ bui
 cargo run --release -p sim_preview -- 42
 ```
 
-The first build takes a while. When the window opens, press **Space** to start or pause the island. Pan with **WASD**, zoom with the mouse wheel, and click a resident to see what they're up to. Change `42` to try another seed. In VS Code, select **Isle of Tango** in Run and Debug and press **F5** for a random seed. The **Run Island** build task uses seed 42.
+The first build takes a while. When the window opens, press **Space** to start or pause the island, and click a resident to see what they're up to. Change `42` to try another seed. Hover over **?** in the top bar to see these controls in the preview:
+
+| Key | What it does |
+| --- | --- |
+| **Space** | Pause or resume the island |
+| **Right arrow** | Step one minute |
+| **1** to **6** | Set the speed (1×, 5×, 10×, 50×, 100×, max) |
+| **F** | Follow and inspect the selected resident |
+| **Escape** | Stop following and close the inspector |
+| **WASD** | Pan the camera |
+| **Middle-drag** | Pan the camera with the mouse |
+| **Q** / **E** | Orbit the camera |
+| **Up** / **Down arrows** | Tilt the camera |
+| **Mouse wheel** | Zoom in and out |
+| **Left click** | Select a resident |
+| **R** | Reset the camera |
+| **F12** | Save a screenshot to `target/` |
+| **F9** | Switch the ground to the photo texture and back |
+
+The keys do nothing while you're typing in a text box.
+
+In VS Code, select **Isle of Tango** in Run and Debug and press **F5** for a random seed. The **Run Island** build task uses seed 42.
 
 <a id="read-the-island"></a>
 
