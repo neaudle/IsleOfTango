@@ -120,6 +120,9 @@ impl Drainage {
     }
 
     pub fn renewal(&self, seed: u64, day: u64, r: &Resource, site: &Landmark) -> usize {
+        if matches!(r.key.as_str(), "wild-berries" | "sea-beet") {
+            return (r.renew as u128 * land_crop_percent(day % 365) as u128 / 100) as usize;
+        }
         if r.key != "spring-water" {
             return r.renew;
         }
@@ -130,6 +133,19 @@ impl Drainage {
             .sum();
         let percent = (12 + ha / 5 + rain * 3).min(100);
         (r.renew as u128 * percent as u128 / 100) as usize
+    }
+}
+
+/// Share of the daily renewal that berries and sea beet get on `doy` (day of the
+/// year, `day % 365`, where day 0 is 1 January as in the ecology code). Nothing
+/// regrows from November (day 334) through May (day 150); it ramps up to full
+/// by day 196, holds to day 243, then ramps down to nothing by day 334.
+fn land_crop_percent(doy: u64) -> u64 {
+    match doy {
+        151..=195 => (doy - 151) * 100 / 45,
+        196..=243 => 100,
+        244..=333 => (334 - doy) * 100 / 91,
+        _ => 0,
     }
 }
 
@@ -160,6 +176,41 @@ fn every_upland_drains_once() {
         assert_eq!(land, discharged);
         assert!(d.channels().count() > 100);
         assert!(d.pools().any(|(x, y)| (x - 13600.).hypot(y + 900.) < 150.));
+    }
+}
+
+#[test]
+fn land_crops_rest_in_winter() {
+    let sim = crate::Sim::new(5, crate::VILLAGE);
+    let res = &sim.s.data.resources;
+    for key in ["wild-berries", "sea-beet"] {
+        let r = res.iter().find(|r| r.key == key).unwrap();
+        let site = &sim.s.data.landmarks[r.site];
+        assert_eq!(sim.drainage.renewal(5, 15, r, site), 0, "{key} in January");
+        assert_eq!(
+            sim.drainage.renewal(5, 365 + 15, r, site),
+            0,
+            "{key} next January"
+        );
+        assert_eq!(
+            sim.drainage.renewal(5, 359, r, site),
+            0,
+            "{key} in December"
+        );
+        assert!(sim.drainage.renewal(5, 200, r, site) > 0, "{key} in July");
+    }
+    let r = res.iter().find(|r| r.key == "spring-water").unwrap();
+    let site = &sim.s.data.landmarks[r.site];
+    let ha = sim.drainage.catchment_ha(site).min(200);
+    for day in [15, 200] {
+        let rain: u32 = (1..=3).map(|lag| rain_mm(5, day - lag)).sum();
+        let percent = (12 + ha / 5 + rain * 3).min(100);
+        let want = (r.renew as u128 * percent as u128 / 100) as usize;
+        assert_eq!(
+            sim.drainage.renewal(5, day, r, site),
+            want,
+            "spring day {day}"
+        );
     }
 }
 
