@@ -29,6 +29,7 @@ struct SeaParams {
 @group(#{MATERIAL_BIND_GROUP}) @binding(103) var<uniform> sea_shallow: vec4<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var<uniform> sea_deep: vec4<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var<uniform> sea_foam: vec4<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(106) var<uniform> bay_shore: vec4<f32>;
 
 // Foam line width at the waterline, metres.
 const FOAM_M: f32 = 3.0;
@@ -106,7 +107,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     let edge = (1.0 - smoothstep(0.0, width, dist)) * step(0.0, depth)
         * (1.0 - smoothstep(0.8, 1.6, depth));
     let lace = vnoise(p * 0.9 + vec2<f32>(t * 0.3, 0.0));
-    let foam_band = edge * smoothstep(0.35, 0.7, lace + edge * 0.3);
+    var foam_band = edge * smoothstep(0.35, 0.7, lace + edge * 0.3);
+
+    // Sheltered wash on Lantern Bay's natural bank. The blend ends before
+    // the worked slip. Keep the gaps fixed to the shore as the wash moves.
+    let shelter = bay_shore.z * (1.0 - smoothstep(105.0, 150.0, distance(p, bay_shore.xy)));
+    if shelter > 0.0 {
+        let q = p - bay_shore.xy;
+        let patches = vnoise(q * 0.14) * 0.72 + vnoise(q * 0.39) * 0.28;
+        let pulse = 0.5 + 0.5 * sin(t * (0.7 + chop) + patches * 5.0);
+        let reach = mix(0.45, 1.65, pulse) * mix(0.65, 1.15, patches);
+        let wash = (1.0 - smoothstep(reach * 0.25, reach, dist))
+            * (1.0 - smoothstep(0.22, 0.85, depth)) * step(0.0, depth);
+        let broken = smoothstep(0.38, 0.65, patches) * mix(0.55, 1.0, lace);
+        foam_band = mix(foam_band, wash * broken * 0.60, shelter);
+    }
 
     // Whitecaps: none below 30 km/h (cover 0), then more with the wind,
     // gathered in long streaks that lie along the wind and drift downwind.

@@ -106,6 +106,9 @@ pub struct Sea {
     /// Foam colour (rgb); a unused.
     #[uniform(105)]
     pub foam: Vec4,
+    /// Centre of the natural Lantern Bay shore (xz metres) and enable weight (z).
+    #[uniform(106)]
+    pub bay_shore: Vec4,
 }
 impl MaterialExtension for Sea {
     fn fragment_shader() -> ShaderRef {
@@ -140,6 +143,14 @@ pub fn build(
     mut materials: ResMut<Assets<SeaMaterial>>,
     feed: Res<Feed>,
 ) {
+    let bay_shore = feed
+        .data
+        .settlements
+        .iter()
+        .find(|town| town.key == "bay")
+        .map_or(Vec4::ZERO, |town| {
+            Vec4::new(town.origin_x as f32 + 30., 600., 1., 0.)
+        });
     let handle = materials.add(ExtendedMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,
@@ -156,6 +167,7 @@ pub fn build(
                 .to_linear()
                 .to_vec3()
                 .extend(1.),
+            bay_shore,
         },
     });
     commands.insert_resource(SeaHandle(handle.clone()));

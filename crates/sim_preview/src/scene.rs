@@ -420,6 +420,40 @@ pub fn main_projection() -> Projection {
     })
 }
 
+/// Find the first natural waterline south of the landing, beyond the dug slip.
+fn bay_shore_crossing(ground: &sim_core::geography::ground::Ground, x: f64) -> Option<f64> {
+    let level = f64::from(crate::water::LEVEL);
+    // Search in short intervals and interpolate within the crossing interval.
+    let mut land = ground.height(x, 480.);
+    if land <= level {
+        return None;
+    }
+    for z in (485..=800).step_by(5) {
+        let water = ground.height(x, f64::from(z));
+        if water <= level {
+            let fraction = (land - level) / (land - water);
+            return Some(f64::from(z) - 5. * (1. - fraction));
+        }
+        land = water;
+    }
+    None
+}
+
+#[test]
+fn bay_shore_outcrops_follow_the_natural_waterline() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let data = &sim.state().data;
+    let ground = sim_core::geography::ground::Ground::new(42, data);
+    let bay = data.settlements.iter().find(|t| t.key == "bay").unwrap();
+    for offset in [-64., -28., 8., 29., 76., 106.] {
+        let x = bay.origin_x + offset;
+        let z = bay_shore_crossing(&ground, x).expect("outcrop needs a natural shoreline");
+        assert!(z > 500.);
+        let level = f64::from(crate::water::LEVEL);
+        assert!((ground.height(x, z) - level).abs() < 0.15);
+    }
+}
+
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -511,6 +545,79 @@ pub fn setup(
     };
     let id = Quat::IDENTITY;
     // The sea is `water::build`'s animated material.
+    if let Some(bay) = d.settlements.iter().find(|town| town.key == "bay") {
+        let shore_rock = meshes.add(Sphere::new(0.5).mesh().ico(0).unwrap());
+        let waterline = crate::water::LEVEL;
+        // Low outcrops on the natural bank south of the ferry slip. The
+        // darker toe sits in the wash and the exposed crown catches light.
+        for (offset, span, turn) in [
+            (-64., 5.8, 0.46),
+            (-28., 3.6, 1.25),
+            (8., 6.4, -0.34),
+            (29., 4.2, 0.95),
+            (76., 5.2, 0.18),
+            (106., 3.2, -1.1),
+        ] {
+            let x = bay.origin_x + offset;
+            let Some(z) = bay_shore_crossing(&feed.ground, x) else {
+                continue;
+            };
+            let p = Vec3::new(x as f32, waterline, z as f32);
+            make(
+                &shore_rock,
+                0x454541,
+                p - Vec3::Y * 0.38,
+                Quat::from_rotation_y(turn),
+                Vec3::new(span, 1.75, span * 0.70),
+                None,
+            );
+            make(
+                &shore_rock,
+                0x62615b,
+                p + Vec3::new(0.3, 0.03, -0.7),
+                Quat::from_rotation_y(turn + 0.30),
+                Vec3::new(span * 0.67, 2.15, span * 0.50),
+                None,
+            );
+        }
+
+        // The same basalt and shingle on the dry ground behind the Quay.
+        // These pockets lie clear of its entrance and of the Pier walk.
+        if let Some(quay) = d.rooms.iter().find(|room| room.key == "bay-quay") {
+            for (dx, dz, width, turn) in [
+                (14., 34., 7.0, 0.42),
+                (22., 31., 5.4, 0.75),
+                (29., 24., 6.6, -0.50),
+                (34., 19., 4.0, -0.83),
+                (7., 43., 4.8, 0.28),
+            ] {
+                let (x, z) = (quay.x + dx, quay.y + dz);
+                if feed.ground.gap(x, z) < 5. {
+                    continue;
+                }
+                let h = crate::terrain::surface(&feed.ground, x, z) as f32;
+                let p = Vec3::new(x as f32, h, z as f32);
+                make(
+                    &shore_rock,
+                    crate::style::SHINGLE,
+                    p,
+                    Quat::from_rotation_y(turn),
+                    Vec3::new(width, 0.36, width * 0.61),
+                    None,
+                );
+                for (offset, scale) in [(-0.29, 0.31), (0.08, 0.20), (0.31, 0.16)] {
+                    make(
+                        &shore_rock,
+                        crate::style::ROCK,
+                        p + Vec3::new(width * offset, 0.15, width * offset * turn),
+                        Quat::from_rotation_y(turn + offset),
+                        Vec3::new(width * scale, 0.55, width * scale * 0.72),
+                        None,
+                    );
+                }
+            }
+        }
+    }
     for town in d.settlements.iter().filter(|t| hand_placed(&t.key)) {
         let x = town.origin_x as f32;
         for k in 0..390 {
