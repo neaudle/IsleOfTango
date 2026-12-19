@@ -20,5 +20,5 @@ CC0 1.0, by Kenney (https://kenney.nl). Credit is not required. GLB files copied
 
 | Folder | Kit | Kit page | Licence | In use |
 |---|---|---|---|---|
-| models/kenney/nature/ | Nature Kit 2.1 | https://kenney.nl/assets/nature-kit | CC0 | canoe moored at the piers; trees, pines, rocks, bushes, logs, stumps, flowers scattered on the heath (src/kenney.rs, placements from src/flora.rs); grass, palms not yet wired |
-| models/kenney/pirate/ | Pirate Kit | https://kenney.nl/assets/pirate-kit | CC0 | sea-leg skiff (src/boat.rs); row boats, barrels, crates, chest at the piers (src/kenney.rs); ships, docks, flags, cannon, palms, rocks not yet wired |
+| models/kenney/nature/ | Nature Kit 2.1 | https://kenney.nl/assets/nature-kit | CC0 | canoe moored at the piers; rocks, bushes, logs, stumps and summer-only flowers scattered on the heath (src/kenney.rs, placements from src/flora.rs); trees are no longer drawn; grass, palms not wired |
+| models/kenney/pirate/ | Pirate Kit | https://kenney.nl/assets/pirate-kit | CC0 | sea-leg skiff (src/boat.rs); row boats, barrels, crates at the piers (src/kenney.rs); ships, docks, flags, cannon, palms, rocks not yet wired |

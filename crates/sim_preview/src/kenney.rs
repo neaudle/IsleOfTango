@@ -23,21 +23,37 @@ fn pick<'a>(set: &[&'a str], k: usize, salt: usize) -> &'a str {
 #[derive(Resource)]
 pub(crate) struct Scatter(pub Vec<(Vec3, usize, usize, f32)>);
 
-/// Trees and pines on the wet grass, bushes and rocks on the crowberry heath,
-/// stumps, logs and flowers among the flowering tufts. `--no-models` skips it.
+/// Days of the year (0-based) on which the kit flowers show: roughly the
+/// short tundra summer, day 150 up to but not including day 240.
+pub(crate) const FLOWER_DAYS: std::ops::Range<u64> = 150..240;
+
+/// Marks a flower model, shown only while `FLOWER_DAYS` holds.
+#[derive(Component)]
+struct Flower;
+
+/// True when the flowers are out on the given simulation minute.
+pub(crate) fn flowers_out(minute: u64) -> bool {
+    FLOWER_DAYS.contains(&(minute / 1440 % 365))
+}
+
+/// Shows or hides the flowers by the preview's current minute.
+fn seasonal_flowers(feed: Res<Feed>, mut flowers: Query<&mut Visibility, With<Flower>>) {
+    let want = if flowers_out(feed.view.minute) {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut v in &mut flowers {
+        if *v != want {
+            *v = want;
+        }
+    }
+}
+
+/// Bushes and rocks on the crowberry heath, stumps, logs and (in summer only)
+/// flowers among the flowering tufts. The island has no trees. `--no-models`
+/// skips it.
 fn flora(mut commands: Commands, server: Res<AssetServer>, scatter: Option<Res<Scatter>>) {
-    const TREES: [&str; 10] = [
-        "tree_pineTallA",
-        "tree_pineTallB",
-        "tree_pineRoundA",
-        "tree_pineRoundC",
-        "tree_pineDefaultA",
-        "tree_pineDefaultB",
-        "tree_pineSmallA",
-        "tree_oak",
-        "tree_oak_dark",
-        "tree_detailed",
-    ];
     const HEATH: [&str; 9] = [
         "plant_bush",
         "plant_bushLarge",
@@ -61,21 +77,40 @@ fn flora(mut commands: Commands, server: Res<AssetServer>, scatter: Option<Res<S
     let Some(scatter) = scatter else { return };
     if !std::env::args().any(|a| a == "--no-models") {
         for &(p, form, n, size) in &scatter.0 {
-            // Kit units to metres: trees stand 5-10 m, the rest about a metre.
+            // Kit units to metres: about a metre each. Form 0 was trees: none.
             let (set, scale): (&[&str], f32) = match form {
-                0 => (&TREES, 4.8),
+                0 => continue,
                 1 => (&HEATH, 5.0),
                 _ => (&BLOOM, 3.5),
             };
-            commands.spawn((
-                SceneRoot(scene(&server, &format!("nature/{}", pick(set, n, form)))),
+            let name = pick(set, n, form);
+            let mut e = commands.spawn((
+                SceneRoot(scene(&server, &format!("nature/{name}"))),
                 Transform::from_translation(p)
                     .with_rotation(Quat::from_rotation_y(n as f32 * 0.37))
                     .with_scale(Vec3::splat(scale * size)),
             ));
+            if name.starts_with("flower_") {
+                e.insert((Flower, Visibility::Hidden));
+            }
         }
     }
     commands.remove_resource::<Scatter>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flowers_show_only_in_summer() {
+        assert!(!flowers_out(149 * 1440 + 1439));
+        assert!(flowers_out(150 * 1440));
+        assert!(flowers_out(239 * 1440 + 1439));
+        assert!(!flowers_out(240 * 1440));
+        assert!(flowers_out((365 + 200) * 1440));
+        assert!(!flowers_out(10 * 1440));
+    }
 }
 
 pub struct KenneyPlugin;
@@ -83,7 +118,7 @@ pub struct KenneyPlugin;
 impl Plugin for KenneyPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, harbour)
-            .add_systems(Update, (swap, flora));
+            .add_systems(Update, (swap, flora, seasonal_flowers));
     }
 }
 
@@ -104,12 +139,7 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
         "pirate/boat-row-small",
         "nature/canoe",
     ];
-    const CARGO: [&str; 4] = [
-        "pirate/barrel",
-        "pirate/crate",
-        "pirate/crate-bottles",
-        "pirate/chest",
-    ];
+    const CARGO: [&str; 2] = ["pirate/barrel", "pirate/crate"];
     let sea = crate::water::LEVEL;
     let deck = 0.55;
     for (t, town) in feed
