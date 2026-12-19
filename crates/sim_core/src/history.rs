@@ -36,6 +36,8 @@ const ROUTINE_CAP: i64 = 6 * FRESH as i64;
 /// Recent strength a trait needs to name a place, and below which a name is dropped.
 const EARN_NAME: i32 = 250;
 const KEEP_NAME: i32 = 100;
+/// A held nickname is safe from rivals this long (unless its own trait fades away).
+const NAME_TENURE: Minute = 7 * 1440;
 const NAMINGS_CAP: usize = 64;
 
 fn faded(mut n: i32, steps: u64) -> i32 {
@@ -88,7 +90,10 @@ impl Mark {
     }
     /// Everyday trouble: it can sour a resident on a place only so far (see [`ROUTINE_FLOOR`]).
     pub fn routine(self) -> bool {
-        matches!(self, Mark::Quarrel | Mark::Refusal | Mark::Mishap | Mark::Storm | Mark::Breakdown)
+        matches!(
+            self,
+            Mark::Quarrel | Mark::Refusal | Mark::Mishap | Mark::Storm | Mark::Breakdown
+        )
     }
     /// How hard one moment of this mark pulls on the standing of the place it
     /// happened at. Unlike [`Mark::weight`] trouble counts in full here: a
@@ -109,7 +114,10 @@ impl Mark {
     }
     /// Trouble that is part of ordinary life; see [`ROUTINE_CAP`].
     fn humdrum(self) -> bool {
-        matches!(self, Mark::Refusal | Mark::Mishap | Mark::Storm | Mark::Breakdown)
+        matches!(
+            self,
+            Mark::Refusal | Mark::Mishap | Mark::Storm | Mark::Breakdown
+        )
     }
     pub fn trouble(self) -> bool {
         self.weight() < 0
@@ -177,6 +185,25 @@ impl Mark {
             Mark::Find => "{a} found something at {at}",
             Mark::Tale => "{a} told {b} a tale at {at}",
             Mark::Kindness => "{a} did {b} a kindness at {at}",
+        }
+    }
+    /// The kind of thing that happened, as a plain lower-case word for the
+    /// place list. Marks that share an epithet share a word.
+    fn plain(self) -> &'static str {
+        match self {
+            Mark::Quarrel | Mark::Refusal => "quarrels",
+            Mark::Mended => "making up",
+            Mark::Friendship => "friendships",
+            Mark::Gift => "gifts",
+            Mark::Festival | Mark::Birthday => "celebrations",
+            Mark::Stranded => "stranding",
+            Mark::Storm => "storms",
+            Mark::Breakdown | Mark::Mishap => "mishaps",
+            Mark::Voyage => "departures",
+            Mark::Find => "finds",
+            Mark::Tale => "tales",
+            Mark::Kindness => "kindness",
+            Mark::First => "firsts",
         }
     }
     /// The nickname a place earns when this is what it is known for.
@@ -308,6 +335,22 @@ impl PlaceMemory {
         v.sort_by_key(|t| std::cmp::Reverse(t.1));
         v
     }
+    /// The kind of thing that has lately happened most here, as a plain word
+    /// (not a nickname) with its recent strength. Counted as in `character`.
+    pub fn lately(&self) -> Option<(&'static str, i32)> {
+        let mut v: Vec<(&'static str, i32)> = Vec::new();
+        for (m, n) in &self.recent {
+            let n = if m.humdrum() { *n / 5 } else { *n };
+            if *m == Mark::First || n == 0 {
+                continue;
+            }
+            match v.iter_mut().find(|(w, _)| *w == m.plain()) {
+                Some(t) => t.1 += n,
+                None => v.push((m.plain(), n)),
+            }
+        }
+        v.into_iter().max_by_key(|t| t.1)
+    }
     /// What the place is known for: its commonest mark, ties to the earlier-declared.
     pub fn known_for(&self) -> Option<Mark> {
         self.tally
@@ -389,7 +432,16 @@ impl History {
         if let Payload::Postcard { thing, .. } | Payload::Workshop { thing, .. } = &e.payload {
             let mark = Mark::of(e);
             if mark.is_some() || !self.objects.contains_key(thing) {
-                let m = Moment { time: e.time, event: e.id, mark: mark.unwrap_or(Mark::First), room: e.room, actor: e.actor, peer: e.peer, what: what.clone(), detail: e.detail.clone() };
+                let m = Moment {
+                    time: e.time,
+                    event: e.id,
+                    mark: mark.unwrap_or(Mark::First),
+                    room: e.room,
+                    actor: e.actor,
+                    peer: e.peer,
+                    what: what.clone(),
+                    detail: e.detail.clone(),
+                };
                 self.note_object(*thing, m);
             }
         }
@@ -400,7 +452,14 @@ impl History {
         let mark = match Mark::of(e) {
             Some(m) => Some(m),
             // An unremarkable thing is still a moment the first time a place sees it.
-            None if !place.seen.contains_key(&what) && matches!(e.system.as_str(), "chore" | "community" | "errand" | "vessel" | "road" | "repair" | "social") => Some(Mark::First),
+            None if !place.seen.contains_key(&what)
+                && matches!(
+                    e.system.as_str(),
+                    "chore" | "community" | "errand" | "vessel" | "road" | "repair" | "social"
+                ) =>
+            {
+                Some(Mark::First)
+            }
             None => None,
         };
         // Each kind of thing colours the place once a day, however often it
@@ -415,7 +474,9 @@ impl History {
             self.rename(e.room, e.time);
         }
         let Some(mark) = mark else { return };
-        let Some(place) = self.places.get_mut(&e.room) else { return };
+        let Some(place) = self.places.get_mut(&e.room) else {
+            return;
+        };
         // The same thing again within a day is not a new moment.
         let echo = place.seen.get(&what).is_some_and(|&t| e.time < t + ECHO);
         place.seen.insert(what.clone(), e.time);
@@ -423,7 +484,16 @@ impl History {
             return;
         }
         *place.tally.entry(mark).or_default() += 1;
-        let m = Moment { time: e.time, event: e.id, mark, room: e.room, actor: e.actor, peer: e.peer, what, detail: e.detail.clone() };
+        let m = Moment {
+            time: e.time,
+            event: e.id,
+            mark,
+            room: e.room,
+            actor: e.actor,
+            peer: e.peer,
+            what,
+            detail: e.detail.clone(),
+        };
         keep(&mut place.moments, m.clone());
         keep(self.people.entry(e.actor).or_default(), m.clone());
         let feel = |felt: &mut BTreeMap<Id, BTreeMap<Id, i32>>, who: Id| {
@@ -439,7 +509,14 @@ impl History {
         if let Some(p) = e.peer {
             keep(self.people.entry(p).or_default(), m.clone());
             feel(&mut self.felt, p);
-            *self.pairs.entry(e.actor.min(p)).or_default().entry(e.actor.max(p)).or_default().entry(mark).or_default() += 1;
+            *self
+                .pairs
+                .entry(e.actor.min(p))
+                .or_default()
+                .entry(e.actor.max(p))
+                .or_default()
+                .entry(mark)
+                .or_default() += 1;
         }
         self.total += 1;
         self.chronicle.push_back(m);
@@ -452,30 +529,56 @@ impl History {
     /// by another; otherwise the place takes the name of its strongest
     /// well-established trait that no other place carries, or goes unnamed.
     fn rename(&mut self, room: Id, now: Minute) {
-        let Some(place) = self.places.get(&room) else { return };
+        let Some(place) = self.places.get(&room) else {
+            return;
+        };
         let traits = place.character();
         let held = place.nickname.as_deref();
         let top = traits.first().map_or(0, |t| t.1);
         if let Some(name) = held {
             let own = traits.iter().find(|(e, _)| *e == name).map_or(0, |t| t.1);
-            if own >= KEEP_NAME && own * 2 >= top {
+            let tenured = place.named_at.is_some_and(|t| now < t + NAME_TENURE);
+            if own >= KEEP_NAME && (own * 2 >= top || tenured) {
                 return;
             }
+        }
+        // A place is never renamed twice in one day.
+        if self
+            .namings
+            .iter()
+            .rev()
+            .take_while(|n| now < n.time + ECHO)
+            .any(|n| n.room == room)
+        {
+            return;
         }
         let next = traits
             .iter()
             .filter(|(_, n)| *n >= EARN_NAME)
             .map(|(e, _)| *e)
-            .find(|e| held == Some(*e) || !self.places.values().any(|p| p.nickname.as_deref() == Some(*e)))
+            .find(|e| {
+                held == Some(*e)
+                    || !self
+                        .places
+                        .values()
+                        .any(|p| p.nickname.as_deref() == Some(*e))
+            })
             .map(str::to_string);
         if next.as_deref() == held {
             return;
         }
         let was = held.map(str::to_string);
-        let Some(place) = self.places.get_mut(&room) else { return };
+        let Some(place) = self.places.get_mut(&room) else {
+            return;
+        };
         place.named_at = next.as_ref().map(|_| now);
         place.nickname = next.clone();
-        self.namings.push_back(Naming { time: now, room, was, now: next });
+        self.namings.push_back(Naming {
+            time: now,
+            room,
+            was,
+            now: next,
+        });
         if self.namings.len() > NAMINGS_CAP {
             self.namings.pop_front();
         }
@@ -483,7 +586,9 @@ impl History {
     /// Name every season that has ended before `now` and is not yet named.
     fn close_seasons(&mut self, now: Minute) {
         let current = now / SEASON;
-        let Some(first) = self.chronicle.front().map(|m| m.season()) else { return };
+        let Some(first) = self.chronicle.front().map(|m| m.season()) else {
+            return;
+        };
         for season in first..current {
             if self.eras.contains_key(&season) {
                 continue;
@@ -494,7 +599,10 @@ impl History {
                     *tally.entry(m.mark).or_default() += 1;
                 }
             }
-            let name = match tally.iter().max_by_key(|&(m, n)| (*n, std::cmp::Reverse(*m))) {
+            let name = match tally
+                .iter()
+                .max_by_key(|&(m, n)| (*n, std::cmp::Reverse(*m)))
+            {
                 Some((m, _)) => m.era(),
                 None => "the Quiet Season",
             };
@@ -503,7 +611,11 @@ impl History {
     }
     /// How one resident feels about one place, from their own moments there.
     pub fn feeling(&self, who: Id, room: Id) -> i32 {
-        self.felt.get(&who).and_then(|f| f.get(&room)).copied().unwrap_or(0)
+        self.felt
+            .get(&who)
+            .and_then(|f| f.get(&room))
+            .copied()
+            .unwrap_or(0)
     }
     /// What two residents have been through together.
     pub fn between(&self, a: Id, b: Id) -> Option<&BTreeMap<Mark, u32>> {
@@ -560,7 +672,11 @@ impl History {
         let mut v = all;
         v.sort_by_key(|m| (std::cmp::Reverse(score(m)), m.time, m.event));
         // The week's one trouble moment: a quarrel if there was one, else its heaviest.
-        let trouble = v.iter().find(|m| m.mark == Mark::Quarrel).or_else(|| v.iter().find(|m| m.mark.trouble())).copied();
+        let trouble = v
+            .iter()
+            .find(|m| m.mark == Mark::Quarrel)
+            .or_else(|| v.iter().find(|m| m.mark.trouble()))
+            .copied();
         v.retain(|m| !m.mark.trouble());
         // The trouble keeps the last slot whenever there is more than one to fill.
         let room = if trouble.is_some() && n > 1 { n - 1 } else { n };
@@ -586,7 +702,12 @@ impl History {
     }
     /// Places with a name or a strong standing, strongest feeling first.
     pub fn storied_places(&self, now: Minute) -> Vec<(Id, &PlaceMemory)> {
-        let mut v: Vec<_> = self.places.iter().filter(|(_, p)| p.nickname.is_some() || p.standing(now).abs() >= 4).map(|(r, p)| (*r, p)).collect();
+        let mut v: Vec<_> = self
+            .places
+            .iter()
+            .filter(|(_, p)| p.nickname.is_some() || p.standing(now).abs() >= 4)
+            .map(|(r, p)| (*r, p))
+            .collect();
         v.sort_by_key(|(r, p)| (std::cmp::Reverse(p.standing(now).abs()), *r));
         v
     }
@@ -595,7 +716,12 @@ impl History {
 impl Sim {
     /// A place as the island now speaks of it: its nickname if it has earned one.
     pub fn storied_name(&self, room: Id) -> String {
-        let plain = self.s.data.rooms.get(room).map_or("somewhere", |r| r.name.as_str());
+        let plain = self
+            .s
+            .data
+            .rooms
+            .get(room)
+            .map_or("somewhere", |r| r.name.as_str());
         match self.s.history.nickname(room) {
             Some(n) => format!("{plain} (\"{n}\")"),
             None => plain.to_string(),
@@ -603,10 +729,28 @@ impl Sim {
     }
     /// One moment in the chronicle's own words.
     pub fn tell(&self, m: &Moment) -> String {
-        let who = |i: Id| self.s.data.people.get(i).map_or("someone", |p| p.name.as_str()).to_string();
+        let who = |i: Id| {
+            self.s
+                .data
+                .people
+                .get(i)
+                .map_or("someone", |p| p.name.as_str())
+                .to_string()
+        };
         let b = m.peer.map_or("a neighbour".to_string(), who);
-        let line = m.mark.phrase().replace("{a}", &who(m.actor)).replace("{b}", &b).replace("{at}", &self.storied_name(m.room));
-        format!("day {} {:02}:{:02} — {line} [{}]", m.time / 1440, m.time % 1440 / 60, m.time % 60, m.what)
+        let line = m
+            .mark
+            .phrase()
+            .replace("{a}", &who(m.actor))
+            .replace("{b}", &b)
+            .replace("{at}", &self.storied_name(m.room));
+        format!(
+            "day {} {:02}:{:02} — {line} [{}]",
+            m.time / 1440,
+            m.time % 1440 / 60,
+            m.time % 60,
+            m.what
+        )
     }
     /// The island chronicle: each week's most notable moments, the seasons'
     /// names, and the places that have earned a name or a standing.
@@ -615,14 +759,26 @@ impl Sim {
         let h = &self.s.history;
         let now = self.s.clock.now;
         let mut out = String::new();
-        let _ = writeln!(out, "island chronicle: {} moments remembered, {} places storied", h.total, h.storied_places(now).len());
-        let (Some(first), Some(last)) = (h.chronicle.front(), h.chronicle.back()) else { return out };
+        let _ = writeln!(
+            out,
+            "island chronicle: {} moments remembered, {} places storied",
+            h.total,
+            h.storied_places(now).len()
+        );
+        let (Some(first), Some(last)) = (h.chronicle.front(), h.chronicle.back()) else {
+            return out;
+        };
         let mut season = u64::MAX;
         for week in first.week()..=last.week() {
             let s = week * WEEK / SEASON;
             if s != season {
                 season = s;
-                let _ = writeln!(out, "season {} — {}", s + 1, h.era(s).unwrap_or("the season still unfolding"));
+                let _ = writeln!(
+                    out,
+                    "season {} — {}",
+                    s + 1,
+                    h.era(s).unwrap_or("the season still unfolding")
+                );
             }
             let notable = h.notable(week, per_week);
             if notable.is_empty() {
@@ -634,11 +790,27 @@ impl Sim {
             }
         }
         for (room, p) in h.storied_places(now) {
-            let known = p.known_for().map_or(String::new(), |k| format!(", known for {k:?} x{}", p.tally[&k]));
-            let lately = p.character().first().map_or(String::new(), |(e, n)| format!(", lately {e} ({n})"));
-            let _ = writeln!(out, "  place: {} — {} (standing {}){known}{lately}", self.storied_name(room), p.reputation(now), p.standing(now));
+            let known = p.known_for().map_or(String::new(), |k| {
+                format!(", known for {k:?} x{}", p.tally[&k])
+            });
+            let lately = p
+                .lately()
+                .map_or(String::new(), |(w, n)| format!(", lately {w} ({n})"));
+            let _ = writeln!(
+                out,
+                "  place: {} — {} (standing {}){known}{lately}",
+                self.storied_name(room),
+                p.reputation(now),
+                p.standing(now)
+            );
         }
-        let plain = |room: Id| self.s.data.rooms.get(room).map_or("somewhere", |r| r.name.as_str());
+        let plain = |room: Id| {
+            self.s
+                .data
+                .rooms
+                .get(room)
+                .map_or("somewhere", |r| r.name.as_str())
+        };
         for n in &h.namings {
             let said = match (&n.was, &n.now) {
                 (None, Some(new)) => format!("came to be called \"{new}\""),
@@ -646,7 +818,12 @@ impl Sim {
                 (Some(old), None) => format!("is no longer called \"{old}\""),
                 (None, None) => continue,
             };
-            let _ = writeln!(out, "  name: day {} — {} {said}", n.time / 1440, plain(n.room));
+            let _ = writeln!(
+                out,
+                "  name: day {} — {} {said}",
+                n.time / 1440,
+                plain(n.room)
+            );
         }
         out
     }
@@ -679,7 +856,13 @@ mod tests {
     }
 
     /// Log the same things at one place at 10:00 on each of `days`.
-    fn daily(h: &mut History, id: &mut u64, room: Id, days: std::ops::Range<u64>, things: &[(&str, &str)]) {
+    fn daily(
+        h: &mut History,
+        id: &mut u64,
+        room: Id,
+        days: std::ops::Range<u64>,
+        things: &[(&str, &str)],
+    ) {
         for d in days {
             for (system, kind) in things {
                 *id += 1;
@@ -692,20 +875,68 @@ mod tests {
     fn standings_span_the_range_by_what_happened_at_a_place() {
         let (mut h, mut id) = (History::default(), 0);
         // Room 1: feuds and quarrels three days running.
-        daily(&mut h, &mut id, 1, 0..3, &[("social", "quarrel"), ("social", "feud")]);
+        daily(
+            &mut h,
+            &mut id,
+            1,
+            0..3,
+            &[("social", "quarrel"), ("social", "feud")],
+        );
         // Room 2: ten days of things breaking and work coming to nothing.
-        daily(&mut h, &mut id, 2, 0..10, &[("chore", "broken"), ("activity", "failed")]);
+        daily(
+            &mut h,
+            &mut id,
+            2,
+            0..10,
+            &[("chore", "broken"), ("activity", "failed")],
+        );
         // Room 3: a little kindness now and then.
-        daily(&mut h, &mut id, 3, 9..10, &[("social", "accepted"), ("social", "tale")]);
+        daily(
+            &mut h,
+            &mut id,
+            3,
+            9..10,
+            &[("social", "accepted"), ("social", "tale")],
+        );
         // Room 4: a feast evening where friends were made and gifts given.
-        daily(&mut h, &mut id, 4, 9..10, &[("community", "festival"), ("social", "friends"), ("social", "gift")]);
+        daily(
+            &mut h,
+            &mut id,
+            4,
+            9..10,
+            &[
+                ("community", "festival"),
+                ("social", "friends"),
+                ("social", "gift"),
+            ],
+        );
         // Room 5: somewhere people only pass through.
         daily(&mut h, &mut id, 5, 9..10, &[("work", "shift")]);
         let word = |room: Id, day: u64| h.place(room).unwrap().reputation(day * DAY + 600);
-        assert_eq!(word(1, 2), "ill-starred", "standing {}", h.standing(1, 2 * DAY + 600));
-        assert_eq!(word(2, 9), "uneasy", "routine trouble alone never curses a place: {}", h.standing(2, 9 * DAY + 600));
-        assert_eq!(word(3, 9), "well-liked", "standing {}", h.standing(3, 9 * DAY + 600));
-        assert_eq!(word(4, 9), "beloved", "standing {}", h.standing(4, 9 * DAY + 600));
+        assert_eq!(
+            word(1, 2),
+            "ill-starred",
+            "standing {}",
+            h.standing(1, 2 * DAY + 600)
+        );
+        assert_eq!(
+            word(2, 9),
+            "uneasy",
+            "routine trouble alone never curses a place: {}",
+            h.standing(2, 9 * DAY + 600)
+        );
+        assert_eq!(
+            word(3, 9),
+            "well-liked",
+            "standing {}",
+            h.standing(3, 9 * DAY + 600)
+        );
+        assert_eq!(
+            word(4, 9),
+            "beloved",
+            "standing {}",
+            h.standing(4, 9 * DAY + 600)
+        );
         assert_eq!(word(5, 9), "ordinary");
         // Left alone, every one of them drifts back to ordinary.
         for room in 1..=5 {
@@ -716,16 +947,41 @@ mod tests {
     #[test]
     fn a_nickname_is_replaced_once_recent_marks_stop_matching_it() {
         let (mut h, mut id) = (History::default(), 0);
-        daily(&mut h, &mut id, 7, 0..3, &[("social", "quarrel"), ("social", "feud")]);
+        daily(
+            &mut h,
+            &mut id,
+            7,
+            0..3,
+            &[("social", "quarrel"), ("social", "feud")],
+        );
         assert_eq!(h.nickname(7), Some("Quarrel Corner"));
         // A week of friendships and gifts, a week later.
-        daily(&mut h, &mut id, 7, 10..17, &[("social", "friends"), ("social", "gift")]);
-        assert_eq!(h.nickname(7), Some("Friends' Meeting"), "recent {:?}", h.place(7).unwrap().recent);
+        daily(
+            &mut h,
+            &mut id,
+            7,
+            10..17,
+            &[("social", "friends"), ("social", "gift")],
+        );
+        assert_eq!(
+            h.nickname(7),
+            Some("Friends' Meeting"),
+            "recent {:?}",
+            h.place(7).unwrap().recent
+        );
         assert!(h.standing(7, 16 * DAY + 600) >= 6);
-        let told: Vec<_> = h.namings.iter().map(|n| (n.was.as_deref(), n.now.as_deref())).collect();
+        let told: Vec<_> = h
+            .namings
+            .iter()
+            .map(|n| (n.was.as_deref(), n.now.as_deref()))
+            .collect();
         assert_eq!(
             told,
-            [(None, Some("Quarrel Corner")), (Some("Quarrel Corner"), None), (None, Some("Friends' Meeting"))],
+            [
+                (None, Some("Quarrel Corner")),
+                (Some("Quarrel Corner"), None),
+                (None, Some("Friends' Meeting"))
+            ],
             "the old name fell away before the new one was earned"
         );
         // The lifetime tally still remembers the quarrels; the name no longer does.
@@ -735,15 +991,80 @@ mod tests {
     #[test]
     fn a_nickname_is_dropped_when_nothing_like_it_happens_any_more() {
         let (mut h, mut id) = (History::default(), 0);
-        daily(&mut h, &mut id, 7, 0..3, &[("social", "quarrel"), ("social", "feud")]);
+        daily(
+            &mut h,
+            &mut id,
+            7,
+            0..3,
+            &[("social", "quarrel"), ("social", "feud")],
+        );
         assert_eq!(h.nickname(7), Some("Quarrel Corner"));
         // Three weeks on, an unremarkable shift is all that happens there.
         daily(&mut h, &mut id, 7, 21..22, &[("work", "shift")]);
         assert_eq!(h.nickname(7), None);
         assert_eq!(h.place(7).unwrap().named_at, None);
         // The name is free for another place to earn.
-        daily(&mut h, &mut id, 8, 22..25, &[("social", "quarrel"), ("social", "feud")]);
+        daily(
+            &mut h,
+            &mut id,
+            8,
+            22..25,
+            &[("social", "quarrel"), ("social", "feud")],
+        );
         assert_eq!(h.nickname(8), Some("Quarrel Corner"));
+    }
+
+    #[test]
+    fn a_nickname_holds_for_a_week_while_quarrel_and_tale_days_alternate() {
+        let (mut h, mut id) = (History::default(), 0);
+        for d in 0..21 {
+            if d % 2 == 0 {
+                daily(
+                    &mut h,
+                    &mut id,
+                    7,
+                    d..d + 1,
+                    &[("social", "quarrel"), ("social", "feud")],
+                );
+            } else {
+                daily(&mut h, &mut id, 7, d..d + 1, &[("social", "tale")]);
+            }
+        }
+        let times: Vec<Minute> = h
+            .namings
+            .iter()
+            .filter(|n| n.room == 7)
+            .map(|n| n.time)
+            .collect();
+        assert!(!times.is_empty(), "the place earned a name");
+        for w in times.windows(2) {
+            assert!(w[1] >= w[0] + DAY, "renamed twice in one day: {times:?}");
+            assert!(
+                w[1] >= w[0] + NAME_TENURE,
+                "renamed within a week: {times:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_lately_text_is_a_plain_word_and_never_another_places_nickname() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut id = 0;
+        daily(
+            &mut sim.s.history,
+            &mut id,
+            0,
+            0..3,
+            &[("social", "quarrel"), ("social", "feud")],
+        );
+        assert_eq!(sim.s.history.nickname(0), Some("Quarrel Corner"));
+        let out = sim.island_chronicle(3);
+        assert!(out.contains("lately quarrels ("), "{out}");
+        assert!(!out.contains("lately Quarrel Corner"), "{out}");
+        assert_eq!(
+            sim.s.history.place(0).unwrap().lately().map(|t| t.0),
+            Some("quarrels")
+        );
     }
 
     fn troubles(v: &[&Moment]) -> usize {
@@ -772,18 +1093,42 @@ mod tests {
             ],
         );
         // Week 1: only good. Week 2: only trouble.
-        daily(&mut h, &mut id, 2, 8..9, &[("social", "friends"), ("social", "gift"), ("social", "tale")]);
-        daily(&mut h, &mut id, 3, 15..16, &[("chore", "broken"), ("social", "stranded")]);
+        daily(
+            &mut h,
+            &mut id,
+            2,
+            8..9,
+            &[
+                ("social", "friends"),
+                ("social", "gift"),
+                ("social", "tale"),
+            ],
+        );
+        daily(
+            &mut h,
+            &mut id,
+            3,
+            15..16,
+            &[("chore", "broken"), ("social", "stranded")],
+        );
         // Week 0 has five good moments, so up to six slots fill.
         for n in 1..=6 {
             let week = h.notable(0, n);
             assert_eq!(week.len(), n);
             assert_eq!(troubles(&week), usize::from(n > 1), "{n} slots");
             if n > 1 {
-                assert_eq!(week[n - 1].mark, Mark::Quarrel, "the trouble takes the last slot");
+                assert_eq!(
+                    week[n - 1].mark,
+                    Mark::Quarrel,
+                    "the trouble takes the last slot"
+                );
             }
             assert_eq!(troubles(&h.notable(1, n)), 0);
-            assert_eq!(h.notable(2, n).len(), 1, "a week of nothing but trouble owns up to one");
+            assert_eq!(
+                h.notable(2, n).len(),
+                1,
+                "a week of nothing but trouble owns up to one"
+            );
         }
     }
 
@@ -801,8 +1146,16 @@ mod tests {
         // No name outlives the character that earned it (as of the last thing that happened there).
         for (room, p) in &h.places {
             if let Some(name) = p.nickname.as_deref() {
-                let own = p.character().iter().find(|(e, _)| *e == name).map_or(0, |t| t.1);
-                assert!(own >= KEEP_NAME, "room {room} is still \"{name}\" on {:?}", p.recent);
+                let own = p
+                    .character()
+                    .iter()
+                    .find(|(e, _)| *e == name)
+                    .map_or(0, |t| t.1);
+                assert!(
+                    own >= KEEP_NAME,
+                    "room {room} is still \"{name}\" on {:?}",
+                    p.recent
+                );
             }
         }
         for week in 0..=4 {
