@@ -9,7 +9,7 @@ the Python console or the Blender MCP:
 Everything is built from boxes, extruded outlines and lathed rings made in
 this file: no imported, generated or textured parts. Each batch gets its own
 scene (`TangoHome`, `TangoFood`, `TangoHousehold`, `TangoWorkshop`,
-`TangoKeepsakes`), is exported to
+`TangoKeepsakes`, `TangoTools`), is exported to
 crates/sim_preview/assets/models/tango/<folder>/<name>.glb (FOLDERS names
 the folder when it is not the batch), rendered to
 docs/visual/blender-props/<batch>.png and saved, scene only, to
@@ -955,6 +955,264 @@ def whale_vertebra():
     return m
 
 
+# --- Batch 6: work tools ----------------------------------------------------
+# Tools for the main workplaces (content/items/tools/): the Reach co-op
+# fishery, the Bay kelp shed, the Reach harbour, the Reach hall yard, the Bay
+# forge and the Bay ferry. Hand-tool parts go below 0.08 m but never below
+# 0.01 m. Each is fitted to its documented size at the end.
+
+
+def rod(m, key, p0, p1, r, n=6, caps=None, smooth=False):
+    """An n-sided round bar from p0 to p1."""
+    p0, p1 = Vector(p0), Vector(p1)
+    d = p1 - p0
+    before = set(m.bm.verts)
+    m.lathe(key, (0, 0, 0), [(r, 0), (r, d.length)], n, caps=(caps, caps), smooth=smooth)
+    new = [v for v in m.bm.verts if v not in before]
+    q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    bmesh.ops.rotate(m.bm, verts=new, cent=(0, 0, 0), matrix=q.to_matrix())
+    bmesh.ops.translate(m.bm, verts=new, vec=p0)
+
+
+def groundfish_net():
+    # 0005-groundfish-net.toml (Reach co-op): a folded heap of tarred-green
+    # netting with a float line of cork floats over the top and lead sinkers
+    # along the foot rope.
+    m = Model("groundfish_net")
+    before = set(m.bm.verts)
+    m.lathe("kelp", (0, 0, 0), [(0.45, 0), (0.44, 0.1), (0.33, 0.2), (0.12, 0.26)], 8, caps=("kelp", "kelp"), smooth=False, stretch=(1, 0.75))
+    for i, v in enumerate(v for v in m.bm.verts if v not in before):
+        if v.co.z > 0.01:
+            k = 1 + 0.1 * math.sin(i * 2.1 + 0.4)
+            v.co.x *= k
+            v.co.y *= k
+            v.co.z += 0.02 * math.sin(i * 3.3)
+    # A loose fold hanging over the front edge.
+    m.box("kelp", (0.12, -0.26, 0.09), (0.34, 0.1, 0.16), rot=(18, 0, -8), taper=(0.8, 0.6))
+    # Float line across the heap with five cork floats.
+    line = [(-0.42, -0.08, 0.1), (-0.24, -0.04, 0.22), (0.0, 0.0, 0.27), (0.24, 0.06, 0.22), (0.42, 0.1, 0.1)]
+    cord(m, "sacking", line, 0.018)
+    for x, y, z in ((-0.33, -0.06, 0.17), (-0.12, -0.02, 0.26), (0.12, 0.03, 0.26), (0.33, 0.08, 0.17)):
+        m.box("ochre", (x, y, z), (0.09, 0.06, 0.05), rot=(0, 0, 10), taper=(0.75, 0.75))
+    # Lead sinkers along the foot of the heap at the front.
+    for x in (-0.3, -0.1, 0.32):
+        m.box("lead", (x, -0.3 + abs(x) * 0.1, 0.02), (0.06, 0.035, 0.035))
+    fit(m, (0.9, 0.7, 0.3))
+    return m
+
+
+def fish_basket():
+    # 0031-fish-basket.toml (Reach co-op): a flared wicker creel with an oak
+    # rim and bands, rope handles at the ends and two fish showing.
+    m = Model("fish_basket")
+    m.box("ochre", (0, 0, 0.17), (0.5, 0.36, 0.34), taper=(1.08, 1.1))
+    for z, s in ((0.11, 1.03), (0.24, 1.06)):
+        m.box("oak", (0, 0, z), (0.5 * s + 0.012, 0.36 * s + 0.012, 0.025))
+    m.box("oak", (0, 0, 0.34), (0.56, 0.41, 0.03))
+    m.box("tar", (0, 0, 0.35), (0.5, 0.35, 0.012))
+    # Two fish lying across the top, heads and tails over the rim.
+    for x, y, a in ((-0.06, -0.05, 12), (0.07, 0.07, -8)):
+        m.box("lead", (x, y, 0.375), (0.38, 0.09, 0.05), rot=(0, 0, a), taper=(0.6, 0.5))
+        tx = x + 0.21 * math.cos(math.radians(a))
+        ty = y + 0.21 * math.sin(math.radians(a))
+        m.box("lead", (tx, ty, 0.38), (0.05, 0.1, 0.012), rot=(0, 0, a))
+    for s in (-1, 1):
+        cord(m, "sacking", [(s * 0.27, -0.07, 0.3), (s * 0.3, 0, 0.36), (s * 0.27, 0.07, 0.3)], 0.02)
+    fit(m, (0.6, 0.45, 0.4))
+    return m
+
+
+def gaff_pole():
+    # 0030-gaff-pole.toml (Reach co-op): a long ash pole with an iron hook
+    # curving out at the top, a tarred grip near the butt and a rope wrist
+    # loop.
+    m = Model("gaff_pole")
+    rod(m, "timber", (0, 0, 0.02), (0, 0, 1.98), 0.02, caps="timber")
+    rod(m, "iron", (0, 0, 0.0), (0, 0, 0.03), 0.022, caps="iron")
+    rod(m, "iron", (0, 0, 1.92), (0, 0, 2.03), 0.024, caps="iron")
+    hook = [(0, 0, 2.02), (0.02, 0, 2.12), (0.07, 0, 2.18), (0.115, 0, 2.15), (0.12, 0, 2.07), (0.095, 0, 2.03)]
+    cord(m, "lead", hook, 0.018)
+    m.box("lead", (0.09, 0, 2.03), (0.02, 0.012, 0.03), rot=(0, 30, 0), taper=(0.3, 0.6))
+    rod(m, "tar", (0, 0, 0.35), (0, 0, 0.6), 0.024, caps="tar")
+    cord(m, "sacking", [(0, -0.02, 0.5), (-0.01, -0.06, 0.4), (0, -0.075, 0.32), (0.01, -0.05, 0.3), (0, -0.02, 0.38)], 0.014)
+    fit(m, (0.15, 0.1, 2.2))
+    return m
+
+
+def kelp_knife():
+    # 0006-kelp-knife.toml (Bay kelp shed): a hook-knife lying flat, an oak
+    # handle with a lead bolster and pins, and a curved blade ending in a hook.
+    m = Model("kelp_knife")
+    m.slab("oak", [(-0.2, -0.012), (-0.19, -0.016), (-0.06, -0.015), (-0.05, -0.013), (-0.05, 0.013), (-0.06, 0.015), (-0.19, 0.016), (-0.2, 0.012)], 0, 0.028, inset=0.93)
+    for x in (-0.16, -0.1):
+        m.box("lead", (x, 0, 0.0275), (0.012, 0.012, 0.005))
+    m.box("lead", (-0.04, 0, 0.0135), (0.022, 0.034, 0.027))
+    blade = [(-0.03, -0.011), (0.08, -0.014), (0.15, -0.006), (0.19, 0.012), (0.2, 0.036), (0.185, 0.06), (0.165, 0.064), (0.175, 0.04), (0.16, 0.02), (0.1, 0.012), (-0.03, 0.009)]
+    m.slab("lead", blade, 0.009, 0.019)
+    m.box("salt", (0.06, -0.0115, 0.014), (0.13, 0.006, 0.0102))
+    fit(m, (0.4, 0.08, 0.03))
+    return m
+
+
+def drying_rack():
+    # 0072-drying-rack.toml (Bay kelp shed): a pole A-frame with a ridge pole
+    # and two side rails hung with kelp fronds drying.
+    m = Model("drying_rack")
+    for x in (-0.84, 0.84):
+        for s in (-1, 1):
+            m.bar("driftwood", (x, s * 0.27, 0.0), (x, s * 0.02, 1.58), 0.045)
+        m.bar("driftwood", (x, -0.19, 0.5), (x, 0.19, 0.5), 0.035)
+    m.bar("timber", (-0.9, 0, 1.53), (0.9, 0, 1.53), 0.05)
+    for s in (-1, 1):
+        m.bar("timber", (-0.9, s * 0.17, 1.0), (0.9, s * 0.17, 1.0), 0.04)
+    # Fronds draped over the ridge and rails.
+    for x, y, z, length, a in ((-0.5, 0, 1.53, 0.7, 0), (0.05, 0, 1.53, 0.55, 0), (0.5, 0, 1.53, 0.75, 0), (-0.25, -0.17, 1.0, 0.5, 8), (0.3, -0.17, 1.0, 0.6, -6), (-0.35, 0.17, 1.0, 0.45, -8), (0.6, 0.17, 1.0, 0.5, 6)):
+        side = 1 if y >= 0 else -1
+        off = 0.035 if y == 0 else 0.03
+        m.box("kelp", (x, y + side * off, z - length / 2), (0.1, 0.012, length), rot=(a * side, 0, 0), taper=(1.6, 1))
+        if y == 0:
+            m.box("kelp", (x, -off, z - length * 0.4), (0.09, 0.012, length * 0.8), taper=(1.6, 1))
+    fit(m, (1.8, 0.6, 1.6))
+    return m
+
+
+def clam_rake():
+    # 0055-clam-rake.toml (Reach harbour): standing on its iron head, curved
+    # tines raking forward, an ash handle and a T-grip at the top.
+    m = Model("clam_rake")
+    m.box("iron", (0, 0, 0.12), (0.4, 0.04, 0.04))
+    m.box("iron", (0, 0, 0.17), (0.08, 0.035, 0.07), taper=(0.5, 0.9))
+    for k in range(7):
+        x = -0.18 + k * 0.06
+        cord(m, "lead", [(x, 0, 0.12), (x, -0.04, 0.05), (x, -0.085, 0.006)], 0.016)
+    rod(m, "timber", (0, 0, 0.19), (0, 0, 1.56), 0.018, caps="timber")
+    rod(m, "oak", (-0.11, 0, 1.575), (0.11, 0, 1.575), 0.02, caps="oak")
+    rod(m, "tar", (0, 0, 0.75), (0, 0, 0.85), 0.021, caps="tar")
+    fit(m, (0.4, 0.1, 1.6))
+    return m
+
+
+def shell_bucket():
+    # 0058-shell-bucket.toml (Reach harbour): a staved wooden bucket with two
+    # iron hoops, a rope bail and a heap of clam shells at the top.
+    m = Model("shell_bucket")
+    r = R(0.3)
+    m.lathe("wood", (0, 0, 0), [(r * 0.84, 0), (r * 0.94, 0.27)], 8, caps=("wood", None), smooth=False)
+    m.lathe("wood", (0, 0, 0), [(r * 0.94, 0.27), (r * 0.86, 0.27)], 8, smooth=False)
+    for z in (0.04, 0.21):
+        k = 0.84 + 0.1 * z / 0.27
+        m.lathe("iron", (0, 0, 0), [(r * k + 0.012, z - 0.016), (r * k + 0.014, z + 0.016)], 8, smooth=False)
+    m.lathe("salt", (0, 0, 0), [(r * 0.86, 0.25), (r * 0.6, 0.3), (0.02, 0.32)], 8, smooth=False)
+    for x, y, a in ((-0.06, -0.04, 20), (0.06, 0.03, -30), (0.0, 0.08, 60), (0.07, -0.07, 5)):
+        m.box("gutskin", (x, y, 0.305), (0.06, 0.045, 0.015), rot=(10, -8, a), taper=(0.6, 0.6))
+    for s in (-1, 1):
+        m.box("iron", (s * (r * 0.94 + 0.01), 0, 0.25), (0.02, 0.04, 0.05))
+    cord(m, "sacking", [(-0.17, 0, 0.26), (-0.14, 0, 0.35), (-0.06, 0, 0.395), (0.06, 0, 0.395), (0.14, 0, 0.35), (0.17, 0, 0.26)], 0.016)
+    fit(m, (0.35, 0.35, 0.4))
+    return m
+
+
+def wheel_barrow():
+    # 0053-wheel-barrow.toml (Reach hall yard): a plank tray on two shafts,
+    # the iron-shod wheel at +X, handles and legs at -X, a load of soil in it.
+    m = Model("wheel_barrow")
+    m.box("wood", (0.05, 0, 0.52), (0.78, 0.52, 0.3), taper=(1.22, 1.28))
+    # Open top: a dark inside, an oak rim round it and a mound of soil.
+    m.box("tar", (0.05, 0, 0.668), (0.92, 0.62, 0.012))
+    for s in (-1, 1):
+        m.box("oak", (0.05, s * 0.325, 0.67), (0.97, 0.03, 0.03))
+        m.box("oak", (0.05 + s * 0.47, 0, 0.67), (0.03, 0.68, 0.03))
+    m.box("rock", (0.02, 0.02, 0.68), (0.6, 0.42, 0.06), rot=(0, 0, 6), taper=(0.55, 0.45))
+    for s in (-1, 1):
+        m.bar("oak", (0.56, s * 0.2, 0.2), (-0.75, s * 0.24, 0.48), 0.05)
+        m.bar("oak", (-0.36, s * 0.22, 0.0), (-0.36, s * 0.22, 0.42), 0.045)
+        m.bar("iron", (0.56, s * 0.2, 0.2), (0.3, s * 0.2, 0.4), 0.025)
+    cylinder_y(m, "wood", (0.56, 0, 0.2), R(0.4), -0.04, 0.04, n=8, caps="wood")
+    cylinder_y(m, "iron", (0.56, 0, 0.2), R(0.4) + 0.01, -0.03, 0.03, n=8)
+    cylinder_y(m, "iron", (0.56, 0, 0.2), 0.035, -0.22, 0.22, n=6, caps="iron")
+    fit(m, (1.5, 0.7, 0.7))
+    return m
+
+
+def garden_fork():
+    # 0051-garden-fork.toml (Reach hall yard): four square iron tines and a
+    # strapped neck on an ash shaft, with an oak D-grip at the top.
+    m = Model("garden_fork")
+    m.box("iron", (0, 0, 0.3), (0.22, 0.03, 0.03))
+    for k in range(4):
+        x = -0.1 + k * 0.2 / 3
+        cord(m, "lead", [(x, 0, 0.3), (x * 1.04, -0.015, 0.14), (x * 1.04, -0.03, 0.005)], 0.016)
+    m.box("iron", (0, 0, 0.37), (0.05, 0.035, 0.12), taper=(0.6, 0.8))
+    rod(m, "timber", (0, 0, 0.42), (0, 0, 1.0), 0.018, caps="timber")
+    for s in (-1, 1):
+        m.bar("oak", (s * 0.012, 0, 0.98), (s * 0.06, 0, 1.18), 0.022)
+    m.bar("oak", (-0.07, 0, 1.18), (0.07, 0, 1.18), 0.026)
+    # Treads on the shoulders, wider than the head.
+    m.box("iron", (0, 0, 0.32), (0.25, 0.06, 0.012))
+    fit(m, (0.25, 0.08, 1.2))
+    return m
+
+
+def anvil_stand():
+    # 0083-anvil-stand.toml (Bay forge): a small anvil with its horn to +X on
+    # an iron-banded log stump, the hardy hole in the heel.
+    m = Model("anvil_stand")
+    r = R(0.45)
+    m.lathe("timber", (0, 0, 0), [(r, 0), (r * 0.95, 0.56)], 8, caps=("timber", "oak"), smooth=False)
+    m.lathe("iron", (0, 0, 0), [(r * 0.96 + 0.012, 0.47), (r * 0.955 + 0.012, 0.52)], 8, smooth=False)
+    m.box("iron", (-0.05, 0, 0.6), (0.3, 0.2, 0.08), taper=(0.75, 0.7))
+    m.box("iron", (-0.05, 0, 0.68), (0.2, 0.12, 0.08), taper=(1.5, 1.2))
+    m.box("iron", (-0.08, 0, 0.775), (0.42, 0.15, 0.11))
+    m.slab("iron", [(0.13, -0.06), (0.4, -0.01), (0.4, 0.01), (0.13, 0.06)], 0.73, 0.83, inset=0.9)
+    m.box("lead", (-0.08, 0, 0.833), (0.4, 0.13, 0.012))
+    m.box("tar", (-0.24, 0, 0.834), (0.03, 0.03, 0.012))
+    fit(m, (0.8, 0.45, 0.85))
+    return m
+
+
+def bellows():
+    # 0084-bellows.toml (Bay forge): pear-shaped oak boards with a pleated
+    # leather side between them, an iron nozzle to -X and grips at +X.
+    m = Model("bellows")
+    pear = [(-0.25, -0.05), (-0.15, -0.17), (0.05, -0.25), (0.2, -0.2), (0.25, 0.0), (0.2, 0.2), (0.05, 0.25), (-0.15, 0.17), (-0.25, 0.05)]
+    m.slab("timber", pear, 0, 0.03)
+    m.slab("tar", [(x * 0.94, y * 0.94) for x, y in pear], 0.03, 0.12, inset=0.82)
+    m.slab("tar", [(x * 0.77, y * 0.77) for x, y in pear], 0.12, 0.21, inset=1.2)
+    m.slab("timber", pear, 0.21, 0.24)
+    m.box("ochre", (-0.24, 0, 0.12), (0.04, 0.1, 0.24))
+    before = set(m.bm.verts)
+    m.lathe("lead", (0, 0, 0), [(0.045, 0), (0.016, 0.2)], 6, caps=(None, "tar"), smooth=False)
+    new = [v for v in m.bm.verts if v not in before]
+    bmesh.ops.rotate(m.bm, verts=new, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(-90), 3, "Y"))
+    bmesh.ops.translate(m.bm, verts=new, vec=(-0.25, 0, 0.12))
+    for z, h in ((0.015, 0.03), (0.225, 0.03)):
+        m.box("timber", (0.33, 0, z), (0.17, 0.08, h), taper=(1, 0.8))
+    m.box("oak", (0.4, 0, 0.28), (0.03, 0.08, 0.04))
+    m.bar("oak", (0.39, 0, 0.24), (0.4, 0, 0.28), 0.02)
+    fit(m, (0.9, 0.5, 0.3))
+    return m
+
+
+def signal_lamp():
+    # 0092-signal-lamp.toml (Bay ferry): a lantern with a lit glass drum
+    # behind four guard bars, a red shutter turned to the front, a vented roof
+    # and a carry ring.
+    m = Model("signal_lamp")
+    r = R(0.3)
+    m.box("iron", (0, 0, 0.03), (0.24, 0.24, 0.06), taper=(0.92, 0.92))
+    m.lathe("cream", (0, 0, 0), [(r * 0.66, 0.06), (r * 0.7, 0.2), (r * 0.66, 0.3)], 8, smooth=False)
+    for k in range(4):
+        a = math.tau * (k + 0.5) / 4
+        p = (r * 0.73 * math.cos(a), r * 0.73 * math.sin(a))
+        m.box("iron", (p[0], p[1], 0.18), (0.016, 0.016, 0.24))
+    m.prism("red", [(-0.06, 0.09), (0.06, 0.09), (0.06, 0.27), (-0.06, 0.27)], -r * 0.735 - 0.012, -r * 0.735)
+    m.lathe("iron", (0, 0, 0), [(r * 0.75, 0.3), (r, 0.33), (r * 0.42, 0.39)], 8, caps=("iron", None), smooth=False)
+    m.lathe("iron", (0, 0, 0), [(0.035, 0.39), (0.035, 0.43), (0.05, 0.43), (0.05, 0.45)], 6, caps=(None, "iron"), smooth=False)
+    cord(m, "iron", [(-0.06, 0, 0.42), (-0.045, 0, 0.48), (0, 0, 0.5), (0.045, 0, 0.48), (0.06, 0, 0.42)], 0.014)
+    fit(m, (0.3, 0.3, 0.5))
+    return m
+
+
 # name -> (builder, place in the batch scene)
 BATCHES = {
     "home": [
@@ -1006,6 +1264,20 @@ BATCHES = {
         (chiton_plate, (0.37, -0.05, 0)),
         (agate_pebble, (0.52, -0.05, 0)),
     ],
+    "tools": [
+        (drying_rack, (-1.55, 1.1, 0)),
+        (gaff_pole, (-0.35, 1.1, 0)),
+        (clam_rake, (0.05, 1.1, 0)),
+        (garden_fork, (0.45, 1.1, 0)),
+        (wheel_barrow, (1.45, 1.1, 0)),
+        (groundfish_net, (-1.85, -0.3, 0)),
+        (anvil_stand, (-0.9, -0.3, 0)),
+        (bellows, (0.2, -0.1, 0)),
+        (fish_basket, (1.05, -0.1, 0)),
+        (shell_bucket, (1.7, -0.1, 0)),
+        (signal_lamp, (2.2, -0.1, 0)),
+        (kelp_knife, (0.2, -0.65, 0)),
+    ],
 }
 
 # batch -> (camera ortho scale, point the camera looks at)
@@ -1015,6 +1287,7 @@ STAGES = {
     "household": (3.7, (-0.05, 0.5, 0.42)),
     "workshop": (1.7, (0.0, 0.0, 0.2)),
     "keepsakes": (2.3, (0.08, 0.3, 0.15)),
+    "tools": (5.7, (0.1, 0.45, 0.75)),
 }
 
 # batch -> GLB folder, where it differs from the batch name

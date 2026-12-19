@@ -179,3 +179,23 @@ fn tango_models_keepsakes() {
         150,
     );
 }
+
+/// Batch 6, docs/visual/blender-props/README.md: work tools for the fishery,
+/// kelp shed, harbour, hall yard, forge and ferry, width x height x depth.
+#[test]
+fn tango_models_tools() {
+    check(&[
+        ("tools/groundfish_net.glb", [0.9, 0.3, 0.7]),
+        ("tools/fish_basket.glb", [0.6, 0.4, 0.45]),
+        ("tools/gaff_pole.glb", [0.15, 2.2, 0.1]),
+        ("tools/kelp_knife.glb", [0.4, 0.03, 0.08]),
+        ("tools/drying_rack.glb", [1.8, 1.6, 0.6]),
+        ("tools/clam_rake.glb", [0.4, 1.6, 0.1]),
+        ("tools/shell_bucket.glb", [0.35, 0.4, 0.35]),
+        ("tools/wheel_barrow.glb", [1.5, 0.7, 0.7]),
+        ("tools/garden_fork.glb", [0.25, 1.2, 0.08]),
+        ("tools/anvil_stand.glb", [0.8, 0.85, 0.45]),
+        ("tools/bellows.glb", [0.9, 0.3, 0.5]),
+        ("tools/signal_lamp.glb", [0.3, 0.5, 0.3]),
+    ]);
+}

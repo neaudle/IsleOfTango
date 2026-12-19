@@ -306,6 +306,62 @@ saturation 0.36 at most like the rest:
 | `tango_urchin` | Pale bands of the urchin test | `#a9ae8a` |
 | `tango_bone` | The whale vertebra | `#dcd3bf` |
 
+## Batch 6: work tools
+
+![The twelve work tools](tools.png)
+
+`tools.png` is a Blender (Eevee) render of the batch. Back row: drying
+rack, gaff pole, clam rake, garden fork, wheel barrow. Front row: groundfish
+net, anvil stand, bellows, fish basket, shell bucket, signal lamp, and the
+kelp knife lying in front.
+
+The game has more than 100 tool items in `content/items/tools/` and none is
+drawn; these twelve cover the main workplaces, two each. Nothing in the
+preview loads `models/tango/tools/` yet. Same rules as batch 1 (one mesh,
+origin at the floor centre of the bounding box, front on +Z, metallic 0,
+roughness 0.9, at most 250 triangles); all flat-shaded. Each is fitted to its
+documented size at the end of its build. Sizes are width x depth x height in
+metres, read back from the exported files.
+
+| File | Workplace | Size | Triangles | Materials | Represents (naming details) | Content file |
+| --- | --- | --- | ---: | ---: | --- | --- |
+| `tools/groundfish_net.glb` | Reach co-op fishery (`reach-cooperative`) | 0.90 x 0.70 x 0.30 | 180 | 4 | A lumpy folded heap of green netting with a loose fold over the front, a hemp float line with four cork floats across the top, and lead sinkers along the foot | `content/items/tools/0005-groundfish-net.toml` |
+| `tools/fish_basket.glb` | Reach co-op fishery (`reach-cooperative`) | 0.60 x 0.45 x 0.40 | 132 | 5 | A flared wicker creel with an oak rim and two bands, rope handles at the ends and two grey fish lying across the top, tails over the rim | `content/items/tools/0031-fish-basket.toml` |
+| `tools/gaff_pole.glb` | Reach co-op fishery (`reach-cooperative`) | 0.15 x 0.10 x 2.20 | 146 | 5 | An upright ash pole with an iron ferrule and a steel hook curling out at the top, a tarred grip and a rope wrist loop near the butt | `content/items/tools/0030-gaff-pole.toml` |
+| `tools/kelp_knife.glb` | Bay kelp shed (`bay-kelp-shed`) | 0.40 x 0.08 x 0.03 | 116 | 3 | A hook-knife lying flat: oak handle with two pins and a bolster, a steel blade sweeping up into a hook, a pale honed edge | `content/items/tools/0006-kelp-knife.toml` |
+| `tools/drying_rack.glb` | Bay kelp shed (`bay-kelp-shed`) | 1.80 x 0.60 x 1.60 | 228 | 3 | A driftwood A-frame at each end carrying a ridge pole and two side rails, hung with long kelp fronds drying | `content/items/tools/0072-drying-rack.toml` |
+| `tools/clam_rake.glb` | Reach harbour (`reach-harbor`) | 0.40 x 0.10 x 1.60 | 168 | 5 | Standing on its iron head: seven tines curving forward, an ash handle with a tarred grip and an oak T-grip | `content/items/tools/0055-clam-rake.toml` |
+| `tools/shell_bucket.glb` | Reach harbour (`reach-harbor`) | 0.35 x 0.35 x 0.40 | 204 | 5 | A staved bucket with two iron hoops, iron ears and a rope bail, heaped with pale clam shells | `content/items/tools/0058-shell-bucket.toml` |
+| `tools/wheel_barrow.glb` | Reach hall yard (`reach-hall-yard`) | 1.50 x 0.70 x 0.70 | 220 | 5 | A flared plank tray with an oak rim and a mound of soil, on two shafts with the iron-shod wheel at +X and the handles and legs at -X | `content/items/tools/0053-wheel-barrow.toml` |
+| `tools/garden_fork.glb` | Reach hall yard (`reach-hall-yard`) | 0.25 x 0.08 x 1.20 | 140 | 4 | Upright on four square iron tines, with tread plates on the shoulders, an iron neck, an ash shaft and an oak D-grip | `content/items/tools/0051-garden-fork.toml` |
+| `tools/anvil_stand.glb` | Bay forge (`bay-forge`) | 0.80 x 0.45 x 0.85 | 116 | 5 | A small anvil with its horn to +X, a bare steel face and a hardy hole in the heel, on an iron-banded log stump | `content/items/tools/0083-anvil-stand.toml` |
+| `tools/bellows.glb` | Bay forge (`bay-forge`) | 0.90 x 0.50 x 0.30 | 204 | 5 | Pear-shaped boards lying flat with a pleated dark leather side, a brass nose plate and iron nozzle to -X and two grips to +X | `content/items/tools/0084-bellows.toml` |
+| `tools/signal_lamp.glb` | Bay ferry (`bay-ferry`) | 0.30 x 0.30 x 0.50 | 206 | 3 | An iron lantern: a lit cream glass drum behind four guard bars, a red shutter on the front, a vented roof and a carry ring | `content/items/tools/0092-signal-lamp.toml` |
+
+### Notes for whoever places them
+
+- **Play zoom.** The rack, barrow, anvil, net, gaff, rake and fork read at
+  yard zoom. The knife is a few pixels long there: show it at true size on a
+  bench or in a hand, like the small household goods.
+- **Thin parts.** Pole and handle bars are 0.036 to 0.05 m across; tines,
+  hook, rope loops and the knife blade go down to 0.01 m, never below. The
+  rack's kelp fronds are 0.012 m thick.
+- **Upright tools.** The gaff pole, clam rake and garden fork stand on their
+  ends. To lean one on a wall, rotate it about its base; to lay it down,
+  rotate 90 degrees about X and lift it by half its depth.
+- **Off-centre origins.** The gaff's hook sits at +X and its wrist loop at
+  -Z, so the pole runs 0.05 m off the bounding-box centre; the anvil's horn
+  shifts the stump 0.11 m toward -X of the box centre.
+- **Fronts.** The barrow's wheel is +X and its handles -X; the bellows'
+  nozzle is -X; the lamp's red shutter faces +Z.
+
+### Colours
+
+Only earlier colours (`kelp`, `sacking`, `ochre`, `lead`, `oak`, `tar`,
+`timber`, `iron`, `driftwood`, `wood`, `rock`, `salt`, `gutskin`, `cream`,
+`red`); nothing new. The lit lamp glass is `cream`, the honed knife edge
+`salt`.
+
 ## Checking
 
 ```sh
@@ -314,6 +370,7 @@ python scripts/verify.py unit -p sim_preview tango_models_food
 python scripts/verify.py unit -p sim_preview tango_models_household
 python scripts/verify.py unit -p sim_preview tango_models_workshop
 python scripts/verify.py unit -p sim_preview tango_models_keepsakes
+python scripts/verify.py unit -p sim_preview tango_models_tools
 ```
 
 `crates/sim_preview/src/tango_models.rs` reads each GLB's JSON chunk and
@@ -330,7 +387,8 @@ Each batch has its own source: `assets/blend/home.blend` (scene `TangoHome`)
 `TangoFood` collection in two rows, the stage in `TangoFoodStage`) and
 `assets/blend/household.blend` (scene `TangoHousehold`) and
 `assets/blend/workshop.blend` (scene `TangoWorkshop`, the vise) and
-`assets/blend/keepsakes.blend` (scene `TangoKeepsakes`). All are laid out
+`assets/blend/keepsakes.blend` (scene `TangoKeepsakes`) and
+`assets/blend/tools.blend` (scene `TangoTools`). All are laid out
 the same way; the home file is described here.
 
 The source is `assets/blend/home.blend`, saved uncompressed. It opens on the
@@ -351,7 +409,26 @@ exec(open(ROOT + "/scripts/blender-props.py").read())
 
 Use `BATCH = "food"` for the food batch and `BATCH = "household"` for the
 household goods, which export to `goods/` (see `FOLDERS` in the script), and
-`BATCH = "workshop"` for the vise and `BATCH = "keepsakes"` for the bags and
-trinkets. It rebuilds the `TangoHome` scene, exports the nine GLB files with
+`BATCH = "workshop"` for the vise, `BATCH = "keepsakes"` for the bags and
+trinkets and `BATCH = "tools"` for the work tools. It rebuilds the `TangoHome` scene, exports the nine GLB files with
 `bpy.ops.export_scene.gltf(export_format="GLB", export_yup=True)`, renders
 `home.png` and writes the scene to `assets/blend/home.blend`.
+
+## All 50 models
+
+The five batches of things the game had but did not show, as a starting
+point for wiring jobs. Paths are under `crates/sim_preview/assets/models/tango/`.
+The bench vise (`workshop/bench_vise.glb`) was a separate one-off request and
+is not counted.
+
+| Batch | Folder | Models | Count | Where they belong |
+| --- | --- | --- | ---: | --- |
+| 1 Home fixtures | `home/` | `home_door`, `home_window`, `home_loft_stair`, `home_chimney`, `pantry_cupboard`, `storage_cabinet`, `wash_stand`, `linen_line`, `peg_rail` | 9 | Home interiors and shells (`interior.rs`, `furniture.rs`) |
+| 2 Food | `food/` | `smoked_fish`, `dried_kelp`, `berry_preserve`, `rye_flour`, `coarse_salt`, `meal_bowl`, `meal_loaf`, `meal_pie`, `meal_flatbread`, `meal_skillet` | 10 | Groceries on shelves and meals on tables |
+| 3 Household goods | `goods/` | `cooking_pot`, `straw_broom`, `wash_basin`, `mending_kit`, `whetstone`, `stove_wood`, `lye_soap`, `tarred_twine`, `tool_oil` | 9 | Home and workshop shelves, hearths |
+| 5 Keepsakes and bags | `keepsakes/` | `backpack`, `tote`, `postcard`, `glass_float`, `driftwood_burl`, `urchin_test`, `chiton_plate`, `ptarmigan_feather`, `agate_pebble`, `whale_vertebra` | 10 | Carried by residents, kept on shelves |
+| 6 Work tools | `tools/` | `groundfish_net`, `fish_basket`, `gaff_pole`, `kelp_knife`, `drying_rack`, `clam_rake`, `shell_bucket`, `wheel_barrow`, `garden_fork`, `anvil_stand`, `bellows`, `signal_lamp` | 12 | Reach co-op, Bay kelp shed, Reach harbour, Reach hall yard, Bay forge, Bay ferry |
+| | | | **50** | |
+
+Only the chimney, the pantry cupboard and the storage cabinet are in the
+preview so far; the other 47 still need their scene bindings.
