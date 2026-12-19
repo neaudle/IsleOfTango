@@ -785,7 +785,134 @@ mod scenario {
         (seen, who.len(), hungry, worst, by_kind)
     }
 
+    /// What one week of the real island does with errands on or off.
+    struct Week {
+        /// Every errand settled: (resident, errand, room, minute).
+        settled: Vec<(Id, Id, Id, u64)>,
+        /// Hunger of the resident at the first look after the errand settled.
+        hunger_after: Vec<u64>,
+        /// Hungry checks over the week, per resident.
+        hungry: Vec<u64>,
+        /// Errands on offer to anyone on a looked-at minute.
+        offered: usize,
+    }
+
+    /// One week (two free days) of the seed's island, looked at every ten
+    /// minutes. Nothing is staged: whoever goes, goes by their own choice.
+    /// Asserts, as it runs, that every settled errand was really walked to
+    /// and spent at its venue, and that one errand shuts the day's door.
+    fn week(seed: u64, errands: bool) -> Week {
+        let mut sim = Sim::new(seed, VILLAGE);
+        if !errands {
+            sim.s.data.errands.clear();
+        }
+        let mut out = Week {
+            settled: vec![],
+            hunger_after: vec![],
+            hungry: vec![],
+            offered: 0,
+        };
+        // (resident, errand, room) seen in the middle of an errand.
+        let mut abroad: std::collections::BTreeSet<(Id, Id, Id)> = Default::default();
+        let mut days: BTreeMap<(Id, u64), u32> = BTreeMap::new();
+        for tick in 1..=7 * 144u64 {
+            let prior = sim.state().stats.events;
+            sim.advance(tick * 10);
+            let now = sim.s.clock.now;
+            for e in sim.state().events.iter().filter(|e| e.id > prior) {
+                let Payload::Errand { errand: k, .. } = e.payload else {
+                    continue;
+                };
+                let (i, room) = (e.actor, e.room);
+                let spec = &sim.s.data.errands[k];
+                let venue = if spec.venue == "home" {
+                    room == sim.s.data.people[i].home
+                } else {
+                    spec.venue_room.contains(&room)
+                };
+                assert!(venue, "{} settled away from its venue", spec.key);
+                assert_eq!(sim.get(i).errands[&k].1, e.time, "the outing is booked");
+                *days.entry((i, e.time / 1440)).or_default() += 1;
+                out.settled.push((i, k, room, e.time));
+                out.hunger_after.push(sim.get(i).hunger as u64);
+                // The door is shut for the rest of the day.
+                if now / 1440 == e.time / 1440 {
+                    assert!(sim.errand_offers(i).is_empty(), "a second errand offered");
+                }
+            }
+            for i in 0..VILLAGE {
+                let a = sim.get(i);
+                if let (Some(k), Personal) = (a.errand, a.act) {
+                    abroad.insert((i, k, a.room));
+                }
+                if tick % 6 == 0 {
+                    out.offered += sim.errand_offers(i).len();
+                }
+            }
+        }
+        for &(i, k, room, _) in &out.settled {
+            // A real outing: the resident was seen standing at the venue,
+            // spending the errand, before it settled there.
+            assert!(
+                abroad.contains(&(i, k, room)),
+                "errand {k} by {i} never walked"
+            );
+        }
+        assert!(days.values().all(|&n| n == 1), "one errand a day");
+        out.hungry = (0..VILLAGE).map(|i| sim.get(i).hungry).collect();
+        sim.check();
+        out
+    }
+
+    /// The routine regression for errands (the season below is the long
+    /// proof): residents of the real seed-42 island choose errands on their
+    /// own, walk to the authored venue and spend it there, take at most one a
+    /// day, come back short of the hunger that makes a body "hungry", and
+    /// cost no more missed meals than the same week with errands switched off.
     #[test]
+    fn errand_boundary_a_week_of_real_errands_against_a_week_without() {
+        let on = week(42, true);
+        let off = week(42, false);
+        let goers: std::collections::BTreeSet<Id> = on.settled.iter().map(|s| s.0).collect();
+        let (with, without): (u64, u64) = (on.hungry.iter().sum(), off.hungry.iter().sum());
+        let (g_with, g_without): (u64, u64) = goers
+            .iter()
+            .map(|&i| (on.hungry[i], off.hungry[i]))
+            .fold((0, 0), |(a, b), (x, y)| (a + x, b + y));
+        eprintln!(
+            "seed 42, one week: {} errands by {} residents, {} offers seen; hungry checks {with} (goers {g_with}) against {without} (goers {g_without}) with none; worst hunger after an errand {:?}",
+            on.settled.len(),
+            goers.len(),
+            on.offered,
+            on.hunger_after.iter().max()
+        );
+        // The control really is a week without errands.
+        assert!(off.settled.is_empty() && off.offered == 0);
+        assert!(on.offered > 0);
+        assert!(goers.len() >= 10, "a free week sends many residents out");
+        // An errand is only taken with the meal still well off: it settles
+        // with the spare still in hand (430 is where a check counts as
+        // hungry; ten minutes allow for the look after it settled).
+        assert!(
+            on.hunger_after
+                .iter()
+                .all(|&h| h + ERRAND_SPARE <= 430 + 10),
+            "{:?}",
+            on.hunger_after
+        );
+        // And the outings cost no more meals than staying in.
+        assert!(
+            with <= without + without / 2 + 5 && g_with <= g_without + g_without / 2 + 5,
+            "errands cost too many meals: {with} against {without}"
+        );
+    }
+
+    /// The long, two-seed season proof. It steps four 90-day worlds and takes
+    /// about 80 s on a warm dev build, over the 30 s routine unit budget, so
+    /// it runs in the `full` tier (900 s limit) and at errand milestones:
+    /// `cargo test -p sim_core --lib errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry -- --ignored --exact`
+    #[test]
+    #[ignore = "milestone proof, ~80 s: see the doc comment for the command"]
     fn residents_go_on_errands_across_a_season_without_going_hungry() {
         let (mut with, mut without, mut errands) = (0, 0, 0);
         for seed in [42, 7] {

@@ -46,6 +46,20 @@ Tests should keep moving along instead of the test suite getting heavier and hea
 
 The two budget variables take two numbers in milliseconds, warning time first, separated by a comma. `ISLE_TEST_TIMEOUT` sets one value for every executable in the run, so it also replaces the 900 s limit for `#[ignore]` tests. When the doc tests or the replay check run out of time, the script prints `[integration] timed out after 300 s` (or the `full` equivalent) and the tier fails.
 
+### Milestone proofs
+
+A long proof that is over the unit budget is marked `#[ignore = "milestone proof, ..."]`. It runs in the `full` tier (900 s limit) and, by hand, when the work it covers reaches a milestone. Each one has a short routine test that catches the same regression.
+
+| Milestone proof | Warm time | Routine test |
+| --- | --- | --- |
+| `errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry` (two seeds, errands on and off, 90 days each) | ~80 s | `python scripts/verify.py unit -p sim_core errand_boundary` (~4 s) |
+
+To run one by itself, with a 900 s limit:
+
+```
+perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry -- --ignored --exact
+```
+
 ### Reading the results
 
 After a test run, the script prints one row per test executable. The row starts with `ok`, `FAIL` or `TIME`. A test that broke its budget shows up as a `FAIL` row, with the usual `failures:` section.
