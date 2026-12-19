@@ -55,3 +55,29 @@ fn roof_owned_pieces_hide_in_the_close_cutaway_but_walls_stay() {
         90.
     ));
 }
+
+#[path = "../../sim_preview/src/speed_keys.rs"]
+mod speed_keys;
+
+use bevy_input::keyboard::KeyCode;
+use speed_keys::{SPEED_KEYS, speed_for_key};
+
+#[test]
+fn speed_for_key_matches_top_bar_order() {
+    use KeyCode::*;
+    let digits = [
+        Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+    ];
+    let speeds = [1, 5, 10, 50, 100, 200, 500, 1000, u32::MAX];
+    assert!(speeds[..8].windows(2).all(|w| w[0] < w[1]));
+    assert_eq!(SPEED_KEYS.map(|(_, speed)| speed), speeds);
+    assert_eq!(digits.map(speed_for_key), speeds.map(Some));
+}
+
+#[test]
+fn speed_for_key_ignores_other_keys() {
+    use KeyCode::*;
+    for key in [Digit0, Space, KeyF, Escape] {
+        assert_eq!(speed_for_key(key), None);
+    }
+}

@@ -25,6 +25,7 @@ mod roof_cutaway;
 mod room_cutaway;
 mod scene;
 mod smoke;
+mod speed_keys;
 mod storage_scenes;
 mod streams;
 mod style;
@@ -44,6 +45,7 @@ use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass, egui};
 use bridge::*;
 use scene::*;
 use sim_core::Act;
+use speed_keys::{SPEED_KEYS, speed_for_key};
 #[derive(Resource)]
 struct View {
     aim: Vec3,
@@ -962,27 +964,6 @@ fn capture(
     }
 }
 
-/// The one speed list: top-bar buttons, digit keys and the shortcut table all
-/// read it, in this order. Above 100x the worker still advances whole minutes
-/// (1000x is about 17 a second), so every stop is a distinct finite pace.
-const SPEED_KEYS: [(KeyCode, u32); 9] = [
-    (KeyCode::Digit1, 1),
-    (KeyCode::Digit2, 5),
-    (KeyCode::Digit3, 10),
-    (KeyCode::Digit4, 50),
-    (KeyCode::Digit5, 100),
-    (KeyCode::Digit6, 200),
-    (KeyCode::Digit7, 500),
-    (KeyCode::Digit8, 1000),
-    (KeyCode::Digit9, u32::MAX),
-];
-
-fn speed_for_key(key: KeyCode) -> Option<u32> {
-    SPEED_KEYS
-        .into_iter()
-        .find_map(|(digit, speed)| (key == digit).then_some(speed))
-}
-
 fn control(
     mut feed: ResMut<Feed>,
     mut v: ResMut<View>,
@@ -1200,26 +1181,6 @@ mod tests {
         assert_eq!(view.after, "100");
         assert!(view.pointer && view.keyboard);
         assert_eq!(view.fps, 60.);
-    }
-
-    #[test]
-    fn speed_for_key_matches_top_bar_order() {
-        use KeyCode::*;
-        let digits = [
-            Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
-        ];
-        let speeds = [1, 5, 10, 50, 100, 200, 500, 1000, u32::MAX];
-        assert!(speeds[..8].windows(2).all(|w| w[0] < w[1]));
-        assert_eq!(SPEED_KEYS.map(|(_, speed)| speed), speeds);
-        assert_eq!(digits.map(speed_for_key), speeds.map(Some));
-    }
-
-    #[test]
-    fn speed_for_key_ignores_other_keys() {
-        use KeyCode::*;
-        for key in [Digit0, Space, KeyF, Escape] {
-            assert_eq!(speed_for_key(key), None);
-        }
     }
 
     #[test]
