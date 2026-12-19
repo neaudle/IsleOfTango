@@ -595,6 +595,22 @@ impl Sim {
                     if plan.visit.is_some() {
                         self.cancel_visit_journey(i, "high winds suspended the ferry");
                     }
+                    if let Some(item) = self.recruit_meal_at_landing(i) {
+                        self.run_activity_plan(
+                            i,
+                            Plan {
+                                why: None,
+                                act: Eat,
+                                to: here,
+                                packed: Some(item),
+                                peer: None,
+                                score: 0,
+                                errand: None,
+                                chore: None,
+                                visit: None,
+                            },
+                        );
+                    }
                     return;
                 }
                 if self.ferry_reserved[ferry] >= self.s.data.ferry_capacity(ferry) {

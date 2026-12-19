@@ -16,6 +16,7 @@ mod events;
 mod fabric;
 mod forecast;
 pub mod geography;
+mod harbor_help;
 mod harbor_news;
 pub mod history;
 mod households;

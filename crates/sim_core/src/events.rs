@@ -30,7 +30,7 @@ impl Outcome {
             | ("errand", "thin") => Outcome::Failed,
             ("workshop", "gave-up") => Outcome::Failed,
             ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
-            ("workshop", "refused") | ("lost", "refused") => Outcome::Refused,
+            ("workshop" | "lost" | "harbor-help", "refused") => Outcome::Refused,
             ("visit", "rescheduled")
             | ("social", "stranded")
             | ("resources", "rough_seas")
@@ -64,6 +64,10 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    HarborHelp {
+        stranded: Id,
+        item: Id,
+    },
     RoomMove {
         from: Id,
         to: Id,

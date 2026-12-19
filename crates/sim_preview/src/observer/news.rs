@@ -54,7 +54,7 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
-            ("lost", _) => Highlights,
+            ("lost" | "harbor-help", _) => Highlights,
             ("social", "quarrel" | "feud" | "care" | "stranded")
             | ("skills", "demonstrated" | "practiced" | "learned")
             | ("health", "ill")
@@ -144,7 +144,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
     let a = &d.people[e.actor].name;
     let peer = e.peer.map(|p| d.people[p].name.as_str());
     match (e.system.as_str(), e.kind.as_str(), peer) {
-        ("potluck" | "visit", _, _) => e.detail.clone(),
+        ("potluck" | "visit" | "harbor-help", _, _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),

@@ -85,6 +85,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture                  tour of set views, saved as target/tango-FRAME.png
   --capture-town X Z SPAN    town view centred on X,Z, SPAN metres across (target/town.png)
   --capture-room N           inside room N (target/room.png)
+  --capture-harbor-help     meal shared after a ferry cancellation (target/harbor-help.png)
   --capture-bench-lesson     active chisel lesson at the requested minute (target/room.png)
   --capture-building KIND N SPAN [YAW]
                              the Nth ground-floor room whose building matches KIND

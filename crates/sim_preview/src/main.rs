@@ -214,7 +214,12 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let feed = Feed::at(seed, minute);
+    let feed = if given.iter().any(|s| s == "--capture-harbor-help") {
+        let (sim, handoff) = sim_core::Sim::harbor_help_scene(seed, true);
+        Feed::from_sim(seed, sim, handoff)
+    } else {
+        Feed::at(seed, minute)
+    };
     if capturing {
         // Started once the world has been simulated up to `minute`, which can
         // take a while for late minutes, so only the drawing is timed.
@@ -371,10 +376,24 @@ fn capture(
     }
     let chart = args.iter().any(|s| s == "--capture-chart");
     let capture_ferry = arg_after(&args, "--capture-ferry");
-    let resident = capture_ferry
+    let harbor_help = args.iter().any(|s| s == "--capture-harbor-help");
+    let mut resident = capture_ferry
         .or_else(|| arg_after(&args, "--capture-resident"))
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
+    if harbor_help {
+        resident = feed
+            .view
+            .events
+            .iter()
+            .find(|e| e.system == "harbor-help" && e.kind == "handoff")
+            .and_then(|e| e.peer);
+        if resident.is_none() {
+            eprintln!("No packed meal handoff at minute {}", feed.view.minute);
+            exit.write(AppExit::error());
+            return;
+        }
+    }
     if *frame == 1 && args.iter().any(|s| s == "--list-carriers") {
         for (i, a) in feed.view.poses.iter().enumerate() {
             if a.tools + a.meals + a.clothing > 0 {
@@ -715,6 +734,8 @@ fn capture(
                     "target/chart.png"
                 } else if capture_ferry.is_some() {
                     "target/ferry.png"
+                } else if harbor_help {
+                    "target/harbor-help.png"
                 } else {
                     "target/resident.png"
                 }));

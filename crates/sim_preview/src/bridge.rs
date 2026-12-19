@@ -360,7 +360,10 @@ impl Feed {
         self.fleet.refresh(&self.data, &self.view);
     }
     pub fn at(seed: u64, minute: u64) -> Self {
-        let mut sim = Sim::new(seed, VILLAGE);
+        Self::from_sim(seed, Sim::new(seed, VILLAGE), minute)
+    }
+
+    pub fn from_sim(seed: u64, mut sim: Sim, minute: u64) -> Self {
         sim.advance(minute);
         let data = Arc::new(sim.state().data.clone());
         crate::terrain::dig_harbours(

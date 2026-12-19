@@ -96,6 +96,45 @@ fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(
     Some((load, leg))
 }
 
+fn harbor_help_caption(
+    d: &sim_core::Content,
+    f: &bridge::Frame,
+    i: usize,
+) -> Option<(String, String)> {
+    let pose = &f.poses[i];
+    if pose.act != Act::Eat {
+        return None;
+    }
+    let handoff = f.events.iter().find(|e| {
+        e.system == "harbor-help"
+            && e.kind == "handoff"
+            && e.peer == Some(i)
+            && e.room == pose.room
+            && e.time == pose.start
+    })?;
+    let sim_core::Payload::HarborHelp { item, .. } = handoff.payload else {
+        return None;
+    };
+    let ask = f.events.iter().find(|e| {
+        handoff.parents.contains(&e.id) && e.system == "harbor-help" && e.kind == "asked"
+    })?;
+    let lead = f
+        .events
+        .iter()
+        .find(|e| ask.parents.contains(&e.id) && e.system == "harbor-help" && e.kind == "refused")
+        .map_or_else(
+            || "The ferry was suspended by wind.".into(),
+            |e| e.detail.clone(),
+        );
+    Some((
+        lead,
+        format!(
+            "{} brought a {} after {} asked.",
+            d.people[handoff.actor].name, d.items[item].name, d.people[ask.actor].name
+        ),
+    ))
+}
+
 /// How long after a lost thing comes home its caption stays over the owner.
 const LOST_AFTERGLOW: u64 = 180;
 
@@ -264,6 +303,13 @@ fn last_exchange(
                 item,
                 ..
             } => (giver, receiver, item, ("Gave", "to"), ("Received", "from")),
+            Payload::HarborHelp { stranded, item } if event.kind == "handoff" => (
+                event.actor,
+                stranded,
+                item,
+                ("Gave", "to"),
+                ("Received", "from"),
+            ),
             Payload::Shared { item, peer, .. } => (
                 event.actor,
                 peer,
@@ -1049,6 +1095,11 @@ pub fn panel(
                     .then(|| (lesson.caption(d), d.rooms[a.room].name.clone()))
             })
             .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten())
+            .or_else(|| {
+                (!v.options[2] && v.span < 120. && painter.clip_rect().contains(c))
+                    .then(|| harbor_help_caption(d, f, i))
+                    .flatten()
+            })
             .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten());
         let marked = caption.is_some();
         if let Some((load, leg)) = caption {
