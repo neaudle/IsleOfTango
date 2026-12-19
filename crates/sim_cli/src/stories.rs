@@ -65,6 +65,12 @@ struct Gust {
     cited: Vec<u64>,
 }
 
+/// A thing's name with "a" or "an" before it ("an acorn", "a shell").
+fn with_article(thing: &str) -> String {
+    let an = thing.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']);
+    format!("{} {thing}", if an { "an" } else { "a" })
+}
+
 fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
@@ -399,12 +405,7 @@ impl Stories {
                 g.passed = Some(e.clone());
                 g.cited.push(e.id);
             }
-            "mutual_aid"
-                if g
-                    .passed
-                    .as_ref()
-                    .is_some_and(|p| e.parents.contains(&p.id)) =>
-            {
+            "mutual_aid" if g.passed.as_ref().is_some_and(|p| e.parents.contains(&p.id)) => {
                 if let Some(helped) = e.peer {
                     g.aid.push((e.actor, helped));
                     g.cited.push(e.id);
@@ -475,8 +476,13 @@ impl Stories {
                     )
                     .unwrap();
                     for &(helper, helped) in g.aid.iter().take(2) {
-                        write!(s, " {} helped {} clear up after it.", name(helper), name(helped))
-                            .unwrap();
+                        write!(
+                            s,
+                            " {} helped {} clear up after it.",
+                            name(helper),
+                            name(helped)
+                        )
+                        .unwrap();
                     }
                     last = Some(p);
                 }
@@ -1125,12 +1131,10 @@ impl Stories {
                     ),
                 ),
                 Payload::Find { item, .. } => ("Finds", 1, {
-                    let thing = &d.items[*item].name;
-                    let an = thing.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']);
                     format!(
-                        "On day {day}, {who} came home from {} with {} {thing}.",
+                        "On day {day}, {who} came home from {} with {}.",
                         place(e),
-                        if an { "an" } else { "a" }
+                        with_article(&d.items[*item].name)
                     )
                 }),
                 Payload::Gift {
@@ -1140,22 +1144,29 @@ impl Stories {
                     ..
                 } => {
                     let thing = &d.items[*item].name;
-                    let origin = match &first.payload {
-                        Payload::Find { .. } => format!(
+                    let found = matches!(&first.payload, Payload::Find { .. });
+                    let origin = if found {
+                        format!(
                             "{} found the {thing} on day {}, at {}. ",
                             name(first.actor),
                             first.time / 1440,
                             place(first)
-                        ),
-                        _ => String::new(),
+                        )
+                    } else {
+                        String::new()
+                    };
+                    // With no find told first, "it" would point at nothing.
+                    let gave = if found {
+                        format!("gave it to {}", name(*receiver))
+                    } else {
+                        format!("gave {} {}", name(*receiver), with_article(thing))
                     };
                     (
                         "Keepsakes",
                         5,
                         format!(
-                            "{origin}On day {day}, at {at}, {} gave it to {}. Both trusted the other a little more for it.",
-                            name(*giver),
-                            name(*receiver)
+                            "{origin}On day {day}, at {at}, {} {gave}. Both trusted the other a little more for it.",
+                            name(*giver)
                         ),
                     )
                 }
@@ -2078,7 +2089,8 @@ fn help_and_the_walk_it_sends(
         from,
         at + 1440 + 12,
         parents,
-        Payload::Decision(Plan { why: None,
+        Payload::Decision(Plan {
+            why: None,
             packed: None,
             act: Act::Personal,
             to: venue,
@@ -2195,12 +2207,69 @@ fn the_chronicle_tells_a_find_a_gift_and_a_shared_turning_back() {
     // follow view to check that the original find still has its own story.
     let finds = stories.render(&sim, Some("came home from"), usize::MAX);
     assert!(finds.contains("came home from"), "no find told");
-    assert!(all.contains("gave it to"), "no gift told");
+    assert!(all.contains("Keepsakes"), "no gift told");
     assert!(all.contains("were turned back at"), "no stranding told");
-    // A told gift names the walk that found it.
-    let gift = all.lines().find(|l| l.contains("gave it to")).unwrap();
+    // A told gift either names the walk that found it, or names the thing.
+    let gift = all.lines().find(|l| l.contains(" gave ")).unwrap();
     println!("{gift}");
-    assert!(gift.contains(" found the ") || gift.contains(" gave it to "));
+    assert!(
+        (gift.contains(" found the ") && gift.contains(" gave it to "))
+            || (!gift.contains(" gave it to ") && gift.contains(" gave ")),
+        "{gift}"
+    );
+}
+
+/// A gift whose chain has no find tells what was given, with the right article.
+#[test]
+fn a_gift_with_no_find_names_the_thing_with_its_article() {
+    let sim = Sim::new(42, VILLAGE);
+    let d = &sim.state().data;
+    let vowel = |s: &str| s.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']);
+    let an_item = d.items.iter().position(|i| vowel(&i.name));
+    let a_item = d.items.iter().position(|i| !vowel(&i.name));
+    let mut stories = Stories::default();
+    let mut next = 0;
+    for (item, article) in [(an_item, "an"), (a_item, "a")] {
+        let Some(item) = item else { continue };
+        next += 1;
+        let e = Event {
+            outcome: Default::default(),
+            payload: Payload::Gift {
+                giver: 0,
+                receiver: 1,
+                item,
+                found: None,
+            },
+            id: next,
+            time: 1440 * 3 + 600,
+            actor: 0,
+            room: 0,
+            peer: Some(1),
+            kind: "gift".into(),
+            detail: String::new(),
+            parents: vec![],
+            system: "social".into(),
+        };
+        stories.observe(&e);
+        let text = stories.render(&sim, None, usize::MAX);
+        let thing = &d.items[item].name;
+        let line = text
+            .lines()
+            .find(|l| l.contains("Keepsakes"))
+            .unwrap_or_else(|| panic!("no gift told:\n{text}"));
+        let (giver, receiver) = (&d.people[0].name, &d.people[1].name);
+        assert!(
+            line.contains(&format!("{giver} gave {receiver} {article} {thing}")),
+            "{line}"
+        );
+        assert!(!line.contains(" gave it to "), "{line}");
+        // Start the next case from a clean chronicle.
+        stories = Stories::default();
+    }
+    assert!(
+        an_item.is_some() || a_item.is_some(),
+        "the village has items"
+    );
 }
 
 /// The printed line of a storm story: day of its latest event, the category,
@@ -2265,8 +2334,24 @@ fn a_storm_is_told_from_forecast_to_aftermath_in_a_fixed_format() {
     };
     let w = || what.clone();
     let forecast = write(0, None, "weather", "forecast", 2 * 1440 + 360, vec![], w());
-    write(1, None, "weather", "batten", 2 * 1440 + 360, vec![forecast], w());
-    write(2, Some(0), "weather", "check_on", 2 * 1440 + 360, vec![forecast], w());
+    write(
+        1,
+        None,
+        "weather",
+        "batten",
+        2 * 1440 + 360,
+        vec![forecast],
+        w(),
+    );
+    write(
+        2,
+        Some(0),
+        "weather",
+        "check_on",
+        2 * 1440 + 360,
+        vec![forecast],
+        w(),
+    );
     let damage = write(1, None, "weather", "damage", 3 * 1440 + 360, vec![], w());
     let ill = write(
         2,
@@ -2280,14 +2365,41 @@ fn a_storm_is_told_from_forecast_to_aftermath_in_a_fixed_format() {
             from: None,
         },
     );
-    let shelter = write(1, Some(0), "weather", "shelter", 3 * 1440 + 360, vec![damage], w());
+    let shelter = write(
+        1,
+        Some(0),
+        "weather",
+        "shelter",
+        3 * 1440 + 360,
+        vec![damage],
+        w(),
+    );
     // Written at a dawn while the gale still blew: not its end.
     let early = write(0, None, "weather", "aftermath", 3 * 1440 + 400, vec![], w());
-    write(2, Some(0), "weather", "mutual_aid", 3 * 1440 + 400, vec![early], w());
+    write(
+        2,
+        Some(0),
+        "weather",
+        "mutual_aid",
+        3 * 1440 + 400,
+        vec![early],
+        w(),
+    );
     let passed = write(0, None, "weather", "aftermath", 4 * 1440 + 360, vec![], w());
-    let aid = write(2, Some(1), "weather", "mutual_aid", 4 * 1440 + 360, vec![passed], w());
+    let aid = write(
+        2,
+        Some(1),
+        "weather",
+        "mutual_aid",
+        4 * 1440 + 360,
+        vec![passed],
+        w(),
+    );
     let printed = stories.render(&sim, None, 30);
-    let lines: Vec<_> = printed.lines().filter(|l| l.contains("| Storms**")).collect();
+    let lines: Vec<_> = printed
+        .lines()
+        .filter(|l| l.contains("| Storms**"))
+        .collect();
     assert_eq!(
         lines,
         vec![format!(
@@ -2317,7 +2429,10 @@ fn a_fortnight_on_seed_42_tells_a_storm() {
         prior = sim.state().stats.events;
     }
     let printed = stories.render(&sim, None, 30);
-    let lines: Vec<_> = printed.lines().filter(|l| l.contains("| Storms**")).collect();
+    let lines: Vec<_> = printed
+        .lines()
+        .filter(|l| l.contains("| Storms**"))
+        .collect();
     assert!(!lines.is_empty(), "no storm told:\n{printed}");
     for line in &lines {
         println!("{line}");
