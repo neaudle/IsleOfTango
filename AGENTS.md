@@ -2,6 +2,10 @@
 
 These rules apply to every agent (Claude Code, Codex, runner workers) and to manual sessions. `CLAUDE.md` only imports this file. Read [HANDOFF.md](HANDOFF.md) for current open issues, then only the relevant code, tests, and links in [docs/README.md](docs/README.md). Do not load old progress logs or the whole wishlist by default.
 
+## No paid services
+
+- Development costs nothing beyond the operator's existing Claude and ChatGPT subscriptions. Never pay for anything, start a paid plan or trial, buy assets, fonts, credits or licences, or call a paid service or API (paid AI image, 3D, video or render generators, cloud builds, hosting, metered APIs), even when a free tier seems to cover it. Use free and open tools and assets with licences that allow use in the game, and record where each asset came from. If something seems to need money, stop and ask the operator; do not look for a workaround that spends it.
+
 ## Simulation and content
 
 - A single simulation owns live state. Mutate it only inside `sim_core`; edit detached scenarios before `Sim::restore`. Emit truthful event payloads and keep resident knowledge separate from world truth. Rendering and camera distance do not change simulation rules. Keep canon separate from inventions, preserve authored TOML array order, and don't script outcomes or map social traits to species.
