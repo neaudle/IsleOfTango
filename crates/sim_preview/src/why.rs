@@ -1,8 +1,8 @@
 //! Plain words for a resident's last decision: what they chose, what it beat,
-//! and which of their needs pushed it. It only reads the options the
-//! simulation kept when the resident chose (`Agent::weighed`).
+//! and which of their needs pushed it. The active plan or activity provides
+//! the story, and the retained options provide the diagnostics.
 
-use sim_core::{Act, Agent, Content, GaveWay, Plan};
+use sim_core::{Act, Agent, Content, CounterFallback, GaveWay, Need, Plan};
 
 /// What one weighed option amounts to, as a short phrase: "eat at Bay Cafe".
 pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
@@ -194,6 +194,100 @@ pub fn progress_label(d: &Content, a: &Agent, left: u64) -> String {
     }
 }
 
+/// The plan names the destination of the outing. The target is only this leg.
+pub fn trip_destination(d: &Content, who: usize, a: &Agent) -> String {
+    let Some(plan) = &a.plan else {
+        return "Destination unrecorded".into();
+    };
+    let purpose = match plan.act {
+        Act::Eat => " to eat",
+        Act::Work => " to work",
+        Act::Sleep => " to sleep",
+        Act::Service => " to recharge",
+        Act::Rest => " to rest",
+        Act::Talk => {
+            return format!(
+                "Going to {} to {}",
+                d.rooms[plan.to].name,
+                phrase(d, who, plan)
+            );
+        }
+        Act::MendBoat => " to mend a skiff",
+        Act::Fetch => " to fetch a material",
+        _ => "",
+    };
+    format!("Going to {}{purpose}", d.rooms[plan.to].name)
+}
+
+/// Only reasons attached to the active plan or already-started action belong
+/// here. Last decision scores can outlive the activity they were recorded for.
+pub fn decision_reason(d: &Content, a: &Agent) -> Option<String> {
+    let reason = if a.act == Act::Travel {
+        a.plan.as_ref()?.why.as_ref()?
+    } else {
+        let active = a.activity_reason.as_ref()?;
+        if active.act != a.act || active.start != a.start {
+            return None;
+        }
+        &active.reason
+    };
+    if let Some(room) = reason.passed_over_route {
+        return Some(format!(
+            "There was no permitted route to {}.",
+            d.rooms[room].name
+        ));
+    }
+    if a.gave_way.is_some() && a.weighed.first().and_then(|plan| plan.why.as_ref()) == Some(reason)
+    {
+        return Some("The wind bulletin changed their plans.".into());
+    }
+    if let Some(fallback) = reason.counter_fallback {
+        let name = |counter: usize| &d.rooms[d.objects[counter].room].name;
+        return Some(match fallback {
+            CounterFallback::BelievedClosed(counter) => {
+                format!("They believed {} was closed.", name(counter))
+            }
+            CounterFallback::RunningLow(counter) => {
+                format!("They saw that {} was running low on meals.", name(counter))
+            }
+            CounterFallback::RecentlyUnavailable(counter) => {
+                format!("{} was unavailable when they last tried it.", name(counter))
+            }
+        });
+    }
+    Some(
+        match reason.need {
+            Need::Food => "They needed a meal.",
+            Need::Sleep => "They needed sleep.",
+            Need::Ease => "They needed relief.",
+            Need::Purpose if reason.provider == "work" => "They were going about their work.",
+            Need::Purpose if reason.provider == "queued" => "They were continuing their plan.",
+            Need::Company => "They were seeking company.",
+            Need::Play => "They were making time for leisure.",
+            Need::Order => "They were tending to chores.",
+            Need::Upkeep => "They needed to recharge.",
+            Need::Purpose => return None,
+        }
+        .into(),
+    )
+}
+
+/// Failures describe a failed attempt rather than the reason to start it.
+pub fn blocked_action(detail: &str) -> &'static str {
+    match detail {
+        "no permitted route" => "There was no permitted route.",
+        "the working apron is closed" => "The working apron was closed.",
+        "full room" => "There was no room at the next stop.",
+        "ferry suspended by wind" => "Wind suspended the ferry.",
+        "ferry at capacity" => "The ferry was full.",
+        "no boat ready" => "No boat was ready.",
+        "too rough to put out" => "The water was too rough to set out.",
+        "no seat or meal" => "A seat or a meal was unavailable.",
+        detail if detail.starts_with("counter closed:") => "The meal counter was closed.",
+        _ => "The attempt was blocked. See Diagnostics for details.",
+    }
+}
+
 /// The wind for the header: "12 km/h", plus "bulletin 50 km/h" when one is in force.
 pub fn wind_label(now: u64, bulletin: Option<u64>) -> String {
     match bulletin {
@@ -293,6 +387,59 @@ fn inspector_progress_names_the_leg_now_in_progress() {
         format!("Sailing to {destination} · 5 min left")
     );
     assert_eq!(wind_label(12, Some(50)), "12 km/h (bulletin 50 km/h)");
+}
+
+#[test]
+fn inspector_trip_keeps_destination_separate_from_the_leg() {
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    sim.advance(5251);
+    let d = &sim.state().data;
+    let ren = d.people.iter().find(|p| p.name == "Ren Aras").unwrap();
+    assert_eq!(ren.id, 26); // The resident-trip capture selects him by index.
+    let a = sim.get(ren.id);
+    assert_eq!(a.act, Act::Travel);
+    assert_eq!(d.rooms[a.room].name, "Co-op shop");
+    assert_eq!(trip_destination(d, ren.id, a), "Going to Cafe to eat");
+    assert!(progress_label(d, a, a.end - 5251).starts_with("Heading to Market walk"));
+    assert_eq!(
+        decision_reason(d, a).as_deref(),
+        Some("They needed a meal.")
+    );
+
+    let mut unknown = a.clone();
+    unknown.plan = None;
+    assert_eq!(
+        trip_destination(d, ren.id, &unknown),
+        "Destination unrecorded"
+    );
+    assert_eq!(decision_reason(d, &unknown), None);
+}
+
+#[test]
+fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    sim.advance(5589);
+    let d = &sim.state().data;
+    let ada = d.people.iter().find(|p| p.name == "Ada Cho").unwrap();
+    let a = sim.get(ada.id);
+    assert!(progress_label(d, a, a.end - 5589).starts_with("Eating at Co-op shop"));
+    assert_eq!(
+        decision_reason(d, a).as_deref(),
+        Some("They believed Cafe was closed.")
+    );
+
+    let mut waiting = a.clone();
+    waiting.act = Act::Wait;
+    assert_eq!(decision_reason(d, &waiting), None);
+    assert!(progress_label(d, &waiting, 2).starts_with("Waiting at Co-op shop"));
+    assert_eq!(
+        blocked_action("no permitted route"),
+        "There was no permitted route."
+    );
+    assert_eq!(
+        blocked_action("unfamiliar internals"),
+        "The attempt was blocked. See Diagnostics for details."
+    );
 }
 
 #[test]

@@ -1560,11 +1560,18 @@ ui.horizontal_wrapped(|ui| {
     }
 });
 if let Some((s,_)) = feed.fleet.passenger(i) && ui.button("Inspect and follow ferry").clicked() { follow_ferry(v,feed,s); }
-ui.heading(&p.name);ui.label(format!("#{}   {} years   {}\n{} / home {}",i,p.age,d.bodies[p.body].name,p.role,d.rooms[p.home].name));
-if let Some(m)=&p.machine{ui.label(&m.platform);}
-let pos=location(feed,i);ui.label(&d.rooms[a.room].name);
+ui.heading(&p.name);
+let pos = location(feed, i);
 let left = a.end.saturating_sub(f.minute);
-let activity = if let Some((load, leg)) = supply_caption(d, f, &feed.fleet, i) {
+let failure = if a.act == Act::Wait {
+    f.events.iter().find(|event| {
+        event.actor == i && event.time == a.start && matches!(event.payload, sim_core::Payload::Failure)
+    })
+} else {
+    None
+};
+let supply = supply_caption(d, f, &feed.fleet, i);
+let activity = if let Some((load, leg)) = &supply {
     ui.colored_label(GOLD, load);
     format!("{leg} · {left} min left")
 } else if let Some(lesson) = f.poses[i].chisel_lesson {
@@ -1572,6 +1579,50 @@ let activity = if let Some((load, leg)) = supply_caption(d, f, &feed.fleet, i) {
 } else {
     why::progress_label(d, a, left)
 };
+let show_trip = supply.is_none() && a.act == Act::Travel;
+if show_trip {
+    ui.strong(why::trip_destination(d, i, a));
+    ui.label(activity);
+    ui.weak(format!("Last stop · {}", d.rooms[a.room].name));
+} else {
+    ui.strong(activity);
+}
+if let Some(event) = failure {
+    ui.colored_label(GOLD, why::blocked_action(&event.detail));
+} else if supply.is_none() && let Some(reason) = why::decision_reason(d, a) {
+    ui.colored_label(MINT, reason);
+} else if show_trip {
+    ui.weak("No reason recorded for this trip.");
+}
+ui.add(egui::ProgressBar::new(
+    ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64) as f32
+));
+ui.collapsing("Diagnostics",|ui|{
+    ui.label(format!("#{} · {} years · {}\n{} / home {}", i, p.age, d.bodies[p.body].name, p.role, d.rooms[p.home].name));
+    if let Some(m) = &p.machine { ui.label(&m.platform); }
+    ui.label(format!("Task: {}\nGoal: {}", p.task, p.goal));
+    ui.label(format!("Place: {}", f.place));
+    ui.label(format!("Room {} · leg target {} · plan {:?}", a.room, a.target, a.plan));
+    if let Some(event) = failure { ui.label(&event.detail); }
+    if let Some((chose, score)) = why::account(d, i, a).first() {
+        ui.weak(format!("Decided {} ({} min ago)", time_of_day(a.decided), f.minute.saturating_sub(a.decided)));
+        ui.label(format!("Chose to {chose} ({score})"));
+        if let Some(top) = a.weighed.first() && let Some(need) = why::pressure(a, top.act) { ui.weak(format!("now: {need}")); }
+        if let Some(note) = why::changed(d, i, a) { ui.colored_label(GOLD, note); }
+        for line in why::runner_up_lines(d, i, a) { ui.label(line); }
+    }
+    if let Some(w) = &f.why { ui.label(w); }
+    for (&counter, &until) in &a.retry_meal {
+        if until > f.minute && let Some(service) = d.objects.get(counter) {
+            ui.label(format!("{} was unavailable. Recheck in {} min.", d.rooms[service.room].name, until - f.minute));
+        }
+    }
+    ui.label(format!("[{:.1}, {:.1}, {:.1}] m (display)",pos.x,pos.z,pos.y));
+    ui.label(format!("Hunger {}   Fatigue {}   Strain {}\nThermal gap {}   Emotion {}   Mood {}\nSocial {}   Duty {}   Community {}",a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood,p.social,p.duty,p.community));
+    ui.label(format!("Act {:?}",a.act));
+    ui.label("Raw scores");ui.label(&a.scores);
+    ui.label("Beliefs");ui.label(format!("{:?}",a.belief));
+});
 if crate::activity::grip_pose(d, &f.poses[i], false).is_some()
     && let Some(drill) = f
         .workshop_drills
@@ -1580,7 +1631,6 @@ if crate::activity::grip_pose(d, &f.poses[i], false).is_some()
 {
     ui.label(format!("Holding the {}", drill.name));
 }
-ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(activity));
 if let Some((action, j)) = social_partner(f, i) {
     ui.horizontal_wrapped(|ui| {
         ui.label(action);
@@ -1631,41 +1681,16 @@ if let Some(boat) = f.poses[i].boat.and_then(|id| f.vessels.iter().find(|boat| b
 }
 if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
 if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
-let next=a.plan.as_ref().map_or("nothing queued".to_string(),|o|why::phrase(d,i,o));
-ui.label(format!("Next: {next}\nTask: {}\nGoal: {}",p.task,p.goal));
 ui.separator();
 for (item,slot) in d.items.iter().zip(&a.inventory) {
     let n=slot.count;
     if n>0 && item.category=="meal" {ui.colored_label(MINT,format!("Packed for home   {n} x {}",item.name));}
 }
 if let Some(storm)=&f.storm{ui.colored_label(GOLD,format!("Storm: {storm}"));}
-if let Some(w)=&f.why{ui.colored_label(MINT,format!("Because: {w}"));}
-ui.weak(format!("At {}",f.place));
 for (name,v) in f.needs{ui.add(egui::ProgressBar::new(v as f32/100.).text(format!("{name} {v}")));}
 if !f.feuds.is_empty(){ui.colored_label(GOLD,format!("Feuding with {}",f.feuds.iter().filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
 if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.iter().filter(|&&k|k!=i).take(6).filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
 ui.collapsing("Island chronicle",|ui|{if f.chronicle.is_empty(){ui.weak("Nothing storied yet");}for line in &f.chronicle{ui.label(line);}});
-ui.strong("Why");
-let lines=why::account(d,i,a);
-if let Some((chose,_))=lines.first(){
-    ui.weak(format!("Decided {}   ({} min ago)",time_of_day(a.decided),f.minute.saturating_sub(a.decided)));
-    ui.colored_label(GOLD,format!("Chose to {chose}"));
-    if let Some(top)=a.weighed.first()&&let Some(need)=why::pressure(a,top.act){ui.weak(format!("now: {need}"));}
-    if let Some(note)=why::changed(d,i,a){ui.colored_label(GOLD,note);}
-    for line in why::runner_up_lines(d,i,a){ui.label(format!("   {line}"));}
-}else{ui.weak("No choice weighed since the island woke");}
-for (&counter,&until) in &a.retry_meal {
-    if until>f.minute && let Some(service)=d.objects.get(counter) {
-        ui.colored_label(GOLD,format!("{} was unavailable. Recheck in {} min.",d.rooms[service.room].name,until-f.minute));
-    }
-}
-ui.collapsing("Diagnostics",|ui|{
-    ui.label(format!("[{:.1}, {:.1}, {:.1}] m (display)",pos.x,pos.z,pos.y));
-    ui.label(format!("Hunger {}   Fatigue {}   Strain {}\nThermal gap {}   Emotion {}   Mood {}\nSocial {}   Duty {}   Community {}",a.hunger,a.fatigue,a.strain,a.cold,a.emotion,a.mood,p.social,p.duty,p.community));
-    ui.label(format!("Act {:?}",a.act));
-    ui.label("Raw scores");ui.label(&a.scores);
-    ui.label("Beliefs");ui.label(format!("{:?}",a.belief));
-});
 ui.collapsing("Memories",|ui|{for (id,note) in a.memories.iter().rev(){ui.label(format!("#{id} {note}"));}});
 ui.collapsing("Relationships",|ui|{for (&j,b) in &a.bonds{if ui.link(format!("{}   trust {:+}   met {}",d.people[j].name,b.trust,b.familiar)).clicked(){select(v,feed,j)}}});
 ui.strong("Recent events");

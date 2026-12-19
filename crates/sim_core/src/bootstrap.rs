@@ -173,6 +173,7 @@ impl Sim {
                 start: 0,
                 end,
                 target: p.home,
+                activity_reason: None,
                 plan: None,
                 hunger: if p.machine.is_some() { 0 } else { 230 },
                 fatigue: 0,

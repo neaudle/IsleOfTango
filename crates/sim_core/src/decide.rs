@@ -75,6 +75,7 @@ pub(crate) struct Ctx<'a> {
     /// The counter they would eat at, and whether they know it is out.
     pub service: Id,
     pub service_out: bool,
+    pub counter_fallback: Option<CounterFallback>,
     pub avoid: bool,
     /// A meal in hand, or in the larder of the home they are in. A larder
     /// they are away from is weighed by `Body` beside the counter instead.
@@ -286,6 +287,9 @@ impl Provider for Body {
             let appetite = (alone - best).max(0);
             let o = out.add_walked(Need::Food, Eat, counter.room, base, None, WALK, to_counter);
             nudge(o, EATING_OUT, -out_cost);
+            if let Some(why) = &mut o.why {
+                why.counter_fallback = cx.counter_fallback;
+            }
             nudge(o, APPETITE, appetite);
             if let Some((item, to_home, family)) = home {
                 let o = out.add_walked(Need::Food, Eat, p.home, base, None, WALK_HOME, to_home);
@@ -1143,15 +1147,18 @@ impl Sim {
         };
         // They can see a thin counter in front of them, not the exact
         // supplies at two distant establishments.
+        let mut fallback = avoid.then_some(CounterFallback::BelievedClosed(town.primary));
         let service = if self.s.data.index.counters[a.room] == Some(preferred)
             && self.s.stock[preferred] <= self.s.data.index.diners[local] / 2
         {
+            fallback = Some(CounterFallback::RunningLow(preferred));
             other(preferred)
         } else {
             preferred
         };
         let waiting = |k: Id| a.retry_meal.get(&k).is_some_and(|&until| now < until);
         let service = if waiting(service) {
+            fallback = Some(CounterFallback::RecentlyUnavailable(service));
             other(service)
         } else {
             service
@@ -1190,6 +1197,14 @@ impl Sim {
             home,
             service,
             service_out: waiting(service),
+            counter_fallback: fallback.filter(|reason| {
+                let skipped = match reason {
+                    CounterFallback::BelievedClosed(k)
+                    | CounterFallback::RunningLow(k)
+                    | CounterFallback::RecentlyUnavailable(k) => *k,
+                };
+                skipped != service
+            }),
             avoid,
             packed,
             bedtime: a.fatigue > 1030 || !(6..22).contains(&hour) && a.fatigue > 650,
@@ -1435,7 +1450,9 @@ impl Sim {
             })
             .collect::<Vec<_>>()
             .join(", ");
+        let first_passed = options[passed[0]].to;
         if let Some(w) = &mut options[chosen].why {
+            w.passed_over_route = Some(first_passed);
             w.factors
                 .push((format!("{UNROUTABLE}: passed over {note}"), 0));
         }

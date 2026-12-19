@@ -242,6 +242,14 @@ impl Needs {
     }
 }
 
+/// Why the meal offer went to a different counter, as known at decision time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CounterFallback {
+    BelievedClosed(Id),
+    RunningLow(Id),
+    RecentlyUnavailable(Id),
+}
+
 /// The structured reason behind one option: who offered it, the need it
 /// serves and how pressing that was, the provider's own worth for it, and
 /// every named nudge (temperament, bonds, memory, commitment, illness, the
@@ -252,6 +260,11 @@ pub struct Reason {
     pub need: Need,
     pub urgency: i32,
     pub base: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counter_fallback: Option<CounterFallback>,
+    /// The first higher-ranked destination passed over for lack of access.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passed_over_route: Option<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub factors: Vec<(String, i32)>,
     /// This option carries on the intention the resident already held.
@@ -281,6 +294,14 @@ impl Reason {
         }
         s
     }
+}
+
+/// The plan's reason bound to the particular activity it started.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityReason {
+    pub act: Act,
+    pub start: Minute,
+    pub reason: Reason,
 }
 
 /// What a resident has set out to do and means to keep doing: the goal that
@@ -504,6 +525,9 @@ pub struct Agent {
     pub start: u64,
     pub end: u64,
     pub target: Id,
+    /// The reason carried into the activity actually started at a destination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity_reason: Option<ActivityReason>,
     pub plan: Option<Plan>,
     /// The goal held across decisions; see [`Intention`].
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -64,6 +64,7 @@ impl Sim {
         a.start = now;
         a.end = now + d;
         a.act = act;
+        a.activity_reason = None;
         a.target = target;
     }
     pub(super) fn counter_dish(&self, i: Id, counter: Id) -> Option<Id> {
@@ -857,6 +858,12 @@ impl Sim {
             _ => unreachable!(),
         };
         self.start(i, plan.act, to, d);
+        let a = self.edit(i);
+        a.activity_reason = plan.why.map(|reason| ActivityReason {
+            act: a.act,
+            start: a.start,
+            reason,
+        });
         if plan.errand.is_some() {
             // A blocked route may have separated the pair along the way.
             let peer = plan.peer.filter(|&j| {
