@@ -173,13 +173,31 @@ mod tests {
     #[test]
     fn blocked_intermediate_room_rejected_before_scheduling() {
         let mut d = Sim::new(42, VILLAGE).s.data;
-        let home = d.people[0].home;
-        let job = d.people[0].job;
-        let via = d.rooms[home].parent;
-        assert_ne!(via, job);
+        // Pick a resident with a real intermediate stop, not a fixed roster
+        // slot whose workplace might move next door.
+        let (person, home, job, via) = d
+            .people
+            .iter()
+            .find_map(|p| {
+                let route = d.route_for(p.id, p.home, p.job)?;
+                let (&via, rest) = route.split_first()?;
+                (via == d.rooms[p.home].parent
+                    && !rest.is_empty()
+                    && d.adjacent(p.home, via)
+                    && d.rooms[via].entry.is_none()
+                    && !d.rooms[via].private
+                    && d.rooms[via].restricted != Some(true))
+                .then_some((p.id, p.home, p.job, via))
+            })
+            .expect("a resident must commute through a separate room");
+        assert!(d.resolve().is_ok());
         d.rooms[via].entry = Some(Entry::Closed);
-        assert!(d.route_for(0, home, job).is_none());
-        assert!(d.resolve().is_err());
+        assert!(
+            d.can_enter(person, job),
+            "the workplace is still open to its worker"
+        );
+        assert!(d.route_for(person, home, job).is_none());
+        assert!(d.resolve().unwrap_err().contains("cannot reach"));
         d.rooms[via].entry = None;
         d.rooms[home].entry = Some(Entry::Public);
         assert!(d.resolve().unwrap_err().contains("conflicting"));
