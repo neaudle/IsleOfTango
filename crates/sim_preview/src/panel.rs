@@ -700,6 +700,32 @@ fn back_view_button(
     }
 }
 
+fn chart_button(ui: &mut egui::Ui, v: &mut View) {
+    ui.toggle_value(&mut v.atlas, "Island chart")
+        .on_hover_text("See the camera, residents and ferry crossings on the island map");
+}
+
+fn frame_settlement(
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut observer::Watch,
+    arrivals: Option<&crate::landmark::Arrivals>,
+    id: usize,
+) {
+    crate::navigation::remember(v);
+    watch.auto = false;
+    if let Some((close, wide)) = arrivals.and_then(|a| a.0.get(id).copied().flatten()) {
+        if close.framed(v) {
+            wide.apply(v);
+        } else {
+            close.apply(v);
+        }
+    } else {
+        let room = &feed.data.rooms[feed.data.center(id)];
+        focus(v, center(room) + Vec3::new(150., 0., 110.), 915.);
+    }
+}
+
 fn watch_clock(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut crate::observer::Watch) {
     let f = &feed.view;
     ui.horizontal_wrapped(|ui| {
@@ -711,6 +737,7 @@ fn watch_clock(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut crate::
             swap_observer_layout(v);
         }
         back_view_button(ui, v, feed, watch);
+        chart_button(ui, v);
         ui.strong(calendar(f.minute));
         let active = f.speed != 0;
         if ui.button(if active { "Pause" } else { "Resume" }).clicked() {
@@ -811,6 +838,7 @@ pub fn panel(
                     swap_observer_layout(v);
                 }
                 back_view_button(ui, v, &feed, &mut watch);
+                chart_button(ui, v);
                 ui.label(RichText::new("ISLE OF TANGO").strong().color(MINT));
                 ui.separator();
                 ui.strong(calendar(f.minute));
@@ -851,7 +879,6 @@ pub fn panel(
             });
             ui.horizontal_wrapped(|ui| {
                 for (id, town) in d.settlements.iter().enumerate() {
-                    let j = d.center(id);
                     // Outlying stations arrive on their landmark; a second
                     // click steps back to show the ground around it.
                     let arrival = arrivals
@@ -864,18 +891,7 @@ pub fn panel(
                         button
                     };
                     if button.clicked() {
-                        crate::navigation::remember(v);
-                        match arrival {
-                            Some((close, wide)) => {
-                                watch.auto = false;
-                                if close.framed(v) {
-                                    wide.apply(v)
-                                } else {
-                                    close.apply(v)
-                                }
-                            }
-                            None => focus(v, center(&d.rooms[j]) + Vec3::new(150., 0., 110.), 915.),
-                        }
+                        frame_settlement(v, &feed, &mut watch, arrivals.as_deref(), id);
                     }
                 }
                 if ui
@@ -948,7 +964,6 @@ pub fn panel(
                         "{:.0} fps   {:.1}x achieved   {:.1} us per simulated minute",
                         v.fps, f.achieved, f.cost
                     ));
-                    ui.toggle_value(&mut v.atlas, "Chart");
                     ui.toggle_value(&mut v.history, "Event log");
                     ui.toggle_value(&mut v.roads, "Road wear");
                     ui.checkbox(&mut v.cut, "Cutaway");
@@ -981,6 +996,9 @@ pub fn panel(
     if v.history {
         remember_supply_story(v, &f.events);
     }
+    if v.atlas {
+        atlas(ctx, v, &feed, &mut watch, arrivals.as_deref());
+    }
     if v.quiet_ui {
         let (headline, story_subject) = watch.compact_story(&feed, v);
         watch_strip(
@@ -994,9 +1012,6 @@ pub fn panel(
         }
         if v.inspect {
             inspect(ctx, v, &feed)
-        }
-        if v.atlas {
-            atlas(ctx, v, &feed)
         }
     }
     if !v.quiet_ui && v.span > 3000. {
@@ -2501,21 +2516,49 @@ fn ferry_chart_distinguishes_boarded_crossings_from_local_walks() {
     assert!((ferry_chart_point(a, b, 1.).y - b.y).abs() < 0.001);
     assert!(ferry_chart_point(a, b, 0.5).y > 45.);
 }
-fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
+fn atlas(
+    ctx: &egui::Context,
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut observer::Watch,
+    arrivals: Option<&crate::landmark::Arrivals>,
+) {
     let d = &feed.data;
     let mut boat = None;
     let mut follow_passenger = None;
-    egui::Window::new("Island chart  /  regional context")
+    let mut town_jump = None;
+    let mut landing_jump = None;
+    let camera = v.focus;
+    let subject = if let Some(s) = v.ferry.and_then(|id| feed.fleet.live.get(&id)) {
+        Some(("Passenger ferry".to_owned(), s.deck()))
+    } else if let Some(room) = v.room {
+        d.rooms.get(room).map(|r| (r.name.clone(), center(r)))
+    } else if (v.inspect || v.follow) && v.selected < feed.view.poses.len() {
+        d.people.get(v.selected).map(|p| (p.name.clone(), location(feed, p.id)))
+    } else {
+        None
+    };
+    egui::Window::new("Island chart")
         .open(&mut v.atlas)
         .resizable(false)
         .show(ctx, |ui| {
-            let (r, _) = ui.allocate_exact_size(egui::vec2(670., 355.), egui::Sense::hover());
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(C::WHITE, "□ Camera");
+                if let Some((name, _)) = &subject {
+                    ui.colored_label(GOLD, format!("○ {name}"));
+                }
+                ui.colored_label(MINT, "● Settlement");
+                ui.colored_label(BLUE, "Ferry crossing");
+            });
+            let width = 670.0_f32.min((ctx.content_rect().width() - 44.).max(240.));
+            let scale = width / 670.;
+            let (r, map) = ui.allocate_exact_size(egui::vec2(width, 355. * scale), egui::Sense::click());
             let p = ui.painter_at(r);
             p.rect_filled(r, 6., C::from_rgb(29, 63, 78));
             let xy = |x: f64, y: f64| {
                 pos2(
-                    r.left() + 20. + ((x + 10000.) * 630. / d.span_m) as f32,
-                    r.center().y + y as f32 * 0.01575,
+                    r.left() + scale * (20. + ((x + 10000.) * 630. / d.span_m) as f32),
+                    r.center().y + y as f32 * 0.01575 * scale,
                 )
             };
             let key = egui::Id::new(("relief", feed.seed, d.span_m.to_bits()));
@@ -2540,50 +2583,71 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
             let day = feed.view.minute / 1440;
             let rain = sim_core::geography::rain_mm(feed.seed, day);
             let blue = C::from_rgb(97, 208, 235);
-            for ((x,y),(u,w),cells) in drainage.channels() {
-                let width = (cells as f32 / 55.).sqrt().clamp(0.7,2.5);
-                p.line_segment([xy(x,y),xy(u,w)], (width,blue));
+            let drainage = &feed.view.drainage;
+            let day = feed.view.minute / 1440;
+            let rain = sim_core::geography::rain_mm(feed.seed, day);
+            let blue = C::from_rgb(97, 208, 235);
+            let survey_key = egui::Id::new("chart survey layers");
+            let mut survey = ctx.data(|data| data.get_temp::<bool>(survey_key)).unwrap_or(false);
+            if survey {
+                for ((x, y), (u, w), cells) in drainage.channels() {
+                    let width = (cells as f32 / 55.).sqrt().clamp(0.7, 2.5);
+                    p.line_segment([xy(x, y), xy(u, w)], (width, blue));
+                }
+                for (x, y) in drainage.pools() {
+                    p.circle_filled(xy(x, y), 1.6, blue);
+                }
+                for (mark, site) in d.landmarks.iter().zip(d.landmark_sites()) {
+                    let c = xy(mark.x, mark.y);
+                    p.circle_filled(c, if site.resources > 0 { 4. } else { 2. }, GOLD);
+                    if site.part_of.is_none() {
+                        label(&p, c - egui::vec2(0., 12.), &mark.name, C::WHITE);
+                    }
+                }
+                if let Some(pt) = map.hover_pos() {
+                    let x = f64::from((pt.x - r.left()) / scale - 20.) * d.span_m / 630. - 10000.;
+                    let y = f64::from((pt.y - r.center().y) / (0.01575 * scale));
+                    ui.weak(format!("Estimated relief {:+.0} m", sim_core::geography::relief(feed.seed, x, y)));
+                }
             }
-            for (x,y) in drainage.pools() {
-                p.rect_filled(egui::Rect::from_center_size(xy(x,y),egui::vec2(3.2,3.2)),0.,C::from_rgb(52,161,200));
+            if ui.checkbox(&mut survey, "Show survey overlays").changed() {
+                ctx.data_mut(|data| data.insert_temp(survey_key, survey));
             }
-            if let Some(pt) = ui.ctx().pointer_hover_pos().filter(|pt| r.contains(*pt)) {
-                let x = (pt.x - r.left() - 20.) as f64 * d.span_m / 630. - 10000.;
-                let y = (pt.y - r.center().y) as f64 / 0.01575;
-                let z = sim_core::geography::relief(feed.seed, x, y);
-                label(
-                    &p,
-                    r.left_bottom() + egui::vec2(104., -15.),
-                    &format!("Estimated relief  {z:+.0} m"),
-                    C::WHITE,
-                );
-            }
-            for (m,site) in d.landmarks.iter().zip(d.landmark_sites()) {
-                let c = xy(m.x, m.y);
-                p.circle_filled(c, if site.resources > 0 { 4. } else { 2. }, GOLD);
-                if site.part_of.is_some() {
+            let mut map_targets = Vec::new();
+            for (id, town) in d.settlements.iter().enumerate() {
+                let room = &d.rooms[d.center(id)];
+                let c = xy(room.x, room.y);
+                if !r.contains(c) {
                     continue;
                 }
-                label(
-                    &p,
-                    c - egui::vec2(
-                        if m.x > 27500. { 12. } else { 0. },
-                        if m.z < 0. { -16. } else { 12. },
-                    ),
-                    &m.name,
-                    C::WHITE,
-                )
+                map_targets.push((id, c));
+                p.circle_filled(c, 4., MINT);
+                let hovered = map.hover_pos().is_some_and(|pt| pt.distance(c) < 12.);
+                if hovered || id < 2 {
+                    label(&p, c + egui::vec2(0., 15.), &town.name, MINT);
+                }
             }
-            for (name, x, y) in d
-                .town_sites()
-                .iter()
-                .map(|t| (&t.name, t.at[0], t.at[1]))
-                .chain([(&d.port, 8700., 4600.)])
-            {
-                let c = xy(x, y);
-                p.circle_filled(c, 5., MINT);
-                label(&p, c + egui::vec2(0., 15.), name, MINT);
+            if let Some(pt) = map.interact_pointer_pos().filter(|_| map.clicked()) {
+                town_jump = nearest_chart_town(&map_targets, pt);
             }
+            let camera = xy(f64::from(camera.x), f64::from(camera.z));
+            p.rect_stroke(
+                egui::Rect::from_center_size(camera, egui::vec2(15., 15.)),
+                1.,
+                egui::Stroke::new(2., C::WHITE),
+                egui::StrokeKind::Inside,
+            );
+            if let Some((_, at)) = subject {
+                p.circle_stroke(xy(f64::from(at.x), f64::from(at.z)), 11., egui::Stroke::new(2., GOLD));
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.weak("Go to:");
+                for (id, town) in d.settlements.iter().enumerate().take(2) {
+                    if ui.link(&town.name).clicked() {
+                        town_jump = Some(id);
+                    }
+                }
+            });
             let weather = &feed.view.weather;
 
             for (id, room) in d.rooms.iter().enumerate().filter(|(id, room)| {
@@ -2647,10 +2711,18 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                         d.settlements[d.district(id)].name
                     ),
                 );
+                ui.horizontal_wrapped(|ui| {
+                    for endpoint in [room.parent, id] {
+                        let town = &d.settlements[d.district(endpoint)].name;
+                        if ui.link(format!("{town} landing")).clicked() {
+                            landing_jump = Some(endpoint);
+                        }
+                    }
+                });
                 for s in trips {
                     ui.horizontal_wrapped(|ui| {
                         if ui
-                            .small_button(format!("Follow {} ferry", time_of_day(s.id.start)))
+                            .add_enabled(!s.riders.is_empty(), egui::Button::new(format!("Follow {} ferry", time_of_day(s.id.start))).small())
                             .clicked()
                         {
                             boat = Some(s);
@@ -2674,7 +2746,8 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 d.population,
                 f64::from(feed.view.poses.len() as u32)
             ));
-            ui.colored_label(blue, format!("Streams and pools   /   200 m grid   /   {rain} mm of rain today"));
+            ui.collapsing("Water and resource survey", |ui| {
+            ui.colored_label(blue, format!("{rain} mm of rain today"));
             for (i, r) in d.resources.iter().enumerate() {
                 let site = &d.landmarks[r.site];
                 let mut line = format!(
@@ -2702,16 +2775,46 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     ui.label(line);
                 }
             }
+            });
         });
+    if let Some(town) = town_jump {
+        frame_settlement(v, feed, watch, arrivals, town);
+        v.ferry = None;
+        v.room = None;
+        v.inspect = false;
+        v.atlas = false;
+    }
+    if let Some(room) = landing_jump {
+        watch.auto = false;
+        open_room(v, feed, room, Some(72.));
+        v.atlas = false;
+    }
     if let Some(s) = boat {
+        watch.auto = false;
         follow_ferry(v, feed, s);
     }
     if let Some(resident) = follow_passenger {
+        watch.auto = false;
         select(v, feed, resident);
         v.zoom = 18.;
         v.atlas = false;
         v.follow = true;
     }
+}
+
+fn nearest_chart_town(targets: &[(usize, Pos2)], pt: Pos2) -> Option<usize> {
+    targets.iter()
+        .filter(|(_, pos)| pt.distance(*pos) <= 12.)
+        .min_by(|(_, a), (_, b)| pt.distance(*a).total_cmp(&pt.distance(*b)))
+        .map(|&(id, _)| id)
+}
+
+#[test]
+fn chart_town_click_picks_nearest_marker_not_open_water() {
+    let targets = [(3, pos2(10., 10.)), (8, pos2(20., 10.))];
+    assert_eq!(nearest_chart_town(&targets, pos2(18., 10.)), Some(8));
+    assert_eq!(nearest_chart_town(&targets, pos2(1., 10.)), Some(3));
+    assert_eq!(nearest_chart_town(&targets, pos2(10., 24.)), None);
 }
 
 fn chart_image(seed: u64, span: f64) -> egui::ColorImage {
