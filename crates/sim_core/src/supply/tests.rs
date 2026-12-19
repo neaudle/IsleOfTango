@@ -1,5 +1,16 @@
 use super::*;
 
+/// The lamp's own lines in the order book: the market's salt is kept in the
+/// same book, and these tests are about the light.
+fn lamp_lines(sim: &Sim, part: Id) -> Vec<Order> {
+    sim.s
+        .orders
+        .iter()
+        .filter(|o| o.part == part)
+        .copied()
+        .collect()
+}
+
 /// Make a container hold exactly `n` whole parts of one kind.
 fn set_stock(sim: &mut Sim, container: Id, part: Id, n: usize) {
     for t in sim.things_at(Place::Stored(container)) {
@@ -71,7 +82,9 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
         stock.push((60 * hour, lamp(&sim, run.shelf), lamp(&sim, run.cabinet)));
         let newest = sim.s.events.iter().map(|e| e.id).max().unwrap_or(told);
         for e in sim.s.events.iter().filter(|e| e.id > told) {
-            if let Payload::Supply { stage, .. } = e.payload {
+            if let Payload::Supply { stage, part, .. } = e.payload
+                && part == run.part
+            {
                 tale.push((e.time, stage));
             }
         }
@@ -85,7 +98,8 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
             .expect("the island told of this stage")
     };
     // One part, asked once, carried once and put down once.
-    assert_eq!(sim.s.orders.len(), 1, "one line in the order book");
+    let lines = lamp_lines(&sim, run.part);
+    assert_eq!(lines.len(), 1, "one line in the order book");
     assert_eq!(sim.s.stats.supplied, 1, "the lamp is put down once");
     assert_eq!(told(Supply::Asked), 1, "the bay is asked once, not daily");
     assert_eq!(told(Supply::Reserved), 1, "the bay gives up its stock once");
@@ -100,11 +114,7 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
         0,
         "the walk was not given up on: {tale:?}"
     );
-    let (order, spoke, landed) = (
-        &sim.s.orders[0],
-        when(Supply::Reserved),
-        when(Supply::Delivered),
-    );
+    let (order, spoke, landed) = (&lines[0], when(Supply::Reserved), when(Supply::Delivered));
     println!(
         "order #1, asked m{}, spoken for m{}, landed m{}, part {}, {} -> {}: supplied {} dark {}",
         order.asked,
@@ -551,8 +561,9 @@ fn a_light_that_runs_out_again_is_asked_for_again() {
                 e.payload,
                 Payload::Supply {
                     stage: Supply::Asked,
+                    part,
                     ..
-                }
+                } if part == run.part
             ) {
                 asked += 1;
             }
@@ -563,73 +574,60 @@ fn a_light_that_runs_out_again_is_asked_for_again() {
         // second spare to hand, so the book is what has to change.
         if spent.is_none() && sim.s.stats.supplied == 1 {
             spent = Some(60 * hour);
-            history = sim.s.orders.clone();
+            history = lamp_lines(&sim, run.part);
             set_stock(&mut sim, run.shelf, run.part, 0);
         }
     }
     let spent = spent.expect("the lamp is carried over inside the month");
+    let lines = lamp_lines(&sim, run.part);
     assert_eq!(history.len(), 1, "the month's one ask: {history:?}");
     assert!(
         history[0].filled.is_some(),
         "the first ask was filled: {:?}",
         history[0]
     );
+    assert_eq!(lines.len(), 2, "the light is asked for again: {:?}", lines);
     assert_eq!(
-        sim.s.orders.len(),
-        2,
-        "the light is asked for again: {:?}",
-        sim.s.orders
-    );
-    assert_eq!(
-        sim.s.orders[0], history[0],
+        lines[0], history[0],
         "the filled order stays in the book as it was written"
     );
     // The later depletion is a fresh ask and the filled line is kept: the
     // book grows, it is not written over.
     assert!(
-        sim.s.orders.len() >= 2,
+        lines.len() >= 2,
         "the light is asked for again: {:?}",
-        sim.s.orders
+        lines
     );
     assert!(
-        sim.s.orders[1].asked > spent,
+        lines[1].asked > spent,
         "the second ask is written at a later depletion, not before it: {spent} then {}",
-        sim.s.orders[1].asked
+        lines[1].asked
     );
     // One depletion is one ask: the book is not written again the next
     // midnight, and a filled line is history, never an open ask.
     assert_eq!(
         asked as usize,
-        sim.s.orders.len(),
+        lines.len(),
         "one ask written per real depletion, not one per day: {asked} asks, {:?}",
-        sim.s.orders
+        lines
     );
     assert!(
-        sim.s
-            .orders
-            .iter()
-            .filter(|line| line.filled.is_none())
-            .count()
-            <= 1,
+        lines.iter().filter(|line| line.filled.is_none()).count() <= 1,
         "one open line at a time: {:?}",
-        sim.s.orders
+        lines
     );
     // And the new line is a live order, not a written-down nothing: the bay
     // makes a second spare and it is walked over too.
     assert!(
-        sim.s.orders[1].filled.is_some(),
+        lines[1].filled.is_some(),
         "the new line is a live order the depot answers: {:?}",
-        sim.s.orders[1]
+        lines[1]
     );
     assert_eq!(
         sim.s.stats.supplied as usize,
-        sim.s
-            .orders
-            .iter()
-            .filter(|line| line.filled.is_some())
-            .count(),
+        lines.iter().filter(|line| line.filled.is_some()).count(),
         "one delivery per filled line: {:?}, supplied {}",
-        sim.s.orders,
+        lines,
         sim.s.stats.supplied
     );
     sim.check();
@@ -637,8 +635,8 @@ fn a_light_that_runs_out_again_is_asked_for_again() {
         "  asked m{}, landed m{}, asked again m{}: {asked} asks, {} lines, {} deliveries",
         history[0].asked,
         history[0].filled.expect("the first ask was filled"),
-        sim.s.orders[1].asked,
-        sim.s.orders.len(),
+        lines[1].asked,
+        lines.len(),
         sim.s.stats.supplied
     );
 }
@@ -728,4 +726,228 @@ fn the_keeper_tells_the_lamp_condition_seen_before_the_shift_wears_it() {
     );
     assert!(sim.s.orders.is_empty());
     assert_eq!((sim.s.stats.supplied, sim.s.stats.returned), (0, 0));
+}
+
+/// Set the counted units of one good in one container.
+fn set_units(sim: &mut Sim, container: Id, good: Id, n: usize) {
+    sim.s.container_inventory[container][good].count = n;
+}
+
+/// The market's salt events, in the order the island told them, read from the
+/// log as it runs (the log is a ring, so it is read every step).
+fn read_salt(sim: &Sim, good: Id, told: &mut u64, into: &mut Vec<Event>) {
+    for e in sim.s.events.iter().filter(|e| e.id > *told) {
+        if matches!(e.payload, Payload::Supply { part, .. } if part == good) {
+            into.push(e.clone());
+        }
+    }
+    *told = sim.s.events.iter().map(|e| e.id).max().unwrap_or(*told);
+}
+
+/// A low market shelf sends one of the market's own hands to the bay depot.
+/// The depot's store falls once, by one batch, on the minute the carrier lifts
+/// it. The shelf rises by that batch only on the minute the carrier walks back
+/// in. Each step is an event in the carrier's name.
+#[test]
+fn depot_shop_restock_walks_salt_from_the_depot_to_the_market() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let run = sim
+        .shop_run()
+        .expect("the bay depot's store and the market shelf");
+    assert_eq!(sim.s.data.rooms[run.depot].key, DEPOT);
+    assert_eq!(sim.s.data.rooms[run.station].key, SHOP_ROOM);
+    assert_eq!(sim.s.data.items[run.part].key, SHOP_GOOD);
+    assert_eq!(
+        sim.s.data.district(run.depot),
+        sim.s.data.district(run.station),
+        "the walk stays on the island, inside one town"
+    );
+    // The shelf is low before the first midnight count.
+    set_units(&mut sim, run.shelf, run.part, 1);
+    let store0 = sim.stock(run.cabinet, run.part);
+    assert!(store0 >= SHOP_BATCH, "the depot opens with salt to give");
+    let mut tale: Vec<Event> = vec![];
+    let mut told = 0u64;
+    // (minute, shelf, store), sampled every minute.
+    let mut seen = vec![(0, 1, store0)];
+    let mut delivered = None;
+    for minute in 1..=4 * 1440 {
+        sim.advance(minute);
+        read_salt(&sim, run.part, &mut told, &mut tale);
+        seen.push((
+            minute,
+            sim.stock(run.shelf, run.part),
+            sim.stock(run.cabinet, run.part),
+        ));
+        if delivered.is_none()
+            && let Some(e) = tale.iter().find(|e| e.kind == "deliver")
+        {
+            delivered = Some(e.time);
+        }
+        if delivered.is_some_and(|at| minute > at + 60) {
+            break;
+        }
+    }
+    sim.check();
+    for e in &tale {
+        println!(
+            "  m{} {} {}/{}: {}",
+            e.time, sim.s.data.people[e.actor].name, e.system, e.kind, e.detail
+        );
+    }
+    let delivered = delivered.expect("the salt reaches the market within four days");
+    let stage = |s: Supply| {
+        tale.iter()
+            .filter(|e| matches!(e.payload, Payload::Supply { stage, .. } if stage == s))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(stage(Supply::Asked).len(), 1, "the market asks once");
+    assert_eq!(stage(Supply::Reserved).len(), 1, "one hand sets out");
+    assert_eq!(stage(Supply::Lifted).len(), 1, "the salt is lifted once");
+    assert_eq!(
+        stage(Supply::Delivered).len(),
+        1,
+        "the salt is shelved once"
+    );
+    assert_eq!(
+        stage(Supply::Deferred).len(),
+        0,
+        "the walk was not given up"
+    );
+    // A visible, named trip: the same market hand sets out, lifts and shelves.
+    let carrier = stage(Supply::Reserved)[0].actor;
+    assert_eq!(
+        sim.s.data.people[carrier].job, run.station,
+        "the market's own hands walk it"
+    );
+    assert!(!sim.s.data.people[carrier].name.is_empty());
+    assert_eq!(stage(Supply::Lifted)[0].actor, carrier);
+    assert_eq!(
+        stage(Supply::Lifted)[0].room,
+        run.depot,
+        "lifted at the depot"
+    );
+    assert_eq!(stage(Supply::Delivered)[0].actor, carrier);
+    assert!(
+        stage(Supply::Delivered)[0].detail.contains("4 coarse salt"),
+        "the trace names what came: {}",
+        stage(Supply::Delivered)[0].detail
+    );
+    let lifted = stage(Supply::Lifted)[0].time;
+    assert!(lifted < delivered, "lifted, then walked, then shelved");
+    // The depot's store changes exactly once, by one batch, at the lift.
+    let falls: Vec<_> = seen
+        .windows(2)
+        .filter(|w| w[1].2 != w[0].2)
+        .map(|w| (w[1].0, w[0].2 as i64 - w[1].2 as i64))
+        .collect();
+    assert_eq!(
+        falls,
+        vec![(lifted, SHOP_BATCH as i64)],
+        "the depot's stock falls exactly once, on the lift"
+    );
+    // The shelf never rises before the carrier walks in, and rises by the
+    // batch on that minute (residents may still buy from it the same minute).
+    let rises: Vec<_> = seen
+        .windows(2)
+        .filter(|w| w[1].1 > w[0].1)
+        .map(|w| w[1].0)
+        .collect();
+    assert_eq!(rises, vec![delivered], "the shelf rises only on arrival");
+    let at = seen.iter().position(|s| s.0 == delivered).unwrap();
+    assert!(seen[at].1 <= seen[at - 1].1 + SHOP_BATCH);
+    assert_eq!(sim.s.stats.restocked, SHOP_BATCH as u64);
+    let line = sim
+        .s
+        .orders
+        .iter()
+        .find(|o| o.part == run.part)
+        .expect("the market's line");
+    assert_eq!(
+        line.filled,
+        Some(delivered),
+        "the line is closed on arrival"
+    );
+    assert_eq!((line.batch, line.carrier), (0, None), "nothing held twice");
+    assert_eq!(sim.get(carrier).order, None);
+}
+
+/// A depot store with nothing in it sends nobody, and the ask says why. A hand
+/// who set out before the store was emptied comes away with nothing, the shelf
+/// does not move, and the log says why.
+#[test]
+fn depot_shop_restock_from_an_empty_depot_brings_nothing_and_says_why() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let run = sim
+        .shop_run()
+        .expect("the bay depot's store and the market shelf");
+    set_units(&mut sim, run.shelf, run.part, 0);
+    set_units(&mut sim, run.cabinet, run.part, 0);
+    let mut tale: Vec<Event> = vec![];
+    let mut told = 0u64;
+    for minute in 1..=2 * 1440 {
+        sim.advance(minute);
+        read_salt(&sim, run.part, &mut told, &mut tale);
+        assert_eq!(sim.stock(run.shelf, run.part), 0, "no salt from nowhere");
+    }
+    sim.check();
+    assert_eq!(tale.len(), 1, "one ask and no walk: {tale:?}");
+    assert_eq!(tale[0].kind, "ask");
+    println!("  {}", tale[0].detail);
+    assert!(
+        tale[0].detail.contains("store is empty, so nobody is sent"),
+        "the ask says why nobody walks: {}",
+        tale[0].detail
+    );
+    // Salt comes into the store, a hand sets out, and the store is emptied
+    // again (another use, out of this slice) before they arrive.
+    set_units(&mut sim, run.cabinet, run.part, 3);
+    let mut carrier = None;
+    let start = sim.s.clock.now;
+    for minute in start + 1..=start + 2 * 1440 {
+        sim.advance(minute);
+        read_salt(&sim, run.part, &mut told, &mut tale);
+        if carrier.is_none()
+            && let Some(e) = tale.iter().find(|e| e.kind == "reserve")
+        {
+            carrier = Some(e.actor);
+            set_units(&mut sim, run.cabinet, run.part, 0);
+        }
+        if tale.iter().any(|e| e.kind == "defer") {
+            break;
+        }
+        assert_eq!(sim.stock(run.shelf, run.part), 0, "no salt from nowhere");
+    }
+    sim.check();
+    for e in &tale {
+        println!(
+            "  m{} {} {}/{}: {}",
+            e.time, sim.s.data.people[e.actor].name, e.system, e.kind, e.detail
+        );
+    }
+    let carrier = carrier.expect("a market hand sets out once the store has salt");
+    let defer = tale
+        .iter()
+        .find(|e| e.kind == "defer")
+        .expect("the empty depot is told");
+    assert_eq!(defer.actor, carrier);
+    assert!(
+        defer.detail.contains("came away with nothing") && defer.detail.contains("store is empty"),
+        "the trace says why nothing came: {}",
+        defer.detail
+    );
+    assert!(
+        !tale
+            .iter()
+            .any(|e| e.kind == "carry" || e.kind == "deliver")
+    );
+    assert_eq!(sim.stock(run.shelf, run.part), 0);
+    assert_eq!(sim.s.stats.restocked, 0);
+    let line = sim.s.orders.iter().find(|o| o.part == run.part).unwrap();
+    assert_eq!(
+        (line.filled, line.carrier, line.batch),
+        (None, None, 0),
+        "the ask stands open for a later walk, holding nothing"
+    );
+    assert_eq!(sim.get(carrier).order, None);
 }

@@ -80,6 +80,12 @@ pub struct Order {
     /// in anybody's pocket, and nothing else can take it.
     #[serde(default)]
     pub reserved: Option<u32>,
+    /// Units of a counted good (not a registry thing) the carrier took off the
+    /// depot's store when they lifted it, and walks home with; zero for a part
+    /// that is `reserved` as one thing and before the goods are lifted. Like
+    /// `reserved`, what it holds is in no container while it is walked.
+    #[serde(default)]
+    pub batch: usize,
 }
 
 /// One craft a resident has asked the very hands that taught them the last to
@@ -701,6 +707,9 @@ pub struct Stats {
     /// own store asked for one.
     #[serde(default)]
     pub supplied: u64,
+    /// Units of counted stock carried from the depot's store to a shop shelf.
+    #[serde(default)]
+    pub restocked: u64,
     /// Crafts a resident asked the very hands that taught them the last to show
     /// them next, at the bench the lesson landed at: counted once each.
     #[serde(default)]

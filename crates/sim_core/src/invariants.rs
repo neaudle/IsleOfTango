@@ -917,6 +917,25 @@ impl Sim {
                     )
                 },
             );
+            a.need(
+                o.batch == 0
+                    || (d
+                        .items
+                        .get(o.part)
+                        .is_some_and(|item| !item.is_individual())
+                        && o.reserved.is_none()),
+                Placement,
+                &who,
+                || {
+                    format!(
+                        "carries {} counted units of a part that is one thing",
+                        o.batch
+                    )
+                },
+            );
+            a.need(o.batch == 0 || o.filled.is_none(), Claim, &who, || {
+                format!("is filled but still holds {} units", o.batch)
+            });
             if let Some(thing) = o.reserved {
                 a.need(self.things.index.contains_key(&thing), Claim, &who, || {
                     format!("has thing {thing} set aside, which no longer exists")

@@ -705,7 +705,11 @@ impl Sim {
             // and the station's own shelf is filled.
             let carried = self.get(i).order;
             if carried.is_some_and(|line| line.from == to) {
-                self.lift_order(i);
+                // A depot with nothing to give sends the keeper away empty
+                // handed: they stand a moment and go back on the clock.
+                if !self.lift_order(i) {
+                    self.start(i, Wait, to, FAIL_PAUSE);
+                }
             } else if carried.is_some_and(|line| line.to == to) {
                 self.fill_order(i);
                 // Putting the lamp down, or keeping it because the shelf is

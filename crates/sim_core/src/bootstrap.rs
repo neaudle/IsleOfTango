@@ -328,6 +328,12 @@ impl Sim {
                     stock[item].count = 4;
                 }
             }
+            // The market's starting reserve is held at the on-island depot.
+            if data.containers[container].key == "bay-ferry-stores" {
+                if let Some(item) = data.item_id("coarse-salt") {
+                    stock[item].count = 8;
+                }
+            }
         }
         if let Some((p, item)) = data
             .people

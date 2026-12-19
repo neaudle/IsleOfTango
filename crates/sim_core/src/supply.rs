@@ -22,6 +22,18 @@
 //! checked against the same roads, weather and room capacities as every other
 //! plan, and carries the part in the order itself, so a tool the depot lends out
 //! for a shift is not also walked over the cape.
+//!
+//! The same book keeps one shop. Lantern Bay's market sells coarse salt off its
+//! own shelf, and the salt it sells comes from the bay depot's store, which is
+//! in the same town. When the shelf runs low, a midnight count writes the ask
+//! in the market clerk's name, and one of the market's own hands walks to the
+//! depot. Counted goods are not registry things, so nothing is set aside when
+//! the walk starts. The depot's store gives up one batch on the minute the
+//! carrier lifts it. That is the only time the depot's stock falls for the
+//! order. The order holds the batch while it is walked. The shelf rises only
+//! when the carrier walks in with it. A depot with nothing to give is not
+//! walked to, and a carrier who finds it empty comes away with nothing. Each
+//! case is written in the island's log with the reason.
 use super::*;
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
@@ -42,6 +54,16 @@ const ROAD_WIND_KMH: u64 = 56;
 /// lamp is the island's own: the ferry depot makes it and hangs it on its own
 /// cabinet, and the tower's lamp and the fog signal are both kept with one.
 const PART: &str = "signal-lamp";
+/// The shop this slice keeps stocked, the counted good it sells off its own
+/// shelf, and the depot store that good is kept in. The shop and the store are
+/// both in Lantern Bay, so the walk never crosses the water.
+const SHOP_ROOM: &str = "bay-market";
+const SHOP_GOOD: &str = "coarse-salt";
+const DEPOT_STORE: &str = "bay-ferry-stores";
+/// The shop asks once its shelf holds fewer units than this.
+const SHOP_LOW: usize = 2;
+/// Units one pair of hands carries from the depot to the shop in one walk.
+const SHOP_BATCH: usize = 4;
 
 /// Where a part is asked at and where it is wanted: the depot and its own
 /// cabinet, the station and its own shelf, every id read from content.
@@ -57,6 +79,13 @@ pub(super) struct Run {
     pub(super) station: Id,
     /// The station's container, which is where the part is put.
     pub(super) shelf: Id,
+    /// The room whose own hands walk the run. `None` means anyone posted to
+    /// the station's district. A shop is restocked by the people who work in it.
+    pub(super) crew: Option<Id>,
+    /// Units of a counted good one walk moves; zero for a part that is one thing.
+    pub(super) batch: usize,
+    /// The station asks once its shelf holds fewer than this.
+    pub(super) low: usize,
 }
 
 /// One line of the order book, named by where it sits. The book only grows,
@@ -97,11 +126,52 @@ impl Sim {
             cabinet,
             station,
             shelf,
+            crew: None,
+            batch: 0,
+            low: 1,
         })
     }
-    /// How many of a part lie in one of the island's own containers.
+    /// The bay market's salt: the depot's store, the market and its own shelf.
+    pub(super) fn shop_run(&self) -> Option<Run> {
+        let d = &self.s.data;
+        let part = d.items.iter().position(|item| item.key == SHOP_GOOD)?;
+        let depot = d.rooms.iter().position(|room| room.key == DEPOT)?;
+        let station = d.rooms.iter().position(|room| room.key == SHOP_ROOM)?;
+        let cabinet = d.containers.iter().position(|c| c.key == DEPOT_STORE)?;
+        let shelf = self.shelf(station)?;
+        (!d.items[part].is_individual()
+            && d.containers[cabinet].room == Some(depot)
+            && d.district(depot) == d.district(station))
+        .then_some(Run {
+            part,
+            depot,
+            cabinet,
+            station,
+            shelf,
+            crew: Some(station),
+            batch: SHOP_BATCH,
+            low: SHOP_LOW,
+        })
+    }
+    /// Every run the order book keeps: the light's lamp, then the market's salt.
+    pub(super) fn supply_runs(&self) -> Vec<Run> {
+        self.supply_run()
+            .into_iter()
+            .chain(self.shop_run())
+            .collect()
+    }
+    /// How many of a part lie in one of the island's own containers: things in
+    /// the registry for a part that is one thing, the counted stack otherwise.
     fn stock(&self, container: Id, part: Id) -> usize {
-        self.parts_in(container, part).len()
+        if self.s.data.items[part].is_individual() {
+            self.parts_in(container, part).len()
+        } else {
+            self.s.container_inventory[container][part].count
+        }
+    }
+    /// Whether an item moves as counted units rather than as registry things.
+    fn counted(&self, part: Id) -> bool {
+        !self.s.data.items[part].is_individual()
     }
     /// The parts lying in one container that no order has spoken for, lowest
     /// serial first.
@@ -189,8 +259,16 @@ impl Sim {
     /// for them. A keeper already carrying a load for a bench carries one thing
     /// at a time.
     pub(super) fn order_offer(&self, i: Id) -> Option<Run> {
-        let run = self.supply_run()?;
-        let (_, line) = self.order_line(&run)?;
+        self.supply_runs()
+            .into_iter()
+            .find(|run| self.offered_run(i, run))
+    }
+    /// Whether this resident is offered the walk for one run. The cape road is
+    /// shut in a gale; a shop's walk stays inside its own town and is not.
+    fn offered_run(&self, i: Id, run: &Run) -> bool {
+        let Some((_, line)) = self.order_line(run) else {
+            return false;
+        };
         let a = self.get(i);
         let mine = a.order.is_some_and(|carried| {
             carried.to == run.station && carried.part == run.part && carried.lifted == Minute::MAX
@@ -198,18 +276,17 @@ impl Sim {
         // The walk carries the depot's own spare, or the spare the order is
         // still holding from a walk that was given up on.
         let ready = line.reserved.is_some() || self.stock(run.cabinet, run.part) > 0;
-        if self.s.data.district(self.s.data.people[i].job) != self.s.data.district(run.station)
-            || line.carrier.is_some_and(|c| c != i)
-            || (a.order.is_some() && !mine)
-            || a.carried.is_some()
-            || (!mine
-                && (!self.road_open()
-                    || !ready
-                    || self.s.data.route_for(i, a.room, run.depot).is_none()))
-        {
-            return None;
-        }
-        Some(run)
+        let job = self.s.data.people[i].job;
+        let posted = match run.crew {
+            Some(room) => job == room,
+            None => self.s.data.district(job) == self.s.data.district(run.station),
+        };
+        let weather = run.crew.is_some() || self.road_open();
+        posted
+            && !line.carrier.is_some_and(|c| c != i)
+            && !(a.order.is_some() && !mine)
+            && a.carried.is_none()
+            && (mine || (weather && ready && self.s.data.route_for(i, a.room, run.depot).is_some()))
     }
     /// The station a lifted part is walking home to, if this resident has one in
     /// their hands: the walk back is the same plan, walked the other way.
@@ -246,13 +323,15 @@ impl Sim {
     /// as history: the shelf running out again after a delivery is a fresh ask,
     /// written once the station is truly out and no order stands open.
     pub(super) fn write_orders(&mut self) {
-        let Some(run) = self.supply_run() else {
-            return;
-        };
+        for run in self.supply_runs() {
+            self.write_order(run);
+        }
+    }
+    fn write_order(&mut self, run: Run) {
         let Some(keeper) = self.station_keeper(&run) else {
             return;
         };
-        if self.order_line(&run).is_some() || self.stock(run.shelf, run.part) > 0 {
+        if self.order_line(&run).is_some() || self.stock(run.shelf, run.part) >= run.low {
             return;
         }
         let (on_shelf, part, at, to) = (
@@ -270,9 +349,20 @@ impl Sim {
             filled: None,
             carrier: None,
             reserved: None,
+            batch: 0,
         });
         let order = self.s.orders.len() as u64;
-        let detail = if on_shelf > 0 {
+        let detail = if run.batch > 0 {
+            let left = self.stock(run.shelf, run.part);
+            let part = part.to_lowercase();
+            if on_shelf > 0 {
+                format!("the {to} is down to {left} {part}: the {at} is asked, it holds {on_shelf}")
+            } else {
+                format!(
+                    "the {to} is down to {left} {part}: the {at} is asked but its store is empty, so nobody is sent"
+                )
+            }
+        } else if on_shelf > 0 {
             format!("the {to} is out of {part}: the {at} is asked for one of its {on_shelf}")
         } else {
             format!("the {to} is out of {part}: the {at} is asked and has none to spare")
@@ -308,7 +398,7 @@ impl Sim {
         // the order is already holding one from a walk that was given up on, in
         // which case there is nothing here to take and the keeper sets out with
         // what the order keeps.
-        if self.line_mut(order).reserved.is_none() {
+        if self.line_mut(order).reserved.is_none() && !self.counted(run.part) {
             self.line_mut(order).reserved = self.parts_in(run.cabinet, run.part).first().copied();
         }
         self.line_mut(order).carrier = Some(i);
@@ -318,6 +408,15 @@ impl Sim {
             self.s.data.rooms[run.station].name.clone(),
         );
         let request = self.get(i).cause;
+        let detail = if self.counted(run.part) {
+            format!(
+                "{}: set out for the {at} to fetch up to {} for the {to}",
+                part.to_lowercase(),
+                run.batch
+            )
+        } else {
+            format!("{part}: spoken for at the {at} for the {to}")
+        };
         self.edit(i).order = Some(CarriedPart {
             part: run.part,
             cabinet: run.cabinet,
@@ -332,7 +431,7 @@ impl Sim {
             "supply",
             "reserve",
             None,
-            format!("{part}: spoken for at the {at} for the {to}"),
+            detail,
             Payload::Supply {
                 order: order.number(),
                 part: run.part,
@@ -371,27 +470,55 @@ impl Sim {
     /// order's keeping now, and the keeper is sent home the way they came, part
     /// in hand. A depot that gave its last to somebody else while the keeper
     /// walked is a walk spent, and the island says so.
-    pub(super) fn lift_order(&mut self, i: Id) {
+    /// Whether the keeper was sent on home; `false` leaves them for the
+    /// caller to set going again.
+    pub(super) fn lift_order(&mut self, i: Id) -> bool {
         let Some(carried) = self.get(i).order.filter(|line| line.lifted == Minute::MAX) else {
-            return;
+            return false;
         };
         let Some((order, line)) = self.order_of(i) else {
-            return;
+            return false;
         };
         let (part, at, to) = (
             self.s.data.items[carried.part].name.clone(),
             self.s.data.rooms[carried.from].name.clone(),
             self.s.data.rooms[carried.to].name.clone(),
         );
-        if line.reserved.is_none() {
+        // A counted good comes off the depot's store now, once: one batch of
+        // what the store holds, or the batch the order already keeps.
+        let counted = self.counted(carried.part);
+        let taken = if !counted {
+            usize::from(line.reserved.is_some())
+        } else if line.batch > 0 {
+            line.batch
+        } else {
+            let wanted = self
+                .supply_runs()
+                .into_iter()
+                .find(|run| run.part == carried.part && run.station == carried.to)
+                .map_or(1, |run| run.batch.max(1));
+            let n = wanted.min(self.stock(carried.cabinet, carried.part));
+            self.s.container_inventory[carried.cabinet][carried.part].count -= n;
+            self.line_mut(order).batch = n;
+            n
+        };
+        if taken == 0 {
             self.edit(i).order = None;
             self.line_mut(order).carrier = None;
+            let why = if counted {
+                format!(
+                    "{}: came away with nothing, the {at}'s store is empty and the {to} still waits",
+                    part.to_lowercase()
+                )
+            } else {
+                format!("{part}: the {to} still waits, the {at} has none left to give")
+            };
             self.log(
                 i,
                 "supply",
                 "defer",
                 None,
-                format!("{part}: the {to} still waits, the {at} has none left to give"),
+                why,
                 Payload::Supply {
                     order: order.number(),
                     part: carried.part,
@@ -401,7 +528,7 @@ impl Sim {
                 },
                 vec![carried.request],
             );
-            return;
+            return false;
         }
         if let Some(t) = line.reserved {
             self.set_place(t, Place::Carried(i));
@@ -416,7 +543,14 @@ impl Sim {
             "supply",
             "carry",
             None,
-            format!("{part}: lifted at the {at} in the keeper's own hands for the {to}"),
+            if counted {
+                format!(
+                    "{taken} {}: lifted from the {at}'s store to carry to the {to}",
+                    part.to_lowercase()
+                )
+            } else {
+                format!("{part}: lifted at the {at} in the keeper's own hands for the {to}")
+            },
             Payload::Supply {
                 order: order.number(),
                 part: carried.part,
@@ -426,7 +560,9 @@ impl Sim {
             },
             vec![carried.request],
         );
-        self.take_postcard(i, carried);
+        if !counted {
+            self.take_postcard(i, carried);
+        }
         let home = carried.to;
         self.run_plan(
             i,
@@ -442,6 +578,7 @@ impl Sim {
                 visit: None,
             },
         );
+        true
     }
 
     /// A resident at the depot can write a greeting for the station keeper
@@ -591,10 +728,30 @@ impl Sim {
             self.s.data.rooms[carried.to].name.clone(),
             self.s.data.rooms[place].name.clone(),
         );
-        let landed = line
-            .reserved
-            .and_then(|t| self.give_part_in(named, place, carried.part, t));
-        if landed.is_some() {
+        let counted = self.counted(carried.part);
+        let units = line.batch;
+        let landed = if counted {
+            // The shelf takes what it has room for. What it has no room for
+            // stays with the order, in the carrier's hands.
+            let room = if named == Id::MAX {
+                0
+            } else {
+                self.s.data.containers[named]
+                    .capacity
+                    .saturating_sub(self.container_load(named))
+            };
+            let put = units.min(room);
+            if put > 0 {
+                self.s.container_inventory[named][carried.part].count += put;
+                self.line_mut(order).batch -= put;
+                self.s.stats.restocked += put as u64;
+            }
+            (put > 0 && put == units).then_some(named)
+        } else {
+            line.reserved
+                .and_then(|t| self.give_part_in(named, place, carried.part, t))
+        };
+        if landed.is_some() && !counted {
             self.line_mut(order).reserved = None;
         }
         let Some(box_) = landed else {
@@ -620,7 +777,9 @@ impl Sim {
         };
         self.line_mut(order).filled = Some(self.s.clock.now);
         self.line_mut(order).carrier = None;
-        self.s.stats.supplied += 1;
+        if !counted {
+            self.s.stats.supplied += 1;
+        }
         let (stock, shelf) = (
             self.stock(box_, carried.part),
             self.s.data.containers[box_].name.clone(),
@@ -631,7 +790,14 @@ impl Sim {
             "supply",
             "deliver",
             None,
-            format!("{part}: carried from the {at} to the {to}, {stock} on the {shelf}"),
+            if counted {
+                format!(
+                    "{units} {}: carried from the {at} to the {to}, {stock} on the {shelf}",
+                    part.to_lowercase()
+                )
+            } else {
+                format!("{part}: carried from the {at} to the {to}, {stock} on the {shelf}")
+            },
             Payload::Supply {
                 order: order.number(),
                 part: carried.part,

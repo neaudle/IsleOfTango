@@ -1,0 +1,5 @@
+key = "bay-ferry-stores"
+name = "Depot stores"
+category = "storage"
+capacity = 16
+location = "bay-ferry"
