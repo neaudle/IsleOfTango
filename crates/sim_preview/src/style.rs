@@ -36,7 +36,7 @@ pub const PAINT: [u32; 6] = [0xa8503e, 0xc29a52, 0x4f7f7c, 0x5f84a2, 0x84403c, 0
 /// weathered dyed tones, three accents (madder red, teal, weld yellow) and
 /// four quiet bases (greyed blue, olive, clay, undyed), per
 /// docs/visual/style/palette.md. Never emissive; the activity-coloured
-/// base disc is what makes a resident read from across the village.
+/// ring separates the activity colour from the resident’s clothes.
 pub const COATS: [u32; 7] = [
     0xd9573a, 0x2f8a8a, 0xd9a441, 0x967a71, 0x6e6a45, 0x7f93a8, 0xdcd3c0,
 ];

@@ -191,12 +191,12 @@ pub(crate) fn spawn(
             Visibility::default(),
         ))
         .with_children(|c| {
-            // The activity disc under the feet, as for the block figures.
+            // The activity ring under the feet, as for the block figures.
             c.spawn((
                 Base(id),
                 Mesh3d(base.clone()),
                 MeshMaterial3d(dress.coat.clone()),
-                Transform::from_xyz(0., 0.04, 0.).with_scale(Vec3::new(1.7, 0.05, 1.7)),
+                crate::scene::activity_marker_transform(),
                 bevy::light::NotShadowCaster,
             ));
             for (piece, prims) in &pieces {

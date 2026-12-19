@@ -885,7 +885,10 @@ pub fn panel(
                 String::new()
             };
             if v.options[10] {
-                txt.push_str(&format!("  {:?}", a.act))
+                if !txt.is_empty() {
+                    txt.push_str(" · ");
+                }
+                txt.push_str(why::act_word(a.act))
             }
             label(
                 &painter,

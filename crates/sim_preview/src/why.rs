@@ -146,7 +146,10 @@ pub fn act_word(act: Act) -> &'static str {
         Act::Talk => "Talking",
         Act::Travel => "Walking",
         Act::Personal => "Passing the time",
-        _ => "Busy",
+        Act::Assist => "Helping",
+        Act::Wake => "Waking up",
+        Act::Wait => "Waiting",
+        Act::Fetch | Act::Supply => "Running an errand",
     }
 }
 

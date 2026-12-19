@@ -13,10 +13,10 @@ pub struct Part {
 }
 #[derive(Component)]
 pub struct Figure(pub usize);
-/// The disc a resident stands on; its colour is what they are doing.
+/// A thin ring at a resident's feet; its colour shows the current activity.
 #[derive(Component)]
 pub struct Base(pub usize);
-/// Paint each resident's base in the style module's colour for their current
+/// Paint each resident's ring in the style module's colour for their current
 /// act, so work, meals, talk, rest and sleep read from across the village.
 pub fn show_activity(
     feed: Res<Feed>,
@@ -34,7 +34,7 @@ pub fn show_activity(
             .or_insert_with(|| {
                 materials.add(StandardMaterial {
                     base_color: color(c),
-                    emissive: color(c).to_linear() * 0.6,
+                    emissive: color(c).to_linear() * 0.16,
                     perceptual_roughness: 0.9,
                     ..default()
                 })
@@ -45,6 +45,12 @@ pub fn show_activity(
         }
     }
 }
+/// The planar mesh faces up and sits a little off the floor to avoid flicker.
+pub fn activity_marker_transform() -> Transform {
+    Transform::from_xyz(0., 0.05, 0.)
+        .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+}
+
 #[derive(Component)]
 pub struct Limb(pub usize, pub f32);
 /// A beast-folk part that idles: `amp` is the side-to-side (tail) and
@@ -1255,6 +1261,8 @@ pub fn setup(
     commands.insert_resource(crate::ambient::PineMesh(pine.clone()));
     let mut cast_scales = crate::cast::Scales(vec![None; d.people.len()]);
     let use_cast = crate::cast::enabled();
+    // Keep activity visible without putting each resident on a solid platform.
+    let marker = meshes.add(Annulus::new(0.49, 0.62));
     for p in &d.people {
         // A modelled design, where this resident has one and its file is
         // there; otherwise the block figures below.
@@ -1278,7 +1286,7 @@ pub fn setup(
                 &mut commands,
                 &server,
                 &mut mat,
-                &rock,
+                &marker,
                 p.id,
                 design,
                 scale,
@@ -1678,15 +1686,11 @@ pub fn setup(
                         });
                     }
                 }
-                // A pawn's base, recoloured by `show_activity` to what the
-                // resident is doing: from across the village a resident is a
-                // bright dot before the body resolves. The only resident
-                // material that glows.
                 c.spawn((
                     Base(p.id),
-                    Mesh3d(rock.clone()),
+                    Mesh3d(marker.clone()),
                     MeshMaterial3d(coat.clone()),
-                    Transform::from_xyz(0., 0.04, 0.).with_scale(Vec3::new(1.7, 0.05, 1.7)),
+                    activity_marker_transform(),
                     bevy::light::NotShadowCaster,
                 ));
                 if !organic {
