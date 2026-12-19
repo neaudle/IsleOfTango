@@ -2,14 +2,28 @@
 
 import runpy
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageStat
 
-scene_verdict = runpy.run_path(str(Path(__file__).with_name("capture-visual.py")))["scene_verdict"]
+capture = runpy.run_path(str(Path(__file__).with_name("capture-visual.py")))
+scene_verdict = capture["scene_verdict"]
+pillow_python = capture["pillow_python"]
 
 
 class CaptureTests(unittest.TestCase):
+    @mock.patch("subprocess.run")
+    @mock.patch("os.access", return_value=True)
+    def test_mac_capture_selects_different_python_with_pillow(self, _access, run):
+        run.side_effect = [mock.Mock(returncode=1), mock.Mock(returncode=0)]
+        installed = ("/bin/python3", "/first/python3", "/second/python3")
+        self.assertIsNone(pillow_python("/bin/python3", "win32", installed))
+        run.assert_not_called()
+        self.assertEqual(pillow_python("/bin/python3", "darwin", installed), "/second/python3")
+        self.assertEqual([call.args[0][0] for call in run.call_args_list], list(installed[1:]))
+        self.assertTrue(all(call.args[0][1] == "-I" for call in run.call_args_list))
+
     def test_flat_world_with_busy_hud(self):
         frame = Image.new("RGB", (320, 200), "#4788bd")
         draw = ImageDraw.Draw(frame)

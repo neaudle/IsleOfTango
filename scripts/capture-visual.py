@@ -10,7 +10,38 @@ reported as FAIL and the script exits non-zero. Appearance is still judged by
 looking at the images; this only catches missing assets and rendering failures.
 """
 import subprocess, sys, os, pathlib
-from PIL import Image
+
+MAC_PYTHONS = ("/opt/homebrew/bin/python3", "/usr/local/bin/python3")
+
+
+def pillow_python(executable, platform, installed=MAC_PYTHONS):
+    """Find an already-installed Mac Python with Pillow without changing PATH."""
+    if platform != "darwin":
+        return None
+    for python in installed:
+        if not os.access(python, os.X_OK) or os.path.realpath(python) == os.path.realpath(executable):
+            continue
+        probe = subprocess.run([python, "-I", "-c", "from PIL import Image"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if probe.returncode == 0:
+            return python
+    return None
+
+
+def load_image():
+    try:
+        from PIL import Image
+    except ModuleNotFoundError as exc:
+        if exc.name != "PIL":
+            raise
+        python = pillow_python(sys.executable, sys.platform)
+        if python:
+            # Apple's command-line Python may be running the service even when
+            # the machine has Pillow in Homebrew. Keep the same scene and cwd.
+            os.execv(python, [python, "-I", os.path.abspath(__file__), *sys.argv[1:]])
+        raise SystemExit("Capture needs Pillow. Run this script with a Python that already has it installed.") from exc
+    return Image
+
 
 SCENES = {
     # name: (seed, minute, preview args, produced file)
@@ -81,6 +112,7 @@ def scene_verdict(im):
 
 
 def main():
+    Image = load_image()
     args = sys.argv[1:]
     exe, out = "target/debug/sim_preview.exe", "docs/visual"
     if exe.endswith(".exe") and os.name != "nt":
