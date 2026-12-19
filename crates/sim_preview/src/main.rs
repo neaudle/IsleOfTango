@@ -7,6 +7,7 @@ mod cast;
 mod cast_data;
 mod cc0;
 mod exterior;
+mod feedback;
 mod ferry;
 mod figure;
 mod furniture;
@@ -232,6 +233,7 @@ fn main() {
     }
     app.insert_resource(feed)
         .init_resource::<View>()
+        .init_resource::<feedback::Feedback>()
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
@@ -298,6 +300,7 @@ fn main() {
             )
                 .chain(),
         )
+        .add_systems(Update, feedback::capture.after(capture))
         .add_systems(
             Update,
             (
@@ -308,7 +311,10 @@ fn main() {
                 scene::sway,
             ),
         )
-        .add_systems(EguiPrimaryContextPass, (panel::panel, observer::ui).chain())
+        .add_systems(
+            EguiPrimaryContextPass,
+            (panel::panel, observer::ui, feedback::ui).chain(),
+        )
         .run();
 }
 /// Longest a capture may take, in seconds, counted from the first frame on which

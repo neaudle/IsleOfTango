@@ -61,3 +61,5 @@ See the [build and test guide](BUILD.md#verification-tiers).
 - Check formatting and compilation with `python3 scripts/verify.py check`.
 - Run unit tests for changed crates with `python3 scripts/verify.py unit`.
 - View progress and recent results with `python3 scripts/verify.py status`.
+
+- [Preview feedback](FEEDBACK.md): send a private in-game note with a marked screenshot.

@@ -633,6 +633,7 @@ pub fn panel(
     feed: Res<Feed>,
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
+    mut feedback: ResMut<feedback::Feedback>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
     mut styled: Local<bool>,
@@ -798,6 +799,9 @@ pub fn panel(
                         "Use simulated daylight and fog; turn off for constant survey lighting",
                     );
                 ui.toggle_value(&mut v.inspect, "Inspector");
+                if ui.button("Feedback").clicked() {
+                    feedback.open();
+                }
                 ui.checkbox(&mut v.roofs, "Roofs");
                 if ui.button("Top").clicked() {
                     v.tilt = 1.57;
