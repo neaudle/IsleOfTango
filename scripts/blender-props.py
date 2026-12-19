@@ -8,8 +8,9 @@ the Python console or the Blender MCP:
 
 Everything is built from boxes, extruded outlines and lathed rings made in
 this file: no imported, generated or textured parts. Each batch gets its own
-scene (`TangoHome`, `TangoFood`), is exported to
-crates/sim_preview/assets/models/tango/<batch>/<name>.glb, rendered to
+scene (`TangoHome`, `TangoFood`, `TangoHousehold`), is exported to
+crates/sim_preview/assets/models/tango/<folder>/<name>.glb (FOLDERS names
+the folder when it is not the batch), rendered to
 docs/visual/blender-props/<batch>.png and saved, scene only, to
 assets/blend/<batch>.blend.
 Later batches add a function to BATCHES and reuse Model, the palette and the
@@ -56,6 +57,9 @@ PALETTE = {
     "salt": 0xEFEBE2,
     "berry": 0x5E3A5E,
     "beet": 0x7A3348,
+    # Batch 3, household goods.
+    "driftwood": 0xA89F8E,
+    "tar": 0x3A332E,
 }
 
 
@@ -149,6 +153,16 @@ class Model:
         b = [self.bm.verts.new((cx + (x - cx) * inset, cy + (y - cy) * inset, z1)) for x, y in pts]
         self._face(a, key)
         self._face(b, key)
+        n = len(pts)
+        for i in range(n):
+            self._face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], key)
+
+    def prism(self, key, pts, y0, y1, ends=None):
+        """An (x, z) outline extruded from y0 to y1; `ends` colours the caps."""
+        a = [self.bm.verts.new((x, y0, z)) for x, z in pts]
+        b = [self.bm.verts.new((x, y1, z)) for x, z in pts]
+        self._face(a, ends or key)
+        self._face(b, ends or key)
         n = len(pts)
         for i in range(n):
             self._face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], key)
@@ -544,6 +558,153 @@ def meal_skillet():
     return m
 
 
+# --- Batch 3: household goods -----------------------------------------------
+# Hand-sized things, so parts go below 0.08 m; nothing is thinner than 0.01 m.
+# Round parts are lathed with 8 or 12 sides; a lathe's flat sides face the
+# axes, so R(width, n) gives the ring radius for a wanted width.
+
+
+def cooking_pot():
+    # 0157-cooking-pot.toml, "Iron cooking pot": 0.45 over the handles.
+    m = Model("cooking_pot")
+    r = R(0.37, 8)
+    m.lathe("iron", (0, 0, 0), [(r * 0.7, 0), (r * 0.96, 0.06), (r, 0.16), (r * 0.92, 0.245)], 8, caps=("iron", None))
+    # Lid: a lip band and a low dome, creased where they meet.
+    m.lathe("lead", (0, 0, 0), [(r, 0.245), (r, 0.268)], 8)
+    m.lathe("lead", (0, 0, 0), [(r, 0.268), (r * 0.5, 0.31)], 8, caps=(None, "lead"))
+    m.box("oak", (0, 0, 0.33), (0.07, 0.07, 0.04), taper=(0.8, 0.8))
+    for s in (-1, 1):
+        m.box("iron", (s * 0.2, 0, 0.2), (0.05, 0.11, 0.03))
+    return m
+
+
+def straw_broom():
+    # 0158-straw-broom.toml: standing on its straw, handle up.
+    m = Model("straw_broom")
+    m.box("timber", (0, 0, 0.96), (0.04, 0.04, 1.08))
+    # Three straw bundles fanned out from the binding.
+    m.box("ochre", (0, 0, 0.22), (0.13, 0.12, 0.44), taper=(0.6, 0.6))
+    for s in (-1, 1):
+        m.prism(
+            "ochre",
+            [(s * 0.06, 0.012), (s * 0.175, 0), (s * 0.175, 0.06), (s * 0.045, 0.43), (s * 0.01, 0.43)],
+            -0.05,
+            0.05,
+        )
+    for z in (0.3, 0.4):
+        w = 0.19 if z < 0.35 else 0.12
+        m.box("red", (0, 0, z), (w, 0.11, 0.035))
+    m.box("oak", (0, 0, 0.47), (0.08, 0.07, 0.08), taper=(0.6, 0.7))
+    return m
+
+
+def wash_basin():
+    # 0159-wash-basin.toml, "Tin wash basin": a rolled rim and water in it.
+    m = Model("wash_basin")
+    r = R(0.6, 12)
+    m.lathe("lead", (0, 0, 0), [(r * 0.68, 0), (r * 0.74, 0.02), (r, 0.19)], 12, caps=("lead", None))
+    m.lathe("lead", (0, 0, 0), [(r, 0.19), (r, 0.22)], 12)
+    m.lathe("lead", (0, 0, 0), [(r, 0.22), (r * 0.9, 0.22)], 12, smooth=False)
+    m.lathe("lead", (0, 0, 0), [(r * 0.9, 0.22), (r * 0.74, 0.1)], 12, caps=(None, "pane"))
+    return m
+
+
+def mending_kit():
+    # 0160-mending-kit.toml, "Needle and awl roll": the box it is kept in,
+    # with a spool of thread, an awl and a folded patch on the lid.
+    m = Model("mending_kit")
+    m.box("oak", (0, 0, 0.04), (0.33, 0.23, 0.08))
+    m.box("timber", (0, 0, 0.09), (0.35, 0.25, 0.02))
+    m.box("iron", (0, -0.12, 0.07), (0.05, 0.02, 0.04))
+    c = (-0.09, 0.02, 0.1)
+    m.lathe("cream", c, [(0.04, 0), (0.04, 0.01)], 6, caps=(None, "cream"), smooth=False)
+    m.lathe("red", c, [(0.03, 0.01), (0.03, 0.04)], 6, smooth=False)
+    m.lathe("cream", c, [(0.04, 0.04), (0.04, 0.05)], 6, caps=("cream", "cream"), smooth=False)
+    m.box("teal", (0.08, 0.04, 0.11), (0.12, 0.1, 0.02))
+    m.box("oak", (0.02, -0.07, 0.11), (0.07, 0.025, 0.02))
+    m.box("iron", (0.1, -0.07, 0.108), (0.09, 0.012, 0.012))
+    return m
+
+
+def whetstone():
+    # 0161-whetstone.toml, "River whetstone": the stone bedded in its block.
+    m = Model("whetstone")
+    m.box("oak", (0, 0, 0.025), (0.3, 0.1, 0.05))
+    for s in (-1, 1):
+        m.box("timber", (s * 0.13, 0, 0.065), (0.04, 0.1, 0.03))
+    m.box("rock", (0, 0, 0.06), (0.22, 0.075, 0.02))
+    m.box("rock", (0, 0, 0.085), (0.22, 0.075, 0.03), taper=(0.94, 0.72))
+    return m
+
+
+def stove_wood():
+    # 0165-stove-wood.toml, "Split stove wood": four rows of split driftwood,
+    # ends to the front. Weathered grey outside, paler where it was split.
+    m = Model("stove_wood")
+    h = 0.15
+    k = 0
+    for row, (count, width) in enumerate(((4, 0.9), (4, 0.84), (3, 0.64), (2, 0.42))):
+        z = row * h
+        w = width / count
+        for i in range(count):
+            x = -width / 2 + i * w
+            g = 0.008 if 0 < i else 0
+            e = 0.008 if i < count - 1 else 0
+            lean = ((i * 7 + row * 3) % 5 - 2) * 0.012
+            long = 0.5 if (row, i) in ((0, 1), (2, 2)) else 0.46 if (i + row) % 3 == 0 else 0.42
+            y = 0 if long == 0.5 else ((i * 5 + row * 2) % 4 - 1.5) * 0.012
+            kind = (i * 2 + row) % 3
+            if kind == 0:  # half log, flat side down
+                pts = [(x + g, z), (x + w - e, z), (x + w * 0.8 + lean, z + h), (x + w * 0.24 + lean, z + h)]
+            elif kind == 1:  # wedge
+                pts = [(x + g, z), (x + w - e, z), (x + w / 2 + lean, z + h)]
+            else:  # quarter, leaning on its neighbour
+                pts = [(x + g, z), (x + w - e, z), (x + w * 0.86, z + h * 0.62), (x + w * 0.2 + lean, z + h)]
+            m.prism(("driftwood", "rock")[k % 2], pts, y - long / 2, y + long / 2, ends=("gutskin", "timber", "gutskin")[k % 3])
+            k += 1
+    return m
+
+
+def lye_soap():
+    # 0162-lye-soap.toml: two bars on a small dish.
+    m = Model("lye_soap")
+    m.box("teal", (0, 0, 0.006), (0.12, 0.07, 0.012))
+    m.box("teal", (0, 0, 0.022), (0.17, 0.1, 0.02), taper=(0.2 / 0.17, 1.2))
+    m.box("cream", (-0.03, 0.005, 0.045), (0.1, 0.065, 0.026), rot=(0, 0, 8), taper=(0.9, 0.86))
+    m.box("gutskin", (0.035, -0.008, 0.058), (0.095, 0.06, 0.026), rot=(0, -14, -24), taper=(0.9, 0.86))
+    return m
+
+
+def tarred_twine():
+    # 0163-tarred-twine.toml: three turns of dark cord, tied, one end loose.
+    m = Model("tarred_twine")
+    r = R(0.3, 8)
+    for i in range(3):
+        z = i * 0.047
+        m.lathe(
+            "tar",
+            (0, 0, z),
+            [(r * 0.84, 0), (r, 0.0235), (r * 0.84, 0.047)],
+            8,
+            caps=("tar" if i == 0 else None, None),
+        )
+    m.lathe("tar", (0, 0, 0), [(r * 0.84, 0.141), (r * 0.4, 0.09)], 8, caps=(None, "tar"))
+    m.box("ochre", (0, -0.118, 0.075), (0.045, 0.05, 0.15))
+    return m
+
+
+def tool_oil():
+    # 0164-tool-oil.toml: a thumb oiler; the spout leans to the front.
+    m = Model("tool_oil")
+    r = R(0.15, 8)
+    m.lathe("lead", (0, 0, 0), [(r * 0.94, 0), (r, 0.012), (r, 0.11)], 8, caps=("lead", None))
+    m.lathe("lead", (0, 0, 0), [(r, 0.11), (r * 0.62, 0.15), (r * 0.3, 0.165)], 8)
+    m.lathe("ochre", (0, 0, 0), [(r * 0.34, 0.16), (r * 0.34, 0.185)], 8, caps=(None, "ochre"))
+    m.bar("ochre", (0, 0, 0.18), (0, -0.06, 0.275), 0.016)
+    m.box("red", (0, -r * math.cos(math.pi / 8) + 0.002, 0.06), (0.05, 0.012, 0.045))
+    return m
+
+
 # name -> (builder, place in the batch scene)
 BATCHES = {
     "home": [
@@ -569,13 +730,28 @@ BATCHES = {
         (meal_flatbread, (0.55, -0.15, 0)),
         (meal_skillet, (1.2, -0.15, 0)),
     ],
+    "household": [
+        (straw_broom, (-1.25, 0.75, 0)),
+        (stove_wood, (-0.35, 0.8, 0)),
+        (wash_basin, (0.75, 0.75, 0)),
+        (cooking_pot, (-1.2, -0.1, 0)),
+        (mending_kit, (-0.6, -0.1, 0)),
+        (tarred_twine, (-0.05, -0.1, 0)),
+        (whetstone, (0.45, -0.1, 0)),
+        (tool_oil, (0.85, -0.1, 0)),
+        (lye_soap, (1.2, -0.1, 0)),
+    ],
 }
 
 # batch -> (camera ortho scale, point the camera looks at)
 STAGES = {
     "home": (15.5, (-1.7, 2.3, 1.6)),
     "food": (3.1, (0.02, 0.22, 0.12)),
+    "household": (3.7, (-0.05, 0.5, 0.42)),
 }
+
+# batch -> GLB folder, where it differs from the batch name
+FOLDERS = {"household": "goods"}
 
 
 def build(root, batch):
@@ -652,7 +828,7 @@ def export(root, batch, scene, report):
             # Location is the only transform, and it is zero for the export.
             bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
             bpy.ops.export_scene.gltf(
-                filepath=f"{root}/crates/sim_preview/assets/models/tango/{batch}/{row['name']}.glb",
+                filepath=f"{root}/crates/sim_preview/assets/models/tango/{FOLDERS.get(batch, batch)}/{row['name']}.glb",
                 export_format="GLB",
                 export_yup=True,
                 use_selection=True,

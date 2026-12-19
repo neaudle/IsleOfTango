@@ -150,26 +150,79 @@ model carries one of them at most.
 | `tango_berry` | Preserve, flatbread dots (accent) | `#5e3a5e` |
 | `tango_beet` | Pie filling, skillet beet (accent) | `#7a3348` |
 
+## Batch 3: household goods
+
+![The nine household goods](household.png)
+
+`household.png` is a Blender (Eevee) render of the batch. Back row: straw
+broom, split stove wood, wash basin. Front row: cooking pot, mending kit,
+tarred twine, whetstone, tool oil, lye soap.
+
+These items exist in `content/items/equipment/` and `content/items/supplies/`,
+but the preview does not draw any of them yet: no code loads
+`models/tango/goods/`. Same rules as the food batch (one mesh, origin at the
+floor centre, front on +Z, metallic 0, roughness 0.9, at most 150
+triangles). The pot, basin, twine and oiler are smooth-shaded 8- or 12-sided
+lathes; the rest is flat. Sizes are width x depth x height in metres, read
+back from the exported files.
+
+| File | Size | Triangles | Materials | Represents | Content file |
+| --- | --- | ---: | ---: | --- | --- |
+| `goods/cooking_pot.glb` | 0.45 x 0.37 x 0.35 | 128 | 3 | An iron pot with a lead lid, an oak knob and two lugs | `content/items/equipment/0157-cooking-pot.toml` |
+| `goods/straw_broom.glb` | 0.35 x 0.12 x 1.50 | 92 | 4 | A straw broom standing on its fanned straw, bound twice in red | `content/items/equipment/0158-straw-broom.toml` |
+| `goods/wash_basin.glb` | 0.60 x 0.60 x 0.22 | 140 | 2 | A tin wash basin with a rolled rim and water in it | `content/items/equipment/0159-wash-basin.toml` |
+| `goods/mending_kit.glb` | 0.35 x 0.26 x 0.15 | 120 | 6 | A mending box with a spool of red thread, an awl and a folded teal patch on the lid | `content/items/equipment/0160-mending-kit.toml` |
+| `goods/whetstone.glb` | 0.30 x 0.10 x 0.10 | 60 | 3 | A river whetstone bedded in an oak block | `content/items/equipment/0161-whetstone.toml` |
+| `goods/stove_wood.glb` | 0.90 x 0.50 x 0.60 | 140 | 4 | Four rows of split driftwood, cut ends to the front | `content/items/supplies/0165-stove-wood.toml` |
+| `goods/lye_soap.glb` | 0.20 x 0.12 x 0.08 | 48 | 3 | Two bars of soap on a teal dish | `content/items/supplies/0162-lye-soap.toml` |
+| `goods/tarred_twine.glb` | 0.30 x 0.30 x 0.15 | 136 | 2 | Three turns of dark tarred cord, tied with an ochre band | `content/items/supplies/0163-tarred-twine.toml` |
+| `goods/tool_oil.glb` | 0.15 x 0.15 x 0.28 | 116 | 3 | A lead thumb oiler with an ochre spout leaning to the front and a red label | `content/items/supplies/0164-tool-oil.toml` |
+
+### Notes for whoever places them
+
+- **Play zoom.** At the 22 m room view the pot, basin, stove wood and broom
+  read on their own; the whetstone, soap, oiler, twine and mending kit come
+  out a few pixels wide. Show them at true size on a table or shelf, where
+  they read as clutter, or in a close view. Don't scale up only the small
+  ones: next to the true-size stove and table they would look wrong.
+- **Off-centre origins.** The oiler's spout and the mending kit's latch stick
+  out to the front, so the bounding-box origin is 0.002 m off the body
+  centre: too little to matter when placing them.
+- **Hand-sized parts.** The broom handle (0.04 m), the awl, twine band and
+  spout are hand-sized.
+
+### Colours
+
+Batch 1 colours are reused, with two new ones, pulled to saturation 0.36 at
+most like the rest:
+
+| Material | Used for | Base value |
+| --- | --- | --- |
+| `tango_driftwood` | Weathered stove wood | `#a89f8e` |
+| `tango_tar` | Tarred twine | `#3a332e` |
+
 ## Checking
 
 ```sh
 python scripts/verify.py unit -p sim_preview tango_models_home
 python scripts/verify.py unit -p sim_preview tango_models_food
+python scripts/verify.py unit -p sim_preview tango_models_household
 ```
 
 `crates/sim_preview/src/tango_models.rs` reads each GLB's JSON chunk and
 checks: at most 250 triangles, bounds within 5% of the size in its table,
 lowest point within 0.01 m of y = 0, origin centred in X and Z, and
 `metallicFactor` 0 on every material. Later batches add their own test and
-table and reuse `tango_models::check`; the food batch uses `check_within` for
-its 150-triangle budget.
+table and reuse `tango_models::check`; the food and household batches use
+`check_within` for their 150-triangle budget.
 
 ## Rebuilding the models
 
 Each batch has its own source: `assets/blend/home.blend` (scene `TangoHome`)
-and `assets/blend/food.blend` (scene `TangoFood`, the ten foods in the
-`TangoFood` collection in two rows, the stage in `TangoFoodStage`). Both are
-laid out the same way; the home file is described here.
+`assets/blend/food.blend` (scene `TangoFood`, the ten foods in the
+`TangoFood` collection in two rows, the stage in `TangoFoodStage`) and
+`assets/blend/household.blend` (scene `TangoHousehold`). All are laid out
+the same way; the home file is described here.
 
 The source is `assets/blend/home.blend`, saved uncompressed. It opens on the
 `TangoHome` scene: the nine objects are in the `TangoHome` collection, laid
@@ -187,6 +240,7 @@ ROOT = "<checkout>"; BATCH = "home"
 exec(open(ROOT + "/scripts/blender-props.py").read())
 ```
 
-Use `BATCH = "food"` for the food batch. It rebuilds the `TangoHome` scene, exports the nine GLB files with
+Use `BATCH = "food"` for the food batch and `BATCH = "household"` for the
+household goods, which export to `goods/` (see `FOLDERS` in the script). It rebuilds the `TangoHome` scene, exports the nine GLB files with
 `bpy.ops.export_scene.gltf(export_format="GLB", export_yup=True)`, renders
 `home.png` and writes the scene to `assets/blend/home.blend`.

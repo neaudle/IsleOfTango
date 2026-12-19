@@ -131,3 +131,23 @@ fn tango_models_food() {
         150,
     );
 }
+
+/// Batch 3, docs/visual/blender-props/README.md: hand-sized household goods,
+/// width x height x depth, at most 150 triangles each.
+#[test]
+fn tango_models_household() {
+    check_within(
+        &[
+            ("goods/cooking_pot.glb", [0.45, 0.35, 0.37]),
+            ("goods/straw_broom.glb", [0.35, 1.5, 0.12]),
+            ("goods/wash_basin.glb", [0.6, 0.22, 0.6]),
+            ("goods/mending_kit.glb", [0.35, 0.15, 0.25]),
+            ("goods/whetstone.glb", [0.3, 0.1, 0.1]),
+            ("goods/stove_wood.glb", [0.9, 0.6, 0.5]),
+            ("goods/lye_soap.glb", [0.2, 0.08, 0.12]),
+            ("goods/tarred_twine.glb", [0.3, 0.15, 0.3]),
+            ("goods/tool_oil.glb", [0.15, 0.28, 0.15]),
+        ],
+        150,
+    );
+}
