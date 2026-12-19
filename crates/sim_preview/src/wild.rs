@@ -7,6 +7,15 @@ use bevy::prelude::*;
 
 const FRUIT_MARKERS: usize = 36;
 
+/// Use the last leg of the walk so the post marks the arrival side, not north.
+fn trail_marker(at: Vec3, from: Vec3) -> Vec3 {
+    let toward = Vec3::new(from.x - at.x, 0., from.z - at.z)
+        .try_normalize()
+        .unwrap_or(Vec3::Z);
+    let side = Vec3::new(toward.z, 0., -toward.x);
+    toward * 10. + side * 4.5
+}
+
 #[derive(Component)]
 pub(crate) struct WildFruit {
     resource: usize,
@@ -42,6 +51,28 @@ pub(crate) fn fruit_stock(feed: Res<Feed>, mut fruit: Query<(&WildFruit, &mut Vi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trail_marker_sits_beside_each_real_approach() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let d = &sim.state().data;
+        let mut found = 0;
+        for town in &d.settlements {
+            let Some(key) = &town.trail else { continue };
+            let j = d.rooms.iter().position(|r| &r.key == key).unwrap();
+            let at = center(&d.rooms[j]);
+            let from = crate::scene::world(d.anchor(d.rooms[j].parent));
+            let toward = (from - at).with_y(0.).normalize();
+            let mark = trail_marker(at, from);
+            assert!((mark.dot(toward) - 10.).abs() < 0.001, "{key}");
+            assert!(
+                ((mark - 10. * toward).length() - 4.5).abs() < 0.001,
+                "{key}"
+            );
+            found += 1;
+        }
+        assert!(found >= 3);
+    }
 
     #[test]
     fn fruit_markers_are_bounded_and_monotonic() {
@@ -113,6 +144,8 @@ pub fn build(
         paint(0xb9ab94),
         paint(0x5b4636),
     );
+    let waymark = paint(0xb66f44);
+    let wall_cap = paint(0x646b66);
     for t in &d.settlements {
         for (key, shore) in [(&t.trail, false), (&t.shore, true)] {
             let Some(j) = key
@@ -134,29 +167,39 @@ pub fn build(
             let yaw = Quat::from_rotation_y(d.yaw(j) as f32);
             let mut put =
                 |m: &Handle<Mesh>, mat: &Handle<StandardMaterial>, p: Vec3, q: Quat, s: Vec3| {
+                    let mut position = at + yaw * p;
+                    if !shore {
+                        position.y =
+                            feed.ground.height(position.x as f64, position.z as f64) as f32 + p.y;
+                    }
                     commands.spawn((
                         Mesh3d(m.clone()),
                         MeshMaterial3d(mat.clone()),
                         Transform {
-                            translation: at + yaw * p,
+                            translation: position,
                             rotation: yaw * q,
                             scale: s,
                         },
                     ));
                 };
             let id = Quat::IDENTITY;
-            // A trail post with its sign, where the walk arrives.
+            // Mark the last approach, offset from the walking line.
+            let marker = if shore {
+                Vec3::new(14., 0., -10.)
+            } else {
+                yaw.inverse() * trail_marker(at, crate::scene::world(d.anchor(r.parent)))
+            };
             put(
                 &cube,
                 &post,
-                Vec3::new(14., 1.2, -10.),
+                marker + Vec3::Y * 1.2,
                 id,
                 Vec3::new(0.3, 2.4, 0.3),
             );
             put(
                 &cube,
-                &wood,
-                Vec3::new(14., 2.1, -10.),
+                if shore { &wood } else { &waymark },
+                marker + Vec3::Y * 2.1,
                 id,
                 Vec3::new(2.0, 0.6, 0.15),
             );
@@ -207,6 +250,30 @@ pub fn build(
                     );
                 }
             } else {
+                // A worn gravel patch makes the rest stop a place, not a row of props.
+                put(
+                    &rock,
+                    &stone,
+                    Vec3::new(-10.1, 0.035, 9.55),
+                    id,
+                    Vec3::new(10.2, 0.14, 5.7),
+                );
+                // A low dry-stone windbreak gives the bench a sheltered side.
+                // Leave the ends open and the trail itself clear.
+                for course in 0..3 {
+                    for i in if course == 2 { 1..5 } else { 0..6 } {
+                        let x = -14.3 + i as f32 * 1.55 + course as f32 * 0.46;
+                        let z = 11.2 - if i == 0 || i == 5 { 0.48 } else { 0. };
+                        let a = (i * 7 + course * 3) as f32 * 0.53;
+                        put(
+                            &rock,
+                            if course == 0 { &stone } else { &wall_cap },
+                            Vec3::new(x, 0.25 + course as f32 * 0.43, z),
+                            Quat::from_rotation_y(a),
+                            Vec3::new(1.85, 0.68, 1.27 + (i % 3) as f32 * 0.12),
+                        );
+                    }
+                }
                 // A cairn on the high ground.
                 for (k, s) in [2.6, 1.9, 1.2].into_iter().enumerate() {
                     put(

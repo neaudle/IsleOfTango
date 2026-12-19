@@ -865,7 +865,24 @@ egui::ComboBox::from_id_salt("pick").selected_text(&d.people[v.selected].name).s
 for p in &d.people{if ui.selectable_label(p.id==v.selected,&p.name).clicked(){select(v,feed,p.id)}}});
 if let Some(j)=v.room{
 let r=&d.rooms[j];ui.heading(&r.name);
-if ui.button("Frame room").clicked(){focus(v,center(r),52.);}
+let trail = d.settlements.iter().any(|town| town.trail.as_ref() == Some(&r.key));
+if ui.button(if trail { "Frame trail stop" } else { "Frame room" }).clicked(){focus(v,center(r),52.);}
+if trail {
+    let approach = &d.rooms[r.parent];
+    let distance = d.leg(r.parent, j).points().windows(2)
+        .map(|pts| world(pts[0]).distance(world(pts[1])))
+        .sum::<f32>();
+    ui.label(format!("Sheltered bench · {distance:.0} m from {}", approach.name));
+    if ui.link(format!("Go to {}", approach.name)).clicked() {
+        v.room = Some(r.parent);
+        focus(v, center(approach), 52.);
+    }
+    for (i, patch) in d.resources.iter().enumerate().filter(|(_, patch)| patch.work == j) {
+        if let Some(stock) = f.resources.get(i) {
+            ui.label(format!("{}: {} kg available", patch.name, stock.source));
+        }
+    }
+}
 let n=f.poses.iter().filter(|a|a.room==j).count();
 ui.label(format!("{}\n{} C\n{}: {}\nOccupants {n}/{}",r.building,f.temp[j],d.people[v.selected].name,if d.can_enter(v.selected,j){"admitted"}else{"no access"},r.capacity));
 ui.collapsing("Diagnostics",|ui|{ui.label(format!("#{}   {:?}\n{} x {} m   elevation {} m\n{:?} access   inbound {}",j,r.portal,r.width,r.depth,r.z,r.rule(),f.reserved[j]));});
