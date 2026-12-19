@@ -139,8 +139,13 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
             Payload::Activity {
                 act: Act::Travel, ..
             } if e.kind == "complete" => format!("{a} arrived at {}.", d.rooms[e.room].name),
-            Payload::Supply { part, .. } if e.kind == "deliver" => {
-                format!("{a} delivered the {}.", d.items[part].name)
+            Payload::Supply { part, to, .. } if e.kind == "deliver" => {
+                format!(
+                    "{a} delivered the {} to {} at {}.",
+                    d.items[part].name,
+                    d.rooms[to].name,
+                    d.settlements[d.district(to)].name
+                )
             }
             Payload::Craft { item, .. } => format!("{a} made {}.", d.items[item].name),
             Payload::Deliver { resource, kg, .. } => {

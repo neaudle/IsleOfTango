@@ -25,6 +25,7 @@ pub struct Pose {
     pub hobby: Option<Id>,
     /// The duty the current shift is spent on, while the resident is at work.
     pub duty: Option<Id>,
+    pub order: Option<sim_core::CarriedPart>,
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
     pub tools: usize,
     pub meals: usize,
@@ -110,6 +111,23 @@ impl Frame {
             .map(|p| {
                 let a = s.get(p.id);
                 let dest = a.plan.as_ref().map_or(a.target, |q| q.to);
+                // A saved assignment can outlive the physical pickup. Check
+                // the order's own serial before presenting it as in hand.
+                let order = a.order.filter(|trip| {
+                    trip.lifted == u64::MAX
+                        || s.state().orders.iter().any(|line| {
+                            line.carrier == Some(p.id)
+                                && line.filled.is_none()
+                                && line.part == trip.part
+                                && line.station == trip.to
+                                && line
+                                    .reserved
+                                    .and_then(|serial| s.thing(serial))
+                                    .is_some_and(|thing| {
+                                        thing.place == sim_core::Place::Carried(p.id)
+                                    })
+                        })
+                });
                 Pose {
                     room: a.room,
                     seat: a.seat,
@@ -120,6 +138,7 @@ impl Frame {
                     partner: a.partner,
                     hobby: a.session,
                     duty: a.duty.filter(|_| a.act == Act::Work),
+                    order,
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal"),
                     clothing: held(&s.state().data, &a.inventory, "clothing"),

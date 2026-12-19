@@ -537,7 +537,10 @@ impl Sim {
     /// A resident leaving a room hangs the room's tools back where they came from.
     pub(super) fn return_tools(&mut self, i: Id, room: Id) {
         for t in self.carried_things(i) {
-            if self.held_for_repair(i, t)
+            // A station order's part leaves the depot as cargo, even when
+            // the depot is also the workplace that normally keeps this tool.
+            if self.spoken_for(t)
+                || self.held_for_repair(i, t)
                 || self
                     .get(i)
                     .workshop_task

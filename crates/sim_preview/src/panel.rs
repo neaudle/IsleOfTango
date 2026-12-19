@@ -14,6 +14,92 @@ fn label(p: &egui::Painter, at: Pos2, text: &str, c: C) {
     );
     p.galley(rect.min, g, c);
 }
+
+fn supply_travel_leg(
+    d: &sim_core::Content,
+    f: &bridge::Frame,
+    fleet: &ferry::Fleet,
+    i: usize,
+) -> String {
+    let a = &f.poses[i];
+    let next = &d.rooms[a.target].name;
+    if let Some((s, _)) = fleet.passenger(i) {
+        let destination = &d.settlements[d.district(s.id.to)].name;
+        format!("{} · {destination}", s.phase())
+    } else if let Some(serial) = a.boat
+        && boat::on_sea_leg(d, a)
+    {
+        match f.vessels.iter().find(|boat| boat.serial == serial) {
+            Some(boat) => format!("Aboard {} to {next}", boat.name),
+            None => format!("Sailing to {next}"),
+        }
+    } else {
+        format!("Walking to {next}")
+    }
+}
+
+fn supply_caption(
+    d: &sim_core::Content,
+    f: &bridge::Frame,
+    fleet: &ferry::Fleet,
+    i: usize,
+) -> Option<(String, String)> {
+    let a = &f.poses[i];
+    let trip = a.order?;
+    let item = &d.items[trip.part].name;
+    let depot = &d.containers[trip.cabinet].name;
+    let station = &d.rooms[trip.to].name;
+    let site = &d.settlements[d.district(trip.to)].name;
+    let load = if trip.lifted == u64::MAX {
+        format!("{site} needs a {item} from the {depot}")
+    } else {
+        format!("Carrying {item} to {site} · {station}\nFrom the {depot}")
+    };
+    let here = &d.rooms[a.room].name;
+    let leg = if a.act == Act::Travel && (a.start..a.end).contains(&f.minute) {
+        supply_travel_leg(d, f, fleet, i)
+    } else if trip.lifted == u64::MAX && a.room == trip.from {
+        format!("Picking up at {here}")
+    } else if trip.lifted != u64::MAX && a.room == trip.to {
+        format!("At {station} for handoff")
+    } else {
+        format!("At {here}")
+    };
+    Some((load, leg))
+}
+
+fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
+    let area = p.clip_rect().shrink(8.);
+    let padding = egui::vec2(8., 5.);
+    let max_width = (area.width() - 2. * padding.x).min(440.);
+    if max_width < 100. {
+        return;
+    }
+    let galley = p.layout(text, FontId::proportional(16.), GOLD, max_width);
+    let size = galley.size() + 2. * padding;
+    if size.x > area.width() || size.y > area.height() {
+        return;
+    }
+    let x = (at.x - size.x / 2.).clamp(area.left(), area.right() - size.x);
+    let top = if at.y + 18. + size.y <= area.bottom() {
+        at.y + 18.
+    } else {
+        at.y - 18. - size.y
+    };
+    let rect =
+        egui::Rect::from_min_size(pos2(x, top.clamp(area.top(), area.bottom() - size.y)), size);
+    let edge = if rect.top() > at.y {
+        rect.top()
+    } else {
+        rect.bottom()
+    };
+    let tip = pos2(at.x.clamp(rect.left() + 5., rect.right() - 5.), edge);
+    p.line_segment([at + (tip - at).normalized() * 10., tip], (1.5, GOLD));
+    p.circle_stroke(at, 10., (2., GOLD));
+    p.rect_filled(rect, 5., C::from_rgb(18, 35, 43));
+    p.galley(rect.min + padding, galley, GOLD);
+}
+
 fn select(v: &mut View, feed: &Feed, i: usize) {
     v.ferry = None;
     v.room = None;
@@ -809,6 +895,7 @@ pub fn panel(
     let mut nearest = 13.;
     let mut hit = None;
     let mut labels = Vec::<Pos2>::new();
+    let mut supply = None;
     for (i, a) in f.poses.iter().enumerate() {
         let pos = location(&feed, i);
         if pos.y > 3.9 && v.floor == 0 {
@@ -825,6 +912,21 @@ pub fn panel(
             continue;
         };
         let selected = v.selected == i && v.room.is_none() && v.ferry.is_none();
+        let show_supply = !v.options[2]
+            && painter.clip_rect().contains(c)
+            && ((selected && (v.follow || v.inspect))
+                || (!v.follow
+                    && !v.inspect
+                    && v.span > 120.
+                    && supply.is_none()
+                    && a.order.is_some_and(|trip| trip.lifted != u64::MAX)));
+        let caption = show_supply
+            .then(|| supply_caption(d, f, &feed.fleet, i))
+            .flatten();
+        let marked = caption.is_some();
+        if let Some((load, leg)) = caption {
+            supply = Some((c, format!("{}\n{load}\n{leg}", d.people[i].name)));
+        }
         let line = |p, col| {
             if let Some(b) = project(p) {
                 painter.line_segment([c, b], (1.3, col));
@@ -878,7 +980,7 @@ pub fn panel(
                 hit = Some(i)
             }
         }
-        if selected {
+        if selected && !marked {
             painter.circle_stroke(c, 10., (2., GOLD));
             if f.focus.0 == i
                 && !v.options[2]
@@ -891,7 +993,7 @@ pub fn panel(
             painter.circle_filled(
                 c,
                 3.4,
-                if selected {
+                if selected || marked {
                     GOLD
                 } else if d.people[i].machine.is_some() {
                     BLUE
@@ -901,6 +1003,7 @@ pub fn panel(
             );
         }
         if !v.options[2]
+            && !marked
             && (v.options[8] || v.options[10])
             && ctx.content_rect().contains(c)
             && (selected
@@ -932,6 +1035,9 @@ pub fn panel(
             );
             labels.push(c)
         }
+    }
+    if let Some((at, text)) = supply {
+        draw_supply_caption(&painter, at, text);
     }
     if let Some(s) = boat_hit
         && (hit.is_none() || v.span > 80.)
@@ -1225,7 +1331,14 @@ if let Some((s,_)) = feed.fleet.passenger(i) && ui.button("Inspect and follow fe
 ui.heading(&p.name);ui.label(format!("#{}   {} years   {}\n{} / home {}",i,p.age,d.bodies[p.body].name,p.role,d.rooms[p.home].name));
 if let Some(m)=&p.machine{ui.label(&m.platform);}
 let pos=location(feed,i);ui.label(&d.rooms[a.room].name);
-ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(why::progress_label(d,a,a.end.saturating_sub(f.minute))));
+let left = a.end.saturating_sub(f.minute);
+let activity = if let Some((load, leg)) = supply_caption(d, f, &feed.fleet, i) {
+    ui.colored_label(GOLD, load);
+    format!("{leg} · {left} min left")
+} else {
+    why::progress_label(d, a, left)
+};
+ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(activity));
 if let Some((action, j)) = social_partner(f, i) {
     ui.horizontal_wrapped(|ui| {
         ui.label(action);
@@ -1513,6 +1626,98 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
         });
 }
 #[test]
+fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
+    use sim_core::Place;
+
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let fleet = ferry::Fleet::default();
+    sim.advance(1440);
+    let request = sim.state().orders[0];
+    assert_eq!(request.asked, 1440);
+    assert_eq!(request.carrier, None);
+
+    sim.advance(1929);
+    let order = sim.state().orders[0];
+    let carrier = order.carrier.unwrap();
+    let lamp = order.reserved.unwrap();
+    let d = &sim.state().data;
+    assert_eq!(d.people[carrier].name, "Rafe Oyelaran");
+    let reserved = bridge::Frame::read(&sim, carrier);
+    assert_eq!(
+        supply_caption(d, &reserved, &fleet, carrier).unwrap().0,
+        "Storm Cape Light needs a signal lamp from the Ferry tool cabinet"
+    );
+
+    // The Bay overview is captured at this minute.
+    sim.advance(2078);
+    let pickup = bridge::Frame::read(&sim, carrier);
+    let trip = pickup.poses[carrier].order.unwrap();
+    assert_eq!(
+        (trip.part, trip.from, trip.to),
+        (request.part, request.depot, request.station)
+    );
+    assert_eq!(trip.lifted, 2077);
+    assert_eq!(sim.thing(lamp).unwrap().place, Place::Carried(carrier));
+    let (load, leg) = supply_caption(&sim.state().data, &pickup, &fleet, carrier).unwrap();
+    assert_eq!(
+        load,
+        "Carrying signal lamp to Storm Cape Light · Provision store\nFrom the Ferry tool cabinet"
+    );
+    assert!(leg.starts_with("Walking to "));
+
+    let feed = Feed::at(42, pickup.minute);
+    let point = location(&feed, carrier);
+    let pose = View {
+        focus: Vec3::new(20260., 0., 250.),
+        span: 1800.,
+        tilt: 0.75,
+        ..default()
+    };
+    let mut projection = main_projection();
+    let camera = main_camera_transform(&pose, &mut projection);
+    projection.update(1440., 900.);
+    let ndc = (projection.get_clip_from_view() * camera.to_matrix().inverse())
+        .project_point3(point + Vec3::Y);
+    assert!(point.y <= 3.9 && ndc.x.abs() < 0.9 && ndc.y.abs() < 0.8);
+
+    sim.advance(2140);
+    let d = &sim.state().data;
+    let underway = bridge::Frame::read(&sim, carrier);
+    let pose = &underway.poses[carrier];
+    assert_eq!(pose.order, Some(trip));
+    assert_eq!(pose.act, Act::Travel);
+    assert_eq!(pose.boat, None);
+    assert!(d.ferry_between(pose.room, pose.target).is_none());
+    assert_eq!(sim.thing(lamp).unwrap().place, Place::Carried(carrier));
+    assert_eq!(
+        supply_caption(d, &underway, &fleet, carrier),
+        Some((load, format!("Walking to {}", d.rooms[pose.target].name)))
+    );
+
+    sim.advance(2212);
+    assert_eq!(sim.state().orders[0].filled, Some(2212));
+    assert_eq!(sim.thing(lamp).unwrap().place, Place::Stored(trip.shelf));
+    let handoff = bridge::Frame::read(&sim, carrier);
+    assert_eq!(
+        supply_caption(&sim.state().data, &handoff, &fleet, carrier),
+        None
+    );
+    assert!(handoff.events.iter().any(|event| {
+        event.actor == carrier
+            && matches!(
+                event.payload,
+                sim_core::Payload::Supply {
+                    part,
+                    from,
+                    to,
+                    stage: sim_core::Supply::Delivered,
+                    ..
+                } if (part, from, to) == (trip.part, trip.from, trip.to)
+            )
+    }));
+}
+
+#[test]
 fn atlas_lists_real_ferry_passengers_with_their_destination() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let ferry = sim
@@ -1527,7 +1732,10 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
         let d = &sim.state().data;
         let Some(first) = (0..d.people.len()).find(|&i| {
             let a = sim.get(i);
-            a.act == Act::Travel && d.ferry_between(a.room, a.target) == Some(ferry)
+            a.act == Act::Travel
+                && a.start < minute
+                && minute + 1 < a.end
+                && d.ferry_between(a.room, a.target) == Some(ferry)
         }) else {
             continue;
         };
@@ -1545,7 +1753,12 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
         );
         let mut fleet = ferry::Fleet::default();
         fleet.refresh(d, &f);
-        assert_eq!(fleet.passenger(first).unwrap().0.id.to, expected);
+        let sailing = fleet.passenger(first).unwrap().0;
+        assert_eq!(sailing.id.to, expected);
+        assert_eq!(
+            supply_travel_leg(d, &f, &fleet, first),
+            format!("Ferry under way · {destination}")
+        );
         f.poses[first].end = minute;
         fleet.refresh(d, &f);
         assert!(fleet.passenger(first).is_none());

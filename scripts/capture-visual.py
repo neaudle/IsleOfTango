@@ -58,10 +58,10 @@ SCENES = {
     "night": (42, 3 * 1440 + 22 * 60, ["--capture-town", "640", "380", "300"], "town.png"),
     "midsummer": (42, 262900, ["--capture-town", "440", "370", "700"], "town.png"),
     "autumn": (42, 394000, ["--capture-town", "440", "370", "700"], "town.png"),
-    # Lantern Bay at village distance, minute 5100. Centre (20260, 250) is the
-    # Pier walk room, content/rooms/bay/0040-bay-pier-walk.toml, which
+    # Lantern Bay at village distance, one minute after the seed 42 lamp pickup.
+    # Centre (20260, 250) is the Pier walk room, content/rooms/bay/0040-bay-pier-walk.toml, which
     # content/world/settlements/0001-bay.toml names as the settlement centre.
-    "bay": (42, 5100, ["--capture-town", "20260", "250", "1800"], "town.png"),
+    "bay": (42, 2078, ["--capture-town", "20260", "250", "1800"], "town.png"),
     # Lantern Bay at street distance (span 140), minute 5100. Same centre from
     # content/rooms/bay/0040-bay-pier-walk.toml.
     "bay-street": (42, 5100, ["--capture-town", "20260", "250", "140"], "town.png"),
