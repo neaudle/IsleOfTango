@@ -689,6 +689,66 @@ def meal_strips():
     return m
 
 
+def meal_frittata():
+    # A beet green frittata in a small iron pan: the egg set golden and
+    # domed, beet greens and a few beet pieces through the top, a short
+    # wooden handle on an iron shank out to +X.
+    m = Model("meal_frittata")
+    r = R(0.22)
+    m.lathe("iron", (0, 0, 0), [(r * 0.84, 0), (r, 0.05), (r * 0.92, 0.05)], 8, caps=("iron", None))
+    m.lathe("dough", (0, 0, 0), [(r * 0.92, 0.04), (r * 0.86, 0.056)], 8, caps=(None, "ochre"))
+    for x, y, a in ((-0.045, 0.035, 30), (0.04, 0.04, -50), (-0.01, -0.05, 75)):
+        m.box("kelp", (x, y, 0.058), (0.06, 0.024, 0.008), rot=(0, 0, a), taper=(0.6, 0.6))
+    for x, y in ((0.05, -0.025), (-0.055, -0.02)):
+        m.box("beet", (x, y, 0.06), (0.024, 0.024, 0.012), rot=(0, 0, 20))
+    m.bar("iron", (0.095, 0, 0.042), (0.16, 0, 0.052), 0.018)
+    m.bar("timber", (0.15, 0, 0.05), (0.3, 0, 0.066), 0.026)
+    return m
+
+
+def meal_pickles():
+    # Brine-pickled roots: a squat stoneware crock with a slate glaze band,
+    # brine at the mouth with a beet round and two pale roots standing in it,
+    # its six-sided wooden lid set down to +X.
+    m = Model("meal_pickles")
+    r = R(0.17)
+    m.lathe(
+        "stoneware",
+        (0, 0, 0),
+        [(r * 0.82, 0), (r, 0.06), (r * 0.96, 0.13), (r * 0.8, 0.16)],
+        8,
+        caps=("stoneware", None),
+    )
+    m.lathe("slate", (0, 0, 0), [(r * 0.8, 0.16), (r * 0.84, 0.18), (r * 0.76, 0.18)], 8, caps=(None, "pane"))
+    m.box("beet", (-0.02, 0.012, 0.19), (0.05, 0.05, 0.03), rot=(0, 18, 20), taper=(0.8, 0.8))
+    for x, y, a in ((0.025, -0.01, -12), (0.0, -0.03, 10)):
+        m.box("dough", (x, y, 0.2), (0.02, 0.02, 0.07), rot=(a, -a, 0), taper=(0.6, 0.6))
+    m.lathe("timber", (0.16, 0.03, 0), [(R(0.13, 6), 0), (R(0.13, 6), 0.018)], 6, caps=(None, "timber"), smooth=False)
+    return m
+
+
+def meal_pilaf():
+    # Beet and shellfish pilaf: a wide slate-glazed bowl heaped with grain
+    # stained pink by the beet, two dark shells and beet dice on the heap and a
+    # sprig of kelp.
+    m = Model("meal_pilaf")
+    r = R(0.28)
+    m.lathe(
+        "slate",
+        (0, 0, 0),
+        [(r * 0.5, 0), (r * 0.86, 0.045), (r, 0.075), (r * 0.9, 0.075)],
+        8,
+        caps=("slate", None),
+    )
+    m.lathe("dough", (0, 0, 0.065), [(r * 0.9, 0), (R(0.16, 6), 0.035), (R(0.06, 6), 0.05)], 6, caps=(None, "beet"), smooth=False)
+    for x, y, a in ((-0.055, -0.03, 25), (0.05, 0.035, -40)):
+        m.box("iron", (x, y, 0.105), (0.055, 0.038, 0.026), rot=(0, 15, a), taper=(0.75, 0.45))
+    for x, y in ((0.045, -0.05), (-0.04, 0.05)):
+        m.box("beet", (x, y, 0.1), (0.022, 0.022, 0.018), rot=(0, 0, 30))
+    m.box("kelp", (0.005, 0.0, 0.122), (0.06, 0.016, 0.008), rot=(0, 0, 60))
+    return m
+
+
 # --- Batch 3: household goods -----------------------------------------------
 # Hand-sized things, so parts go below 0.08 m; nothing is thinner than 0.01 m.
 # Round parts are lathed with 8 or 12 sides; a lathe's flat sides face the
@@ -1369,6 +1429,9 @@ BATCHES = {
         (meal_pancakes, (-0.25, -1.2, 0)),
         (meal_platter, (0.3, -1.2, 0)),
         (meal_strips, (0.85, -1.2, 0)),
+        (meal_frittata, (-0.6, -1.7, 0)),
+        (meal_pickles, (0.0, -1.7, 0)),
+        (meal_pilaf, (0.55, -1.7, 0)),
     ],
     "household": [
         (straw_broom, (-1.25, 0.75, 0)),
@@ -1415,7 +1478,7 @@ BATCHES = {
 # batch -> (camera ortho scale, point the camera looks at)
 STAGES = {
     "home": (15.5, (-1.7, 2.3, 1.6)),
-    "food": (3.7, (0.02, -0.3, 0.12)),
+    "food": (4.1, (0.02, -0.55, 0.12)),
     "household": (3.7, (-0.05, 0.5, 0.42)),
     "workshop": (1.7, (0.0, 0.0, 0.2)),
     "keepsakes": (2.3, (0.08, 0.3, 0.15)),

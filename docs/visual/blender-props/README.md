@@ -90,13 +90,13 @@ which changes four of the base values.
 
 ## Batch 2: food
 
-![The eighteen foods](food.png)
+![The twenty-one foods](food.png)
 
 `food.png` is a Blender (Eevee) render of the batch. Back row, the five
 groceries: smoked fish, dried kelp, berry preserve, rye flour, coarse salt.
 Second row, five meal dishes: bowl, loaf, pie, flatbread, skillet. Third
-row, four more: cakes, roll, greens, bake. Front row: noodles, pancakes,
-platter, strips.
+row, four more: cakes, roll, greens, bake. Fourth row: noodles, pancakes,
+platter, strips. Front row: frittata, pickled roots, pilaf.
 
 Groceries and meals exist as items, but the preview draws every dish on a
 counter as a plain cylinder (`crates/sim_preview/src/goods.rs`). Each grocery
@@ -104,9 +104,10 @@ has its own model; each meal dish is one shape shared by the meals listed
 next to it. Same rules as batch 1 (one mesh, origin at the floor centre of the
 bounding box, front on +Z, metallic 0, roughness 0.9), with a tighter budget
 of 150 triangles. The round pieces (jar, sack, crock, bowl, pie dish, skillet,
-plates, the roll, the noodle bowl, the pancakes, the oval platter) are
-8-sided lathes and smooth-shaded; the cakes, the greens heap, the noodle heap
-and the berry pool are 6-sided and flat, like the rest. Sizes are width x
+plates, the roll, the noodle bowl, the pancakes, the oval platter, the
+frittata pan, the pickling crock, the pilaf bowl) are 8-sided lathes and
+smooth-shaded; the cakes, the greens heap, the noodle heap, the berry pool,
+the crock lid and the pilaf heap are 6-sided and flat, like the rest. Sizes are width x
 depth x height in metres, read back from the exported files.
 
 | File | Size | Triangles | Materials | Represents | Content files |
@@ -130,23 +131,30 @@ depth x height in metres, read back from the exported files.
 | `food/meal_platter.glb` | 0.42 x 0.26 x 0.06 | 140 | 3 | An oval pewter platter to share: a whole fish down the front, a row of dark shells behind it | `content/items/meals/0018-surf-and-turf-platter.toml`, `0015-steamed-shellfish.toml` |
 | `food/meal_strips.glb` | 0.24 x 0.24 x 0.05 | 116 | 5 | A small stoneware plate with a slice of toast under berry compote and four kelp strips laid beside it | `content/items/meals/0028-berry-compote-toast.toml`, `0023-crisped-kelp.toml`, `0118-smoked-kelp-ribbons.toml`, `0143-berry-glazed-kelp.toml`, `0144-kelp-berry-leather.toml` |
 
-Meals not listed (frittata, pickled roots, pilaf) have no shape yet.
+| `food/meal_frittata.glb` | 0.41 x 0.22 x 0.08 | 144 | 6 | A small iron pan of golden frittata with beet greens and beet through the top, a wooden handle on an iron shank to +X | `content/items/meals/0021-beet-green-frittata.toml` |
+| `food/meal_pickles.glb` | 0.31 x 0.19 x 0.24 | 144 | 6 | A squat stoneware pickling crock with a slate glaze rim, brine at the mouth with a beet round and two pale roots standing in it, its wooden lid set down to +X | `content/items/meals/0121-brine-pickled-roots.toml` |
+| `food/meal_pilaf.glb` | 0.28 x 0.28 x 0.13 | 142 | 5 | A wide slate-glazed bowl heaped with grain, two dark shells, beet dice and a kelp sprig on top | `content/items/meals/0139-beet-shellfish-pilaf.toml` |
+
+Every meal in `content/items/meals/` now has a shape.
 
 ### Notes for whoever places them
 
 - **Scale.** These are real sizes, a few tenths of a metre. A counter dish in
   `goods.rs` stands in for a stock of meals, so a placer may scale them up
   uniformly to read at play zoom; keep X, Y and Z together.
-- **Off-centre origins.** The skillet and the flatbread have their handles on
-  +X (the bake has a lug at each end and stays centred), so the origin (the bounding-box centre) is not the middle of the pan or
-  the bread: the pan centre is at x = -0.1, the bread centre at x = -0.055.
+- **Off-centre origins.** The skillet, the flatbread and the frittata pan have
+  their handles on +X, and the pickling crock has its lid set down to +X (the
+  bake has a lug at each end and stays centred), so the origin (the
+  bounding-box centre) is not the middle of the pan, bread or crock: the
+  skillet centre is at x = -0.1, the bread centre at x = -0.055, the frittata
+  pan centre at x = -0.096 and the crock centre at x = -0.07, z = -0.01.
 - **Hand-sized parts.** Twine, garnish, scoring, lattice strips and berry
   dots are 0.01 to 0.04 m: all fall under the hand-sized exception.
 
 ### Colours
 
 Batch 1 colours are reused (`trim` paper, `gutskin` twine, `timber`, `oak`,
-`wood`, `cream`, `slate`, `lead`, `iron`, `teal`) with these new ones, pulled to
+`wood`, `cream`, `slate`, `lead`, `iron`, `teal`, `ochre`, `pane`) with these new ones, pulled to
 saturation 0.36 at most like the rest. Berry and beet are the accents, and a
 model carries one of them at most.
 
@@ -394,8 +402,8 @@ use `check_within` for their 150-triangle budget.
 ## Rebuilding the models
 
 Each batch has its own source: `assets/blend/home.blend` (scene `TangoHome`)
-`assets/blend/food.blend` (scene `TangoFood`, the eighteen foods in the
-`TangoFood` collection in four rows, the stage in `TangoFoodStage`) and
+`assets/blend/food.blend` (scene `TangoFood`, the twenty-one foods in the
+`TangoFood` collection in five rows, the stage in `TangoFoodStage`) and
 `assets/blend/household.blend` (scene `TangoHousehold`) and
 `assets/blend/workshop.blend` (scene `TangoWorkshop`, the vise) and
 `assets/blend/keepsakes.blend` (scene `TangoKeepsakes`) and
@@ -435,7 +443,7 @@ is not counted.
 | Batch | Folder | Models | Count | Where they belong |
 | --- | --- | --- | ---: | --- |
 | 1 Home fixtures | `home/` | `home_door`, `home_window`, `home_loft_stair`, `home_chimney`, `pantry_cupboard`, `storage_cabinet`, `wash_stand`, `linen_line`, `peg_rail` | 9 | Home interiors and shells (`interior.rs`, `furniture.rs`) |
-| 2 Food | `food/` | `smoked_fish`, `dried_kelp`, `berry_preserve`, `rye_flour`, `coarse_salt`, `meal_bowl`, `meal_loaf`, `meal_pie`, `meal_flatbread`, `meal_skillet`, `meal_cakes`, `meal_roll`, `meal_greens`, `meal_bake`, `meal_noodles`, `meal_pancakes`, `meal_platter`, `meal_strips` | 18 | Groceries on shelves and meals on tables |
+| 2 Food | `food/` | `smoked_fish`, `dried_kelp`, `berry_preserve`, `rye_flour`, `coarse_salt`, `meal_bowl`, `meal_loaf`, `meal_pie`, `meal_flatbread`, `meal_skillet`, `meal_cakes`, `meal_roll`, `meal_greens`, `meal_bake`, `meal_noodles`, `meal_pancakes`, `meal_platter`, `meal_strips`, `meal_frittata`, `meal_pickles`, `meal_pilaf` | 21 | Groceries on shelves and meals on tables |
 | 3 Household goods | `goods/` | `cooking_pot`, `straw_broom`, `wash_basin`, `mending_kit`, `whetstone`, `stove_wood`, `lye_soap`, `tarred_twine`, `tool_oil` | 9 | Home and workshop shelves, hearths |
 | 5 Keepsakes and bags | `keepsakes/` | `backpack`, `tote`, `postcard`, `glass_float`, `driftwood_burl`, `urchin_test`, `chiton_plate`, `ptarmigan_feather`, `agate_pebble`, `whale_vertebra` | 10 | Carried by residents, kept on shelves |
 | 6 Work tools | `tools/` | `groundfish_net`, `fish_basket`, `gaff_pole`, `kelp_knife`, `drying_rack`, `clam_rake`, `shell_bucket`, `wheel_barrow`, `garden_fork`, `anvil_stand`, `bellows`, `signal_lamp` | 12 | Reach co-op, Bay kelp shed, Reach harbour, Reach hall yard, Bay forge, Bay ferry |
