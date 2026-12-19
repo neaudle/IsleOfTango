@@ -28,4 +28,5 @@ memory = "Ira challenged a permit"
 friend = "ira-pike"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "salvage"

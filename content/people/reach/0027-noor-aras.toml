@@ -28,4 +28,5 @@ memory = "Ren helped in a storm"
 friend = "ren-aras"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "floats"

@@ -49,7 +49,7 @@ impl Sim {
         // The day the island leaves to the resident: weekday mornings before
         // the shift, evenings after it, and free days from nine.
         let (open, _) = self.workday(i);
-        let free = if day % 7 >= 5 {
+        let free = if self.free_day() {
             minute >= 540
         } else {
             (minute >= 390 && minute + 60 < open)
@@ -104,10 +104,7 @@ impl Sim {
                     (
                         home,
                         None,
-                        wanted as i32 * 12
-                            + if near_meal { 18 } else { 0 }
-                            + a.hunger / 12
-                            + boost,
+                        wanted as i32 * 12 + if near_meal { 18 } else { 0 } + a.hunger / 12 + boost,
                     )
                 }
                 "sweep" => {

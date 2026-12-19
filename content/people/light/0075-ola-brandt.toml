@@ -28,4 +28,5 @@ memory = "Ned left the log open to the wrong page"
 friend = "ned-crane"
 
 [craft]
+hours = ["night", "night", "off"]
 skill = "wiring"

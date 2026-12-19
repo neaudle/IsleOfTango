@@ -28,4 +28,5 @@ memory = "Eva forgot a rehearsal"
 friend = "eva-holt"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "quality control"

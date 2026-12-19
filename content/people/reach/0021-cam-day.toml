@@ -28,4 +28,5 @@ memory = "Vic brought a map"
 friend = "vic-day"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "charts"

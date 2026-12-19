@@ -28,4 +28,5 @@ memory = "Kim helped in a storm"
 friend = "kim-yoo"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "cables"

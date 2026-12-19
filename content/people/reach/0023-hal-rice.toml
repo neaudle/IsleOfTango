@@ -28,4 +28,5 @@ memory = "Lou missed a shift"
 friend = "lou-day"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "dough"

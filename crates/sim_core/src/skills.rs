@@ -162,26 +162,38 @@ impl Content {
 }
 
 impl Sim {
+    pub(crate) fn free_day(&self) -> bool {
+        self.s.clock.now / 1440 % 7 >= 5
+    }
+
+    pub(crate) fn on_shift(&self, i: Id) -> bool {
+        if self.free_day() {
+            return false;
+        }
+        let (open, minutes) = self.workday(i);
+        let minute = self.s.clock.now % 1440;
+        (minute + 1440 - open % 1440) % 1440 < minutes
+    }
+
     /// The working hours the resident is written into today: when the shift
     /// begins and how much of the day it keeps them. Content names the shifts
-    /// in `content/craft/`; the seventh day belongs to the resident, who
-    /// keeps the third of their hours.
+    /// in `content/craft/`. The third entry describes free days.
     pub fn workday(&self, i: Id) -> (u64, u64) {
         let data = &self.s.data;
-        if data.hours.is_empty() {
-            return (480, 480);
-        }
-        let plain = (data.hours[0].open, data.hours[0].minutes);
-        let off = self.s.clock.now / 1440 % 7 == 6;
-        let shift = if off {
-            data.people[i].hours[2]
+        let hours = data.people[i].hours;
+        let off = self.free_day();
+        let shift = if hours == [0; 3] {
+            let key = if off { "off" } else { "day" };
+            data.hours.iter().find(|s| s.key == key)
         } else {
-            data.people[i].hours[0].min(data.people[i].hours[1])
+            let index = if off {
+                hours[2]
+            } else {
+                hours[0].min(hours[1])
+            };
+            data.hours.get(index)
         };
-        data.hours
-            .get(shift)
-            .map(|s| (s.open, s.minutes))
-            .unwrap_or(plain)
+        shift.map(|s| (s.open, s.minutes)).unwrap_or((480, 480))
     }
     /// The level a resident's skill has settled at, from one to ten.
     pub fn skill_level(&self, i: Id, domain: Domain) -> u32 {

@@ -28,4 +28,5 @@ memory = "Tao lost a parcel"
 friend = "tao-li"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "crew"

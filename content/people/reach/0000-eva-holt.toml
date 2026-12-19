@@ -28,4 +28,5 @@ memory = "Finn paid her deposit"
 friend = "finn-holt"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "tides"

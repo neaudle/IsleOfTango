@@ -28,4 +28,5 @@ memory = "Sam carried supplies"
 friend = "sam-lim"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "pastry"

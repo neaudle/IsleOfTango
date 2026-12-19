@@ -329,7 +329,7 @@ impl Provider for Haulage {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let (i, a, p) = (cx.i, cx.a, cx.p);
-        let on_shift = p.machine.is_none() && (8..17).contains(&cx.hour) && cx.workday;
+        let on_shift = p.machine.is_none() && sim.on_shift(i);
         // A fetch is worth the work it unblocks and no more, so it is done on
         // the clock the work it frees is done on.
         if on_shift && let Some(asked) = sim.material_request(i) {
@@ -981,9 +981,8 @@ impl Sim {
         let a = self.get(i);
         let p = &self.s.data.people[i];
         let now = self.s.clock.now;
-        let hour = now % 1440 / 60;
         let pct = |v: i32, full: i32| (v * 100 / full).clamp(0, 100);
-        let on_shift = (8..17).contains(&hour) && now / 1440 % 7 < 5;
+        let on_shift = self.on_shift(i);
         Needs {
             food: pct(a.hunger, 430),
             sleep: pct(a.fatigue, 1030),
@@ -1060,8 +1059,7 @@ impl Sim {
         if p.machine.is_some() {
             return vec![];
         }
-        let now = self.s.clock.now;
-        let on_shift = (8..16).contains(&(now % 1440 / 60)) && now / 1440 % 7 < 5;
+        let on_shift = self.on_shift(i);
         let work = Step {
             need: Need::Purpose,
             act: Work,
@@ -1088,7 +1086,7 @@ impl Sim {
         let p = &self.s.data.people[i];
         let now = self.s.clock.now;
         let hour = now % 1440 / 60;
-        let workday = now / 1440 % 7 < 5;
+        let workday = !self.free_day();
         let noise = (draw(self.s.seed, i, now) % 45) as i32;
         let local = self.s.data.district(a.room);
         let town = &self.s.data.index.towns[local];
@@ -1129,9 +1127,8 @@ impl Sim {
                 .then(|| self.larder_meal(p.home))
                 .flatten()
         });
-        let work = (if (p.machine.is_some() && (hour + i as u64) % 8 < 4)
-            || (8..17).contains(&hour) && workday
-        {
+        let machine_turn = p.machine.is_some() && (hour + i as u64) % 8 < 4;
+        let work = (if machine_turn || self.on_shift(i) {
             90 + p.duty / 3
         } else {
             -30
@@ -1416,6 +1413,45 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shift_window_follows_hours() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let resident = |name: &str| {
+            sim.s
+                .data
+                .people
+                .iter()
+                .position(|p| p.name == name)
+                .unwrap()
+        };
+        let keeper = resident("Ned Crane");
+        let plain = resident("Bo Vale");
+        let baker = resident("Hal Rice");
+        assert_eq!(sim.s.data.people[plain].hours, [0; 3]);
+
+        sim.s.clock.now = 2 * 60;
+        assert!(sim.context(keeper).work > 0);
+        assert_eq!(sim.workday(plain), (480, 480));
+        assert!(!sim.on_shift(plain));
+        sim.s.clock.now = 269;
+        assert!(!sim.on_shift(baker));
+        sim.s.clock.now = 270;
+        assert!(sim.on_shift(baker));
+
+        sim.s.clock.now = 10 * 60;
+        assert!(sim.context(keeper).work <= 0);
+        assert!(sim.context(plain).work > 0);
+        sim.s.clock.now = 16 * 60;
+        assert!(!sim.on_shift(plain));
+        for day in [5, 6] {
+            sim.s.clock.now = day * 1440 + 10 * 60;
+            assert!(!sim.context(plain).workday);
+            assert!(!sim.on_shift(plain));
+            assert_eq!(sim.workday(plain), (540, 180));
+        }
+    }
+
     /// A resident due for bed, standing in the town's gathering room, whose
     /// home has just been closed to them: bed at home is the best option and
     /// has no permitted route. The decision takes the next best option it can

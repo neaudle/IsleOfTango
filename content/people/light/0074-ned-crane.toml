@@ -28,4 +28,5 @@ memory = "Ola found a flaw in the lens cap"
 friend = "ola-brandt"
 
 [craft]
+hours = ["night", "night", "off"]
 skill = "charts"

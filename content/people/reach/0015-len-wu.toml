@@ -28,5 +28,6 @@ memory = "Sana lent tools"
 friend = "sana-wu"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "rope"
 specialties = ["net-making"]

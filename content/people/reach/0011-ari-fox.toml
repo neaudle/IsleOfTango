@@ -28,4 +28,5 @@ memory = "Jo broke a dish"
 friend = "jo-dunn"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "routing"

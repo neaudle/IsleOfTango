@@ -4,6 +4,14 @@ This page follows the features on local main. See [WORLD.md](WORLD.md) for setti
 
 ## Simulation kernel
 
+On days 0–4, residents give work extra weight during the hours named in their
+`[craft]` section. The default day runs from 08:00 to 16:00. The bakery,
+fishing crews and early cafe staff start at 04:30 and finish at 11:00.
+The later cafe cook works the day shift. Lighthouse keepers and the signal
+engineer work from 19:00 through midnight until 03:00. Days 5 and 6 are
+free from the shift bonus, and chores can start at 09:00. These windows
+affect choices. They do not force attendance or interrupt a duty in progress.
+
 - Every resident keeps the same ID for the whole game, and the order in which residents act comes from the seed, so the same seed always plays out the same way.
 - Three kinds of resident live on the island: ordinary people (biological residents), people whose minds were designed (engineered "sophonts"), and Icons, who are autonomous persons and not people in the biological sense (they do not sleep or eat meals; see "Icons" under Social behavior).
 - Each resident has daily needs: hunger, tiredness, strain, wanting company, and keeping warm or cool.

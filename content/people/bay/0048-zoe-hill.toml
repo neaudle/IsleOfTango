@@ -28,4 +28,5 @@ memory = "Rin helped in a storm"
 friend = "rin-cho"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "beans"

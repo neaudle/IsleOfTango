@@ -28,4 +28,5 @@ memory = "Oli lent tools"
 friend = "oli-watt"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "boats"

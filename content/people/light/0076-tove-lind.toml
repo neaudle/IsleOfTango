@@ -28,4 +28,5 @@ memory = "Rafe forgot a fuel drum"
 friend = "rafe-oyelaran"
 
 [craft]
+hours = ["night", "night", "off"]
 skill = "motors"

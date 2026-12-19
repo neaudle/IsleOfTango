@@ -28,4 +28,5 @@ memory = "Bo fixed the oven"
 friend = "bo-vale"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "baking"

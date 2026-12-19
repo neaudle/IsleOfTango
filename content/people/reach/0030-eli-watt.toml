@@ -28,4 +28,5 @@ memory = "Ray missed a shift"
 friend = "ray-watt"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "catch"

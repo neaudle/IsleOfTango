@@ -28,4 +28,5 @@ memory = "Noor brought a map"
 friend = "noor-aras"
 
 [craft]
+hours = ["day", "day", "off"]
 skill = "broth"

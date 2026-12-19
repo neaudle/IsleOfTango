@@ -28,4 +28,5 @@ memory = "Sana shared a crossing"
 friend = "sana-wu"
 
 [craft]
+hours = ["tide", "tide", "off"]
 skill = "manifests"
