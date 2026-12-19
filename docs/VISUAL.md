@@ -29,15 +29,19 @@ The `storm` scene may also take up to 1200 seconds.
 
 ## Style guide (short)
 
-Use a muted, weathered palette. See the [preview style direction](visual/STYLE-DIRECTION.md)
-for resident proportions, colour choices and how to draw them.
+These are design targets. See the [preview style direction](visual/STYLE-DIRECTION.md)
+for the decisions and the [20 reference passes](visual/style/README.md) for the
+measurements behind them. The captures above and ground cover below describe
+the preview at different stages of development.
 
-- **Palette:** muted maritime. Sea: pale teal shallows (0x335f5f) to slate (0x09202b). Land outside settlements: heath that changes with the season (brown-olive 0x6b6446 in January, olive 0x6b7449 in July, russet 0x86623f in October), dark peat (0x45402f), grey rock and scree (0x67655f), pale shingle (0x8b877c), snow (0xe4edf0). See "Ground cover" below. Painted buildings in weathered brick red, ochre, teal, grey-blue and cream (`scene.rs::PAINT`) against dark slate or rust roofs.
-- **Materials:** matte (roughness 0.87–0.95), no photoreal textures. One tileable procedural detail texture on the ground (`terrain.rs::detail_texture`, generated at start-up from fixed noise parameters, nothing to download); the sea is a custom shader (`water.wgsl`).
-- **Model complexity:** low-poly, cuboid and cone/ico primitives or small generated meshes; no model over a few hundred triangles except terrain.
-- **Scale:** characters ~1.7 m, doors 2 m, house wall 3.8 m, terrain mesh 40 m cells (2.5 m near harbours), road 5-6 m wide.
-- **Light:** warm low winter sun, blue ambient, fog tinted by the sky; windows glow when a room is occupied after dark.
-- **Naming/organisation:** shaders as `*.wgsl` beside their Rust module (embedded at build time, no runtime asset directory). Third-party assets: none so far; if one is added it goes in [ASSETS.md](ASSETS.md) with source, licence and modifications.
+- **[Palette](visual/style/palette.md)** — Keep `CHROMA` and `CONTRAST` at 1.0. Use at most three accent hues per street view, led by clothes and lit windows. Use bare timber grey and lime wash alongside brick, ochre, teal and harbour blue in `style.rs::PAINT`. Pair coloured walls with slate or pale metal and reserve rust and red roofs for neutral walls.
+  - [Sea](visual/style/sea-and-shore.md) fades from shallow teal `0x3d6a6a` to slate `0x2c4a5e` by 20 m depth. Break up the off-white foam `0xd9e2e1` along the shore. Use `0x4c8782` for fresh water.
+  - [Heath](visual/style/ground.md) shifts from January brown-olive `0x6b6446` through July olive `0x6a7a45` to October russet `0x86623f`. Break it up with heather, straw, peat `0x45402f` and rock `0x6b665e`. Use wet shingle `0x625c56` for the first metre above water, dry `0x9a9282` up to 4 m and patchy snow `0xdde3ea` in winter.
+- **[Materials](visual/style/shading.md)** — Use matte fur, skin and cloth (roughness 0.95, reflectance 0.25), walls, roofs and props (0.87–0.90, 0.35) and ground (0.92, 0.25). Roads and plants can reach 1.0 roughness. Use 0.35 roughness for a small eye glint. Water and lamp glass can shine. Give ground a faint procedural grain with short strokes. Avoid photographic textures. Let light and colour define edges without drawn outlines.
+- **[Model complexity](visual/style/kit-models.md)** — Build low-poly props in code or model them for the island. Recolour any kit shapes that fit. Use one to three identifying details. Budget up to 250 triangles for a typical prop, 200 for a rowing boat, 150 for a barrel and 100 for a boulder. Follow the [room budgets](visual/style/interiors.md) for furniture.
+- **Scale** — A [1.70 m adult](visual/style/proportions.md) stands 5.5 heads tall without ears. Aim for [homes](visual/style/houses.md) of 12 × 8 m with 3.2 m walls, 35° gables and 1.2 × 2.1 m doors. On existing 20 × 14 m footprints keep 3.8 m walls. Give [roads](visual/style/roads.md) 4 m of gravel plus two 0.6 m verges. Keep the [pier](visual/style/harbour.md) 4 m wide. The terrain mesh uses 40 m cells (2.5 m near harbours).
+- **[Light](visual/style/daylight-and-seasons.md)** — Start with 7,000 lux of sun and ambient brightness 520 at full day. Pair warm winter noon `#ffb47e` with blue fill `#afc6f6` and summer noon `#fff4e2` with `#b4c8f6`. Let long shadows shorten in summer. Keep the shaded side of a form at 65–75% of its lit lightness. Shift from cool dawn fill to violet at dusk. In daytime fog, bring sky and haze together at `#cdd3db` and suppress shadows. At [night](visual/style/night.md), keep the heath near 40% of noon lightness and light windows amber where someone is awake and staying put.
+- **Naming and organisation** — Keep `*.wgsl` shaders beside their Rust modules. Record the source, licence and modifications of third-party assets in [ASSETS.md](ASSETS.md).
 
 ## Ground cover
 

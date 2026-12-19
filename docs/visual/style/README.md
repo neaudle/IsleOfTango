@@ -4,7 +4,10 @@ This folder holds the reference passes that set the look of Isle of Tango: one f
 
 Palette numbers for each image (swatches, lightness, saturation, warm and cool share) are in the private `measurements.md`; quote them by ID.
 
-The descriptions below were written by looking at every image once. They are a starting index, not a verdict: each topic pass should open the images itself.
+Start with the [style direction](../STYLE-DIRECTION.md) for what to draw.
+The [topic files](#topic-files) give the evidence and measurements.
+Where the passes differ, use the [decisions below](#conflicts-between-passes).
+The catalogue preserves the first estimates made before the topic passes.
 
 ## Topics and the references that inform them
 
@@ -356,9 +359,26 @@ Not used as references: r03, r173, r212, r226, r228, r243, r246, r248, r252, r28
 - **Soft, cool daylight.** Overcast or low sun, blue-grey shadows and grey-green ground recur in the photographs. Night and dusk scenes rely on a few warm window or lamp lights against cool surroundings.
 - **Expressive faces on simple bodies.** Character images favour large, readable eyes and a clear head shape, with clothing as its own layer of colour over fur.
 
-## Contradictions
+## Topic files
 
-- **Proportions.** Estimated head heights in the character images range from about 2 to about 7. Chibi and portrait pieces sit at 2 to 4, and full-figure illustrations at 5 to 7. The proportions pass must choose one adult ratio and name the images it measured.
-- **Line and shading.** Some character images use heavy, scratchy lineart with flat cel shading. Others are soft painterly work with no outline. The shading pass must choose one for a 3D preview.
-- **Saturation outliers.** A few images are very saturated (for example r08 and r17 in `measurements.md`). They contradict the muted majority and are best read as accent references, not as the base palette.
+- **Residents** — [Proportions](proportions.md), [species](species.md), [faces](faces.md), [fur and skin](fur-and-skin.md), [clothing](clothing.md)
+- **Colour and light** — [Palette](palette.md), [shading](shading.md), [daylight and seasons](daylight-and-seasons.md), [night](night.md), [weather](weather.md)
+- **Landscape** — [Ground](ground.md), [vegetation](vegetation.md), [sea and shore](sea-and-shore.md)
+- **Settlements** — [Houses](houses.md), [interiors](interiors.md), [roads](roads.md), [harbour](harbour.md), [kit models](kit-models.md)
+- **View** — [Camera](camera.md), [interface](ui.md)
+
+## Conflicts between passes
+
+These choices apply to new work. Measurements of the preview in each pass describe the build reviewed at the time.
+
+- **Adult height.** The standing figures in r07, r218, r308 and matcha-03 measure 5.0–5.8 heads. Use their median of 5.5 for organic adults, including bears. Keep the species widths and the character sheet's separate fallback dimensions. Leave 4.5 heads below the chin. Lower the collar to keep 0.04 m of throat visible.
+- **Faces and edges.** Use dark eyes on simple figures (r138) and allow irises and pale surrounds in close models (r07, r11). In the 3D scene, follow r121 and r168. Separate shapes with soft two-tone light and colour, leaving out portrait ink and hard shading steps. Keep the glint on the eye.
+- **Fur and clothing.** Use the less saturated fox russet `#B4703F` from the fur pass (r204) when checking face and clothing contrast. Keep body colour fixed and change the dye when Oklab distance falls below 0.10. Dress the whole outer layer in one colour (r68, matcha-07). Move clay and undyed cloth to inner layers and use faded rose and dusk violet in their place.
+- **Colour strength.** Treat r08 and r17 as accent studies. Use r240 and r101 for the quiet landscape. Take the seabed pattern from r114 and r119, keeping teal local to shallows. Give residents priority over house paint within the three street accents.
+- **Grass and stone.** The seasonal ground and daylight tables settle the palette pass's question about town grass. Use `#6f8a5a` in July within about 40 m of buildings (r162, r240). Give exposed basalt and footings the new rock grey `#6b665e`. Only turf on a rock changes with the season (r168, r266).
+- **Light and weather.** Use the daylight table's separate dawn, winter, summer and dusk colours (r190, r255, matcha-10). The shading pass's blue fill and the weather pass's clear haze apply at summer noon. Keep dry ground matte and let wet gravel catch a few soft reflections (r71). Scale the start of each smoke plume to its flue (r270).
+- **Buildings and rooms.** Use bare timber grey in paint slot 4. Keep red roofs off red walls even where r240 shows both. The smaller cottage proportions suit new homes (r97, r240). Keep existing room footprints for cutaways so beds and work surfaces stay aligned with residents. Use the interiors pass's furniture budgets, including 288 triangles for the dressed repair bench.
+- **Boats and cargo.** Use the harbour sizes and silvered pier boards (r122). Save warm brown wood for sheltered timber. Keep one set of recoloured rowing boats for both moorings and travel. Use the first four wall paints for coloured hulls, the updated lime wash `#dcd6c6` for pale hulls and tar for dark ones (r114, r119, r206). Keep fish boxes near the water and barrels by the shed. Leave duplicate kit cargo off the walkway.
+- **Poles and lamps.** Use the roads pass's 3.2 m offset from the centre of the narrower road, replacing the night pass's 5.2 m. Keep street lamps at least 60 m apart (r100). The pier has its own low lights every 16 m along alternating edges (r122).
+- **Camera distance.** Use the camera pass's 20 m span at 25° for the opening street view (r53, r131, r168). Keep 300 m for distant silhouettes. The 316 m estimates in other passes describe the old opening view. Scale fog and small details to the visible scene.
 

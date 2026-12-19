@@ -81,8 +81,9 @@ underneath does. Finer clothing cuts and markings remain design targets.
 
 - **Shape** — 1:5. A 0.29 × 0.28 wedge on a 0.48 wide inverted
   trapezoid chest. Set two upright 0.13 triangular ears over the outer
-  brows. Extend a blunt wedge muzzle 0.16. Hang a 0.62 long, 0.15
-  thick brush in a shallow outward bend. Use 0.17 long blocky paws.
+  brows. Extend a blunt wedge muzzle 0.16. Hang a 0.62 long brush,
+  0.15 thick at the root and 0.19 at the middle, in a shallow outward
+  bend. Use 0.17 long blocky paws.
 - **Fur** — Slate `#535556`, grey `#89877F`, pale jaw `#CDC5B5`.
 - **Face** — Set small dark eyes on either side of the bridge and cap
   the muzzle with a dark rounded rectangular nose.
@@ -96,7 +97,7 @@ underneath does. Finer clothing cuts and markings remain design targets.
   torso. Flare two 0.18 tall triangular ears out from the crown corners.
   Taper the muzzle over 0.11. Curve a 0.82 long spindle tail sideways,
   swelling to 0.27 through the middle. Use narrow 0.14 long paws.
-- **Fur** — Russet `#B65D32`, dark legs `#50382E`, cream tip `#E9D7B7`.
+- **Fur** — Russet `#B4703F`, dark legs `#50382E`, cream tip `#E9D7B7`.
 - **Face** — Small dark eyes sit wide over the narrowing cheeks.
   Finish the muzzle with a small triangular dark nose.
 - **Cloth** — End the smock at the hip above the brush. Keep the whole
