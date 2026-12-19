@@ -14,6 +14,7 @@ mod goods;
 mod infra;
 mod interior;
 mod kenney;
+mod landmark;
 mod lights;
 mod observer;
 mod panel;
@@ -262,6 +263,7 @@ fn main() {
                 pip::build,
                 terrain::build,
                 infra::build,
+                landmark::build,
                 props::build,
                 props::build_apron,
                 streams::build,
@@ -298,7 +300,13 @@ fn main() {
         )
         .add_systems(
             Update,
-            (water::update, infra::glow, show_activity, scene::sway),
+            (
+                water::update,
+                infra::glow,
+                landmark::shine,
+                show_activity,
+                scene::sway,
+            ),
         )
         .add_systems(EguiPrimaryContextPass, (panel::panel, observer::ui).chain())
         .run();
@@ -708,6 +716,16 @@ fn capture(
             town = vec![c.x, c.z, span];
         }
     }
+    // `--capture-settlement KEY [wide]` frames a settlement as its toolbar
+    // button does (`landmark::shot`).
+    let arrival = arg_after(&args, "--capture-settlement").and_then(|key| {
+        let town = feed.data.settlements.iter().position(|t| t.key == key)?;
+        let wide = args.iter().any(|s| s == "wide");
+        landmark::shot(&feed.data, &feed.ground, town, wide)
+    });
+    if let Some(shot) = arrival {
+        town = vec![shot.aim.x, shot.aim.z, shot.span];
+    }
     if let [x, z, span] = town[..] {
         if *frame == 1 {
             v.atmosphere = true;
@@ -721,6 +739,11 @@ fn capture(
             if !pick.is_empty() {
                 v.yaw = pick.get(3).and_then(|s| s.parse().ok()).unwrap_or(-0.6);
                 v.tilt = 0.8;
+            }
+            if let Some(shot) = arrival {
+                shot.apply(&mut v);
+                v.focus = v.aim;
+                v.span = shot.span;
             }
         }
         if *frame == 35 {

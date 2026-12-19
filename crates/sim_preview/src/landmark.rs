@@ -1,0 +1,747 @@
+//! What each outlying settlement is recognised by, and how the camera arrives.
+//!
+//! Storm Cape Light gets its working beacon: a banded tower beside the keepers'
+//! tower building (`content/rooms/light/0069-light-tower.toml`), a lantern that
+//! glows by day, lights at dusk, in fog or while a keeper is tending the lamp
+//! (`content/craft/duties/0102-light-tower-lamp.toml`), and sweeps its beam when
+//! it is lit. A limewashed compound wall rings the keepers' yard, open wherever
+//! a kernel street or the trail passes. Kittiwake Island gets the mast of its
+//! weather hut, whose sock streams the way the kernel's wind blows.
+//!
+//! Settlement buttons use `shot` to frame the station around those landmarks
+//! and the real ground behind them. Presentation only: nothing here reaches the
+//! kernel.
+use crate::{
+    Feed, View,
+    scene::{Part, center, color, world},
+};
+use bevy::{light::NotShadowCaster, prelude::*};
+use sim_core::{Act, Content, geography::ground::Ground};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
+/// Tower radius at its foot, metres.
+const TOWER_FOOT: f32 = 4.6;
+const TOWER_TOP: f32 = 3.1;
+/// Height of the gallery deck above the tower's foot.
+const GALLERY: f32 = 27.;
+/// Lantern glass between these heights above the tower's foot.
+const GLASS: (f32, f32) = (28.1, 31.1);
+const BEAM_LENGTH: f32 = 240.;
+const WHITE: u32 = 0xf1ede2;
+const RED: u32 = 0xa8322c;
+const IRON: u32 = 0x2d3134;
+const LAMP_DUTY: &str = "light-tower-lamp";
+
+/// The tower room and the point on the ground the tower stands on: against
+/// the back wall of the keepers' tower building, away from its door.
+pub fn tower_site(d: &Content, ground: &Ground) -> Option<(usize, Vec3)> {
+    let j = d.rooms.iter().position(|r| r.key == "light-tower")?;
+    let c = center(&d.rooms[j]);
+    let door = d.door(j).map(world)?;
+    let back = (c - door).with_y(0.);
+    let half = back.length();
+    let back = back.normalize_or(Vec3::X);
+    let p = c + back * (half + TOWER_FOOT + 0.4);
+    let y = crate::terrain::surface(ground, p.x as f64, p.z as f64).max(0.) as f32;
+    Some((j, p.with_y(y)))
+}
+
+/// Unit direction (x east, z south) from `p` to the nearest open sea, and how
+/// far it is, found by walking the real ground outward in 16 directions.
+pub fn seaward(ground: &Ground, p: Vec3) -> (Vec2, f32) {
+    let level = f64::from(crate::water::LEVEL);
+    let mut best = (Vec2::X, f32::MAX);
+    for k in 0..16 {
+        let a = k as f32 / 16. * TAU;
+        let dir = Vec2::new(a.cos(), a.sin());
+        let mut d = 25.;
+        while d < 4000. && d < best.1 {
+            let q = Vec2::new(p.x, p.z) + dir * d;
+            if ground.height(q.x as f64, q.y as f64) < level {
+                best = (dir, d);
+                break;
+            }
+            d += 25.;
+        }
+    }
+    if best.1 == f32::MAX {
+        best.1 = 0.;
+    }
+    best
+}
+
+/// A composed camera: where it looks, from which side and how wide.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shot {
+    pub aim: Vec3,
+    pub yaw: f32,
+    pub tilt: f32,
+    pub span: f32,
+}
+
+impl Shot {
+    pub fn apply(self, v: &mut View) {
+        v.follow = false;
+        v.ferry = None;
+        v.inspect = false;
+        v.room = None;
+        v.roofs = true;
+        v.cut = false;
+        v.atlas = false;
+        if v.focus.distance(self.aim) > 1800. {
+            v.focus = self.aim;
+        }
+        v.aim = self.aim;
+        v.yaw = self.yaw;
+        v.tilt = self.tilt;
+        v.zoom = self.span;
+    }
+
+    /// True when the view is already on (or easing into) this shot.
+    pub fn framed(self, v: &View) -> bool {
+        v.aim.distance(self.aim) < 5. && (v.zoom - self.span).abs() < 1.
+    }
+}
+
+/// Camera yaw that puts the eye on the side opposite `toward`, turned a
+/// little so buildings show two faces.
+fn yaw_facing(toward: Vec2, turn: f32) -> f32 {
+    (-toward.x).atan2(-toward.y) + turn
+}
+
+/// The arrival shot for settlement `town`, close or wide; `None` for towns
+/// that keep the plain framing.
+pub fn shot(d: &Content, ground: &Ground, town: usize, wide: bool) -> Option<Shot> {
+    let settlement = d.settlements.get(town)?;
+    let yard = center(&d.rooms[d.center(town)]).with_y(0.);
+    match settlement.key.as_str() {
+        // Look from the landward side toward the sea: the keepers' buildings
+        // and the walk to the tower in front, the tower standing against the
+        // seaward ridge; wide, the ridge's far side drops to open water.
+        "light" => {
+            let (_, tower) = tower_site(d, ground)?;
+            let (sea, far) = seaward(ground, tower);
+            let yaw = yaw_facing(sea, 0.32);
+            let between = yard.lerp(tower.with_y(0.), 0.55);
+            Some(if wide {
+                let ahead = Vec3::new(sea.x, 0., sea.y) * (far * 0.45).min(800.);
+                Shot {
+                    aim: between + ahead,
+                    yaw,
+                    tilt: 0.6,
+                    span: ((far + 450.) * 0.6_f32.sin()).clamp(600., 1700.),
+                }
+            } else {
+                Shot {
+                    aim: between,
+                    yaw,
+                    tilt: 0.5,
+                    span: 210.,
+                }
+            })
+        }
+        // A low islet: a near-broadside look from the landing side across the
+        // water, so the sheds, mast and cottages sit as one low line on the sea.
+        "kittiwake" => {
+            let rooms: Vec<Vec3> = d
+                .rooms
+                .iter()
+                .enumerate()
+                .filter(|(j, r)| d.district(*j) == town && !r.outdoor && r.building != "outside")
+                .map(|(_, r)| center(r).with_y(0.))
+                .collect();
+            let mid = rooms.iter().sum::<Vec3>() / rooms.len().max(1) as f32;
+            // The ferry landing the island is reached from.
+            let landing = d
+                .rooms
+                .iter()
+                .enumerate()
+                .find(|(j, r)| {
+                    d.district(*j) == town && matches!(r.portal, sim_core::Portal::Ferry)
+                })
+                .map(|(_, r)| center(r).with_y(0.))
+                .unwrap_or(yard);
+            let toward = Vec2::new(mid.x - landing.x, mid.z - landing.z).normalize_or(Vec2::X);
+            let yaw = yaw_facing(toward, -0.45);
+            Some(if wide {
+                Shot {
+                    aim: mid,
+                    yaw,
+                    tilt: 0.62,
+                    span: 820.,
+                }
+            } else {
+                Shot {
+                    aim: mid.lerp(landing, 0.2),
+                    yaw,
+                    tilt: 0.42,
+                    span: 250.,
+                }
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Each settlement's close and wide arrival shots, worked out once.
+#[derive(Resource, Default)]
+pub struct Arrivals(pub Vec<Option<(Shot, Shot)>>);
+
+/// The lit lantern's material and the tower it belongs to.
+#[derive(Resource)]
+pub struct Beacon {
+    glass: Handle<StandardMaterial>,
+    beam: Handle<StandardMaterial>,
+    room: usize,
+    duty: Option<usize>,
+}
+
+#[derive(Component)]
+pub struct BeaconLight;
+
+/// The pivot both beam cones turn about.
+#[derive(Component)]
+pub struct Beam;
+
+#[derive(Component)]
+pub struct Windsock;
+
+pub fn build(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let d = &feed.data;
+    let ground = &feed.ground;
+    commands.insert_resource(Arrivals(
+        (0..d.settlements.len())
+            .map(|town| Some((shot(d, ground, town, false)?, shot(d, ground, town, true)?)))
+            .collect(),
+    ));
+    let mut paint = |c: u32| {
+        materials.add(StandardMaterial {
+            base_color: color(c),
+            perceptual_roughness: 0.8,
+            ..default()
+        })
+    };
+    let (white, red, iron, basalt, lime, coping) = (
+        paint(WHITE),
+        paint(RED),
+        paint(IRON),
+        paint(0x5b5952),
+        paint(crate::style::LIMEWASH),
+        paint(0x8f8a7f),
+    );
+    let orange = paint(0xd8662a);
+    if let Some((j, foot)) = tower_site(d, ground) {
+        let part = || Part {
+            room: j,
+            roof: true,
+            wall: false,
+        };
+        let mut piece = |mesh: Mesh, m: &Handle<StandardMaterial>, at: Vec3, q: Quat| {
+            commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(m.clone()),
+                Transform::from_translation(foot + at).with_rotation(q),
+                part(),
+            ));
+        };
+        let id = Quat::IDENTITY;
+        piece(
+            Cylinder::new(TOWER_FOOT + 1., 1.4)
+                .mesh()
+                .resolution(16)
+                .build(),
+            &basalt,
+            Vec3::Y * 0.5,
+            id,
+        );
+        // Shaft in limewash with two red day-mark bands, tapering upward.
+        let radius = |y: f32| TOWER_FOOT + (TOWER_TOP - TOWER_FOOT) * (y - 1.2) / (GALLERY - 1.2);
+        let bands = [1.2, 9.5, 14.5, 20.5, 24.5, GALLERY];
+        for (k, w) in bands.windows(2).enumerate() {
+            let (a, b) = (w[0], w[1]);
+            piece(
+                ConicalFrustum {
+                    radius_top: radius(b),
+                    radius_bottom: radius(a),
+                    height: b - a,
+                }
+                .mesh()
+                .resolution(20)
+                .build(),
+                if k % 2 == 1 { &red } else { &white },
+                Vec3::Y * (a + b) / 2.,
+                id,
+            );
+        }
+        // Stair windows up the yard side, so the tower reads as climbed.
+        let yard = center(&d.rooms[d.rooms[j].parent]);
+        let inward = (yard - foot).with_y(0.).normalize_or(-Vec3::X);
+        for y in [5.5, 12., 17.5, 23.] {
+            let at = inward * (radius(y) - 0.1) + Vec3::Y * y;
+            piece(
+                Cuboid::new(0.4, 1.4, 0.8).mesh().build(),
+                &iron,
+                at,
+                Quat::from_rotation_y((-inward.z).atan2(inward.x)),
+            );
+        }
+        piece(
+            Cylinder::new(TOWER_TOP + 1.2, 0.5)
+                .mesh()
+                .resolution(20)
+                .build(),
+            &iron,
+            Vec3::Y * (GALLERY + 0.25),
+            id,
+        );
+        piece(
+            Torus::new(TOWER_TOP + 1.05, TOWER_TOP + 1.2).mesh().build(),
+            &iron,
+            Vec3::Y * (GALLERY + 1.4),
+            id,
+        );
+        for k in 0..12 {
+            let a = k as f32 / 12. * TAU;
+            piece(
+                Cylinder::new(0.06, 1.0).mesh().resolution(4).build(),
+                &iron,
+                Vec3::new(a.cos(), 0., a.sin()) * (TOWER_TOP + 1.12) + Vec3::Y * (GALLERY + 0.95),
+                id,
+            );
+        }
+        piece(
+            Cylinder::new(2.7, GLASS.0 - GALLERY - 0.5)
+                .mesh()
+                .resolution(16)
+                .build(),
+            &iron,
+            Vec3::Y * (GALLERY + 0.5 + (GLASS.0 - GALLERY - 0.5) / 2.),
+            id,
+        );
+        let glass = materials.add(StandardMaterial {
+            base_color: color(0xfff1c8),
+            emissive: LinearRgba::rgb(3., 2.4, 1.2),
+            perceptual_roughness: 0.2,
+            ..default()
+        });
+        let h = GLASS.1 - GLASS.0;
+        commands.spawn((
+            Mesh3d(meshes.add(Cylinder::new(2.5, h).mesh().resolution(16).build())),
+            MeshMaterial3d(glass.clone()),
+            Transform::from_translation(foot + Vec3::Y * (GLASS.0 + h / 2.)),
+            part(),
+            NotShadowCaster,
+        ));
+        let mut piece = |mesh: Mesh, m: &Handle<StandardMaterial>, at: Vec3, q: Quat| {
+            commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(m.clone()),
+                Transform::from_translation(foot + at).with_rotation(q),
+                part(),
+            ));
+        };
+        for k in 0..8 {
+            let a = k as f32 / 8. * TAU;
+            piece(
+                Cuboid::new(0.14, h, 0.14).mesh().build(),
+                &iron,
+                Vec3::new(a.cos(), 0., a.sin()) * 2.52 + Vec3::Y * (GLASS.0 + h / 2.),
+                id,
+            );
+        }
+        piece(
+            Cone::new(3.0, 2.3).mesh().resolution(16).build(),
+            &iron,
+            Vec3::Y * (GLASS.1 + 1.15),
+            id,
+        );
+        piece(
+            Sphere::new(0.45).mesh().ico(1).unwrap(),
+            &iron,
+            Vec3::Y * (GLASS.1 + 2.6),
+            id,
+        );
+        let lamp = foot + Vec3::Y * (GLASS.0 + h / 2.);
+        commands.spawn((
+            BeaconLight,
+            PointLight {
+                intensity: 0.,
+                color: crate::style::raw(crate::style::LAMP),
+                range: 110.,
+                radius: 1.5,
+                ..default()
+            },
+            Transform::from_translation(lamp),
+        ));
+        let beam = materials.add(StandardMaterial {
+            base_color: Color::srgba(1., 0.93, 0.7, 0.),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            cull_mode: None,
+            double_sided: true,
+            ..default()
+        });
+        let cone = meshes.add(Cone::new(11., BEAM_LENGTH).mesh().resolution(16).build());
+        commands
+            .spawn((Beam, Transform::from_translation(lamp), Visibility::Hidden))
+            .with_children(|pivot| {
+                for side in [1., -1.] {
+                    pivot.spawn((
+                        Mesh3d(cone.clone()),
+                        MeshMaterial3d(beam.clone()),
+                        Transform::from_translation(Vec3::X * side * BEAM_LENGTH / 2.)
+                            .with_rotation(Quat::from_rotation_z(side * FRAC_PI_2)),
+                        NotShadowCaster,
+                    ));
+                }
+            });
+        commands.insert_resource(Beacon {
+            glass,
+            beam,
+            room: j,
+            duty: d.duties.iter().position(|k| k.key == LAMP_DUTY),
+        });
+        compound_wall(
+            &mut commands,
+            &mut meshes,
+            d,
+            ground,
+            d.district(j),
+            foot,
+            &lime,
+            &coping,
+        );
+    }
+    // Kittiwake's weather mast, behind the hut whose people read it.
+    if let Some(j) = d.rooms.iter().position(|r| r.key == "kitt-weather-hut")
+        && let Some(door) = d.door(j).map(world)
+    {
+        let c = center(&d.rooms[j]);
+        let back = (c - door).with_y(0.);
+        let p = c + back.normalize_or(Vec3::Z) * (back.length() + 3.5);
+        let foot = p.with_y(crate::terrain::surface(ground, p.x as f64, p.z as f64).max(0.) as f32);
+        let part = || Part {
+            room: j,
+            roof: true,
+            wall: false,
+        };
+        let mast = 13.;
+        let mut piece = |mesh: Mesh, m: &Handle<StandardMaterial>, at: Vec3, q: Quat| {
+            commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(m.clone()),
+                Transform::from_translation(foot + at).with_rotation(q),
+                part(),
+            ));
+        };
+        piece(
+            Cylinder::new(0.16, mast).mesh().resolution(8).build(),
+            &white,
+            Vec3::Y * mast / 2.,
+            Quat::IDENTITY,
+        );
+        piece(
+            Cuboid::new(2.4, 0.12, 0.12).mesh().build(),
+            &iron,
+            Vec3::Y * (mast - 1.6),
+            Quat::IDENTITY,
+        );
+        for k in 0..3 {
+            let a = k as f32 / 3. * TAU;
+            piece(
+                Sphere::new(0.22).mesh().ico(1).unwrap(),
+                &iron,
+                Vec3::new(a.cos() * 0.6, mast + 0.25, a.sin() * 0.6),
+                Quat::IDENTITY,
+            );
+        }
+        let sock = |a: f32, b: f32| {
+            ConicalFrustum {
+                radius_top: 0.5 - b * 0.1,
+                radius_bottom: 0.5 - a * 0.1,
+                height: b - a,
+            }
+            .mesh()
+            .resolution(10)
+            .build()
+        };
+        let segments = [(0., 1.), (1., 2.), (2., 3.)];
+        let meshes_for_sock: Vec<_> = segments
+            .iter()
+            .map(|&(a, b)| meshes.add(sock(a, b)))
+            .collect();
+        commands
+            .spawn((
+                Windsock,
+                Transform::from_translation(foot + Vec3::Y * (mast - 0.6)),
+                Visibility::default(),
+                part(),
+            ))
+            .with_children(|pivot| {
+                for (k, (&(a, b), mesh)) in segments.iter().zip(meshes_for_sock).enumerate() {
+                    pivot.spawn((
+                        Mesh3d(mesh),
+                        MeshMaterial3d(if k % 2 == 0 {
+                            orange.clone()
+                        } else {
+                            white.clone()
+                        }),
+                        // Lying along +X, mouth at the mast.
+                        Transform::from_translation(Vec3::X * (a + b) / 2.)
+                            .with_rotation(Quat::from_rotation_z(-FRAC_PI_2)),
+                    ));
+                }
+            });
+    }
+}
+
+/// A limewashed wall round the keepers' yard: the bounds of the station's
+/// rooms and tower plus a margin, open wherever a street or trail crosses.
+#[allow(clippy::too_many_arguments)]
+fn compound_wall(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    d: &Content,
+    ground: &Ground,
+    town: usize,
+    tower: Vec3,
+    lime: &Handle<StandardMaterial>,
+    coping: &Handle<StandardMaterial>,
+) {
+    let mut lo = Vec2::new(tower.x, tower.z) - Vec2::splat(TOWER_FOOT + 2.);
+    let mut hi = Vec2::new(tower.x, tower.z) + Vec2::splat(TOWER_FOOT + 2.);
+    for (j, r) in d.rooms.iter().enumerate() {
+        if d.district(j) != town || r.z > 0. {
+            continue;
+        }
+        let half = (r.width.max(r.depth) / 2.) as f32;
+        let c = Vec2::new(r.x as f32, r.y as f32);
+        lo = lo.min(c - Vec2::splat(half));
+        hi = hi.max(c + Vec2::splat(half));
+    }
+    let (lo, hi) = (lo - Vec2::splat(9.), hi + Vec2::splat(9.));
+    let corners = [lo, Vec2::new(hi.x, lo.y), hi, Vec2::new(lo.x, hi.y)];
+    let streets: Vec<(Vec2, Vec2)> = d
+        .streets()
+        .iter()
+        .map(|s| {
+            (
+                Vec2::new(s.a[0] as f32, s.a[1] as f32),
+                Vec2::new(s.b[0] as f32, s.b[1] as f32),
+            )
+        })
+        .collect();
+    let wall = meshes.add(Cuboid::new(1., 1., 1.));
+    for k in 0..4 {
+        let (a, b) = (corners[k], corners[(k + 1) % 4]);
+        let len = a.distance(b);
+        let gates: Vec<f32> = streets
+            .iter()
+            .filter_map(|&(p, q)| crossing(a, b, p, q))
+            .map(|t| t * len)
+            .collect();
+        let dir = (b - a) / len;
+        let steps = (len / 5.).ceil() as usize;
+        let step = len / steps as f32;
+        for i in 0..steps {
+            let s = (i as f32 + 0.5) * step;
+            if gates.iter().any(|g| (g - s).abs() < 4. + step / 2.) {
+                continue;
+            }
+            let m = a + dir * s;
+            let y = crate::terrain::surface(ground, m.x as f64, m.y as f64) as f32;
+            if y < crate::water::LEVEL + 0.5 {
+                continue;
+            }
+            let turn = Quat::from_rotation_y(-dir.y.atan2(dir.x));
+            let at = Vec3::new(m.x, y, m.y);
+            commands.spawn((
+                Mesh3d(wall.clone()),
+                MeshMaterial3d(lime.clone()),
+                Transform {
+                    translation: at + Vec3::Y * 0.6,
+                    rotation: turn,
+                    scale: Vec3::new(step + 0.05, 2.0, 1.1),
+                },
+            ));
+            commands.spawn((
+                Mesh3d(wall.clone()),
+                MeshMaterial3d(coping.clone()),
+                Transform {
+                    translation: at + Vec3::Y * 1.68,
+                    rotation: turn,
+                    scale: Vec3::new(step + 0.05, 0.18, 1.4),
+                },
+            ));
+        }
+    }
+}
+
+/// Where segment `pq` crosses segment `ab`, as a fraction along `ab`.
+fn crossing(a: Vec2, b: Vec2, p: Vec2, q: Vec2) -> Option<f32> {
+    let r = b - a;
+    let s = q - p;
+    let den = r.perp_dot(s);
+    if den.abs() < 1e-6 {
+        return None;
+    }
+    let t = (p - a).perp_dot(s) / den;
+    let u = (p - a).perp_dot(r) / den;
+    ((0. ..=1.).contains(&t) && (0. ..=1.).contains(&u)).then_some(t)
+}
+
+pub fn shine(
+    feed: Res<Feed>,
+    view: Res<View>,
+    time: Res<Time>,
+    beacon: Option<Res<Beacon>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut lights: Query<&mut PointLight, With<BeaconLight>>,
+    mut beams: Query<(&mut Transform, &mut Visibility), (With<Beam>, Without<Windsock>)>,
+    mut socks: Query<&mut Transform, (With<Windsock>, Without<Beam>)>,
+) {
+    let drift = crate::smoke::drift(&feed);
+    let heading = (-drift.y).atan2(drift.x);
+    for mut sock in &mut socks {
+        // Stream downwind with a slight sag.
+        let q = Quat::from_rotation_y(heading) * Quat::from_rotation_z(-0.22);
+        if sock.rotation != q {
+            sock.rotation = q;
+        }
+    }
+    let Some(beacon) = beacon else { return };
+    let minute = if view.atmosphere {
+        feed.view.minute
+    } else {
+        172 * 1440 + 660
+    };
+    let dark = 1. - crate::scene::day_amount(minute);
+    let fog = view.atmosphere && feed.view.weather.fog;
+    let tending = beacon.duty.is_some_and(|k| {
+        feed.view
+            .poses
+            .iter()
+            .any(|p| p.room == beacon.room && p.act == Act::Work && p.duty == Some(k))
+    });
+    // Lit from dusk to dawn and in fog, as the street lamps are.
+    let on = dark.max(if fog { 0.8 } else { 0. });
+    let glow = 0.35 + if tending { 0.9 } else { 0. } + 2.6 * on;
+    if let Some(m) = materials.get_mut(&beacon.glass) {
+        m.emissive = LinearRgba::rgb(9., 7., 3.6) * glow;
+    }
+    let alpha = (on * 0.2 + if tending { 0.07 } else { 0. }).min(0.24);
+    if let Some(m) = materials.get_mut(&beacon.beam) {
+        let want = Color::srgba(1., 0.93, 0.7, alpha);
+        if m.base_color != want {
+            m.base_color = want;
+        }
+    }
+    for mut light in &mut lights {
+        let i = 2.0e6 * on + if tending { 4.0e5 } else { 0. };
+        if light.intensity != i {
+            light.intensity = i;
+        }
+    }
+    let shown = alpha > 0.01 && view.roofs && view.span >= 45.;
+    for (mut pivot, mut vis) in &mut beams {
+        // One sweep every eight seconds of real time, whatever the sim speed.
+        pivot.rotation = Quat::from_rotation_y((time.elapsed_secs() * TAU / 8.) % (2. * PI));
+        vis.set_if_neq(if shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn island() -> (sim_core::Sim, Ground) {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let ground = Ground::new(42, &sim.state().data);
+        (sim, ground)
+    }
+
+    #[test]
+    fn landmark_tower_stands_behind_the_tower_building_on_dry_ground() {
+        let (sim, ground) = island();
+        let d = &sim.state().data;
+        let (j, foot) = tower_site(d, &ground).expect("Storm Cape tower");
+        let r = &d.rooms[j];
+        // Clear of the building it adjoins, but touching it.
+        let gap = Vec2::new(foot.x - r.x as f32, foot.z - r.y as f32).length();
+        assert!(gap > (r.width.min(r.depth) / 2.) as f32, "{gap}");
+        assert!(
+            gap < (r.width.max(r.depth) / 2.) as f32 + TOWER_FOOT + 2.,
+            "{gap}"
+        );
+        assert!(foot.y >= 0., "{foot}");
+        // No other room of the station under the tower.
+        for (k, o) in d.rooms.iter().enumerate() {
+            if k == j || d.district(k) != d.district(j) || o.building == "outside" {
+                continue;
+            }
+            let half = Vec2::new(o.width as f32, o.depth as f32).max_element() / 2.;
+            let off = Vec2::new(foot.x - o.x as f32, foot.z - o.y as f32).abs();
+            assert!(off.max_element() > half, "tower inside {}", o.key);
+        }
+    }
+
+    #[test]
+    fn landmark_light_shot_looks_toward_the_real_sea_and_widens() {
+        let (sim, ground) = island();
+        let d = &sim.state().data;
+        let town = d.settlements.iter().position(|t| t.key == "light").unwrap();
+        let (_, tower) = tower_site(d, &ground).unwrap();
+        let (sea, far) = seaward(&ground, tower);
+        // Storm Cape faces the open ocean to the east (see `surf.rs`).
+        assert!(sea.x > 0.5, "{sea:?}");
+        assert!(far > 200. && far < 3000., "{far}");
+        let close = shot(d, &ground, town, false).unwrap();
+        let wide = shot(d, &ground, town, true).unwrap();
+        // The eye sits on the landward side, looking out over the tower.
+        let eye = Quat::from_rotation_y(close.yaw) * Vec3::Z;
+        assert!(Vec2::new(eye.x, eye.z).dot(sea) < -0.7, "{eye}");
+        // Close: the tower and the yard both inside the frame.
+        assert!(close.aim.distance(tower.with_y(0.)) < close.span * 0.4);
+        // Wide: enough ground to reach the sea beyond the ridge.
+        assert!(wide.span > close.span * 3.);
+        let depth = wide.span / wide.tilt.sin() / 2.;
+        let reach = (Vec2::new(wide.aim.x - tower.x, wide.aim.z - tower.z)).dot(sea) + depth;
+        assert!(reach > far, "reach {reach} far {far}");
+    }
+
+    #[test]
+    fn landmark_kittiwake_has_its_own_composition() {
+        let (sim, ground) = island();
+        let d = &sim.state().data;
+        let at = |k: &str| d.settlements.iter().position(|t| t.key == k).unwrap();
+        let light = shot(d, &ground, at("light"), false).unwrap();
+        let kitt = shot(d, &ground, at("kittiwake"), false).unwrap();
+        assert!(kitt.aim.distance(light.aim) > 1000.);
+        assert!((kitt.tilt - light.tilt).abs() > 0.05 || (kitt.yaw - light.yaw).abs() > 0.5);
+        assert!(shot(d, &ground, at("reach"), false).is_none());
+    }
+
+    #[test]
+    fn landmark_wall_gates_where_streets_cross() {
+        let t = crossing(
+            Vec2::ZERO,
+            Vec2::new(10., 0.),
+            Vec2::new(3., -1.),
+            Vec2::new(3., 1.),
+        );
+        assert_eq!(t, Some(0.3));
+        assert_eq!(
+            crossing(Vec2::ZERO, Vec2::X, Vec2::new(3., -1.), Vec2::new(3., 1.)),
+            None
+        );
+    }
+}

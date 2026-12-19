@@ -22,12 +22,17 @@ These seed 42 scenes show places that the reference set does not cover yet. Use 
 | `cape-surf` | Storm Cape Light's seaward rocks (29070, -4300), span 300, sea drawn for a 60 km/h wind | 5100 |
 | `bay-surf` | Lantern Bay's natural south bank (20030, 620), span 300, the same 60 km/h wind | 5100 |
 | `kittiwake` | Kittiwake Island, Boat shed (17500, 9300) | 5100 |
+| `lighthouse-arrival` | The Storm Cape Light button's close shot (`landmark::shot`) | 5100 |
+| `lighthouse-wide` | The same button clicked again: ridge and open sea beyond | 5100 |
+| `kittiwake-arrival` | The Kittiwake Island button's low shot across the water | 5100 |
 | `hillside` | Hill path above Kettle Reach at street distance (600, 250) | 5100 |
 | `home-interior` | The home of the `house` scene from close up (span 30), where the preview hides the roof and the furniture shows | 5100 |
 | `breakfast` | Kettle Reach cafe at 07:30 on day 3 | 4770 |
 | `storm` | Village camera on a stormy day. **Unconfirmed:** no seed 42 storm minute is documented, so this is a late-January weather sample (day 27, 12:00) that may not show a storm. | 39600 |
 
 The `storm` scene may also take up to 1200 seconds.
+
+`lighthouse-arrival`, `lighthouse-wide` and `kittiwake-arrival` are what the toolbar's settlement buttons show (`landmark.rs`). Storm Cape Light is framed from the landward side toward the nearest open sea, found by walking the real ground: the keepers' buildings and the yard walk in front, the banded tower against the seaward ridge. A second click widens to the ridge and the sea behind it. The tower's lantern glows by day, lights at dusk, in fog or while a keeper is tending the lamp, and then sweeps its beam. A limewashed wall rings the keepers' yard, with gates where the streets and the trail cross it. Kittiwake Island is seen low from its ferry landing across the water, with its weather mast, whose sock streams downwind. Lantern Bay and Kettle Reach keep the plain framing.
 
 `cape-surf` and `bay-surf` are a matched pair for the sea's exposure (`surf.rs`). Each rock off Storm Cape gets an exposure from how many 2 km rays from it stay over water, and the surf on it grows with that exposure, the wind speed and how directly the wind blows onshore. Breakers gather on the rocks and the shore foam between them is held back, so the gaps stay dark. Lantern Bay's enclosed bank scores less than half the cape's exposure and keeps its short broken wash.
 

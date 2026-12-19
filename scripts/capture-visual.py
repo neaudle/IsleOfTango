@@ -72,6 +72,14 @@ SCENES = {
     # Storm Cape Light, minute 5100. (27700, -4300) is the Lighthouse yard,
     # content/rooms/light/0066-light-yard.toml.
     "lighthouse": (42, 5100, ["--capture-town", "27700", "-4300", "700"], "town.png"),
+    # The Storm Cape Light toolbar button at minute 5100: the close arrival
+    # shot (tower, keepers' buildings and yard walk against the seaward
+    # ridge) and the wider one a second click gives (ridge and open sea).
+    # Composed by crates/sim_preview/src/landmark.rs `shot`.
+    "lighthouse-arrival": (42, 5100, ["--capture-settlement", "light"], "town.png"),
+    "lighthouse-wide": (42, 5100, ["--capture-settlement", "light", "wide"], "town.png"),
+    # Kittiwake Island's own arrival shot: a low look across the water.
+    "kittiwake-arrival": (42, 5100, ["--capture-settlement", "kittiwake"], "town.png"),
     # Matched windy shoreline pair: same seed, minute, span and a forced
     # 60 km/h wind (`--force-wind` changes only the drawn sea). At Storm Cape
     # the breakers gather on the projecting rocks east of the Cape rocks room

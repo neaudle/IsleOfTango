@@ -631,6 +631,7 @@ pub fn panel(
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
+    arrivals: Option<Res<crate::landmark::Arrivals>>,
     mut styled: Local<bool>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -715,8 +716,29 @@ pub fn panel(
             ui.horizontal_wrapped(|ui| {
                 for (id, town) in d.settlements.iter().enumerate() {
                     let j = d.center(id);
-                    if ui.button(&town.name).clicked() {
-                        focus(v, center(&d.rooms[j]) + Vec3::new(150., 0., 110.), 915.)
+                    // Outlying stations arrive on their landmark; a second
+                    // click steps back to show the ground around it.
+                    let arrival = arrivals
+                        .as_ref()
+                        .and_then(|a| a.0.get(id).copied().flatten());
+                    let button = ui.button(&town.name);
+                    let button = if arrival.is_some() {
+                        button.on_hover_text("Frame the station; click again for the wider view")
+                    } else {
+                        button
+                    };
+                    if button.clicked() {
+                        match arrival {
+                            Some((close, wide)) => {
+                                watch.auto = false;
+                                if close.framed(v) {
+                                    wide.apply(v)
+                                } else {
+                                    close.apply(v)
+                                }
+                            }
+                            None => focus(v, center(&d.rooms[j]) + Vec3::new(150., 0., 110.), 915.),
+                        }
                     }
                 }
                 if ui
