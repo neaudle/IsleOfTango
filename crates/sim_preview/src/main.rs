@@ -513,6 +513,9 @@ fn capture(
         if *frame == 1 {
             watch.news = true;
             watch.auto = true;
+            if args.iter().any(|s| s == "--news-local") {
+                watch.show_local_news();
+            }
             v.options[8] = false;
         }
         if *frame == 50 {

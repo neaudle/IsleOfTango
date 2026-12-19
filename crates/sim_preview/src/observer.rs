@@ -16,6 +16,7 @@ pub struct Watch {
     pub rooms: Vec<usize>,
     pub auto: bool,
     pub pip: bool,
+    news_filter: Option<news::Section>,
     /// Real seconds at which the auto-camera may move again.
     next: f32,
     /// Whether bookmarks are read from and saved to `BOOKMARKS_FILE`. Off for
@@ -29,6 +30,10 @@ pub struct Watch {
 }
 
 impl Watch {
+    pub fn show_local_news(&mut self) {
+        self.news_filter = Some(news::Section::Local);
+    }
+
     /// A watch that keeps its bookmarks in `BOOKMARKS_FILE` when `persist`.
     pub fn new(persist: bool) -> Self {
         Self {
@@ -267,21 +272,39 @@ pub fn ui(
                 watch.rooms.retain(|&m| m != j);
             }
             ui.separator();
+            use news::Section;
+            let views = [
+                (None, "All"),
+                (Some(Section::Highlights), "Top stories"),
+                (Some(Section::Arrivals), "Arrivals"),
+                (Some(Section::Local), "Around town"),
+            ];
+            ui.horizontal_wrapped(|ui| {
+                for (filter, name) in views {
+                    ui.selectable_value(&mut watch.news_filter, filter, name);
+                }
+            });
+            let page = views
+                .iter()
+                .position(|(section, _)| *section == watch.news_filter);
             egui::ScrollArea::vertical()
-                .max_height(360.)
+                .id_salt(("news-feed-section", page))
+                .max_height((ctx.content_rect().height() * 0.52).clamp(120., 520.))
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .show(ui, |ui| {
-                    use news::Section;
                     let mut previous = None;
-                    for (section, e) in news::stories(&f.events) {
+                    for (section, e) in news::filter_stories(&f.events, watch.news_filter) {
                         if previous != Some(section) {
                             if previous.is_some() {
                                 ui.separator();
                             }
-                            ui.strong(match section {
-                                Section::Highlights => "Top stories",
-                                Section::Arrivals => "Recent arrivals",
-                                Section::Local => "Around town",
-                            });
+                            if watch.news_filter.is_none() {
+                                ui.strong(match section {
+                                    Section::Highlights => "Top stories",
+                                    Section::Arrivals => "Recent arrivals",
+                                    Section::Local => "Around town",
+                                });
+                            }
                             previous = Some(section);
                         }
                         let place = match e.payload {
@@ -316,7 +339,11 @@ pub fn ui(
                         ui.add_space(3.);
                     }
                     if previous.is_none() {
-                        ui.weak("All quiet for now.");
+                        ui.weak(if watch.news_filter.is_some() {
+                            "No recent stories here."
+                        } else {
+                            "All quiet for now."
+                        });
                     }
                 });
         });

@@ -10,6 +10,15 @@ pub(super) enum Section {
     Local,
 }
 
+pub(super) fn filter_stories(
+    events: &[Event],
+    filter: Option<Section>,
+) -> impl Iterator<Item = (Section, &Event)> {
+    stories(events)
+        .into_iter()
+        .filter(move |(section, _)| filter.is_none_or(|wanted| wanted == *section))
+}
+
 fn intent(e: &Event) -> &str {
     match &e.payload {
         Payload::Exchange { intent, .. } => intent,
@@ -281,6 +290,11 @@ mod tests {
         let mut trouble = social("chat", false);
         trouble.kind = "quarrel".into();
         events.push(trouble);
+        assert_eq!(filter_stories(&events, None).count(), 4);
+        let local: Vec<_> = filter_stories(&events, Some(Section::Local)).collect();
+        assert_eq!(local.len(), 1);
+        assert!(std::ptr::eq(local[0].1, &events[0]));
+        assert_eq!(filter_stories(&[], Some(Section::Arrivals)).count(), 0);
         let rows = stories(&events);
         assert_eq!(rows.len(), 4);
         for ((_, row), index) in rows.iter().zip([46, 47, 45, 0]) {
