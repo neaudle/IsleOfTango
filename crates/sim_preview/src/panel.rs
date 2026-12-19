@@ -855,6 +855,46 @@ pub fn panel(
     }
     Ok(())
 }
+fn vessel_condition(d: &sim_core::Content, boat: &sim_core::ThingRecord) -> String {
+    let kind = &d.thing_kinds[boat.kind];
+    let mut details: Vec<_> = boat
+        .defects
+        .iter()
+        .filter_map(|&(fault, _)| kind.faults.get(fault))
+        .map(|fault| fault.name.as_str())
+        .collect();
+    if boat.left <= 0 {
+        details.insert(0, "Spent");
+    }
+    if details.is_empty() {
+        return format!(
+            "{}% condition",
+            (100 * boat.left / kind.durability.max(1)).clamp(0, 100)
+        );
+    }
+    details.join(", ")
+}
+
+#[test]
+fn vessel_snapshot_only_contains_real_boats_and_reports_current_condition() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let frame = bridge::Frame::read(&sim, 0);
+    let d = &sim.state().data;
+    assert!(!frame.vessels.is_empty());
+    assert!(
+        frame
+            .vessels
+            .iter()
+            .all(|boat| d.thing_kinds[boat.kind].class == "vessel")
+    );
+    let mut record = frame.vessels[0].clone();
+    record.defects.clear();
+    record.left = d.thing_kinds[record.kind].durability;
+    assert_eq!(vessel_condition(d, &record), "100% condition");
+    record.left = 0;
+    assert_eq!(vessel_condition(d, &record), "Spent");
+}
+
 fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     let f = &feed.view;
@@ -886,6 +926,13 @@ if trail {
 let n=f.poses.iter().filter(|a|a.room==j).count();
 ui.label(format!("{}\n{} C\n{}: {}\nOccupants {n}/{}",r.building,f.temp[j],d.people[v.selected].name,if d.can_enter(v.selected,j){"admitted"}else{"no access"},r.capacity));
 ui.collapsing("Diagnostics",|ui|{ui.label(format!("#{}   {:?}\n{} x {} m   elevation {} m\n{:?} access   inbound {}",j,r.portal,r.width,r.depth,r.z,r.rule(),f.reserved[j]));});
+let moored: Vec<_> = f.vessels.iter().filter(|boat| boat.place == sim_core::Place::Room(j) && boat.user.is_none()).collect();
+if !moored.is_empty() {
+    ui.strong("Moored vessels");
+    for boat in moored {
+        ui.label(format!("{} · {}", boat.name, vessel_condition(d, boat)));
+    }
+}
 for (k,o) in d.objects.iter().enumerate().filter(|(_,o)|o.room==j){ui.label(format!("{} / eat {} min\n{} of {} seats in use   {} meals",o.name,o.minutes,f.seats[k],o.slots,f.stock[k]));}
 ui.weak("Ownership and object condition unavailable");
 for p in &d.people{
@@ -943,6 +990,15 @@ if let Some((hobby, source, visits, root)) = hobby_trial(d, a) {
             v.visit_event(root);
         }
     });
+}
+if let Some(boat) = f.poses[i].boat.and_then(|id| f.vessels.iter().find(|boat| boat.serial == id)) {
+    ui.label(format!("Aboard {} · {}", boat.name, vessel_condition(d, boat)));
+    let room = f.poses[i].room;
+    let mooring = if matches!(d.rooms[room].portal, sim_core::Portal::Sea) { d.rooms[room].parent } else { room };
+    if ui.link(format!("Go to {}", d.rooms[mooring].name)).clicked() {
+        v.room = Some(mooring);
+        focus(v, center(&d.rooms[mooring]), 64.);
+    }
 }
 if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
 if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}

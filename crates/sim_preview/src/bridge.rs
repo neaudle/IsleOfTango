@@ -63,6 +63,8 @@ pub struct Frame {
     pub seats: Vec<usize>,
     pub stock: Vec<usize>,
     pub resources: Vec<sim_core::ResourceStock>,
+    /// Actual named boats, not decorative hulls placed by the renderer.
+    pub vessels: Vec<sim_core::ThingRecord>,
 }
 fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
     bag.iter()
@@ -213,6 +215,12 @@ impl Frame {
             seats: s.occupied_seats().to_vec(),
             stock: s.state().stock.clone(),
             resources: s.state().resources.clone(),
+            vessels: s
+                .things()
+                .iter()
+                .filter(|thing| s.state().data.thing_kinds[thing.kind].class == "vessel")
+                .cloned()
+                .collect(),
         }
     }
     pub fn visual_time(&self) -> f64 {
