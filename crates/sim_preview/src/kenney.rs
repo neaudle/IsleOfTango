@@ -171,7 +171,7 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
                     Transform::from_xyz(
                         x + 3.5 + j as f32 * 1.3,
                         deck,
-                        370. + if m % 2 == 0 { 4.6 } else { -4.6 },
+                        370. + if m % 2 == 0 { 1.9 } else { -1.9 },
                     )
                     .with_rotation(Quat::from_rotation_y(m as f32 * 0.9))
                     .with_scale(Vec3::splat(0.75)),

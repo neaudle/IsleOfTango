@@ -230,6 +230,86 @@ pub struct IslandSun;
 #[derive(Component)]
 pub struct PierLight;
 
+/// The hand-placed pier: a 158 m timber deck reaching seaward (-x) from the
+/// quay at z = 370. `terrain::basin` digs its slip to this length, and
+/// `props.rs` / `kenney.rs` line bollards and cargo up on its edges.
+pub const PIER_LENGTH: f32 = 158.;
+/// A walkway for hand carts and row boats, not a ship berth.
+pub const PIER_WIDTH: f32 = 6.;
+const PIER_THICKNESS: f32 = 0.8;
+const BOAT_BEAM: f32 = 3.;
+/// Weathered fish-box colours: faded blue, bleached red, grey green, sun-worn
+/// timber.
+const FISH_BOXES: [u32; 5] = [0x6d8590, 0x8f5f52, 0x74806c, 0x9a8f7c, 0x7f8a8c];
+/// Silvered, unpainted timber for the derrick.
+const DERRICK: u32 = 0x8b8a82;
+
+fn pier_centre(origin_x: f32) -> Vec3 {
+    Vec3::new(origin_x - 34., -0.26, 370.)
+}
+
+/// Height of the pier's walking surface (top of the deck slab).
+fn deck_top() -> f32 {
+    pier_centre(0.).y + PIER_THICKNESS / 2.
+}
+
+/// Piles along both edges of the pier: (centre, size). Each stops just
+/// under the deck top so none pokes through the walking surface.
+fn pier_piles(origin_x: f32) -> Vec<(Vec3, Vec3)> {
+    let pier = pier_centre(origin_x);
+    let (side, foot) = (0.6, pier.y - 4.);
+    let top = deck_top() - 0.02;
+    let mut out = vec![];
+    for t in 0..9 {
+        for sign in [-1., 1.] {
+            out.push((
+                Vec3::new(
+                    pier.x + t as f32 * 11. - 75.,
+                    (foot + top) / 2.,
+                    pier.z + sign * (PIER_WIDTH / 2. - side / 2.),
+                ),
+                Vec3::new(side, top - foot, side),
+            ));
+        }
+    }
+    out
+}
+
+/// Where each pier lamp's light hangs: under a lamp head on a post standing
+/// on the deck edge, one on each side, near the landward end.
+pub fn pier_lamps(origin_x: f32) -> [Vec3; 2] {
+    let pier = pier_centre(origin_x);
+    let edge = PIER_WIDTH / 2. - 0.35;
+    [
+        Vec3::new(origin_x - 20., 4.3, pier.z + edge),
+        Vec3::new(origin_x - 60., 4.3, pier.z - edge),
+    ]
+}
+
+#[test]
+fn pier_is_a_narrow_walkway_with_piles_under_the_deck() {
+    let pier = pier_centre(100.);
+    let half = PIER_WIDTH / 2.;
+    assert!((5.5..=6.5).contains(&PIER_WIDTH));
+    for (c, s) in pier_piles(100.) {
+        assert!(c.y + s.y / 2. <= deck_top(), "pile pokes through the deck");
+        assert!(
+            (c.z - pier.z).abs() + s.z / 2. <= half + 1e-4,
+            "pile off the deck"
+        );
+        assert!(
+            (c.z - pier.z).abs() + s.z / 2. > half - 0.1,
+            "pile not on the edge"
+        );
+        assert!((c.x - pier.x).abs() <= PIER_LENGTH / 2.);
+    }
+    for lamp in pier_lamps(100.) {
+        assert!((lamp.z - pier.z).abs() < half, "lamp post off the deck");
+        assert!((lamp.x - pier.x).abs() < PIER_LENGTH / 2.);
+        assert!(lamp.y > deck_top() + 3.);
+    }
+}
+
 /// The rust-red roof tile colour.
 const RUST_ROOF: u32 = 0x923f32;
 
@@ -371,8 +451,9 @@ pub fn setup(
         .build(),
     ));
     // Warm dock fixtures make each pier legible even when the town goes dark.
+    // Each hangs under a lamp head on a post (drawn with the pier below).
     for town in d.settlements.iter().filter(|t| hand_placed(&t.key)) {
-        for z in [358., 383.] {
+        for lamp in pier_lamps(town.origin_x as f32) {
             commands.spawn((
                 PierLight,
                 PointLight {
@@ -382,11 +463,12 @@ pub fn setup(
                     radius: 0.3,
                     ..default()
                 },
-                Transform::from_xyz(town.origin_x as f32 + 24., 4.5, z),
+                Transform::from_translation(lamp),
             ));
         }
     }
     let cube = meshes.add(Cuboid::default());
+    let bow = meshes.add(prism());
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     let oval = meshes.add(Sphere::new(0.5).mesh().ico(0).unwrap());
     let point = meshes.add(Cone::new(0.5, 1.).mesh().resolution(8));
@@ -569,65 +651,84 @@ pub fn setup(
                 );
             }
         }
-        // Waterfront service apron and mooring equipment. Decorative only.
+        // Waterfront landing apron. Decorative only: a small timber fishing
+        // landing, so fish boxes on pallets and one hand derrick, nothing
+        // industrial.
         let yard = Vec3::new(x + 40., 0., 370.);
         make(&cube, 0x687474, yard, id, Vec3::new(54., 0.13, 51.), None);
-        for k in 0..6 {
-            let offset = Vec3::new(20., 1.35, k as f32 * 3.7 - 8.);
-            make(
-                &cube,
-                PAINT[k % 6],
-                yard + offset,
-                id,
-                Vec3::new(9., 2.6, 3.),
-                None,
-            );
-            for t in 0..6 {
+        for k in 0..6usize {
+            // Two short rows of pallets, each with a low stack of fish boxes.
+            let pallet =
+                yard + Vec3::new(17. + (k % 3) as f32 * 2.1, 0.14, (k / 3) as f32 * 2.4 - 6.);
+            make(&cube, 0x6f6555, pallet, id, Vec3::new(1.2, 0.15, 1.0), None);
+            let stack = 2 + (k * 5 + 1) % 3;
+            for h in 0..stack {
                 make(
                     &cube,
-                    SLATE,
-                    yard + offset + Vec3::new(t as f32 * 1.5 - 4., 1.34, 0.),
-                    id,
-                    Vec3::new(0.08, 0.12, 3.),
+                    FISH_BOXES[(k + h) % FISH_BOXES.len()],
+                    pallet + Vec3::new(0., 0.255 + h as f32 * 0.36, 0.),
+                    Quat::from_rotation_y(((k + h) % 2) as f32 * 0.06 - 0.03),
+                    Vec3::new(1.0, 0.34, 0.7),
                     None,
                 );
             }
         }
-        for sign in [-1., 1.] {
-            let foot = Vec3::new(x - 4., 0., 370. + sign * 12.);
-            make(
-                &cube,
-                0xd89837,
-                foot + Vec3::Y * 7.,
-                id,
-                Vec3::new(1.7, 14., 1.7),
-                None,
-            );
-            make(
-                &cube,
-                0xd89837,
-                foot + Vec3::new(-6., 14., 0.),
-                Quat::from_rotation_z(-0.12),
-                Vec3::new(22., 1.4, 1.6),
-                None,
-            );
-            make(
-                &cube,
-                SLATE,
-                foot + Vec3::new(-16., 11., 0.),
-                id,
-                Vec3::new(0.19, 8., 0.19),
-                None,
-            );
-            make(
-                &cube,
-                CREAM,
-                foot + Vec3::Y * 12.,
-                id,
-                Vec3::new(3., 2.8, 3.),
-                None,
-            );
-        }
+        // One small timber derrick on the quay head, boom reaching over the
+        // water beside the pier root.
+        let foot = Vec3::new(x - 4., 0.14, 377.);
+        make(
+            &cube,
+            DERRICK,
+            foot + Vec3::Y * 0.15,
+            id,
+            Vec3::new(1.6, 0.3, 1.6),
+            None,
+        );
+        make(
+            &cube,
+            DERRICK,
+            foot + Vec3::Y * 3.5,
+            id,
+            Vec3::new(0.34, 7., 0.34),
+            None,
+        );
+        let lean: f32 = 0.6;
+        let (boom_from, boom_len) = (foot + Vec3::Y * 1.5, 8.);
+        let tip = boom_from + Vec3::new(-lean.cos(), lean.sin(), 0.) * boom_len;
+        make(
+            &cube,
+            DERRICK,
+            boom_from.lerp(tip, 0.5),
+            Quat::from_rotation_z(-lean),
+            Vec3::new(boom_len, 0.26, 0.26),
+            None,
+        );
+        let mast_top = foot + Vec3::Y * 7.;
+        let lift = tip - mast_top;
+        make(
+            &cube,
+            0x3b3a36,
+            mast_top.lerp(tip, 0.5),
+            Quat::from_rotation_z(lift.y.atan2(lift.x)),
+            Vec3::new(lift.length(), 0.05, 0.05),
+            None,
+        );
+        make(
+            &cube,
+            0x3b3a36,
+            tip - Vec3::Y * 1.5,
+            id,
+            Vec3::new(0.05, 3., 0.05),
+            None,
+        );
+        make(
+            &cube,
+            0x4a4843,
+            tip - Vec3::Y * 3.1,
+            id,
+            Vec3::new(0.3, 0.3, 0.3),
+            None,
+        );
         // Retain the landward edge of the preview-only slip. The open end of
         // the basin stays clear; this wall joins the pier to the dry apron.
         make(
@@ -648,8 +749,16 @@ pub fn setup(
             Vec3::new(4., 0.2, 51.),
             None,
         );
-        let pier = Vec3::new(x - 34., -0.26, 370.);
-        make(&cube, WOOD, pier, id, Vec3::new(158., 0.8, 14.), None);
+        let pier = pier_centre(x);
+        let half = PIER_WIDTH / 2.;
+        make(
+            &cube,
+            WOOD,
+            pier,
+            id,
+            Vec3::new(PIER_LENGTH, PIER_THICKNESS, PIER_WIDTH),
+            None,
+        );
         if town.key == "reach" {
             for board in 0..35 {
                 make(
@@ -657,7 +766,7 @@ pub fn setup(
                     [0xa28059, 0x9c7953, 0xa7835e, 0x977651][board % 4],
                     pier + Vec3::new(board as f32 * 4.48 - 76.2, 0.421, 0.),
                     id,
-                    Vec3::new(4.36, 0.06, 13.1),
+                    Vec3::new(4.36, 0.06, PIER_WIDTH - 0.9),
                     None,
                 );
             }
@@ -665,39 +774,90 @@ pub fn setup(
                 make(
                     &cube,
                     0x66534a,
-                    pier + Vec3::new(-13., 0.55, side * 6.75),
+                    pier + Vec3::new(-13., 0.55, side * (half - 0.25)),
                     id,
-                    Vec3::new(124., 0.36, 0.57),
+                    Vec3::new(124., 0.36, 0.5),
                     None,
                 );
             }
         }
-        for t in 0..9 {
-            for sign in [-1., 1.] {
-                make(
-                    &cube,
-                    SLATE,
-                    pier + Vec3::new(t as f32 * 11. - 75., -1., 7. * sign),
-                    id,
-                    Vec3::new(1.6, 6., 1.6),
-                    None,
-                );
-            }
+        for (centre, size) in pier_piles(x) {
+            make(&cube, SLATE, centre, id, size, None);
         }
-        for k in 0..4 {
-            let p = pier
-                + Vec3::new(
-                    -62. + 18. * k as f32,
-                    -1.8,
-                    if k % 2 == 0 { 14. } else { -14. },
-                );
-            make(&cube, PAINT[k], p, id, Vec3::new(15., 2.3, 5.), None);
+        // Lamp posts: a weathered timber post, a dark head and its pane.
+        for lamp in pier_lamps(x) {
+            let top = lamp.y + 0.1;
+            let base = deck_top();
             make(
                 &cube,
-                CREAM,
-                p + Vec3::Y * 2.,
+                0x5e5a52,
+                Vec3::new(lamp.x, (base + top) / 2., lamp.z),
                 id,
-                Vec3::new(7., 2.5, 4.),
+                Vec3::new(0.22, top - base, 0.22),
+                None,
+            );
+            make(
+                &cube,
+                0x2b2f35,
+                lamp + Vec3::Y * 0.55,
+                id,
+                Vec3::new(0.75, 0.3, 0.75),
+                None,
+            );
+            make(
+                &cube,
+                crate::style::LAMP,
+                lamp + Vec3::Y * 0.3,
+                id,
+                Vec3::new(0.45, 0.22, 0.45),
+                None,
+            );
+        }
+        // Small open fishing boats tied up on alternating sides: a hull about
+        // 3 m wide, a pointed bow from the `prism` mesh, and a low cabin aft.
+        let sea = crate::water::LEVEL;
+        for k in 0..4 {
+            let side = if k % 2 == 0 { 1. } else { -1. };
+            let hull = Vec3::new(
+                pier.x - 62. + 18. * k as f32,
+                sea + 0.35,
+                pier.z + side * (half + 0.5 + BOAT_BEAM / 2.),
+            );
+            let paint = [0x4f7f7c, 0x5f84a2, 0x84403c, 0x6d7a6a][k];
+            make(&cube, paint, hull, id, Vec3::new(6.5, 1.3, BOAT_BEAM), None);
+            // Seaward is -x: the bow's apex points that way, its base
+            // flush with the hull's front face.
+            make(
+                &bow,
+                paint,
+                hull - Vec3::X * 3.25,
+                Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+                    * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                Vec3::new(BOAT_BEAM, 2.2, 1.3),
+                None,
+            );
+            make(
+                &cube,
+                0xc9c0aa,
+                hull + Vec3::new(0., 0.67, 0.),
+                id,
+                Vec3::new(6.4, 0.06, BOAT_BEAM - 0.3),
+                None,
+            );
+            make(
+                &cube,
+                0xb9b09a,
+                hull + Vec3::new(1.6, 1.2, 0.),
+                id,
+                Vec3::new(2.2, 1.1, BOAT_BEAM - 0.8),
+                None,
+            );
+            make(
+                &cube,
+                0x4b4a45,
+                hull + Vec3::new(1.6, 1.8, 0.),
+                id,
+                Vec3::new(2.4, 0.1, BOAT_BEAM - 0.6),
                 None,
             );
         }

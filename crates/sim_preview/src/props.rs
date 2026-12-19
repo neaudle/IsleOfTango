@@ -31,16 +31,21 @@ pub fn build(
     {
         let ox = town.origin_x as f32;
         let deck = 0.55;
+        let edge = crate::scene::PIER_WIDTH / 2.;
         // Bollards and life rings along both pier edges.
         for k in 0..11 {
             for side in [-1., 1.] {
-                let p = Vec3::new(ox - 105. + k as f32 * 14., deck, 370. + side * 6.5);
+                let p = Vec3::new(ox - 105. + k as f32 * 14., deck, 370. + side * (edge - 0.5));
                 s.drum(p, 0.28, 0.65, rgb(0x2b2f35));
                 s.drum(p + Vec3::Y * 0.65, 0.36, 0.12, rgb(0x2b2f35));
             }
         }
         for k in [2usize, 6, 9] {
-            let p = Vec3::new(ox - 105. + k as f32 * 14. + 5., deck + 0.9, 370. + 6.7);
+            let p = Vec3::new(
+                ox - 105. + k as f32 * 14. + 5.,
+                deck + 0.9,
+                370. + edge - 0.3,
+            );
             s.boxed(
                 p,
                 Vec3::new(0.45, 0.45, 0.06),
