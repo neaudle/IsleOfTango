@@ -115,9 +115,22 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
         .unwrap_or("")
         .strip_prefix(action)
         .and_then(|s| s.strip_prefix(" about "))
+        .map(str::trim)
         .filter(|s| !s.is_empty());
     let topic = |prefix: &str| task.map(|t| format!("{prefix}{t}")).unwrap_or_default();
+    // Ordinary social help records the recipient's personal task label, not
+    // a description of the activity interrupted by the conversation.
+    let personal_task = matches!(&e.payload, Payload::Exchange { aid: Some(_), .. })
+        && !(action == "request help" && task.is_some_and(|t| t.starts_with("repairing ")));
     match action {
+        "request help" if personal_task => match task {
+            Some(t) => format!("{b} agreed to help {a} with their task: {t}."),
+            None => format!("{b} agreed to help {a}."),
+        },
+        "offer help" if personal_task => match task {
+            Some(t) => format!("{b} accepted {a}’s offer to help with their task: {t}."),
+            None => format!("{b} accepted {a}’s offer to help."),
+        },
         "request help" => match task {
             Some(t) => {
                 if let Some(tool) = t.strip_prefix("repairing ") {
@@ -263,6 +276,37 @@ mod tests {
         ] {
             assert_eq!(exchange(&social(action, true), "Ana", "May"), yes);
             assert_eq!(exchange(&social(action, false), "Ana", "May"), no);
+        }
+        for (topic, expected) in [
+            (
+                "try rye",
+                "May accepted Ana’s offer to help with their task: try rye.",
+            ),
+            (
+                "check grounding",
+                "May accepted Ana’s offer to help with their task: check grounding.",
+            ),
+            ("   ", "May accepted Ana’s offer to help."),
+            (
+                "inspect May’s Relay",
+                "May accepted Ana’s offer to help with their task: inspect May’s Relay.",
+            ),
+        ] {
+            let mut offer = social("offer help", true);
+            offer.detail = format!("offer help about {topic}|internal");
+            offer.payload = Payload::Exchange {
+                intent: "offer help".into(),
+                trust_delta: [0, 0],
+                aid: Some(sim_core::Aid {
+                    helper: 0,
+                    recipient: 1,
+                    repayment: false,
+                    origin: None,
+                    strain_before: 0,
+                    relief: 0,
+                }),
+            };
+            assert_eq!(exchange(&offer, "Ana", "May"), expected);
         }
         let mut request = social("request help", true);
         request.detail = "request help about repairing a saw".into();
