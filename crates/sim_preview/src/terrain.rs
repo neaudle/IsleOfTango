@@ -786,7 +786,6 @@ pub fn build(
             MeshMaterial3d(material.clone()),
             Transform::default(),
             NotShadowCaster,
-            NotShadowReceiver,
             Ground,
         ));
         layers.push(Layer {
@@ -809,7 +808,6 @@ pub fn build(
         MeshMaterial3d(material),
         Transform::default(),
         NotShadowCaster,
-        NotShadowReceiver,
         Ground,
     ));
 }
