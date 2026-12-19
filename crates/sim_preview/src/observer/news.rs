@@ -369,20 +369,40 @@ mod tests {
     #[test]
     fn news_shows_the_handoff_and_remembers_the_delivery() {
         let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        sim.advance(2400);
+        let advance_to = |sim: &mut sim_core::Sim, kind, deadline| {
+            let mut seen = sim.state().stats.events;
+            loop {
+                let now = sim.state().clock.now;
+                assert!(now < deadline, "no sledge {kind}");
+                sim.advance((now + 5).min(deadline));
+                if let Some(event) = sim
+                    .state()
+                    .events
+                    .iter()
+                    .rev()
+                    .take_while(|event| event.id > seen)
+                    .find(|event| event.system == "sledge-refit" && event.kind == kind)
+                {
+                    return event.clone();
+                }
+                seen = sim.state().stats.events;
+            }
+        };
+        let event = advance_to(&mut sim, "handoff", 5 * 1440);
         let frame = crate::bridge::Frame::read(&sim, 0);
         let (_, handoff) = filter_stories(&frame.events, Some(Section::Highlights))
-            .find(|(_, e)| e.system == "sledge-refit" && e.kind == "handoff")
-            .unwrap();
+            .find(|(_, story)| story.id == event.id)
+            .expect("the new handoff appears in Highlights");
         let headline = sentence(&sim.state().data, handoff);
         assert!(headline.contains(&sim.state().data.people[handoff.actor].name));
         assert!(headline.contains("inspection station"));
 
-        // At the preview's normal starting time the latest regular events
-        // have displaced the delivery, but the object history still has it.
-        sim.advance(5060);
+        // The recent log rolls over, while the object history still has the delivery.
+        let delivered = advance_to(&mut sim, "deliver", 8 * 1440);
+        sim.advance(delivered.time + 1440);
         let frame = crate::bridge::Frame::read(&sim, 0);
         let delivery = frame.workshop_news.unwrap();
+        assert_eq!(delivery.event, delivered.id);
         assert!(!frame.events.iter().any(|e| e.id == delivery.event));
         assert_eq!(delivery.what, "sledge-refit/deliver");
         assert!(
@@ -429,6 +449,10 @@ mod tests {
         let mut trouble = social("chat", false);
         trouble.kind = "quarrel".into();
         events.push(trouble);
+        let event_count = events.len() as u64;
+        for (index, event) in events.iter_mut().enumerate() {
+            event.id = event_count - index as u64;
+        }
         assert_eq!(filter_stories(&events, None).count(), 4);
         let local: Vec<_> = filter_stories(&events, Some(Section::Local)).collect();
         assert_eq!(local.len(), 1);

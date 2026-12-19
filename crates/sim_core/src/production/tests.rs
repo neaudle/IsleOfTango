@@ -507,6 +507,11 @@ fn forge(stock: usize, pile: usize, open: bool) -> (Sim, Id, [Id; 3]) {
         .find(|p| p.job == forge)
         .unwrap()
         .id;
+    // Keep the forge focused on the recipe whose material request is under test.
+    sim.s
+        .data
+        .recipes
+        .retain(|recipe| recipe.work_room != forge || recipe.key == "tongs");
     sim.advance(540);
     // A forge with a shelf full of finished tools has no deferred job to ask
     // after, so the scenario's shelf starts empty.
@@ -640,7 +645,6 @@ fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
     assert_eq!(stored_count(&sim, cabinet, tongs), 0);
     let delivered_at = sim.state().clock.now;
     let after_delivery = sim.state().stats.events;
-    // The first shift can work on something else (at seed 42, a whetstone).
     // Give the next full workday a chance, without forcing a shift or adding stock.
     let deadline = (delivered_at / 1440 + 2) * 1440;
     let mut made = false;

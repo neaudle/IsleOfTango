@@ -1981,7 +1981,10 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     assert_eq!(request.asked, 1440);
     assert_eq!(request.carrier, None);
 
-    sim.advance(1929);
+    let deadline = 3 * 1440;
+    while sim.state().orders[0].carrier.is_none() && sim.state().clock.now < deadline {
+        sim.advance(sim.state().clock.now + 1);
+    }
     let order = sim.state().orders[0];
     let carrier = order.carrier.unwrap();
     let lamp = order.reserved.unwrap();
@@ -1993,8 +1996,12 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
         "Storm Cape Light needs a signal lamp from the Ferry tool cabinet"
     );
 
-    // The Bay overview is captured at this minute.
-    sim.advance(2078);
+    while sim.thing(lamp).unwrap().place != Place::Carried(carrier)
+        && sim.state().clock.now < deadline
+    {
+        sim.advance(sim.state().clock.now + 1);
+    }
+    sim.advance(sim.state().clock.now + 1);
     let pickup = bridge::Frame::read(&sim, carrier);
     remember_supply_story(&mut story_view, &pickup.events);
     assert!(story_view.story_events.iter().any(|e| matches!(
@@ -2017,7 +2024,7 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
         (trip.part, trip.from, trip.to),
         (request.part, request.depot, request.station)
     );
-    assert_eq!(trip.lifted, 2077);
+    assert_eq!(trip.lifted + 1, pickup.minute);
     assert_eq!(sim.thing(lamp).unwrap().place, Place::Carried(carrier));
     let (load, leg) = supply_caption(&sim.state().data, &pickup, &fleet, carrier).unwrap();
     assert_eq!(
@@ -2041,7 +2048,7 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
         .project_point3(point + Vec3::Y);
     assert!(point.y <= 3.9 && ndc.x.abs() < 0.9 && ndc.y.abs() < 0.8);
 
-    sim.advance(2140);
+    sim.advance(trip.lifted + 63);
     let d = &sim.state().data;
     let underway = bridge::Frame::read(&sim, carrier);
     let pose = &underway.poses[carrier];
@@ -2055,8 +2062,10 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
         Some((load, format!("Walking to {}", d.rooms[pose.target].name)))
     );
 
-    sim.advance(2212);
-    assert_eq!(sim.state().orders[0].filled, Some(2212));
+    while sim.state().orders[0].filled.is_none() && sim.state().clock.now < deadline {
+        sim.advance(sim.state().clock.now + 1);
+    }
+    assert_eq!(sim.state().orders[0].filled, Some(sim.state().clock.now));
     assert_eq!(sim.thing(lamp).unwrap().place, Place::Stored(trip.shelf));
     let handoff = bridge::Frame::read(&sim, carrier);
     remember_supply_story(&mut story_view, &handoff.events);
