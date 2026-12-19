@@ -7,11 +7,18 @@ use std::process::ExitCode;
 const HELP: &str = "\
 sim_doctor: measure a simulated world and report behavioural findings
 
-  cargo run --release -p sim_doctor -- --seed 42 --days 7 [--scenario baseline]
+  cargo run --release -p sim_doctor -- --seed 42 --days 7 [--minutes 600]
+      [--scenario baseline]
       [--people 89] [--chunk 15] [--workers 1] [--stall-minutes 360]
-      [--failure-loop 4] [--reversals 3] [--against earlier.json] [--json] [--check]
-      [--resident 50 | --watch 50 [--every 60]] [--list]
+      [--failure-loop 4] [--reversals 3] [--against earlier.json [--timings]]
+      [--resident 50 | --watch 50 [--every 60]] [--json] [--check]
       [--peak-hunger 900] [--hungry-mornings 10] [--far-hungry-mornings 15]
+      [--list] [--help | -h]
+
+--minutes sets the simulation length in minutes and overrides --days.
+--timings adds wall-clock metrics to an --against comparison.
+--list prints the available scenarios and exits.
+--help or -h prints this help and exits.
 
 Measured: activity budget per activity, per-settlement needs, travel legs, social
 activity, failure reasons, kernel cost, the daily routine, the bond network, the
@@ -348,6 +355,14 @@ fn value(args: &[String], key: &str, default: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_names_every_flag() {
+        let words = HELP.split([' ', '\n', '[', ']']);
+        for flag in FLAGS.into_iter().chain(["--list", "--help", "-h"]) {
+            assert!(words.clone().any(|word| word == flag), "HELP omits {flag}");
+        }
+    }
 
     #[test]
     fn an_unknown_flag_is_rejected_before_the_run() {
