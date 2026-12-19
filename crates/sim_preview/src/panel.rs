@@ -1028,6 +1028,28 @@ fn room_watch_lists_a_live_conversation_once_and_ignores_walkers() {
     );
 }
 
+fn follow_command(seed: u64, minute: u64, name: &str) -> String {
+    // Keep the name literal inside shell double quotes.
+    let name = name
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('$', "\\$")
+        .replace('`', "\\`");
+    format!(r#"cargo run -p sim_cli -- --seed {seed} --until {minute} --follow "{name}""#)
+}
+
+#[test]
+fn follow_command_quotes_resident_name() {
+    assert_eq!(
+        follow_command(42, 1560, "Pia Vale"),
+        r#"cargo run -p sim_cli -- --seed 42 --until 1560 --follow "Pia Vale""#
+    );
+    assert_eq!(
+        follow_command(73, 0, r#"Jo "Ace" $mith"#),
+        r#"cargo run -p sim_cli -- --seed 73 --until 0 --follow "Jo \"Ace\" \$mith""#
+    );
+}
+
 fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     let f = &feed.view;
@@ -1105,7 +1127,15 @@ for p in d.people.iter().filter(|p| p.home == j) {
 return}
 if f.focus.0!=v.selected{ui.spinner();return}
 let i=v.selected;let p=&d.people[i];let a=&f.focus.1;
-ui.horizontal(|ui|{ui.checkbox(&mut v.follow,"Follow");if ui.button("Locate").clicked(){focus(v,location(feed,i),32.)}});
+ui.horizontal_wrapped(|ui| {
+    ui.checkbox(&mut v.follow, "Follow");
+    if ui.button("Locate").clicked() {
+        focus(v, location(feed, i), 32.);
+    }
+    if ui.small_button("Copy CLI follow").clicked() {
+        ctx.copy_text(follow_command(feed.seed, f.minute, &p.name));
+    }
+});
 ui.heading(&p.name);ui.label(format!("#{}   {} years   {}\n{} / home {}",i,p.age,d.bodies[p.body].name,p.role,d.rooms[p.home].name));
 if let Some(m)=&p.machine{ui.label(&m.platform);}
 let pos=location(feed,i);ui.label(&d.rooms[a.room].name);
