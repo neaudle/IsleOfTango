@@ -29,6 +29,8 @@ SCENES = {
 def main():
     args = sys.argv[1:]
     exe, out = "target/debug/sim_preview.exe", "docs/visual"
+    if exe.endswith(".exe") and os.name != "nt":
+        exe = exe[: -len(".exe")]
     names = []
     while args:
         a = args.pop(0)
@@ -42,8 +44,13 @@ def main():
         seed, minute, extra, produced = SCENES[name]
         src = pathlib.Path("target") / produced
         src.unlink(missing_ok=True)
-        r = subprocess.run([os.path.abspath(exe), str(seed), "--minute", str(minute), *extra],
-                           capture_output=True, text=True, timeout=600)
+        try:
+            r = subprocess.run([os.path.abspath(exe), str(seed), "--minute", str(minute), *extra],
+                               capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            bad += 1
+            print(f"{name:10s} seed {seed} minute {minute}: FAIL (timed out)")
+            continue
         log = r.stdout + r.stderr
         verdict = "ok"
         if "panicked" in log or r.returncode != 0:

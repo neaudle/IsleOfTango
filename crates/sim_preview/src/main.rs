@@ -140,8 +140,16 @@ fn main() {
         3 * 1440 + 740
     };
     println!("Preview seed: {seed}, minute {minute}");
-    App::new()
-        .insert_resource(Feed::at(seed, minute))
+    let mut app = App::new();
+    if capture_run() {
+        // A hidden or covered window gets no redraw requests on macOS, so keep
+        // drawing whether or not the window is focused.
+        app.insert_resource(bevy::winit::WinitSettings {
+            focused_mode: bevy::winit::UpdateMode::Continuous,
+            unfocused_mode: bevy::winit::UpdateMode::Continuous,
+        });
+    }
+    app.insert_resource(Feed::at(seed, minute))
         .init_resource::<View>()
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
@@ -209,11 +217,26 @@ fn main() {
             )
                 .chain(),
         )
-        .add_systems(Update, (water::update, infra::glow, show_activity, scene::sway))
+        .add_systems(
+            Update,
+            (water::update, infra::glow, show_activity, scene::sway),
+        )
         .add_systems(EguiPrimaryContextPass, (panel::panel, observer::ui).chain())
         .run();
 }
+/// Longest a capture run may take before it gives up, in seconds.
+const CAPTURE_LIMIT_SECS: u64 = 50;
+/// True when any flag that makes the preview save images or print and exit is present.
+fn capture_run() -> bool {
+    std::env::args()
+        .any(|s| s.starts_with("--capture") || s == "--sequence" || s.starts_with("--list-"))
+}
+/// True once a capture run has been going for `limit_secs` seconds or more.
+fn capture_deadline_passed(started: std::time::Duration, limit_secs: u64) -> bool {
+    started >= std::time::Duration::from_secs(limit_secs)
+}
 fn capture(
+    real: Res<Time<Real>>,
     mut commands: Commands,
     mut frame: Local<u32>,
     mut last: Local<Option<(Act, usize, usize, usize, usize)>>,
@@ -226,6 +249,11 @@ fn capture(
     feed: Res<Feed>,
 ) {
     *frame += 1;
+    if capture_run() && capture_deadline_passed(real.elapsed(), CAPTURE_LIMIT_SECS) {
+        eprintln!("Capture timed out after {CAPTURE_LIMIT_SECS} seconds; exiting with an error.");
+        exit.write(AppExit::error());
+        return;
+    }
     let chart = std::env::args().any(|s| s == "--capture-chart");
     let resident = std::env::args()
         .skip_while(|s| s != "--capture-resident")
@@ -797,6 +825,23 @@ fn control(
     let dir = rot * Vec3::new(0., v.tilt.sin(), v.tilt.cos());
     *camera = Transform::from_translation(v.focus + dir * (v.span * 0.95 + 20.))
         .looking_at(v.focus, Vec3::Y)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn capture_deadline_not_passed_before_limit() {
+        assert!(!capture_deadline_passed(Duration::from_secs(10), 50));
+        assert!(!capture_deadline_passed(Duration::from_millis(49_999), 50));
+    }
+
+    #[test]
+    fn capture_deadline_passed_at_and_after_limit() {
+        assert!(capture_deadline_passed(Duration::from_secs(50), 50));
+        assert!(capture_deadline_passed(Duration::from_secs(120), 50));
+    }
 }
 fn progress(f: &Frame, a: &Pose) -> f64 {
     ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.)
