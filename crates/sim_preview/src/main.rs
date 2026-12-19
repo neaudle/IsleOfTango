@@ -1436,12 +1436,17 @@ fn animate(
     cast: Option<Res<cast::Scales>>,
     mut people: Query<(&Figure, &mut Transform, &mut Visibility), Without<Part>>,
     mut limbs: Query<(&Limb, &mut Transform), Without<Figure>>,
-    mut parts: Query<(&Part, &Transform, &mut Visibility), (Without<Figure>, Without<Limb>)>,
+    mut parts: Query<
+        (&Part, &Transform, &mut Visibility, Has<HomeDoor>),
+        (Without<Figure>, Without<Limb>),
+    >,
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
     let framed_room = room_cutaway::framed_room(d, &v, feed.view.poses[v.selected].room);
-    for (part, wall_pose, mut vis) in &mut parts {
+    poses.clear();
+    poses.extend((0..feed.view.poses.len()).map(|i| sample_pose(&feed, i)));
+    for (part, wall_pose, mut vis, home_door) in &mut parts {
         let r = &d.rooms[part.room];
         let inspecting = framed_room.is_some_and(|room| d.rooms[room].building == r.building);
         let hide_roof = roof_cutaway::roof_hidden(
@@ -1452,7 +1457,19 @@ fn animate(
             inspecting,
             v.span,
         );
+        // The door export combines the leaf and frame. Clear the opening
+        // while a resident crosses so the closed leaf never masks the walk.
+        let crossing = home_door
+            && poses
+                .iter()
+                .zip(&feed.view.poses)
+                .any(|(&(at, _, walking), pose)| {
+                    walking
+                        && (pose.room == part.room || pose.target == part.room)
+                        && at.distance_squared(wall_pose.translation) < 6.25
+                });
         let hide = hide_roof
+            || crossing
             || part.wall
                 && (v.cut
                     || inspecting
@@ -1466,8 +1483,6 @@ fn animate(
             Visibility::Inherited
         });
     }
-    poses.clear();
-    poses.extend((0..feed.view.poses.len()).map(|i| sample_pose(&feed, i)));
     walk.0.clear();
     walk.0.extend(poses.iter().map(|p| p.2));
     for (Figure(i), mut tr, mut vis) in &mut people {

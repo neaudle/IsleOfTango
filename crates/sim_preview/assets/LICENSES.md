@@ -51,3 +51,7 @@ The Blender source of `stove.glb` and `range.glb` (both objects and their materi
 The Blender source of `shelf.glb` (the object, its materials and a `shelf` scene to open it in) is `assets/blend/shelf.blend`.
 The Blender source of `skiff.glb` (the object, its three materials and a `skiff` scene to open it in) is `assets/blend/skiff.blend`.
 The Blender source of `workshop/bench_vise.glb` (scene `TangoWorkshop`) is `assets/blend/workshop.blend`; see docs/visual/blender-props/README.md.
+
+The original home fixtures under `models/tango/home/` come from
+`assets/blend/home.blend` (scene `TangoHome`). See the
+[fixture inventory and preview bindings](../../../docs/visual/blender-props/README.md#batch-1-home-fixtures).

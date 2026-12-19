@@ -13,6 +13,8 @@ pub struct Part {
     pub wall: bool,
 }
 #[derive(Component)]
+pub struct HomeDoor;
+#[derive(Component)]
 pub struct Figure(pub usize);
 /// A thin ring at a resident's feet; its colour shows the current activity.
 #[derive(Component)]
@@ -1121,26 +1123,28 @@ pub fn setup(
                     cut_with_wall,
                 );
             }
-            put(
-                &cube,
-                trim,
-                Vec3::new(offset, 3.09, z + 0.12),
-                id,
-                Vec3::new(3.4, 0.3, 0.42),
-                false,
-                cut_with_wall,
-            );
-            for (i, c) in [0x967956, 0x78634f, 0x655542].into_iter().enumerate() {
-                let step = i as f32;
+            if !interior::home_door(d, j) {
                 put(
                     &cube,
-                    c,
-                    Vec3::new(offset, 0.14 - step * 0.05, z + 0.68 + step * 0.56),
+                    trim,
+                    Vec3::new(offset, 3.09, z + 0.12),
                     id,
-                    Vec3::new(3.5 + step * 0.22, 0.28 - step * 0.1, 0.56),
+                    Vec3::new(3.4, 0.3, 0.42),
                     false,
                     cut_with_wall,
                 );
+                for (i, c) in [0x967956, 0x78634f, 0x655542].into_iter().enumerate() {
+                    let step = i as f32;
+                    put(
+                        &cube,
+                        c,
+                        Vec3::new(offset, 0.14 - step * 0.05, z + 0.68 + step * 0.56),
+                        id,
+                        Vec3::new(3.5 + step * 0.22, 0.28 - step * 0.1, 0.56),
+                        false,
+                        cut_with_wall,
+                    );
+                }
             }
             // Public buildings hang a signboard with a pictogram by function
             // (no text rendering in this build): cross for care, cup for food,
@@ -1357,7 +1361,7 @@ pub fn setup(
                     )
                 }
             }
-        } else {
+        } else if !interior::home_door(d, j) {
             // The cutaway wall faces, floor and contents are batched in interior::build.
             let gap = interior::door_width(d, j);
             let offset = r.door_x as f32;
@@ -1392,25 +1396,33 @@ pub fn setup(
                 );
             }
         }
-        if d.rooms.iter().any(|o| o.parent == j && o.z > r.z) {
-            for k in 0..16 {
-                let a = k as f32;
-                block(
-                    WOOD,
-                    0.,
-                    0.125 + a * 0.25,
-                    4. - a * 0.5,
-                    2.,
-                    0.25,
-                    0.54,
-                    0.,
-                    false,
-                    false,
-                )
-            }
-        }
     }
     drop(make);
+    for (j, loft) in d.rooms.iter().enumerate() {
+        if !matches!(loft.portal, sim_core::Portal::Stairs) {
+            continue;
+        }
+        let points = d.leg(j, loft.parent).points();
+        // Match the walked leg and the loft opening, including the top landing.
+        let top = world(points[1]);
+        let foot = world(points[2]);
+        let run = (foot - top).xz();
+        commands.spawn((
+            SceneRoot(server.load("models/tango/home/home_loft_stair.glb#Scene0")),
+            Transform::from_translation(Vec3::new(
+                (foot.x + top.x) / 2.,
+                foot.y + interior::FLOOR,
+                (foot.z + top.z) / 2.,
+            ))
+            .with_rotation(Quat::from_rotation_y(run.x.atan2(run.y)))
+            .with_scale(Vec3::new(1., (top.y - foot.y) / 4., run.length() / 3.6)),
+            Part {
+                room: loft.parent,
+                roof: false,
+                wall: false,
+            },
+        ));
+    }
     commands.insert_resource(crate::ambient::Seasonal {
         grass: Some(mat(0x728769)),
         pines: [0x435f51, 0x4d705c, 0x627a51].map(|c| Some(mat(c))),

@@ -60,6 +60,35 @@ pub fn home_table(size: Vec2) -> Vec2 {
     Vec2::new(-size.x * 0.12, size.y / 2. - 5.)
 }
 
+pub struct HomeFixture {
+    pub model: &'static str,
+    pub pose: Transform,
+    pub chore: Option<&'static str>,
+}
+
+pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
+    let left_wall = -size.x / 2. + 0.6;
+    let inward = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+    [
+        HomeFixture {
+            model: "models/tango/home/wash_stand.glb#Scene0",
+            pose: Transform::from_xyz(left_wall, 0., 1.2).with_rotation(inward),
+            chore: Some("wash-up"),
+        },
+        HomeFixture {
+            model: "models/tango/home/linen_line.glb#Scene0",
+            pose: Transform::from_xyz(left_wall, 0., -2.).with_rotation(inward),
+            chore: Some("wash-linen"),
+        },
+        HomeFixture {
+            model: "models/tango/home/peg_rail.glb#Scene0",
+            pose: Transform::from_xyz(door_x + 2.65, 0., size.y / 2. - 0.35)
+                .with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+            chore: None,
+        },
+    ]
+}
+
 // The counter is also the origin for goods::build and activity::station.
 pub const COUNTER: Vec2 = Vec2::new(8., 6.);
 

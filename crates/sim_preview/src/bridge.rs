@@ -24,6 +24,7 @@ pub struct Pose {
     pub act: Act,
     pub partner: Option<Id>,
     pub hobby: Option<Id>,
+    pub chore: Option<Id>,
     /// The duty the current shift is spent on, while the resident is at work.
     pub duty: Option<Id>,
     pub chisel_lesson: Option<ChiselLesson>,
@@ -182,6 +183,7 @@ impl Frame {
                     act: a.act,
                     partner: a.partner,
                     hobby: a.session,
+                    chore: a.chore_run,
                     duty: a.duty.filter(|_| a.act == Act::Work),
                     chisel_lesson: None,
                     hand_object: None,

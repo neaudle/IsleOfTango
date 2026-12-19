@@ -200,6 +200,25 @@ fn route(points: &[(f32, f32)], loops: f32) -> ((f32, f32), (f32, f32), bool) {
 pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     let (d, poses) = (&feed.data, &feed.view.poses);
     let a = &poses[i];
+    if let Some(chore) = a.chore
+        && crate::interior::home_door(d, a.room)
+    {
+        let room = &d.rooms[a.room];
+        let size = Vec2::new(room.width as f32, room.depth as f32);
+        let key = d.chores[chore].key.as_str();
+        if let Some(fixture) = crate::furniture::home_fixtures(size, room.door_x as f32)
+            .into_iter()
+            .find(|fixture| fixture.chore == Some(key))
+        {
+            let q = crate::scene::facing(d, a.room);
+            let inward = q * fixture.pose.rotation * Vec3::Z;
+            let at = center(room) + q * fixture.pose.translation + inward * 0.95;
+            let toward_fixture = -inward;
+            let heading =
+                f64::from(std::f32::consts::FRAC_PI_2 - toward_fixture.x.atan2(toward_fixture.z));
+            return Some((at, heading, false));
+        }
+    }
     if !at_station(d, a) {
         return None;
     }

@@ -8,7 +8,10 @@ exported as GLB to `crates/sim_preview/assets/models/tango/<batch>/`.
 **In the preview.** Homes load the authored chimney on the existing roof
 anchor, with smoke starting at its cap. The pantry cupboards appear in the
 Reach co-op and Lantern Bay market, and the tool cabinet appears in the Reach
-workshop. Other home fixtures still need their scene bindings.
+workshop. Home door and shuttered window scenes attach to the existing
+openings. The loft stairs follow the walked routes in the Reach hall yard,
+Bay pavilion and Bay council building. Homes with a standard entrance have a wash stand and linen line
+at their chore stations and a peg rail by the door.
 
 **Provenance.** Every model is built in that script from boxes, extruded
 outlines and lathed rings. No paid or generated service was used
@@ -48,14 +51,15 @@ materials with metallic 0 and roughness 0.9.
   the standard door gap from floor to wall top. The step stands 0.54 m out in
   front, which moves the bounding-box centre: the wall's centre line is at
   z = -0.27 in the model, so place the model 0.27 m outside the wall line.
-  The leaf is closed. Machine halls use a 12 m gap and are not covered.
+  The leaf is closed. The preview hides the door scene while a resident
+  crosses its threshold. Machine halls keep their existing 12 m gap.
 - **Window.** The frame is 0.56 m wide with a 0.2 m shutter folded back on
   each side, 1.0 m in all. Scale X by the pane width from `Wall::windows`
   (1.65 m at most in a home) and leave Y and Z alone. The bottom of the sill
   is at y = 0; the code draws panes centred 2.06 m up.
 - **Loft stair.** The foot is at the front (+Z) and the top lands at y = 4.0,
-  level with the loft floor. It is 2.0 m wide for the 2.4 m opening and takes
-  3.6 m of the opening's 8 m length.
+  level with the loft floor. It is 2.0 m wide for the 2.4 m opening. The
+  preview stretches the 3.6 m model along the existing 8 m walked route.
 - **Chimney.** The stack is 0.66 m at the base, close to the 0.56 m flue the
   code draws, under a 0.9 m cap. Smoke should start at the cap, y = 1.4.
 - **Peg rail.** The rail hangs at 1.62 to 1.90 m with its back at z = -0.15.
@@ -448,6 +452,3 @@ is not counted.
 | 5 Keepsakes and bags | `keepsakes/` | `backpack`, `tote`, `postcard`, `glass_float`, `driftwood_burl`, `urchin_test`, `chiton_plate`, `ptarmigan_feather`, `agate_pebble`, `whale_vertebra` | 10 | Carried by residents, kept on shelves |
 | 6 Work tools | `tools/` | `groundfish_net`, `fish_basket`, `gaff_pole`, `kelp_knife`, `drying_rack`, `clam_rake`, `shell_bucket`, `wheel_barrow`, `garden_fork`, `anvil_stand`, `bellows`, `signal_lamp` | 12 | Reach co-op, Bay kelp shed, Reach harbour, Reach hall yard, Bay forge, Bay ferry |
 | | | | **50** | |
-
-Only the chimney, the pantry cupboard and the storage cabinet are in the
-preview so far; the other 47 still need their scene bindings.

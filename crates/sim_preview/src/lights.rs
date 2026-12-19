@@ -78,7 +78,16 @@ pub fn build(
         }
         let windows = wall.windows();
         for &(x, width) in &windows {
-            if width > 0.32 {
+            if wall.authored_window {
+                // Two panes fit between the GLB's frame and centre mullion.
+                for side in [-1., 1.] {
+                    fixture(
+                        occupied,
+                        Vec3::new(x + side * width * 0.12, 2.06, 0.253),
+                        Vec3::new(width * 0.15, 1.0, 0.004),
+                    );
+                }
+            } else if width > 0.32 {
                 fixture(
                     occupied,
                     Vec3::new(x, 2.06, 0.31),

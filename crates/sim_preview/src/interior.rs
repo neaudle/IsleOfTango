@@ -4,7 +4,7 @@ use crate::{
     exterior::{Role, TRIM},
     furniture,
     infra::Soup,
-    scene::{Part, center, facing},
+    scene::{HomeDoor, Part, center, facing},
     style::{self, LIMEWASH, WALL_CAP},
 };
 use bevy::prelude::*;
@@ -36,6 +36,7 @@ pub struct Wall {
     length: f32,
     role: Role,
     door: Option<(f32, f32)>,
+    pub authored_window: bool,
 }
 
 pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
@@ -53,6 +54,7 @@ pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
             rotation,
             length: length as f32,
             role: Role::of(r),
+            authored_window: false,
             door: (i == 0 && gap > 0.).then_some((r.door_x as f32, gap)),
         }
     })
@@ -115,7 +117,12 @@ impl Wall {
             wall.add(WALL_CAP, x, h, -0.01, w, 0.14, 0.52);
         }
         for (x, w) in self.windows() {
-            for side in [-1., 1.] {
+            let sides: &[f32] = if self.authored_window {
+                &[-1.]
+            } else {
+                &[-1., 1.]
+            };
+            for &side in sides {
                 wall.add(TRIM, x, 2.06, side * 0.22, w, 1.82, 0.08);
                 wall.add(0x56737a, x, 2.06, side * 0.27, w - 0.3, 1.52, 0.06);
                 wall.add(TRIM, x, 2.06, side * 0.32, 0.09, 1.52, 0.05);
@@ -141,7 +148,11 @@ impl Blocks {
     }
 }
 
-const FLOOR: f32 = 0.19;
+pub(crate) const FLOOR: f32 = 0.19;
+
+pub fn home_door(d: &Content, j: usize) -> bool {
+    Role::of(&d.rooms[j]) == Role::Home && door_width(d, j) == 3.
+}
 
 /// Unbroken dark decking under staggered courses. Only the loft leaves
 /// an opening, directly above the 2 m staircase in scene::setup.
@@ -239,15 +250,24 @@ pub fn build(
             if let Some(wall) = wall {
                 entity.insert(wall);
             }
+            entity.id()
         };
         let paint = Role::of(r).finishes(j).0;
-        for wall in walls(d, j) {
-            spawn(
+        let mut windows = Vec::new();
+        for mut wall in walls(d, j) {
+            wall.authored_window = assets.is_some() && wall.role == Role::Home;
+            let panes = if wall.authored_window {
+                wall.windows()
+            } else {
+                Vec::new()
+            };
+            let entity = spawn(
                 wall.mesh(paint, wall_height(d, j)),
                 wall.at,
                 wall.rotation,
                 Some(wall),
             );
+            windows.extend(panes.into_iter().map(|(x, width)| (entity, x, width)));
         }
         let kind = furniture::kind(d, j);
         let size = Vec2::new(r.width as f32, r.depth as f32);
@@ -279,6 +299,34 @@ pub fn build(
             });
         }
         spawn(room.0.mesh(), Vec3::ZERO, Quat::IDENTITY, None);
+        if let Some(server) = &assets {
+            let window = server.load("models/tango/home/home_window.glb#Scene0");
+            for (wall, x, width) in windows {
+                commands.spawn((
+                    SceneRoot(window.clone()),
+                    Transform::from_xyz(x, 1.45, 0.25).with_scale(Vec3::new(width, 1., 1.)),
+                    ChildOf(wall),
+                ));
+            }
+            if home_door(d, j) {
+                // The model's step shifts its origin 0.27 m out from the jambs.
+                let at = Vec3::new(r.door_x as f32, 0., size.y / 2. + 0.27);
+                commands.spawn((
+                    SceneRoot(server.load("models/tango/home/home_door.glb#Scene0")),
+                    Transform::from_translation(center(r) + q * at).with_rotation(q),
+                    HomeDoor,
+                    Part {
+                        room: j,
+                        roof: false,
+                        wall: true,
+                    },
+                ));
+                models.extend(
+                    furniture::home_fixtures(size, r.door_x as f32)
+                        .map(|fixture| (server.load(fixture.model), fixture.pose)),
+                );
+            }
+        }
         for (scene, local) in models {
             commands.spawn((
                 SceneRoot(scene),
