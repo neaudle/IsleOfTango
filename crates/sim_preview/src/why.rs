@@ -176,7 +176,12 @@ pub fn progress_label(d: &Content, a: &Agent, left: u64) -> String {
         } else {
             "Heading"
         };
-        format!("{travel} to {there} · {left} min left")
+        if a.boat.is_none() && d.ferry_between(a.room, a.target).is_some() {
+            let district = &d.settlements[d.district(a.target)].name;
+            format!("Ferry to {district} · {left} min left")
+        } else {
+            format!("{travel} to {there} · {left} min left")
+        }
     } else {
         let activity = live_activity(d, a);
         format!("{activity} at {here} · {left} min left")

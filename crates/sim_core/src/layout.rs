@@ -733,7 +733,8 @@ impl Content {
     pub fn district(&self, room: Id) -> Id {
         self.index.districts[room]
     }
-    pub(super) fn ferry_between(&self, from: Id, to: Id) -> Option<Id> {
+    /// The ferry terminal that serves this leg between districts, if any.
+    pub fn ferry_between(&self, from: Id, to: Id) -> Option<Id> {
         if self.district(from) == self.district(to) {
             return None;
         }

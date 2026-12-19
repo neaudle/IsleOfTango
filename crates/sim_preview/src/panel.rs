@@ -933,12 +933,7 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
         });
 }
 fn crossing_uses(d: &sim_core::Content, from: usize, to: usize, ferry: usize) -> bool {
-    // Match the kernel's reservation key, but use only published active legs.
-    d.district(from) != d.district(to)
-        && [from, to]
-            .into_iter()
-            .find(|&i| matches!(d.rooms[i].portal, sim_core::Portal::Ferry))
-            == Some(ferry)
+    d.ferry_between(from, to) == Some(ferry)
 }
 
 fn ferry_passengers<'a>(
@@ -978,6 +973,10 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
         let name = &d.people[first].name;
         let destination = &d.settlements[d.district(expected)].name;
         println!("capture minute {minute}, {name} aboard to {destination}");
+        assert_eq!(
+            why::progress_label(d, &f.focus.1, f.focus.1.end - minute),
+            format!("Ferry to {destination} · {} min left", f.focus.1.end - minute)
+        );
         assert_eq!(
             ferry_passengers(d, &f, ferry)
                 .next()
