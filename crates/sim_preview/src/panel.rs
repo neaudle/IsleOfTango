@@ -1497,9 +1497,22 @@ fn event_residents(
     .filter(|&id| data.people.get(id).is_some())
 }
 
+fn remember_supply_story(v: &mut View, events: &[sim_core::Event]) {
+    let Some(order) = v.story_order else { return };
+    for event in events {
+        if matches!(event.payload, sim_core::Payload::Supply { order: id, .. } if id == order)
+            && !v.story_events.iter().any(|old| old.id == event.id)
+        {
+            v.story_events.push(event.clone());
+        }
+    }
+    v.story_events.sort_by_key(|event| event.id);
+}
+
 fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     let f = &feed.view;
+    remember_supply_story(v, &f.events);
     egui::TopBottomPanel::bottom("events")
         .resizable(true)
         .default_height(202.)
@@ -1554,6 +1567,13 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                         .on_hover_text(format!("Simulation minute {}", e.time));
                     });
                     ui.label(&e.detail);
+                    if let sim_core::Payload::Supply { order, .. } = e.payload {
+                        if ui.button("Follow this supply story").clicked() {
+                            v.story_order = Some(order);
+                            v.story_events.clear();
+                            remember_supply_story(v, &f.events);
+                        }
+                    }
                     ui.horizontal_wrapped(|ui| {
                         ui.label("Causes:");
                         if e.parents.is_empty() {
@@ -1584,6 +1604,36 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     });
                 } else {
                     ui.label("Outside recent 384 events");
+                }
+            }
+            if v.story_order.is_some() {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.strong("Supply story");
+                    if ui.button("Close story").clicked() { v.story_order = None; }
+                });
+                let story = v.story_events.clone();
+                for (stage, missing) in [
+                    (sim_core::Supply::Asked, "Request not in the recent log"),
+                    (sim_core::Supply::Lifted, "No pickup recorded yet"),
+                    (sim_core::Supply::Delivered, "No delivery recorded yet"),
+                ] {
+                    if let Some(e) = story.iter().find(|e| matches!(e.payload, sim_core::Payload::Supply { stage: s, .. } if s == stage)) {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(&e.detail);
+                            if ui.link(format!("Follow {}", d.people[e.actor].name)).clicked() {
+                                select(v, feed, e.actor);
+                                v.follow = true;
+                                v.zoom = 45.;
+                            }
+                            if ui.link("Go to place").clicked() {
+                                focus(v, center(&d.rooms[e.room]), 70.);
+                                v.ferry = None;
+                                v.room = Some(e.room);
+                                v.inspect = true;
+                            }
+                        });
+                    } else { ui.weak(missing); }
                 }
             }
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -1633,6 +1683,19 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     let fleet = ferry::Fleet::default();
     sim.advance(1440);
     let request = sim.state().orders[0];
+    let mut story_view = View {
+        story_order: Some(1),
+        ..default()
+    };
+    remember_supply_story(&mut story_view, &bridge::Frame::read(&sim, 0).events);
+    assert!(story_view.story_events.iter().any(|e| matches!(
+        e.payload,
+        sim_core::Payload::Supply {
+            order: 1,
+            stage: sim_core::Supply::Asked,
+            ..
+        }
+    )));
     assert_eq!(request.asked, 1440);
     assert_eq!(request.carrier, None);
 
@@ -1651,6 +1714,22 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     // The Bay overview is captured at this minute.
     sim.advance(2078);
     let pickup = bridge::Frame::read(&sim, carrier);
+    remember_supply_story(&mut story_view, &pickup.events);
+    assert!(story_view.story_events.iter().any(|e| matches!(
+        e.payload,
+        sim_core::Payload::Supply {
+            order: 1,
+            stage: sim_core::Supply::Lifted,
+            ..
+        }
+    )));
+    assert!(!story_view.story_events.iter().any(|e| matches!(
+        e.payload,
+        sim_core::Payload::Supply {
+            stage: sim_core::Supply::Delivered,
+            ..
+        }
+    )));
     let trip = pickup.poses[carrier].order.unwrap();
     assert_eq!(
         (trip.part, trip.from, trip.to),
@@ -1698,6 +1777,15 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     assert_eq!(sim.state().orders[0].filled, Some(2212));
     assert_eq!(sim.thing(lamp).unwrap().place, Place::Stored(trip.shelf));
     let handoff = bridge::Frame::read(&sim, carrier);
+    remember_supply_story(&mut story_view, &handoff.events);
+    assert!(story_view.story_events.iter().any(|e| matches!(
+        e.payload,
+        sim_core::Payload::Supply {
+            order: 1,
+            stage: sim_core::Supply::Delivered,
+            ..
+        }
+    )));
     assert_eq!(
         supply_caption(&sim.state().data, &handoff, &fleet, carrier),
         None
