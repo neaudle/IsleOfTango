@@ -1,0 +1,29 @@
+{
+  "approval_to_claim_s": null,
+  "attempt": 1,
+  "checks_recorded": 0,
+  "elapsed_s": 150.4,
+  "extra_builds": [],
+  "focused_check": "check",
+  "landing_replay_s": 2.0,
+  "last_check_exit": null,
+  "last_reported_round_tokens": {
+    "cache_read_input_tokens": 247790,
+    "input_tokens": 18,
+    "output_tokens": 3474
+  },
+  "model": "claude-sonnet-5-5",
+  "phase_seconds": {
+    "Prepare candidate": 0.9,
+    "Setup": 0.3,
+    "Worker": 149.1
+  },
+  "post_push_verification": {
+    "exit_code": null,
+    "seconds": null,
+    "status": "pending"
+  },
+  "review_wait_s": 0.3,
+  "size": "small",
+  "version": 1
+}
