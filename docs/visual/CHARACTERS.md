@@ -1,0 +1,135 @@
+# Resident character design sheet
+
+Follow the resident's authored `body` key. Never choose a figure from the
+resident ID. For character design, species changes appearance only. It
+never implies personality, job or social role. Any resident can wear any
+of the clothing cuts below. See [the brief, §1.3](../BRIEF.md) and
+[style direction](STYLE-DIRECTION.md).
+
+Drop the horns. No body kind has them. Drop the eight-ball neck ruff
+from every beast. Let the head meet the shoulders through a short neck
+inside the collar. Keep fur and skin natural. Put the resident's identity
+colour on one broad, uninterrupted area of cloth.
+
+## Reading the shapes
+
+These are proposed drawing dimensions in metres. For a 1.70 m adult,
+measure from sole to crown, excluding ears. A ratio of 1:5 means one
+head height to five heights below the chin. Head dimensions give width
+then height. Torso widths are across the shoulders. Round the edges of
+blocks, use tapered capsules for limbs and keep fingers in a single mass
+with a separate thumb. Measure muzzle projection from the face and tail
+length along the curve from the rump.
+
+Use matte surfaces and broad patches of lighter fur. Set small dark eyes
+directly into the face. Never add white eyeball spheres. At the default
+300 m preview framing, check each **far read** in silhouette from above
+and slightly to one side. These are design targets, not verified captures.
+Keep the defining outline clear of sleeves, hems and ground shadows.
+
+## 0000 · Human
+
+- **Shape** — 1:5.5. A 0.20 × 0.26 egg above a 0.44 wide gently tapered
+  torso. Two 0.06 oval ears sit flat halfway down the sides. No muzzle
+  or tail (both 0 m). Use 0.18 long flattened hands with visible thumbs.
+- **Skin** — Choose a base such as `#704538`, `#AE7351` or `#E2B18B`.
+- **Face** — Small dark eyes under the brow and a short wedge nose
+  projecting 0.025. Keep the chin distinct from the neck.
+- **Cloth** — A coat hangs straight from the shoulders to mid-thigh.
+  Carry the identity colour across the back and both front panels.
+- **Far read** — A narrow upright oval crown clear above the collar.
+
+## 0001 · Engineered otter
+
+- **Shape** — 1:5. A 0.32 × 0.28 flattened ball on a 0.40 wide long
+  capsule torso. Sink two 0.06 round ears low into the rear sides.
+  Project a paired cushion muzzle 0.07. Sweep a 0.78 tapering tail
+  back from a 0.17 thick root. Flatten the 0.15 long webbed paws.
+- **Fur** — River brown `#604332`, warm flank `#896347`, oat chin `#D3B993`.
+- **Face** — Place small dark eyes just above the pale muzzle and a
+  broad dark oval nose across the join between its two halves.
+- **Cloth** — Wrap a smock close to the ribs. Give the identity-coloured
+  back a short split above the thick tail root.
+- **Far read** — A long low tail narrowing smoothly to a point.
+
+## 0002 · Engineered wolf
+
+- **Shape** — 1:5. A 0.29 × 0.28 wedge on a 0.48 wide inverted
+  trapezoid chest. Set two upright 0.13 triangular ears over the outer
+  brows. Extend a blunt wedge muzzle 0.16. Hang a 0.62 long, 0.15
+  thick brush in a shallow outward bend. Use 0.17 long blocky paws.
+- **Fur** — Slate `#535556`, grey `#89877F`, pale jaw `#CDC5B5`.
+- **Face** — Set small dark eyes on either side of the bridge and cap
+  the muzzle with a dark rounded rectangular nose.
+- **Cloth** — A coat follows the broad chest and narrows at the hip.
+  Use the identity colour across its shoulder yoke and sleeves.
+- **Far read** — The long blunt snout projecting beyond the chest.
+
+## 0003 · Engineered fox
+
+- **Shape** — 1:5. A 0.32 × 0.28 cheek wedge above a 0.36 wide slim
+  torso. Flare two 0.18 tall triangular ears out from the crown corners.
+  Taper the muzzle over 0.11. Curve a 0.82 long spindle tail sideways,
+  swelling to 0.27 through the middle. Use narrow 0.14 long paws.
+- **Fur** — Russet `#B65D32`, dark legs `#50382E`, cream tip `#E9D7B7`.
+- **Face** — Small dark eyes sit wide over the narrowing cheeks.
+  Finish the muzzle with a small triangular dark nose.
+- **Cloth** — End the smock at the hip above the brush. Keep the whole
+  upper back in the resident's identity colour.
+- **Far read** — A full leaf-shaped brush sweeping outside the hip.
+
+## 0004 · Engineered seal
+
+- **Shape** — 1:5. Sink a 0.31 × 0.28 dome into a 0.53 wide pear-shaped
+  torso. Flush ear openings sit behind the eyes with 0 m external ears.
+  Round the muzzle forward 0.06. No separate visible tail (0 m).
+  End the arms in flat 0.23 long paddle paws with a thumb notch.
+- **Fur** — Charcoal `#464D50`, pebble grey `#80898A`, silver `#BBC1BD`.
+- **Face** — Small dark eyes sit above two soft muzzle pads. Use a
+  shallow dark nose with a central dip.
+- **Cloth** — Lay a broad identity-coloured scarf flat over the upper
+  chest. Tuck the ends in to preserve the shoulder curve.
+- **Far read** — One unbroken dome from crown to shoulders.
+
+## 0005 · Engineered bear
+
+- **Shape** — 1:4. A 0.39 × 0.34 rounded block over a 0.64 wide barrel.
+  Raise two 0.10 round half-discs at the upper outside corners.
+  Project a thick oval muzzle 0.10. Set a 0.08 button tail high on the
+  rump. Use heavy 0.21 long mitten paws.
+- **Fur** — Umber `#493329`, chestnut `#75503A`, tan muzzle `#AF8863`.
+- **Face** — Small dark eyes sit close to the muzzle root. A wide
+  dark nose fills the upper third of the muzzle.
+- **Cloth** — Cut a roomy coat over the barrel with loose cuffs above
+  the paws. Give the entire coat back the identity colour.
+- **Far read** — The unusually wide barrel across the shoulders.
+
+## 0006 · Engineered lynx
+
+- **Shape** — 1:5. A 0.34 × 0.28 ball with two downward cheek wedges
+  sits above a 0.43 wide chest. Set 0.12 triangular ears high and wide,
+  each tipped by a 0.05 tuft. Project the short muzzle 0.05. Lift a
+  blunt 0.17 bobtail clear of the coat. Use broad 0.18 long oval paws.
+- **Fur** — Tawny `#AB8059`, pale cheeks `#D6BE99`, dark tips `#403832`.
+- **Face** — Set small dark eyes above a short bridge. Fit a dark
+  triangular nose between the two rounded muzzle pads.
+- **Cloth** — Keep the smock neckline below the cheek points. Spread
+  the identity colour over the shoulders and upper sleeves.
+- **Far read** — The wide diamond formed by the pointed cheeks.
+
+## 0007 · Icon
+
+Keep the separate icon figures exactly as drawn. The following is a
+1.70 m comparison guide only. Existing geometry, face, palette and
+clothing take precedence in every case. Do not build a resident mesh
+for this key or recolour the icons.
+
+- **Shape** — For scale, a 1:5 figure has a 0.26 × 0.28 oval head above
+  a 0.44 wide coat block and 0.16 long mitten hands. Allow 0 m of added
+  ear projection, muzzle or tail. Add no pieces to the crown or sides.
+- **Skin** — Natural comparison swatches `#89583F` and `#D6A47C`.
+- **Face** — Small dark eye marks and a simple nose are the comparison
+  standard. Leave existing facial marks intact.
+- **Cloth** — Treat the existing outer garment as the identity-colour
+  layer. Preserve its cut and colour without adding a scarf or coat.
+- **Far read** — Preserve the existing icon's full outline.
