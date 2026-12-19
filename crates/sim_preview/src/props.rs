@@ -13,6 +13,15 @@ fn roll(k: usize, salt: usize) -> f32 {
         .abs()
 }
 
+// Reach adds a board layer above the slab (see scene::build).
+pub(crate) fn prop_height(reach: bool) -> f32 {
+    crate::scene::deck_top() + if reach { 0.051 } else { 0. }
+}
+
+pub(crate) fn rack_base(ox: f32) -> Vec3 {
+    Vec3::new(ox - 29., prop_height(true), 368.)
+}
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -30,7 +39,25 @@ pub fn build(
         .enumerate()
     {
         let ox = town.origin_x as f32;
-        let deck = 0.55;
+        let deck = prop_height(town.key == "reach");
+        if town.key == "reach" {
+            // Keep the handles between two rails, behind the walking lane.
+            let base = rack_base(ox);
+            for side in [-1., 1.] {
+                s.boxed(
+                    base + Vec3::new(side * 2.9, 0.77, 0.),
+                    Vec3::new(0.08, 0.77, 0.2),
+                    Quat::IDENTITY,
+                    rgb(0x554336),
+                );
+                s.boxed(
+                    base + Vec3::new(0., 1.37, side * 0.14),
+                    Vec3::new(2.9, 0.07, 0.05),
+                    Quat::IDENTITY,
+                    rgb(0xc99a61),
+                );
+            }
+        }
         let edge = crate::scene::PIER_WIDTH / 2.;
         // Bollards and life rings along both pier edges.
         for k in 0..11 {

@@ -118,7 +118,7 @@ pub struct KenneyPlugin;
 impl Plugin for KenneyPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, harbour)
-            .add_systems(Update, (swap, flora, seasonal_flowers));
+            .add_systems(Update, (swap, flora, seasonal_flowers, rack_stock));
     }
 }
 
@@ -141,7 +141,7 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
     ];
     const CARGO: [&str; 2] = ["pirate/barrel", "pirate/crate"];
     let sea = crate::water::LEVEL;
-    let deck = 0.55;
+
     for (t, town) in feed
         .data
         .settlements
@@ -150,6 +150,11 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
         .enumerate()
     {
         let ox = town.origin_x as f32;
+        let reach = town.key == "reach";
+        let deck = crate::props::prop_height(reach);
+        if reach && let Some(room) = feed.data.rooms.iter().position(|r| r.key == "reach-harbor") {
+            loading_rack(&mut commands, &server, room, crate::props::rack_base(ox));
+        }
         for k in 0..10 {
             let x = ox - 98. + k as f32 * 14.;
             let n = k + t * 31;
@@ -165,6 +170,10 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
             }
             // A couple of cargo pieces on the deck, clear of the centre line.
             for j in 0..2 {
+                // The rack and its provisions replace the loose box at this berth.
+                if reach && k == 5 && j == 1 {
+                    continue;
+                }
                 let m = n * 2 + j;
                 commands.spawn((
                     SceneRoot(scene(&server, pick(&CARGO, m, 2))),
@@ -179,4 +188,87 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
             }
         }
     }
+}
+
+// Six paddle slots for Reach's work skiffs. The shovel and provisions stay
+// ashore. Empty slots show boats away or in use, not missing inventory.
+#[derive(Component)]
+struct Paddle {
+    room: usize,
+    slot: usize,
+}
+
+fn loading_rack(commands: &mut Commands, server: &AssetServer, room: usize, base: Vec3) {
+    for slot in 0..7 {
+        let shovel = slot == 6;
+        let model = if shovel {
+            "pirate/tool-shovel"
+        } else {
+            "pirate/tool-paddle"
+        };
+        let mut tool = commands.spawn((
+            SceneRoot(scene(server, model)),
+            Transform::from_translation(base + Vec3::X * (slot as f32 - 3.) * 0.8)
+                .with_scale(Vec3::splat(if shovel { 0.8 } else { 1. })),
+        ));
+        if !shovel {
+            tool.insert((Paddle { room, slot }, Visibility::Hidden));
+        }
+    }
+    commands.spawn((
+        SceneRoot(scene(server, "pirate/crate-bottles")),
+        Transform::from_translation(base + Vec3::new(4., 0., 0.1)).with_scale(Vec3::splat(0.85)),
+    ));
+}
+
+fn moored_skiffs(
+    data: &sim_core::Content,
+    vessels: &[sim_core::ThingRecord],
+    room: usize,
+) -> usize {
+    vessels
+        .iter()
+        .filter(|boat| {
+            boat.place == sim_core::Place::Room(room)
+                && boat.user.is_none()
+                && data.thing_kinds[boat.kind].key == "work-skiff"
+        })
+        .count()
+}
+
+fn rack_stock(feed: Res<Feed>, mut paddles: Query<(&Paddle, &mut Visibility)>) {
+    for (paddle, mut vis) in &mut paddles {
+        let count = moored_skiffs(&feed.data, &feed.view.vessels, paddle.room);
+        vis.set_if_neq(if paddle.slot < count {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+#[test]
+fn reach_rack_tracks_only_idle_local_skiffs() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let data = &sim.state().data;
+    let room = data
+        .rooms
+        .iter()
+        .position(|r| r.key == "reach-harbor")
+        .unwrap();
+    let mut boats = crate::bridge::Frame::read(&sim, 0).vessels;
+    assert_eq!(moored_skiffs(data, &boats, room), 6);
+    let i = boats
+        .iter()
+        .position(|b| {
+            b.place == sim_core::Place::Room(room) && data.thing_kinds[b.kind].key == "work-skiff"
+        })
+        .unwrap();
+    boats[i].user = Some(0);
+    assert_eq!(moored_skiffs(data, &boats, room), 5);
+    boats[i].user = None;
+    boats[i].place = sim_core::Place::Room(room + 1);
+    assert_eq!(moored_skiffs(data, &boats, room), 5);
+    boats[i].place = sim_core::Place::Room(room);
+    assert_eq!(moored_skiffs(data, &boats, room), 6);
 }

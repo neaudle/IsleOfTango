@@ -1,6 +1,6 @@
 # Third-party assets
 
-All files below are CC0 1.0 (public domain dedication), from Poly Haven (https://polyhaven.com/license).
+The textures in the first table are CC0 1.0 (public domain dedication), from Poly Haven (https://polyhaven.com/license).
 Downloaded as 1k JPG diffuse maps from https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/<slug>/<file>.
 For per-asset author credit see the asset page (CC0 requires none).
 
@@ -21,7 +21,12 @@ CC0 1.0, by Kenney (https://kenney.nl). Credit is not required. GLB files copied
 | Folder | Kit | Kit page | Licence | In use |
 |---|---|---|---|---|
 | models/kenney/nature/ | Nature Kit 2.1 | https://kenney.nl/assets/nature-kit | CC0 | canoe moored at the piers; rocks, bushes, logs, stumps and summer-only flowers scattered on the heath (src/kenney.rs, placements from src/flora.rs); trees are no longer drawn; grass, palms not wired |
-| models/kenney/pirate/ | Pirate Kit | https://kenney.nl/assets/pirate-kit | CC0 | sea-leg skiff (src/boat.rs), passenger ferry hull (boat-row-large mesh 0, src/ferry.rs); row boats, barrels, crates at the piers (src/kenney.rs); ships, docks, flags, cannon, palms, rocks not yet wired |
+| models/kenney/pirate/ | Pirate Kit 2.1 | https://kenney.nl/assets/pirate-kit | CC0 | sea-leg skiff (src/boat.rs), passenger ferry hull (boat-row-large mesh 0, src/ferry.rs); row boats, barrels, crates at the piers (src/kenney.rs); ships, docks, flags, cannon, palms, rocks not yet wired |
+
+Reach pier loading rack in `src/kenney.rs` uses `tool-paddle.glb`, `tool-shovel.glb`,
+`crate-bottles.glb` and their shared `Textures/colormap.png` from the unmodified
+[Kenney Pirate Kit 2.1](https://kenney.nl/assets/pirate-kit) GLB folder.
+The pack's License.txt confirms [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## Original models
 
