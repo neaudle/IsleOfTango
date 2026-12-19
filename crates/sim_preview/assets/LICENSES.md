@@ -6,7 +6,7 @@ For per-asset author credit see the asset page (CC0 requires none).
 
 | File | Asset page | Licence | In use |
 |---|---|---|---|
-| textures/aerial_grass_rock_diff_1k.jpg | https://polyhaven.com/a/aerial_grass_rock | CC0 | terrain ground detail (src/cc0.rs) |
+| textures/aerial_grass_rock_diff_1k.jpg | https://polyhaven.com/a/aerial_grass_rock | CC0 | terrain ground detail, off by default; F9 toggles (src/cc0.rs) |
 | textures/coast_sand_01_diff_1k.jpg | https://polyhaven.com/a/coast_sand_01 | CC0 | not yet wired |
 | textures/rock_wall_08_diff_1k.jpg | https://polyhaven.com/a/rock_wall_08 | CC0 | not yet wired |
 | textures/wood_planks_diff_1k.jpg | https://polyhaven.com/a/wood_planks | CC0 | not yet wired |

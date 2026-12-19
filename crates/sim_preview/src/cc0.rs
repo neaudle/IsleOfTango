@@ -39,8 +39,9 @@ fn load(mut commands: Commands, server: Res<AssetServer>) {
 
 /// Swap the ground's generated detail texture for the photographed one. The
 /// vertex colours still carry the biome tint; the texture only adds grain, so
-/// the base colour is raised to keep the overall brightness. F9 flips between
-/// the photographed and the generated detail.
+/// the base colour is raised to keep the overall brightness. The generated
+/// detail (`terrain.rs::detail_texture`) is the default; F9 flips to the
+/// photographed detail and back. The photo is off at start-up.
 fn apply(
     cc0: Option<ResMut<Cc0>>,
     server: Res<AssetServer>,
@@ -51,14 +52,14 @@ fn apply(
     mut photo: Local<bool>,
 ) {
     let Some(mut cc0) = cc0 else { return };
-    if ground.is_empty() || !server.is_loaded_with_dependencies(&cc0.grass) {
+    if ground.is_empty() || !keys.just_pressed(KeyCode::F9) {
         return;
     }
-    let flip = keys.just_pressed(KeyCode::F9);
-    if cc0.done && !flip {
+    if !server.is_loaded_with_dependencies(&cc0.grass) {
+        // Not loaded yet (or missing): keep the generated ground.
         return;
     }
-    *photo = !cc0.done || !*photo;
+    *photo = !*photo;
     cc0.done = true;
     for handle in &ground {
         let Some(mat) = materials.get_mut(&handle.0) else {
