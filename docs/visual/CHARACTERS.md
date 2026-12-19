@@ -6,10 +6,9 @@ never implies personality, job or social role. Any resident can wear any
 of the clothing cuts below. See [the brief, §1.3](../BRIEF.md) and
 [style direction](STYLE-DIRECTION.md).
 
-Drop the horns. No body kind has them. Drop the eight-ball neck ruff
-from every beast. Let the head meet the shoulders through a short neck
-inside the collar. Keep fur and skin natural. Put the resident's identity
-colour on one broad, uninterrupted area of cloth.
+Keep fur and skin natural. Put the resident's identity colour on one
+broad, uninterrupted area of cloth. The round neck ruff and hornless
+heads below describe the fallback figures, not rules for new models.
 
 Wolves, foxes, lynxes and two of the Icons now have modelled designs,
 described in [cast/README.md](cast/README.md). Where that page and this
@@ -27,9 +26,10 @@ blocks, use tapered capsules for limbs and keep fingers in a single mass
 with a separate thumb. Measure muzzle projection from the face and tail
 length along the curve from the rump.
 
-Use matte surfaces and broad patches of lighter fur. Set small dark eyes
-directly into the face. Never add white eyeball spheres. At the default
-300 m preview framing, check each **far read** in silhouette from above
+Use matte surfaces and broad patches of lighter fur. The fallback figures
+use simple dark eyes. For new close-up models, follow the
+[face guide](style/faces.md) for iris colour and visible whites. At the
+default 300 m preview framing, check each **far read** in silhouette from above
 and slightly to one side. These are design targets, not verified captures.
 Keep the defining outline clear of sleeves, hems and ground shadows.
 
