@@ -17,6 +17,7 @@ community = 88
 trust = -3
 likes = "painting"
 dislikes = "noise"
+favorite_meal = "fish-porridge"
 
 [story]
 task = "order flour"

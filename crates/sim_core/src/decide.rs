@@ -264,7 +264,7 @@ impl Provider for Body {
             // Their own larder is theirs to know from anywhere: a meal waiting
             // at home is weighed beside the counter, where there is a way home.
             let home = (a.room != p.home && sim.s.data.route_for(cx.i, a.room, p.home).is_some())
-                .then(|| sim.larder_meal(p.home))
+                .then(|| sim.larder_meal_for(cx.i, p.home))
                 .flatten()
                 .map(|item| {
                     let family = sim.s.data.people.iter().any(|q| {
@@ -1045,12 +1045,19 @@ impl Sim {
 
     /// Why the resident is doing what they last chose, in one line.
     pub fn why(&self, i: Id) -> Option<String> {
-        self.get(i)
-            .weighed
-            .first()?
-            .why
-            .as_ref()
-            .map(Reason::explain)
+        let plan = self.get(i).weighed.first()?;
+        let mut reason = plan.why.as_ref()?.explain();
+        if plan.act == Eat
+            && let Some(item) = plan
+                .packed
+                .filter(|item| Some(*item) == self.favorite_meal(i))
+        {
+            reason.push_str(&format!(
+                " · Favorite dish: {}",
+                self.s.data.items[item].name
+            ));
+        }
+        Some(reason)
     }
 
     /// The intention a taken plan leaves the resident holding.
@@ -1166,7 +1173,7 @@ impl Sim {
         // A meal in hand, or else one in the larder of the home they are in.
         let packed = self.carried_meal(i).or_else(|| {
             (a.room == p.home && p.machine.is_none())
-                .then(|| self.larder_meal(p.home))
+                .then(|| self.larder_meal_for(i, p.home))
                 .flatten()
         });
         let machine_turn = p.machine.is_some() && (hour + i as u64) % 8 < 4;
@@ -1825,6 +1832,57 @@ mod tests {
         calm.edit(0).hunger = 0;
         assert!(calm.choose(0).3.is_none());
     }
+    #[test]
+    fn favorite_meal_changes_the_real_portion_and_falls_back_if_it_is_gone() {
+        fn stocked() -> (Sim, Id, Id, Id, Id) {
+            let mut sim = Sim::new(42, VILLAGE);
+            let ada = sim
+                .s
+                .data
+                .people
+                .iter()
+                .position(|p| p.name == "Ada Cho")
+                .unwrap();
+            let home = sim.s.data.people[ada].home;
+            let larder = sim.larder(home).unwrap();
+            let favorite = sim.s.data.item_id("berry-flatbread").unwrap();
+            let other = sim.s.data.item_id("fish-porridge").unwrap();
+            assert!(sim.s.data.items[other].hunger > sim.s.data.items[favorite].hunger);
+            sim.s.container_inventory[larder][favorite].count = 1;
+            sim.s.container_inventory[larder][other].count = 1;
+            crate::tests::relocate(&mut sim, ada, home);
+            sim.edit(ada).hunger = 430;
+            (sim, ada, larder, favorite, other)
+        }
+
+        let (mut sim, ada, larder, favorite, other) = stocked();
+        let plan = sim.choose(ada).0;
+        assert_eq!((plan.act, plan.packed), (Eat, Some(favorite)));
+        sim.run_plan(ada, plan);
+        assert_eq!(sim.s.container_inventory[larder][favorite].count, 0);
+        sim.advance(sim.get(ada).end);
+        assert!(sim.state().events.iter().any(|e| e.actor == ada
+            && matches!(e.payload, Payload::Item { item, quantity: 1, used: true, .. } if item == favorite)
+            && e.detail.contains("favorite")));
+
+        let (mut control, ada, _, favorite, other_control) = stocked();
+        control.s.data.people[ada].favorite_meal = None;
+        assert_eq!(control.choose(ada).0.packed, Some(other_control));
+
+        let (mut depleted, ada, larder, _, _) = stocked();
+        let plan = depleted.choose(ada).0;
+        depleted.s.container_inventory[larder][favorite].count = 0;
+        assert_eq!(depleted.choose(ada).0.packed, Some(other));
+        // The last favorite was eaten while Ada was still heading to the table.
+        depleted.run_plan(ada, plan);
+        assert_eq!(depleted.s.container_inventory[larder][favorite].count, 0);
+        assert_eq!(depleted.s.container_inventory[larder][other].count, 0);
+        depleted.advance(depleted.get(ada).end);
+        assert!(depleted.state().events.iter().any(|e| e.actor == ada
+            && matches!(e.payload, Payload::Item { item, quantity: 1, used: true, .. } if item == other)
+            && !e.detail.contains("favorite")));
+    }
+
     #[test]
     fn packed_food_does_not_pull_a_hungry_visitor_across_the_ferry() {
         let mut sim = Sim::new(42, VILLAGE);

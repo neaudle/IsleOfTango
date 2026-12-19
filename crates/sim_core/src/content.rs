@@ -351,6 +351,9 @@ pub struct Person {
     pub skill: String,
     pub likes: String,
     pub dislikes: String,
+    /// A lasting meal preference, expressed by item key in the resident's authored profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favorite_meal: Option<String>,
     pub task: String,
     pub goal: String,
     pub history: String,

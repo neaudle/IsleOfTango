@@ -806,7 +806,7 @@ impl Sim {
                         && here == my_home
                         && let Some(l) = self.larder(here)
                         && self.s.container_inventory[l][item].count == 0
-                        && let Some(other) = self.larder_meal(here)
+                        && let Some(other) = self.larder_meal_for(i, here)
                     {
                         item = other;
                     }

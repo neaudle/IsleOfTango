@@ -63,9 +63,27 @@ pub fn pressure(a: &Agent, act: Act) -> Option<String> {
     })
 }
 
+/// The portion in their hands, not the dish from an earlier plan that might have run out.
+pub fn active_meal_caption(d: &Content, who: usize, a: &Agent) -> Option<String> {
+    if a.act == Act::Eat
+        && let Some(dish) = a.packed.and_then(|item| d.items.get(item))
+    {
+        let favorite = d.people[who].favorite_meal.as_deref() == Some(dish.key.as_str());
+        return Some(format!(
+            "Eating {}{}",
+            dish.name,
+            if favorite { " · favorite" } else { "" }
+        ));
+    }
+    None
+}
+
 /// One caption line for the resident in the world: "chose: eat at Bay Cafe",
 /// marked when the wind bulletin is what tipped it.
 pub fn caption(d: &Content, who: usize, a: &Agent) -> Option<String> {
+    if let Some(meal) = active_meal_caption(d, who, a) {
+        return Some(meal);
+    }
     a.weighed.first().map(|o| {
         let tag = if a.gave_way.is_some() {
             "  (wind bulletin)"
@@ -326,6 +344,31 @@ fn inspector_at_home_personal_is_potter_not_rest() {
     let said = phrase(d, 0, &plan(Act::Personal, home));
     assert_eq!(said, "potter about at home");
     assert_ne!(said, phrase(d, 0, &plan(Act::Rest, home)));
+}
+
+#[test]
+fn favorite_meal_caption_names_the_taken_dish_not_an_unavailable_favorite() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = &sim.state().data;
+    let who = d.people.iter().position(|p| p.name == "Ada Cho").unwrap();
+    let mut resident = sim.get(who).clone();
+    resident.act = Act::Eat;
+    resident.packed = d.item_id("berry-flatbread");
+    assert_eq!(
+        caption(d, who, &resident).as_deref(),
+        Some("Eating Berry flatbread · favorite")
+    );
+    resident.packed = d.item_id("fish-porridge");
+    assert_eq!(
+        caption(d, who, &resident).as_deref(),
+        Some("Eating Fish porridge")
+    );
+    assert_eq!(
+        active_meal_caption(d, who, &resident).as_deref(),
+        Some("Eating Fish porridge")
+    );
+    resident.act = Act::Rest;
+    assert!(active_meal_caption(d, who, &resident).is_none());
 }
 
 #[test]

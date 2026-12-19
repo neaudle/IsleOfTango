@@ -200,6 +200,11 @@ impl Sim {
         }
         let name = definition.name.clone();
         let hunger = definition.hunger;
+        let detail = if self.favorite_meal(i) == Some(item) {
+            format!("consumed {name} (favorite dish)")
+        } else {
+            format!("consumed {name}")
+        };
         {
             let agent = self.edit(i);
             if agent.packed == Some(item) {
@@ -213,7 +218,7 @@ impl Sim {
             "items",
             "use",
             None,
-            format!("consumed {name}"),
+            detail,
             Payload::Item {
                 item,
                 container: None,

@@ -1822,9 +1822,13 @@ if let Some(boat) = f.poses[i].boat.and_then(|id| f.vessels.iter().find(|boat| b
 if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
 if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
 ui.separator();
-for (item,slot) in d.items.iter().zip(&a.inventory) {
-    let n=slot.count;
-    if n>0 && item.category=="meal" {ui.colored_label(MINT,format!("Packed for home   {n} x {}",item.name));}
+if let Some(meal) = why::active_meal_caption(d, i, a) {
+    ui.colored_label(MINT, meal);
+} else {
+    for (item,slot) in d.items.iter().zip(&a.inventory) {
+        let n=slot.count;
+        if n>0 && item.category=="meal" {ui.colored_label(MINT,format!("Packed for home   {n} x {}",item.name));}
+    }
 }
 if let Some(storm)=&f.storm{ui.colored_label(GOLD,format!("Storm: {storm}"));}
 for (name,v) in f.needs{ui.add(egui::ProgressBar::new(v as f32/100.).text(format!("{name} {v}")));}

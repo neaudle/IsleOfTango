@@ -131,15 +131,32 @@ impl Sim {
             .map(|(slot, _)| slot.count)
             .sum()
     }
-    /// A meal in the larder, the one that would be taken: the hungriest dish.
+    /// A neutral choice for jobs like packing a potluck: fullest serving first.
     pub(super) fn larder_meal(&self, home: Id) -> Option<Id> {
+        self.larder_choice(home, None)
+    }
+
+    pub(super) fn favorite_meal(&self, i: Id) -> Option<Id> {
+        let key = self.s.data.people[i].favorite_meal.as_deref()?;
+        let item = self.s.data.item_id(key)?;
+        (self.s.data.items[item].category == "meal").then_some(item)
+    }
+
+    pub(super) fn larder_meal_for(&self, i: Id, home: Id) -> Option<Id> {
+        self.larder_choice(home, self.favorite_meal(i))
+    }
+
+    /// Never substitutes a preference for a portion that is not actually in stock.
+    fn larder_choice(&self, home: Id, preferred: Option<Id>) -> Option<Id> {
         let l = self.larder(home)?;
         self.s.container_inventory[l]
             .iter()
             .zip(&self.s.data.items)
             .enumerate()
             .filter(|(_, (slot, item))| slot.count > 0 && item.category == "meal")
-            .max_by_key(|(k, (_, item))| (item.hunger, std::cmp::Reverse(*k)))
+            .max_by_key(|(k, (_, item))| {
+                (Some(*k) == preferred, item.hunger, std::cmp::Reverse(*k))
+            })
             .map(|(k, _)| k)
     }
 
