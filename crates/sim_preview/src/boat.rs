@@ -1,4 +1,4 @@
-//! A presentation-only skiff for an active harbor-to-sea leg.
+//! The skiff carrying a resident offshore, under way or stopped to work.
 use crate::{
     bridge::{Feed, Pose},
     sample_pose,
@@ -9,6 +9,9 @@ use sim_core::{Act, Content, Portal};
 
 #[derive(Component)]
 pub(crate) struct Skiff(usize);
+
+#[derive(Component)]
+pub(crate) struct Wake;
 
 fn on_leg(d: &Content, a: &Pose) -> bool {
     if a.act != Act::Travel {
@@ -90,24 +93,50 @@ pub fn build(
                             .with_scale(scale),
                     ));
                     // The box hull stands in only until the model loads.
-                    if !wake {
+                    if wake {
+                        part.insert(Wake);
+                    } else {
                         part.insert(crate::kenney::Stand(model.clone()));
                     }
                 }
             });
     }
 }
-pub fn update(feed: Res<Feed>, mut boats: Query<(&Skiff, &mut Transform, &mut Visibility)>) {
-    for (Skiff(i), mut tr, mut vis) in &mut boats {
-        if !on_sea_leg(&feed.data, &feed.view.poses[*i]) {
-            *vis = Visibility::Hidden;
+fn display(d: &Content, a: &Pose) -> (bool, bool) {
+    let afloat = on_sea_leg(d, a);
+    (afloat, afloat && on_leg(d, a))
+}
+
+pub fn update(
+    feed: Res<Feed>,
+    mut boats: Query<(&Skiff, &Children, &mut Transform, &mut Visibility), Without<Wake>>,
+    mut wakes: Query<&mut Visibility, (With<Wake>, Without<Skiff>)>,
+) {
+    for (Skiff(i), children, mut tr, mut vis) in &mut boats {
+        let (afloat, making_wake) = display(&feed.data, &feed.view.poses[*i]);
+        *vis = if afloat {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if !afloat {
             continue;
         }
         let (point, heading, _) = sample_pose(&feed, *i);
         tr.translation = point;
-        tr.rotation =
-            Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading.unwrap_or(0.)) as f32);
-        *vis = Visibility::Inherited;
+        // At anchor keep the heading from the last leg, rather than snapping north.
+        if let Some(heading) = heading {
+            tr.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
+        }
+        for child in children.iter() {
+            if let Ok(mut wake) = wakes.get_mut(child) {
+                *wake = if making_wake {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+            }
+        }
     }
 }
 
@@ -175,7 +204,7 @@ fn seed_42_pose_matches_leg_and_has_no_skiff_before_departure() {
     for (minute, person) in seen {
         let feed = Feed::at(42, minute);
         let pose = &feed.view.poses[person];
-        assert!(on_leg(&feed.data, pose));
+        assert_eq!(display(&feed.data, pose), (true, true));
         let t = (minute - pose.start) as f64 / (pose.end - pose.start) as f64;
         let (expected, heading) = feed.data.leg(pose.room, pose.target).sample(t);
         let (actual, actual_heading, walking) = sample_pose(&feed, person);
@@ -195,10 +224,11 @@ fn offshore_workers_remain_visible_with_their_vessel() {
     for minute in (0..10 * 1440).step_by(10) {
         sim.advance(minute);
         let frame = Frame::read(&sim, 0);
-        for a in &frame.poses {
+        for (id, a) in frame.poses.iter().enumerate() {
             if a.act == Act::Work && matches!(sim.state().data.rooms[a.room].portal, Portal::Sea) {
                 assert!(a.boat.is_some());
-                assert!(on_sea_leg(&sim.state().data, a));
+                assert_eq!(display(&sim.state().data, a), (true, false));
+                eprintln!("Offshore work: seed 42, minute {minute}, resident {id}");
                 return;
             }
         }
