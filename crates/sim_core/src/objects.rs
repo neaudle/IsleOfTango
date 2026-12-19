@@ -276,6 +276,11 @@ impl Sim {
                 Some((owner, repairer)) => self.open_repair_ask(owner, repairer, serial),
                 None => self.things.remove(serial),
             }
+        } else if self
+            .item_of(serial)
+            .is_some_and(|item| item.key == "groundfish-net")
+        {
+            self.seek_net_repair(who, serial);
         }
         left
     }
@@ -286,6 +291,15 @@ impl Sim {
         self.things
             .set::<crate::things::Durability>(serial, |d| d.0 = (d.0 + uses).min(max));
         self.things.record(serial).unwrap().left
+    }
+
+    fn held_for_repair(&self, i: Id, thing: u32) -> bool {
+        let a = self.get(i);
+        (a.repair_ask.as_ref().is_some_and(|ask| ask.thing == thing)
+            || a.repair_job.is_some_and(|job| job.thing == thing))
+            && self
+                .item_of(thing)
+                .is_some_and(|item| item.key == "groundfish-net")
     }
 
     /// The best tool for a job at a room: in hand, or hanging in the room's
@@ -305,6 +319,7 @@ impl Sim {
             .into_iter()
             .filter(|&t| {
                 !self.spoken_for(t)
+                    && !self.held_for_repair(i, t)
                     && !self.anothers(i, t)
                     && self.item_of(t).is_some_and(|item| {
                         item.category == "tool" && item.work_room.is_none_or(|r| r == room)
@@ -428,6 +443,7 @@ impl Sim {
             return false;
         };
         if r.place != Place::Carried(from)
+            || self.held_for_repair(from, serial)
             || self.get(from).room != self.get(to).room
             || !self.can_hold(to, serial)
         {
@@ -521,10 +537,11 @@ impl Sim {
     /// A resident leaving a room hangs the room's tools back where they came from.
     pub(super) fn return_tools(&mut self, i: Id, room: Id) {
         for t in self.carried_things(i) {
-            if self
-                .get(i)
-                .workshop_task
-                .is_some_and(|task| task.thing == t)
+            if self.held_for_repair(i, t)
+                || self
+                    .get(i)
+                    .workshop_task
+                    .is_some_and(|task| task.thing == t)
             {
                 continue;
             }

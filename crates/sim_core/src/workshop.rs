@@ -30,16 +30,56 @@ impl Sim {
     }
 
     /// The workshop that can repair this kind of tool: the one with the two
-    /// repair stations, if it has a recipe that makes the tool.
+    /// repair stations and either a matching recipe or a net patch job.
     pub(super) fn repair_shop(&self, item: Id) -> Option<Id> {
         let shop = self.workshop_room("reach-workshop")?;
         self.workshop_room("reach-prep-room")?;
         self.workshop_room("reach-repair-room")?;
+        if self.s.data.items[item].key == "groundfish-net" {
+            return Some(shop);
+        }
         let recipes = &self.s.data.recipes;
         recipes
             .iter()
             .any(|r| r.work_room == shop && r.output_item == item)
             .then_some(shop)
+    }
+
+    // The cooperative makes nets, but the workshop can patch torn netting.
+    // Use the same wear threshold that disables the mesh harvest bonus.
+    fn torn_net(&self, thing: u32) -> bool {
+        let Some(r) = self.thing(thing) else {
+            return false;
+        };
+        self.item_of(thing).is_some_and(|item| {
+            item.key == "groundfish-net"
+                && item.components.iter().any(|c| {
+                    c.name == "netting" && c.faults.iter().any(|f| r.left <= f.at_uses as i32)
+                })
+        })
+    }
+
+    pub(super) fn seek_net_repair(&mut self, i: Id, thing: u32) {
+        if self.get(i).repair_ask.is_some() || !self.torn_net(thing) {
+            return;
+        }
+        let r = self.thing(thing).unwrap();
+        let work = self.s.data.people[i].job;
+        if r.owner != Owner::Workplace(work)
+            || r.loan.is_some()
+            || self.s.data.people[i].machine.is_some()
+        {
+            return;
+        }
+        let Some(j) = self.choose_repairer(i, r.item.unwrap(), &[]) else {
+            return;
+        };
+        match r.place {
+            Place::Carried(k) if k == i => {}
+            Place::Stored(c) if self.take_thing(i, thing, c) => {}
+            _ => return,
+        }
+        self.open_repair_ask(i, j, thing);
     }
 
     /// Whom the owner of a broken tool would ask: a resident who works at
@@ -129,6 +169,9 @@ impl Sim {
         let (who, whom) = (&people[asker].name, &people[repairer].name);
         let tool = self.things.name(thing);
         let detail = match stage {
+            RepairStage::Chosen if self.torn_net(thing) => format!(
+                "{who} found torn mesh in the netting of {tool} and will ask {whom} to patch it"
+            ),
             RepairStage::Chosen => format!("{who} means to ask {whom} to repair {tool}"),
             RepairStage::Accepted => format!("{who} asked {whom} to repair {tool}: agreed"),
             RepairStage::Refused => format!("{who} asked {whom} to repair {tool}: refused"),
@@ -394,7 +437,12 @@ impl Sim {
         };
         let task = self.get(j).workshop_task;
         let on_the_bench = task.is_some_and(|t| t.thing == thing);
-        if record.left <= 0 || on_the_bench || !at_hand || !self.can_hold(i, thing) {
+        if record.left <= 0
+            || self.torn_net(thing)
+            || on_the_bench
+            || !at_hand
+            || !self.can_hold(i, thing)
+        {
             // Not mended yet, or no hand free for it: another day.
             self.defer_repair(i, now + REPAIR_RETRY);
             return self.start(i, Wait, here, 5);
@@ -440,7 +488,8 @@ impl Sim {
     fn promised_repair(&self, i: Id) -> Option<u32> {
         let job = self.get(i).repair_job?;
         let r = self.thing(job.thing)?;
-        (r.left == 0 && r.place == Place::Carried(i)).then_some(job.thing)
+        ((r.left == 0 || self.torn_net(job.thing)) && r.place == Place::Carried(i))
+            .then_some(job.thing)
     }
 
     pub(super) fn begin_workshop_repair(&mut self, i: Id, work: Id) {
@@ -612,6 +661,45 @@ impl Sim {
                     self.edit(i).workshop_task = None;
                     return;
                 }
+                // Charge at completion only. A shortage releases the station,
+                // leaving the promise in hand for the next work shift.
+                let name = &self.s.data.people[i].name;
+                let tool = self.things.name(task.thing);
+                let action = if self.torn_net(task.thing) {
+                    let cable = self
+                        .s
+                        .data
+                        .resources
+                        .iter()
+                        .position(|r| r.key == "salvaged-cable")
+                        .filter(|&k| {
+                            self.s.resources[k].stored > self.s.data.resources[k].daily_use
+                        });
+                    let Some(k) = cable else {
+                        let detail = format!(
+                            "{name} needs 1 kg of salvaged cable above the daily reserve to patch the torn netting on {tool}"
+                        );
+                        self.edit(i).workshop_task = None;
+                        self.log(
+                            i,
+                            "workshop",
+                            "shortage",
+                            None,
+                            detail,
+                            Payload::Workshop {
+                                thing: task.thing,
+                                stage: WorkshopStage::Repairing,
+                                peer: None,
+                            },
+                            vec![],
+                        );
+                        return;
+                    };
+                    self.s.resources[k].stored -= 1;
+                    format!("{name} patched the torn netting on {tool} with 1 kg of salvaged cable")
+                } else {
+                    format!("{name} repaired {tool}")
+                };
                 let gain = self
                     .item_of(task.thing)
                     .map_or(0, |item| (item.uses as i32 * 4 / 10).max(1));
@@ -622,11 +710,7 @@ impl Sim {
                     "workshop",
                     "mended",
                     None,
-                    format!(
-                        "{} repaired {}: {left} uses left",
-                        self.s.data.people[i].name,
-                        self.things.name(task.thing)
-                    ),
+                    format!("{action}: {left} uses left"),
                     Payload::Workshop {
                         thing: task.thing,
                         stage: WorkshopStage::Repairing,
@@ -645,6 +729,110 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn net_component_repair() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let net = sim
+            .s
+            .data
+            .items
+            .iter()
+            .position(|x| x.key == "groundfish-net")
+            .unwrap();
+        let work = sim.s.data.items[net].work_room.unwrap();
+        let shop = sim.repair_shop(net).unwrap();
+        let fisher = sim
+            .s
+            .data
+            .people
+            .iter()
+            .find(|p| p.job == work && p.machine.is_none())
+            .unwrap()
+            .id;
+        let cable = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.key == "salvaged-cable")
+            .unwrap();
+        let reserve = sim.s.data.resources[cable].daily_use;
+        let serial = sim.spawn_object(net, Owner::Workplace(work), Place::Carried(fisher));
+        let full = sim.tool_ability(serial, ItemAbilityKind::Harvest);
+        assert_eq!(sim.wear_tool(fisher, serial, 159), 21);
+        assert!(sim.get(fisher).repair_ask.is_none());
+        sim.wear_tool(fisher, serial, 1);
+        assert!(sim.tool_ability(serial, ItemAbilityKind::Harvest) < full);
+        let ask = sim.get(fisher).repair_ask.clone().unwrap();
+        let j = ask.repairer;
+        assert_eq!(ask.thing, serial);
+        assert!(sim.s.events.iter().any(|e| e.actor == fisher
+            && e.peer == Some(j)
+            && e.detail.contains("torn mesh")
+            && e.detail.contains("netting")));
+        sim.return_tools(fisher, work);
+        assert_eq!(sim.thing(serial).unwrap().place, Place::Carried(fisher));
+        sim.edit(fisher).room = work;
+        sim.edit(j).room = work;
+        sim.edit(j).bonds.entry(fisher).or_default().trust = 40;
+        // Schedule only the two participants and follow their timed steps.
+        sim.s.clock.queue.clear();
+        sim.request_repair(fisher, &ask);
+        let finish_wait = |sim: &mut Sim, who: Id| {
+            let end = sim.get(who).end;
+            assert_eq!(sim.s.clock.next_batch(end), vec![who]);
+            sim.finish_workshop_step(who);
+        };
+        finish_wait(&mut sim, fisher);
+        assert_eq!(sim.get(j).repair_job.unwrap().thing, serial);
+
+        // Drive both visits through the same inspection and repair stations.
+        let visit = |sim: &mut Sim| {
+            sim.edit(j).room = shop;
+            sim.begin_workshop_repair(j, shop);
+            for room in ["reach-prep-room", "reach-repair-room"] {
+                let plan = sim.workshop_plan(j).unwrap();
+                assert_eq!(sim.s.data.rooms[plan.to].key, room);
+                sim.edit(j).room = plan.to;
+                assert!(sim.start_workshop_step(j, &plan));
+                finish_wait(sim, j);
+            }
+        };
+        sim.s.resources[cable].stored = reserve;
+        visit(&mut sim);
+        assert_eq!(sim.s.resources[cable].stored, reserve);
+        assert_eq!(sim.thing(serial).unwrap().left, 20);
+        assert!(sim.get(j).workshop_task.is_none());
+        assert!(sim.s.events.iter().any(|e| {
+            e.actor == j
+                && e.kind == "shortage"
+                && e.detail
+                    .contains("1 kg of salvaged cable above the daily reserve")
+        }));
+        let accepted = sim.get(fisher).repair_ask.clone().unwrap();
+        sim.collect_repair(fisher, &accepted);
+        assert_eq!(sim.thing(serial).unwrap().place, Place::Carried(j));
+
+        finish_wait(&mut sim, fisher);
+        sim.s.resources[cable].stored += 2;
+        visit(&mut sim);
+        sim.finish_workshop_step(j);
+        let plan = sim.workshop_plan(j).unwrap();
+        sim.edit(j).room = shop;
+        assert!(sim.start_workshop_step(j, &plan));
+        finish_wait(&mut sim, j);
+        sim.edit(fisher).room = shop;
+        sim.collect_repair(fisher, &accepted);
+        assert_eq!(sim.s.resources[cable].stored, reserve + 1);
+        assert_eq!(sim.s.stats.mended, 1);
+        let returned = sim.thing(serial).unwrap();
+        assert_eq!(returned.place, Place::Carried(fisher));
+        assert_eq!(returned.owner, Owner::Workplace(work));
+        assert_eq!(sim.tool_ability(serial, ItemAbilityKind::Harvest), full);
+        assert!(sim.get(j).repair_job.is_none());
+        assert!(sim.get(fisher).repair_ask.is_none());
+    }
 
     #[test]
     fn worn_tool_travels_through_both_stations_and_returns_once() {
