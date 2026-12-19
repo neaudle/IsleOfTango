@@ -13,18 +13,23 @@ const HEIGHT: f32 = 8.;
 /// How far from a building door or a street junction a street lamp may
 /// stand. Further out the poles carry wires only, so the open moor stays dark.
 const LAMP_REACH: f32 = 40.;
-/// Radius of the light pool a lamp throws on the road, in metres.
-const POOL_RADIUS: f32 = 3.5;
-/// Peak strength of the pool at its centre, fading to nothing at the rim.
-const POOL_ALPHA: f32 = 0.275;
-
-/// Whether a pole at `pole` (world x, z) gets a street lamp: only within
-/// `LAMP_REACH` of a building door or a street junction.
-pub(crate) fn lamp_wanted(pole: Vec2, doors: &[Vec2], junctions: &[Vec2]) -> bool {
-    doors
-        .iter()
-        .chain(junctions)
-        .any(|p| p.distance_squared(pole) <= LAMP_REACH * LAMP_REACH)
+/// Give junctions first choice, then group nearby doors across road segments.
+fn select_lamps(poles: &[Vec2], doors: &[Vec2], junctions: &[Vec2]) -> Vec<usize> {
+    let mut chosen: Vec<usize> = Vec::new();
+    for target in junctions.iter().chain(doors) {
+        let Some((i, pole)) = poles.iter().enumerate().min_by(|(_, a), (_, b)| {
+            a.distance_squared(*target)
+                .total_cmp(&b.distance_squared(*target))
+        }) else {
+            continue;
+        };
+        if pole.distance(*target) <= LAMP_REACH
+            && chosen.iter().all(|&j| poles[j].distance(*pole) >= 60.)
+        {
+            chosen.push(i);
+        }
+    }
+    chosen
 }
 
 /// Points where three or more street ends meet (world x, z).
@@ -124,41 +129,22 @@ impl Soup {
     }
 }
 
-/// Pool strength at fractions of the radius: full at the centre, a soft
-/// shoulder halfway out and zero at the rim. Additive blending multiplies the
-/// colour by this alpha, so the edge vanishes into the road.
-const POOL_RINGS: [(f32, f32); 3] = [(0., 1.), (0.5, 0.35), (1., 0.)];
+#[derive(Resource)]
+pub struct Lamps(Handle<StandardMaterial>);
 
-/// One light pool centred on `c`, as a fan with a middle ring.
-fn pool(soup: &mut Soup, c: Vec3) {
-    let seg = 16u32;
-    let centre = soup.pos.len() as u32;
-    soup.pos.push(c.to_array());
-    soup.nor.push([0., 1., 0.]);
-    soup.col.push([1., 1., 1., POOL_RINGS[0].1]);
-    for &(r, a) in &POOL_RINGS[1..] {
-        for s in 0..seg {
-            let t = s as f32 / seg as f32 * std::f32::consts::TAU;
-            soup.pos.push([
-                c.x + t.cos() * POOL_RADIUS * r,
-                c.y,
-                c.z + t.sin() * POOL_RADIUS * r,
-            ]);
-            soup.nor.push([0., 1., 0.]);
-            soup.col.push([a, a, a, a]);
-        }
-    }
-    let (inner, outer) = (centre + 1, centre + 1 + seg);
-    for s in 0..seg {
-        let n = (s + 1) % seg;
-        soup.idx.extend([centre, inner + n, inner + s]);
-        soup.idx.extend([inner + s, inner + n, outer + n]);
-        soup.idx.extend([inner + s, outer + n, outer + s]);
+#[derive(Component)]
+pub struct StreetLight;
+
+fn street_light(on: f32) -> SpotLight {
+    SpotLight {
+        color: crate::style::raw(0xffcf8a),
+        intensity: 450_000. * on,
+        range: 10.,
+        inner_angle: 0.10,
+        outer_angle: 0.48,
+        ..default()
     }
 }
-
-#[derive(Resource)]
-pub struct Lamps(Handle<StandardMaterial>, Handle<StandardMaterial>);
 
 pub fn build(
     mut commands: Commands,
@@ -167,12 +153,7 @@ pub fn build(
     feed: Res<Feed>,
 ) {
     let rgb = |c| color(c).to_linear().to_f32_array();
-    let (mut poles, mut wires, mut lamps, mut pools) = (
-        Soup::default(),
-        Soup::default(),
-        Soup::default(),
-        Soup::default(),
-    );
+    let (mut poles, mut wires, mut lamps) = (Soup::default(), Soup::default(), Soup::default());
     let flat2 = |v: Vec3| Vec2::new(v.x, v.z);
     let doors: Vec<Vec2> = (0..feed.data.rooms.len())
         .filter_map(|j| feed.data.door(j))
@@ -182,10 +163,11 @@ pub fn build(
         .data
         .streets()
         .iter()
-        .filter(|s| s.road)
+        .filter(|s| s.road && !s.trail)
         .flat_map(|s| [flat2(world(s.a)), flat2(world(s.b))])
         .collect();
     let junctions = junctions(&ends);
+    let mut candidates = Vec::new();
     for (id, street) in feed.data.streets().iter().enumerate() {
         if !street.road || street.trail {
             continue;
@@ -216,29 +198,9 @@ pub fn build(
                 rgb(0x3a3029),
             );
             tops.push(top - Vec3::Y * 0.5);
-            if k % 2 == 1 && lamp_wanted(flat2(foot), &doors, &junctions) {
-                // A street lamp on a short bracket toward the road.
-                let toward = -side.normalize_or_zero();
-                let head = top - Vec3::Y * 1.0 + toward * 1.7;
-                poles.beam(top - Vec3::Y * 1.0, head, 0.05, rgb(0x2b2f35));
-                lamps.boxed(
-                    head - Vec3::Y * 0.12,
-                    Vec3::new(0.32, 0.1, 0.22),
-                    arm,
-                    rgb(0xf3e6bf),
-                );
-                // The pool of light it throws on the road: bright under the
-                // lamp, fading through a middle ring to nothing at the rim.
-                let gy = crate::terrain::surface(&feed.ground, head.x as f64, head.z as f64).max(0.)
-                    as f32
-                    + 0.5;
-                pool(&mut pools, Vec3::new(head.x, gy, head.z));
-                poles.boxed(
-                    head + Vec3::Y * 0.05,
-                    Vec3::new(0.38, 0.05, 0.28),
-                    arm,
-                    rgb(0x2b2f35),
-                );
+            // Short roads have coincident first and last poles.
+            if k > 0 || n > 1 {
+                candidates.push((top, side, arm));
             }
         }
         // Two wires between neighbouring poles, sagging a little.
@@ -257,6 +219,32 @@ pub fn build(
             }
         }
     }
+    let positions: Vec<_> = candidates.iter().map(|(top, _, _)| flat2(*top)).collect();
+    for i in select_lamps(&positions, &doors, &junctions) {
+        let (top, side, arm) = candidates[i];
+        // A street lamp on a short bracket toward the road.
+        let toward = -side.normalize_or_zero();
+        let head = top - Vec3::Y * 1.0 + toward * 1.7;
+        poles.beam(top - Vec3::Y * 1.0, head, 0.05, rgb(0x2b2f35));
+        lamps.boxed(
+            head - Vec3::Y * 0.12,
+            Vec3::new(0.32, 0.1, 0.22),
+            arm,
+            rgb(0xf3e6bf),
+        );
+        commands.spawn((
+            StreetLight,
+            street_light(0.),
+            Transform::from_translation(head - Vec3::Y * 0.23)
+                .looking_to(Vec3::NEG_Y + toward * 0.20, Vec3::Y),
+        ));
+        poles.boxed(
+            head + Vec3::Y * 0.05,
+            Vec3::new(0.38, 0.05, 0.28),
+            arm,
+            rgb(0x2b2f35),
+        );
+    }
     let plain = materials.add(StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 0.9,
@@ -268,19 +256,8 @@ pub fn build(
         perceptual_roughness: 0.5,
         ..default()
     });
-    let glow = materials.add(StandardMaterial {
-        base_color: Color::linear_rgba(1., 0.72, 0.38, 0.),
-        unlit: true,
-        alpha_mode: AlphaMode::Add,
-        ..default()
-    });
-    commands.insert_resource(Lamps(lamp.clone(), glow.clone()));
-    for (soup, material) in [
-        (poles, plain.clone()),
-        (wires, plain),
-        (lamps, lamp),
-        (pools, glow),
-    ] {
+    commands.insert_resource(Lamps(lamp.clone()));
+    for (soup, material) in [(poles, plain.clone()), (wires, plain), (lamps, lamp)] {
         if soup.pos.is_empty() {
             continue;
         }
@@ -298,6 +275,7 @@ pub fn build(
 pub fn glow(
     feed: Res<Feed>,
     view: Res<crate::View>,
+    mut street: Query<&mut SpotLight, With<StreetLight>>,
     lamps: Option<Res<Lamps>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -317,8 +295,11 @@ pub fn glow(
     if let Some(m) = materials.get_mut(&lamps.0) {
         m.emissive = LinearRgba::rgb(7., 5.6, 3.2) * on;
     }
-    if let Some(m) = materials.get_mut(&lamps.1) {
-        m.base_color = Color::linear_rgba(1., 0.72, 0.38, POOL_ALPHA * on);
+    let intensity = street_light(on).intensity;
+    for mut light in &mut street {
+        if light.intensity != intensity {
+            light.intensity = intensity;
+        }
     }
 }
 
@@ -327,14 +308,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lamp_only_near_doors() {
-        let door = Vec2::new(0., 0.);
-        let junction = Vec2::new(500., 0.);
-        assert!(!lamp_wanted(Vec2::new(0., 100.), &[door], &[junction]));
-        assert!(!lamp_wanted(Vec2::new(500., 100.), &[door], &[junction]));
-        assert!(lamp_wanted(Vec2::new(20., 0.), &[door], &[junction]));
-        assert!(lamp_wanted(Vec2::new(500., 20.), &[door], &[junction]));
-        assert!(!lamp_wanted(Vec2::new(20., 0.), &[], &[]));
+    fn junction_gets_first_pick_across_streets() {
+        let poles = [0., 38., 99., 200.].map(|x| Vec2::X * x);
+        assert_eq!(
+            select_lamps(
+                &poles,
+                &[poles[0], poles[2], Vec2::X * 241.],
+                &[Vec2::X * 36.]
+            ),
+            vec![1, 2]
+        );
+        assert!(select_lamps(&poles, &[], &[]).is_empty());
     }
 
     #[test]
@@ -350,17 +334,11 @@ mod tests {
     }
 
     #[test]
-    fn pools_are_half_size_and_fade_to_nothing() {
-        // Previously 7 m across the radius at alpha 0.55.
-        assert!(POOL_RADIUS <= 7. / 2. && POOL_ALPHA <= 0.55 / 2.);
-        let mut soup = Soup::default();
-        pool(&mut soup, Vec3::ZERO);
-        for (p, c) in soup.pos.iter().zip(&soup.col) {
-            let r = Vec2::new(p[0], p[2]).length();
-            assert!(r <= POOL_RADIUS + 1e-4);
-            if r > POOL_RADIUS - 1e-3 {
-                assert_eq!(*c, [0., 0., 0., 0.], "rim must be dark");
-            }
-        }
+    fn lamp_reaches_gravel_but_stops_near_the_verge() {
+        let lamp = street_light(1.);
+        let height = HEIGHT - 1.23;
+        assert!(lamp.range > height);
+        assert!((3.4..3.6).contains(&(lamp.outer_angle.tan() * height)));
+        assert_eq!(street_light(0.).intensity, 0.);
     }
 }

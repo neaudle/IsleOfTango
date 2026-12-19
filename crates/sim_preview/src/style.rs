@@ -44,8 +44,6 @@ pub const COATS: [u32; 7] = [
 /// Light that people make: window panes, the spill under them, pier lamps.
 /// The only warm things left on the island after dark.
 pub const LAMP: u32 = 0xffc866;
-/// Strength of the window light added to the ground beside a lit house.
-pub const LAMP_SPILL_ALPHA: f32 = 0.08;
 /// Fresh water shares the sea's shallow teal so streams and coves read as one.
 pub const FRESH_WATER: u32 = 0x3fa3a0;
 
@@ -164,11 +162,11 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         .mix(&raw(0xf6c39a), low * 0.7);
     let mut sun = raw(0xff9a5c).mix(&raw(0xfff4e2), high);
     let mut sun_lux = day * 8600.;
-    let mut fill = raw(0x6f84d0)
+    let mut fill = raw(0x7488be)
         .mix(&raw(0xb4c8f6), day)
         .mix(&raw(0xc7a4d8), low * 0.4);
     let mut fill_brightness = 330. - 60. * day;
-    let mut sea_tint = raw(0x7a86c8)
+    let mut sea_tint = raw(0x778ba8)
         .mix(&Color::WHITE, day)
         .mix(&raw(0xffd2b0), low * 0.5);
     let mut sea_mirror = 0.22 + 0.25 * low;
@@ -185,13 +183,15 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         haze = haze.mix(&lid, murk);
         sun = sun.mix(&raw(0xdde6ee), murk);
         sun_lux *= 1. - 0.68 * murk;
-        fill = fill.mix(&raw(0xc3ccd6), murk * 0.7);
+        // Keep the overcast sky from adding noon-coloured light after dusk.
+        let cloud_fill = raw(0x78869e).mix(&raw(0xc3ccd6), day);
+        fill = fill.mix(&cloud_fill, murk * 0.7);
         fill_brightness += 110. * murk * day;
         sea_tint = sea_tint.mix(&raw(0x8f9aa0), murk * 0.75);
         sea_mirror = 0.5 + 0.2 * gale;
     }
     if cold {
-        fill = fill.mix(&raw(0xd6e6ff), 0.25);
+        fill = fill.mix(&raw(0xd6e6ff), 0.25 * day);
     }
     Mood {
         day,
@@ -259,4 +259,21 @@ fn weather_and_hour_move_the_light() {
     assert!(noon.sun_lux > 8000. && night.sun_lux == 0.);
     assert!(rain.sun_lux < noon.sun_lux * 0.6 && rain.reach < noon.reach);
     assert!(noon.sky.to_linear().blue > night.sky.to_linear().blue);
+}
+
+#[test]
+fn night_fill_preserves_clear_noon() {
+    let noon = mood(0.9, None);
+    assert_eq!(noon.fill.to_linear(), raw(0xb4c8f6).to_linear());
+    assert_eq!(noon.fill_brightness, 270.);
+    assert_eq!(noon.sea_tint.to_linear(), Color::WHITE.to_linear());
+    assert_eq!(noon.sun_lux, 8600.);
+    let fog = Weather {
+        celsius: 0,
+        wind_kmh: 20,
+        fog: true,
+        precip: true,
+    };
+    let night = mood(-0.6, Some(&fog));
+    assert!(night.fill.to_linear().green < noon.fill.to_linear().green * 0.5);
 }

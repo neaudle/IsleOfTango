@@ -98,6 +98,7 @@ underneath does. Finer clothing cuts and markings remain design targets.
   Taper the muzzle over 0.11. Curve a 0.82 long spindle tail sideways,
   swelling to 0.27 through the middle. Use narrow 0.14 long paws.
 - **Fur** — Russet `#B4703F`, dark legs `#50382E`, cream tip `#E9D7B7`.
+  The preview still uses `#B65D32` for the fox body in daylight and under street lamps.
 - **Face** — Small dark eyes sit wide over the narrowing cheeks.
   Finish the muzzle with a small triangular dark nose.
 - **Cloth** — End the smock at the hip above the brush. Keep the whole

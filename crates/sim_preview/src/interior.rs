@@ -55,6 +55,11 @@ pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
 }
 
 impl Wall {
+    /// Only the standard three-metre entrance has a canopy in scene::setup.
+    pub fn canopy_x(&self) -> Option<f32> {
+        self.door.filter(|&(_, gap)| gap == 3.).map(|(x, _)| x)
+    }
+
     /// Solid runs (centre, length), split at the actual door jambs.
     fn runs(&self) -> Vec<(f32, f32)> {
         let Some((x, gap)) = self.door else {
