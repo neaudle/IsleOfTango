@@ -1,51 +1,51 @@
 # Implemented features
 
-This page follows the features on local main. See [WORLD.md](WORLD.md) for setting and local inventions, [WANTED.md](WANTED.md) for proposed work, and [PROGRESS.md](../PROGRESS.md) for past runs.
+This page follows the features on local main. See [WORLD.md](WORLD.md) for setting and local inventions, [WANTED.md](WANTED.md) for proposed work, and [PROGRESS.md](../PROGRESS.md) for past runs. In this page, "the kernel" means the simulation itself (`sim_core`), the part that decides what residents do and keeps the island's state.
 
 ## Simulation kernel
 
-- Stable resident IDs and deterministic seeded scheduling.
-- Biological residents, engineered sophonts and autonomous Icons.
-- Daily needs for hunger, fatigue, strain, sociability and thermal comfort.
-- Sleep, work, rest, meals, travel, leisure, visiting and conversation.
-- Utility-based plans, graph-style travel legs and stable conflict resolution.
-- Paired meal and travel activities, reservations and restore-time occupancy rebuild.
+- Every resident keeps the same ID for the whole game, and the order in which residents act comes from the seed, so the same seed always plays out the same way.
+- Three kinds of resident live on the island: ordinary people (biological residents), people whose minds were designed (engineered "sophonts"), and Icons, who are autonomous persons and not people in the biological sense (they do not sleep or eat meals; see "Icons" under Social behavior).
+- Each resident has daily needs: hunger, tiredness, strain, wanting company, and keeping warm or cool.
+- Residents sleep, work, rest, eat, travel, spend free time, visit each other and talk.
+- Each resident scores their options and takes the best one. Travel is split into legs from place to place. When two residents want the same thing at once, the same one always wins.
+- A meal or a trip is shared by the residents who take part in it. Seats and places are held ahead for them. When a saved game is loaded, the game works out again who is in which room from the saved end times.
 - A resident at the Lantern Bay depot can send a physical postcard with a different
   resident already carrying a station part to Storm Cape Light. The carrier keeps
   the card until they arrive at the station store with the named keeper present and
   awake. The delivery event identifies the sender, carrier, keeper and card serial.
-- Weather seasonality, temperature, wind, fog and rain samples.
-- Latitude-based sunrise, sunset, twilight and lunar phase queries (`sky.rs`).
-- Semi-diurnal tide with spring and neap swing, exposed-flats flag, wind-driven wave height and sea state (`tides.rs`).
-- Precipitation kind, snow depth, ground frost, humidity and visibility by elevation (`conditions.rs`).
-- Window weather forecasts whose confidence fades with horizon (`forecast.rs`).
-- Wind bearing and terrain sheltering or exposure by map position (`wind.rs`).
+- Weather changes with the seasons. The game can tell you the temperature, wind, fog and rain at any time.
+- Sunrise, sunset, twilight and the phase of the moon follow the island's latitude (`sky.rs`).
+- The tide rises and falls twice a day. It swings wider at new and full moon (spring tides) and narrower between (neap tides). The game says when the flats are bare, and gives wave height and sea state from the wind (`tides.rs`).
+- The game tells rain from snow, and gives snow depth, ground frost, humidity and how far you can see, all depending on height above the sea (`conditions.rs`).
+- Weather forecasts cover a stretch of time, and the further ahead they look, the less sure they are (`forecast.rs`).
+- Each place has a wind direction, and hills shelter some spots or leave them open to the wind (`wind.rs`).
 - Skill families built by the work and leisure a resident actually does, with
   self-efficacy, interest, rust and a night's settling.
 - Authored leisure activities with their own venues, indoor hours and appeal to
   the body, taken up in the hours the day leaves over.
-- Seasonal edible-source renewal and bounded source extraction.
-- Natural fishery and forage resources routed to local meal services.
-- Manufactured and recovered materials with explicit resource-origin labels.
-- Edible harvest routed to authored local meal counters.
-- Persistent bounded material inventory for authored nonedible resources.
-- Authored room storage pantries plus backpack and bag containers with bounded item transfer and save/restore.
-- Keyed resource definitions with no fixed resource-count ceiling.
-- Authored multi-input workplace recipes consume stored materials and produce persistent tools.
-- Recipe output capacity, daily-use reserves, tool durability and structured craft events.
-- Data-driven meal varieties, carried items and household/service containers.
-- Pantry, backpack and shopping-bag item transfer with capacity and ownership checks.
-- Authored water and basalt maintenance demand at day boundaries.
-- Large clock jumps apply crossed-day consumption and renewal in one refresh.
-- Meal reserves, backup-counter fallback and supply-aware work selection.
+- Food sources that can be eaten grow back with the seasons, and only a limited amount can be taken from each one.
+- Fish and wild plants gathered from the island go to the local meal counters.
+- Every material is labelled with where it came from: made, or recovered.
+- Food that is harvested goes to the meal counters written into the content.
+- Materials that are not food are kept in stores that remember what they hold and have a size limit.
+- Rooms have pantries, and residents have backpacks and bags. Items can be moved in and out up to a size limit, and a saved game keeps them.
+- Each resource is defined by name in the content files. There is no upper limit on how many resources can be defined.
+- Workplace recipes take several stored materials and make lasting tools. The recipes are written in the content files.
+- A recipe has a limit on how much it can make and keeps some stock back for daily use. Tools wear out, and each piece of crafting is logged as an event.
+- The content files set out the meals on offer, the items residents carry, and the household and shop containers.
+- Items move in and out of pantries, backpacks and shopping bags. The game checks that there is room and that the item belongs to the person.
+- The content files set how much water and basalt the island's upkeep needs. It is taken at the turn of each day.
+- If the clock jumps ahead by many days, the use and renewal of supplies for all those days is worked out in one go.
+- Counters keep a meal reserve and a backup counter takes over if one runs out. Residents pick work with the available supplies in mind.
 - Each shift is spent on one authored duty of the resident's workplace (102 across 21 workplaces, `content/craft/duties/`), chosen by role, hour and a seeded roll. The duty sets shift length and strain and logs a `work/duty` event; it does not change what production yields. The preview places workers by stance (bench, desk, front, walking rounds or carrying). Limits: no counters or desks are drawn, and outdoor workplaces keep the old spot.
 - Residents who know the current wind bulletin can change their plans before a ferry crossing or an offshore outing. The `weather/heed` event records a choice changed by the forecast.
-- Exhausted sources and full material stores discourage work.
-- Ferry capacity, directional reservation sharing, wind suspension and fog delay.
-- Seeded replay, JSON save/restore and resume from trusted v3 snapshots.
-- SQLite history with bounded ring content and archive transactions.
-- Causal event parents, event filtering and public snapshot inspection.
-- Bounded memories, observations, beliefs and trust changes.
+- Residents are less keen to work when a source has run dry or a store is full.
+- Ferries have a set number of seats, and seats are shared between both directions. Strong wind stops a ferry and fog delays it.
+- Running the same seed again gives exactly the same island history. A game can be saved as a JSON file, loaded and continued. Loading only accepts saves in the current format, version 3 (`SAVE_VERSION`), which come from this game's own local files and are trusted as they are.
+- The command-line tool can keep the island's history in a SQLite database file, and writes it in batches that either all succeed or all fail (`storage.rs`). The game itself keeps only the last 4,096 events in memory (the "event ring"), and older ones drop out of it.
+- Each event can name the event that caused it. Events can be filtered, and anyone can look at a public view of the game's state.
+- Each resident remembers only a limited number of things. This covers what they have seen, what they believe and how much they trust others.
 
 ## World and content
 
@@ -55,56 +55,56 @@ This page follows the features on local main. See [WORLD.md](WORLD.md) for setti
   authored airstrip and former military sites. This is one island, not an
   archipelago generator.
 - Wild destinations residents can walk to for open-air hobbies.
-- Keyed settlement, room, object, service and resource references.
-- Keyed material-processing recipes with same-settlement inputs and workplace storage.
-- Authored room membership, parents, doors, stairs, counters and public/private access.
-- Household beds, dining tables and stable seat assignments.
-- Staff, household, public and closed entry rules.
-- Stable ordinals that preserve replay and migration behavior.
-- Active saves rebuild pending actions from end times. Older development saves are unsupported.
-- A third tiny settlement used as a layout and restore test.
-- Synthetic rosters used for scaling and benchmark validation.
+- Settlements, rooms, objects, services and resources each have a name, and the content files refer to them by that name.
+- Material-processing recipes are also referred to by name. Their inputs must come from the same settlement, and they use the workplace's own storage.
+- The content files say which rooms belong together, which room contains which, where the doors, stairs and counters are, and who may go in (anyone, or only some people).
+- Each household has its own beds and dining tables, and each resident keeps the same seat.
+- Each room is open to staff only, to the household only, to everyone, or closed.
+- Content items keep a fixed number (their ordinal, or place in the list), so a replay or a moved save always lines up.
+- When an active save is loaded, the game works out again what each resident was doing from the times their actions end. Older development saves cannot be loaded.
+- A third, tiny settlement is used only to test layout and loading saves.
+- Made-up rosters of residents are used to test how the game scales and to time it.
 - Islands, landmarks, climate, housing, jobs and fictional 2410 context.
 
 ## Social behavior
 
-- Directed trust, confidence, exchange and decline outcomes.
-- One dated belief topic with evidence, speaker and confidence.
-- Credible local closure reports, report receipt and meal rerouting.
-- A reroute metric that excludes residents who would choose the backup anyway.
-- Competing activity opportunities, invitations and duty/community preferences.
+- Trust runs one way: how much A trusts B can differ from how much B trusts A. A conversation can end with a trade, with a decline, or with greater confidence in each other.
+- A resident can hold a belief about one topic. It has a date, and it records the evidence, who said it and how sure the resident is.
+- Residents can pass on believable reports that a local counter is closed. Residents who receive a report choose another place to eat.
+- The count of residents who changed where they eat because of a report leaves out those who would have gone to the backup counter anyway.
+- A resident can have several activities to choose from, and can be invited to join. Their choice leans towards duty or towards the community.
 - Social life ([SOCIAL.md](SOCIAL.md)): sharp words or a favor left a week unreturned can end in a falling-out; each side keeps its own version of who was in the wrong, avoids the other until they have cooled (by `community`), and a conscientious or forgiving side seeks them out first to make amends. Friendships form between those who trust and meet often and are sought out. News of what happened (help, gifts, friendships, quarrels) is held privately, passed on in conversation by the sociable, believed by the trusting, shifts opinion of the people in it, and can be retold with the blame turned round. A friend of both can urge a quarrel mended. Limits: only conversation and unpaid favors start quarrels; nothing sends anyone to visit a friend; circles are observer-side only. Seed 42, 30 days: 77 falling-outs, 38 made up, 27 new friendships, about 1,270 tellings.
-- Personal goals, skills and mood as descriptive or bounded utility inputs.
+- A resident's goals, skills and mood either describe them or nudge their choices by a limited amount.
 - Little adventures and off-work errands (beachcombing, tide pools, mending before a blow, a pot to a neighbour, a forage walk, a far lookout, barter, an evening line, a favour at the workshop, checking the moorings): one a day at most, a real walk out and back, chosen beside the pastime from free hours, hunger margin, daylight, weather, tide, distance and the resident's own liking, and settled with a seeded good or thin result. Limits: nobody goes with anyone, nothing is brought home, and no place is learned or named yet.
-- Privacy between resident observations and private belief state.
-- Icons service frames rather than sleeping or consuming biological meals.
+- What a resident has seen is kept apart from what they privately believe, and other residents cannot read it.
+- Icons (autonomous persons who are not biological) do not sleep or eat meals. Instead they keep to "service frames", the set periods set aside for them in place of sleep and meals.
 
 ## Spatial behavior
 
-- Metres-based island coordinates and stable content room indexes.
-- Manhattan and vertical route costs over explicit walk links.
-- Door offsets, stair landings, room-local table aisles and bed approach paths.
-- Reversible traversal and bounded in-room occupancy.
-- Public, household and staff route admission checks.
-- Scheduled ferry crossings between settlements.
+- Places on the island are measured in metres, and each room keeps a fixed index number from the content files.
+- The cost of a walk adds up the distance along the grid (east-west plus north-south, not diagonal) and the climb, over the walking links the content lists.
+- Doors, stair landings, aisles between tables and the paths to beds are all placed inside each room.
+- Any walk can be made in reverse, and a room holds only a limited number of people.
+- A route is checked to see whether the walker may go in: a public place, a household or a staff area.
+- Ferries cross between settlements on a timetable.
 - Ferry seats are shared in both directions. The Bay crossing has 16 seats and takes 36 minutes in clear weather. Kittiwake has eight seats and takes 24 minutes. See [map and movement](SPATIAL_MODEL.md).
-- Preview paths, positions and room occupancy derived from the kernel.
-- Regional road network derived from the seed's relief: settlement road, landmark tracks, contour-following routes that merge into existing roads, graded bridges over narrow gaps, demand-weighted shortcut loops, relaxed curves, cut-off places (`Sim::network`, `sim_cli --roads`).
+- The preview takes paths, positions and who is in each room from the simulation. It does not work them out itself.
+- The island's roads are laid out from the shape of the land for the seed (`Sim::network`, `sim_cli --roads`). They include the road in each settlement, tracks to landmarks, and routes that follow the contour lines and join existing roads. They also include bridges with a gentle slope over narrow gaps, shortcut loops where many people would walk, smoothed curves, and places left cut off.
 
 ## Presentation
 
-- Headless CLI reports, saves, resumes, history archives and benchmarks.
-- CLI audit folding for events, failure reasons, service stock and resource flow.
+- The command-line tool (CLI) runs without a window. It can print reports, save and resume games, keep a history archive and time the game.
+- The CLI audit reads the events as they happen and totals them up: events, reasons things failed, stock at services and how resources flow.
 - CLI chronicle: daily and weekly summaries, event search and parent-chain traces (`--chronicle`, `--search`, `--trace`).
 - Follow a resident (`--follow "Ada Cho"`, with `--days N`): read one resident's days as a narrative: each choice with the need behind it and what counted for or against it, the walk there, who they met, what went wrong, and where they stand now (needs, held intention, closest ties). Repeated choices collapse into one line. Add `--stories`, `--logbook` or `--social` to use the name as a filter instead.
 - Storms in `--stories`: each storm or cold snap is one "Storms" line, from the forecast (who brought word, how many made ready) through the onset (start time, force, how many it laid low, who took whom in) to its end (the first aftermath logged once the spell had actually ended, and who helped clear up), closing with how many island-history moments the spell's events left and the first of them. Storm lines are printed outside the `--limit` page so a busy week does not crowd them out. Limits: the aftermath the kernel sometimes logs at a dawn while the spell is still blowing is not told as its end; road and harvest damage counts live only in event wording and are not told.
 - Island logbook (`--logbook`): see voyages and catches, boat repairs, changed plans after weather bulletins, goods and exchanges, and off-duty errands. Filter by name with `--follow` and open event numbers with `--trace`. Entries cover the observed interval and name catches only when the harvested resource was recorded.
-- egui inspector for the map and selected resident details.
+- An inspector panel (built with egui) shows the map and the details of the selected resident.
 - **Why** in the preview inspector: the selected resident's last decision in words, with the options it beat and by how much, the need behind it, the next queued plan, and a "Changed plans" line when the wind bulletin talked them out of something. A gold caption under the selected resident shows the choice. The kernel keeps the four closest options (`Agent::weighed`) and the bulletin's put-off option (`Agent::gave_way`) at each decision; nothing reads them back into planning. Evidence: [why readout](visual/why-readout/README.md). Limits: the need shown is current, not as it stood at the decision; workshop and queued plans keep the previous explanation; only the bulletin is named as a reason to change plans (illness and closures are not).
-- Bevy 3D preview with resident following, camera controls and room inspection.
+- A 3D preview window (built with Bevy) lets you follow a resident, move the camera and look into rooms.
 - Seeded low heath and grass patches on the landscape; fruit in the upper meadow
   follows actual berry stock, thinning with harvest and returning with regrowth.
-- Paused starts, fixed-minute starts and deterministic screenshot capture.
+- The preview can start paused, or start at a chosen minute. Screenshots come out the same every time for the same seed and camera.
 - **Island** zooms out to the continuous 3D island; **Chart** opens the 2D map.
   The town terrain has tapered coastlines, and Kettle Reach has a detailed
   harbor, pier, and repair shed.
@@ -121,18 +121,18 @@ This page follows the features on local main. See [WORLD.md](WORLD.md) for setti
   are visual cues, not new social decisions.
 - Rain, wet ground, snow, wind-driven trees and surf, seasonal vegetation
   colors, and gulls at the landings. The gulls are ambience, not simulated residents.
-- Room roofs, upper floors, cutaways, overlays and event filtering.
-- A bounded latest-frame bridge that does not change kernel sequencing.
-- Independent presentation projections that do not feed kernel state.
+- The preview shows room roofs and upper floors, can cut buildings away to see inside, and has overlays and a filter for events.
+- The simulation runs on its own thread and hands the preview only the latest picture (`sim_preview/src/bridge.rs`). The preview can skip pictures, but the simulation never skips an action, and its order of events does not change.
+- What the preview draws is worked out separately from the simulation. It never feeds anything back into it.
 
 ## Verification
 
-- Locked release build and workspace test workflows.
-- Seeded replay and save/resume determinism tests.
-- Content validation, incompatible save rejection and restore checks.
-- Dining, bed, door, stair, access and ferry capacity tests.
-- Resource routing, inventory bounds and day-boundary depletion tests.
-- Month and year invariant runs, replay checks and scaling benchmarks.
+- The release build uses the exact dependency versions that are locked in the project, and there are workflows that run the tests for the whole project.
+- Tests check that the same seed gives the same history, and that a saved and resumed game ends up the same as one that was never stopped.
+- Tests check the content files, check that saves in the wrong format are turned away, and check that loading a save puts everything back.
+- Tests cover dining seats, beds, doors, stairs, who may enter, and how many a ferry can carry.
+- Tests cover how resources are sent to counters, how full stores can get, and how supplies run down at the turn of the day.
+- Runs of a month and of a year check that the world's basic rules always hold. Further checks replay a run, and benchmarks show how the game copes with more residents.
 - World-invariant audit (`sim_core/src/invariants.rs`): `Sim::audit()` returns every broken structural invariant as a `Violation` (families Reference, Placement, Occupancy, Stock, Claim, Resume) instead of panicking; debug builds run it once per simulated day into `Sim::violations()`, `Sim::check()` is its asserting form, and `sim_doctor` lists violations under `invariants` and exits 3 on any. Limits: stackable goods are bounds-checked, not conserved across the whole island; beds and workstations carry no explicit claim to audit; `audit_resume` compares an in-memory restore, the serialized round trip stays in `sim_doctor`.
 - Native preview screenshots for visual inspection on supported graphics hardware.
 
