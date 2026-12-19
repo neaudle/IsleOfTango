@@ -246,6 +246,66 @@ saturation 0.36 like the rest:
 | --- | --- | --- |
 | `tango_oxide` | Red-oxide paint of the cast body (the old block vise's colour) | `#a34f36` |
 
+## Batch 5: keepsakes and bags
+
+![The ten keepsakes and bags](keepsakes.png)
+
+`keepsakes.png` is a Blender (Eevee) render of the batch. Back row: backpack,
+tote, whale vertebra, glass float. Front row: driftwood burl, urchin test,
+postcard, ptarmigan feather, chiton plate, agate pebble.
+
+The two bags are personal containers, the postcard is a keepsake thing kind
+and the rest are trinkets. Nothing in the preview draws any of them yet: no
+code loads `models/tango/keepsakes/`. Same rules as the food batch (one mesh,
+origin at the floor centre, front on +Z, metallic 0, roughness 0.9, at most
+150 triangles). The glass float, urchin test and agate are smooth-shaded
+lathes; the rest is flat. The organic pieces (burl, float, urchin, chiton,
+feather, agate, vertebra) and the two bags are scaled to their exact size
+after building. Sizes are width x depth x height in metres, read back from
+the exported files.
+
+| File | Size | Triangles | Materials | Represents | Content file |
+| --- | --- | ---: | ---: | --- | --- |
+| `keepsakes/backpack.glb` | 0.45 x 0.30 x 0.60 | 138 | 4 | A teal canvas pack with a slate flap buckled by two leather straps, a front pocket, a carry loop and two shoulder straps on the back | `content/containers/personal/0008-eva-backpack.toml` |
+| `keepsakes/tote.glb` | 0.45 x 0.15 x 0.50 | 108 | 6 | A canvas shopping bag with a red band and two leather handles, a loaf and a bunch of greens at the top | `content/containers/personal/0009-bea-tote.toml` |
+| `keepsakes/postcard.glb` | 0.15 x 0.10 x 0.01 | 72 | 4 | A card lying address side up, a red stamp in the back right corner (the accent), a dividing line and three address lines | `content/things/kinds/0003-postcard.toml` |
+| `keepsakes/glass_float.glb` | 0.30 x 0.30 x 0.32 | 128 | 2 | A sea-green glass fishing float in a tarred net: shoulder band, four cords, a top ring and a hanging loop | `content/items/trinkets/0157-glass-float.toml` |
+| `keepsakes/driftwood_burl.glb` | 0.35 x 0.25 x 0.20 | 96 | 3 | A knobbly grey driftwood lump with three darker knots | `content/items/trinkets/0158-driftwood-burl.toml` |
+| `keepsakes/urchin_test.glb` | 0.12 x 0.12 x 0.07 | 116 | 3 | The bare shell of a green sea urchin: a low dome in alternating pale and dark bands round a purple top | `content/items/trinkets/0159-urchin-test.toml` |
+| `keepsakes/chiton_plate.glb` | 0.06 x 0.04 x 0.015 | 40 | 2 | One domed, butterfly-shaped chiton shell plate with a ridge down the middle | `content/items/trinkets/0160-chiton-plate.toml` |
+| `keepsakes/ptarmigan_feather.glb` | 0.15 x 0.04 x 0.01 | 52 | 2 | A white wing feather lying flat, a notch in its vane, with a pale shaft and bare quill | `content/items/trinkets/0161-ptarmigan-feather.toml` |
+| `keepsakes/agate_pebble.glb` | 0.06 x 0.05 x 0.04 | 92 | 3 | A smooth oval pebble banded red, cream and ochre | `content/items/trinkets/0162-agate-pebble.toml` |
+| `keepsakes/whale_vertebra.glb` | 0.40 x 0.30 x 0.25 | 112 | 3 | A weathered whale vertebra on the edge of its disc, end faces front and back, wings to the sides, the spine leaning back | `content/items/trinkets/0163-whale-vertebra.toml` |
+
+### Notes for whoever places them
+
+- **Play zoom.** The bags, float, burl and vertebra read at room zoom; the
+  postcard, feather, chiton, agate and urchin are a few pixels wide there.
+  Show them at true size on a shelf or table, in a hand, or in a close view,
+  as with the small household goods.
+- **Thin parts.** The postcard and feather are 0.01 m thick (the stamp,
+  lines and shaft stand 0.0004 m proud) and the chiton plate 0.015 m: they
+  go below the 0.08 m rule as hand-sized things, but no part is thinner
+  than 0.01 m.
+- **Fronts.** The backpack's straps and the tote's handles run along X with
+  the front (pocket, flap) on +Z. The postcard's stamp is at +X, -Z (back
+  right seen from the front).
+- **Off-centre origins.** The burl, float and vertebra are irregular, so the
+  bounding-box origin sits up to 0.017 m off their visual middle.
+
+### Colours
+
+Earlier colours are reused (`teal`, `slate`, `oak`, `lead`, `gutskin`, `red`,
+`tar`, `crust`, `kelp`, `trim`, `driftwood`, `timber`, `rock`, `berry`,
+`salt`, `stoneware`, `dough`, `ochre`) with three new ones, pulled to
+saturation 0.36 at most like the rest:
+
+| Material | Used for | Base value |
+| --- | --- | --- |
+| `tango_glass` | The glass float | `#5f8f86` |
+| `tango_urchin` | Pale bands of the urchin test | `#a9ae8a` |
+| `tango_bone` | The whale vertebra | `#dcd3bf` |
+
 ## Checking
 
 ```sh
@@ -253,14 +313,15 @@ python scripts/verify.py unit -p sim_preview tango_models_home
 python scripts/verify.py unit -p sim_preview tango_models_food
 python scripts/verify.py unit -p sim_preview tango_models_household
 python scripts/verify.py unit -p sim_preview tango_models_workshop
+python scripts/verify.py unit -p sim_preview tango_models_keepsakes
 ```
 
 `crates/sim_preview/src/tango_models.rs` reads each GLB's JSON chunk and
-checks: at most 250 triangles, bounds within 5% of the size in its table,
+checks: at most 250 triangles (150 for the food, household and keepsakes batches), bounds within 5% of the size in its table,
 lowest point within 0.01 m of y = 0, origin centred in X and Z, and
 `metallicFactor` 0 on every material. Later batches add their own test and
-table and reuse `tango_models::check`; the food and household batches use
-`check_within` for their 150-triangle budget.
+table and reuse `tango_models::check`; the food, household and keepsakes batches
+use `check_within` for their 150-triangle budget.
 
 ## Rebuilding the models
 
@@ -268,7 +329,8 @@ Each batch has its own source: `assets/blend/home.blend` (scene `TangoHome`)
 `assets/blend/food.blend` (scene `TangoFood`, the ten foods in the
 `TangoFood` collection in two rows, the stage in `TangoFoodStage`) and
 `assets/blend/household.blend` (scene `TangoHousehold`) and
-`assets/blend/workshop.blend` (scene `TangoWorkshop`, the vise). All are laid out
+`assets/blend/workshop.blend` (scene `TangoWorkshop`, the vise) and
+`assets/blend/keepsakes.blend` (scene `TangoKeepsakes`). All are laid out
 the same way; the home file is described here.
 
 The source is `assets/blend/home.blend`, saved uncompressed. It opens on the
@@ -289,6 +351,7 @@ exec(open(ROOT + "/scripts/blender-props.py").read())
 
 Use `BATCH = "food"` for the food batch and `BATCH = "household"` for the
 household goods, which export to `goods/` (see `FOLDERS` in the script), and
-`BATCH = "workshop"` for the vise. It rebuilds the `TangoHome` scene, exports the nine GLB files with
+`BATCH = "workshop"` for the vise and `BATCH = "keepsakes"` for the bags and
+trinkets. It rebuilds the `TangoHome` scene, exports the nine GLB files with
 `bpy.ops.export_scene.gltf(export_format="GLB", export_yup=True)`, renders
 `home.png` and writes the scene to `assets/blend/home.blend`.

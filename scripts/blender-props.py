@@ -8,7 +8,8 @@ the Python console or the Blender MCP:
 
 Everything is built from boxes, extruded outlines and lathed rings made in
 this file: no imported, generated or textured parts. Each batch gets its own
-scene (`TangoHome`, `TangoFood`, `TangoHousehold`, `TangoWorkshop`), is exported to
+scene (`TangoHome`, `TangoFood`, `TangoHousehold`, `TangoWorkshop`,
+`TangoKeepsakes`), is exported to
 crates/sim_preview/assets/models/tango/<folder>/<name>.glb (FOLDERS names
 the folder when it is not the batch), rendered to
 docs/visual/blender-props/<batch>.png and saved, scene only, to
@@ -62,6 +63,10 @@ PALETTE = {
     "tar": 0x3A332E,
     # Batch 4, workshop. The red-oxide paint of the Reach bench's old block vise.
     "oxide": 0xA34F36,
+    # Batch 5, keepsakes and bags.
+    "glass": 0x5F8F86,
+    "urchin": 0xA9AE8A,
+    "bone": 0xDCD3BF,
 }
 
 
@@ -754,6 +759,202 @@ def bench_vise():
     return m
 
 
+# --- Batch 5: keepsakes and bags --------------------------------------------
+# Personal things: two bags, a postcard and seven beach and hill trinkets.
+# Hand-sized, so parts go below 0.08 m; nothing is thinner than 0.01 m.
+# The organic ones are fitted to their documented size at the end.
+
+
+def cord(m, key, pts, thick):
+    """A three-sided cord along a polyline, open at its ends."""
+    for p0, p1 in zip(pts, pts[1:]):
+        p0, p1 = Vector(p0), Vector(p1)
+        d = (p1 - p0).normalized()
+        up = Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))
+        u = d.cross(up).normalized()
+        w = d.cross(u)
+        rings = []
+        for p in (p0, p1):
+            rings.append(
+                [
+                    m.bm.verts.new(p + (u * math.cos(a) + w * math.sin(a)) * thick * 0.6)
+                    for a in (math.tau * k / 3 + math.pi / 2 for k in range(3))
+                ]
+            )
+        a, b = rings
+        for i in range(3):
+            m._face([a[i], a[(i + 1) % 3], b[(i + 1) % 3], b[i]], key)
+
+
+def new_faces(m, before):
+    return [f for f in m.bm.faces if f not in before]
+
+
+def fit(m, size):
+    """Scale the whole model so its bounding box is exactly `size`."""
+    lo = Vector([min(v.co[i] for v in m.bm.verts) for i in range(3)])
+    hi = Vector([max(v.co[i] for v in m.bm.verts) for i in range(3)])
+    for v in m.bm.verts:
+        for i in range(3):
+            v.co[i] = lo[i] + (v.co[i] - lo[i]) * size[i] / (hi[i] - lo[i])
+
+
+def backpack():
+    # content/containers/personal/0008-eva-backpack.toml: a canvas pack with
+    # a rounded flap buckled down by two leather straps, a front pocket, a
+    # carry loop and two shoulder straps on the back (+Y).
+    m = Model("backpack")
+    m.box("teal", (0, 0, 0.27), (0.45, 0.22, 0.54), taper=(0.86, 0.82))
+    # Flap: over the top and a third of the way down the front.
+    m.prism(
+        "slate",
+        [(-0.205, 0.53), (0.205, 0.53), (0.205, 0.555), (-0.205, 0.555)],
+        -0.115,
+        0.1,
+    )
+    m.outline("slate", [(-0.115, 0.555), (-0.115, 0.36), (-0.135, 0.36), (-0.135, 0.545)], -0.2, 0.2)
+    m.box("teal", (0, -0.13, 0.15), (0.3, 0.05, 0.18), taper=(0.95, 0.8))
+    for s in (-1, 1):
+        m.box("oak", (s * 0.09, -0.14, 0.4), (0.04, 0.015, 0.2))
+        m.box("lead", (s * 0.09, -0.15, 0.31), (0.05, 0.012, 0.04))
+        m.prism("oak", [(s * 0.12 - 0.025, 0.5), (s * 0.12 + 0.025, 0.5), (s * 0.12 + 0.025, 0.06), (s * 0.12 - 0.025, 0.06)], 0.09, 0.13)
+    cord(m, "oak", [(-0.065, 0.02, 0.53), (-0.04, 0.02, 0.585), (0.04, 0.02, 0.585), (0.065, 0.02, 0.53)], 0.026)
+    fit(m, (0.45, 0.3, 0.6))
+    return m
+
+
+def tote():
+    # content/containers/personal/0009-bea-tote.toml: a canvas shopping bag
+    # with a red band, two leather handles and a loaf showing at the top.
+    m = Model("tote")
+    m.box("gutskin", (0, 0, 0.17), (0.42, 0.13, 0.34), taper=(1.07, 1.12))
+    # Band a third of the way up, following the flare.
+    m.box("red", (0, 0, 0.21), (0.43 * 1.045, 0.133 * 1.085, 0.05), taper=(1.01, 1.02))
+    m.box("tar", (0, 0, 0.342), (0.4, 0.11, 0.012))
+    m.box("crust", (0.07, 0.01, 0.37), (0.17, 0.07, 0.08), rot=(0, -20, 8))
+    m.box("kelp", (-0.1, -0.01, 0.37), (0.04, 0.04, 0.09), rot=(0, 15, 0))
+    for y in (-0.072, 0.072):
+        cord(m, "oak", [(-0.12, y, 0.33), (-0.09, y, 0.46), (0.0, y, 0.49), (0.09, y, 0.46), (0.12, y, 0.33)], 0.022)
+    fit(m, (0.45, 0.15, 0.5))
+    return m
+
+
+def postcard():
+    # content/things/kinds/0003-postcard.toml: a card lying address side up,
+    # with a stamp in the back right corner and three address lines.
+    m = Model("postcard")
+    m.box("trim", (0, 0, 0.005), (0.15, 0.1, 0.01))
+    m.box("red", (0.051, 0.027, 0.0052), (0.03, 0.035, 0.0104))
+    for y in (-0.012, -0.026, -0.04):
+        m.box("lead", (0.032, y, 0.0052), (0.07, 0.01, 0.0104))
+    m.box("slate", (-0.035, 0.0, 0.0052), (0.012, 0.08, 0.0104))
+    return m
+
+
+def glass_float():
+    # content/items/trinkets/0157-glass-float.toml: a sea-green glass ball in
+    # a tarred net: a band round the shoulder, four cords up to a ring and a
+    # loop on top.
+    m = Model("glass_float")
+    r = R(0.29)
+    m.lathe("glass", (0, 0, 0), [(r * 0.45, 0), (r * 0.92, 0.07), (r * 0.92, 0.22), (r * 0.45, 0.29)], 8, caps=("glass", None))
+    m.lathe("tar", (0, 0, 0), [(r, 0.195), (r * 0.97, 0.232)], 8, smooth=False)
+    for k in range(4):
+        a = math.tau * k / 4
+        c, s = math.cos(a), math.sin(a)
+        cord(m, "tar", [(r * 0.96 * c, r * 0.96 * s, 0.228), (r * 0.5 * c, r * 0.5 * s, 0.297)], 0.012)
+    m.lathe("tar", (0, 0, 0), [(r * 0.52, 0.288), (r * 0.4, 0.302)], 8, caps=(None, "tar"), smooth=False)
+    cord(m, "tar", [(-0.025, 0, 0.298), (0, 0, 0.326), (0.025, 0, 0.298)], 0.012)
+    fit(m, (0.3, 0.3, 0.32))
+    return m
+
+
+def driftwood_burl():
+    # 0158-driftwood-burl.toml: a knobbly lump of grey driftwood, worn smooth,
+    # with three darker knots.
+    m = Model("driftwood_burl")
+    before = set(m.bm.verts)
+    m.lathe("driftwood", (0, 0, 0), [(0.11, 0), (0.16, 0.05), (0.15, 0.13), (0.08, 0.2)], 8, caps=("driftwood", "driftwood"), smooth=False, stretch=(1.0, 0.72))
+    for i, v in enumerate(v for v in m.bm.verts if v not in before):
+        k = 1 + 0.14 * math.sin(i * 2.3 + 0.7) * math.cos(i * 1.1)
+        v.co.x *= k
+        v.co.y *= k
+        v.co.z += 0.012 * math.sin(i * 3.7)
+    m.box("timber", (0.1, -0.08, 0.1), (0.05, 0.05, 0.05), rot=(20, 10, 30), taper=(0.6, 0.6))
+    m.box("timber", (-0.11, -0.05, 0.14), (0.045, 0.045, 0.04), rot=(-10, 25, 10), taper=(0.6, 0.6))
+    m.box("rock", (0.02, -0.01, 0.19), (0.05, 0.04, 0.03), rot=(0, 0, 20), taper=(0.6, 0.6))
+    fit(m, (0.35, 0.25, 0.2))
+    return m
+
+
+def urchin_test():
+    # 0159-urchin-test.toml: the bare shell of a green sea urchin, a low dome
+    # in five pale and five darker bands.
+    m = Model("urchin_test")
+    r = R(0.12, 10)
+    before = set(m.bm.faces)
+    m.lathe("urchin", (0, 0, 0), [(r * 0.7, 0), (r * 0.95, 0.014), (r, 0.03), (r * 0.82, 0.052), (r * 0.42, 0.066)], 10, caps=("urchin", None))
+    # Faces run band by band round the ring: every other column is darker.
+    for i, f in enumerate(new_faces(m, before)[:40]):
+        if i % 2:
+            f.material_index = m.slot("kelp")
+    m.lathe("berry", (0, 0, 0), [(r * 0.42, 0.066), (r * 0.18, 0.07)], 10, caps=(None, "berry"))
+    fit(m, (0.12, 0.12, 0.07))
+    return m
+
+
+def chiton_plate():
+    # 0160-chiton-plate.toml: one butterfly-shaped shell plate of a gumboot
+    # chiton, domed, with a ridge down the middle.
+    m = Model("chiton_plate")
+    pts = [(-0.03, -0.012), (-0.022, -0.02), (0.0, -0.014), (0.022, -0.02), (0.03, -0.012), (0.026, 0.016), (0.0, 0.02), (-0.026, 0.016)]
+    m.slab("salt", pts, 0, 0.012, inset=0.62)
+    m.box("gutskin", (0, 0.002, 0.0115), (0.01, 0.03, 0.007), taper=(0.6, 0.9))
+    fit(m, (0.06, 0.04, 0.015))
+    return m
+
+
+def ptarmigan_feather():
+    # 0161-ptarmigan-feather.toml: a white winter wing feather lying flat,
+    # curved, with a notch in its vane, a pale shaft and the bare quill.
+    m = Model("ptarmigan_feather")
+    vane = [(-0.045, 0.002), (-0.03, -0.014), (0.01, -0.02), (0.05, -0.017), (0.072, -0.008), (0.075, 0.002), (0.06, 0.012), (0.03, 0.017), (0.018, 0.011), (0.008, 0.02), (-0.025, 0.016)]
+    m.slab("salt", vane, 0, 0.01)
+    m.bar("gutskin", (-0.075, 0.003, 0.0052), (0.07, -0.002, 0.0052), 0.0104)
+    fit(m, (0.15, 0.04, 0.0104))
+    return m
+
+
+def agate_pebble():
+    # 0162-agate-pebble.toml: a smooth oval pebble in red, cream and ochre bands.
+    m = Model("agate_pebble")
+    r = R(0.06)
+    st = (1.0, 0.05 / 0.06)
+    rings = [(0.62, 0.0), (0.9, 0.008), (1.0, 0.018), (0.94, 0.027), (0.74, 0.035), (0.4, 0.04)]
+    keys = ("red", "dough", "red", "ochre", "red")
+    for i, key in enumerate(keys):
+        (a, z0), (b, z1) = rings[i], rings[i + 1]
+        m.lathe(key, (0, 0, 0), [(r * a, z0), (r * b, z1)], 8, caps=("red" if i == 0 else None, "red" if i == 4 else None), stretch=st)
+    fit(m, (0.06, 0.05, 0.04))
+    return m
+
+
+def whale_vertebra():
+    # 0163-whale-vertebra.toml: a weathered whale vertebra on the edge of its
+    # disc, the end faces to front and back, wings out to the sides and the
+    # spine leaning back.
+    m = Model("whale_vertebra")
+    cylinder_y(m, "bone", (0, 0, 0.09), R(0.18), -0.15, -0.01, n=8, caps="gutskin")
+    for s in (-1, 1):
+        m.box("bone", (s * 0.135, -0.08, 0.08), (0.13, 0.06, 0.05), rot=(0, s * -8, 0), taper=(1, 0.7))
+        m.box("bone", (s * 0.04, -0.06, 0.195), (0.03, 0.07, 0.05))
+    m.box("bone", (0, -0.06, 0.225), (0.11, 0.07, 0.03))
+    m.bar("bone", (0, -0.05, 0.225), (0, 0.14, 0.25), 0.035)
+    m.box("stoneware", (0, -0.152, 0.09), (0.06, 0.012, 0.06))
+    fit(m, (0.4, 0.3, 0.25))
+    return m
+
+
 # name -> (builder, place in the batch scene)
 BATCHES = {
     "home": [
@@ -793,6 +994,18 @@ BATCHES = {
     "workshop": [
         (bench_vise, (0, 0, 0)),
     ],
+    "keepsakes": [
+        (backpack, (-0.75, 0.55, 0)),
+        (tote, (-0.15, 0.55, 0)),
+        (whale_vertebra, (0.45, 0.55, 0)),
+        (glass_float, (0.95, 0.55, 0)),
+        (driftwood_burl, (-0.75, -0.05, 0)),
+        (urchin_test, (-0.35, -0.05, 0)),
+        (postcard, (-0.1, -0.05, 0)),
+        (ptarmigan_feather, (0.15, -0.05, 0)),
+        (chiton_plate, (0.37, -0.05, 0)),
+        (agate_pebble, (0.52, -0.05, 0)),
+    ],
 }
 
 # batch -> (camera ortho scale, point the camera looks at)
@@ -801,6 +1014,7 @@ STAGES = {
     "food": (3.1, (0.02, 0.22, 0.12)),
     "household": (3.7, (-0.05, 0.5, 0.42)),
     "workshop": (1.7, (0.0, 0.0, 0.2)),
+    "keepsakes": (2.3, (0.08, 0.3, 0.15)),
 }
 
 # batch -> GLB folder, where it differs from the batch name
