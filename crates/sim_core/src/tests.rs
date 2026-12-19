@@ -80,7 +80,13 @@ fn parallel_batch_run(people: usize, end: Minute, parallel: bool) -> (String, us
     let mut largest = 0;
     while sim.s.clock.now < end {
         let next = sim.s.clock.queue.first().map_or(end, |&(t, _)| t.min(end));
-        let due = sim.s.clock.queue.iter().take_while(|&&(t, _)| t == next).count();
+        let due = sim
+            .s
+            .clock
+            .queue
+            .iter()
+            .take_while(|&&(t, _)| t == next)
+            .count();
         largest = largest.max(due);
         sim.advance(next);
     }
@@ -90,7 +96,10 @@ fn parallel_batch_run(people: usize, end: Minute, parallel: bool) -> (String, us
 /// The same run on a 4-thread pool with `parallel` set and on the calling thread
 /// without it must end in the same world.
 fn parallel_batch_parity(people: usize, end: Minute) -> usize {
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
     let (parallel, largest) = pool.install(|| parallel_batch_run(people, end, true));
     let (sequential, _) = parallel_batch_run(people, end, false);
     assert!(
@@ -115,7 +124,10 @@ fn derived_geography_roads(sim: &Sim) -> (usize, u64, usize, Vec<(String, String
 }
 
 fn derived_geography_in_pool(threads: usize) -> Sim {
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .unwrap();
     pool.install(|| Sim::new(42, VILLAGE))
 }
 
@@ -124,7 +136,10 @@ fn derived_geography_matches_across_thread_counts() {
     let wide = derived_geography_in_pool(4);
     let narrow = derived_geography_in_pool(1);
     assert!(!wide.network.routes.is_empty());
-    assert_eq!(derived_geography_roads(&wide), derived_geography_roads(&narrow));
+    assert_eq!(
+        derived_geography_roads(&wide),
+        derived_geography_roads(&narrow)
+    );
     assert_eq!(wide.fetch, narrow.fetch);
     assert_eq!(wide.fetch.len(), wide.s.data.landmarks.len());
     // Landmark order: each entry is the fetch of the landmark at the same index.
@@ -137,9 +152,15 @@ fn derived_geography_matches_across_thread_counts() {
 fn derived_geography_survives_restore() {
     let sim = derived_geography_in_pool(4);
     let (state, agents) = sim.snapshot();
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
     let restored = pool.install(|| Sim::restore(state, agents)).unwrap();
-    assert_eq!(derived_geography_roads(&sim), derived_geography_roads(&restored));
+    assert_eq!(
+        derived_geography_roads(&sim),
+        derived_geography_roads(&restored)
+    );
     assert_eq!(sim.fetch, restored.fetch);
 }
 
@@ -358,6 +379,29 @@ fn a_run_cut_into_chunks_ends_as_the_unbroken_run_does() {
             want == format!("{:?}", cut.save_view()),
             "a run advanced {chunk} minutes at a time diverged from the unbroken one"
         );
+    }
+}
+/// Two runs from the same seed must log the same events, in the same order,
+/// with the same payloads. This covers the decision core (decide.rs) and the
+/// social fabric (fabric.rs), whose choices and feuds ride on those events.
+#[test]
+fn decide_fabric_replay_determinism() {
+    let run = |seed: u64| {
+        let mut sim = Sim::new(seed, VILLAGE);
+        sim.advance(7 * 1440);
+        sim.s
+            .events
+            .iter()
+            .map(|e| format!("{e:?}"))
+            .collect::<Vec<_>>()
+    };
+    for seed in [42, 7] {
+        let (a, b) = (run(seed), run(seed));
+        assert!(!a.is_empty(), "seed {seed}: no events were logged");
+        assert_eq!(a.len(), b.len(), "seed {seed}: event counts differ");
+        for (n, (x, y)) in a.iter().zip(&b).enumerate() {
+            assert_eq!(x, y, "seed {seed}: event {n} differs between runs");
+        }
     }
 }
 /// Completions and the midnight systems are timed, and the timers stay out of
