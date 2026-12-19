@@ -1,0 +1,474 @@
+"""Build the Tango prop models in Blender and export them as GLB.
+
+Run inside Blender (5.x) with ROOT set to the repository checkout, e.g. from
+the Python console or the Blender MCP:
+
+    ROOT = "<repo>"; BATCH = "home"
+    exec(open(ROOT + "/scripts/blender-props.py").read())
+
+Everything is built from boxes, extruded outlines and lathed rings made in
+this file: no imported, generated or textured parts. Each batch gets its own
+scene (`TangoHome`), is exported to
+crates/sim_preview/assets/models/tango/<batch>/<name>.glb, rendered to
+docs/visual/blender-props/<batch>.png and saved, scene only, to
+assets/blend/<batch>.blend.
+Later batches add a function to BATCHES and reuse Model, the palette and the
+export. Blender is Z up with the front on -Y; the export turns that into Y up
+with the front on +Z.
+"""
+
+import colorsys
+import math
+
+import bmesh
+import bpy
+from mathutils import Euler, Matrix, Vector
+
+MAX_SATURATION = 0.36
+ROUGHNESS = 0.9
+
+# style.rs (WOOD, CREAM, SLATE, ROCK, exterior TRIM), furniture.rs (oak, teal,
+# iron, quilt red, pane) and props.rs timber. Anything above S 0.36 is pulled
+# down to it in `srgb`, which is why WOOD, CREAM and TRIM come out quieter.
+PALETTE = {
+    "oak": 0x74503D,
+    "wood": 0xA6714A,
+    "timber": 0xA17454,
+    "teal": 0x527975,
+    "iron": 0x394146,
+    "slate": 0x2F4558,
+    "cream": 0xF6E2BE,
+    "trim": 0xECE4D2,
+    "rock": 0x67655F,
+    "lead": 0x657076,
+    "pane": 0x56737A,
+    "red": 0x956055,
+    "ochre": 0xB89A5C,
+    "gutskin": 0xD6CCB4,
+    "stage": 0xBDB9AC,
+}
+
+
+def srgb(c):
+    r, g, b = ((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    return colorsys.hls_to_rgb(h, l, min(s, MAX_SATURATION))
+
+
+def linear(v):
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def material(key):
+    name = "tango_" + key
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat.use_nodes = True
+    rgb = srgb(PALETTE[key])
+    lin = [linear(v) for v in rgb] + [1.0]
+    node = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    node.inputs["Base Color"].default_value = lin
+    node.inputs["Metallic"].default_value = 0.0
+    node.inputs["Roughness"].default_value = ROUGHNESS
+    mat.diffuse_color = lin
+    mat.roughness = ROUGHNESS
+    mat.metallic = 0.0
+    return mat
+
+
+class Model:
+    """One prop: a single mesh with a few flat-colour material slots."""
+
+    def __init__(self, name):
+        self.name = name
+        self.bm = bmesh.new()
+        self.mats = []
+
+    def slot(self, key):
+        if key not in self.mats:
+            self.mats.append(key)
+        return self.mats.index(key)
+
+    def _face(self, verts, key, smooth=False):
+        f = self.bm.faces.new(verts)
+        f.material_index = self.slot(key)
+        f.smooth = smooth
+        return f
+
+    def box(self, key, c, s, rot=(0, 0, 0), taper=(1, 1)):
+        """A box centred on c with size s; taper scales the top face in x, y."""
+        m = Matrix.Translation(c) @ Euler([math.radians(a) for a in rot]).to_matrix().to_4x4()
+        v = {}
+        for i in (-1, 1):
+            for j in (-1, 1):
+                for k in (-1, 1):
+                    tx, ty = taper if k > 0 else (1, 1)
+                    p = Vector((i * s[0] / 2 * tx, j * s[1] / 2 * ty, k * s[2] / 2))
+                    v[i, j, k] = self.bm.verts.new(m @ p)
+        for axis in range(3):
+            for side in (-1, 1):
+                ring = []
+                for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                    idx = [a, b]
+                    idx.insert(axis, side)
+                    ring.append(v[tuple(idx)])
+                self._face(ring, key)
+
+    def bar(self, key, p0, p1, thick):
+        """A square bar from p0 to p1."""
+        p0, p1 = Vector(p0), Vector(p1)
+        d = p1 - p0
+        q = Vector((1, 0, 0)).rotation_difference(d.normalized())
+        self.box(key, (p0 + p1) / 2, (d.length, thick, thick), rot=[math.degrees(a) for a in q.to_euler()])
+
+    def outline(self, key, pts, x0, x1):
+        """A (y, z) outline extruded from x0 to x1."""
+        a = [self.bm.verts.new((x0, y, z)) for y, z in pts]
+        b = [self.bm.verts.new((x1, y, z)) for y, z in pts]
+        self._face(a, key)
+        self._face(b, key)
+        n = len(pts)
+        for i in range(n):
+            self._face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], key)
+
+    def lathe(self, key, c, profile, n, caps=(None, None), smooth=True):
+        """Rings of (radius, z) turned round the vertical through c."""
+        rings = []
+        for r, z in profile:
+            rings.append(
+                [
+                    self.bm.verts.new(
+                        (
+                            c[0] + r * math.cos(math.tau * (i + 0.5) / n),
+                            c[1] + r * math.sin(math.tau * (i + 0.5) / n),
+                            c[2] + z,
+                        )
+                    )
+                    for i in range(n)
+                ]
+            )
+        for lo, hi in zip(rings, rings[1:]):
+            for i in range(n):
+                self._face([lo[i], lo[(i + 1) % n], hi[(i + 1) % n], hi[i]], key, smooth)
+        for ring, cap in zip((rings[0], rings[-1]), caps):
+            if cap:
+                self._face(ring, cap)
+
+    def finish(self, collection, at):
+        bm = self.bm
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        lo = Vector([min(v.co[i] for v in bm.verts) for i in range(3)])
+        hi = Vector([max(v.co[i] for v in bm.verts) for i in range(3)])
+        # Origin at the floor centre of the bounding box.
+        shift = Vector(((lo.x + hi.x) / -2, (lo.y + hi.y) / -2, -lo.z))
+        bmesh.ops.translate(bm, verts=bm.verts, vec=shift)
+        tris = sum(len(f.verts) - 2 for f in bm.faces)
+        mesh = bpy.data.meshes.new(self.name)
+        bm.to_mesh(mesh)
+        bm.free()
+        for key in self.mats:
+            mesh.materials.append(material(key))
+        obj = bpy.data.objects.new(self.name, mesh)
+        obj.location = at
+        collection.objects.link(obj)
+        size = hi - lo
+        return {
+            "name": self.name,
+            "object": obj,
+            "size": (round(size.x, 3), round(size.y, 3), round(size.z, 3)),
+            "triangles": tris,
+            "materials": list(self.mats),
+            "shift": tuple(round(v, 3) for v in shift),
+        }
+
+
+# --- Batch 1: home fixtures -------------------------------------------------
+
+
+def home_door():
+    # interior.rs: the standard door gap is 3 m in a 3.8 m wall, 0.5 m through.
+    m = Model("home_door")
+    for s in (-1, 1):
+        m.box("oak", (s * 1.38, 0, 1.9), (0.24, 0.5, 3.8))
+    m.box("oak", (0, 0, 3.66), (2.52, 0.5, 0.28))
+    m.box("slate", (0, 0, 0.06), (2.52, 0.5, 0.12))
+    m.box("rock", (0, -0.52, 0.07), (2.9, 0.54, 0.14))
+    for i in range(6):
+        x = (i - 2.5) * 0.42
+        m.box(("wood", "timber")[i % 2], (x, -0.02 - 0.012 * (i % 2), 1.82), (0.42, 0.1, 3.4))
+    for z in (0.75, 2.85):
+        m.box("oak", (0, -0.12, z), (2.44, 0.1, 0.22))
+        m.box("iron", (-1.0, -0.185, z), (0.5, 0.04, 0.1))
+    m.box("iron", (0.98, -0.11, 1.8), (0.16, 0.08, 0.44))
+    m.box("iron", (0.98, -0.2, 1.8), (0.1, 0.12, 0.1))
+    return m
+
+
+def home_window():
+    # A 0.56 m frame with a shutter folded back on each side: 1.0 m in all, so
+    # scaling X by the pane width fits any pane of Wall::windows.
+    m = Model("home_window")
+    m.box("trim", (0, 0, 0.05), (0.66, 0.25, 0.1))
+    for s in (-1, 1):
+        m.box("trim", (s * 0.24, 0.02, 0.61), (0.08, 0.14, 1.02))
+        m.box("teal", (s * 0.4, 0.0, 0.64), (0.2, 0.08, 1.04))
+        for z in (0.32, 0.96):
+            m.box("oak", (s * 0.4, -0.03, z), (0.2, 0.1, 0.1))
+    m.box("trim", (0, 0.02, 1.16), (0.56, 0.14, 0.08))
+    m.box("trim", (0, 0.02, 0.61), (0.08, 0.12, 1.02))
+    m.box("pane", (0, 0.04, 0.61), (0.4, 0.08, 1.02))
+    return m
+
+
+def home_loft_stair():
+    # The loft floor (z = 4.0 in the room files) leaves a 2.4 x 8 m opening;
+    # this climbs 4.0 m in 3.6 m, 2.0 m wide, foot at the front.
+    m = Model("home_loft_stair")
+    rise, run, foot = 4.0, 3.6, 0.42
+    for s in (-1, 1):
+        x = s * 0.93
+        m.outline(
+            "oak",
+            [(-run / 2, 0), (-run / 2 + foot, 0), (run / 2, rise), (run / 2 - foot, rise)],
+            x - 0.07,
+            x + 0.07,
+        )
+    steps = 13
+    for i in range(1, steps):
+        z = rise * i / steps
+        y = -run / 2 + foot / 2 + (run - foot) * z / rise
+        m.box(("wood", "timber")[i % 2], (0, y, z - 0.05), (1.74, 0.36, 0.1))
+    return m
+
+
+def home_chimney():
+    # smoke.rs draws the home flue 0.56 wide under a 0.88 cap.
+    m = Model("home_chimney")
+    m.box("lead", (0, 0, 0.08), (0.9, 0.9, 0.16), taper=(0.84, 0.84))
+    m.box("iron", (0, 0, 0.58), (0.66, 0.66, 0.84), taper=(0.86, 0.86))
+    m.box("iron", (0, 0, 1.06), (0.7, 0.7, 0.12))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m.box("iron", (sx * 0.27, sy * 0.27, 1.19), (0.09, 0.09, 0.14))
+    m.box("slate", (0, 0, 1.3), (0.9, 0.9, 0.08))
+    m.box("slate", (0, 0, 1.37), (0.9, 0.9, 0.06), taper=(0.3, 0.3))
+    return m
+
+
+def pantry_cupboard():
+    m = Model("pantry_cupboard")
+    m.box("oak", (0, 0.04, 0.07), (1.5, 0.58, 0.14))
+    m.box("oak", (0, 0.055, 1.1), (1.52, 0.59, 1.92))
+    m.box("oak", (0, 0, 2.13), (1.6, 0.7, 0.14))
+    for s in (-1, 1):
+        m.box("timber", (s * 0.37, -0.27, 1.1), (0.7, 0.08, 1.78))
+        for z, h in ((1.52, 0.72), (0.62, 0.72)):
+            m.box("wood", (s * 0.37, -0.29, z), (0.48, 0.08, h))
+        m.box("cream", (s * 0.09, -0.305, 1.08), (0.09, 0.09, 0.09))
+    return m
+
+
+def storage_cabinet():
+    m = Model("storage_cabinet")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m.box("oak", (sx * 0.62, sy * 0.25 + 0.04, 0.09), (0.12, 0.12, 0.18))
+    m.box("oak", (0, 0.04, 1.0), (1.36, 0.62, 1.64))
+    m.box("oak", (0, 0, 1.86), (1.4, 0.7, 0.08))
+    for s in (-1, 1):
+        m.box("teal", (s * 0.33, -0.29, 1.0), (0.64, 0.08, 1.52))
+        for z in (0.52, 1.48):
+            m.box("iron", (s * 0.54, -0.325, z), (0.22, 0.05, 0.1))
+    m.box("iron", (0.02, -0.33, 1.0), (0.34, 0.05, 0.12))
+    m.box("iron", (-0.1, -0.325, 0.92), (0.12, 0.05, 0.16))
+    return m
+
+
+def wash_stand():
+    m = Model("wash_stand")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m.box("oak", (sx * 0.44, sy * 0.23, 0.36), (0.09, 0.09, 0.72))
+    m.box("timber", (0, 0, 0.76), (0.98, 0.56, 0.08))
+    m.box("oak", (0, 0, 0.24), (0.88, 0.46, 0.08))
+    m.box("oak", (0, 0.24, 0.9), (0.98, 0.08, 0.2))
+    m.lathe(
+        "cream",
+        (-0.08, -0.02, 0.8),
+        [(0.15, 0), (0.25, 0.14), (0.2, 0.14), (0.17, 0.09)],
+        8,
+        caps=("cream", "pane"),
+    )
+    m.lathe("cream", (0.22, 0.0, 0.28), [(0.09, 0), (0.12, 0.14), (0.07, 0.26)], 6, caps=("cream", "cream"))
+    # A towel folded over the front edge, right of the basin.
+    m.box("red", (0.33, -0.295, 0.66), (0.22, 0.03, 0.3))
+    m.box("red", (0.33, -0.2, 0.812), (0.22, 0.22, 0.025))
+    return m
+
+
+def linen_line():
+    m = Model("linen_line")
+    for s in (-1, 1):
+        m.box("oak", (s * 1.44, 0, 1.0), (0.12, 0.12, 2.0))
+        m.box("oak", (s * 1.44, 0, 0.05), (0.12, 0.3, 0.1))
+    # The line itself is rope: a hand-sized detail, so 0.04 m thick.
+    nodes = [(-1.4, 0, 1.9), (-1.12, 0, 1.8), (1.12, 0, 1.8), (1.4, 0, 1.9)]
+    for a, b in zip(nodes, nodes[1:]):
+        m.bar("rock", a, b, 0.04)
+    for key, x0, width, drop in (("cream", -0.98, 1.0, 1.05), ("teal", 0.22, 0.72, 0.8)):
+        strip = width / 3
+        for i in range(3):
+            x = x0 + (i + 0.5) * strip
+            m.box(key, (x, 0, 1.83 - drop / 2), (strip + 0.01, 0.03, drop), rot=(0, 0, (-9, 9, -9)[i]))
+        for px in (x0 + 0.12, x0 + width - 0.12):
+            m.box("timber", (px, 0, 1.82), (0.05, 0.07, 0.12))
+    return m
+
+
+def peg_rail():
+    m = Model("peg_rail")
+    m.box("oak", (0, 0.11, 1.72), (1.6, 0.08, 0.2))
+    m.box("oak", (0, 0.04, 1.86), (1.6, 0.22, 0.08))
+    for x in (-0.6, -0.2, 0.2, 0.6):
+        m.box("timber", (x, -0.01, 1.72), (0.08, 0.16, 0.08))
+    # Rain cape (gut-skin kamleika): pale, hooded, with a darker hem.
+    m.box("gutskin", (-0.42, -0.02, 1.26), (0.62, 0.17, 0.86), taper=(0.5, 0.7))
+    m.box("gutskin", (-0.42, -0.02, 1.71), (0.26, 0.17, 0.22), taper=(0.6, 0.8))
+    m.box("timber", (-0.42, -0.02, 0.8), (0.64, 0.18, 0.08))
+    # Fogbank oilskin: longer, ochre, sleeves hanging at the sides.
+    m.box("ochre", (0.4, -0.02, 1.14), (0.5, 0.17, 1.14), taper=(0.62, 0.7))
+    for s in (-1, 1):
+        m.box("ochre", (0.4 + s * 0.27, -0.02, 1.26), (0.13, 0.13, 0.8), rot=(0, s * 8, 0))
+    m.box("slate", (0.4, -0.02, 1.72), (0.3, 0.18, 0.1))
+    # Sea boots on the floor under the coats.
+    for x in (-0.14, 0.06):
+        m.box("slate", (x, -0.01, 0.06), (0.15, 0.28, 0.12))
+        m.box("slate", (x, 0.05, 0.3), (0.15, 0.16, 0.36))
+    return m
+
+
+# name -> (builder, place in the batch scene)
+BATCHES = {
+    "home": [
+        (home_door, (-6.6, 5.0, 0)),
+        (home_loft_stair, (-2.2, 5.6, 0)),
+        (linen_line, (2.4, 5.0, 0)),
+        (home_window, (-6.9, -0.4, 0)),
+        (home_chimney, (-5.3, -0.4, 0)),
+        (pantry_cupboard, (-3.3, -0.4, 0)),
+        (storage_cabinet, (-1.0, -0.4, 0)),
+        (wash_stand, (1.0, -0.4, 0)),
+        (peg_rail, (3.1, -0.4, 0)),
+    ],
+}
+
+
+def build(root, batch):
+    title = "Tango" + batch.capitalize()
+    scene = bpy.data.scenes.get(title) or bpy.data.scenes.new(title)
+    # Rebuild only what this script made before.
+    for obj in list(scene.collection.all_objects):
+        data = obj.data
+        bpy.data.objects.remove(obj)
+        if data and data.users == 0:
+            getattr(bpy.data, {"MESH": "meshes", "CAMERA": "cameras", "LIGHT": "lights"}.get(data.id_type, "meshes")).remove(data)
+    for col in list(scene.collection.children):
+        bpy.data.collections.remove(col)
+    models = bpy.data.collections.new(title)
+    stage = bpy.data.collections.new(title + "Stage")
+    scene.collection.children.link(models)
+    scene.collection.children.link(stage)
+
+    report = [fn().finish(models, at) for fn, at in BATCHES[batch]]
+
+    # A plain stage for the render: floor, sun, fill and an orthographic camera.
+    floor = bpy.data.meshes.new("stage_floor")
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=40)
+    bm.to_mesh(floor)
+    bm.free()
+    floor.materials.append(material("stage"))
+    stage.objects.link(bpy.data.objects.new("stage_floor", floor))
+    for name, energy, rot in (("stage_sun", 2.6, (50, 0, -35)), ("stage_fill", 0.7, (60, 0, 140))):
+        light = bpy.data.lights.new(name, "SUN")
+        light.energy = energy
+        light.angle = math.radians(12)
+        obj = bpy.data.objects.new(name, light)
+        obj.rotation_euler = [math.radians(a) for a in rot]
+        stage.objects.link(obj)
+    cam = bpy.data.cameras.new("stage_camera")
+    cam.type = "ORTHO"
+    cam.ortho_scale = 15.5
+    cam_obj = bpy.data.objects.new("stage_camera", cam)
+    cam_obj.rotation_euler = (math.radians(66), 0, math.radians(-24))
+    target = Vector((-1.7, 2.3, 1.6))
+    cam_obj.location = target + cam_obj.rotation_euler.to_matrix() @ Vector((0, 0, 40))
+    stage.objects.link(cam_obj)
+    scene.camera = cam_obj
+    world = bpy.data.worlds.get("tango_stage") or bpy.data.worlds.new("tango_stage")
+    world.use_nodes = True
+    back = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
+    back.inputs[0].default_value = (0.78, 0.8, 0.8, 1)
+    back.inputs[1].default_value = 0.55
+    scene.world = world
+    scene.render.resolution_x, scene.render.resolution_y = 1600, 900
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    try:
+        scene.view_settings.view_transform = "Standard"
+    except TypeError:
+        pass
+    return scene, report
+
+
+def export(root, batch, scene, report):
+    window = bpy.context.window
+    before = window.scene
+    window.scene = scene
+    try:
+        for row in report:
+            obj = row["object"]
+            place = obj.location.copy()
+            obj.location = (0, 0, 0)
+            for other in scene.objects:
+                other.select_set(other == obj)
+            bpy.context.view_layer.objects.active = obj
+            # Location is the only transform, and it is zero for the export.
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            bpy.ops.export_scene.gltf(
+                filepath=f"{root}/crates/sim_preview/assets/models/tango/{batch}/{row['name']}.glb",
+                export_format="GLB",
+                export_yup=True,
+                use_selection=True,
+                use_active_scene=True,
+                export_apply=True,
+                export_animations=False,
+                export_cameras=False,
+                export_lights=False,
+            )
+            obj.location = place
+            obj.select_set(False)
+        # Save the picture from the image, so no local path is stored in the
+        # scene; the fill clears any path an earlier render left in its buffer.
+        scene.render.filepath = "/" * 1000
+        scene.render.filepath = "//"
+        bpy.ops.render.render(scene=scene.name)
+        bpy.data.images["Render Result"].save_render(f"{root}/docs/visual/blender-props/{batch}.png", scene=scene)
+        # Only this scene and what it uses, uncompressed. The session's own
+        # file, its other scenes and its interface (which carry local paths)
+        # stay out of the saved source.
+        bpy.data.libraries.write(f"{root}/assets/blend/{batch}.blend", {scene}, compress=False)
+    finally:
+        window.scene = before
+
+
+def run(root, batch, write=True):
+    scene, report = build(root, batch)
+    if write:
+        export(root, batch, scene, report)
+    for row in report:
+        print(row["name"], row["size"], row["triangles"], row["materials"], "shift", row["shift"])
+    return scene, report
+
+
+if "ROOT" in globals():
+    run(ROOT, globals().get("BATCH", "home"), globals().get("WRITE", True))

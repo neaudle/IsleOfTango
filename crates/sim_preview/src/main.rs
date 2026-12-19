@@ -23,6 +23,8 @@ mod scene;
 mod smoke;
 mod streams;
 mod style;
+#[cfg(test)]
+mod tango_models;
 mod terrain;
 mod water;
 mod why;

@@ -1,0 +1,107 @@
+//! Checks on the project's own GLB props under assets/models/tango/. Each
+//! batch of models adds a test that hands its table of files and documented
+//! sizes to `check`.
+use serde_json::Value;
+
+/// What a model file says about itself, read without loading it into Bevy.
+pub struct Glb {
+    pub triangles: usize,
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+    /// `metallicFactor` of every material; glTF's default when unset is 1.
+    pub metallic: Vec<f32>,
+}
+
+/// Read `assets/models/tango/<path>`: the 12-byte header, then the JSON chunk.
+pub fn read(path: &str) -> Glb {
+    let file = format!("{}/assets/models/tango/{path}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+    assert_eq!(&bytes[..4], b"glTF", "{path}: not a GLB file");
+    let length = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+    assert_eq!(&bytes[16..20], b"JSON", "{path}: first chunk is not JSON");
+    let json: Value = serde_json::from_slice(&bytes[20..20 + length]).unwrap();
+    let accessors = json["accessors"].as_array().unwrap();
+    let (mut triangles, mut min, mut max) = (0, [f32::MAX; 3], [f32::MIN; 3]);
+    for mesh in json["meshes"].as_array().unwrap() {
+        for primitive in mesh["primitives"].as_array().unwrap() {
+            let indices = primitive["indices"].as_u64().unwrap() as usize;
+            triangles += accessors[indices]["count"].as_u64().unwrap() as usize / 3;
+            let position = primitive["attributes"]["POSITION"].as_u64().unwrap() as usize;
+            for i in 0..3 {
+                min[i] = min[i].min(accessors[position]["min"][i].as_f64().unwrap() as f32);
+                max[i] = max[i].max(accessors[position]["max"][i].as_f64().unwrap() as f32);
+            }
+        }
+    }
+    let metallic = json["materials"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .map(|m| {
+                    m["pbrMetallicRoughness"]["metallicFactor"]
+                        .as_f64()
+                        .unwrap_or(1.) as f32
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Glb {
+        triangles,
+        min,
+        max,
+        metallic,
+    }
+}
+
+/// The rules every prop keeps: at most 250 triangles, within 5% of its
+/// documented width x height x depth (Bevy axes, metres), standing on y = 0
+/// with the origin at the floor centre, and matte.
+pub fn check(models: &[(&str, [f32; 3])]) {
+    for &(path, size) in models {
+        let glb = read(path);
+        assert!(
+            glb.triangles > 0 && glb.triangles <= 250,
+            "{path}: {} triangles",
+            glb.triangles
+        );
+        for i in 0..3 {
+            let got = glb.max[i] - glb.min[i];
+            assert!(
+                (got - size[i]).abs() <= size[i] * 0.05,
+                "{path}: axis {i} is {got} m, documented {} m",
+                size[i]
+            );
+        }
+        assert!(
+            glb.min[1].abs() <= 0.01,
+            "{path}: lowest point {}",
+            glb.min[1]
+        );
+        for i in [0, 2] {
+            let mid = (glb.min[i] + glb.max[i]) / 2.;
+            assert!(mid.abs() <= 0.01, "{path}: axis {i} centred on {mid}");
+        }
+        assert!(!glb.metallic.is_empty(), "{path}: no materials");
+        assert!(
+            glb.metallic.iter().all(|&m| m == 0.),
+            "{path}: metallic {:?}",
+            glb.metallic
+        );
+    }
+}
+
+/// Batch 1, docs/visual/blender-props/README.md: width x height x depth.
+#[test]
+fn tango_models_home() {
+    check(&[
+        ("home/home_door.glb", [3.0, 3.8, 1.04]),
+        ("home/home_window.glb", [1.0, 1.2, 0.25]),
+        ("home/home_loft_stair.glb", [2.0, 4.0, 3.6]),
+        ("home/home_chimney.glb", [0.9, 1.4, 0.9]),
+        ("home/pantry_cupboard.glb", [1.6, 2.2, 0.7]),
+        ("home/storage_cabinet.glb", [1.4, 1.9, 0.7]),
+        ("home/wash_stand.glb", [1.0, 1.0, 0.6]),
+        ("home/linen_line.glb", [3.0, 2.0, 0.3]),
+        ("home/peg_rail.glb", [1.6, 1.9, 0.3]),
+    ]);
+}
