@@ -261,7 +261,9 @@ pub fn build(
         let mut models = Vec::new();
         for piece in furniture::layout(kind, size) {
             if let Some(server) = &assets
-                && let Some((path, local)) = piece.appliance_scene()
+                && let Some((path, local)) = piece
+                    .shop_shelf_scene(&r.key)
+                    .or_else(|| piece.appliance_scene())
             {
                 models.push((server.load(path), local));
                 continue;

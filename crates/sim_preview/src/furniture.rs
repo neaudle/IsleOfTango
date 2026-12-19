@@ -174,6 +174,21 @@ impl Piece {
         ))
     }
 
+    /// The co-op shop shelf uses the same footprint and +Z front as its placeholder.
+    pub fn shop_shelf_scene(self, room_key: &str) -> Option<(&'static str, Transform)> {
+        if room_key != "reach-co-op-shop"
+            || self.item != Item::Shelf
+            || self.at.x != COUNTER.x + 4.65
+        {
+            return None;
+        }
+        Some((
+            "models/tango/shelf.glb#Scene0",
+            Transform::from_xyz(self.at.x, 0., self.at.y)
+                .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y))),
+        ))
+    }
+
     /// Emit the actual cuboids for both drawing and footprint checks.
     pub fn blocks(self, mut emit: impl FnMut(u32, Vec3, Vec3)) {
         use Item::*;
