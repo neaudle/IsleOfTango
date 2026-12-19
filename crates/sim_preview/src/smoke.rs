@@ -18,6 +18,7 @@ pub struct Puff {
 }
 pub struct Chimney {
     top: Vec3,
+    roof_room: usize,
     rooms: Vec<usize>,
 }
 #[derive(Resource, Default)]
@@ -52,8 +53,8 @@ pub fn build(
             })
         })
         .collect();
-    let brick = materials.add(StandardMaterial {
-        base_color: crate::scene::color(0x6a3f36),
+    let iron = materials.add(StandardMaterial {
+        base_color: crate::scene::color(0x343a3d),
         perceptual_roughness: 0.9,
         ..default()
     });
@@ -62,30 +63,45 @@ pub fn build(
     let mut list = vec![];
     for key in keys {
         let rooms = &by_building[key];
-        let lowest = *rooms
+        // Ignore nested work stations, and fit the flue to the top storey.
+        let j = *rooms
             .iter()
-            .min_by(|&&a, &&b| d.rooms[a].z.total_cmp(&d.rooms[b].z))
+            .max_by(|&&a, &&b| {
+                d.rooms[a]
+                    .z
+                    .total_cmp(&d.rooms[b].z)
+                    .then_with(|| d.rooms[a].width.total_cmp(&d.rooms[b].width))
+            })
             .unwrap();
-        let r = &d.rooms[lowest];
-        let tall = d
-            .people
-            .iter()
-            .any(|p| p.machine.is_some() && p.home == lowest);
-        let roof = if tall { 10. } else { 3.8 };
-        let storeys = rooms.iter().any(|&j| d.rooms[j].z > r.z) as u8 as f32 * 4.;
-        let q = Quat::from_rotation_y(d.yaw(lowest) as f32);
-        let base = center(r)
-            + q * Vec3::new(
-                r.width as f32 * 0.28,
-                roof + storeys,
-                -r.depth as f32 * 0.22,
-            );
-        commands.spawn((
-            Mesh3d(cube.clone()),
-            MeshMaterial3d(brick.clone()),
-            Transform::from_translation(base + Vec3::Y * 1.2).with_scale(Vec3::new(1., 2.6, 1.)),
-        ));
-        let top = base + Vec3::Y * 2.6;
+        let r = &d.rooms[j];
+        let role = crate::exterior::Role::of(r);
+        let ridge = crate::interior::wall_height(d, j) + role.rise(r.depth as f32);
+        let base =
+            center(r) + crate::scene::facing(d, j) * Vec3::new(-r.width as f32 * 0.28, ridge, 0.);
+        let (width, height) = if role == crate::exterior::Role::Workshop {
+            (0.95, 3.6)
+        } else {
+            (0.56, 1.5)
+        };
+        let top = base + Vec3::Y * height;
+        for (at, size) in [
+            (
+                base + Vec3::Y * (height / 2.),
+                Vec3::new(width, height, width),
+            ),
+            (top, Vec3::new(width + 0.32, 0.22, width + 0.32)),
+        ] {
+            commands.spawn((
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(iron.clone()),
+                Transform::from_translation(at).with_scale(size),
+                crate::scene::Part {
+                    room: j,
+                    roof: true,
+                    wall: false,
+                },
+            ));
+        }
         for k in 0..PUFFS {
             commands.spawn((
                 Puff {
@@ -101,6 +117,7 @@ pub fn build(
         }
         list.push(Chimney {
             top,
+            roof_room: j,
             rooms: rooms.clone(),
         });
     }
@@ -139,6 +156,15 @@ pub fn rise(
     let f = &feed.view;
     let mut lit = vec![false; chimneys.list.len()];
     for (c, chimney) in chimneys.list.iter().enumerate() {
+        let roof = &feed.data.rooms[chimney.roof_room];
+        if !view.roofs
+            || (roof.z > 0. && view.floor == 0)
+            || (view.inspect
+                && feed.data.rooms[view.room.unwrap_or(f.poses[view.selected].room)].building
+                    == roof.building)
+        {
+            continue;
+        }
         lit[c] = f.poses.iter().any(|a| {
             chimney.rooms.contains(&a.room)
                 && a.act != Act::Travel

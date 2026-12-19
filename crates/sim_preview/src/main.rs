@@ -6,6 +6,7 @@ mod bridge;
 mod cast;
 mod cast_data;
 mod cc0;
+mod exterior;
 mod ferry;
 mod figure;
 mod furniture;
@@ -916,13 +917,17 @@ mod tests {
             .map(|s| world(s.a).midpoint(world(s.b)))
             .min_by_key(|p| p.distance_squared(focus) as u32)
             .unwrap();
-        let building = data
-            .rooms
-            .iter()
-            .filter(|r| !r.outdoor && r.building != "outside" && r.z == 0.)
-            .map(center)
-            .min_by_key(|p| p.distance_squared(focus) as u32)
-            .unwrap();
+        let mut points = vec![terrain, street];
+        for key in ["reach-red", "reach-workshop"] {
+            let j = data.rooms.iter().position(|r| r.key == key).unwrap();
+            let r = &data.rooms[j];
+            let ridge = interior::wall_height(data, j) + exterior::Role::of(r).rise(r.depth as f32);
+            points.extend([
+                center(r),
+                world(data.door(j).unwrap()),
+                center(r) + Vec3::Y * ridge,
+            ]);
+        }
         let mut projection = main_projection();
         for span in (140..=300).rev() {
             let view = View {
@@ -934,7 +939,7 @@ mod tests {
             let camera = main_camera_transform(&view, &mut projection);
             projection.update(1440., 900.);
             let clip = projection.get_clip_from_view() * camera.to_matrix().inverse();
-            for point in [terrain, street, building, building + Vec3::Y * 6.] {
+            for &point in &points {
                 let ndc = clip.project_point3(point);
                 assert!(
                     ndc.x.abs() < 1. && ndc.y.abs() < 1. && (0.0..1.).contains(&ndc.z),

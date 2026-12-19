@@ -1,9 +1,11 @@
 //! Room-local cuboids batched into one furnished floor and four cutaway walls.
 use crate::{
-    Feed, furniture,
+    Feed,
+    exterior::{Role, TRIM},
+    furniture,
     infra::Soup,
     scene::{Part, center, facing},
-    style::{self, CREAM, LIMEWASH, PAINT, WALL_CAP},
+    style::{self, LIMEWASH, WALL_CAP},
 };
 use bevy::prelude::*;
 use sim_core::Content;
@@ -32,6 +34,7 @@ pub struct Wall {
     at: Vec3,
     rotation: Quat,
     length: f32,
+    role: Role,
     door: Option<(f32, f32)>,
 }
 
@@ -49,6 +52,7 @@ pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
             at: rotation * Vec3::Z * (depth as f32 * 0.5),
             rotation,
             length: length as f32,
+            role: Role::of(r),
             door: (i == 0 && gap > 0.).then_some((r.door_x as f32, gap)),
         }
     })
@@ -79,56 +83,44 @@ impl Wall {
     pub fn windows(&self) -> Vec<(f32, f32)> {
         let mut panes = Vec::new();
         for (mid, span) in self.runs() {
-            let count = if self.door.is_some() {
-                1
-            } else {
-                (span / 12.).ceil() as usize
+            let (spacing, max_width) = match self.role {
+                Role::Home => (4., 1.65),
+                Role::Shop if self.door.is_some() => (6., 4.4),
+                Role::Workshop => (5., 2.8),
+                _ => (7., 2.4),
             };
+            // Leave a solid bay for the pictogram on the right of a public entrance.
+            let signed =
+                self.door.is_some_and(|(x, _)| mid > x) && self.role != Role::Home && span > 9.;
+            let span = if signed { span - 4. } else { span };
+            let mid = if signed { mid - 2. } else { mid };
+            let count = (span / spacing).round().max(1.) as usize;
             let bay = span / count as f32;
-            let width = (bay * 0.52).min(self.length / 3.).min(3.2);
+            let width = (bay * 0.72).min(self.length / 3.).min(max_width);
             for i in 0..count {
                 let x = mid - span / 2. + (i as f32 + 0.5) * bay;
-                // Keep the front windows outboard of the awning and shop sign.
-                panes.push((
-                    if self.door.is_some() {
-                        x + mid.signum() * span * 0.13
-                    } else {
-                        x
-                    },
-                    width,
-                ));
+                panes.push((x, width));
             }
         }
         panes
     }
 
-    fn mesh(&self, paint: u32, trim: u32, h: f32) -> Mesh {
+    fn mesh(&self, paint: u32, h: f32) -> Mesh {
         let mut wall = Blocks::default();
         for (x, w) in self.runs() {
             wall.add(paint, x, h / 2., 0.04, w, h, 0.32);
+            wall.add(0x67655f, x, 0.26, 0.22, w, 0.52, 0.12);
             wall.add(LIMEWASH, x, h / 2., -0.16, w, h, 0.08);
             wall.add(0x897c68, x, 0.32, -0.23, w, 0.34, 0.07);
             wall.add(WALL_CAP, x, h, -0.01, w, 0.14, 0.52);
         }
         for (x, w) in self.windows() {
             for side in [-1., 1.] {
-                wall.add(CREAM, x, 2.06, side * 0.22, w, 1.82, 0.08);
+                wall.add(TRIM, x, 2.06, side * 0.22, w, 1.82, 0.08);
                 wall.add(0x56737a, x, 2.06, side * 0.27, w - 0.3, 1.52, 0.06);
-                wall.add(CREAM, x, 2.06, side * 0.32, 0.09, 1.52, 0.05);
-                wall.add(CREAM, x, 2.31, side * 0.32, w - 0.3, 0.09, 0.05);
-                wall.add(trim, x, 1.13, side * 0.31, w + 0.18, 0.13, 0.3);
-            }
-            for sign in [-1., 1.] {
-                let shutter = w * 0.16;
-                wall.add(
-                    trim,
-                    x + sign * (w + shutter) * 0.5,
-                    2.06,
-                    0.24,
-                    shutter,
-                    1.8,
-                    0.1,
-                );
+                wall.add(TRIM, x, 2.06, side * 0.32, 0.09, 1.52, 0.05);
+                wall.add(TRIM, x, 2.31, side * 0.32, w - 0.3, 0.09, 0.05);
+                wall.add(TRIM, x, 1.13, side * 0.31, w + 0.18, 0.13, 0.3);
             }
         }
         wall.0.mesh()
@@ -247,10 +239,10 @@ pub fn build(
                 entity.insert(wall);
             }
         };
-        let trim = style::TRIM[j % style::TRIM.len()];
+        let paint = Role::of(r).finishes(j).0;
         for wall in walls(d, j) {
             spawn(
-                wall.mesh(PAINT[j % PAINT.len()], trim, wall_height(d, j)),
+                wall.mesh(paint, wall_height(d, j)),
                 wall.at,
                 wall.rotation,
                 Some(wall),
@@ -300,7 +292,7 @@ fn interior_closed_rooms_have_a_floor_and_four_capped_walls() {
         let j = part.room;
         counts[j][part.wall as usize] += 1;
         if part.wall {
-            assert!(uses(LIMEWASH) && uses(WALL_CAP) && uses(PAINT[j % PAINT.len()]));
+            assert!(uses(LIMEWASH) && uses(WALL_CAP) && uses(Role::of(&d.rooms[j]).finishes(j).0));
             assert!(
                 children.is_some(),
                 "missing window lights on {}",

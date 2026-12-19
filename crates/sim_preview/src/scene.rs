@@ -105,8 +105,11 @@ pub fn world([x, y, z]: sim_core::Waypoint) -> Vec3 {
 pub fn facing(d: &sim_core::Content, j: usize) -> Quat {
     Quat::from_rotation_y(d.yaw(j) as f32)
 }
-use crate::style::{CREAM, PAINT, SLATE, TRIM, WOOD};
 pub use crate::style::{color, fade};
+use crate::{
+    exterior::{Role, TRIM},
+    style::{SLATE, WOOD},
+};
 /// Piers, sheds and scattered trees are laid out by hand for the two towns
 /// first built. A station or island has only its rooms and its ground.
 fn hand_placed(key: &str) -> bool {
@@ -310,30 +313,6 @@ fn pier_is_a_narrow_walkway_with_piles_under_the_deck() {
         assert!((lamp.x - pier.x).abs() < PIER_LENGTH / 2.);
         assert!(lamp.y > deck_top() + 3.);
     }
-}
-
-/// The rust-red roof tile colour.
-const RUST_ROOF: u32 = 0x923f32;
-
-/// Roof colour for a house with the given wall paint. Every third house gets
-/// the rust roof, but only over cream, ochre or teal walls; red walls
-/// (brick, oxblood) and blue walls always get slate.
-pub fn roof_colour(wall: u32, j: usize) -> u32 {
-    let rusty_ok = [PAINT[1], PAINT[2], PAINT[5]].contains(&wall);
-    if j % 3 == 1 && rusty_ok {
-        RUST_ROOF
-    } else {
-        SLATE
-    }
-}
-
-#[test]
-fn rust_roofs_never_cap_red_walls() {
-    for j in 0..12 {
-        assert_ne!(roof_colour(PAINT[0], j), RUST_ROOF, "brick");
-        assert_ne!(roof_colour(PAINT[4], j), RUST_ROOF, "oxblood");
-    }
-    assert_eq!(roof_colour(PAINT[1], 1), RUST_ROOF);
 }
 
 pub fn solar_elevation(minute: u64) -> f32 {
@@ -970,13 +949,16 @@ pub fn setup(
         }
     }
     // Exterior kit on every closed building: gable fills, ridge cap, corner
-    // boards, shutters, a door canopy with steps, a wood stack. Cosmetic, drawn
+    // boards, a door canopy with steps, a wood stack. Cosmetic, drawn
     // from room size and the door the layout already has; roof pieces hide with
     // the roof, the rest with the walls, so the cutaway keeps working.
     let gable = meshes.add(prism());
     let barrel = meshes.add(Cylinder::new(0.5, 1.));
     for (j, r) in d.rooms.iter().enumerate() {
-        if r.building == "outside" || r.outdoor || r.z != 0. {
+        if r.building == "outside"
+            || r.outdoor
+            || (r.z == 0. && d.rooms[r.parent].building == r.building)
+        {
             continue;
         }
         let base = center(r);
@@ -984,8 +966,9 @@ pub fn setup(
         let (w, l) = (r.width as f32, r.depth as f32);
         let h = interior::wall_height(d, j);
         let duplex = d.rooms.iter().any(|o| o.parent == j && o.z > r.z);
-        let paint = PAINT[j % 6];
-        let trim = TRIM[j % TRIM.len()];
+        let role = Role::of(r);
+        let (paint, roof) = role.finishes(j);
+        let trim = TRIM;
         let mut put =
             |mesh: &Handle<Mesh>, c, p: Vec3, rot: Quat, size: Vec3, roof: bool, wall: bool| {
                 make(
@@ -1008,98 +991,174 @@ pub fn setup(
                     trim,
                     Vec3::new(sx * (w / 2. + 0.05), h / 2., sz * (l / 2. + 0.05)),
                     id,
-                    Vec3::new(0.5, h + 0.1, 0.5),
+                    Vec3::new(0.42, h + 0.1, 0.42),
                     false,
                     true,
                 );
             }
         }
         if !duplex {
-            let rise = 0.107 * w;
-            for sz in [-1., 1.] {
-                put(
+            // A long ridge, with both slopes meeting the walls at the same height.
+            let angle = role.pitch();
+            let ridge = h + role.rise(l);
+            let run = l / 2. + 0.48;
+            let slope = run / angle.cos();
+            let mut cover = |mesh, c, pos, rot, size| put(mesh, c, pos, rot, size, true, false);
+            for side in [-1., 1.] {
+                cover(
                     &gable,
                     paint,
-                    Vec3::new(0., h, sz * (l / 2.)),
-                    id,
-                    Vec3::new(w + 0.1, rise, 0.4),
-                    true,
-                    false,
+                    Vec3::new(side * w / 2., h, 0.),
+                    Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+                    Vec3::new(l, ridge - h, 0.4),
                 );
+                if role == Role::Home {
+                    let frame = Vec3::new(side * (w / 2. + 0.22), h + 1.55, 0.);
+                    cover(&cube, trim, frame, id, Vec3::new(0.12, 1.55, 1.4));
+                    cover(
+                        &cube,
+                        0x394e57,
+                        frame + Vec3::X * side * 0.08,
+                        id,
+                        Vec3::new(0.08, 1.13, 0.98),
+                    );
+                }
+                let tilt = Quat::from_rotation_x(side * angle);
+                let mid = Vec3::Y * (ridge + 0.13) + tilt * Vec3::Z * (side * slope / 2.);
+                cover(&cube, roof, mid, tilt, Vec3::new(w + 0.88, 0.32, slope));
+                for end in [-1., 1.] {
+                    cover(
+                        &cube,
+                        trim,
+                        mid + Vec3::X * end * (w / 2. + 0.45),
+                        tilt,
+                        Vec3::new(0.16, 0.4, slope),
+                    );
+                }
+                // Banks of roof lights over the work floor read even from the back.
+                if role == Role::Workshop {
+                    for x in [-0.21 * w, 0.21 * w] {
+                        let at = mid + Vec3::X * x;
+                        cover(
+                            &cube,
+                            0x34454b,
+                            at + tilt * Vec3::Y * 0.21,
+                            tilt,
+                            Vec3::new(8.6, 0.24, 3.5),
+                        );
+                        for pane in -2..=2 {
+                            cover(
+                                &cube,
+                                0x9cbec0,
+                                at + tilt * Vec3::new(pane as f32 * 1.6, 0.34, 0.),
+                                tilt,
+                                Vec3::new(1.43, 0.08, 2.95),
+                            );
+                        }
+                    }
+                }
             }
-            put(
+            cover(
                 &cube,
-                0x2b2f35,
-                Vec3::new(0., h + rise + 0.1, 0.),
+                0x30393e,
+                Vec3::Y * (ridge + 0.28),
                 id,
-                Vec3::new(0.6, 0.3, l + 1.4),
-                true,
-                false,
+                Vec3::new(w + 1.12, 0.25, 0.56),
             );
         }
         let door = d.door(j).is_some();
         let offset = r.door_x as f32;
-        if door && h < 4. {
+        if door && h < 4. && r.z == 0. {
             let z = l / 2.;
-            put(
-                &cube,
-                trim,
-                Vec3::new(offset, 3.25, z + 1.1),
-                Quat::from_rotation_x(0.12),
-                Vec3::new(4.6, 0.18, 2.4),
-                false,
-                true,
-            );
-            for sx in [-1., 1.] {
+            let (width, depth) = role.porch();
+            let stripes = if role == Role::Shop { 13 } else { 1 };
+            let stripe = width / stripes as f32;
+            let tilt = Quat::from_rotation_x(0.17);
+            for i in 0..stripes {
+                let c = match role {
+                    Role::Shop if i % 2 == 0 => 0x28716d,
+                    Role::Shop => trim,
+                    Role::Workshop => 0xc78c38,
+                    _ => roof,
+                };
+                let x = offset - width / 2. + (i as f32 + 0.5) * stripe;
                 put(
                     &cube,
-                    0x66534a,
-                    Vec3::new(offset + sx * 2.1, 1.6, z + 2.0),
+                    c,
+                    Vec3::new(x, 3.48 - depth * 0.085, z + depth / 2.),
+                    tilt,
+                    Vec3::new(stripe, 0.18, depth + 0.1),
+                    false,
+                    true,
+                );
+                put(
+                    &cube,
+                    c,
+                    Vec3::new(x, 3.38 - depth * 0.17, z + depth),
                     id,
-                    Vec3::new(0.18, 3.2, 0.18),
+                    Vec3::new(stripe, 0.32, 0.12),
+                    false,
+                    true,
+                );
+            }
+            for side in [-1., 1.] {
+                let height = 3.48 - depth * 0.17;
+                put(
+                    &cube,
+                    trim,
+                    Vec3::new(
+                        offset + side * (width / 2. - 0.25),
+                        height / 2.,
+                        z + depth - 0.2,
+                    ),
+                    id,
+                    Vec3::new(0.26, height, 0.26),
                     false,
                     true,
                 );
             }
             put(
                 &cube,
-                0x7d7566,
-                Vec3::new(offset, 0.1, z + 1.3),
+                trim,
+                Vec3::new(offset, 3.09, z + 0.12),
                 id,
-                Vec3::new(3.4, 0.3, 1.6),
+                Vec3::new(3.4, 0.3, 0.42),
                 false,
                 true,
             );
-            put(
-                &cube,
-                0x7d7566,
-                Vec3::new(offset, -0.02, z + 2.2),
-                id,
-                Vec3::new(3.4, 0.15, 0.9),
-                false,
-                true,
-            );
+            for (i, c) in [0x967956, 0x78634f, 0x655542].into_iter().enumerate() {
+                let step = i as f32;
+                put(
+                    &cube,
+                    c,
+                    Vec3::new(offset, 0.14 - step * 0.05, z + 0.68 + step * 0.56),
+                    id,
+                    Vec3::new(3.5 + step * 0.22, 0.28 - step * 0.1, 0.56),
+                    false,
+                    true,
+                );
+            }
             // Public buildings hang a signboard with a pictogram by function
             // (no text rendering in this build): cross for care, cup for food,
             // striped awning for shops, gear block for work, flag for offices.
             let name = r.name.to_lowercase();
             let public = !r.private && !d.people.iter().any(|p| p.home == j);
             if public {
-                let kind = [
-                    ("clinic", 0xf2efe6),
-                    ("cafe", 0xd9a441),
-                    ("shop", 0x2f6f73),
-                    ("co-op", 0x2f6f73),
-                    ("workshop", 0x4a5560),
-                    ("office", 0x8a3b32),
-                    ("cooperative", 0x2f6f73),
-                ]
-                .iter()
-                .find(|(k, _)| name.contains(k))
-                .copied();
+                let kind = match role {
+                    Role::Workshop => Some(("workshop", 0x4a5560)),
+                    Role::Shop if name != "cafe" => Some(("shop", 0x2f6f73)),
+                    _ => [
+                        ("clinic", 0xf2efe6),
+                        ("cafe", 0xd9a441),
+                        ("office", 0x8a3b32),
+                    ]
+                    .iter()
+                    .find(|(k, _)| name.contains(k))
+                    .copied(),
+                };
                 if let Some((k, board)) = kind {
-                    let (sy, sz) = (2.5, z + 0.12);
-                    let offset = offset + 5.5;
+                    let (sy, sz) = (2.25, z + 0.29);
+                    let offset = w / 2. - 2.2;
                     put(
                         &cube,
                         board,
@@ -1247,7 +1306,6 @@ pub fn setup(
         }
         let w = r.width as f32;
         let l = r.depth as f32;
-        let paint = PAINT[j % 6];
         let mut block = |c, x, y, z, a, b, f, rot, roof, wall| {
             make(
                 &cube,
@@ -1263,7 +1321,6 @@ pub fn setup(
             )
         };
         let h = interior::wall_height(d, j);
-        let duplex = d.rooms.iter().any(|o| o.parent == j && o.z > r.z);
         if r.z == 0. {
             block(
                 0x596069,
@@ -1303,7 +1360,7 @@ pub fn setup(
             for sign in [-1., 1.] {
                 if gap > 0. {
                     block(
-                        CREAM,
+                        TRIM,
                         offset + sign * gap / 2.,
                         h / 2.,
                         l / 2.,
@@ -1314,20 +1371,6 @@ pub fn setup(
                         false,
                         true,
                     );
-                }
-                if !duplex {
-                    block(
-                        roof_colour(paint, j),
-                        sign * w * 0.25,
-                        h + w * 0.052,
-                        0.,
-                        w * 0.54,
-                        0.38,
-                        l + 1.2,
-                        -sign * 0.21,
-                        true,
-                        false,
-                    )
                 }
             }
             if gap > 0. {
@@ -1345,7 +1388,7 @@ pub fn setup(
                 );
             }
         }
-        if duplex {
+        if d.rooms.iter().any(|o| o.parent == j && o.z > r.z) {
             for k in 0..16 {
                 let a = k as f32;
                 block(

@@ -20,7 +20,6 @@ const CONTRAST: f32 = 1.0;
 
 /// Cutaway finishes. The joints show the darker timber beneath the boards.
 pub const LIMEWASH: u32 = 0xe5dfca;
-pub const TRIM: [u32; 4] = [CREAM, 0x4d8686, 0xd9cfb5, 0x354959];
 pub const WALL_CAP: u32 = 0x826b55;
 pub const HOME_BOARDS: [u32; 4] = [0xa57e60, 0xac8667, 0x9f795c, 0xa98163];
 pub const WORN_BOARDS: [u32; 4] = [0xa3927b, 0xa99882, 0x9d8c77, 0xa69581];
@@ -29,7 +28,7 @@ pub const WOOD: u32 = 0xa6714a;
 pub const CREAM: u32 = 0xf6e2be;
 pub const SLATE: u32 = 0x2f4558;
 /// House paints, weathered: brick, ochre, grey teal, harbour blue, oxblood,
-/// lime wash. Roof choice in `scene::roof_colour` depends on this order.
+/// lime wash.
 pub const PAINT: [u32; 6] = [0xa8503e, 0xc29a52, 0x4f7f7c, 0x5f84a2, 0x84403c, 0xd8cfb4];
 
 /// Resident identity colours, worn only as cloth (coat, smock or scarf):

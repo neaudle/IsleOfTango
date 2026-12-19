@@ -48,6 +48,7 @@ SCENES = {
     "island": (42, 5100, ["--capture-town", "10000", "-1500", "34000"], "town.png"),
     "village": (42, 5100, ["--capture-town", "600", "400", "1800"], "town.png"),
     "street": (42, 5100, ["--capture-town", "560", "330", "140"], "town.png"),
+    "shop-street": (42, 5100, ["--capture-town", "260", "100", "140"], "town.png"),
     "harbor": (42, 5100, ["--capture-harbor"], "harbor.png"),
     "house": (42, 5100, ["--capture-building", "home", "3", "110", "0.7"], "town.png"),
     # The same home as `house`, close enough (span under 45) that the preview
