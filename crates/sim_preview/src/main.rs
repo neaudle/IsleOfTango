@@ -6,6 +6,7 @@ mod bridge;
 mod cast;
 mod cast_data;
 mod cc0;
+mod ferry;
 mod figure;
 mod furniture;
 mod goods;
@@ -44,6 +45,7 @@ struct View {
     tilt: f32,
     selected: usize,
     room: Option<usize>,
+    ferry: Option<ferry::Crossing>,
     follow: bool,
     inspect: bool,
     floor: usize,
@@ -76,6 +78,7 @@ impl Default for View {
             tilt: 0.67,
             selected: 0,
             room: None,
+            ferry: None,
             follow: false,
             inspect: false,
             floor: 1,
@@ -122,6 +125,7 @@ impl View {
         self.yaw = 0.;
         self.tilt = 0.9;
         self.follow = false;
+        self.ferry = None;
         self.inspect = false;
         self.room = None;
         self.roofs = true;
@@ -135,6 +139,7 @@ impl View {
         self.yaw = -0.52;
         self.tilt = 0.69;
         self.follow = false;
+        self.ferry = None;
         self.inspect = false;
         self.room = None;
         self.roofs = true;
@@ -230,6 +235,7 @@ fn main() {
                 setup,
                 interior::build,
                 boat::build,
+                ferry::build,
                 build_roads,
                 smoke::build,
                 lights::build.after(interior::build),
@@ -252,7 +258,7 @@ fn main() {
                 refresh_roads,
                 terrain::narrow_roads,
                 terrain::repaint,
-                (animate, boat::update).chain(),
+                (animate, boat::update, ferry::update).chain(),
                 activity::swing,
                 activity::carry,
                 smoke::rise,
@@ -354,7 +360,9 @@ fn capture(
         return;
     }
     let chart = args.iter().any(|s| s == "--capture-chart");
-    let resident = arg_after(&args, "--capture-resident")
+    let capture_ferry = arg_after(&args, "--capture-ferry");
+    let resident = capture_ferry
+        .or_else(|| arg_after(&args, "--capture-resident"))
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
     if *frame == 1 && args.iter().any(|s| s == "--list-carriers") {
@@ -647,7 +655,19 @@ fn capture(
                 };
                 v.roofs = false;
             }
-            let _ = feed.input.try_send(Cmd::Select(i));
+            if capture_ferry.is_some() {
+                let Some((s, _)) = feed.fleet.passenger(i) else {
+                    eprintln!(
+                        "Resident {i} has no live ferry at minute {}",
+                        feed.view.minute
+                    );
+                    exit.write(AppExit::error());
+                    return;
+                };
+                panel::follow_ferry(&mut v, &feed, s);
+            } else {
+                let _ = feed.input.try_send(Cmd::Select(i));
+            }
         }
         if *frame == 35 && !args.iter().any(|s| s == "--sequence") {
             commands
@@ -658,6 +678,8 @@ fn capture(
                     "target/roads.png"
                 } else if chart {
                     "target/chart.png"
+                } else if capture_ferry.is_some() {
+                    "target/ferry.png"
                 } else {
                     "target/resident.png"
                 }));
@@ -805,6 +827,7 @@ fn control(
             let _ = feed.input.try_send(Cmd::Rate(speed));
         }
         if keys.just_pressed(KeyF) {
+            v.ferry = None;
             v.room = None;
             v.inspect = true;
             v.follow = true;
@@ -812,6 +835,7 @@ fn control(
         }
         if keys.just_pressed(Escape) {
             v.inspect = false;
+            v.ferry = None;
             v.room = None;
             v.follow = false;
         }
@@ -833,17 +857,29 @@ fn control(
     if !v.pointer {
         v.zoom = (v.zoom * (-scroll.delta.y.clamp(-6., 6.) * 0.16).exp()).clamp(7., 45000.)
     }
+    // The boat selection expires with this exact sailing. Following then
+    // continues ashore with the selected passenger.
+    v.ferry = v.ferry.filter(|id| feed.fleet.live.contains_key(id));
+    let alpha = 1. - (-12. * dt).exp();
     if v.follow {
-        v.aim = location(&feed, v.selected);
-        v.floor = usize::from(v.aim.y > 1.);
-        v.aim.y += if feed.data.people[v.selected].machine.is_some() {
-            5.6
+        if let Some(id) = v.ferry {
+            v.aim = feed.fleet.live[&id].deck() + Vec3::Y;
         } else {
-            1.0
+            v.aim = location(&feed, v.selected);
+            v.floor = usize::from(v.aim.y > 1.);
+            v.aim.y += if feed.data.people[v.selected].machine.is_some() {
+                5.6
+            } else {
+                1.0
+            };
         }
     }
-    let alpha = 1. - (-12. * dt).exp();
-    v.focus = v.focus.lerp(v.aim, alpha);
+    // A camera easing toward a moving ferry can lag by several boat lengths.
+    if v.follow && (v.ferry.is_some() || feed.fleet.passenger(v.selected).is_some()) {
+        v.focus = v.aim;
+    } else {
+        v.focus = v.focus.lerp(v.aim, alpha);
+    }
     v.span += (v.zoom - v.span) * alpha;
     let (mut camera, mut proj) = cam.into_inner();
     *camera = main_camera_transform(&v, &mut proj);
@@ -919,6 +955,7 @@ mod tests {
             floor: 0,
             follow: true,
             roofs: false,
+            ferry: None,
             selected: 3,
             room: Some(2),
             inspect: true,
@@ -1093,6 +1130,9 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let a = &f.poses[i];
     let d = &feed.data;
     if a.act == Act::Travel {
+        if let Some(ride) = feed.fleet.pose(d, i) {
+            return ride;
+        }
         let (point, h) = d.leg(a.room, a.target).sample(progress(f, a));
         if boat::on_sea_leg(d, a) {
             let mut at = world(point);
@@ -1100,13 +1140,12 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             at.y = -2.7;
             return (at, Some(h), false);
         }
-        // Residents the kernel sent off together (same leg, destination and
-        // departure minute) walk abreast rather than through one another.
+        // Walk abreast on a shared leg, even when passengers leaving the
+        // same landing have different final destinations.
         let party: Vec<usize> = (0..f.poses.len())
             .filter(|&k| {
                 let b = &f.poses[k];
-                b.act == Act::Travel
-                    && (b.room, b.target, b.dest, b.start) == (a.room, a.target, a.dest, a.start)
+                b.act == Act::Travel && (b.room, b.target, b.start) == (a.room, a.target, a.start)
             })
             .collect();
         let side = if party.len() > 1 {
@@ -1269,12 +1308,13 @@ fn animate(
         } else {
             1.24
         };
-        tr.scale = if boat::on_sea_leg(d, a) {
+        let ferry = feed.fleet.passenger(i).is_some();
+        tr.scale = if boat::on_sea_leg(d, a) || ferry {
             Vec3::ONE
         } else {
             Vec3::splat(base * (v.span / 90.).max(1.).powf(0.75).min(7.))
         };
-        tr.translation = p + Vec3::Y * (0.19 + h);
+        tr.translation = p + Vec3::Y * (if ferry { 0. } else { 0.19 } + h);
         tr.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
     }
     for (l, mut tr) in &mut limbs {

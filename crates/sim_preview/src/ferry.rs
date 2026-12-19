@@ -1,0 +1,670 @@
+//! Each hull represents the active kernel Travel actions with the same ferry
+//! service, direction, start and end. Those fields survive save and restore.
+//! The kernel admits riders independently. A change in wind closes new
+//! departures while existing crossings continue.
+use crate::{
+    bridge::{Feed, Frame, Pose},
+    scene, water,
+};
+use bevy::{gltf::GltfAssetLabel, prelude::*};
+use sim_core::{Act, Content, Leg};
+use std::collections::BTreeMap;
+
+#[derive(Component, Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub struct Crossing {
+    pub service: usize,
+    pub from: usize,
+    pub to: usize,
+    pub start: u64,
+    pub end: u64,
+}
+
+impl Crossing {
+    fn read(d: &Content, minute: u64, p: &Pose) -> Option<Self> {
+        if p.act != Act::Travel || p.boat.is_some() || !(p.start..p.end).contains(&minute) {
+            return None;
+        }
+        Some(Self {
+            service: d.ferry_between(p.room, p.target)?,
+            from: p.room,
+            to: p.target,
+            start: p.start,
+            end: p.end,
+        })
+    }
+}
+
+// Metres above the waterline. The two main harbours already have timber piers.
+// The island service has separate landing rooms, with no pier mesh at either.
+const DECK: f32 = 1.85;
+const BEAM: f32 = 5.2;
+const OFFSET: f32 = 8.5;
+
+fn pier_head(d: &Content, room: usize) -> Vec3 {
+    let anchor = crate::world(d.anchor(room));
+    let length = match d.rooms[room].key.as_str() {
+        "bay-isle-pier" => 260.,
+        "kitt-ferry" => 100.,
+        _ => 147.,
+    };
+    (anchor - Vec3::X * length).with_y(scene::deck_top())
+}
+
+// The Lantern Bay basin is separated from the channel by a shallow sill.
+// Carry the boarding walk over it on piles instead of cutting the bank.
+fn pier(d: &Content, room: usize) -> Vec3 {
+    let head = pier_head(d, room);
+    if d.rooms[room].key == "bay-ferry" {
+        head + Vec3::Z * 120.
+    } else {
+        head
+    }
+}
+
+fn berth(d: &Content, room: usize) -> Vec3 {
+    (pier(d, room) + Vec3::Z * OFFSET).with_y(water::LEVEL)
+}
+
+// The kernel leg is a straight line through the hills. Follow the southern
+// passage cut by geography::base_relief, entering both slips from open water.
+fn lane(d: &Content, service: usize) -> Leg {
+    let a = berth(d, d.rooms[service].parent);
+    let b = berth(d, service);
+    let mut points = vec![a, a - Vec3::X * 6.];
+    if d.rooms[service].key == "bay-ferry" {
+        points.extend([
+            Vec3::new(a.x - 23., 0., 430.),
+            Vec3::new(a.x - 23., 0., 680.),
+        ]);
+        for i in 0..=40 {
+            let t = i as f32 / 40.;
+            points.push(Vec3::new(
+                a.x + (b.x - a.x) * t,
+                0.,
+                1100. + 7400. * (t * std::f32::consts::PI).sin(),
+            ));
+        }
+        points.extend([
+            Vec3::new(b.x - 23., 0., 680.),
+            Vec3::new(b.x - 30., 0., b.z + 28.),
+        ]);
+    } else {
+        points.extend([
+            Vec3::new(a.x - 120., 0., a.z + 360.),
+            Vec3::new(b.x - 100., 0., b.z - 480.),
+        ]);
+    }
+    points.extend([b - Vec3::X * 6., b]);
+    Leg::new(
+        points
+            .into_iter()
+            .map(|p| [p.x as f64, p.z as f64, water::LEVEL as f64])
+            .collect(),
+    )
+}
+
+pub struct Sailing {
+    pub id: Crossing,
+    pub riders: Vec<usize>,
+    pub hull: Transform,
+    pub progress: f32,
+    // Distance through the boarding walk, reversed at the receiving dock.
+    aboard: f32,
+    approaching: bool,
+}
+
+impl Sailing {
+    fn new(id: Crossing, lane: &Leg, now: f64) -> Self {
+        let duration = (id.end - id.start) as f64;
+        let elapsed = now - id.start as f64;
+        let dwell = 1_f64.min(duration / 3.);
+        let t = ((elapsed - dwell) / (duration - 2. * dwell)).clamp(0., 1.);
+        // Ease out of the berth and slow down again for the gangway.
+        let progress = t * t * (3. - 2. * t);
+        let reverse = id.from == id.service;
+        let u = if reverse { 1. - progress } else { progress };
+        let (point, _) = lane.sample(u);
+        // Look ahead and astern to turn through the bends at the pier heads.
+        let reach = 5. / lane.length();
+        let tangent =
+            crate::world(lane.sample(u + reach).0) - crate::world(lane.sample(u - reach).0);
+        let forward = if reverse { -tangent } else { tangent };
+        let yaw = forward.x.atan2(forward.z);
+        Self {
+            id,
+            riders: vec![],
+            progress: progress as f32,
+            hull: Transform::from_translation(crate::world(point))
+                .with_rotation(Quat::from_rotation_y(yaw)),
+            approaching: false,
+            aboard: (elapsed.min(duration - elapsed) / dwell).clamp(0., 1.) as f32,
+        }
+    }
+
+    pub fn dock(&self) -> Option<usize> {
+        if self.progress == 0. {
+            Some(self.id.from)
+        } else if self.progress == 1. {
+            Some(self.id.to)
+        } else {
+            None
+        }
+    }
+
+    fn moored(&self) -> Option<usize> {
+        self.dock().filter(|_| !self.approaching)
+    }
+
+    pub fn phase(&self) -> &'static str {
+        match self.dock() {
+            Some(room) if room == self.id.from => "Boarding ferry",
+            Some(_) => "Disembarking",
+            None => "Ferry under way",
+        }
+    }
+
+    pub fn deck(&self) -> Vec3 {
+        self.hull.translation + Vec3::Y * DECK
+    }
+
+    fn ramp(&self) -> (Vec3, Vec3) {
+        let outer = self.deck() - Vec3::Z * (BEAM / 2.);
+        let inner =
+            (self.deck() - Vec3::Z * (OFFSET - scene::PIER_WIDTH / 2.)).with_y(scene::deck_top());
+        (inner, outer)
+    }
+
+    fn rider(&self, d: &Content, rank: usize) -> (Vec3, Option<f64>, bool) {
+        let row = rank / 4;
+        let width = (self.riders.len() - row * 4).min(4);
+        let side = (rank % 4) as f32 - (width - 1) as f32 * 0.5;
+        let spot =
+            self.hull
+                .transform_point(Vec3::new(side * 1.12, DECK, -1.12 - row as f32 * 1.18));
+        let forward = self.hull.rotation * Vec3::Z;
+        if let Some(room) = self.dock()
+            && self.aboard < 1.
+        {
+            let (inner, outer) = self.ramp();
+            // File through the gate in pairs. On the pier keep to two lanes.
+            let column = if self.riders.len() == 1 {
+                0.
+            } else {
+                (rank % 2) as f32 - 0.5
+            };
+            let lane = Vec3::Z * column;
+            let gate = Vec3::X * column * 0.85;
+            let start = crate::world(d.anchor(room)).with_y(scene::deck_top());
+            let head = pier_head(d, room);
+            let foot = pier(d, room);
+            let delay = (rank / 2) as f32 * 0.018;
+            let t = ((self.aboard - delay) / (1. - delay)).max(0.);
+            let (a, b, u) = if t < 0.8 {
+                let corner =
+                    0.8 * start.distance(head) / (start.distance(head) + head.distance(foot));
+                if t < corner {
+                    (start + lane, head + lane, t / corner)
+                } else {
+                    (head + lane, foot + gate, (t - corner) / (0.8 - corner))
+                }
+            } else if t < 0.85 {
+                (
+                    if head == foot {
+                        foot + lane
+                    } else {
+                        foot + gate
+                    },
+                    inner + gate,
+                    (t - 0.8) / 0.05,
+                )
+            } else if t < 0.92 {
+                (inner + gate, outer + gate, (t - 0.85) / 0.07)
+            } else {
+                (outer + gate, spot, (t - 0.92) / 0.08)
+            };
+            let dir = if room == self.id.from { b - a } else { a - b };
+            return (a.lerp(b, u), Some(dir.z.atan2(dir.x) as f64), true);
+        }
+        (spot, Some(forward.z.atan2(forward.x) as f64), false)
+    }
+}
+
+#[derive(Default)]
+pub struct Fleet {
+    lanes: BTreeMap<usize, Leg>,
+    pub live: BTreeMap<Crossing, Sailing>,
+}
+
+impl Fleet {
+    // Sample once per render frame. At high simulation speeds sampling the clock
+    // again per figure would put even adjacent riders metres behind the deck.
+    pub fn refresh(&mut self, d: &Content, f: &Frame) {
+        let now = f.visual_time();
+        self.live.clear();
+        for (i, p) in f.poses.iter().enumerate() {
+            if let Some(id) = Crossing::read(d, f.minute, p) {
+                let lane = self
+                    .lanes
+                    .entry(id.service)
+                    .or_insert_with(|| lane(d, id.service));
+                self.live
+                    .entry(id)
+                    .or_insert_with(|| Sailing::new(id, lane, now))
+                    .riders
+                    .push(i);
+            }
+        }
+        // Consecutive departures can be a minute apart. While the next
+        // riders are still walking along the pier, bring their launch in
+        // from astern, clear of the one casting off. Reverse on arrival.
+        for s in self.live.values_mut() {
+            let Some(room) = s.dock() else { continue };
+            if s.aboard >= 0.8 {
+                continue;
+            }
+            let outbound = room == s.id.from;
+            let busy = f.poses.iter().any(|p| {
+                Crossing::read(d, f.minute, p).is_some_and(|other| {
+                    if outbound {
+                        other.from == room && other.start + 1 == s.id.start
+                    } else {
+                        other.to == room && other.end == s.id.end + 1
+                    }
+                })
+            });
+            if busy {
+                let t = s.aboard / 0.8;
+                s.approaching = true;
+                s.hull.translation += Vec3::new(16., 0., 12.) * (1. - t * t * (3. - 2. * t));
+            }
+        }
+    }
+
+    pub fn passenger(&self, i: usize) -> Option<(&Sailing, usize)> {
+        self.live
+            .values()
+            .find_map(|s| s.riders.iter().position(|&j| i == j).map(|rank| (s, rank)))
+    }
+
+    pub fn pose(&self, d: &Content, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
+        self.passenger(i).map(|(s, rank)| s.rider(d, rank))
+    }
+}
+
+type Part = (Mesh3d, MeshMaterial3d<StandardMaterial>, Transform);
+#[derive(Resource)]
+pub struct Launch {
+    body: Vec<Part>,
+    wake: Vec<Part>,
+    plank: Part,
+}
+
+fn beam(a: Vec3, b: Vec3, width: f32, depth: f32) -> Transform {
+    Transform::from_translation(a.midpoint(b))
+        .with_rotation(Quat::from_rotation_arc(Vec3::Z, (b - a).normalize()))
+        .with_scale(Vec3::new(width, depth, a.distance(b)))
+}
+
+pub fn build(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    server: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let cube = meshes.add(Cuboid::default());
+    let ring = meshes.add(Torus::new(0.22, 0.38));
+    // Kenney Pirate Kit (CC0, assets/LICENSES.md). Load just the hull primitive,
+    // leaving the separate oars behind. Its bow points along local +Z.
+    let hull = server.load(
+        GltfAssetLabel::Primitive {
+            mesh: 0,
+            primitive: 0,
+        }
+        .from_asset("models/kenney/pirate/boat-row-large.glb"),
+    );
+    let mut paints = BTreeMap::new();
+    let mut part = |mesh: &Handle<Mesh>, paint, transform| {
+        let mat = paints
+            .entry(paint)
+            .or_insert_with(|| mats.add(crate::style::color(paint)));
+        (Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), transform)
+    };
+    let mut body = vec![part(
+        &hull,
+        0x235359,
+        Transform::from_xyz(0., -1.1, 0.).with_scale(Vec3::new(BEAM / 1.428, 4.6, 4.8)),
+    )];
+    let mut block = |c, x, y, z, w, h, l| {
+        body.push(part(
+            &cube,
+            c,
+            Transform::from_xyz(x, y + DECK, z).with_scale(Vec3::new(w, h, l)),
+        ))
+    };
+    // Open afterdeck, cream wheelhouse, glazed band with window mullions,
+    // a red cap and a short stack. Leave gates clear on both sides amidships.
+    let cream = crate::style::CREAM;
+    let red = 0xb74732;
+    let dark = 0x243c49;
+    block(0xb7966c, 0., -0.1, -1.18, 4.96, 0.2, 8.95);
+    block(cream, 0., 0.52, 2.48, 3.45, 1.04, 2.72);
+    block(dark, 0., 1.52, 2.48, 3.35, 0.96, 2.62);
+    block(red, 0., 2.1, 2.48, 3.86, 0.22, 3.12);
+    block(dark, 0., 2.66, 1.65, 0.58, 0.96, 0.58);
+    block(cream, 0., 2.87, 1.65, 0.6, 0.17, 0.6);
+    block(cream, 0., 0.9, -5.48, 4.8, 0.09, 0.09);
+    for sign in [-1., 1.] {
+        for z in [1.17, 2.48, 3.79] {
+            block(cream, sign * 1.67, 1.5, z, 0.13, 1., 0.13);
+        }
+        for z in [1.17, 3.79] {
+            block(cream, sign * 0.56, 1.5, z, 0.12, 1., 0.12);
+        }
+        for z in [-5.48, -3.2, -0.84, 0.84, 2.94] {
+            block(cream, sign * 2.36, 0.45, z, 0.09, 0.9, 0.09);
+        }
+        for (z, len) in [(-3.16, 4.73), (1.89, 2.2)] {
+            block(cream, sign * 2.36, 0.9, z, 0.1, 0.1, len);
+        }
+        block(red, sign * 2.59, -0.23, -1.33, 0.08, 0.28, 8.62);
+    }
+    let mut wake = vec![];
+    for s in [-1., 1.] {
+        body.push(part(
+            &ring,
+            0xec692e,
+            Transform::from_xyz(2.47 * s, DECK + 0.59, -3.2)
+                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+        ));
+        for z in [-4.8, -1.5, 2.] {
+            body.push(part(
+                &ring,
+                0x212830,
+                Transform::from_xyz(2.61 * s, 0.94, z)
+                    .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+            ));
+        }
+        wake.push(part(
+            &cube,
+            0xb1d5cf,
+            beam(
+                Vec3::new(s * 1.9, 0.07, -4.8),
+                Vec3::new(s * 3.8, 0.07, -13.),
+                0.24,
+                0.08,
+            ),
+        ));
+    }
+
+    // Timber walkways reach from the authored landing rooms (or existing
+    // pier head at Lantern Bay) across the shallows. No terrain changes.
+    for (j, room) in feed.data.rooms.iter().enumerate() {
+        let end = pier(&feed.data, j);
+        let (start, direction) = match room.key.as_str() {
+            "bay-ferry" => (
+                pier_head(&feed.data, j) + Vec3::Z * scene::PIER_WIDTH / 2.,
+                Vec3::Z,
+            ),
+            "bay-isle-pier" | "kitt-ferry" => (
+                crate::world(feed.data.anchor(j)).with_y(scene::deck_top()),
+                Vec3::NEG_X,
+            ),
+            _ => continue,
+        };
+        let a = start - Vec3::Y * 0.22;
+        let b = end - Vec3::Y * 0.22 + direction * scene::PIER_WIDTH / 2.;
+        commands.spawn(part(&cube, 0x937961, beam(a, b, scene::PIER_WIDTH, 0.44)));
+        let across = direction.cross(Vec3::Y);
+        for x in (0..(a.distance(b) as usize)).step_by(10) {
+            for side in [-2.65, 2.65] {
+                commands.spawn(part(
+                    &cube,
+                    0x574639,
+                    Transform::from_translation(
+                        b - direction * x as f32 - Vec3::Y * 4. + across * side,
+                    )
+                    .with_scale(Vec3::new(0.5, 8., 0.5)),
+                ));
+            }
+        }
+    }
+    let plank = part(&cube, 0xd4b583, Transform::default());
+    commands.insert_resource(Launch { body, wake, plank });
+}
+
+// Keep the hull entity across docking and departure. Only its fittings
+// change at the berth: a lowered gangway in place of the trailing wake.
+#[derive(Component)]
+pub struct Fittings(Option<usize>);
+
+impl Launch {
+    fn fit(&self, c: &mut ChildSpawnerCommands, s: &Sailing) {
+        if s.moored().is_some() {
+            let (a, b) = s.ramp();
+            let mut tr = beam(a, b, 1.58, 0.14);
+            tr.translation.y -= 0.07;
+            let mut plank = self.plank.clone();
+            plank.2 = GlobalTransform::from(tr).reparented_to(&GlobalTransform::from(s.hull));
+            c.spawn(plank);
+        } else {
+            for part in &self.wake {
+                c.spawn(part.clone());
+            }
+        }
+    }
+}
+
+pub fn update(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    model: Res<Launch>,
+    mut boats: Query<(Entity, &Crossing, &mut Transform, &Children)>,
+    mut fittings: Query<&mut Fittings>,
+) {
+    for (e, id, mut tr, children) in &mut boats {
+        let Some(s) = feed.fleet.live.get(id) else {
+            commands.entity(e).despawn();
+            continue;
+        };
+        *tr = s.hull;
+        for child in children.iter() {
+            if let Ok(mut gear) = fittings.get_mut(child)
+                && gear.0 != s.moored()
+            {
+                gear.0 = s.moored();
+                commands
+                    .entity(child)
+                    .despawn_children()
+                    .with_children(|c| model.fit(c, s));
+            }
+        }
+    }
+    for (id, s) in &feed.fleet.live {
+        if boats.iter().any(|(_, old, _, _)| old == id) {
+            continue;
+        }
+        commands
+            .spawn((*id, s.hull, Visibility::Inherited))
+            .with_children(|c| {
+                for part in &model.body {
+                    c.spawn(part.clone());
+                }
+                c.spawn((
+                    Fittings(s.moored()),
+                    Transform::default(),
+                    Visibility::Inherited,
+                ))
+                .with_children(|c| model.fit(c, s));
+            });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim_core::{Sim, VILLAGE};
+
+    #[test]
+    fn ferry_lanes_connect_the_served_docks_by_water() {
+        let feed = Feed::at(42, 0);
+        let d = &feed.data;
+        for (i, room) in d
+            .rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| matches!(r.portal, sim_core::Portal::Ferry))
+        {
+            let path = lane(d, i);
+            assert_eq!(crate::world(path.sample(0.).0), berth(d, room.parent));
+            assert_eq!(crate::world(path.sample(1.).0), berth(d, i));
+            let steps = (path.length() / 3.).ceil() as usize;
+            for j in 0..=steps {
+                let ([x, z, y], _) = path.sample(j as f64 / steps as f64);
+                let ground = crate::terrain::surface(&feed.ground, x, z);
+                assert!(ground < y, "{} aground at {x}, {z} ({ground})", room.key);
+            }
+        }
+    }
+
+    fn display(app: &mut App, sim: &Sim, fraction: f64) {
+        let mut frame = Frame::read(sim, 9);
+        frame.fraction = fraction;
+        {
+            let mut feed = app.world_mut().resource_mut::<Feed>();
+            let Feed {
+                data, view, fleet, ..
+            } = &mut *feed;
+            *view = std::sync::Arc::new(frame);
+            fleet.refresh(data, view);
+        }
+        app.update();
+        let world = app.world_mut();
+        let mut boats = world.query::<(&Crossing, &Transform)>();
+        let feed = world.resource::<Feed>();
+        let mut remaining: std::collections::BTreeSet<_> =
+            feed.fleet.live.keys().copied().collect();
+        for (id, tr) in boats.iter(world) {
+            assert!(remaining.remove(id), "unexpected or duplicate hull {id:?}");
+            assert_eq!(feed.fleet.live[id].hull, *tr);
+        }
+        assert!(remaining.is_empty(), "missing hulls {remaining:?}");
+    }
+
+    #[test]
+    fn ferry_shares_only_one_departure_and_returns_both_riders_to_land() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            bevy::mesh::MeshPlugin,
+        ))
+        .init_asset::<StandardMaterial>()
+        .insert_resource(Feed::at(42, 0))
+        .add_systems(Startup, build)
+        .add_systems(Update, update);
+        // Two people on the same route a minute apart have separate boats.
+        sim.advance(1184);
+        display(&mut app, &sim, 0.);
+        let fleet = &app.world().resource::<Feed>().fleet;
+        let first = fleet.passenger(48).unwrap().0;
+        let next = fleet.passenger(47).unwrap().0;
+        assert!(first.deck().distance(next.deck()) > 14.);
+        assert!(next.moored().is_none());
+        sim.advance(1190);
+        display(&mut app, &sim, 0.);
+        let fleet = &app.world().resource::<Feed>().fleet;
+        assert_eq!(fleet.live.len(), 2);
+        assert_ne!(
+            fleet.passenger(47).unwrap().0.id,
+            fleet.passenger(48).unwrap().0.id
+        );
+        sim.advance(8522);
+        display(&mut app, &sim, 0.);
+        let feed = app.world().resource::<Feed>();
+        let island = feed.fleet.passenger(87).unwrap().0;
+        assert_eq!(feed.data.rooms[island.id.to].key, "kitt-ferry");
+        assert!(!crate::sample_pose(feed, 87).2);
+
+        sim.advance(8551);
+        display(&mut app, &sim, 0.89);
+        let feed = app.world().resource::<Feed>();
+        let s = feed.fleet.passenger(9).unwrap().0;
+        let id = s.id;
+        assert_eq!(s.riders, [9, 31]);
+        assert_eq!(s.dock(), Some(id.from));
+        assert_eq!(s.hull.translation, berth(&feed.data, id.from));
+        let mut view = crate::View::default();
+        crate::panel::follow_ferry(&mut view, feed, s);
+        assert!(view.inspect && view.follow && view.ferry == Some(id));
+        for i in [9, 31] {
+            let (p, _, walking) = crate::sample_pose(feed, i);
+            assert!(walking && p.y > s.deck().y && p.y < scene::deck_top());
+        }
+
+        for minute in 8552..=8586 {
+            sim.advance(minute);
+            display(&mut app, &sim, 0.);
+            let feed = app.world().resource::<Feed>();
+            let s = &feed.fleet.live[&id];
+            assert_eq!(s.riders, [9, 31]);
+            let mut spots = vec![];
+            for i in [9, 31] {
+                let (p, _, walking) = crate::sample_pose(feed, i);
+                assert!(!walking);
+                let local = s.hull.rotation.inverse() * (p - s.deck());
+                assert!(
+                    local.y.abs() < 0.01
+                        && local.x.abs() < BEAM / 2.
+                        && (-5.5..0.).contains(&local.z)
+                );
+                spots.push(p);
+            }
+            assert!(spots[0].distance(spots[1]) > 1.);
+            if minute == 8569 {
+                assert_eq!(s.dock(), None);
+                assert_eq!(s.progress, 0.5);
+                let (state, agents) = sim.snapshot();
+                sim = Sim::restore(state, agents).unwrap();
+                let mut restored = Fleet::default();
+                restored.refresh(&sim.state().data, &Frame::read(&sim, 9));
+                assert_eq!(restored.live[&id].hull, s.hull);
+                assert_eq!(restored.live[&id].riders, s.riders);
+            }
+        }
+        display(&mut app, &sim, 0.115);
+        let feed = app.world().resource::<Feed>();
+        let s = &feed.fleet.live[&id];
+        assert_eq!(s.dock(), Some(id.to));
+        assert_eq!(s.hull.translation, berth(&feed.data, id.to));
+        for i in [9, 31] {
+            let (p, _, walking) = crate::sample_pose(feed, i);
+            assert!(walking && p.y > s.deck().y && p.y < scene::deck_top());
+        }
+        sim.advance(id.end);
+        display(&mut app, &sim, 0.);
+        let feed = app.world().resource::<Feed>();
+        assert!(!feed.fleet.live.contains_key(&id));
+        for i in [9, 31] {
+            assert!(feed.fleet.passenger(i).is_none());
+            assert_eq!(feed.view.poses[i].room, id.to);
+            assert!(crate::location(feed, i).distance(crate::world(feed.data.anchor(id.to))) < 1.);
+        }
+    }
+
+    #[test]
+    fn ferry_has_no_service_during_a_sustained_wind_closure() {
+        let mut sim = Sim::new(42, VILLAGE);
+        for minute in (0..1440 * 10).step_by(180) {
+            sim.advance(minute + 90);
+            if sim.weather().wind_kmh > 48 {
+                let mut fleet = Fleet::default();
+                fleet.refresh(&sim.state().data, &Frame::read(&sim, 0));
+                assert!(fleet.live.is_empty());
+                return;
+            }
+        }
+        panic!("expected a wind closure");
+    }
+}

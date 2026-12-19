@@ -120,6 +120,7 @@ fn weight(system: &str, kind: &str) -> u32 {
 }
 
 fn go(v: &mut View, feed: &Feed, who: usize) {
+    v.ferry = None;
     v.room = None;
     v.selected = who;
     v.inspect = true;
@@ -249,6 +250,7 @@ pub fn ui(
                     if ui.button(format!("★ {}", d.rooms[j].name)).clicked() {
                         v.inspect = true;
                         v.follow = false;
+                        v.ferry = None;
                         v.room = Some(j);
                         v.aim = center(&d.rooms[j]);
                         v.zoom = 40.;

@@ -251,7 +251,7 @@ fn pier_centre(origin_x: f32) -> Vec3 {
 }
 
 /// Height of the pier's walking surface (top of the deck slab).
-fn deck_top() -> f32 {
+pub(crate) fn deck_top() -> f32 {
     pier_centre(0.).y + PIER_THICKNESS / 2.
 }
 

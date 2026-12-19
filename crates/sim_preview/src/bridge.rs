@@ -240,6 +240,7 @@ pub struct Feed {
     /// The one ground every thing in the scene stands on.
     pub ground: Arc<sim_core::geography::ground::Ground>,
     pub view: Arc<Frame>,
+    pub fleet: crate::ferry::Fleet,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<Arc<Frame>>>,
 }
@@ -248,6 +249,7 @@ impl Feed {
         if let Ok(f) = self.latest.try_lock() {
             self.view = f.clone()
         }
+        self.fleet.refresh(&self.data, &self.view);
     }
     pub fn at(seed: u64, minute: u64) -> Self {
         let mut sim = Sim::new(seed, VILLAGE);
@@ -347,7 +349,10 @@ impl Feed {
             }
         });
         let ground = Arc::new(sim_core::geography::ground::Ground::new(seed, &data));
+        let mut fleet = crate::ferry::Fleet::default();
+        fleet.refresh(&data, &view);
         Self {
+            fleet,
             seed,
             data,
             network,

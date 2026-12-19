@@ -15,6 +15,7 @@ fn label(p: &egui::Painter, at: Pos2, text: &str, c: C) {
     p.galley(rect.min, g, c);
 }
 fn select(v: &mut View, feed: &Feed, i: usize) {
+    v.ferry = None;
     v.room = None;
     v.selected = i;
     v.inspect = true;
@@ -514,6 +515,7 @@ pub fn panel(
                         && let Some(j) = best
                     {
                         v.inspect = true;
+                        v.ferry = None;
                         v.room = Some(j);
                         focus(v, center(&d.rooms[j]), 40.);
                     }
@@ -773,9 +775,36 @@ pub fn panel(
         }
     }
     if let Some(j) = room_hit {
+        v.ferry = None;
         v.room = Some(j);
         v.inspect = true;
         v.follow = false;
+    }
+    // Project the hull centreline so the bow and stern are clickable too.
+    let mut boat_hit = None;
+    for s in feed.fleet.live.values() {
+        let bow = s.hull.rotation * Vec3::Z * 5.5;
+        let (Some(a), Some(b)) = (project(s.deck() - bow), project(s.deck() + bow)) else {
+            continue;
+        };
+        if let Some(at) = click {
+            let t = ((at - a).dot(b - a) / (b - a).length_sq().max(1.)).clamp(0., 1.);
+            let label = a.lerp(b, 0.5) + egui::vec2(0., 21.);
+            if at.distance(a + (b - a) * t) < (ctx.content_rect().height() * 2.6 / v.span).max(9.)
+                || (80. ..3000.).contains(&v.span)
+                    && egui::Rect::from_center_size(label, egui::vec2(60., 18.)).contains(at)
+            {
+                boat_hit = Some(s);
+            }
+        }
+        if v.span > 80. && v.span < 3000. {
+            label(
+                &painter,
+                a.lerp(b, 0.5) + egui::vec2(0., 21.),
+                &format!("Ferry · {}", s.riders.len()),
+                GOLD,
+            );
+        }
     }
     let mut nearest = 13.;
     let mut hit = None;
@@ -795,7 +824,7 @@ pub fn panel(
         ) else {
             continue;
         };
-        let selected = v.selected == i && v.room.is_none();
+        let selected = v.selected == i && v.room.is_none() && v.ferry.is_none();
         let line = |p, col| {
             if let Some(b) = project(p) {
                 painter.line_segment([c, b], (1.3, col));
@@ -888,7 +917,12 @@ pub fn panel(
                 if !txt.is_empty() {
                     txt.push_str(" · ");
                 }
-                txt.push_str(why::act_word(a.act))
+                let activity = if let Some((s, _)) = feed.fleet.passenger(i) {
+                    s.phase()
+                } else {
+                    why::act_word(a.act)
+                };
+                txt.push_str(activity)
             }
             label(
                 &painter,
@@ -899,7 +933,11 @@ pub fn panel(
             labels.push(c)
         }
     }
-    if let Some(i) = hit {
+    if let Some(s) = boat_hit
+        && (hit.is_none() || v.span > 80.)
+    {
+        follow_ferry(v, &feed, s);
+    } else if let Some(i) = hit {
         select(v, &feed, i)
     }
     Ok(())
@@ -1050,12 +1088,59 @@ fn follow_command_quotes_resident_name() {
     );
 }
 
+pub(crate) fn follow_ferry(v: &mut View, feed: &Feed, s: &ferry::Sailing) {
+    select(v, feed, s.riders[0]);
+    v.ferry = Some(s.id);
+    v.atlas = false;
+    v.follow = true;
+    v.zoom = 18.;
+    v.span = v.zoom;
+    v.tilt = 0.65;
+    v.yaw = 0.76;
+    v.aim = s.deck() + Vec3::Y;
+    v.focus = v.aim;
+}
+
+fn inspect_ferry(ui: &mut egui::Ui, v: &mut View, feed: &Feed, s: &ferry::Sailing) {
+    let id = s.id;
+    let d = &feed.data;
+    let town = |r| &d.settlements[d.district(r)].name;
+    ui.heading("Passenger ferry");
+    ui.strong(format!("{} → {}", town(id.from), town(id.to)));
+    ui.label(format!(
+        "{} {} → {} {}",
+        d.rooms[id.from].name,
+        time_of_day(id.start),
+        d.rooms[id.to].name,
+        time_of_day(id.end)
+    ));
+    let phase = s.phase();
+    ui.add(
+        egui::ProgressBar::new(s.progress)
+            .text(format!("{phase} · {} min left", id.end - feed.view.minute)),
+    );
+    ui.checkbox(&mut v.follow, "Follow ferry");
+    ui.separator();
+    ui.strong(format!("Passengers ({})", s.riders.len()));
+    for &i in &s.riders {
+        if ui
+            .link(&d.people[i].name)
+            .on_hover_text("Follow this passenger ashore")
+            .clicked()
+        {
+            select(v, feed, i);
+            v.follow = true;
+        }
+    }
+}
+
 fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     let f = &feed.view;
     egui::SidePanel::right("detail").default_width(320.).min_width(300.).show(ctx,|ui|{
 ui.horizontal(|ui|{ui.heading("Inspect");if ui.button("Close").clicked(){v.inspect=false}});
 egui::ScrollArea::vertical().show(ui,|ui|{
+if let Some(s) = v.ferry.and_then(|id| feed.fleet.live.get(&id)) { inspect_ferry(ui,v,feed,s); return; }
 egui::ComboBox::from_id_salt("pick").selected_text(&d.people[v.selected].name).show_ui(ui,|ui|{
 for p in &d.people{if ui.selectable_label(p.id==v.selected,&p.name).clicked(){select(v,feed,p.id)}}});
 if let Some(j)=v.room{
@@ -1136,6 +1221,7 @@ ui.horizontal_wrapped(|ui| {
         ctx.copy_text(follow_command(feed.seed, f.minute, &p.name));
     }
 });
+if let Some((s,_)) = feed.fleet.passenger(i) && ui.button("Inspect and follow ferry").clicked() { follow_ferry(v,feed,s); }
 ui.heading(&p.name);ui.label(format!("#{}   {} years   {}\n{} / home {}",i,p.age,d.bodies[p.body].name,p.role,d.rooms[p.home].name));
 if let Some(m)=&p.machine{ui.label(&m.platform);}
 let pos=location(feed,i);ui.label(&d.rooms[a.room].name);
@@ -1336,6 +1422,7 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Go to room").clicked() {
                             focus(v, center(&d.rooms[e.room]), 70.);
+                            v.ferry = None;
                             v.room = Some(e.room);
                             v.inspect = true;
                         }
@@ -1425,23 +1512,6 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
             });
         });
 }
-fn crossing_uses(d: &sim_core::Content, from: usize, to: usize, ferry: usize) -> bool {
-    d.ferry_between(from, to) == Some(ferry)
-}
-
-fn ferry_passengers<'a>(
-    d: &'a sim_core::Content,
-    f: &'a bridge::Frame,
-    ferry: usize,
-) -> impl Iterator<Item = (usize, &'a bridge::Pose)> + 'a {
-    f.poses.iter().enumerate().filter(move |(_, trip)| {
-        trip.act == Act::Travel
-            && trip.start <= f.minute
-            && f.minute < trip.end
-            && crossing_uses(d, trip.room, trip.target, ferry)
-    })
-}
-
 #[test]
 fn atlas_lists_real_ferry_passengers_with_their_destination() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
@@ -1457,7 +1527,7 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
         let d = &sim.state().data;
         let Some(first) = (0..d.people.len()).find(|&i| {
             let a = sim.get(i);
-            a.act == Act::Travel && crossing_uses(d, a.room, a.target, ferry)
+            a.act == Act::Travel && d.ferry_between(a.room, a.target) == Some(ferry)
         }) else {
             continue;
         };
@@ -1473,21 +1543,15 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
                 f.focus.1.end - minute
             )
         );
-        assert_eq!(
-            ferry_passengers(d, &f, ferry)
-                .next()
-                .map(|(i, p)| (i, p.target)),
-            Some((first, expected))
-        );
+        let mut fleet = ferry::Fleet::default();
+        fleet.refresh(d, &f);
+        assert_eq!(fleet.passenger(first).unwrap().0.id.to, expected);
         f.poses[first].end = minute;
-        assert!(!ferry_passengers(d, &f, ferry).any(|(i, _)| i == first));
+        fleet.refresh(d, &f);
+        assert!(fleet.passenger(first).is_none());
         return;
     }
     panic!("expected a crossing in seed 42 during the first four days");
-}
-
-fn sailing_progress(start: u64, end: u64, now: f64) -> f32 {
-    ((now - start as f64) / end.saturating_sub(start).max(1) as f64).clamp(0., 1.) as f32
 }
 
 fn ferry_chart_point(a: Pos2, b: Pos2, t: f32) -> Pos2 {
@@ -1505,12 +1569,9 @@ fn ferry_chart_distinguishes_boarded_crossings_from_local_walks() {
     let d = &sim.state().data;
     let ferry = d.rooms.iter().position(|r| r.key == "bay-ferry").unwrap();
     let other = d.rooms[ferry].parent;
-    assert!(crossing_uses(d, other, ferry, ferry));
-    assert!(crossing_uses(d, ferry, other, ferry));
-    assert!(!crossing_uses(d, ferry, ferry, ferry));
-    assert_eq!(sailing_progress(100, 136, 118.), 0.5);
-    assert_eq!(sailing_progress(100, 136, 99.), 0.);
-    assert_eq!(sailing_progress(100, 136, 200.), 1.);
+    assert_eq!(d.ferry_between(other, ferry), Some(ferry));
+    assert_eq!(d.ferry_between(ferry, other), Some(ferry));
+    assert_eq!(d.ferry_between(ferry, ferry), None);
     let (a, b) = (pos2(0., 10.), pos2(100., 10.));
     assert_eq!(ferry_chart_point(a, b, 0.), a);
     assert!((ferry_chart_point(a, b, 1.).y - b.y).abs() < 0.001);
@@ -1518,6 +1579,7 @@ fn ferry_chart_distinguishes_boarded_crossings_from_local_walks() {
 }
 fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
+    let mut boat = None;
     let mut follow_passenger = None;
     egui::Window::new("Island chart  /  regional context")
         .open(&mut v.atlas)
@@ -1599,7 +1661,7 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 label(&p, c + egui::vec2(0., 15.), name, MINT);
             }
             let weather = &feed.view.weather;
-            let now = feed.view.visual_time();
+
             for (id, room) in d.rooms.iter().enumerate().filter(|(id, room)| {
                 matches!(room.portal, sim_core::Portal::Ferry)
                     && d.district(room.parent) != d.district(*id)
@@ -1629,14 +1691,13 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     lane,
                     egui::Stroke::new(1.5_f32, tint.gamma_multiply(0.70)),
                 ));
-                let passengers: Vec<_> = ferry_passengers(d, &feed.view, id).collect();
-                let aboard = passengers.len();
-                for &(_, trip) in &passengers {
-                    let progress = sailing_progress(trip.start, trip.end, now);
-                    let t = if trip.room == id {
-                        progress
+                let trips = feed.fleet.live.values().filter(|s| s.id.service == id);
+                let aboard: usize = trips.clone().map(|s| s.riders.len()).sum();
+                for s in trips.clone() {
+                    let t = if s.id.from == id {
+                        s.progress
                     } else {
-                        1. - progress
+                        1. - s.progress
                     };
                     let point = ferry_chart_point(a, b, t);
                     p.circle_filled(point, 4., GOLD);
@@ -1662,11 +1723,17 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                         d.settlements[d.district(id)].name
                     ),
                 );
-                if !passengers.is_empty() {
+                for s in trips {
                     ui.horizontal_wrapped(|ui| {
-                        for (resident, trip) in passengers {
+                        if ui
+                            .small_button(format!("Follow {} ferry", time_of_day(s.id.start)))
+                            .clicked()
+                        {
+                            boat = Some(s);
+                        }
+                        for &resident in &s.riders {
                             let name = &d.people[resident].name;
-                            let destination = &d.settlements[d.district(trip.target)].name;
+                            let destination = &d.settlements[d.district(s.id.to)].name;
                             if ui.link(format!("{name} to {destination}"))
                                 .on_hover_text("Follow this passenger")
                                 .clicked()
@@ -1712,8 +1779,12 @@ fn atlas(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 }
             }
         });
+    if let Some(s) = boat {
+        follow_ferry(v, feed, s);
+    }
     if let Some(resident) = follow_passenger {
         select(v, feed, resident);
+        v.zoom = 18.;
         v.atlas = false;
         v.follow = true;
     }
