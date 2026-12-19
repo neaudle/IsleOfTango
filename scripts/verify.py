@@ -181,6 +181,26 @@ def show_unfinished(args, cwd, env, text):
     say("      Unfinished tests:", ", ".join(pending) or "none listed")
 
 
+# The tier `main` is running and the fields of its status file, so run_tests can publish progress
+# into status-<tier>.json without new parameters. None outside `main` (no progress is written).
+CURRENT_TIER = None
+CURRENT_STATUS = {}
+
+
+def publish_progress(label, done, total, live, pending, t0):
+    """Rewrite the current tier's status file with a `progress` object. Never fails the run."""
+    if CURRENT_TIER is None:
+        return
+    progress = dict(phase=label, done=done, total=total,
+                    passed=sum(s[3] for s in live.values()), failed=sum(s[4] for s in live.values()),
+                    elapsed=round(time.monotonic() - t0, 1),
+                    running=[f"{item[0]}/{item[1]}" for item in pending])
+    try:
+        write_status(CURRENT_TIER, state="running", **CURRENT_STATUS, progress=progress)
+    except OSError as error:
+        say(f"[{label}] could not update status file: {error}")
+
+
 def run_tests(exes, filt=None, ignored=False, label="tests"):
     """Run test executables concurrently under one test slot. Returns (ok, rows).
 
@@ -296,6 +316,7 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
                 mark = "TIME" if rc is None else "FAIL" if rc or failed else "ok"
                 out(f"[{label}] {len(rows)}/{len(procs)} {mark} {pkg}/{name} "
                     f"{passed} passed {failed} failed {elapsed:.1f}s")
+                publish_progress(label, len(rows), len(procs), live, pending, t0)
                 if mark != "ok":
                     report_failure(log, text, rc)
             if pending:
@@ -309,6 +330,7 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
                         for pkg, name, log, *_ in pending)
                     out(f"[{label}] {now - t0:.0f}s elapsed, {sum(s[3] for s in done)} passed, "
                         f"{sum(s[4] for s in done)} failed so far; running: {running}")
+                    publish_progress(label, len(rows), len(procs), live, pending, t0)
     say(f"[{label}] {sum(r[2] for r in rows)} passed, {sum(r[3] for r in rows)} failed, wall {time.monotonic() - t0:.1f}s")
     for pkg, name, passed, failed, secs, rc, log in sorted(rows, key=lambda r: -r[4]):
         mark = "TIME" if rc is None else "FAIL" if rc or failed else "ok  "
@@ -402,11 +424,28 @@ def status():
         if os.path.exists(p):
             s = json.load(open(p))
             say(f"{t:<12} {s['state']:<8} {s.get('seconds', 0):6.0f}s  commit {s.get('commit', '?')}  log {s.get('log', '-')}")
+            g = s.get("progress")
+            if s["state"] == "running" and isinstance(g, dict):
+                running = ", ".join(g.get("running") or []) or "none"
+                say(f"{'':<12} {g.get('phase', '?')} {g.get('done', '?')}/{g.get('total', '?')} binaries, "
+                    f"{g.get('passed', 0)} passed {g.get('failed', 0)} failed, {g.get('elapsed', 0):.0f}s; "
+                    f"running {running}")
 
 
 def write_status(tier, **kw):
+    """Write status-<tier>.json atomically: a temporary file in the same directory, then os.replace."""
     os.makedirs(OUT, exist_ok=True)
-    json.dump(kw, open(os.path.join(OUT, f"status-{tier}.json"), "w"))
+    fd, tmp = tempfile.mkstemp(prefix=f".status-{tier}-", suffix=".tmp", dir=OUT)
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(kw, f)
+        os.replace(tmp, os.path.join(OUT, f"status-{tier}.json"))
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def main():
@@ -433,6 +472,8 @@ def main():
         return 0
     t = time.time()
     write_status(a.tier, state="running", commit=commit, log=log)
+    global CURRENT_TIER, CURRENT_STATUS
+    CURRENT_TIER, CURRENT_STATUS = a.tier, dict(commit=commit, log=log)
     ok = TIERS[a.tier](a)
     secs = time.time() - t
     write_status(a.tier, state="pass" if ok else "FAIL", commit=commit, log=log, seconds=secs)
