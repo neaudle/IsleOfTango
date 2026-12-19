@@ -61,33 +61,45 @@ fn inspector_links_to_the_other_side_of_a_live_conversation() {
     panic!("expected to find a conversation in the first day at seed 42");
 }
 
-/// The latest completed gift in the available log, not a plan or a generic social event.
-fn last_gift(frame: &bridge::Frame, resident: usize) -> Option<(&'static str, usize, usize, u64)> {
+/// The latest gift or shared meal in the recent log. Plans do not count.
+fn last_exchange(
+    frame: &bridge::Frame,
+    resident: usize,
+) -> Option<(&'static str, usize, &'static str, usize, u64)> {
     frame.events.iter().find_map(|event| {
-        let sim_core::Payload::Gift {
-            giver,
-            receiver,
-            item,
-            ..
-        } = event.payload
-        else {
+        use sim_core::Payload;
+        let (first, second, item, for_first, for_second) = match event.payload {
+            Payload::Gift {
+                giver,
+                receiver,
+                item,
+                ..
+            } => (giver, receiver, item, ("Gave", "to"), ("Received", "from")),
+            Payload::Shared { item, peer, .. } => (
+                event.actor,
+                peer,
+                item,
+                ("Shared", "with"),
+                ("Shared", "with"),
+            ),
+            _ => return None,
+        };
+        if first == second {
+            return None;
+        }
+        let ((verb, direction), peer) = if resident == first {
+            (for_first, second)
+        } else if resident == second {
+            (for_second, first)
+        } else {
             return None;
         };
-        if giver == receiver {
-            return None;
-        }
-        if resident == giver {
-            Some(("Gave", item, receiver, event.id))
-        } else if resident == receiver {
-            Some(("Received", item, giver, event.id))
-        } else {
-            None
-        }
+        Some((verb, item, direction, peer, event.id))
     })
 }
 
 #[test]
-fn inspector_links_both_sides_of_a_completed_keepsake_gift() {
+fn inspector_links_both_sides_of_completed_gifts_and_shared_meals() {
     use sim_core::{Outcome, Payload};
     let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let mut frame = bridge::Frame::read(&sim, 0);
@@ -99,7 +111,7 @@ fn inspector_links_both_sides_of_a_completed_keepsake_gift() {
         .position(|i| i.category == "trinket")
         .unwrap();
     frame.events.clear();
-    assert_eq!(last_gift(&frame, 0), None);
+    assert_eq!(last_exchange(&frame, 0), None);
     frame.events.push(sim_core::Event {
         payload: Payload::Gift {
             giver: 0,
@@ -118,9 +130,41 @@ fn inspector_links_both_sides_of_a_completed_keepsake_gift() {
         system: "social".into(),
         outcome: Outcome::default(),
     });
-    assert_eq!(last_gift(&frame, 0), Some(("Gave", item, 1, 21)));
-    assert_eq!(last_gift(&frame, 1), Some(("Received", item, 0, 21)));
-    assert_eq!(last_gift(&frame, 2), None);
+    assert_eq!(last_exchange(&frame, 0), Some(("Gave", item, "to", 1, 21)));
+    assert_eq!(
+        last_exchange(&frame, 1),
+        Some(("Received", item, "from", 0, 21))
+    );
+    assert_eq!(last_exchange(&frame, 2), None);
+    let dish = sim
+        .state()
+        .data
+        .items
+        .iter()
+        .position(|i| i.category == "meal")
+        .unwrap();
+    let mut shared = frame.events[0].clone();
+    shared.id = 22;
+    shared.payload = Payload::Shared {
+        item: dish,
+        peer: 2,
+        errand: 0,
+        relief: 15,
+    };
+    shared.peer = Some(2);
+    frame.events.insert(0, shared);
+    assert_eq!(
+        last_exchange(&frame, 0),
+        Some(("Shared", dish, "with", 2, 22))
+    );
+    assert_eq!(
+        last_exchange(&frame, 2),
+        Some(("Shared", dish, "with", 0, 22))
+    );
+    assert_eq!(
+        last_exchange(&frame, 1),
+        Some(("Received", item, "from", 0, 21))
+    );
 }
 
 fn focus(v: &mut View, p: Vec3, z: f32) {
@@ -724,11 +768,10 @@ if let Some((action, j)) = social_partner(f, i) {
         }
     });
 }
-if let Some((verb, item, peer, event)) = last_gift(f, i)
+if let Some((verb, item, direction, peer, event)) = last_exchange(f, i)
     && let (Some(item), Some(person)) = (d.items.get(item), d.people.get(peer))
 {
     ui.horizontal_wrapped(|ui| {
-        let direction = if verb == "Gave" { "to" } else { "from" };
         ui.label(format!("{verb} {} {direction}", item.name));
         if ui.link(&person.name).clicked() {
             select(v, feed, peer);
@@ -975,7 +1018,10 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
         println!("capture minute {minute}, {name} aboard to {destination}");
         assert_eq!(
             why::progress_label(d, &f.focus.1, f.focus.1.end - minute),
-            format!("Ferry to {destination} · {} min left", f.focus.1.end - minute)
+            format!(
+                "Ferry to {destination} · {} min left",
+                f.focus.1.end - minute
+            )
         );
         assert_eq!(
             ferry_passengers(d, &f, ferry)
