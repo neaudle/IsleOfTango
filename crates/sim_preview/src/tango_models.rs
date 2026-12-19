@@ -127,6 +127,10 @@ fn tango_models_food() {
             ("food/meal_pie.glb", [0.35, 0.08, 0.35]),
             ("food/meal_flatbread.glb", [0.45, 0.06, 0.3]),
             ("food/meal_skillet.glb", [0.5, 0.1, 0.3]),
+            ("food/meal_cakes.glb", [0.3, 0.076, 0.3]),
+            ("food/meal_roll.glb", [0.36, 0.1, 0.16]),
+            ("food/meal_greens.glb", [0.3, 0.091, 0.3]),
+            ("food/meal_bake.glb", [0.43, 0.076, 0.233]),
         ],
         150,
     );

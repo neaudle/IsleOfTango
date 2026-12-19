@@ -565,6 +565,69 @@ def meal_skillet():
     return m
 
 
+def meal_cakes():
+    # Fish cakes or fritters: three browned rounds on a stoneware plate, one
+    # leaning on the others, with a sprig of kelp.
+    m = Model("meal_cakes")
+    r = R(0.3)
+    m.lathe("stoneware", (0, 0, 0), [(r * 0.62, 0), (r * 0.94, 0.016), (r, 0.024)], 8, caps=("stoneware", "trim"))
+    rc = R(0.11, 6)
+    for x, y, z, tilt in ((-0.055, -0.04, 0.024, 0), (0.06, -0.03, 0.024, 0), (0.0, 0.055, 0.03, -14)):
+        before = set(m.bm.verts)
+        m.lathe("crust", (0, 0, 0), [(rc, 0), (rc, 0.026), (rc * 0.72, 0.036)], 6, caps=(None, "dough"), smooth=False)
+        new = [v for v in m.bm.verts if v not in before]
+        if tilt:
+            bmesh.ops.rotate(m.bm, verts=new, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(tilt), 3, "X"))
+        bmesh.ops.translate(m.bm, verts=new, vec=(x, y, z))
+    m.box("kelp", (0.085, 0.07, 0.03), (0.08, 0.022, 0.01), rot=(0, 0, -35))
+    return m
+
+
+def meal_roll():
+    # A kelp-wrapped roll on a board, two cut rounds stood beside it showing
+    # the pale filling and a heart of beet.
+    m = Model("meal_roll")
+    m.box("timber", (0, 0, 0.0125), (0.36, 0.16, 0.025))
+    before = set(m.bm.verts)
+    m.lathe("kelp", (0, 0, 0), [(R(0.075), 0), (R(0.075), 0.2)], 8, caps=("cream", "cream"), smooth=True)
+    new = [v for v in m.bm.verts if v not in before]
+    bmesh.ops.rotate(m.bm, verts=new, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(90), 3, "Y"))
+    bmesh.ops.translate(m.bm, verts=new, vec=(-0.155, -0.01, 0.025 + 0.075 / 2))
+    for x in (0.095, 0.142):
+        m.lathe("kelp", (x, 0.02, 0.025), [(R(0.07), 0), (R(0.07), 0.03)], 8, caps=(None, "cream"))
+        m.box("beet", (x, 0.02, 0.0575), (0.024, 0.024, 0.008), rot=(0, 0, 22))
+    return m
+
+
+def meal_greens():
+    # Wilted greens or a kelp salad: a heap of leaves on a turned wooden
+    # plate, with beet and berry through it.
+    m = Model("meal_greens")
+    r = R(0.3)
+    m.lathe("wood", (0, 0, 0), [(r * 0.6, 0), (r * 0.94, 0.018), (r, 0.026)], 8, caps=("wood", "oak"))
+    m.lathe("kelp", (0, 0, 0.026), [(R(0.2, 6), 0), (R(0.13, 6), 0.045), (R(0.04, 6), 0.065)], 6, caps=(None, "kelp"), smooth=False)
+    for x, y, a in ((-0.07, -0.05, 25), (0.075, -0.04, -40), (0.02, 0.08, 80)):
+        m.box("kelp", (x, y, 0.045), (0.11, 0.045, 0.014), rot=(0, 0, a), taper=(0.6, 0.5))
+    for x, y in ((-0.03, -0.075), (0.05, 0.04)):
+        m.box("beet", (x, y, 0.06), (0.03, 0.03, 0.022), rot=(0, 0, 30))
+    return m
+
+
+def meal_bake():
+    # A berry or shellfish bake in a lead tray with lugs, the crust risen in
+    # knobs and slashed twice to show the filling.
+    m = Model("meal_bake")
+    m.box("lead", (0, 0, 0.022), (0.32, 0.22, 0.044), taper=(1.06, 1.06))
+    for s in (-1, 1):
+        m.box("lead", (s * 0.19, 0, 0.038), (0.05, 0.09, 0.012))
+    m.box("crust", (0, 0, 0.05), (0.31, 0.21, 0.024), taper=(0.92, 0.9))
+    for x in (-0.05, 0.05):
+        m.box("berry", (x, 0, 0.062), (0.022, 0.15, 0.006), rot=(0, 0, 12))
+    for x, y in ((-0.1, 0.05), (0.1, -0.05), (0.0, 0.06), (-0.01, -0.06)):
+        m.box("crust", (x, y, 0.066), (0.06, 0.05, 0.02), rot=(0, 0, 20), taper=(0.6, 0.6))
+    return m
+
+
 # --- Batch 3: household goods -----------------------------------------------
 # Hand-sized things, so parts go below 0.08 m; nothing is thinner than 0.01 m.
 # Round parts are lathed with 8 or 12 sides; a lathe's flat sides face the
@@ -1237,6 +1300,10 @@ BATCHES = {
         (meal_pie, (-0.05, -0.15, 0)),
         (meal_flatbread, (0.55, -0.15, 0)),
         (meal_skillet, (1.2, -0.15, 0)),
+        (meal_cakes, (-0.85, -0.7, 0)),
+        (meal_roll, (-0.25, -0.7, 0)),
+        (meal_greens, (0.3, -0.7, 0)),
+        (meal_bake, (0.85, -0.7, 0)),
     ],
     "household": [
         (straw_broom, (-1.25, 0.75, 0)),
@@ -1283,7 +1350,7 @@ BATCHES = {
 # batch -> (camera ortho scale, point the camera looks at)
 STAGES = {
     "home": (15.5, (-1.7, 2.3, 1.6)),
-    "food": (3.1, (0.02, 0.22, 0.12)),
+    "food": (3.4, (0.02, -0.05, 0.12)),
     "household": (3.7, (-0.05, 0.5, 0.42)),
     "workshop": (1.7, (0.0, 0.0, 0.2)),
     "keepsakes": (2.3, (0.08, 0.3, 0.15)),
