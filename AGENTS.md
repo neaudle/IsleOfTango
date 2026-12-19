@@ -20,6 +20,14 @@ These rules apply to every agent (Claude Code, Codex, runner workers) and to man
 - Visible or behavioral changes need evidence, not only passing tests: a preview screenshot (`scripts/capture-visual.py`), a before/after pair, or a simulation trace (`sim_cli` stories or `scripts/trace-event.py`). Put it in the change description or `docs/visual/`.
 - Update [FEATURES.md](docs/FEATURES.md) for shipped behavior and limits. Leave a short current blocker in HANDOFF.md only when another agent needs it; use Git for old work and log history.
 
+## Writing
+
+- Commit subject: say in plain English what changed and where, in the imperative, in about 72 characters or fewer (for example, "Stop winter fish stocks from pinning harvests at 40%"). A job id, branch name or attempt number must never be the whole subject; if one helps, put it at the end of the body.
+- Commit body: a few sentences on why the change was made and how it was checked (which check ran, or which evidence was captured).
+- The runner writes subjects like "pipeline: <job> attempt N" (see its `OPERATING.md`, linked above). As part of landing on `main`, reword or squash such a commit into a plain-English message.
+- Docs: write for a reader who knows Rust but not this codebase. Use short sentences and everyday words. Explain a term before you use it, or link to where it is explained.
+- Give a code name (`Sim::advance`) only next to a plain description of what it does; never let the name be the description. Avoid unexplained shorthand such as "re-baseline" or "slice". State limits and unverified claims plainly.
+
 ## How residents decide (decision core)
 
 All choice goes through `crates/sim_core/src/decide.rs`; nothing else scores options.

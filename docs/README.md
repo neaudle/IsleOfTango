@@ -12,5 +12,6 @@ New here? [Run the demo](../README.md) or [read about the island](WORLD.md).
 | How to build, test, or measure speed | [Build and test guide](BUILD.md), [performance notes](PERFORMANCE.md), [simulation diagnostics](DOCTOR.md) |
 | How the code fits together | [Architecture](ARCHITECTURE.md), [design decisions](decisions/) |
 | Where to pick up work | [Handoff](../HANDOFF.md), [contributor instructions](../AGENTS.md) |
+| How to write commit messages and docs | [Writing rules](../AGENTS.md#writing) |
 
 The [original brief](BRIEF.md) is historical, not a checklist. For old test runs and investigations, start with [progress notes](../PROGRESS.md). If a guide disagrees with the code or tests, check the implementation before relying on it.
