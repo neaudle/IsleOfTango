@@ -15,6 +15,7 @@ pub enum Kind<'a> {
         capacity: usize,
     },
     Public,
+    Repair,
 }
 
 pub fn kind(d: &Content, j: usize) -> Kind<'_> {
@@ -26,6 +27,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         }
     } else if r.private || !r.beds.is_empty() {
         Kind::Home(&r.beds)
+    } else if r.key == "reach-repair-room" {
+        Kind::Repair
     } else {
         Kind::Public
     }
@@ -41,6 +44,7 @@ enum Item {
     Chair,
     Counter,
     Bench,
+    RepairBench,
     Crate,
 }
 
@@ -131,10 +135,15 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 }
             }
         }
-        Kind::Public => {
+        Kind::Public | Kind::Repair => {
             // Small inspection rooms only have space for a single bench.
             if x < 10. {
-                put(Bench, Vec2::new(0., -z + 1.5), Vec2::Y);
+                let bench = if matches!(kind, Kind::Repair) {
+                    RepairBench
+                } else {
+                    Bench
+                };
+                put(bench, Vec2::new(0., -z + 1.5), Vec2::Y);
             } else {
                 for i in 0..BENCHES {
                     put(Bench, Vec2::new(bench_x(i), -size.y * 0.38), Vec2::Y);
@@ -242,11 +251,40 @@ impl Piece {
                 }
                 block(0xc19467, 0., 1.18, 0., 9., 0.14, 1.52);
             }
-            Bench => {
+            Bench | RepairBench => {
                 block(oak, 0., 0.5, 0., 2.6, 1., 1.4);
                 block(0x71818a, 0., 1.1, 0., 2.7, 0.2, 1.5);
                 block(teal, -0.6, 1.45, -0.1, 0.5, 0.5, 0.5);
                 block(iron, 0.7, 1.3, 0., 0.7, 0.2, 0.4);
+                if self.item == RepairBench {
+                    // Rear rail with a mallet, file and small peening hammer.
+                    let ash = 0xe1ae69;
+                    let oxide = 0xa34f36;
+                    for x in [-1.17, 0.15] {
+                        block(oak, x, 1.74, -0.62, 0.12, 1.08, 0.14);
+                    }
+                    block(iron, -0.51, 2.12, -0.49, 1.54, 0.18, 0.12);
+                    for (x, c, w, h) in [(-0.96, ash, 0.46, 0.26), (-0.06, iron, 0.38, 0.16)] {
+                        block(oak, x, 2.07, -0.36, 0.1, 0.54, 0.14);
+                        block(c, x, 2.34 + h / 2., -0.36, w, h, 0.2);
+                    }
+                    block(0xabb3ab, -0.49, 2.27, -0.38, 0.13, 0.62, 0.1);
+                    block(oxide, -0.49, 1.83, -0.38, 0.17, 0.26, 0.14);
+
+                    // Cast vise on the existing iron foot, screw facing the aisle.
+                    block(oxide, 0.7, 1.51, 0., 0.54, 0.22, 0.4);
+                    for z in [-0.15, 0.15] {
+                        block(oxide, 0.7, 1.73, z, 0.54, 0.22, 0.16);
+                        block(iron, 0.7, 1.88, z, 0.6, 0.08, 0.16);
+                    }
+                    block(iron, 0.7, 1.72, 0.36, 0.14, 0.14, 0.26);
+                    block(0xbcc0ac, 0.7, 1.72, 0.54, 0.68, 0.08, 0.1);
+
+                    // A paddle blade held edge-on with a pale inset repair strip.
+                    block(ash, 0.7, 2.03, 0., 0.42, 0.82, 0.14);
+                    block(CREAM, 0.96, 2.03, 0., 0.1, 0.82, 0.14);
+                    block(ash, 0.75, 2.62, 0., 0.16, 0.36, 0.14);
+                }
             }
             Crate => {
                 block(WOOD, 0., 0.55, 0., 1.15, 1.1, 1.15);
