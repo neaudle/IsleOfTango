@@ -196,7 +196,10 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
             route(&[(x0, -l * 0.3), (x0, l * 0.22)], phase)
         }
         _ if counter => (
-            (8. + ((rank % 4) as f32 - 1.5) * 1.5, 7.9 + row * 1.4),
+            (
+                crate::furniture::COUNTER.x + ((rank % 4) as f32 - 1.5) * 1.5,
+                crate::furniture::COUNTER.y + 1.9 + row * 1.4,
+            ),
             (0., -1.),
             false,
         ),
@@ -329,7 +332,7 @@ fn seated_pastime(d: &Content, a: &Pose) -> bool {
         }
 }
 
-/// The four stools around a home's table, as offsets from the table centre in
+/// The four chairs around a home's table, as offsets from the table centre in
 /// the room's frame. `furniture.rs` draws them at the same spots.
 pub const STOOLS: [(f32, f32); 4] = [(-2.1, 0.), (2.1, 0.), (0., -1.5), (0., 1.5)];
 
@@ -347,7 +350,8 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let (sx, sz) = STOOLS[rank % 4];
     let r = &d.rooms[a.room];
     let (w, l) = (r.width as f32, r.depth as f32);
-    let table = Vec3::new(-w * 0.12, 0., l / 2. - 5.);
+    let t = crate::furniture::home_table(Vec2::new(w, l));
+    let table = Vec3::new(t.x, 0., t.y);
     let yaw = d.yaw(a.room) as f32;
     let at = center(r) + Quat::from_rotation_y(yaw) * (table + Vec3::new(sx, 0., sz));
     let facing = yaw + (-sx).atan2(-sz);

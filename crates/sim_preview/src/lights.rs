@@ -3,7 +3,8 @@
 //! an observer can read from outside which houses are awake.
 use crate::{
     bridge::*,
-    scene::{center, solar_elevation},
+    interior::Wall,
+    scene::{Part, center, solar_elevation},
 };
 use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::Act;
@@ -14,6 +15,7 @@ pub struct Glow(usize);
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
+    walls: Query<(Entity, &Wall, &Part)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -56,20 +58,19 @@ pub fn build(
                 NotShadowCaster,
             ));
         }
-        for side in [-1., 1.] {
-            for z in [-1., 1.] {
-                let at = center(r) + q * Vec3::new(side * w * 0.32, 2., z * (l / 2. + 0.36));
-                commands.spawn((
-                    Glow(j),
-                    Mesh3d(cube.clone()),
-                    MeshMaterial3d(lamp.clone()),
-                    Transform::from_translation(at)
-                        .with_rotation(q)
-                        .with_scale(Vec3::new(2.9, 1.35, 0.05)),
-                    Visibility::Hidden,
-                    NotShadowCaster,
-                ));
-            }
+    }
+    // A pane inherits the visibility of its wall, including in cutaways.
+    for (entity, wall, part) in &walls {
+        for (x, width) in wall.windows() {
+            commands.spawn((
+                ChildOf(entity),
+                Glow(part.room),
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(lamp.clone()),
+                Transform::from_xyz(x, 2.06, 0.31).with_scale(Vec3::new(width - 0.32, 1.5, 0.015)),
+                Visibility::Hidden,
+                NotShadowCaster,
+            ));
         }
     }
 }

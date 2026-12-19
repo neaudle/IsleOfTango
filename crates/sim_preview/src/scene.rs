@@ -90,10 +90,6 @@ pub fn sway(
             );
     }
 }
-pub fn chair(obj: &sim_core::Object, slot: usize) -> Vec3 {
-    let [x, y] = obj.chair(slot).expect("physical dining seat");
-    Vec3::new(x as f32, 0., y as f32)
-}
 pub fn center(r: &sim_core::Room) -> Vec3 {
     Vec3::new(r.x as f32, r.z as f32, r.y as f32)
 }
@@ -103,7 +99,7 @@ pub fn world([x, y, z]: sim_core::Waypoint) -> Vec3 {
 pub fn facing(d: &sim_core::Content, j: usize) -> Quat {
     Quat::from_rotation_y(d.yaw(j) as f32)
 }
-use crate::style::{CREAM, PAINT, SLATE, WOOD};
+use crate::style::{CREAM, PAINT, SLATE, TRIM, WOOD};
 pub use crate::style::{color, fade};
 /// Piers, sheds and scattered trees are laid out by hand for the two towns
 /// first built. A station or island has only its rooms and its ground.
@@ -868,11 +864,10 @@ pub fn setup(
         let base = center(r);
         let q = facing(d, j);
         let (w, l) = (r.width as f32, r.depth as f32);
-        let tall = d.people.iter().any(|p| p.machine.is_some() && p.home == j);
-        let h = if tall { 10. } else { 3.8 };
+        let h = interior::wall_height(d, j);
         let duplex = d.rooms.iter().any(|o| o.parent == j && o.z > r.z);
         let paint = PAINT[j % 6];
-        let trim = [CREAM, 0x4d8686, 0xd9cfb5, 0x354959][j % 4];
+        let trim = TRIM[j % TRIM.len()];
         let mut put =
             |mesh: &Handle<Mesh>, c, p: Vec3, rot: Quat, size: Vec3, roof: bool, wall: bool| {
                 make(
@@ -926,32 +921,7 @@ pub fn setup(
         }
         let door = d.door(j).is_some();
         let offset = r.door_x as f32;
-        for sx in [-1., 1.] {
-            for sz in [-1., 1.] {
-                let (wx, wz) = (sx * w * 0.32, sz * (l / 2. + 0.3));
-                for side in [-1., 1.] {
-                    put(
-                        &cube,
-                        trim,
-                        Vec3::new(wx + side * 2.2, 2., wz),
-                        id,
-                        Vec3::new(0.7, 1.9, 0.1),
-                        false,
-                        true,
-                    );
-                }
-                put(
-                    &cube,
-                    trim,
-                    Vec3::new(wx, 0.95, wz + sz * 0.2),
-                    id,
-                    Vec3::new(3.8, 0.14, 0.45),
-                    false,
-                    true,
-                );
-            }
-        }
-        if door && !tall {
+        if door && h < 4. {
             let z = l / 2.;
             put(
                 &cube,
@@ -1174,8 +1144,7 @@ pub fn setup(
                 }),
             )
         };
-        let tall = d.people.iter().any(|p| p.machine.is_some() && p.home == j);
-        let h = if tall { 10. } else { 3.8 };
+        let h = interior::wall_height(d, j);
         let duplex = d.rooms.iter().any(|o| o.parent == j && o.z > r.z);
         if r.z == 0. {
             block(
@@ -1191,37 +1160,8 @@ pub fn setup(
                 false,
             )
         }
-        if r.z > 0. {
-            for sign in [-1., 1.] {
-                block(
-                    0xcfa978,
-                    sign * (w + 2.4) / 4.,
-                    0.11,
-                    0.,
-                    (w - 2.4) / 2.,
-                    0.15,
-                    l,
-                    0.,
-                    false,
-                    false,
-                );
-                block(
-                    0xcfa978,
-                    0.,
-                    0.11,
-                    sign * (l + 8.) / 4.,
-                    2.4,
-                    0.15,
-                    (l - 8.) / 2.,
-                    0.,
-                    false,
-                    false,
-                );
-            }
-        } else {
-            block(0xcfa978, 0., 0.11, 0., w, 0.15, l, 0., false, false);
-        }
         if r.outdoor {
+            block(0xcfa978, 0., 0.11, 0., w, 0.15, l, 0., false, false);
             for sign in [-1., 1.] {
                 for t in [-1., 1.] {
                     block(
@@ -1239,29 +1179,10 @@ pub fn setup(
                 }
             }
         } else {
-            block(paint, 0., h / 2., -l / 2., w, h, 0.36, 0., false, true);
-            let gap = if d.door(j).is_none() {
-                0.
-            } else if tall {
-                12.
-            } else {
-                3.
-            };
+            // The cutaway wall faces, floor and contents are batched in interior::build.
+            let gap = interior::door_width(d, j);
             let offset = r.door_x as f32;
             for sign in [-1., 1.] {
-                block(
-                    paint,
-                    sign * (w + gap) / 4. + offset / 2.,
-                    h / 2.,
-                    l / 2.,
-                    (w - gap) / 2. - sign * offset,
-                    h,
-                    0.35,
-                    0.,
-                    false,
-                    true,
-                );
-                block(paint, sign * w / 2., h / 2., 0., 0.4, h, l, 0., false, true);
                 if gap > 0. {
                     block(
                         CREAM,
@@ -1271,32 +1192,6 @@ pub fn setup(
                         0.3,
                         h,
                         0.55,
-                        0.,
-                        false,
-                        true,
-                    );
-                }
-                for z in [-1., 1.] {
-                    block(
-                        CREAM,
-                        sign * w * 0.32,
-                        2.,
-                        z * (l / 2. + 0.21),
-                        3.5,
-                        1.9,
-                        0.11,
-                        0.,
-                        false,
-                        true,
-                    );
-                    block(
-                        0x365362,
-                        sign * w * 0.32,
-                        2.,
-                        z * (l / 2. + 0.29),
-                        3.1,
-                        1.55,
-                        0.1,
                         0.,
                         false,
                         true,
@@ -1330,188 +1225,6 @@ pub fn setup(
                     false,
                     true,
                 );
-            }
-            if !r.beds.is_empty() {
-                // A home is lived in beyond its beds: a rug and a stove with its
-                // pipe here. The beds, the table with its stools and lamp, and
-                // the shelf are drawn by `furniture.rs`.
-                let (ex, fz) = (w / 2. - 1.4, l / 2. - 5.);
-                block(
-                    0x66849b,
-                    -w * 0.12,
-                    0.03,
-                    fz,
-                    7.5,
-                    0.05,
-                    5.2,
-                    0.,
-                    false,
-                    false,
-                );
-                block(
-                    0x2d2f33,
-                    ex,
-                    0.8,
-                    -l / 2. + 2.,
-                    1.5,
-                    1.6,
-                    1.5,
-                    0.,
-                    false,
-                    false,
-                );
-                block(
-                    0x2d2f33,
-                    ex,
-                    2.4,
-                    -l / 2. + 2.,
-                    0.3,
-                    1.8,
-                    0.3,
-                    0.,
-                    false,
-                    false,
-                );
-                block(
-                    0x7d8a92,
-                    ex - 0.2,
-                    1.75,
-                    -l / 2. + 2.,
-                    0.7,
-                    0.3,
-                    0.7,
-                    0.,
-                    false,
-                    false,
-                );
-            } else {
-                block(
-                    CREAM,
-                    w * 0.31,
-                    1.65,
-                    -l * 0.37,
-                    w * 0.35,
-                    3.2,
-                    0.2,
-                    0.,
-                    false,
-                    true,
-                );
-                if d.objects.iter().any(|o| o.room == j) {
-                    // An eating house keeps a single serving bench by the wall.
-                    block(
-                        WOOD,
-                        -w * 0.26,
-                        0.66,
-                        -l * 0.38,
-                        4.,
-                        1.,
-                        1.7,
-                        0.,
-                        false,
-                        false,
-                    );
-                    block(
-                        CREAM,
-                        -w * 0.26,
-                        1.21,
-                        -l * 0.38,
-                        3.9,
-                        0.2,
-                        1.65,
-                        0.,
-                        false,
-                        false,
-                    );
-                } else {
-                    // One bench per place `activity::station` offers a worker,
-                    // with what the trade leaves lying on it.
-                    for k in 0..crate::activity::BENCHES {
-                        let x = crate::activity::bench_x(k);
-                        let z = -l * 0.38;
-                        block(WOOD, x, 0.66, z, 2.6, 1., 1.4, 0., false, false);
-                        block(0x718c9d, x, 1.21, z, 2.7, 0.2, 1.5, 0., false, false);
-                        let stuff = [0x7d8a92, 0xb95740, 0xf1b851, 0x4d8686][k % 4];
-                        block(
-                            stuff,
-                            x - 0.6,
-                            1.5,
-                            z - 0.1,
-                            0.5,
-                            0.4,
-                            0.5,
-                            0.3 * k as f32,
-                            false,
-                            false,
-                        );
-                        block(0x3a2f2a, x + 0.7, 1.4, z, 0.7, 0.2, 0.4, 0., false, false);
-                    }
-                    // Stock stands against the back wall and the east wall.
-                    for k in 0..8 {
-                        let x = -w * 0.4 + k as f32 * w * 0.1;
-                        let up = 0.7 + ((k * 5) % 3) as f32 * 0.35;
-                        block(
-                            [0xa17454, 0x775342, 0xc89a5a][k % 3],
-                            x,
-                            up / 2. + 0.05,
-                            -l / 2. + 1.1,
-                            1.6,
-                            up,
-                            1.3,
-                            0.,
-                            false,
-                            false,
-                        );
-                    }
-                    for k in 0..5 {
-                        let z = -l * 0.2 + k as f32 * 2.4;
-                        block(
-                            [0x4d8686, 0x66849b, 0xa17454][k % 3],
-                            w / 2. - 1.3,
-                            0.55,
-                            z,
-                            1.1,
-                            1.1,
-                            1.1,
-                            0.,
-                            false,
-                            false,
-                        );
-                    }
-                }
-            }
-            if let Some(obj) = d.objects.iter().find(|o| o.room == j) {
-                block(0xd48446, 8., 0.78, 6., 9., 1.3, 1.4, 0., false, false);
-                for k in 0..obj.slots {
-                    let s = chair(obj, k);
-                    block(0x486472, s.x, 0.46, s.z, 0.84, 0.56, 0.81, 0., false, false);
-                    if k % 6 == 0 {
-                        block(
-                            0x775342,
-                            s.x + 1.7,
-                            0.65,
-                            s.z + 1.35,
-                            4.6,
-                            0.96,
-                            1.25,
-                            0.,
-                            false,
-                            false,
-                        );
-                        block(
-                            CREAM,
-                            s.x + 1.7,
-                            1.15,
-                            s.z + 1.35,
-                            5.3,
-                            0.18,
-                            1.6,
-                            0.,
-                            false,
-                            false,
-                        );
-                    }
-                }
             }
         }
         if duplex {

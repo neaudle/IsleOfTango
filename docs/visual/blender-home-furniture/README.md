@@ -2,7 +2,8 @@
 
 Five original low-poly pieces, modelled in the live Blender (5.3) through the
 Blender MCP addon and exported as GLB to `crates/sim_preview/assets/models/tango/`.
-`crates/sim_preview/src/furniture.rs` shows them in every home.
+This page records the earlier model-based layout. The current preview uses
+primitive furniture, and these files remain available as original assets.
 
 ![The five pieces side by side](pieces.png)
 

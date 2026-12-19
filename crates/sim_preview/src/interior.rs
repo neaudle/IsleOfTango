@@ -1,0 +1,324 @@
+//! Room-local cuboids batched into one furnished floor and four cutaway walls.
+use crate::{
+    Feed, furniture,
+    infra::Soup,
+    scene::{Part, center, facing},
+    style::{self, CREAM, LIMEWASH, PAINT, WALL_CAP},
+};
+use bevy::prelude::*;
+use sim_core::Content;
+
+pub fn wall_height(d: &Content, j: usize) -> f32 {
+    if d.people.iter().any(|p| p.machine.is_some() && p.home == j) {
+        10.
+    } else {
+        3.8
+    }
+}
+
+pub fn door_width(d: &Content, j: usize) -> f32 {
+    if d.door(j).is_none() {
+        0.
+    } else if wall_height(d, j) > 4. {
+        12.
+    } else {
+        3.
+    }
+}
+
+/// In each wall's frame, +Z is outside and x runs along the wall.
+#[derive(Component)]
+pub struct Wall {
+    at: Vec3,
+    rotation: Quat,
+    length: f32,
+    door: Option<(f32, f32)>,
+}
+
+pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
+    let r = &d.rooms[j];
+    let gap = door_width(d, j);
+    std::array::from_fn(|i| {
+        let (length, depth) = if i % 2 == 0 {
+            (r.width, r.depth)
+        } else {
+            (r.depth, r.width)
+        };
+        let rotation = Quat::from_rotation_y(i as f32 * std::f32::consts::FRAC_PI_2);
+        Wall {
+            at: rotation * Vec3::Z * (depth as f32 * 0.5),
+            rotation,
+            length: length as f32,
+            door: (i == 0 && gap > 0.).then_some((r.door_x as f32, gap)),
+        }
+    })
+}
+
+impl Wall {
+    /// Solid runs (centre, length), split at the actual door jambs.
+    fn runs(&self) -> Vec<(f32, f32)> {
+        let Some((x, gap)) = self.door else {
+            return vec![(0., self.length)];
+        };
+        [-1., 1.]
+            .map(|s| {
+                (
+                    x / 2. + s * (self.length + gap) / 4.,
+                    (self.length - gap) / 2. - s * x,
+                )
+            })
+            .to_vec()
+    }
+
+    /// Share positions and frame widths with the after-dark window lights.
+    pub fn windows(&self) -> Vec<(f32, f32)> {
+        let mut panes = Vec::new();
+        for (mid, span) in self.runs() {
+            let count = if self.door.is_some() {
+                1
+            } else {
+                (span / 12.).ceil() as usize
+            };
+            let bay = span / count as f32;
+            let width = (bay * 0.52).min(self.length / 3.).min(3.2);
+            for i in 0..count {
+                let x = mid - span / 2. + (i as f32 + 0.5) * bay;
+                // Keep the front windows outboard of the awning and shop sign.
+                panes.push((
+                    if self.door.is_some() {
+                        x + mid.signum() * span * 0.13
+                    } else {
+                        x
+                    },
+                    width,
+                ));
+            }
+        }
+        panes
+    }
+
+    fn mesh(&self, paint: u32, trim: u32, h: f32) -> Mesh {
+        let mut wall = Blocks::default();
+        for (x, w) in self.runs() {
+            wall.add(paint, x, h / 2., 0.04, w, h, 0.32);
+            wall.add(LIMEWASH, x, h / 2., -0.16, w, h, 0.08);
+            wall.add(0x897c68, x, 0.32, -0.23, w, 0.34, 0.07);
+            wall.add(WALL_CAP, x, h, -0.01, w, 0.14, 0.52);
+        }
+        for (x, w) in self.windows() {
+            for side in [-1., 1.] {
+                wall.add(CREAM, x, 2.06, side * 0.22, w, 1.82, 0.08);
+                wall.add(0x56737a, x, 2.06, side * 0.27, w - 0.3, 1.52, 0.06);
+                wall.add(CREAM, x, 2.06, side * 0.32, 0.09, 1.52, 0.05);
+                wall.add(CREAM, x, 2.31, side * 0.32, w - 0.3, 0.09, 0.05);
+                wall.add(trim, x, 1.13, side * 0.31, w + 0.18, 0.13, 0.3);
+            }
+            for sign in [-1., 1.] {
+                let shutter = w * 0.16;
+                wall.add(
+                    trim,
+                    x + sign * (w + shutter) * 0.5,
+                    2.06,
+                    0.24,
+                    shutter,
+                    1.8,
+                    0.1,
+                );
+            }
+        }
+        wall.0.mesh()
+    }
+}
+
+#[derive(Default)]
+struct Blocks(Soup);
+
+impl Blocks {
+    fn add(&mut self, c: u32, x: f32, y: f32, z: f32, w: f32, h: f32, l: f32) {
+        self.0.boxed(
+            Vec3::new(x, y, z),
+            Vec3::new(w, h, l) * 0.5,
+            Quat::IDENTITY,
+            style::color(c).to_linear().to_f32_array(),
+        );
+    }
+}
+
+const FLOOR: f32 = 0.19;
+
+/// Unbroken dark decking under staggered courses. Only the loft leaves
+/// an opening, directly above the 2 m staircase in scene::setup.
+fn floor(room: &mut Blocks, size: Vec2, loft: bool, home: bool) {
+    let boards = if home {
+        style::HOME_BOARDS
+    } else {
+        style::WORN_BOARDS
+    };
+    let mut deck = |x: f32, z: f32, w: f32, l: f32| {
+        room.add(0x685646, x, 0.09, z, w, 0.14, l);
+        let rows = (l / 0.72).ceil() as usize;
+        let pitch = l / rows as f32;
+        for row in 0..rows {
+            let mut left = 0.;
+            let mut end = 3. + ((row * 3) % 5) as f32;
+            let mut k = row;
+            while left < w {
+                if end > w - 1. {
+                    end = w;
+                }
+                let c = boards[(k * 3 + row / 3) % boards.len()];
+                room.add(
+                    c,
+                    x + (left + end - w) * 0.5,
+                    FLOOR - 0.02,
+                    z - l / 2. + (row as f32 + 0.5) * pitch,
+                    end - left - 0.025,
+                    0.04,
+                    pitch - 0.025,
+                );
+                left = end;
+                end += 6.;
+                k += 1;
+            }
+        }
+    };
+    let (w, l) = (size.x, size.y);
+    if loft {
+        for s in [-1., 1.] {
+            deck(s * (w + 2.4) / 4., 0., (w - 2.4) / 2., l);
+            deck(0., s * (l + 8.) / 4., 2.4, (l - 8.) / 2.);
+        }
+    } else {
+        deck(0., 0., w, l);
+    }
+    if home {
+        // A woven mat under the chairs, clear of the door swing.
+        let t = furniture::home_table(size);
+        room.add(0x65797a, t.x, FLOOR + 0.012, t.y, 6.2, 0.024, 4.6);
+        for sign in [-1., 1.] {
+            for offset in [2.63, 2.85] {
+                room.add(
+                    0xceb78c,
+                    t.x + sign * offset,
+                    FLOOR + 0.03,
+                    t.y,
+                    0.09,
+                    0.015,
+                    4.6,
+                );
+            }
+        }
+    }
+}
+
+pub fn build(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    feed: Res<Feed>,
+) {
+    let d = &feed.data;
+    let matte = materials.add(StandardMaterial {
+        perceptual_roughness: 0.9,
+        ..default()
+    });
+    for (j, r) in d.rooms.iter().enumerate() {
+        if r.outdoor || r.building == "outside" {
+            continue;
+        }
+        let q = facing(d, j);
+        let mut spawn = |mesh: Mesh, at: Vec3, rotation: Quat, wall: Option<Wall>| {
+            let mut entity = commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(matte.clone()),
+                Transform::from_translation(center(r) + q * at).with_rotation(q * rotation),
+                Part {
+                    room: j,
+                    roof: false,
+                    wall: wall.is_some(),
+                },
+            ));
+            if let Some(wall) = wall {
+                entity.insert(wall);
+            }
+        };
+        let trim = style::TRIM[j % style::TRIM.len()];
+        for wall in walls(d, j) {
+            spawn(
+                wall.mesh(PAINT[j % PAINT.len()], trim, wall_height(d, j)),
+                wall.at,
+                wall.rotation,
+                Some(wall),
+            );
+        }
+        let kind = furniture::kind(d, j);
+        let size = Vec2::new(r.width as f32, r.depth as f32);
+        let mut room = Blocks::default();
+        floor(
+            &mut room,
+            size,
+            r.z > 0.,
+            matches!(kind, furniture::Kind::Home(_)),
+        );
+        for piece in furniture::layout(kind, size) {
+            piece.blocks(|c, at, size| {
+                let p = at + FLOOR * Vec3::Y;
+                room.add(c, p.x, p.y, p.z, size.x, size.y, size.z);
+            });
+        }
+        spawn(room.0.mesh(), Vec3::ZERO, Quat::IDENTITY, None);
+    }
+}
+
+/// Exercise the actual startup mesh builders without requiring a display.
+#[test]
+fn interior_closed_rooms_have_a_floor_and_four_capped_walls() {
+    use bevy::mesh::VertexAttributeValues;
+    let mut app = App::new();
+    app.insert_resource(Feed::at(42, 0))
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .add_systems(Startup, (build, crate::lights::build).chain());
+    app.update();
+    let world = app.world_mut();
+    let mut parts = world.query::<(&Part, &Mesh3d, Option<&Children>)>();
+    let meshes = world.resource::<Assets<Mesh>>();
+    let d = &world.resource::<Feed>().data;
+    let mut counts = vec![[0, 0]; d.rooms.len()];
+    for (part, handle, children) in parts.iter(world) {
+        let mesh = meshes.get(&handle.0).unwrap();
+        let Some(VertexAttributeValues::Float32x4(colors)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+        else {
+            panic!("room mesh missing vertex colors");
+        };
+        let uses = |c| colors.contains(&style::color(c).to_linear().to_f32_array());
+        let j = part.room;
+        counts[j][part.wall as usize] += 1;
+        if part.wall {
+            assert!(uses(LIMEWASH) && uses(WALL_CAP) && uses(PAINT[j % PAINT.len()]));
+            assert!(
+                children.is_some(),
+                "missing window lights on {}",
+                d.rooms[j].key
+            );
+        } else {
+            let boards = if matches!(furniture::kind(d, j), furniture::Kind::Home(_)) {
+                style::HOME_BOARDS
+            } else {
+                style::WORN_BOARDS
+            };
+            assert!(boards.into_iter().any(uses));
+            let positions = mesh
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .unwrap()
+                .as_float3()
+                .unwrap();
+            assert!(positions.iter().all(|p| p[1] > 0.));
+        }
+    }
+    for (j, r) in d.rooms.iter().enumerate() {
+        if !r.outdoor && r.building != "outside" {
+            assert_eq!(counts[j], [1, 4], "{}", r.key);
+        }
+    }
+}

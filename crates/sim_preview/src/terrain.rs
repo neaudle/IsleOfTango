@@ -221,6 +221,15 @@ pub const PATCH_STEP: f64 = 2.5;
 const SUB: usize = (CELL / PATCH_STEP) as usize;
 
 pub fn patches(g: &sim_core::geography::ground::Ground) -> Vec<Patch> {
+    patches_with_edges(g, |i, j| {
+        surface(g, X0 + i as f64 * CELL, Y0 + j as f64 * CELL)
+    })
+}
+
+fn patches_with_edges(
+    g: &sim_core::geography::ground::Ground,
+    lattice: impl Fn(usize, usize) -> f64,
+) -> Vec<Patch> {
     let Some(origins) = HARBOURS.get() else {
         return vec![];
     };
@@ -233,8 +242,6 @@ pub fn patches(g: &sim_core::geography::ground::Ground) -> Vec<Patch> {
             let j1 = ((440. - Y0) / CELL).ceil() as usize;
             let (na, nb) = ((i1 - i0) * SUB, (j1 - j0) * SUB);
             let (x0, z0) = (X0 + i0 as f64 * CELL, Y0 + j0 as f64 * CELL);
-            let lattice =
-                |i: usize, j: usize| surface(g, X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
             let mut h = Vec::with_capacity((na + 1) * (nb + 1));
             for b in 0..=nb {
                 for a in 0..=na {
@@ -704,6 +711,39 @@ mod tests {
     }
 
     #[test]
+    fn interior_ground_triangles_stay_below_rotated_rooms() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let d = &sim.state().data;
+        let nx = ((X1 - X0) / CELL) as usize + 1;
+        let ny = ((Y1 - Y0) / CELL) as usize + 1;
+        // Even if every surrounding sample was above the floor, each
+        // triangle touching a room must have all three vertices at grade.
+        let mut heights = vec![2.; nx * ny];
+        heights[0] = -7.;
+        fit_foundations(d, &mut heights, nx);
+        assert_eq!(heights[0], -7.);
+        assert_eq!(heights[1], 2.);
+        for (j, r) in d.rooms.iter().enumerate() {
+            if r.outdoor || r.building == "outside" || r.z != 0. {
+                continue;
+            }
+            let (s, c) = d.yaw(j).sin_cos();
+            for u in -5..=5 {
+                for v in -5..=5 {
+                    let x = r.width * u as f64 * 0.09999;
+                    let z = r.depth * v as f64 * 0.09999;
+                    let a = ((r.x + c * x + s * z - X0) / CELL) as usize;
+                    let b = ((r.y - s * x + c * z - Y0) / CELL) as usize;
+                    let k = b * nx + a;
+                    for i in [k, k + 1, k + nx, k + nx + 1] {
+                        assert!(heights[i] <= 0., "ground above {}", r.key);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn terrain_rows_parallel_sampling_equals_sequential() {
         let ground = feed_ground();
         let nx = ((X1 - X0) / CELL) as usize + 1;
@@ -966,6 +1006,31 @@ mod tests {
     }
 }
 
+/// A flat kernel foundation can fit entirely between 40 m samples. Lower
+/// the corners of every cell under the rotated footprint so neither terrain
+/// triangle can pierce the floor. Leave cuts below grade (e.g. slips) alone.
+/// Within fine harbour patches the cell diagonal is already less than the
+/// foundation's 6 m margin. Their borders follow this corrected lattice.
+fn fit_foundations(data: &sim_core::Content, heights: &mut [f64], nx: usize) {
+    let ny = heights.len() / nx;
+    for (j, r) in data.rooms.iter().enumerate() {
+        if r.outdoor || r.building == "outside" || r.z != 0. {
+            continue;
+        }
+        let (s, c) = data.yaw(j).sin_cos();
+        let dx = (c.abs() * r.width + s.abs() * r.depth) * 0.5;
+        let dz = (s.abs() * r.width + c.abs() * r.depth) * 0.5;
+        let first = |p: f64| (p / CELL).floor() as usize;
+        let last = |p: f64| (p / CELL).ceil() as usize;
+        for b in first(r.y - Y0 - dz)..=last(r.y - Y0 + dz).min(ny - 1) {
+            for a in first(r.x - X0 - dx)..=last(r.x - X0 + dx).min(nx - 1) {
+                let h = &mut heights[b * nx + a];
+                *h = h.min(0.);
+            }
+        }
+    }
+}
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -978,11 +1043,11 @@ pub fn build(
         ((X1 - X0) / CELL) as usize + 1,
         ((Y1 - Y0) / CELL) as usize + 1,
     );
-    let holes: Vec<(usize, usize, usize, usize)> = patches(ground)
-        .iter()
-        .map(|p| (p.i0, p.i1, p.j0, p.j1))
-        .collect();
-    let (heights, gaps) = sample_rows(ground, nx, ny);
+    let (mut heights, gaps) = sample_rows(ground, nx, ny);
+    fit_foundations(&feed.data, &mut heights, nx);
+    let cuts = patches_with_edges(ground, |i, j| heights[j * nx + i]);
+    let holes: Vec<(usize, usize, usize, usize)> =
+        cuts.iter().map(|p| (p.i0, p.i1, p.j0, p.j1)).collect();
     let wetness = Wetness::from_drainage(&feed.view.drainage);
     let Painted {
         pos,
@@ -1004,7 +1069,6 @@ pub fn build(
         &land,
     );
     let uv: Vec<[f32; 2]> = pos.iter().map(|p| [p[0] / TILE, p[2] / TILE]).collect();
-    let cuts = patches(ground);
     let mut idx = Vec::with_capacity((nx - 1) * (ny - 1) * 6);
     for j in 0..ny - 1 {
         for i in 0..nx - 1 {

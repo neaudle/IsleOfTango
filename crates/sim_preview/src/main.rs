@@ -7,6 +7,7 @@ mod figure;
 mod furniture;
 mod goods;
 mod infra;
+mod interior;
 mod kenney;
 mod lights;
 mod observer;
@@ -184,7 +185,6 @@ fn main() {
         .add_plugins(water::WaterPlugin)
         .add_plugins(cc0::Cc0Plugin)
         .add_plugins(kenney::KenneyPlugin)
-        .add_plugins(furniture::FurniturePlugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
             auto_create_primary_context: false,
@@ -194,10 +194,11 @@ fn main() {
             Startup,
             (
                 setup,
+                interior::build,
                 boat::build,
                 build_roads,
                 smoke::build,
-                lights::build,
+                lights::build.after(interior::build),
                 ambient::build,
                 goods::build,
                 pip::build,

@@ -38,8 +38,8 @@ pub fn build(
         let r = &d.rooms[o.room];
         let q = Quat::from_rotation_y(d.yaw(o.room) as f32);
         for slot in 0..DISHES {
-            // The counter block in the scene runs 9 m along local x from x = 8.
-            let local = Vec3::new(4.2 + slot as f32 * 1.1, 1.6, 6.);
+            let counter = crate::furniture::COUNTER;
+            let local = Vec3::new(counter.x - 3.85 + slot as f32 * 1.1, 1.525, counter.y);
             commands.spawn((
                 Dish { service: k, slot },
                 Mesh3d(bowl.clone()),

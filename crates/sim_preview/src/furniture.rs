@@ -1,187 +1,256 @@
-//! Home furniture: sleeping benches, the household table with its four stools
-//! and seal-head oil lamp, and the shelf with a lidded grass basket.
-//!
-//! The pieces are original low-poly models made in Blender for this project
-//! (see `assets/LICENSES.md`), under `assets/models/tango/`. Each is drawn
-//! first as the old box primitives, which carry `kenney::Stand` and are removed
-//! once the model has loaded, so a missing or unreadable file leaves the boxes.
-//! `--no-models` draws only the boxes. Every piece carries the room's
-//! `scene::Part`, so furniture on an upper floor hides with the floor toggle.
+//! Deterministic furniture in room coordinates. The simulation owns bed and
+//! dining places, and activity::seat uses the same household table and chairs.
 use crate::{
-    Feed,
-    activity::STOOLS,
-    kenney::Stand,
-    scene::{Part, center, color, facing},
-    style::{CREAM, WOOD},
+    activity::{BENCHES, STOOLS, bench_x},
+    style::{CREAM, SLATE, WOOD},
 };
 use bevy::prelude::*;
-use std::collections::HashMap;
+use sim_core::Content;
 
-pub struct FurniturePlugin;
+#[derive(Clone, Copy)]
+pub enum Kind<'a> {
+    Home(&'a [[f64; 2]]),
+    Cafe {
+        tables: &'a [[f64; 2]],
+        capacity: usize,
+    },
+    Public,
+}
 
-impl Plugin for FurniturePlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(Startup, furnish.after(crate::scene::setup));
+pub fn kind(d: &Content, j: usize) -> Kind<'_> {
+    let r = &d.rooms[j];
+    if let Some(service) = d.objects.iter().find(|o| o.room == j) {
+        Kind::Cafe {
+            tables: &service.tables,
+            capacity: r.capacity,
+        }
+    } else if r.private || !r.beds.is_empty() {
+        Kind::Home(&r.beds)
+    } else {
+        Kind::Public
     }
 }
 
-/// The model files under `assets/models/tango/`.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-enum Piece {
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Item {
     Bed,
-    Table,
-    Stool,
-    Lamp,
-    Basket,
+    Stove,
+    Range,
+    Shelf,
+    Table(f32),
+    Chair,
+    Counter,
+    Bench,
+    Crate,
 }
 
-const PIECES: [Piece; 5] = [
-    Piece::Bed,
-    Piece::Table,
-    Piece::Stool,
-    Piece::Lamp,
-    Piece::Basket,
-];
-
-impl Piece {
-    fn file(self) -> &'static str {
-        match self {
-            Piece::Bed => "bed",
-            Piece::Table => "table",
-            Piece::Stool => "stool",
-            Piece::Lamp => "lamp",
-            Piece::Basket => "basket",
-        }
-    }
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Piece {
+    item: Item,
+    at: Vec2,
+    // Local +Z points out of the oven, or towards the chair back.
+    front: Vec2,
 }
 
-/// One box in a room's frame: colour, centre, size, and the model it stands
-/// in for (none for boxes that stay).
-type Block = (u32, Vec3, Vec3, Option<Piece>);
-
-/// The boxes and models of one home, in the room's frame (x across, z along
-/// the room, y up from the floor). Models are placed by their floor centre.
-fn layout(r: &sim_core::Room) -> (Vec<Block>, Vec<(Piece, Vec3)>) {
-    let (w, l) = (r.width as f32, r.depth as f32);
-    let mut boxes: Vec<Block> = Vec::new();
-    let mut models = Vec::new();
-    let v = Vec3::new;
-    // Sleeping benches: grass mat, blue-grey blanket, headboard at -Z.
-    for &[x, y] in &r.beds {
-        let (x, z) = (x as f32, y as f32);
-        let bed = Some(Piece::Bed);
-        boxes.push((WOOD, v(x, 0.45, z), v(2., 0.52, 3.5), bed));
-        boxes.push((0xe8decb, v(x, 0.78, z), v(1.9, 0.25, 3.4), bed));
-        boxes.push((0x43727c, v(x, 0.94, z + 0.45), v(1.94, 0.12, 2.45), bed));
-        boxes.push((CREAM, v(x, 1.01, z - 1.05), v(1.44, 0.21, 0.68), bed));
-        boxes.push((WOOD, v(x, 1., z - 1.72), v(2., 1.35, 0.12), bed));
-        models.push((Piece::Bed, v(x, 0., z)));
-    }
-    // The household table, where `activity::seat` puts seated residents.
-    let t = v(-w * 0.12, 0., l / 2. - 5.);
-    let table = Some(Piece::Table);
-    boxes.push((0x4a3a30, t + v(0., 0.4, 0.), v(2.6, 0.8, 1.3), table));
-    boxes.push((WOOD, t + v(0., 0.84, 0.), v(3.2, 0.14, 1.8), table));
-    models.push((Piece::Table, t));
-    let stool = Some(Piece::Stool);
-    for (sx, sz) in STOOLS {
-        let s = t + v(sx, 0., sz);
-        boxes.push((0x486472, s + v(0., 0.3, 0.), v(0.8, 0.6, 0.8), stool));
-        models.push((Piece::Stool, s));
-    }
-    // The seal-head oil lamp stands where the cup did, on the table top
-    // (the model's top is 0.9 m up).
-    let lamp = Some(Piece::Lamp);
-    let cup = t + v(-0.7, 0.98, 0.);
-    boxes.push((CREAM, cup, v(0.7, 0.14, 0.7), lamp));
-    models.push((Piece::Lamp, t + v(-0.7, 0.9, 0.)));
-    // The shelf of what the household keeps, with a ledge under each row; a
-    // grass basket stands on the upper ledge in place of the last box.
-    boxes.push((WOOD, v(w / 2. - 0.7, 1.3, 1.5), v(0.6, 2.4, 5.), None));
-    let ledge = w / 2. - 1.15;
-    for y in [0.62, 1.72] {
-        boxes.push((WOOD, v(ledge, y, 1.5), v(0.34, 0.06, 5.), None));
-    }
-    for (k, c) in [0xb95740, 0xf1b851, 0x4d8686, 0xd9cfb5]
-        .into_iter()
-        .enumerate()
-    {
-        let p = v(
-            w / 2. - 1.05,
-            0.9 + (k % 2) as f32 * 1.1,
-            -0.2 + k as f32 * 1.2,
-        );
-        let basket = k == 3;
-        boxes.push((c, p, v(0.4, 0.5, 0.7), basket.then_some(Piece::Basket)));
-        if basket {
-            models.push((Piece::Basket, p - v(0.07, 0.25, 0.)));
-        }
-    }
-    (boxes, models)
+pub fn home_table(size: Vec2) -> Vec2 {
+    Vec2::new(-size.x * 0.12, size.y / 2. - 5.)
 }
 
-fn furnish(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    server: Res<AssetServer>,
-    feed: Res<Feed>,
-) {
-    let d = &feed.data;
-    let use_models = !std::env::args().any(|a| a == "--no-models");
-    let mut scenes: HashMap<Piece, Handle<Scene>> = HashMap::new();
-    if use_models {
-        for p in PIECES {
-            let path = format!("models/tango/{}.glb#Scene0", p.file());
-            scenes.insert(p, server.load(path));
-        }
-    }
-    let cube = meshes.add(Cuboid::default());
-    let mut palette: HashMap<u32, Handle<StandardMaterial>> = HashMap::new();
-    for (j, r) in d.rooms.iter().enumerate() {
-        if r.building == "outside" || r.outdoor || r.beds.is_empty() {
-            continue;
-        }
-        let base = center(r);
-        let q = facing(d, j);
-        let part = || Part {
-            room: j,
-            roof: false,
-            wall: false,
-        };
-        let (boxes, models) = layout(r);
-        for (c, p, size, stands_for) in boxes {
-            let mat = palette
-                .entry(c)
-                .or_insert_with(|| {
-                    materials.add(StandardMaterial {
-                        base_color: color(c),
-                        perceptual_roughness: 0.87,
-                        ..default()
-                    })
-                })
-                .clone();
-            let mut e = commands.spawn((
-                Mesh3d(cube.clone()),
-                MeshMaterial3d(mat),
-                Transform {
-                    translation: base + q * p,
-                    rotation: q,
-                    scale: size,
-                },
-                part(),
-            ));
-            if let Some(h) = stands_for.and_then(|piece| scenes.get(&piece)) {
-                e.insert(Stand(h.clone()));
+// The counter is also the origin for goods::build and activity::station.
+pub const COUNTER: Vec2 = Vec2::new(8., 6.);
+
+pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
+    use Item::*;
+    let mut pieces = Vec::new();
+    let mut put = |item, at, front| pieces.push(Piece { item, at, front });
+    let (x, z) = (size.x / 2., size.y / 2.);
+    match kind {
+        Kind::Home(beds) => {
+            for &[bx, bz] in beds {
+                put(Bed, Vec2::new(bx as f32, bz as f32), Vec2::Y);
+            }
+            put(Stove, Vec2::new(x - 1.55, -z + 1.38), Vec2::Y);
+            put(Shelf, Vec2::new(x - 1.05, 1.5), Vec2::NEG_X);
+            let table = home_table(size);
+            put(Table(3.2), table, Vec2::Y);
+            for (dx, dz) in STOOLS {
+                let offset = Vec2::new(dx, dz);
+                put(Chair, table + offset, offset.normalize());
             }
         }
-        for (piece, p) in models {
-            if let Some(h) = scenes.get(&piece) {
-                commands.spawn((
-                    SceneRoot(h.clone()),
-                    Transform::from_translation(base + q * p).with_rotation(q),
-                    part(),
-                ));
+        Kind::Cafe { tables, capacity } => {
+            put(Counter, COUNTER, Vec2::Y);
+            put(Range, Vec2::new(COUNTER.x, z - 1.35), Vec2::NEG_Y);
+            put(Shelf, Vec2::new(COUNTER.x + 4.65, z - 1.), Vec2::NEG_Y);
+            put(Shelf, Vec2::new(-x * 0.55, z - 1.), Vec2::NEG_Y);
+
+            // Keep the simulation's 1.7 m spacing. A six-place group
+            // splits into a table for four and a separate table for two.
+            let mut group = |p: Vec2, six: bool, facing: Vec2| {
+                let across = Vec2::new(facing.y, -facing.x);
+                let four = if six { p - across * 0.85 } else { p };
+                put(Table(2.92), four, facing);
+                for side in [-1., 1.] {
+                    let end = four + across * (side * 0.85);
+                    for sign in [-1., 1.] {
+                        put(Chair, end + facing * (sign * 1.35), facing * sign);
+                    }
+                }
+                if six {
+                    let two = p + across * 1.7;
+                    put(Table(1.38), two, facing);
+                    for sign in [-1., 1.] {
+                        put(Chair, two + facing * (sign * 1.35), facing * sign);
+                    }
+                }
+            };
+            // Assigned seats take priority. The remaining groups run along
+            // either side of the central aisle, leaving the kitchen clear.
+            for &[tx, tz] in tables {
+                group(Vec2::new(tx as f32, tz as f32), true, Vec2::Y);
+            }
+            let mut seats = tables.len() * 6;
+            for row in [-z + 2.35, -4., 1., 6.] {
+                for col in [-x + 3.6, -6., 6., x - 3.6] {
+                    if seats >= capacity {
+                        break;
+                    }
+                    let front = row == COUNTER.y;
+                    if (front && col > 0.)
+                        || tables.iter().any(|&[a, b]| {
+                            (a as f32 - col).abs() < 5. && (b as f32 - row).abs() < 4.
+                        })
+                    {
+                        continue;
+                    }
+                    let outer = col.abs() > 6.;
+                    let six = front && outer;
+                    let facing = if outer && !front { Vec2::X } else { Vec2::Y };
+                    group(Vec2::new(col, row), six, facing);
+                    seats += if six { 6 } else { 4 };
+                }
+            }
+        }
+        Kind::Public => {
+            // Small inspection rooms only have space for a single bench.
+            if x < 10. {
+                put(Bench, Vec2::new(0., -z + 1.5), Vec2::Y);
+            } else {
+                for i in 0..BENCHES {
+                    put(Bench, Vec2::new(bench_x(i), -size.y * 0.38), Vec2::Y);
+                }
+                put(Shelf, Vec2::new(x - 1.05, -z * 0.35), Vec2::NEG_X);
+                for i in 0..4 {
+                    put(Crate, Vec2::new(x - 1.3, 0.5 + i as f32 * 1.65), Vec2::Y);
+                }
+            }
+        }
+    }
+    pieces
+}
+
+impl Piece {
+    /// Emit the actual cuboids for both drawing and footprint checks.
+    pub fn blocks(self, mut emit: impl FnMut(u32, Vec3, Vec3)) {
+        use Item::*;
+        let f = self.front;
+        let right = Vec2::new(f.y, -f.x);
+        let mut block = |c, x: f32, y, z: f32, w: f32, h, l: f32| {
+            let at = self.at + right * x + f * z;
+            let size = right.abs() * w + f.abs() * l;
+            emit(c, Vec3::new(at.x, y, at.y), Vec3::new(size.x, h, size.y));
+        };
+        let oak = 0x74503d;
+        let teal = 0x527975;
+        let iron = 0x394146;
+        match self.item {
+            Bed => {
+                block(oak, 0., 0.26, 0., 2., 0.52, 3.5);
+                block(0xe8decb, 0., 0.59, 0., 1.94, 0.22, 3.4);
+                let quilt = if self.at.x < 0. { 0x956055 } else { teal };
+                block(quilt, 0., 0.73, 0.45, 1.96, 0.12, 2.45);
+                block(0x96b1a2, 0., 0.8, -0.65, 1.96, 0.06, 0.26);
+                block(CREAM, 0., 0.81, -1.13, 1.45, 0.22, 0.65);
+                block(oak, 0., 0.72, -1.72, 2., 1.44, 0.12);
+            }
+            Stove | Range => {
+                let w = if self.item == Stove { 1.8 } else { 3.8 };
+                block(SLATE, 0., 0.07, 0., w + 0.38, 0.14, 1.86);
+                block(iron, 0., 0.72, 0., w, 1.18, 1.36);
+                block(0x657076, 0., 1.35, 0., w + 0.16, 0.12, 1.5);
+                block(iron, -w * 0.32, 2.43, -0.43, 0.32, 2.1, 0.32);
+                block(0x252c30, 0., 0.71, 0.7, w * 0.74, 0.77, 0.08);
+                block(0xbf9462, 0., 0.98, 0.79, w * 0.44, 0.08, 0.12);
+                for s in [-1., 1.] {
+                    block(iron, s * w * 0.25, 1.44, 0.14, 0.62, 0.06, 0.62);
+                }
+                block(0x9ba39e, w * 0.25, 1.65, 0.14, 0.57, 0.38, 0.57);
+                block(iron, w * 0.25, 1.88, 0.14, 0.64, 0.08, 0.64);
+                block(oak, w * 0.25, 1.96, 0.14, 0.18, 0.09, 0.18);
+            }
+            Shelf => {
+                // Open shelves let the jars show through when a wall is cut away.
+                for s in [-1., 1.] {
+                    block(WOOD, s * 1.95, 1.3, 0., 0.12, 2.6, 0.92);
+                }
+                for (row, y) in [0.2, 1.0, 1.8, 2.6].into_iter().enumerate() {
+                    block(WOOD, 0., y, 0., 4., 0.1, 0.95);
+                    if row == 3 {
+                        break;
+                    }
+                    for i in 0..5 {
+                        let c = [teal, CREAM, 0xb67d52, SLATE, 0xc4ac7c][(row * 2 + i) % 5];
+                        let x = (i as f32 - 2.) * 0.74;
+                        let h = 0.32 + ((i + row) % 3) as f32 * 0.11;
+                        block(c, x, y + 0.05 + h / 2., 0.05, 0.49, h, 0.58);
+                        block(oak, x, y + 0.09 + h, 0.05, 0.52, 0.08, 0.6);
+                    }
+                }
+            }
+            Table(w) => {
+                for sx in [-1., 1.] {
+                    for sz in [-1., 1.] {
+                        block(oak, sx * (w / 2. - 0.21), 0.41, sz * 0.48, 0.15, 0.82, 0.15);
+                    }
+                }
+                block(WOOD, 0., 0.88, 0., w, 0.14, 1.44);
+                let cloth = if self.front == Vec2::X {
+                    0x956055
+                } else {
+                    0xbda383
+                };
+                block(cloth, 0., 0.965, 0., 0.52, 0.03, 1.46);
+                block(CREAM, 0., 1.08, 0., 0.26, 0.2, 0.26);
+                block(0x718574, 0., 1.29, 0., 0.18, 0.23, 0.18);
+                if w > 2. && self.at.x < 0. {
+                    block(CREAM, -0.78, 1.08, 0.24, 0.22, 0.26, 0.22);
+                    block(oak, -0.78, 1.215, 0.24, 0.17, 0.015, 0.17);
+                }
+            }
+            Chair => {
+                for s in [-1., 1.] {
+                    block(oak, s * 0.29, 0.23, 0., 0.11, 0.46, 0.63);
+                    block(oak, s * 0.29, 0.81, 0.35, 0.1, 0.67, 0.1);
+                }
+                block(teal, 0., 0.51, 0., 0.8, 0.13, 0.8);
+                block(teal, 0., 1.06, 0.35, 0.8, 0.22, 0.12);
+            }
+            Counter => {
+                block(oak, 0., 0.56, 0., 8.8, 1.12, 1.35);
+                for i in -2..=2 {
+                    block(teal, i as f32 * 1.72, 0.61, -0.69, 1.59, 0.85, 0.07);
+                }
+                block(0xc19467, 0., 1.18, 0., 9., 0.14, 1.52);
+            }
+            Bench => {
+                block(oak, 0., 0.5, 0., 2.6, 1., 1.4);
+                block(0x71818a, 0., 1.1, 0., 2.7, 0.2, 1.5);
+                block(teal, -0.6, 1.45, -0.1, 0.5, 0.5, 0.5);
+                block(iron, 0.7, 1.3, 0., 0.7, 0.2, 0.4);
+            }
+            Crate => {
+                block(WOOD, 0., 0.55, 0., 1.15, 1.1, 1.15);
+                block(oak, 0., 1.1, 0., 1.19, 0.1, 1.19);
             }
         }
     }
@@ -189,42 +258,168 @@ fn furnish(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Item::*, *};
+    use crate::interior::door_width;
+    use std::sync::OnceLock;
 
-    /// Every model a home asks for has its stand-in boxes, so a missing file
-    /// still leaves the old furniture; the stools sit where `activity::seat`
-    /// seats residents; and the five model files are in the assets folder.
+    fn village() -> &'static Content {
+        static DATA: OnceLock<Content> = OnceLock::new();
+        DATA.get_or_init(|| {
+            sim_core::Sim::new(42, sim_core::VILLAGE)
+                .state()
+                .data
+                .clone()
+        })
+    }
+
+    fn rooms() -> impl Iterator<Item = (usize, Kind<'static>, Vec2)> {
+        let d = village();
+        d.rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| !r.outdoor && r.building != "outside")
+            .map(|(j, r)| (j, kind(d, j), Vec2::new(r.width as f32, r.depth as f32)))
+    }
+
+    fn footprint(piece: Piece) -> Rect {
+        let mut rect = Rect::from_center_size(piece.at, Vec2::ZERO);
+        piece.blocks(|_, p, size| {
+            assert!(size.cmpgt(Vec3::ZERO).all());
+            rect = rect.union(Rect::from_center_size(p.xz(), size.xz()));
+        });
+        rect
+    }
+
     #[test]
-    fn every_model_has_a_stand_in_and_stools_match_seats() {
-        let feed = Feed::at(42, 0);
-        let r = feed
-            .data
-            .rooms
-            .iter()
-            .find(|r| !r.beds.is_empty() && !r.outdoor)
-            .expect("a home");
-        let (boxes, models) = layout(r);
-        for piece in PIECES {
-            assert!(models.iter().any(|m| m.0 == piece), "{piece:?}");
-            assert!(boxes.iter().any(|b| b.3 == Some(piece)), "{piece:?}");
+    fn interior_pieces_clear_walls_doors_stairs_and_each_other() {
+        for (j, kind, size) in rooms() {
+            let d = village();
+            let r = &d.rooms[j];
+            let inside = Rect::from_center_size(Vec2::ZERO, size - Vec2::splat(0.54));
+            let gap = door_width(d, j);
+            let clear = if gap > 0. {
+                Rect::from_center_size(
+                    Vec2::new(r.door_x as f32, size.y / 2. - 1.5),
+                    Vec2::new(gap, 3.),
+                )
+            } else {
+                Rect::from_center_size(Vec2::ZERO, Vec2::new(2.4, 8.))
+            };
+            let pieces = layout(kind, size);
+            let bounds: Vec<_> = pieces.iter().copied().map(footprint).collect();
+            for (i, &rect) in bounds.iter().enumerate() {
+                let p = pieces[i];
+                assert!(
+                    inside.contains(rect.min) && inside.contains(rect.max),
+                    "{} {p:?} {rect:?}",
+                    r.key
+                );
+                assert!(
+                    rect.intersect(clear).is_empty(),
+                    "{} {p:?} blocks entry",
+                    r.key
+                );
+                for k in 0..i {
+                    assert!(
+                        rect.intersect(bounds[k]).is_empty(),
+                        "{} {p:?} overlaps {:?}",
+                        r.key,
+                        pieces[k]
+                    );
+                }
+            }
         }
-        let beds = models.iter().filter(|m| m.0 == Piece::Bed).count();
-        assert_eq!(beds, r.beds.len());
-        let (w, l) = (r.width as f32, r.depth as f32);
-        let stools: Vec<Vec3> = models
-            .iter()
-            .filter(|m| m.0 == Piece::Stool)
-            .map(|m| m.1)
-            .collect();
-        assert_eq!(stools.len(), STOOLS.len());
-        for (k, (sx, sz)) in STOOLS.into_iter().enumerate() {
-            let want = Vec3::new(-w * 0.12 + sx, 0., l / 2. - 5. + sz);
-            assert!(stools[k].distance(want) < 1e-4, "stool {k}");
+    }
+
+    #[test]
+    fn interior_home_has_stove_table_chairs_shelf_and_all_beds() {
+        let mut homes = 0;
+        for (j, kind, size) in rooms() {
+            let r = &village().rooms[j];
+            if r.beds.is_empty() && !r.private {
+                continue;
+            }
+            homes += 1;
+            let pieces = layout(kind, size);
+            let has = |item| pieces.iter().any(|p| p.item == item);
+            assert!(has(Stove) && has(Shelf) && pieces.iter().any(|p| matches!(p.item, Table(_))));
+            let beds: Vec<_> = pieces
+                .iter()
+                .filter(|p| p.item == Bed)
+                .map(|p| p.at)
+                .collect();
+            assert_eq!(
+                beds,
+                r.beds
+                    .iter()
+                    .map(|&[x, z]| Vec2::new(x as f32, z as f32))
+                    .collect::<Vec<_>>()
+            );
+            for (sx, sz) in STOOLS {
+                assert!(
+                    pieces
+                        .iter()
+                        .any(|p| p.item == Chair && p.at == home_table(size) + Vec2::new(sx, sz))
+                );
+            }
         }
-        for piece in PIECES {
-            let dir = env!("CARGO_MANIFEST_DIR");
-            let path = format!("{dir}/assets/models/tango/{}.glb", piece.file());
-            assert!(std::path::Path::new(&path).exists(), "{path}");
+        assert!(homes > 0);
+    }
+
+    #[test]
+    fn interior_cafe_range_behind_counter_and_seats_for_full_room() {
+        let d = village();
+        assert!(!d.objects.is_empty());
+        for service in &d.objects {
+            let j = service.room;
+            let r = &d.rooms[j];
+            let pieces = layout(kind(d, j), Vec2::new(r.width as f32, r.depth as f32));
+            let find = |item| pieces.iter().find(|p| p.item == item).unwrap().at;
+            assert!(find(Range).y > find(Counter).y);
+            assert!(pieces.iter().any(|p| p.item == Shelf));
+            let seats: Vec<_> = pieces
+                .iter()
+                .filter(|p| p.item == Chair)
+                .map(|p| p.at)
+                .collect();
+            assert!(
+                seats.len() >= r.capacity,
+                "{} has {} of {} seats",
+                r.key,
+                seats.len(),
+                r.capacity
+            );
+            for k in 0..service.slots {
+                let [x, z] = service.chair(k).unwrap();
+                assert!(seats.contains(&Vec2::new(x as f32, z as f32)));
+            }
+        }
+    }
+
+    #[test]
+    fn interior_same_room_same_list() {
+        for (_, kind, size) in rooms() {
+            assert_eq!(layout(kind, size), layout(kind, size));
+        }
+    }
+
+    #[test]
+    fn interior_windows_fit_the_wall_and_clear_the_door() {
+        for (j, _, size) in rooms() {
+            for (i, wall) in crate::interior::walls(village(), j).iter().enumerate() {
+                let len = size[i % 2];
+                let panes = wall.windows();
+                assert!(len <= 12. || panes.len() >= 2);
+                for (x, w) in panes {
+                    assert!(w > 0.3 && w <= len / 3. && x.abs() + w / 2. < len / 2.);
+                    if i == 0 && village().door(j).is_some() {
+                        assert!(
+                            (x - village().rooms[j].door_x as f32).abs()
+                                > (w + door_width(village(), j)) / 2.
+                        );
+                    }
+                }
+            }
         }
     }
 }
