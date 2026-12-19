@@ -61,6 +61,51 @@ fn inspector_links_to_the_other_side_of_a_live_conversation() {
     panic!("expected to find a conversation in the first day at seed 42");
 }
 
+/// The latest completed gift in the available log, not a plan or a generic social event.
+fn last_gift(frame: &bridge::Frame, resident: usize) -> Option<(&'static str, usize, usize, u64)> {
+    frame.events.iter().find_map(|event| {
+        let sim_core::Payload::Gift { giver, receiver, item, .. } = event.payload else {
+            return None;
+        };
+        if giver == receiver {
+            return None;
+        }
+        if resident == giver {
+            Some(("Gave", item, receiver, event.id))
+        } else if resident == receiver {
+            Some(("Received", item, giver, event.id))
+        } else {
+            None
+        }
+    })
+}
+
+#[test]
+fn inspector_links_both_sides_of_a_completed_keepsake_gift() {
+    use sim_core::{Outcome, Payload};
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let mut frame = bridge::Frame::read(&sim, 0);
+    let item = sim.state().data.items.iter().position(|i| i.category == "trinket").unwrap();
+    frame.events.clear();
+    assert_eq!(last_gift(&frame, 0), None);
+    frame.events.push(sim_core::Event {
+        payload: Payload::Gift { giver: 0, receiver: 1, item, found: Some(20) },
+        id: 21,
+        time: 0,
+        actor: 0,
+        room: 0,
+        peer: Some(1),
+        kind: "gift".into(),
+        detail: String::new(),
+        parents: vec![20],
+        system: "social".into(),
+        outcome: Outcome::default(),
+    });
+    assert_eq!(last_gift(&frame, 0), Some(("Gave", item, 1, 21)));
+    assert_eq!(last_gift(&frame, 1), Some(("Received", item, 0, 21)));
+    assert_eq!(last_gift(&frame, 2), None);
+}
+
 fn focus(v: &mut View, p: Vec3, z: f32) {
     v.follow = false;
     v.aim = p;
@@ -659,6 +704,21 @@ if let Some((action, j)) = social_partner(f, i) {
         ui.label(action);
         if ui.link(&d.people[j].name).clicked() {
             select(v, feed, j);
+        }
+    });
+}
+if let Some((verb, item, peer, event)) = last_gift(f, i)
+    && let (Some(item), Some(person)) = (d.items.get(item), d.people.get(peer))
+{
+    ui.horizontal_wrapped(|ui| {
+        let direction = if verb == "Gave" { "to" } else { "from" };
+        ui.label(format!("{verb} {} {direction}", item.name));
+        if ui.link(&person.name).clicked() {
+            select(v, feed, peer);
+        }
+        if ui.link("See exchange").clicked() {
+            v.history = true;
+            v.visit_event(event);
         }
     });
 }
