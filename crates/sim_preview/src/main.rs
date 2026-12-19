@@ -99,6 +99,19 @@ impl Default for View {
     }
 }
 impl View {
+    fn reset_camera(&mut self) {
+        let defaults = Self::default();
+        self.aim = defaults.aim;
+        self.focus = defaults.focus;
+        self.zoom = defaults.zoom;
+        self.span = defaults.span;
+        self.yaw = defaults.yaw;
+        self.tilt = defaults.tilt;
+        self.floor = defaults.floor;
+        self.follow = false;
+        self.roofs = true;
+    }
+
     fn island(&mut self) {
         self.aim = Vec3::new(10000., 0., 0.);
         self.focus = self.aim;
@@ -741,12 +754,12 @@ fn control(
     let dt = time.delta_secs().min(0.1);
     v.fps = v.fps * 0.93 + 0.07 / dt.max(0.001);
     let held = |k| if keys.pressed(k) { 1.0 } else { 0.0 };
+    if !v.keyboard && keys.just_pressed(KeyCode::KeyR) {
+        v.reset_camera();
+    }
     let rot = Quat::from_rotation_y(v.yaw);
     if !v.keyboard {
         use KeyCode::*;
-        if keys.just_pressed(KeyR) {
-            *v = View::default()
-        }
         if keys.just_pressed(Space) {
             let _ = feed
                 .input
@@ -811,6 +824,66 @@ fn control(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn reset_camera_restores_defaults_and_keeps_ui_state() {
+        let defaults = View::default();
+        let options = defaults.options.map(|enabled| !enabled);
+        let mut view = View {
+            aim: Vec3::X,
+            focus: Vec3::Z,
+            zoom: 38.,
+            span: 42.,
+            yaw: 0.,
+            tilt: 1.,
+            floor: 0,
+            follow: true,
+            roofs: false,
+            selected: 3,
+            room: Some(2),
+            inspect: true,
+            cut: true,
+            options,
+            roads: true,
+            atlas: true,
+            atmosphere: false,
+            history: true,
+            event: Some(12),
+            event_back: vec![7],
+            kind: "work".into(),
+            person: "3".into(),
+            place: "harbor".into(),
+            after: "100".into(),
+            pointer: true,
+            keyboard: true,
+            fps: 60.,
+        };
+
+        view.reset_camera();
+
+        assert_eq!(view.aim, defaults.aim);
+        assert_eq!(view.focus, defaults.focus);
+        assert_eq!(view.zoom, defaults.zoom);
+        assert_eq!(view.span, defaults.span);
+        assert_eq!(view.yaw, defaults.yaw);
+        assert_eq!(view.tilt, defaults.tilt);
+        assert_eq!(view.floor, defaults.floor);
+        assert!(!view.follow && view.roofs);
+        assert_eq!(view.selected, 3);
+        assert_eq!(view.room, Some(2));
+        assert!(view.inspect && view.cut);
+        assert_eq!(view.options, options);
+        assert!(view.roads && view.atlas && !view.atmosphere);
+        assert!(view.history);
+        assert_eq!(view.event, Some(12));
+        assert_eq!(view.event_back, [7]);
+        assert_eq!(view.kind, "work");
+        assert_eq!(view.person, "3");
+        assert_eq!(view.place, "harbor");
+        assert_eq!(view.after, "100");
+        assert!(view.pointer && view.keyboard);
+        assert_eq!(view.fps, 60.);
+    }
 
     #[test]
     fn speed_for_key_matches_top_bar_order() {
