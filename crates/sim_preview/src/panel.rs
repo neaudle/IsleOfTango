@@ -241,7 +241,10 @@ fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
     p.galley(rect.min + padding, galley, GOLD);
 }
 
-fn select(v: &mut View, feed: &Feed, i: usize) {
+pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
+    if v.selected != i || !v.inspect || v.room.is_some() || v.ferry.is_some() {
+        crate::navigation::remember(v);
+    }
     v.ferry = None;
     v.room = None;
     v.selected = i;
@@ -538,6 +541,22 @@ fn focus(v: &mut View, p: Vec3, z: f32) {
         v.focus = p
     }
 }
+pub(crate) fn open_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32>) {
+    let Some(target) = feed.data.rooms.get(room) else {
+        return;
+    };
+    if v.room != Some(room) || span.is_some() {
+        crate::navigation::remember(v);
+    }
+    v.ferry = None;
+    v.room = Some(room);
+    v.inspect = true;
+    v.follow = false;
+    if let Some(span) = span {
+        focus(v, center(target), span);
+    }
+}
+
 fn time_of_day(minute: u64) -> String {
     format!("{:02}:{:02}", minute / 60 % 24, minute % 60)
 }
@@ -603,6 +622,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     ("F", "Follow and inspect the selected resident"),
     ("Escape", "Stop following and close the inspector"),
+    ("Backspace", "Return to the previous camera view"),
     ("WASD", "Pan the camera"),
     ("Middle-drag", "Pan the camera with the mouse"),
     ("Q/E", "Orbit the camera"),
@@ -665,7 +685,22 @@ fn rate_text(n: u32) -> String {
     }
 }
 
-fn watch_clock(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
+fn back_view_button(
+    ui: &mut egui::Ui,
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut crate::observer::Watch,
+) {
+    if ui
+        .add_enabled(!v.navigation.is_empty(), egui::Button::new("Back view"))
+        .on_hover_text("Previous camera view (Backspace)")
+        .clicked()
+    {
+        crate::navigation::back(v, feed, watch);
+    }
+}
+
+fn watch_clock(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut crate::observer::Watch) {
     let f = &feed.view;
     ui.horizontal_wrapped(|ui| {
         if ui
@@ -675,6 +710,7 @@ fn watch_clock(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
         {
             swap_observer_layout(v);
         }
+        back_view_button(ui, v, feed, watch);
         ui.strong(calendar(f.minute));
         let active = f.speed != 0;
         if ui.button(if active { "Pause" } else { "Resume" }).clicked() {
@@ -763,7 +799,7 @@ pub fn panel(
         )
         .show(ctx, |ui| {
             if v.quiet_ui {
-                watch_clock(ui, v, &feed);
+                watch_clock(ui, v, &feed, &mut watch);
                 return;
             }
             ui.horizontal_wrapped(|ui| {
@@ -774,6 +810,7 @@ pub fn panel(
                 {
                     swap_observer_layout(v);
                 }
+                back_view_button(ui, v, &feed, &mut watch);
                 ui.label(RichText::new("ISLE OF TANGO").strong().color(MINT));
                 ui.separator();
                 ui.strong(calendar(f.minute));
@@ -827,6 +864,7 @@ pub fn panel(
                         button
                     };
                     if button.clicked() {
+                        crate::navigation::remember(v);
                         match arrival {
                             Some((close, wide)) => {
                                 watch.auto = false;
@@ -845,6 +883,7 @@ pub fn panel(
                     .on_hover_text("Frame the Kettle Reach landing")
                     .clicked()
                 {
+                    crate::navigation::remember(v);
                     watch.auto = false;
                     v.harbor();
                 }
@@ -870,10 +909,7 @@ pub fn panel(
                         .clicked()
                         && let Some(j) = best
                     {
-                        v.inspect = true;
-                        v.ferry = None;
-                        v.room = Some(j);
-                        focus(v, center(&d.rooms[j]), 40.);
+                        open_room(v, &feed, j, Some(40.));
                     }
                 }
                 if ui
@@ -881,6 +917,7 @@ pub fn panel(
                     .on_hover_text("Fly out to the whole island")
                     .clicked()
                 {
+                    crate::navigation::remember(v);
                     watch.auto = false;
                     v.island();
                 }
@@ -1147,12 +1184,6 @@ pub fn panel(
             }
         }
     }
-    if let Some(j) = room_hit {
-        v.ferry = None;
-        v.room = Some(j);
-        v.inspect = true;
-        v.follow = false;
-    }
     // Project the hull centreline so the bow and stern are clickable too.
     let mut boat_hit = None;
     for s in feed.fleet.live.values() {
@@ -1384,6 +1415,8 @@ pub fn panel(
         follow_ferry(v, &feed, s);
     } else if let Some(i) = hit {
         select(v, &feed, i)
+    } else if let Some(j) = room_hit {
+        open_room(v, &feed, j, None);
     }
     Ok(())
 }
@@ -1567,6 +1600,7 @@ fn follow_command_quotes_resident_name() {
 }
 
 pub(crate) fn follow_ferry(v: &mut View, feed: &Feed, s: &ferry::Sailing) {
+    crate::navigation::remember(v);
     select(v, feed, s.riders[0]);
     v.ferry = Some(s.id);
     v.atlas = false;
@@ -1632,8 +1666,7 @@ if trail {
         .sum::<f32>();
     ui.label(format!("Sheltered bench · {distance:.0} m from {}", approach.name));
     if ui.link(format!("Go to {}", approach.name)).clicked() {
-        v.room = Some(r.parent);
-        focus(v, center(approach), 52.);
+        open_room(v, feed, r.parent, Some(52.));
     }
     for (i, patch) in d.resources.iter().enumerate().filter(|(_, patch)| patch.work == j) {
         if let Some(stock) = f.resources.get(i) {
@@ -1815,8 +1848,7 @@ if let Some(boat) = f.poses[i].boat.and_then(|id| f.vessels.iter().find(|boat| b
     let room = f.poses[i].room;
     let mooring = if matches!(d.rooms[room].portal, sim_core::Portal::Sea) { d.rooms[room].parent } else { room };
     if ui.link(format!("Go to {}", d.rooms[mooring].name)).clicked() {
-        v.room = Some(mooring);
-        focus(v, center(&d.rooms[mooring]), 64.);
+        open_room(v, feed, mooring, Some(64.));
     }
 }
 if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
@@ -1957,10 +1989,7 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 if let Some(e) = f.events.iter().find(|e| e.id == id) {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Go to room").clicked() {
-                            focus(v, center(&d.rooms[e.room]), 70.);
-                            v.ferry = None;
-                            v.room = Some(e.room);
-                            v.inspect = true;
+                            open_room(v, feed, e.room, Some(70.));
                         }
                         for id in event_residents(d, e) {
                             if ui.button(format!("Follow {}", d.people[id].name)).clicked() {
@@ -2037,10 +2066,7 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                                 v.zoom = 45.;
                             }
                             if ui.link("Go to place").clicked() {
-                                focus(v, center(&d.rooms[e.room]), 70.);
-                                v.ferry = None;
-                                v.room = Some(e.room);
-                                v.inspect = true;
+                                open_room(v, feed, e.room, Some(70.));
                             }
                         });
                     } else { ui.weak(missing); }

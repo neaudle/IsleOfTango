@@ -2,7 +2,7 @@
 //! a village news feed of notable events, a census of what everyone is doing
 //! now, bookmarks for residents and rooms, and an auto-camera that goes to
 //! whatever is most worth watching. Only the camera and selection change.
-use crate::{View, bridge::*, scene::center};
+use crate::{View, bridge::*};
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::Act;
@@ -164,6 +164,7 @@ fn clock(minute: u64) -> String {
 }
 
 fn go(v: &mut View, feed: &Feed, who: usize) {
+    crate::navigation::remember(v);
     v.ferry = None;
     v.room = None;
     v.selected = who;
@@ -277,12 +278,7 @@ pub fn ui(
                 }
                 for &j in &watch.rooms {
                     if ui.button(format!("★ {}", d.rooms[j].name)).clicked() {
-                        v.inspect = true;
-                        v.follow = false;
-                        v.ferry = None;
-                        v.room = Some(j);
-                        v.aim = center(&d.rooms[j]);
-                        v.zoom = 40.;
+                        crate::panel::open_room(v, &feed, j, Some(40.));
                     }
                     if ui.small_button("x").clicked() {
                         drop_room = Some(j);

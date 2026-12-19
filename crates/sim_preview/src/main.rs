@@ -18,6 +18,7 @@ mod interior;
 mod kenney;
 mod landmark;
 mod lights;
+mod navigation;
 mod observer;
 mod panel;
 mod pip;
@@ -67,6 +68,7 @@ struct View {
     options: [bool; 11],
     event: Option<u64>,
     event_back: Vec<u64>,
+    navigation: std::collections::VecDeque<navigation::Stop>,
     story_room: Option<usize>,
     story_order: Option<u64>,
     story_events: Vec<sim_core::Event>,
@@ -106,6 +108,7 @@ impl Default for View {
             ],
             event: None,
             event_back: Vec::new(),
+            navigation: Default::default(),
             story_room: None,
             story_order: None,
             story_events: Vec::new(),
@@ -493,6 +496,72 @@ fn capture(
     {
         eprintln!("Capture timed out after {CAPTURE_LIMIT_SECS} seconds; exiting with an error.");
         exit.write(AppExit::error());
+        return;
+    }
+    if args.iter().any(|s| s == "--capture-view-history") {
+        let target = feed
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-co-op-shop");
+        let Some(room) = target else {
+            exit.write(AppExit::error());
+            return;
+        };
+        if feed.data.people.len() <= 58 {
+            exit.write(AppExit::error());
+            return;
+        }
+        let path = match *frame {
+            1 => {
+                *stamp = feed.view.minute;
+                panel::select(&mut v, &feed, 58);
+                v.follow = true;
+                v.zoom = 30.;
+                v.span = v.zoom;
+                v.aim = center(&feed.data.rooms[feed.view.poses[58].room]);
+                v.focus = v.aim;
+                None
+            }
+            30 => Some("target/view-history-before.png"),
+            45 => {
+                panel::open_room(&mut v, &feed, room, Some(30.));
+                None
+            }
+            80 => Some("target/view-history-room.png"),
+            95 => {
+                if !navigation::back(&mut v, &feed, &mut watch) {
+                    exit.write(AppExit::error());
+                }
+                None
+            }
+            130 => {
+                if v.selected != 58
+                    || !v.follow
+                    || v.room.is_some()
+                    || feed.view.speed != 0
+                    || feed.view.minute != *stamp
+                {
+                    exit.write(AppExit::error());
+                    return;
+                }
+                println!(
+                    "View Back restored resident {}, at minute {} (paused)",
+                    v.selected, feed.view.minute
+                );
+                Some("target/view-history-back.png")
+            }
+            156 => {
+                exit.write(AppExit::Success);
+                None
+            }
+            _ => None,
+        };
+        if let Some(path) = path {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(path));
+        }
         return;
     }
     let chart = args.iter().any(|s| s == "--capture-chart");
@@ -1018,6 +1087,7 @@ fn control(
     v.fps = v.fps * 0.93 + 0.07 / dt.max(0.001);
     let held = |k| if keys.pressed(k) { 1.0 } else { 0.0 };
     if !v.keyboard && keys.just_pressed(KeyCode::KeyR) {
+        navigation::remember(&mut v);
         v.reset_camera();
         watch.auto = false;
     }
@@ -1032,7 +1102,11 @@ fn control(
         if let Some(speed) = keys.get_just_pressed().copied().find_map(speed_for_key) {
             let _ = feed.input.try_send(Cmd::Rate(speed));
         }
+        if keys.just_pressed(Backspace) {
+            navigation::back(&mut v, &feed, &mut watch);
+        }
         if keys.just_pressed(KeyF) {
+            navigation::remember(&mut v);
             v.ferry = None;
             v.room = None;
             v.inspect = true;
@@ -1183,6 +1257,7 @@ mod tests {
             history: true,
             event: Some(12),
             event_back: vec![7],
+            navigation: Default::default(),
             story_room: None,
             story_order: None,
             story_events: Vec::new(),
@@ -1195,7 +1270,9 @@ mod tests {
             fps: 60.,
         };
 
+        navigation::remember(&mut view);
         view.reset_camera();
+        assert_eq!(view.navigation.len(), 1);
 
         assert_eq!(view.aim, defaults.aim);
         assert_eq!(view.focus, defaults.focus);
