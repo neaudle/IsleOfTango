@@ -219,6 +219,7 @@ impl Sim {
                 owner: Owner::Nobody,
                 loan: None,
                 handler: None,
+                refit: None,
             })
             .collect();
         let implement = data.implement_kind();
@@ -235,6 +236,7 @@ impl Sim {
                 owner,
                 loan: None,
                 handler: None,
+                refit: None,
             };
         // The tool a piece of work is done with hangs in the room that work is
         // done in: content pairs the two, a tool naming the room it is a tool
@@ -256,13 +258,24 @@ impl Sim {
                 })
             };
             if let Some(cabinet) = in_room(true).or_else(|| in_room(false)) {
-                let record = made(
+                let mut record = made(
                     &data,
                     item,
                     Owner::Workplace(work),
                     Place::Stored(cabinet),
                     things.len(),
                 );
+                if tool.key == "hand-sledge"
+                    && data
+                        .people
+                        .iter()
+                        .filter(|p| p.job == work && p.machine.is_none())
+                        .count()
+                        >= 2
+                {
+                    record.left = 0;
+                    record.refit = Some(SledgeRefit::Loose);
+                }
                 things.push(record);
             }
         }

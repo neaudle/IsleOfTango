@@ -111,9 +111,14 @@ impl Sim {
             .filter(|&t| self.thing(t).is_some_and(|r| r.item == Some(part)) && !self.spoken_for(t))
             .collect()
     }
-    /// Whether an open order has this very part set aside for its walk.
+    /// Whether a station order or workshop commission has reserved this object.
     pub(super) fn spoken_for(&self, serial: u32) -> bool {
         self.s.orders.iter().any(|o| o.reserved == Some(serial))
+            || self
+                .things
+                .index
+                .get(&serial)
+                .is_some_and(|&entity| self.things.world.get::<SledgeRefit>(entity).is_some())
     }
     /// Whether one of the island's own containers can take a part right now: it
     /// is furniture standing in a room, the part's own slot on it is empty, and
@@ -481,6 +486,7 @@ impl Sim {
             owner: Owner::Person(sender),
             loan: None,
             handler: None,
+            refit: None,
         });
         self.handle(thing, carrier);
         let accepted = self.log(

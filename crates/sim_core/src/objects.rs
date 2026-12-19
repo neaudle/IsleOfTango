@@ -207,6 +207,7 @@ impl Sim {
             owner,
             loan: None,
             handler: None,
+            refit: None,
         };
         self.things.add(record)
     }

@@ -18,6 +18,7 @@ use super::*;
 pub(super) const REPAIR: &str = "repair";
 /// After a wasted walk, or a repairer with no time, the owner waits this
 /// long before trying again.
+pub(super) const REFIT: &str = "sledge refit";
 const REPAIR_RETRY: Minute = 20 * 60;
 /// The repairer is given this long before the owner comes back for the tool.
 const REPAIR_WAIT: Minute = 1440;
@@ -492,6 +493,128 @@ impl Sim {
             .then_some(job.thing)
     }
 
+    fn shift_end(&self, i: Id) -> Minute {
+        let (open, length) = self.workday(i);
+        let now = self.s.clock.now;
+        now + length.saturating_sub((now % 1440 + 1440 - open % 1440) % 1440)
+    }
+
+    fn prepared_sledge(&self, i: Id, prep: Id) -> Option<(u32, Id)> {
+        self.things_at(Place::Room(prep))
+            .into_iter()
+            .find_map(|thing| {
+                let SledgeRefit::Prepared { by, resume_at } = self.thing(thing)?.refit? else {
+                    return None;
+                };
+                (by != i && self.s.clock.now >= resume_at && self.can_hold(i, thing))
+                    .then_some((thing, by))
+            })
+    }
+
+    pub(super) fn refit_plan(&self, i: Id) -> Option<Plan> {
+        let work = self.s.data.people[i].job;
+        if self.get(i).act != Work
+            || self.get(i).room != work
+            || self.workshop_room("reach-workshop") != Some(work)
+            || !self.on_shift(i)
+            || self.shift_end(i) < self.s.clock.now + 60
+        {
+            return None;
+        }
+        let prep = self.workshop_room("reach-prep-room")?;
+        if self.occupants(prep).len() + self.reserved[prep] >= self.s.data.rooms[prep].capacity {
+            return None;
+        }
+        self.prepared_sledge(i, prep)?;
+        Some(Plan {
+            why: None,
+            packed: None,
+            act: Personal,
+            to: prep,
+            peer: None,
+            score: 0,
+            errand: None,
+            chore: None,
+        })
+    }
+
+    pub(super) fn resume_refit(&mut self, i: Id, plan: &Plan) -> bool {
+        if plan.why.as_ref().is_none_or(|w| w.provider != REFIT) {
+            return false;
+        }
+        let work = self.s.data.people[i].job;
+        if let Some((thing, by)) = self.prepared_sledge(i, plan.to)
+            && self.on_shift(i)
+            && let Some(&cabinet) = self.cabinets(work).first()
+            && self.pick_up(i, thing)
+        {
+            self.edit(i).workshop_task = Some(WorkshopTask {
+                thing,
+                cabinet,
+                stage: WorkshopStage::ToRepair,
+            });
+            let previous = &self.s.data.people[by].name;
+            self.refit_news(
+                i,
+                thing,
+                "resume",
+                Some(by),
+                format!("picked up the hand sledge that {previous} left at the inspection station"),
+            );
+        }
+        self.start(i, Wait, plan.to, 1);
+        true
+    }
+
+    /// If a station stayed occupied until closing, put the piece back where
+    /// the next shift can find it. Timed bench work finishes at the bench.
+    pub(super) fn pause_refit(&mut self, i: Id) {
+        let Some(task) = self.get(i).workshop_task else {
+            return;
+        };
+        if self.on_shift(i) {
+            return;
+        }
+        let here = self.get(i).room;
+        match self.thing(task.thing).and_then(|r| r.refit) {
+            Some(SledgeRefit::Loose)
+                if task.stage == WorkshopStage::ToPrep && here == self.s.data.people[i].job =>
+            {
+                if !self.put_thing(i, task.thing, task.cabinet) {
+                    self.set_down(i, task.thing);
+                }
+            }
+            Some(SledgeRefit::Prepared { .. })
+                if task.stage == WorkshopStage::ToRepair
+                    && self.workshop_room("reach-prep-room") == Some(here) =>
+            {
+                self.set_down(i, task.thing);
+            }
+            _ => return,
+        }
+        self.edit(i).workshop_task = None;
+        self.edit(i).plan = None;
+    }
+
+    fn refit_news(&mut self, i: Id, thing: u32, kind: &str, peer: Option<Id>, action: String) {
+        let room = self.get(i).room;
+        let piece = self.thing(thing).unwrap();
+        self.log(
+            i,
+            "sledge-refit",
+            kind,
+            peer,
+            format!("{} {action}.", self.s.data.people[i].name),
+            Payload::SledgeRefit {
+                thing,
+                place: piece.place,
+                refit: piece.refit,
+                room,
+            },
+            vec![],
+        );
+    }
+
     pub(super) fn begin_workshop_repair(&mut self, i: Id, work: Id) {
         if self.get(i).workshop_task.is_some()
             || self.workshop_room("reach-workshop") != Some(work)
@@ -510,6 +633,38 @@ impl Sim {
                     cabinet,
                     stage: WorkshopStage::ToPrep,
                 });
+                return;
+            }
+        }
+        if self.refit_plan(i).is_some() {
+            return;
+        }
+        if self.on_shift(i)
+            && (40..=100).contains(&(self.shift_end(i) - self.s.clock.now))
+            && let Some(&cabinet) = self.cabinets(work).first()
+        {
+            let loose = [Place::Stored(cabinet), Place::Room(work)]
+                .into_iter()
+                .flat_map(|place| self.things_at(place))
+                .find(|&thing| {
+                    self.thing(thing)
+                        .is_some_and(|r| r.refit == Some(SledgeRefit::Loose))
+                });
+            if let Some(thing) = loose
+                && (self.take_thing(i, thing, cabinet) || self.pick_up(i, thing))
+            {
+                self.edit(i).workshop_task = Some(WorkshopTask {
+                    thing,
+                    cabinet,
+                    stage: WorkshopStage::ToPrep,
+                });
+                self.refit_news(
+                    i,
+                    thing,
+                    "lift",
+                    None,
+                    "carried the loose-headed hand sledge to be inspected".into(),
+                );
                 return;
             }
         }
@@ -630,7 +785,17 @@ impl Sim {
                     },
                     vec![],
                 );
-                self.start(i, Wait, plan.to, 30);
+                let duration = if stage == WorkshopStage::Preparing
+                    && self
+                        .thing(task.thing)
+                        .is_some_and(|r| r.refit == Some(SledgeRefit::Loose))
+                {
+                    // Bench prep is the last work of this shift.
+                    (self.shift_end(i) - self.s.clock.now).max(30)
+                } else {
+                    30
+                };
+                self.start(i, Wait, plan.to, duration);
             }
             WorkshopStage::ToStore => {
                 let destination = std::iter::once(task.cabinet)
@@ -638,6 +803,19 @@ impl Sim {
                     .find(|&c| self.container_has_room(c));
                 if destination.is_none_or(|c| !self.put_thing(i, task.thing, c)) {
                     self.set_down(i, task.thing);
+                }
+                let piece = self.thing(task.thing).unwrap();
+                if piece.refit == Some(SledgeRefit::Fitted) {
+                    let location = self.place_name(piece.place);
+                    let entity = self.things.index[&task.thing];
+                    self.things.world.entity_mut(entity).remove::<SledgeRefit>();
+                    self.refit_news(
+                        i,
+                        task.thing,
+                        "deliver",
+                        None,
+                        format!("returned the working hand sledge to {location}"),
+                    );
                 }
                 self.edit(i).workshop_task = None;
                 self.start(i, Wait, plan.to, 5);
@@ -651,6 +829,40 @@ impl Sim {
         let Some(task) = self.get(i).workshop_task else {
             return;
         };
+        let refit = self.thing(task.thing).and_then(|r| r.refit);
+        match (task.stage, refit) {
+            (WorkshopStage::Preparing, Some(SledgeRefit::Loose)) => {
+                let resume_at = self.s.clock.now;
+                self.things
+                    .world
+                    .entity_mut(self.things.index[&task.thing])
+                    .insert(SledgeRefit::Prepared { by: i, resume_at });
+                self.set_down(i, task.thing);
+                self.edit(i).workshop_task = None;
+                self.refit_news(i, task.thing, "handoff", None,
+                    "left the cleaned sledge head and its handle at the inspection station when the shift ended".into());
+                return;
+            }
+            (WorkshopStage::Repairing, Some(SledgeRefit::Prepared { by, .. })) => {
+                let uses = self.item_of(task.thing).unwrap().uses as i32;
+                self.mend_thing(task.thing, uses);
+                self.things
+                    .world
+                    .entity_mut(self.things.index[&task.thing])
+                    .insert(SledgeRefit::Fitted);
+                self.edit(i).workshop_task.as_mut().unwrap().stage = WorkshopStage::ToStore;
+                self.s.stats.mended += 1;
+                self.refit_news(
+                    i,
+                    task.thing,
+                    "fit",
+                    Some(by),
+                    "seated the handle in the sledge head at the repair bench".into(),
+                );
+                return;
+            }
+            _ => {}
+        }
         let stage = match task.stage {
             WorkshopStage::Preparing => WorkshopStage::ToRepair,
             WorkshopStage::Repairing => {

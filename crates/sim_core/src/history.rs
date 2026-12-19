@@ -429,9 +429,15 @@ impl History {
     pub fn note(&mut self, e: &Event) {
         let what = format!("{}/{}", e.system, e.kind);
         self.close_seasons(e.time);
-        if let Payload::Postcard { thing, .. } | Payload::Workshop { thing, .. } = &e.payload {
+        if let Payload::Postcard { thing, .. }
+        | Payload::Workshop { thing, .. }
+        | Payload::SledgeRefit { thing, .. } = &e.payload
+        {
             let mark = Mark::of(e);
-            if mark.is_some() || !self.objects.contains_key(thing) {
+            if mark.is_some()
+                || !self.objects.contains_key(thing)
+                || matches!(e.payload, Payload::SledgeRefit { .. })
+            {
                 let m = Moment {
                     time: e.time,
                     event: e.id,

@@ -60,7 +60,7 @@ pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
-pub use things::{FaultKind, Loan, Owner, Place, Placed, ThingKind, ThingRecord};
+pub use things::{FaultKind, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, ThingRecord};
 pub use tides::{SeaState, TideState};
 pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, TrailSummary, Waypoint, WorldPos};
 

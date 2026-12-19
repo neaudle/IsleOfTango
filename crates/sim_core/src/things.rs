@@ -96,6 +96,14 @@ pub struct Loan {
     pub asked: u8,
 }
 
+/// The state of the workshop's loose-headed sledge while it is being refitted.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SledgeRefit {
+    Loose,
+    Prepared { by: Id, resume_at: Minute },
+    Fitted,
+}
+
 /// The save form of a thing: its components, plainly.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThingRecord {
@@ -120,6 +128,8 @@ pub struct ThingRecord {
     /// The last resident to put it somewhere: the one who knows where it is.
     #[serde(default)]
     pub handler: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refit: Option<SledgeRefit>,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -180,6 +190,9 @@ impl Things {
                 Handled(r.handler),
             ))
             .id();
+        if let Some(refit) = r.refit {
+            self.world.entity_mut(e).insert(refit);
+        }
         self.index.insert(r.serial, e);
         self.next = self.next.max(r.serial + 1);
     }
@@ -212,6 +225,7 @@ impl Things {
             owner: w.get::<Owned>(e)?.0,
             loan: w.get::<Lent>(e)?.0,
             handler: w.get::<Handled>(e)?.0,
+            refit: w.get::<SledgeRefit>(e).copied(),
         })
     }
     pub(super) fn name(&self, serial: u32) -> String {

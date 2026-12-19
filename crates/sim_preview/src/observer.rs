@@ -292,6 +292,20 @@ pub fn ui(
                 .max_height((ctx.content_rect().height() * 0.52).clamp(120., 520.))
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .show(ui, |ui| {
+                    if let Some(moment) = &f.workshop_news
+                        && matches!(watch.news_filter, None | Some(Section::Highlights))
+                        && !f.events.iter().any(|e| e.id == moment.event)
+                    {
+                        ui.label(format!(
+                            "{}   ·   {}",
+                            clock(moment.time),
+                            d.rooms[moment.room].name
+                        ));
+                        if ui.link(&moment.detail).clicked() {
+                            go(v, &feed, moment.actor);
+                        }
+                        ui.separator();
+                    }
                     let mut previous = None;
                     for (section, e) in news::filter_stories(&f.events, watch.news_filter) {
                         if previous != Some(section) {

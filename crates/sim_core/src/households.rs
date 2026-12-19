@@ -163,6 +163,7 @@ impl Sim {
                 owner,
                 loan: None,
                 handler: None,
+                refit: None,
             });
         };
         for home in homes {

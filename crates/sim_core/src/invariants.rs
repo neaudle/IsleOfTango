@@ -326,9 +326,14 @@ impl Sim {
                         format!("item {item} is not an individual item"),
                     );
                 } else {
-                    // A tool with no uses left exists only as a resident's
-                    // own broken tool, kept to be repaired.
-                    let kept = r.left == 0 && matches!(r.owner, Owner::Person(_));
+                    // A spent tool can be kept for a personal repair or
+                    // held as the workpiece of the workshop's commission.
+                    let kept = r.left == 0
+                        && (matches!(r.owner, Owner::Person(_))
+                            || matches!(
+                                r.refit,
+                                Some(SledgeRefit::Loose | SledgeRefit::Prepared { .. })
+                            ));
                     a.need(
                         (r.left > 0 || kept) && r.left <= d.items[item].uses as i32,
                         Stock,

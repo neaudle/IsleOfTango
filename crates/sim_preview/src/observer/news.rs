@@ -51,6 +51,7 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
             | ("health", "ill")
             | ("vessel", "fault")
             | ("work", "dark")
+            | ("sledge-refit", "handoff" | "resume" | "fit" | "deliver")
             | ("postcard" | "supply", "deliver") => Highlights,
             ("resources", "rough_seas") => {
                 if !rough_seas.insert(e.room) {
@@ -145,6 +146,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
         ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
+        ("sledge-refit", _, _) => e.detail.clone(),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
             Payload::Activity {
@@ -269,6 +271,30 @@ mod tests {
                 "The log mentions {} and {}.",
                 d.people[0].name, d.people[1].name
             )
+        );
+    }
+
+    #[test]
+    fn news_shows_the_handoff_and_remembers_the_delivery() {
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        sim.advance(2400);
+        let frame = crate::bridge::Frame::read(&sim, 0);
+        let (_, handoff) = filter_stories(&frame.events, Some(Section::Highlights))
+            .find(|(_, e)| e.system == "sledge-refit" && e.kind == "handoff")
+            .unwrap();
+        let headline = sentence(&sim.state().data, handoff);
+        assert!(headline.contains("Tao Li") && headline.contains("inspection station"));
+
+        // At the preview's normal starting time the latest regular events
+        // have displaced the delivery, but the object history still has it.
+        sim.advance(5060);
+        let frame = crate::bridge::Frame::read(&sim, 0);
+        let delivery = frame.workshop_news.unwrap();
+        assert!(!frame.events.iter().any(|e| e.id == delivery.event));
+        assert_eq!(delivery.what, "sledge-refit/deliver");
+        assert!(
+            delivery.detail.contains("Gus Roy")
+                && delivery.detail.contains("Workshop tool cabinet")
         );
     }
 

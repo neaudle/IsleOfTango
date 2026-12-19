@@ -86,6 +86,12 @@ pub enum Payload {
         thing: u32,
         recipient: Id,
     },
+    SledgeRefit {
+        thing: u32,
+        place: Place,
+        refit: Option<SledgeRefit>,
+        room: Id,
+    },
     Workshop {
         thing: u32,
         stage: WorkshopStage,

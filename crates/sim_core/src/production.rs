@@ -73,6 +73,16 @@ impl Sim {
     fn output_vacant(&self, container: Id, output: Id) -> bool {
         let item = &self.s.data.items[output];
         if item.category == "tool" {
+            // The sledge on the bench still belongs to this workshop's stock.
+            if item.key == "hand-sledge"
+                && self
+                    .things
+                    .index
+                    .values()
+                    .any(|&e| self.things.world.get::<SledgeRefit>(e).is_some())
+            {
+                return false;
+            }
             !self
                 .things_at(Place::Stored(container))
                 .into_iter()

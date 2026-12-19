@@ -108,6 +108,61 @@ impl Sim {
                 return Err(format!("invalid carried material for resident {id}"));
             }
         }
+        for piece in s.things.iter().filter(|r| r.refit.is_some()) {
+            let item = piece.item.and_then(|k| s.data.items.get(k));
+            let Some(work) = item
+                .filter(|x| x.key == "hand-sledge")
+                .and_then(|x| x.work_room)
+            else {
+                return Err("invalid workshop commission item".into());
+            };
+            let task = |i: Id| {
+                agents
+                    .get(i)
+                    .and_then(|a| a.workshop_task)
+                    .filter(|t| t.thing == piece.serial && s.data.people[i].job == work)
+                    .map(|t| t.stage)
+            };
+            let valid = match (piece.refit.unwrap(), piece.place) {
+                (SledgeRefit::Loose, Place::Stored(c)) => s
+                    .data
+                    .containers
+                    .get(c)
+                    .is_some_and(|c| c.room == Some(work)),
+                (SledgeRefit::Loose, Place::Room(room)) => room == work,
+                (SledgeRefit::Loose, Place::Carried(i)) => matches!(
+                    task(i),
+                    Some(WorkshopStage::ToPrep | WorkshopStage::Preparing)
+                ),
+                (SledgeRefit::Prepared { by, .. }, place) => {
+                    s.data.people.get(by).is_some_and(|p| p.job == work)
+                        && match place {
+                            Place::Room(room) => s
+                                .data
+                                .rooms
+                                .get(room)
+                                .is_some_and(|r| r.key == "reach-prep-room" && r.parent == work),
+                            Place::Carried(i) => {
+                                i != by
+                                    && matches!(
+                                        task(i),
+                                        Some(WorkshopStage::ToRepair | WorkshopStage::Repairing)
+                                    )
+                            }
+                            _ => false,
+                        }
+                }
+                (SledgeRefit::Fitted, Place::Carried(i)) => task(i) == Some(WorkshopStage::ToStore),
+                _ => false,
+            };
+            if !valid
+                || piece.owner != Owner::Workplace(work)
+                || piece.loan.is_some()
+                || (piece.left > 0) != (piece.refit == Some(SledgeRefit::Fitted))
+            {
+                return Err("invalid workshop commission progress".into());
+            }
+        }
         let mut present = vec![BTreeSet::new(); s.data.rooms.len()];
         let mut reserved = vec![0; present.len()];
         let mut ferry_reserved = vec![0; present.len()];

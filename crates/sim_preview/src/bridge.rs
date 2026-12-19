@@ -51,6 +51,7 @@ pub struct Frame {
     pub total: u64,
     pub poses: Vec<Pose>,
     pub events: Vec<Event>,
+    pub workshop_news: Option<sim_core::Moment>,
     pub focus: (Id, Agent),
     pub why: Option<String>,
     pub needs: [(&'static str, i32); 7],
@@ -177,6 +178,26 @@ impl Frame {
             total: s.state().stats.events,
             poses,
             events: s.state().events.iter().rev().take(384).cloned().collect(),
+            workshop_news: s
+                .state()
+                .history
+                .objects
+                .values()
+                .flatten()
+                .filter(|m| {
+                    matches!(
+                        m.what.as_str(),
+                        "sledge-refit/handoff"
+                            | "sledge-refit/resume"
+                            | "sledge-refit/fit"
+                            | "sledge-refit/deliver"
+                    )
+                })
+                .max_by_key(|m| m.event)
+                .filter(|m| {
+                    m.what != "sledge-refit/deliver" || s.state().clock.now < m.time + 3 * 1440
+                })
+                .cloned(),
             focus: (selected, s.get(selected).clone()),
             why: s.why(selected),
             needs: {

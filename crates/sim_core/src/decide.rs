@@ -1208,6 +1208,9 @@ impl Sim {
         if let Some(plan) = self.get(i).plan.clone() {
             return standing("queued", plan);
         }
+        if let Some(plan) = self.refit_plan(i) {
+            return standing(crate::workshop::REFIT, plan);
+        }
         let cx = self.context(i);
         let (a, p, now) = (cx.a, cx.p, cx.now);
         let mut out = Offers {
