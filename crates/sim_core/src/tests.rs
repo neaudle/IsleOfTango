@@ -543,7 +543,9 @@ fn basalt_is_cut_at_the_cut() {
         .field
         .expect("Basalt Cut is an outpost");
     let (mut shifts, mut minutes) = (0, 0u64);
-    for t in (60..=1440 * 14).step_by(10) {
+    // Bench lessons and bench stock keep the crew home most days; on seed 42
+    // the first walk out to the Cut comes in the third week.
+    for t in (60..=1440 * 21).step_by(10) {
         s.advance(t);
         for i in 0..VILLAGE {
             let a = s.get(i);

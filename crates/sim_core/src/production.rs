@@ -658,6 +658,11 @@ impl Sim {
             );
             return;
         }
+        if self.crop_dormant(j) {
+            // The season is over and the picker has taken a winter trade;
+            // the few kg a storm left above the reserve wait for spring.
+            return;
+        }
         let inventory = self.s.resources[j].stored;
         let tool = self.best_tool(i, work, ItemAbilityKind::Harvest);
         let (kg, site, name, remaining, destination, service, tool) = {

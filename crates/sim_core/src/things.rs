@@ -432,6 +432,7 @@ impl Sim {
                 witness: i,
                 incident,
                 report: None,
+                grounded: now,
             });
         }
     }

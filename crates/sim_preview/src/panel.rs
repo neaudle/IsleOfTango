@@ -2113,20 +2113,23 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
 }
 #[test]
 fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {
+    // Follow the first find on seed 42 whose owner a third resident named to
+    // the finder, rather than a fixed trio and day: who mislays what shifts
+    // with every change to the island's routines.
+    use sim_core::{FindEnd, FindStage};
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let d = sim.state().data.clone();
-    let person = |name: &str| d.people.iter().position(|p| p.name == name).unwrap();
-    let (owner, finder) = (person("Jen Hsu"), person("Sid Vale"));
-    let witness = person("Pia Vale");
-    let deadline = 40 * 1440;
-    let serial = loop {
+    let who = |j: usize| d.people[j].name.clone();
+    let deadline = 60 * 1440;
+    let find = loop {
         if let Some(find) = sim.lost_find().filter(|find| {
-            find.stage == sim_core::FindStage::Found
-                && find.owner == owner
-                && find.finder == Some(finder)
-                && find.named_by == Some(witness)
+            find.stage == FindStage::Found
+                && find.finder.is_some()
+                && find
+                    .named_by
+                    .is_some_and(|w| w != find.owner && Some(w) != find.finder)
         }) {
-            break find.thing;
+            break find.clone();
         }
         let now = sim.state().clock.now;
         assert!(
@@ -2135,39 +2138,58 @@ fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {
         );
         sim.advance(now + 1);
     };
+    let (serial, owner) = (find.thing, find.owner);
+    let (finder, witness) = (find.finder.unwrap(), find.named_by.unwrap());
+    let what = sim.thing(serial).unwrap().name;
+    let venue = &d.rooms[find.venue].name;
     let f = bridge::Frame::read(&sim, finder);
     let (load, leg) = lost_caption(&d, &f, finder).unwrap();
     assert_eq!(
         load,
-        "Carrying Jen Hsu's reading spectacles\nPia Vale saw them set down at the Market"
+        format!(
+            "Carrying {}'s {what}\n{} saw them set down at the {venue}",
+            who(owner),
+            who(witness)
+        )
     );
-    assert_eq!(leg, "Taking them back to Jen Hsu");
+    assert_eq!(leg, format!("Taking them back to {}", who(owner)));
     assert!(lost_caption(&d, &f, owner).is_none());
-    let collected = loop {
+    let closed = loop {
         if let Some(find) = sim.lost_find().filter(|find| {
             find.thing == serial
-                && find.stage == sim_core::FindStage::Closed(sim_core::FindEnd::Collected)
+                && matches!(
+                    find.stage,
+                    FindStage::Closed(FindEnd::Collected | FindEnd::Returned)
+                )
         }) {
-            break find.closed_at;
+            break find.clone();
         }
         let now = sim.state().clock.now;
-        assert!(now < deadline, "the owner never collected the spectacles");
+        assert!(now < deadline, "the owner never got their {what} back");
         sim.advance(now + 1);
     };
     let f = bridge::Frame::read(&sim, owner);
     let (load, leg) = lost_caption(&d, &f, owner).unwrap();
-    assert_eq!(
-        load,
-        "Collected the reading spectacles from the Market tool cabinet\nleft there by Sid Vale"
-    );
-    assert_eq!(leg, "Pia Vale had seen whose they were");
     let news = crate::observer::news_lines(&d, &f.events);
-    assert!(
-        news.iter()
-            .any(|l| l.contains("Jen Hsu found their reading spectacles waiting")),
-        "{news:?}"
-    );
-    sim.advance(collected + LOST_AFTERGLOW + 1);
+    if closed.stage == FindStage::Closed(FindEnd::Collected) {
+        let shelf = &d.containers[closed.shelf.unwrap()].name;
+        assert_eq!(
+            load,
+            format!(
+                "Collected the {what} from the {shelf}\nleft there by {}",
+                who(finder)
+            )
+        );
+        assert!(
+            news.iter()
+                .any(|l| l.contains(&format!("{} found their {what} waiting", who(owner)))),
+            "{news:?}"
+        );
+    } else {
+        assert_eq!(load, format!("Got the {what} back from {}", who(finder)));
+    }
+    assert_eq!(leg, format!("{} had seen whose they were", who(witness)));
+    sim.advance(closed.closed_at + LOST_AFTERGLOW + 1);
     let f = bridge::Frame::read(&sim, owner);
     assert!(lost_caption(&d, &f, owner).is_none(), "the caption fades");
 }
@@ -2182,10 +2204,35 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         .iter()
         .position(|r| r.key == "bay-kelp-shed")
         .unwrap();
+    // The season ends when the berries are picked out, which moves with the
+    // weather and with everyone else's days; find it instead of assuming it.
+    let season = 200 * 1440;
+    while sim.second_trade().is_none() {
+        let now = sim.state().clock.now;
+        assert!(now < season, "the berry season never ended");
+        sim.advance(now + 60);
+    }
+    let began = sim.second_trade().unwrap().began;
+    let gear = sim
+        .state()
+        .events
+        .iter()
+        .rev()
+        .find_map(|e| match e.payload {
+            sim_core::Payload::SecondTrade {
+                thing: Some(serial),
+                ..
+            } if e.kind == "second_trade_begins" => Some(serial),
+            _ => None,
+        })
+        .expect("the trade opens on one worn tool");
+    let tool = sim.thing(gear).unwrap();
+    let uses = d.items[tool.item.unwrap()].uses;
     let mut captions = vec![];
     let mut walking = None;
-    let deadline = 40 * 1440;
-    for minute in (36 * 1440..deadline).step_by(5) {
+    let mut worn = None;
+    let deadline = began + 4 * 1440;
+    for minute in (sim.state().clock.now..deadline).step_by(5) {
         sim.advance(minute);
         let f = bridge::Frame::read(&sim, leo);
         let a = &f.poses[leo];
@@ -2197,11 +2244,16 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         }
         if a.act == Act::Work && a.room == host {
             let (load, leg) = trade_caption(&d, &f, leo).unwrap();
+            let left = sim.thing(gear).unwrap().left;
             assert_eq!(
                 load,
-                "Winter trade at the Kelp shed\nThe boat grapnel is worn to 72 of 150 uses"
+                format!(
+                    "Winter trade at the Kelp shed\nThe {} is worn to {left} of {uses} uses",
+                    tool.name
+                )
             );
             assert_eq!(leg, "Mending gear at the Kelp shed");
+            worn = Some(left);
             captions.push(format!("{minute} {}\n{load}\n{leg}", d.people[leo].name));
             break;
         }
@@ -2216,7 +2268,7 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         .is_none_or(|trade| trade.mended.is_empty())
     {
         let now = sim.state().clock.now;
-        assert!(now < deadline, "Leo never mended the grapnel");
+        assert!(now < deadline, "Leo never mended the {}", tool.name);
         sim.advance(now + 1);
     }
     let f = bridge::Frame::read(&sim, leo);
@@ -2226,11 +2278,12 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         "Winter trade at the Kelp shed\nTools mended this winter: 1"
     );
     let news: Vec<_> = crate::observer::news_lines(&d, &f.events);
-    assert!(
-        news.iter()
-            .any(|l| l.contains("mends the boat grapnel from 72 to 150 uses")),
-        "{news:?}"
+    let mended = format!(
+        "mends the {} from {} to {uses} uses",
+        tool.name,
+        worn.unwrap()
     );
+    assert!(news.iter().any(|l| l.contains(&mended)), "{news:?}");
     if let Some(path) = std::env::var_os("ISLE_TRADE_CAPTIONS") {
         std::fs::write(path, captions.join("\n\n") + "\n\n" + &news.join("\n")).unwrap();
     }

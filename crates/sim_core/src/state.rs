@@ -492,6 +492,10 @@ pub struct HarborAccount {
     pub witness: Id,
     pub incident: u64,
     pub report: Option<u64>,
+    /// When the boat came to rest at the harbor; news is fresh from then.
+    /// A disabled boat can wait offshore before it is rowed in.
+    #[serde(default)]
+    pub grounded: Minute,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

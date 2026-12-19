@@ -112,6 +112,15 @@ impl Sim {
             .map(|t| t.host)
     }
 
+    /// Whether this crop's forager is away at a winter trade, so nothing on
+    /// the patch is picked until the trade ends in spring.
+    pub(super) fn crop_dormant(&self, crop: Id) -> bool {
+        self.trade_site
+            .as_ref()
+            .is_some_and(|site| site.crop == crop)
+            && self.active_trade().is_some()
+    }
+
     /// Whether the patch has at least one picking above the reserve that
     /// harvesting leaves in the ground.
     fn crop_pickable(&self, crop: Id) -> bool {

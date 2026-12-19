@@ -19,9 +19,11 @@ fn tess_waits_for_a_real_boat_and_returns_in_cormorant() {
         let (boat, water, fault, incident) = (call.boat, call.water, call.fault, call.incident);
         let harbor = sim.state().data.rooms[water].parent;
         assert_eq!(sim.state().data.people[tess].name, "Tess Pike");
+        // The skiff she draws depends on who took which boat earlier in the
+        // week; the launch below proves it is the one she sailed out in.
         assert_eq!(
-            sim.things().iter().find(|v| v.serial == boat).unwrap().name,
-            "Cormorant"
+            sim.things().iter().find(|v| v.serial == boat).unwrap().user,
+            Some(tess)
         );
 
         let serials = vessel_serials(&sim);
@@ -44,6 +46,7 @@ fn tess_waits_for_a_real_boat_and_returns_in_cormorant() {
         let mut saw_alongside = false;
         let mut saw_return = false;
         let mut home = false;
+        let mut resumed = false;
 
         for minute in start..start + 1440 {
             sim.advance(minute);
@@ -65,15 +68,21 @@ fn tess_waits_for_a_real_boat_and_returns_in_cormorant() {
             home |= new.iter().any(|e| e.kind == "home");
             events.append(&mut new);
 
-            if minute == 5100 {
+            // Save and resume mid-incident: while a helper is alongside, or
+            // while the control waits after shore has noticed her.
+            let checkpoint = sim.state().boat_assists.get(&tess).is_some_and(|call| {
+                if control {
+                    call.noticed && call.latest.kind == "waiting"
+                } else {
+                    call.latest.kind == "alongside"
+                }
+            });
+            if checkpoint && !resumed {
                 let call = &sim.state().boat_assists[&tess];
                 assert_eq!(call.responder.is_none(), control);
-                assert_eq!(
-                    call.latest.kind,
-                    if control { "waiting" } else { "alongside" }
-                );
                 let (state, agents) = sim.snapshot();
                 sim = Sim::restore(state, agents).expect("the incident survives a saved game");
+                resumed = true;
             }
             let a = sim.get(tess);
             let original = sim.things().iter().find(|v| v.serial == boat).unwrap();
@@ -115,6 +124,7 @@ fn tess_waits_for_a_real_boat_and_returns_in_cormorant() {
                 .map(|e| (e.time, &e.kind, &e.detail))
                 .collect::<Vec<_>>()
         );
+        assert!(resumed, "the incident was saved and resumed mid-way");
         assert!(saw_outbound && saw_alongside && saw_return && home);
         if control {
             assert!(saw_wait, "the control must wait after shore notices");

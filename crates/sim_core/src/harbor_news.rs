@@ -14,7 +14,8 @@ impl Sim {
 
     fn fresh_harbor_account(&self, i: Id) -> Option<HarborAccount> {
         self.get(i).harbor_account.filter(|a| {
-            self.s.clock.now < a.at + FRESH_MINUTES && self.grounded_skiff(*a).is_some()
+            self.s.clock.now < a.at.max(a.grounded) + FRESH_MINUTES
+                && self.grounded_skiff(*a).is_some()
         })
     }
 
@@ -153,7 +154,10 @@ impl Sim {
 
 #[test]
 fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
-    let mut heard = Sim::new(2, VILLAGE);
+    // Most offshore breakdowns are now mended at sea or rowed in and mended
+    // by the crew before anyone tells a friend, so a told grounding is rare.
+    // Seed 13 has one on day 25 (seed 2's moved past day 60 with boat assists).
+    let mut heard = Sim::new(13, VILLAGE);
     let report = loop {
         let now = heard.s.clock.now;
         assert!(now < 40 * 1440, "no grounded-skiff report by day 40");

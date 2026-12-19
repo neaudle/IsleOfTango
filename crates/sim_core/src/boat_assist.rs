@@ -2,6 +2,12 @@
 use super::*;
 
 const CHECK_AGAIN: Minute = 10;
+/// A sailor rows a disabled boat home rather than arrive hungrier than this.
+const ROW_HOME_HUNGER: i32 = 400;
+/// Nor will they sit becalmed longer than this waiting for a hand.
+const ROW_HOME_WAIT: Minute = 240;
+/// Rowing a crippled boat takes this many times the sailing time.
+const ROW_SLOWDOWN: Minute = 2;
 
 impl Sim {
     pub(super) fn stop_offshore(
@@ -67,6 +73,11 @@ impl Sim {
             "alongside" | "repaired" => {
                 format!("{actor_name} {action} {name}’s {boat} at {water}.")
             }
+            "home" if !call.repaired => format!(
+                "{name} rowed {boat} back to {}. It still needs {} put right.",
+                self.s.data.rooms[self.get(owner).room].name,
+                self.kind_of(call.boat).faults[call.fault].name
+            ),
             "home" => format!(
                 "{name} brought {boat} back to {}.",
                 self.s.data.rooms[self.get(owner).room].name
@@ -108,11 +119,30 @@ impl Sim {
     }
 
     fn sail_for_assist(&mut self, i: Id, to: Id) {
+        let minutes = self.assist_sail_minutes(i, to);
+        self.reserved[to] += 1;
+        self.start(i, Travel, to, minutes);
+    }
+
+    fn assist_sail_minutes(&self, i: Id, to: Id) -> Minute {
         let from = self.get(i).room;
         let boat = self.get(i).boat.unwrap();
-        let minutes = self.sail_minutes(boat, self.s.data.leg(from, to).length());
-        self.reserved[to] += 1;
-        self.start(i, Travel, to, minutes.max(1));
+        self.sail_minutes(boat, self.s.data.leg(from, to).length())
+            .max(1)
+    }
+
+    /// Nobody is coming soon enough: the sailor stops waiting and rows the
+    /// crippled boat in themselves before hunger or the long wait tell.
+    fn should_row_home(&self, i: Id, harbor: Id) -> bool {
+        let call = &self.s.boat_assists[&i];
+        if call.repaired || call.responder.is_some() {
+            return false;
+        }
+        let row = ROW_SLOWDOWN * self.assist_sail_minutes(i, harbor);
+        let arrive_hunger = i64::from(self.get(i).hunger) + row as i64;
+        (arrive_hunger >= i64::from(ROW_HOME_HUNGER)
+            || self.s.clock.now >= call.stopped + ROW_HOME_WAIT)
+            && self.assist_leg_open(i, harbor)
     }
 
     pub(super) fn continue_boat_assist(&mut self, i: Id) -> bool {
@@ -122,15 +152,35 @@ impl Sim {
         let room = self.get(i).room;
         if let Some(call) = self.s.boat_assists.get(&i) {
             let harbor = self.s.data.rooms[call.water].parent;
-            if call.repaired && room == harbor {
+            if room == harbor {
+                let (boat, fault, stopped, repaired) =
+                    (call.boat, call.fault, call.stopped, call.repaired);
                 self.boat_update(i, i, "home", "");
                 self.s.boat_assists.remove(&i);
+                if !repaired {
+                    // The boat now lies disabled at its harbor: from here it is
+                    // the grounded skiff a witness can tell a friend about.
+                    let now = self.s.clock.now;
+                    if let Some(account) = self
+                        .edit(i)
+                        .harbor_account
+                        .as_mut()
+                        .filter(|a| (a.boat, a.fault, a.at) == (boat, fault, stopped))
+                    {
+                        account.grounded = now;
+                    }
+                }
                 return false;
             }
             self.edit(i).plan = None;
             if self.s.boat_assists[&i].repaired && self.assist_leg_open(i, harbor) {
                 self.boat_update(i, i, "returning", "is heading back to harbor");
                 self.sail_for_assist(i, harbor);
+            } else if self.should_row_home(i, harbor) {
+                self.boat_update(i, i, "rowing", "gave up waiting and is rowing home");
+                let minutes = ROW_SLOWDOWN * self.assist_sail_minutes(i, harbor);
+                self.reserved[harbor] += 1;
+                self.start(i, Travel, harbor, minutes);
             } else {
                 self.start(i, Wait, room, CHECK_AGAIN);
             }
@@ -169,9 +219,10 @@ impl Sim {
         if p.job != room || p.machine.is_some() || self.get(i).boat.is_some() {
             return false;
         }
-        let Some((&owner, _)) = self.s.boat_assists.iter().find(|(_, call)| {
+        let Some((&owner, _)) = self.s.boat_assists.iter().find(|&(&owner, ref call)| {
             !call.repaired
                 && call.responder.is_none()
+                && self.get(owner).act != Travel
                 && self.s.data.rooms[call.water].parent == room
         }) else {
             return false;
@@ -220,11 +271,11 @@ impl Sim {
 }
 
 impl Sim {
-    /// Recreate the playtest on Tess's seed-42 South Shoals voyage, with a
-    /// sprung plank on arrival. The control starts with the local fleet due for maintenance.
+    /// Recreate the playtest on Tess's day-3 seed-42 South Shoals voyage, with a
+    /// sprung plank on arrival. Whichever work boat she took out is the one
+    /// that fails. The control starts with the local fleet due for maintenance.
     pub fn boat_assist_scene(no_ready_boats: bool) -> Self {
         let mut sim = Self::new(42, VILLAGE);
-        sim.advance(4941);
         let i = sim
             .s
             .data
@@ -232,6 +283,21 @@ impl Sim {
             .iter()
             .position(|p| p.name == "Tess Pike")
             .unwrap();
+        // Find the minute she first comes onto the Shoals on day 3 rather than
+        // assume one, so unrelated changes earlier in her days do not break it.
+        sim.advance(3 * 1440);
+        loop {
+            let now = sim.s.clock.now;
+            assert!(now < 5 * 1440, "Tess never reached the Shoals");
+            sim.advance(now + 1);
+            let a = sim.get(i);
+            if a.start == sim.s.clock.now
+                && a.boat.is_some()
+                && sim.s.data.rooms[a.room].key == "sea-south-shoals"
+            {
+                break;
+            }
+        }
         let a = sim.get(i);
         let water = a.room;
         let boat = a.boat.expect("Tess has reached the Shoals in her boat");
