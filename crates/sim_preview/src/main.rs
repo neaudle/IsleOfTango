@@ -169,7 +169,10 @@ impl View {
 }
 fn main() {
     let given: Vec<String> = std::env::args().skip(1).collect();
-    let seed = match args::parse_launch(&given) {
+    let boat_scene = given
+        .iter()
+        .find(|s| matches!(s.as_str(), "--boat-assist" | "--boat-assist-control"));
+    let requested_seed = match args::parse_launch(&given) {
         args::Launch::Run(args::Seed::Fixed(seed)) => seed,
         args::Launch::Run(args::Seed::Random) => rand::random_range(1..=999_999_999),
         args::Launch::Help => {
@@ -181,6 +184,11 @@ fn main() {
             eprintln!("{}", args::USAGE);
             std::process::exit(2);
         }
+    };
+    let seed = if boat_scene.is_some() {
+        42
+    } else {
+        requested_seed
     };
     let mut args = std::env::args();
     let minute = if args.any(|s| s == "--minute") {
@@ -224,7 +232,11 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let feed = if given.iter().any(|s| s == "--capture-harbor-help") {
+    let feed = if let Some(scene) = boat_scene {
+        let sim = sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control");
+        let start = sim.state().clock.now;
+        Feed::from_sim(seed, sim, minute.max(start))
+    } else if given.iter().any(|s| s == "--capture-harbor-help") {
         let (sim, handoff) = sim_core::Sim::harbor_help_scene(seed, true);
         Feed::from_sim(seed, sim, handoff)
     } else {
@@ -1314,6 +1326,13 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             let mut at = world(point);
             // The preview's sea slab has its surface at y = -2.7.
             at.y = -2.7;
+            let progress = progress(f, a) as f32;
+            let offshore = if matches!(d.rooms[a.room].portal, sim_core::Portal::Sea) {
+                1. - progress
+            } else {
+                progress
+            };
+            at += boat::offshore_offset(a.boat.unwrap()) * offshore.powi(8);
             return (at, Some(h), false);
         }
         // Walk abreast on a shared leg, even when passengers leaving the
@@ -1337,6 +1356,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if boat::on_sea_leg(d, a) {
         let mut at = world(d.anchor(a.room));
         at.y = -2.7;
+        at += boat::offshore_offset(a.boat.unwrap());
         return (at, None, false);
     }
     if let Some(place) = a.potluck_place {

@@ -50,6 +50,9 @@ SCENES = {
     "street": (42, 5100, ["--capture-town", "560", "330", "140"], "town.png"),
     "shop-street": (42, 5100, ["--capture-town", "260", "100", "140"], "town.png"),
     "harbor": (42, 5100, ["--capture-harbor"], "harbor.png"),
+    "boat-assist": (42, 5100, ["--boat-assist", "--capture-news"], "news.png"),
+    "boat-assist-control": (42, 5100, ["--boat-assist-control", "--capture-news"], "news.png"),
+    "boat-assist-home": (42, 5203, ["--boat-assist", "--capture-news"], "news.png"),
     "news-follow-max": (42, 5100, ["--capture-news", "--news-max"], "news.png"),
     "house": (42, 5100, ["--capture-building", "home", "3", "110", "0.7"], "town.png"),
     # The same home as `house`, close enough (span under 45) that the preview

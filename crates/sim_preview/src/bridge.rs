@@ -76,6 +76,7 @@ pub struct Frame {
     pub poses: Vec<Pose>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
     pub events: Vec<Event>,
+    pub boat_assists: Vec<sim_core::BoatAssist>,
     pub workshop_news: Option<sim_core::Moment>,
     pub focus: (Id, Agent),
     pub why: Option<String>,
@@ -139,6 +140,13 @@ impl Frame {
         Self::read_cached(s, selected, &mut CircleCache::default())
     }
     pub(crate) fn read_cached(s: &Sim, selected: Id, circles: &mut CircleCache) -> Self {
+        let mut events: Vec<_> = s.state().events.iter().rev().take(384).cloned().collect();
+        for call in s.state().boat_assists.values() {
+            if !events.iter().any(|event| event.id == call.latest.id) {
+                events.push(call.latest.clone());
+            }
+        }
+        events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
         let mut poses: Vec<Pose> = s
             .state()
             .data
@@ -252,7 +260,8 @@ impl Frame {
             total: s.state().stats.events,
             poses,
             workshop_drills,
-            events: s.state().events.iter().rev().take(384).cloned().collect(),
+            events,
+            boat_assists: s.state().boat_assists.values().cloned().collect(),
             workshop_news: s
                 .state()
                 .history

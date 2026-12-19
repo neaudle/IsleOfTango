@@ -818,8 +818,24 @@ pub struct State {
     pub(super) seasonal: second_trade::Seasonal,
     #[serde(default, skip_serializing_if = "lost_found::LostAndFound::is_empty")]
     pub(super) lost: lost_found::LostAndFound,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub boat_assists: BTreeMap<Id, BoatAssist>,
 }
 
 fn is_zero(x: &i32) -> bool {
     *x == 0
+}
+
+/// An open offshore incident, kept even after its first report leaves the event ring.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BoatAssist {
+    pub boat: u32,
+    pub water: Id,
+    pub fault: usize,
+    pub stopped: Minute,
+    pub incident: u64,
+    pub latest: Event,
+    pub responder: Option<(Id, u32)>,
+    pub noticed: bool,
+    pub repaired: bool,
 }

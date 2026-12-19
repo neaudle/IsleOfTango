@@ -399,6 +399,7 @@ impl Sim {
                 surge: None,
                 seasonal: Default::default(),
                 lost: Default::default(),
+                boat_assists: Default::default(),
                 events: Default::default(),
             },
             agents,

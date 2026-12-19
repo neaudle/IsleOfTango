@@ -39,6 +39,31 @@ impl Episode {
 
     fn read(frame: &Frame, event: &Event) -> (Cue, Subject) {
         let (priority, live_subject) = match &event.payload {
+            Payload::BoatAssist {
+                occupant, incident, ..
+            } => {
+                let live = frame
+                    .boat_assists
+                    .iter()
+                    .find(|call| call.incident == *incident);
+                (
+                    4,
+                    live.map(|call| {
+                        let subject = if call.latest.kind == "launched" {
+                            call.responder.map_or(*occupant, |(helper, _)| helper)
+                        } else {
+                            *occupant
+                        };
+                        Subject::Resident(subject)
+                    })
+                    .or_else(|| {
+                        let just_docked = event.kind == "home"
+                            && frame.minute.saturating_sub(event.time) < 10
+                            && frame.poses[*occupant].room == event.room;
+                        just_docked.then_some(Subject::Resident(*occupant))
+                    }),
+                )
+            }
             Payload::Fault { thing, fault, .. } if event.system == "vessel" => {
                 let mooring = frame.vessels.iter().find_map(|boat| {
                     if boat.serial == *thing
@@ -106,8 +131,24 @@ impl Director {
         if let Some(episode) = &mut self.episode {
             let (cue, subject) = Episode::read(frame, &episode.event);
             if cue.live {
+                if let Payload::BoatAssist { incident, .. } = episode.event.payload
+                    && let Some(call) = frame
+                        .boat_assists
+                        .iter()
+                        .find(|call| call.incident == incident)
+                {
+                    episode.event = call.latest.clone();
+                }
                 episode.subject = subject;
             } else if episode.cue.live {
+                if let Payload::BoatAssist { incident, .. } = episode.event.payload
+                    && let Some(home) = frame.events.iter().find(|event| {
+                        event.kind == "home" && matches!(event.payload, Payload::BoatAssist { incident: id, .. } if id == incident)
+                    })
+                {
+                    episode.event = home.clone();
+                    episode.last_room = home.room;
+                }
                 // Keep the place the viewer was watching as the action ends.
                 episode.subject = Subject::Site(episode.last_room);
                 episode.reason = if episode.event.system == "vessel" {

@@ -1,6 +1,5 @@
 //! A grounded work skiff can become news to one friend of the sailor who saw it.
 use super::*;
-use crate::things::Defects;
 
 const FRESH_MINUTES: Minute = 720;
 
@@ -133,10 +132,7 @@ impl Sim {
         let Some(boat) = self.grounded_skiff(account) else {
             return;
         };
-        self.things.set::<Defects>(account.boat, |d| {
-            d.0.retain(|&fault| fault != (account.fault, account.at));
-        });
-        self.s.stats.mended += 1;
+        self.mend_boat_fault(account.boat, account.fault, account.at);
         let who = &self.s.data.people[i].name;
         let fault = &self.kind_of(account.boat).faults[account.fault].name;
         self.log(

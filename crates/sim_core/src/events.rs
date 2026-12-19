@@ -34,6 +34,7 @@ impl Outcome {
             ("visit", "rescheduled")
             | ("social", "stranded")
             | ("resources", "rough_seas")
+            | ("boat-assist", "waiting")
             | ("work", "dark")
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")
@@ -400,6 +401,14 @@ pub enum Payload {
         thing: u32,
         fault: usize,
         left: i32,
+    },
+    BoatAssist {
+        incident: u64,
+        boat: u32,
+        occupant: Id,
+        water: Id,
+        craft: Option<u32>,
+        helper: Option<Id>,
     },
     /// A shift spent putting a made thing right.
     Mend {

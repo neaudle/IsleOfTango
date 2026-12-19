@@ -1117,6 +1117,28 @@ pub fn panel(
             && painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
                 || (!v.follow && !v.inspect && v.span > 120. && supply.is_none()));
+        let assist = f.boat_assists.iter().find_map(|call| {
+            if matches!(call.latest.payload, sim_core::Payload::BoatAssist { occupant, .. } if occupant == i) {
+                Some(if call.repaired { "Heading back to harbor" } else { "Stopped offshore" })
+            } else if call.responder.is_some_and(|(helper, craft)| helper == i && a.boat == Some(craft)) {
+                Some(if call.repaired { "Returning to harbor" } else if a.act == Act::Travel { "On the way to help" } else { "Mending the stopped boat" })
+            } else {
+                None
+            }
+        });
+        if let Some(status) = assist
+            && !v.options[2]
+            && v.span < 120.
+            && painter.clip_rect().contains(c)
+        {
+            label(
+                &painter,
+                c - egui::vec2(0., 17.),
+                &format!("{} · {status}", d.people[i].name),
+                GOLD,
+            );
+            labels.push(c);
+        }
         let caption = show_supply
             .then(|| supply_caption(d, f, &feed.fleet, i))
             .flatten()
@@ -1132,7 +1154,7 @@ pub fn panel(
                     .flatten()
             })
             .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten());
-        let marked = caption.is_some();
+        let marked = caption.is_some() || assist.is_some();
         if let Some((load, leg)) = caption {
             supply = Some((c, format!("{}\n{load}\n{leg}", d.people[i].name)));
         }

@@ -31,6 +31,7 @@ fn intent(e: &Event) -> &str {
 pub(super) fn place(event: &Event) -> usize {
     match event.payload {
         Payload::Deliver { to, .. } | Payload::Supply { to, .. } => to,
+        Payload::BoatAssist { water, .. } if event.kind != "home" => water,
         _ => event.room,
     }
 }
@@ -66,7 +67,16 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
     let mut pairs = HashSet::new();
     let mut arrivals = HashSet::new();
     let mut rough_seas = HashSet::new();
+    let mut boat_incidents = HashSet::new();
     for e in events {
+        if let Payload::BoatAssist { incident, .. } = e.payload
+            && !boat_incidents.insert(incident)
+        {
+            continue;
+        }
+        if boat_incidents.contains(&e.id) {
+            continue;
+        }
         let section = match (e.system.as_str(), e.kind.as_str()) {
             ("social", "accepted" | "declined") => match intent(e) {
                 "offer help" | "request help" | "make amends" => Highlights,
@@ -86,7 +96,7 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
-            ("lost" | "harbor-help", _) => Highlights,
+            ("lost" | "harbor-help" | "boat-assist", _) => Highlights,
             ("social", "quarrel" | "feud" | "care" | "stranded")
             | ("skills", "demonstrated" | "practiced" | "learned")
             | ("health", "ill")
@@ -122,7 +132,7 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
         }
         rows.push((section, e));
     }
-    rows.sort_by_key(|row| row.0);
+    rows.sort_by_key(|(section, event)| (*section, event.system != "boat-assist"));
     rows.truncate(40);
     rows
 }
@@ -192,7 +202,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
     let a = &d.people[e.actor].name;
     let peer = e.peer.map(|p| d.people[p].name.as_str());
     match (e.system.as_str(), e.kind.as_str(), peer) {
-        ("potluck" | "visit" | "harbor-help", _, _) => e.detail.clone(),
+        ("potluck" | "visit" | "harbor-help" | "boat-assist", _, _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),

@@ -26,6 +26,13 @@ pub(crate) fn on_sea_leg(d: &Content, a: &Pose) -> bool {
     a.boat.is_some() && (on_leg(d, a) || matches!(d.rooms[a.room].portal, Portal::Sea))
 }
 
+/// Display berths at a shared offshore room. Use the same offset at the
+/// end of the approach so hulls and their sailors stay together.
+pub(crate) fn offshore_offset(serial: u32) -> Vec3 {
+    let angle = (serial % 8) as f32 * std::f32::consts::FRAC_PI_4;
+    Vec3::new(angle.cos(), 0., angle.sin()) * 10.
+}
+
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,

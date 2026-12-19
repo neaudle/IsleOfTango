@@ -287,7 +287,7 @@ impl Sim {
         };
         (base * (100 + pct as i64).max(10) / 100) * tired / 100
     }
-    fn usable(&self, serial: u32) -> bool {
+    pub(super) fn usable(&self, serial: u32) -> bool {
         let r = self.things.record(serial).unwrap();
         let kind = &self.s.data.thing_kinds[r.kind];
         r.left > 0 && !r.defects.iter().any(|&(k, _)| kind.faults[k].disables)
@@ -380,48 +380,65 @@ impl Sim {
             {
                 continue;
             }
-            let now = self.s.clock.now;
-            self.things.set::<Defects>(boat, |d| d.0.push((k, now)));
-            self.s.stats.faults += 1;
-            let name = self.things.record(boat).unwrap().name;
-            let incident = self.log(
-                i,
-                "vessel",
-                "fault",
-                None,
-                if fault.disables {
-                    format!("{name} put out of service by {}", fault.name)
-                } else {
-                    format!("{name}: {} ({left} wear left)", fault.name)
-                },
-                Payload::Fault {
-                    thing: boat,
-                    fault: k,
-                    left,
-                },
-                vec![],
-            );
-            if fault.disables && kind.traits.iter().any(|t| t == "working") {
-                let harbor = if docked {
-                    to
-                } else {
-                    self.s.data.rooms[to].parent
-                };
-                self.edit(i).harbor_account = Some(HarborAccount {
-                    boat,
-                    fault: k,
-                    harbor,
-                    at: now,
-                    witness: i,
-                    incident,
-                    report: None,
-                });
-            }
+            self.record_boat_fault(i, to, boat, k);
         }
         if docked {
             self.things.set::<User>(boat, |u| u.0 = None);
             self.edit(i).boat = None;
         }
+    }
+    pub(super) fn record_boat_fault(&mut self, i: Id, to: Id, boat: u32, k: usize) {
+        let now = self.s.clock.now;
+        let kind = self.kind_of(boat);
+        let fault = kind.faults[k].clone();
+        let working = kind.traits.iter().any(|t| t == "working");
+        let docked = !matches!(self.s.data.rooms[to].portal, Portal::Sea);
+        self.things.set::<Defects>(boat, |d| d.0.push((k, now)));
+        self.s.stats.faults += 1;
+        let record = self.things.record(boat).unwrap();
+        let incident = self.log(
+            i,
+            "vessel",
+            "fault",
+            None,
+            if fault.disables {
+                format!("{} put out of service by {}", record.name, fault.name)
+            } else {
+                format!(
+                    "{}: {} ({} wear left)",
+                    record.name, fault.name, record.left
+                )
+            },
+            Payload::Fault {
+                thing: boat,
+                fault: k,
+                left: record.left,
+            },
+            vec![],
+        );
+        if fault.disables && !docked {
+            self.stop_offshore(i, to, boat, k, incident);
+        }
+        if fault.disables && working {
+            self.edit(i).harbor_account = Some(HarborAccount {
+                boat,
+                fault: k,
+                harbor: if docked {
+                    to
+                } else {
+                    self.s.data.rooms[to].parent
+                },
+                at: now,
+                witness: i,
+                incident,
+                report: None,
+            });
+        }
+    }
+    pub(super) fn mend_boat_fault(&mut self, boat: u32, fault: usize, at: Minute) {
+        self.things
+            .set::<Defects>(boat, |d| d.0.retain(|&f| f != (fault, at)));
+        self.s.stats.mended += 1;
     }
     /// A boat that lies at this mooring and wants a hand.
     fn needing_care(&self, room: Id) -> Option<u32> {

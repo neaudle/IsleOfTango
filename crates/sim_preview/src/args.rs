@@ -101,6 +101,8 @@ Capture flags (save a PNG under target/ and exit):
   --capture-harbor           the harbour (target/harbor.png)
   --capture-roads            top-down road map (target/roads.png)
   --capture-chart            the island chart (target/chart.png)
+  --boat-assist              start from Tess’s seed-42 breakdown at South Shoals
+  --boat-assist-control      use the same breakdown with no ready boats at the slip
   --capture-news             the news feed with the auto-camera (target/news.png)
   --news-max                 with --capture-news, record the auto-camera at Max speed
     --news-local             show the Around town section in that news capture

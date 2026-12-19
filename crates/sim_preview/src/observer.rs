@@ -339,12 +339,16 @@ pub fn ui(
                         if section == Section::Highlights {
                             text = text.size(15.).color(egui::Color32::from_rgb(255, 208, 114));
                         }
+                        let subject = match e.payload {
+                            sim_core::Payload::BoatAssist { occupant, .. } => occupant,
+                            _ => e.actor,
+                        };
                         if ui
                             .link(text)
-                            .on_hover_text(format!("Follow {}", d.people[e.actor].name))
+                            .on_hover_text(format!("Follow {}", d.people[subject].name))
                             .clicked()
                         {
-                            go(v, &feed, e.actor);
+                            go(v, &feed, subject);
                         }
                         ui.add_space(3.);
                     }
