@@ -216,6 +216,16 @@ fn inspector_traces_a_borrowed_tool_back_to_its_lender() {
         outcome: Outcome::default(),
     };
     frame.events = vec![exchange.clone()];
+    let data = &sim.state().data;
+    assert_eq!(
+        event_residents(data, &exchange).collect::<Vec<_>>(),
+        vec![0, 1]
+    );
+    let mut lone = exchange.clone();
+    for peer in [None, Some(0), Some(data.people.len())] {
+        lone.peer = peer;
+        assert_eq!(event_residents(data, &lone).collect::<Vec<_>>(), vec![0]);
+    }
     assert_eq!(last_exchange(&frame, 0), Some(("Lent", item, "to", 1, 101)));
     assert_eq!(
         last_exchange(&frame, 1),
@@ -991,6 +1001,19 @@ fn event_link(ui: &mut egui::Ui, v: &mut View, to: u64) {
         v.visit_event(to);
     }
 }
+fn event_residents(
+    data: &sim_core::Content,
+    event: &sim_core::Event,
+) -> impl Iterator<Item = usize> {
+    [
+        Some(event.actor),
+        event.peer.filter(|&peer| peer != event.actor),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|&id| data.people.get(id).is_some())
+}
+
 fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     let f = &feed.view;
@@ -1032,10 +1055,12 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                             v.room = Some(e.room);
                             v.inspect = true;
                         }
-                        if ui.button("Follow actor").clicked() {
-                            select(v, feed, e.actor);
-                            v.follow = true;
-                            v.zoom = 45.;
+                        for id in event_residents(d, e) {
+                            if ui.button(format!("Follow {}", d.people[id].name)).clicked() {
+                                select(v, feed, id);
+                                v.follow = true;
+                                v.zoom = 45.;
+                            }
                         }
                         ui.strong(format!("#{id}   m{}   {}", e.time, e.kind));
                     });
