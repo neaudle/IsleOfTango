@@ -4,7 +4,8 @@
 use crate::{
     bridge::*,
     interior::Wall,
-    scene::{Part, solar_elevation},
+    room_cutaway::COVERED_SHOP,
+    scene::{Part, center, facing, solar_elevation},
 };
 use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::Act;
@@ -15,10 +16,15 @@ pub enum Glow {
     PublicEntry,
 }
 
+#[derive(Component)]
+pub struct WindowLight;
+
+const INWARD_LUMENS: f32 = 90_000.;
+
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
-    walls: Query<(Entity, &Wall, &Part)>,
+    walls: Query<(Entity, &Wall, &Part, &Transform)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -29,21 +35,31 @@ pub fn build(
         unlit: true,
         ..default()
     });
+    let mut shop_windows = Vec::new();
     // A pane inherits the visibility of its wall, including in cutaways.
-    for (entity, wall, part) in &walls {
+    for (entity, wall, part, wall_pose) in &walls {
         let room = &d.rooms[part.room];
+        let shop = room.key == COVERED_SHOP;
         let ground = room.z == 0.;
         let occupied = Glow::Occupied(part.room);
         let mut fixture = |glow, at: Vec3, size: Vec3| {
-            commands.spawn((
-                ChildOf(entity),
+            let separate = shop && at.z > 1.;
+            let pose = Transform::from_translation(at).with_scale(size);
+            let mut fixture = commands.spawn((
                 glow,
                 Mesh3d(cube.clone()),
                 MeshMaterial3d(lamp.clone()),
-                Transform::from_translation(at).with_scale(size),
+                if separate {
+                    wall_pose.mul_transform(pose)
+                } else {
+                    pose
+                },
                 Visibility::Hidden,
                 NotShadowCaster,
             ));
+            if !separate {
+                fixture.insert(ChildOf(entity));
+            }
         };
         let canopy = wall.canopy_x().filter(|_| {
             ground
@@ -68,14 +84,22 @@ pub fn build(
                     Vec3::new(x, 2.06, 0.31),
                     Vec3::new(width - 0.32, 1.5, 0.015),
                 );
+                if shop {
+                    fixture(
+                        occupied,
+                        Vec3::new(x, 2.06, -0.31),
+                        Vec3::new(width - 0.32, 1.5, 0.015),
+                    );
+                }
             }
         }
         if !ground {
             continue;
         }
         let mut beam = |glow: Glow, at, slope, intensity, range, outer_angle| {
-            commands.spawn((
-                ChildOf(entity),
+            let pose =
+                Transform::from_translation(at).looking_to(Vec3::new(0., -1., slope), Vec3::Y);
+            let mut light = commands.spawn((
                 glow,
                 SpotLight {
                     color: crate::style::raw(crate::style::LAMP),
@@ -85,14 +109,21 @@ pub fn build(
                     inner_angle: 0.15,
                     ..default()
                 },
-                Transform::from_translation(at).looking_to(Vec3::new(0., -1., slope), Vec3::Y),
+                if shop {
+                    wall_pose.mul_transform(pose)
+                } else {
+                    pose
+                },
                 Visibility::Hidden,
             ));
+            if !shop {
+                light.insert(ChildOf(entity));
+            }
         };
         if let Some(x) = canopy {
             beam(porch, Vec3::new(x, 2.94, 1.1), 0.25, 68_000., 5., 0.70);
         }
-        for (x, width) in windows {
+        for &(x, width) in &windows {
             if width > 0.32 {
                 // Start outside the sill and aim away from the wall.
                 beam(
@@ -105,10 +136,60 @@ pub fn build(
                 );
             }
         }
+        if shop {
+            shop_windows.extend(
+                windows
+                    .into_iter()
+                    .filter(|&(_, width)| width > 0.32)
+                    .map(|(x, _)| wall_pose.transform_point(Vec3::new(x, 2.65, -0.4))),
+            );
+        }
+    }
+    let Some(shop) = d.rooms.iter().position(|room| room.key == COVERED_SHOP) else {
+        return;
+    };
+    let origin = center(&d.rooms[shop]);
+    let rotation = facing(d, shop);
+    for service in d.objects.iter().filter(|service| service.room == shop) {
+        for &[x, z] in service.tables.iter().take(service.slots.div_ceil(6)) {
+            let table = origin + rotation * Vec3::new(x as f32, 0., z as f32);
+            let Some(&window) = shop_windows.iter().min_by(|a, b| {
+                a.distance_squared(table)
+                    .total_cmp(&b.distance_squared(table))
+            }) else {
+                continue;
+            };
+            // Light the dining pocket from the nearest existing window.
+            // Keep its transform and switch independent of the observer's cut.
+            commands.spawn((
+                Glow::Occupied(shop),
+                WindowLight,
+                SpotLight {
+                    color: crate::style::raw(crate::style::LAMP),
+                    intensity: 0.,
+                    range: window.distance(table) + 4.,
+                    outer_angle: 0.38,
+                    inner_angle: 0.22,
+                    ..default()
+                },
+                Transform::from_translation(window).looking_at(table, Vec3::Y),
+                Visibility::Hidden,
+            ));
+        }
     }
 }
 
-pub fn shine(feed: Res<Feed>, view: Res<crate::View>, mut panes: Query<(&Glow, &mut Visibility)>) {
+pub fn shine(
+    feed: Res<Feed>,
+    view: Res<crate::View>,
+    time: Option<Res<Time>>,
+    mut panes: Query<(
+        &Glow,
+        &mut Visibility,
+        Option<&mut SpotLight>,
+        Has<WindowLight>,
+    )>,
+) {
     let f = &feed.view;
     let dark = view.atmosphere && (solar_elevation(f.minute) < 0.14 || f.weather.fog);
     let mut awake = vec![false; feed.data.rooms.len()];
@@ -119,12 +200,22 @@ pub fn shine(feed: Res<Feed>, view: Res<crate::View>, mut panes: Query<(&Glow, &
             }
         }
     }
-    for (glow, mut vis) in &mut panes {
+    let step = time
+        .as_ref()
+        .map_or(1., |time| time.delta_secs().min(0.1) / 0.45);
+    for (glow, mut vis, light, inward) in &mut panes {
         let on = match glow {
             Glow::Occupied(j) => awake[*j],
             Glow::PublicEntry => dark,
         };
-        vis.set_if_neq(if on {
+        let mut visible = on;
+        if inward && let Some(mut light) = light {
+            let target = if on { INWARD_LUMENS } else { 0. };
+            light.intensity +=
+                (target - light.intensity).clamp(-INWARD_LUMENS * step, INWARD_LUMENS * step);
+            visible = light.intensity > 0.;
+        }
+        vis.set_if_neq(if visible {
             Visibility::Inherited
         } else {
             Visibility::Hidden

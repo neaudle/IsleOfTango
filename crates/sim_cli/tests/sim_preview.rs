@@ -2,7 +2,17 @@
 #[path = "../../sim_preview/src/roof_cutaway.rs"]
 mod roof_cutaway;
 
-use roof_cutaway::roof_hidden;
+use roof_cutaway::{at_covered_entrance, roof_hidden};
+
+#[test]
+fn co_op_cutaway_spans_the_covered_threshold() {
+    let covered = |x, z| at_covered_entrance([x, z], [16., 11.], 1., [13., 3.2]);
+    assert!(covered(1., 10.9));
+    assert!(covered(1., 11.1));
+    assert!(covered(1., 14.2));
+    assert!(!covered(1., 18.));
+    assert!(!covered(8., 12.));
+}
 
 #[test]
 fn roof_owned_pieces_hide_in_the_close_cutaway_but_walls_stay() {

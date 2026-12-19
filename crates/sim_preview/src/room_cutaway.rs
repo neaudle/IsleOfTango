@@ -1,0 +1,37 @@
+use crate::{
+    View,
+    exterior::Role,
+    roof_cutaway::at_covered_entrance,
+    scene::{center, facing},
+};
+use sim_core::Content;
+
+pub(crate) const COVERED_SHOP: &str = "reach-co-op-shop";
+
+pub(crate) fn framed_room(d: &Content, view: &View, resident_room: usize) -> Option<usize> {
+    let framed = view
+        .story_room
+        .or_else(|| view.inspect.then_some(view.room.unwrap_or(resident_room)));
+    // A travel action's room can be either side of the doorway for the whole
+    // leg. Keep the shop open while the tracked position is near its entrance.
+    if (view.follow || view.story_room.is_some())
+        && let Some(shop) = d.rooms.iter().position(|r| r.key == COVERED_SHOP)
+    {
+        let r = &d.rooms[shop];
+        let local = facing(d, shop).inverse() * (view.aim - center(r));
+        let (width, depth) = Role::of(r).porch();
+        let front = r.depth as f32 / 2.;
+        if local.y.abs() < 3.
+            && at_covered_entrance(
+                [local.x, local.z],
+                [r.width as f32 / 2., front],
+                r.door_x as f32,
+                [width, depth],
+            )
+        {
+            return Some(shop);
+        }
+        return framed.filter(|&j| j != shop);
+    }
+    framed
+}

@@ -1070,6 +1070,9 @@ pub fn setup(
         let door = d.door(j).is_some();
         let offset = r.door_x as f32;
         if door && h < 4. && r.z == 0. {
+            // Keep the covered threshold legible when the observer removes
+            // the shop wall. The entrance remains part of the street.
+            let cut_with_wall = r.key != crate::room_cutaway::COVERED_SHOP;
             let z = l / 2.;
             let (width, depth) = role.porch();
             let stripes = if role == Role::Shop { 13 } else { 1 };
@@ -1090,7 +1093,7 @@ pub fn setup(
                     tilt,
                     Vec3::new(stripe, 0.18, depth + 0.1),
                     false,
-                    true,
+                    cut_with_wall,
                 );
                 put(
                     &cube,
@@ -1099,7 +1102,7 @@ pub fn setup(
                     id,
                     Vec3::new(stripe, 0.32, 0.12),
                     false,
-                    true,
+                    cut_with_wall,
                 );
             }
             for side in [-1., 1.] {
@@ -1115,7 +1118,7 @@ pub fn setup(
                     id,
                     Vec3::new(0.26, height, 0.26),
                     false,
-                    true,
+                    cut_with_wall,
                 );
             }
             put(
@@ -1125,7 +1128,7 @@ pub fn setup(
                 id,
                 Vec3::new(3.4, 0.3, 0.42),
                 false,
-                true,
+                cut_with_wall,
             );
             for (i, c) in [0x967956, 0x78634f, 0x655542].into_iter().enumerate() {
                 let step = i as f32;
@@ -1136,7 +1139,7 @@ pub fn setup(
                     id,
                     Vec3::new(3.5 + step * 0.22, 0.28 - step * 0.1, 0.56),
                     false,
-                    true,
+                    cut_with_wall,
                 );
             }
             // Public buildings hang a signboard with a pictogram by function

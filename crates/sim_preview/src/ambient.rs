@@ -4,9 +4,19 @@
 //! presentation clock; whether it happens is read from kernel state.
 use crate::{
     bridge::*,
-    scene::{center, solar_elevation},
+    exterior::Role,
+    roof_cutaway::roof_hidden,
+    room_cutaway::{COVERED_SHOP, framed_room},
+    scene::{center, facing, solar_elevation},
 };
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::{
+    light::NotShadowCaster,
+    math::{
+        Dir3A,
+        bounding::{Aabb3d, RayCast3d},
+    },
+    prelude::*,
+};
 
 const GULLS: usize = 14;
 const DROPS: usize = 700;
@@ -213,11 +223,34 @@ pub fn rain(
     feed: Res<Feed>,
     time: Res<Time>,
     view: Res<crate::View>,
-    mut drops: Query<(&Drop, &mut Transform, &mut Visibility)>,
+    camera: Single<&Transform, With<crate::pip::MainCam>>,
+    mut drops: Query<(&Drop, &mut Transform, &mut Visibility), Without<crate::pip::MainCam>>,
 ) {
+    let f = &feed.view;
+    if !raining(f) || std::env::args().any(|a| a == "--plain") {
+        for (_, _, mut vis) in &mut drops {
+            vis.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    }
+    let secs = time.elapsed_secs();
+    let reach = (view.span * 0.9).clamp(30., 400.);
+    let height = reach * 0.6;
+    let slant = Vec3::new(1., 0., 0.25) * (f.weather.wind_kmh as f32 * 0.02);
+    let snowing = freezing(f);
+    let pace = if snowing { 0.2 } else { 1. };
+    let size = if snowing {
+        Vec3::splat(0.12 + reach * 0.004)
+    } else {
+        Vec3::new(
+            0.03 + reach * 0.0007,
+            0.7 + reach * 0.012,
+            0.03 + reach * 0.0007,
+        )
+    };
     let d = &feed.data;
-    // Roofs keep the rain off: skip any streak that would fall inside a building.
-    let roofs: Vec<(Vec3, Quat, f32, f32)> = d
+    let framed = framed_room(d, &view, f.poses[view.selected].room);
+    let roofs: Vec<_> = d
         .rooms
         .iter()
         .enumerate()
@@ -225,54 +258,72 @@ pub fn rain(
         .map(|(j, r)| {
             (
                 center(r),
-                Quat::from_rotation_y(-(d.yaw(j) as f32)),
-                r.width as f32 / 2.,
-                r.depth as f32 / 2.,
+                facing(d, j).inverse(),
+                Vec2::new(r.width as f32, r.depth as f32) / 2.,
             )
         })
         .collect();
-    let f = &feed.view;
-    // `--force-rain` previews the streaks when the kernel's weather is dry.
-    let on = raining(f) && !std::env::args().any(|a| a == "--plain");
-    let secs = time.elapsed_secs();
-    let reach = (view.span * 0.9).clamp(30., 400.);
-    let height = reach * 0.6;
-    let slant = Vec3::new(1., 0., 0.25) * (f.weather.wind_kmh as f32 * 0.02);
-    for (Drop(k), mut tr, mut vis) in &mut drops {
-        vis.set_if_neq(if on {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
+    let shop = d
+        .rooms
+        .iter()
+        .enumerate()
+        .find(|(_, r)| r.key == COVERED_SHOP)
+        .map(|(j, r)| {
+            let inverse = facing(d, j).inverse();
+            let half = Vec2::new(r.width as f32, r.depth as f32) / 2.;
+            let (width, depth) = Role::of(r).porch();
+            let porch = Vec3::new(r.door_x as f32, 0., half.y + depth / 2.);
+            let porch_half = Vec2::new(width, depth) / 2.;
+            let cutaway = view.cut
+                || (view.span < 90.
+                    && roof_hidden(false, false, true, view.roofs, framed == Some(j), view.span));
+            let direction =
+                Dir3A::new((inverse * *camera.forward()).into()).expect("unit camera direction");
+            let seats = Aabb3d::new(
+                Vec3::Y * 1.2,
+                Vec3::new(half.x + size.x, 1.2 + size.y / 2., half.y + size.z),
+            );
+            (
+                center(r),
+                inverse,
+                porch,
+                porch_half,
+                cutaway.then_some((seats, direction)),
+            )
         });
-        if !on {
-            continue;
-        }
-        let snowing = freezing(f);
-        let pace = if snowing { 0.2 } else { 1. };
+    for (Drop(k), mut tr, mut vis) in &mut drops {
         let fall = (secs * pace * (0.9 + unit(*k, 5.) * 0.4) + unit(*k, 6.)).fract();
         let x = (unit(*k, 7.) - 0.5) * 2. * reach;
         let z = (unit(*k, 8.) - 0.5) * 2. * reach;
         let at =
             view.focus + Vec3::new(x, (1. - fall) * height, z) + slant * (1. - fall) * height * 0.3;
-        let under_roof = roofs.iter().any(|(c, q, hw, hd)| {
-            let l = *q * (at - *c);
-            l.x.abs() < *hw && l.z.abs() < *hd
+        let under_roof = roofs.iter().any(|(center, inverse, half)| {
+            let local = *inverse * (at - *center);
+            Vec2::new(local.x, local.z).abs().cmple(*half).all()
         });
-        vis.set_if_neq(if under_roof {
+        let under_canopy_or_in_shot =
+            shop.as_ref()
+                .is_some_and(|(center, inverse, porch, half, shot)| {
+                    let local = *inverse * (at - *center);
+                    let step = local - *porch;
+                    let under_canopy = Vec2::new(step.x, step.z).abs().cmple(*half).all();
+                    // In the main orthographic shot, some street rain projects
+                    // across the exposed seats. Keep this mask inside the room's
+                    // projected footprint so the uncovered approach still reads wet.
+                    under_canopy
+                        || shot.as_ref().is_some_and(|(seats, direction)| {
+                            RayCast3d::new(local, *direction, reach * 4.)
+                                .aabb_intersection_at(seats)
+                                .is_some()
+                        })
+                });
+        vis.set_if_neq(if under_roof || under_canopy_or_in_shot {
             Visibility::Hidden
         } else {
             Visibility::Inherited
         });
         tr.translation = at;
-        tr.scale = if snowing {
-            Vec3::splat(0.12 + reach * 0.004)
-        } else {
-            Vec3::new(
-                0.03 + reach * 0.0007,
-                0.7 + reach * 0.012,
-                0.03 + reach * 0.0007,
-            )
-        };
+        tr.scale = size;
     }
 }
 

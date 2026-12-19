@@ -22,6 +22,7 @@ mod panel;
 mod pip;
 mod props;
 mod roof_cutaway;
+mod room_cutaway;
 mod scene;
 mod smoke;
 mod storage_scenes;
@@ -1446,10 +1447,7 @@ fn animate(
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
-    let framed_room = v.story_room.or_else(|| {
-        v.inspect
-            .then(|| v.room.unwrap_or(feed.view.poses[v.selected].room))
-    });
+    let framed_room = room_cutaway::framed_room(d, &v, feed.view.poses[v.selected].room);
     for (part, wall_pose, mut vis) in &mut parts {
         let r = &d.rooms[part.room];
         let inspecting = framed_room.is_some_and(|room| d.rooms[room].building == r.building);

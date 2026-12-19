@@ -10,3 +10,16 @@ pub(crate) fn roof_hidden(
 ) -> bool {
     (upstairs && ground_floor_only) || (roof_owned && (!show_roofs || inspecting || span < 45.))
 }
+
+/// In room coordinates, the front wall is at positive Z. Keep the cutaway
+/// open over the canopy and a short approach so the doorway stays in view.
+pub(crate) fn at_covered_entrance(
+    [x, z]: [f32; 2],
+    [half_width, front]: [f32; 2],
+    door_x: f32,
+    [porch_width, porch_depth]: [f32; 2],
+) -> bool {
+    (x.abs() <= half_width && z.abs() <= front)
+        || ((x - door_x).abs() <= porch_width / 2.
+            && (front..=front + porch_depth + 3.).contains(&z))
+}
