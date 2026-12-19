@@ -177,3 +177,32 @@ Individual objects and household chores have their own modules. Details: [OBJECT
 - `households.rs` generates home containers and stock.
 - `chores.rs` runs the chore mechanism over the ordinary act timeline.
 - `State.things` is only the save form.
+
+## How residents decide (decision core)
+
+All choice goes through `crates/sim_core/src/decide.rs`; nothing else scores options.
+
+1. `Sim::choose(i)` builds a `Ctx` (body, hour, `Needs`, the counter they would eat at).
+   A workshop job in hand or a queued `agent.plan` is a standing order and is returned unweighed.
+2. Every `Provider` in `PROVIDERS` offers options through `Offers::add(need, act, to, score, peer)`:
+   `Body`, `Shift`, `Haulage`, `Repose`, `Leisure`, `Festival`, `Company`, `Errands`, `Chores`.
+   Chores, errands and talk put forward up to three options each.
+3. Every `Bias` in `BIASES` returns a nudge per option, written on the option's `Reason` by name:
+   `Urgency` (needs), `Temperament` (personality), `Bonds` (relationships), `Memory`,
+   `Commitment` (the held `Intention`), `Agenda` (the next `Step` of the small plan).
+4. Illness and the wind bulletin are constraints with the last word; they sign their changes too.
+5. The best option is taken. `Plan.why: Reason` rides on the `utility/choose` event;
+   `Sim::intend` updates `agent.intention`, `agent.agenda` and `agent.interruptions`.
+
+Scoring lives with its provider: talk partners in `decide.rs` (`talk_partners`), errands in
+`decide/outings.rs`, chores in `decide/housework.rs`, the feast in the `Festival` provider.
+Friendship and rifts are weighed only by the `Bonds` bias, never by a provider.
+Still outside the core: `leisure_offer`/`leisure_appeal` (skills.rs), `order_offer` (supply.rs),
+`material_request` (production.rs); Food, Sleep and Purpose do not use the `Needs` curves yet.
+
+To add behaviour, add a `Provider` or a `Bias` and list it in the registry. Read a choice back with
+`Sim::why(i)`, `Sim::needs(i)`, or `Reason::explain()` on the event's plan.
+
+## Social fabric (sim_core/src/fabric.rs)
+
+Standing is per observer and lives on the observer's own `Bond`: `trust`, `respect` (largely hearsay), `rivalry`, `owed`, `feud`. Opinions travel only in accepted talk (`confide`), bent in the telling and weighed by the hearer's trust in the teller. Rivalry >= 20 opens a feud (`social/feud`, Outcome::Refused), friends take sides, and the `Standing` bias in decide.rs keeps feuding residents out of each other's rooms; face-to-face dealings, aid (`fabric_owe`) and a mutual friend's good word wear it down to `social/mend`. Read-only queries: `regard`, `renown`, `circles`, `feuds`, `feuding`. Nothing here is covered by tests yet.
