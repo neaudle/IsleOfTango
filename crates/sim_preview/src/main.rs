@@ -1295,6 +1295,12 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     (spot(i), None, false)
 }
+/// Upper storeys and roof-owned pieces (roof, gable fills, the exterior
+/// chimney stack) leave with the cutaway; walls and room fixtures never use
+/// this rule, so stoves and flues inside stay.
+fn roof_hidden(part: &Part, room_z: f32, v: &View, inspecting: bool) -> bool {
+    room_z > 0. && v.floor == 0 || part.roof && (!v.roofs || inspecting || v.span < 45.)
+}
 fn animate(
     feed: Res<Feed>,
     mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
@@ -1311,8 +1317,7 @@ fn animate(
         let r = &d.rooms[part.room];
         let inspecting = v.inspect
             && d.rooms[v.room.unwrap_or(feed.view.poses[v.selected].room)].building == r.building;
-        let hide = r.z > 0. && v.floor == 0
-            || part.roof && (!v.roofs || inspecting || v.span < 45.)
+        let hide = roof_hidden(part, r.z as f32, &v, inspecting)
             || part.wall
                 && (v.cut
                     || inspecting
@@ -1401,4 +1406,26 @@ fn animate(
         tr.translation.y = 0.7 - 0.35 * angle.cos();
         tr.translation.z = -0.35 * angle.sin();
     }
+}
+
+#[test]
+fn roof_owned_pieces_hide_in_the_close_cutaway_but_walls_stay() {
+    let mut v = View::default();
+    v.roofs = true;
+    v.span = 30.;
+    let stack = Part {
+        room: 0,
+        roof: true,
+        wall: false,
+    };
+    let fixture = Part {
+        room: 0,
+        roof: false,
+        wall: false,
+    };
+    assert!(roof_hidden(&stack, 0., &v, false));
+    assert!(!roof_hidden(&fixture, 0., &v, false));
+    v.span = 90.;
+    assert!(!roof_hidden(&stack, 0., &v, false));
+    assert!(roof_hidden(&stack, 0., &v, true));
 }
