@@ -108,6 +108,28 @@ impl Sim {
     }
 }
 
+pub(crate) fn dislike_matches_hobby(dislike: &str, hobby_key: &str) -> bool {
+    dislike == hobby_key
+        || matches!(
+            (dislike, hobby_key),
+            ("drums", "drumming") | ("drumming", "drums")
+        )
+}
+
+#[cfg(test)]
+mod dislike_tests {
+    #[test]
+    fn dislike_matches_hobby() {
+        assert!(super::dislike_matches_hobby("drums", "drums"));
+        assert!(super::dislike_matches_hobby("drums", "drumming"));
+        assert!(super::dislike_matches_hobby("drumming", "drums"));
+        assert!(super::dislike_matches_hobby("jazz", "jazz"));
+        for key in ["drums", "drumming", "jazz"] {
+            assert!(!super::dislike_matches_hobby("rain", key));
+        }
+    }
+}
+
 #[test]
 fn aliases_do_not_start_a_trial() {
     let (mut s, mut people) = Sim::initial_state(42, VILLAGE);
