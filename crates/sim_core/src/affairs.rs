@@ -24,6 +24,8 @@ const FRIEND_TRUST: i32 = 10;
 const FRIEND_MET: u32 = 8;
 /// A favor unreturned this long starts to rankle.
 const PATIENCE: Minute = 7 * DAY;
+/// A second sharp exchange this soon after the first opens a rift.
+const SHARP_WINDOW: Minute = 7 * DAY;
 
 fn weight(t: Tale) -> u8 {
     match t {
@@ -229,7 +231,7 @@ impl Sim {
 
     /// Whether this conversation ends in a falling-out, and over what.
     fn falling_out(
-        &self,
+        &mut self,
         i: Id,
         j: Id,
         intent: &str,
@@ -265,7 +267,13 @@ impl Sim {
                 + if angry { 3 } else { 0 }
                 - if bond.friends.is_some() { 6 } else { 0 };
             if roll < heat.clamp(1, 30) {
-                return Some(Over::Words);
+                // A sharp exchange. Only a second one within a week opens a rift.
+                let prev = bond.sharp_at;
+                if prev.is_some_and(|p| now >= p && now - p <= SHARP_WINDOW) {
+                    self.edit(i).bonds.get_mut(&j).unwrap().sharp_at = None;
+                    return Some(Over::Words);
+                }
+                self.edit(i).bonds.get_mut(&j).unwrap().sharp_at = Some(now);
             }
         }
         None
@@ -969,6 +977,43 @@ mod tests {
         let (one, two) = picks(&mut sim);
         eprintln!("friend: {one} for #1, {two} for #2");
         assert!(one > two);
+    }
+
+    /// One sharp word is remembered but opens nothing; a second within a week
+    /// can open a rift, and one eight or more days later cannot.
+    #[test]
+    fn one_sharp_word_does_not_open_a_rift() {
+        let mut sim = Sim::new(42, VILLAGE);
+        for (x, y) in [(0, 1), (1, 0)] {
+            sim.edit(x).bonds.insert(y, Bond::default());
+        }
+        let first = 1000;
+        let sharp = |sim: &mut Sim, at: Minute, prev: Option<Minute>| {
+            sim.s.clock.now = at;
+            sim.edit(0).bonds.get_mut(&1).unwrap().sharp_at = prev;
+            let over = sim.falling_out(0, 1, "disagree", [0, 0], false);
+            (over, sim.get(0).bonds[&1].sharp_at)
+        };
+        // One disagreement: no rift, but the day is noted.
+        let at = (first..first + 5000)
+            .find(|&n| matches!(sharp(&mut sim, n, None), (None, Some(_))))
+            .expect("some minute makes a sharp word");
+        assert_eq!(sharp(&mut sim, at, None), (None, Some(at)));
+        // A second within 7 days can open one.
+        let within =
+            (at + 1..=at + 7 * DAY).any(|n| sharp(&mut sim, n, Some(at)).0 == Some(Over::Words));
+        assert!(within, "a second sharp word within a week can open a rift");
+        // A second 8 or more days later never does.
+        for n in at + 8 * DAY..at + 8 * DAY + 4000 {
+            assert_eq!(sharp(&mut sim, n, Some(at)).0, None, "minute {n}");
+        }
+        // The note survives a save and restore, on a fresh world.
+        let mut fresh = Sim::new(42, VILLAGE);
+        fresh.edit(0).bonds.insert(1, Bond::default());
+        fresh.edit(0).bonds.get_mut(&1).unwrap().sharp_at = Some(777);
+        let (state, agents) = fresh.snapshot();
+        let back = Sim::restore(state, agents).unwrap();
+        assert_eq!(back.get(0).bonds[&1].sharp_at, Some(777));
     }
 
     /// Criterion 8: the private social state survives save and resume exactly.

@@ -381,6 +381,10 @@ pub struct Bond {
     /// An open quarrel that this side has not put down.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rift: Option<Rift>,
+    /// When this side last had a sharp exchange with the other. A second one
+    /// within a week opens a rift; a lone sharp word does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharp_at: Option<Minute>,
     pub familiar: u32,
     pub cause: u64,
     pub owed: i32,
