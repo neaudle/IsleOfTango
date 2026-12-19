@@ -282,6 +282,12 @@ fn start_capture_watchdog(secs: u64) {
 fn capture_deadline_passed(started: std::time::Duration, limit_secs: u64) -> bool {
     started >= std::time::Duration::from_secs(limit_secs)
 }
+
+fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
+    let index = args.iter().position(|arg| arg == flag)?;
+    args.get(index + 1).map(String::as_str)
+}
+
 fn capture(
     real: Res<Time<Real>>,
     mut commands: Commands,
@@ -296,6 +302,7 @@ fn capture(
     mut exit: MessageWriter<AppExit>,
     feed: Res<Feed>,
 ) {
+    let args: Vec<String> = std::env::args().collect();
     *frame += 1;
     // The world is already at the requested minute when the app starts (`Feed::at`
     // fast-forwards it first), but loading the wide views takes a while too. So the
@@ -308,13 +315,11 @@ fn capture(
         exit.write(AppExit::error());
         return;
     }
-    let chart = std::env::args().any(|s| s == "--capture-chart");
-    let resident = std::env::args()
-        .skip_while(|s| s != "--capture-resident")
-        .nth(1)
+    let chart = args.iter().any(|s| s == "--capture-chart");
+    let resident = arg_after(&args, "--capture-resident")
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
-    if *frame == 1 && std::env::args().any(|s| s == "--list-carriers") {
+    if *frame == 1 && args.iter().any(|s| s == "--list-carriers") {
         for (i, a) in feed.view.poses.iter().enumerate() {
             if a.tools + a.meals + a.clothing > 0 {
                 println!(
@@ -337,7 +342,7 @@ fn capture(
     }
     // `--sequence` follows the `--capture-resident` resident for a short run at
     // 20x and saves a frame every ten, to judge motion that a still cannot.
-    if resident.is_some() && std::env::args().any(|s| s == "--sequence") {
+    if resident.is_some() && args.iter().any(|s| s == "--sequence") {
         if *frame == 2 {
             let _ = feed.input.try_send(Cmd::Rate(20));
         }
@@ -353,10 +358,8 @@ fn capture(
     // `--scan-social [--until M]` runs the kernel and prints, once per minute,
     // residents who are travelling together (same start, destination and
     // departure) and any room where three or more are Talking.
-    if std::env::args().any(|s| s == "--scan-social") {
-        let until = std::env::args()
-            .skip_while(|s| s != "--until")
-            .nth(1)
+    if args.iter().any(|s| s == "--scan-social") {
+        let until = arg_after(&args, "--until")
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(u64::MAX);
         if *frame == 2 {
@@ -392,15 +395,11 @@ fn capture(
     // `--trace-resident N [--until MINUTE]` runs the kernel at full speed and
     // prints a line whenever that resident's act, room or bag changes, with the
     // newest kernel event naming them, so a journey can be read in text first.
-    let trace = std::env::args()
-        .skip_while(|s| s != "--trace-resident")
-        .nth(1)
+    let trace = arg_after(&args, "--trace-resident")
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
     if let Some(i) = trace {
-        let until = std::env::args()
-            .skip_while(|s| s != "--until")
-            .nth(1)
+        let until = arg_after(&args, "--until")
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(u64::MAX);
         if *frame == 2 {
@@ -453,7 +452,7 @@ fn capture(
             exit.write(AppExit::Success);
         }
     }
-    if *frame == 3 && std::env::args().any(|s| s == "--list-events") {
+    if *frame == 3 && args.iter().any(|s| s == "--list-events") {
         let mut seen = std::collections::BTreeMap::new();
         for e in &feed.view.events {
             *seen.entry((e.system.clone(), e.kind.clone())).or_insert(0) += 1;
@@ -464,7 +463,7 @@ fn capture(
         exit.write(AppExit::Success);
     }
     // `--capture-news` opens the news feed with the auto-camera on and shoots it.
-    if std::env::args().any(|s| s == "--capture-news") {
+    if args.iter().any(|s| s == "--capture-news") {
         if *frame == 1 {
             watch.news = true;
             watch.auto = true;
@@ -479,130 +478,28 @@ fn capture(
             exit.write(AppExit::Success);
         }
     }
-    // `--scan-social [--until M]` runs the kernel and prints, once per minute,
-    // residents who are travelling together (same start, destination and
-    // departure) and any room where three or more are Talking.
-    if std::env::args().any(|s| s == "--scan-social") {
-        let until = std::env::args()
-            .skip_while(|s| s != "--until")
-            .nth(1)
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(u64::MAX);
-        if *frame == 2 {
-            let _ = feed.input.try_send(Cmd::Rate(1200));
-        }
-        if *stamp != feed.view.minute {
-            *stamp = feed.view.minute;
-            let poses = &feed.view.poses;
-            let mut walk = std::collections::BTreeMap::<(usize, usize, u64), Vec<usize>>::new();
-            let mut talk = std::collections::BTreeMap::<usize, Vec<usize>>::new();
-            for (k, p) in poses.iter().enumerate() {
-                if p.act == Act::Travel && p.path.len() > 1 {
-                    walk.entry((p.room, p.dest, p.start)).or_default().push(k);
-                }
-                if p.act == Act::Talk {
-                    talk.entry(p.room).or_default().push(k);
-                }
-            }
-            for (key, who) in walk.iter().filter(|(_, w)| w.len() > 1) {
-                println!(
-                    "m{} WALK together {:?} from {} to {} left m{}",
-                    feed.view.minute, who, key.0, key.1, key.2
-                );
-            }
-            for (room, who) in talk.iter().filter(|(_, w)| w.len() > 2) {
-                println!("m{} TALK group {:?} in {}", feed.view.minute, who, room);
-            }
-        }
-        if feed.view.minute >= until {
-            exit.write(AppExit::Success);
-        }
-    }
-    // `--trace-resident N [--until MINUTE]` runs the kernel at full speed and
-    // prints a line whenever that resident's act, room or bag changes, with the
-    // newest kernel event naming them, so a journey can be read in text first.
-    let trace = std::env::args()
-        .skip_while(|s| s != "--trace-resident")
-        .nth(1)
-        .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&i| i < feed.data.people.len());
-    if let Some(i) = trace {
-        let until = std::env::args()
-            .skip_while(|s| s != "--until")
-            .nth(1)
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(u64::MAX);
-        if *frame == 2 {
-            let _ = feed.input.try_send(Cmd::Rate(1200));
-        }
-        // Every kernel event naming them, oldest first, printed once.
-        let mut fresh: Vec<_> = feed
-            .view
-            .events
-            .iter()
-            .filter(|e| (e.actor == i || e.peer == Some(i)) && e.id > *seen)
-            .collect();
-        fresh.sort_by_key(|e| e.id);
-        for e in fresh {
-            *seen = (*seen).max(e.id);
-            if e.kind != "choose" {
-                println!(
-                    "  event #{} m{} {} actor {} peer {:?} {} parents {:?}",
-                    e.id, e.time, e.kind, e.actor, e.peer, e.detail, e.parents
-                );
-            }
-        }
-        let a = &feed.view.poses[i];
-        let key = (a.act, a.room, a.tools, a.meals, a.target);
-        if *last != Some(key) {
-            *last = Some(key);
-            let recent = feed
-                .view
-                .events
-                .iter()
-                .find(|e| e.actor == i || e.peer == Some(i))
-                .map(|e| {
-                    format!(
-                        "#{} m{} {} {} parents {:?}",
-                        e.id, e.time, e.kind, e.detail, e.parents
-                    )
-                })
-                .unwrap_or_default();
-            println!(
-                "m{} {:?} in {} -> {} meals {} tools {} | {recent}",
-                feed.view.minute,
-                a.act,
-                feed.data.rooms[a.room].name,
-                feed.data.rooms[a.target].name,
-                a.meals,
-                a.tools
-            );
-        }
-        if feed.view.minute >= until {
-            exit.write(AppExit::Success);
-        }
-    }
-    if *frame == 1 && std::env::args().any(|s| s == "--pip") {
+    if *frame == 1 && args.iter().any(|s| s == "--pip") {
         watch.pip = true;
     }
-    let roads = std::env::args().any(|s| s == "--capture-roads");
-    let room = std::env::args()
-        .skip_while(|s| s != "--capture-room")
-        .nth(1)
+    let roads = args.iter().any(|s| s == "--capture-roads");
+    let room = arg_after(&args, "--capture-room")
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.rooms.len());
-    let mut town: Vec<f32> = std::env::args()
-        .skip_while(|s| s != "--capture-town")
+    let mut town: Vec<f32> = args
+        .iter()
+        .skip_while(|s| *s != "--capture-town")
         .skip(1)
         .take(3)
         .filter_map(|s| s.parse().ok())
         .collect();
     // `--capture-building KIND N SPAN` frames the Nth ground-floor room whose
     // building name contains KIND ("home" = a room with beds, "any" = all).
-    let pick: Vec<String> = std::env::args()
-        .skip_while(|s| s != "--capture-building")
+    let pick: Vec<String> = args
+        .iter()
+        .skip_while(|s| *s != "--capture-building")
         .skip(1)
         .take(4)
+        .cloned()
         .collect();
     if let [kind, n, span, ..] = &pick[..] {
         let homes: Vec<&sim_core::Room> = feed
@@ -670,7 +567,7 @@ fn capture(
             exit.write(AppExit::Success);
         }
     }
-    let harbor = std::env::args().any(|s| s == "--capture-harbor");
+    let harbor = args.iter().any(|s| s == "--capture-harbor");
     if chart || roads || harbor || resident.is_some() {
         if harbor && *frame == 1 {
             v.harbor();
@@ -696,16 +593,16 @@ fn capture(
             v.selected = i;
             v.zoom = 38.;
             // `--plain`: survey lighting, no name labels, no rain streaks.
-            if std::env::args().any(|a| a == "--plain") {
+            if args.iter().any(|a| a == "--plain") {
                 v.atmosphere = false;
                 v.options[8] = false;
                 v.options[10] = false;
             }
-            if std::env::args().any(|a| a == "--close") {
+            if args.iter().any(|a| a == "--close") {
                 v.zoom = 7.;
                 v.span = 7.;
                 v.tilt = 0.25;
-                v.yaw = if std::env::args().any(|a| a == "--behind") {
+                v.yaw = if args.iter().any(|a| a == "--behind") {
                     1.2
                 } else {
                     1.2 + std::f32::consts::PI
@@ -714,7 +611,7 @@ fn capture(
             }
             let _ = feed.input.try_send(Cmd::Select(i));
         }
-        if *frame == 35 && !std::env::args().any(|s| s == "--sequence") {
+        if *frame == 35 && !args.iter().any(|s| s == "--sequence") {
             commands
                 .spawn(Screenshot::primary_window())
                 .observe(save_to_disk(if harbor {
@@ -727,11 +624,11 @@ fn capture(
                     "target/resident.png"
                 }));
         }
-        if *frame == 65 && !std::env::args().any(|s| s == "--sequence") {
+        if *frame == 65 && !args.iter().any(|s| s == "--sequence") {
             exit.write(AppExit::Success);
         }
     }
-    let test = std::env::args().any(|s| s == "--capture");
+    let test = args.iter().any(|s| s == "--capture");
     if keys.just_pressed(KeyCode::F12)
         || test && matches!(*frame, 55 | 115 | 170 | 235 | 300 | 370 | 430)
     {
@@ -884,6 +781,24 @@ fn control(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn arg_after_returns_value_of_first_matching_flag() {
+        let args = ["--trace-resident", "2", "--until", "60", "--until", "90"].map(String::from);
+        assert_eq!(arg_after(&args, "--until"), Some("60"));
+    }
+
+    #[test]
+    fn arg_after_missing_flag() {
+        let args = ["--trace-resident", "2"].map(String::from);
+        assert_eq!(arg_after(&args, "--until"), None);
+    }
+
+    #[test]
+    fn arg_after_flag_without_value() {
+        let args = ["--until"].map(String::from);
+        assert_eq!(arg_after(&args, "--until"), None);
+    }
 
     #[test]
     fn capture_deadline_not_passed_before_limit() {
