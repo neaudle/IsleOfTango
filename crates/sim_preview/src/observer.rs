@@ -211,6 +211,7 @@ pub fn ui(
         .open(&mut open)
         .default_pos([20., 80.])
         .default_width(380.)
+        .max_height((ctx.content_rect().height() - 32.).max(120.))
         .show(ctx, |ui| {
             // What the village is doing at this minute.
             let mut census = BTreeMap::new();
@@ -298,9 +299,15 @@ pub fn ui(
             let page = views
                 .iter()
                 .position(|(section, _)| *section == watch.news_filter);
+            // Account for the controls above the list and the window bottom.
+            // A screen-relative height alone can put the last row outside the
+            // window, where it is clipped but cannot be scrolled into view.
+            let screen_bottom = ctx.content_rect().bottom() - 16.;
+            let visible_height = (screen_bottom - ui.cursor().top() - 12.).max(0.);
+            let list_height = ui.available_height().min(visible_height).min(520.);
             egui::ScrollArea::vertical()
                 .id_salt(("news-feed-section", page))
-                .max_height((ctx.content_rect().height() * 0.52).clamp(120., 520.))
+                .max_height(list_height)
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .show(ui, |ui| {
                     if let Some(moment) = &f.workshop_news
