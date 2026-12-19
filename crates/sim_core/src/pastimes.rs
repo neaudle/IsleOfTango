@@ -10,15 +10,17 @@ impl Sim {
         };
         let p = &self.s.data.people[i];
         let bond = &a.bonds[&j];
+        let suggested = self.s.data.hobby(hobby);
         if a.trial.is_some()
             || self.get(j).trial.is_some()
             || now < a.reconsider
             // Authored keys may be synonyms, e.g. drums and drumming.
-            || self.s.data.hobby(hobby).name==self.s.data.hobby(previous).name
+            || suggested.name == self.s.data.hobby(previous).name
             || self.free_minutes(i) == 0
             || bond.trust < 4
             || bond.familiar < 2
-            || p.dislikes == self.s.data.hobby(hobby).name
+            || p.dislikes == suggested.name
+            || dislike_matches_hobby(&p.dislikes, &suggested.key)
             || (draw(self.s.seed, i, now + 17) % 200) as i32 >= p.social + bond.trust - p.duty / 2
         {
             return;
@@ -144,6 +146,32 @@ fn aliases_do_not_start_a_trial() {
         sim.s.clock.now = minute;
         sim.consider_pastime(0, j, 1);
         assert!(sim.get(0).trial.is_none());
+    }
+}
+
+#[test]
+fn trusted_friend_cannot_talk_a_drum_hater_into_drumming() {
+    let (mut state, mut people) = Sim::initial_state(42, VILLAGE);
+    let j = state.data.people[0].friend;
+    let drumming = state.data.leisure("drumming").unwrap();
+    people[0].hobby = state.data.leisure("baking");
+    assert!(people[0].hobby.is_some());
+    people[j].hobby = Some(drumming);
+    state.data.people[0].social = 100;
+    state.data.people[0].duty = 0;
+    let bond = people[0].bonds.get_mut(&j).unwrap();
+    bond.trust = 30;
+    bond.familiar = 5;
+    let minute = (0..100)
+        .find(|&minute| draw(state.seed, 0, minute + 17) % 200 < 130)
+        .unwrap();
+
+    for (dislike, expected) in [("rain", true), ("drums", false)] {
+        state.data.people[0].dislikes = dislike.into();
+        let mut sim = Sim::restore(state.clone(), people.clone()).unwrap();
+        sim.s.clock.now = minute;
+        sim.consider_pastime(0, j, 1);
+        assert_eq!(sim.get(0).trial.is_some(), expected, "dislikes {dislike}");
     }
 }
 
