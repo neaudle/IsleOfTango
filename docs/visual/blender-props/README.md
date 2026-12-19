@@ -5,8 +5,9 @@ yet show. They are modelled in the live Blender (5.3) through the Blender MCP
 addon by [scripts/blender-props.py](../../../scripts/blender-props.py) and
 exported as GLB to `crates/sim_preview/assets/models/tango/<batch>/`.
 
-**Not wired yet.** This page and its models are assets only. Nothing in the
-preview loads them: placing them in rooms and on buildings is a later job.
+**In the preview.** Homes load the authored chimney on the existing roof
+anchor, with smoke starting at its cap. Other models in the home-fixtures
+batch still need their scene bindings.
 
 **Provenance.** Every model is built in that script from boxes, extruded
 outlines and lathed rings. No paid or generated service was used

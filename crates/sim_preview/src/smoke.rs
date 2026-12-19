@@ -2,13 +2,23 @@
 //! island is cold, or when someone is cooking or working there. The plume
 //! leans away from the wind the kernel published for the sea. Nothing is kept
 //! between frames: the puffs are a pure function of kernel state and the clock.
-use crate::{bridge::*, scene::center};
+use crate::{
+    bridge::*,
+    exterior::Role,
+    scene::{Part, center},
+};
 use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::Act;
 use std::collections::HashMap;
 
 const PUFFS: usize = 12;
 const HEATING_BELOW: i32 = 16;
+const HOME_CHIMNEY: &str = "models/tango/home/home_chimney.glb#Scene0";
+const HOME_CHIMNEY_HEIGHT: f32 = 1.4;
+
+fn authored_chimney(role: Role) -> Option<(&'static str, f32)> {
+    (role == Role::Home).then_some((HOME_CHIMNEY, HOME_CHIMNEY_HEIGHT))
+}
 
 #[derive(Component)]
 pub struct Puff {
@@ -32,6 +42,7 @@ pub fn build(
     feed: Res<Feed>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    assets: Option<Res<AssetServer>>,
 ) {
     let d = &feed.data;
     let mut by_building: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -78,30 +89,53 @@ pub fn build(
         let ridge = crate::interior::wall_height(d, j) + role.rise(r.depth as f32);
         let base =
             center(r) + crate::scene::facing(d, j) * Vec3::new(-r.width as f32 * 0.28, ridge, 0.);
-        let (width, height) = if role == crate::exterior::Role::Workshop {
-            (0.95, 3.6)
+        // A loft can own the roof without carrying the home's bed definition.
+        let building_role = if rooms
+            .iter()
+            .any(|&room| Role::of(&d.rooms[room]) == Role::Home)
+        {
+            Role::Home
         } else {
-            (0.56, 1.5)
+            role
         };
-        let top = base + Vec3::Y * height;
-        for (at, size) in [
-            (
-                base + Vec3::Y * (height / 2.),
-                Vec3::new(width, height, width),
-            ),
-            (top, Vec3::new(width + 0.32, 0.22, width + 0.32)),
-        ] {
+        let roof_part = || Part {
+            room: j,
+            roof: true,
+            wall: false,
+        };
+        let top = if let Some(server) = &assets
+            && let Some((path, height)) = authored_chimney(building_role)
+        {
             commands.spawn((
-                Mesh3d(cube.clone()),
-                MeshMaterial3d(iron.clone()),
-                Transform::from_translation(at).with_scale(size),
-                crate::scene::Part {
-                    room: j,
-                    roof: true,
-                    wall: false,
-                },
+                SceneRoot(server.load(path)),
+                Transform::from_translation(base).with_rotation(crate::scene::facing(d, j)),
+                Visibility::Inherited,
+                roof_part(),
             ));
-        }
+            base + Vec3::Y * height
+        } else {
+            let (width, height) = if role == Role::Workshop {
+                (0.95, 3.6)
+            } else {
+                (0.56, 1.5)
+            };
+            let top = base + Vec3::Y * height;
+            for (at, size) in [
+                (
+                    base + Vec3::Y * (height / 2.),
+                    Vec3::new(width, height, width),
+                ),
+                (top, Vec3::new(width + 0.32, 0.22, width + 0.32)),
+            ] {
+                commands.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(iron.clone()),
+                    Transform::from_translation(at).with_scale(size),
+                    roof_part(),
+                ));
+            }
+            top
+        };
         for k in 0..PUFFS {
             commands.spawn((
                 Puff {
@@ -200,4 +234,15 @@ pub fn rise(
             shade.0 = chimneys.shades[bucket].clone();
         }
     }
+}
+
+#[test]
+fn authored_home_chimney_vents_at_the_model_cap() {
+    let (path, vent_height) = authored_chimney(Role::Home).unwrap();
+    let relative = path.strip_prefix("models/tango/").unwrap();
+    let mesh = crate::tango_models::read(relative.strip_suffix("#Scene0").unwrap());
+    assert_eq!(mesh.min[1], 0.);
+    assert!((mesh.max[1] - vent_height).abs() < 0.01);
+    assert!(authored_chimney(Role::Workshop).is_none());
+    assert!(authored_chimney(Role::Shop).is_none());
 }
