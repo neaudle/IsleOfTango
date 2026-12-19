@@ -100,7 +100,9 @@ pub struct Mood {
 pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let day = fade(-0.13, 0.22, elevation);
     let low = fade(-0.18, -0.025, elevation) * (1. - fade(0.0, 0.2, elevation));
-    let high = fade(-0.04, 0.2, elevation);
+    // Wide on purpose: winter noon (about 0.24 rad here) stays warm and only
+    // high summer sun turns white.
+    let high = fade(0.05, 0.7, elevation);
     let fog = w.is_some_and(|w| w.fog);
     let rain = w.is_some_and(|w| w.precip);
     let cold = w.is_some_and(|w| w.celsius <= 1);
@@ -185,6 +187,23 @@ fn grade_never_adds_chroma() {
             "{c:#08x}: chroma {input} became {output}"
         );
     }
+}
+
+#[test]
+fn winter_noon_sun_stays_warm() {
+    use crate::scene::solar_elevation;
+    let winter = mood(solar_elevation(720), None).sun.to_linear();
+    let summer = mood(solar_elevation(172 * 1440 + 720), None)
+        .sun
+        .to_linear();
+    assert!(
+        winter.red > winter.blue * 1.5,
+        "winter sun should be warm: {winter:?}"
+    );
+    assert!(
+        summer.blue > winter.blue,
+        "midsummer sun should be whiter: {summer:?} vs {winter:?}"
+    );
 }
 
 #[test]
