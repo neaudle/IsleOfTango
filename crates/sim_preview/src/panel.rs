@@ -20,6 +20,47 @@ fn select(v: &mut View, feed: &Feed, i: usize) {
     v.inspect = true;
     let _ = feed.input.try_send(Cmd::Select(i));
 }
+/// Only link to someone who is actually sharing this action in the live frame.
+fn social_partner(frame: &bridge::Frame, resident: usize) -> Option<(&'static str, usize)> {
+    let pose = frame.poses.get(resident)?;
+    let label = match pose.act {
+        Act::Talk => "Talking with",
+        Act::Assist => "Sharing a favor with",
+        _ => return None,
+    };
+    let partner = pose.partner.filter(|&other| other != resident)?;
+    let other = frame.poses.get(partner)?;
+    (pose.room == other.room
+        && other.partner == Some(resident)
+        && pose.act == other.act
+        && pose.start <= frame.minute
+        && frame.minute < pose.end.min(other.end)
+        && other.start <= frame.minute)
+        .then_some((label, partner))
+}
+
+#[test]
+fn inspector_links_to_the_other_side_of_a_live_conversation() {
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let people = sim.state().data.people.len();
+    for minute in (300..=1440).step_by(8) {
+        sim.advance(minute);
+        let Some(i) = (0..people).find(|&i| sim.get(i).act == Act::Talk) else {
+            continue;
+        };
+        let mut frame = bridge::Frame::read(&sim, i);
+        let ("Talking with", j) = social_partner(&frame, i).expect("live conversation") else {
+            panic!("talk should not be labeled a favor");
+        };
+        assert_eq!(social_partner(&frame, j), Some(("Talking with", i)));
+        println!("capture minute {minute}, residents {i} and {j}");
+        frame.poses[j].partner = None;
+        assert_eq!(social_partner(&frame, i), None);
+        return;
+    }
+    panic!("expected to find a conversation in the first day at seed 42");
+}
+
 fn focus(v: &mut View, p: Vec3, z: f32) {
     v.follow = false;
     v.aim = p;
@@ -613,6 +654,14 @@ ui.heading(&p.name);ui.label(format!("#{}   {} years   {}\n{} / home {}",i,p.age
 if let Some(m)=&p.machine{ui.label(&m.platform);}
 let pos=location(feed,i);ui.label(&d.rooms[a.room].name);
 ui.add(egui::ProgressBar::new(((f.visual_time()-a.start as f64)/(a.end-a.start)as f64)as f32).text(why::progress_label(d,a,a.end.saturating_sub(f.minute))));
+if let Some((action, j)) = social_partner(f, i) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(action);
+        if ui.link(&d.people[j].name).clicked() {
+            select(v, feed, j);
+        }
+    });
+}
 if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
 if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
 let next=a.plan.as_ref().map_or("nothing queued".to_string(),|o|why::phrase(d,i,o));
