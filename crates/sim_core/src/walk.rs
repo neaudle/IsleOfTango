@@ -92,8 +92,12 @@ impl Content {
                 .rooms
                 .iter()
                 .any(|other| other.parent == id && matches!(other.portal, Portal::Stairs));
+            // A door looks toward its authored `face` point (a home in a row
+            // faces its street), else toward the room it opens onto.
             let yaw = if stairs || lower {
                 0.
+            } else if let Some([x, y]) = r.face {
+                (x - r.x).atan2(y - r.y)
             } else {
                 (parent.x - r.x).atan2(parent.y - r.y)
             };
@@ -116,7 +120,9 @@ impl Content {
             };
             if ![r.x, r.y, r.z, r.width, r.depth, r.door_x]
                 .iter()
+                .chain(r.face.iter().flatten())
                 .all(|v| v.is_finite())
+                || r.face.is_some_and(|[x, y]| x == r.x && y == r.y)
                 || r.width <= 0.
                 || r.depth <= 0.
                 || (!enclosed && r.door_x != 0.)

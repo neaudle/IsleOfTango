@@ -260,6 +260,91 @@ fn resource_catalog_exceeds_legacy_limit() {
     assert!(data.resources.len() > 5);
 }
 
+/// The corners of a room's floor (width across, depth front to back), turned
+/// the way its door faces.
+fn footprint(d: &Content, j: Id) -> [[f64; 2]; 4] {
+    let r = &d.rooms[j];
+    let (s, c) = d.yaw(j).sin_cos();
+    let (w, h) = (r.width / 2., r.depth / 2.);
+    [[-w, -h], [w, -h], [w, h], [-w, h]].map(|[x, y]| [r.x + x * c + y * s, r.y - x * s + y * c])
+}
+
+/// Two turned rectangles overlap when no edge direction of either one
+/// separates them (rectangles that only touch do not overlap).
+fn footprints_overlap(a: [[f64; 2]; 4], b: [[f64; 2]; 4]) -> bool {
+    let span = |poly: &[[f64; 2]; 4], axis: [f64; 2]| {
+        poly.iter()
+            .map(|p| p[0] * axis[0] + p[1] * axis[1])
+            .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
+    };
+    [a, b].iter().all(|poly| {
+        (0..2).all(|e| {
+            let axis = [poly[e][1] - poly[e + 1][1], poly[e + 1][0] - poly[e][0]];
+            let (a0, a1) = span(&a, axis);
+            let (b0, b1) = span(&b, axis);
+            a0 + 1e-6 < b1 && b0 + 1e-6 < a1
+        })
+    })
+}
+
+/// Kettle Reach and Lantern Bay are built as villages, not a scatter on the
+/// moor: every home stands beside a road, no two buildings or yards share
+/// ground, and nobody lives far from the town centre.
+#[test]
+fn homes_line_streets() {
+    let d = Sim::new(42, VILLAGE).s.data;
+    let towns: Vec<Id> = ["reach", "bay"]
+        .iter()
+        .map(|key| d.settlements.iter().position(|t| t.key == *key).unwrap())
+        .collect();
+    let to_segment = |p: [f64; 2], a: Waypoint, b: Waypoint| {
+        let v = [b[0] - a[0], b[1] - a[1]];
+        let l = (v[0] * v[0] + v[1] * v[1]).max(1e-9);
+        let t = (((p[0] - a[0]) * v[0] + (p[1] - a[1]) * v[1]) / l).clamp(0., 1.);
+        (p[0] - a[0] - v[0] * t).hypot(p[1] - a[1] - v[1] * t)
+    };
+    let mut homes = 0;
+    for (j, r) in d.rooms.iter().enumerate() {
+        let town = d.district(j);
+        if !towns.contains(&town) || r.rule() != Entry::Household {
+            continue;
+        }
+        homes += 1;
+        let road = d
+            .streets()
+            .iter()
+            .filter(|s| s.road && s.town == town)
+            .map(|s| to_segment([r.x, r.y], s.a, s.b))
+            .fold(f64::INFINITY, f64::min);
+        assert!(road <= 25., "{} stands {road:.1} m from a road", r.key);
+        let centre = &d.rooms[d.center(town)];
+        let far = (r.x - centre.x).hypot(r.y - centre.y);
+        assert!(far <= 400., "{} stands {far:.0} m from the centre", r.key);
+    }
+    assert!(homes >= 30, "only {homes} homes checked");
+    // Everything standing on the ground: buildings, yards and squares, but
+    // not a room inside another building, an upper floor or a far place.
+    let ground: Vec<Id> = (0..d.rooms.len())
+        .filter(|&j| {
+            let r = &d.rooms[j];
+            towns.contains(&d.district(j))
+                && r.z == 0.
+                && !matches!(r.portal, Portal::Trail | Portal::Sea)
+                && (r.parent == j || d.rooms[r.parent].outdoor)
+        })
+        .collect();
+    for (k, &a) in ground.iter().enumerate() {
+        for &b in &ground[k + 1..] {
+            assert!(
+                !footprints_overlap(footprint(&d, a), footprint(&d, b)),
+                "{} overlaps {}",
+                d.rooms[a].key,
+                d.rooms[b].key
+            );
+        }
+    }
+}
+
 #[test]
 fn third_town_with_interleaved_rooms_and_shuffled_counters() {
     let (mut state, mut agents) = Sim::new(42, VILLAGE).snapshot();

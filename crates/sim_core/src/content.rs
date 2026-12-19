@@ -45,6 +45,11 @@ pub struct Room {
     pub entry: Option<Entry>,
     #[serde(default)]
     pub door_x: f64,
+    /// A point on the ground, in island metres, that the door looks toward:
+    /// a home in a row faces its street. Without one the door faces the
+    /// parent room's anchor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<[f64; 2]>,
     pub key: String,
     pub town: String,
     pub outdoor: bool,
