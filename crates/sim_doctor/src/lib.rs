@@ -23,7 +23,10 @@ pub use metrics::{
     SettlementNeeds, Social, SocialGraph, Spread, SpreadPoint, TravelStats, Variety, evaluate,
     fingerprint, resume_fingerprint, state_hash,
 };
-pub use metrics::{BoundCheck, HungerBounds, HungerReport, MorningBucket, ResidentHunger};
+pub use metrics::{
+    BoundCheck, FabricBounds, FabricDay, FabricReport, HungerBounds, HungerReport, MorningBucket,
+    ResidentHunger,
+};
 pub use scenario::Scenario;
 
 use std::fmt::{self, Display, Formatter};

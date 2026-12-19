@@ -143,6 +143,7 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
             max_far_hungry_morning_share: far,
         },
         walk_cuts: None,
+        fabric_bounds: Default::default(),
     };
     config.validate()?;
     if config.chunk > 1 {
@@ -186,6 +187,10 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
     }
     if args.iter().any(|a| a == "--check") && !report.hunger.pass {
         eprintln!("sim_doctor: a hunger bound failed");
+        return Ok(ExitCode::from(1));
+    }
+    if args.iter().any(|a| a == "--check") && !report.fabric.pass {
+        eprintln!("sim_doctor: a fabric or ecology value is runaway or collapsed");
         return Ok(ExitCode::from(1));
     }
     Ok(ExitCode::SUCCESS)

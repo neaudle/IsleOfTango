@@ -107,6 +107,7 @@ impl Report {
             let _ = writeln!(out, "  {:<13} {day}", need.settlement);
         }
         out.push_str(&self.hunger_text());
+        out.push_str(&self.fabric_text());
         let _ = writeln!(
             out,
             "bonds    {} directed, {} mutual, mean strength {}, strongest {}, {} bondless, {} partners each, {} outstanding favors",
@@ -310,6 +311,44 @@ impl Report {
                 );
             }
         }
+        out
+    }
+
+    /// The per-day social fabric and ecology section: ties, tie strength, isolated
+    /// residents, wildlife head counts and any flagged value.
+    pub fn fabric_text(&self) -> String {
+        use std::fmt::Write;
+        let fabric = &self.fabric;
+        let mut out = String::new();
+        let _ = writeln!(
+            out,
+            "fabric   per day, {} residents: ties (weak/steady/strong), isolated, {}  {} of {} days flagged",
+            fabric.residents,
+            sim_core::ecology::SPECIES.join("/"),
+            fabric.flagged_days,
+            fabric.days.len(),
+        );
+        for d in fabric.days.iter() {
+            let _ = writeln!(
+                out,
+                "  day {:>3}  ties {:>4} ({}/{}/{}) mean {:>5.1}  isolated {:>3}  wildlife {}/{}/{}/{}",
+                d.day,
+                d.ties,
+                d.strength[0],
+                d.strength[1],
+                d.strength[2],
+                d.mean_strength,
+                d.isolated,
+                d.wildlife[0],
+                d.wildlife[1],
+                d.wildlife[2],
+                d.wildlife[3],
+            );
+            for flag in d.flags.iter() {
+                let _ = writeln!(out, "    FLAG {flag}");
+            }
+        }
+        let _ = writeln!(out, "  fabric  {}", verdict(fabric.pass));
         out
     }
 

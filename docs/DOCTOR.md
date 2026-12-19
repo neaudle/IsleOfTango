@@ -212,6 +212,25 @@ A coarser grid misses short hungry spells, so compare runs at the same `--chunk`
 `--against` lists `hungry samples`, `hungry mornings`, `hungry morning share` and
 `far hungry morning share` among the behaviour metrics.
 
+## Social fabric and ecology per day
+
+The `fabric` block (`FabricReport`, text section `fabric`) takes one reading at the end
+of every simulated day (and at the end of a window that stops mid-day):
+
+- **ties** directed bonds with positive trust between two biological residents, split
+  by trust into weak (1 to 13), steady (14 to 26) and strong (27 to 40), with the mean.
+- **isolated** biological residents with no tie to or from anybody.
+- **wildlife** head counts of seabirds, seals, fish shoals and shellfish
+  (`Sim::state().ecology.counts`).
+- **flags** any value outside `FabricBounds`, named in the day's row. Defaults: fewer
+  than 0.5 ties per resident is collapsed, more than 90% of all possible directed pairs
+  is runaway, more than 25% of residents isolated, a species under 20 head has
+  collapsed (the kernel floors it at 10) and over 1250 has run away (its cap). Counts
+  all zero are the world before its first ecology day and are not flagged.
+
+`--check` exits 1 when any day is flagged. The thresholds are tested in
+`crates/sim_doctor/src/metrics/fabric.rs`.
+
 ## Findings
 
 Anomalies are diagnostics, not proof that the world is broken. Each finding names

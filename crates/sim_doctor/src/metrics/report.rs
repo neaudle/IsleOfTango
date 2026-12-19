@@ -168,6 +168,66 @@ pub struct Report {
     /// bounds a long run is judged against. Absent in reports from older builds.
     #[serde(default)]
     pub hunger: HungerReport,
+    /// Per-day tie counts, tie strength, isolated residents and wildlife head
+    /// counts, with runaway and collapsed values flagged. Absent in older reports.
+    #[serde(default)]
+    pub fabric: FabricReport,
+}
+
+/// The limits the social fabric and the island's wildlife are judged against. They
+/// are the doctor's yardstick, not kernel rules.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FabricBounds {
+    /// Fewer directed ties per biological resident than this is a collapsed fabric.
+    pub min_ties_per_resident: f64,
+    /// A share of all possible directed pairs above this is a runaway fabric.
+    pub max_tie_density: f64,
+    /// A larger share of residents with no tie at all is flagged.
+    pub max_isolated_share: f64,
+    /// A species below this head count has collapsed (the kernel floors it at 10).
+    pub min_population: u32,
+    /// A species above this has run away (the kernel caps it at 1250).
+    pub max_population: u32,
+}
+
+impl Default for FabricBounds {
+    fn default() -> Self {
+        Self {
+            min_ties_per_resident: 0.5,
+            max_tie_density: 0.9,
+            max_isolated_share: 0.25,
+            min_population: 20,
+            max_population: 1250,
+        }
+    }
+}
+
+/// One day's reading of the fabric and the wildlife, taken at the end of the day.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FabricDay {
+    /// One-based day of the window.
+    pub day: u64,
+    pub minute: u64,
+    /// Directed bonds with positive trust between biological residents.
+    pub ties: u64,
+    /// Ties by trust: weak (1 to 13), steady (14 to 26) and strong (27 to 40).
+    pub strength: [u64; 3],
+    pub mean_strength: f64,
+    /// Biological residents with no tie to or from anybody.
+    pub isolated: u64,
+    /// Head counts by `sim_core::ecology::SPECIES`.
+    pub wildlife: [u32; 4],
+    pub flags: Vec<String>,
+}
+
+/// Every day's reading and whether any value broke a bound.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FabricReport {
+    pub residents: u64,
+    pub days: Vec<FabricDay>,
+    pub flagged_days: u64,
+    pub bounds: FabricBounds,
+    pub pass: bool,
 }
 
 /// The limits a long run's hunger is judged against. They are the doctor's own

@@ -42,6 +42,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
     let mut timeline = Vec::new();
     let mut legs = Legs::default();
     let mut hunger = HungerWatch::new(&sim, &machine);
+    let mut fabric = super::fabric::FabricWatch::new(&machine);
     // A long window sampled every minute would flood the report, so the recorded
     // interval widens until the timeline fits, and the report names the interval used.
     let step = if cfg.watch_minutes == 0 {
@@ -98,6 +99,9 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
             }
             sim.advance(end);
             folder.fold(&sim, cfg);
+            if end.is_multiple_of(1440) || end == cfg.minutes {
+                fabric.record(&sim, end)
+            }
             if end.is_multiple_of(720) {
                 audit(&sim, &mut invariants)
             }
@@ -343,6 +347,7 @@ pub fn evaluate(cfg: &Config) -> Result<Report, Error> {
         checks,
         invariants,
         hunger: hunger.finish(&settlement, &home, cfg),
+        fabric: fabric.finish(cfg),
     })
 }
 

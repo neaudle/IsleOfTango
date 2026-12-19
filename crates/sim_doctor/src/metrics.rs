@@ -13,6 +13,7 @@ use sim_core::{Act, Payload, Sim, VILLAGE};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod evaluate;
+mod fabric;
 mod hunger;
 mod render;
 mod replay;
@@ -48,6 +49,8 @@ pub struct Config {
     /// Walk-minute cut-offs for the near and middle buckets. `None` takes the
     /// thirds of the village's own home-to-counter walk estimates.
     pub walk_cuts: Option<(u64, u64)>,
+    /// The limits the per-day fabric and ecology section is judged against.
+    pub fabric_bounds: FabricBounds,
 }
 
 impl Default for Config {
@@ -66,6 +69,7 @@ impl Default for Config {
             watch_minutes: 0,
             hunger_bounds: HungerBounds::default(),
             walk_cuts: None,
+            fabric_bounds: FabricBounds::default(),
         }
     }
 }
@@ -107,6 +111,16 @@ impl Config {
         {
             return Err(Error(
                 "hunger bounds need a non-negative peak and shares from 0 to 1".into(),
+            ));
+        }
+        let fabric = &self.fabric_bounds;
+        if !share(fabric.max_tie_density)
+            || !share(fabric.max_isolated_share)
+            || fabric.min_ties_per_resident < 0.
+            || fabric.min_population > fabric.max_population
+        {
+            return Err(Error(
+                "fabric bounds need shares from 0 to 1, a non-negative tie floor and an ordered population range".into(),
             ));
         }
         if self.walk_cuts.is_some_and(|(near, middle)| near > middle) {
