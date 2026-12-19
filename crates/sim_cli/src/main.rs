@@ -267,7 +267,8 @@ fn main() -> Result<()> {
     // A follow that names a resident tells their days; any other follow
     // filters the stories as before.
     let explicit = has("--stories") || has("--logbook") || has("--social");
-    let narrate = !explicit && val("--follow").is_some_and(|n| narrative::resident(&sim, n).is_some());
+    let narrate =
+        !explicit && val("--follow").is_some_and(|n| narrative::resident(&sim, n).is_some());
     let end = num("--until", sim.state().clock.now + days * 1440)?;
     let sim = run(
         sim,
@@ -282,7 +283,8 @@ fn main() -> Result<()> {
             roads: has("--roads"),
             chronicle: Request {
                 summary: has("--chronicle"),
-                stories: has("--stories") || (!has("--logbook") && !narrate && val("--follow").is_some()),
+                stories: has("--stories")
+                    || (!has("--logbook") && !narrate && val("--follow").is_some()),
                 narrate,
                 logbook: has("--logbook"),
                 social: has("--social"),
@@ -311,7 +313,10 @@ mod default_workers_tests {
         assert!((1..=8).contains(&w), "default_workers()={w} outside 1..=8");
         if w > 1 {
             let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-            assert!(cores > 1, "default_workers()={w} but only {cores} core reported");
+            assert!(
+                cores > 1,
+                "default_workers()={w} but only {cores} core reported"
+            );
         }
     }
 }

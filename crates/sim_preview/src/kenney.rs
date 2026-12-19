@@ -27,16 +27,35 @@ pub(crate) struct Scatter(pub Vec<(Vec3, usize, usize, f32)>);
 /// stumps, logs and flowers among the flowering tufts. `--no-models` skips it.
 fn flora(mut commands: Commands, server: Res<AssetServer>, scatter: Option<Res<Scatter>>) {
     const TREES: [&str; 10] = [
-        "tree_pineTallA", "tree_pineTallB", "tree_pineRoundA", "tree_pineRoundC",
-        "tree_pineDefaultA", "tree_pineDefaultB", "tree_pineSmallA", "tree_oak",
-        "tree_oak_dark", "tree_detailed",
+        "tree_pineTallA",
+        "tree_pineTallB",
+        "tree_pineRoundA",
+        "tree_pineRoundC",
+        "tree_pineDefaultA",
+        "tree_pineDefaultB",
+        "tree_pineSmallA",
+        "tree_oak",
+        "tree_oak_dark",
+        "tree_detailed",
     ];
     const HEATH: [&str; 9] = [
-        "plant_bush", "plant_bushLarge", "plant_bushSmall", "plant_bushDetailed",
-        "rock_largeA", "rock_largeB", "rock_smallA", "rock_smallB", "rock_tallA",
+        "plant_bush",
+        "plant_bushLarge",
+        "plant_bushSmall",
+        "plant_bushDetailed",
+        "rock_largeA",
+        "rock_largeB",
+        "rock_smallA",
+        "rock_smallB",
+        "rock_tallA",
     ];
     const BLOOM: [&str; 7] = [
-        "stump_old", "stump_round", "log", "log_large", "flower_purpleA", "flower_yellowA",
+        "stump_old",
+        "stump_round",
+        "log",
+        "log_large",
+        "flower_purpleA",
+        "flower_yellowA",
         "flower_redA",
     ];
     let Some(scatter) = scatter else { return };
@@ -63,7 +82,8 @@ pub struct KenneyPlugin;
 
 impl Plugin for KenneyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, harbour).add_systems(Update, (swap, flora));
+        app.add_systems(Startup, harbour)
+            .add_systems(Update, (swap, flora));
     }
 }
 
@@ -79,8 +99,17 @@ fn swap(mut commands: Commands, server: Res<AssetServer>, stands: Query<(Entity,
 /// used by `props.rs`). Additive decor: if a file fails to load nothing is
 /// drawn and the procedural clutter stands alone.
 fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
-    const BOATS: [&str; 3] = ["pirate/boat-row-large", "pirate/boat-row-small", "nature/canoe"];
-    const CARGO: [&str; 4] = ["pirate/barrel", "pirate/crate", "pirate/crate-bottles", "pirate/chest"];
+    const BOATS: [&str; 3] = [
+        "pirate/boat-row-large",
+        "pirate/boat-row-small",
+        "nature/canoe",
+    ];
+    const CARGO: [&str; 4] = [
+        "pirate/barrel",
+        "pirate/crate",
+        "pirate/crate-bottles",
+        "pirate/chest",
+    ];
     let sea = crate::water::LEVEL;
     let deck = 0.55;
     for (t, town) in feed

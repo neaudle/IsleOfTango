@@ -50,9 +50,17 @@ pub fn spell_in(seed: u64, window: u64) -> Option<Spell> {
     let cold = !(90..275).contains(&season) && (d / 1000) % 3 != 0;
     let starts = day * 1440 + 120 + (d / 7919) % 600;
     let severity = 1 + ((d / 104729) % 6 / 2) as i32 % 3;
-    let hours = if cold { 30 + (d / 31) % 30 } else { 8 + (d / 31) % 14 };
+    let hours = if cold {
+        30 + (d / 31) % 30
+    } else {
+        8 + (d / 31) % 14
+    };
     Some(Spell {
-        kind: if cold { SpellKind::ColdSnap } else { SpellKind::Gale },
+        kind: if cold {
+            SpellKind::ColdSnap
+        } else {
+            SpellKind::Gale
+        },
         starts,
         ends: starts + hours * 60,
         severity,
@@ -124,7 +132,9 @@ impl Sim {
         if let Some(sp) = [day.saturating_sub(1) / WINDOW, day / WINDOW]
             .into_iter()
             .filter_map(|w| spell_in(seed, w))
-            .find(|s| s.ends >= dawn.saturating_sub(1440) && s.ends < dawn + 1440 && s.starts < dawn)
+            .find(|s| {
+                s.ends >= dawn.saturating_sub(1440) && s.ends < dawn + 1440 && s.starts < dawn
+            })
         {
             self.spell_aftermath(day, sp, &folk);
         }
@@ -132,7 +142,12 @@ impl Sim {
 
     fn hear_forecast(&mut self, day: u64, sp: Spell, folk: &[Id]) {
         let seed = self.s.seed;
-        let what = Payload::Weather { spell: sp.kind, severity: sp.severity, starts: sp.starts, ends: sp.ends };
+        let what = Payload::Weather {
+            spell: sp.kind,
+            severity: sp.severity,
+            starts: sp.starts,
+            ends: sp.ends,
+        };
         let herald = folk[(draw(seed, 8902, day) % folk.len() as u64) as usize];
         let root = self.log(
             herald,
@@ -169,14 +184,33 @@ impl Sim {
                 .filter(|&j| j != i && self.vulnerable(j))
                 .min_by_key(|&j| draw(seed, 8904 + i * 131 + j, day));
             let (kind, peer, detail) = if seafarer && sp.kind == SpellKind::Gale {
-                ("secure", None, format!("{name} hauls the boats up and doubles the lines before the {}", sp.name()))
+                (
+                    "secure",
+                    None,
+                    format!(
+                        "{name} hauls the boats up and doubles the lines before the {}",
+                        sp.name()
+                    ),
+                )
             } else if let Some(j) = ward.filter(|_| d / 100 % 3 == 0) {
                 let other = self.s.data.people[j].name.clone();
-                ("check_on", Some(j), format!("{name} looks in on {other} ahead of the {}", sp.name()))
+                (
+                    "check_on",
+                    Some(j),
+                    format!("{name} looks in on {other} ahead of the {}", sp.name()),
+                )
             } else if d / 100 % 3 == 1 {
-                ("stock_up", None, format!("{name} lays in food and fuel against the {}", sp.name()))
+                (
+                    "stock_up",
+                    None,
+                    format!("{name} lays in food and fuel against the {}", sp.name()),
+                )
             } else {
-                ("batten", None, format!("{name} shutters the house against the {}", sp.name()))
+                (
+                    "batten",
+                    None,
+                    format!("{name} shutters the house against the {}", sp.name()),
+                )
             };
             let event = self.log(i, "weather", kind, peer, detail, what.clone(), vec![root]);
             if let Some(j) = peer {
@@ -188,14 +222,23 @@ impl Sim {
                 let a = self.edit(j);
                 a.strain = (a.strain - 30).max(0);
                 a.storm_ready = sp.starts;
-                self.remember(j, event, format!("{name} looked in on me before the {}", sp.name()));
+                self.remember(
+                    j,
+                    event,
+                    format!("{name} looked in on me before the {}", sp.name()),
+                );
             }
         }
     }
 
     fn spell_breaks(&mut self, day: u64, sp: Spell, folk: &[Id]) {
         let seed = self.s.seed;
-        let what = Payload::Weather { spell: sp.kind, severity: sp.severity, starts: sp.starts, ends: sp.ends };
+        let what = Payload::Weather {
+            spell: sp.kind,
+            severity: sp.severity,
+            starts: sp.starts,
+            ends: sp.ends,
+        };
         let witness = folk[(draw(seed, 8905, day) % folk.len() as u64) as usize];
         // Roads wash out and trails are scoured; the mending is work for the
         // workshop's road gang in the days after.
@@ -205,7 +248,9 @@ impl Sim {
         for k in 0..n {
             let road = self.s.data.streets()[k].road;
             let hit = draw(seed, 8906 + k, day) % 100 < 25 + 20 * sp.severity as u64;
-            let Some(s) = self.s.surfaces.get_mut(k) else { continue };
+            let Some(s) = self.s.surfaces.get_mut(k) else {
+                continue;
+            };
             if !hit {
                 continue;
             }
@@ -239,7 +284,9 @@ impl Sim {
             let secured = folk.iter().any(|&i| {
                 self.get(i).storm_ready == sp.starts && {
                     let role = self.s.data.people[i].role.to_lowercase();
-                    ["ferry", "fish", "boat", "sail", "harbour", "harbor", "dock"].iter().any(|w| role.contains(w))
+                    ["ferry", "fish", "boat", "sail", "harbour", "harbor", "dock"]
+                        .iter()
+                        .any(|w| role.contains(w))
                 }
             });
             let boats: Vec<u32> = self
@@ -255,7 +302,8 @@ impl Sim {
                 }
                 let full = self.kind_of(b).durability;
                 let loss = full * sp.severity / if secured { 40 } else { 10 };
-                self.things.set::<things::Durability>(b, |d| d.0 = (d.0 - loss).max(0));
+                self.things
+                    .set::<things::Durability>(b, |d| d.0 = (d.0 - loss).max(0));
                 battered += 1;
             }
             if battered > 0 {
@@ -266,7 +314,11 @@ impl Sim {
                     None,
                     format!(
                         "{battered} boats are knocked about at their moorings{}",
-                        if secured { ", though the doubled lines held" } else { "; nobody had made them fast" }
+                        if secured {
+                            ", though the doubled lines held"
+                        } else {
+                            "; nobody had made them fast"
+                        }
                     ),
                     what.clone(),
                     vec![root],
@@ -291,7 +343,10 @@ impl Sim {
                 "weather",
                 "spoiled",
                 None,
-                format!("The {} costs the island {lost} measures of standing harvest", sp.name()),
+                format!(
+                    "The {} costs the island {lost} measures of standing harvest",
+                    sp.name()
+                ),
                 what.clone(),
                 vec![root],
             );
@@ -308,7 +363,10 @@ impl Sim {
                 .filter(|&i| i != j && !self.vulnerable(i) && self.get(i).storm_ready == sp.starts)
                 .min_by_key(|&i| draw(seed, 8907 + i * 131 + j, day));
             let Some(i) = host else { continue };
-            let (host_name, guest) = (self.s.data.people[i].name.clone(), self.s.data.people[j].name.clone());
+            let (host_name, guest) = (
+                self.s.data.people[i].name.clone(),
+                self.s.data.people[j].name.clone(),
+            );
             let event = self.log(
                 i,
                 "weather",
@@ -322,7 +380,11 @@ impl Sim {
             let a = self.edit(j);
             a.strain = (a.strain - 60).max(0);
             a.storm_ready = sp.starts;
-            self.remember(j, event, format!("{host_name} took me in through the {}", sp.name()));
+            self.remember(
+                j,
+                event,
+                format!("{host_name} took me in through the {}", sp.name()),
+            );
             sheltered.push(j);
         }
         // Knock-on illness: the unready are caught out, the ready mostly not.
@@ -361,7 +423,12 @@ impl Sim {
 
     fn spell_aftermath(&mut self, day: u64, sp: Spell, folk: &[Id]) {
         let seed = self.s.seed;
-        let what = Payload::Weather { spell: sp.kind, severity: sp.severity, starts: sp.starts, ends: sp.ends };
+        let what = Payload::Weather {
+            spell: sp.kind,
+            severity: sp.severity,
+            starts: sp.starts,
+            ends: sp.ends,
+        };
         let worn = self.s.surfaces.iter().filter(|s| s.wear >= 60).count();
         let caller = folk[(draw(seed, 8909, day) % folk.len() as u64) as usize];
         let root = self.log(
@@ -369,12 +436,19 @@ impl Sim {
             "weather",
             "aftermath",
             None,
-            format!("The {} has passed; {worn} stretches of road want mending", sp.name()),
+            format!(
+                "The {} has passed; {worn} stretches of road want mending",
+                sp.name()
+            ),
             what.clone(),
             vec![],
         );
         // Mutual aid: the able turn out for whoever came off worst.
-        let mut worst: Vec<Id> = folk.iter().copied().filter(|&j| self.get(j).strain > 0).collect();
+        let mut worst: Vec<Id> = folk
+            .iter()
+            .copied()
+            .filter(|&j| self.get(j).strain > 0)
+            .collect();
         worst.sort_by_key(|&j| (std::cmp::Reverse(self.get(j).strain), j));
         for &j in worst.iter().take(1 + sp.severity as usize) {
             let helper = folk
@@ -383,7 +457,10 @@ impl Sim {
                 .filter(|&i| i != j && self.get(i).ill_until <= self.s.clock.now)
                 .min_by_key(|&i| (self.get(i).strain, draw(seed, 8910 + i * 131 + j, day)));
             let Some(i) = helper else { continue };
-            let (a, b) = (self.s.data.people[i].name.clone(), self.s.data.people[j].name.clone());
+            let (a, b) = (
+                self.s.data.people[i].name.clone(),
+                self.s.data.people[j].name.clone(),
+            );
             let event = self.log(
                 i,
                 "weather",
@@ -396,7 +473,11 @@ impl Sim {
             self.fabric_owe(j, i, 4);
             let s = self.edit(j);
             s.strain = (s.strain - 40).max(0);
-            self.remember(j, event, format!("{a} helped me clear up after the {}", sp.name()));
+            self.remember(
+                j,
+                event,
+                format!("{a} helped me clear up after the {}", sp.name()),
+            );
         }
     }
 }
@@ -422,10 +503,18 @@ fn a_season_of_spells_leaves_its_mark_on_the_log() {
     let mut kinds = std::collections::BTreeMap::<String, usize>::new();
     for day in 1..=60u64 {
         sim.advance(day * 1440);
-        for e in sim.s.events.iter().filter(|e| e.system == "weather" && e.time >= (day - 1) * 1440) {
+        for e in sim
+            .s
+            .events
+            .iter()
+            .filter(|e| e.system == "weather" && e.time >= (day - 1) * 1440)
+        {
             *kinds.entry(e.kind.clone()).or_default() += 1;
         }
     }
     eprintln!("{kinds:?}");
-    assert!(kinds.contains_key("forecast") && kinds.contains_key("damage"), "{kinds:?}");
+    assert!(
+        kinds.contains_key("forecast") && kinds.contains_key("damage"),
+        "{kinds:?}"
+    );
 }

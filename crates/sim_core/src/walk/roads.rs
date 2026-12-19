@@ -371,11 +371,19 @@ impl Sim {
             return;
         };
         self.s.surfaces[id].trodden = !faded;
-        let name = self.section_name(id).replacen("road section", "trail section", 1);
+        let name = self
+            .section_name(id)
+            .replacen("road section", "trail section", 1);
         let detail = if faded {
-            format!("{name} has faded back to bare ground after {} passes", s.passes)
+            format!(
+                "{name} has faded back to bare ground after {} passes",
+                s.passes
+            )
         } else {
-            format!("{name} is well-trodden: tread {}% after {} passes", s.tread, s.passes)
+            format!(
+                "{name} is well-trodden: tread {}% after {} passes",
+                s.tread, s.passes
+            )
         };
         let cause = self.get(0).cause;
         self.edit(0).cause = 0;
@@ -510,7 +518,11 @@ impl Sim {
                 && d.approach(r, parent).contains(&id)
         });
         match door {
-            Some(r) => format!("road section {} to the {} ({town})", id + 1, d.rooms[r].name),
+            Some(r) => format!(
+                "road section {} to the {} ({town})",
+                id + 1,
+                d.rooms[r].name
+            ),
             None => format!("road section {} ({town})", id + 1),
         }
     }
@@ -724,7 +736,11 @@ mod tests {
             sim.weather_streets(day);
         }
         assert_eq!(trail_events(&sim, "faded"), n);
-        assert!(sim.trail_summary().iter().all(|t| t.well_trodden + t.fading == 0));
+        assert!(
+            sim.trail_summary()
+                .iter()
+                .all(|t| t.well_trodden + t.fading == 0)
+        );
         // Fading is reported once only.
         sim.weather_streets(31);
         assert_eq!(trail_events(&sim, "faded"), n);
@@ -822,7 +838,11 @@ mod tests {
             e.payload,
             Payload::Worn { section, passes: 321, wear } if section == id && wear == ROAD_WORN
         ));
-        assert!(e.detail.contains(&format!("road section {}", id + 1)), "{}", e.detail);
+        assert!(
+            e.detail.contains(&format!("road section {}", id + 1)),
+            "{}",
+            e.detail
+        );
         assert!(e.detail.contains("321 passes"), "{}", e.detail);
         assert_eq!(sim.s.surfaces[id].worn, e.id);
 
@@ -842,7 +862,11 @@ mod tests {
             sim.s.surfaces[busy].today = 300;
             sim.weather_streets(day);
         }
-        assert!(sim.s.surfaces[busy].wear >= ROAD_WORN, "{:?}", sim.s.surfaces[busy]);
+        assert!(
+            sim.s.surfaces[busy].wear >= ROAD_WORN,
+            "{:?}",
+            sim.s.surfaces[busy]
+        );
         assert!(sim.s.surfaces[busy].worn > 0);
         assert!(sim.s.surfaces[quiet].wear < ROAD_WORN);
         assert_eq!(sim.s.surfaces[quiet].worn, 0);

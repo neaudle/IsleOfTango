@@ -210,7 +210,11 @@ impl Sim {
     fn supply_adjustment(&self, who: Option<Id>, work: Id) -> i32 {
         // A worn road the bench can patch is work worth turning up for, the
         // way a recipe ready to make is.
-        let mend_bonus = if self.road_work(work).is_some() { 30 } else { 0 };
+        let mend_bonus = if self.road_work(work).is_some() {
+            30
+        } else {
+            0
+        };
         let craft_bonus = (if self.craft_ready(who, work) { 45 } else { 0 }) + mend_bonus;
         let Some((id, resource)) = self
             .s

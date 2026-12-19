@@ -52,12 +52,26 @@ impl Sim {
     /// Open or close `x`'s feud with `y` as the grudge crosses its bounds.
     fn settle(&mut self, x: Id, y: Id) {
         let now = self.s.clock.now;
-        let Some(b) = self.get(x).bonds.get(&y) else { return };
+        let Some(b) = self.get(x).bonds.get(&y) else {
+            return;
+        };
         let (rivalry, feud) = (b.rivalry, b.feud);
         if feud.is_none() && rivalry >= FEUD_AT {
             self.edit(x).bonds.get_mut(&y).unwrap().feud = Some(now);
-            self.log(x, "social", "feud", Some(y), "will not sit with them".into(),
-                Payload::Standing { teller: x, hearer: x, about: y, shift: -rivalry }, vec![]);
+            self.log(
+                x,
+                "social",
+                "feud",
+                Some(y),
+                "will not sit with them".into(),
+                Payload::Standing {
+                    teller: x,
+                    hearer: x,
+                    about: y,
+                    shift: -rivalry,
+                },
+                vec![],
+            );
             // Friends take sides: those close to `x` who know `y` and are
             // not `y`'s friend too cool toward them. A friend of both stays
             // out of it, and is the one who can talk the feud down later.
@@ -81,8 +95,20 @@ impl Sim {
             }
         } else if feud.is_some() && rivalry <= MEND_AT {
             self.edit(x).bonds.get_mut(&y).unwrap().feud = None;
-            self.log(x, "social", "mend", Some(y), "lets the grudge go".into(),
-                Payload::Standing { teller: x, hearer: x, about: y, shift: rivalry }, vec![]);
+            self.log(
+                x,
+                "social",
+                "mend",
+                Some(y),
+                "lets the grudge go".into(),
+                Payload::Standing {
+                    teller: x,
+                    hearer: x,
+                    about: y,
+                    shift: rivalry,
+                },
+                vec![],
+            );
         }
     }
 
@@ -109,7 +135,12 @@ impl Sim {
             .bonds
             .iter()
             .filter(|(k, _)| **k != hearer && self.get(hearer).bonds.contains_key(k))
-            .map(|(k, b)| (*k, b.trust / 2 + b.respect - b.rivalry - if b.rift.is_some() { 12 } else { 0 }))
+            .map(|(k, b)| {
+                (
+                    *k,
+                    b.trust / 2 + b.respect - b.rivalry - if b.rift.is_some() { 12 } else { 0 },
+                )
+            })
             .filter(|(_, v)| v.abs() >= 6)
             .max_by_key(|(k, v)| (v.abs(), std::cmp::Reverse(*k)))
         else {
@@ -146,9 +177,25 @@ impl Sim {
             b.rivalry = (b.rivalry - shift / 2).min(40);
         }
         if shift.abs() >= 3 {
-            self.log(teller, "social", "gossip", Some(hearer),
-                if shift > 0 { "speaks well of another" } else { "speaks ill of another" }.into(),
-                Payload::Standing { teller, hearer, about, shift }, vec![]);
+            self.log(
+                teller,
+                "social",
+                "gossip",
+                Some(hearer),
+                if shift > 0 {
+                    "speaks well of another"
+                } else {
+                    "speaks ill of another"
+                }
+                .into(),
+                Payload::Standing {
+                    teller,
+                    hearer,
+                    about,
+                    shift,
+                },
+                vec![],
+            );
         }
         self.settle(hearer, about);
     }
@@ -169,9 +216,17 @@ impl Sim {
         for x in 0..n {
             for (&y, b) in &self.agents[x].bonds {
                 let split = |p: Id, q: Id| {
-                    self.agents[p].bonds.get(&q).is_some_and(|b| b.feud.is_some() || b.rift.is_some())
+                    self.agents[p]
+                        .bonds
+                        .get(&q)
+                        .is_some_and(|b| b.feud.is_some() || b.rift.is_some())
                 };
-                if y < n && b.friends.is_some() && self.friends(y, x) && !split(x, y) && !split(y, x) {
+                if y < n
+                    && b.friends.is_some()
+                    && self.friends(y, x)
+                    && !split(x, y)
+                    && !split(y, x)
+                {
                     let (a, c) = (root(&mut circle, x), root(&mut circle, y));
                     circle[a.max(c)] = a.min(c);
                 }
@@ -197,11 +252,19 @@ impl Sim {
             return (0, 0);
         }
         let mean = views.iter().sum::<i32>() / views.len() as i32;
-        (mean, views.iter().max().unwrap() - views.iter().min().unwrap())
+        (
+            mean,
+            views.iter().max().unwrap() - views.iter().min().unwrap(),
+        )
     }
 
     /// Everyone `x` is feuding with, on `x`'s own account.
     pub fn feuds(&self, x: Id) -> Vec<Id> {
-        self.get(x).bonds.iter().filter(|(_, b)| b.feud.is_some()).map(|(k, _)| *k).collect()
+        self.get(x)
+            .bonds
+            .iter()
+            .filter(|(_, b)| b.feud.is_some())
+            .map(|(k, _)| *k)
+            .collect()
     }
 }

@@ -103,7 +103,13 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     // A gale closes the sky in even before it rains: the kernel's storm
     // spells arrive here as wind.
     let gale = w.map_or(0., |w| fade(38., 75., w.wind_kmh as f32));
-    let murk: f32 = if fog { 1. } else if rain { 0.7 + 0.3 * gale } else { 0.55 * gale };
+    let murk: f32 = if fog {
+        1.
+    } else if rain {
+        0.7 + 0.3 * gale
+    } else {
+        0.55 * gale
+    };
 
     let mut sky = raw(0x121a34)
         .mix(&raw(0x6fb4dc), day)
@@ -113,14 +119,22 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         .mix(&raw(0xf6c39a), low * 0.7);
     let mut sun = raw(0xff9a5c).mix(&raw(0xfff4e2), high);
     let mut sun_lux = day * 8600.;
-    let mut fill = raw(0x6f84d0).mix(&raw(0xb4c8f6), day).mix(&raw(0xc7a4d8), low * 0.4);
+    let mut fill = raw(0x6f84d0)
+        .mix(&raw(0xb4c8f6), day)
+        .mix(&raw(0xc7a4d8), low * 0.4);
     let mut fill_brightness = 330. - 60. * day;
-    let mut sea_tint = raw(0x7a86c8).mix(&Color::WHITE, day).mix(&raw(0xffd2b0), low * 0.5);
+    let mut sea_tint = raw(0x7a86c8)
+        .mix(&Color::WHITE, day)
+        .mix(&raw(0xffd2b0), low * 0.5);
     let mut sea_mirror = 0.22 + 0.25 * low;
     if murk > 0. {
         // Closed-in weather: the colour drains toward slate or milk, the sun
         // becomes a soft overhead wash and the cool fill does the lighting.
-        let lid = if fog { raw(0xc9d2d0) } else { raw(0x6f7d88).mix(&raw(0x39434f), gale) };
+        let lid = if fog {
+            raw(0xc9d2d0)
+        } else {
+            raw(0x6f7d88).mix(&raw(0x39434f), gale)
+        };
         let lid = raw(0x1a2030).mix(&lid, day);
         sky = sky.mix(&lid, murk * 0.9);
         haze = haze.mix(&lid, murk);
@@ -147,13 +161,24 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         fill_brightness,
         sea_tint,
         sea_mirror,
-        reach: if fog { 0.28 } else if rain { 0.55 } else { 1. },
+        reach: if fog {
+            0.28
+        } else if rain {
+            0.55
+        } else {
+            1.
+        },
     }
 }
 
 #[test]
 fn weather_and_hour_move_the_light() {
-    let wet = Weather { celsius: 8, wind_kmh: 20, fog: false, precip: true };
+    let wet = Weather {
+        celsius: 8,
+        wind_kmh: 20,
+        fog: false,
+        precip: true,
+    };
     let noon = mood(0.9, None);
     let night = mood(-0.6, None);
     let rain = mood(0.9, Some(&wet));

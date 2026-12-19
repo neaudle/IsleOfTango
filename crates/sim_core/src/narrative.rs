@@ -102,7 +102,11 @@ fn reasoning(why: &Reason) -> String {
         why.provider
     );
     let up = why.factors.iter().filter(|f| f.1 >= 10).max_by_key(|f| f.1);
-    let down = why.factors.iter().filter(|f| f.1 <= -10).min_by_key(|f| f.1);
+    let down = why
+        .factors
+        .iter()
+        .filter(|f| f.1 <= -10)
+        .min_by_key(|f| f.1);
     if let Some((n, d)) = up {
         s.push_str(&format!("; {n} counted for it ({d:+})"));
     }
@@ -179,7 +183,12 @@ impl Follow {
             n.count += 1;
             n.text = text;
         } else {
-            beat.notes.push(Note { key, text, count: 1, bad });
+            beat.notes.push(Note {
+                key,
+                text,
+                count: 1,
+                bad,
+            });
         }
         if bad {
             self.days.entry(e.time / 1440).or_default().wrong += 1;
@@ -224,7 +233,9 @@ impl Follow {
                 let head = deed(plan.act, &Self::place(sim, plan.to), peer.as_deref());
                 let why = plan.why.as_ref().map(reasoning).unwrap_or_default();
                 if let Some(r) = &plan.why {
-                    *day.needs.entry(format!("{:?}", r.need).to_lowercase()).or_default() += 1;
+                    *day.needs
+                        .entry(format!("{:?}", r.need).to_lowercase())
+                        .or_default() += 1;
                 }
                 if let Some(last) = self.beats.last_mut() {
                     let clean = last.notes.iter().all(|n| !n.bad);
@@ -275,7 +286,12 @@ impl Follow {
                         other.map_or("someone".to_string(), |o| Self::name(sim, o))
                     ),
                     ("social", "gossip") => match e.payload {
-                        Payload::Standing { teller, hearer, about, shift } => format!(
+                        Payload::Standing {
+                            teller,
+                            hearer,
+                            about,
+                            shift,
+                        } => format!(
                             "{} spoke {} of {} to {}",
                             Self::name(sim, teller),
                             if shift > 0 { "well" } else { "ill" },
@@ -323,7 +339,11 @@ impl Follow {
             let mut from = b.time;
             while from < until {
                 let to = until.min((from / 1440 + 1) * 1440);
-                *shape.entry(from / 1440).or_default().entry(word).or_default() += to - from;
+                *shape
+                    .entry(from / 1440)
+                    .or_default()
+                    .entry(word)
+                    .or_default() += to - from;
                 from = to;
             }
         }
@@ -337,15 +357,25 @@ impl Follow {
                 if let Some(h) = shape.get(&d) {
                     let mut h: Vec<_> = h.iter().filter(|(_, m)| **m >= 15).collect();
                     h.sort_by(|a, b| b.1.cmp(a.1));
-                    let h: Vec<_> = h.iter().map(|(w, m)| format!("{}h{:02} {w}", **m / 60, **m % 60)).collect();
+                    let h: Vec<_> = h
+                        .iter()
+                        .map(|(w, m)| format!("{}h{:02} {w}", **m / 60, **m % 60))
+                        .collect();
                     if !h.is_empty() {
-                        out.push_str(&format!("The shape of it: {} (walks included).\n", h.join(", ")));
+                        out.push_str(&format!(
+                            "The shape of it: {} (walks included).\n",
+                            h.join(", ")
+                        ));
                     }
                 }
                 if let Some(t) = t {
                     let mut needs: Vec<_> = t.needs.iter().collect();
                     needs.sort_by(|a, b| b.1.cmp(a.1));
-                    let needs: Vec<_> = needs.iter().take(3).map(|(k, v)| format!("{k} x{v}")).collect();
+                    let needs: Vec<_> = needs
+                        .iter()
+                        .take(3)
+                        .map(|(k, v)| format!("{k} x{v}"))
+                        .collect();
                     let met: Vec<_> = t.met.iter().cloned().collect();
                     out.push_str(&format!(
                         "{} choices (mostly {}), {} stretches on foot, paid {} times, {} went wrong. Met: {}.\n\n",
@@ -360,7 +390,11 @@ impl Follow {
             }
             let mut line = format!("{}  {}", hm(b.time), capital(&b.head));
             if b.repeats > 1 {
-                line.push_str(&format!(" (chose it {} times running, until {})", b.repeats, hm(b.done)));
+                line.push_str(&format!(
+                    " (chose it {} times running, until {})",
+                    b.repeats,
+                    hm(b.done)
+                ));
             }
             if !b.why.is_empty() {
                 line.push_str(&format!(" — {}", b.why));
@@ -378,7 +412,11 @@ impl Follow {
             out.push('\n');
             for n in &b.notes {
                 let mark = if n.bad { "!" } else { "·" };
-                let times = if n.count > 1 { format!(" (x{}, last shown)", n.count) } else { String::new() };
+                let times = if n.count > 1 {
+                    format!(" (x{}, last shown)", n.count)
+                } else {
+                    String::new()
+                };
                 out.push_str(&format!("         {mark} {}{times}\n", capital(&n.text)));
             }
         }
@@ -409,15 +447,32 @@ impl Follow {
             out.push_str(&format!("Has in mind next: {}.\n", steps.join("; then ")));
         }
         if a.interruptions > 0 {
-            out.push_str(&format!("Pulled off course {} times so far.\n", a.interruptions));
+            out.push_str(&format!(
+                "Pulled off course {} times so far.\n",
+                a.interruptions
+            ));
         }
         // Who they have come to trust, and who not.
         let mut ties: Vec<_> = a.bonds.iter().filter(|(_, b)| b.trust != 0).collect();
         ties.sort_by_key(|(_, b)| -b.trust);
-        let tie = |(o, b): &(&Id, &_)| -> String { let b: &Bond = b; format!("{} ({:+})", Self::name(sim, **o), b.trust) };
+        let tie = |(o, b): &(&Id, &_)| -> String {
+            let b: &Bond = b;
+            format!("{} ({:+})", Self::name(sim, **o), b.trust)
+        };
         if !ties.is_empty() {
-            let warm: Vec<_> = ties.iter().filter(|t| t.1.trust > 0).take(4).map(tie).collect();
-            let cold: Vec<_> = ties.iter().rev().filter(|t| t.1.trust < 0).take(3).map(tie).collect();
+            let warm: Vec<_> = ties
+                .iter()
+                .filter(|t| t.1.trust > 0)
+                .take(4)
+                .map(tie)
+                .collect();
+            let cold: Vec<_> = ties
+                .iter()
+                .rev()
+                .filter(|t| t.1.trust < 0)
+                .take(3)
+                .map(tie)
+                .collect();
             if !warm.is_empty() {
                 out.push_str(&format!("Closest to: {}.\n", warm.join(", ")));
             }
@@ -434,7 +489,9 @@ impl Follow {
 
 fn capital(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+    c.next().map_or(String::new(), |f| {
+        f.to_uppercase().collect::<String>() + c.as_str()
+    })
 }
 
 /// What the island's memory holds about one resident: the moments they were
@@ -455,7 +512,16 @@ pub fn lore(sim: &Sim, who: Id) -> String {
         let mut places: Vec<_> = felt.iter().filter(|(_, f)| f.abs() >= 4).collect();
         places.sort_by_key(|(r, f)| (std::cmp::Reverse(f.abs()), **r));
         for (room, f) in places.into_iter().take(4) {
-            let _ = writeln!(out, "- {} {}", if *f > 0 { "is fond of" } else { "steers clear of" }, sim.storied_name(*room));
+            let _ = writeln!(
+                out,
+                "- {} {}",
+                if *f > 0 {
+                    "is fond of"
+                } else {
+                    "steers clear of"
+                },
+                sim.storied_name(*room)
+            );
         }
     }
     let people = &sim.state().data.people;
@@ -463,8 +529,15 @@ pub fn lore(sim: &Sim, who: Id) -> String {
         if let Some(past) = h.between(who, other).filter(|_| other != who) {
             let n: u32 = past.values().sum();
             if n >= 3 {
-                let (k, c) = past.iter().max_by_key(|&(k, c)| (*c, std::cmp::Reverse(*k))).unwrap();
-                let _ = writeln!(out, "- shares a past with {}: {n} moments, mostly {k:?} x{c}", people[other].name);
+                let (k, c) = past
+                    .iter()
+                    .max_by_key(|&(k, c)| (*c, std::cmp::Reverse(*k)))
+                    .unwrap();
+                let _ = writeln!(
+                    out,
+                    "- shares a past with {}: {n} moments, mostly {k:?} x{c}",
+                    people[other].name
+                );
             }
         }
     }

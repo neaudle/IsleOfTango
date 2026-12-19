@@ -156,16 +156,47 @@ impl Frame {
             why: s.why(selected),
             needs: {
                 let n = s.needs(selected);
-                [("Food", n.food), ("Sleep", n.sleep), ("Ease", n.ease), ("Purpose", n.purpose), ("Company", n.company), ("Play", n.play), ("Order", n.order)]
+                [
+                    ("Food", n.food),
+                    ("Sleep", n.sleep),
+                    ("Ease", n.ease),
+                    ("Purpose", n.purpose),
+                    ("Company", n.company),
+                    ("Play", n.play),
+                    ("Order", n.order),
+                ]
             },
             storm: {
                 let now = s.state().clock.now;
-                s.spell().map(|x| format!("{:?} (severity {}) - {} h left", x.kind, x.severity, x.ends.saturating_sub(now) / 60)).or_else(|| {
-                    s.spell_forecast().map(|x| format!("{:?} forecast (severity {}) in {} h", x.kind, x.severity, x.starts.saturating_sub(now) / 60))
-                })
+                s.spell()
+                    .map(|x| {
+                        format!(
+                            "{:?} (severity {}) - {} h left",
+                            x.kind,
+                            x.severity,
+                            x.ends.saturating_sub(now) / 60
+                        )
+                    })
+                    .or_else(|| {
+                        s.spell_forecast().map(|x| {
+                            format!(
+                                "{:?} forecast (severity {}) in {} h",
+                                x.kind,
+                                x.severity,
+                                x.starts.saturating_sub(now) / 60
+                            )
+                        })
+                    })
             },
             feuds: s.feuds(selected),
-            chronicle: s.history().chronicle.iter().rev().take(10).map(|m| m.what.clone()).collect(),
+            chronicle: s
+                .history()
+                .chronicle
+                .iter()
+                .rev()
+                .take(10)
+                .map(|m| m.what.clone())
+                .collect(),
             place: {
                 let room = s.get(selected).room;
                 let name = s.storied_name(room);
@@ -346,7 +377,11 @@ fn circles_cached_per_day_and_selection() {
     let _ = Frame::read_cached(&s, 3, &mut c);
     assert_eq!(c.computed, 2, "selection change recomputes");
     s.advance(4 * 1440 + 10);
-    let fresh = s.circles().into_iter().find(|x| x.contains(&3)).unwrap_or_default();
+    let fresh = s
+        .circles()
+        .into_iter()
+        .find(|x| x.contains(&3))
+        .unwrap_or_default();
     assert_eq!(Frame::read_cached(&s, 3, &mut c).circle, fresh);
     assert_eq!(c.computed, 3, "new day recomputes");
 }

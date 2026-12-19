@@ -146,7 +146,10 @@ fn assert_worker_parity(case: &str, cfg: &Config) {
 
 #[test]
 fn worker_parity_village_over_two_days() {
-    assert_worker_parity("VILLAGE over two days", &Config::new(42, sim_core::VILLAGE, 2 * 1440));
+    assert_worker_parity(
+        "VILLAGE over two days",
+        &Config::new(42, sim_core::VILLAGE, 2 * 1440),
+    );
 }
 
 #[test]

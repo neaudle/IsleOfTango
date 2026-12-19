@@ -74,7 +74,9 @@ impl Ecology {
     /// own stock and counts toward what the residents took; any other harvest
     /// is returned untouched.
     pub fn harvest(&mut self, key: &str, kg: usize, doy: u64) -> usize {
-        let Some(species) = stock_of(key) else { return kg };
+        let Some(species) = stock_of(key) else {
+            return kg;
+        };
         if kg == 0 {
             return 0;
         }
@@ -102,13 +104,22 @@ impl Sim {
         let mut news: Option<(u8, &'static str, String)> = None;
         for k in 0..4 {
             let cap = capacity(k, doy);
-            let was = if fresh { cap * 3 / 4 } else { self.s.ecology.counts[k] };
+            let was = if fresh {
+                cap * 3 / 4
+            } else {
+                self.s.ecology.counts[k]
+            };
             // Drift a tenth of the way to what the season carries, with a little chance.
             let jitter = (draw(seed, 9300 + k, day) % 7) as i64 - 3;
             let mut n = was as i64 + (cap as i64 - was as i64) / 10 + jitter * (cap as i64) / 200;
             if let Some(g) = gale {
                 // A gale scatters birds and shoals; seals ride it out ashore.
-                let pct = match k { 0 => 6, 2 => 5, 3 => 2, _ => 1 } * g.severity as i64;
+                let pct = match k {
+                    0 => 6,
+                    2 => 5,
+                    3 => 2,
+                    _ => 1,
+                } * g.severity as i64;
                 n -= n * pct / 100;
             }
             if let Some(c) = cold {
@@ -125,29 +136,54 @@ impl Sim {
                 continue;
             }
             let name = SPECIES[k];
-            if n * 100 >= cap * 95 && was * 100 < cap * 95 && cap >= capacity(k, (doy + 364) % 365) {
-                news = Some((k as u8, "sighting", match k {
-                    0 => format!("The cliffs are loud with seabirds: about {n} on the ledges"),
-                    1 => format!("Seals are hauled out on the skerries: about {n} counted"),
-                    2 => "The water is dark with fish shoals close inshore".to_string(),
-                    _ => "The low-tide rocks are thick with shellfish".to_string(),
-                }));
+            if n * 100 >= cap * 95 && was * 100 < cap * 95 && cap >= capacity(k, (doy + 364) % 365)
+            {
+                news = Some((
+                    k as u8,
+                    "sighting",
+                    match k {
+                        0 => format!("The cliffs are loud with seabirds: about {n} on the ledges"),
+                        1 => format!("Seals are hauled out on the skerries: about {n} counted"),
+                        2 => "The water is dark with fish shoals close inshore".to_string(),
+                        _ => "The low-tide rocks are thick with shellfish".to_string(),
+                    },
+                ));
             } else if n * 100 < was * 88 {
-                news = Some((k as u8, "scarce", format!(
-                    "The {name} have thinned: {n} where there were {was}{}",
-                    if gale.is_some() { " before the storm" } else if k >= 2 && taken > 0 { " before the hauls" } else { "" }
-                )));
+                news = Some((
+                    k as u8,
+                    "scarce",
+                    format!(
+                        "The {name} have thinned: {n} where there were {was}{}",
+                        if gale.is_some() {
+                            " before the storm"
+                        } else if k >= 2 && taken > 0 {
+                            " before the hauls"
+                        } else {
+                            ""
+                        }
+                    ),
+                ));
             }
         }
         let Some((k, kind, what)) = news else { return };
-        let Some(keeper) = (0..self.agents.len()).find(|&i| self.s.data.people[i].machine.is_none()) else {
+        let Some(keeper) =
+            (0..self.agents.len()).find(|&i| self.s.data.people[i].machine.is_none())
+        else {
             return;
         };
         if kind == "sighting" {
             self.s.ecology.notable = Some((k, day));
         }
         let count = self.s.ecology.counts[k as usize];
-        self.log(keeper, "nature", kind, None, what, Payload::Wildlife { species: k, count }, vec![]);
+        self.log(
+            keeper,
+            "nature",
+            kind,
+            None,
+            what,
+            Payload::Wildlife { species: k, count },
+            vec![],
+        );
     }
 }
 
@@ -156,7 +192,11 @@ mod tests {
     use super::*;
 
     fn edible(sim: &Sim, key: &str) -> bool {
-        sim.s.data.resources.iter().any(|r| r.key == key && r.edible)
+        sim.s
+            .data
+            .resources
+            .iter()
+            .any(|r| r.key == key && r.edible)
     }
 
     #[test]
@@ -165,9 +205,16 @@ mod tests {
         let mut eco = sim.s.ecology.clone();
         eco.counts = [400, 80, 700, 10]; // shellfish all but gone
         for crop in ["wild-berries", "sea-beet"] {
-            assert!(edible(&sim, crop), "{crop} should be an edible land harvest");
+            assert!(
+                edible(&sim, crop),
+                "{crop} should be an edible land harvest"
+            );
             assert_eq!(stock_of(crop), None);
-            assert_eq!(eco.harvest(crop, 4, 0), 4, "{crop} must not follow the shellfish");
+            assert_eq!(
+                eco.harvest(crop, 4, 0),
+                4,
+                "{crop} must not follow the shellfish"
+            );
         }
         assert_eq!(eco.taken, 0, "land harvests do not thin the sea stocks");
         // The shellfish themselves do feel it.
@@ -180,7 +227,11 @@ mod tests {
         sim.ecology_day(0);
         for k in [2, 3] {
             let pct = sim.s.ecology.stock_abundance(k, 0);
-            assert!(pct >= 70, "{} read {pct}% on a seeded winter day", SPECIES[k]);
+            assert!(
+                pct >= 70,
+                "{} read {pct}% on a seeded winter day",
+                SPECIES[k]
+            );
         }
         assert!(sim.s.ecology.abundance(0) >= 70);
     }
@@ -214,8 +265,14 @@ mod tests {
         let full = good.harvest("groundfish", 10, 0);
         let scarce = thin.harvest("groundfish", 10, 0);
         assert_eq!(full, 10);
-        assert!(scarce < full, "scarce shoals give {scarce} kg, good shoals {full} kg");
-        assert_eq!(thin.taken, scarce as u32, "the catch feeds back into the stocks");
+        assert!(
+            scarce < full,
+            "scarce shoals give {scarce} kg, good shoals {full} kg"
+        );
+        assert_eq!(
+            thin.taken, scarce as u32,
+            "the catch feeds back into the stocks"
+        );
         // Deterministic: the same stock gives the same catch.
         let mut again = sim.s.ecology.clone();
         again.counts = thin.counts;

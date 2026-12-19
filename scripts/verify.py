@@ -12,8 +12,15 @@ Every tier compiles once (`cargo test --no-run`), then runs the test executables
 parallel, so a run never pays for a second cargo invocation. Heavy phases take a machine-wide slot
 (see SLOTS below) so concurrent agents in different worktrees queue instead of thrashing the CPU.
 Nothing here weakens a test: tiers differ in which tests run, never in how they are judged.
+
+ISLE_TEST_TIMEOUT limits each executable to 180 seconds (900 for ignored tests).
+ISLE_TEST_BUDGET_UNIT (10000,30000) and ISLE_TEST_BUDGET_INTEGRATION (30000,60000)
+set warning and failure times in milliseconds for non-ignored tests. Limits fail slow
+tests without skipping them. ISLE_DOCTEST_TIMEOUT defaults to 300 seconds and
+ISLE_REPLAY_TIMEOUT to 1200 seconds.
 """
-import argparse, json, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "target", "verify")
@@ -131,6 +138,49 @@ def compile_tests(graphics, release=False):
     return exes
 
 
+def wait_test(p, start, timeout):
+    try:
+        rc = p.wait(timeout=max(0, start + timeout - time.monotonic()))
+        return rc, time.monotonic() - start
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            # p.kill alone leaves children running. Walk the tree while the parent exists.
+            try:
+                run(["taskkill", "/T", "/F", "/PID", str(p.pid)], timeout=5,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            p.kill()
+        else:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            say(f"Could not confirm exit of test process {p.pid}")
+        return None, time.monotonic() - start
+
+
+RESULT_LINE = re.compile(
+    r"^test (.+?) \.\.\. (?:ok|FAILED(?: \(time limit exceeded\))?|ignored)"
+    r"(?: <(\d+(?:\.\d+)?)s>)?", re.MULTILINE)
+
+
+def show_unfinished(args, cwd, env, text):
+    try:
+        listing = run(args + ["--list"], cwd=cwd, env=env, capture_output=True,
+                      text=True, errors="replace", timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        say(f"      Could not list unfinished tests: {error}")
+        return
+    finished = {name for name, _ in RESULT_LINE.findall(text)}
+    pending = [line[:-6] for line in listing.stdout.splitlines()
+               if line.endswith(": test") and line[:-6] not in finished]
+    say("      Unfinished tests:", ", ".join(pending) or "none listed")
+
+
 def run_tests(exes, filt=None, ignored=False, label="tests"):
     """Run test executables concurrently under one test slot. Returns (ok, rows).
 
@@ -138,35 +188,66 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
     35-second smoke run from another worktree."""
     os.makedirs(OUT, exist_ok=True)
     threads = os.environ.get("ISLE_TEST_THREADS") or str(max(2, CORES // SLOTS["test"]))
-    t0 = time.time()
-    with (Gate() if filt else Slot("test")):
+    timeout = float(os.environ.get("ISLE_TEST_TIMEOUT", 900 if ignored else 180))
+    group = (dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt"
+             else dict(start_new_session=True))
+    timings, timeouts = [], {}
+    t0 = time.monotonic()
+    with (Gate() if filt else Slot("test")), ThreadPoolExecutor(max_workers=max(1, len(exes))) as pool:
         procs = []
         for pkg, kind, exe, cwd, name in exes:
             args = [exe] + ([filt] if filt else []) + (["--ignored"] if ignored else [])
+            flags = ["-Z", "unstable-options", "--report-time"]
+            if not ignored:
+                flags.append("--ensure-time")
             log = os.path.join(OUT, f"{pkg}-{name}-{os.path.basename(os.path.dirname(os.path.dirname(exe)))[:8]}.log")
-            env = dict(os.environ, RUST_TEST_THREADS=threads, CARGO_MANIFEST_DIR=cwd)
-            f = open(log, "w", encoding="utf-8", errors="replace")
-            procs.append((pkg, name, log, f, time.time(), subprocess.Popen(args, cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT)))
+            env = dict(os.environ, RUST_TEST_THREADS=threads, CARGO_MANIFEST_DIR=cwd,
+                       RUSTC_BOOTSTRAP="1",
+                       RUST_TEST_TIME_UNIT=os.environ.get("ISLE_TEST_BUDGET_UNIT", "10000,30000"),
+                       RUST_TEST_TIME_INTEGRATION=os.environ.get("ISLE_TEST_BUDGET_INTEGRATION", "30000,60000"))
+            with open(log, "w", encoding="utf-8", errors="replace") as f:
+                start = time.monotonic()
+                p = subprocess.Popen(args + flags, cwd=cwd, env=env, stdout=f,
+                                     stderr=subprocess.STDOUT, **group)
+            procs.append((pkg, name, log, args, cwd, env, pool.submit(wait_test, p, start, timeout)))
         rows, ok = [], True
-        for pkg, name, log, f, t, p in procs:
-            rc = p.wait()
-            f.close()
-            text = open(log, encoding="utf-8", errors="replace").read()
+        for pkg, name, log, args, cwd, env, future in procs:
+            rc, elapsed = future.result()
+            with open(log, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            timings.extend((float(seconds), pkg, name, test)
+                           for test, seconds in RESULT_LINE.findall(text) if seconds)
             res = re.findall(r"test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored", text)
             passed = sum(int(r[1]) for r in res)
             failed = sum(int(r[2]) for r in res)
+            if rc is None:
+                failed = max(1, failed)
+                timeouts[log] = (args, cwd, env, text)
             if rc != 0 or failed:
                 ok = False
-            rows.append((pkg, name, passed, failed, time.time() - t, rc, log))
-    say(f"[{label}] {sum(r[2] for r in rows)} passed, {sum(r[3] for r in rows)} failed, wall {time.time() - t0:.1f}s")
+            rows.append((pkg, name, passed, failed, elapsed, rc, log))
+    say(f"[{label}] {sum(r[2] for r in rows)} passed, {sum(r[3] for r in rows)} failed, wall {time.monotonic() - t0:.1f}s")
     for pkg, name, passed, failed, secs, rc, log in sorted(rows, key=lambda r: -r[4]):
-        mark = "ok  " if rc == 0 and not failed else "FAIL"
+        mark = "TIME" if rc is None else "FAIL" if rc or failed else "ok  "
         say(f"  {mark} {pkg}/{name:<24} {passed:4d} passed {failed} failed {secs:6.1f}s")
-        if mark == "FAIL":
+        if mark == "TIME":
+            show_unfinished(*timeouts[log])
+            say("\n".join("      " + line for line in timeouts[log][-1].splitlines()[-40:]))
+            say(f"      full log: {log}")
+        elif mark == "FAIL":
             lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
             start = next((i for i, l in enumerate(lines) if l.strip() == "failures:"), max(0, len(lines) - 40))
             say("\n".join("      " + l for l in lines[start:start + 60]))
+            # Long panic output can push libtest's list of failed names past the excerpt.
+            for i in range(start + 60, len(lines)):
+                if lines[i].strip() == "failures:":
+                    say("\n".join("      " + l for l in lines[i:]))
+                    break
             say(f"      full log: {log}")
+    if timings:
+        say(f"[{label}] slowest tests")
+        for seconds, pkg, name, test in sorted(timings, reverse=True)[:5]:
+            say(f"  {seconds:8.3f}s {pkg}/{name} {test}")
     return ok, rows
 
 
@@ -208,11 +289,21 @@ def tier_smoke(a):
     return run_tests(exes, a.filter, label="smoke")[0]
 
 
+def timed_check(tier, cmd, variable, default):
+    timeout = float(os.environ.get(variable, default))
+    try:
+        return run(cmd, timeout=timeout).returncode == 0
+    except subprocess.TimeoutExpired:
+        say(f"[{tier}] timed out after {timeout:g} s")
+        return False
+
+
 def tier_integration(a):
     exes = compile_tests(True)
     ok = run_tests(exes, a.filter, label="integration")[0]
     with Slot("test"):
-        d = run(["cargo", "test", "--doc"] + pkgs(False)).returncode == 0
+        d = timed_check("integration", ["cargo", "test", "--doc"] + pkgs(False),
+                        "ISLE_DOCTEST_TIMEOUT", 300)
     return ok and d
 
 
@@ -228,7 +319,8 @@ def tier_full(a):
         if ok and shell:
             with Slot("test"):
                 say("[full] replay determinism check")
-                ok &= run([shell, "-NoProfile", "-File", "scripts/check-replay.ps1"]).returncode == 0
+                ok &= timed_check("full", [shell, "-NoProfile", "-File", "scripts/check-replay.ps1"],
+                                  "ISLE_REPLAY_TIMEOUT", 1200)
         return ok
 
 

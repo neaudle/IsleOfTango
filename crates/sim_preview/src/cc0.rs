@@ -61,7 +61,9 @@ fn apply(
     *photo = !cc0.done || !*photo;
     cc0.done = true;
     for handle in &ground {
-        let Some(mat) = materials.get_mut(&handle.0) else { continue };
+        let Some(mat) = materials.get_mut(&handle.0) else {
+            continue;
+        };
         if plain.is_none() {
             *plain = Some((mat.base_color_texture.clone(), mat.base_color));
         }

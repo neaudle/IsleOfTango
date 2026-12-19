@@ -83,7 +83,8 @@ pub fn changed(d: &Content, who: usize, a: &Agent) -> Option<String> {
         wind_kmh,
         limit,
     } = a.gave_way?;
-    let put_off = Plan { why: None,
+    let put_off = Plan {
+        why: None,
         act,
         to,
         peer: None,

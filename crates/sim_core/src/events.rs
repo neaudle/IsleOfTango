@@ -24,9 +24,18 @@ impl Outcome {
     /// The outcome a logged event carries, by the system and kind it is logged under.
     pub fn of(system: &str, kind: &str) -> Self {
         match (system, kind) {
-            ("activity" | "chore", "failed") | ("chore", "broken") | ("vessel", "fault") | ("errand", "thin") => Outcome::Failed,
+            ("activity" | "chore", "failed")
+            | ("chore", "broken")
+            | ("vessel", "fault")
+            | ("errand", "thin") => Outcome::Failed,
             ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
-            ("social", "stranded") | ("resources", "rough_seas") | ("work", "dark") | ("weather", "heed" | "damage" | "battered" | "spoiled") | ("health", "ill") | ("nature", "scarce") | ("roads", "worn") => Outcome::Hindered,
+            ("social", "stranded")
+            | ("resources", "rough_seas")
+            | ("work", "dark")
+            | ("weather", "heed" | "damage" | "battered" | "spoiled")
+            | ("health", "ill")
+            | ("nature", "scarce")
+            | ("roads", "worn") => Outcome::Hindered,
             _ => Outcome::Fine,
         }
     }
