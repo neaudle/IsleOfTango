@@ -264,7 +264,8 @@ Usage: cargo run -p sim_cli -- [options]
 Simulation
   --seed N          Set the world seed (default 42).
   --days N          Run for N days (default 1, or 3 with --bench).
-  --until MINUTE    Stop at an absolute minute instead of using --days.
+  --until WHEN      Stop at an absolute minute, or at D:HH:MM (day D at HH:MM,
+                    as the chronicle prints it), instead of using --days.
   --workers N       Use N worker threads (default available cores, capped at 8).
   --scenario NAME   Select the scenario (default and only option is village).
   --original        Start with 15 residents instead of 89.
@@ -310,6 +311,37 @@ struct Args<'a> {
     output: Output<'a>,
 }
 
+// Read --until as an absolute minute or as D:HH:MM, the chronicle's "day D HH:MM".
+fn parse_until(text: &str) -> std::result::Result<u64, String> {
+    if !text.contains(':') {
+        return text
+            .parse::<u64>()
+            .map_err(|_| format!("--until needs a number, not {text:?}"));
+    }
+    let bad = |why: &str| format!("--until needs a minute or D:HH:MM, not {text:?} ({why})");
+    let parts: Vec<_> = text.split(':').collect();
+    let [day, hour, minute] = parts[..] else {
+        return Err(bad("expected day, hours and minutes"));
+    };
+    let part = |p: &str| {
+        p.parse::<u64>()
+            .ok()
+            .filter(|_| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let (Some(day), Some(hour), Some(minute)) = (part(day), part(hour), part(minute)) else {
+        return Err(bad("each part must be a number"));
+    };
+    if hour >= 24 {
+        return Err(bad("hours must be under 24"));
+    }
+    if minute >= 60 {
+        return Err(bad("minutes must be under 60"));
+    }
+    day.checked_mul(1440)
+        .and_then(|m| m.checked_add(hour * 60 + minute))
+        .ok_or_else(|| bad("too far ahead"))
+}
+
 // None requests help. Resolve resident names only after creating or loading the world.
 fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
     let has = |flag: &str| args.iter().any(|arg| arg == flag);
@@ -327,7 +359,11 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
         };
         // Keep the first value for repeated options, as before.
         match flag {
-            "--seed" | "--days" | "--until" | "--workers" | "--retain" | "--trace" | "--limit" => {
+            "--until" => {
+                let text = value()?;
+                numbers.entry(flag).or_insert(parse_until(text)?);
+            }
+            "--seed" | "--days" | "--workers" | "--retain" | "--trace" | "--limit" => {
                 let text = value()?;
                 let n = text
                     .parse::<u64>()
@@ -561,6 +597,41 @@ mod cli_args {
                 format!("{flag} needs a number, not \"soon\"")
             );
         }
+    }
+
+    fn until(text: &str) -> Option<u64> {
+        parse_args(&["--until".into(), text.into()])
+            .unwrap()
+            .unwrap()
+            .until
+    }
+
+    #[test]
+    fn until_clock_matches_the_absolute_minute() {
+        assert_eq!(until("3:12:20"), Some(5060));
+        assert_eq!(until("5060"), Some(5060));
+        assert_eq!(until("0:00:00"), Some(0));
+        assert_eq!(until("1:23:59"), Some(1440 + 23 * 60 + 59));
+    }
+
+    #[test]
+    fn until_clock_rejects_bad_forms() {
+        for text in [
+            "3:25:00",
+            "3:12",
+            "3:12:60",
+            "3::20",
+            "3:12:20:1",
+            "x:12:20",
+            ":12:20",
+        ] {
+            let message = error(&["--until", text]);
+            assert!(message.starts_with("--until "), "{text}: {message}");
+            assert!(message.contains(text), "{text}: {message}");
+        }
+        assert!(error(&["--until", "3:25:00"]).contains("hours must be under 24"));
+        assert!(error(&["--until", "3:12:60"]).contains("minutes must be under 60"));
+        assert!(error(&["--until", "3:12"]).contains("expected day, hours and minutes"));
     }
 
     #[test]

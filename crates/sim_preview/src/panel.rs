@@ -64,7 +64,13 @@ fn inspector_links_to_the_other_side_of_a_live_conversation() {
 /// The latest completed gift in the available log, not a plan or a generic social event.
 fn last_gift(frame: &bridge::Frame, resident: usize) -> Option<(&'static str, usize, usize, u64)> {
     frame.events.iter().find_map(|event| {
-        let sim_core::Payload::Gift { giver, receiver, item, .. } = event.payload else {
+        let sim_core::Payload::Gift {
+            giver,
+            receiver,
+            item,
+            ..
+        } = event.payload
+        else {
             return None;
         };
         if giver == receiver {
@@ -85,11 +91,22 @@ fn inspector_links_both_sides_of_a_completed_keepsake_gift() {
     use sim_core::{Outcome, Payload};
     let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let mut frame = bridge::Frame::read(&sim, 0);
-    let item = sim.state().data.items.iter().position(|i| i.category == "trinket").unwrap();
+    let item = sim
+        .state()
+        .data
+        .items
+        .iter()
+        .position(|i| i.category == "trinket")
+        .unwrap();
     frame.events.clear();
     assert_eq!(last_gift(&frame, 0), None);
     frame.events.push(sim_core::Event {
-        payload: Payload::Gift { giver: 0, receiver: 1, item, found: Some(20) },
+        payload: Payload::Gift {
+            giver: 0,
+            receiver: 1,
+            item,
+            found: Some(20),
+        },
         id: 21,
         time: 0,
         actor: 0,
@@ -940,7 +957,13 @@ fn ferry_passengers<'a>(
 #[test]
 fn atlas_lists_real_ferry_passengers_with_their_destination() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    let ferry = sim.state().data.rooms.iter().position(|r| r.key == "bay-ferry").unwrap();
+    let ferry = sim
+        .state()
+        .data
+        .rooms
+        .iter()
+        .position(|r| r.key == "bay-ferry")
+        .unwrap();
     for minute in (0..4 * 1440).step_by(8) {
         sim.advance(minute);
         let d = &sim.state().data;
@@ -955,7 +978,12 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
         let name = &d.people[first].name;
         let destination = &d.settlements[d.district(expected)].name;
         println!("capture minute {minute}, {name} aboard to {destination}");
-        assert_eq!(ferry_passengers(d, &f, ferry).next().map(|(i, p)| (i, p.target)), Some((first, expected)));
+        assert_eq!(
+            ferry_passengers(d, &f, ferry)
+                .next()
+                .map(|(i, p)| (i, p.target)),
+            Some((first, expected))
+        );
         f.poses[first].end = minute;
         assert!(!ferry_passengers(d, &f, ferry).any(|(i, _)| i == first));
         return;
