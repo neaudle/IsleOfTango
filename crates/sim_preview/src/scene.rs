@@ -332,6 +332,23 @@ pub fn day_amount(minute: u64) -> f32 {
     fade(-0.13, 0.22, solar_elevation(minute))
 }
 
+/// Distance fog in a street view provides depth, but an island-wide
+/// orthographic camera turns it into a screen-relative band. At survey
+/// scale the sky, light, and water tint already communicate the weather.
+fn distance_haze_weight(span: f32) -> f32 {
+    1. - crate::style::fade(2400., 12_000., span)
+}
+
+#[test]
+fn distance_haze_fades_between_a_town_and_an_island_survey() {
+    assert_eq!(distance_haze_weight(140.), 1.);
+    assert_eq!(distance_haze_weight(2400.), 1.);
+    assert!(distance_haze_weight(6000.) < distance_haze_weight(4000.));
+    assert!(distance_haze_weight(6000.) > 0.);
+    assert_eq!(distance_haze_weight(12_000.), 0.);
+    assert_eq!(distance_haze_weight(34_000.), 0.);
+}
+
 pub fn atmosphere(
     feed: Res<Feed>,
     view: Res<View>,
@@ -376,8 +393,9 @@ pub fn atmosphere(
     // Match the moving orthographic camera boom: the subject stays clear and
     // everything behind it steps back into the haze in layers.
     let camera_boom = span as f32 * 0.95 + 20.;
-    haze.color = m.haze;
-    haze.directional_light_color = m.glow.with_alpha(0.5 * m.day * (1. - m.murk));
+    let depth_haze = distance_haze_weight(span as f32);
+    haze.color = m.haze.with_alpha(depth_haze);
+    haze.directional_light_color = m.glow.with_alpha(0.5 * m.day * (1. - m.murk) * depth_haze);
     haze.directional_light_exponent = 12.;
     haze.falloff = FogFalloff::Linear {
         start: camera_boom + (260. + span as f32 * 0.45) * m.reach,

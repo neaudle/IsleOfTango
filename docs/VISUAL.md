@@ -36,6 +36,15 @@ The `storm` scene may also take up to 1200 seconds.
 
 `cape-surf` and `bay-surf` are a matched pair for the sea's exposure (`surf.rs`). Each rock off Storm Cape gets an exposure from how many 2 km rays from it stay over water, and the surf on it grows with that exposure, the wind speed and how directly the wind blows onshore. Breakers gather on the rocks and the shore foam between them is held back, so the gaps stay dark. Lantern Bay's enclosed bank scores less than half the cape's exposure and keeps its short broken wash.
 
+### Fog at island scale
+
+At street and town zoom, distance haze still softens the far terrain. It
+fades out across the jump to island survey, where the same simulated weather
+still changes the sky, lighting, and water without dragging a bank over the
+map as the camera pans. To check: seed 42, minute 720 (fog), use
+`--capture-town 10000 -1500 34000` and `--capture-town 16000 -6800 34000`.
+Use `--capture-town 560 330 140` for a close control. Minute 900 has no fog.
+
 ## Style guide (short)
 
 These are design targets. See the [preview style direction](visual/STYLE-DIRECTION.md)
