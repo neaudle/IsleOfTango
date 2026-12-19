@@ -26,6 +26,14 @@ SCENES = {
     "autumn": (42, 394000, ["--capture-town", "440", "370", "700"], "town.png"),
 }
 
+# Seconds each scene may run before it is reported as timed out. A debug build
+# is slow to fast-forward and to load the wide views. Scenes not listed in
+# TIMEOUTS get DEFAULT_TIMEOUT.
+DEFAULT_TIMEOUT = 600
+TIMEOUTS = {
+    "autumn": 1200,  # minute 394000 takes far longer to simulate than 5100
+}
+
 def main():
     args = sys.argv[1:]
     exe, out = "target/debug/sim_preview.exe", "docs/visual"
@@ -46,7 +54,7 @@ def main():
         src.unlink(missing_ok=True)
         try:
             r = subprocess.run([os.path.abspath(exe), str(seed), "--minute", str(minute), *extra],
-                               capture_output=True, text=True, timeout=120)
+                               capture_output=True, text=True, timeout=TIMEOUTS.get(name, DEFAULT_TIMEOUT))
         except subprocess.TimeoutExpired:
             bad += 1
             print(f"{name:10s} seed {seed} minute {minute}: FAIL (timed out)")

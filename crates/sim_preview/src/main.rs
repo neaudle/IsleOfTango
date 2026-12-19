@@ -170,7 +170,7 @@ fn main() {
     if capturing {
         // Started once the world has been simulated up to `minute`, which can
         // take a while for late minutes, so only the drawing is timed.
-        start_capture_watchdog(CAPTURE_LIMIT_SECS + 20);
+        start_capture_watchdog(CAPTURE_LIMIT_SECS + CAPTURE_WATCHDOG_SLACK_SECS);
     }
     app.insert_resource(feed)
         .init_resource::<View>()
@@ -240,8 +240,15 @@ fn main() {
         .add_systems(EguiPrimaryContextPass, (panel::panel, observer::ui).chain())
         .run();
 }
-/// Longest a capture run may take before it gives up, in seconds.
-const CAPTURE_LIMIT_SECS: u64 = 50;
+/// Longest a capture may take, in seconds, counted from the first frame on which
+/// `capture` runs. A debug build needs a few minutes for the wide views.
+const CAPTURE_LIMIT_SECS: u64 = 240;
+/// Extra seconds the watchdog thread allows beyond the limit, for slow start-up.
+const CAPTURE_WATCHDOG_SLACK_SECS: u64 = 60;
+/// Seconds since the capture clock started; zero if `now` is somehow earlier.
+fn capture_elapsed(now: std::time::Duration, began: std::time::Duration) -> std::time::Duration {
+    now.saturating_sub(began)
+}
 /// True when any flag that makes the preview save images or print and exit is present.
 fn capture_run() -> bool {
     std::env::args()
@@ -268,6 +275,7 @@ fn capture(
     mut last: Local<Option<(Act, usize, usize, usize, usize)>>,
     mut seen: Local<u64>,
     mut stamp: Local<u64>,
+    mut capture_began: Local<Option<std::time::Duration>>,
     mut v: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -275,7 +283,13 @@ fn capture(
     feed: Res<Feed>,
 ) {
     *frame += 1;
-    if capture_run() && capture_deadline_passed(real.elapsed(), CAPTURE_LIMIT_SECS) {
+    // The world is already at the requested minute when the app starts (`Feed::at`
+    // fast-forwards it first), but loading the wide views takes a while too. So the
+    // clock starts on the first frame this system runs, not at app start.
+    let began = *capture_began.get_or_insert(real.elapsed());
+    if capture_run()
+        && capture_deadline_passed(capture_elapsed(real.elapsed(), began), CAPTURE_LIMIT_SECS)
+    {
         eprintln!("Capture timed out after {CAPTURE_LIMIT_SECS} seconds; exiting with an error.");
         exit.write(AppExit::error());
         return;
@@ -867,6 +881,44 @@ mod tests {
     fn capture_deadline_passed_at_and_after_limit() {
         assert!(capture_deadline_passed(Duration::from_secs(50), 50));
         assert!(capture_deadline_passed(Duration::from_secs(120), 50));
+    }
+
+    #[test]
+    fn capture_limit_is_at_least_240_seconds() {
+        assert!(CAPTURE_LIMIT_SECS >= 240);
+        assert!(!capture_deadline_passed(
+            Duration::from_secs(239),
+            CAPTURE_LIMIT_SECS
+        ));
+    }
+
+    #[test]
+    fn capture_elapsed_ignores_time_before_the_clock_started() {
+        let began = Duration::from_secs(300);
+        let now = Duration::from_secs(310);
+        assert_eq!(capture_elapsed(now, began), Duration::from_secs(10));
+        assert!(!capture_deadline_passed(
+            capture_elapsed(now, began),
+            CAPTURE_LIMIT_SECS
+        ));
+    }
+
+    #[test]
+    fn capture_elapsed_never_goes_negative() {
+        assert_eq!(
+            capture_elapsed(Duration::from_secs(1), Duration::from_secs(5)),
+            Duration::ZERO
+        );
+    }
+
+    #[test]
+    fn capture_deadline_passes_once_counted_time_reaches_limit() {
+        let began = Duration::from_secs(1000);
+        let now = began + Duration::from_secs(CAPTURE_LIMIT_SECS);
+        assert!(capture_deadline_passed(
+            capture_elapsed(now, began),
+            CAPTURE_LIMIT_SECS
+        ));
     }
 }
 fn progress(f: &Frame, a: &Pose) -> f64 {

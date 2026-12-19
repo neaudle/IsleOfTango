@@ -10,7 +10,7 @@ With a built preview and Pillow installed, run this from the repository root:
 python scripts/capture-visual.py --out target/visual-review harbor house
 ```
 
-The script uses seed 42 and a fixed minute and camera for each scene. With no scene names it captures all presets. It defaults to `target/debug/sim_preview.exe`. Use `--exe` for another build. The script flags a panic or nonzero exit, a missing screenshot, or a nearly uniform image. Open the PNGs to check appearance. See the [build guide](BUILD.md) and [capture script](../scripts/capture-visual.py).
+The script uses seed 42 and a fixed minute and camera for each scene. With no scene names it captures all presets. It defaults to `target/debug/sim_preview.exe`. Use `--exe` for another build. The script flags a panic or nonzero exit, a missing screenshot, or a nearly uniform image. Open the PNGs to check appearance. A debug build can take several minutes per scene (the script waits up to 600 seconds, 1200 for `autumn`, and the previewer itself stops 240 seconds after its first frame) because it must simulate up to the requested minute and then load the wide views. See the [build guide](BUILD.md) and [capture script](../scripts/capture-visual.py).
 
 ## Style guide (short)
 
