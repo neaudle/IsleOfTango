@@ -298,6 +298,19 @@ fn capture_deadline_passed(started: std::time::Duration, limit_secs: u64) -> boo
     started >= std::time::Duration::from_secs(limit_secs)
 }
 
+/// Path for a manual (F12) screenshot: `target/tango-s{seed}-m{minute}.png`,
+/// or the same with `-2`, `-3` and so on when `taken` says a name is in use.
+fn screenshot_name(seed: u64, minute: u64, taken: impl Fn(&str) -> bool) -> String {
+    let plain = format!("target/tango-s{seed}-m{minute}.png");
+    if !taken(&plain) {
+        return plain;
+    }
+    (2u32..)
+        .map(|n| format!("target/tango-s{seed}-m{minute}-{n}.png"))
+        .find(|p| !taken(p))
+        .expect("some numbered name is free")
+}
+
 fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     let index = args.iter().position(|arg| arg == flag)?;
     args.get(index + 1).map(String::as_str)
@@ -311,6 +324,7 @@ fn capture(
     mut seen: Local<u64>,
     mut stamp: Local<u64>,
     mut capture_began: Local<Option<std::time::Duration>>,
+    mut claimed: Local<std::collections::HashSet<String>>,
     mut v: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -644,12 +658,23 @@ fn capture(
         }
     }
     let test = args.iter().any(|s| s == "--capture");
-    if keys.just_pressed(KeyCode::F12)
-        || test && matches!(*frame, 55 | 115 | 170 | 235 | 300 | 370 | 430)
-    {
+    if test && matches!(*frame, 55 | 115 | 170 | 235 | 300 | 370 | 430) {
+        // Scripted shot names stay fixed: scripts/capture-visual.py and the
+        // docs look for them.
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(format!("target/tango-{}.png", *frame)));
+    } else if keys.just_pressed(KeyCode::F12) {
+        // A shot is written a frame or two after it is asked for, so names
+        // asked for this session count as taken even before the file exists.
+        let path = screenshot_name(feed.seed, feed.view.minute, |p| {
+            claimed.contains(p) || std::path::Path::new(p).exists()
+        });
+        claimed.insert(path.clone());
+        println!("saved {path}");
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
     }
     if test {
         match *frame {
@@ -920,6 +945,38 @@ mod tests {
     fn arg_after_flag_without_value() {
         let args = ["--until"].map(String::from);
         assert_eq!(arg_after(&args, "--until"), None);
+    }
+
+    #[test]
+    fn screenshot_name_is_seed_and_minute_when_free() {
+        assert_eq!(
+            screenshot_name(42, 5060, |_| false),
+            "target/tango-s42-m5060.png"
+        );
+    }
+
+    #[test]
+    fn screenshot_name_numbers_repeats_without_overwriting() {
+        let mut taken = std::collections::HashSet::new();
+        let mut names = Vec::new();
+        for _ in 0..3 {
+            let name = screenshot_name(7, 100, |p| taken.contains(p));
+            taken.insert(name.clone());
+            names.push(name);
+        }
+        assert_eq!(
+            names,
+            [
+                "target/tango-s7-m100.png",
+                "target/tango-s7-m100-2.png",
+                "target/tango-s7-m100-3.png",
+            ]
+        );
+        // A different minute starts again from the plain name.
+        assert_eq!(
+            screenshot_name(7, 101, |p| taken.contains(p)),
+            "target/tango-s7-m101.png"
+        );
     }
 
     #[test]
