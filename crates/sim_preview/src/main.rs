@@ -3,6 +3,7 @@ mod ambient;
 mod boat;
 mod bridge;
 mod cc0;
+mod figure;
 mod goods;
 mod infra;
 mod kenney;
