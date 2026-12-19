@@ -18,7 +18,7 @@ repair should confirm the problem still exists before editing. Runner and
 asset jobs and explicit Direct work keep their usual pre-landing checks. Game changes still go through
 the privacy, protected-file and licensing safeguards before push.
 
-Open Runner’s **Verification** tab to see the exact commit being checked,
+Open Runner’s **Validation** tab to see the exact commit being checked,
 recent results, and the evidence folder. The queue also checks combined
 Game main after six published landings or two hours with changes waiting.
 
