@@ -1001,6 +1001,29 @@ fn event_link(ui: &mut egui::Ui, v: &mut View, to: u64) {
         v.visit_event(to);
     }
 }
+fn event_time(minute: u64, now: u64) -> String {
+    let elapsed = now.saturating_sub(minute);
+    let age = match elapsed {
+        0 => "now".to_string(),
+        1..=59 => format!("{elapsed}m ago"),
+        60..=1439 => format!("{}h {}m ago", elapsed / 60, elapsed % 60),
+        _ => format!("{}d {}h ago", elapsed / 1440, elapsed / 60 % 24),
+    };
+    format!(
+        "Day {} {:02}:{:02} · {age}",
+        minute / 1440 + 1,
+        minute / 60 % 24,
+        minute % 60,
+    )
+}
+
+#[test]
+fn event_time_handles_midnight_and_keeps_the_island_day() {
+    assert_eq!(event_time(1439, 1440), "Day 1 23:59 · 1m ago");
+    assert_eq!(event_time(1440, 1440), "Day 2 00:00 · now");
+    assert_eq!(event_time(1440, 3000), "Day 2 00:00 · 1d 2h ago");
+}
+
 fn event_residents(
     data: &sim_core::Content,
     event: &sim_core::Event,
@@ -1062,7 +1085,12 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                                 v.zoom = 45.;
                             }
                         }
-                        ui.strong(format!("#{id}   m{}   {}", e.time, e.kind));
+                        ui.strong(format!(
+                            "#{id}   {}   {}",
+                            event_time(e.time, f.minute),
+                            e.kind
+                        ))
+                        .on_hover_text(format!("Simulation minute {}", e.time));
                     });
                     ui.label(&e.detail);
                     ui.horizontal_wrapped(|ui| {
@@ -1117,15 +1145,16 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                         .selectable_label(
                             Some(e.id) == v.event,
                             format!(
-                                "#{}    m{}   {}   {}   {}   {}",
+                                "#{}   {}   {}   {}   {}   {}",
                                 e.id,
-                                e.time,
+                                event_time(e.time, f.minute),
                                 who,
                                 room,
                                 e.kind,
                                 e.detail.split('|').next().unwrap()
                             ),
                         )
+                        .on_hover_text(format!("Simulation minute {}", e.time))
                         .clicked()
                     {
                         v.event_back.clear();
