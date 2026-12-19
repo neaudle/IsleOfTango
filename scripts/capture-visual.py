@@ -5,12 +5,12 @@
 
 Each scene is a deterministic seed, minute and camera taken from the previewer's
 own --capture-* flags. Output is a half-size PNG per scene plus a verdict line:
-a missing file, a panic in the log, or an almost uniform image (nothing drew) is
+a missing file, a panic in the log, or an almost uniform viewport is
 reported as FAIL and the script exits non-zero. Appearance is still judged by
 looking at the images; this only catches missing assets and rendering failures.
 """
 import subprocess, sys, os, pathlib
-from PIL import Image, ImageStat
+from PIL import Image
 
 SCENES = {
     # name: (seed, minute, preview args, produced file)
@@ -62,6 +62,24 @@ TIMEOUTS = {
     "storm": 1200,  # minute 39600 simulates about eight times longer than 5100
 }
 
+
+def scene_verdict(im):
+    # Keep the toolbar and edge panels out of the world sample.
+    dx, dy = im.width // 5, im.height // 5
+    world = im.crop((dx, dy, im.width - dx, im.height - dy))
+    # Allow a little dithering and isolated marks on a blank background.
+    # Even one channel with detail in 0.5% of the sample can show a small
+    # island or dim buildings against an otherwise uniform sea or night sky.
+    pixels = world.width * world.height
+    for band in world.split():
+        histogram = band.histogram()
+        peak = histogram.index(max(histogram))
+        near_peak = sum(histogram[max(0, peak - 2):peak + 3])
+        if pixels - near_peak >= pixels * 0.005:
+            return "ok"
+    return "FAIL (world viewport nearly uniform)"
+
+
 def main():
     args = sys.argv[1:]
     exe, out = "target/debug/sim_preview.exe", "docs/visual"
@@ -95,12 +113,11 @@ def main():
             verdict = "FAIL (no screenshot)"
         else:
             im = Image.open(src).convert("RGB")
-            sd = sum(ImageStat.Stat(im).stddev) / 3
-            if sd < 6:
-                verdict = f"FAIL (image nearly uniform, stddev {sd:.1f})"
+            verdict = scene_verdict(im)
             im.resize((im.width // 2, im.height // 2), Image.LANCZOS).save(pathlib.Path(out) / f"{name}.png", optimize=True)
         bad += verdict != "ok"
         print(f"{name:10s} seed {seed} minute {minute}: {verdict}")
     sys.exit(1 if bad else 0)
 
-main()
+if __name__ == "__main__":
+    main()
