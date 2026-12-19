@@ -13,6 +13,28 @@ const DISH_SCALE: f32 = 2.0;
 // Counter stock is counted in portions. The models represent the house's menu.
 const MEAL_MODELS: &[(&str, &[&str])] = &[
     (
+        "models/tango/food/meal_noodles.glb#Scene0",
+        &["kelp-noodles"],
+    ),
+    (
+        "models/tango/food/meal_pancakes.glb#Scene0",
+        &["sweet-kelp-pancakes"],
+    ),
+    (
+        "models/tango/food/meal_platter.glb#Scene0",
+        &["surf-and-turf-platter", "steamed-shellfish"],
+    ),
+    (
+        "models/tango/food/meal_strips.glb#Scene0",
+        &[
+            "berry-compote-toast",
+            "crisped-kelp",
+            "smoked-kelp-ribbons",
+            "berry-glazed-kelp",
+            "kelp-berry-leather",
+        ],
+    ),
+    (
         "models/tango/food/meal_bake.glb#Scene0",
         &["berry-bake", "shellfish-kelp-bake"],
     ),
