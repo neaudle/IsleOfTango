@@ -254,7 +254,7 @@ fn main() {
                 storage_scenes::build,
                 boat::build,
                 ferry::build,
-                build_roads,
+                build_roads.after(terrain::build),
                 smoke::build,
                 lights::build.after(interior::build),
                 ambient::build,
@@ -266,7 +266,7 @@ fn main() {
                 props::build_apron,
                 streams::build,
                 water::build,
-                terrain::build_roads,
+                terrain::build_roads.after(build_roads),
                 wild::build,
             ),
         )

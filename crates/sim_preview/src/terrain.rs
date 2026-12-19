@@ -10,6 +10,7 @@ use crate::scene::color;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
+use bevy::math::DVec2;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
@@ -1172,6 +1173,10 @@ pub fn build(
             land,
         });
     }
+    commands.insert_resource(HillsideGround {
+        heights,
+        columns: nx,
+    });
     commands.insert_resource(GroundPaint {
         layers,
         grass: color(0x728769).to_linear(),
@@ -1186,6 +1191,70 @@ pub fn build(
         NotShadowCaster,
         Ground,
     ));
+}
+
+/// The actual coarse terrain triangles under the Reach hillside, including
+/// the foundation adjustments made before the terrain mesh is built.
+#[derive(Resource)]
+pub struct HillsideGround {
+    heights: Vec<f64>,
+    columns: usize,
+}
+
+impl HillsideGround {
+    /// Cut the polygon at the terrain triangle boundaries before projecting
+    /// it. Sampling only the centre or edges can bridge a dip or clip a crest.
+    pub fn pave(&self, polygon: &[DVec2], lift: f32, positions: &mut Vec<[f32; 3]>) {
+        let min = polygon.iter().copied().reduce(DVec2::min).unwrap();
+        let max = polygon.iter().copied().reduce(DVec2::max).unwrap();
+        let cell = |p: DVec2| ((p - DVec2::new(X0, Y0)) / CELL).floor();
+        let (min, max) = (cell(min), cell(max));
+        for j in min.y as usize..=max.y as usize {
+            for i in min.x as usize..=max.x as usize {
+                let corner = DVec2::new(X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
+                let [ha, hb, hc, hd] = [0, 1, self.columns, self.columns + 1]
+                    .map(|offset| self.heights[j * self.columns + i + offset]);
+                let [a, b, c, d] =
+                    [DVec2::ZERO, DVec2::X, DVec2::Y, DVec2::ONE].map(|p| corner + p * CELL);
+                for (triangle, upper) in [([a, c, b], false), ([b, c, d], true)] {
+                    let mut clipped = polygon.to_vec();
+                    for k in 0..3 {
+                        let start = triangle[k];
+                        let edge = triangle[(k + 1) % 3] - start;
+                        let side = |p: DVec2| edge.perp_dot(p - start);
+                        let mut next = Vec::new();
+                        for n in 0..clipped.len() {
+                            let p = clipped[n];
+                            let q = clipped[(n + 1) % clipped.len()];
+                            let (dp, dq) = (side(p), side(q));
+                            if dp <= 0. {
+                                next.push(p);
+                            }
+                            if (dp < 0. && dq > 0.) || (dp > 0. && dq < 0.) {
+                                next.push(p.lerp(q, dp / (dp - dq)));
+                            }
+                        }
+                        clipped = next;
+                    }
+                    let vertex = |p: DVec2| {
+                        let DVec2 { x, y: z } = (p - corner) / CELL;
+                        let height = if upper {
+                            hd + (hc - hd) * (1. - x) + (hb - hd) * (1. - z)
+                        } else {
+                            ha + (hb - ha) * x + (hc - ha) * z
+                        };
+                        [p.x as f32, height as f32 + lift, p.y as f32]
+                    };
+                    for k in 1..clipped.len().saturating_sub(1) {
+                        let [a, b, c] = [clipped[0], clipped[k], clipped[k + 1]];
+                        if (b - a).perp_dot(c - a) < -1e-7 {
+                            positions.extend([a, b, c].map(vertex));
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The kernel's road network as ribbons laid on the one ground. Far out their
@@ -1343,37 +1412,56 @@ fn lay_with(dense: &[[f64; 3]], surface: &dyn Fn(f64, f64) -> f64) -> Vec<Pt> {
         .collect()
 }
 
+fn lay_regional_span(points: &[[f64; 3]], ground: &sim_core::geography::ground::Ground) -> Vec<Pt> {
+    // Smooth the lattice's diagonal steps so the ribbon curves.
+    let mut p = points.to_vec();
+    for _ in 0..3 {
+        let q = p.clone();
+        for k in 1..q.len().saturating_sub(1) {
+            for a in 0..3 {
+                p[k][a] = 0.25 * q[k - 1][a] + 0.5 * q[k][a] + 0.25 * q[k + 1][a];
+            }
+        }
+    }
+    // Densify so the straight ribbon follows the ground between points.
+    let mut dense = vec![p[0]];
+    for w in p.windows(2) {
+        let len = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+        let n = (len / 3.).ceil().max(1.) as usize;
+        for i in 1..=n {
+            let t = i as f64 / n as f64;
+            dense.push([0, 1, 2].map(|a| w[0][a] + (w[1][a] - w[0][a]) * t));
+        }
+    }
+    lay_route(&dense, ground)
+}
+
 pub fn build_roads(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
+    local: Res<crate::scene::ReachTrailSurfaces>,
 ) {
     let mut all = vec![];
     for (class, _, _) in CLASSES {
         let mut routes = vec![];
         for r in feed.network.routes.iter().filter(|r| r.class == class) {
-            // Smooth the lattice's diagonal steps so the ribbon curves.
-            let mut p: Vec<[f64; 3]> = r.points.clone();
-            for _ in 0..3 {
-                let q = p.clone();
-                for k in 1..q.len().saturating_sub(1) {
-                    for a in 0..3 {
-                        p[k][a] = 0.25 * q[k - 1][a] + 0.5 * q[k][a] + 0.25 * q[k + 1][a];
+            // Shared walking segments already have a ground-fitted surface.
+            // Start each remaining ribbon at its original node so smoothing
+            // cannot pull it away from the shared segment at the handoff.
+            let mut start = 0;
+            for (i, w) in r.points.windows(2).enumerate() {
+                if local.covers(w[0], w[1]) {
+                    if i > start {
+                        routes.push(lay_regional_span(&r.points[start..=i], &feed.ground));
                     }
+                    start = i + 1;
                 }
             }
-            // Densify so the straight ribbon follows the ground between points.
-            let mut dense = vec![p[0]];
-            for w in p.windows(2) {
-                let len = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
-                let n = (len / 3.).ceil().max(1.) as usize;
-                for i in 1..=n {
-                    let t = i as f64 / n as f64;
-                    dense.push([0, 1, 2].map(|a| w[0][a] + (w[1][a] - w[0][a]) * t));
-                }
+            if r.points.len() - start >= 2 {
+                routes.push(lay_regional_span(&r.points[start..], &feed.ground));
             }
-            routes.push(lay_route(&dense, &feed.ground));
         }
         all.push((class, routes));
     }

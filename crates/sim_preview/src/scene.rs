@@ -1,10 +1,11 @@
 use super::*;
 use bevy::{
     asset::RenderAssetUsages,
+    math::DVec2,
     mesh::{Indices, PrimitiveTopology},
     pbr::{DistanceFog, FogFalloff},
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 #[derive(Component)]
 pub struct Part {
     pub room: usize,
@@ -2098,11 +2099,86 @@ pub fn road_strip_pieces(a: Vec3, b: Vec3, rooms: &[Footprint], margin: f32) -> 
     out
 }
 
+type RoadNode = (u64, u64);
+type RoadEdge = (RoadNode, RoadNode);
+
+fn road_node([x, z, _]: sim_core::Waypoint) -> RoadNode {
+    (x.to_bits(), z.to_bits())
+}
+
+fn road_edge(a: sim_core::Waypoint, b: sim_core::Waypoint) -> RoadEdge {
+    let (a, b) = (road_node(a), road_node(b));
+    (a.min(b), a.max(b))
+}
+
+/// Regional ribbons whose walking surface is already drawn by a street.
+#[derive(Resource, Default)]
+pub struct ReachTrailSurfaces(HashSet<RoadEdge>);
+
+impl ReachTrailSurfaces {
+    pub fn covers(&self, a: sim_core::Waypoint, b: sim_core::Waypoint) -> bool {
+        self.0.contains(&road_edge(a, b))
+    }
+}
+
+fn on_reach_hillside(street: &sim_core::Street) -> bool {
+    // The land around Hill Path and Relay Yard and the regional approaches
+    // that cross it. All of this is on the coarse ground, east of the quay.
+    let west = if street.trail { 280. } else { 360. };
+    [street.a, street.b]
+        .into_iter()
+        .all(|[x, z, _]| (west..=950.).contains(&x) && (80.0..=540.).contains(&z))
+}
+
+#[derive(Component)]
+pub(crate) struct HillsideStrip {
+    ids: Vec<usize>,
+    ends: [DVec2; 2],
+    round: [bool; 2],
+    width: f32,
+    lift: f32,
+}
+
+impl HillsideStrip {
+    fn mesh(&self, ground: &crate::terrain::HillsideGround, width: f32) -> Mesh {
+        use bevy::asset::RenderAssetUsages;
+        use bevy::mesh::PrimitiveTopology;
+        let [a, b] = self.ends;
+        let radius = f64::from(width) / 2.;
+        let side = (b - a).normalize_or_zero().perp() * radius;
+        let mut positions = vec![];
+        ground.pave(
+            &[a + side, b + side, b - side, a - side],
+            self.lift,
+            &mut positions,
+        );
+        // One incident strip owns the round tip at each shared node. Its
+        // semicircle fills the outside of the joint without covering its body.
+        for ((end, left), round) in [(a, -side), (b, side)].into_iter().zip(self.round) {
+            if round {
+                let tip: [DVec2; 9] = std::array::from_fn(|k| {
+                    let angle = -(k as f64) * std::f64::consts::PI / 8.;
+                    end + DVec2::from_angle(angle).rotate(left)
+                });
+                ground.pave(&tip, self.lift, &mut positions);
+            }
+        }
+        let mut mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+        mesh.compute_flat_normals();
+        mesh
+    }
+}
+
 pub fn build_roads(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
+    ground: Res<crate::terrain::HillsideGround>,
 ) {
     let shoulder = materials.add(color(0x82765b));
     let d = &feed.data;
@@ -2118,11 +2194,84 @@ pub fn build_roads(
         })
         .filter(|f| f.yaw.is_finite())
         .collect();
-    for (id, street) in feed.data.streets().iter().enumerate() {
+    let streets = d.streets();
+    let mut trails = ReachTrailSurfaces::default();
+    let mut groups = HashMap::<(RoadEdge, bool), Vec<usize>>::new();
+    let mut joins = HashMap::<(RoadNode, bool), (usize, usize)>::new();
+    for (id, street) in streets
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| on_reach_hillside(s))
+    {
+        let key = road_edge(street.a, street.b);
+        let group = groups.entry((key, street.road)).or_default();
+        group.push(id);
+        if group.len() == 1 {
+            for p in [street.a, street.b] {
+                let (_, degree) = joins.entry((road_node(p), street.road)).or_insert((id, 0));
+                *degree += 1;
+            }
+        }
+        if street.trail {
+            trails.0.insert(key);
+        }
+    }
+    for (id, street) in streets.iter().enumerate() {
         let (a, b) = (world(street.a), world(street.b));
         let flat = Vec3::new(b.x - a.x, 0., b.z - a.z).normalize_or_zero();
         let yaw = Quat::from_rotation_y(flat.x.atan2(flat.z));
         let pieces = road_strip_pieces(a, b, &footprints, ROAD_MARGIN);
+        if let Some(ids) = groups
+            .get(&(road_edge(street.a, street.b), street.road))
+            .filter(|ids| ids.contains(&id))
+        {
+            if ids[0] != id {
+                continue;
+            }
+            for (pa, pb) in pieces {
+                let round = [(pa == a, street.a), (pb == b, street.b)].map(|(intact, p)| {
+                    let (owner, degree) = joins[&(road_node(p), street.road)];
+                    intact && owner == id && degree > 1
+                });
+                let ends = [pa, pb].map(|p| p.xz().as_dvec2());
+                if street.road {
+                    let verge = HillsideStrip {
+                        ids: vec![],
+                        ends,
+                        round,
+                        width: 6.4,
+                        lift: 0.06,
+                    };
+                    commands.spawn((
+                        Mesh3d(meshes.add(verge.mesh(&ground, verge.width))),
+                        MeshMaterial3d(shoulder.clone()),
+                        Transform::default(),
+                        bevy::light::NotShadowCaster,
+                    ));
+                }
+                let (width, lift) = if street.road {
+                    (5.2, 0.10)
+                } else {
+                    (1.35, 0.035)
+                };
+                let strip = HillsideStrip {
+                    ids: ids.clone(),
+                    ends,
+                    round,
+                    width,
+                    lift,
+                };
+                commands.spawn((
+                    Pavement(id),
+                    Mesh3d(meshes.add(strip.mesh(&ground, width))),
+                    MeshMaterial3d(materials.add(color(0xb5aa91))),
+                    Transform::default(),
+                    strip,
+                    bevy::light::NotShadowCaster,
+                ));
+            }
+            continue;
+        }
         let whole = pieces.len() == 1 && pieces[0] == (a, b);
         let last = pieces.len().saturating_sub(1);
         for (n, (pa, pb)) in pieces.into_iter().enumerate() {
@@ -2158,6 +2307,7 @@ pub fn build_roads(
             ));
         }
     }
+    commands.insert_resource(trails);
 }
 
 #[cfg(test)]
@@ -2192,11 +2342,19 @@ mod road_tests {
     }
 }
 
-pub fn refresh_roads(
+pub(crate) fn refresh_roads(
     feed: Res<Feed>,
     view: Res<crate::View>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut surfaces: Query<(&Pavement, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
+    ground: Res<crate::terrain::HillsideGround>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut surfaces: Query<(
+        &Pavement,
+        &mut Transform,
+        &MeshMaterial3d<StandardMaterial>,
+        &Mesh3d,
+        Option<&mut HillsideStrip>,
+    )>,
     mut last: Local<Option<(u64, i32)>>,
 ) {
     // Far out every road widens so it still reads, whatever town it is in.
@@ -2214,9 +2372,15 @@ pub fn refresh_roads(
         return;
     }
     *last = Some((sig, step));
-    for (&Pavement(id), mut transform, material) in &mut surfaces {
-        let s = feed.view.surfaces[id];
-        let road = feed.data.streets()[id].road;
+    for (&Pavement(id), mut transform, material, mesh, hillside) in &mut surfaces {
+        let mut s = feed.view.surfaces[id];
+        let street = &feed.data.streets()[id];
+        let road = street.road;
+        if let Some(strip) = &hillside {
+            for &shared in &strip.ids {
+                s.tread = s.tread.max(feed.view.surfaces[shared].tread);
+            }
+        }
         let (width, tint) = if road {
             (
                 5.2,
@@ -2241,9 +2405,29 @@ pub fn refresh_roads(
                 },
             )
         };
-        transform.scale.x = width.max(far * if road { 0.6 } else { 0.3 });
+        if let Some(mut strip) = hillside {
+            let width = if street.trail {
+                width.max(1.35).max(1.12f32.powi(step) * 0.6)
+            } else {
+                width.max(1.12f32.powi(step) * if road { 0.6 } else { 0.3 })
+            };
+            if strip.width != width {
+                if let Some(asset) = meshes.get_mut(&mesh.0) {
+                    *asset = strip.mesh(&ground, width);
+                    strip.width = width;
+                }
+            }
+        } else {
+            transform.scale.x = width.max(far * if road { 0.6 } else { 0.3 });
+        }
         if let Some(m) = materials.get_mut(&material.0) {
-            m.base_color = color(tint);
+            m.base_color = color(
+                if street.trail && on_reach_hillside(street) && s.tread < 20 {
+                    0x8d7859
+                } else {
+                    tint
+                },
+            );
         }
     }
 }
