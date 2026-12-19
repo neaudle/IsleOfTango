@@ -99,8 +99,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     // waterline, breathing with the surge. Distance from the waterline is the
     // depth over the local seabed slope, so a gentle shelf does not widen it.
     let run = max(length(fwidth(p)), 1e-3);
-    let slope = max(fwidth(depth) / run, 0.03);
-    let dist = depth / slope;
+    let seabed_slope = max(fwidth(depth) / run, 0.03);
+    let dist = depth / seabed_slope;
     let surge = 0.5 + 0.5 * sin(t * (0.7 + chop) + vnoise(p * 0.05) * 6.0);
     let width = FOAM_M * (0.45 + 0.55 * surge);
     let edge = (1.0 - smoothstep(0.0, width, dist)) * step(0.0, depth)
