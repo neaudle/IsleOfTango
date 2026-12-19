@@ -37,8 +37,8 @@ pub fn follow(
     figures: Query<(&Figure, &GlobalTransform)>,
     mut cam: Single<(&mut Camera, &mut Transform), With<PipCam>>,
 ) {
-    cam.0.is_active = watch.pip;
-    if !watch.pip {
+    cam.0.is_active = watch.pip && !view.quiet_ui;
+    if !cam.0.is_active {
         return;
     }
     let Some((_, at)) = figures.iter().find(|(f, _)| f.0 == view.selected) else {

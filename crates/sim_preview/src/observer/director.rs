@@ -273,6 +273,19 @@ impl Director {
             .map(|episode| (episode.event.id, episode.cue.live))
     }
 
+    pub(super) fn compact(&self, feed: &Feed) -> Option<(String, String)> {
+        let episode = self.episode.as_ref()?;
+        let subject = match episode.subject {
+            Subject::Resident(i) => feed.data.people.get(i).map(|p| p.name.as_str()),
+            Subject::Site(i) => feed.data.rooms.get(i).map(|r| r.name.as_str()),
+        }
+        .unwrap_or("Island");
+        Some((
+            news::sentence(&feed.data, &episode.event),
+            subject.to_owned(),
+        ))
+    }
+
     pub fn news(&self, ui: &mut bevy_egui::egui::Ui, feed: &Feed) {
         if let Some(episode) = &self.episode {
             let event = &episode.event;

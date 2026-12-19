@@ -81,6 +81,8 @@ General flags:
   --no-models                skip the scattered kit models (rocks, bushes, flowers)
   --no-cast                  draw every resident as a block figure, not a modelled design
   --pip                      open the picture-in-picture view at start
+  --watch-mode               start with the compact observer interface
+  --window-size W H          set the window size for matched captures (default 1440 900)
 
 Capture flags (save a PNG under target/ and exit):
   --capture                  tour of set views, saved as target/tango-FRAME.png

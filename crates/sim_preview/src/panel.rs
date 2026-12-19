@@ -628,6 +628,90 @@ pub fn shortcut_help() -> String {
         .join("\n")
 }
 
+fn swap_observer_layout(view: &mut View) {
+    view.quiet_ui = !view.quiet_ui;
+}
+
+fn subject_line(v: &View, feed: &Feed, story_subject: Option<&str>) -> String {
+    let (d, f) = (&feed.data, &feed.view);
+    if let Some(id) = v.ferry {
+        return match feed.fleet.live.get(&id) {
+            Some(s) => format!("Ferry · {} · {} passengers", s.phase(), s.riders.len()),
+            None => "Ferry".to_owned(),
+        };
+    }
+    if let Some(room) = v.room.and_then(|id| d.rooms.get(id)) {
+        return format!("{} · Place", room.name);
+    }
+    if let Some(subject) = story_subject.filter(|_| !v.follow) {
+        return format!("{subject} · Story camera");
+    }
+    if let (Some(person), Some(pose)) = (d.people.get(v.selected), f.poses.get(v.selected)) {
+        return format!(
+            "{} · {}{}",
+            person.name,
+            why::act_word(pose.act),
+            if v.follow { " · Camera locked" } else { "" }
+        );
+    }
+    "Island · Free camera".into()
+}
+
+fn rate_text(n: u32) -> String {
+    match n {
+        0 => "Paused".into(),
+        u32::MAX => "Max".into(),
+        n => format!("{n}×"),
+    }
+}
+
+fn watch_clock(ui: &mut egui::Ui, v: &mut View, feed: &Feed) {
+    let f = &feed.view;
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Inspect")
+            .on_hover_text("Show the full observer controls")
+            .clicked()
+        {
+            swap_observer_layout(v);
+        }
+        ui.strong(calendar(f.minute));
+        let active = f.speed != 0;
+        if ui.button(if active { "Pause" } else { "Resume" }).clicked() {
+            let _ = feed.input.try_send(Cmd::Rate(if active { 0 } else { 10 }));
+        }
+        ui.menu_button(format!("Speed · {}", rate_text(f.speed)), |ui| {
+            for (_, n) in SPEED_KEYS {
+                if ui.selectable_label(n == f.speed, rate_text(n)).clicked() {
+                    let _ = feed.input.try_send(Cmd::Rate(n));
+                    ui.close();
+                }
+            }
+        });
+    });
+}
+
+fn watch_strip(ctx: &egui::Context, subject: &str, headline: &str) {
+    egui::TopBottomPanel::bottom("watch subject and headline")
+        .frame(
+            egui::Frame::new()
+                .fill(C::from_rgb(18, 35, 43))
+                .inner_margin(8),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("WATCHING").color(MINT).strong());
+                ui.add(egui::Label::new(RichText::new(subject).strong()).truncate())
+                    .on_hover_text(subject);
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("NEWS").color(GOLD).strong());
+                ui.add(egui::Label::new(headline).truncate())
+                    .on_hover_text(headline);
+            });
+        });
+}
+
 pub fn panel(
     mut contexts: EguiContexts,
     feed: Res<Feed>,
@@ -678,7 +762,18 @@ pub fn panel(
                 .inner_margin(9),
         )
         .show(ctx, |ui| {
+            if v.quiet_ui {
+                watch_clock(ui, v, &feed);
+                return;
+            }
             ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button("Watch")
+                    .on_hover_text("Give the world more space")
+                    .clicked()
+                {
+                    swap_observer_layout(v);
+                }
                 ui.label(RichText::new("ISLE OF TANGO").strong().color(MINT));
                 ui.separator();
                 ui.strong(calendar(f.minute));
@@ -847,15 +942,27 @@ pub fn panel(
             });
         });
     if v.history {
-        events(ctx, v, &feed)
+        remember_supply_story(v, &f.events);
     }
-    if v.inspect {
-        inspect(ctx, v, &feed)
+    if v.quiet_ui {
+        let (headline, story_subject) = watch.compact_story(&feed, v);
+        watch_strip(
+            ctx,
+            &subject_line(v, &feed, story_subject.as_deref()),
+            &headline,
+        );
+    } else {
+        if v.history {
+            events(ctx, v, &feed)
+        }
+        if v.inspect {
+            inspect(ctx, v, &feed)
+        }
+        if v.atlas {
+            atlas(ctx, v, &feed)
+        }
     }
-    if v.atlas {
-        atlas(ctx, v, &feed)
-    }
-    if v.span > 3000. {
+    if !v.quiet_ui && v.span > 3000. {
         let p = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Background,
             egui::Id::new("island labels"),
@@ -890,10 +997,11 @@ pub fn panel(
             None
         }
     });
+    let overlays = if v.quiet_ui { [false; 11] } else { v.options };
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
-    if v.roads {
+    if !v.quiet_ui && v.roads {
         let mut hover = None;
         let mut closest = 12.;
         let mut busy = 0;
@@ -986,7 +1094,7 @@ pub fn panel(
         }
         let p = center(r);
         let Some(c) = project(p) else { continue };
-        if v.options[0] && d.district(r.parent) == d.district(j) && j != r.parent {
+        if overlays[0] && d.district(r.parent) == d.district(j) && j != r.parent {
             for pair in d.leg(j, r.parent).points().windows(2) {
                 if let (Some(a), Some(b)) = (project(world(pair[0])), project(world(pair[1]))) {
                     painter.line_segment([a, b], (1.3, BLUE));
@@ -1007,8 +1115,8 @@ pub fn panel(
             if click.is_some_and(|at| bound.expand(4.).contains(at)) {
                 room_hit = Some(j)
             }
-            if v.options[1] || v.options[2] || v.room == Some(j) {
-                let fill = if v.options[1] && d.can_enter(v.selected, j) {
+            if overlays[1] || overlays[2] || v.room == Some(j) {
+                let fill = if overlays[1] && d.can_enter(v.selected, j) {
                     C::from_rgba_unmultiplied(66, 218, 177, 75)
                 } else {
                     C::TRANSPARENT
@@ -1020,15 +1128,15 @@ pub fn panel(
                 ));
             }
         }
-        if v.options[3]
+        if overlays[3]
             && let Some(door) = d.door(j).and_then(|xyz| project(world(xyz)))
         {
             painter.circle_filled(door, 4., GOLD);
         }
-        if v.options[2] && !(v.floor > 0 && d.rooms.iter().any(|x| x.parent == j && x.z > r.z)) {
+        if overlays[2] && !(v.floor > 0 && d.rooms.iter().any(|x| x.parent == j && x.z > r.z)) {
             label(&painter, c, &format!("{}  {}", j, r.name), C::WHITE)
         }
-        if v.options[7] {
+        if overlays[7] {
             for (k, o) in d.objects.iter().enumerate().filter(|(_, o)| o.room == j) {
                 label(
                     &painter,
@@ -1091,7 +1199,7 @@ pub fn panel(
             continue;
         };
         let selected = v.selected == i && v.room.is_none() && v.ferry.is_none();
-        let show_supply = !v.options[2]
+        let show_supply = !overlays[2]
             && painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
                 || (!v.follow
@@ -1105,7 +1213,7 @@ pub fn panel(
                 && ((a.act == Act::Work && a.room == t.host)
                     || (a.act == Act::Travel && a.dest == t.host))
         });
-        let show_trade = !v.options[2]
+        let show_trade = !overlays[2]
             && painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
                 || (!v.follow
@@ -1113,7 +1221,7 @@ pub fn panel(
                     && v.span > 120.
                     && supply.is_none()
                     && on_trade_shift));
-        let show_lost = !v.options[2]
+        let show_lost = !overlays[2]
             && painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
                 || (!v.follow && !v.inspect && v.span > 120. && supply.is_none()));
@@ -1127,7 +1235,7 @@ pub fn panel(
             }
         });
         if let Some(status) = assist
-            && !v.options[2]
+            && !overlays[2]
             && v.span < 120.
             && painter.clip_rect().contains(c)
         {
@@ -1144,12 +1252,12 @@ pub fn panel(
             .flatten()
             .or_else(|| {
                 let lesson = a.chisel_lesson.filter(|lesson| !lesson.mentor)?;
-                (!v.options[2] && v.span < 80. && painter.clip_rect().contains(c))
+                (!overlays[2] && v.span < 80. && painter.clip_rect().contains(c))
                     .then(|| (lesson.caption(d), d.rooms[a.room].name.clone()))
             })
             .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten())
             .or_else(|| {
-                (!v.options[2] && v.span < 120. && painter.clip_rect().contains(c))
+                (!overlays[2] && v.span < 120. && painter.clip_rect().contains(c))
                     .then(|| harbor_help_caption(d, f, i))
                     .flatten()
             })
@@ -1163,10 +1271,10 @@ pub fn panel(
                 painter.line_segment([c, b], (1.3, col));
             }
         };
-        if v.options[4] && a.room != a.dest {
+        if overlays[4] && a.room != a.dest {
             line(center(&d.rooms[a.dest]), GOLD)
         }
-        if v.options[5] {
+        if overlays[5] {
             if let Some(slot) = a.seat
                 && let Some(path) = d.seat_path(a.room, slot)
             {
@@ -1191,12 +1299,12 @@ pub fn panel(
                 room = j;
             }
         }
-        if v.options[6]
+        if overlays[6]
             && let Some(j) = a.partner
         {
             line(location(&feed, j), C::LIGHT_GREEN)
         }
-        if selected && v.options[9] {
+        if selected && overlays[9] {
             for (&j, b) in &f.focus.1.bonds {
                 line(
                     location(&feed, j),
@@ -1214,7 +1322,7 @@ pub fn panel(
         if selected && !marked {
             painter.circle_stroke(c, 10., (2., GOLD));
             if f.focus.0 == i
-                && !v.options[2]
+                && !overlays[2]
                 && let Some(text) = why::caption(d, i, &f.focus.1)
             {
                 label(&painter, c + egui::vec2(0., 20.), &text, GOLD);
@@ -1233,21 +1341,21 @@ pub fn panel(
                 },
             );
         }
-        if !v.options[2]
+        if !overlays[2]
             && !marked
-            && (v.options[8] || v.options[10])
+            && (overlays[8] || overlays[10])
             && ctx.content_rect().contains(c)
             && (selected
                 || labels
                     .iter()
                     .all(|b| (b.x - c.x).abs() > 98. || (b.y - c.y).abs() > 25.))
         {
-            let mut txt = if v.options[8] {
+            let mut txt = if overlays[8] {
                 d.people[i].name.clone()
             } else {
                 String::new()
             };
-            if v.options[10] {
+            if overlays[10] {
                 if !txt.is_empty() {
                     txt.push_str(" · ");
                 }
@@ -1279,6 +1387,38 @@ pub fn panel(
     }
     Ok(())
 }
+#[test]
+fn watch_layout_leaves_the_subject_camera_story_and_full_panel_options_unchanged() {
+    let mut v = View {
+        selected: 39,
+        follow: true,
+        inspect: true,
+        history: true,
+        atlas: true,
+        roads: true,
+        event: Some(42),
+        story_order: Some(3),
+        ..default()
+    };
+    let aim = v.aim;
+    let zoom = v.zoom;
+    let overlays = v.options;
+    for quiet in [true, false] {
+        swap_observer_layout(&mut v);
+        assert_eq!(v.quiet_ui, quiet);
+        assert_eq!(
+            (v.selected, v.event, v.story_order),
+            (39, Some(42), Some(3))
+        );
+        assert_eq!((v.aim, v.zoom, v.options), (aim, zoom, overlays));
+        assert!(v.follow && v.inspect && v.history && v.atlas && v.roads);
+    }
+    assert_eq!(
+        [rate_text(0), rate_text(500), rate_text(u32::MAX)],
+        ["Paused", "500×", "Max"]
+    );
+}
+
 fn vessel_condition(d: &sim_core::Content, boat: &sim_core::ThingRecord) -> String {
     let kind = &d.thing_kinds[boat.kind];
     let mut details: Vec<_> = boat
@@ -1779,7 +1919,6 @@ fn remember_supply_story(v: &mut View, events: &[sim_core::Event]) {
 fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     let f = &feed.view;
-    remember_supply_story(v, &f.events);
     egui::TopBottomPanel::bottom("events")
         .resizable(true)
         .default_height(202.)

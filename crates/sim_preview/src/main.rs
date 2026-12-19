@@ -60,6 +60,7 @@ struct View {
     ferry: Option<ferry::Crossing>,
     follow: bool,
     inspect: bool,
+    quiet_ui: bool,
     floor: usize,
     roofs: bool,
     cut: bool,
@@ -96,6 +97,7 @@ impl Default for View {
             ferry: None,
             follow: false,
             inspect: false,
+            quiet_ui: false,
             floor: 1,
             roofs: true,
             cut: false,
@@ -209,10 +211,18 @@ fn main() {
             unfocused_mode: bevy::winit::UpdateMode::Continuous,
         });
     }
+    let resolution = given
+        .windows(3)
+        .find(|args| args[0] == "--window-size")
+        .and_then(|args| {
+            let (w, h) = (args[1].parse::<u32>().ok()?, args[2].parse::<u32>().ok()?);
+            (w >= 640 && h >= 480).then_some((w, h))
+        })
+        .unwrap_or((1440, 900));
     let mut plugins = DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: format!("Tango / Island survey - Seed {seed}"),
-            resolution: (1440, 900).into(),
+            resolution: resolution.into(),
             ..default()
         }),
         ..default()
@@ -248,7 +258,10 @@ fn main() {
         start_capture_watchdog(CAPTURE_LIMIT_SECS + CAPTURE_WATCHDOG_SLACK_SECS);
     }
     app.insert_resource(feed)
-        .init_resource::<View>()
+        .insert_resource(View {
+            quiet_ui: given.iter().any(|a| a == "--watch-mode"),
+            ..default()
+        })
         .init_resource::<feedback::Feedback>()
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
@@ -1161,6 +1174,7 @@ mod tests {
             selected: 3,
             room: Some(2),
             inspect: true,
+            quiet_ui: true,
             cut: true,
             options,
             roads: true,

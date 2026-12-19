@@ -30,6 +30,7 @@ pub struct Watch {
     pub pip: bool,
     news_filter: Option<news::Section>,
     director: director::Director,
+    last_headline: Option<(u64, String)>,
     /// Whether bookmarks are read from and saved to `BOOKMARKS_FILE`. Off for
     /// capture runs, so a capture never depends on or changes the file.
     persist: bool,
@@ -52,6 +53,32 @@ impl Watch {
 
     pub fn story_status(&self) -> Option<(u64, bool)> {
         self.director.status()
+    }
+
+    pub(crate) fn compact_story(&mut self, feed: &Feed, view: &View) -> (String, Option<String>) {
+        if let Some(id) = view.event
+            && let Some(event) = view
+                .story_events
+                .iter()
+                .chain(feed.view.events.iter())
+                .find(|e| e.id == id)
+        {
+            return (news::sentence(&feed.data, event), None);
+        }
+        if let Some((headline, subject)) = self.director.compact(feed) {
+            return (headline, Some(subject));
+        }
+        let Some(newest) = feed.view.events.first().map(|e| e.id) else {
+            return ("No headlines yet".into(), None);
+        };
+        if self.last_headline.as_ref().map(|(id, _)| *id) != Some(newest) {
+            let headline = news::stories(&feed.view.events)
+                .first()
+                .map(|(_, event)| news::sentence(&feed.data, event))
+                .unwrap_or_else(|| "No headlines yet".into());
+            self.last_headline = Some((newest, headline));
+        }
+        (self.last_headline.as_ref().unwrap().1.clone(), None)
     }
 
     pub fn show_local_news(&mut self) {
@@ -166,6 +193,9 @@ pub fn ui(
         watch.saved = (watch.marks.clone(), watch.rooms.clone());
     }
 
+    if v.quiet_ui {
+        return Ok(());
+    }
     let mut open = watch.news;
     egui::Window::new("Village news")
         .open(&mut open)

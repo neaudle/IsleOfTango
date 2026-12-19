@@ -12,7 +12,7 @@ You'll need stable Rust and Cargo. On Windows, you'll also need the MSVC C++ bui
 cargo run --release -p sim_preview -- 42
 ```
 
-The first build takes a while. When the window opens, press **Space** to start or pause the island, and click a resident to see what they're up to. Change `42` to try another seed. Hover over **?** in the top bar to see these controls in the preview:
+The first build takes a while. When the window opens, press **Space** to start or pause the island, and click a resident to see what they're up to. Change `42` to try another seed. Choose **Watch** to keep the clock, speed, subject and one headline, then **Inspect** to restore the full controls. Switching layouts does not release a camera lock or change the time or speed. Hover over **?** in the top bar to see these controls in the preview:
 
 | Key | What it does |
 | --- | --- |
