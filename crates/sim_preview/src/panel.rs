@@ -941,6 +941,90 @@ fn vessel_snapshot_only_contains_real_boats_and_reports_current_condition() {
     assert_eq!(vessel_condition(d, &record), "Spent");
 }
 
+/// Show a shared moment once, rather than putting two identical actions in a roster.
+fn live_room_moments(
+    frame: &bridge::Frame,
+    room: usize,
+) -> Vec<(usize, &'static str, Option<usize>)> {
+    let mut moments = Vec::new();
+    for (i, pose) in frame.poses.iter().enumerate() {
+        if pose.room != room || pose.act == Act::Travel {
+            continue;
+        }
+        if let Some((_, peer)) = social_partner(frame, i) {
+            if i < peer {
+                let verb = if pose.act == Act::Talk {
+                    "are talking"
+                } else {
+                    "are working on a favor"
+                };
+                moments.push((i, verb, Some(peer)));
+            }
+        } else {
+            let verb = match pose.act {
+                Act::Service => "is recharging",
+                Act::Wake => "is waking up",
+                Act::Sleep => "is asleep",
+                Act::Eat => "is eating",
+                Act::Work => "is working",
+                Act::Rest => "is resting",
+                Act::Personal => "has time to themselves",
+                Act::Talk => "is talking",
+                Act::Assist => "is helping out",
+                Act::Wait => "is waiting",
+                Act::Fetch | Act::Supply => "is on an errand",
+                Act::Travel => unreachable!(),
+            };
+            moments.push((i, verb, None));
+        }
+    }
+    moments.sort_by_key(|(i, _, peer)| {
+        let priority = match (peer.is_some(), frame.poses[*i].act) {
+            (true, _) => 0,
+            (_, Act::Talk | Act::Assist | Act::Work | Act::Eat | Act::Service) => 1,
+            (_, Act::Sleep | Act::Wait) => 3,
+            _ => 2,
+        };
+        (priority, *i)
+    });
+    moments
+}
+
+#[test]
+fn room_watch_lists_a_live_conversation_once_and_ignores_walkers() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let mut frame = bridge::Frame::read(&sim, 0);
+    let room = frame.poses[0].room;
+    for pose in &mut frame.poses {
+        pose.act = Act::Travel;
+        pose.room = room;
+        pose.partner = None;
+    }
+    for (i, j) in [(2, 3), (3, 2)] {
+        let pose = &mut frame.poses[i];
+        pose.act = Act::Talk;
+        pose.partner = Some(j);
+        pose.start = frame.minute;
+        pose.end = frame.minute + 1;
+    }
+    frame.poses[0].act = Act::Wait;
+    frame.poses[1].act = Act::Eat;
+    assert_eq!(
+        live_room_moments(&frame, room),
+        [
+            (2, "are talking", Some(3)),
+            (1, "is eating", None),
+            (0, "is waiting", None)
+        ]
+    );
+    frame.minute += 1;
+    assert!(
+        live_room_moments(&frame, room)
+            .iter()
+            .all(|row| row.2.is_none())
+    );
+}
+
 fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let d = &feed.data;
     let f = &feed.view;
@@ -969,9 +1053,41 @@ if trail {
         }
     }
 }
-let n=f.poses.iter().filter(|a|a.room==j).count();
+let moments = live_room_moments(f, j);
+let n = moments.iter().map(|(_, _, peer)| 1 + usize::from(peer.is_some())).sum::<usize>();
+ui.strong("Here now");
+if moments.is_empty() {
+    ui.weak("Nobody is settled here right now.");
+}
+for (i, verb, peer) in moments {
+    ui.horizontal_wrapped(|ui| {
+        if ui.link(&d.people[i].name).clicked() { select(v, feed, i); }
+        if let Some(other) = peer {
+            ui.label("and");
+            if ui.link(&d.people[other].name).clicked() { select(v, feed, other); }
+        }
+        let pose = &f.poses[i];
+        if let Some(duty) = pose.duty.and_then(|duty| d.duties.get(duty)) {
+            ui.label("is working:");
+            ui.label(&duty.name);
+        } else if pose.act == Act::Personal
+            && let Some(hobby) = pose.hobby.and_then(|hobby| d.hobby_list.get(hobby))
+        {
+            ui.label("is at leisure:");
+            ui.label(&hobby.name);
+        } else {
+            ui.label(verb);
+        }
+    });
+}
+ui.separator();
 ui.label(format!("{}\n{} C\n{}: {}\nOccupants {n}/{}",r.building,f.temp[j],d.people[v.selected].name,if d.can_enter(v.selected,j){"admitted"}else{"no access"},r.capacity));
-ui.collapsing("Diagnostics",|ui|{ui.label(format!("#{}   {:?}\n{} x {} m   elevation {} m\n{:?} access   inbound {}",j,r.portal,r.width,r.depth,r.z,r.rule(),f.reserved[j]));});
+ui.collapsing("Diagnostics",|ui|{ui.label(format!("#{}   {:?}\n{} x {} m   elevation {} m\n{:?} access   inbound {}",j,r.portal,r.width,r.depth,r.z,r.rule(),f.reserved[j]));for (i, pose) in f.poses.iter().enumerate().filter(|(_, pose)| pose.room == j) {
+    if let Some(slot) = pose.seat {
+        ui.label(format!("{}: seat {}", d.people[i].name, slot + 1));
+    }
+}
+});
 let moored: Vec<_> = f.vessels.iter().filter(|boat| boat.place == sim_core::Place::Room(j) && boat.user.is_none()).collect();
 if !moored.is_empty() {
     ui.strong("Moored vessels");
@@ -980,15 +1096,8 @@ if !moored.is_empty() {
     }
 }
 for (k,o) in d.objects.iter().enumerate().filter(|(_,o)|o.room==j){ui.label(format!("{} / eat {} min\n{} of {} seats in use   {} meals",o.name,o.minutes,f.seats[k],o.slots,f.stock[k]));}
-ui.weak("Ownership and object condition unavailable");
-for p in &d.people{
-    if p.home==j{ui.label(format!("Home of {}",p.name));}
-    let pose=&f.poses[p.id];
-    if pose.room==j{
-        let mut label=format!("{} / {}",p.name,why::act_word(pose.act));
-        if let Some(slot)=pose.seat{label.push_str(&format!(" / seat {}",slot+1));}
-        if ui.link(label).clicked(){select(v,feed,p.id)}
-    }
+for p in d.people.iter().filter(|p| p.home == j) {
+    ui.weak(format!("Home of {}", p.name));
 }
 return}
 if f.focus.0!=v.selected{ui.spinner();return}
