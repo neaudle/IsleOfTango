@@ -55,6 +55,7 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
             ("lost", "asked" | "set down") => Local,
             ("lost", _) => Highlights,
             ("social", "quarrel" | "feud" | "care" | "stranded")
+            | ("skills", "demonstrated" | "practiced" | "learned")
             | ("health", "ill")
             | ("vessel", "fault")
             | ("work", "dark")
@@ -170,6 +171,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
             Payload::Surge { .. } | Payload::SecondTrade { .. } | Payload::LostFound { .. } => {
                 e.detail.clone()
             }
+            Payload::BenchLesson { .. } | Payload::Learned { .. } => e.detail.clone(),
             Payload::Craft { item, .. } => format!("{a} made {}.", d.items[item].name),
             Payload::Deliver { resource, kg, .. } => {
                 format!("{a} delivered {kg} kg of {}.", d.resources[resource].name)

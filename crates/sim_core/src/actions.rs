@@ -18,6 +18,12 @@ impl Sim {
     }
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
         let now = self.s.clock.now;
+        self.pause_tool_lesson(i);
+        let d = if act == Work {
+            self.begin_tool_lesson(i, target).unwrap_or(d)
+        } else {
+            d
+        };
         // A chore cut short by something else keeps what was done.
         if self.get(i).chore_run.is_some() && self.get(i).end > now {
             self.break_off(i);
@@ -241,7 +247,11 @@ impl Sim {
         let errand = self.edit(i).errand.take();
         let chore = self.edit(i).chore_run.take();
         self.abandon_stale_task(i);
-        let family = if machine || act == Wake {
+        let only_observed = self.get(i).tool_lesson.active.is_some()
+            && !self
+                .active_tool_lesson(i)
+                .is_some_and(|session| session.practice);
+        let family = if machine || act == Wake || only_observed {
             None
         } else if act == Personal {
             session.map(|k| self.s.data.hobby(k).domain_index)
@@ -405,13 +415,17 @@ impl Sim {
             self.pay_work(i);
         } else if act == Work {
             self.apprentice(i, to, d as u64);
-            self.log_duty(i, d as u64);
-            self.complete_work(i, to);
-            self.pay_work(i);
-            // The work takes its tool with it, if the tool is in the room's
-            // cabinet and the resident's hands are empty of it.
-            self.borrow_tool(i, to);
-            self.begin_workshop_repair(i, to);
+            if self.finish_tool_lesson(i) {
+                self.pay_work(i);
+            } else {
+                self.log_duty(i, d as u64);
+                self.complete_work(i, to);
+                self.continue_tool_training(i, to);
+                self.pay_work(i);
+                // Ordinary work can take its tool from the room's cabinet.
+                self.borrow_tool(i, to);
+                self.begin_workshop_repair(i, to);
+            }
         }
         self.lost_found_here(i);
         if self.s.data.primary(to) && act == Travel {

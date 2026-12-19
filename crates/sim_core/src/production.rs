@@ -199,6 +199,9 @@ impl Sim {
     /// at the workplace itself (a recipe to make, a road to patch, a load to
     /// haul) is waiting on them.
     pub(super) fn field_trip(&self, i: Id, work: Id) -> Option<Id> {
+        if self.tool_lesson_at_bench(i, work) {
+            return None;
+        }
         let (id, r) = self
             .s
             .data

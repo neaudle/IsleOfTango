@@ -85,6 +85,8 @@ SCENES = {
     # crates/sim_core/src/storms.rs or the tests, so this is a late-January
     # weather sample that may not show a storm.
     "storm": (42, 39600, ["--capture-town", "600", "400", "1800"], "town.png"),
+    # Ash Dunn shaping a basalt blank while Tao Li watches in Reach.
+    "bench-lesson": (42, 3410, ["--capture-bench-lesson"], "room.png"),
     # Lost and found handoff: Zoe Hill (resident 48) one minute after taking
     # her reading spectacles out of the Market tool cabinet, where Lin Oka
     # left them after Sue Ware named her (day 38, 14:52 = minute 55612).

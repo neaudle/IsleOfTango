@@ -93,6 +93,9 @@ pub fn stance<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
 
 /// The implement a resident holds right now, if any.
 pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
+    if let Some(lesson) = a.chisel_lesson {
+        return lesson.working().then_some(Kind::Hammer);
+    }
     match a.act {
         Act::Eat if at_table(d, a) => Some(Kind::Cup),
         // A duty names how the hands are placed before the room's trade does.
@@ -164,7 +167,9 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     // Residents standing the same way in the same room take the next place.
     let rank = poses[..i]
         .iter()
-        .filter(|b| b.room == a.room && at_station(d, b) && kind_of(b) == kind)
+        .filter(|b| {
+            b.room == a.room && b.chisel_lesson.is_none() && at_station(d, b) && kind_of(b) == kind
+        })
         .count();
     let r = &d.rooms[a.room];
     let (w, l) = (r.width as f32, r.depth as f32);
@@ -173,41 +178,50 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     let phase =
         (feed.view.visual_time() as f32 / 14. + rank as f32 * 0.31 + i as f32 * 0.07).fract();
     // Local place, local direction faced, and whether walking.
-    let ((x, z), dir, moving) = match kind {
-        Some("desk") => (
-            (-w * 0.5 + 2.2, -l * 0.3 + (rank % 6) as f32 * 1.7),
-            (-1., 0.),
+    let ((x, z), dir, moving) = if let Some(lesson) = a.chisel_lesson {
+        let side = if lesson.working() { -0.55 } else { 0.8 };
+        (
+            (bench_x(BENCHES - 1) + side, -l * 0.38 + 1.5),
+            (-side, -1.),
             false,
-        ),
-        Some("counter") if !counter => (
-            (-w * 0.2 + (rank % 5) as f32 * 1.7, l * 0.12 + row * 1.4),
-            (0., 1.),
-            false,
-        ),
-        Some("rounds") => {
-            let (x0, z0) = (-w * 0.28, -l * 0.28);
-            route(
-                &[(x0, z0), (-x0, z0), (-x0, l * 0.18), (x0, l * 0.18)],
-                phase,
-            )
-        }
-        Some("carry") => {
-            let x0 = -w * 0.3 + (rank % 8) as f32 * 1.6;
-            route(&[(x0, -l * 0.3), (x0, l * 0.22)], phase)
-        }
-        _ if counter => (
-            (
-                crate::furniture::COUNTER.x + ((rank % 4) as f32 - 1.5) * 1.5,
-                crate::furniture::COUNTER.y + 1.9 + row * 1.4,
+        )
+    } else {
+        match kind {
+            Some("desk") => (
+                (-w * 0.5 + 2.2, -l * 0.3 + (rank % 6) as f32 * 1.7),
+                (-1., 0.),
+                false,
             ),
-            (0., -1.),
-            false,
-        ),
-        _ => (
-            (bench_x(rank % BENCHES), -l * 0.38 + 1.5 + row * 1.4),
-            (0., -1.),
-            false,
-        ),
+            Some("counter") if !counter => (
+                (-w * 0.2 + (rank % 5) as f32 * 1.7, l * 0.12 + row * 1.4),
+                (0., 1.),
+                false,
+            ),
+            Some("rounds") => {
+                let (x0, z0) = (-w * 0.28, -l * 0.28);
+                route(
+                    &[(x0, z0), (-x0, z0), (-x0, l * 0.18), (x0, l * 0.18)],
+                    phase,
+                )
+            }
+            Some("carry") => {
+                let x0 = -w * 0.3 + (rank % 8) as f32 * 1.6;
+                route(&[(x0, -l * 0.3), (x0, l * 0.22)], phase)
+            }
+            _ if counter => (
+                (
+                    crate::furniture::COUNTER.x + ((rank % 4) as f32 - 1.5) * 1.5,
+                    crate::furniture::COUNTER.y + 1.9 + row * 1.4,
+                ),
+                (0., -1.),
+                false,
+            ),
+            _ => (
+                (bench_x(rank % BENCHES), -l * 0.38 + 1.5 + row * 1.4),
+                (0., -1.),
+                false,
+            ),
+        }
     };
     let yaw = d.yaw(a.room) as f32;
     let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(x, 0., z);
@@ -225,6 +239,9 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
     }
     let right = side > 0.;
     let tool = held(d, a);
+    if a.chisel_lesson.is_some_and(|lesson| !lesson.working()) {
+        return -0.25;
+    }
     match a.act {
         Act::Work | Act::Assist => match (tool, right) {
             (Some(Kind::Hammer), true) => -1.1 + 0.6 * (phase * 7.).sin().max(-0.4),

@@ -32,6 +32,9 @@ impl Sim {
         s.validate_visits(&agents)?;
         let meal = |item: Id| s.data.items.get(item).is_some_and(|m| m.category == "meal");
         for (id, a) in agents.iter_mut().enumerate() {
+            if !Self::validate_tool_lesson(&s.data, id, a) {
+                return Err(format!("invalid bench lesson for resident {id}"));
+            }
             if let Some(task) = a.workshop_task {
                 // A workshop mends its own tools, or one it agreed to mend.
                 let promised = a.repair_job.is_some_and(|job| job.thing == task.thing);

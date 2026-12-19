@@ -1043,6 +1043,11 @@ pub fn panel(
         let caption = show_supply
             .then(|| supply_caption(d, f, &feed.fleet, i))
             .flatten()
+            .or_else(|| {
+                let lesson = a.chisel_lesson.filter(|lesson| !lesson.mentor)?;
+                (!v.options[2] && v.span < 80. && painter.clip_rect().contains(c))
+                    .then(|| (lesson.caption(d), d.rooms[a.room].name.clone()))
+            })
             .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten())
             .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten());
         let marked = caption.is_some();
@@ -1458,6 +1463,8 @@ let left = a.end.saturating_sub(f.minute);
 let activity = if let Some((load, leg)) = supply_caption(d, f, &feed.fleet, i) {
     ui.colored_label(GOLD, load);
     format!("{leg} · {left} min left")
+} else if let Some(lesson) = f.poses[i].chisel_lesson {
+    format!("{} · {left} min left", lesson.caption(d))
 } else {
     why::progress_label(d, a, left)
 };

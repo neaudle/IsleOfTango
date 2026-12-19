@@ -541,9 +541,25 @@ fn capture(
         watch.pip = true;
     }
     let roads = args.iter().any(|s| s == "--capture-roads");
+    let bench_learner = if args.iter().any(|s| s == "--capture-bench-lesson") {
+        let learner = feed
+            .view
+            .poses
+            .iter()
+            .position(|pose| pose.chisel_lesson.is_some_and(|lesson| !lesson.mentor));
+        let Some(learner) = learner else {
+            eprintln!("No active chisel lesson at minute {}", feed.view.minute);
+            exit.write(AppExit::error());
+            return;
+        };
+        Some(learner)
+    } else {
+        None
+    };
     let room = arg_after(&args, "--capture-room")
         .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&i| i < feed.data.rooms.len());
+        .filter(|&i| i < feed.data.rooms.len())
+        .or_else(|| bench_learner.map(|i| feed.view.poses[i].room));
     let mut town: Vec<f32> = args
         .iter()
         .skip_while(|s| *s != "--capture-town")
@@ -608,7 +624,13 @@ fn capture(
         if *frame == 1 {
             v.inspect = true;
             v.room = Some(j);
-            v.aim = center(&feed.data.rooms[j]);
+            if let Some(i) = bench_learner {
+                v.selected = i;
+                let _ = feed.input.try_send(Cmd::Select(i));
+            }
+            v.aim = bench_learner
+                .and_then(|i| activity::station(&feed, i).map(|(at, _, _)| at))
+                .unwrap_or_else(|| center(&feed.data.rooms[j]));
             v.focus = v.aim;
             v.zoom = 22.;
             v.span = 22.;

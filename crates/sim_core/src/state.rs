@@ -469,6 +469,8 @@ pub struct HarborAccount {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
+    #[serde(default, skip_serializing_if = "ToolLesson::is_empty")]
+    pub tool_lesson: ToolLesson,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workshop_task: Option<WorkshopTask>,
     /// A broken tool of their own they mean to ask someone to repair.

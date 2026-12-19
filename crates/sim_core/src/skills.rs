@@ -248,7 +248,7 @@ impl Sim {
             .iter()
             .filter(|r| r.work_room == room)
             .filter_map(|r| r.specialty_id)
-            .filter(|&s| !self.has_specialty(i, s))
+            .filter(|&s| !self.has_specialty(i, s) && !self.is_tool_training(s, room))
             .collect();
         wanted.sort();
         wanted.dedup();
@@ -258,38 +258,49 @@ impl Sim {
                 p != i && requested.is_none_or(|ask| ask.teacher == p) && self.has_specialty(p, s)
             });
             let Some(teacher) = teacher else { continue };
-            let need = self.s.data.specialties[s].teach_minutes;
-            let learned = {
+            self.credit_lesson(i, teacher, s, minutes, vec![]);
+        }
+    }
+
+    pub(super) fn credit_lesson(
+        &mut self,
+        i: Id,
+        teacher: Id,
+        s: Id,
+        minutes: Minute,
+        parents: Vec<u64>,
+    ) {
+        let need = self.s.data.specialties[s].teach_minutes;
+        let learned = {
+            let a = self.edit(i);
+            let got = a.lessons.entry(s).or_default();
+            *got = got.saturating_add(minutes as u32);
+            *got >= need
+        };
+        if learned {
+            {
                 let a = self.edit(i);
-                let got = a.lessons.entry(s).or_default();
-                *got = got.saturating_add(minutes as u32);
-                *got >= need
-            };
-            if learned {
-                {
-                    let a = self.edit(i);
-                    a.lessons.remove(&s);
-                    a.known.push(s);
-                    a.known.sort();
-                    if requested.is_some() {
-                        a.request = None;
-                    }
+                a.lessons.remove(&s);
+                a.known.push(s);
+                a.known.sort();
+                if a.request.is_some_and(|ask| ask.specialty == s) {
+                    a.request = None;
                 }
-                let note = format!(
-                    "Learned {} from {}",
-                    self.s.data.specialties[s].name, self.s.data.people[teacher].name
-                );
-                let lesson = self.log(
-                    i,
-                    "skills",
-                    "learned",
-                    Some(teacher),
-                    note,
-                    Payload::Learned { specialty: s },
-                    vec![],
-                );
-                self.ask_for_more(i, teacher, s, lesson);
             }
+            let note = format!(
+                "Learned {} from {}",
+                self.s.data.specialties[s].name, self.s.data.people[teacher].name
+            );
+            let lesson = self.log(
+                i,
+                "skills",
+                "learned",
+                Some(teacher),
+                note,
+                Payload::Learned { specialty: s },
+                parents,
+            );
+            self.ask_for_more(i, teacher, s, lesson);
         }
     }
     /// The minute a craft lands, the hands that taught it are asked to show one

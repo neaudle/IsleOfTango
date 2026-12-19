@@ -121,6 +121,7 @@ impl Sim {
                 interest[domain] += 500;
             }
             agents.push(Agent {
+                tool_lesson: ToolLesson::default(),
                 workshop_task: None,
                 repair_ask: None,
                 repair_job: None,

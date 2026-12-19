@@ -26,6 +26,7 @@ pub struct Pose {
     pub hobby: Option<Id>,
     /// The duty the current shift is spent on, while the resident is at work.
     pub duty: Option<Id>,
+    pub chisel_lesson: Option<ChiselLesson>,
     pub order: Option<sim_core::CarriedPart>,
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
     pub tools: usize,
@@ -35,6 +36,28 @@ pub struct Pose {
     pub end: u64,
     pub path: Vec<Id>,
 }
+#[derive(Clone, Copy)]
+pub struct ChiselLesson {
+    pub peer: Id,
+    pub practice: bool,
+    pub mentor: bool,
+}
+impl ChiselLesson {
+    pub fn working(self) -> bool {
+        self.mentor != self.practice
+    }
+
+    pub fn caption(self, data: &Content) -> String {
+        let name = &data.people[self.peer].name;
+        match (self.mentor, self.practice) {
+            (true, false) => format!("Showing {name} how to shape basalt"),
+            (false, false) => format!("Watching {name} shape basalt"),
+            (true, true) => format!("Watching {name} shape the blank"),
+            (false, true) => format!("Shaping a chisel blank with {name}"),
+        }
+    }
+}
+
 pub struct Frame {
     pub drainage: Arc<sim_core::geography::Drainage>,
     pub surfaces: Vec<sim_core::Surface>,
@@ -114,7 +137,7 @@ impl Frame {
         Self::read_cached(s, selected, &mut CircleCache::default())
     }
     pub(crate) fn read_cached(s: &Sim, selected: Id, circles: &mut CircleCache) -> Self {
-        let poses = s
+        let mut poses: Vec<Pose> = s
             .state()
             .data
             .people
@@ -150,6 +173,7 @@ impl Frame {
                     partner: a.partner,
                     hobby: a.session,
                     duty: a.duty.filter(|_| a.act == Act::Work),
+                    chisel_lesson: None,
                     order,
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal") + s.potluck_portions(p.id),
@@ -167,6 +191,20 @@ impl Frame {
                 }
             })
             .collect();
+        for pupil in 0..poses.len() {
+            if let Some(lesson) = s.active_tool_lesson(pupil) {
+                poses[pupil].chisel_lesson = Some(ChiselLesson {
+                    peer: lesson.teacher,
+                    practice: lesson.practice,
+                    mentor: false,
+                });
+                poses[lesson.teacher].chisel_lesson = Some(ChiselLesson {
+                    peer: pupil,
+                    practice: lesson.practice,
+                    mentor: true,
+                });
+            }
+        }
         Self {
             drainage: s.drainage().clone(),
             surfaces: s.state().surfaces.clone(),

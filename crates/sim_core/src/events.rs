@@ -330,6 +330,13 @@ pub enum Payload {
         #[serde(default)]
         aid: Option<Aid>,
     },
+    BenchLesson {
+        recipe: Id,
+        resource: Id,
+        kg: usize,
+        practice: bool,
+        minutes: Minute,
+    },
     Learned {
         specialty: Id,
     },
