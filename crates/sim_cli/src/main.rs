@@ -378,6 +378,9 @@ fn main() -> Result<()> {
             std::process::exit(2);
         }
     };
+    if let Some(path) = save {
+        storage::check_save_path(path)?;
+    }
     if bench {
         for n in [15, VILLAGE, 100, 500, 1000] {
             for w in [1, workers] {
@@ -387,7 +390,7 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let sim = if let Some(path) = load {
-        storage::load(&fs::read(path)?)?
+        storage::load_file(path)?
     } else {
         Sim::new(seed, if original { 15 } else { VILLAGE })
     };
@@ -404,7 +407,10 @@ fn main() -> Result<()> {
     if let Some(path) = save {
         use std::io::Write;
         let bytes = serde_json::to_vec(&sim.save_view())?;
-        fs::File::create_new(path)?.write_all(&bytes)?
+        // Another writer may have created the file since the initial check.
+        fs::File::create_new(path)
+            .and_then(|mut file| file.write_all(&bytes))
+            .map_err(|error| format!("cannot save to {path}: {error}"))?;
     }
     Ok(())
 }

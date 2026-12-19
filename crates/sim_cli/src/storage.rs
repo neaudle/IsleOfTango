@@ -2,6 +2,36 @@
 use crate::Result;
 use rusqlite::{Connection, params};
 use sim_core::*;
+use std::{fs, io::ErrorKind, path::Path};
+
+pub(super) fn check_save_path(path: &str) -> Result<()> {
+    let target = Path::new(path);
+    if target.as_os_str().is_empty() {
+        return Err("--save needs a file name".into());
+    }
+    if let Some(parent) = target.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.is_dir()
+    {
+        return Err(format!(
+            "cannot save to {path}: folder {} is missing or is not a directory",
+            parent.display()
+        )
+        .into());
+    }
+    // Even a dangling symlink occupies the name for create_new.
+    match target.symlink_metadata() {
+        Ok(_) => Err(format!("cannot save to {path}: it already exists. Pick a new name").into()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("cannot check save path {path}: {error}").into()),
+    }
+}
+
+pub(super) fn load_file(path: &str) -> Result<Sim> {
+    let bytes = fs::read(path).map_err(|error| format!("cannot read {path}: {error}"))?;
+    load(&bytes).map_err(|error| format!("{path} is not a sim_cli save: {error}").into())
+}
+
 pub(super) fn load(bytes: &[u8]) -> Result<Sim> {
     let (state, agents) = serde_json::from_slice(bytes)?;
     Ok(Sim::restore(state, agents)?)
@@ -57,6 +87,35 @@ pub(super) fn flush(db: &mut Connection, s: &Sim, last: u64, keep: u64, brief: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const EXISTING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+
+    #[test]
+    fn cli_save_rejects_existing_file() {
+        let before = fs::read(EXISTING).unwrap();
+        let error = check_save_path(EXISTING).unwrap_err().to_string();
+        assert!(error.contains(EXISTING) && error.contains("already exists"));
+        assert_eq!(fs::read(EXISTING).unwrap(), before);
+    }
+
+    #[test]
+    fn cli_save_names_missing_folder() {
+        let folder = "missing-cli-save-folder";
+        let error = check_save_path(&format!("{folder}/run.json"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(folder) && error.contains("missing"));
+    }
+
+    #[test]
+    fn cli_save_distinguishes_bad_load_from_missing_file() {
+        let error = load_file(EXISTING).err().unwrap().to_string();
+        assert!(error.contains(EXISTING) && error.contains("not a sim_cli save"));
+        let missing = "missing-cli-save-folder/run.json";
+        let error = load_file(missing).err().unwrap().to_string();
+        assert!(error.contains(missing) && error.contains("cannot read"));
+    }
+
     fn bytes(s: &Sim) -> Vec<u8> {
         serde_json::to_vec(&s.save_view()).unwrap()
     }

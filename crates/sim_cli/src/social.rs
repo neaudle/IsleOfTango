@@ -593,7 +593,9 @@ mod tests {
     /// state it says things stand in is the state the island is in.
     #[test]
     fn the_ledger_says_only_what_the_kernel_recorded() {
-        let (sim, social, events) = run(42, 30);
+        // Sharp words now need a repeat within a week to open a rift.
+        // Sample three months to cover enough quarrels and reconciliations.
+        let (sim, social, events) = run(42, 90);
         let data = &sim.state().data;
         let name = |i: Id| data.people[i].name.clone();
         let text = social.render(&sim, None, usize::MAX);
