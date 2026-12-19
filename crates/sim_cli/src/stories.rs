@@ -41,7 +41,38 @@ pub(super) struct Stories {
     /// The damage event that opened each spell, so an illness the kernel wrote
     /// as caused by it is joined to that spell.
     broke: BTreeMap<u64, Minute>,
+    /// Quarrels and refused talks of the last fortnight, oldest first, so a
+    /// feud can be told from the first snub between the two.
+    rubs: std::collections::VecDeque<Event>,
+    /// Every feud episode, in the order they opened.
+    feuds: Vec<Feud>,
+    /// The episode still open for each directed pair (holder, target).
+    grudges: BTreeMap<(Id, Id), usize>,
+    /// The last mend each directed pair wrote, so a later feud's look back
+    /// stops there.
+    mended: BTreeMap<(Id, Id), u64>,
+    /// The last good word heard, to be told if a mend follows it at once.
+    good_word: Option<Event>,
 }
+
+/// One resident's feud with another, as the kernel wrote it: the quarrels and
+/// refused talks between the two before it, the `social/feud` that opened it,
+/// anyone else who opened a feud against the same target within five minutes,
+/// a good word heard just before the mend, and the holder's own `social/mend`.
+struct Feud {
+    holder: Id,
+    target: Id,
+    before: Vec<Event>,
+    opened: Event,
+    also: Vec<Event>,
+    word: Option<Event>,
+    mend: Option<Event>,
+}
+
+/// How long before a feud its quarrels and refused talks are looked for.
+const FEUD_LOOKBACK: Minute = 14 * 1440;
+/// How soon after a feud another resident's feud with the same target is named.
+const FEUD_ALSO: Minute = 5;
 
 /// One storm or cold snap as the kernel recorded it: the forecast, the
 /// minute it broke, who it laid low, who took whom in, the morning it had
@@ -113,6 +144,9 @@ impl Stories {
             && e.id > first + 4096
         {
             self.causes.remove(&first);
+        }
+        if e.system == "social" {
+            self.feud_event(e);
         }
         // A change in both people's trust is observable. We cannot infer
         // forgiveness, or that the argument caused a later offer.
@@ -413,6 +447,144 @@ impl Stories {
             }
             _ => {}
         }
+    }
+
+    /// One social event, read for the feuds it opens, closes or leads up to.
+    /// A feud is kept per directed pair: the resident holding the grudge and
+    /// its target. Only that holder's own mend closes it.
+    fn feud_event(&mut self, e: &Event) {
+        let Some(peer) = e.peer else {
+            return;
+        };
+        match (e.kind.as_str(), &e.payload) {
+            ("quarrel", Payload::Quarrel { .. }) | ("declined", _) => {
+                while self
+                    .rubs
+                    .front()
+                    .is_some_and(|r| r.time + FEUD_LOOKBACK < e.time)
+                {
+                    self.rubs.pop_front();
+                }
+                self.rubs.push_back(e.clone());
+            }
+            ("gossip", Payload::Standing { shift, .. }) if *shift > 0 => {
+                self.good_word = Some(e.clone());
+            }
+            ("feud", Payload::Standing { .. }) => {
+                let (holder, target) = (e.actor, peer);
+                // Someone else who opened a feud against the same target in
+                // the five minutes after an opening is named in that story.
+                // Only the timing is told: the kernel records no link.
+                for f in self.feuds.iter_mut().rev() {
+                    if f.opened.time + FEUD_ALSO < e.time {
+                        break;
+                    }
+                    if f.target == target && f.holder != holder && f.opened.time <= e.time {
+                        f.also.push(e.clone());
+                    }
+                }
+                // The quarrels and refused talks between the two, either way
+                // round, in the fortnight before, and since the holder's last
+                // mend with this target.
+                let since = self.mended.get(&(holder, target)).copied().unwrap_or(0);
+                let before = self
+                    .rubs
+                    .iter()
+                    .filter(|r| {
+                        let with = r.peer.unwrap_or(r.actor);
+                        r.id > since
+                            && r.id < e.id
+                            && r.time + FEUD_LOOKBACK >= e.time
+                            && ((r.actor, with) == (holder, target)
+                                || (r.actor, with) == (target, holder))
+                    })
+                    .cloned()
+                    .collect();
+                self.grudges.insert((holder, target), self.feuds.len());
+                self.feuds.push(Feud {
+                    holder,
+                    target,
+                    before,
+                    opened: e.clone(),
+                    also: vec![],
+                    word: None,
+                    mend: None,
+                });
+            }
+            ("mend", Payload::Standing { .. }) => {
+                let (holder, target) = (e.actor, peer);
+                self.mended.insert((holder, target), e.id);
+                let word = self.good_word.take().filter(|g| {
+                    g.id + 1 == e.id
+                        && matches!(g.payload, Payload::Standing { hearer, about, .. }
+                            if hearer == holder && about == target)
+                });
+                if let Some(k) = self.grudges.remove(&(holder, target)) {
+                    let f = &mut self.feuds[k];
+                    f.word = word;
+                    f.mend = Some(e.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A feud told in order from the first quarrel or refused talk between the
+    /// two, through the opening, to the holder's mend or a grudge still open.
+    /// Returns the latest event told, the story and the events it cites.
+    fn feud_story<'a>(&self, sim: &Sim, f: &'a Feud) -> (&'a Event, String, Vec<u64>) {
+        let d = &sim.state().data;
+        let name = |i: Id| d.people[i].name.as_str();
+        let mut told: Vec<&Event> = f.before.iter().collect();
+        told.push(&f.opened);
+        told.extend(f.also.iter());
+        told.extend(f.word.iter());
+        told.extend(f.mend.iter());
+        told.sort_by_key(|e| (e.time, e.id));
+        let (holder, target) = (name(f.holder), name(f.target));
+        let mut s = String::new();
+        let mut day = None;
+        for e in &told {
+            let when = if day == Some(e.time / 1440) {
+                format!("At {:02}:{:02}", e.time / 60 % 24, e.time % 60)
+            } else {
+                format!(
+                    "On day {} at {:02}:{:02}",
+                    e.time / 1440,
+                    e.time / 60 % 24,
+                    e.time % 60
+                )
+            };
+            day = Some(e.time / 1440);
+            let (who, other) = (name(e.actor), e.peer.map_or("", name));
+            let what = match (&e.payload, e.kind.as_str()) {
+                (Payload::Quarrel { over, .. }, _) => format!(
+                    "{who} and {other} fell out over {}",
+                    match over {
+                        Over::Words => "sharp words",
+                        Over::Unpaid => "an unreturned favor",
+                    }
+                ),
+                (_, "declined") => format!("{who} wanted to talk and {other} turned them away"),
+                (_, "feud") if e.id == f.opened.id => {
+                    format!("{holder} would no longer sit with {target}, and a feud began")
+                }
+                (_, "feud") => format!("{who} also fell out with {target}"),
+                (Payload::Standing { teller, .. }, "gossip") => {
+                    format!("{} spoke well of {target} to {holder}", name(*teller))
+                }
+                _ => format!("{holder} let the grudge against {target} go"),
+            };
+            if !s.is_empty() {
+                s.push(' ');
+            }
+            write!(s, "{when}, {what}.").unwrap();
+        }
+        if f.mend.is_none() {
+            write!(s, " {holder}'s grudge against {target} is still open.").unwrap();
+        }
+        let last = *told.last().unwrap();
+        (last, s, told.iter().map(|e| e.id).collect())
     }
 
     /// A spell of hard weather told from onset to end, with the history the
@@ -1231,12 +1403,58 @@ impl Stories {
                 )
             }
         }
-        let mut rows: Vec<(u64, String)> = selected
-            .into_values()
-            .map(|(_, id, row)| (id, row))
+        // Feuds: one episode per directed pair, from the first snub to the
+        // mend, the fullest told in its week.
+        for f in &self.feuds {
+            let (last, story, cited) = self.feud_story(sim, f);
+            let near = f
+                .before
+                .iter()
+                .chain([&f.opened])
+                .chain(f.mend.iter())
+                .any(|e| place(e).to_lowercase().contains(&needle));
+            if !near && !story.to_lowercase().contains(&needle) {
+                continue;
+            }
+            let day = last.time / 1440;
+            let category = "Feuds";
+            let key = (
+                day / 7,
+                category,
+                if follow.is_some() { f.opened.id } else { 0 },
+            );
+            let rank = cited.len() as u64;
+            let ids = cited
+                .iter()
+                .map(|id| format!("#{id}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let entry = selected.entry(key).or_insert((0, 0, String::new()));
+            if (rank, last.id) > (entry.0, entry.1) {
+                *entry = (
+                    rank,
+                    last.id,
+                    format!("**Day {day} | {category}**  {story}  ({ids})"),
+                );
+            }
+        }
+        let mut rows: Vec<(u64, u64, &str, String)> = selected
+            .into_iter()
+            .map(|((week, category, _), (_, id, row))| (id, week, category, row))
             .collect();
         rows.sort_by_key(|r| r.0);
-        let mut rows = rows.split_off(rows.len().saturating_sub(limit));
+        let mut kept = rows.split_off(rows.len().saturating_sub(limit));
+        // A feud outweighs a tale or a second thought in its week: one the
+        // page limit dropped takes the place of the oldest such row kept.
+        for feud in rows.into_iter().rev().filter(|r| r.2 == "Feuds") {
+            if let Some(k) = kept
+                .iter()
+                .position(|r| r.1 == feud.1 && matches!(r.2, "Tales" | "Second thoughts"))
+            {
+                kept[k] = feud;
+            }
+        }
+        let mut rows: Vec<(u64, String)> = kept.into_iter().map(|r| (r.0, r.3)).collect();
         // Hard weather is rare and island-wide: every spell is told, outside
         // the page limit, so it is not crowded out by a busy week.
         for g in self.spells.values() {
@@ -2443,6 +2661,192 @@ fn a_fortnight_on_seed_42_tells_a_storm() {
         );
         assert!(line.contains("  (#"), "cites its events: {line}");
     }
+}
+
+/// A social event written the way `social.rs`, `affairs.rs` and `fabric.rs`
+/// write it, fed straight to the reader.
+#[cfg(test)]
+fn social(
+    stories: &mut Stories,
+    id: u64,
+    time: Minute,
+    actor: Id,
+    peer: Id,
+    kind: &str,
+    payload: Payload,
+) -> u64 {
+    stories.observe(&Event {
+        outcome: Outcome::of("social", kind),
+        payload,
+        id,
+        time,
+        actor,
+        room: 0,
+        peer: Some(peer),
+        kind: kind.into(),
+        detail: String::new(),
+        parents: vec![],
+        system: "social".into(),
+    });
+    id
+}
+
+#[cfg(test)]
+fn standing(x: Id, y: Id, shift: i32) -> Payload {
+    Payload::Standing {
+        teller: x,
+        hearer: x,
+        about: y,
+        shift,
+    }
+}
+
+/// A quarrel, two refused talks either way round, the feud, a third resident
+/// opening a feud against the same target three minutes later, and the
+/// holder's own mend: told in that order, naming all three, citing all six.
+#[test]
+fn feud_arc() {
+    let sim = Sim::new(42, VILLAGE);
+    let d = &sim.state().data;
+    let (a, b, c) = (
+        d.people[0].name.clone(),
+        d.people[1].name.clone(),
+        d.people[2].name.clone(),
+    );
+    let mut s = Stories::default();
+    let quarrel = Payload::Quarrel {
+        over: Over::Words,
+        blame: [1, 0],
+        trust: 6,
+    };
+    let day = 1440;
+    let q = social(&mut s, 101, 2 * day + 600, 0, 1, "quarrel", quarrel);
+    let r1 = social(
+        &mut s,
+        102,
+        3 * day + 540,
+        1,
+        0,
+        "declined",
+        Payload::Failure,
+    );
+    let r2 = social(
+        &mut s,
+        103,
+        4 * day + 720,
+        0,
+        1,
+        "declined",
+        Payload::Failure,
+    );
+    let f = social(
+        &mut s,
+        104,
+        5 * day + 900,
+        0,
+        1,
+        "feud",
+        standing(0, 1, -20),
+    );
+    let o = social(
+        &mut s,
+        105,
+        5 * day + 903,
+        2,
+        1,
+        "feud",
+        standing(2, 1, -20),
+    );
+    let m = social(&mut s, 106, 6 * day + 800, 0, 1, "mend", standing(0, 1, 8));
+    // The third resident's feud is its own episode, still open.
+    assert_eq!(s.feuds.len(), 2);
+    assert_eq!((s.feuds[1].holder, s.feuds[1].target), (2, 1));
+    assert!(s.feuds[1].mend.is_none() && s.feuds[1].also.is_empty());
+    let printed = s.render(&sim, None, usize::MAX);
+    let line = printed
+        .lines()
+        .find(|l| l.contains("| Feuds**"))
+        .unwrap_or_else(|| panic!("no feud told:\n{printed}"));
+    assert!(
+        line.ends_with(&format!("(#{q}, #{r1}, #{r2}, #{f}, #{o}, #{m})")),
+        "{line}"
+    );
+    for who in [&a, &b, &c] {
+        assert!(line.contains(who.as_str()), "{who} named: {line}");
+    }
+    let at = |part: &str| {
+        line.find(part)
+            .unwrap_or_else(|| panic!("{part} told: {line}"))
+    };
+    let order = [
+        at(&format!("{a} and {b} fell out over sharp words")),
+        at(&format!("{b} wanted to talk and {a} turned them away")),
+        at(&format!("{a} wanted to talk and {b} turned them away")),
+        at(&format!("{a} would no longer sit with {b}")),
+        at(&format!("{c} also fell out with {b}")),
+        at(&format!("{a} let the grudge against {b} go")),
+    ];
+    assert!(order.windows(2).all(|w| w[0] < w[1]), "in order: {line}");
+    assert!(
+        !line.contains("still open") && !line.contains("friend"),
+        "{line}"
+    );
+}
+
+/// An opening with no mend of its own is told as open, and the target's mend
+/// of their own grudge the other way round does not close it.
+#[test]
+fn feud_still_open() {
+    let sim = Sim::new(42, VILLAGE);
+    let d = &sim.state().data;
+    let (a, b) = (d.people[0].name.clone(), d.people[1].name.clone());
+    let mut s = Stories::default();
+    let f = social(
+        &mut s,
+        201,
+        3 * 1440 + 600,
+        0,
+        1,
+        "feud",
+        standing(0, 1, -21),
+    );
+    let back = social(&mut s, 202, 4 * 1440 + 600, 1, 0, "mend", standing(1, 0, 8));
+    assert!(s.feuds[0].mend.is_none());
+    let printed = s.render(&sim, None, usize::MAX);
+    let line = printed
+        .lines()
+        .find(|l| l.contains("| Feuds**"))
+        .unwrap_or_else(|| panic!("no feud told:\n{printed}"));
+    assert!(
+        line.contains(&format!("{a}'s grudge against {b} is still open.")),
+        "{line}"
+    );
+    assert!(line.ends_with(&format!("(#{f})")), "{line}");
+    assert!(!line.contains(&format!("#{back}")), "{line}");
+}
+
+/// A quarrel with no feud after it is no feud story.
+#[test]
+fn feud_requires_opening() {
+    let sim = Sim::new(42, VILLAGE);
+    let mut s = Stories::default();
+    let quarrel = Payload::Quarrel {
+        over: Over::Unpaid,
+        blame: [1, 1],
+        trust: 6,
+    };
+    social(&mut s, 301, 2 * 1440, 0, 1, "quarrel", quarrel);
+    social(
+        &mut s,
+        302,
+        2 * 1440 + 60,
+        0,
+        1,
+        "declined",
+        Payload::Failure,
+    );
+    let printed = s.render(&sim, None, usize::MAX);
+    assert!(!printed.contains("Feuds"), "{printed}");
 }
 
 /// The decision's own structured reason, told after the sentence it explains.
