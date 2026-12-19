@@ -1,0 +1,4 @@
+key = "bay-fittings-crate"
+name = "Mooring fittings crate"
+kind = "dock-crate"
+at = "bay-working-apron"

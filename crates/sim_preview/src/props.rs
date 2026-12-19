@@ -93,7 +93,7 @@ pub fn build(
             );
         }
         // Crates on pallets and barrel clusters on the service apron's seaward edge.
-        for k in 0..9 {
+        for k in 0..if town.key == "reach" { 9 } else { 0 } {
             let (x, z) = (
                 ox + 14. + (k % 3) as f32 * 7.5 + roll(k + t * 9, 1) * 2.,
                 384. + (k / 3) as f32 * 3.4 + roll(k + t * 9, 2),
@@ -209,4 +209,209 @@ pub fn build(
         NotShadowCaster,
         NotShadowReceiver,
     ));
+}
+
+const YARD_RACK_TOP: f32 = 0.72;
+
+#[derive(Component)]
+pub struct DockCrate {
+    serial: u32,
+    slot: usize,
+    dry: Handle<StandardMaterial>,
+    wet: Handle<StandardMaterial>,
+}
+
+#[derive(Component)]
+pub enum ApronMarker {
+    Warning,
+    Closed,
+    Water,
+}
+
+pub fn build_apron(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(apron) = feed
+        .data
+        .rooms
+        .iter()
+        .find(|r| r.key == "bay-working-apron")
+    else {
+        return;
+    };
+    let mut wood = Soup::default();
+    let rgb = color(0x9e6738).to_linear().to_f32_array();
+    let trim = color(0xffc575).to_linear().to_f32_array();
+    wood.boxed(Vec3::ZERO, Vec3::new(0.96, 0.64, 0.76), Quat::IDENTITY, rgb);
+    for x in [-0.70, 0.70] {
+        wood.boxed(
+            Vec3::X * x,
+            Vec3::new(0.10, 0.68, 0.80),
+            Quat::IDENTITY,
+            trim,
+        );
+    }
+    let mesh = meshes.add(wood.mesh());
+    let dry = materials.add(StandardMaterial::from(Color::WHITE));
+    let wet = materials.add(StandardMaterial::from(color(0x758f9e)));
+    for (slot, &(serial, _, _)) in feed.view.bay_cargo.iter().enumerate() {
+        commands.spawn((
+            DockCrate {
+                serial,
+                slot,
+                dry: dry.clone(),
+                wet: wet.clone(),
+            },
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(dry.clone()),
+            Transform::default(),
+            Visibility::Hidden,
+        ));
+    }
+
+    if let Some(yard) = feed.data.rooms.iter().find(|r| r.key == "bay-pier-walk") {
+        let at = crate::scene::center(yard);
+        let mut rack = Soup::default();
+        let oak = color(0x806044).to_linear().to_f32_array();
+        for x in [-3.8, 0., 3.8] {
+            rack.boxed(
+                Vec3::new(x, 0.25, 0.),
+                Vec3::new(0.20, 0.25, 1.2),
+                Quat::IDENTITY,
+                oak,
+            );
+        }
+        for z in [-0.9, -0.45, 0., 0.45, 0.9] {
+            rack.boxed(
+                Vec3::new(0., YARD_RACK_TOP - 0.11, z),
+                Vec3::new(4., 0.11, 0.20),
+                Quat::IDENTITY,
+                oak,
+            );
+        }
+        commands.spawn((
+            Mesh3d(meshes.add(rack.mesh())),
+            MeshMaterial3d(dry.clone()),
+            Transform::from_translation(at),
+        ));
+    }
+
+    let deck = crate::scene::deck_top();
+    let p = crate::scene::center(apron);
+    let mut barrier = Soup::default();
+    for x in [-4.5, 4.5] {
+        barrier.boxed(
+            Vec3::new(x, 0.95, 0.),
+            Vec3::new(0.12, 0.95, 0.12),
+            Quat::IDENTITY,
+            color(0x45474a).to_linear().to_f32_array(),
+        );
+    }
+    for stripe in -4..=4 {
+        barrier.boxed(
+            Vec3::new(stripe as f32, 1.5, 0.),
+            Vec3::new(0.51, 0.26, 0.09),
+            Quat::IDENTITY,
+            color(if stripe % 2 == 0 { 0xce331e } else { 0xf9eacb })
+                .to_linear()
+                .to_f32_array(),
+        );
+    }
+    commands.spawn((
+        ApronMarker::Closed,
+        Mesh3d(meshes.add(barrier.mesh())),
+        MeshMaterial3d(dry),
+        Transform::from_xyz(p.x, deck, p.z - 5.1),
+        Visibility::Hidden,
+    ));
+    commands.spawn((
+        ApronMarker::Warning,
+        Mesh3d(meshes.add(Cuboid::new(2.8, 1.1, 0.18))),
+        MeshMaterial3d(materials.add(StandardMaterial::from(color(0xffad12)))),
+        Transform::from_xyz(p.x - 6.5, deck + 1.4, p.z - 5.1),
+        Visibility::Hidden,
+    ));
+    commands.spawn((
+        ApronMarker::Water,
+        Mesh3d(meshes.add(Cuboid::new(apron.width as f32, 0.06, apron.depth as f32))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgba(0.10, 0.39, 0.53, 0.76),
+            alpha_mode: AlphaMode::Blend,
+            perceptual_roughness: 0.23,
+            ..default()
+        })),
+        Transform::from_xyz(p.x, deck + 0.30, p.z),
+        Visibility::Hidden,
+    ));
+}
+
+pub fn update_apron(
+    feed: Res<Feed>,
+    figures: Query<(&crate::Figure, &Transform), Without<DockCrate>>,
+    mut crates: Query<(
+        &DockCrate,
+        &mut Transform,
+        &mut MeshMaterial3d<StandardMaterial>,
+        &mut Visibility,
+    )>,
+    mut markers: Query<(&ApronMarker, &mut Visibility), Without<DockCrate>>,
+) {
+    use sim_core::{ApronStatus, Place};
+    let status = feed.view.bay_apron;
+    for (marker, mut visibility) in &mut markers {
+        let show = match marker {
+            ApronMarker::Warning => status == ApronStatus::Warned,
+            ApronMarker::Closed => matches!(
+                status,
+                ApronStatus::Flooded | ApronStatus::AwaitingInspection
+            ),
+            ApronMarker::Water => status == ApronStatus::Flooded,
+        };
+        visibility.set_if_neq(if show {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    for (crate_, mut transform, mut material, mut visibility) in &mut crates {
+        let place = feed
+            .view
+            .bay_cargo
+            .iter()
+            .find(|&&(serial, _, _)| serial == crate_.serial);
+        let at = match place {
+            Some(&(_, Place::Room(room), _)) => {
+                let r = &feed.data.rooms[room];
+                let x = r.x + (crate_.slot as f64 - 1.) * 2.5;
+                let z = r.y;
+                let y = match r.key.as_str() {
+                    "bay-pier-walk" => YARD_RACK_TOP,
+                    "bay-working-apron" => crate::scene::deck_top(),
+                    _ => feed.ground.height(x, z) as f32,
+                };
+                Some(Vec3::new(x as f32, y + 0.64, z as f32))
+            }
+            Some(&(_, Place::Carried(who), _)) => figures
+                .iter()
+                .find(|(person, _)| person.0 == who)
+                .map(|(_, tr)| tr.transform_point(Vec3::new(0., 1.35, 0.85))),
+            _ => None,
+        };
+        visibility.set_if_neq(if at.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if let Some(at) = at {
+            transform.translation = at;
+            material.0 = if place.is_some_and(|&(_, _, wet)| wet) {
+                crate_.wet.clone()
+            } else {
+                crate_.dry.clone()
+            };
+        }
+    }
 }

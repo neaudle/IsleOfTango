@@ -50,6 +50,7 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
                 Highlights
             }
             ("visit", "arrived") => Arrivals,
+            ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("social", "quarrel" | "feud" | "care" | "stranded")
             | ("health", "ill")
             | ("vessel", "fault")
@@ -163,6 +164,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
                     d.settlements[d.district(to)].name
                 )
             }
+            Payload::Surge { .. } => e.detail.clone(),
             Payload::Craft { item, .. } => format!("{a} made {}.", d.items[item].name),
             Payload::Deliver { resource, kg, .. } => {
                 format!("{a} delivered {kg} kg of {}.", d.resources[resource].name)

@@ -797,6 +797,8 @@ pub struct State {
     pub(super) potluck: potluck::Potlucks,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) visits: BTreeMap<Id, visits::Visit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) surge: Option<surge::Surge>,
 }
 
 fn is_zero(x: &i32) -> bool {

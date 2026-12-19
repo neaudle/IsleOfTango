@@ -37,6 +37,7 @@ mod social;
 mod state;
 pub mod storms;
 mod supply;
+mod surge;
 mod things;
 mod tides;
 mod visits;
@@ -62,6 +63,7 @@ pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
+pub use surge::ApronStatus;
 pub use things::{FaultKind, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, ThingRecord};
 pub use tides::{SeaState, TideState};
 pub use visits::VisitMoment;
@@ -117,6 +119,7 @@ pub struct Sim {
     drainage: std::sync::Arc<geography::Drainage>,
     /// Regional roads derived from relief; rebuilt on restore, never saved.
     network: std::sync::Arc<geography::network::RoadNetwork>,
+    surge_site: Option<surge::SurgeSite>,
     fetch: Vec<Option<[u32; 8]>>,
     agents: Vec<Agent>,
     present: Vec<BTreeSet<Id>>,
@@ -173,6 +176,9 @@ impl Sim {
     }
     pub fn advance(&mut self, end: u64) {
         let first_day = self.s.clock.now / 1440;
+        if self.s.clock.now == 0 && end > 0 {
+            self.update_surge();
+        }
         while self.s.clock.now < end {
             let previous_day = self.s.clock.now / 1440;
             // A day turns at its own midnight, never at whatever minute the
@@ -181,7 +187,8 @@ impl Sim {
             // orders from the clock, so the same run must not depend on how
             // it was cut into `advance` calls.
             let midnight = (previous_day + 1) * 1440;
-            let batch = self.s.clock.next_batch(end.min(midnight));
+            let surge_tick = self.next_surge_tick();
+            let batch = self.s.clock.next_batch(end.min(midnight).min(surge_tick));
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
                 self.weather_streets(day);
@@ -193,6 +200,9 @@ impl Sim {
                 self.community_day(day + 1);
                 self.ecology_day(day + 1);
                 self.daily_ns += t.elapsed().as_nanos();
+            }
+            if self.s.clock.now == surge_tick {
+                self.update_surge();
             }
             if batch.is_empty() {
                 // Nobody was due: the clock stands at midnight or at `end`.
@@ -213,6 +223,7 @@ impl Sim {
             if self.s.potluck.gathering.is_some() {
                 batch.retain(|&i| !self.keep_potluck(i));
             }
+            batch.retain(|&i| !self.work_surge(i));
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
             let evaluate = |&i: &Id| self.choose(i);

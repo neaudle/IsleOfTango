@@ -415,7 +415,11 @@ impl Sim {
         let Some(r) = self.things.record(serial) else {
             return false;
         };
-        if r.place != Place::Room(self.get(i).room) || !self.can_hold(i, serial) {
+        if r.place != Place::Room(self.get(i).room)
+            || self.cargo_is_wet(serial)
+            || self.flood_blocks_entry(self.get(i).room, self.s.clock.now)
+            || !self.can_hold(i, serial)
+        {
             return false;
         }
         self.set_place(serial, Place::Carried(i));

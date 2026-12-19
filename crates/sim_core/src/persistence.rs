@@ -226,6 +226,7 @@ impl Sim {
             drainage: std::sync::Arc::new(drainage),
             network: std::sync::Arc::new(network),
             fetch,
+            surge_site: surge::SurgeSite::new(&s.data),
             s,
             agents,
             present,

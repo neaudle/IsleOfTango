@@ -357,6 +357,7 @@ impl Sim {
                 ecology: Default::default(),
                 potluck: Default::default(),
                 visits: Default::default(),
+                surge: None,
                 events: Default::default(),
             },
             agents,

@@ -1,0 +1,4 @@
+key = "bay-rope-crate"
+name = "Coil rope crate"
+kind = "dock-crate"
+at = "bay-working-apron"

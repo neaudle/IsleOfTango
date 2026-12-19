@@ -532,6 +532,9 @@ impl Sim {
                 return self.fail(i, "no permitted route");
             };
             let next = path[0];
+            if self.apron_leg_closed(i, here, next) {
+                return self.fail(i, "the working apron is closed");
+            }
             let sea_destination = matches!(self.s.data.rooms[next].portal, Portal::Sea);
             let capacity = self.s.data.rooms[next].capacity;
             let ferry = self.s.data.ferry_between(here, next);

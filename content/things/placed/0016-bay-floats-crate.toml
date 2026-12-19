@@ -1,0 +1,4 @@
+key = "bay-floats-crate"
+name = "Net float crate"
+kind = "dock-crate"
+at = "bay-working-apron"

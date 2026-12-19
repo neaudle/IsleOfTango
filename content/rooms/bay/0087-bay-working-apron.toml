@@ -1,0 +1,15 @@
+key = "bay-working-apron"
+name = "Working apron"
+town = "bay"
+building = "outside"
+parent = "bay-ferry"
+outdoor = true
+width = 18.0
+depth = 12.0
+portal = "path"
+private = false
+x = 20027.0
+y = 392.0
+z = 0.0
+capacity = 12
+temperature = 11

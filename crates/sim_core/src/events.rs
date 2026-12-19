@@ -64,6 +64,12 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    Surge {
+        apron: Id,
+        starts: Minute,
+        ends: Minute,
+        cargo: Option<u32>,
+    },
     Visit {
         venue: Id,
         moment: VisitMoment,

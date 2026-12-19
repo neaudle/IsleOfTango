@@ -68,6 +68,8 @@ pub struct Frame {
     pub resources: Vec<sim_core::ResourceStock>,
     /// Actual named boats, not decorative hulls placed by the renderer.
     pub vessels: Vec<sim_core::ThingRecord>,
+    pub bay_apron: sim_core::ApronStatus,
+    pub bay_cargo: Vec<(u32, sim_core::Place, bool)>,
 }
 fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
     bag.iter()
@@ -257,6 +259,13 @@ impl Frame {
             seats: s.occupied_seats().to_vec(),
             stock: s.state().stock.clone(),
             resources: s.state().resources.clone(),
+            bay_apron: s.bay_apron_status(),
+            bay_cargo: s
+                .things()
+                .iter()
+                .filter(|r| s.state().data.thing_kinds[r.kind].key == "dock-crate")
+                .map(|r| (r.serial, r.place, s.cargo_is_wet(r.serial)))
+                .collect(),
             vessels: s
                 .things()
                 .iter()

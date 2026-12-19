@@ -67,6 +67,16 @@ pub fn spell_in(seed: u64, window: u64) -> Option<Spell> {
     })
 }
 
+/// Severe coastal spells that can affect the current day's planning.
+pub(super) fn nearby_gales(seed: u64, now: Minute) -> impl Iterator<Item = Spell> {
+    let w = now / 1440 / WINDOW;
+    [w.checked_sub(1), Some(w), Some(w + 1)]
+        .into_iter()
+        .flatten()
+        .filter_map(move |w| spell_in(seed, w))
+        .filter(|s| s.kind == SpellKind::Gale && s.severity == 3)
+}
+
 /// The spell blowing at this minute.
 pub fn spell_at(seed: u64, now: Minute) -> Option<Spell> {
     let w = now / 1440 / WINDOW;
