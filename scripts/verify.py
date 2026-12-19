@@ -108,7 +108,8 @@ def build_jobs():
 
 
 def run(cmd, **kw):
-    return subprocess.run(cmd, cwd=ROOT, **kw)
+    kw.setdefault("cwd", ROOT)
+    return subprocess.run(cmd, **kw)
 
 
 def compile_tests(graphics, release=False):
@@ -179,6 +180,25 @@ def show_unfinished(args, cwd, env, text):
     pending = [line[:-6] for line in listing.stdout.splitlines()
                if line.endswith(": test") and line[:-6] not in finished]
     say("      Unfinished tests:", ", ".join(pending) or "none listed")
+    return pending
+
+
+FAILED_LINE = re.compile(r"^test (.+?) \.\.\. FAILED\b", re.MULTILINE)
+
+
+def rerun_command(pkg, kind, test, ignored=False):
+    """The command that runs one test again on its own, as docs/BUILD.md describes."""
+    if ignored:
+        target = ["--test", kind[1]] if kind[0] == "integration" else ["--lib"] if kind[1] == pkg else ["--bin", kind[1]]
+        return " ".join(["cargo", "test", "-p", pkg] + target + [test, "--", "--ignored", "--exact"])
+    if kind[0] == "integration":
+        return f"python scripts/verify.py integration {test}"
+    return f"python scripts/verify.py unit -p {pkg} {test}"
+
+
+def say_reruns(pkg, kind, tests, ignored=False):
+    for test in dict.fromkeys(tests):
+        say("      rerun:", rerun_command(pkg, kind, test, ignored))
 
 
 # The tier `main` is running and the fields of its status file, so run_tests can publish progress
@@ -211,7 +231,7 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
     timeout = float(os.environ.get("ISLE_TEST_TIMEOUT", 900 if ignored else 180))
     group = (dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt"
              else dict(start_new_session=True))
-    timings, timeouts = [], {}
+    timings, timeouts, kinds = [], {}, {}
     t0 = time.monotonic()
     with (Gate() if filt else Slot("test")), ThreadPoolExecutor(max_workers=max(1, len(exes))) as pool:
         procs = []
@@ -229,6 +249,7 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
                 start = time.monotonic()
                 p = subprocess.Popen(args + flags, cwd=cwd, env=env, stdout=f,
                                      stderr=subprocess.STDOUT, **group)
+            kinds[log] = (kind, name)
             procs.append((pkg, name, log, args, cwd, env, p, pool.submit(wait_test, p, start, timeout)))
         rows, ok = [], True
         heartbeat = float(os.environ.get("ISLE_PROGRESS_SECS") or 10)
@@ -275,10 +296,11 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
                     st[6].add(line)
                     out(f"[{label}] {pkg}/{name} {line}")
 
-        def report_failure(log, text, rc):
+        def report_failure(pkg, log, text, rc):
             lines = text.splitlines()
             if rc is None:
-                show_unfinished(*timeouts[log])
+                unfinished = show_unfinished(*timeouts[log]) or []
+                say_reruns(pkg, kinds[log], FAILED_LINE.findall(text) + unfinished, ignored)
                 say("\n".join("      " + line for line in lines[-40:]))
             else:
                 start = next((i for i, l in enumerate(lines) if l.strip() == "failures:"), max(0, len(lines) - 40))
@@ -288,6 +310,7 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
                     if lines[i].strip() == "failures:":
                         say("\n".join("      " + l for l in lines[i:]))
                         break
+                say_reruns(pkg, kinds[log], FAILED_LINE.findall(text), ignored)
             out(f"      full log: {log}")
 
         pending = list(procs)
@@ -318,7 +341,7 @@ def run_tests(exes, filt=None, ignored=False, label="tests"):
                     f"{passed} passed {failed} failed {elapsed:.1f}s")
                 publish_progress(label, len(rows), len(procs), live, pending, t0)
                 if mark != "ok":
-                    report_failure(log, text, rc)
+                    report_failure(pkg, log, text, rc)
             if pending:
                 time.sleep(0.5)
                 now = time.monotonic()

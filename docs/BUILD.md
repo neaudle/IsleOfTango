@@ -48,9 +48,11 @@ The two budget variables take two numbers in milliseconds, warning time first, s
 
 After a test run, the script prints one row per test executable. The row starts with `ok`, `FAIL` or `TIME`. A test that broke its budget shows up as a `FAIL` row, with the usual `failures:` section.
 
+Under each `FAIL` or `TIME` row the script also prints one `rerun:` line for each failing or unfinished test, ready to paste: `python scripts/verify.py unit -p CRATE NAME` for a unit test, or `python scripts/verify.py integration NAME` for a test in a crate's `tests/` folder. In the ignored-tests phase of `full` the line is a `cargo test ... -- --ignored --exact` command instead, because the tiers do not run ignored tests on their own. A passing run prints no `rerun:` lines.
+
 A `TIME` row means the executable hit the hard limit and was killed. Usually a simulation loop hung: a loop waited for something that never happened, so it never ended. Under the row the script prints:
 
-1. `Unfinished tests:` followed by test names. The script asks the executable for its full list of tests (with the same name filter) and removes every test that has a result line (`ok`, `FAILED` or `ignored`) in the log. What is left had started but not finished, or had not started yet. Tests run in parallel, so the list can hold several names. The hung test is among them. To find it, run each name alone: `python scripts/verify.py unit -p CRATE NAME` for a unit test, or `python scripts/verify.py integration NAME` for a test in `tests/`. The one that hits the limit again is the hung test. If the list cannot be read, the script says `Could not list unfinished tests` or `none listed`.
+1. `Unfinished tests:` followed by test names. The script asks the executable for its full list of tests (with the same name filter) and removes every test that has a result line (`ok`, `FAILED` or `ignored`) in the log. What is left had started but not finished, or had not started yet. Tests run in parallel, so the list can hold several names. The hung test is among them. To find it, run each name alone with the `rerun:` lines printed under the row. The one that hits the limit again is the hung test. If the list cannot be read, the script says `Could not list unfinished tests` or `none listed`.
 2. The last 40 lines of that executable's output, and the path of the full log under `target/verify/`.
 
 Every test run ends with `slowest tests`: the five slowest tests across all executables, with their times. Use it to spot a test that is drifting toward its budget before it fails.
