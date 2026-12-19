@@ -133,6 +133,15 @@ affect choices. They do not force attendance or interrupt a duty in progress.
 - Furnished homes, occupied windows and chimneys, and visible work and dining
   poses. Tools and carried meals reflect known task or inventory state. For
   an observed home meal, see the [seed-42 trace](investigations/meal-journey/MEAL-JOURNEY.md).
+- Home furniture is five original low-poly models made in Blender
+  (`sim_preview/assets/models/tango/`, drawn by `sim_preview/src/furniture.rs`):
+  a driftwood plank table and stools, a sleeping bench with a grass mat and
+  blue-grey blanket, a seal-head stone oil lamp on the table and a lidded grass
+  basket on the shelf. They stand where the boxes stood, so seated residents
+  still sit on the stools. Each model replaces its box only once its file has
+  loaded; a missing file, or `--no-models`, leaves the box. Limits: the rug,
+  stove and shelf are still boxes, and the lamp gives no light of its own.
+  See the [pieces](visual/blender-home-furniture/README.md).
 - Residents who depart on the same leg can appear side by side. This renders
   matching journeys; it does not create shared plans or group conversations.
 - Talkers face each other, and idle residents can glance and breathe. These

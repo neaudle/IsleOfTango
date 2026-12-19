@@ -4,6 +4,7 @@ mod boat;
 mod bridge;
 mod cc0;
 mod figure;
+mod furniture;
 mod goods;
 mod infra;
 mod kenney;
@@ -183,6 +184,7 @@ fn main() {
         .add_plugins(water::WaterPlugin)
         .add_plugins(cc0::Cc0Plugin)
         .add_plugins(kenney::KenneyPlugin)
+        .add_plugins(furniture::FurniturePlugin)
         .add_plugins(EguiPlugin::default())
         .insert_resource(bevy_egui::EguiGlobalSettings {
             auto_create_primary_context: false,

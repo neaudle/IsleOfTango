@@ -21,6 +21,7 @@ These seed 42 scenes show places that the reference set does not cover yet. Use 
 | `lighthouse` | Storm Cape Light, Lighthouse yard (27700, -4300) | 5100 |
 | `kittiwake` | Kittiwake Island, Boat shed (17500, 9300) | 5100 |
 | `hillside` | Hill path above Kettle Reach at street distance (600, 250) | 5100 |
+| `home-interior` | The home of the `house` scene from close up (span 30), where the preview hides the roof and the furniture shows | 5100 |
 | `breakfast` | Kettle Reach cafe at 07:30 on day 3 | 4770 |
 | `storm` | Village camera on a stormy day. **Unconfirmed:** no seed 42 storm minute is documented, so this is a late-January weather sample (day 27, 12:00) that may not show a storm. | 39600 |
 

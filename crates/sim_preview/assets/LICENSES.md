@@ -22,3 +22,17 @@ CC0 1.0, by Kenney (https://kenney.nl). Credit is not required. GLB files copied
 |---|---|---|---|---|
 | models/kenney/nature/ | Nature Kit 2.1 | https://kenney.nl/assets/nature-kit | CC0 | canoe moored at the piers; rocks, bushes, logs, stumps and summer-only flowers scattered on the heath (src/kenney.rs, placements from src/flora.rs); trees are no longer drawn; grass, palms not wired |
 | models/kenney/pirate/ | Pirate Kit | https://kenney.nl/assets/pirate-kit | CC0 | sea-leg skiff (src/boat.rs); row boats, barrels, crates at the piers (src/kenney.rs); ships, docks, flags, cannon, palms, rocks not yet wired |
+
+## Original models
+
+Not third-party: these were modelled in Blender for this project (through the Blender MCP addon, from
+plain boxes and lathed rings, with no imported or generated assets) and belong to it. Flat-shaded, a few
+solid materials, no textures, in metres with the origin at the floor centre.
+
+| File | What | Triangles | Source | In use |
+|---|---|---|---|---|
+| models/tango/table.glb | driftwood plank table, 3.2 x 1.8 m, 0.9 m high | 168 | original, made for this project | household table in every home (src/furniture.rs) |
+| models/tango/stool.glb | driftwood stool, 0.8 m square, 0.6 m high | 144 | original, made for this project | four stools at the table (src/furniture.rs) |
+| models/tango/bed.glb | sleeping bench with a banded grass mat, blue-grey blanket and plank headboard, 2 x 3.5 m | 228 | original, made for this project | every bed (src/furniture.rs) |
+| models/tango/lamp.glb | seal-head stone oil lamp, 0.4 m long | 204 | original, made for this project | on the table top (src/furniture.rs) |
+| models/tango/basket.glb | lidded twined grass basket, 0.4 m tall | 198 | original, made for this project | on the home shelf (src/furniture.rs) |
