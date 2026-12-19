@@ -14,6 +14,9 @@ The script uses seed 42 and a fixed minute and camera for each scene. With no sc
 
 ## Style guide (short)
 
+Use a muted, weathered palette. See the [preview style direction](visual/STYLE-DIRECTION.md)
+for resident proportions, colour choices and how to draw them.
+
 - **Palette:** muted maritime. Sea: pale teal shallows (0x335f5f) to slate (0x09202b). Land: olive moss (0x56733f–0x7d8a45), ochre dead grass (0x9c8b52), dark peat (0x4a4a34), basalt (0x4b4b4e–0x6b665d), dark shingle beaches (0x5d5a52), snow (0xe4edf0). Painted buildings in weathered brick red, ochre, teal, grey-blue and cream (`scene.rs::PAINT`) against dark slate or rust roofs.
 - **Materials:** matte (roughness 0.87–0.95), no photoreal textures. One tileable procedural detail texture on the ground (`terrain.rs::detail_texture`, generated at start-up from fixed noise parameters, nothing to download); the sea is a custom shader (`water.wgsl`).
 - **Model complexity:** low-poly, cuboid and cone/ico primitives or small generated meshes; no model over a few hundred triangles except terrain.
