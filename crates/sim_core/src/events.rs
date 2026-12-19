@@ -28,7 +28,9 @@ impl Outcome {
             | ("chore", "broken")
             | ("vessel", "fault")
             | ("errand", "thin") => Outcome::Failed,
+            ("workshop", "gave-up") => Outcome::Failed,
             ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
+            ("workshop", "refused") => Outcome::Refused,
             ("social", "stranded")
             | ("resources", "rough_seas")
             | ("work", "dark")
@@ -419,6 +421,33 @@ pub enum Payload {
         passes: u64,
         faded: bool,
     },
+    /// One step of asking a named resident to repair a broken personal tool:
+    /// who asks, who is asked, which tool (serial and item), and which step
+    /// this is. Appended last.
+    RepairAsk {
+        asker: Id,
+        repairer: Id,
+        thing: u32,
+        item: Id,
+        stage: RepairStage,
+    },
+}
+/// Where a request to repair a broken personal tool stands.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum RepairStage {
+    /// The owner settled on whom to ask.
+    Chosen,
+    /// The request was made and agreed to: the repairer has the tool and a
+    /// job for it, and the asker owes them.
+    Accepted,
+    /// The request was made and turned down.
+    Refused,
+    /// The request was made, and the repairer could not take it on yet.
+    Busy,
+    /// The owner gave up and threw the tool away.
+    GivenUp,
+    /// The owner has the mended tool back.
+    Collected,
 }
 /// What a falling-out was about.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

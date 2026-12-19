@@ -325,8 +325,11 @@ impl Sim {
                         format!("item {item} is not an individual item"),
                     );
                 } else {
+                    // A tool with no uses left exists only as a resident's
+                    // own broken tool, kept to be repaired.
+                    let kept = r.left == 0 && matches!(r.owner, Owner::Person(_));
                     a.need(
-                        r.left > 0 && r.left <= d.items[item].uses as i32,
+                        (r.left > 0 || kept) && r.left <= d.items[item].uses as i32,
                         Stock,
                         &who,
                         || format!("has {} uses left of {}", r.left, d.items[item].uses),
@@ -511,6 +514,17 @@ impl Sim {
             refer(
                 agent.request.is_none_or(|r| r.teacher < n),
                 "the teacher asked",
+            );
+            refer(
+                agent
+                    .repair_ask
+                    .as_ref()
+                    .is_none_or(|k| k.repairer < n && k.item < d.items.len()),
+                "the repairer asked or the kind of tool",
+            );
+            refer(
+                agent.repair_job.is_none_or(|k| k.asker < n),
+                "the resident a repair was promised to",
             );
             refer(
                 agent

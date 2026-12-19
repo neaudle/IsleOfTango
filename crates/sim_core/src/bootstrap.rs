@@ -122,6 +122,8 @@ impl Sim {
             }
             agents.push(Agent {
                 workshop_task: None,
+                repair_ask: None,
+                repair_job: None,
                 intention: None,
                 interruptions: 0,
                 agenda: vec![],

@@ -388,6 +388,7 @@ impl Sim {
         if act == Wait {
             self.finish_workshop_step(i);
         }
+        self.lapse_repair(i);
         if act == Work {
             self.apprentice(i, to, d as u64);
             self.log_duty(i, d as u64);
@@ -617,6 +618,10 @@ impl Sim {
             return;
         }
         if self.start_workshop_step(i, &plan) {
+            return;
+        }
+        // The walk to ask for a repair, or to collect one, has arrived.
+        if self.pursue_repair(i, &plan) {
             return;
         }
         if plan.act == Fetch {

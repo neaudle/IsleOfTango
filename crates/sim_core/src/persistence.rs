@@ -31,10 +31,12 @@ impl Sim {
         let meal = |item: Id| s.data.items.get(item).is_some_and(|m| m.category == "meal");
         for (id, a) in agents.iter_mut().enumerate() {
             if let Some(task) = a.workshop_task {
+                // A workshop mends its own tools, or one it agreed to mend.
+                let promised = a.repair_job.is_some_and(|job| job.thing == task.thing);
                 let valid_thing = s.things.iter().any(|r| {
                     r.serial == task.thing
                         && r.place == Place::Carried(id)
-                        && r.owner == Owner::Workplace(s.data.people[id].job)
+                        && (promised || r.owner == Owner::Workplace(s.data.people[id].job))
                 });
                 let active = matches!(
                     task.stage,

@@ -143,7 +143,7 @@ impl Sim {
         self.things.name(serial)
     }
 
-    fn log_object(
+    pub(super) fn log_object(
         &mut self,
         who: Id,
         peer: Option<Id>,
@@ -233,9 +233,17 @@ impl Sim {
     /// The benefit of a tool as it is now worn.
     pub(super) fn tool_ability(&self, serial: u32, kind: ItemAbilityKind) -> usize {
         match (self.item_of(serial), self.things.record(serial)) {
-            (Some(item), Some(r)) => item.ability(kind, r.left.max(0) as usize),
+            // A broken tool kept to be repaired does nothing until it is mended.
+            (Some(item), Some(r)) if r.left > 0 => item.ability(kind, r.left as usize),
             _ => 0,
         }
+    }
+
+    /// Whether the thing is some other resident's own: theirs to use, not
+    /// this resident's, even while it is in their hands or on a shelf here.
+    pub(super) fn anothers(&self, i: Id, serial: u32) -> bool {
+        self.thing(serial)
+            .is_some_and(|r| matches!(r.owner, Owner::Person(o) if o != i))
     }
 
     /// Whether the object can do a thing (`cook`, `sweep`) and is not spent.
@@ -244,8 +252,10 @@ impl Sim {
             && self.things.record(serial).is_some_and(|r| r.left > 0)
     }
 
-    /// One use of a tool or implement. A spent one is gone: it broke, and the
-    /// event says whose it was and where. Returns the uses left.
+    /// One use of a tool or implement. A spent one broke, and the event says
+    /// whose it was and where. It is gone, unless it is a resident's own tool
+    /// that someone could repair: that one is kept, with no uses left, and
+    /// its owner settles on whom to ask (`workshop.rs`). Returns the uses left.
     pub(super) fn wear_tool(&mut self, who: Id, serial: u32, uses: i32) -> i32 {
         let r = self.things.record(serial).unwrap();
         let left = (r.left - uses).max(0);
@@ -254,12 +264,18 @@ impl Sim {
         self.s.stats.item_used += 1;
         if left == 0 {
             let name = self.describe(serial);
-            let note = format!(
-                "{name}, {}, wore out and was thrown away",
-                self.owner_name(r.owner)
-            );
+            let whose = self.owner_name(r.owner);
+            let ask = self.repair_prospect(serial);
+            let note = if ask.is_some() {
+                format!("{name}, {whose}, wore out and is kept to be repaired")
+            } else {
+                format!("{name}, {whose}, wore out and was thrown away")
+            };
             self.log_object(who, None, "broke", serial, r.place, ObjectAct::Broke, note);
-            self.things.remove(serial);
+            match ask {
+                Some((owner, repairer)) => self.open_repair_ask(owner, repairer, serial),
+                None => self.things.remove(serial),
+            }
         }
         left
     }
@@ -289,6 +305,7 @@ impl Sim {
             .into_iter()
             .filter(|&t| {
                 !self.spoken_for(t)
+                    && !self.anothers(i, t)
                     && self.item_of(t).is_some_and(|item| {
                         item.category == "tool" && item.work_room.is_none_or(|r| r == room)
                     })

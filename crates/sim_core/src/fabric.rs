@@ -40,6 +40,65 @@ impl Sim {
         self.settle(helped, helper);
     }
 
+    /// `asker` asked `giver` for a favour outside ordinary talk and was
+    /// granted it (`about` says what, `cause` is the event that asked). It
+    /// is told as an accepted request for help, the way talk tells one, and
+    /// it keeps talk's rule of one outstanding favour each way: if `giver`
+    /// owed `asker`, this pays that back; otherwise `asker` now owes
+    /// `giver`, and talk's own returning of favours can settle it later.
+    /// Returns the `social/accepted` event.
+    pub(super) fn owe_favour(&mut self, asker: Id, giver: Id, about: &str, cause: u64) -> u64 {
+        let now = self.s.clock.now;
+        let debt = self.get(giver).bonds.get(&asker).filter(|b| b.owed > 0);
+        let repayment = debt.is_some();
+        let origin = debt.and_then(|b| b.favor_event);
+        let strain_before = self.get(asker).strain;
+        let mut parents = vec![cause];
+        parents.extend(origin);
+        let aid = Aid {
+            helper: giver,
+            recipient: asker,
+            repayment,
+            origin,
+            strain_before,
+            relief: 0,
+        };
+        let payload = Payload::Exchange {
+            intent: "request help".into(),
+            trust_delta: [0, 0],
+            aid: Some(aid),
+        };
+        let detail = format!("request help about {about}");
+        let event = self.log(
+            asker,
+            "social",
+            "accepted",
+            Some(giver),
+            detail,
+            payload,
+            parents,
+        );
+        self.s.stats.help_outcomes += 1;
+        if repayment {
+            let b = self.edit(giver).bonds.entry(asker).or_default();
+            b.owed = 0;
+            b.favor_event = None;
+            b.revisit = None;
+        } else {
+            let b = self.edit(asker).bonds.entry(giver).or_default();
+            b.familiar += 1;
+            if b.owed == 0 {
+                b.owed = 1;
+                b.owed_at = now;
+                b.favor_event = Some(event);
+                b.revisit = None;
+            }
+        }
+        // The one helped thinks the better of the helper for it.
+        self.fabric_owe(asker, giver, 2);
+        event
+    }
+
     /// `x` was turned away by `y`: it rankles.
     pub(super) fn snub(&mut self, x: Id, y: Id) {
         if let Some(b) = self.edit(x).bonds.get_mut(&y) {

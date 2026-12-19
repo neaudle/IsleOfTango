@@ -407,10 +407,51 @@ pub struct WorkshopTask {
     pub stage: WorkshopStage,
 }
 
+/// A broken tool its owner means to have repaired: the one person they have
+/// chosen to ask, and how the asking stands. Written when the tool breaks in
+/// its owner's hands, and cleared when the mended tool is back in them or
+/// the owner gives up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepairAsk {
+    /// The broken tool, by serial.
+    pub thing: u32,
+    /// The kind of tool, as an item ordinal.
+    pub item: Id,
+    /// The resident chosen to be asked.
+    pub repairer: Id,
+    /// The minute the tool broke.
+    pub since: Minute,
+    /// The owner does not set out for it again before this minute.
+    pub next: Minute,
+    /// Residents who were asked and said no; they are not asked again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub turned_down: Vec<Id>,
+    /// The `workshop/request` event and its minute, once the repairer agreed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<(u64, Minute)>,
+}
+
+/// A repair a workshop resident agreed to do for someone: that exact tool,
+/// who asked, and the `workshop/request` event that recorded the agreement.
+/// It is kept until the owner has the tool back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepairJob {
+    pub thing: u32,
+    pub asker: Id,
+    pub request: u64,
+    pub accepted: Minute,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workshop_task: Option<WorkshopTask>,
+    /// A broken tool of their own they mean to ask someone to repair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repair_ask: Option<RepairAsk>,
+    /// A repair they agreed to do for someone else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repair_job: Option<RepairJob>,
     /// Personal currency earned from completed work and spent in peer sales.
     #[serde(default)]
     pub money: u64,

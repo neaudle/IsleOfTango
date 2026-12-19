@@ -164,6 +164,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Chores,
     &Stormwatch,
     &Wildwatch,
+    &Mending,
 ];
 
 /// Every bias, applied in order.
@@ -744,6 +745,26 @@ impl Provider for Wildwatch {
     }
 }
 
+/// A broken tool of their own: the word with the one resident they chose to
+/// ask to repair it, or the walk to that resident's workshop, and later the
+/// walk back to collect it (`workshop.rs`). Worth leaving an ordinary shift
+/// for, never a meal that is due or the night's sleep.
+struct Mending;
+impl Provider for Mending {
+    fn name(&self) -> &'static str {
+        crate::workshop::REPAIR
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let a = cx.a;
+        if cx.bedtime || a.hunger >= 300 || a.fatigue >= 900 {
+            return;
+        }
+        if let Some((act, room, repairer)) = sim.repair_errand(cx.i) {
+            out.add(Need::Purpose, act, room, 200, Some(repairer));
+        }
+    }
+}
+
 /// Hard weather on the way or overhead. With a spell forecast, the errands
 /// that stock the larder and a word with the neighbours are worth more; once
 /// it breaks, nobody goes out of doors or over the water who need not, and
@@ -1128,12 +1149,14 @@ impl Sim {
                 .flatten()
         });
         let machine_turn = p.machine.is_some() && (hour + i as u64) % 8 < 4;
-        let work = (if machine_turn || self.on_shift(i) {
+        // Savings do not weigh on a shift: money buys nothing yet that would
+        // make a day off worth more than the work.
+        let shift = if machine_turn || self.on_shift(i) {
             90 + p.duty / 3
         } else {
             -30
-        }) + self.work_supply_adjustment_for(i, p.job)
-            - (a.money.min(40) / 2) as i32;
+        };
+        let work = shift + self.work_supply_adjustment_for(i, p.job);
         Ctx {
             i,
             a,

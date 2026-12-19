@@ -151,8 +151,11 @@ impl Sim {
                 let Some(item) = self.item_of(t) else {
                     continue;
                 };
+                // A tool with no uses left is past the kit and the twine: it
+                // waits for the workshop.
                 if r.loan.is_none()
                     && self.is_ours(i, &r)
+                    && r.left > 0
                     && r.left * 100 < item.uses as i32 * below_pct
                 {
                     found.push(t);
@@ -565,8 +568,9 @@ impl Sim {
             if self.thing(t).is_none() {
                 continue;
             }
-            let _ = self.wear_tool(i, t, chore.wear);
-            if self.thing(t).is_none() {
+            let left = self.wear_tool(i, t, chore.wear);
+            // Gone, or broken and kept in the hands to be repaired.
+            if self.thing(t).is_none() || left == 0 {
                 self.edit(i).lacks = None;
                 continue;
             }

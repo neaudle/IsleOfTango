@@ -1,9 +1,446 @@
 //! A workplace tool moves through inspection and repair on the ordinary clock.
+//!
+//! A resident's own tool can come the same way. When it loses its last use
+//! in its owner's hands, the owner settles on one resident who works at the
+//! workshop that can repair it, the one they trust most (`repair_prospect`,
+//! `choose_repairer`). They then speak to that resident where the two share
+//! a room, or walk to the workshop in its working hours and ask at the door
+//! (`repair_errand`, offered by the `Mending` provider in `decide.rs`). A
+//! request that is agreed to hands the tool over, leaves the repairer with a
+//! job for that exact tool, and leaves the asker owing them a favour
+//! (`request_repair`). The job then goes through the same two stations as
+//! the workshop's own tools, and the owner comes back for the tool a day
+//! later (`collect_repair`). Nothing here says how the favour is returned.
 use super::*;
+
+/// The name the `Mending` provider signs its options with. A plan that
+/// carries it is the word, or the walk, to ask for a repair or collect one.
+pub(super) const REPAIR: &str = "repair";
+/// After a wasted walk, or a repairer with no time, the owner waits this
+/// long before trying again.
+const REPAIR_RETRY: Minute = 20 * 60;
+/// The repairer is given this long before the owner comes back for the tool.
+const REPAIR_WAIT: Minute = 1440;
+/// A broken tool nobody has agreed to mend in this long is thrown away.
+const REPAIR_LAPSE: Minute = 7 * 1440;
 
 impl Sim {
     fn workshop_room(&self, key: &str) -> Option<Id> {
         self.s.data.rooms.iter().position(|r| r.key == key)
+    }
+
+    /// The workshop that can repair this kind of tool: the one with the two
+    /// repair stations, if it has a recipe that makes the tool.
+    pub(super) fn repair_shop(&self, item: Id) -> Option<Id> {
+        let shop = self.workshop_room("reach-workshop")?;
+        self.workshop_room("reach-prep-room")?;
+        self.workshop_room("reach-repair-room")?;
+        let recipes = &self.s.data.recipes;
+        recipes
+            .iter()
+            .any(|r| r.work_room == shop && r.output_item == item)
+            .then_some(shop)
+    }
+
+    /// Whom the owner of a broken tool would ask: a resident who works at
+    /// the workshop that can repair it, the one the owner trusts most, a
+    /// friend before the rest. Someone the owner already owes a favour, has
+    /// an open quarrel with or is feuding with is not asked, nor is anyone
+    /// in `skip`.
+    fn choose_repairer(&self, owner: Id, item: Id, skip: &[Id]) -> Option<Id> {
+        let shop = self.repair_shop(item)?;
+        let bonds = &self.get(owner).bonds;
+        let mut best: Option<(i32, bool, Id)> = None;
+        for q in &self.s.data.people {
+            if q.id == owner || q.job != shop || q.machine.is_some() || skip.contains(&q.id) {
+                continue;
+            }
+            let bond = bonds.get(&q.id);
+            if bond.is_some_and(|b| b.owed > 0 || b.rift.is_some() || b.feud.is_some()) {
+                continue;
+            }
+            let trust = bond.map_or(0, |b| b.trust);
+            let friend = bond.is_some_and(|b| b.friends.is_some());
+            let warmth = trust + if friend { 10 } else { 0 };
+            let known = bond.is_some();
+            // The most trusted; then someone known before a stranger; then
+            // the first in content order.
+            if best.is_none_or(|(w, k, _)| (warmth, known) > (w, k)) {
+                best = Some((warmth, known, q.id));
+            }
+        }
+        best.map(|(_, _, id)| id)
+    }
+
+    /// Whether a tool that has just lost its last use is kept to be
+    /// repaired, and if so by whose asking: the owner and the resident they
+    /// would ask. The tool must be a resident's own and in their own hands,
+    /// of a kind that is not one workplace's kit, with nothing else of
+    /// theirs already waiting on a repair, and somebody must be able to
+    /// repair it.
+    pub(super) fn repair_prospect(&self, serial: u32) -> Option<(Id, Id)> {
+        let r = self.thing(serial)?;
+        let item = r.item?;
+        let Owner::Person(owner) = r.owner else {
+            return None;
+        };
+        if r.place != Place::Carried(owner)
+            || r.loan.is_some()
+            || self.s.data.items[item].work_room.is_some()
+            || self.s.data.people[owner].machine.is_some()
+            || self.get(owner).repair_ask.is_some()
+        {
+            return None;
+        }
+        let repairer = self.choose_repairer(owner, item, &[])?;
+        Some((owner, repairer))
+    }
+
+    /// The owner settles on whom to ask, and the island is told.
+    pub(super) fn open_repair_ask(&mut self, owner: Id, repairer: Id, serial: u32) {
+        let Some(item) = self.thing_item(serial) else {
+            return;
+        };
+        let now = self.s.clock.now;
+        self.edit(owner).repair_ask = Some(RepairAsk {
+            thing: serial,
+            item,
+            repairer,
+            since: now,
+            next: now,
+            turned_down: vec![],
+            accepted: None,
+        });
+        self.log_repair(owner, repairer, serial, item, RepairStage::Chosen, "seek");
+    }
+
+    /// One step of a repair request, told with all three names: the asker,
+    /// the repairer and the tool. Returns the event.
+    fn log_repair(
+        &mut self,
+        asker: Id,
+        repairer: Id,
+        thing: u32,
+        item: Id,
+        stage: RepairStage,
+        kind: &str,
+    ) -> u64 {
+        let people = &self.s.data.people;
+        let (who, whom) = (&people[asker].name, &people[repairer].name);
+        let tool = self.things.name(thing);
+        let detail = match stage {
+            RepairStage::Chosen => format!("{who} means to ask {whom} to repair {tool}"),
+            RepairStage::Accepted => format!("{who} asked {whom} to repair {tool}: agreed"),
+            RepairStage::Refused => format!("{who} asked {whom} to repair {tool}: refused"),
+            RepairStage::Busy => format!("{who} asked {whom} to repair {tool}: no time yet"),
+            RepairStage::GivenUp => format!("{who} gave up on having {tool} repaired"),
+            RepairStage::Collected => format!("{who} has {tool} back, mended by {whom}"),
+        };
+        let payload = Payload::RepairAsk {
+            asker,
+            repairer,
+            thing,
+            item,
+            stage,
+        };
+        self.log(
+            asker,
+            "workshop",
+            kind,
+            Some(repairer),
+            detail,
+            payload,
+            vec![],
+        )
+    }
+
+    /// Whether a repairer is in their workshop or at one of its stations.
+    fn repair_inside(&self, j: Id) -> bool {
+        let shop = self.s.data.people[j].job;
+        let room = self.get(j).room;
+        room == shop || self.s.data.rooms[room].parent == shop
+    }
+
+    /// Whether the two can speak now: in one room, or across the workshop
+    /// door, the repairer inside and the asker on the doorstep, as a
+    /// neighbour knocks to borrow a pot. Nobody asleep or walking off is
+    /// spoken to.
+    fn repair_meeting(&self, i: Id, j: Id) -> bool {
+        let b = self.get(j);
+        if matches!(b.act, Sleep | Travel) {
+            return false;
+        }
+        let here = self.get(i).room;
+        let shop = self.s.data.people[j].job;
+        let doorstep = self.s.data.rooms[shop].parent;
+        b.room == here || (here == doorstep && self.repair_inside(j))
+    }
+
+    /// What the owner of a broken tool does about it next, if anything is
+    /// due: the act, the room and the repairer. They speak to the repairer
+    /// at once when the two can speak. Otherwise, in the repairer's working
+    /// hours and within the settlement, they walk to the workshop, or to its
+    /// doorstep when the workshop is closed to them. They know the working
+    /// hours and the door, not whether the repairer is behind it.
+    pub(super) fn repair_errand(&self, i: Id) -> Option<(Act, Id, Id)> {
+        let a = self.get(i);
+        let ask = a.repair_ask.as_ref()?;
+        let now = self.s.clock.now;
+        if now < ask.next {
+            return None;
+        }
+        let j = ask.repairer;
+        let place = self.thing(ask.thing)?.place;
+        match ask.accepted {
+            // Still to be asked: the tool goes along in the owner's hands.
+            None if place != Place::Carried(i) => return None,
+            // Agreed: the repairer is given a day before the owner returns.
+            Some((_, at)) if now < at + REPAIR_WAIT => return None,
+            _ => {}
+        }
+        // A tool left at the workshop is only handed out from there.
+        let asking = ask.accepted.is_none();
+        let at_hand = asking || place == Place::Carried(j) || self.repair_inside(j);
+        let here = a.room;
+        if at_hand && self.repair_meeting(i, j) {
+            return Some((Talk, here, j));
+        }
+        let d = &self.s.data;
+        let shop = d.people[j].job;
+        let spot = if d.can_enter(i, shop) {
+            shop
+        } else {
+            d.rooms[shop].parent
+        };
+        let reachable = here != spot
+            && d.district(spot) == d.district(here)
+            && self.on_shift(j)
+            && d.route_for(i, here, spot).is_some();
+        reachable.then_some((Personal, spot, j))
+    }
+
+    /// Put off the next try at a repair request until `until`.
+    fn defer_repair(&mut self, i: Id, until: Minute) {
+        if let Some(ask) = self.edit(i).repair_ask.as_mut() {
+            ask.next = until;
+        }
+    }
+
+    /// A plan the `Mending` provider signed has brought the owner to where
+    /// they meant to speak to the repairer. Returns whether the plan was
+    /// such a plan; if it was, it has been carried out.
+    pub(super) fn pursue_repair(&mut self, i: Id, plan: &Plan) -> bool {
+        if plan.why.as_ref().is_none_or(|w| w.provider != REPAIR) {
+            return false;
+        }
+        let here = self.get(i).room;
+        let now = self.s.clock.now;
+        let Some(ask) = self.get(i).repair_ask.clone() else {
+            self.fail(i, "nothing left to have repaired");
+            return true;
+        };
+        if !self.repair_meeting(i, ask.repairer) {
+            // Nobody answered the door: another day.
+            self.defer_repair(i, now + REPAIR_RETRY);
+            self.start(i, Wait, here, 10);
+            return true;
+        }
+        if ask.accepted.is_some() {
+            self.collect_repair(i, &ask);
+        } else {
+            self.request_repair(i, &ask);
+        }
+        true
+    }
+
+    /// Whether the repairer says yes: their own good nature and what they
+    /// make of the asker, with a little of the day's mood. An open quarrel
+    /// or a feud between the two, on either side, is a no.
+    fn grants_repair(&self, asker: Id, repairer: Id) -> bool {
+        let q = &self.s.data.people[repairer];
+        let sour = |x: Id, y: Id| {
+            let bond = self.get(x).bonds.get(&y);
+            bond.is_some_and(|b| b.rift.is_some() || b.feud.is_some())
+        };
+        if sour(asker, repairer) || sour(repairer, asker) {
+            return false;
+        }
+        let bond = self.get(repairer).bonds.get(&asker);
+        let trust = bond.map_or(0, |b| b.trust);
+        let friend = i32::from(self.friends(repairer, asker)) * 15;
+        let roll = (draw(self.s.seed, repairer, self.s.clock.now + 29) % 40) as i32;
+        q.community / 2 + q.social / 4 + trust * 2 + friend + roll > 45
+    }
+
+    /// The request itself, made face to face or across the workshop door.
+    fn request_repair(&mut self, i: Id, ask: &RepairAsk) {
+        let (j, thing, item) = (ask.repairer, ask.thing, ask.item);
+        let here = self.get(i).room;
+        let now = self.s.clock.now;
+        self.edit(i).last_chat = now;
+        let place = self.thing(thing).map(|r| r.place);
+        if place != Some(Place::Carried(i)) {
+            // The tool is not in hand to be passed over: another day.
+            self.defer_repair(i, now + REPAIR_RETRY);
+            return self.start(i, Wait, here, 5);
+        }
+        if self.get(j).repair_job.is_some() || !self.can_hold(j, thing) {
+            // One promised repair at a time, and a hand free for the tool.
+            self.log_repair(i, j, thing, item, RepairStage::Busy, "busy");
+            self.defer_repair(i, now + REPAIR_RETRY);
+            return self.start(i, Wait, here, 5);
+        }
+        if !self.grants_repair(i, j) {
+            self.log_repair(i, j, thing, item, RepairStage::Refused, "refused");
+            self.snub(i, j);
+            self.edit(i).emotion = -3;
+            return self.reconsider_repair(i, j);
+        }
+        // Agreed. The tool changes hands, the repairer has a job for that
+        // exact tool, and the asker owes them for it.
+        self.set_place(thing, Place::Carried(j));
+        self.handle(thing, j);
+        let request = self.log_repair(i, j, thing, item, RepairStage::Accepted, "request");
+        self.edit(j).repair_job = Some(RepairJob {
+            thing,
+            asker: i,
+            request,
+            accepted: now,
+        });
+        if let Some(mine) = self.edit(i).repair_ask.as_mut() {
+            mine.accepted = Some((request, now));
+            mine.next = now + REPAIR_WAIT;
+        }
+        let tool = self.things.name(thing);
+        let about = format!("repairing {tool}");
+        let event = self.owe_favour(i, j, &about, request);
+        let asker = self.s.data.people[i].name.clone();
+        let repairer = self.s.data.people[j].name.clone();
+        self.remember(i, event, format!("{repairer} agreed to repair {tool}"));
+        self.remember(j, event, format!("agreed to repair {tool} for {asker}"));
+        self.start(i, Wait, here, 10);
+    }
+
+    /// Turned down: the owner thinks of someone else to ask, or gives up.
+    fn reconsider_repair(&mut self, i: Id, refuser: Id) {
+        let here = self.get(i).room;
+        let now = self.s.clock.now;
+        if let Some(mut ask) = self.get(i).repair_ask.clone() {
+            ask.turned_down.push(refuser);
+            let (thing, item) = (ask.thing, ask.item);
+            match self.choose_repairer(i, item, &ask.turned_down) {
+                Some(next) => {
+                    ask.repairer = next;
+                    ask.next = now + 60;
+                    self.edit(i).repair_ask = Some(ask);
+                    self.log_repair(i, next, thing, item, RepairStage::Chosen, "seek");
+                }
+                None => self.give_up_repair(i, refuser),
+            }
+        }
+        self.start(i, Wait, here, 5);
+    }
+
+    /// Whether some chore under way has this thing taken up.
+    fn in_a_task(&self, thing: u32) -> bool {
+        for a in &self.agents {
+            if a.task.as_ref().is_some_and(|t| t.tools.contains(&thing)) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Nobody will mend it: the owner throws the tool away after all.
+    /// `last` is the resident they last meant to ask.
+    fn give_up_repair(&mut self, i: Id, last: Id) {
+        let Some(ask) = self.edit(i).repair_ask.take() else {
+            return;
+        };
+        let (thing, item) = (ask.thing, ask.item);
+        self.log_repair(i, last, thing, item, RepairStage::GivenUp, "gave-up");
+        let Some(record) = self.thing(thing) else {
+            return;
+        };
+        let broken = record.left == 0 && record.owner == Owner::Person(i);
+        if !broken || self.in_a_task(thing) {
+            return;
+        }
+        let whose = self.owner_name(record.owner);
+        let name = &record.name;
+        let note = format!("{name}, {whose}, could not be repaired and was thrown away");
+        let place = record.place;
+        self.log_object(i, None, "discard", thing, place, ObjectAct::Lost, note);
+        self.things.remove(thing);
+    }
+
+    /// Back for the tool a day or more later: it is handed over if it is
+    /// mended and the repairer has it at hand.
+    fn collect_repair(&mut self, i: Id, ask: &RepairAsk) {
+        let (j, thing, item) = (ask.repairer, ask.thing, ask.item);
+        let here = self.get(i).room;
+        let now = self.s.clock.now;
+        self.edit(i).last_chat = now;
+        let Some(record) = self.thing(thing) else {
+            self.edit(i).repair_ask = None;
+            return self.start(i, Wait, here, 5);
+        };
+        let shop = self.s.data.people[j].job;
+        let inside = self.repair_inside(j);
+        let at_hand = match record.place {
+            Place::Carried(k) => k == j,
+            Place::Stored(c) => inside && self.s.data.containers[c].room == Some(shop),
+            Place::Room(room) => inside && room == shop,
+        };
+        let task = self.get(j).workshop_task;
+        let on_the_bench = task.is_some_and(|t| t.thing == thing);
+        if record.left <= 0 || on_the_bench || !at_hand || !self.can_hold(i, thing) {
+            // Not mended yet, or no hand free for it: another day.
+            self.defer_repair(i, now + REPAIR_RETRY);
+            return self.start(i, Wait, here, 5);
+        }
+        self.set_place(thing, Place::Carried(i));
+        self.handle(thing, i);
+        self.edit(i).repair_ask = None;
+        let job = self.get(j).repair_job;
+        if job.is_some_and(|k| k.thing == thing) {
+            self.edit(j).repair_job = None;
+        }
+        let event = self.log_repair(i, j, thing, item, RepairStage::Collected, "collected");
+        let tool = self.things.name(thing);
+        let repairer = self.s.data.people[j].name.clone();
+        self.remember(i, event, format!("{repairer} mended {tool}"));
+        self.start(i, Wait, here, 5);
+    }
+
+    /// Housekeeping at the end of every activity: a broken tool nobody has
+    /// agreed to mend for a week is given up on, and a request or a promised
+    /// job whose tool no longer exists is forgotten.
+    pub(super) fn lapse_repair(&mut self, i: Id) {
+        let now = self.s.clock.now;
+        if let Some(job) = self.get(i).repair_job
+            && self.thing(job.thing).is_none()
+        {
+            self.edit(i).repair_job = None;
+        }
+        let Some(ask) = self.get(i).repair_ask.as_ref() else {
+            return;
+        };
+        let (thing, repairer) = (ask.thing, ask.repairer);
+        let stale = ask.accepted.is_none() && now >= ask.since + REPAIR_LAPSE;
+        if self.thing(thing).is_none() {
+            self.edit(i).repair_ask = None;
+        } else if stale {
+            self.give_up_repair(i, repairer);
+        }
+    }
+
+    /// The tool this resident agreed to mend, while it is still broken and
+    /// in their hands.
+    fn promised_repair(&self, i: Id) -> Option<u32> {
+        let job = self.get(i).repair_job?;
+        let r = self.thing(job.thing)?;
+        (r.left == 0 && r.place == Place::Carried(i)).then_some(job.thing)
     }
 
     pub(super) fn begin_workshop_repair(&mut self, i: Id, work: Id) {
@@ -14,6 +451,18 @@ impl Sim {
             || self.workshop_room("reach-repair-room").is_none()
         {
             return;
+        }
+        // A repair promised to someone comes before the workshop's own tools.
+        if let Some(thing) = self.promised_repair(i) {
+            let cabinets = self.cabinets(work);
+            if let Some(&cabinet) = cabinets.first() {
+                self.edit(i).workshop_task = Some(WorkshopTask {
+                    thing,
+                    cabinet,
+                    stage: WorkshopStage::ToPrep,
+                });
+                return;
+            }
         }
         let candidate = self.cabinets(work).into_iter().find_map(|cabinet| {
             self.things_at(Place::Stored(cabinet))
@@ -393,5 +842,159 @@ mod tests {
             sim.best_tool(worker, work, ItemAbilityKind::Harvest),
             Some(serial)
         );
+    }
+
+    /// Every resident of the workshop's settlement who does not work there
+    /// is given a whetstone of their own with one use left, and uses it.
+    /// Each must settle at once on a named workshop worker to ask, the first
+    /// of them on the worker they trust most. The island then runs until a
+    /// request is agreed to, and that request is checked in the minute it
+    /// was made: it names the asker, a repairer who works where the tool can
+    /// be repaired, and the tool; the repairer holds that tool and a job for
+    /// it; and the asker owes the repairer.
+    #[test]
+    fn broken_tool_asks_a_repairer() {
+        let (state, mut agents) = Sim::initial_state(42, VILLAGE);
+        let shop = state
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-workshop")
+            .unwrap();
+        let item = state
+            .data
+            .items
+            .iter()
+            .position(|x| x.key == "whetstone")
+            .unwrap();
+        let town = state.data.district(shop);
+        let workers: Vec<Id> = state
+            .data
+            .people
+            .iter()
+            .filter(|p| p.job == shop && p.machine.is_none())
+            .map(|p| p.id)
+            .collect();
+        let owners: Vec<Id> = state
+            .data
+            .people
+            .iter()
+            .filter(|p| p.job != shop && p.machine.is_none())
+            .filter(|p| state.data.district(p.home) == town)
+            .map(|p| p.id)
+            .collect();
+        assert!(workers.len() >= 2 && owners.len() >= 4);
+        // Nobody starts out owing, quarrelling or feuding across the bench.
+        let settle = |b: &mut Bond| {
+            b.owed = 0;
+            b.favor_event = None;
+            b.revisit = None;
+            b.rift = None;
+            b.feud = None;
+        };
+        for &i in &owners {
+            for &j in &workers {
+                if let Some(b) = agents[i].bonds.get_mut(&j) {
+                    settle(b);
+                }
+                if let Some(b) = agents[j].bonds.get_mut(&i) {
+                    settle(b);
+                }
+            }
+        }
+        // The first owner trusts one worker far more than the others.
+        let (first, favourite) = (owners[0], workers[1]);
+        for &j in &workers {
+            if let Some(b) = agents[first].bonds.get_mut(&j) {
+                b.trust = -5;
+            }
+        }
+        let bond = agents[first].bonds.entry(favourite).or_default();
+        bond.trust = 40;
+
+        let mut sim = Sim::restore(state, agents).unwrap();
+        assert_eq!(sim.repair_shop(item), Some(shop));
+        let mut tools = BTreeMap::new();
+        for &i in &owners {
+            let tool = sim.spawn_object(item, Owner::Person(i), Place::Carried(i));
+            sim.things
+                .set::<crate::things::Durability>(tool, |d| d.0 = 1);
+            assert_eq!(sim.wear_tool(i, tool, 1), 0);
+            tools.insert(i, tool);
+        }
+        // The broken tool is kept, and its owner means to ask a named worker.
+        for &i in &owners {
+            let ask = sim.get(i).repair_ask.clone().unwrap();
+            assert_eq!(ask.thing, tools[&i]);
+            assert!(workers.contains(&ask.repairer));
+            assert_eq!(sim.thing(ask.thing).unwrap().left, 0);
+        }
+        let chosen = sim.get(first).repair_ask.as_ref().unwrap().repairer;
+        assert_eq!(chosen, favourite);
+
+        // Five working days, read batch by batch so that each request is
+        // checked in the minute it was made.
+        let end = 5 * 1440;
+        let mut seen = sim.s.stats.events;
+        let mut granted = 0;
+        while sim.s.clock.now < end && granted == 0 {
+            let next = sim.s.clock.queue.first().unwrap().0;
+            sim.advance(next.min(end));
+            let events = &sim.s.events;
+            let fresh: Vec<Event> = events.iter().filter(|e| e.id > seen).cloned().collect();
+            seen = sim.s.stats.events;
+            for e in &fresh {
+                if e.system != "workshop" || e.kind != "request" {
+                    continue;
+                }
+                let (asker, repairer) = (e.actor, e.peer.unwrap());
+                let thing = tools[&asker];
+                // The request names the asker, the repairer and the tool.
+                assert!(matches!(e.payload,
+                    Payload::RepairAsk { asker: a, repairer: r, thing: t, stage, .. }
+                        if (a, r, t, stage) == (asker, repairer, thing, RepairStage::Accepted)));
+                // The repairer works where that tool can be repaired.
+                assert_eq!(sim.s.data.people[repairer].job, shop);
+                // The agreed request queued the repair of that very tool,
+                // which is now in the repairer's hands.
+                let job = sim.get(repairer).repair_job.expect("a job is queued");
+                assert_eq!(job.thing, thing);
+                assert_eq!((job.asker, job.request), (asker, e.id));
+                let place = sim.thing(thing).unwrap().place;
+                assert_eq!(place, Place::Carried(repairer));
+                let ask = sim.get(asker).repair_ask.clone().unwrap();
+                assert_eq!(ask.accepted, Some((e.id, e.time)));
+                // The favour is told as an accepted request for help, and
+                // the asker owes the repairer for it, unless the repairer
+                // owed the asker and this was that favour returned.
+                let favour = fresh.iter().find(|x| x.id == e.id + 1).unwrap();
+                let Payload::Exchange { aid: Some(aid), .. } = &favour.payload else {
+                    panic!("the favour is not told as help: {favour:?}");
+                };
+                assert_eq!((aid.helper, aid.recipient), (repairer, asker));
+                let owed = |x: Id, y: Id| sim.get(x).bonds.get(&y).map_or(0, |b| b.owed);
+                if aid.repayment {
+                    assert_eq!(owed(repairer, asker), 0);
+                } else {
+                    assert_eq!(owed(asker, repairer), 1, "owed rose from nothing");
+                    granted += 1;
+                }
+            }
+        }
+        assert!(granted > 0, "no request was agreed to in five days");
+        sim.check();
+        // The promised job and the broken tool in the repairer's hands
+        // survive a save, and the days after leave the world sound.
+        let (state, agents) = sim.snapshot();
+        let mut sim = Sim::restore(state, agents).unwrap();
+        for day in 6..=8 {
+            sim.advance(day * 1440);
+            sim.check();
+        }
+        let mended = tools
+            .values()
+            .filter(|&&t| sim.thing(t).is_some_and(|r| r.left > 0))
+            .count();
+        eprintln!("{mended} of {} broken tools mended", tools.len());
     }
 }
