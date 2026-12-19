@@ -100,6 +100,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-roads            top-down road map (target/roads.png)
   --capture-chart            the island chart (target/chart.png)
   --capture-news             the news feed with the auto-camera (target/news.png)
+  --news-max                 with --capture-news, record the auto-camera at Max speed
     --news-local             show the Around town section in that news capture
 
 Diagnostic flags (print text and exit):

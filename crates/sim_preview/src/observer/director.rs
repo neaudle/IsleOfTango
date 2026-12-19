@@ -1,0 +1,252 @@
+use super::{
+    news,
+    shot::{Cue, Shot},
+};
+use crate::{
+    View,
+    bridge::{Feed, Frame},
+    location,
+    scene::center,
+};
+use bevy::prelude::*;
+use sim_core::{Act, Event, Payload, Place};
+
+#[derive(Clone, Copy)]
+enum Subject {
+    Resident(usize),
+    Site(usize),
+}
+
+struct Episode {
+    event: Event,
+    subject: Subject,
+    cue: Cue,
+    reason: &'static str,
+    last_room: usize,
+}
+
+impl Episode {
+    fn new(frame: &Frame, event: &Event, reason: &'static str) -> Self {
+        let (cue, subject) = Self::read(frame, event);
+        Self {
+            event: event.clone(),
+            cue,
+            subject,
+            reason,
+            last_room: news::place(event),
+        }
+    }
+
+    fn read(frame: &Frame, event: &Event) -> (Cue, Subject) {
+        let (priority, live_subject) = match &event.payload {
+            Payload::Fault { thing, fault, .. } if event.system == "vessel" => {
+                let mooring = frame.vessels.iter().find_map(|boat| {
+                    if boat.serial == *thing
+                        && boat.user.is_none()
+                        && boat.defects.contains(&(*fault, event.time))
+                        && let Place::Room(room) = boat.place
+                    {
+                        Some(Subject::Site(room))
+                    } else {
+                        None
+                    }
+                });
+                (3, mooring)
+            }
+            Payload::HarborHelp { stranded, .. } if event.kind == "handoff" => {
+                let pose = &frame.poses[*stranded];
+                let eating =
+                    pose.act == Act::Eat && pose.start == event.time && pose.room == event.room;
+                (3, eating.then_some(Subject::Resident(*stranded)))
+            }
+            Payload::Exchange { aid: Some(aid), .. } => {
+                let pose = &frame.poses[aid.recipient];
+                let shared = pose.act == Act::Assist
+                    && pose.start == event.time
+                    && pose.partner == Some(aid.helper);
+                (2, shared.then_some(Subject::Resident(aid.recipient)))
+            }
+            _ => (1, None),
+        };
+        (
+            Cue {
+                event: event.id,
+                priority,
+                live: live_subject.is_some(),
+            },
+            live_subject.unwrap_or(Subject::Site(news::place(event))),
+        )
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Director {
+    episode: Option<Episode>,
+    shot: Shot,
+    aim: Option<Vec3>,
+    pending_jump: Option<(f64, Vec3)>,
+    frame_note: &'static str,
+    scanned: Option<u64>,
+    shot_started_after: u64,
+    candidates: Vec<Event>,
+}
+
+impl Director {
+    pub fn frame(&mut self, now: f64, feed: &Feed, view: &mut View) {
+        let frame = &feed.view;
+        let newest = frame.events.first().map(|e| e.id);
+        if self.scanned != newest {
+            self.scanned = newest;
+            self.candidates = news::stories(&frame.events)
+                .into_iter()
+                .filter(|(section, _)| *section == news::Section::Highlights)
+                .map(|(_, e)| e.clone())
+                .collect();
+        }
+        if let Some(episode) = &mut self.episode {
+            let (cue, subject) = Episode::read(frame, &episode.event);
+            if cue.live {
+                episode.subject = subject;
+            } else if episode.cue.live {
+                // Keep the place the viewer was watching as the action ends.
+                episode.subject = Subject::Site(episode.last_room);
+                episode.reason = if episode.event.system == "vessel" {
+                    "The boat is no longer at this mooring with that fault."
+                } else {
+                    "The action ended. Holding the scene."
+                };
+            }
+            episode.cue = cue;
+        }
+
+        let current = self.episode.as_ref().map(|episode| episode.cue);
+        let best = self
+            .candidates
+            .iter()
+            .filter_map(|event| {
+                let (cue, _) = Episode::read(frame, event);
+                let recent = frame.minute.saturating_sub(event.time) <= 90;
+                let eligible = self.episode.as_ref().is_none_or(|episode| {
+                    cue.event > self.shot_started_after
+                        && !news::repeat(event, &episode.event)
+                        && (!episode.cue.live || (cue.live && cue.priority > episode.cue.priority))
+                });
+                (eligible && (cue.live || recent || current.is_none())).then_some((cue, event))
+            })
+            .max_by_key(|(cue, _)| (cue.live, cue.priority, cue.event));
+
+        // Observe resolution even during a period with no new headlines.
+        let next = best.map(|(cue, _)| cue);
+        let cut = current.is_none_or(|cue| self.shot.permits_cut(now, cue, next.unwrap_or(cue)));
+        if cut && let Some((cue, event)) = best {
+            let reason = match current {
+                Some(old) if old.live => "A higher-priority story is unfolding.",
+                Some(_) => "The previous shot is over.",
+                None => "First story in view.",
+            };
+            self.episode = Some(Episode::new(frame, event, reason));
+            self.shot.start(now, cue);
+            self.shot_started_after = newest.unwrap_or(cue.event);
+            self.aim = None;
+            self.pending_jump = None;
+        }
+
+        let Some(episode) = &mut self.episode else {
+            return;
+        };
+        let (mut target, mut span, mut room, mut note) = match episode.subject {
+            Subject::Site(room) => {
+                let site = &feed.data.rooms[room];
+                (
+                    center(site),
+                    (site.width.max(site.depth) as f32 * 1.15).clamp(32., 100.),
+                    room,
+                    if episode.cue.live {
+                        "Fault still present at the mooring"
+                    } else {
+                        "At the story location"
+                    },
+                )
+            }
+            Subject::Resident(i) => {
+                let pose = &frame.poses[i];
+                if let Some((sailing, _)) = feed.fleet.passenger(i) {
+                    (sailing.deck() + Vec3::Y, 58., pose.room, "Aboard the ferry")
+                } else {
+                    let at = location(feed, i);
+                    if pose.boat.is_some() {
+                        (at + Vec3::Y, 58., pose.room, "Aboard a boat")
+                    } else if at.y > 1. {
+                        (
+                            center(&feed.data.rooms[pose.room]),
+                            38.,
+                            pose.room,
+                            "Framing the upper floor",
+                        )
+                    } else {
+                        (at + Vec3::Y, 34., pose.room, "With the residents")
+                    }
+                }
+            }
+        };
+        let mut floor = usize::from(feed.data.rooms[room].z > 0.);
+        // Ignore a one-frame position jump. A persistent jump eventually cuts
+        // to a new frame of the same subject instead of panning across the sea.
+        if let Some(aim) = self.aim
+            && target.distance(aim) > span * 0.65
+        {
+            let (since, pending) = *self.pending_jump.get_or_insert((now, target));
+            if target.distance(pending) > span {
+                self.pending_jump = Some((now, target));
+            }
+            if now - since < 0.35 || target.distance(pending) > span {
+                target = aim;
+                floor = view.floor;
+                span = view.zoom;
+                room = episode.last_room;
+                note = "Holding the last clear view";
+            } else {
+                self.pending_jump = None;
+                if target.distance(aim) > span * 3. {
+                    view.focus = target;
+                }
+            }
+        } else {
+            self.pending_jump = None;
+            if self.aim.is_none() && target.distance(view.focus) > span * 3. {
+                view.focus = target;
+            }
+        }
+        episode.last_room = room;
+        view.story_room = Some(room);
+        self.aim = Some(target);
+        self.frame_note = note;
+        view.aim = target;
+        view.zoom = span;
+        view.floor = floor;
+    }
+
+    pub fn status(&self) -> Option<(u64, bool)> {
+        self.episode
+            .as_ref()
+            .map(|episode| (episode.event.id, episode.cue.live))
+    }
+
+    pub fn news(&self, ui: &mut bevy_egui::egui::Ui, feed: &Feed) {
+        if let Some(episode) = &self.episode {
+            let event = &episode.event;
+            let phase = if episode.cue.live { "Live" } else { "Earlier" };
+            ui.strong(format!("{phase} · {}", self.frame_note));
+            ui.label(news::sentence(&feed.data, event));
+            ui.weak(format!(
+                "Day {} · {} · {}",
+                event.time / 1440 + 1,
+                super::clock(event.time),
+                episode.reason
+            ));
+            ui.weak(&feed.data.rooms[episode.last_room].name);
+        } else {
+            ui.weak("Auto camera is waiting for a story.");
+        }
+    }
+}

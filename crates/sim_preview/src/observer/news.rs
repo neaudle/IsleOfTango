@@ -28,6 +28,38 @@ fn intent(e: &Event) -> &str {
     }
 }
 
+pub(super) fn place(event: &Event) -> usize {
+    match event.payload {
+        Payload::Deliver { to, .. } | Payload::Supply { to, .. } => to,
+        _ => event.room,
+    }
+}
+
+/// Collapse retries and alternate wordings of the same help within a scene.
+/// The newest event still carries its original ID and links in the Log.
+pub(super) fn repeat(a: &Event, b: &Event) -> bool {
+    if a.id == b.id {
+        return true;
+    }
+    if a.room != b.room || a.time.abs_diff(b.time) > 45 {
+        return false;
+    }
+    match (&a.payload, &b.payload) {
+        (Payload::HarborHelp { stranded: a, .. }, Payload::HarborHelp { stranded: b, .. }) => {
+            a == b
+        }
+        (Payload::Exchange { aid: Some(a), .. }, Payload::Exchange { aid: Some(b), .. }) => {
+            (a.helper, a.recipient, a.repayment) == (b.helper, b.recipient, b.repayment)
+        }
+        _ => {
+            matches!(intent(a), "offer help" | "request help")
+                && intent(a) == intent(b)
+                && a.kind == b.kind
+                && (a.actor, a.peer, &a.detail) == (b.actor, b.peer, &b.detail)
+        }
+    }
+}
+
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
     use Section::*;
     let mut rows = Vec::new();
@@ -85,6 +117,9 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
             ("resources", _) | ("items", "crafted") | (_, "repair" | "Repair") => Local,
             _ => continue,
         };
+        if section == Highlights && rows.iter().any(|&(_, prior)| repeat(e, prior)) {
+            continue;
+        }
         rows.push((section, e));
     }
     rows.sort_by_key(|row| row.0);

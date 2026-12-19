@@ -50,6 +50,7 @@ SCENES = {
     "street": (42, 5100, ["--capture-town", "560", "330", "140"], "town.png"),
     "shop-street": (42, 5100, ["--capture-town", "260", "100", "140"], "town.png"),
     "harbor": (42, 5100, ["--capture-harbor"], "harbor.png"),
+    "news-follow-max": (42, 5100, ["--capture-news", "--news-max"], "news.png"),
     "house": (42, 5100, ["--capture-building", "home", "3", "110", "0.7"], "town.png"),
     # The same home as `house`, close enough (span under 45) that the preview
     # hides the roof, so the furniture inside shows.
@@ -165,7 +166,7 @@ def main():
         else: names.append(a)
     if custom and names:
         raise SystemExit("--camera cannot be combined with named scenes")
-    names = ["custom"] if custom else names or list(SCENES)
+    names = ["custom"] if custom else names or [name for name in SCENES if name != "news-follow-max"]
     Image = load_image()
     pathlib.Path(out).mkdir(parents=True, exist_ok=True)
     bad = 0
@@ -175,6 +176,12 @@ def main():
         sidecar.unlink(missing_ok=True)
         src = pathlib.Path("target") / produced
         src.unlink(missing_ok=True)
+        sequence = (
+            [pathlib.Path("target") / f"news-max-{frame}.png" for frame in ("start", 1, 2, 3)]
+            if "--news-max" in extra else []
+        )
+        for frame in sequence:
+            frame.unlink(missing_ok=True)
         try:
             r = subprocess.run([os.path.abspath(exe), str(seed), "--minute", str(minute), *extra],
                                capture_output=True, text=True, timeout=TIMEOUTS.get(name, DEFAULT_TIMEOUT))
@@ -188,11 +195,21 @@ def main():
             verdict = "FAIL (panic or nonzero exit)"
         elif not src.exists():
             verdict = "FAIL (no screenshot)"
+        elif any(not frame.exists() for frame in sequence):
+            verdict = "FAIL (incomplete News Max sequence)"
         else:
             im = Image.open(src).convert("RGB")
             verdict = scene_verdict(im)
             im.resize((im.width // 2, im.height // 2), Image.LANCZOS).save(pathlib.Path(out) / f"{name}.png", optimize=True)
         if verdict == "ok":
+            for frame in sequence:
+                with Image.open(frame) as image:
+                    image.resize((image.width // 2, image.height // 2), Image.LANCZOS).save(
+                        pathlib.Path(out) / frame.name, optimize=True
+                    )
+            for line in r.stdout.splitlines():
+                if line.startswith("News Max minute "):
+                    print(line)
             sidecar.write_text(json.dumps({"scene": name, "seed": seed, "minute": minute, "argv": extra}) + chr(10),
                                encoding="utf-8")
         bad += verdict != "ok"

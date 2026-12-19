@@ -724,6 +724,7 @@ pub fn panel(
                     .on_hover_text("Frame the Kettle Reach landing")
                     .clicked()
                 {
+                    watch.auto = false;
                     v.harbor();
                 }
                 // Jump to what is happening now: the room with the most people
@@ -759,6 +760,7 @@ pub fn panel(
                     .on_hover_text("Fly out to the whole island")
                     .clicked()
                 {
+                    watch.auto = false;
                     v.island();
                 }
                 {

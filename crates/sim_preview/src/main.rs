@@ -60,6 +60,7 @@ struct View {
     options: [bool; 11],
     event: Option<u64>,
     event_back: Vec<u64>,
+    story_room: Option<usize>,
     story_order: Option<u64>,
     story_events: Vec<sim_core::Event>,
     history: bool,
@@ -97,6 +98,7 @@ impl Default for View {
             ],
             event: None,
             event_back: Vec::new(),
+            story_room: None,
             story_order: None,
             story_events: Vec::new(),
             history: false,
@@ -348,6 +350,78 @@ fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.get(index + 1).map(String::as_str)
 }
 
+#[derive(Default)]
+struct NewsSequence {
+    start: Option<f64>,
+    index: usize,
+    last_minute: u64,
+    first_shot: Option<u64>,
+    finished_frame: Option<u32>,
+}
+
+impl NewsSequence {
+    fn capture(
+        &mut self,
+        frame: u32,
+        now: f64,
+        feed: &Feed,
+        watch: &observer::Watch,
+        commands: &mut Commands,
+        exit: &mut MessageWriter<AppExit>,
+    ) {
+        let minute = feed.view.minute;
+        if frame == 50 && feed.input.try_send(Cmd::Rate(u32::MAX)).is_ok() {
+            self.start = Some(now);
+            self.last_minute = minute;
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/news-max-start.png"));
+        }
+        if self.finished_frame.is_some_and(|end| frame >= end) {
+            exit.write(AppExit::Success);
+            return;
+        }
+        let Some(&delay) = [1., 3., 9.].get(self.index) else {
+            return;
+        };
+        if feed.view.speed == u32::MAX
+            && minute > self.last_minute
+            && self.start.is_some_and(|start| now >= start + delay)
+        {
+            let Some((event, live)) = watch.story_status() else {
+                eprintln!("News Max has no story at minute {minute}");
+                exit.write(AppExit::error());
+                return;
+            };
+            if self.index == 0 {
+                self.first_shot = Some(event);
+            } else if self.index == 1 && self.first_shot != Some(event) {
+                eprintln!("News Max changed story before the second sample at minute {minute}");
+                exit.write(AppExit::error());
+                return;
+            }
+            let phase = if live { "live" } else { "earlier" };
+            println!("News Max minute {minute}, event {event} ({phase})");
+            self.last_minute = minute;
+            self.index += 1;
+            let mut shot = commands.spawn(Screenshot::primary_window());
+            shot.observe(save_to_disk(format!("target/news-max-{}.png", self.index)));
+            if self.index == 1 {
+                shot.observe(save_to_disk("target/news.png"));
+                if let Err(error) = std::fs::create_dir_all(".pipeline-evidence") {
+                    eprintln!("Cannot prepare screenshot evidence: {error}");
+                    exit.write(AppExit::error());
+                    return;
+                }
+                shot.observe(save_to_disk(".pipeline-evidence/screenshot.png"));
+            }
+            if self.index == 3 {
+                self.finished_frame = Some(frame + 10);
+            }
+        }
+    }
+}
+
 fn capture(
     real: Res<Time<Real>>,
     mut commands: Commands,
@@ -356,6 +430,7 @@ fn capture(
     mut seen: Local<u64>,
     mut stamp: Local<u64>,
     mut capture_began: Local<Option<std::time::Duration>>,
+    mut news_sequence: Local<NewsSequence>,
     mut claimed: Local<std::collections::HashSet<String>>,
     mut v: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
@@ -541,21 +616,37 @@ fn capture(
     }
     // `--capture-news` opens the news feed with the auto-camera on and shoots it.
     if args.iter().any(|s| s == "--capture-news") {
+        let max = args.iter().any(|s| s == "--news-max");
         if *frame == 1 {
             watch.news = true;
-            watch.auto = true;
+            watch.auto = !max;
             if args.iter().any(|s| s == "--news-local") {
                 watch.show_local_news();
             }
             v.options[8] = false;
         }
-        if *frame == 50 {
-            commands
-                .spawn(Screenshot::primary_window())
-                .observe(save_to_disk("target/news.png"));
-        }
-        if *frame == 80 {
-            exit.write(AppExit::Success);
+        if max {
+            // Let the world and UI load before timing the first shot.
+            if *frame == 48 {
+                watch.auto = true;
+            }
+            news_sequence.capture(
+                *frame,
+                real.elapsed_secs_f64(),
+                &feed,
+                &watch,
+                &mut commands,
+                &mut exit,
+            );
+        } else {
+            if *frame == 50 {
+                commands
+                    .spawn(Screenshot::primary_window())
+                    .observe(save_to_disk("target/news.png"));
+            }
+            if *frame == 80 {
+                exit.write(AppExit::Success);
+            }
         }
     }
     if *frame == 1 && args.iter().any(|s| s == "--pip") {
@@ -859,6 +950,8 @@ fn speed_for_key(key: KeyCode) -> Option<u32> {
 fn control(
     mut feed: ResMut<Feed>,
     mut v: ResMut<View>,
+    mut watch: ResMut<observer::Watch>,
+    real: Res<Time<Real>>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
@@ -872,6 +965,7 @@ fn control(
     let held = |k| if keys.pressed(k) { 1.0 } else { 0.0 };
     if !v.keyboard && keys.just_pressed(KeyCode::KeyR) {
         v.reset_camera();
+        watch.auto = false;
     }
     let rot = Quat::from_rotation_y(v.yaw);
     if !v.keyboard {
@@ -892,6 +986,9 @@ fn control(
             v.zoom = v.zoom.min(38.);
         }
         if keys.just_pressed(Escape) {
+            if !v.follow {
+                watch.auto = false;
+            }
             v.inspect = false;
             v.ferry = None;
             v.room = None;
@@ -907,6 +1004,7 @@ fn control(
             pan -= Vec3::new(motion.delta.x, 0., motion.delta.y / v.tilt.sin()) / 800.;
         }
         if pan != Vec3::ZERO {
+            watch.auto = false;
             v.follow = false;
             let span = v.span;
             v.aim += rot * pan * span
@@ -915,6 +1013,7 @@ fn control(
     if !v.pointer {
         v.zoom = (v.zoom * (-scroll.delta.y.clamp(-6., 6.) * 0.16).exp()).clamp(7., 45000.)
     }
+    watch.direct(real.elapsed_secs_f64(), &feed, &mut v);
     // The boat selection expires with this exact sailing. Following then
     // continues ashore with the selected passenger.
     v.ferry = v.ferry.filter(|id| feed.fleet.live.contains_key(id));
@@ -1029,6 +1128,7 @@ mod tests {
             history: true,
             event: Some(12),
             event_back: vec![7],
+            story_room: None,
             story_order: None,
             story_events: Vec::new(),
             kind: "work".into(),
@@ -1308,10 +1408,13 @@ fn animate(
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
+    let framed_room = v.story_room.or_else(|| {
+        v.inspect
+            .then(|| v.room.unwrap_or(feed.view.poses[v.selected].room))
+    });
     for (part, wall_pose, mut vis) in &mut parts {
         let r = &d.rooms[part.room];
-        let inspecting = v.inspect
-            && d.rooms[v.room.unwrap_or(feed.view.poses[v.selected].room)].building == r.building;
+        let inspecting = framed_room.is_some_and(|room| d.rooms[room].building == r.building);
         let hide_roof = roof_cutaway::roof_hidden(
             (r.z as f32) > 0.,
             v.floor == 0,

@@ -8,7 +8,9 @@ use bevy_egui::{EguiContexts, egui};
 use sim_core::Act;
 use std::collections::BTreeMap;
 
+mod director;
 mod news;
+mod shot;
 
 /// The news feed's headlines for these events, as the panel words them.
 #[cfg(test)]
@@ -27,8 +29,7 @@ pub struct Watch {
     pub auto: bool,
     pub pip: bool,
     news_filter: Option<news::Section>,
-    /// Real seconds at which the auto-camera may move again.
-    next: f32,
+    director: director::Director,
     /// Whether bookmarks are read from and saved to `BOOKMARKS_FILE`. Off for
     /// capture runs, so a capture never depends on or changes the file.
     persist: bool,
@@ -40,6 +41,19 @@ pub struct Watch {
 }
 
 impl Watch {
+    pub fn direct(&mut self, now: f64, feed: &Feed, view: &mut View) {
+        view.story_room = None;
+        if self.auto && !view.follow && view.room.is_none() {
+            self.director.frame(now, feed, view);
+        } else {
+            self.director = director::Director::default();
+        }
+    }
+
+    pub fn story_status(&self) -> Option<(u64, bool)> {
+        self.director.status()
+    }
+
     pub fn show_local_news(&mut self) {
         self.news_filter = Some(news::Section::Local);
     }
@@ -122,20 +136,6 @@ fn clock(minute: u64) -> String {
     format!("{:02}:{:02}", minute % 1440 / 60, minute % 60)
 }
 
-/// How worth watching a published event is, or zero for housekeeping.
-fn weight(system: &str, kind: &str) -> u32 {
-    match (system, kind) {
-        ("social", "declined") => 5,
-        ("visit", "welcomed") => 20,
-
-        ("social", "accepted") => 3,
-        ("resources", _) => 2,
-        ("items", "crafted") => 3,
-        (_, "repair") | (_, "Repair") => 3,
-        _ => 0,
-    }
-}
-
 fn go(v: &mut View, feed: &Feed, who: usize) {
     v.ferry = None;
     v.room = None;
@@ -151,12 +151,10 @@ pub fn ui(
     feed: Res<Feed>,
     mut view: ResMut<View>,
     mut watch: ResMut<Watch>,
-    time: Res<Time>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let (d, f) = (&feed.data, &feed.view);
     let v = &mut *view;
-    let now = time.elapsed_secs();
     let names: Vec<&str> = d.people.iter().map(|p| p.name.as_str()).collect();
     let keys: Vec<&str> = d.rooms.iter().map(|r| r.key.as_str()).collect();
     let file = std::path::Path::new(BOOKMARKS_FILE);
@@ -166,44 +164,6 @@ pub fn ui(
             (watch.marks, watch.rooms) = read_bookmarks(file, &names, &keys);
         }
         watch.saved = (watch.marks.clone(), watch.rooms.clone());
-    }
-
-    // Auto-camera: the resident with the most notable recent events, else the
-    // fullest room of people at an activity.
-    if watch.auto && now >= watch.next {
-        let mut score = vec![0u32; d.people.len()];
-        for e in f
-            .events
-            .iter()
-            .filter(|e| f.minute.saturating_sub(e.time) <= 90)
-        {
-            let w = weight(&e.system, &e.kind);
-            score[e.actor] += w;
-            if let Some(p) = e.peer {
-                score[p] += w;
-            }
-        }
-        let mut crowd = vec![0u32; d.rooms.len()];
-        for a in &f.poses {
-            if matches!(a.act, Act::Talk | Act::Personal | Act::Work | Act::Eat) {
-                crowd[a.room] += 1;
-            }
-        }
-        for (i, a) in f.poses.iter().enumerate() {
-            score[i] += crowd[a.room] / 3;
-            // Don't stay with the same person: that is not a change of scene.
-            if v.follow && i == v.selected {
-                score[i] = score[i].saturating_sub(4);
-            }
-        }
-        if let Some((best, _)) = score
-            .iter()
-            .enumerate()
-            .max_by_key(|&(i, s)| (*s, usize::MAX - i))
-        {
-            go(v, &feed, best);
-        }
-        watch.next = now + 14.;
     }
 
     let mut open = watch.news;
@@ -235,8 +195,10 @@ pub fn ui(
             ui.label(format!("{}  {}", clock(f.minute), line.join(" · ")));
             ui.separator();
             ui.horizontal(|ui| {
-                ui.checkbox(&mut watch.auto, "Auto camera")
-                    .on_hover_text("Every 14 s go to whoever is in the most notable situation");
+                ui.checkbox(&mut watch.auto, "Follow stories")
+                    .on_hover_text(
+                        "Hold each story long enough to read it. Resident follow takes priority.",
+                    );
                 if ui.button("★ Bookmark selected").clicked() && !watch.marks.contains(&v.selected)
                 {
                     watch.marks.push(v.selected);
@@ -248,6 +210,26 @@ pub fn ui(
                     watch.rooms.push(j);
                 }
             });
+            if v.follow {
+                if v.ferry.is_some() {
+                    ui.strong("Camera locked to the ferry");
+                } else {
+                    ui.strong(format!("Camera locked to {}", d.people[v.selected].name));
+                }
+                if ui.small_button("Release camera lock").clicked() {
+                    v.follow = false;
+                    v.ferry = None;
+                }
+            } else if let Some(room) = v.room {
+                ui.strong(format!("Camera at {}", d.rooms[room].name));
+                if watch.auto && ui.small_button("Resume following stories").clicked() {
+                    v.room = None;
+                }
+            } else if watch.auto {
+                watch.director.news(ui, &feed);
+            } else {
+                ui.weak("Free camera");
+            }
             let mut drop_person = None;
             let mut drop_room = None;
             ui.horizontal_wrapped(|ui| {
@@ -339,11 +321,7 @@ pub fn ui(
                             }
                             previous = Some(section);
                         }
-                        let place = match e.payload {
-                            sim_core::Payload::Deliver { to, .. }
-                            | sim_core::Payload::Supply { to, .. } => to,
-                            _ => e.room,
-                        };
+                        let place = news::place(e);
                         let headline = news::sentence(d, e);
                         let mut text = if section == Section::Arrivals {
                             egui::RichText::new(format!("{}   {headline}", clock(e.time)))
