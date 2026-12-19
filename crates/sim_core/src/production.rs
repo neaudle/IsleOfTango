@@ -70,7 +70,7 @@ impl Sim {
     }
     /// Whether the shelf has room for another batch of this output. A tool is
     /// made one at a time; shop goods are kept stocked to a small target.
-    fn output_vacant(&self, container: Id, output: Id) -> bool {
+    pub(super) fn output_vacant(&self, container: Id, output: Id) -> bool {
         let item = &self.s.data.items[output];
         if item.category == "tool" {
             // The sledge on the bench still belongs to this workshop's stock.
@@ -104,7 +104,7 @@ impl Sim {
             .iter()
             .any(|input| self.s.data.resources[input.resource_id].edible)
     }
-    fn recipe_ready(&self, recipe: &Recipe) -> bool {
+    pub(super) fn recipe_ready(&self, recipe: &Recipe) -> bool {
         let output = recipe.output_item;
         let container = recipe.output_container;
         let has_room = self.container_load(container) + recipe.count
@@ -130,6 +130,12 @@ impl Sim {
         }) else {
             return false;
         };
+        self.craft_recipe(i, recipe_id);
+        true
+    }
+    /// Make one batch of a ready recipe: the inputs leave the stock, the
+    /// output goes on its shelf. Returns the craft event.
+    pub(super) fn craft_recipe(&mut self, i: Id, recipe_id: Id) -> u64 {
         let recipe = &self.s.data.recipes[recipe_id];
         let inputs: Vec<_> = recipe
             .inputs
@@ -186,8 +192,7 @@ impl Sim {
                 container,
             },
             vec![],
-        );
-        true
+        )
     }
     /// The outpost room a resident should work at instead of their workplace:
     /// when the shift would be spent harvesting at a far landmark and nothing
@@ -710,7 +715,7 @@ impl Sim {
             self.s.resources[j].gathered += kg;
         }
         self.s.stats.harvested[j] += kg;
-        self.log(i,
+        let event = self.log(i,
             "resources",
             "harvest",
             None,
@@ -733,6 +738,7 @@ impl Sim {
             uses_remaining,
             tool_container,
         },vec![]);
+        self.note_seasonal_harvest(i, j, event);
     }
 }
 

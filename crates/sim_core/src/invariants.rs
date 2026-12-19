@@ -743,7 +743,9 @@ impl Sim {
                     );
                 }
                 Work => a.need(
-                    agent.room == p.job || d.field_workplace(agent.room, p.job),
+                    agent.room == p.job
+                        || d.field_workplace(agent.room, p.job)
+                        || self.second_shift_host(i) == Some(agent.room),
                     Occupancy,
                     &who,
                     || {

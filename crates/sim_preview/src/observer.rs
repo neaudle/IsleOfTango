@@ -10,6 +10,15 @@ use std::collections::BTreeMap;
 
 mod news;
 
+/// The news feed's headlines for these events, as the panel words them.
+#[cfg(test)]
+pub(crate) fn news_lines(d: &sim_core::Content, events: &[sim_core::Event]) -> Vec<String> {
+    news::stories(events)
+        .into_iter()
+        .map(|(_, e)| news::sentence(d, e))
+        .collect()
+}
+
 #[derive(Resource, Default)]
 pub struct Watch {
     pub news: bool,

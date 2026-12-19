@@ -358,6 +358,7 @@ impl Sim {
                 potluck: Default::default(),
                 visits: Default::default(),
                 surge: None,
+                seasonal: Default::default(),
                 events: Default::default(),
             },
             agents,

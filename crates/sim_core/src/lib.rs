@@ -30,6 +30,7 @@ mod pastimes;
 mod persistence;
 mod potluck;
 mod production;
+mod second_trade;
 mod sites;
 mod skills;
 mod sky;
@@ -59,6 +60,7 @@ pub use invariants::{Invariant, Violation};
 pub use inventory::ItemStack;
 use layout::Index;
 pub use objects::{HANDS, ObjectAct, WORK_KIT};
+pub use second_trade::{SecondTrade, WornGear};
 pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
@@ -120,6 +122,7 @@ pub struct Sim {
     /// Regional roads derived from relief; rebuilt on restore, never saved.
     network: std::sync::Arc<geography::network::RoadNetwork>,
     surge_site: Option<surge::SurgeSite>,
+    trade_site: Option<second_trade::TradeSite>,
     fetch: Vec<Option<[u32; 8]>>,
     agents: Vec<Agent>,
     present: Vec<BTreeSet<Id>>,
@@ -199,6 +202,7 @@ impl Sim {
                 self.write_orders();
                 self.community_day(day + 1);
                 self.ecology_day(day + 1);
+                self.second_trade_day(day + 1);
                 self.daily_ns += t.elapsed().as_nanos();
             }
             if self.s.clock.now == surge_tick {

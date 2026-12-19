@@ -68,6 +68,34 @@ fn supply_caption(
     Some((load, leg))
 }
 
+/// The caption over a forager on their off-season trade: where the winter
+/// shift is, what it mends, and why they are not at their own work.
+fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(String, String)> {
+    let t = f
+        .second_trade
+        .as_ref()
+        .filter(|t| t.worker == i && t.ended.is_none())?;
+    let a = &f.poses[i];
+    let (host, home) = (&d.rooms[t.host].name, &d.rooms[t.home].name);
+    let load = match &f.second_gear {
+        Some((tool, left, uses)) => {
+            format!("Winter trade at the {host}\nThe {tool} is worn to {left} of {uses} uses")
+        }
+        None => format!(
+            "Winter trade at the {host}\nTools mended this winter: {}",
+            t.mended.len()
+        ),
+    };
+    let leg = if a.act == Act::Work && a.room == t.host {
+        format!("Mending gear at the {host}")
+    } else if a.act == Act::Travel && a.dest == t.host {
+        format!("Walking to the {host} · the {home} is bare")
+    } else {
+        format!("Off season · the {home} is bare until spring")
+    };
+    Some((load, leg))
+}
+
 fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
     let area = p.clip_rect().shrink(8.);
     let padding = egui::vec2(8., 5.);
@@ -920,9 +948,24 @@ pub fn panel(
                     && v.span > 120.
                     && supply.is_none()
                     && a.order.is_some_and(|trip| trip.lifted != u64::MAX)));
+        let on_trade_shift = f.second_trade.as_ref().is_some_and(|t| {
+            t.worker == i
+                && t.ended.is_none()
+                && ((a.act == Act::Work && a.room == t.host)
+                    || (a.act == Act::Travel && a.dest == t.host))
+        });
+        let show_trade = !v.options[2]
+            && painter.clip_rect().contains(c)
+            && ((selected && (v.follow || v.inspect))
+                || (!v.follow
+                    && !v.inspect
+                    && v.span > 120.
+                    && supply.is_none()
+                    && on_trade_shift));
         let caption = show_supply
             .then(|| supply_caption(d, f, &feed.fleet, i))
-            .flatten();
+            .flatten()
+            .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten());
         let marked = caption.is_some();
         if let Some((load, leg)) = caption {
             supply = Some((c, format!("{}\n{load}\n{leg}", d.people[i].name)));
@@ -1676,6 +1719,65 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
             });
         });
 }
+#[test]
+fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = sim.state().data.clone();
+    let leo = d.people.iter().position(|p| p.name == "Leo Orr").unwrap();
+    let host = d
+        .rooms
+        .iter()
+        .position(|r| r.key == "bay-kelp-shed")
+        .unwrap();
+    let mut captions = vec![];
+    let mut walking = None;
+    // Day 37: the trade opens at dawn and the first winter shift starts at 09:09.
+    for minute in (37 * 1440..37 * 1440 + 600).step_by(5) {
+        sim.advance(minute);
+        let f = bridge::Frame::read(&sim, leo);
+        let a = &f.poses[leo];
+        if a.act == Act::Travel && a.dest == host && walking.is_none() {
+            let (load, leg) = trade_caption(&d, &f, leo).unwrap();
+            assert!(leg.starts_with("Walking to the Kelp shed"), "{leg}");
+            walking = Some(minute);
+            captions.push(format!("{minute} {}\n{load}\n{leg}", d.people[leo].name));
+        }
+        if a.act == Act::Work && a.room == host {
+            let (load, leg) = trade_caption(&d, &f, leo).unwrap();
+            assert_eq!(
+                load,
+                "Winter trade at the Kelp shed\nThe boat grapnel is worn to 71 of 150 uses"
+            );
+            assert_eq!(leg, "Mending gear at the Kelp shed");
+            captions.push(format!("{minute} {}\n{load}\n{leg}", d.people[leo].name));
+            break;
+        }
+    }
+    assert!(
+        walking.is_some(),
+        "the caption follows the walk to the shed"
+    );
+    assert!(captions.len() == 2, "{captions:?}");
+    // Once the grapnel is mended (the shift ends at 11:24) the caption counts
+    // the work done and the news tells it.
+    sim.advance(37 * 1440 + 11 * 60 + 25);
+    let f = bridge::Frame::read(&sim, leo);
+    let (load, _) = trade_caption(&d, &f, leo).unwrap();
+    assert_eq!(
+        load,
+        "Winter trade at the Kelp shed\nTools mended this winter: 1"
+    );
+    let news: Vec<_> = crate::observer::news_lines(&d, &f.events);
+    assert!(
+        news.iter()
+            .any(|l| l.contains("mends the boat grapnel from 68 to 150 uses")),
+        "{news:?}"
+    );
+    if let Some(path) = std::env::var_os("ISLE_TRADE_CAPTIONS") {
+        std::fs::write(path, captions.join("\n\n") + "\n\n" + &news.join("\n")).unwrap();
+    }
+}
+
 #[test]
 fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     use sim_core::Place;

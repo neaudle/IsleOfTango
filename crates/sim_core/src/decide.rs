@@ -305,6 +305,11 @@ impl Provider for Shift {
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
+        // Out of season, a shift open at the second trade comes first.
+        if let Some(host) = sim.second_shift_open(i) {
+            out.add(Need::Purpose, Work, host, cx.work, None);
+            return;
+        }
         // A day at the far site is only for someone who can last it: fed well
         // enough for the walk out, the shift and the walk back, and home
         // before dark. Otherwise the shift is at the workplace.
@@ -1086,7 +1091,7 @@ impl Sim {
         let work = Step {
             need: Need::Purpose,
             act: Work,
-            to: p.job,
+            to: self.workplace(i),
         };
         let home = Step {
             need: Need::Ease,
@@ -1158,7 +1163,14 @@ impl Sim {
         } else {
             -30
         };
-        let work = shift + self.work_supply_adjustment_for(i, p.job);
+        // An open second-trade shift is a batch ready to make, as at a
+        // resident's own bench.
+        let work = shift
+            + if self.second_shift_open(i).is_some() {
+                45
+            } else {
+                self.work_supply_adjustment_for(i, p.job)
+            };
         Ctx {
             i,
             a,

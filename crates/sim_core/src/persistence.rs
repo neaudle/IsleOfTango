@@ -227,6 +227,7 @@ impl Sim {
             network: std::sync::Arc::new(network),
             fetch,
             surge_site: surge::SurgeSite::new(&s.data),
+            trade_site: second_trade::TradeSite::new(&s.data),
             s,
             agents,
             present,

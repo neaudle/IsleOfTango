@@ -799,6 +799,8 @@ pub struct State {
     pub(super) visits: BTreeMap<Id, visits::Visit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) surge: Option<surge::Surge>,
+    #[serde(default, skip_serializing_if = "second_trade::Seasonal::is_empty")]
+    pub(super) seasonal: second_trade::Seasonal,
 }
 
 fn is_zero(x: &i32) -> bool {

@@ -64,6 +64,16 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    /// A forager's off-season trade: `home` is the gathering workplace, `host`
+    /// the indoor one whose worn tool `thing` is mended with `inputs` (resource,
+    /// kg) taken from the store, leaving it `left` uses.
+    SecondTrade {
+        home: Id,
+        host: Id,
+        thing: Option<u32>,
+        inputs: Vec<(Id, usize)>,
+        left: i32,
+    },
     Surge {
         apron: Id,
         starts: Minute,

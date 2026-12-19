@@ -396,7 +396,13 @@ impl Sim {
         }
         self.pause_refit(i);
         self.lapse_repair(i);
-        if act == Work {
+        if act == Work && self.second_shift_host(i) == Some(to) {
+            // A second-trade shift makes the host's batch and is paid. It
+            // teaches no specialty and borrows none of the host's tools.
+            self.log_duty(i, d as u64);
+            self.work_second_shift(i, to);
+            self.pay_work(i);
+        } else if act == Work {
             self.apprentice(i, to, d as u64);
             self.log_duty(i, d as u64);
             self.complete_work(i, to);
@@ -711,7 +717,11 @@ impl Sim {
             }
             Sleep => self.s.data.bodies[p.body].sleep,
             Work => {
-                assert!(here == p.job || self.s.data.field_workplace(here, p.job));
+                assert!(
+                    here == p.job
+                        || self.s.data.field_workplace(here, p.job)
+                        || self.second_shift_host(i) == Some(here)
+                );
                 // The shift is spent on one of the workplace's duties, which
                 // sets how long it runs.
                 let duty = self.pick_duty(i, here);
