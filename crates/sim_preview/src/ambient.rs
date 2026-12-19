@@ -332,6 +332,7 @@ pub fn surge(
 pub fn dampen(
     feed: Res<Feed>,
     time: Res<Time>,
+    view: Res<crate::View>,
     mut damp: ResMut<Damp>,
     paint_map: Option<ResMut<crate::terrain::GroundPaint>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -378,12 +379,60 @@ pub fn dampen(
             p.weather(c);
         }
     }
-    if let Some(m) = materials.get_mut(&damp.drop) {
-        m.base_color = if cold {
-            Color::srgba(1., 1., 1., 0.9)
+    // Drops only show the light there is to catch: dim them at night so the
+    // rain never outshines the lamps.
+    let minute = if view.atmosphere {
+        f.minute
+    } else {
+        172 * 1440 + 660
+    };
+    let m = crate::style::mood(
+        solar_elevation(minute),
+        view.atmosphere.then_some(&f.weather),
+    );
+    let lit = drop_light(&m);
+    if let Some(mat) = materials.get_mut(&damp.drop) {
+        let (rgb, alpha) = if cold {
+            ([1., 1., 1.], 0.9)
         } else {
-            Color::srgba(0.75, 0.85, 0.95, 0.45)
+            ([0.75, 0.85, 0.95], 0.45)
         };
+        mat.base_color = Color::srgba(rgb[0] * lit, rgb[1] * lit, rgb[2] * lit, alpha * lit);
+    }
+}
+
+/// How much of their daytime colour and alpha falling drops keep, from the
+/// `Mood`'s daylight and fill: 1 by day, a quarter to a third at night, where
+/// only the cool fill (moonlight, brighter under cloud) catches them.
+pub fn drop_light(m: &crate::style::Mood) -> f32 {
+    let lum = |c: Color| {
+        let c = c.to_linear();
+        0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue
+    };
+    // The fill against the clear daytime fill colour.
+    let fill = (lum(m.fill) / lum(crate::style::raw(0xb4c8f6))).clamp(0., 1.);
+    let day = m.day.clamp(0., 1.);
+    (0.12 + 0.88 * day + 0.3 * fill * (1. - day)).min(1.)
+}
+
+#[test]
+fn night_rain_is_dim() {
+    use crate::style::mood;
+    let wet = sim_core::Weather {
+        celsius: 8,
+        wind_kmh: 20,
+        fog: false,
+        precip: true,
+    };
+    for w in [None, Some(&wet)] {
+        let noon = drop_light(&mood(0.9, w));
+        let night = drop_light(&mood(-0.6, w));
+        assert!(noon > 0.95, "daytime drops keep their colour: {noon}");
+        assert!(
+            night <= noon * 0.4,
+            "night rain alpha {night} should be at most 40% of day {noon}"
+        );
+        assert!(night > 0.1, "night rain still shows: {night}");
     }
 }
 

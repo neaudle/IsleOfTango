@@ -10,6 +10,34 @@ use bevy::prelude::*;
 
 const SPACING: f32 = 38.;
 const HEIGHT: f32 = 8.;
+/// How far from a building door or a street junction a street lamp may
+/// stand. Further out the poles carry wires only, so the open moor stays dark.
+const LAMP_REACH: f32 = 40.;
+/// Radius of the light pool a lamp throws on the road, in metres.
+const POOL_RADIUS: f32 = 3.5;
+/// Peak strength of the pool at its centre, fading to nothing at the rim.
+const POOL_ALPHA: f32 = 0.275;
+
+/// Whether a pole at `pole` (world x, z) gets a street lamp: only within
+/// `LAMP_REACH` of a building door or a street junction.
+pub(crate) fn lamp_wanted(pole: Vec2, doors: &[Vec2], junctions: &[Vec2]) -> bool {
+    doors
+        .iter()
+        .chain(junctions)
+        .any(|p| p.distance_squared(pole) <= LAMP_REACH * LAMP_REACH)
+}
+
+/// Points where three or more street ends meet (world x, z).
+fn junctions(ends: &[Vec2]) -> Vec<Vec2> {
+    let mut out: Vec<Vec2> = vec![];
+    for p in ends {
+        let meeting = ends.iter().filter(|q| q.distance_squared(*p) < 1.).count();
+        if meeting >= 3 && !out.iter().any(|q| q.distance_squared(*p) < 1.) {
+            out.push(*p);
+        }
+    }
+    out
+}
 
 #[derive(Default)]
 pub(crate) struct Soup {
@@ -96,6 +124,39 @@ impl Soup {
     }
 }
 
+/// Pool strength at fractions of the radius: full at the centre, a soft
+/// shoulder halfway out and zero at the rim. Additive blending multiplies the
+/// colour by this alpha, so the edge vanishes into the road.
+const POOL_RINGS: [(f32, f32); 3] = [(0., 1.), (0.5, 0.35), (1., 0.)];
+
+/// One light pool centred on `c`, as a fan with a middle ring.
+fn pool(soup: &mut Soup, c: Vec3) {
+    let seg = 16u32;
+    let centre = soup.pos.len() as u32;
+    soup.pos.push(c.to_array());
+    soup.nor.push([0., 1., 0.]);
+    soup.col.push([1., 1., 1., POOL_RINGS[0].1]);
+    for &(r, a) in &POOL_RINGS[1..] {
+        for s in 0..seg {
+            let t = s as f32 / seg as f32 * std::f32::consts::TAU;
+            soup.pos.push([
+                c.x + t.cos() * POOL_RADIUS * r,
+                c.y,
+                c.z + t.sin() * POOL_RADIUS * r,
+            ]);
+            soup.nor.push([0., 1., 0.]);
+            soup.col.push([a, a, a, a]);
+        }
+    }
+    let (inner, outer) = (centre + 1, centre + 1 + seg);
+    for s in 0..seg {
+        let n = (s + 1) % seg;
+        soup.idx.extend([centre, inner + n, inner + s]);
+        soup.idx.extend([inner + s, inner + n, outer + n]);
+        soup.idx.extend([inner + s, outer + n, outer + s]);
+    }
+}
+
 #[derive(Resource)]
 pub struct Lamps(Handle<StandardMaterial>, Handle<StandardMaterial>);
 
@@ -112,6 +173,19 @@ pub fn build(
         Soup::default(),
         Soup::default(),
     );
+    let flat2 = |v: Vec3| Vec2::new(v.x, v.z);
+    let doors: Vec<Vec2> = (0..feed.data.rooms.len())
+        .filter_map(|j| feed.data.door(j))
+        .map(|xyz| flat2(world(xyz)))
+        .collect();
+    let ends: Vec<Vec2> = feed
+        .data
+        .streets()
+        .iter()
+        .filter(|s| s.road)
+        .flat_map(|s| [flat2(world(s.a)), flat2(world(s.b))])
+        .collect();
+    let junctions = junctions(&ends);
     for (id, street) in feed.data.streets().iter().enumerate() {
         if !street.road || street.trail {
             continue;
@@ -142,7 +216,7 @@ pub fn build(
                 rgb(0x3a3029),
             );
             tops.push(top - Vec3::Y * 0.5);
-            if k % 2 == 1 {
+            if k % 2 == 1 && lamp_wanted(flat2(foot), &doors, &junctions) {
                 // A street lamp on a short bracket toward the road.
                 let toward = -side.normalize_or_zero();
                 let head = top - Vec3::Y * 1.0 + toward * 1.7;
@@ -153,25 +227,12 @@ pub fn build(
                     arm,
                     rgb(0xf3e6bf),
                 );
-                // The pool of light it throws on the road.
+                // The pool of light it throws on the road: bright under the
+                // lamp, fading through a middle ring to nothing at the rim.
                 let gy = crate::terrain::surface(&feed.ground, head.x as f64, head.z as f64).max(0.)
                     as f32
                     + 0.5;
-                let c = pools.pos.len() as u32;
-                pools.pos.push([head.x, gy, head.z]);
-                pools.nor.push([0., 1., 0.]);
-                pools.col.push([1., 1., 1., 1.]);
-                for s in 0..=14 {
-                    let t = s as f32 / 14. * std::f32::consts::TAU;
-                    pools
-                        .pos
-                        .push([head.x + t.cos() * 7., gy, head.z + t.sin() * 7.]);
-                    pools.nor.push([0., 1., 0.]);
-                    pools.col.push([1., 1., 1., 0.]);
-                    if s > 0 {
-                        pools.idx.extend([c, c + s as u32 + 1, c + s as u32]);
-                    }
-                }
+                pool(&mut pools, Vec3::new(head.x, gy, head.z));
                 poles.boxed(
                     head + Vec3::Y * 0.05,
                     Vec3::new(0.38, 0.05, 0.28),
@@ -257,6 +318,49 @@ pub fn glow(
         m.emissive = LinearRgba::rgb(7., 5.6, 3.2) * on;
     }
     if let Some(m) = materials.get_mut(&lamps.1) {
-        m.base_color = Color::linear_rgba(1., 0.72, 0.38, 0.55 * on);
+        m.base_color = Color::linear_rgba(1., 0.72, 0.38, POOL_ALPHA * on);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lamp_only_near_doors() {
+        let door = Vec2::new(0., 0.);
+        let junction = Vec2::new(500., 0.);
+        assert!(!lamp_wanted(Vec2::new(0., 100.), &[door], &[junction]));
+        assert!(!lamp_wanted(Vec2::new(500., 100.), &[door], &[junction]));
+        assert!(lamp_wanted(Vec2::new(20., 0.), &[door], &[junction]));
+        assert!(lamp_wanted(Vec2::new(500., 20.), &[door], &[junction]));
+        assert!(!lamp_wanted(Vec2::new(20., 0.), &[], &[]));
+    }
+
+    #[test]
+    fn junctions_need_three_ends() {
+        let ends = [
+            Vec2::ZERO,
+            Vec2::ZERO,
+            Vec2::new(50., 0.),
+            Vec2::new(50., 0.),
+            Vec2::new(50., 0.2),
+        ];
+        assert_eq!(junctions(&ends), vec![Vec2::new(50., 0.)]);
+    }
+
+    #[test]
+    fn pools_are_half_size_and_fade_to_nothing() {
+        // Previously 7 m across the radius at alpha 0.55.
+        assert!(POOL_RADIUS <= 7. / 2. && POOL_ALPHA <= 0.55 / 2.);
+        let mut soup = Soup::default();
+        pool(&mut soup, Vec3::ZERO);
+        for (p, c) in soup.pos.iter().zip(&soup.col) {
+            let r = Vec2::new(p[0], p[2]).length();
+            assert!(r <= POOL_RADIUS + 1e-4);
+            if r > POOL_RADIUS - 1e-3 {
+                assert_eq!(*c, [0., 0., 0., 0.], "rim must be dark");
+            }
+        }
     }
 }

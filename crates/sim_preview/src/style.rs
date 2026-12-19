@@ -34,7 +34,8 @@ pub const COATS: [u32; 7] = [
 /// Light that people make: window panes, the spill under them, pier lamps.
 /// The only warm things left on the island after dark.
 pub const LAMP: u32 = 0xffc866;
-pub const LAMP_SPILL_ALPHA: f32 = 0.16;
+/// Strength of the window light added to the ground beside a lit house.
+pub const LAMP_SPILL_ALPHA: f32 = 0.08;
 /// Fresh water shares the sea's shallow teal so streams and coves read as one.
 pub const FRESH_WATER: u32 = 0x3fa3a0;
 

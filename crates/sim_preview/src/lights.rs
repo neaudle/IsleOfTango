@@ -29,7 +29,9 @@ pub fn build(
         base_color: crate::style::raw(crate::style::LAMP)
             .with_alpha(crate::style::LAMP_SPILL_ALPHA),
         unlit: true,
-        alpha_mode: AlphaMode::Blend,
+        // Added to the ground like the street lamp pools, so it brightens
+        // what is there instead of laying an opaque pad over it.
+        alpha_mode: AlphaMode::Add,
         ..default()
     });
     for (j, r) in d.rooms.iter().enumerate() {
@@ -41,14 +43,15 @@ pub fn build(
         // Window light falling on the ground on both long sides, so a lit
         // house still reads from far away.
         for z in [-1., 1.] {
-            let at = center(r) + q * Vec3::new(0., 0.06, z * (l / 2. + 4.5));
+            let (across, out) = spill_size(w);
+            let at = center(r) + q * Vec3::new(0., 0.06, z * (l / 2. + out / 2. + 1.));
             commands.spawn((
                 Glow(j),
                 Mesh3d(disc.clone()),
                 MeshMaterial3d(spill.clone()),
                 Transform::from_translation(at)
                     .with_rotation(q)
-                    .with_scale(Vec3::new(w * 0.9, 0.3, 14.)),
+                    .with_scale(Vec3::new(across, 0.3, out)),
                 Visibility::Hidden,
                 NotShadowCaster,
             ));
@@ -69,6 +72,21 @@ pub fn build(
             }
         }
     }
+}
+
+/// The window spill's footprint beside a wall `w` metres long: (along the
+/// wall, out from it). Half the earlier `w * 0.9` by 14 m.
+fn spill_size(w: f32) -> (f32, f32) {
+    (w * 0.45, 7.)
+}
+
+#[test]
+fn window_spill_is_half_size_and_alpha() {
+    for w in [4., 8., 16.] {
+        let (across, out) = spill_size(w);
+        assert!(across <= w * 0.9 / 2. && out <= 14. / 2.);
+    }
+    assert!(crate::style::LAMP_SPILL_ALPHA <= 0.16 / 2.);
 }
 
 pub fn shine(feed: Res<Feed>, mut panes: Query<(&Glow, &mut Visibility)>) {
