@@ -1892,36 +1892,60 @@ fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let d = sim.state().data.clone();
     let person = |name: &str| d.people.iter().position(|p| p.name == name).unwrap();
-    let (zoe, lin) = (person("Zoe Hill"), person("Lin Oka"));
-    // Day 37, 12:00: Sue Ware has told Lin whose the spectacles are (07:58),
-    // and Lin has not yet left them at the Market (12:34).
-    sim.advance(37 * 1440 + 12 * 60);
-    let f = bridge::Frame::read(&sim, lin);
-    let (load, leg) = lost_caption(&d, &f, lin).unwrap();
+    let (owner, finder) = (person("Jen Hsu"), person("Sid Vale"));
+    let witness = person("Pia Vale");
+    let deadline = 40 * 1440;
+    let serial = loop {
+        if let Some(find) = sim.lost_find().filter(|find| {
+            find.stage == sim_core::FindStage::Found
+                && find.owner == owner
+                && find.finder == Some(finder)
+                && find.named_by == Some(witness)
+        }) {
+            break find.thing;
+        }
+        let now = sim.state().clock.now;
+        assert!(
+            now < deadline,
+            "the witness never identified the owner to the finder"
+        );
+        sim.advance(now + 1);
+    };
+    let f = bridge::Frame::read(&sim, finder);
+    let (load, leg) = lost_caption(&d, &f, finder).unwrap();
     assert_eq!(
         load,
-        "Carrying Zoe Hill's reading spectacles\nSue Ware saw them set down at the Market"
+        "Carrying Jen Hsu's reading spectacles\nPia Vale saw them set down at the Market"
     );
-    assert_eq!(leg, "Taking them back to Zoe Hill");
-    assert!(lost_caption(&d, &f, zoe).is_none());
-    // Day 38, 14:52: Zoe takes them out of the Market tool cabinet.
-    sim.advance(38 * 1440 + 14 * 60 + 53);
-    let f = bridge::Frame::read(&sim, zoe);
-    let (load, leg) = lost_caption(&d, &f, zoe).unwrap();
+    assert_eq!(leg, "Taking them back to Jen Hsu");
+    assert!(lost_caption(&d, &f, owner).is_none());
+    let collected = loop {
+        if let Some(find) = sim.lost_find().filter(|find| {
+            find.thing == serial
+                && find.stage == sim_core::FindStage::Closed(sim_core::FindEnd::Collected)
+        }) {
+            break find.closed_at;
+        }
+        let now = sim.state().clock.now;
+        assert!(now < deadline, "the owner never collected the spectacles");
+        sim.advance(now + 1);
+    };
+    let f = bridge::Frame::read(&sim, owner);
+    let (load, leg) = lost_caption(&d, &f, owner).unwrap();
     assert_eq!(
         load,
-        "Collected the reading spectacles from the Market tool cabinet\nleft there by Lin Oka"
+        "Collected the reading spectacles from the Market tool cabinet\nleft there by Sid Vale"
     );
-    assert_eq!(leg, "Sue Ware had seen whose they were");
+    assert_eq!(leg, "Pia Vale had seen whose they were");
     let news = crate::observer::news_lines(&d, &f.events);
     assert!(
         news.iter()
-            .any(|l| l.contains("Zoe Hill found their reading spectacles waiting")),
+            .any(|l| l.contains("Jen Hsu found their reading spectacles waiting")),
         "{news:?}"
     );
-    sim.advance(38 * 1440 + 14 * 60 + 52 + LOST_AFTERGLOW + 1);
-    let f = bridge::Frame::read(&sim, zoe);
-    assert!(lost_caption(&d, &f, zoe).is_none(), "the caption fades");
+    sim.advance(collected + LOST_AFTERGLOW + 1);
+    let f = bridge::Frame::read(&sim, owner);
+    assert!(lost_caption(&d, &f, owner).is_none(), "the caption fades");
 }
 
 #[test]
@@ -1936,10 +1960,8 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         .unwrap();
     let mut captions = vec![];
     let mut walking = None;
-    // Day 36: the trade opens at dawn and the first winter shift starts at
-    // 08:40. (Day 37 at 09:09 before reading spectacles and their
-    // lost-and-found talks shifted the seed's timing.)
-    for minute in (36 * 1440..36 * 1440 + 600).step_by(5) {
+    let deadline = 40 * 1440;
+    for minute in (36 * 1440..deadline).step_by(5) {
         sim.advance(minute);
         let f = bridge::Frame::read(&sim, leo);
         let a = &f.poses[leo];
@@ -1965,10 +1987,14 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         "the caption follows the walk to the shed"
     );
     assert!(captions.len() == 2, "{captions:?}");
-    // Once the grapnel is mended (the first shift is cut short to help a
-    // neighbour; the second ends at 13:07) the caption counts the work done
-    // and the news tells it.
-    sim.advance(36 * 1440 + 13 * 60 + 8);
+    while sim
+        .second_trade()
+        .is_none_or(|trade| trade.mended.is_empty())
+    {
+        let now = sim.state().clock.now;
+        assert!(now < deadline, "Leo never mended the grapnel");
+        sim.advance(now + 1);
+    }
     let f = bridge::Frame::read(&sim, leo);
     let (load, _) = trade_caption(&d, &f, leo).unwrap();
     assert_eq!(

@@ -1219,7 +1219,10 @@ impl Sim {
         if let Some(plan) = self.workshop_plan(i) {
             return standing("workshop", plan);
         }
+        // Older saves can carry a room-advice walk whose meeting was
+        // rechecked and declined before ordinary decisions resumed.
         if let Some(plan) = self.get(i).plan.clone()
+            && plan.act != Wait
             && (plan.act != MendBoat || self.harbor_repair_offer(i).is_some())
         {
             return standing("queued", plan);

@@ -157,17 +157,22 @@ impl Sim {
 
 #[test]
 fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
-    // Seed 2: a sailor's report at minute 31265 (re-pinned from seed 17 when
-    // reading spectacles and their lost-and-found talks shifted that seed's
-    // timing; the behaviour asserted is unchanged).
     let mut heard = Sim::new(2, VILLAGE);
-    heard.advance(31_265);
-    let report = heard
-        .s
-        .events
-        .iter()
-        .find(|e| e.kind == "harbor account")
-        .unwrap();
+    let report = loop {
+        let now = heard.s.clock.now;
+        assert!(now < 40 * 1440, "no grounded-skiff report by day 40");
+        heard.advance(now + 1);
+        if let Some(report) = heard
+            .s
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.time > now)
+            .find(|e| matches!(e.payload, Payload::HarborAccount { .. }))
+        {
+            break report;
+        }
+    };
     let Payload::HarborAccount {
         boat,
         fault,
@@ -210,27 +215,38 @@ fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
     let (state, mut agents) = heard.snapshot();
     agents[listener].harbor_account = None;
     let mut unheard = Sim::restore(state, agents).unwrap();
-    for sim in [&mut heard, &mut unheard] {
-        sim.advance(31_281);
-    }
-    let choice = heard
-        .s
-        .events
-        .iter()
-        .find(|e| {
-            e.actor == listener
-                && e.time == 31_281
-                && matches!(&e.payload, Payload::Decision(plan) if plan.act == MendBoat)
-        })
-        .unwrap();
+    let deadline = heard.s.clock.now + FRESH_MINUTES;
+    let choice = loop {
+        let now = heard.s.clock.now;
+        assert!(
+            now < deadline,
+            "listener never chose to mend the grounded skiff"
+        );
+        heard.advance(now + 1);
+        if let Some(choice) = heard
+            .s
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.time > now)
+            .find(|e| {
+                e.actor == listener
+                    && matches!(&e.payload, Payload::Decision(plan) if plan.act == MendBoat)
+            })
+        {
+            break choice;
+        }
+    };
     assert!(choice.parents.contains(&report_id));
+    let choice_time = choice.time;
+    unheard.advance(choice_time);
     assert!(unheard.s.events.iter().any(|e| {
         e.actor == listener
-            && e.time == 31_281
+            && e.time == choice_time
             && matches!(&e.payload, Payload::Decision(plan) if plan.act != MendBoat)
     }));
 
-    heard.advance(31_400);
+    heard.advance(choice_time + 119);
     assert!(heard.s.events.iter().any(|e| {
         e.actor == listener && e.parents.contains(&report_id)
             && matches!(e.payload, Payload::Mend { thing, fault: Some(k), .. } if (thing, k) == (boat, fault))
