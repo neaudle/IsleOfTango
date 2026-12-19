@@ -1,5 +1,6 @@
 mod activity;
 mod ambient;
+mod args;
 mod boat;
 mod bridge;
 mod cc0;
@@ -129,10 +130,19 @@ impl View {
     }
 }
 fn main() {
-    let seed = match std::env::args().nth(1).as_deref() {
-        Some("random") => rand::random_range(1..=999_999_999),
-        Some(value) => value.parse().unwrap_or(42),
-        None => 42,
+    let given: Vec<String> = std::env::args().skip(1).collect();
+    let seed = match args::parse_launch(&given) {
+        args::Launch::Run(args::Seed::Fixed(seed)) => seed,
+        args::Launch::Run(args::Seed::Random) => rand::random_range(1..=999_999_999),
+        args::Launch::Help => {
+            print!("{}", args::HELP);
+            std::process::exit(0);
+        }
+        args::Launch::BadSeed(value) => {
+            eprintln!("not a seed: {value}");
+            eprintln!("{}", args::USAGE);
+            std::process::exit(2);
+        }
     };
     let mut args = std::env::args();
     let minute = if args.any(|s| s == "--minute") {

@@ -1,0 +1,206 @@
+//! The preview's command line: the seed in the first argument, `--help`, and
+//! the help text that names every flag the preview reads.
+
+/// The seed used when none is given, or when the first argument is a flag.
+pub const DEFAULT_SEED: u64 = 42;
+
+/// What the first argument asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Seed {
+    /// Use this seed.
+    Fixed(u64),
+    /// Pick a random seed.
+    Random,
+}
+
+/// What the command line asks the preview to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Launch {
+    /// Open the window with this seed.
+    Run(Seed),
+    /// Print the help text and exit 0.
+    Help,
+    /// The first argument is neither a seed nor a flag; print it and exit 2.
+    BadSeed(String),
+}
+
+/// Reads the arguments after the program name. `--help` or `-h` anywhere asks
+/// for help. Otherwise no argument gives 42, `random` a random seed, a whole
+/// number that seed, and a first argument starting with `--` gives 42 (capture
+/// commands run that way). Anything else is a mistyped seed.
+pub fn parse_launch(args: &[String]) -> Launch {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        return Launch::Help;
+    }
+    match args.first().map(String::as_str) {
+        None => Launch::Run(Seed::Fixed(DEFAULT_SEED)),
+        Some("random") => Launch::Run(Seed::Random),
+        Some(flag) if flag.starts_with("--") => Launch::Run(Seed::Fixed(DEFAULT_SEED)),
+        Some(value) => match value.parse::<u64>() {
+            Ok(seed) => Launch::Run(Seed::Fixed(seed)),
+            Err(_) => Launch::BadSeed(value.to_string()),
+        },
+    }
+}
+
+/// The short usage printed after a mistyped seed.
+pub const USAGE: &str = "usage: sim_preview [SEED | random] [FLAGS...]
+       sim_preview --help    lists the controls and every flag";
+
+/// The full `--help` text.
+pub const HELP: &str = "Isle of Tango preview: draws one island and runs its residents.
+
+usage: sim_preview [SEED | random] [FLAGS...]
+
+Seed (first argument):
+  (none)        seed 42
+  NUMBER        that seed, a whole number such as 7 or 123456
+  random        a random seed, printed at start
+  --FLAG ...    a first argument that is a flag keeps seed 42
+
+Controls:
+  Space         start or pause the island
+  Right arrow   step one minute while paused
+  W A S D       pan the camera; middle mouse drag also pans
+  Q / E         turn the camera
+  Up / Down     tilt the camera
+  Mouse wheel   zoom
+  Click         select a resident to see what they are doing
+  R             reset the camera
+  F9            switch the ground between generated and photo detail
+  F12           save a screenshot to target/tango-FRAME.png
+
+General flags:
+  -h, --help                 print this help and exit
+  --minute M                 start at simulated minute M (default 5060)
+  --force-rain               draw rain even when the weather is dry
+  --force-snow               draw rain or snow as snow even when it is warm
+  --plain                    no rain streaks; with --capture-resident also survey light and no labels
+  --no-flora                 skip the generated shrub and grass patches
+  --no-models                skip the scattered kit models (rocks, bushes, flowers)
+  --pip                      open the picture-in-picture view at start
+
+Capture flags (save a PNG under target/ and exit):
+  --capture                  tour of set views, saved as target/tango-FRAME.png
+  --capture-town X Z SPAN    town view centred on X,Z, SPAN metres across (target/town.png)
+  --capture-room N           inside room N (target/room.png)
+  --capture-building KIND N SPAN [YAW]
+                             the Nth ground-floor room whose building matches KIND
+                             (\"home\" = has beds, \"any\" = all), SPAN metres, optional yaw
+  --capture-resident N       follow resident N (target/resident.png)
+    --close                  close-up camera at eye level
+    --behind                 with --close, look from behind the resident
+    --sequence               save a frame every 12 at 20x speed (target/seq-NNN.png)
+  --capture-harbor           the harbour (target/harbor.png)
+  --capture-roads            top-down road map (target/roads.png)
+  --capture-chart            the island chart (target/chart.png)
+  --capture-news             the news feed with the auto-camera (target/news.png)
+
+Diagnostic flags (print text and exit):
+  --list-carriers            residents carrying goods and residents at a pastime
+  --list-events              count of kernel events by system and kind
+  --scan-social              print residents walking together and groups talking
+  --trace-resident N         print each change in resident N's act, room or bag
+  --until M                  with --scan-social or --trace-resident, stop at minute M
+";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn preview_args_no_argument_gives_42() {
+        assert_eq!(parse_launch(&[]), Launch::Run(Seed::Fixed(42)));
+    }
+
+    #[test]
+    fn preview_args_number_gives_that_seed() {
+        assert_eq!(parse_launch(&args(&["42"])), Launch::Run(Seed::Fixed(42)));
+        assert_eq!(
+            parse_launch(&args(&["123456789", "--capture"])),
+            Launch::Run(Seed::Fixed(123_456_789))
+        );
+    }
+
+    #[test]
+    fn preview_args_random_asks_for_a_random_seed() {
+        assert_eq!(parse_launch(&args(&["random"])), Launch::Run(Seed::Random));
+    }
+
+    #[test]
+    fn preview_args_flag_first_gives_42() {
+        assert_eq!(
+            parse_launch(&args(&["--capture-town", "600", "400", "1800"])),
+            Launch::Run(Seed::Fixed(42))
+        );
+        assert_eq!(
+            parse_launch(&args(&["--minute", "900"])),
+            Launch::Run(Seed::Fixed(42))
+        );
+    }
+
+    #[test]
+    fn preview_args_mistyped_seed_is_rejected() {
+        assert_eq!(
+            parse_launch(&args(&["4z"])),
+            Launch::BadSeed("4z".to_string())
+        );
+        assert_eq!(
+            parse_launch(&args(&["-5"])),
+            Launch::BadSeed("-5".to_string())
+        );
+        assert_eq!(
+            parse_launch(&args(&["Random"])),
+            Launch::BadSeed("Random".to_string())
+        );
+    }
+
+    #[test]
+    fn preview_args_help_wins_anywhere() {
+        assert_eq!(parse_launch(&args(&["--help"])), Launch::Help);
+        assert_eq!(parse_launch(&args(&["-h"])), Launch::Help);
+        assert_eq!(parse_launch(&args(&["4z", "--help"])), Launch::Help);
+        assert_eq!(parse_launch(&args(&["7", "-h"])), Launch::Help);
+    }
+
+    /// Every `"--flag"` string literal the preview's sources compare arguments
+    /// with must appear in the help text, so a new flag cannot hide.
+    #[test]
+    fn preview_args_help_names_every_flag_the_sources_read() {
+        let sources = [
+            include_str!("main.rs"),
+            include_str!("ambient.rs"),
+            include_str!("flora.rs"),
+            include_str!("kenney.rs"),
+            include_str!("cc0.rs"),
+            include_str!("observer.rs"),
+            include_str!("pip.rs"),
+            include_str!("panel.rs"),
+            include_str!("bridge.rs"),
+        ];
+        let mut flags = Vec::new();
+        for src in sources {
+            for piece in src.split('"').skip(1).step_by(2) {
+                let name = piece.trim_start_matches("--");
+                if piece.starts_with("--")
+                    && !name.is_empty()
+                    && name.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+                    && !name.ends_with('-')
+                {
+                    flags.push(piece.to_string());
+                }
+            }
+        }
+        assert!(flags.len() >= 20, "found only {flags:?}");
+        for flag in flags {
+            let listed = HELP
+                .split(|c: char| c.is_whitespace() || c == ',')
+                .any(|word| word == flag);
+            assert!(listed, "--help does not list {flag}");
+        }
+    }
+}
