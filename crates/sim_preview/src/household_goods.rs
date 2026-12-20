@@ -178,6 +178,13 @@ pub fn stock(feed: Res<Feed>, mut shown: Query<(&HouseholdGood, &mut Visibility)
 fn every_household_good_has_an_item_and_a_home() {
     let feed = Feed::at(42, 0);
     let data = &feed.data;
+    const GROWN: [&str; 2] = ["salad-greens", "green-salad"];
+    for key in GROWN {
+        assert!(
+            GOODS.iter().any(|(good, _)| *good == key),
+            "{key} not a good"
+        );
+    }
     for (key, _) in GOODS {
         assert!(data.item_id(key).is_some(), "{key} missing");
     }
@@ -195,9 +202,11 @@ fn every_household_good_has_an_item_and_a_home() {
             );
         }
     }
-    // Seed 42 starts with some of every good on hand somewhere in a home.
+    // Seed 42 starts with some of every stocked good on hand somewhere in a
+    // home. Greens and salad are only ever grown: the default world has no
+    // grow bed (`sim_core::greenhouse`), so no home can hold them at the start.
     let held: Vec<_> = homes.iter().flat_map(|(_, stores, _)| stores).collect();
-    for (key, _) in GOODS {
+    for (key, _) in GOODS.iter().filter(|(key, _)| !GROWN.contains(key)) {
         let item = data.item_id(key).unwrap();
         assert!(
             feed.view
