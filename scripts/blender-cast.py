@@ -590,11 +590,16 @@ def dragon(mech=False):
         f.ball("head", eye + normal * 0.040 + UP * 0.008, (0.005, 0.005, 0.005), cream, "head")
         f.ball("head", hc + V((s * 0.052, 0.001, 0.355)), (0.009, 0.006, 0.009), "ink", "head")
     if mech:
-        spindle_armor(f, j, hc, lean, hip)
+        # Overlay lofts may update bone tips in Figure; keep the base rest
+        # rig unchanged for future skinning as well as current rigid pivots.
+        rest_bones = {name: [head.copy(), tip.copy(), parent]
+                      for name, (head, tip, parent) in f.bones.items()}
+        spindle_armor(f, hc, lean, hip)
+        f.bones = rest_bones
     return f
 
 
-def spindle_armor(f, joints, head, lean, hip):
+def spindle_armor(f, head, lean, hip):
     """A salvage frame, built onto the dragon pivots rather than replacing them."""
     metal, dark, copper = "hex:4b7478", "hex:1c272d", "hex:c87b4d"
     enamel, glass = "hex:c8c5aa", "hex:81d6c1"
