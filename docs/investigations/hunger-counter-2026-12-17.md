@@ -77,9 +77,7 @@ Not merged. `crates/sim_core/src/planning.rs` keeps the if/else, and
 `a_portion_in_hand_is_the_only_meal_its_carrier_is_offered` pins it: an evening
 that owes a breakfast offers a fed resident exactly one meal, the one in hand,
 while the same resident with empty hands is offered exactly one, the counter.
-The tested rule is kept as a local, uncommitted patch -
-`evidence/cline-hunger/counter-alongside-planning.patch`, in the git-ignored
-`evidence/` - and the regression fails when it is applied.
+The rejected change was tested as a local patch, not shipped. Applying it made the regression test fail.
 
 ## Reproducing
 
@@ -87,15 +85,10 @@ The tested rule is kept as a local, uncommitted patch -
 cargo run --release -p sim_cli --example hunger -- 42 365
 cargo run --release -p sim_cli -- --seed 42 --days 30 --report --audit
 cargo test --release -p sim_core a_portion_in_hand
-git apply evidence/cline-hunger/counter-alongside-planning.patch
-cargo test --release -p sim_core a_portion_in_hand    # fails: sent to the cafe
-cargo run --release -p sim_cli --example hunger -- 42 365
-git checkout -- crates/sim_core/src/planning.rs
 ```
 
 The annual diagnostic is a read-only observer; both year runs used one binary and
-reproduce the recorded counts exactly (247 checks, 98 episodes). Logs are in the
-same local directory: `base-year-42.txt`, `counter-alongside-year-42.txt`,
+reproduce the recorded counts exactly (247 checks, 98 episodes). The original local logs were named `base-year-42.txt`, `counter-alongside-year-42.txt`,
 `base-month-42.txt`, `counter-alongside-month-42.txt`,
 `focused-test-with-change.txt`, `final-tests.txt`. One caveat: the diagnostic
 names the most recent failed plan within four hours as an episode's "cause", so

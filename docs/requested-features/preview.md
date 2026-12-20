@@ -11,7 +11,7 @@ Program: `island-ecosystem-observer`. Explore live island flows and recent histo
 - Make important island events inspectable after they happen (`ecosystem-replay-things-you-missed`); depends on `ecosystem-map-island-at-a-glance`, `food-outage-neighbor-cookout`, `foundation-causal-links-one-history`.
 - Integrate island layers into the main Preview camera (`ecosystem-main-view-context-and-zoom`); depends on `ecosystem-map-island-at-a-glance`.
 - Put clickable data views in the map, News and inspectors (`ecosystem-charts-where-you-need-them`); depends on `ecosystem-main-view-context-and-zoom`.
-- Show the favor behind a resident's new route (`preview-show-why-a-favor-changes-a-trip`); depends on `reconcile-draft-cline-social-stories-v2`.
+- Show the favor behind a resident's new route (`preview-show-why-a-favor-changes-a-trip`); builds on the social-story work that has already landed.
 - Show the cottage room graph in the existing cutaway (`preview-cottage-doors-and-real-room-use`); depends on `reconcile-draft-cottage-rooms-v2`.
 - Follow hydroponic greens from their bed to a real meal (`preview-hydroponic-bed-to-dinner`); depends on `reconcile-draft-hydroponics-v2`.
 - See water, wastewater and power interruptions in the main view (`preview-district-services-and-room-closures`); depends on `utilities-water-supply-and-interruptions`, `power-outage-repair-restores-real-work`.

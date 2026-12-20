@@ -4,7 +4,6 @@ This file lists what is open right now. Read it first. It assumes you know Rust,
 
 ## Coordination (December 18, 2026)
 
-- Cline is retired. Do not restart it.
 - Some experiments were never merged. They are kept on `draft/*` branches. The topics include interiors, hydroponics, shop shipments, road routing, preview shore, workshop tools, offshore vessels and errand gifts, among others. To list them, run `git branch --list "draft/*"`.
 - Leave the `draft/*` branches alone unless someone picks one to bring into main. Most were written against an older main. They need rebasing and review first.
 - Runner jobs live on `pipeline/*` branches. Those branches belong to the runner.
