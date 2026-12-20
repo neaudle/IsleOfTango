@@ -136,6 +136,7 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
         let who = at("duty", duty);
         link(duty, "room", &rooms).map_err(|e| format!("{who}: {e}"))?;
         link(duty, "needs", &items).map_err(|e| format!("{who}: {e}"))?;
+        link(duty, "tool", &items).map_err(|e| format!("{who}: {e}"))?;
     }
     for thing in kinds.entry("things").or_default() {
         let who = at("thing", thing);

@@ -125,6 +125,50 @@ mod tests {
         }
     }
 
+    /// Turning from the beds to the barrow, a hall yard hand hangs the
+    /// garden fork back in the cabinet and takes the wheel barrow out.
+    #[test]
+    fn the_tool_in_hand_follows_the_duty() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let d = &sim.s.data;
+        let yard = d
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-hall-yard")
+            .unwrap();
+        let duty = |key: &str| d.duties.iter().position(|x| x.key == key).unwrap();
+        let (beds, barrow) = (duty("reach-hall-yard-beds"), duty("reach-hall-yard-barrow"));
+        let (fork, cart) = (
+            d.item_id("garden-fork").unwrap(),
+            d.item_id("wheel-barrow").unwrap(),
+        );
+        let hand = d.people.iter().find(|p| p.job == yard).unwrap().id;
+        sim.edit(hand).room = yard;
+        let holding = |sim: &Sim, item: Id| {
+            sim.carried_things(hand)
+                .iter()
+                .any(|&t| sim.thing_item(t) == Some(item))
+        };
+        sim.edit(hand).duty = Some(beds);
+        sim.take_duty_tool(hand, yard);
+        assert!(holding(&sim, fork), "the beds are turned with the fork");
+        // Ordinary end-of-shift borrowing takes nothing else alongside it.
+        sim.borrow_tool(hand, yard);
+        let yard_tools = sim
+            .carried_things(hand)
+            .into_iter()
+            .filter(|&t| {
+                sim.thing(t)
+                    .is_some_and(|r| r.owner == Owner::Workplace(yard))
+            })
+            .count();
+        assert_eq!(yard_tools, 1);
+        sim.edit(hand).duty = Some(barrow);
+        sim.take_duty_tool(hand, yard);
+        assert!(holding(&sim, cart), "the soil goes in the barrow");
+        assert!(!holding(&sim, fork), "the fork is hung back up");
+    }
+
     #[test]
     fn heavy_duties_tire_more_than_desk_duties() {
         let sim = Sim::new(42, VILLAGE);

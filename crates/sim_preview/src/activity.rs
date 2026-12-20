@@ -141,7 +141,9 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
     if let Some(lesson) = a.chisel_lesson {
         return lesson.working().then_some(Kind::Hammer);
     }
-    if a.hand_object.is_some() {
+    // A modelled workplace tool in the hands (`work_tools::hold`) takes the
+    // place of the generic implement.
+    if a.hand_object.is_some() || a.work_tool.is_some() {
         return None;
     }
     if matches!(a.act, Act::Work | Act::Assist)

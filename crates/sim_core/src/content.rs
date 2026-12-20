@@ -180,6 +180,11 @@ pub struct Duty {
     /// the dark: the work is done, the thing it was for is not kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs: Option<Id>,
+    /// The workplace tool the work is done with, as an item position: a shift
+    /// spent on it starts by taking that tool from the room's cabinet and
+    /// hanging up any other of the room's tools still in hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<Id>,
     /// Roles (lower case, as written in `content/people/`) that do this;
     /// empty means anyone posted to the workplace.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

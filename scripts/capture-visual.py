@@ -74,6 +74,12 @@ SCENES = {
         ["--capture-chronicle", "--chronicle-incident"],
         "chronicle.png",
     ),
+    # The Reach hall yard (content/rooms, key reach-hall-yard, at 260, 430)
+    # on day 3 at 13:00 and again at 15:30: hands working the beds with the
+    # garden fork or pushing the wheel barrow, the tool changing with the duty
+    # (crates/sim_preview/src/work_tools.rs `hold`).
+    "hall-yard-tools": (42, 5100, ["--capture-town", "260", "430", "60"], "town.png"),
+    "hall-yard-tools-later": (42, 5250, ["--capture-town", "260", "430", "60"], "town.png"),
     "house": (42, 5100, ["--capture-building", "home", "3", "110", "0.7"], "town.png"),
     # The same home as `house`, close enough (span under 45) that the preview
     # hides the roof, so the furniture inside shows.

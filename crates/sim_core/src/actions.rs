@@ -783,6 +783,11 @@ impl Sim {
                 // sets how long it runs.
                 let duty = self.pick_duty(i, here);
                 self.edit(i).duty = duty;
+                // The duty's own tool comes out of the cabinet with it; a
+                // second-trade shift borrows none of the host's tools.
+                if self.second_shift_host(i) != Some(here) {
+                    self.take_duty_tool(i, here);
+                }
                 duty.map_or(100, |k| self.s.data.duties[k].minutes)
             }
             Rest => 50,

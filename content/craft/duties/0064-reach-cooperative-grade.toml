@@ -5,4 +5,5 @@ line = "graded the catch on the tables"
 stance = "bench"
 minutes = 110
 effort = 100
+tool = "fish-basket"
 roles = ["grader", "angler"]

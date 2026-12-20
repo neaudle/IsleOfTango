@@ -1,0 +1,10 @@
+key = "reach-hall-yard-barrow"
+room = "reach-hall-yard"
+name = "Barrowing soil"
+line = "barrowed soil across the yard to the beds"
+stance = "carry"
+minutes = 80
+effort = 150
+tool = "wheel-barrow"
+from = 420
+until = 1140

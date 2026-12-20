@@ -5,4 +5,5 @@ line = "handled lines and freight at the quay"
 stance = "carry"
 minutes = 95
 effort = 150
+tool = "shell-bucket"
 roles = ["rigger", "harbor support", "steward"]

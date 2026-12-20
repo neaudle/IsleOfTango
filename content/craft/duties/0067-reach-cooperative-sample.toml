@@ -5,4 +5,5 @@ line = "sampled and measured the catch"
 stance = "rounds"
 minutes = 85
 effort = 95
+tool = "gaff-pole"
 roles = ["biologist"]

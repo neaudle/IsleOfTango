@@ -353,7 +353,14 @@ The game has more than 100 tool items in `content/items/tools/`; these twelve, t
 sets each one out in its workplace room while the workplace owns one (the
 registry tool `bootstrap` hangs in that room's cabinet): carried tools leave
 their spot, and a worn-out tool is gone until a new one is made. The anvil,
-bellows and drying rack stay shown while in use. The upright tools lean
+bellows and drying rack stay shown while in use. A carried tool is drawn in its
+holder's hands instead (`work_tools::hold`): the gaff, clam rake and garden
+fork planted ahead and worked back and forth, the barrow pushed ahead on its
+wheel, the net in both arms, the basket, bucket and lamp hanging from the
+right hand and the knife held blade forward. Duties name the tool they are
+done with (`tool` in `content/craft/duties/`), and a shift on such a duty
+takes that tool from the cabinet and hangs up the one in hand, so the tool
+changes as the worker turns from one duty to the next. The upright tools lean
 with their top on something: the gaff on the co-op's left wall, the clam
 rake and garden fork on a timber lean-rack in the open harbour and hall
 yard (which have no walls); the rack stays when its tool is out. The kelp

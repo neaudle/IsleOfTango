@@ -31,6 +31,9 @@ pub struct Pose {
     pub duty: Option<Id>,
     pub chisel_lesson: Option<ChiselLesson>,
     pub hand_object: Option<u32>,
+    /// The drawn workplace tool in the resident's hands (`work_tools`), as an
+    /// item position: the duty's own tool when they hold it.
+    pub work_tool: Option<usize>,
     pub order: Option<sim_core::CarriedPart>,
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
     pub tools: usize,
@@ -292,6 +295,7 @@ impl Frame {
                     duty: a.duty.filter(|_| a.act == Act::Work),
                     chisel_lesson: None,
                     hand_object: None,
+                    work_tool: None,
                     order,
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal") + s.potluck_portions(p.id),
@@ -358,7 +362,7 @@ impl Frame {
             })
             .cloned()
             .collect();
-        let work_tools = s
+        let work_tools: Vec<_> = s
             .things()
             .iter()
             .filter(|thing| matches!(thing.owner, sim_core::Owner::Workplace(_)))
@@ -368,6 +372,20 @@ impl Frame {
                     .then_some((item, thing.place))
             })
             .collect();
+        for &(item, place) in &work_tools {
+            let sim_core::Place::Carried(i) = place else {
+                continue;
+            };
+            let key = &s.state().data.items[item].key;
+            if !crate::work_tools::held_in_hand(key) {
+                continue;
+            }
+            let pose = &mut poses[i];
+            let duty_tool = pose.duty.and_then(|k| s.state().data.duties[k].tool);
+            if pose.work_tool.is_none() || duty_tool == Some(item) {
+                pose.work_tool = Some(item);
+            }
+        }
         for thing in &workshop_drills {
             if let (sim_core::Place::Carried(i), sim_core::Owner::Workplace(workshop)) =
                 (thing.place, thing.owner)

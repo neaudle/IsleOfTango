@@ -1,0 +1,8 @@
+key = "reach-harbor-flats"
+room = "reach-harbor"
+name = "Raking the flats"
+line = "raked clams on the flats below the quay"
+stance = "rounds"
+minutes = 100
+effort = 125
+tool = "clam-rake"

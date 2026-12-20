@@ -534,8 +534,12 @@ impl Sim {
     }
 
     /// Take the room's tool from its cabinet into the hands, if the resident
-    /// has none of its kind and a hand free.
+    /// has none of its kind and a hand free. A shift whose duty names its
+    /// tool has already fetched that one (`take_duty_tool`) and takes no other.
     pub(super) fn borrow_tool(&mut self, i: Id, room: Id) {
+        if self.duty_tool(i, room).is_some() {
+            return;
+        }
         for c in self.cabinets(room) {
             for t in self.things_at(Place::Stored(c)) {
                 let Some(item) = self.thing_item(t) else {
@@ -556,53 +560,99 @@ impl Sim {
         }
     }
 
+    /// The tool the resident's current duty is done with, when that duty
+    /// names one kept by this room.
+    pub(super) fn duty_tool(&self, i: Id, room: Id) -> Option<Id> {
+        let item = self.s.data.duties[self.get(i).duty?].tool?;
+        (self.s.data.items[item].work_room == Some(room)).then_some(item)
+    }
+
+    /// At the start of a shift whose duty names its tool, hang up any other
+    /// of the room's tools still in hand and take that one from the cabinet,
+    /// so the tool in a worker's hands follows the work they turn to. A tool
+    /// already out in someone else's hands is simply not there to take.
+    pub(super) fn take_duty_tool(&mut self, i: Id, room: Id) {
+        let Some(item) = self.duty_tool(i, room) else {
+            return;
+        };
+        for t in self.carried_things(i) {
+            if self.thing_item(t) != Some(item) {
+                self.put_back(i, t, room);
+            }
+        }
+        if self
+            .carried_things(i)
+            .iter()
+            .any(|&h| self.thing_item(h) == Some(item))
+        {
+            return;
+        }
+        for c in self.cabinets(room) {
+            let found = self
+                .things_at(Place::Stored(c))
+                .into_iter()
+                .find(|&t| self.thing_item(t) == Some(item) && !self.spoken_for(t));
+            if let Some(t) = found {
+                self.take_thing(i, t, c);
+                return;
+            }
+        }
+    }
+
     /// A resident leaving a room hangs the room's tools back where they came from.
     pub(super) fn return_tools(&mut self, i: Id, room: Id) {
         for t in self.carried_things(i) {
-            // A station order's part leaves the depot as cargo, even when
-            // the depot is also the workplace that normally keeps this tool.
-            if self.spoken_for(t)
-                || self.held_for_repair(i, t)
-                || self
-                    .get(i)
-                    .workshop_task
-                    .is_some_and(|task| task.thing == t)
-            {
-                continue;
-            }
-            let Some(r) = self.things.record(t) else {
-                continue;
+            self.put_back(i, t, room);
+        }
+    }
+
+    /// Hang one carried tool of this room back in the room's cabinet, unless
+    /// it is held for a station order, a repair or a workshop task, or is
+    /// signed out for the far site.
+    fn put_back(&mut self, i: Id, t: u32, room: Id) {
+        // A station order's part leaves the depot as cargo, even when
+        // the depot is also the workplace that normally keeps this tool.
+        if self.spoken_for(t)
+            || self.held_for_repair(i, t)
+            || self
+                .get(i)
+                .workshop_task
+                .is_some_and(|task| task.thing == t)
+        {
+            return;
+        }
+        let Some(r) = self.things.record(t) else {
+            return;
+        };
+        // A tool signed out for the far site goes back through the
+        // cabinet on its own walk (`tool_checkout.rs`), not on the way out.
+        if r.loan.is_some_and(|l| l.trip.is_some()) {
+            return;
+        }
+        if self.item_of(t).and_then(|x| x.work_room) != Some(room) {
+            return;
+        }
+        let cabinet = self
+            .cabinets(room)
+            .into_iter()
+            .find(|&c| self.container_has_room(c));
+        if let Some(c) = cabinet {
+            self.set_place(t, Place::Stored(c));
+            let was_loan = r.loan.is_some();
+            self.set_loan(t, None);
+            let note = format!(
+                "{} put {} back in {}",
+                self.s.data.people[i].name,
+                self.describe(t),
+                self.s.data.containers[c].name
+            );
+            let act = if was_loan {
+                ObjectAct::Returned
+            } else {
+                ObjectAct::Put
             };
-            // A tool signed out for the far site goes back through the
-            // cabinet on its own walk (`tool_checkout.rs`), not on the way out.
-            if r.loan.is_some_and(|l| l.trip.is_some()) {
-                continue;
-            }
-            if self.item_of(t).and_then(|x| x.work_room) != Some(room) {
-                continue;
-            }
-            let cabinet = self
-                .cabinets(room)
-                .into_iter()
-                .find(|&c| self.container_has_room(c));
-            if let Some(c) = cabinet {
-                self.set_place(t, Place::Stored(c));
-                let was_loan = r.loan.is_some();
-                self.set_loan(t, None);
-                let note = format!(
-                    "{} put {} back in {}",
-                    self.s.data.people[i].name,
-                    self.describe(t),
-                    self.s.data.containers[c].name
-                );
-                let act = if was_loan {
-                    ObjectAct::Returned
-                } else {
-                    ObjectAct::Put
-                };
-                self.log_object(i, None, "place", t, r.place, act, note);
-                self.s.stats.item_taken += 1;
-            }
+            self.log_object(i, None, "place", t, r.place, act, note);
+            self.s.stats.item_taken += 1;
         }
     }
 }

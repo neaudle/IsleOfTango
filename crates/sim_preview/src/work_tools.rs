@@ -345,6 +345,187 @@ pub fn show(feed: Res<Feed>, mut tools: Query<(&WorkTool, &mut Visibility)>) {
     }
 }
 
+/// How a tool is held by a resident working with it, in the figure's own
+/// frame: +Z ahead, the right hand toward +X, the feet at y = 0.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hold {
+    /// A long tool `height` m tall, planted ahead of the feet and tipped back
+    /// `tilt` radians toward the hands, its head or hook ahead. Worked, it
+    /// rakes or digs: `stroke` metres back and forth along the ground.
+    Planted { height: f32, tilt: f32, stroke: f32 },
+    /// Pushed ahead on its wheel, the handles at the hands.
+    Pushed,
+    /// Carried in both arms against the chest, at this scale.
+    Arms(f32),
+    /// Hanging from the right hand, its base this high off the ground.
+    Hand(f32),
+    /// A blade in the right hand, pointing ahead, at this scale.
+    Blade(f32),
+}
+
+/// How each drawn tool that goes out in the hands is held; the anvil,
+/// bellows and drying rack stay where they stand.
+fn hold_of(key: &str) -> Option<Hold> {
+    Some(match key {
+        "gaff-pole" => Hold::Planted {
+            height: 2.2,
+            tilt: 0.14,
+            stroke: 0.,
+        },
+        "clam-rake" => Hold::Planted {
+            height: 1.6,
+            tilt: 0.55,
+            stroke: 0.16,
+        },
+        "garden-fork" => Hold::Planted {
+            height: 1.2,
+            tilt: 0.38,
+            stroke: 0.08,
+        },
+        "wheel-barrow" => Hold::Pushed,
+        "groundfish-net" => Hold::Arms(0.6),
+        "fish-basket" => Hold::Hand(0.3),
+        "shell-bucket" => Hold::Hand(0.2),
+        "signal-lamp" => Hold::Hand(0.3),
+        "kelp-knife" => Hold::Blade(KNIFE_SCALE),
+        _ => return None,
+    })
+}
+
+/// Whether this drawn tool is shown in a resident's hands while carried.
+pub fn held_in_hand(key: &str) -> bool {
+    hold_of(key).is_some()
+}
+
+/// Where the right hand hangs, in the figure's frame.
+const HAND: Vec3 = Vec3::new(0.38, 0.7, 0.12);
+/// The barrow's half length, wheel to handle ends, and how far its handles
+/// are lifted off their legs while it rolls.
+const BARROW_HALF: f32 = 0.75;
+const BARROW_LIFT: f32 = 0.08;
+
+/// The tool's pose in the holder's frame at `now` seconds, `working` when
+/// they are at the work rather than walking with it.
+fn held_pose(hold: Hold, now: f32, working: bool) -> Transform {
+    let ahead = Quat::from_rotation_y(-FRAC_PI_2);
+    match hold {
+        Hold::Planted {
+            height,
+            tilt,
+            stroke,
+        } => {
+            // Walking, the tool is carried upright at the side.
+            if !working {
+                return Transform::from_xyz(HAND.x + 0.06, 0.25, HAND.z)
+                    .with_rotation(Quat::from_rotation_x(-0.08) * ahead);
+            }
+            let pull = stroke * (now * 2.4).sin();
+            let base = HAND.z + height * tilt.sin() + pull;
+            Transform::from_xyz(HAND.x, 0., base)
+                .with_rotation(Quat::from_rotation_x(-tilt) * ahead)
+        }
+        Hold::Pushed => {
+            // The wheel ahead on the ground, the handles lifted to the hands.
+            let roll = if working {
+                0.05 * (now * 1.3).sin()
+            } else {
+                0.
+            };
+            Transform::from_xyz(
+                0.,
+                BARROW_HALF * BARROW_LIFT.sin(),
+                HAND.z + 0.2 + BARROW_HALF + roll,
+            )
+            .with_rotation(Quat::from_rotation_x(BARROW_LIFT) * ahead)
+        }
+        Hold::Arms(scale) => Transform::from_xyz(0., 0.78, 0.38)
+            .with_rotation(Quat::from_rotation_y(FRAC_PI_2))
+            .with_scale(Vec3::splat(scale)),
+        Hold::Hand(base) => {
+            let sway = if working {
+                0.03 * (now * 1.9).sin()
+            } else {
+                0.
+            };
+            Transform::from_xyz(HAND.x + 0.08, base, HAND.z + sway)
+        }
+        Hold::Blade(scale) => {
+            let cut = if working {
+                0.25 * (now * 3.1).sin()
+            } else {
+                0.
+            };
+            Transform::from_xyz(HAND.x, HAND.y + 0.05, HAND.z + 0.25)
+                .with_rotation(Quat::from_rotation_x(cut) * ahead)
+                .with_scale(Vec3::splat(scale))
+        }
+    }
+}
+
+/// A drawn tool in a resident's hands, a child of their figure.
+#[derive(Component)]
+pub struct HeldTool {
+    person: usize,
+    item: usize,
+    hold: Hold,
+}
+
+/// Put the tool each resident is working with into their hands, and change
+/// it when the kernel hands them another: the duty's own tool comes out of
+/// the cabinet as the shift begins (`sim_core` `take_duty_tool`).
+pub fn hold(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    feed: Res<Feed>,
+    walking: Res<crate::activity::Walking>,
+    figures: Query<(Entity, &crate::scene::Figure)>,
+    mut held: Query<(Entity, &HeldTool, &mut Transform)>,
+) {
+    let poses = &feed.view.poses;
+    let now = feed.view.visual_time() as f32;
+    let working = |i: usize| {
+        matches!(poses[i].act, sim_core::Act::Work | sim_core::Act::Assist)
+            && !walking.0.get(i).copied().unwrap_or(false)
+    };
+    let mut shown = vec![false; poses.len()];
+    for (entity, tool, mut tr) in &mut held {
+        if poses.get(tool.person).and_then(|p| p.work_tool) != Some(tool.item) {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        shown[tool.person] = true;
+        tr.set_if_neq(held_pose(tool.hold, now, working(tool.person)));
+    }
+    for (root, figure) in &figures {
+        let i = figure.0;
+        let Some(item) = poses.get(i).and_then(|p| p.work_tool) else {
+            continue;
+        };
+        if shown[i] {
+            continue;
+        }
+        let key = &feed.data.items[item].key;
+        let (Some(t), Some(hold)) = (TOOLS.iter().find(|t| t.item == key.as_str()), hold_of(key))
+        else {
+            continue;
+        };
+        shown[i] = true;
+        let tool = commands
+            .spawn((
+                SceneRoot(server.load(t.model)),
+                held_pose(hold, now, working(i)),
+                Visibility::Inherited,
+                HeldTool {
+                    person: i,
+                    item,
+                    hold,
+                },
+            ))
+            .id();
+        commands.entity(root).add_child(tool);
+    }
+}
+
 #[test]
 fn every_work_tool_binding_names_an_existing_glb() {
     for t in &TOOLS {
@@ -416,5 +597,38 @@ fn every_work_tool_has_an_item_a_room_and_starts_owned() {
             t.item,
             room.key
         );
+    }
+}
+
+/// Every tool that leaves its spot in the hands has a way to be held, a
+/// planted tool is drawn at its modelled height, and while it is worked its
+/// foot stays on the ground ahead of the holder.
+#[test]
+fn carried_tools_are_held_with_their_foot_on_the_ground() {
+    for t in TOOLS.iter() {
+        assert_eq!(held_in_hand(t.item), !t.fixed, "{}", t.item);
+        let Some(hold) = hold_of(t.item) else {
+            continue;
+        };
+        if let Hold::Planted { height, .. } = hold {
+            let glb = crate::tango_models::read(
+                t.model
+                    .strip_prefix("models/tango/")
+                    .and_then(|p| p.strip_suffix("#Scene0"))
+                    .unwrap(),
+            );
+            assert!(
+                (glb.max[1] - glb.min[1] - height).abs() < 0.05,
+                "{}",
+                t.item
+            );
+            for now in [0., 0.7, 1.9] {
+                let p = held_pose(hold, now, true);
+                assert!(p.translation.y.abs() < 1e-4, "{}", t.item);
+                assert!(p.translation.z > HAND.z, "{} behind the holder", t.item);
+                let top = p.transform_point(Vec3::Y * height);
+                assert!(top.y > HAND.y && top.z < p.translation.z, "{}", t.item);
+            }
+        }
     }
 }

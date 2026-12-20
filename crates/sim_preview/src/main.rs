@@ -362,6 +362,7 @@ fn main() {
                     keepsakes::show,
                     wild::fruit_stock,
                     work_tools::show,
+                    work_tools::hold,
                 )
                     .chain(),
                 ambient::fly,

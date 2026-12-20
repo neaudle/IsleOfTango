@@ -1,0 +1,10 @@
+key = "reach-hall-yard-beds"
+room = "reach-hall-yard"
+name = "Turning the beds"
+line = "forked over the yard beds"
+stance = "rounds"
+minutes = 90
+effort = 130
+tool = "garden-fork"
+from = 420
+until = 1140
