@@ -413,6 +413,8 @@ impl Sim {
         if self.get(i).chore_run.is_some() && self.get(i).end > now {
             self.break_off(i);
         }
+        let old_end = self.get(i).end;
+        self.s.clock.queue.remove(&(old_end, i));
         let a = self.edit(i);
         a.end = a.end.min(now);
         a.chore_run = Some(k);

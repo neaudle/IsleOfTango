@@ -1,0 +1,15 @@
+key = "reach-tern-lane"
+name = "Tern Lane"
+town = "reach"
+building = "outside"
+parent = "reach-market-walk"
+outdoor = true
+width = 6.0
+depth = 6.0
+portal = "path"
+private = false
+x = 167.67
+y = 282.0
+z = 0.0
+capacity = 24
+temperature = 11

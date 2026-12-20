@@ -287,69 +287,62 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
     use sim_core::{Sim, VILLAGE};
     use std::sync::Arc;
 
-    const SERIAL: u32 = 21;
-    const LAST_MINUTE: u64 = 4000;
-    let place_of = |sim: &Sim| {
-        sim.things()
-            .iter()
-            .find(|r| r.serial == SERIAL)
-            .map(|r| r.place)
-    };
-
-    // Find drill 21's first cabinet-to-hand pickup made while both workshop
-    // drills exist, and the end of that carry, instead of pinning a resident or
-    // minute that shifts with population changes.
-    let drills_in_frame = |sim: &Sim| Frame::read(sim, 0).workshop_drills.len();
-    let mut scan = Sim::new(42, VILLAGE);
-    let mut previous = place_of(&scan);
-    let mut pickup = None;
-    let mut carry_end = None;
-    for minute in 1..=LAST_MINUTE {
-        scan.advance(minute);
-        let place = place_of(&scan);
-        match (pickup, previous, place) {
-            (None, Some(Place::Stored(cabinet)), Some(Place::Carried(holder)))
-                if drills_in_frame(&scan) == 2 =>
-            {
-                pickup = Some((minute, cabinet, holder));
-            }
-            (Some((_, _, holder)), Some(Place::Carried(was)), now)
-                if was == holder && now != Some(Place::Carried(holder)) =>
-            {
-                carry_end = Some((minute - 1, now));
-                break;
-            }
-            _ => {}
-        }
-        previous = place;
-    }
-    let (picked_at, cabinet, holder) = pickup.unwrap_or_else(|| {
-        panic!(
-            "drill {SERIAL} never went from a cabinet to a hand while both workshop drills \
-             existed by minute {LAST_MINUTE}"
-        )
-    });
-    let (last_carried, after) = carry_end.unwrap_or_else(|| {
-        panic!("drill {SERIAL} taken at minute {picked_at} was still carried at {LAST_MINUTE}")
-    });
-    let Some(Place::Stored(returned_to)) = after else {
-        panic!(
-            "drill {SERIAL} left the holder's hand at minute {} for {after:?}, not a cabinet",
-            last_carried + 1
-        )
-    };
-    let returned_at = last_carried + 1;
-    let partway = picked_at + (last_carried - picked_at) / 2;
-
-    let mut sim = Sim::new(42, VILLAGE);
-    let feed = Feed::at(42, 0);
-    let other = feed
+    // The renderer's input is custody, so run the cabinet operations with two
+    // known drills instead of waiting for unrelated workshop production.
+    let (mut state, mut residents) = Sim::initial_state(42, VILLAGE);
+    let cabinet = state
+        .data
+        .containers
+        .iter()
+        .position(|c| c.key == "reach-tool-cabinet")
+        .unwrap();
+    let workshop = state.data.containers[cabinet].room.unwrap();
+    let holder = state
         .data
         .people
         .iter()
-        .position(|p| p.name == "Kit Snow")
-        .filter(|&i| i != holder)
-        .unwrap_or_else(|| (0..feed.data.people.len()).find(|&i| i != holder).unwrap());
+        .position(|p| p.job == workshop)
+        .unwrap();
+    let other = state
+        .data
+        .people
+        .iter()
+        .find(|p| p.id != holder)
+        .unwrap()
+        .id;
+    let drill = state
+        .data
+        .items
+        .iter()
+        .position(|item| item.key == "basalt-drill")
+        .unwrap();
+    let kind = state.data.implement_kind();
+    let serial = state.thing_next;
+    // Reserve cabinet space for these two fixture objects.
+    state.data.containers[cabinet].capacity += 2;
+    for serial in serial..serial + 2 {
+        state.things.push(sim_core::ThingRecord {
+            serial,
+            kind,
+            name: state.data.items[drill].name.clone(),
+            left: state.data.items[drill].uses as i32,
+            defects: vec![],
+            place: Place::Stored(cabinet),
+            user: None,
+            item: Some(drill),
+            owner: sim_core::Owner::Workplace(workshop),
+            loan: None,
+            handler: None,
+            refit: None,
+        });
+    }
+    state.thing_next += 2;
+    residents[holder].room = workshop;
+    residents[holder].target = workshop;
+    residents[holder].act = sim_core::Act::Work;
+    let mut sim = Sim::restore(state, residents).unwrap();
+    let (state, residents) = sim.snapshot();
+    let feed = Feed::from_sim(42, Sim::restore(state, residents).unwrap(), 0);
     let mut app = App::new();
     app.insert_resource(Walking(vec![false; feed.data.people.len()], Vec::new()))
         .insert_resource(feed)
@@ -361,20 +354,21 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
     let holder_grip = app.world_mut().spawn(Grip(holder)).id();
     let other_grip = app.world_mut().spawn(Grip(other)).id();
     let mut drill_entity = None;
-    for (minute, place) in [
-        (picked_at - 1, Place::Stored(cabinet)),
-        (picked_at, Place::Carried(holder)),
-        (partway, Place::Carried(holder)),
-        (returned_at, Place::Stored(returned_to)),
-    ] {
-        sim.advance(minute);
+    let stored = Place::Stored(cabinet);
+    let held = Place::Carried(holder);
+    for (step, place) in [stored, held, held, stored].into_iter().enumerate() {
+        if step == 1 {
+            assert!(sim.take_thing(holder, serial, cabinet));
+        } else if step == 3 {
+            assert!(sim.put_thing(holder, serial, cabinet));
+        }
         let frame = Frame::read(&sim, holder);
         let drill = frame
             .workshop_drills
             .iter()
-            .find(|r| r.serial == SERIAL)
+            .find(|r| r.serial == serial)
             .unwrap();
-        assert_eq!(drill.place, place, "drill {SERIAL} at minute {minute}");
+        assert_eq!(drill.place, place, "drill {serial} at step {step}");
         let expected_parent = if place == Place::Carried(holder) {
             assert!(
                 matches!(
@@ -385,13 +379,13 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
                     ),
                     Some(crate::activity::GripPose::Bench)
                 ),
-                "holder {holder} should grip drill {SERIAL} at the bench at minute {minute}"
+                "holder {holder} should grip drill {serial} at the bench at step {step}"
             );
             Some(holder_grip)
         } else {
             None
         };
-        if minute == partway {
+        if step == 2 {
             assert_eq!(frame.workshop_drills.len(), 2);
         }
         assert_eq!(drill.left, 120);
@@ -407,7 +401,7 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
         )>();
         let (entity, _, visibility, parent, pieces) = drill_query
             .iter(app.world())
-            .find(|(_, prop, _, _, _)| prop.0 == SERIAL)
+            .find(|(_, prop, _, _, _)| prop.0 == serial)
             .unwrap();
         assert_eq!(*drill_entity.get_or_insert(entity), entity);
         assert_eq!(*visibility, Visibility::Inherited);

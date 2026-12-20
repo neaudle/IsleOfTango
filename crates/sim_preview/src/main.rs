@@ -2972,8 +2972,24 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             let heading = if let Some(pier) = feed.fleet.piers.room(port_room) {
                 let head = (pier.head() - Vec3::X * 7.).with_y(-2.7);
                 let end = world(d.anchor(sea_room)).with_y(-2.7);
-                let delta = if from_sea { head - end } else { end - head };
-                at = head.lerp(end, offshore);
+                let channel = d.rooms[sea_room]
+                    .trail
+                    .get(1)
+                    .filter(|_| d.rooms[sea_room].trail.len() > 2);
+                let turn = channel
+                    .map(|&p| world(p).with_y(-2.7))
+                    .filter(|p| p.z > head.z)
+                    .unwrap_or(head);
+                let inlet = head.distance(turn);
+                let run = turn.distance(end);
+                let distance = offshore * (inlet + run);
+                let (from, to, fraction) = if distance < inlet {
+                    (head, turn, distance / inlet)
+                } else {
+                    (turn, end, (distance - inlet) / run.max(f32::EPSILON))
+                };
+                at = from.lerp(to, fraction);
+                let delta = if from_sea { from - to } else { to - from };
                 delta.z.atan2(delta.x) as f64
             } else {
                 h

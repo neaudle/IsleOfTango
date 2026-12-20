@@ -67,7 +67,7 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
     let delivered = trace.iter().position(|e| e.kind == "deliver").unwrap();
     let out = trace
         .iter()
-        .rposition(|e| e.kind == "checkout")
+        .rposition(|e| e.kind == "checkout" && e.id < returned.id)
         .expect("signed out of the cabinet");
     assert!(delivered < out);
     let checkout = &trace[out];

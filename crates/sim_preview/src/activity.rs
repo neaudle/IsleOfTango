@@ -810,12 +810,20 @@ fn sunbeam_watch_and_stride_keep_tools_and_footfall_consistent() {
 #[cfg(test)]
 #[test]
 fn seed_42_eva_straightens_the_cupboard_standing_at_its_shelf() {
-    // Day 3, 12:20: Eva Holt's idle hour at home is the dusty cupboard
-    // (`chores/pottering.rs`), the `resident-pottering` capture scene, which
-    // the app opens on the full island roster.
-    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 5060);
+    // Start the real chore on the full island roster. The shelf placement
+    // should survive changes to when Eva happens to potter in ordinary play.
+    let (state, mut residents) = sim_core::Sim::initial_state(42, sim_core::ISLAND);
+    let eva = state
+        .data
+        .people
+        .iter()
+        .position(|p| p.name == "Eva Holt")
+        .unwrap();
+    residents[eva].end = 1;
+    let mut sim = sim_core::Sim::restore(state, residents).unwrap();
+    assert!(sim.assign_chore(eva, "straighten-cupboard"));
+    let feed = Feed::from_sim(42, sim, 1);
     let d = &feed.data;
-    let eva = d.people.iter().position(|p| p.name == "Eva Holt").unwrap();
     let a = &feed.view.poses[eva];
     let chore = a.chore.expect("a chore in hand");
     assert_eq!(d.chores[chore].kind, "straighten");

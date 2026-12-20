@@ -577,20 +577,48 @@ fn inspector_trip_keeps_destination_separate_from_the_leg() {
 
 #[test]
 fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
-    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    sim.advance(5589);
+    let (mut state, mut residents) = sim_core::Sim::initial_state(42, sim_core::VILLAGE);
+    let d = &state.data;
+    let ada = d.people.iter().find(|p| p.name == "Ada Cho").unwrap().id;
+    let shop = d
+        .rooms
+        .iter()
+        .position(|r| r.key == "reach-co-op-shop")
+        .unwrap();
+    let counter = d
+        .objects
+        .iter()
+        .position(|o| o.key == "reach-reserve")
+        .unwrap();
+    state.stock[counter] = 40;
+    let a = &mut residents[ada];
+    a.room = shop;
+    a.target = shop;
+    a.hunger = 900;
+    a.end = 1;
+    a.belief = Some(sim_core::Belief {
+        district: d.district(shop),
+        day: 0,
+        closed: true,
+        source: ada,
+        confidence: 60,
+        evidence: 0,
+        time: 0,
+    });
+
+    let mut sim = sim_core::Sim::restore(state, residents).unwrap();
+    sim.advance(1);
     let d = &sim.state().data;
-    let ada = d.people.iter().find(|p| p.name == "Ada Cho").unwrap();
-    let a = sim.get(ada.id);
-    assert!(progress_label(d, a, None, a.end - 5589).starts_with("Eating at Co-op shop"));
+    let a = sim.get(ada);
+    assert!(progress_label(d, a, None, a.end - 1).starts_with("Eating at Co-op shop"));
     assert_eq!(
-        decision_reason(d, ada.id, a).as_deref(),
+        decision_reason(d, ada, a).as_deref(),
         Some("They believed Cafe was closed.")
     );
 
     let mut waiting = a.clone();
     waiting.act = Act::Wait;
-    assert_eq!(decision_reason(d, ada.id, &waiting), None);
+    assert_eq!(decision_reason(d, ada, &waiting), None);
     assert!(progress_label(d, &waiting, None, 2).starts_with("Waiting at Co-op shop"));
     assert_eq!(
         blocked_action("no permitted route"),

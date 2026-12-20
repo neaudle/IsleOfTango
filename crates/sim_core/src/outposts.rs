@@ -27,8 +27,8 @@ impl Content {
     }
 
     /// Open water over a submerged landmark becomes a room of the nearest
-    /// harbor whose straight run of sea to it is clear of land. A boat is how
-    /// anyone gets there: the room is joined to its harbor by the water line
+    /// harbor with a clear run to it. A boat is how anyone gets there:
+    /// the room is joined to its harbor by the water line
     /// itself, and holds only as many people as the town's boats carry.
     pub(super) fn add_sea_rooms(&mut self, ground: &Ground) {
         let mut rooms = vec![];
@@ -47,16 +47,30 @@ impl Content {
                         .iter()
                         .position(|r| Some(&r.key) == t.harbor.as_ref())?;
                     let at = &self.rooms[harbor];
-                    let len = (m.x - at.x).hypot(m.y - at.y);
-                    let steps = (len / 100.) as usize;
-                    let clear = (1..steps).all(|s| {
-                        let u = s as f64 / steps as f64;
-                        ground.height(at.x + (m.x - at.x) * u, at.y + (m.y - at.y) * u) < 0.
-                    });
-                    clear.then_some((len, k, harbor))
+                    let start = [at.x, at.y, at.z];
+                    let end = [m.x, m.y, 0.];
+                    // Leave the inlet southbound before turning toward the fishing
+                    // ground. A straight line from the landside room can cut across
+                    // the harbor apron and the shoulder of the inlet.
+                    let clear = |from: Waypoint, to: Waypoint| {
+                        let steps =
+                            ((to[0] - from[0]).hypot(to[1] - from[1]) / 50.).ceil() as usize;
+                        (0..=steps.max(1)).all(|step| {
+                            let u = step as f64 / steps.max(1) as f64;
+                            ground.height(
+                                from[0] + (to[0] - from[0]) * u,
+                                from[1] + (to[1] - from[1]) * u,
+                            ) < 0.
+                        })
+                    };
+                    let channel = (1..=10)
+                        .map(|n| [at.x, at.y + f64::from(n) * 50., 0.])
+                        .find(|&point| clear(point, end))?;
+                    let len = channel[1] - at.y + (m.x - channel[0]).hypot(m.y - channel[1]);
+                    Some((len, k, harbor, vec![start, channel, end]))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0));
-            let Some((_, k, parent)) = best else {
+            let Some((_, k, parent, trail)) = best else {
                 continue;
             };
             let at = &self.rooms[parent];
@@ -83,7 +97,7 @@ impl Content {
                 temperature: at.temperature - 2,
                 restricted: None,
                 domain: None,
-                trail: vec![[at.x, at.y, at.z], [m.x, m.y, 0.]],
+                trail,
             });
         }
         self.rooms.extend(rooms);

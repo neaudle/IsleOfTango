@@ -73,6 +73,10 @@ impl Sim {
             let spent = if day == today { spent } else { 0 };
             self.edit(i).pastime_today = (today, spent.saturating_add(d as u32));
         }
+        // Some activities begin while the resident still has a queued turn
+        // (for example an interruption by another resident). Replace it.
+        let previous_end = self.get(i).end;
+        self.s.clock.queue.remove(&(previous_end, i));
         self.s.clock.schedule(now + d, i);
         let a = self.edit(i);
         a.partner = None;

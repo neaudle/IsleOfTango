@@ -972,19 +972,48 @@ mod tests {
 
     #[test]
     fn personal_visit_by_ferry_welcomes_both_friends_or_reschedules_if_host_is_working() {
-        let mut sim = Sim::new(42, VILLAGE);
+        // Begin at the Bay landing with the two friends free to meet. Exercise
+        // the journey and welcome against the real ferry and visit handlers.
+        let (mut state, mut residents) = Sim::initial_state(42, VILLAGE);
         let resident = |name| {
-            sim.s
+            state
                 .data
                 .people
                 .iter()
                 .position(|p| p.name == name)
                 .unwrap()
         };
-        let pia = resident("Pia Vale");
-        let ana = resident("Ana Li");
-        let cafe = crate::tests::room(&sim.s.data, "reach-cafe");
-        sim.advance(1072);
+        let (pia, ana) = (resident("Pia Vale"), resident("Ana Li"));
+        let cafe = crate::tests::room(&state.data, "reach-cafe");
+        let ferry = crate::tests::room(&state.data, "bay-ferry");
+        let plan = |peer, role| Plan {
+            act: Personal,
+            to: cafe,
+            peer: Some(peer),
+            score: 0,
+            visit: Some(role),
+            packed: None,
+            errand: None,
+            chore: None,
+            why: None,
+        };
+        let now = 17 * 60;
+        state.clock.now = now;
+        for a in &mut residents {
+            a.start = now;
+            a.end = now + 180;
+        }
+        for (who, room, end) in [(pia, ferry, now + 1), (ana, cafe, now + 2)] {
+            let a = &mut residents[who];
+            a.room = room;
+            a.target = room;
+            a.act = Wait;
+            a.end = end;
+        }
+        state.assigned.insert(pia, plan(ana, VisitRole::Visitor));
+        state.assigned.insert(ana, plan(pia, VisitRole::Host));
+        let mut sim = Sim::restore(state, residents).unwrap();
+        sim.advance(now + 1);
         assert!(sim.friends(pia, ana) && sim.friends(ana, pia));
         assert_eq!(sim.get(pia).act, Travel);
         let (from, to) = (sim.get(pia).room, sim.get(pia).target);
@@ -994,7 +1023,7 @@ mod tests {
             && matches!(
                 e.payload,
                 Payload::Visit {
-                    moment: VisitMoment::Departed { ferry: false, .. },
+                    moment: VisitMoment::Departed { ferry: true, .. },
                     ..
                 }
             )));
@@ -1007,15 +1036,19 @@ mod tests {
         host.target = job;
         host.act = Work;
         host.start = state.clock.now;
-        host.end = 1200;
+        host.end = now + 180;
         host.plan = None;
         host.session = None;
         host.seat = None;
-        let mut busy = Sim::restore(state.clone(), busy_residents).unwrap();
+        let mut busy_state = state.clone();
+        busy_state.assigned.remove(&ana);
+        let mut busy = Sim::restore(busy_state, busy_residents).unwrap();
         let mut resumed = Sim::restore(state.clone(), residents.to_vec()).unwrap();
 
         for run in [&mut sim, &mut resumed] {
-            run.advance(1121);
+            while run.s.visits.contains_key(&pia) && run.s.clock.now < now + 120 {
+                run.advance(run.s.clock.now + 1);
+            }
             let welcome = run
                 .s
                 .events
@@ -1055,7 +1088,9 @@ mod tests {
             }
         }
 
-        busy.advance(1121);
+        while busy.s.visits.contains_key(&pia) && busy.s.clock.now < now + 120 {
+            busy.advance(busy.s.clock.now + 1);
+        }
         assert_eq!(busy.get(ana).act, Work);
         let postponed = busy
             .s

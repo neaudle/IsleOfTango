@@ -48,15 +48,13 @@ impl Sim {
     }
 
     /// Give a fresh chisel its first cut before choosing the heavier sledge.
-    fn cabinet_tool(&self, i: Id, work: Id) -> Option<(Id, u32)> {
+    fn checkout_tool(&self, i: Id, work: Id) -> Option<(Place, u32)> {
         self.cabinets(work)
             .into_iter()
-            .flat_map(|c| {
-                self.things_at(Place::Stored(c))
-                    .into_iter()
-                    .map(move |t| (c, t))
-            })
-            .filter_map(|(c, t)| {
+            .map(Place::Stored)
+            .chain(std::iter::once(Place::Room(work)))
+            .flat_map(|place| self.things_at(place).into_iter().map(move |t| (place, t)))
+            .filter_map(|(place, t)| {
                 let r = self.thing(t)?;
                 let item = self.item_of(t)?;
                 if r.owner != Owner::Workplace(work)
@@ -75,10 +73,10 @@ impl Sim {
                     CHISEL => 2,
                     _ => return None,
                 };
-                Some((priority, t, c))
+                Some((priority, t, place))
             })
-            .min()
-            .map(|(_, t, c)| (c, t))
+            .min_by_key(|&(priority, t, _)| (priority, t))
+            .map(|(_, t, place)| (place, t))
     }
 
     /// Walk to the workshop to collect a tool or return it after fieldwork.
@@ -98,7 +96,7 @@ impl Sim {
             }
         } else if !out_today
             || self.field_day(i, Some(work)).is_none()
-            || self.cabinet_tool(i, work).is_none()
+            || self.checkout_tool(i, work).is_none()
         {
             return None;
         }
@@ -152,12 +150,18 @@ impl Sim {
         let Some(resource) = self.field_resource(work) else {
             return false;
         };
-        let Some((cabinet, t)) = self.cabinet_tool(i, work) else {
+        let Some((place, t)) = self.checkout_tool(i, work) else {
             return false;
         };
-        if !self.take_thing(i, t, cabinet) {
+        let picked_up = match place {
+            Place::Stored(cabinet) => self.take_thing(i, t, cabinet),
+            Place::Room(_) => self.pick_up(i, t),
+            Place::Carried(_) => false,
+        };
+        if !picked_up {
             return false;
         }
+        let from = self.place_name(place);
         let now = self.s.clock.now;
         let uses = self.thing(t).map_or(0, |r| r.left);
         self.set_loan(
@@ -175,11 +179,10 @@ impl Sim {
             }),
         );
         let detail = format!(
-            "{} signed the {} #{} out of the {} for a day cutting {} at {} ({uses} uses left).",
+            "{} signed the {} #{} out from {from} for a day cutting {} at {} ({uses} uses left).",
             self.s.data.people[i].name,
             self.things.name(t),
             t,
-            self.s.data.containers[cabinet].name,
             self.s.data.resources[resource].name,
             self.s.data.rooms[field].name,
         );

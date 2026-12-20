@@ -112,7 +112,7 @@ impl Sim {
                 && a.partner.is_none()
                 && a.carried.is_none()
                 && a.harbor_account.is_none()
-                && a.act != Sleep
+                && matches!(a.act, Rest | Personal | Work | Wait)
         };
         let mut setups = vec![];
         for boat in self.things.serials() {
