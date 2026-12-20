@@ -825,6 +825,20 @@ fn set_units(sim: &mut Sim, container: Id, good: Id, n: usize) {
     sim.s.container_inventory[container][good].count = n;
 }
 
+/// These freight cases measure transfers out of a finite depot pile.
+fn fixed_salt_depot() -> Sim {
+    let mut sim = Sim::new(42, VILLAGE);
+    let recipe = sim
+        .s
+        .data
+        .recipes
+        .iter_mut()
+        .find(|recipe| recipe.key == "coarse-salt-bay")
+        .expect("the Bay Ferry can make more salt in ordinary play");
+    recipe.stock_limit = Some(0);
+    sim
+}
+
 /// The market's salt events, in the order the island told them, read from the
 /// log as it runs (the log is a ring, so it is read every step).
 fn read_salt(sim: &Sim, good: Id, told: &mut u64, into: &mut Vec<Event>) {
@@ -842,7 +856,7 @@ fn read_salt(sim: &Sim, good: Id, told: &mut u64, into: &mut Vec<Event>) {
 /// in. Each step is an event in the carrier's name.
 #[test]
 fn depot_shop_restock_walks_salt_from_the_depot_to_the_market() {
-    let mut sim = Sim::new(42, VILLAGE);
+    let mut sim = fixed_salt_depot();
     let run = sim
         .shop_run()
         .expect("the bay depot's store and the market shelf");
@@ -969,7 +983,7 @@ fn depot_shop_restock_walks_salt_from_the_depot_to_the_market() {
 /// does not move, and the log says why.
 #[test]
 fn depot_shop_restock_from_an_empty_depot_brings_nothing_and_says_why() {
-    let mut sim = Sim::new(42, VILLAGE);
+    let mut sim = fixed_salt_depot();
     let run = sim
         .shop_run()
         .expect("the bay depot's store and the market shelf");
@@ -1047,7 +1061,7 @@ fn depot_shop_restock_from_an_empty_depot_brings_nothing_and_says_why() {
 #[test]
 fn bay_truck_delivers_the_depot_load_and_returns_empty() {
     for unavailable in [false, true] {
-        let mut sim = Sim::new(42, VILLAGE);
+        let mut sim = fixed_salt_depot();
         sim.s.freight_truck_unavailable = unavailable;
         let run = sim.shop_run().unwrap();
         set_units(&mut sim, run.shelf, run.part, 0);
@@ -1132,7 +1146,7 @@ fn bay_truck_delivers_the_depot_load_and_returns_empty() {
 
 #[test]
 fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
-    let mut delayed = Sim::new(42, VILLAGE);
+    let mut delayed = fixed_salt_depot();
     let (state, agents) = delayed.snapshot();
     let mut on_time = Sim::restore(state, agents).unwrap();
     delayed.s.freight_truck_unavailable = true;

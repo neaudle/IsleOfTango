@@ -119,7 +119,15 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
         cut as usize,
         with_sledge.iter().map(|&(_, kg)| kg).sum::<usize>()
     );
-    assert!(carried > 0 && carried <= cut as usize);
+    let stock = &sim.state().resources[basalt];
+    assert!(
+        carried > 0 && carried <= cut as usize,
+        "{} Cut {cut} kg and carried {carried} kg. At the next sample the field has {} kg gathered and the store holds {} kg (capacity {:?}).",
+        returned.detail,
+        stock.gathered,
+        stock.stored,
+        sim.state().data.resources[basalt].storage_capacity
+    );
     assert_eq!(returned.room, sim.state().data.people[worker].job);
     // It went back into the workshop's own tool stock: the cabinet, or the
     // workshop floor beside it when the cabinet was full.

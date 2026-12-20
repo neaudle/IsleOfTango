@@ -300,7 +300,7 @@ impl Sim {
     /// Stage a real departure from Reach before the breakdown. The control
     /// starts with the local fleet due for maintenance.
     pub fn boat_assist_scene(no_ready_boats: bool) -> Self {
-        let (state, mut agents) = Self::initial_state(42, VILLAGE);
+        let (mut state, mut agents) = Self::initial_state(42, VILLAGE);
         let find_resident = |name| {
             state
                 .data
@@ -320,39 +320,53 @@ impl Sim {
             .unwrap();
         assert_eq!(state.data.rooms[water].parent, harbor);
 
-        // Use the original playtest's morning weather and tide. Keep Tess
-        // and Min at Reach so unrelated changes to their daily decisions do
-        // not decide whether the demonstration can start.
+        // Start with the authored fleet at its moorings in the original
+        // playtest's morning weather. An ordinary run can send every Reach
+        // work skiff out before Tess gets to the slip.
         let departure = 3 * 1440 + 7 * 60 + 18;
+        state.clock.now = departure;
+        for (person, agent) in state.data.people.iter().zip(&mut agents) {
+            if person.is_active() {
+                agent.start += departure;
+                agent.end += departure;
+            }
+        }
         for resident in [i, helper] {
             let a = &mut agents[resident];
             a.room = harbor;
             a.target = harbor;
             a.end = departure + 180;
         }
+        agents[i].hunger = 0;
         let mut sim = Self::restore(state, agents).expect("valid boat assistance setup");
-        sim.advance(departure);
-        // The sprung-plank incident needs a work skiff. A personal outing
-        // prefers a sailing dinghy, which has different faults.
-        sim.run_plan(
-            i,
-            Plan {
-                act: Work,
-                to: water,
-                visit: None,
-                packed: None,
-                peer: None,
-                score: 0,
-                errand: None,
-                chore: None,
-                why: None,
-            },
-        );
+        let crossing = Plan {
+            act: Work,
+            to: water,
+            visit: None,
+            packed: None,
+            peer: None,
+            score: 0,
+            errand: None,
+            chore: None,
+            why: None,
+        };
+        sim.run_plan(i, crossing.clone());
         let a = sim.get(i);
         let boat = a.boat.expect("Tess boarded a boat for the Shoals");
+        let arrival = a.end;
         assert_eq!((a.act, a.target), (Travel, water));
-        sim.advance(a.end);
+        // Give the staged breakdown a chance to start on arrival, before
+        // Tess can decide to take the next leg back to shore.
+        sim.s.assigned.insert(
+            i,
+            Plan {
+                act: Rest,
+                ..crossing
+            },
+        );
+        sim.advance(arrival);
         assert_eq!(sim.get(i).room, water);
+        sim.s.assigned.remove(&i);
 
         let fault = sim
             .kind_of(boat)

@@ -707,10 +707,11 @@ mod tests {
     fn an_errand_is_a_real_outing_that_settles_with_an_event_and_a_memory() {
         let mut sim = Sim::new(42, VILLAGE);
         let mut found = None;
-        // Look every five minutes so the resident is still where it was settled.
-        for tick in 1..=30 * 288 {
+        // Inspect the completion minute before the resident can finish a
+        // short next leg and be in a different room.
+        for minute in 1..=30 * 1440 {
             let prior = sim.state().stats.events;
-            sim.advance(tick * 5);
+            sim.advance(minute);
             found = sim
                 .state()
                 .events
