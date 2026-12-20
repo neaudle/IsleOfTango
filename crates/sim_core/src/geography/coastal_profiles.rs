@@ -90,5 +90,5 @@ pub(super) fn mainland_rise(x: f64, y: f64, height: f64) -> f64 {
 pub fn preview_detail_weight(x: f64, y: f64) -> f64 {
     let stack = smooth(((x - WEST_X).abs().max((y - WEST_Y).abs()) - 550.) / 200.);
     let mainland = spine(x, y).map_or(0., |(cross, rise)| smooth(cross * rise / 30.));
-    stack * (1. - mainland)
+    stack * (1. - mainland) * super::landmark_forms::preview_flat(x, y)
 }

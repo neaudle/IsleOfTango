@@ -1137,7 +1137,10 @@ pub fn panel(
             if site.part_of.is_some() {
                 continue;
             }
-            if let Some(c) = project(Vec3::new(m.x as f32, 0., m.y as f32)) {
+            // On the ground at the pin, so the dot sits on the cut floor,
+            // the runway or the cliff top rather than at sea level below it.
+            let y = crate::terrain::surface(&feed.ground, m.x, m.y).max(0.) as f32;
+            if let Some(c) = project(Vec3::new(m.x as f32, y, m.y as f32)) {
                 p.circle_filled(c, if site.resources > 0 { 4. } else { 2. }, GOLD);
                 label(&p, c + egui::vec2(0., 12.), &m.name, C::WHITE);
             }

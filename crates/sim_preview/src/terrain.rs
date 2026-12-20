@@ -261,8 +261,10 @@ fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec
         .flatten()
         .map(|&ox| ([ox - 246., ox + 36., 300., 820.], 16));
     let west_stack = ([-9100., -8300., 220., 1380.], 4);
+    // Basalt Cut's floor and walls are narrower than a coarse cell.
+    let basalt_cut = ([4790., 4960., -3270., -3150.], 16);
     harbours
-        .chain(std::iter::once(west_stack))
+        .chain([west_stack, basalt_cut])
         .map(|([west, east, north, south], sub)| {
             let i0 = ((west - X0) / CELL).floor() as usize;
             let i1 = ((east - X0) / CELL).ceil() as usize;

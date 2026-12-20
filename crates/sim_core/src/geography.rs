@@ -3,11 +3,12 @@ use crate::{Landmark, draw};
 pub mod coastal_profiles;
 mod drainage;
 pub mod ground;
+pub mod landmark_forms;
 pub mod network;
 pub use drainage::{Drainage, Pool, rain_mm};
 
 /// Regional relief in metres: the authored island (with seeded cliffs and tidal flats
-/// on its shore) plus seeded minor features and the airstrip.
+/// on its shore) plus seeded minor features and the landmark forms.
 /// Features never touch the surveyed sites; `exposed_water_and_shelter` checks this.
 pub fn relief(seed: u64, x: f64, y: f64) -> f64 {
     let z = regional_relief(seed, x, y);
@@ -16,13 +17,18 @@ pub fn relief(seed: u64, x: f64, y: f64) -> f64 {
 
 // Keep the rock profile outside the averaging done by Ground. The cliff and
 // its waterline are then sampled from the same section at every scale.
+// The landmark forms (a quarry floor, ruin footings) sit here for the same reason.
 fn rock_relief(seed: u64, x: f64, y: f64, regional: f64) -> f64 {
     let west = coastal_profiles::west_stack(x, y).map_or(regional, |h| h.max(regional));
-    if west < 0. {
+    let z = if west < 0. {
         stack_relief(seed, x, y).map_or(west, |h| h.max(west))
     } else {
         west
-    }
+    };
+    landmark_forms::shape(x, y, z, || {
+        let [px, py] = landmark_forms::CUT.at;
+        regional_relief(seed, px, py)
+    })
 }
 
 fn regional_relief(seed: u64, x: f64, y: f64) -> f64 {
@@ -138,19 +144,13 @@ fn flats(seed: u64, x: f64, y: f64) -> f64 {
     smooth((patches(seed, 8941, x, y, 1.7) - 0.15) / 0.4) * harbour_clear(x, y)
 }
 
-/// The abandoned airstrip: ground levelled between two ends (km units).
-pub const AIRSTRIP: [[f64; 2]; 2] = [[22.3, -0.8], [25.3, -0.8]];
+pub use landmark_forms::AIRSTRIP;
+/// The abandoned airstrip and its hardstand: ground levelled to the strip's midpoint.
 fn airstrip(seed: u64, x: f64, y: f64, z: f64) -> f64 {
-    let (kx, ky) = (x / 1000., y / 1000.);
     let [a, b] = AIRSTRIP;
-    let v = [b[0] - a[0], b[1] - a[1]];
-    let t = (((kx - a[0]) * v[0] + (ky - a[1]) * v[1]) / (v[0] * v[0] + v[1] * v[1])).clamp(0., 1.);
-    let d = (kx - a[0] - v[0] * t).hypot(ky - a[1] - v[1] * t);
-    if d > 0.25 {
-        return z;
-    }
-    let level = base_relief(seed, (a[0] + b[0]) * 500., (a[1] + b[1]) * 500.);
-    z + (level - z) * (1. - smooth((d - 0.06) / 0.19))
+    landmark_forms::level_airstrip(x, y, z, || {
+        base_relief(seed, (a[0] + b[0]) * 500., (a[1] + b[1]) * 500.)
+    })
 }
 
 /// Rough lava fields (aa flows): a tongue of rubble running downhill from some craters.
@@ -241,7 +241,7 @@ fn stack_relief(seed: u64, x: f64, y: f64) -> Option<f64> {
 /// Cinder cones on the uplands (km units): (x, y, radius, height m). The deep
 /// crater lets the drainage model hold a tarn there.
 fn cones(seed: u64) -> impl Iterator<Item = (f64, f64, f64, f64)> {
-    const AWAY: [[f64; 2]; 11] = [
+    const AWAY: [[f64; 2]; 12] = [
         [9.5, -2.2],
         [13.6, -0.9],
         [19.2, -2.2],
@@ -253,6 +253,7 @@ fn cones(seed: u64) -> impl Iterator<Item = (f64, f64, f64, f64)> {
         [22.3, -0.8],
         [23.8, -0.8],
         [25.3, -0.8],
+        [9.5, -6.94],
     ];
     (0..9u64).filter_map(move |i| {
         let x = -6. + 32. * unit(seed, 8930, i);

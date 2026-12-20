@@ -12,7 +12,7 @@ Preview draws what the simulation publishes and never changes a decision. Start 
 | Things in homes and shops | `goods.rs` (counter meals) | `household_goods.rs`, `keepsakes.rs`, `furniture.rs`, `storage_scenes.rs`, `storefront.rs`, `lights.rs`, `smoke.rs` |
 | Vehicles and boats | `freight.rs` (depot truck), `services.rs` | `boat.rs`, `ferry.rs`, `harbor_story.rs`, `ports.rs`, `props.rs` |
 | Ground, water, weather | `terrain.rs`, `water.rs` (+`water.wgsl`) | `streams.rs`, `falls.rs`, `surf.rs`, `ambient.rs`, `flora.rs`, `wind_grass.rs`, `wildlife.rs`, `wild.rs` |
-| Buildings and settlements | `interior.rs`, `exterior.rs` | `roof_cutaway.rs`, `room_cutaway.rs`, `landmark.rs`, `infra.rs` |
+| Buildings and settlements | `interior.rs`, `exterior.rs` | `roof_cutaway.rs`, `room_cutaway.rs`, `landmark.rs`, `infra.rs`, `ruins.rs` (quarry, airstrip and coastal ruins at named landmarks) |
 | Shared events | `cookout.rs`, `field_game.rs`, `table_game.rs` | |
 | Third-party and project models | `kenney.rs`, `cc0.rs`, `assets/LICENSES.md` | `tango_models.rs` (test-only GLB size checks) |
 | App wiring, options, look | `args.rs`, `style.rs` | `speed_keys.rs`, `feedback.rs`, `main.rs`, `scene.rs`, `panel.rs` (large; search them, don't read them whole) |

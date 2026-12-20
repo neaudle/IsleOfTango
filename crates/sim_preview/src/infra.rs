@@ -54,8 +54,12 @@ pub(crate) struct Soup {
 impl Soup {
     /// An upright eight-sided cylinder (or a drum) standing on `base`.
     pub(crate) fn drum(&mut self, base: Vec3, r: f32, h: f32, rgb: [f32; 4]) {
-        let n = 8;
-        let ring = |a: f32| Vec3::new(a.cos() * r, 0., a.sin() * r);
+        self.prism(base, r, h, 8, 0., rgb);
+    }
+    /// An upright `n`-sided prism with a lid, standing on `base`, its first
+    /// corner turned `turn` radians from +x.
+    pub(crate) fn prism(&mut self, base: Vec3, r: f32, h: f32, n: usize, turn: f32, rgb: [f32; 4]) {
+        let ring = |a: f32| Vec3::new((a + turn).cos() * r, 0., (a + turn).sin() * r);
         let top = self.pos.len() as u32;
         self.pos.push((base + Vec3::Y * h).to_array());
         self.nor.push([0., 1., 0.]);
@@ -83,6 +87,36 @@ impl Soup {
             }
             self.idx.extend([top, l + 1, l]);
         }
+    }
+    /// Add another soup, turned by `rot` and then moved to `at`.
+    pub(crate) fn append(&mut self, other: Soup, at: Vec3, rot: Quat) {
+        let base = self.pos.len() as u32;
+        self.pos.extend(
+            other
+                .pos
+                .iter()
+                .map(|p| (at + rot * Vec3::from(*p)).to_array()),
+        );
+        self.nor
+            .extend(other.nor.iter().map(|n| (rot * Vec3::from(*n)).to_array()));
+        self.col.extend(other.col);
+        self.idx.extend(other.idx.iter().map(|i| base + i));
+    }
+    /// A flat four-cornered patch, wound to face up whatever the corner order.
+    pub(crate) fn quad(&mut self, c: [Vec3; 4], rgb: [f32; 4]) {
+        let n = (c[1] - c[0]).cross(c[2] - c[0]);
+        let (n, order): (Vec3, [u32; 6]) = if n.y >= 0. {
+            (n.normalize_or(Vec3::Y), [0, 1, 2, 0, 2, 3])
+        } else {
+            (-n.normalize_or(Vec3::NEG_Y), [0, 2, 1, 0, 3, 2])
+        };
+        let base = self.pos.len() as u32;
+        for p in c {
+            self.pos.push(p.to_array());
+            self.nor.push(n.to_array());
+            self.col.push(rgb);
+        }
+        self.idx.extend(order.map(|k| base + k));
     }
     /// An oriented box: centre, half extents along the orthonormal axes u, v, w.
     pub(crate) fn boxed(&mut self, c: Vec3, half: Vec3, rot: Quat, rgb: [f32; 4]) {

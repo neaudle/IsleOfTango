@@ -113,6 +113,12 @@ impl Content {
             let mut trail = vec![[at.x, at.y, at.z]];
             trail.extend(road_points);
             if (m.x, m.y) != (x, y) && m.z >= 0. {
+                // An authored form is entered the way it was built to be:
+                // through the quarry mouth, the airstrip gate, the battery's
+                // rear track or along the pillbox line.
+                for [ax, ay] in geography::landmark_forms::approach(&m.name, [x, y]) {
+                    trail.push([ax, ay, end[2]]);
+                }
                 trail.push([m.x, m.y, end[2]]);
             }
             // The trail lies on the one ground: levelled near doors, natural

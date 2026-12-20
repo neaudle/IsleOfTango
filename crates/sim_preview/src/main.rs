@@ -40,6 +40,7 @@ mod power;
 mod props;
 mod roof_cutaway;
 mod room_cutaway;
+mod ruins;
 mod scene;
 mod services;
 mod smoke;
@@ -903,6 +904,7 @@ fn main() {
                     terrain::build,
                     infra::build,
                     landmark::build,
+                    ruins::build,
                     props::build,
                     props::build_apron,
                     streams::build.after(terrain::build),
