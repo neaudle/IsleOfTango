@@ -10,6 +10,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use sim_core::{Act, Event, Payload, Place};
+use sim_preview::incidents::salt_pickup;
 
 #[derive(Clone, Copy)]
 enum Subject {
@@ -76,7 +77,7 @@ impl Episode {
                 let carrier = frame
                     .missed_freight
                     .as_ref()
-                    .and_then(|miss| crate::freight::salt_pickup(frame, miss));
+                    .and_then(|miss| salt_pickup(miss, |who| frame.poses.get(who)?.order));
                 (3, carrier.map(|pickup| Subject::Resident(pickup.actor)))
             }
             Payload::Freight { order, .. } | Payload::Supply { order, .. }
