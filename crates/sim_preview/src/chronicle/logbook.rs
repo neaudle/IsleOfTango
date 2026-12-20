@@ -53,6 +53,7 @@ pub(crate) struct Entry {
     pub peer: Option<Id>,
     pub rooms: Vec<Id>,
     pub boat: Option<u32>,
+    pub object: Option<u32>,
     pub text: String,
     pub story: Option<Story>,
     pub linked_story: Option<Story>,
@@ -82,6 +83,13 @@ pub(crate) struct Logbook {
 impl Logbook {
     pub(crate) fn entries(&self, category: Category) -> impl DoubleEndedIterator<Item = &Entry> {
         self.sections.get(&category).into_iter().flatten()
+    }
+
+    pub(crate) fn object_entries(&self, serial: u32) -> impl Iterator<Item = &Entry> {
+        self.sections
+            .values()
+            .flatten()
+            .filter(move |row| row.boat == Some(serial) || row.object == Some(serial))
     }
 
     fn push(&mut self, category: Category, entry: Entry) {
@@ -145,6 +153,7 @@ impl Reader {
             peer: e.peer,
             rooms: vec![e.room],
             boat: None,
+            object: e.remembered_object(),
             text: e
                 .detail
                 .split('|')
@@ -614,6 +623,15 @@ impl Reader {
                 } else {
                     return None;
                 }
+            }
+            _ if row.object.is_some_and(|serial| {
+                sim.history()
+                    .of_object(serial)
+                    .any(|moment| moment.event == e.id)
+            }) =>
+            {
+                row.text = format!("{who} at {} · {}", room(e.room), row.text);
+                Category::Goods
             }
             _ => return None,
         };

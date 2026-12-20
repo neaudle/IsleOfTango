@@ -12,6 +12,7 @@ use std::sync::Arc;
 pub(crate) mod logbook;
 pub mod search;
 pub(crate) mod social;
+pub(crate) mod storied;
 pub mod stories;
 
 pub const DAY: Minute = 1440;
@@ -133,6 +134,7 @@ pub enum Page {
     News(u64),
     /// Places and their names.
     Places,
+    Object(u32),
     /// Incidents told whole (Lantern Bay surges), with a search.
     Incidents,
     /// One incident, by its first event's id.
@@ -216,6 +218,7 @@ pub struct Book {
     pub kept: usize,
     pub seasons: Vec<SeasonPage>,
     pub places: Vec<PlaceLine>,
+    pub(crate) accounts: storied::Accounts,
     pub namings: Vec<NamingLine>,
     /// Incidents told whole, oldest first; kept by the kernel past the log.
     pub incidents: Vec<sim_core::SurgeIncident>,
@@ -344,6 +347,7 @@ impl Book {
             places: h
                 .storied_places(now)
                 .into_iter()
+                .filter(|(room, _)| *room < sim.state().data.rooms.len())
                 .map(|(room, p)| PlaceLine {
                     room,
                     nickname: p.nickname.clone(),
@@ -351,6 +355,7 @@ impl Book {
                     known_for: p.known_for().map(|k| (k, p.tally[&k])),
                 })
                 .collect(),
+            accounts: storied::Accounts::read(sim),
             namings: h
                 .namings
                 .iter()
@@ -365,6 +370,20 @@ impl Book {
             log: sim.state().events.iter().map(search::Logged::of).collect(),
         }
     }
+    pub(crate) fn places_by_settlement(
+        &self,
+        data: &sim_core::Content,
+    ) -> std::collections::BTreeMap<Id, Vec<&PlaceLine>> {
+        let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for place in &self.places {
+            groups
+                .entry(data.district(place.room))
+                .or_default()
+                .push(place);
+        }
+        groups
+    }
+
     pub fn is_empty(&self) -> bool {
         self.seasons.is_empty() && self.total == 0 && self.incidents.is_empty()
     }
@@ -454,7 +473,7 @@ impl Book {
             Page::Search | Page::Stories(None) | Page::People | Page::Logbook => {
                 Some(Page::Overview)
             }
-            Page::LogbookStory(_) => Some(Page::Logbook),
+            Page::LogbookStory(_) | Page::Object(_) => Some(Page::Logbook),
             Page::Relationships(_) | Page::Pair(_, _) | Page::News(_) => Some(Page::People),
             Page::Stories(Some(who)) | Page::Life { who, .. } => Some(Page::Person(who)),
             Page::Event(_) => Some(Page::Search),
@@ -498,6 +517,7 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
         Page::Pair(a, b) => format!("{} and {}", name(a), name(b)),
         Page::News(_) => "News trail".into(),
         Page::Places => "Places".into(),
+        Page::Object(_) => "Object history".into(),
         Page::Incidents => "Incidents".into(),
         Page::Incident(id) => match book.incident(id) {
             Some(i) => format!("Lantern Bay surge · day {}", i.starts / DAY + 1),
@@ -591,7 +611,7 @@ pub fn facts(r: &DayRecord) -> Vec<String> {
 /// wall time; a paused island always gets the latest.
 #[derive(Default)]
 pub(crate) struct BookCache {
-    key: Option<(u64, u64, u64)>,
+    key: Option<(u64, u64, u64, Option<u64>)>,
     at: Option<std::time::Instant>,
     book: Arc<Book>,
     pub(crate) built: usize,
@@ -608,6 +628,7 @@ impl BookCache {
             s.state().clock.now / 60,
             s.history().total,
             last_incident_event,
+            s.state().events.back().map(|event| event.id),
         );
         let due = !running || self.at.is_none_or(|t| t.elapsed() >= Self::PACE);
         if self.key != Some(key) && due {

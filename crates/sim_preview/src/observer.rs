@@ -454,6 +454,22 @@ fn show_incident_target(
     }
 }
 
+fn locate_object(v: &mut View, feed: &Feed, serial: u32) {
+    use crate::chronicle::{Target, storied::current_target};
+    let Some(thing) = feed.view.story_object(serial) else {
+        return;
+    };
+    match current_target(&feed.data, thing.place, thing.user) {
+        Some(Target::Place(room)) => crate::panel::open_room(v, feed, room, Some(40.)),
+        Some(Target::Resident(who)) => {
+            crate::panel::select(v, feed, who);
+            v.follow = true;
+            v.zoom = 30.;
+        }
+        _ => {}
+    }
+}
+
 fn go(v: &mut View, feed: &Feed, who: usize) {
     crate::navigation::remember(v);
     v.ferry = None;

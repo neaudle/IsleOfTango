@@ -60,11 +60,10 @@ fn matches(row: &Entry, feed: &Feed, needle: &str) -> bool {
             .rooms
             .iter()
             .any(|&room| feed.data.rooms[room].name.to_lowercase().contains(needle))
-        || row.boat.is_some_and(|serial| {
+        || row.boat.or(row.object).is_some_and(|serial| {
             feed.view
-                .vessels
-                .iter()
-                .any(|boat| boat.serial == serial && boat.name.to_lowercase().contains(needle))
+                .story_object(serial)
+                .is_some_and(|thing| thing.name.to_lowercase().contains(needle))
         })
 }
 
@@ -127,14 +126,20 @@ fn entry(ui: &mut egui::Ui, feed: &Feed, row: &Entry, browse: bool, go: &mut Opt
                 *go = Some(Go::Page(Page::Person(who)));
             }
         }
-        if let Some(serial) = row.boat
-            && let Some(boat) = feed.view.vessels.iter().find(|boat| boat.serial == serial)
-            && ui
-                .link(&boat.name)
-                .on_hover_text("Find the boat as it is now")
-                .clicked()
-        {
-            *go = Some(Go::Vessel(serial));
+        if let Some(serial) = row.boat.or(row.object) {
+            let label = feed.view.story_object(serial).map_or_else(
+                || format!("Object #{serial} history"),
+                |thing| format!("{} history", thing.name),
+            );
+            if ui.link(label).clicked() {
+                *go = Some(Go::Page(Page::Object(serial)));
+            }
+            if row.boat.is_some()
+                && feed.view.story_object(serial).is_some()
+                && ui.link("Find boat").clicked()
+            {
+                *go = Some(Go::LocateObject(serial));
+            }
         }
         for &room in &row.rooms {
             let place = &feed.data.rooms[room];

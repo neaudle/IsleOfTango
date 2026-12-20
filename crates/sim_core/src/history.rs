@@ -229,7 +229,7 @@ impl Mark {
         }
     }
     /// The nickname a place earns when this is what it is known for.
-    fn epithet(self) -> &'static str {
+    pub fn epithet(self) -> &'static str {
         match self {
             Mark::Quarrel | Mark::Refusal => "Quarrel Corner",
             Mark::Mended => "the Mending Place",
@@ -526,6 +526,30 @@ fn keep(q: &mut VecDeque<Moment>, m: Moment) {
     }
 }
 
+impl Event {
+    /// The individual thing whose history this event changes. Routine handling
+    /// stays in the event log so it cannot crowd out an object's turning points.
+    pub fn remembered_object(&self) -> Option<u32> {
+        match &self.payload {
+            Payload::Postcard { thing, .. }
+            | Payload::Workshop { thing, .. }
+            | Payload::SledgeRefit { thing, .. }
+            | Payload::ToolCheckout { thing, .. }
+            | Payload::Voyage { thing, .. }
+            | Payload::Fault { thing, .. }
+            | Payload::Mend { thing, .. }
+            | Payload::RepairAsk { thing, .. } => Some(*thing),
+            Payload::BoatAssist { boat, .. } | Payload::HarborAccount { boat, .. } => Some(*boat),
+            Payload::Object { thing, act, .. }
+                if !matches!(act, ObjectAct::Took | ObjectAct::Put | ObjectAct::Set) =>
+            {
+                Some(*thing)
+            }
+            _ => None,
+        }
+    }
+}
+
 impl History {
     pub fn is_empty(&self) -> bool {
         self.total == 0
@@ -535,30 +559,28 @@ impl History {
         let what = format!("{}/{}", e.system, e.kind);
         self.close_seasons(e.time);
         self.count_day(e);
-        if let Payload::Postcard { thing, .. }
-        | Payload::Workshop { thing, .. }
-        | Payload::SledgeRefit { thing, .. }
-        | Payload::ToolCheckout { thing, .. } = &e.payload
-        {
+        if let Some(serial) = e.remembered_object() {
             let mark = Mark::of(e);
             if mark.is_some()
-                || !self.objects.contains_key(thing)
-                || matches!(
+                || !matches!(
                     e.payload,
-                    Payload::SledgeRefit { .. } | Payload::ToolCheckout { .. }
+                    Payload::Postcard { .. } | Payload::Workshop { .. }
                 )
+                || !self.objects.contains_key(&serial)
             {
-                let m = Moment {
-                    time: e.time,
-                    event: e.id,
-                    mark: mark.unwrap_or(Mark::First),
-                    room: e.room,
-                    actor: e.actor,
-                    peer: e.peer,
-                    what: what.clone(),
-                    detail: e.detail.clone(),
-                };
-                self.note_object(*thing, m);
+                self.note_object(
+                    serial,
+                    Moment {
+                        time: e.time,
+                        event: e.id,
+                        mark: mark.unwrap_or(Mark::First),
+                        room: e.room,
+                        actor: e.actor,
+                        peer: e.peer,
+                        what: what.clone(),
+                        detail: e.detail.clone(),
+                    },
+                );
             }
         }
         let place = self.places.entry(e.room).or_default();

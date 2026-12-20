@@ -1762,6 +1762,8 @@ fn capture(
             let book = &feed.view.chronicle;
             if args.iter().any(|s| s == "--chronicle-logbook") {
                 watch.chronicle.open_page(chronicle::Page::Logbook);
+            } else if args.iter().any(|s| s == "--chronicle-places") {
+                watch.chronicle.open_page(chronicle::Page::Places);
             } else if args.iter().any(|s| s == "--chronicle-incident") {
                 match book.incidents.last() {
                     Some(i) => watch.chronicle.open_page(chronicle::Page::Incident(i.id)),

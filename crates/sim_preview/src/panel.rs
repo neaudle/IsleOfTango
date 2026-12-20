@@ -630,19 +630,6 @@ pub(crate) fn open_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32
     }
 }
 
-pub(crate) fn open_vessel(v: &mut View, feed: &Feed, serial: u32) {
-    let Some(boat) = feed.view.vessels.iter().find(|boat| boat.serial == serial) else {
-        return;
-    };
-    if let Some(crew) = boat.user {
-        select(v, feed, crew);
-        v.follow = true;
-        v.zoom = 30.;
-    } else if let sim_core::Place::Room(room) = boat.place {
-        open_room(v, feed, room, Some(40.));
-    }
-}
-
 pub(crate) fn open_ferry_at(v: &mut View, feed: &Feed, room: usize) {
     if let Some(sailing) = feed
         .fleet
@@ -2040,6 +2027,60 @@ pub(crate) fn finder_activity(act: Act) -> &'static str {
     }
 }
 
+fn place_account(ui: &mut egui::Ui, feed: &Feed, room: usize, selected: usize) {
+    use crate::chronicle::clock;
+    let accounts = &feed.view.chronicle.accounts;
+    if let Some(account) = accounts.rooms.get(&room) {
+        for line in account.summary() {
+            ui.label(line);
+        }
+        if let Some(moment) = &account.naming_example {
+            ui.strong("Behind the name");
+            ui.label(format!("{} · {}", clock(moment.time), moment.sentence));
+        }
+        if !account.latest.is_empty() {
+            ui.collapsing("Latest remembered moments", |ui| {
+                for moment in &account.latest {
+                    let text = if moment.mark == sim_core::Mark::First && !moment.detail.is_empty()
+                    {
+                        format!(
+                            "{} · {}",
+                            feed.data.people[moment.actor].name, moment.detail
+                        )
+                    } else {
+                        moment.sentence.clone()
+                    };
+                    ui.label(format!("{} · {text}", clock(moment.time)));
+                }
+            });
+        }
+    } else {
+        ui.weak("No place history recorded yet.");
+    }
+    if let Some(association) = accounts.association(&feed.data, selected, room) {
+        ui.weak(association);
+    }
+}
+
+fn object_history_link(
+    ui: &mut egui::Ui,
+    watch: &mut observer::Watch,
+    serial: u32,
+    label: impl Into<egui::WidgetText>,
+) {
+    if ui
+        .link(label)
+        .on_hover_text(format!(
+            "Open the history of this individual object (#{serial})"
+        ))
+        .clicked()
+    {
+        watch
+            .chronicle
+            .open_page(crate::chronicle::Page::Object(serial));
+    }
+}
+
 fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     let d = &feed.data;
     let f = &feed.view;
@@ -2062,6 +2103,7 @@ let room = match v.peek {
 };
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
+place_account(ui, feed, j, v.selected);
 if let Some(order) = f.cart_freight.as_ref().filter(|c|
     [c.supplier, c.depot, c.workshop, c.bench].contains(&j)) {
     cart_order_link(ui, v, f, order);
@@ -2229,8 +2271,25 @@ let moored: Vec<_> = f.vessels.iter().filter(|boat| boat.place == sim_core::Plac
 if !moored.is_empty() {
     ui.strong("Moored vessels");
     for boat in moored {
-        ui.label(format!("{} · {}", boat.name, vessel_condition(d, boat)));
+        object_history_link(ui, watch, boat.serial, format!("{} · {}", boat.name, vessel_condition(d, boat)));
     }
+}
+let objects = f.storied_objects.iter().filter(|thing| match thing.place {
+    sim_core::Place::Room(room) => room == j,
+    sim_core::Place::Stored(container) => d.containers.get(container).is_some_and(|c| c.room == Some(j)),
+    sim_core::Place::Carried(_) => false,
+});
+let mut objects = objects.peekable();
+if objects.peek().is_some() {
+    ui.collapsing("Objects with a history", |ui| {
+        for thing in objects {
+            let label = match thing.place {
+                sim_core::Place::Stored(container) => format!("{} · {}", thing.name, d.containers[container].name),
+                _ => thing.name.clone(),
+            };
+            object_history_link(ui, watch, thing.serial, label);
+        }
+    });
 }
 for (k,o) in d.objects.iter().enumerate().filter(|(_,o)|o.room==j){ui.label(format!("{} / eat {} min\n{} of {} seats in use   {} meals",o.name,o.minutes,f.seats[k],o.slots,f.stock[k]));}
 for p in d.people.iter().filter(|p| p.home == j) {
@@ -2453,8 +2512,15 @@ if let Some((hobby, source, visits, root)) = hobby_trial(d, a) {
         }
     });
 }
+for thing in f.storied_objects.iter().filter(|thing| match thing.place {
+    sim_core::Place::Carried(who) => who == i,
+    sim_core::Place::Stored(container) => d.containers.get(container).is_some_and(|c| c.room.is_none() && c.owner == Some(i)),
+    sim_core::Place::Room(_) => false,
+}) {
+    object_history_link(ui, watch, thing.serial, format!("{} history", thing.name));
+}
 if let Some((voyage, boat)) = f.poses[i].voyage.and_then(|v| Some((v, f.vessels.iter().find(|boat| boat.serial == v.boat)?))) {
-    ui.label(format!("Aboard {} · {}", boat.name, vessel_condition(d, boat)));
+    object_history_link(ui, watch, boat.serial, format!("Aboard {} · {}", boat.name, vessel_condition(d, boat)));
     let mooring = voyage.harbor;
     if ui.link(format!("Go to {}", d.rooms[mooring].name)).clicked() {
         open_room(v, feed, mooring, Some(64.));

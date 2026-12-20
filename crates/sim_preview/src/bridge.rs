@@ -177,6 +177,8 @@ pub struct Frame {
     pub resources: Vec<sim_core::ResourceStock>,
     /// Actual named boats, not decorative hulls placed by the renderer.
     pub vessels: Vec<sim_core::ThingRecord>,
+    /// Current whereabouts of individual objects whose histories can be opened.
+    pub(crate) storied_objects: Vec<sim_core::ThingRecord>,
     pub bay_apron: sim_core::ApronStatus,
     pub bay_gangway_sound: Option<bool>,
     pub bay_gangway_worker: Option<Id>,
@@ -272,6 +274,13 @@ impl Frame {
 
     pub(crate) fn logbook(&self) -> &crate::chronicle::logbook::Logbook {
         &self.tales.logbook
+    }
+
+    pub(crate) fn story_object(&self, serial: u32) -> Option<&sim_core::ThingRecord> {
+        self.vessels
+            .iter()
+            .chain(&self.storied_objects)
+            .find(|thing| thing.serial == serial)
     }
 
     /// A boat outing in words, naming the real boat from this frame's fleet.
@@ -835,6 +844,15 @@ impl Frame {
                     (sim_core::Place::Stored(container), Some(item)) => Some((container, item, 1)),
                     _ => None,
                 }))
+                .collect(),
+            storied_objects: s
+                .things()
+                .iter()
+                .filter(|thing| {
+                    s.state().data.thing_kinds[thing.kind].class != "vessel"
+                        && s.history().of_object(thing.serial).next().is_some()
+                })
+                .cloned()
                 .collect(),
             vessels: s
                 .things()

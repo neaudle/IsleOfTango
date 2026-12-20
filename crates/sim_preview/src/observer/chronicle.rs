@@ -65,7 +65,7 @@ enum Go {
     Page(Page),
     Resident(Id),
     Place(Id),
-    Vessel(u32),
+    LocateObject(u32),
     Ferry(Id),
     /// Open this event in the Log at the bottom of the screen.
     Event(u64),
@@ -195,6 +195,7 @@ impl Chronicle {
                             }
                             Page::Person(who) => person(ui, d, b, &f.tales, who),
                             Page::Places => places(ui, d, b),
+                            Page::Object(serial) => object(ui, feed, serial),
                             Page::Incidents => incidents(ui, d, b, &mut self.query),
                             Page::Incident(id) => incident(ui, d, feed, b, id),
                             Page::Search => search(ui, d, feed, &mut self.search),
@@ -221,7 +222,7 @@ impl Chronicle {
             }
             Some(Go::Resident(who)) => super::go(v, feed, who),
             Some(Go::Place(room)) => crate::panel::open_room(v, feed, room, Some(40.)),
-            Some(Go::Vessel(serial)) => crate::panel::open_vessel(v, feed, serial),
+            Some(Go::LocateObject(serial)) => super::locate_object(v, feed, serial),
             Some(Go::Ferry(room)) => crate::panel::open_ferry_at(v, feed, room),
             Some(Go::Event(id)) => {
                 v.history = true;
@@ -317,6 +318,9 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<G
         .clicked()
     {
         go = Some(Go::Page(Page::People));
+    }
+    if ui.button("Places").clicked() {
+        go = Some(Go::Page(Page::Places));
     }
     if !tales.island.is_empty() {
         ui.horizontal_wrapped(|ui| {
@@ -438,12 +442,7 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<G
     }
     if !b.places.is_empty() || !b.namings.is_empty() {
         ui.add_space(6.);
-        ui.horizontal_wrapped(|ui| {
-            ui.strong("Places the island talks about");
-            if ui.small_button("All places").clicked() {
-                go = Some(Go::Page(Page::Places));
-            }
-        });
+        ui.strong("Places the island talks about");
         for p in b.places.iter().take(3) {
             place_line(ui, d, p, &mut go);
         }
@@ -752,8 +751,12 @@ fn places(ui: &mut egui::Ui, d: &Content, b: &Book) -> Option<Go> {
     if b.places.is_empty() {
         ui.weak("No place has earned a name or a strong standing yet.");
     }
-    for p in &b.places {
-        place_line(ui, d, p, &mut go);
+    for (settlement, places) in b.places_by_settlement(d) {
+        ui.separator();
+        ui.heading(&d.settlements[settlement].name);
+        for p in places {
+            place_line(ui, d, p, &mut go);
+        }
     }
     if !b.namings.is_empty() {
         ui.add_space(6.);
@@ -773,6 +776,60 @@ fn places(ui: &mut egui::Ui, d: &Content, b: &Book) -> Option<Go> {
                 ui.label(said);
             });
         }
+    }
+    go
+}
+
+fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
+    use crate::chronicle::storied::current_target;
+    let (d, f) = (&feed.data, &feed.view);
+    let mut go = None;
+    if let Some(thing) = f.story_object(serial) {
+        ui.heading(format!("{} · #{}", thing.name, thing.serial));
+        if current_target(d, thing.place, thing.user).is_some() && ui.link("Find it now").clicked()
+        {
+            go = Some(Go::LocateObject(serial));
+        }
+    } else {
+        ui.heading(format!("Object #{serial}"));
+    }
+    // Prefer the logbook's fuller account when both records contain a moment.
+    let accounts = &f.chronicle.accounts;
+    let mut moments = std::collections::BTreeMap::new();
+    if let Some(entries) = accounts.objects.get(&serial) {
+        for entry in entries {
+            let text = if entry.detail.is_empty() {
+                entry.sentence.clone()
+            } else {
+                entry.detail.clone()
+            };
+            moments.insert(entry.event, (entry.time, entry.actor, entry.room, text));
+        }
+    }
+    for row in f.logbook().object_entries(serial) {
+        if let Some(&room) = row.rooms.first() {
+            moments.insert(row.event, (row.time, row.actor, room, row.text.clone()));
+        }
+    }
+    if moments.is_empty() {
+        ui.weak("No moments have been recorded for this object yet.");
+    }
+    for (time, actor, room, text) in moments.into_values().rev() {
+        ui.separator();
+        ui.weak(book::clock(time));
+        ui.label(text);
+        ui.horizontal_wrapped(|ui| {
+            if let Some(person) = d.people.get(actor)
+                && ui.link(&person.name).clicked()
+            {
+                go = Some(Go::Page(Page::Person(actor)));
+            }
+            if let Some(place) = d.rooms.get(room)
+                && ui.link(&place.name).clicked()
+            {
+                go = Some(Go::Place(room));
+            }
+        });
     }
     go
 }
