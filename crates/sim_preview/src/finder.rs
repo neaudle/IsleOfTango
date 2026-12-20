@@ -1,10 +1,6 @@
 //! Search the live roster and places without changing the camera's subject.
 use crate::egui::{self, Context, Key, Modifiers, Ui};
-use crate::{
-    View,
-    bridge::Feed,
-    observer::Watch,
-};
+use crate::{View, bridge::Feed, observer::Watch};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Target {

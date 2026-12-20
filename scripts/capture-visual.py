@@ -209,6 +209,11 @@ SCENES = {
     # Hill path above Kettle Reach at street distance, minute 5100. (600, 250)
     # is content/rooms/reach/0011-reach-hill-path.toml.
     "hillside": (42, 5100, ["--capture-town", "600", "250", "140"], "town.png"),
+    # The Lookout trail junction at the same distance and minute. (880, 444) is
+    # content/rooms/reach/0038-reach-lookout.toml, inside the hillside trail
+    # region in scene.rs::on_reach_hillside. With `hillside` it frames both
+    # junctions the walking-surface pass joined; `street` (560, 330) shows neither.
+    "lookout-junction": (42, 5100, ["--capture-town", "880", "444", "140"], "town.png"),
     # The Kettle Reach burn at approach distance: its whole valley from the
     # western fell to the sea beside the village, with the spur east of it.
     # The catchment is `terrain::REACH_BURN` in crates/sim_preview/src/terrain.rs;

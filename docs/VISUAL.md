@@ -26,6 +26,7 @@ These seed 42 scenes show places that the reference set does not cover yet. Use 
 | `lighthouse-wide` | The same button clicked again: ridge and open sea beyond | 5100 |
 | `kittiwake-arrival` | The Kittiwake Island button's low shot across the water | 5100 |
 | `hillside` | Hill path above Kettle Reach at street distance (600, 250) | 5100 |
+| `lookout-junction` | The Lookout trail junction at street distance (880, 444); with `hillside`, both junctions the walking-surface pass joined | 5100 |
 | `home-interior` | The home of the `house` scene from close up (span 30), where the preview hides the roof and the furniture shows | 5100 |
 | `breakfast` | Kettle Reach cafe at 07:30 on day 3 | 4770 |
 | `storm` | Village camera on a stormy day. **Unconfirmed:** no seed 42 storm minute is documented, so this is a late-January weather sample (day 27, 12:00) that may not show a storm. | 39600 |
