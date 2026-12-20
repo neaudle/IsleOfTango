@@ -468,16 +468,17 @@ mod tests {
 
     #[test]
     fn interior_home_has_stove_table_chairs_shelf_and_all_beds() {
+        let d = village();
         let mut homes = 0;
+        let mut annexes = 0;
         for (j, kind, size) in rooms() {
-            let r = &village().rooms[j];
+            let r = &d.rooms[j];
             if r.beds.is_empty() && !r.private {
                 continue;
             }
-            homes += 1;
             let pieces = layout(kind, size);
             let has = |item| pieces.iter().any(|p| p.item == item);
-            assert!(has(Stove) && has(Shelf) && pieces.iter().any(|p| matches!(p.item, Table(_))));
+            assert!(has(Shelf), "{} has no shelf", r.key);
             let beds: Vec<_> = pieces
                 .iter()
                 .filter(|p| p.item == Bed)
@@ -490,6 +491,16 @@ mod tests {
                     .map(|&[x, z]| Vec2::new(x as f32, z as f32))
                     .collect::<Vec<_>>()
             );
+            let has_table = pieces.iter().any(|p| matches!(p.item, Table(_)));
+            if r.private && d.household_room(j) != j {
+                annexes += 1;
+                assert!(!has(Stove) && !has_table && !has(Chair), "{}", r.key);
+                let hall = &d.rooms[d.household_room(j)];
+                assert!(hall.private && !hall.outdoor && hall.building != "outside");
+                continue;
+            }
+            homes += 1;
+            assert!(has(Stove) && has_table, "{}", r.key);
             for (sx, sz) in STOOLS {
                 assert!(
                     pieces
@@ -498,7 +509,7 @@ mod tests {
                 );
             }
         }
-        assert!(homes > 0);
+        assert!(homes > 0 && annexes > 0);
     }
 
     #[test]
