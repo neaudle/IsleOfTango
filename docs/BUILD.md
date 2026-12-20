@@ -55,11 +55,23 @@ A long proof with a reliable short counterpart can be marked `#[ignore = "milest
 | Milestone proof | Warm time | Routine test |
 | --- | --- | --- |
 | `errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry` (two seeds, errands on and off, 90 days each) | ~80 s | `python scripts/verify.py unit -p sim_core errand_boundary` (~4 s) |
+| `invariants::tests::three_seeds_for_a_fortnight_break_no_invariant` (daily audits across 14 days for each seed) | Pending isolated Validation | `invariants::tests::three_seeds_cross_the_first_midnight_without_breaking_invariants` |
 
 To run one by itself, with a 900 s limit:
 
 ```
 perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry -- --ignored --exact
+perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib invariants::tests::three_seeds_for_a_fortnight_break_no_invariant -- --ignored --exact
+```
+
+For a warm `sim_core` library timing audit, build the test executable once
+with `cargo test -p sim_core --lib --no-run`. Run the printed executable from
+`crates/sim_core` during an idle test slot and retain the full output so every
+test over 10 seconds is visible. Use the default dev profile and record the
+thread count with the result. For a serial measurement with a 900-second cap:
+
+```
+RUSTC_BOOTSTRAP=1 perl -e 'alarm 900; exec @ARGV' /absolute/path/to/test-exe -Z unstable-options --report-time --test-threads=1
 ```
 
 ### Reading the results
