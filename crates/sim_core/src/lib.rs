@@ -190,6 +190,17 @@ impl Sim {
         &self.drainage
     }
 
+    /// Residents eligible for new activity, in stable ID order.
+    pub fn active_residents(&self) -> impl Iterator<Item = &Person> {
+        self.s.data.people.iter()
+    }
+
+    /// Resolve a resident for new activity. History can look up the ID in
+    /// the full content roster independently of this query.
+    pub fn active_resident(&self, i: Id) -> Option<&Person> {
+        self.s.data.people.get(i)
+    }
+
     pub fn get(&self, i: Id) -> &Agent {
         &self.agents[i]
     }

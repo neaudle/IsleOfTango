@@ -106,7 +106,8 @@ impl Sim {
     }
 
     fn weather_folk(&self) -> Vec<Id> {
-        (0..self.agents.len())
+        self.active_residents()
+            .map(|p| p.id)
             .filter(|&i| self.s.data.people[i].machine.is_none())
             .collect()
     }

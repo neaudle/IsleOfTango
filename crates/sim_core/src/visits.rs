@@ -119,7 +119,11 @@ impl Sim {
             return;
         }
         let data = &self.s.data;
-        let resident = |name| data.people.iter().position(|p| p.name == name);
+        let resident = |name| {
+            self.active_residents()
+                .find(|p| p.name == name)
+                .map(|p| p.id)
+        };
         let (Some(visitor), Some(host), Some(venue)) = (
             resident("Marit Quill"),
             resident("Cal Hill"),
@@ -190,6 +194,7 @@ impl Sim {
         {
             // An open invitation replaces the usual choice of friend.
             if now < until
+                && self.active_resident(host).is_some()
                 && self.visit_with(host).is_none()
                 && self.friends(i, host)
                 && self.friends(host, i)
@@ -218,7 +223,7 @@ impl Sim {
                 {
                     return None;
                 }
-                let host = &data.people[j];
+                let host = self.active_resident(j)?;
                 let town = data.district(host.home);
                 if town == cx.home || host.machine.is_some() || !self.friends(j, i) {
                     return None;

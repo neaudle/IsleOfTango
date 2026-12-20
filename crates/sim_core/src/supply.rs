@@ -319,18 +319,12 @@ impl Sim {
     fn station_keeper(&self, run: &Run) -> Option<Id> {
         let town = self.s.data.district(run.station);
         let posted = |room: Id| {
-            self.s
-                .data
-                .people
-                .iter()
+            self.active_residents()
                 .find(|p| self.s.data.district(p.job) == town && p.job == room)
         };
         posted(run.station)
             .or_else(|| {
-                self.s
-                    .data
-                    .people
-                    .iter()
+                self.active_residents()
                     .find(|p| self.s.data.district(p.job) == town)
             })
             .map(|p| p.id)

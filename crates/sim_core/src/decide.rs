@@ -267,7 +267,7 @@ impl Provider for Body {
                 .then(|| sim.larder_meal_for(cx.i, p.home))
                 .flatten()
                 .map(|item| {
-                    let family = sim.s.data.people.iter().any(|q| {
+                    let family = sim.active_residents().any(|q| {
                         q.id != cx.i
                             && q.home == p.home
                             && q.machine.is_none()
@@ -512,7 +512,10 @@ impl Provider for Company {
                 .iter()
                 .filter_map(|(&j, b)| {
                     let (room, when) = b.revisit?;
-                    if now < when + 1440 || sim.s.data.district(room) != cx.local || room == a.room
+                    if sim.active_resident(j).is_none()
+                        || now < when + 1440
+                        || sim.s.data.district(room) != cx.local
+                        || room == a.room
                     {
                         return None;
                     }
@@ -550,7 +553,7 @@ impl Provider for Company {
                 .iter()
                 .filter(|(_, b)| b.friends.is_some() && b.rift.is_none())
                 .filter_map(|(&j, b)| {
-                    let door = sim.s.data.people[j].home;
+                    let door = sim.active_resident(j)?.home;
                     (door != a.room
                         && door != p.home
                         && sim.s.data.district(door) == cx.local
@@ -1531,8 +1534,7 @@ impl Sim {
     /// How many residents call this settlement home.
     fn settlement_size(&self, town: Id) -> usize {
         let d = &self.s.data;
-        d.people
-            .iter()
+        self.active_residents()
             .filter(|p| p.machine.is_none() && d.district(p.home) == town)
             .count()
     }

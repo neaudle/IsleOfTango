@@ -348,7 +348,9 @@ impl Sim {
         let counter = self.s.data.index.towns[self.s.data.district(venue)].backup;
         let shop = self.s.data.objects[counter].room;
         // Who is free and near enough to come, before asking what they could bring.
-        let free: Vec<_> = (0..self.agents.len())
+        let free: Vec<_> = self
+            .active_residents()
+            .map(|p| p.id)
             .filter(|&i| {
                 let p = &self.s.data.people[i];
                 let a = self.get(i);
@@ -483,7 +485,9 @@ impl Sim {
         }
 
         let district = self.s.data.district(venue);
-        let mut locals: Vec<_> = (0..self.agents.len())
+        let mut locals: Vec<_> = self
+            .active_residents()
+            .map(|p| p.id)
             .filter(|&i| {
                 let p = &self.s.data.people[i];
                 let a = self.get(i);

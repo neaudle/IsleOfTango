@@ -57,7 +57,7 @@ impl Sim {
         let d = &self.s.data;
         let p = &d.people[i];
         let j = p.friend;
-        let Some(friend) = d.people.get(j) else {
+        let Some(friend) = self.active_resident(j) else {
             return false;
         };
         if p.dislikes != "noise"

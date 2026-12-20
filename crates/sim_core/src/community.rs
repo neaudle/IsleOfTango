@@ -25,8 +25,10 @@ impl Sim {
 
     /// Everything the island does when a new day begins.
     pub(super) fn community_day(&mut self, day: u64) {
-        let organic: Vec<Id> = (0..self.agents.len())
-            .filter(|&i| self.s.data.people[i].machine.is_none())
+        let organic: Vec<Id> = self
+            .active_residents()
+            .filter(|p| p.machine.is_none())
+            .map(|p| p.id)
             .collect();
         self.weather_moods(day, &organic);
         for &i in &organic {
@@ -54,7 +56,7 @@ impl Sim {
             }
         }
         self.fall_ill(day, &organic);
-        self.seasonal_firsts(day);
+        self.seasonal_firsts(day, &organic);
     }
 
     /// Yesterday's sky leaves its mark: a bright, still day lifts everyone a
@@ -88,7 +90,7 @@ impl Sim {
             .filter(|(j, b)| {
                 let j = **j;
                 b.trust >= 10
-                    && self.s.data.people[j].machine.is_none()
+                    && self.active_resident(j).is_some_and(|p| p.machine.is_none())
                     && self.get(j).bonds.contains_key(&i)
             })
             .map(|(j, b)| (*j, b.trust))
@@ -187,7 +189,7 @@ impl Sim {
             .filter(|(j, b)| {
                 let j = **j;
                 b.trust >= 8
-                    && self.s.data.people[j].machine.is_none()
+                    && self.active_resident(j).is_some_and(|p| p.machine.is_none())
                     && self.get(j).ill_until <= self.s.clock.now
                     && self.s.data.district(self.s.data.people[j].home) == town
             })
@@ -255,10 +257,8 @@ impl Sim {
 
     /// The first autumn gale, the summer's first fog: told once, as the
     /// island's own news, and felt by everyone.
-    fn seasonal_firsts(&mut self, day: u64) {
-        let Some(keeper) =
-            (0..self.agents.len()).find(|&i| self.s.data.people[i].machine.is_none())
-        else {
+    fn seasonal_firsts(&mut self, day: u64, organic: &[Id]) {
+        let Some(&keeper) = organic.first() else {
             return;
         };
         let noon = day * 1440 + 720;
@@ -289,10 +289,8 @@ impl Sim {
             Payload::Season { kind },
             vec![],
         );
-        for i in 0..self.agents.len() {
-            if self.s.data.people[i].machine.is_none() {
-                self.remember(i, event, what.into());
-            }
+        for &i in organic {
+            self.remember(i, event, what.into());
         }
     }
 
@@ -503,7 +501,7 @@ mod tests {
         let mut found = vec![];
         for day in 1..=365 {
             let seen = sim.s.stats.events;
-            sim.seasonal_firsts(day);
+            sim.seasonal_firsts(day, &organic);
             found.extend(
                 sim.s
                     .events

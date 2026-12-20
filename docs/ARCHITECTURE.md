@@ -111,6 +111,13 @@ Saving and loading the world.
 - Use `save_view()` to serialize, and `snapshot()` to get a copy you can edit.
 - Trusted JSON saves are v3. Authored content remains v2.
 
+### Resident lifecycle and remembrance
+
+Use `active_residents()` and `active_resident(id)` when choosing a new participant from the roster or a saved relationship. Room occupants already come from the occupancy index. History resolves names from the full roster. Today both roster queries include every saved resident.
+
+1. **Make resident IDs survive roster changes.** Keep roster slots addressable and persist whether each resident takes part in play. Existing v3 saves should load with everyone active. Restore and audit must agree on who has wake-ups, occupancy, seats and travel reservations. Check both an existing save and a saved scene with an inactive resident in a middle slot. The inactive resident's name and historical relationships should still resolve, and the next day's community, household and workplace choices should skip them. Cover outstanding plans and commitments as well as fresh choices.
+2. **Resolve one loss and its aftermath.** Only enable the natural death scenario once the lifecycle transition can close or hand over active commitments. Use the item registry and holder records to account for personal belongings, loans and carried goods before and after the transition. Keep the memorial's time, venue and actual attendees in durable state. Let surviving housemates, friends and coworkers make their own choices, including declining to attend. Use an existing home or job for a lasting change and let the observer find it after the gathering ends. Compare with a matched scene that keeps the resident active. Resume around the loss and the gathering, and check names, attendance and item custody at the next shift.
+
 ## Detail and presentation
 
 Every scheduled resident follows the same rules wherever they are and however far the camera is zoomed. Each site reports what is actually present there. A landmark within 1,500 metres of a town centre uses the nearest town as the end point of its regional road. Geographic X points east, Y south and Z up, in metres. The preview maps these to Bevy X, Z and Y.

@@ -166,8 +166,10 @@ impl Sim {
             }
         }
         let Some((k, kind, what)) = news else { return };
-        let Some(keeper) =
-            (0..self.agents.len()).find(|&i| self.s.data.people[i].machine.is_none())
+        let Some(keeper) = self
+            .active_residents()
+            .find(|p| p.machine.is_none())
+            .map(|p| p.id)
         else {
             return;
         };

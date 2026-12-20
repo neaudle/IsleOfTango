@@ -1,6 +1,9 @@
 use super::*;
 impl Sim {
     pub(super) fn available(&self, j: Id) -> bool {
+        if self.active_resident(j).is_none() {
+            return false;
+        }
         let a = self.get(j);
         let now = self.s.clock.now;
         matches!(a.act, Personal | Rest | Work)
@@ -12,7 +15,7 @@ impl Sim {
     pub(super) fn talk(&mut self, i: Id, j: Id) {
         let now = self.s.clock.now;
         let room = self.get(i).room;
-        if room != self.get(j).room || !self.available(j) {
+        if !self.available(j) || room != self.get(j).room {
             return self.fail(i, "partner busy");
         }
         let b = self.get(j);

@@ -86,10 +86,7 @@ impl Content {
 impl Sim {
     /// The people who live in a home room.
     pub fn household(&self, home: Id) -> Vec<Id> {
-        self.s
-            .data
-            .people
-            .iter()
+        self.active_residents()
             .filter(|p| p.home == home && p.machine.is_none())
             .map(|p| p.id)
             .collect()
