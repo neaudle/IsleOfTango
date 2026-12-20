@@ -10,6 +10,7 @@ use sim_core::{DayRecord, Id, Mark, Minute, Moment, Sim};
 use std::sync::Arc;
 
 pub mod search;
+pub(crate) mod social;
 pub mod stories;
 
 pub const DAY: Minute = 1440;
@@ -125,6 +126,10 @@ pub enum Page {
     },
     /// Everything remembered about one resident.
     Person(Id),
+    People,
+    Relationships(Id),
+    Pair(Id, Id),
+    News(u64),
     /// Places and their names.
     Places,
     /// Incidents told whole (Lantern Bay surges), with a search.
@@ -443,7 +448,8 @@ impl Book {
                 Some(Page::Overview)
             }
             Page::Incident(_) => Some(Page::Incidents),
-            Page::Search | Page::Stories(None) => Some(Page::Overview),
+            Page::Search | Page::Stories(None) | Page::People => Some(Page::Overview),
+            Page::Relationships(_) | Page::Pair(_, _) | Page::News(_) => Some(Page::People),
             Page::Stories(Some(who)) | Page::Life { who, .. } => Some(Page::Person(who)),
             Page::Event(_) => Some(Page::Search),
             Page::Week(w) => Some(Page::Season(w / SEASON_WEEKS)),
@@ -481,6 +487,10 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
             None => "Moment".into(),
         },
         Page::Person(p) => name(p),
+        Page::People => "People".into(),
+        Page::Relationships(p) => format!("{}’s relationships", name(p)),
+        Page::Pair(a, b) => format!("{} and {}", name(a), name(b)),
+        Page::News(_) => "News trail".into(),
         Page::Places => "Places".into(),
         Page::Incidents => "Incidents".into(),
         Page::Incident(id) => match book.incident(id) {

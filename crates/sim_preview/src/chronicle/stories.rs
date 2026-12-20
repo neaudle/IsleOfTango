@@ -7,6 +7,7 @@
 //! [`Tales`] at most once per simulated hour while the island runs (always
 //! when paused, or when the observer asks for another resident's days), so a
 //! rendered frame never re-tells anything.
+use super::social;
 use sim_core::narrative::{Day, Lives};
 use sim_core::stories::{Stories, Told};
 use sim_core::{Id, Minute, Sim};
@@ -28,8 +29,8 @@ impl Life {
     }
 }
 
-/// What the Chronicle's Stories and a resident's days show.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// The Chronicle’s Stories, resident days and People snapshot.
+#[derive(Clone, Debug, Default)]
 pub struct Tales {
     /// The fullest story of each kind in each week, as `--stories` prints
     /// them, oldest first.
@@ -42,6 +43,10 @@ pub struct Tales {
     pub began: Option<Minute>,
     /// Events the kernel wrote and dropped before they could be read.
     pub missed: u64,
+    /// Typed exchange history, kept as the event ring moves on.
+    pub(crate) social: Arc<social::Record>,
+    /// Current bonds and private knowledge at publication time.
+    pub(crate) people: social::People,
 }
 impl Tales {
     /// The stories a resident is part of, oldest first.
@@ -115,6 +120,7 @@ pub fn one_based(story: &str) -> String {
 /// published [`Tales`] only when something can have changed.
 pub(crate) struct TaleCache {
     stories: Stories,
+    social: Arc<social::Record>,
     seen: u64,
     lives: Lives,
     /// Whose days to publish.
@@ -130,6 +136,7 @@ impl TaleCache {
     pub(crate) fn new(sim: &Sim) -> Self {
         let mut c = Self {
             stories: Stories::default(),
+            social: Arc::default(),
             seen: sim.state().stats.events - sim.state().events.len() as u64,
             lives: Lives::new(sim),
             life_of: None,
@@ -148,6 +155,7 @@ impl TaleCache {
         self.seen = st.stats.events;
         for e in st.events.iter().skip(st.events.len() - held) {
             self.stories.observe(e);
+            social::Record::observe(&mut self.social, e);
         }
     }
 
@@ -184,6 +192,8 @@ impl TaleCache {
             }),
             began: self.lives.began,
             missed: self.lives.missed,
+            social: self.social.clone(),
+            people: social::People::read(sim),
         }
     }
 }

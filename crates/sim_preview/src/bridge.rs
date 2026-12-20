@@ -901,13 +901,18 @@ impl Feed {
     }
 
     pub fn from_sim(seed: u64, mut sim: Sim, minute: u64) -> Self {
-        sim.advance(minute);
+        let mut tales = crate::chronicle::stories::TaleCache::new(&sim);
+        // Read along with a pre-advanced Preview so early social exchanges do
+        // not fall out of the event ring before the observer can record them.
+        while sim.state().clock.now < minute {
+            sim.advance(minute.min(sim.state().clock.now + 60));
+            tales.absorb(&sim);
+        }
         let data = Arc::new(sim.state().data.clone());
         crate::terrain::detail_ports(&data);
         let network = sim.roads().clone();
         let mut circles = CircleCache::default();
         let mut books = crate::chronicle::BookCache::default();
-        let mut tales = crate::chronicle::stories::TaleCache::new(&sim);
         let mut claims = crate::occupancy::Claims::default();
         let mut first = Frame::read_cached(&sim, 0, &mut circles);
         claims.assign(&sim.state().data, &mut first.poses);

@@ -1779,6 +1779,36 @@ fn capture(
                         return;
                     }
                 }
+            } else if let Some(people) = arg_after(&args, "--chronicle-people") {
+                let record = &feed.view.tales.social;
+                let page = match people {
+                    "village" => Some(chronicle::Page::People),
+                    "pair" => record.events.values().rev().find_map(|e| {
+                        if let sim_core::Payload::Amends { .. } = e.payload {
+                            let (a, b) = chronicle::social::pair(e.actor, e.peer?);
+                            Some(chronicle::Page::Pair(a, b))
+                        } else {
+                            None
+                        }
+                    }),
+                    "news" => record
+                        .tellings
+                        .iter()
+                        .filter(|(id, _)| {
+                            record.events.get(*id).is_some_and(|e| {
+                                matches!(e.payload, sim_core::Payload::Quarrel { .. })
+                            })
+                        })
+                        .max_by_key(|(id, events)| (events.len(), **id))
+                        .map(|(&id, _)| chronicle::Page::News(id)),
+                    _ => None,
+                };
+                let Some(page) = page else {
+                    eprintln!("--chronicle-people found no {people} view to show");
+                    exit.write(AppExit::error());
+                    return;
+                };
+                watch.chronicle.open_page(page);
             } else if args.iter().any(|s| s == "--chronicle-stories") {
                 watch.chronicle.open_page(chronicle::Page::Stories(None));
             } else if let Some(who) = args

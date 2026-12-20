@@ -2485,7 +2485,23 @@ if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.
     }
 }
 ui.collapsing("Memories",|ui|{for (id,note) in a.memories.iter().rev(){ui.label(format!("#{id} {note}"));}});
-ui.collapsing("Relationships",|ui|{for (&j,b) in &a.bonds{if ui.link(format!("{}   trust {:+}   met {}",d.people[j].name,b.trust,b.familiar)).clicked(){select(v,feed,j)}}});
+if ui.link("People · Relationships and news").clicked() {
+    watch.chronicle.open_page(crate::chronicle::Page::Relationships(i));
+}
+ui.collapsing("Relationships", |ui| {
+    for (&j, b) in &a.bonds {
+        ui.horizontal_wrapped(|ui| {
+            if ui.link(&d.people[j].name).clicked() {
+                select(v, feed, j);
+            }
+            ui.weak(format!("trust {:+} · met {}", b.trust, b.familiar));
+            if ui.link("Shared history").clicked() {
+                let (first, second) = crate::chronicle::social::pair(i, j);
+                watch.chronicle.open_page(crate::chronicle::Page::Pair(first, second));
+            }
+        });
+    }
+});
 ui.collapsing("Recent events", |ui| {
     let mut found = false;
     for e in f.events.iter().filter(|e| e.actor == i || e.peer == Some(i)).take(8) {

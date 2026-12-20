@@ -2,6 +2,8 @@
 //! from an overview of eras and recent notable moments down through seasons,
 //! weeks and days to one moment and the people and place in it. It reads the
 //! shared [`Book`] from the frame and formats only the page on screen.
+mod people;
+
 use super::browse::{Pages, Trail};
 use crate::chronicle::search::{self as find, Found, Link, Query, Record};
 use crate::chronicle::stories::{Tales, one_based};
@@ -36,6 +38,7 @@ pub(crate) struct Chronicle {
     query: String,
     /// The history search, kept while the observer follows causes.
     search: Finder,
+    people: people::Browser,
     /// The page drawn last frame, to notice a return to the search.
     shown: Option<Page>,
     /// The resident whose days were last asked of the simulation.
@@ -176,6 +179,16 @@ impl Chronicle {
                             Page::Week(w) => week(ui, d, b, w),
                             Page::Day(n) => day(ui, d, b, n),
                             Page::Moment { day, event } => moment(ui, d, feed, b, day, event),
+                            Page::People => self.people.show(ui, feed, people::View::Village),
+                            Page::Relationships(who) => {
+                                self.people.show(ui, feed, people::View::Resident(who))
+                            }
+                            Page::Pair(a, b) => {
+                                self.people.show(ui, feed, people::View::Pair(a, b))
+                            }
+                            Page::News(origin) => {
+                                self.people.show(ui, feed, people::View::News(origin))
+                            }
                             Page::Person(who) => person(ui, d, b, &f.tales, who),
                             Page::Places => places(ui, d, b),
                             Page::Incidents => incidents(ui, d, b, &mut self.query),
@@ -286,6 +299,13 @@ fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
 
 fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<Go> {
     let mut go = None;
+    if ui
+        .button("People")
+        .on_hover_text("Friendships, falling-outs and how news travels")
+        .clicked()
+    {
+        go = Some(Go::Page(Page::People));
+    }
     if !tales.island.is_empty() {
         ui.horizontal_wrapped(|ui| {
             ui.strong("Stories");
@@ -308,7 +328,7 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<G
             "Quarrels, new friendships, gifts, festivals, voyages and finds are written \
              here as they happen, by day, week and season.",
         );
-        return None;
+        return go;
     }
     if ui
         .button("Search the island's history")
@@ -658,6 +678,9 @@ fn moment(
 
 fn person(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales, who: Id) -> Option<Go> {
     let mut go = None;
+    if ui.link("Relationships and news").clicked() {
+        go = Some(Go::Page(Page::Relationships(who)));
+    }
     let Some(p) = d.people.get(who) else {
         ui.weak("No such resident.");
         return None;

@@ -97,6 +97,9 @@ SCENES = {
     "chronicle": (42, 12000, ["--capture-chronicle"], "chronicle.png"),
     "chronicle-day": (42, 12000, ["--capture-chronicle", "--chronicle-day"], "chronicle.png"),
     "chronicle-max": (42, 12000, ["--capture-chronicle", "--chronicle-max"], "chronicle.png"),
+    "chronicle-people-village": (42, 43200, ["--capture-chronicle", "--chronicle-people", "village"], "chronicle.png"),
+    "chronicle-people-pair": (42, 43200, ["--capture-chronicle", "--chronicle-people", "pair"], "chronicle.png"),
+    "chronicle-people-news": (42, 43200, ["--capture-chronicle", "--chronicle-people", "news"], "chronicle.png"),
     # Seed 988's Lantern Bay surge told whole a day after the apron reopened,
     # long after its news has gone: who moved which crates, the flood, the
     # inspection and who reopened the apron.
