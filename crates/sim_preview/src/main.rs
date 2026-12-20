@@ -506,11 +506,16 @@ fn capture(
         return;
     }
     if args.iter().any(|s| s == "--capture-harbor-floats") {
-        let at = feed.data.settlements.iter().find(|t| t.key == "reach").and_then(|town| {
-            (0..6).filter(|slot| slot % 2 == 1).find_map(|slot|
-                props::float_anchor(&feed, town.origin_x as f32, slot)
-            )
-        });
+        let at = feed
+            .data
+            .settlements
+            .iter()
+            .find(|t| t.key == "reach")
+            .and_then(|town| {
+                (0..6)
+                    .filter(|slot| slot % 2 == 1)
+                    .find_map(|slot| props::float_anchor(&feed, town.origin_x as f32, slot))
+            });
         let Some(at) = at else {
             eprintln!("No Reach float in navigable water on the southern mooring row");
             exit.write(AppExit::error());
@@ -527,11 +532,20 @@ fn capture(
             v.options[10] = false;
         }
         if *frame == 38 || *frame == 67 {
-            let path = if *frame == 38 { "target/harbor-floats.png" } else { "target/harbor-floats-later.png" };
-            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            let path = if *frame == 38 {
+                "target/harbor-floats.png"
+            } else {
+                "target/harbor-floats-later.png"
+            };
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(path));
         }
         if *frame == 90 {
-            println!("Reach mooring floats: {:.0} km/h visual wind", water::wind_kmh(&feed));
+            println!(
+                "Reach mooring floats: {:.0} km/h visual wind",
+                water::wind_kmh(&feed)
+            );
             exit.write(AppExit::Success);
         }
         return;
@@ -733,10 +747,15 @@ fn capture(
         let (pos, heading, _) = sample_pose(&feed, id);
         let now = feed.view.visual_time() as f32;
         let face = heading.map_or_else(
-            || feed.view.poses[id].partner.map_or(
-                id as f32 * 1.71 + (now * 0.35 + id as f32 * 2.3).sin() * 0.55,
-                |peer| { let dir = location(&feed, peer) - pos; dir.x.atan2(dir.z) },
-            ),
+            || {
+                feed.view.poses[id].partner.map_or(
+                    id as f32 * 1.71 + (now * 0.35 + id as f32 * 2.3).sin() * 0.55,
+                    |peer| {
+                        let dir = location(&feed, peer) - pos;
+                        dir.x.atan2(dir.z)
+                    },
+                )
+            },
             |h| (std::f64::consts::FRAC_PI_2 - h) as f32,
         );
         let tall = feed.data.people[id].machine.is_some();
@@ -754,11 +773,20 @@ fn capture(
             v.yaw = face + 1.50;
         }
         if *frame == 36 || *frame == 86 {
-            let path = if *frame == 36 { "target/cast-quarter.png" } else { "target/cast-profile.png" };
-            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            let path = if *frame == 36 {
+                "target/cast-quarter.png"
+            } else {
+                "target/cast-profile.png"
+            };
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(path));
         }
         if *frame == 108 {
-            println!("Cast proof: {} at minute {}, pose {:?}", feed.data.people[id].name, feed.view.minute, feed.view.poses[id].act);
+            println!(
+                "Cast proof: {} at minute {}, pose {:?}",
+                feed.data.people[id].name, feed.view.minute, feed.view.poses[id].act
+            );
             exit.write(AppExit::Success);
         }
         return;
