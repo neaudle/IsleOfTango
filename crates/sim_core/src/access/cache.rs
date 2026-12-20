@@ -1,35 +1,17 @@
-//! The coarse half of route planning, shared: one breadth-first tree over the
-//! room graph per starting room and *effective* entry rights, reused by every
-//! query and every resident whose rights admit exactly the same rooms.
+//! Find routes between rooms without searching from scratch every time.
 //!
-//! Before this cache every `route_for` (dozens per decision, from providers
-//! asking "can I get there?") rebuilt the portal lists and searched the whole
-//! graph. Now a query is a lookup plus a back-link walk, and the search runs
-//! once per (origin, rights) until the graph changes.
+//! From one starting room, search all rooms the resident can enter. Save the
+//! way back from each room. Residents with the same access can share the
+//! result, but a visitor can't borrow a staff member's route.
 //!
-//! Rights are normalised before they become a key, so residents share trees
-//! only when the rules of entry cannot tell them apart: a home that is not a
-//! household room grants nothing, and a job that is not a staff room grants
-//! nothing. Two residents of one cottage with public jobs share every tree;
-//! the harbourmaster and a visitor never do.
+//! Before using a saved result, compare room parents and entry rules with the
+//! ones from the last search. If either changed, discard the saved routes.
+//! This also catches direct room edits in tests. A room's building is fixed
+//! while the game runs; reloading the content starts with an empty cache.
 //!
-//! Invalidation is by change, not by clock: each lookup compares the room
-//! graph's signature (every room's parent link and rule of entry) with the one
-//! the trees were built on, and a change drops all trees. The comparison is a
-//! tight pass over a compact array, far cheaper than one search, and it holds
-//! even for code and tests that edit `Content::rooms` directly. Travellers
-//! keep their own plans; nothing here touches an agent.
-//!
-//! A room's building (which decides which private rooms share a household)
-//! is not in the signature: it is fixed by content and never edited at run
-//! time; rebuilding the index on a content change starts a fresh cache.
-//!
-//! Results are identical to a fresh search (the tree is the same deterministic
-//! room-order BFS, run to completion rather than stopped at the goal, which
-//! does not change any back-link on the way to the goal), so caching cannot
-//! change the simulation. Not shared: open-ground choice, closures and
-//! pacing, which depend on weather, load and the minute (`journey.rs`,
-//! `walk/open_ground.rs`).
+//! Searching every reachable room keeps the same route as stopping at the
+//! destination: both visit rooms in the same order. This cache doesn't change
+//! trips already underway or decide outdoor routes, closures, or travel time.
 use super::*;
 use std::sync::{
     Arc, Mutex,
@@ -48,7 +30,7 @@ pub(super) enum Admit {
     Open,
 }
 
-/// A finished search from one room: each room's back-link, `NONE` if unreached.
+/// Each room points to the previous room on its route. `NONE` means unreachable.
 pub(super) type Tree = Arc<Vec<u32>>;
 
 #[derive(Default)]
@@ -150,6 +132,7 @@ impl Content {
                 return tree.clone();
             }
         }
+        // Search without holding the cache lock so other workers can use it.
         let (tree, expanded) = match admit {
             Admit::Rules { home, job } => {
                 let who = Credentials {
@@ -164,8 +147,8 @@ impl Content {
         cache.expanded.fetch_add(expanded, Relaxed);
         let tree = Arc::new(tree);
         let mut t = cache.trees.lock().unwrap_or_else(|e| e.into_inner());
-        // Another thread may have changed nothing but raced us here; either
-        // copy is the same tree. Insert only on the graph we searched.
+        // Two workers may build the same result. That's fine, but don't
+        // save it if the room layout changed while we were searching.
         if signature(&self.rooms).eq(t.signature.iter().copied()) {
             if t.by.len() >= MAX_TREES {
                 t.by.clear();
@@ -208,7 +191,6 @@ impl Content {
         None
     }
 
-    /// Whether `to` is in the tree.
     pub(super) fn reaches(tree: &[u32], to: Id) -> bool {
         tree.get(to).is_some_and(|&v| v != NONE)
     }
