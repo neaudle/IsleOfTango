@@ -104,7 +104,7 @@ pub(super) fn window(
                     route(
                         id,
                         room.trail.iter().map(|&[x, y, _]| xy(x, y)).collect(),
-                        egui::Stroke::new(1.5, TRAIL),
+                        egui::Stroke::new(1.5_f32, TRAIL),
                     );
                 }
             }
@@ -125,7 +125,7 @@ pub(super) fn window(
                     route(
                         id,
                         points,
-                        egui::Stroke::new(if tint == CLOSED { 3. } else { 2. }, tint),
+                        egui::Stroke::new(if tint == CLOSED { 3_f32 } else { 2_f32 }, tint),
                     );
                 }
                 for sailing in feed.fleet.live.values() {
@@ -516,7 +516,7 @@ fn crossing_story(ui: &mut egui::Ui, f: &bridge::Frame, watch: &mut observer::Wa
         ] {
             if let Some(step) = incident
                 .gangway_steps()
-                .rfind(|step| kinds.contains(&step.kind))
+                .rfind(|step| kinds.contains(&step.kind.as_str()))
             {
                 ui.label(format!(
                     "Day {}, {} · {}",
