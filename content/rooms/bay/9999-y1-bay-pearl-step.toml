@@ -1,0 +1,15 @@
+key = "bay-pearl-step"
+name = "Pearl doorstep"
+town = "bay"
+building = "outside"
+parent = "bay-pier-walk"
+outdoor = true
+width = 5.0
+depth = 5.0
+portal = "path"
+private = false
+x = 20164.515
+y = 297.568
+z = 0.0
+capacity = 6
+temperature = 11

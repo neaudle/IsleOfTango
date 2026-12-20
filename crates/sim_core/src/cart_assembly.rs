@@ -255,6 +255,7 @@ impl Sim {
                 carrier: None,
                 reserved: None,
                 batch: 0,
+                parcel: None,
             });
         }
         state.cart_freight = Some(Commission {

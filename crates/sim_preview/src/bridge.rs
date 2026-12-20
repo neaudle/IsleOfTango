@@ -116,6 +116,7 @@ pub struct Frame {
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
     pub freight: Vec<sim_core::FreightTruck>,
+    pub parcels: Vec<sim_core::ParcelView>,
     pub roadside_outcome: Option<Event>,
     /// Each shop's road from the depot and who is serving it.
     pub freight_routes: Vec<sim_core::FreightRoute>,
@@ -358,6 +359,16 @@ impl Frame {
         // population sizes the first arrival can fall out of the 384-row tail.
         // A returned welcome also keeps the invitation it answers and the
         // first welcome behind that, which can be days older.
+        if let Some(round) = s
+            .state()
+            .events
+            .iter()
+            .rev()
+            .find(|e| e.system == "parcel" && e.kind == "round" && e.time >= recent)
+            && !events.iter().any(|e| e.id == round.id)
+        {
+            events.push(round.clone());
+        }
         let mut visit_parents = Vec::new();
         for event in events
             .iter()
@@ -682,6 +693,7 @@ impl Frame {
                 .collect(),
             weather: s.weather(),
             freight: s.freight_fleet(),
+            parcels: s.parcels().collect(),
             roadside_outcome: s.state().roadside_outcome.clone(),
             freight_routes: s.freight_routes(),
             salt_counter: s.salt_counter(),

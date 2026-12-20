@@ -62,7 +62,9 @@ fn supply_caption(
     i: usize,
 ) -> Option<(String, String)> {
     let a = &f.poses[i];
-    if let Some((task, place)) = freight::caption(d, f, i) {
+    if let Some((task, place)) =
+        crate::parcels::caption(d, f, i).or_else(|| freight::caption(d, f, i))
+    {
         return Some((format!("{} · {task}", d.people[i].name), place));
     }
     if let Some((task, place)) = services::caption(d, f, i) {

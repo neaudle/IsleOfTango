@@ -1,0 +1,15 @@
+key = "bay-reef-step"
+name = "Reef doorstep"
+town = "bay"
+building = "outside"
+parent = "bay-pier-walk"
+outdoor = true
+width = 5.0
+depth = 5.0
+portal = "path"
+private = false
+x = 20139.935
+y = 310.968
+z = 0.0
+capacity = 6
+temperature = 11

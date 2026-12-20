@@ -81,11 +81,13 @@ pub struct Order {
     #[serde(default)]
     pub reserved: Option<u32>,
     /// Units of a counted good (not a registry thing) the carrier took off the
-    /// depot's store when they lifted it, and walks home with; zero for a part
-    /// that is `reserved` as one thing and before the goods are lifted. Like
-    /// `reserved`, what it holds is in no container while it is walked.
+    /// depot's store when they lifted it. A household parcel also reserves the
+    /// physical wrapper. The contents stay out of container stock until receipt.
     #[serde(default)]
     pub batch: usize,
+    /// A household shipment uses both the counted load and a physical wrapper.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) parcel: Option<crate::supply::Parcel>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

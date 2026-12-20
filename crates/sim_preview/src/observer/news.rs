@@ -105,7 +105,9 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some(activity) = frame.gangway_activity(who) {
         return format!("is {activity}");
     }
-    if let Some((task, _)) = crate::freight::caption(d, frame, who) {
+    if let Some((task, _)) =
+        crate::parcels::caption(d, frame, who).or_else(|| crate::freight::caption(d, frame, who))
+    {
         return format!("is {task}");
     }
     if let Some(caption) = crate::wildlife::outing(d, frame, who) {
@@ -245,6 +247,7 @@ fn stories_for(
                 | "lapsed",
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
+            ("parcel", "round") => Highlights,
             ("housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power", _)
             | ("nature", "observed") => Highlights,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
@@ -431,7 +434,9 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
             }
             _ => format!("{a} {}.", e.detail),
         },
-        ("freight", _, _) | ("supply", "drive", _) => format!("{a} {}.", e.detail),
+        ("parcel", "round", _) | ("freight", _, _) | ("supply", "drive", _) => {
+            format!("{a} {}.", e.detail)
+        }
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
             Payload::Activity {

@@ -655,7 +655,10 @@ impl Content {
                 && container
                     .room
                     .is_some_and(|r| index.districts[r] == workplace_town)
-                && (container.key.ends_with("-pantry") || container.key.ends_with("-stand"));
+                && (container.key.ends_with("-pantry")
+                    || container.key.ends_with("-stand")
+                    || (container.room == Some(recipe.work_room)
+                        && container.key.ends_with("-stores")));
             let bench_spare = output.category == "equipment"
                 && output.work_room.is_none()
                 && container.room == Some(recipe.work_room)

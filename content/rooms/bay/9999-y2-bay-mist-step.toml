@@ -1,0 +1,15 @@
+key = "bay-mist-step"
+name = "Mist doorstep"
+town = "bay"
+building = "outside"
+parent = "bay-pier-walk"
+outdoor = true
+width = 5.0
+depth = 5.0
+portal = "path"
+private = false
+x = 20189.105
+y = 284.158
+z = 0.0
+capacity = 6
+temperature = 11

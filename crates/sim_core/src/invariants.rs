@@ -937,7 +937,7 @@ impl Sim {
                         .items
                         .get(o.part)
                         .is_some_and(|item| !item.is_individual())
-                        && o.reserved.is_none()),
+                        && (o.reserved.is_none() || o.parcel.is_some())),
                 Placement,
                 &who,
                 || {
@@ -961,7 +961,8 @@ impl Sim {
             if let (Some(i), None) = (o.carrier.filter(|&i| i < n), o.filled) {
                 let trip = self.agents[i].order;
                 a.need(
-                    trip.is_some_and(|t| t.part == o.part && t.to == o.station),
+                    o.parcel.is_some()
+                        || trip.is_some_and(|t| t.part == o.part && t.to == o.station),
                     Claim,
                     &who,
                     || format!("names resident {i} as carrier, who is carrying {trip:?}"),

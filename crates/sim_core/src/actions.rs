@@ -451,6 +451,9 @@ impl Sim {
             self.finish_wash_water(i, act, to);
         }
         self.pick_up_bulletin(i, to, act == Travel && old != to);
+        if act == Travel && old != to {
+            self.receive_parcel_at_home(i, old);
+        }
         if act == Travel && old != to && self.get(i).postcard.is_some() {
             self.deliver_postcard(i, to);
         }
@@ -946,6 +949,9 @@ impl Sim {
                 return self.talk(i, j);
             }
             self.start(i, Personal, here, 30);
+            return;
+        }
+        if plan.act == Work && self.take_parcel_round(i, here) {
             return;
         }
         let p = &self.s.data.people[i];

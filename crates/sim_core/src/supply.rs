@@ -39,10 +39,13 @@
 //! give is not walked to. Each step is logged.
 use super::*;
 mod freight;
+mod parcels;
 pub(crate) use freight::SALT_COUNTER;
 pub use freight::{
     FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter,
 };
+pub(crate) use parcels::Parcel;
+pub use parcels::ParcelView;
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
 /// is the on-island depot and the only one asked: nothing here is ordered from
@@ -475,6 +478,7 @@ impl Sim {
             carrier: None,
             reserved: None,
             batch: 0,
+            parcel: None,
         });
         let order = self.s.orders.len() as u64;
         let detail = if run.batch > 0 {

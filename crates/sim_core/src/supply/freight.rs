@@ -1022,7 +1022,7 @@ impl Sim {
         }
     }
 
-    fn freight_plan(&mut self, i: Id, act: Act, to: Id) {
+    pub(super) fn freight_plan(&mut self, i: Id, act: Act, to: Id) {
         self.run_activity_plan(
             i,
             Plan {

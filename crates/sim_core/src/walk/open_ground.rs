@@ -461,6 +461,9 @@ impl Sim {
         {
             return Some("a heavy load is safer on the trail");
         }
+        if self.parcel_carrier(i) {
+            return Some("the parcels stay on the path");
+        }
         if a.hunt_cargo.is_some() {
             return Some("a carcass is carried home by the trail");
         }

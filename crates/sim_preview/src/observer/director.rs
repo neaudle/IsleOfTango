@@ -80,6 +80,14 @@ impl Episode {
                     .and_then(|miss| salt_pickup(miss, |who| frame.poses.get(who)?.order));
                 (3, carrier.map(|pickup| Subject::Resident(pickup.actor)))
             }
+            Payload::Freight { .. } if event.system == "parcel" && event.kind == "round" => {
+                let live = frame.minute / 1440 == event.time / 1440
+                    && frame
+                        .parcels
+                        .iter()
+                        .any(|p| p.carrier == Some(event.actor) && !p.returning);
+                (3, live.then_some(Subject::Resident(event.actor)))
+            }
             Payload::Freight { order, .. } | Payload::Supply { order, .. }
                 if event.system == "freight" || event.kind == "drive" =>
             {

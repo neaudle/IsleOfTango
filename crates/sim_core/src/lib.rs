@@ -11,6 +11,7 @@ pub use construction::{BuildStage, CONSTRUCTION_START, ConstructionView};
 pub mod causes;
 pub use cart_assembly::{COMMISSION_NAME, CartFreight};
 pub use causes::{Causal, Cause, Lookup, Why};
+pub use supply::ParcelView;
 mod chores;
 mod clinic;
 pub mod community;
@@ -350,6 +351,7 @@ impl Sim {
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
             batch.retain(|&i| !self.continue_road_responder(i));
             batch.retain(|&i| !self.continue_freight(i));
+            batch.retain(|&i| !self.work_parcel_round(i));
             batch.retain(|&i| !self.continue_boat_assist(i));
             if self.s.potluck.gathering.is_some() {
                 batch.retain(|&i| !self.keep_potluck(i));

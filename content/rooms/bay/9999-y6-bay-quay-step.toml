@@ -1,0 +1,15 @@
+key = "bay-quay-step"
+name = "Quay doorstep"
+town = "bay"
+building = "outside"
+parent = "bay-pier-walk"
+outdoor = true
+width = 5.0
+depth = 5.0
+portal = "path"
+private = false
+x = 20194.685
+y = 290.232
+z = 0.0
+capacity = 6
+temperature = 11

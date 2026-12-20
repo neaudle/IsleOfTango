@@ -1,0 +1,5 @@
+key = "delivery-parcel"
+name = "Delivery parcel"
+class = "cargo"
+durability = 1
+traits = ["handheld"]

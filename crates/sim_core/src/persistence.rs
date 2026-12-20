@@ -56,6 +56,7 @@ impl Sim {
             return Err("invalid construction project".into());
         }
         s.validate_freight(&agents)?;
+        s.validate_parcels(&agents)?;
         s.potluck.validate(&s.data, s.clock.now)?;
         s.validate_visits(&agents)?;
         s.validate_room_claim(&agents)?;

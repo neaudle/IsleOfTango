@@ -1,0 +1,7 @@
+key = "coarse-salt-bay"
+workplace = "bay-ferry"
+inputs = [{ resource = "sea-salt", kg = 2 }]
+output = "coarse-salt"
+container = "bay-ferry-stores"
+stock_limit = 16
+count = 4

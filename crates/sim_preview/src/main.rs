@@ -35,6 +35,7 @@ mod navigation;
 mod observer;
 mod occupancy;
 mod panel;
+mod parcels;
 mod pip;
 mod ports;
 mod power;
@@ -935,6 +936,7 @@ fn main() {
                     .chain(),
                 (activity::swing, hand_objects::update).chain(),
                 (activity::carry, props::update_apron).chain(),
+                parcels::update.after(animate),
                 (smoke::rise, cookout::burn),
                 lights::shine,
                 hydroponics::show,
