@@ -9,6 +9,8 @@
 use sim_core::{DayRecord, Id, Mark, Minute, Moment, Sim};
 use std::sync::Arc;
 
+pub mod search;
+
 pub const DAY: Minute = 1440;
 pub const WEEK_DAYS: u64 = sim_core::history::WEEK / DAY;
 pub const SEASON_WEEKS: u64 = sim_core::history::SEASON / sim_core::history::WEEK;
@@ -128,6 +130,10 @@ pub enum Page {
     Incidents,
     /// One incident, by its first event's id.
     Incident(u64),
+    /// Search the island's history by resident, place, activity or phrase.
+    Search,
+    /// One recorded event with its causes and consequences, by id.
+    Event(u64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -195,6 +201,9 @@ pub struct Book {
     pub namings: Vec<NamingLine>,
     /// Incidents told whole, oldest first; kept by the kernel past the log.
     pub incidents: Vec<sim_core::SurgeIncident>,
+    /// The kernel's recent event ring, oldest first, without payloads: what
+    /// search and cause tracing read. Bounded by the ring.
+    pub log: Vec<search::Logged>,
 }
 
 fn fold<'a>(records: impl Iterator<Item = &'a DayRecord>) -> DayRecord {
@@ -335,10 +344,18 @@ impl Book {
                 })
                 .collect(),
             incidents: sim.surge_incidents().cloned().collect(),
+            log: sim.state().events.iter().map(search::Logged::of).collect(),
         }
     }
     pub fn is_empty(&self) -> bool {
         self.seasons.is_empty() && self.total == 0 && self.incidents.is_empty()
+    }
+    /// A recorded event from the ring, by id.
+    pub fn logged(&self, id: u64) -> Option<&search::Logged> {
+        self.log
+            .binary_search_by_key(&id, |l| l.id)
+            .ok()
+            .map(|i| &self.log[i])
     }
     pub fn incident(&self, id: u64) -> Option<&sim_core::SurgeIncident> {
         self.incidents.iter().find(|i| i.id == id)
@@ -416,6 +433,8 @@ impl Book {
                 Some(Page::Overview)
             }
             Page::Incident(_) => Some(Page::Incidents),
+            Page::Search => Some(Page::Overview),
+            Page::Event(_) => Some(Page::Search),
             Page::Week(w) => Some(Page::Season(w / SEASON_WEEKS)),
             Page::Day(d) => Some(Page::Week(d / WEEK_DAYS)),
             Page::Moment { day, .. } => Some(Page::Day(day)),
@@ -456,6 +475,15 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
         Page::Incident(id) => match book.incident(id) {
             Some(i) => format!("Lantern Bay surge · day {}", i.starts / DAY + 1),
             None => "Incident".into(),
+        },
+        Page::Search => "Search".into(),
+        Page::Event(id) => match book
+            .logged(id)
+            .map(|l| l.time)
+            .or(book.moment(id).map(|e| e.time))
+        {
+            Some(t) => format!("Event at {}", clock(t)),
+            None => "Event".into(),
         },
     }
 }

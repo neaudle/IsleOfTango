@@ -45,6 +45,18 @@ impl<P: Pages> Trail<P> {
     pub(crate) fn back(&mut self) {
         self.pages.pop();
     }
+    /// Step back until `page` is shown again. Returns false, leaving the
+    /// trail alone, when `page` is not on it.
+    pub(crate) fn back_to(&mut self, page: P) -> bool {
+        if self.current() == page {
+            return true;
+        }
+        let Some(i) = self.pages.iter().rposition(|p| *p == page) else {
+            return false;
+        };
+        self.pages.truncate(i + 1);
+        true
+    }
     pub(crate) fn can_go_back(&self) -> bool {
         !self.pages.is_empty()
     }

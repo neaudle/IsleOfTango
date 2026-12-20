@@ -1719,7 +1719,9 @@ fn capture(
     // `--capture-chronicle` opens the island chronicle and shoots it, on its
     // overview, the latest incident (with `--chronicle-incident`) or (with
     // `--chronicle-day`) the latest whole day, paused or
-    // (with `--chronicle-max`) while the island runs at Max.
+    // (with `--chronicle-max`) while the island runs at Max. `--chronicle-search
+    // WORDS` opens the history search, and `--chronicle-trace` with it opens
+    // the newest match with a kept cause.
     if args.iter().any(|s| s == "--capture-chronicle") {
         if *frame == 1 {
             watch.news = false;
@@ -1742,6 +1744,29 @@ fn capture(
                         eprintln!("--chronicle-day found no finished day to show");
                         exit.write(AppExit::error());
                         return;
+                    }
+                }
+            } else if let Some(text) = args
+                .iter()
+                .position(|s| s == "--chronicle-search")
+                .and_then(|i| args.get(i + 1))
+            {
+                watch.chronicle.open_search(text);
+                if args.iter().any(|s| s == "--chronicle-trace") {
+                    // Open the newest match whose causes are still kept.
+                    let rec = chronicle::search::Record::new(book, &feed.view.events);
+                    let found = rec.search(&feed.data, &watch.chronicle.query());
+                    match found
+                        .hits
+                        .iter()
+                        .find(|h| rec.causes(h.event).is_some_and(|c| !c.is_empty()))
+                    {
+                        Some(h) => watch.chronicle.open_result(h.event),
+                        None => {
+                            eprintln!("--chronicle-trace found no match with a kept cause");
+                            exit.write(AppExit::error());
+                            return;
+                        }
                     }
                 }
             } else {

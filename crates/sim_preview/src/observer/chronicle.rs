@@ -3,6 +3,7 @@
 //! weeks and days to one moment and the people and place in it. It reads the
 //! shared [`Book`] from the frame and formats only the page on screen.
 use super::browse::{Pages, Trail};
+use crate::chronicle::search::{self as find, Found, Link, Query, Record};
 use crate::chronicle::{self as book, Book, Coverage, Entry, Page};
 use crate::{View, bridge::Feed};
 use bevy_egui::egui::{self, Color32, RichText};
@@ -27,6 +28,23 @@ pub(crate) struct Chronicle {
     trail: Trail<Page>,
     /// What the incident search is looking for.
     query: String,
+    /// The history search, kept while the observer follows causes.
+    search: Finder,
+    /// The page drawn last frame, to notice a return to the search.
+    shown: Option<Page>,
+}
+
+/// The history search: what was asked and which result was opened last, so
+/// coming back to the list finds the same search at the same row.
+#[derive(Default)]
+pub(crate) struct Finder {
+    pub(crate) query: Query,
+    /// The result last opened from the list; marked and scrolled to on return.
+    pub(crate) opened: Option<u64>,
+    /// Scroll the opened row into view on the next draw.
+    reveal: bool,
+    /// The last result, for this query and this read of the book.
+    cache: Option<(Query, usize, usize, Found)>,
 }
 
 /// What a click in the chronicle asks for, handled after drawing.
@@ -34,7 +52,14 @@ enum Go {
     Page(Page),
     Resident(Id),
     Place(Id),
+    /// Open this event in the Log at the bottom of the screen.
     Event(u64),
+    /// Open a search result on its own page, remembering the row.
+    Result(u64),
+    /// Back to the search the observer came from.
+    Results,
+    /// Start a new search for this phrase.
+    Search(String),
 }
 
 impl Chronicle {
@@ -47,6 +72,39 @@ impl Chronicle {
     pub(crate) fn open_page(&mut self, page: Page) {
         self.open = true;
         self.trail.open(page);
+    }
+    /// Open the history search with this phrase.
+    pub(crate) fn open_search(&mut self, text: &str) {
+        self.open = true;
+        self.search.query.text = text.to_string();
+        self.trail.open(Page::Search);
+    }
+    pub(crate) fn page(&self) -> Page {
+        self.trail.current()
+    }
+    /// The history search as it stands.
+    pub(crate) fn query(&self) -> Query {
+        self.search.query.clone()
+    }
+    /// Open one search result, remembering which row it was.
+    pub(crate) fn open_result(&mut self, id: u64) {
+        self.search.opened = Some(id);
+        self.trail.open(Page::Event(id));
+    }
+    /// Return to the search the observer last opened a result from.
+    fn back_to_results(&mut self) {
+        if !self.trail.back_to(Page::Search) {
+            self.trail.open(Page::Search);
+        }
+    }
+    /// Call once per drawn frame: arriving back on the search scrolls to the
+    /// row opened last.
+    fn arrive(&mut self) {
+        let page = self.trail.current();
+        if page == Page::Search && self.shown != Some(Page::Search) {
+            self.search.reveal = self.search.opened.is_some();
+        }
+        self.shown = Some(page);
     }
 
     pub(crate) fn window(&mut self, ctx: &egui::Context, feed: &Feed, v: &mut View) {
@@ -79,6 +137,7 @@ impl Chronicle {
                     book::clock(b.now),
                 ));
                 self.trail.bar(ui, |p| book::title(b, p, name));
+                self.arrive();
                 let page = self.trail.current();
                 let steps = b.neighbours(page);
                 if steps != (None, None) {
@@ -99,12 +158,24 @@ impl Chronicle {
                             Page::Places => places(ui, d, b),
                             Page::Incidents => incidents(ui, d, b, &mut self.query),
                             Page::Incident(id) => incident(ui, d, feed, b, id),
+                            Page::Search => search(ui, d, feed, &mut self.search),
+                            Page::Event(id) => event(ui, d, feed, id, &self.search),
                         };
                     });
             });
         self.open = open;
         match go {
             Some(Go::Page(p)) => self.trail.open(p),
+            Some(Go::Result(id)) => self.open_result(id),
+            Some(Go::Results) => self.back_to_results(),
+            Some(Go::Search(text)) => {
+                self.search.query = Query {
+                    text,
+                    ..Query::default()
+                };
+                self.search.opened = None;
+                self.trail.open(Page::Search);
+            }
             Some(Go::Resident(who)) => super::go(v, feed, who),
             Some(Go::Place(room)) => crate::panel::open_room(v, feed, room, Some(40.)),
             Some(Go::Event(id)) => {
@@ -198,6 +269,15 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book) -> Option<Go> {
              here as they happen, by day, week and season.",
         );
         return None;
+    }
+    if ui
+        .button("Search the island's history")
+        .on_hover_text(
+            "Find an event by a resident, place, activity or phrase, then follow its causes",
+        )
+        .clicked()
+    {
+        go = Some(Go::Page(Page::Search));
     }
     let today = b.now / book::DAY;
     let (week, season) = (
@@ -494,6 +574,13 @@ fn moment(
                     }
                 }
                 book::Target::Event(id) => {
+                    if ui
+                        .button("What led to this")
+                        .on_hover_text("Its recorded causes and what came of it")
+                        .clicked()
+                    {
+                        go = Some(Go::Page(Page::Event(id)));
+                    }
                     if feed.view.events.iter().any(|row| row.id == id) {
                         if ui
                             .button("Open the event")
@@ -535,9 +622,18 @@ fn person(ui: &mut egui::Ui, d: &Content, b: &Book, who: Id) -> Option<Go> {
         ui.weak("No such resident.");
         return None;
     };
-    if ui.button(format!("Follow {}", p.name)).clicked() {
-        go = Some(Go::Resident(who));
-    }
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(format!("Follow {}", p.name)).clicked() {
+            go = Some(Go::Resident(who));
+        }
+        if ui
+            .button(format!("Search everything about {}", p.name))
+            .on_hover_text("Every recorded event they were part of, not only the notable ones")
+            .clicked()
+        {
+            go = Some(Go::Search(p.name.clone()));
+        }
+    });
     let mine = b.of_person(who);
     if mine.is_empty() {
         ui.weak(format!("Nothing about {} is in the chronicle yet.", p.name));
@@ -586,6 +682,334 @@ fn places(ui: &mut egui::Ui, d: &Content, b: &Book) -> Option<Go> {
             });
         }
     }
+    go
+}
+
+/// Quick time ranges the search offers, as (label, from, to) in 0-based days.
+fn spans(today: u64) -> [(&'static str, Option<u64>, Option<u64>); 4] {
+    [
+        ("Any time", None, None),
+        ("Today", Some(today), Some(today)),
+        ("Last 3 days", Some(today.saturating_sub(2)), Some(today)),
+        ("Last 7 days", Some(today.saturating_sub(6)), Some(today)),
+    ]
+}
+
+/// The history search: a phrase, an optional time range and the newest
+/// matches, each opening its causes and consequences.
+fn search(ui: &mut egui::Ui, d: &Content, feed: &Feed, s: &mut Finder) -> Option<Go> {
+    let mut go = None;
+    let b: &Book = &feed.view.chronicle;
+    let today = b.now / book::DAY;
+    ui.horizontal(|ui| {
+        ui.label("Find");
+        ui.add(
+            egui::TextEdit::singleline(&mut s.query.text)
+                .hint_text("a resident, place, activity or phrase")
+                .desired_width(250.),
+        );
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("When:");
+        for (label, from, to) in spans(today) {
+            let on = (s.query.from_day, s.query.to_day) == (from, to);
+            if ui.selectable_label(on, label).clicked() {
+                s.query.from_day = from;
+                s.query.to_day = to;
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        let day = |ui: &mut egui::Ui, label: &str, v: &mut Option<u64>, default: u64| {
+            let mut on = v.is_some();
+            if ui.checkbox(&mut on, label).changed() {
+                *v = on.then_some(default);
+            }
+            if let Some(n) = v {
+                let mut shown = *n + 1;
+                ui.add(
+                    egui::DragValue::new(&mut shown)
+                        .range(1..=today + 1)
+                        .prefix("day "),
+                );
+                *n = shown - 1;
+            }
+        };
+        day(ui, "From", &mut s.query.from_day, today.saturating_sub(2));
+        day(ui, "to", &mut s.query.to_day, today);
+        if s.query.timed() && ui.small_button("Any time").clicked() {
+            s.query.reset_time();
+        }
+        if !s.query.is_blank()
+            && ui
+                .button("Reset search")
+                .on_hover_text("Clear the phrase and the time range")
+                .clicked()
+        {
+            s.query.reset();
+            s.opened = None;
+        }
+    });
+    let key = (
+        std::sync::Arc::as_ptr(&feed.view.chronicle) as usize,
+        d.people.len(),
+    );
+    let fresh = s
+        .cache
+        .as_ref()
+        .is_some_and(|(q, k, n, _)| *q == s.query && (*k, *n) == key);
+    if !fresh {
+        let found = Record::new(b, &feed.view.events).search(d, &s.query);
+        s.cache = Some((s.query.clone(), key.0, key.1, found));
+    }
+    let found = &s.cache.as_ref().expect("filled above").3;
+    ui.separator();
+    if s.query.is_blank() {
+        ui.weak(
+            "Type a name, a place, something people do (fishing, a quarrel, a gift) or \
+             words from what happened. Pick a time range to narrow it, or list a day by \
+             itself.",
+        );
+        ui.weak(find::reach(found));
+        return None;
+    }
+    if found.total == 0 {
+        ui.label(RichText::new(find::nothing(&s.query, found)).italics());
+        return None;
+    }
+    let span = s.query.span().map_or(String::new(), |t| format!(" {t}"));
+    ui.strong(if found.total > found.hits.len() {
+        format!(
+            "{} matches{span} · showing the newest {}",
+            found.total,
+            found.hits.len()
+        )
+    } else {
+        format!(
+            "{} match{}{span}",
+            found.total,
+            if found.total == 1 { "" } else { "es" }
+        )
+    });
+    ui.weak(find::reach(found));
+    for h in &found.hits {
+        let mine = s.opened == Some(h.event);
+        let row = ui.horizontal_wrapped(|ui| {
+            ui.weak(book::clock(h.time));
+            let mut text = RichText::new(&h.text);
+            if h.moment {
+                text = text.color(GOLD);
+            }
+            if mine {
+                text = text.strong().underline();
+            }
+            let tip = format!(
+                "Event #{} · {}\nOpen what led to it and what came of it",
+                h.event,
+                h.what.as_deref().unwrap_or("remembered by the chronicle")
+            );
+            if ui.link(text).on_hover_text(tip).clicked() {
+                go = Some(Go::Result(h.event));
+            }
+        });
+        ui.weak(format!("    {}", find::who_and_where(d, h)));
+        if mine && s.reveal {
+            row.response.scroll_to_me(Some(egui::Align::Center));
+            s.reveal = false;
+        }
+    }
+    go
+}
+
+/// One linked event in a cause or effect list: when, what, who and where.
+fn linked(ui: &mut egui::Ui, d: &Content, h: &find::Hit, go: &mut Option<Go>) {
+    ui.horizontal_wrapped(|ui| {
+        ui.weak(book::clock(h.time));
+        let mut text = RichText::new(&h.text);
+        if h.moment {
+            text = text.color(GOLD);
+        }
+        if ui
+            .link(text)
+            .on_hover_text(format!("Event #{} · open it", h.event))
+            .clicked()
+        {
+            *go = Some(Go::Page(Page::Event(h.event)));
+        }
+        ui.weak(find::who_and_where(d, h));
+    });
+}
+
+/// One event with its recorded causes and what came of it.
+fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Option<Go> {
+    let mut go = None;
+    let b: &Book = &feed.view.chronicle;
+    let rec = Record::new(b, &feed.view.events);
+    let since = b.log.first().map(|l| l.time);
+    if s.opened.is_some() && !s.query.is_blank() {
+        let what = s.query.text.trim();
+        let label = if what.is_empty() {
+            "◀ Back to the search results".to_string()
+        } else {
+            format!("◀ Back to the search for “{what}”")
+        };
+        if ui.small_button(label).clicked() {
+            go = Some(Go::Results);
+        }
+    }
+    let Some(h) = rec.hit(id) else {
+        ui.label(RichText::new(rec.status(id).explain(since)).italics());
+        return go;
+    };
+    ui.weak(book::clock(h.time));
+    ui.label(
+        RichText::new(&h.text)
+            .size(16.)
+            .color(if h.moment { GOLD } else { Color32::WHITE }),
+    );
+    ui.horizontal_wrapped(|ui| {
+        for who in [Some(h.actor), h.peer.filter(|p| *p != h.actor)]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(p) = d.people.get(who) {
+                if ui
+                    .button(format!("Follow {}", p.name))
+                    .on_hover_text("Follow them as they are now")
+                    .clicked()
+                {
+                    go = Some(Go::Resident(who));
+                }
+            }
+        }
+        if h.room < d.rooms.len()
+            && ui
+                .button(format!("Go to {}", room_name(d, h.room)))
+                .on_hover_text("Visit this place now")
+                .clicked()
+        {
+            go = Some(Go::Place(h.room));
+        }
+        if h.moment
+            && ui
+                .small_button("Chronicle moment")
+                .on_hover_text("How the chronicle remembers it")
+                .clicked()
+        {
+            go = Some(Go::Page(Page::Moment {
+                day: h.time / book::DAY,
+                event: id,
+            }));
+        }
+        if feed.view.events.iter().any(|row| row.id == id)
+            && ui
+                .small_button("Open in the event log")
+                .on_hover_text("Show it in the Log at the bottom of the screen")
+                .clicked()
+        {
+            go = Some(Go::Event(id));
+        }
+    });
+    ui.add_space(4.);
+    ui.strong("What led to this");
+    match rec.causes(id) {
+        None => {
+            ui.weak(rec.status(id).explain(since));
+        }
+        Some(c) if c.is_empty() => {
+            ui.weak("No earlier event is recorded as its cause: it started here.");
+        }
+        Some(causes) => {
+            let mut gone = 0;
+            for c in &causes {
+                match c {
+                    Link::Kept(p) => linked(ui, d, p, &mut go),
+                    Link::Gone(..) => gone += 1,
+                }
+            }
+            if gone > 0 {
+                let why = causes.iter().find_map(|c| match c {
+                    Link::Gone(_, st) => Some(st.explain(since)),
+                    Link::Kept(_) => None,
+                });
+                ui.label(
+                    RichText::new(format!(
+                        "{gone} earlier cause{} no longer kept. {}",
+                        if gone == 1 { " is" } else { "s are" },
+                        why.unwrap_or_default()
+                    ))
+                    .italics()
+                    .color(Color32::LIGHT_GRAY),
+                );
+            }
+            let (chain, lost) = rec.chain(id);
+            if chain.len() > 2 {
+                egui::CollapsingHeader::new(format!(
+                    "Trace back {} steps to the first kept cause",
+                    chain.len() - 1
+                ))
+                .id_salt(("chain", id))
+                .show(ui, |ui| {
+                    for step in &chain {
+                        if let Some(h) = rec.hit(*step) {
+                            if *step == id {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.weak(book::clock(h.time));
+                                    ui.strong(&h.text);
+                                });
+                            } else {
+                                linked(ui, d, &h, &mut go);
+                            }
+                        }
+                    }
+                    if lost {
+                        ui.weak("Before that, the record has run out.");
+                    }
+                });
+            }
+        }
+    }
+    ui.add_space(4.);
+    ui.strong("What came of it");
+    let (effects, n) = rec.effects(id);
+    if n == 0 {
+        ui.weak(if h.traced {
+            "Nothing recorded since lists this as its cause."
+        } else {
+            "Its consequences have left the record with the events around it."
+        });
+    }
+    for e in &effects {
+        linked(ui, d, e, &mut go);
+    }
+    if n > effects.len() {
+        ui.weak(format!("…and {} more", n - effects.len()));
+    }
+    ui.add_space(4.);
+    egui::CollapsingHeader::new("Details")
+        .id_salt(("event-details", id))
+        .show(ui, |ui| {
+            ui.weak(format!(
+                "Event #{id} · {} · simulation minute {}",
+                h.what.as_deref().unwrap_or("chronicle moment"),
+                h.time
+            ));
+            if let Some(c) = rec.causes(id) {
+                let ids: Vec<String> = c
+                    .iter()
+                    .map(|l| match l {
+                        Link::Kept(p) => format!("#{}", p.event),
+                        Link::Gone(p, _) => format!("#{p} (gone)"),
+                    })
+                    .collect();
+                if !ids.is_empty() {
+                    ui.weak(format!("Recorded causes: {}", ids.join(", ")));
+                }
+            }
+            if !h.traced {
+                ui.weak(rec.status(id).explain(since));
+            }
+        });
     go
 }
 
@@ -764,4 +1188,51 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
         }
     }
     go
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chronicle_search_returns_to_the_same_search_and_row() {
+        let mut c = Chronicle::default();
+        c.open_search("Harbor");
+        c.search.query.from_day = Some(2);
+        c.arrive();
+        assert_eq!(c.page(), Page::Search);
+        assert!(!c.search.reveal, "nothing opened yet, nothing to scroll to");
+        // Open a result, then follow two causes back.
+        c.open_result(40);
+        c.arrive();
+        c.trail.open(Page::Event(31));
+        c.arrive();
+        c.trail.open(Page::Event(12));
+        c.arrive();
+        assert_eq!(c.page(), Page::Event(12));
+        assert_eq!(
+            c.trail.crumbs(),
+            [Page::Overview, Page::Search, Page::Event(12)]
+        );
+        // One step back is the previous cause, not the list.
+        c.trail.back();
+        c.arrive();
+        assert_eq!(c.page(), Page::Event(31));
+        // "Back to the search" skips the rest of the chain in one click.
+        c.back_to_results();
+        c.arrive();
+        assert_eq!(c.page(), Page::Search);
+        assert_eq!(c.search.query.text, "Harbor");
+        assert_eq!(c.search.query.from_day, Some(2));
+        assert_eq!(c.search.opened, Some(40), "the opened row is remembered");
+        assert!(c.search.reveal, "and scrolled back into view");
+        // Back again leaves the search for where the observer started.
+        c.trail.back();
+        c.arrive();
+        assert_eq!(c.page(), Page::Overview);
+        // With no search on the trail, Back to results opens it fresh.
+        c.trail.open(Page::Event(5));
+        c.back_to_results();
+        assert_eq!(c.page(), Page::Search);
+    }
 }
