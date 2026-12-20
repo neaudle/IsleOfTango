@@ -1000,6 +1000,32 @@ impl Sim {
         }
     }
 
+    /// Test fixture: the working apron shut after a surge, awaiting the
+    /// crew's inspection. Returns the apron and its crew, who may still enter.
+    #[cfg(test)]
+    pub(crate) fn close_apron_for_inspection(&mut self) -> (Id, Vec<Id>) {
+        let site = self.surge_site.as_ref().expect("Lantern Bay ferry");
+        let (apron, crew) = (site.apron, site.crew.clone());
+        let spell = Spell {
+            kind: storms::SpellKind::Gale,
+            starts: self.s.clock.now.saturating_sub(120),
+            ends: self.s.clock.now.saturating_sub(60),
+            severity: 2,
+        };
+        self.s.surge = Some(Surge {
+            spell,
+            status: ApronStatus::AwaitingInspection,
+            warning: 0,
+            flooded: None,
+            wet: BTreeSet::new(),
+            inspection: None,
+            bracing: None,
+            braced: None,
+            gangway_damage: None,
+        });
+        (apron, crew)
+    }
+
     /// Paired preview fixture. A real surge breaks the gangway, the crew
     /// requests a pin, and Jetty is due at the airstrip when the call comes in.
     pub fn gangway_survey_scene(available: bool) -> Self {

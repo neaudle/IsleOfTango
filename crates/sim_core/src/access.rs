@@ -1,4 +1,39 @@
 use super::*;
+mod journey;
+pub use journey::{Access, Blocked, Mode};
+
+/// Rooms grouped under the room they open off, in room order: the portal
+/// graph as compact lists, rebuilt per query so content edits are never stale.
+struct Graph {
+    start: Vec<usize>,
+    kids: Vec<Id>,
+}
+impl Graph {
+    fn new(rooms: &[Room]) -> Self {
+        let n = rooms.len();
+        let mut start = vec![0; n + 1];
+        for (j, r) in rooms.iter().enumerate() {
+            if r.parent != j && r.parent < n {
+                start[r.parent + 1] += 1;
+            }
+        }
+        for k in 0..n {
+            start[k + 1] += start[k];
+        }
+        let mut fill = start.clone();
+        let mut kids = vec![0; start[n]];
+        for (j, r) in rooms.iter().enumerate() {
+            if r.parent != j && r.parent < n {
+                kids[fill[r.parent]] = j;
+                fill[r.parent] += 1;
+            }
+        }
+        Self { start, kids }
+    }
+    fn of(&self, i: Id) -> &[Id] {
+        &self.kids[self.start[i]..self.start[i + 1]]
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -93,8 +128,54 @@ impl Content {
         a != b && (self.rooms[a].parent == b || self.rooms[b].parent == a)
     }
 
-    // Preserve room-order tie breaking for equal-length routes.
+    /// Rooms joined to `i` by a portal, in room order: its parent and the
+    /// rooms that open off it. Built once per query from `children`.
+    fn neighbours<'a>(&'a self, children: &'a Graph, i: Id) -> impl Iterator<Item = Id> + 'a {
+        let up = self.rooms[i].parent;
+        let kids = children.of(i);
+        let at = kids.partition_point(|&k| k < up);
+        let parent = (up != i && kids.get(at) != Some(&up)).then_some(up);
+        kids[..at]
+            .iter()
+            .copied()
+            .chain(parent)
+            .chain(kids[at..].iter().copied())
+    }
+
+    /// Breadth-first search over the room graph from `from`, admitting only
+    /// rooms `admit` allows. Neighbours are visited in room order, so among
+    /// equal-length routes the one through lower-numbered rooms wins, exactly
+    /// as the earlier all-rooms scan chose. Linear in rooms per query.
+    fn search_by(&self, from: Id, goal: Option<Id>, admit: impl Fn(Id) -> bool) -> Vec<Option<Id>> {
+        let mut prev = vec![None; self.rooms.len()];
+        if from >= self.rooms.len() || !admit(from) {
+            return prev;
+        }
+        let children = Graph::new(&self.rooms);
+        prev[from] = Some(from);
+        let mut q = VecDeque::from([from]);
+        while let Some(i) = q.pop_front() {
+            if Some(i) == goal {
+                break;
+            }
+            for j in self.neighbours(&children, i) {
+                if prev[j].is_none() && admit(j) {
+                    prev[j] = Some(i);
+                    q.push_back(j);
+                }
+            }
+        }
+        prev
+    }
+
     fn search(&self, who: Credentials, from: Id, goal: Option<Id>) -> Vec<Option<Id>> {
+        self.search_by(from, goal, |room| self.admits(who, room))
+    }
+
+    /// The earlier all-rooms scan, kept only as the parity oracle for the
+    /// graph search above.
+    #[cfg(test)]
+    fn search_scan(&self, who: Credentials, from: Id, goal: Option<Id>) -> Vec<Option<Id>> {
         let mut prev = vec![None; self.rooms.len()];
         if !self.admits(who, from) {
             return prev;
@@ -115,8 +196,8 @@ impl Content {
         prev
     }
 
-    fn path(&self, who: Credentials, from: Id, to: Id) -> Option<Vec<Id>> {
-        let prev = self.search(who, from, Some(to));
+    /// Walk a search's back-links from `to` to `from`, without `from`.
+    fn unwind(prev: &[Option<Id>], from: Id, to: Id) -> Option<Vec<Id>> {
         let mut result = vec![];
         let mut cursor = to;
         prev.get(cursor).copied().flatten()?;
@@ -128,12 +209,42 @@ impl Content {
         Some(result)
     }
 
+    fn path(&self, who: Credentials, from: Id, to: Id) -> Option<Vec<Id>> {
+        Self::unwind(&self.search(who, from, Some(to)), from, to)
+    }
+
+    /// The permitted room route for a resident, or the typed reason there is
+    /// none: the room the rules of entry refuse them (the destination, where
+    /// they stand, or the first refused room on the shortest way ignoring
+    /// entry), or no link at all. This is the room half of [`Sim::access`];
+    /// `route_for` is the same answer without the reason.
+    pub fn route_answer(&self, person: Id, from: Id, to: Id) -> Result<Vec<Id>, Blocked> {
+        let n = self.rooms.len();
+        let Some(p) = self.people.get(person).filter(|_| from < n && to < n) else {
+            return Err(Blocked::NoLink);
+        };
+        let who = Credentials::from(p);
+        if let Some(path) = self.path(who, from, to) {
+            return Ok(path);
+        }
+        for room in [to, from] {
+            if !self.admits(who, room) {
+                return Err(Blocked::NoEntry { room });
+            }
+        }
+        let open = Self::unwind(&self.search_by(from, Some(to), |_| true), from, to);
+        match open.and_then(|line| line.into_iter().find(|&r| !self.admits(who, r))) {
+            Some(room) => Err(Blocked::NoEntry { room }),
+            None => Err(Blocked::NoLink),
+        }
+    }
+
     /// Household-only query for callers without a resident identity.
     pub fn route(&self, from: Id, to: Id, home: Id) -> Option<Vec<Id>> {
         self.path(Credentials { home, job: None }, from, to)
     }
     pub fn route_for(&self, person: Id, from: Id, to: Id) -> Option<Vec<Id>> {
-        self.path(self.people.get(person)?.into(), from, to)
+        self.route_answer(person, from, to).ok()
     }
 
     pub(super) fn validate_access(&self) -> Result<(), String> {
@@ -394,6 +505,239 @@ mod tests {
         // save and resume from the bathroom.
         assert_eq!(walk_legs(&mut copy, keeper, bath), [hall, bath]);
         assert!(copy.audit_resume(left.max(30)).is_empty());
+    }
+
+    /// Every resident's searches from every room, with and without a goal,
+    /// agree with the all-rooms scan they replace: the same reach, the same
+    /// back-links and so the same equal-length tie breaks, through locked
+    /// doors and around unreachable rooms. Prints the repeated-query timing.
+    #[test]
+    fn graph_search_matches_the_room_scan_through_locked_doors() {
+        let mut d = Sim::new(42, VILLAGE).s.data;
+        let n = d.rooms.len();
+        let parity = |d: &Content| {
+            let mut unreachable = 0;
+            for p in &d.people {
+                let who: Credentials = p.into();
+                for from in 0..n {
+                    let graph = d.search(who, from, None);
+                    assert_eq!(
+                        graph,
+                        d.search_scan(who, from, None),
+                        "{} from {from}",
+                        p.name
+                    );
+                    unreachable += graph.iter().filter(|v| v.is_none()).count();
+                }
+                for to in 0..n {
+                    assert_eq!(
+                        d.search(who, p.home, Some(to)),
+                        d.search_scan(who, p.home, Some(to)),
+                        "{} to {to}",
+                        p.name
+                    );
+                }
+            }
+            assert!(unreachable > 0, "some rooms are refused to someone");
+        };
+        parity(&d);
+        // Lock the first public room someone passes through on the way to work.
+        let via = d
+            .people
+            .iter()
+            .find_map(|p| {
+                let route = d.route_for(p.id, p.home, p.job)?;
+                route
+                    .iter()
+                    .copied()
+                    .find(|&r| r != p.job && d.rooms[r].rule() == Entry::Public)
+            })
+            .expect("someone commutes through a public room");
+        d.rooms[via].entry = Some(Entry::Closed);
+        parity(&d);
+
+        // Repeated room queries, as departure and the planners make them.
+        let pairs: Vec<(Id, Id, Id)> = d
+            .people
+            .iter()
+            .flat_map(|p| (0..n).step_by(3).map(move |to| (p.id, p.home, to)))
+            .collect();
+        let time = |f: &dyn Fn(Credentials, Id, Id) -> Vec<Option<Id>>| {
+            let t = std::time::Instant::now();
+            for &(i, from, to) in &pairs {
+                std::hint::black_box(f((&d.people[i]).into(), from, to));
+            }
+            t.elapsed()
+        };
+        let graph = time(&|w, a, b| d.search(w, a, Some(b)));
+        let scan = time(&|w, a, b| d.search_scan(w, a, Some(b)));
+        eprintln!(
+            "room route queries: {} over {n} rooms, graph {graph:?}, scan {scan:?}",
+            pairs.len()
+        );
+    }
+
+    /// Put resident `i` idle in `room` at the current minute.
+    fn place(sim: &mut Sim, i: Id, room: Id) {
+        let old = sim.get(i).room;
+        sim.present[old].remove(&i);
+        sim.present[room].insert(i);
+        let end = sim.get(i).end;
+        sim.s.clock.queue.remove(&(end, i));
+        let now = sim.s.clock.now;
+        let a = sim.edit(i);
+        a.room = room;
+        a.target = room;
+        a.act = Wait;
+        a.start = now;
+        a.end = now;
+        a.plan = None;
+        sim.s.clock.queue.insert((now, i));
+    }
+
+    /// The last activity failure logged for resident `i`.
+    fn last_failure(sim: &Sim, i: Id) -> Option<&Event> {
+        sim.s
+            .events
+            .iter()
+            .rev()
+            .find(|e| e.actor == i && e.system == "activity" && e.kind == "failed")
+    }
+
+    /// A walk from the Lantern Bay working apron on the coast to an indoor
+    /// room goes through the one access answer: every leg the scheduler
+    /// starts is the answer's first step, the steps Preview draws are real
+    /// links, and the walker arrives indoors.
+    #[test]
+    fn coast_to_indoors_walk_follows_the_access_answer() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let apron = crate::tests::room(&sim.s.data, "bay-working-apron");
+        let d = &sim.s.data;
+        let (i, home) = d
+            .people
+            .iter()
+            .filter(|p| p.machine.is_none() && !d.rooms[p.home].outdoor)
+            .find_map(|p| {
+                let path = d.route_for(p.id, apron, p.home)?;
+                (path.len() >= 2).then_some((p.id, p.home))
+            })
+            .expect("someone can walk from the apron to an indoor home");
+        place(&mut sim, i, apron);
+        let access = sim
+            .access(i, apron, home, Some(Wait))
+            .expect("a permitted walk");
+        assert_eq!(access.mode, Mode::Foot);
+        assert_eq!(
+            Some(access.path.clone()),
+            sim.s.data.route_for(i, apron, home)
+        );
+        // Preview's drawn route is made only of real links.
+        let planned = sim.planned_route(i, apron, home).expect("a planned route");
+        assert_eq!(planned.last(), Some(&home));
+        let mut at = apron;
+        for &next in &planned {
+            assert!(
+                sim.s.data.adjacent(at, next) || sim.s.data.crossing_between(at, next).is_some(),
+                "Preview step {at} -> {next} is not a link"
+            );
+            at = next;
+        }
+        for _ in 0..12 {
+            let here = sim.get(i).room;
+            if here == home {
+                break;
+            }
+            let expected = sim
+                .access(i, here, home, Some(Wait))
+                .expect("still permitted")
+                .next_room();
+            send(&mut sim, i, home);
+            assert_eq!(sim.get(i).act, Travel, "a permitted leg starts");
+            assert_eq!(
+                Some(sim.get(i).target),
+                expected,
+                "the leg is the answer's step"
+            );
+            let end = sim.get(i).end;
+            sim.advance(end);
+        }
+        assert_eq!(sim.get(i).room, home);
+        assert!(!sim.s.data.rooms[home].outdoor);
+    }
+
+    /// The surge closes the working apron: a walker heading onto it is
+    /// refused at departure with the typed closure, logged with the same
+    /// detail as ever, and stays put; its crew may still go. Private rooms
+    /// and a locked door on the way give their own typed refusals.
+    #[test]
+    fn closures_and_private_rooms_refuse_with_a_typed_reason() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (apron, crew) = sim.close_apron_for_inspection();
+        let gate = sim.s.data.rooms[apron].parent;
+        let d = &sim.s.data;
+        let walker = d
+            .people
+            .iter()
+            .find(|p| {
+                p.machine.is_none()
+                    && !crew.contains(&p.id)
+                    && d.route_for(p.id, gate, apron) == Some(vec![apron])
+            })
+            .expect("someone else may stand at the apron's gate")
+            .id;
+        let blocked = Blocked::ApronClosed { room: apron };
+        assert_eq!(sim.access(walker, gate, apron, None).unwrap_err(), blocked);
+        assert!(sim.access(crew[0], gate, apron, None).is_ok());
+        place(&mut sim, walker, gate);
+        send(&mut sim, walker, apron);
+        assert_eq!((sim.get(walker).act, sim.get(walker).room), (Wait, gate));
+        let e = last_failure(&sim, walker).expect("the refusal is logged");
+        assert_eq!(e.detail, "the working apron is closed");
+        assert!(
+            matches!(e.payload, Payload::Access { to, blocked: b, .. } if to == apron && b == blocked)
+        );
+        assert!(
+            blocked
+                .describe(&sim.s.data, apron)
+                .contains(&sim.s.data.rooms[apron].name)
+        );
+
+        // Someone else's bedroom is refused as such, by room.
+        let [hall, bed, _, yard] = cottage(&sim.s.data);
+        let d = &sim.s.data;
+        let outsider = d.people.iter().find(|p| p.home != hall).unwrap().id;
+        assert_eq!(
+            d.route_answer(outsider, yard, bed),
+            Err(Blocked::NoEntry { room: bed })
+        );
+        assert!(
+            Blocked::NoEntry { room: bed }
+                .describe(d, bed)
+                .contains("someone else's home")
+        );
+    }
+
+    #[test]
+    fn locked_door_on_the_way_is_named() {
+        let mut d = Sim::new(42, VILLAGE).s.data;
+        let (person, home, job, via) = d
+            .people
+            .iter()
+            .find_map(|p| {
+                let route = d.route_for(p.id, p.home, p.job)?;
+                let via = route
+                    .iter()
+                    .copied()
+                    .find(|&r| r != p.job && d.rooms[r].rule() == Entry::Public)?;
+                Some((p.id, p.home, p.job, via))
+            })
+            .expect("someone commutes through a public room");
+        d.rooms[via].entry = Some(Entry::Closed);
+        match d.route_answer(person, home, job) {
+            Err(Blocked::NoEntry { room }) => assert!(!d.can_enter(person, room)),
+            other => panic!("expected a named refusal, got {other:?}"),
+        }
+        assert_eq!(d.route_for(person, home, job), None);
     }
 
     #[test]

@@ -354,6 +354,7 @@ pub fn blocked_action(detail: &str) -> &'static str {
     match detail {
         "no permitted route" => "There was no permitted route.",
         "the working apron is closed" => "The working apron was closed.",
+        "the Lantern Bay ferry gangway is broken" => "The ferry gangway was broken.",
         "full room" => "There was no room at the next stop.",
         "ferry suspended by wind" => "Wind suspended the ferry.",
         "ferry at capacity" => "The ferry was full.",

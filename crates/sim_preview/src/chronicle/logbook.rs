@@ -586,7 +586,13 @@ impl Reader {
                 row.setback = true;
                 Category::Repairs
             }
-            Payload::Failure if e.system == "activity" || e.kind == "rough_seas" => {
+            Payload::Failure | Payload::Access { .. }
+                if e.system == "activity" || e.kind == "rough_seas" =>
+            {
+                // A refused departure names the real room or closure.
+                if let Payload::Access { to, blocked, .. } = &e.payload {
+                    row.text = blocked.describe(&sim.state().data, *to);
+                }
                 let weather = e.kind == "rough_seas"
                     || matches!(
                         e.detail.as_str(),

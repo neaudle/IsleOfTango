@@ -579,6 +579,14 @@ pub enum Payload {
     TableGame,
     FieldGame,
     Exercise,
+    /// A departure the access answer refused (`access/journey.rs`): where
+    /// they stood, where they meant to go, and the typed reason. The event's
+    /// detail is the same failure text as ever. Appended last.
+    Access {
+        from: Id,
+        to: Id,
+        blocked: crate::Blocked,
+    },
 }
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

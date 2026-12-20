@@ -548,7 +548,8 @@ impl Sim {
         to: Id,
         load: Option<&'static str>,
     ) -> Option<Vec<Hop>> {
-        let path = self.s.data.route_for(i, from, to)?;
+        // The room half of the access answer; closures are met at departure.
+        let path = self.s.data.route_answer(i, from, to).ok()?;
         let mut out = Vec::with_capacity(path.len());
         let (mut at, mut k) = (from, 0);
         while k < path.len() {

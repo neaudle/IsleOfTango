@@ -38,7 +38,7 @@ This is the ground, the water and the ways between places. See [map and movement
 
 - `geography/` builds the ground, the drainage and the regional roads.
 - `outposts.rs` joins distant landmarks to the road network by trail, and joins destinations across the sea by boat.
-- `access.rs` checks who is allowed to use a route.
+- `access.rs` checks who is allowed to use a route. `access/journey.rs` is the one access answer, `Sim::access`: the permitted room route, the mode (foot, wheels, boat), the first step with open ground weighed against it, and temporary closures (the surged apron, a broken gangway) as a typed `Blocked` reason. Departure, the planner's estimates and Preview's drawn route and refusal text all read it; a refused departure logs `Payload::Access`. `Content::route_answer` is its room half; `route_for` is the same answer without the reason.
 - `walk.rs` describes paths, and `walk/roads.rs` describes the condition of the streets.
 - `walk/open_ground.rs` surveys lines across open ground between public outdoor places when a scenario is built (never across sea, standing water, cliffs or walls) and decides at each departure whether a walker cuts across instead of following the room route. Weather, load and vehicles keep walkers to the route. Each pass treads the line like a trail, so a well-used line becomes a desire path. A walk across open ground is `Agent::crossing`; `Content::travel_leg` is the ground it covers.
 

@@ -2,6 +2,7 @@ use super::*;
 mod open_ground;
 mod roads;
 pub use open_ground::{Crossing, CrossingLine};
+pub(crate) use open_ground::{Hop, OpenGround};
 pub use roads::{Street, Surface, TrailSummary};
 
 pub type Waypoint = [f64; 3];

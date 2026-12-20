@@ -2346,7 +2346,7 @@ let pos = location(feed, i);
 let left = a.end.saturating_sub(f.minute);
 let failure = if a.act == Act::Wait {
     f.events.iter().find(|event| {
-        event.actor == i && event.time == a.start && matches!(event.payload, sim_core::Payload::Failure)
+        event.actor == i && event.time == a.start && matches!(event.payload, sim_core::Payload::Failure | sim_core::Payload::Access { .. })
     })
 } else {
     None
@@ -2410,7 +2410,12 @@ if !f.exercise_history.is_empty() {
         });
 }
 if let Some(event) = failure {
-    ui.colored_label(GOLD, why::blocked_action(&event.detail));
+    // The access answer's own reason when the walk was refused.
+    let text = match &event.payload {
+        sim_core::Payload::Access { to, blocked, .. } => blocked.describe(d, *to),
+        _ => why::blocked_action(&event.detail).into(),
+    };
+    ui.colored_label(GOLD, text);
 } else if let Some(peer) = f.poses[i].visit_peer {
     ui.colored_label(MINT, format!("Meeting {} at {}", d.people[peer].name, d.rooms[f.poses[i].dest].name));
 } else if supply.is_none() && let Some(reason) = why::decision_reason(d, i, a) {

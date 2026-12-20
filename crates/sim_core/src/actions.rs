@@ -636,20 +636,20 @@ impl Sim {
             return;
         }
         if here != to {
-            let Some(path) = self.s.data.route_for(i, here, to) else {
-                return self.fail(i, "no permitted route");
+            // One access answer: the permitted route, open ground weighed
+            // against it for the first step, and any closure on that step.
+            let access = match self.access(i, here, to, Some(plan.act)) {
+                Ok(access) => access,
+                Err(blocked) => return self.fail_access(i, here, to, blocked),
             };
-            // Open ground competes with the route at every departure.
-            let open = self.open_ground(i, here, &path, self.load_reason(i, Some(plan.act)));
-            let across = open.filter(|o| o.unwise.is_none());
-            let crossing = across.map(|o| o.crossing);
-            let next = across.map_or(path[0], |o| o.to);
+            let open = access.open;
+            let Some(step) = access.next() else {
+                return self.fail_access(i, here, to, Blocked::NoLink);
+            };
+            let (next, crossing) = (step.to, step.crossing);
             // A commuter at the stand may wait for the ridge shuttle instead.
             if self.offer_ride(i, &plan, here, next) {
                 return;
-            }
-            if self.apron_leg_closed(i, here, next) {
-                return self.fail(i, "the working apron is closed");
             }
             let sea_destination = matches!(self.s.data.rooms[next].portal, Portal::Sea);
             let capacity = self.s.data.rooms[next].capacity;
@@ -682,11 +682,6 @@ impl Sim {
                 }
             }
             if let Some(ferry) = ferry {
-                if self.gangway_blocks_leg(here, next) {
-                    let name = &self.s.data.people[i].name;
-                    self.note_gangway_detour(i, format!("{name} turns back at the ferry because Lantern Bay’s gangway is broken."));
-                    return self.fail(i, "the Lantern Bay ferry gangway is broken");
-                }
                 if weather.wind_kmh > self.s.data.ferry_max_wind(ferry) {
                     let delay = 180 - self.s.clock.now % 180;
                     self.share_hardship(i, weather.wind_kmh);
@@ -1039,6 +1034,29 @@ impl Sim {
         let until = now + 90 + draw(self.s.seed, i, now) % 61;
         self.edit(i).retry_meal.insert(k, until);
     }
+    /// Fail a departure the access answer refused, logging the same detail
+    /// as ever with the typed reason and destination for observers.
+    pub(super) fn fail_access(&mut self, i: Id, from: Id, to: Id, blocked: Blocked) {
+        if let Blocked::GangwayBroken { .. } = blocked {
+            let name = &self.s.data.people[i].name;
+            self.note_gangway_detour(
+                i,
+                format!("{name} turns back at the ferry because Lantern Bay’s gangway is broken."),
+            );
+        }
+        self.s.stats.failed += 1;
+        self.log(
+            i,
+            "activity",
+            "failed",
+            None,
+            blocked.detail().into(),
+            Payload::Access { from, to, blocked },
+            vec![],
+        );
+        self.start(i, Wait, self.get(i).room, FAIL_PAUSE)
+    }
+
     pub(super) fn fail(&mut self, i: Id, reason: &str) {
         self.fail_after(i, reason, FAIL_PAUSE)
     }
