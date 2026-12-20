@@ -1,22 +1,23 @@
 # Testing changes
 
-This guide is editable. [CORE_RULES.md](../CORE_RULES.md) sets when checks run; this page explains how to choose a useful check.
+[CORE_RULES.md](../CORE_RULES.md) sets when checks run. This guide helps you pick a check and tell someone else exactly what to run.
 
 > Prove the behavior you changed with the smallest reliable check that can catch it breaking. For simulation changes, use a reproducible setup and assert an observable outcome; for visual changes, inspect the actual scene in a running game. Never weaken a check just to make it pass. Say what you verified and what you didn’t.
 
 ## Prove what someone can observe
 
-- **Simulation:** Reuse an existing fixture or builder. Set the seed and starting time, drive the changed behavior, and check the outcome. For a bug, include a control that shouldn’t change. For example: when a spare part is in stock, the courier delivers it and the depot loses one part; without a spare, the courier waits. Check the result, not which helper ran.
+- **Simulation:** Start from an existing test setup. Set the seed and time, then check the result a player would care about. If a spare part is in stock, the courier delivers it and the depot loses one part. Try again without the part and check that the courier waits. Which helper ran is not the result.
 - **Visuals:** Inspect the real preview at normal play zoom. Record the seed, simulation time, and camera so someone else can see it. Match those settings in a before-and-after pair. A successful build or standalone asset render doesn’t show how the result looks in the game.
 
 ## Push first, verify next
 
-The Game queue pushes routine changes to main, then verifies the exact pushed
-commit in the background. A push is not a pass. If the check finds a real
-failure, the runner files a priority repair job against current main. The
-repair should confirm the problem still exists before editing. Runner and
-asset jobs and explicit Direct work keep their usual pre-landing checks. Game changes still go through
-the privacy, protected-file and licensing safeguards before push.
+The Game queue pushes routine changes to main and checks that exact commit
+in the background. The check is pending until Validation passes. If it finds
+a real failure, the Runner files a priority repair. The repair first checks
+whether the problem still exists on main.
+
+Before pushing, still check privacy, protected files and licenses. Runner,
+Assets and explicit Direct work keep their checks before landing.
 
 Open Runner’s **Validation** tab to see the exact commit being checked,
 recent results, and the evidence folder. The queue also checks combined
@@ -61,9 +62,10 @@ To verify the resident life story against the CLI account, use this scenario:
 Validation: {"scenario":["sim_preview","bin:sim_preview","chronicle::stories::tests::resident_life_story_preview_matches_the_cli_follow_and_links_real_ids"]}
 ```
 
-In the Game queue, use the named probe when local build artifacts are available.
-The probe or exact-commit Validation must show `1 passed`. If the probe exits
-75, hand off the same scenario as pending.
+If the Game worker already has what it needs to run this test quickly, it
+can try the named check locally. Look for `1 passed`. If it stops with exit
+code 75, the quick check ran out of room to finish: send the same test to
+Validation and report it as pending, not as a failed assertion.
 
 In the handoff, name the check or scene and say whether it passed, failed,
 or is still pending.

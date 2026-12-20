@@ -11,11 +11,11 @@ cargo build --release --locked -p sim_cli
 powershell -NoProfile -File scripts/check-replay.ps1
 ```
 
-The check compares SHA-256 hashes of three saves at the same absolute minute:
-a fresh single-worker run, a fresh multi-worker run, and a run resumed with
-multiple workers from a single-worker checkpoint. By default it uses seed 42,
-ends at minute 43200, resumes from minute 12345, and compares one and four
-workers. Override these with `-Seed`, `-EndMinute`, `-SplitMinute`, and `-Workers`.
+The script checks that three runs save the same bytes at the same minute:
+one run with a single worker, one with several workers, and one that starts
+with a single worker then resumes from a save with several. It uses seed 42
+and compares one and four workers by default. Use `-Seed`, `-EndMinute`,
+`-SplitMinute`, and `-Workers` to change the setup.
 Use `-CliPath` to check an existing executable without running another build.
 
 A fresh results directory under `target/replay-checks` keeps the logs and
@@ -32,10 +32,10 @@ cargo run -p sim_cli -- --seed 42 --days 7 --history run.sqlite
 python scripts/trace-event.py run.sqlite 1787 --depth 6 --limit 100
 ```
 
-This prints the event and follows its causal parents recursively without
-modifying the database. A missing parent can mean the event was filtered,
-pruned, or belongs to an earlier invocation; use a full archive without
-`--brief` or `--retain` for the most context. Repeated parents print once.
+This prints the event and works backward through what caused it, without
+changing the database. It prints each cause once. If a cause is missing,
+the archive may have left it out, dropped it, or started after it happened.
+Use a full archive without `--brief` or `--retain` for the most context.
 
 ## Measure population scaling
 
