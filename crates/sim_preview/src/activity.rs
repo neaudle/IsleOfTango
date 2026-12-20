@@ -310,6 +310,22 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
     }
     let right = side > 0.;
     let tool = held(d, a);
+    // Inspecting the runway is watch work, not the generic two-arm bench
+    // action. Keep tool use and real carrying poses ahead of this fallback.
+    if matches!(a.act, Act::Work | Act::Assist)
+        && d.rooms[a.room].key == "reach-airstrip"
+        && d.people[i]
+            .machine
+            .as_ref()
+            .is_some_and(|m| m.platform == "doglike interceptor")
+        && tool.is_none()
+        && a.hand_object.is_none()
+        && a.order.is_none()
+        && a.chisel_lesson.is_none()
+        && stance(d, a) != Some("carry")
+    {
+        return 0.;
+    }
     if a.chisel_lesson.is_some_and(|lesson| !lesson.working()) {
         return -0.25;
     }
@@ -488,4 +504,30 @@ pub fn shore(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let at = Vec3::new(x as f32, feed.ground.height(x, z).max(0.) as f32, z as f32);
     // Facing west, toward the water.
     Some((at, std::f64::consts::PI))
+}
+
+#[cfg(test)]
+#[test]
+fn jetty_airstrip_watch_hangs_arms_but_keeps_motion_and_tools() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let data = &sim.state().data;
+    let id = data.people.iter().position(|p| p.name == "Jetty").unwrap();
+    let mut frame = crate::bridge::Frame::read(&sim, id);
+    let a = &mut frame.poses[id];
+    a.room = data
+        .rooms
+        .iter()
+        .position(|r| r.key == "reach-airstrip")
+        .unwrap();
+    a.act = Act::Work;
+    a.duty = None;
+    a.chisel_lesson = None;
+    a.hand_object = None;
+    a.order = None;
+    assert_eq!(arm(data, a, id, -1., false, 1.), 0.);
+    assert_eq!(arm(data, a, id, 1., false, 1.), 0.);
+    assert_ne!(arm(data, a, id, 1., true, 1.), 0.);
+    a.duty = Some(data.duties.iter().position(|d| d.stance == "desk").unwrap());
+    assert_eq!(held(data, a), Some(Kind::Book));
+    assert!(arm(data, a, id, 1., false, 1.) < -0.5);
 }

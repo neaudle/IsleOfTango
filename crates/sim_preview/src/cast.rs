@@ -406,14 +406,20 @@ mod tests {
     }
 
     #[test]
-    fn cast_jetty_has_folded_wings_and_distinct_engine_pods() {
+    fn cast_jetty_has_folded_wings_and_dorsal_jets() {
         let d = DESIGNS.iter().find(|d| d.key == "jetty").unwrap();
         let body = d.parts.iter().find(|p| p.role == Role::Body).unwrap();
         let head = d.parts.iter().find(|p| p.role == Role::Head).unwrap();
         assert!(body.paint.contains(&Paint::Hex(0xedece4)));
         assert!(body.paint.contains(&Paint::Hex(0xd25329)));
         assert!(head.paint.contains(&Paint::Hex(0x8de3ef)));
+        let tail = d.parts.iter().find(|p| p.role == Role::Tail).unwrap();
+        assert!(tail.paint.contains(&Paint::Hex(0x848f94)));
+        for part in d.parts.iter().filter(|p| matches!(p.role, Role::Leg(_))) {
+            assert!(part.paint.contains(&Paint::Hex(0xd25329)));
+        }
         assert!((2.3..2.6).contains(&d.top));
+        assert!((-0.78..-0.70).contains(&d.hand[1]));
         assert!(d.triangles < 4500);
 
         let data = include_bytes!("../assets/models/tango/cast/jetty.glb");

@@ -769,7 +769,7 @@ JETTY_FOLD_DEG = 89.
 
 
 def jetty():
-    """Upright canine air-rescue Icon with a white airframe and twin jet pods."""
+    """Upright canine air-rescue Icon with recessed dorsal jets."""
     white, grey, frame = "hex:edece4", "hex:c6d0d1", "hex:37444e"
     black, orange, ice = "hex:222d37", "hex:d25329", "hex:8de3ef"
     alloy, blue = "hex:848f94", "hex:497282"
@@ -804,10 +804,22 @@ def jetty():
             f.box(leg,(x,.028,.161+l),(.023,0,0),(0,.020,0),(0,0,.018),frame,black,"foot"+side)
         f.loft(leg,[((s*.135,.33,-.139),.049,.046,frame,"shin"+side,UP),
                      ((s*.135,.55,.071),.066,.060,orange,None,UP)],n=6,parent="thigh"+side)
+        # A swept calf surface is fitted to the outside of each shin,
+        # well clear of the foot. It shares the shin's pose anchor.
+        hinge_fin="shin"+side
+        f.slab(leg,[(s*.171,.548,.056),(s*.216,.479,-.036),
+                     (s*.335,.379,-.219),(s*.320,.318,-.219),
+                     (s*.174,.349,-.107)],(0,.039,0),
+               white,grey,alloy,hinge_fin)
+        f.slab(leg,[(s*.262,.439,-.115),(s*.335,.379,-.219),
+                     (s*.320,.318,-.219),(s*.253,.358,-.175)],
+               (0,.043,0),orange,orange,alloy,hinge_fin)
+        f.box(leg,(s*.194,.422,-.079),(.025,0,0),(0,.058,.053),
+              (0,.017,-.009),grey,frame,hinge_fin)
 
         z = lean_z(1.61,lean,hip)+.027
-        arm(f,s,(.252,1.61,z),(.053,-.278,-.015),(.024,-.512,.075),
-            (.084,.064,.056),(.11,.057),(white,grey))
+        arm(f,s,(.252,1.61,z),(.052,-.322,-.032),(.046,-.655,.028),
+            (.084,.064,.051),(.095,.054),(white,grey))
         p=f.parts[arm_piece]["pivot"]
         cap=p+V((s*.065,-.024,0))
         f.slab(arm_piece,[cap+V((0,.092,-.078)),cap+V((0,.070,.105)),
@@ -815,10 +827,21 @@ def jetty():
                            cap+V((0,-.033,-.097))],
                (s*.066,0,0),white,grey,grey,"upper_arm"+side)
         wrist=f.bones["hand"+side][0]
-        for dx,dy in ((-.039,-.095),(0,-.112),(.039,-.088)):
-            c=wrist+V((s*dx,dy,.041))
-            f.box(arm_piece,c,(.016,0,0),(0,.042,-.014),(0,.006,.020),
-                  grey,frame,"hand"+side)
+        hand = "hand"+side
+        # Four unequal fingers and a set-in opposed thumb on each hand.
+        for dx, reach in ((-.039,.157),(-.013,.174),(.014,.159),(.039,.123)):
+            start=wrist+V((s*dx,-.063,.011))
+            c=wrist+V((s*dx,-(reach+.063)*.5,.023))
+            f.ball(arm_piece,start,(.015,.019,.015),frame,hand,n=6)
+            f.box(arm_piece,c,(.0105,0,0),(0,(reach-.063)*.46,-.012),
+                  (0,.003,.016),grey,frame,hand)
+            f.box(arm_piece,wrist+V((s*dx,-reach+.009,.030)),
+                  (.0105,0,0),(0,.011,-.005),(0,.001,.013),frame,alloy,hand)
+        f.box(arm_piece,wrist+V((-s*.063,-.057,.027)),
+              (.016,0,0),(s*.021,.030,-.013),(0,.003,.019),grey,frame,hand)
+        if s > 0:
+            grip=wrist+V((0,-.095,.028))-p
+            f.parts[arm_piece]["tool_grip"]=[0.,round(grip.y,3),round(grip.z,3)]
 
         # Broad swept hard wings: recognizable airfoils, not feathers or
         # membranes. Outer panels rise and sweep far behind the elbows.
@@ -853,39 +876,30 @@ def jetty():
             f.parts["body"]["v"][i] = pivot + fold @ (f.parts["body"]["v"][i] - pivot)
         f.bones[wing][1] = pivot + fold @ (f.bones[wing][1] - pivot)
 
-        # Fixed dorsal trunnions; the square pods swivel on their own bones
-        # in the flight study, not on the folding wing panels.
-        pod = "pod" + side
-        x, y, zmid = s*.534, 1.476, -.660
-        f.bone(pod, (x,y,zmid), (x,y,zmid-.45), "chest")
-        f.box("body",(s*.351,y,zmid),(.176,0,0),(0,.070,0),(0,0,.105),grey,frame,"chest")
-        f.loft("body", [((s*.445,y,zmid),.124,.124,alloy,"chest",(s,0,0)),
-                        ((s*.567,y,zmid),.124,.124,alloy,None,(s,0,0))],
-               n=8,parent="spine")
-
-        def duct(rows):
-            # Chamfered rectangular section, including inset intake and outlet
-            # lips. Plot the actual box edges, not an octagonal cylinder.
-            corners = [(.77,1.),(-.77,1.),(-1.,.75),(-1.,-.75),
-                       (-.77,-1.),(.77,-1.),(1.,-.75),(1.,.75)]
+        # Two inset vertical ports share the dorsal fairing, between the
+        # wing roots. No outboard nacelles: only a shallow lip and vent grille
+        # rise above the wing root in the grounded silhouette.
+        jet="chest"
+        x, z = s*.133, -.330
+        f.box("body",(x,1.558,-.275),(.086,0,0),(0,.093,0),(0,0,.163),
+              white,grey,jet)
+        def dorsal_section(rows):
+            corners=[(.76,1.),(-.76,1.),(-1.,.76),(-1.,-.76),
+                     (-.76,-1.),(.76,-1.),(1.,-.76),(1.,.76)]
             part=f.parts["body"]
-            loops=[]
-            for z,w,h,_ in rows:
-                loops.append([f._vert(part,(x+u*w,y+v*h,z),pod) for u,v in corners])
-            for i,(near,far) in enumerate(zip(loops,loops[1:])):
-                for k in range(len(near)):
-                    n=(k+1)%len(near)
-                    part["f"].append(([near[k],near[n],far[n],far[k]],rows[i][3]))
-        duct([(-1.133,.132,.116,black),(-1.197,.130,.114,alloy),
-              (-1.203,.168,.147,frame),(-1.139,.174,.150,grey),
-              (-.972,.194,.170,white),(-.474,.190,.160,orange),
-              (-.304,.177,.150,white),(-.263,.168,.146,alloy),
-              (-.249,.130,.111,frame),(-.366,.124,.102,black)])
-        f.box("body",(x,y,-.371),(.126,0,0),(0,.103,0),(0,0,.008),black,black,pod)
-        f.box("body",(x,y,-1.124),(.132,0,0),(0,.117,0),(0,0,.006),black,black,pod)
-        for i in range(-2,3):
-            f.box("body",(x+i*.045,y,-.336),(.010,0,0),(0,.093,0),(0,0,.014),alloy,frame,pod)
-            f.box("body",(x+i*.040,y,-1.166),(.007,0,0),(0,.084,0),(0,0,.008),alloy,frame,pod)
+            loops=[[f._vert(part,(x+u*w,y,z+v*d),jet) for u,v in corners]
+                   for y,w,d,_ in rows]
+            for i,(a,b) in enumerate(zip(loops,loops[1:])):
+                for k in range(8):
+                    n=(k+1)%8
+                    part["f"].append(([a[k],a[n],b[n],b[k]],rows[i][3]))
+        dorsal_section([(1.620,.084,.115,white),(1.676,.087,.109,grey),
+                        (1.702,.085,.102,alloy),(1.703,.061,.075,frame),
+                        (1.650,.055,.068,black)])
+        f.box("body",(x,1.645,z),(.056,0,0),(0,.007,0),(0,0,.070),
+              black,frame,jet)
+        f.box("body",(x,1.673,z),(.055,0,0),(0,.008,0),(0,0,.008),
+              alloy,frame,jet)
 
     # Canine balance and outline: a narrower hock, an S-drop behind the
     # hips, and a lifted tail tip. The tail is a sealed control boom.
@@ -893,6 +907,19 @@ def jetty():
             ((.021,.700,-.486),.094,.078,white),((.059,.510,-.621),.081,.068,grey),
             ((.140,.453,-.819),.066,.056,white),((.262,.507,-.987),.045,.038,white),
             ((.343,.641,-1.088),.028,.025,orange),((.359,.724,-1.091),0,0,orange)])
+    # An empennage at the tail instead of more decoration at the head.
+    # The two lateral planes and the vertical rudder move with the tail.
+    for s in (-1,1):
+        f.slab("tail",[(.203,.467,-.933),(.266,.504,-.979),
+                        (.268+s*.242,.516,-1.111),(.262+s*.173,.479,-1.207),
+                        (.245,.473,-1.082)],
+               (0,.030,0),white,grey,alloy,"tail.03")
+        f.slab("tail",[(.268+s*.175,.510,-1.072),(.268+s*.242,.516,-1.111),
+                        (.262+s*.173,.479,-1.207),(.259+s*.133,.482,-1.163)],
+               (0,.034,0),orange,orange,alloy,"tail.03")
+    f.slab("tail",[(.279,.522,-1.001),(.307,.604,-1.055),(.319,.755,-1.170),
+                    (.324,.730,-1.235),(.317,.544,-1.149)],
+           (.035,0,0),grey,white,alloy,"tail.04")
     top=j["top"]
     head_part(f,top)
     h=top+V((0,.094,.017))
@@ -1157,7 +1184,7 @@ def export(fig, objs):
     path = f"{OUT}/{fig.name}.glb"
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
                               export_apply=False, export_animations=False, export_skins=False,
-                              export_extras=fig.name == "spindle", export_cameras=False, export_lights=False,
+                              export_extras=any("tool_grip" in p for p in fig.parts.values()), export_cameras=False, export_lights=False,
                               export_texcoords=False, export_vertex_color="NONE")
     doc = read_glb(path)
     rows, tris, top = [], 0, 0.
@@ -1267,7 +1294,6 @@ def jetty_flight_pose(rig_ob):
     pose(rig_ob, {
         "wing.L": (-JETTY_FOLD_DEG, (0,-1,0)),
         "wing.R": (JETTY_FOLD_DEG, (0,-1,0)),
-        "pod": (-85, (1,0,0)),
         "upper_arm.L": (-176, (1,0,0)),
         "upper_arm.R": (-152, (1,0,0)),
         "forearm.L": (-4, (1,0,0)),

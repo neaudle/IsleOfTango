@@ -43,13 +43,14 @@ file is missing on disk, and everyone under `--no-cast`.
 **The organic dragon has no resident assigned.** Spindle is a separate 9 m salvage chassis, using the same part pivots with a tool anchor centered between the clamp jaws. Its paired clamp grippers, pupil-free optics, stowed jib and winch, traction toes, rubber dock bumper, donor panels and festival ribbon are original geometry. The preview does not yet articulate the individual jaws or deploy the crane.
 
 **Jetty** wears a separate white airframe with orange rescue markings, two
-square recessed jet pods and rigid wings folded for ground movement. Tall ears, a blunt canine muzzle,
+small upward-facing dorsal jets recessed between the roots of its folded wings.
+Tail and calf control surfaces move with the existing parts. Hands reach
+to mid-thigh and hang at rest during Jetty’s untooled airstrip watch. Tall ears, a blunt canine muzzle,
 raised hocks, paw-shaped feet and a curved tail borrow silhouette ideas from
 r14, r27 and r308 without using reference textures. Cyan optical windows
 replace biological eyes. This model uses the normal ground poses; the jets
 and wings do not add flight mechanics to the simulation. The Blender
-source has a separate arms-first flight study with deployed wings and
-swiveled pods; request it with `--only jetty --renders DIR`.
+source has a separate arms-first flight study with deployed wings; request it with `--only jetty --renders DIR`.
 
 The beast designs take the resident's own colours the way the block figures
 do: natural tone on fur, the lightest tone on muzzle, feet and tail tip,
