@@ -288,6 +288,24 @@ impl Sim {
         sim
     }
 
+    /// Matched freight scene with the cart taken out of service during loading.
+    pub fn cart_freight_cancellation_scene(seed: u64) -> Option<Self> {
+        let mut sim = Self::cart_freight_scene(seed, false);
+        let order = sim.cart_freight()?.order;
+        for minute in sim.s.clock.now..2880 {
+            sim.advance(minute);
+            if sim
+                .freight_fleet()
+                .iter()
+                .any(|trip| trip.order == Some(order) && trip.stage == Some(FreightStage::Loading))
+            {
+                sim.s.freight_truck_unavailable = true;
+                return Some(sim);
+            }
+        }
+        None
+    }
+
     pub(super) fn cart_freight_plan(&self, i: Id) -> Option<Plan> {
         let to = self
             .carry_home(i)

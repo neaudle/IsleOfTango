@@ -296,7 +296,14 @@ fn main() {
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
     } else if cart_scene.is_some() || cart_shot.is_some() {
-        let mut sim = if cart_scene.is_some_and(|scene| scene.starts_with("freight"))
+        let mut sim = if cart_scene == Some("freight-cancelled")
+            || cart_shot == Some("freight-cancelled")
+        {
+            sim_core::Sim::cart_freight_cancellation_scene(seed).unwrap_or_else(|| {
+                eprintln!("Wheelset loading was not reached before minute 2880");
+                std::process::exit(2);
+            })
+        } else if cart_scene.is_some_and(|scene| scene.starts_with("freight"))
             || cart_shot.is_some_and(|stage| stage.starts_with("freight-"))
         {
             sim_core::Sim::cart_freight_scene(seed, cart_scene == Some("freight-missing-wheelset"))
@@ -312,7 +319,7 @@ fn main() {
         };
         if let Some(stage) = cart_shot {
             let mut found = false;
-            for at in minute..2880 {
+            for at in minute.max(sim.state().clock.now)..2880 {
                 sim.advance(at);
                 if cart_capture_ready(&sim, stage) {
                     if stage == "freight-road"
@@ -992,6 +999,10 @@ fn cart_capture_ready(sim: &sim_core::Sim, stage: &str) -> bool {
         }
         "carry" => cart_carrier(sim).is_some(),
         "freight-road" => cart_freight_driver(sim).is_some(),
+        "freight-cancelled" => sim
+            .cart_freight_events()
+            .iter()
+            .any(|event| event.kind == "cancelled"),
         "freight-waiting" => sim.cart_assembly_shortage().is_some(),
         _ => false,
     }
@@ -1957,6 +1968,7 @@ fn capture(
     };
     let cart_room = match cart_shot {
         Some("inspection") => Some("reach-prep-room"),
+        Some("freight-cancelled") => Some("reach-harbor"),
         Some("habit-encounter") => Some("reach-workshop"),
         Some("habit-before" | "habit-after" | "habit-result") => Some("reach-repair-room"),
         Some("wheelset" | "joining" | "blocked" | "freight-waiting" | "freight-joining") => {

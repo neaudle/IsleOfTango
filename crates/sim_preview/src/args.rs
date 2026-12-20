@@ -87,7 +87,7 @@ General flags:
   --roster-lifecycle         preview the village after a resident leaves and another joins
     --roster-control         use the original village roster for comparison
   --cart-assembly STOCK      Reach cart order (ready, missing-wheelset, freight,
-                             freight-missing-wheelset, habit, or habit-control)
+                             freight-missing-wheelset, freight-cancelled, habit, or habit-control)
   --reach-power BRANCH       Reach shifts (supplied, outage, with-part, without-part)
   --movement-crowd PLACE     start at the crowded Reach doorway or landing (cafe, ferry)
   --print-falls              list waterfall and cascade sites with their indices
@@ -120,7 +120,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-bench-lesson     active chisel lesson at the requested minute (target/room.png)
   --capture-cart-assembly STAGE
                              inspection, wheelset, joining, blocked, carry,
-                             freight-waiting, freight-road, freight-joining,
+                             freight-waiting, freight-road, freight-cancelled, freight-joining,
                              habit-before, habit-after, habit-result, or habit-encounter
   --capture-building KIND N SPAN [YAW]
                              the Nth ground-floor room whose building matches KIND

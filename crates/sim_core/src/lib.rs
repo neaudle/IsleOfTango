@@ -42,6 +42,7 @@ mod population;
 mod potluck;
 pub mod power;
 mod production;
+mod reservation;
 mod room_move;
 mod second_trade;
 mod sites;

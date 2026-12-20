@@ -291,9 +291,30 @@ impl Sim {
             .filter(|&t| self.thing(t).is_some_and(|r| r.item == Some(part)) && !self.spoken_for(t))
             .collect()
     }
+    fn part_claimant(&self, serial: u32) -> Option<OrderId> {
+        self.s
+            .orders
+            .iter()
+            .position(|o| o.reserved == Some(serial))
+            .map(OrderId::at)
+    }
+
+    fn release_part(&mut self, serial: u32, order: OrderId) {
+        reservation::release(self.part_claimant(serial), order, || {
+            self.line_mut(order).reserved = None;
+        });
+    }
+
+    fn is_wheelset_order(&self, order: OrderId) -> bool {
+        self.s
+            .cart_freight
+            .as_ref()
+            .is_some_and(|c| [c.supplier_order, c.workshop_order].contains(&order.0))
+    }
+
     /// Whether a station order or workshop commission has reserved this object.
     pub fn spoken_for(&self, serial: u32) -> bool {
-        self.s.orders.iter().any(|o| o.reserved == Some(serial))
+        self.part_claimant(serial).is_some()
             || self
                 .things
                 .index
@@ -330,18 +351,6 @@ impl Sim {
                     && self.s.data.index.shelves[room] != Some(k)
             })
             .find(|&k| self.part_fits(k, part))
-    }
-    /// One part moved out of a holder's keeping into a container of one room.
-    /// The move is a single transfer into a slot that is empty on a container
-    /// that has room, and the stock is given up only on the minute it lands: the
-    /// container it landed in comes back, and `None` means nothing was given up,
-    /// so a part the room cannot take stays in the hands or the order that held
-    /// it. The stock is the caller's copy until this says otherwise, and `named`
-    /// is the container the part was asked for, tried before its neighbours.
-    fn give_part_in(&mut self, named: Id, room: Id, part: Id, held: u32) -> Option<Id> {
-        let place = self.part_place(named, room, part)?;
-        self.set_place(held, Place::Stored(place));
-        Some(place)
     }
     /// The wind the cape road is walked in.
     pub(super) fn road_open(&self) -> bool {
@@ -514,8 +523,12 @@ impl Sim {
         // the order is already holding one from a walk that was given up on, in
         // which case there is nothing here to take and the keeper sets out with
         // what the order keeps.
-        if self.line_mut(order).reserved.is_none() && !self.counted(run.part) {
-            self.line_mut(order).reserved = self.parts_in(run.cabinet, run.part).first().copied();
+        if self.s.orders[order.0].reserved.is_none()
+            && !self.counted(run.part)
+            && let Some(serial) = self.parts_in(run.cabinet, run.part).first().copied()
+            && reservation::reserve(self.part_claimant(serial), order).is_some()
+        {
+            self.line_mut(order).reserved = Some(serial);
         }
         self.line_mut(order).carrier = Some(i);
         let (part, at, to) = (
@@ -606,7 +619,24 @@ impl Sim {
         let trucking = self.is_freight_loading(i);
         let vehicle = self.freight_vehicle_name(i);
         let taken = if !counted {
-            usize::from(line.reserved.is_some())
+            usize::from(line.reserved.is_some_and(|serial| {
+                if self.is_wheelset_order(order) {
+                    reservation::commit(self.part_claimant(serial), order, || {
+                        self.transfer_thing(
+                            serial,
+                            Place::Stored(carried.cabinet),
+                            Place::Carried(i),
+                            i,
+                        )
+                        .then_some(())
+                    })
+                    .is_some()
+                } else {
+                    self.set_place(serial, Place::Carried(i));
+                    self.handle(serial, i);
+                    true
+                }
+            }))
         } else if line.batch > 0 {
             line.batch
         } else {
@@ -624,8 +654,7 @@ impl Sim {
             n
         };
         if taken == 0 {
-            self.edit(i).order = None;
-            self.line_mut(order).carrier = None;
+            self.drop_order(i);
             let why = if counted {
                 format!(
                     "{}: came away with nothing, the {at}'s store is empty and the {to} still waits",
@@ -650,10 +679,6 @@ impl Sim {
                 vec![carried.request],
             );
             return false;
-        }
-        if let Some(t) = line.reserved {
-            self.set_place(t, Place::Carried(i));
-            self.handle(t, i);
         }
         self.edit(i).order = Some(CarriedPart {
             lifted: self.s.clock.now,
@@ -907,20 +932,32 @@ impl Sim {
                 .cart_freight
                 .as_ref()
                 .is_some_and(|c| c.supplier_order == order.0);
-            line.reserved.and_then(|t| {
-                if supplier {
-                    if named == Id::MAX || !self.part_fits(named, carried.part) {
-                        return None;
-                    }
-                    self.set_place(t, Place::Stored(named));
-                    Some(named)
+            line.reserved.and_then(|serial| {
+                let destination = if supplier {
+                    (named != Id::MAX && self.part_fits(named, carried.part)).then_some(named)
                 } else {
-                    self.give_part_in(named, place, carried.part, t)
+                    self.part_place(named, place, carried.part)
+                }?;
+                if self.is_wheelset_order(order) {
+                    reservation::commit(self.part_claimant(serial), order, || {
+                        self.transfer_thing(
+                            serial,
+                            Place::Carried(i),
+                            Place::Stored(destination),
+                            i,
+                        )
+                        .then_some(destination)
+                    })
+                } else {
+                    self.set_place(serial, Place::Stored(destination));
+                    Some(destination)
                 }
             })
         };
-        if landed.is_some() && !counted {
-            self.line_mut(order).reserved = None;
+        if landed.is_some()
+            && let Some(serial) = line.reserved
+        {
+            self.release_part(serial, order);
         }
         let Some(box_) = landed else {
             // The part has nowhere to be put down: the keeper who lifted it is
@@ -1038,7 +1075,7 @@ impl Sim {
         // go gives it back to the depot's own stock.
         let back = (self.stored_in(held) == Some(carried.cabinet)).then_some(carried.cabinet);
         if back.is_some() {
-            self.line_mut(order).reserved = None;
+            self.release_part(held, order);
         }
         let detail = if back.is_some() {
             format!("{part}: the {to} still waits, the {at} has it back")

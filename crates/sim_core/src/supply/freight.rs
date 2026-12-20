@@ -457,9 +457,35 @@ impl Sim {
             .expect("driver has a trip")
     }
 
+    fn vehicle_holder(&self, vehicle: Vehicle) -> Option<Id> {
+        self.s
+            .freight_trips
+            .iter()
+            .find(|trip| trip.vehicle == vehicle)
+            .map(|trip| trip.driver)
+    }
+
     fn vehicle_free(&self, vehicle: Vehicle) -> bool {
-        !self.s.freight_truck_unavailable
-            && !self.s.freight_trips.iter().any(|t| t.vehicle == vehicle)
+        !self.s.freight_truck_unavailable && self.vehicle_holder(vehicle).is_none()
+    }
+
+    fn reserve_vehicle(&mut self, trip: FreightTrip) -> bool {
+        if self.s.freight_truck_unavailable
+            || self.trip_of(trip.driver).is_some()
+            || reservation::reserve(self.vehicle_holder(trip.vehicle), trip.driver).is_none()
+        {
+            return false;
+        }
+        self.s.freight_trips.push(trip);
+        true
+    }
+
+    fn release_vehicle(&mut self, driver: Id) -> Option<FreightTrip> {
+        let (index, trip) = self.trip_of(driver)?;
+        reservation::release(self.vehicle_holder(trip.vehicle), driver, || {
+            self.s.freight_trips.remove(index);
+        });
+        Some(trip)
     }
 
     /// Whether this order's bags ride on a vehicle as its second stop.
@@ -827,17 +853,20 @@ impl Sim {
         let Some(vehicle) = pick else {
             return self.freight_busy(i, id, run, want, &shop);
         };
-        let load = want.min(vehicle.capacity());
-        self.s.container_inventory[run.cabinet][run.part].count -= load;
-        self.line_mut(id).batch = load;
-        let then = self.share_load(i, &run, vehicle.capacity() - load);
-        self.s.freight_trips.push(FreightTrip {
+        if !self.reserve_vehicle(FreightTrip {
             driver: i,
             order: id.0,
             stage: FreightStage::Loading,
             vehicle,
-            then,
-        });
+            then: None,
+        }) {
+            return self.freight_busy(i, id, run, want, &shop);
+        }
+        let load = want.min(vehicle.capacity());
+        self.s.container_inventory[run.cabinet][run.part].count -= load;
+        self.line_mut(id).batch = load;
+        let then = self.share_load(i, &run, vehicle.capacity() - load);
+        self.trip_mut(i).then = then;
         let left = if vehicle != Vehicle::Truck && want > load {
             format!(
                 " The depot truck is out, so {} bags stay in the store",
@@ -883,17 +912,18 @@ impl Sim {
         if line.reserved.is_none() {
             return false;
         }
-        if !self.vehicle_free(Vehicle::Cart) || !self.freight_road_open(i, &run, stop) {
-            self.defer_wheelset(i, id.0, run.depot);
+        if !self.freight_road_open(i, &run, stop)
+            || !self.reserve_vehicle(FreightTrip {
+                driver: i,
+                order: id.0,
+                stage: FreightStage::Loading,
+                vehicle: Vehicle::Cart,
+                then: None,
+            })
+        {
+            self.defer_wheelset(i, id.0, run.depot, "delayed");
             return true;
         }
-        self.s.freight_trips.push(FreightTrip {
-            driver: i,
-            order: id.0,
-            stage: FreightStage::Loading,
-            vehicle: Vehicle::Cart,
-            then: None,
-        });
         self.freight_news(
             i,
             "loading",
@@ -903,18 +933,25 @@ impl Sim {
         true
     }
 
-    fn defer_wheelset(&mut self, i: Id, order: usize, depot: Id) {
+    fn defer_wheelset(&mut self, i: Id, order: usize, depot: Id, kind: &str) {
         let reason = if !self.road_open() {
             "high winds closed the road"
+        } else if self.s.freight_truck_unavailable {
+            "the utility cart was taken out of service"
         } else if !self.vehicle_free(Vehicle::Cart) {
             "the utility cart is unavailable"
         } else {
             "the road to Market walk is blocked"
         };
         if !self.s.events.iter().rev().take(96).any(|e| {
-            e.kind == "delayed" && matches!(e.payload, Payload::Freight { order: n, .. } if n == OrderId::at(order).number())
+            e.kind == kind && matches!(e.payload, Payload::Freight { order: n, .. } if n == OrderId::at(order).number())
         }) {
-            self.freight_log(i, order, "delayed", format!("left the wheelset at the Harbor depot because {reason}. The repair bench still waits"));
+            let detail = if kind == "cancelled" {
+                format!("released the utility cart before departure because {reason}. The wheelset stayed at the Harbor depot")
+            } else {
+                format!("left the wheelset at the Harbor depot because {reason}. The repair bench still waits")
+            };
+            self.freight_log(i, order, kind, detail);
         }
         self.drop_order(i);
         self.start(i, Wait, depot, RETRY_MINUTES);
@@ -1004,11 +1041,7 @@ impl Sim {
 
     /// Ends a trip, putting any bags still aboard back in the depot store.
     fn end_trip(&mut self, i: Id) {
-        let Some((k, trip)) = self.trip_of(i) else {
-            return;
-        };
-        self.s.freight_trips.remove(k);
-        if let Some(b) = trip.then {
+        if let Some(b) = self.release_vehicle(i).and_then(|trip| trip.then) {
             self.unload_at_depot(b);
         }
     }
@@ -1207,19 +1240,16 @@ impl Sim {
         let vehicle = trip.vehicle.name();
         match trip.stage {
             FreightStage::Loading => {
-                if !self
-                    .freight_run_of(&order)
-                    .is_some_and(|run| self.freight_road_open(i, &run, stop))
+                let wheelset = self.is_wheelset_order(OrderId::at(trip.order));
+                if (wheelset && self.s.freight_truck_unavailable)
+                    || !self
+                        .freight_run_of(&order)
+                        .is_some_and(|run| self.freight_road_open(i, &run, stop))
                 {
                     self.end_trip(i);
                     self.unload_at_depot(trip.order);
-                    if self
-                        .s
-                        .cart_freight
-                        .as_ref()
-                        .is_some_and(|c| c.workshop_order == trip.order)
-                    {
-                        self.defer_wheelset(i, trip.order, order.depot);
+                    if wheelset {
+                        self.defer_wheelset(i, trip.order, order.depot, "cancelled");
                         return true;
                     }
                     let market = self
@@ -1240,6 +1270,9 @@ impl Sim {
                     self.end_trip(i);
                     self.unload_at_depot(trip.order);
                     return false;
+                }
+                if self.get(i).act != Travel || self.get(i).target != stop {
+                    self.end_trip(i);
                 }
             }
             FreightStage::Stalled => return self.continue_stalled_truck(i),
@@ -1374,5 +1407,101 @@ impl Sim {
             ),
         );
         true
+    }
+}
+
+#[cfg(test)]
+mod reservation_tests {
+    use super::*;
+
+    #[test]
+    fn wheelset_cancellation_releases_cart_without_moving_stock() {
+        let cancelled = Sim::cart_freight_cancellation_scene(42).expect("wheelset starts loading");
+        let commission = cancelled.s.cart_freight.clone().unwrap();
+        let driver = commission.driver;
+        let other = commission.collector;
+        let (_, trip) = cancelled.trip_of(driver).unwrap();
+        let serial = commission.wheelset;
+        let wheel = cancelled.thing(serial).unwrap();
+        assert!(matches!(wheel.place, Place::Stored(_)));
+        assert_eq!(cancelled.vehicle_holder(Vehicle::Cart), Some(driver));
+
+        let (mut state, agents) = cancelled.snapshot();
+        state.freight_truck_unavailable = false;
+        let mut control = Sim::restore(state, agents).unwrap();
+        let (state, agents) = control.snapshot();
+        let mut release_only = Sim::restore(state, agents).unwrap();
+        let contender = FreightTrip {
+            driver: other,
+            ..trip
+        };
+        assert!(!release_only.reserve_vehicle(contender));
+        assert!(release_only.release_vehicle(other).is_none());
+        assert_eq!(release_only.vehicle_holder(Vehicle::Cart), Some(driver));
+        let inventory = release_only.s.container_inventory.clone();
+        assert!(release_only.release_vehicle(driver).is_some());
+        assert_eq!(release_only.thing(serial), Some(wheel.clone()));
+        assert_eq!(release_only.s.container_inventory, inventory);
+        assert_eq!(
+            release_only.part_claimant(serial),
+            Some(OrderId::at(trip.order))
+        );
+        assert!(release_only.reserve_vehicle(contender));
+
+        // A stale pickup must not move the load or consume its reservation.
+        let order = OrderId::at(trip.order);
+        assert_eq!(
+            reservation::commit(release_only.part_claimant(serial), order, || {
+                release_only
+                    .transfer_thing(
+                        serial,
+                        Place::Carried(other),
+                        Place::Carried(driver),
+                        driver,
+                    )
+                    .then_some(())
+            }),
+            None,
+        );
+        assert_eq!(release_only.thing(serial), Some(wheel.clone()));
+        assert_eq!(release_only.part_claimant(serial), Some(order));
+
+        let (state, agents) = cancelled.snapshot();
+        let mut cancelled = Sim::restore(state, agents).unwrap();
+        let departure = cancelled.get(driver).end;
+        cancelled.advance(departure);
+        control.advance(departure);
+        assert_eq!(cancelled.vehicle_holder(Vehicle::Cart), None);
+        assert_eq!(cancelled.thing(serial), Some(wheel.clone()));
+        assert!(!cancelled.spoken_for(serial));
+        assert!(
+            cancelled
+                .cart_freight_events()
+                .iter()
+                .any(|e| e.kind == "cancelled")
+        );
+        assert_eq!(control.vehicle_holder(Vehicle::Cart), Some(driver));
+        let carried = control.thing(serial).unwrap();
+        assert_eq!(carried.place, Place::Carried(driver));
+        assert_eq!(carried.owner, wheel.owner);
+        assert_eq!(carried.loan, wheel.loan);
+
+        let (state, agents) = control.snapshot();
+        let mut control = Sim::restore(state, agents).unwrap();
+        while control.vehicle_holder(Vehicle::Cart).is_some() {
+            assert!(
+                control.s.clock.now < departure + 1440,
+                "cart did not return"
+            );
+            control.advance(control.s.clock.now + 1);
+        }
+        assert!(control.s.orders[trip.order].filled.is_some());
+        assert!(
+            control
+                .cart_freight_events()
+                .iter()
+                .any(|e| e.kind == "deliver"
+                    && matches!(e.payload, Payload::Supply { order: n, .. } if n == order.number()))
+        );
     }
 }
