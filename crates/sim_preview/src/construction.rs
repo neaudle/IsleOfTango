@@ -5,7 +5,7 @@ use bevy_egui::{EguiContexts, egui};
 use sim_core::{BuildStage, ConstructionView};
 
 #[derive(Component)]
-enum SiteProp {
+pub(crate) enum SiteProp {
     Markers,
     Timber,
     Canvas,
