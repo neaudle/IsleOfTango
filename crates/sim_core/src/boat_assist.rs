@@ -332,10 +332,12 @@ impl Sim {
         }
         let mut sim = Self::restore(state, agents).expect("valid boat assistance setup");
         sim.advance(departure);
+        // The sprung-plank incident needs a work skiff. A personal outing
+        // prefers a sailing dinghy, which has different faults.
         sim.run_plan(
             i,
             Plan {
-                act: Personal,
+                act: Work,
                 to: water,
                 visit: None,
                 packed: None,
@@ -357,7 +359,7 @@ impl Sim {
             .faults
             .iter()
             .position(|f| f.key == "sprung-plank")
-            .unwrap();
+            .expect("Tess sailed a work skiff that can spring a plank");
         if no_ready_boats {
             for serial in sim.things.serials() {
                 let r = sim.things.record(serial).unwrap();
