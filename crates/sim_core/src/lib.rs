@@ -150,6 +150,8 @@ impl Clock {
     pub fn schedule(&mut self, time: Minute, id: Id) {
         assert!(time > self.now && self.queue.insert((time, id)))
     }
+    /// Take the residents due together, in ID order. If none are due before
+    /// `end`, move the clock there and return an empty batch.
     pub fn next_batch(&mut self, end: Minute) -> Vec<Id> {
         assert!(end >= self.now);
         let mut due = vec![];
@@ -281,11 +283,9 @@ impl Sim {
         while self.s.clock.now < end {
             let previous = self.s.clock.now;
             let previous_day = previous / 1440;
-            // A day turns at its own midnight, never at whatever minute the
-            // caller's `end` or the next due resident happens to fall on:
-            // the daily systems stamp events and reckon illness, loans and
-            // orders from the clock, so the same run must not depend on how
-            // it was cut into `advance` calls.
+            // Stop at midnight even when no resident is due. Daily loans,
+            // supplies, and events must agree whether the caller advances a
+            // minute at a time or asks for a whole day.
             let midnight = (previous_day + 1) * 1440;
             let surge_tick = self.next_surge_tick();
             let stall = self.next_truck_stall();
@@ -333,6 +333,8 @@ impl Sim {
                 continue;
             }
             let t = std::time::Instant::now();
+            // This minute's completed work and released seats need to be
+            // visible before anyone chooses a new plan.
             for &i in &batch {
                 self.finish(i);
                 self.finish_clinic(i);
@@ -347,7 +349,8 @@ impl Sim {
             self.update_potluck();
             let mut batch = batch;
             batch.retain(|&i| !self.continue_transport(i));
-            // A later driver turn can reschedule riders already visited in this batch.
+            // The driver may already have set a rider's next turn. Don't
+            // let the same rider choose again just because they were due first.
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
             batch.retain(|&i| !self.continue_road_responder(i));
             batch.retain(|&i| !self.continue_freight(i));
@@ -367,6 +370,8 @@ impl Sim {
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
             self.batches.record(batch.len());
+            // Choices all read the same world here. Searching for options can
+            // run in parallel because no choice has reserved anything yet.
             let evaluate = |&i: &Id| self.choose(i);
             let plans: Vec<_> = if self.parallel && batch.len() >= MIN_PARALLEL_BATCH {
                 batch.par_iter().map(evaluate).collect()
@@ -375,6 +380,9 @@ impl Sim {
             };
             self.eval_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
+            // Start plans in the same resident order with any worker count.
+            // If two people chose the last seat, the first can take it and
+            // the second must recheck. See the parallel_batch parity tests.
             for (i, (plan, trace, weighed, gave_way)) in batch.into_iter().zip(plans) {
                 self.edit(i).plan = None;
                 // A scenario's assignment stands in for the resident's own

@@ -1,13 +1,13 @@
-//! Commit plans, reserve capacity and apply elapsed activity effects.
+//! Start and finish a resident's actions. Starting claims space or supplies;
+//! finishing records the action's effects and frees its reservations.
 
 use super::*;
 
 mod crowd;
 
-/// The minutes a resident stands still for when the plan they were walking
-/// comes apart on them: a room that turned out full, an order the hand that
-/// carried it had already filled. One number for all of them, so a keeper's
-/// day does not depend on which hand found the plan had nothing left in it.
+/// How long a resident waits when a plan no longer works, such as when the
+/// room filled or an order was already delivered. Use the same wait whichever
+/// check notices that the plan can't go ahead.
 const FAIL_PAUSE: u64 = 8;
 
 impl Sim {
@@ -73,8 +73,8 @@ impl Sim {
             let spent = if day == today { spent } else { 0 };
             self.edit(i).pastime_today = (today, spent.saturating_add(d as u32));
         }
-        // Some activities begin while the resident still has a queued turn
-        // (for example an interruption by another resident). Replace it.
+        // An interruption replaces the old turn. Otherwise the resident
+        // could wake twice: when the old action ends and when the new one ends.
         let previous_end = self.get(i).end;
         self.s.clock.queue.remove(&(previous_end, i));
         self.s.clock.schedule(now + d, i);
