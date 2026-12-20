@@ -1,22 +1,10 @@
-//! The Reach workshop's hand sledge goes out to the basalt and comes back.
-//!
-//! On a shift that will be spent at the far site, a workshop hand first walks
-//! to the workshop and signs the hand sledge out of the tool cabinet
-//! (`checkout_plan`, `arrive_for_checkout`). The sledge is then on loan to
-//! them with a `FieldTrip` that names the site, so it stays in their hands
-//! when they leave the room instead of being hung back up (`return_tools`).
-//! At the cut it is the tool the harvest is done with, wearing one use per
-//! shift and counting the kilograms it cut (`note_field_cut`). When the day
-//! out is over the same hand walks it back, hangs it in the cabinet, and sets
-//! down a hand load of the cut stone for the store (`check_in`). Both ends are
-//! one `tool-checkout` event each, so a run traces one sledge from the
-//! cabinet to the basalt and back, with its wear and the basalt it delivered.
+//! Reach workshop tools go out to the basalt and come back with recorded wear.
 use super::*;
 
 /// The name the standing order signs its walks with.
 pub(super) const CHECKOUT: &str = "tool checkout";
-/// The workshop tool that is taken out to the cut.
-const FIELD_TOOL: &str = "hand-sledge";
+const SLEDGE: &str = "hand-sledge";
+const CHISEL: &str = "stone-chisel";
 
 impl Sim {
     /// The workplace tool this resident has signed out for the far site.
@@ -29,10 +17,21 @@ impl Sim {
         })
     }
 
+    pub(super) fn field_tool_in_hand(&self, i: Id, t: u32, resource: Id) -> bool {
+        self.thing(t).and_then(|r| r.loan).is_some_and(|loan| {
+            loan.to == i
+                && loan.trip.is_some_and(|trip| {
+                    trip.field == self.get(i).room
+                        && self.s.data.resources[resource].field == Some(trip.field)
+                })
+        })
+    }
+
     /// Whether this tool is the kind that is signed out to the far site, and
     /// so only cuts there in the hands of whoever took it.
     pub(super) fn goes_to_the_field(&self, t: u32) -> bool {
-        self.item_of(t).is_some_and(|x| x.key == FIELD_TOOL)
+        self.item_of(t)
+            .is_some_and(|x| matches!(x.key.as_str(), SLEDGE | CHISEL))
     }
 
     /// Whether a tool of this item is out at the far site on a checkout.
@@ -48,29 +47,41 @@ impl Sim {
         })
     }
 
-    /// The fit hand sledge hanging in a cabinet of this workplace.
-    fn cabinet_sledge(&self, work: Id) -> Option<(Id, u32)> {
-        self.cabinets(work).into_iter().find_map(|c| {
-            self.things_at(Place::Stored(c))
-                .into_iter()
-                .find(|&t| {
-                    !self.spoken_for(t)
-                        && self.thing(t).is_some_and(|r| {
-                            r.owner == Owner::Workplace(work)
-                                && r.loan.is_none()
-                                && r.refit.is_none()
-                                && r.left > 0
-                        })
-                        && self
-                            .item_of(t)
-                            .is_some_and(|x| x.key == FIELD_TOOL && x.work_room == Some(work))
-                })
-                .map(|t| (c, t))
-        })
+    /// Give a fresh chisel its first cut before choosing the heavier sledge.
+    fn cabinet_tool(&self, i: Id, work: Id) -> Option<(Id, u32)> {
+        self.cabinets(work)
+            .into_iter()
+            .flat_map(|c| {
+                self.things_at(Place::Stored(c))
+                    .into_iter()
+                    .map(move |t| (c, t))
+            })
+            .filter_map(|(c, t)| {
+                let r = self.thing(t)?;
+                let item = self.item_of(t)?;
+                if r.owner != Owner::Workplace(work)
+                    || r.loan.is_some()
+                    || r.refit.is_some()
+                    || r.left <= 0
+                    || item.work_room != Some(work)
+                    || self.spoken_for(t)
+                    || !self.can_hold(i, t)
+                {
+                    return None;
+                }
+                let priority = match item.key.as_str() {
+                    CHISEL if r.left as usize == item.uses => 0,
+                    SLEDGE => 1,
+                    CHISEL => 2,
+                    _ => return None,
+                };
+                Some((priority, t, c))
+            })
+            .min()
+            .map(|(_, t, c)| (c, t))
     }
 
-    /// The walk to the workshop to sign the sledge out before a day at the
-    /// cut, or to bring it back once the day out is over.
+    /// Walk to the workshop to collect a tool or return it after fieldwork.
     pub(super) fn checkout_plan(&self, i: Id) -> Option<Plan> {
         let p = &self.s.data.people[i];
         let a = self.get(i);
@@ -87,9 +98,7 @@ impl Sim {
             }
         } else if !out_today
             || self.field_day(i, Some(work)).is_none()
-            || self
-                .cabinet_sledge(work)
-                .is_none_or(|(_, t)| !self.can_hold(i, t))
+            || self.cabinet_tool(i, work).is_none()
         {
             return None;
         }
@@ -109,7 +118,7 @@ impl Sim {
         })
     }
 
-    /// At the workshop on the checkout walk: sign the sledge out, or hang it
+    /// At the workshop on the checkout walk: sign the tool out, or hang it
     /// back up.
     pub(super) fn arrive_for_checkout(&mut self, i: Id, plan: &Plan) -> bool {
         if plan.why.as_ref().is_none_or(|w| w.provider != CHECKOUT) {
@@ -143,7 +152,7 @@ impl Sim {
         let Some(resource) = self.field_resource(work) else {
             return false;
         };
-        let Some((cabinet, t)) = self.cabinet_sledge(work) else {
+        let Some((cabinet, t)) = self.cabinet_tool(i, work) else {
             return false;
         };
         if !self.take_thing(i, t, cabinet) {
@@ -166,9 +175,10 @@ impl Sim {
             }),
         );
         let detail = format!(
-            "{} signed the {} out of the {} for a day cutting {} at {} ({uses} uses left).",
+            "{} signed the {} #{} out of the {} for a day cutting {} at {} ({uses} uses left).",
             self.s.data.people[i].name,
             self.things.name(t),
+            t,
             self.s.data.containers[cabinet].name,
             self.s.data.resources[resource].name,
             self.s.data.rooms[field].name,
@@ -192,18 +202,45 @@ impl Sim {
         true
     }
 
-    /// A harvest shift done with a signed-out tool adds to what it has cut.
-    pub(super) fn note_field_cut(&mut self, i: Id, t: u32, kg: usize) {
-        if self.checked_out(i) != Some(t) {
-            return;
-        }
-        let Some(mut loan) = self.thing(t).and_then(|r| r.loan) else {
+    /// Record the exact serial at the cut before wear can remove a spent tool.
+    pub(super) fn note_field_cut(&mut self, i: Id, t: u32, resource: Id, kg: usize) {
+        let Some(r) = self.thing(t) else {
             return;
         };
-        if let Some(trip) = &mut loan.trip {
-            trip.cut = trip.cut.saturating_add(kg as u32);
-        }
+        let Some(mut loan) = r.loan.filter(|l| l.to == i) else {
+            return;
+        };
+        let Some(trip) = &mut loan.trip else {
+            return;
+        };
+        let field = trip.field;
+        trip.cut = trip.cut.saturating_add(kg as u32);
         self.set_loan(t, Some(loan));
+        let uses_left = r.left - 1;
+        let detail = format!(
+            "{} cut {kg} kg of {} with {} #{} at {} ({uses_left} uses left).",
+            self.s.data.people[i].name,
+            self.s.data.resources[resource].name,
+            r.name,
+            t,
+            self.s.data.rooms[field].name,
+        );
+        self.log(
+            i,
+            "tool-checkout",
+            "cut",
+            None,
+            detail,
+            Payload::ToolCheckout {
+                thing: t,
+                resource,
+                field,
+                uses_left,
+                cut: kg as u32,
+                carried: 0,
+            },
+            vec![],
+        );
     }
 
     /// Hang the signed-out tool back in the cabinet, and set down a hand
@@ -252,7 +289,7 @@ impl Sim {
         };
         let uses = r.left;
         let worn = trip.uses_out - uses;
-        let name = self.things.name(t);
+        let name = format!("{} #{t}", r.name);
         let resource_name = self.s.data.resources[resource].name.clone();
         let place = match to {
             Place::Stored(c) => format!("back in the {}", self.s.data.containers[c].name),
@@ -288,5 +325,113 @@ impl Sim {
             vec![],
         );
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn makers_chisel_cuts_basalt_and_returns_with_wear() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let maker = sim
+            .s
+            .data
+            .people
+            .iter()
+            .position(|p| p.name == "Ash Dunn")
+            .unwrap();
+        let worker = sim
+            .s
+            .data
+            .people
+            .iter()
+            .position(|p| p.name == "Tao Li")
+            .unwrap();
+        let work = sim.s.data.people[worker].job;
+        let recipe = sim
+            .s
+            .data
+            .recipes
+            .iter()
+            .position(|r| r.key == CHISEL)
+            .unwrap();
+        let definition = sim.s.data.recipes[recipe].clone();
+        let cabinet = definition.output_container;
+        let item = definition.output_item;
+        let resource = sim.field_resource(work).unwrap();
+        let field = sim.s.data.resources[resource].field.unwrap();
+        sim.edit(maker).room = work;
+        sim.edit(worker).room = work;
+        for serial in sim.things_at(Place::Stored(cabinet)) {
+            if sim.thing_item(serial) == Some(item) {
+                sim.set_place(serial, Place::Room(work));
+            }
+        }
+        for input in &definition.inputs {
+            sim.s.resources[input.resource_id].stored = input.kg;
+        }
+        sim.craft_recipe(maker, recipe);
+        let made = sim
+            .s
+            .events
+            .iter()
+            .find_map(|event| match event.payload {
+                Payload::Object {
+                    thing,
+                    item: Some(output),
+                    act: ObjectAct::Made,
+                    ..
+                } if event.actor == maker && output == item => Some((event.id, thing)),
+                _ => None,
+            })
+            .unwrap();
+        let (produced, serial) = made;
+        assert_eq!(sim.stored_in(serial), Some(cabinet));
+        let fresh = sim.thing(serial).unwrap().left;
+
+        assert!(sim.check_out(worker, field));
+        assert_eq!(sim.checked_out(worker), Some(serial));
+        sim.edit(worker).room = field;
+        sim.s.resources[resource].stored = 0;
+        sim.s.resources[resource].gathered = 0;
+        sim.s.resources[resource].source = sim.s.data.resources[resource].limit;
+        sim.complete_work(worker, field);
+        assert_eq!(sim.thing(serial).unwrap().left, fresh - 1);
+
+        sim.edit(worker).room = work;
+        assert!(sim.check_in(worker, serial));
+        let returned = sim.thing(serial).unwrap();
+        assert_eq!(returned.place, Place::Stored(cabinet));
+        assert_eq!(returned.loan, None);
+        let trace: Vec<_> = sim
+            .s
+            .events
+            .iter()
+            .filter_map(|event| match event.payload {
+                Payload::ToolCheckout {
+                    thing,
+                    uses_left,
+                    cut,
+                    ..
+                } if thing == serial => {
+                    assert!(event.id > produced);
+                    assert_eq!(event.actor, worker);
+                    Some((event.kind.as_str(), event.room, uses_left, cut))
+                }
+                _ => None,
+            })
+            .collect();
+        let cut = sim.s.data.resources[resource].take as u32
+            + sim.s.data.items[item].harvest_bonus as u32;
+        assert_eq!(
+            trace,
+            [
+                ("checkout", work, fresh, 0),
+                ("cut", field, fresh - 1, cut),
+                ("return", work, fresh - 1, cut),
+            ]
+        );
     }
 }

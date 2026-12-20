@@ -264,7 +264,7 @@ fn stories_for(
             | ("vessel", "fault")
             | ("work", "dark")
             | ("sledge-refit", "handoff" | "resume" | "fit" | "deliver")
-            | ("tool-checkout", "checkout" | "return")
+            | ("tool-checkout", "checkout" | "cut" | "return")
             | ("postcard" | "supply", "deliver") => Highlights,
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,

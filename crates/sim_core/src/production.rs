@@ -759,12 +759,11 @@ impl Sim {
         // A tool signed out of the cabinet for this trip is the one in hand.
         let tool = self
             .checked_out(i)
-            .filter(|&t| self.tool_ability(t, ItemAbilityKind::Harvest) > 0)
-            .or_else(|| {
-                // The sledge only cuts where it has been carried to.
-                self.best_tool(i, work, ItemAbilityKind::Harvest)
-                    .filter(|&t| self.get(i).room == work || !self.goes_to_the_field(t))
-            });
+            .filter(|&t| {
+                self.field_tool_in_hand(i, t, j)
+                    && self.tool_ability(t, ItemAbilityKind::Harvest) > 0
+            })
+            .or_else(|| self.best_tool(i, work, ItemAbilityKind::Harvest));
         let (kg, site, name, remaining, destination, service, tool) = {
             let resource = &self.s.data.resources[j];
             let reserve = if resource.edible {
@@ -809,8 +808,10 @@ impl Sim {
                 Some(c) => format!("{name} from {}", self.s.data.containers[c].name),
                 None => name,
             };
+            if self.field_tool_in_hand(i, t, j) {
+                self.note_field_cut(i, t, j, kg);
+            }
             let uses_remaining = self.wear_tool(i, t, 1);
-            self.note_field_cut(i, t, kg);
             (
                 Some(label),
                 Some(uses_remaining.max(0) as usize),

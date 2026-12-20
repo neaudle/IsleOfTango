@@ -441,7 +441,11 @@ impl Sim {
         candidates
             .into_iter()
             .filter(|&t| {
-                !self.spoken_for(t)
+                (kind != ItemAbilityKind::Harvest
+                    || !self.goes_to_the_field(t)
+                    || (self.get(i).room == room
+                        && self.thing(t).is_some_and(|r| r.loan.is_none())))
+                    && !self.spoken_for(t)
                     && !self.held_for_repair(i, t)
                     && !self.anothers(i, t)
                     && self.item_of(t).is_some_and(|item| {

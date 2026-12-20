@@ -159,9 +159,9 @@ pub enum Payload {
         refit: Option<SledgeRefit>,
         room: Id,
     },
-    /// A workplace tool signed out of its cabinet for the far site, or
-    /// brought back to it. On the return, `cut` is what it cut out there and
-    /// `carried` the kilograms of that brought back for the store.
+    /// A workplace tool signed out, used at the far site, or returned.
+    /// `cut` is the kilograms cut on this shift or, on return, on the whole
+    /// trip. `carried` is the kilograms brought back for the store.
     ToolCheckout {
         thing: u32,
         resource: Id,
