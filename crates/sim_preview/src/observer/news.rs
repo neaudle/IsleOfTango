@@ -176,7 +176,8 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
                     Local
                 }
             },
-            ("potluck", _) | ("visit", "departed" | "ferry" | "welcomed" | "rescheduled") => {
+            ("potluck", _)
+            | ("visit", "departed" | "ferry" | "welcomed" | "rescheduled" | "invited" | "lapsed") => {
                 Highlights
             }
             ("visit", "arrived") => Arrivals,
@@ -227,6 +228,32 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
     rows.sort_by_key(|(section, event)| (*section, event.system != "boat-assist"));
     rows.truncate(40);
     rows
+}
+
+/// The visit story either side of `e`: the earlier invitation or welcome it
+/// answers, and the later invitation or return welcome that answered it. Both
+/// come from the kernel's cause links, never from names or minutes.
+pub(super) fn visit_links<'a>(
+    events: &'a [Event],
+    e: &Event,
+) -> (Option<&'a Event>, Option<&'a Event>) {
+    if e.system != "visit" {
+        return (None, None);
+    }
+    let linked =
+        |x: &Event| x.system == "visit" && matches!(x.kind.as_str(), "invited" | "welcomed");
+    let cause = events
+        .iter()
+        .find(|x| linked(x) && x.id != e.id && e.parents.contains(&x.id));
+    let answer = matches!(e.kind.as_str(), "invited" | "welcomed")
+        .then(|| {
+            events
+                .iter()
+                .filter(|x| linked(x) && x.kind != e.kind && x.parents.contains(&e.id))
+                .min_by_key(|x| x.id)
+        })
+        .flatten();
+    (cause, answer)
 }
 
 fn exchange(e: &Event, a: &str, b: &str) -> String {
@@ -533,6 +560,46 @@ mod tests {
             })
             .count();
         assert_eq!(arrivals, 2);
+    }
+
+    #[test]
+    fn news_links_the_return_invitation_to_the_first_visit_and_the_return_trip() {
+        let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let returned = |sim: &sim_core::Sim| {
+            sim.state().events.iter().any(|e| {
+                e.system == "visit" && e.kind == "welcomed" && e.detail.contains("returning")
+            })
+        };
+        while sim.state().clock.now < 10 * 1440 && !returned(&sim) {
+            let next = sim.state().clock.now + 120;
+            sim.advance(next);
+        }
+        let frame = crate::bridge::Frame::read(&sim, 0);
+        let d = &sim.state().data;
+        let highlights: Vec<_> = filter_stories(&frame.events, Some(Section::Highlights))
+            .map(|(_, e)| e)
+            .collect();
+        let back = highlights
+            .iter()
+            .find(|e| e.kind == "welcomed" && e.detail.contains("returning the welcome"))
+            .expect("the return welcome is a top story");
+        let (invite, none) = visit_links(&frame.events, back);
+        let invite = invite.expect("the return welcome links its invitation");
+        assert!(none.is_none());
+        assert_eq!(invite.kind, "invited");
+        assert!(highlights.iter().any(|e| e.id == invite.id));
+        assert!(sentence(d, invite).contains(" invited "));
+        // The invitation points back to the first welcome and on to the
+        // real return visit, whose room the camera link opens.
+        let (first, answer) = visit_links(&frame.events, invite);
+        let first = first.expect("the first welcome stays in view");
+        assert_eq!(first.kind, "welcomed");
+        assert_eq!(
+            (first.actor, first.peer),
+            (invite.peer.unwrap(), Some(invite.actor))
+        );
+        assert_eq!(answer.map(|e| e.id), Some(back.id));
+        assert_ne!(d.district(place(back)), d.district(place(first)));
     }
 
     #[test]

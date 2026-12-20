@@ -185,6 +185,8 @@ A person who owes someone a favor can return once to the original public meeting
 
 ## Reading connected events
 
+A welcome between settlements is returned. Once the guest is back home (at least 12 hours later), they log an `invited` event naming the first welcome, at their own nearest public indoor room that is not their workplace. The original host then makes a real trip there, ferry included, within six days or the invitation lapses. The return welcome cites the invitation, and the invitation cites the first welcome. A return welcome does not start another invitation. On seed 42, Pia Vale invites Ana Li to Lantern Bay after the Kettle Reach café welcome, and Ana goes. In News, each linked visit story shows "Because" and "Answered by" lines with buttons that open the first visit, the invitation or the return visit.
+
 The chronicle can follow an accepted favor to a later decision to walk back for the helper. The decision names the accepted exchange by event ID. The story cites both events and names where the favor took place and where the resident decided to set out. A separate event records the outcome of the visit.
 
 The [CLI](../README.md#read-the-island) follows a person, place, activity or item name through selected events. Stories include opposing reactions, earlier disagreements, missed attempts to repay help, transmitted closure reports used in meal plans, changing interests, tool handovers, lessons and packed food eaten elsewhere. Exact IDs lead back to the event history. A decline in trust does not prove a grudge. Help about a task does not establish that the work was completed. The same tool type may represent different copies. Reports use templates and have no effect on resident knowledge.

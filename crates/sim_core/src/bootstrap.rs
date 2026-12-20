@@ -416,6 +416,7 @@ impl Sim {
                 ecology: Default::default(),
                 potluck: Default::default(),
                 visits: Default::default(),
+                returns: Default::default(),
                 room_move_decided: Default::default(),
                 room_claim: None,
                 surge: None,

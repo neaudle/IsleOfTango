@@ -328,6 +328,44 @@ impl Shown {
 
 /// The two viewing choices under a headline: where it happened, and who to
 /// follow now. Missing places or people show as disabled, never as a guess.
+/// A visit told as one exchange: the welcome being returned and the return
+/// visit itself, each with a camera link to the room where it happened.
+fn visit_link_buttons<'a>(
+    ui: &mut egui::Ui,
+    d: &sim_core::Content,
+    frame: &'a Frame,
+    e: &sim_core::Event,
+) -> Option<(&'a sim_core::Event, Angle)> {
+    let (cause, answer) = news::visit_links(&frame.events, e);
+    let mut picked = None;
+    for (label, linked) in [("Because", cause), ("Answered by", answer)] {
+        let Some(linked) = linked else { continue };
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(format!(
+                "{label} ({}): {}",
+                story_time(linked.time, frame.minute),
+                news::sentence(d, linked)
+            ));
+            let room = news::place(linked);
+            let button = if linked.kind == "welcomed" && cause.is_some_and(|c| c.id == linked.id) {
+                format!("First visit · {}", d.rooms[room].name)
+            } else if linked.kind == "welcomed" {
+                format!("Return visit · {}", d.rooms[room].name)
+            } else {
+                format!("Invitation · {}", d.rooms[room].name)
+            };
+            if ui
+                .small_button(button)
+                .on_hover_text("Go to the room where this part of the visit happened.")
+                .clicked()
+            {
+                picked = Some((linked, Angle::Then(room)));
+            }
+        });
+    }
+    picked
+}
+
 fn angle_buttons(
     ui: &mut egui::Ui,
     d: &sim_core::Content,
@@ -640,6 +678,10 @@ pub fn ui(
                             if let Some(angle) = angle_buttons(ui, d, f, e) {
                                 show(v, &feed, angle);
                                 watch.shown = Some(Shown::of(d, f, e, angle));
+                            }
+                            if let Some((linked, angle)) = visit_link_buttons(ui, d, f, e) {
+                                show(v, &feed, angle);
+                                watch.shown = Some(Shown::of(d, f, linked, angle));
                             }
                         } else if let Some(who) = news::angles(d, f, e).now {
                             let hover = format!(

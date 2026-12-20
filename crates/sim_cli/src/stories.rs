@@ -296,7 +296,10 @@ impl Stories {
             }
             Payload::Visit {
                 moment:
-                    sim_core::VisitMoment::Welcomed { .. } | sim_core::VisitMoment::Rescheduled { .. },
+                    sim_core::VisitMoment::Welcomed { .. }
+                    | sim_core::VisitMoment::Rescheduled { .. }
+                    | sim_core::VisitMoment::Invited { .. }
+                    | sim_core::VisitMoment::Lapsed { .. },
                 ..
             } => e.id,
             Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => e.id,
@@ -1250,7 +1253,9 @@ impl Stories {
                 Payload::Visit {
                     moment:
                         sim_core::VisitMoment::Welcomed { .. }
-                        | sim_core::VisitMoment::Rescheduled { .. },
+                        | sim_core::VisitMoment::Rescheduled { .. }
+                        | sim_core::VisitMoment::Invited { .. }
+                        | sim_core::VisitMoment::Lapsed { .. },
                     ..
                 } => (
                     "Visits between settlements",

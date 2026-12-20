@@ -8,14 +8,34 @@ use super::*;
 const GREETING_MINUTES: Minute = 16;
 const RETRY: Minute = 1440;
 const VISIT_INTERVAL: Minute = 7 * 1440;
+/// The welcomed guest waits until they are home before asking back.
+const INVITE_AFTER: Minute = 720;
+/// How long a return invitation stays open before it lapses.
+const INVITE_OPEN: Minute = 6 * 1440;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum VisitMoment {
-    Departed { next: Id, ferry: bool },
+    Departed {
+        next: Id,
+        ferry: bool,
+    },
     Reserved,
     Arrived,
-    Welcomed { trust_delta: [i32; 2] },
-    Rescheduled { retry_at: Minute },
+    Welcomed {
+        trust_delta: [i32; 2],
+    },
+    Rescheduled {
+        retry_at: Minute,
+    },
+    /// The guest of `welcome` asked their host back to their own settlement.
+    Invited {
+        welcome: u64,
+        until: Minute,
+    },
+    /// The return invitation ran out before the two could meet.
+    Lapsed {
+        invite: u64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -26,6 +46,22 @@ pub(super) struct Visit {
     departure: Option<u64>,
     reservation: Option<u64>,
     arrivals: [Option<u64>; 2],
+    /// The return invitation this trip answers, if any.
+    #[serde(default)]
+    invite: Option<u64>,
+}
+
+/// A welcome to be returned. Keyed in `State::returns` by the original host,
+/// who becomes the guest; `host` is the friend they welcomed.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(super) struct ReturnInvite {
+    host: Id,
+    /// The original welcome, and where it was given.
+    welcome: u64,
+    welcomed_at: Id,
+    after: Minute,
+    /// Once asked: the invitation event, where to meet, and when it lapses.
+    invite: Option<(u64, Id, Minute)>,
 }
 
 impl Sim {
@@ -55,12 +91,36 @@ impl Sim {
         if now < a.visit_after || cx.local != cx.home || !(10..19).contains(&cx.hour) {
             return;
         }
+        if let Some(&ReturnInvite {
+            host,
+            invite: Some((_, venue, until)),
+            ..
+        }) = self.s.returns.get(&i)
+        {
+            // An open invitation replaces the usual choice of friend.
+            if now < until
+                && self.visit_with(host).is_none()
+                && self.friends(i, host)
+                && self.friends(host, i)
+                && let Some(minutes) = self.walk_estimate(i, a.room, venue)
+                && minutes <= 150
+                && a.hunger + minutes as i32 + GREETING_MINUTES as i32 <= 320
+            {
+                let trust = a.bonds.get(&host).map_or(0, |b| b.trust);
+                let score =
+                    100 + cx.needs.company / 4 + trust / 2 + cx.noise / 3 - minutes as i32 / 10;
+                out.add(Need::Company, Personal, venue, score, Some(host))
+                    .visit = Some(VisitRole::Visitor);
+            }
+            return;
+        }
         let data = &self.s.data;
         let friend = a
             .bonds
             .iter()
             .filter_map(|(&j, bond)| {
                 if j == i
+                    || self.s.returns.contains_key(&j)
                     || bond.friends.is_none()
                     || bond.rift.is_some()
                     || self.visit_with(j).is_some()
@@ -114,6 +174,109 @@ impl Sim {
         for (i, reason) in expired {
             self.reschedule_visit(i, reason);
         }
+        self.update_return_invites();
+    }
+
+    /// Ask the original host back once the guest is home, and let an
+    /// unanswered invitation lapse.
+    fn update_return_invites(&mut self) {
+        let now = self.s.clock.now;
+        let due: Vec<_> = self
+            .s
+            .returns
+            .iter()
+            .filter(|(_, r)| match r.invite {
+                None => now >= r.after,
+                Some((_, _, until)) => now >= until,
+            })
+            .map(|(&guest, &r)| (guest, r))
+            .collect();
+        for (guest, r) in due {
+            if let Some((invite, venue, _)) = r.invite {
+                if self.visit_with(guest).is_some() {
+                    continue;
+                }
+                self.s.returns.remove(&guest);
+                let detail = format!(
+                    "{}'s invitation to {} lapsed before they could meet at {}.",
+                    self.name(r.host),
+                    self.name(guest),
+                    self.venue_name(venue)
+                );
+                self.visit_event(
+                    r.host,
+                    guest,
+                    "lapsed",
+                    venue,
+                    VisitMoment::Lapsed { invite },
+                    detail,
+                    vec![invite],
+                );
+                continue;
+            }
+            if !self.friends(guest, r.host) || !self.friends(r.host, guest) {
+                self.s.returns.remove(&guest);
+                continue;
+            }
+            let data = &self.s.data;
+            let host = self.get(r.host);
+            let town = data.district(data.people[r.host].home);
+            if host.act == Travel || data.district(host.room) != town {
+                continue;
+            }
+            let Some(venue) = self.return_venue(r.host, town) else {
+                self.s.returns.remove(&guest);
+                continue;
+            };
+            let until = now + INVITE_OPEN;
+            let detail = format!(
+                "{} invited {} to {} to return the welcome at {}.",
+                self.name(r.host),
+                self.name(guest),
+                self.venue_name(venue),
+                self.venue_name(r.welcomed_at)
+            );
+            let id = self.visit_event(
+                r.host,
+                guest,
+                "invited",
+                venue,
+                VisitMoment::Invited {
+                    welcome: r.welcome,
+                    until,
+                },
+                detail.clone(),
+                vec![r.welcome],
+            );
+            self.s.returns.get_mut(&guest).unwrap().invite = Some((id, venue, until));
+            let a = self.edit(guest);
+            a.visit_after = a.visit_after.min(now);
+            self.remember(guest, id, detail.clone());
+            self.remember(r.host, id, detail);
+        }
+    }
+
+    /// The host's own local: the nearest open, indoor public room in their
+    /// settlement other than their workplace.
+    fn return_venue(&self, host: Id, town: Id) -> Option<Id> {
+        let data = &self.s.data;
+        let home = data.people[host].home;
+        data.rooms
+            .iter()
+            .enumerate()
+            .filter(|(r, room)| {
+                *r != home
+                    && *r != data.people[host].job
+                    && !room.private
+                    && !room.outdoor
+                    && room.ferry.is_none()
+                    && room.restricted != Some(true)
+                    && room.beds.is_empty()
+                    && data.district(*r) == town
+            })
+            .filter_map(|(r, _)| Some((self.walk_estimate(host, home, r)?, r)))
+            .min()
+            .map(|(_, r)| r)
     }
 
     pub(super) fn run_visit(&mut self, i: Id, plan: Plan) {
@@ -132,6 +295,14 @@ impl Sim {
             && self.visit_with(host).is_none()
         {
             let minutes = self.travel_minutes(i, self.get(i).room, plan.to);
+            let invite = self
+                .s
+                .returns
+                .get(&i)
+                .filter(|r| r.host == host)
+                .and_then(|r| r.invite)
+                .filter(|&(_, venue, _)| venue == plan.to)
+                .map(|(id, _, _)| id);
             self.s.visits.insert(
                 i,
                 Visit {
@@ -141,6 +312,7 @@ impl Sim {
                     departure: None,
                     reservation: None,
                     arrivals: [None; 2],
+                    invite,
                 },
             );
         }
@@ -183,15 +355,20 @@ impl Sim {
                 let ferry = self.s.data.ferry_between(here, next).is_some();
                 if visit.departure.is_none() || ferry {
                     let label = self.venue_name(visit.venue);
+                    let why = if visit.invite.is_some() {
+                        format!(", accepting {}'s invitation", self.name(host))
+                    } else {
+                        String::new()
+                    };
                     let detail = if ferry {
                         format!(
-                            "{} boarded the ferry to visit {} at {label}.",
+                            "{} boarded the ferry to visit {} at {label}{why}.",
                             self.name(i),
                             self.name(host)
                         )
                     } else {
                         format!(
-                            "{} set out to visit {} at {label}.",
+                            "{} set out to visit {} at {label}{why}.",
                             self.name(i),
                             self.name(host)
                         )
@@ -203,7 +380,7 @@ impl Sim {
                         visit.venue,
                         VisitMoment::Departed { next, ferry },
                         detail,
-                        vec![],
+                        visit.invite.into_iter().collect(),
                     );
                     if visit.departure.is_none() {
                         self.s.visits.get_mut(&visitor).unwrap().departure = Some(id);
@@ -271,11 +448,22 @@ impl Sim {
             let trust = self.get(i).bonds[&j].trust;
             (40 - trust).clamp(0, 2)
         });
-        let detail = format!(
-            "{} welcomed {} at {label}. They spent a quarter hour catching up.",
-            self.name(host),
-            self.name(visitor)
-        );
+        let returned = visit
+            .invite
+            .and_then(|_| self.s.returns.remove(&visitor))
+            .map(|r| self.venue_name(r.welcomed_at));
+        let detail = match &returned {
+            Some(first) => format!(
+                "{} welcomed {} at {label}, returning the welcome at {first}. They spent a quarter hour catching up.",
+                self.name(host),
+                self.name(visitor)
+            ),
+            None => format!(
+                "{} welcomed {} at {label}. They spent a quarter hour catching up.",
+                self.name(host),
+                self.name(visitor)
+            ),
+        };
         let id = self.visit_event(
             host,
             visitor,
@@ -283,8 +471,27 @@ impl Sim {
             venue,
             VisitMoment::Welcomed { trust_delta },
             detail.clone(),
-            visit.arrivals.into_iter().flatten().collect(),
+            visit
+                .arrivals
+                .into_iter()
+                .flatten()
+                .chain(visit.invite)
+                .collect(),
         );
+        // A first welcome is owed back: the guest will ask the host over
+        // once home. A returned welcome closes the exchange.
+        if returned.is_none() && !self.s.returns.contains_key(&host) {
+            self.s.returns.insert(
+                host,
+                ReturnInvite {
+                    host: visitor,
+                    welcome: id,
+                    welcomed_at: venue,
+                    after: now + INVITE_AFTER,
+                    invite: None,
+                },
+            );
+        }
         self.s.stats.social += 1;
         for ((i, j), lift) in pair.into_iter().zip(trust_delta) {
             let a = self.edit(i);
@@ -386,6 +593,17 @@ impl State {
                     .any(|i| i >= agents.len() || !participants.insert(i))
             {
                 return Err("invalid visit appointment".into());
+            }
+        }
+        for (&guest, r) in &self.returns {
+            if guest >= agents.len()
+                || r.host >= agents.len()
+                || guest == r.host
+                || r.welcomed_at >= self.data.rooms.len()
+                || r.invite
+                    .is_some_and(|(_, venue, _)| venue >= self.data.rooms.len())
+            {
+                return Err("invalid return invitation".into());
             }
         }
         for (i, agent) in agents.iter().enumerate() {
@@ -527,5 +745,66 @@ mod tests {
                 .iter()
                 .any(|e| e.system == "visit" && e.kind == "welcomed")
         );
+    }
+
+    #[test]
+    fn welcomed_guest_invites_the_host_back_and_the_host_makes_the_return_trip() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let resident = |name| {
+            sim.s
+                .data
+                .people
+                .iter()
+                .position(|p| p.name == name)
+                .unwrap()
+        };
+        let (pia, ana) = (resident("Pia Vale"), resident("Ana Li"));
+        let cafe = crate::tests::room(&sim.s.data, "reach-cafe");
+        let bay = sim.s.data.district(sim.s.data.people[pia].home);
+        let find = |sim: &Sim, kind: &str, actor: Id| {
+            sim.s
+                .events
+                .iter()
+                .find(|e| e.system == "visit" && e.kind == kind && e.actor == actor)
+                .cloned()
+        };
+        let mut first = None;
+        let mut back = None;
+        while sim.s.clock.now < 10 * 1440 && back.is_none() {
+            let next = sim.s.clock.now + 60;
+            sim.advance(next);
+            first = first.or_else(|| find(&sim, "welcomed", ana));
+            back = find(&sim, "welcomed", pia);
+            // The invitation stays open across a save.
+            if sim.s.returns.values().any(|r| r.invite.is_some()) && next % 1440 == 0 {
+                let (state, residents) = sim.save_view();
+                sim = Sim::restore(state.clone(), residents.to_vec()).unwrap();
+            }
+        }
+        let first = first.expect("Ana welcomed Pia at the cafe first");
+        assert_eq!((first.peer, first.room), (Some(pia), cafe));
+        let back = back.expect("Pia welcomed Ana back in her own settlement");
+        assert_eq!(back.peer, Some(ana));
+        assert_eq!(sim.s.data.district(back.room), bay);
+        assert!(back.detail.contains("returning the welcome at the Cafe"));
+        let invite = sim
+            .s
+            .events
+            .iter()
+            .find(|e| e.kind == "invited" && back.parents.contains(&e.id))
+            .expect("the return welcome names the invitation as a cause");
+        assert_eq!((invite.actor, invite.peer), (pia, Some(ana)));
+        assert!(invite.parents.contains(&first.id));
+        assert!(matches!(invite.payload, Payload::Visit { venue, .. } if venue == back.room));
+        // A real trip: Ana set out from Reach on the invitation and arrived.
+        assert!(sim.s.events.iter().any(|e| e.actor == ana
+            && matches!(e.kind.as_str(), "departed" | "ferry")
+            && e.parents.contains(&invite.id)));
+        assert!(sim.s.events.iter().any(|e| e.actor == ana
+            && e.kind == "arrived"
+            && e.room == back.room
+            && back.parents.contains(&e.id)));
+        assert!(sim.get(ana).memories.iter().any(|m| m.0 == invite.id));
+        assert!(sim.s.returns.is_empty());
     }
 }

@@ -181,10 +181,12 @@ impl Frame {
         let mut events: Vec<_> = s.state().events.iter().rev().take(384).cloned().collect();
         // Keep the exact arrivals behind recent visit welcomes. At busy
         // population sizes the first arrival can fall out of the 384-row tail.
+        // A returned welcome also keeps the invitation it answers and the
+        // first welcome behind that, which can be days older.
         let mut visit_parents = Vec::new();
         for event in events
             .iter()
-            .filter(|e| e.system == "visit" && e.kind == "welcomed")
+            .filter(|e| e.system == "visit" && matches!(e.kind.as_str(), "welcomed" | "invited"))
             .take(4)
         {
             visit_parents.extend(event.parents.iter().copied());
@@ -194,7 +196,13 @@ impl Frame {
             for event in s.state().events.iter().rev().skip(384) {
                 if let Some(index) = visit_parents.iter().position(|id| *id == event.id) {
                     visit_parents.swap_remove(index);
-                    if event.system == "visit" && event.kind == "arrived" {
+                    if event.system == "visit"
+                        && matches!(event.kind.as_str(), "arrived" | "welcomed" | "invited")
+                    {
+                        if event.kind == "invited" {
+                            // Older still: the welcome it returns.
+                            visit_parents.extend(event.parents.iter().copied());
+                        }
                         events.push(event.clone());
                     }
                     if visit_parents.is_empty() {
