@@ -2233,13 +2233,7 @@ mod tests {
     }
     #[test]
     fn a_portion_in_hand_is_the_only_meal_its_carrier_is_offered() {
-        // A portion in hand cancels the counter offer. Offering the counter
-        // beside it was measured on this tree: the seed-42 month went from 6
-        // unmet hunger checks to 14 and the year from 247 checks and 98 episodes
-        // to 391 and 160, with 1,783 more ferry departures suspended by wind,
-        // while the portion was still spent mid-morning at hunger 238 against a
-        // line of 430 and every check landed on a day with no portion wrapped
-        // yet. See docs/investigations/hunger-counter-2026-12-17.md.
+        // Don't send a resident to the counter while they already hold a meal.
         let mut sim = Sim::new(42, VILLAGE);
         let (meal, relief, overnight) = {
             let data = &sim.s.data;

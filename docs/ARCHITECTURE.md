@@ -148,7 +148,7 @@ A fetch is one chain of events: the Decision of `Act::Fetch`, the lift and the d
 A resident can carry a meal and eat it later, and can go back to a place where they met someone.
 
 - `Plan.packed` identifies an inventory item. The planner chooses the current room for it. `actions.rs` takes it from an owned bag if needed, binds `Agent.packed` until it is eaten, and emits item use plus Eat with no counter.
-- A portion in hand is also the only meal its carrier is offered. The counter is scored beside it only when the hands are empty. Offering it to fed hands measured 144 more hunger checks a year ([hunger investigation](investigations/hunger-counter-2026-12-17.md)).
+- A portion in hand is also the only meal its carrier is offered. The counter is scored beside it only when the hands are empty. The test `a_portion_in_hand_is_the_only_meal_its_carrier_is_offered` checks that choice. Use the [current hunger report](DOCTOR.md#hunger-at-year-scale) to measure how it plays out.
 - At bedtime, a counter meal that covers the estimated overnight deficit gets the same priority boost as a due packed meal. The counter estimate includes the route home and the route from home to breakfast.
 - Only `Agent.seat` reserves a service place.
 - Old home plans can fall back to a carried portion.
