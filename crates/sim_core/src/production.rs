@@ -143,10 +143,16 @@ impl Sim {
             .iter()
             .any(|input| self.s.data.resources[input.resource_id].edible)
     }
+    fn recipe_service_ready(&self, recipe: &Recipe) -> bool {
+        match recipe.key.as_str() {
+            "basalt-drill" | "core-bit-virtanen" => self.s.power.room_powered(power::WORKSHOP),
+            power::PART => self.feeder_replacement_due(),
+            _ => true,
+        }
+    }
+
     pub(super) fn recipe_ready(&self, recipe: &Recipe) -> bool {
-        if matches!(recipe.key.as_str(), "basalt-drill" | "core-bit-virtanen")
-            && !self.s.power.serving()
-        {
+        if !self.recipe_service_ready(recipe) {
             return false;
         }
         let output = recipe.output_item;
@@ -168,9 +174,17 @@ impl Sim {
             })
     }
     fn craft_at(&mut self, i: Id, work: Id) -> bool {
-        let Some(recipe_id) = self.s.data.recipes.iter().position(|recipe| {
-            recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
-        }) else {
+        let Some((recipe_id, _)) = self
+            .s
+            .data
+            .recipes
+            .iter()
+            .enumerate()
+            .filter(|(_, recipe)| {
+                recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
+            })
+            .min_by_key(|(_, recipe)| recipe.key != power::PART)
+        else {
             return false;
         };
         self.craft_recipe(i, recipe_id);
@@ -486,12 +500,20 @@ impl Sim {
             return None;
         }
         let work = person.job;
-        let (id, recipe) = self.s.data.recipes.iter().enumerate().find(|(_, recipe)| {
-            recipe.work_room == work
-                && self.may_make(i, recipe)
-                && !self.draws_fresh(recipe)
-                && self.output_vacant(recipe)
-        })?;
+        let (id, recipe) = self
+            .s
+            .data
+            .recipes
+            .iter()
+            .enumerate()
+            .filter(|(_, recipe)| {
+                recipe.work_room == work
+                    && self.may_make(i, recipe)
+                    && self.recipe_service_ready(recipe)
+                    && !self.draws_fresh(recipe)
+                    && self.output_vacant(recipe)
+            })
+            .min_by_key(|(_, recipe)| recipe.key != power::PART)?;
         for input in &recipe.inputs {
             let j = input.resource_id;
             let need = input.kg.saturating_add(self.s.data.resources[j].daily_use);

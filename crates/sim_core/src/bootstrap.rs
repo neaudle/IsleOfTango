@@ -319,6 +319,17 @@ impl Sim {
                 things.push(record);
             }
         }
+        if let Some(item) = data.item_id(power::PART)
+            && let Some(container) = data.containers.iter().position(|c| c.key == power::SPARES)
+        {
+            things.push(made(
+                &data,
+                item,
+                Owner::Nobody,
+                Place::Stored(container),
+                things.len(),
+            ));
+        }
         for (item, i) in personal_tools {
             let record = made(
                 &data,

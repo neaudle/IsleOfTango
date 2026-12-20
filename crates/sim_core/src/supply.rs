@@ -285,7 +285,7 @@ impl Sim {
     }
     /// The parts lying in one container that no order has spoken for, lowest
     /// serial first.
-    fn parts_in(&self, container: Id, part: Id) -> Vec<u32> {
+    pub(super) fn parts_in(&self, container: Id, part: Id) -> Vec<u32> {
         self.things_at(Place::Stored(container))
             .into_iter()
             .filter(|&t| self.thing(t).is_some_and(|r| r.item == Some(part)) && !self.spoken_for(t))

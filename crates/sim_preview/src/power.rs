@@ -51,10 +51,16 @@ pub fn build(
             &steel,
         );
     }
-    let mut indicators = vec![base + Vec3::new(-1.65, 3.35, 2.2)];
+    let mut indicators = vec![(base + Vec3::new(-1.65, 3.35, 2.2), None)];
     let mut cables = Vec::new();
     for (key, _) in FEEDERS {
-        let Some(room) = feed.data.rooms.iter().find(|room| room.key == key) else {
+        let Some((j, room)) = feed
+            .data
+            .rooms
+            .iter()
+            .enumerate()
+            .find(|(_, room)| room.key == key)
+        else {
             continue;
         };
         let edge = at_ground(
@@ -72,7 +78,7 @@ pub fn build(
             last = top;
         }
         block(edge + Vec3::Y, Vec3::new(1.5, 2., 1.), &enamel);
-        indicators.push(edge + Vec3::Y * 2.13);
+        indicators.push((edge + Vec3::Y * 2.13, Some(j)));
     }
     for (from, to) in cables {
         let midpoint = from.lerp(to, 0.5) - Vec3::Y * 1.35;
@@ -87,9 +93,9 @@ pub fn build(
             ));
         }
     }
-    for at in indicators {
+    for (at, room) in indicators {
         commands.spawn((
-            Glow::GridPilot,
+            Glow::GridPilot(room),
             Mesh3d(cube.clone()),
             MeshMaterial3d(pilot.clone()),
             Transform::from_translation(at).with_scale(Vec3::splat(0.85)),

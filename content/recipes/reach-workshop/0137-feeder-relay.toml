@@ -1,0 +1,6 @@
+key = "feeder-relay"
+workplace = "reach-workshop"
+inputs = [{ resource = "salvaged-cable", kg = 2 }]
+output = "feeder-relay"
+container = "reach-feeder-spares"
+stock_limit = 1

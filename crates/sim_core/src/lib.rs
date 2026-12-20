@@ -312,6 +312,7 @@ impl Sim {
             }
             batch.retain(|&i| !self.work_surge(i));
             batch.retain(|&i| !self.continue_clinic(i));
+            batch.retain(|&i| !self.continue_power_repair(i));
             batch.retain(|&i| !self.consider_room_move(i));
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();

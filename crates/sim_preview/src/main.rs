@@ -669,13 +669,18 @@ fn main() {
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
     } else if let Some(branch) = arg_after(&given, "--reach-power") {
-        let reserve = match branch {
-            "supplied" => true,
-            "outage" => false,
-            _ => panic!("--reach-power expects supplied or outage"),
+        let (sim, minute) = match branch {
+            "supplied" | "outage" => (
+                sim_core::Sim::reach_power_scene(seed, branch == "supplied"),
+                sim_core::power::SCENE_MINUTE,
+            ),
+            "with-part" | "without-part" => (
+                sim_core::Sim::reach_repair_scene(seed, branch == "with-part"),
+                sim_core::power::REPAIR_SCENE_MINUTE,
+            ),
+            _ => panic!("--reach-power expects supplied, outage, with-part, or without-part"),
         };
-        let sim = sim_core::Sim::reach_power_scene(seed, reserve);
-        Feed::from_sim(seed, sim, sim_core::power::SCENE_MINUTE)
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-wildlife") {
         let sim = wildlife::capture_scene(seed, stage);
         let start = sim.state().clock.now;

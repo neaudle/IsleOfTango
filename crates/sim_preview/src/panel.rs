@@ -690,7 +690,9 @@ fn swap_observer_layout(view: &mut View) {
 
 /// The label follows the same transport state as the rendered hull.
 pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
-    if let Some((sailing, _)) = feed.fleet.passenger(i) {
+    if let Some(activity) = feed.view.reach_power.repair_activity(i) {
+        Some(activity)
+    } else if let Some((sailing, _)) = feed.fleet.passenger(i) {
         Some(sailing.phase())
     } else {
         let pose = &feed.view.poses[i];
@@ -1110,10 +1112,12 @@ pub fn panel(
     if v.span < 650.
         && let Some(at) = crate::power::plant(&feed).and_then(|p| project(p + Vec3::Y * 10.))
     {
-        let (status, color) = if f.reach_power {
-            ("Running", MINT)
-        } else {
+        let (status, color) = if f.reach_power.supply() == 0 {
             ("Out of fuel", GOLD)
+        } else if f.reach_power.workshop_isolated() {
+            ("Café on · Workshop feeder out", GOLD)
+        } else {
+            ("Running", MINT)
         };
         label(
             &painter,
@@ -1237,16 +1241,13 @@ pub fn panel(
             && sim_core::power::dependent_room(&r.key)
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
-            let status = if f.reach_power {
-                "Power on"
-            } else {
-                "Power out"
-            };
+            let powered = f.reach_power.room_powered(&r.key);
+            let status = if powered { "Power on" } else { "Power out" };
             label(
                 &painter,
                 at,
                 &format!("{} · {status}", r.name),
-                if f.reach_power { MINT } else { GOLD },
+                if powered { MINT } else { GOLD },
             );
             if let Some((i, duty)) = f.poses.iter().enumerate().find_map(|(i, a)| {
                 (a.room == j && a.act == sim_core::Act::Work)

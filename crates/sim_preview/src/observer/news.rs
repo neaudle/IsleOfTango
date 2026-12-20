@@ -30,6 +30,15 @@ fn intent(e: &Event) -> &str {
 pub(super) fn place(event: &Event) -> usize {
     match event.payload {
         Payload::GridPower { site, .. } => site,
+        Payload::FeederRepair { workshop, .. }
+            if matches!(
+                event.kind.as_str(),
+                "changed shift" | "work resumed" | "restored"
+            ) =>
+        {
+            workshop
+        }
+        Payload::FeederRepair { site, .. } => site,
         Payload::Deliver { to, .. } | Payload::Supply { to, .. } | Payload::Freight { to, .. } => {
             to
         }
@@ -90,6 +99,9 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     let Some(pose) = frame.poses.get(who) else {
         return "is not on the island".into();
     };
+    if let Some(activity) = frame.reach_power.repair_activity(who) {
+        return format!("is {activity}");
+    }
     if let Some(activity) = frame.gangway_activity(who) {
         return format!("is {activity}");
     }

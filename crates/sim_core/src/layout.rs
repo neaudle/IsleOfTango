@@ -647,8 +647,14 @@ impl Content {
                     .room
                     .is_some_and(|r| index.districts[r] == workplace_town)
                 && (container.key.ends_with("-pantry") || container.key.ends_with("-stand"));
+            let bench_spare = output.category == "equipment"
+                && output.work_room.is_none()
+                && container.room == Some(recipe.work_room)
+                && container.key.ends_with("-spares")
+                && recipe.count == 1
+                && !recipe.inputs.is_empty();
             if container.category != "storage"
-                || !(own_bench || on_shelf)
+                || !(own_bench || on_shelf || bench_spare)
                 || (output.category == "tool" && recipe.count != 1)
             {
                 return Err(format!("invalid recipe definition for {}", recipe.key));

@@ -14,7 +14,7 @@ use sim_core::Act;
 pub enum Glow {
     Occupied(usize),
     PublicEntry,
-    GridPilot,
+    GridPilot(Option<usize>),
 }
 
 #[derive(Component)]
@@ -218,11 +218,11 @@ pub fn shine(
         .map_or(1., |time| time.delta_secs().min(0.1) / 0.45);
     for (glow, mut vis, light, inward) in &mut panes {
         let on = match glow {
-            Glow::Occupied(j) => {
-                awake[*j]
-                    && (f.reach_power || !sim_core::power::dependent_room(&feed.data.rooms[*j].key))
-            }
-            Glow::GridPilot => f.reach_power,
+            Glow::Occupied(j) => awake[*j] && f.reach_power.room_powered(&feed.data.rooms[*j].key),
+            Glow::GridPilot(room) => room.map_or_else(
+                || f.reach_power.supply() > 0,
+                |j| f.reach_power.room_powered(&feed.data.rooms[j].key),
+            ),
             Glow::PublicEntry => dark,
         };
         let mut visible = on;

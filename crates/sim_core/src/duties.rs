@@ -36,6 +36,9 @@ impl Sim {
     pub(super) fn prepare_duty(&mut self, i: Id, room: Id) -> Minute {
         let duty = self.begin_duty(i, room);
         self.edit(i).duty = duty;
+        if let Some(duty) = duty {
+            self.note_workshop_restart(i, duty);
+        }
         if self.second_shift_host(i) != Some(room) {
             self.take_duty_tool(i, room);
         }
@@ -59,6 +62,14 @@ impl Sim {
                 && (d.roles.is_empty() || d.roles.iter().any(|r| *r == role))
         };
         let mut fits: Vec<Id> = at_work.iter().copied().filter(open).collect();
+        if self.s.data.rooms[work].key == power::WORKSHOP
+            && self.workshop_has_backlog()
+            && let Some(&duty) = fits
+                .iter()
+                .find(|&&k| power::workshop_powered_duty(&self.s.data.duties[k].key))
+        {
+            return Some(duty);
+        }
         if fits.len() > 1 {
             fits.retain(|k| Some(*k) != last);
         }

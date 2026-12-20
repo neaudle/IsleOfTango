@@ -1,0 +1,6 @@
+key = "feeder-relay"
+name = "replacement feeder relay"
+category = "equipment"
+stack = 1
+hunger = 0
+uses = 100

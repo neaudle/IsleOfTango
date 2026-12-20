@@ -1,11 +1,16 @@
-//! Reach's isolated grid. Fuel is measured in load-minutes, with a morning
-//! delivery topping up the tank. Both feeders are served as a single block.
+//! Reach's isolated grid. Fuel is measured in load-minutes. An isolated
+//! workshop feeder leaves the café's range and cold store on the generator.
+
+mod repair;
+pub(super) use repair::{PART, SPARES};
 
 use super::*;
 
 pub const SITE: &str = "reach-relay-yard";
 pub const NAME: &str = "Relay Yard Generator";
-pub const FEEDERS: [(&str, u64); 2] = [("reach-cafe", 1), ("reach-workshop", 2)];
+const CAFE: &str = "reach-cafe";
+pub const WORKSHOP: &str = "reach-workshop";
+pub const FEEDERS: [(&str, u64); 2] = [(CAFE, 1), (WORKSHOP, 2)];
 const CAPACITY: u64 = 3;
 const DELIVERY: Minute = 6 * 60;
 const TANK: u64 = 870 * CAPACITY;
@@ -15,11 +20,19 @@ const LATHE: &str = "reach-workshop-lathe";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grid {
     fuel: u64,
+    #[serde(default)]
+    repair: repair::FeederRepair,
+    #[serde(default = "repair::ordinary_fault_minute")]
+    fault_at: Minute,
 }
 
 impl Default for Grid {
     fn default() -> Self {
-        Self { fuel: TANK }
+        Self {
+            fuel: TANK,
+            repair: Default::default(),
+            fault_at: repair::ordinary_fault_minute(),
+        }
     }
 }
 
@@ -33,11 +46,36 @@ impl Grid {
     }
 
     pub fn serving(&self) -> bool {
-        self.supply() >= self.demand()
+        self.room_powered(CAFE) && self.room_powered(WORKSHOP)
+    }
+
+    pub fn room_powered(&self, key: &str) -> bool {
+        !dependent_room(key)
+            || (self.supply() > 0 && (key != WORKSHOP || !self.workshop_isolated()))
+    }
+
+    pub fn workshop_isolated(&self) -> bool {
+        self.repair.isolated()
+    }
+
+    pub fn repair_activity(&self, person: Id) -> Option<&'static str> {
+        self.repair.activity(person)
+    }
+
+    fn connected_load(&self) -> u64 {
+        if self.workshop_isolated() {
+            FEEDERS[0].1
+        } else {
+            self.demand()
+        }
     }
 
     fn burn_rate(&self) -> u64 {
-        if self.serving() { self.demand() } else { 0 }
+        if self.supply() > 0 {
+            self.connected_load()
+        } else {
+            0
+        }
     }
 }
 
@@ -45,13 +83,26 @@ pub fn dependent_room(key: &str) -> bool {
     FEEDERS.iter().any(|&(room, _)| room == key)
 }
 
+#[cfg(test)]
 fn powered_duty(key: &str) -> bool {
-    matches!(key, RANGE | LATHE | "reach-workshop-weld")
+    duty_feeder(key).is_some()
+}
+
+pub(super) fn workshop_powered_duty(key: &str) -> bool {
+    duty_feeder(key) == Some(WORKSHOP)
+}
+
+fn duty_feeder(key: &str) -> Option<&'static str> {
+    match key {
+        RANGE => Some(CAFE),
+        LATHE | "reach-workshop-weld" => Some(WORKSHOP),
+        _ => None,
+    }
 }
 
 impl Sim {
     pub(super) fn duty_has_power(&self, key: &str) -> bool {
-        !powered_duty(key) || self.s.power.serving()
+        duty_feeder(key).is_none_or(|room| self.s.power.room_powered(room))
     }
 
     pub(super) fn power_deadline(&self) -> Minute {
@@ -59,29 +110,31 @@ impl Sim {
         let today = now / 1440 * 1440;
         let delivery = today + DELIVERY + if now % 1440 >= DELIVERY { 1440 } else { 0 };
         let burn = self.s.power.burn_rate();
-        if burn == 0 {
+        let fuel = if burn == 0 {
             delivery
         } else {
-            delivery.min(now + self.s.power.fuel / burn)
-        }
+            delivery.min(now + (self.s.power.fuel - CAPACITY) / burn + 1)
+        };
+        fuel.min(self.feeder_fault_deadline())
     }
 
     /// Finish work through the last supplied minute before opening the feeders.
     /// Starts and choices at this boundary then see the new supply.
     pub(super) fn settle_power(&mut self, previous: Minute) {
         let now = self.s.clock.now;
-        let was_serving = self.s.power.serving();
+        let cafe_was_powered = self.s.power.room_powered(CAFE);
+        let had_fuel = self.s.power.supply() > 0;
         self.s.power.fuel -= (now - previous) * self.s.power.burn_rate();
         if now != previous && now % 1440 == DELIVERY {
             self.s.power.fuel = TANK;
         }
-        let serving = self.s.power.serving();
-        if was_serving == serving {
-            return;
+        let was_isolated = self.s.power.workshop_isolated();
+        if self.feeder_fault_deadline_from(previous) == now {
+            self.open_workshop_feeder();
         }
-        if !serving {
-            // The counter can still serve today's fare. Take older chilled
-            // portions out of circulation when the cold store loses service.
+        let has_fuel = self.s.power.supply() > 0;
+        if cafe_was_powered && !self.s.power.room_powered(CAFE) {
+            // Older chilled portions are lost only when the café itself goes dark.
             if let Some(counter) = self
                 .s
                 .data
@@ -92,61 +145,90 @@ impl Sim {
                 self.s.stock[counter] = self.s.stock[counter].saturating_sub(self.s.reach_aged);
                 self.s.reach_aged = 0;
             }
-            for i in 0..self.s.data.people.len() {
-                let a = self.get(i);
-                if a.act != Act::Work
-                    || a.end <= now
-                    || !a
-                        .duty
-                        .is_some_and(|k| powered_duty(&self.s.data.duties[k].key))
-                {
-                    continue;
-                }
-                let (room, end) = (a.room, a.end);
-                self.s.clock.queue.remove(&(end, i));
-                self.return_tools(i, room);
-                let duration = self.prepare_duty(i, room);
-                self.start(i, Act::Work, room, duration);
-            }
         }
-        if let Some(site) = self.s.data.rooms.iter().position(|r| r.key == SITE)
+        if had_fuel != has_fuel
+            && let Some(site) = self.s.data.rooms.iter().position(|r| r.key == SITE)
             && let Some(operator) = self.s.data.people.iter().find(|p| p.job == site)
         {
-            let (kind, detail) = if serving {
-                (
+            let (kind, detail) = match (has_fuel, self.s.power.workshop_isolated()) {
+                (true, true) => (
+                    "fuel delivered",
+                    "The café has power after the fuel delivery. The Workshop feeder is still waiting for repair.",
+                ),
+                (true, false) => (
                     "restored",
-                    format!("{NAME} has fuel again. The café and workshop have power."),
-                )
-            } else {
-                (
+                    "Relay Yard Generator has fuel again. The café and Workshop have power.",
+                ),
+                (false, _) => (
                     "outage",
-                    format!(
-                        "{NAME} ran out of fuel. The café put aside older chilled food, and the workshop's powered machines stopped."
-                    ),
-                )
+                    "Relay Yard Generator ran out of fuel. The café put aside older chilled food and powered machinery stopped.",
+                ),
             };
             self.log(
                 operator.id,
                 "power",
                 kind,
                 None,
-                detail,
-                Payload::GridPower { site, serving },
+                detail.into(),
+                Payload::GridPower {
+                    site,
+                    serving: has_fuel,
+                },
                 vec![],
             );
+        }
+        if has_fuel && !had_fuel {
+            self.announce_feeder_restored();
+        }
+        if (had_fuel && !has_fuel) || (!was_isolated && self.s.power.workshop_isolated()) {
+            self.replace_unpowered_duties();
+        }
+    }
+
+    fn replace_unpowered_duties(&mut self) {
+        let now = self.s.clock.now;
+        for i in 0..self.s.data.people.len() {
+            let a = self.get(i);
+            if a.act != Act::Work
+                || a.end <= now
+                || !a
+                    .duty
+                    .is_some_and(|k| !self.duty_has_power(&self.s.data.duties[k].key))
+            {
+                continue;
+            }
+            let (room, end) = (a.room, a.end);
+            self.s.clock.queue.remove(&(end, i));
+            self.return_tools(i, room);
+            let duration = self.prepare_duty(i, room);
+            self.start(i, Act::Work, room, duration);
+            self.note_workshop_substitute(i);
         }
     }
 }
 
 const SCENE_START: Minute = DELIVERY + TANK / CAPACITY - 10;
 pub const SCENE_MINUTE: Minute = SCENE_START + 12;
+pub const REPAIR_SCENE_MINUTE: Minute = repair::FAULT_MINUTE + 125;
 
 impl Sim {
     /// The same evening shifts with the ordinary fuel delivery or a full
     /// spare tank. Both branches start their machinery before the cutoff.
     pub fn reach_power_scene(seed: u64, reserve_fuel: bool) -> Self {
+        Self::reach_evening_shifts(seed, SCENE_START - 1, reserve_fuel, None)
+    }
+
+    pub fn reach_repair_scene(seed: u64, has_part: bool) -> Self {
+        Self::reach_evening_shifts(seed, repair::FAULT_MINUTE - 1, true, Some(has_part))
+    }
+
+    fn reach_evening_shifts(
+        seed: u64,
+        now: Minute,
+        reserve_fuel: bool,
+        repair_part: Option<bool>,
+    ) -> Self {
         let (mut state, mut agents) = Self::initial_state(seed, VILLAGE);
-        let now = SCENE_START - 1;
         state.clock.now = now;
         state.power.fuel = if reserve_fuel {
             TANK
@@ -174,16 +256,56 @@ impl Sim {
             a.room = p.job;
             a.target = p.job;
             a.act = Act::Wait;
-            a.end = SCENE_START;
+            a.end = now + 1;
             a.last_chat = now;
             (p.id, p.job, duty)
         });
+        if let Some(has_part) = repair_part {
+            state.power.fault_at = repair::FAULT_MINUTE;
+            let rui = state
+                .data
+                .people
+                .iter()
+                .find(|p| p.name == "Rui Lane")
+                .unwrap();
+            let a = &mut agents[rui.id];
+            a.room = rui.job;
+            a.target = rui.job;
+            a.act = Wait;
+            a.end = now + 2;
+            if !has_part {
+                let item = state.data.item_id(PART).unwrap();
+                state.things.retain(|part| part.item != Some(item));
+            }
+        }
         let mut sim = Self::restore(state, agents).expect("valid Reach generator scene");
         for (i, room, duty) in crew {
-            sim.s.clock.queue.remove(&(SCENE_START, i));
+            sim.s.clock.queue.remove(&(now + 1, i));
+            if repair_part.is_some() && sim.s.data.duties[duty].key == "reach-workshop-stock" {
+                // Kit is free to respond once Rui has finished the diagnosis.
+                sim.start(i, Wait, room, 12);
+                continue;
+            }
             sim.edit(i).duty = Some(duty);
             sim.take_duty_tool(i, room);
             sim.start(i, Act::Work, room, sim.s.data.duties[duty].minutes);
+            if repair_part.is_some() && sim.s.data.duties[duty].key == LATHE {
+                // Keep the same fitter on the next shift in both preview branches.
+                sim.s.assigned.insert(
+                    i,
+                    Plan {
+                        act: Work,
+                        to: room,
+                        peer: None,
+                        score: 0,
+                        why: None,
+                        packed: None,
+                        chore: None,
+                        visit: None,
+                        errand: None,
+                    },
+                );
+            }
         }
         sim
     }
@@ -268,5 +390,113 @@ mod tests {
         cutoff.advance(dawn);
         assert_eq!(cutoff.s.power.fuel, TANK);
         assert!(cutoff.s.power.serving());
+    }
+
+    #[test]
+    fn workshop_feeder_needs_the_carried_relay_and_survives_resume() {
+        let mut supplied = Sim::reach_repair_scene(42, true);
+        let mut missing = Sim::reach_repair_scene(42, false);
+        let fault = repair::FAULT_MINUTE;
+        let kit = supplied
+            .s
+            .data
+            .people
+            .iter()
+            .find(|p| p.name == "Kit Snow")
+            .unwrap()
+            .id;
+        let bo = supplied
+            .s
+            .data
+            .people
+            .iter()
+            .find(|p| p.name == "Bo Vale")
+            .unwrap()
+            .id;
+        let item = supplied.s.data.item_id(PART).unwrap();
+
+        supplied.advance(fault + 11);
+        assert!(supplied.s.power.room_powered(CAFE));
+        assert!(!supplied.s.power.room_powered(WORKSHOP));
+        let duty = supplied.get(bo).duty.unwrap();
+        assert!(!workshop_powered_duty(&supplied.s.data.duties[duty].key));
+        assert_eq!(supplied.get(kit).act, Travel);
+        let part = supplied
+            .carried_things(kit)
+            .into_iter()
+            .find(|&thing| supplied.thing_item(thing) == Some(item))
+            .unwrap();
+        let (state, agents) = supplied.snapshot();
+        let mut resumed = Sim::restore(state, agents).unwrap();
+
+        supplied.advance(REPAIR_SCENE_MINUTE);
+        missing.advance(REPAIR_SCENE_MINUTE);
+        resumed.advance(REPAIR_SCENE_MINUTE);
+
+        assert!(supplied.duty_has_power(LATHE));
+        assert!(!missing.duty_has_power(LATHE));
+        assert!(missing.duty_has_power(RANGE));
+        assert!(!missing.feeder_replacement_due());
+        let housing = supplied
+            .s
+            .data
+            .containers
+            .iter()
+            .position(|c| c.key == "reach-feeder-housing")
+            .unwrap();
+        let installed = |sim: &Sim| {
+            sim.things()
+                .iter()
+                .filter(|thing| thing.item == Some(item))
+                .map(|thing| (thing.serial, thing.place))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(installed(&supplied), vec![(part, Place::Stored(housing))]);
+        assert_eq!(installed(&supplied), installed(&resumed));
+        assert!(installed(&missing).is_empty());
+
+        let story = |sim: &Sim| {
+            sim.s
+                .events
+                .iter()
+                .filter(|e| {
+                    matches!(e.payload, Payload::FeederRepair { .. }) && e.kind != "changed shift"
+                })
+                .map(|e| (e.id, e.time, e.kind.clone(), e.parents.clone()))
+                .collect::<Vec<_>>()
+        };
+        let actual = story(&supplied);
+        assert_eq!(actual, story(&resumed));
+        assert!(
+            actual
+                .windows(2)
+                .all(|steps| { steps[0].1 <= steps[1].1 && steps[1].3.contains(&steps[0].0) })
+        );
+        let kinds: Vec<_> = actual.iter().map(|e| e.2.as_str()).collect();
+        assert!(kinds.starts_with(&[
+            "outage",
+            "diagnosed",
+            "part collected",
+            "part installed",
+            "restored"
+        ]));
+        assert!(actual[3].1 > actual[2].1);
+        assert_eq!(kinds.last(), Some(&"work resumed"));
+        let bo_duty = supplied.get(bo).duty.unwrap();
+        assert!(workshop_powered_duty(&supplied.s.data.duties[bo_duty].key));
+        let bo_duty = missing.get(bo).duty.unwrap();
+        assert!(!workshop_powered_duty(&missing.s.data.duties[bo_duty].key));
+        assert_eq!(
+            story(&missing)
+                .iter()
+                .map(|e| e.2.as_str())
+                .collect::<Vec<_>>(),
+            ["outage", "diagnosed", "waiting for part"]
+        );
+
+        missing.advance(1440 + DELIVERY);
+        assert!(missing.feeder_replacement_due());
+        assert!(missing.duty_has_power(RANGE));
+        assert!(!missing.duty_has_power(LATHE));
     }
 }

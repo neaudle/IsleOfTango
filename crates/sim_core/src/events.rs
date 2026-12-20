@@ -37,7 +37,7 @@ impl Outcome {
             | ("boat-assist", "waiting")
             | ("freight", "delayed" | "shift")
             | ("work", "dark")
-            | ("power", "outage")
+            | ("power", "outage" | "waiting for part")
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")
             | ("nature", "scarce")
@@ -71,6 +71,11 @@ pub enum Payload {
     GridPower {
         site: Id,
         serving: bool,
+    },
+    FeederRepair {
+        site: Id,
+        workshop: Id,
+        part: Option<u32>,
     },
     RepairAppreciated {
         regard_delta: i32,
