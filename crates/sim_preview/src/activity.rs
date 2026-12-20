@@ -606,6 +606,40 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
 }
 
+fn in_wash_house(d: &Content, a: &Pose) -> bool {
+    d.rooms[a.room].key == "kitt-wash-house" && matches!(a.act, Act::Rest | Act::Wait)
+}
+
+/// A bather sits in one of the wash-house tubs; one waiting for a tub sits
+/// on the bench by the door.
+pub fn tub(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+    let (d, poses) = (&feed.data, &feed.view.poses);
+    let a = &poses[i];
+    if !in_wash_house(d, a) {
+        return None;
+    }
+    let rank = poses[..i]
+        .iter()
+        .filter(|b| b.room == a.room && b.act == a.act && in_wash_house(d, b))
+        .count();
+    let r = &d.rooms[a.room];
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    let spot = if a.act == Act::Rest {
+        let tubs = crate::furniture::wash_tubs(size);
+        tubs[rank % tubs.len()]
+    } else {
+        crate::furniture::wash_bench(size) + Vec2::new(rank as f32 * 1.1 - 0.5, -0.2)
+    };
+    let yaw = d.yaw(a.room) as f32;
+    let at = center(r) + Quat::from_rotation_y(yaw) * Vec3::new(spot.x, 0., spot.y);
+    let facing = if a.act == Act::Rest {
+        yaw
+    } else {
+        yaw + std::f32::consts::PI
+    };
+    Some((at, std::f64::consts::FRAC_PI_2 - facing as f64))
+}
+
 fn shore_pastime(d: &Content, a: &Pose) -> bool {
     a.act == Act::Personal
         && a.hobby.is_some_and(|h| {

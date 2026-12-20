@@ -22,6 +22,8 @@ pub enum Kind<'a> {
     Public,
     Repair,
     Clinic,
+    /// Kittiwake's wash house: the copper, two tubs and the waiting bench.
+    WashHouse,
 }
 
 pub fn kind(d: &Content, j: usize) -> Kind<'_> {
@@ -39,6 +41,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::Repair
     } else if r.key == "reach-clinic" {
         Kind::Clinic
+    } else if r.key == "kitt-wash-house" {
+        Kind::WashHouse
     } else {
         Kind::Public
     }
@@ -56,6 +60,9 @@ enum Item {
     Bench,
     RepairBench,
     Crate,
+    Copper,
+    Tub,
+    Settle,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -115,6 +122,19 @@ pub const CLINIC_DESK: Vec2 = Vec2::new(6., -2.);
 
 pub fn clinic_chair(slot: usize) -> Vec2 {
     Vec2::new(-8., 1. + slot as f32 * 4.)
+}
+
+/// The wash-house tubs, in the room's frame; bathers sit in them in order.
+pub fn wash_tubs(size: Vec2) -> [Vec2; 2] {
+    [
+        Vec2::new(-size.x * 0.22, -size.y * 0.12),
+        Vec2::new(size.x * 0.06, -size.y * 0.12),
+    ]
+}
+
+/// The waiting bench by the wash-house door.
+pub fn wash_bench(size: Vec2) -> Vec2 {
+    Vec2::new(-size.x * 0.3, size.y / 2. - 1.4)
 }
 
 pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
@@ -211,6 +231,14 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             for i in 0..BENCHES {
                 put(Bench, Vec2::new(bench_x(i), -size.y * 0.38), Vec2::Y);
             }
+        }
+        Kind::WashHouse => {
+            put(Copper, Vec2::new(x - 2.4, -z + 2.), Vec2::Y);
+            for tub in wash_tubs(size) {
+                put(Tub, tub, Vec2::Y);
+            }
+            put(Settle, wash_bench(size), Vec2::NEG_Y);
+            put(Shelf, Vec2::new(x - 1.05, z * 0.35), Vec2::NEG_X);
         }
         Kind::Public | Kind::Repair => {
             // Small inspection rooms only have space for a single bench.
@@ -405,6 +433,37 @@ impl Piece {
                     block(CREAM, 0.96, 2.03, 0., 0.1, 0.82, 0.14);
                     block(ash, 0.75, 2.62, 0., 0.16, 0.36, 0.14);
                 }
+            }
+            Copper => {
+                // A brick firebox under a copper drum, its flue to the roof.
+                let copper = 0xb06a3c;
+                block(0x8e4a3a, 0., 0.5, 0., 2.4, 1., 2.4);
+                block(0x252c30, 0., 0.45, 1.21, 0.9, 0.6, 0.06);
+                block(copper, 0., 1.45, 0., 2.0, 0.9, 2.0);
+                block(0xc98a55, 0., 1.94, 0., 2.1, 0.1, 2.1);
+                block(oak, 0., 2.02, 0., 1.6, 0.06, 1.6);
+                block(iron, 0.6, 3.4, -0.6, 0.4, 2.8, 0.4);
+                block(copper, -1.25, 1.1, 0.5, 0.5, 0.12, 0.12);
+            }
+            Tub => {
+                // A coopered tub: staves round a pale water line.
+                let hoop = 0x4b4f50;
+                block(oak, 0., 0.06, 0., 2.6, 0.12, 1.7);
+                for s in [-1., 1.] {
+                    block(oak, s * 1.25, 0.5, 0., 0.12, 1., 1.7);
+                    block(oak, 0., 0.5, s * 0.8, 2.6, 1., 0.12);
+                    block(hoop, 0., 0.3, s * 0.87, 2.62, 0.08, 0.02);
+                    block(hoop, 0., 0.75, s * 0.87, 2.62, 0.08, 0.02);
+                }
+                block(0x8fb7b4, 0., 0.78, 0., 2.36, 0.04, 1.46);
+            }
+            Settle => {
+                block(oak, 0., 0.45, 0., 3.4, 0.12, 0.8);
+                for s in [-1., 1.] {
+                    block(oak, s * 1.55, 0.22, 0., 0.14, 0.44, 0.7);
+                }
+                block(oak, 0., 0.95, -0.36, 3.4, 0.9, 0.1);
+                block(CREAM, -1.0, 0.56, 0.05, 0.7, 0.1, 0.5);
             }
             Crate => {
                 block(WOOD, 0., 0.55, 0., 1.15, 1.1, 1.15);

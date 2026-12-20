@@ -148,6 +148,8 @@ pub struct Frame {
     pub bulletin_kmh: Option<u64>,
     /// The wind outlook Marit has posted for the current ferry forecast window.
     pub kittiwake_outlook_kmh: Option<u64>,
+    /// Kittiwake's wash house: the copper, the tubs and the bench.
+    pub wash_house: Option<sim_core::wash_house::WashHouseView>,
     pub feuds: Vec<Id>,
     /// The island chronicle, grouped by season, week and day. Shared, and
     /// rebuilt on the sim thread only when the history moves (see `BookCache`).
@@ -700,6 +702,7 @@ impl Frame {
             kittiwake_outlook_kmh: s
                 .kittiwake_outlook_current()
                 .then(|| s.wind_outlook(s.state().clock.now)),
+            wash_house: s.wash_house_view(),
             storm: {
                 let now = s.state().clock.now;
                 s.spell()

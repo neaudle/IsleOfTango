@@ -2576,7 +2576,10 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some((at, h, moving)) = activity::station(feed, i) {
         return (at, Some(h), moving);
     }
-    if let Some((at, h)) = activity::seat(feed, i).or_else(|| activity::shore(feed, i)) {
+    if let Some((at, h)) = activity::seat(feed, i)
+        .or_else(|| activity::shore(feed, i))
+        .or_else(|| activity::tub(feed, i))
+    {
         return (at, Some(h), false);
     }
     if let Some((point, h, walking)) = d.bed_pose(i, a.act, t, (a.end - a.start) as f64) {

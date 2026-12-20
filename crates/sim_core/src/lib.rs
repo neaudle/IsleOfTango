@@ -57,6 +57,7 @@ mod transport;
 mod visits;
 mod voyage;
 mod walk;
+pub mod wash_house;
 mod weather;
 mod wind;
 mod workshop;

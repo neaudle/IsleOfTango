@@ -1263,6 +1263,37 @@ pub fn panel(
             label(&painter, at, &r.name, MINT);
             label(&painter, at + egui::vec2(0., 19.), &status, C::WHITE);
         }
+        if let Some(wash) = f.wash_house.filter(|w| w.room == j)
+            && v.span <= 220.
+            && let Some(at) = project(p + Vec3::Y * 12.)
+        {
+            let name = |id: usize| d.people[id].name.as_str();
+            let hour = f.minute % 1440 / 60;
+            let tubs = sim_core::wash_house::TUBS;
+            let status = match (wash.hot, wash.stoking) {
+                (_, Some(keeper)) => format!("{} is lighting the copper", name(keeper)),
+                (true, None) if wash.tubs >= tubs => format!(
+                    "Copper hot · both tubs taken{}",
+                    match wash.waiting {
+                        0 => String::new(),
+                        n => format!(" · {n} on the bench"),
+                    }
+                ),
+                (true, None) => format!(
+                    "Copper hot · {} of {tubs} tubs free until 9 pm",
+                    tubs - wash.tubs
+                ),
+                (false, None) if wash.lit_by.is_some() => "Copper banked for the night".into(),
+                (false, None) if (13..17).contains(&hour) => {
+                    "Copper cold · keeper not in yet".into()
+                }
+                (false, None) if hour < 13 => "Copper cold · lit after 1 pm".into(),
+                (false, None) => "Copper cold today".into(),
+            };
+            let ink = if wash.hot { GOLD } else { MINT };
+            label(&painter, at, &r.name, MINT);
+            label(&painter, at + egui::vec2(0., 19.), &status, ink);
+        }
         // What goes in and out of the two trade stations, and why one stopped.
         if v.span <= 220.
             && let Some(bench) = f.workbenches.iter().find(|bench| bench.room == j)

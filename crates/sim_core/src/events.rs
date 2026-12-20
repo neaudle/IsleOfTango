@@ -560,6 +560,11 @@ pub enum Payload {
         parts: [u32; 2],
     },
     FerryOutlookPosted,
+    /// The wash house: the copper lit, a soak, a wait or a cold copper,
+    /// with the tubs in use at the time.
+    WashHouse {
+        tubs: u8,
+    },
 }
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

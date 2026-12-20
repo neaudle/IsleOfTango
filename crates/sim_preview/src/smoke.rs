@@ -216,6 +216,11 @@ pub fn rise(
         {
             continue;
         }
+        // The wash-house flue steams while the copper is hot, whoever is in.
+        if let Some(wash) = f.wash_house.filter(|w| chimney.rooms.contains(&w.room)) {
+            lit[c] = wash.hot || wash.stoking.is_some();
+            continue;
+        }
         lit[c] = f.poses.iter().any(|a| {
             chimney.rooms.contains(&a.room)
                 && a.act != Act::Travel

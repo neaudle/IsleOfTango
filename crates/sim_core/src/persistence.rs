@@ -29,6 +29,12 @@ impl Sim {
             return Err("incompatible state".into());
         }
         s.clinic.validate(agents.len())?;
+        let w = &s.wash_house;
+        if w.lit.is_some_and(|(_, i)| i >= agents.len())
+            || w.bathed.iter().chain(&w.waited).any(|&i| i >= agents.len())
+        {
+            return Err("invalid wash house".into());
+        }
         let d = &s.data;
         if s.beds.iter().any(|b| {
             b.room >= d.rooms.len()

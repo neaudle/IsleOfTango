@@ -16,7 +16,7 @@ impl Role {
     pub fn of(r: &Room) -> Self {
         match r.key.as_str() {
             "reach-workshop" | "bay-forge" | "bay-kelp-shed" | "kitt-boatshed"
-            | "kitt-smokehouse" | "alder-grader-shed" => Self::Workshop,
+            | "kitt-smokehouse" | "kitt-wash-house" | "alder-grader-shed" => Self::Workshop,
             "reach-cafe" | "reach-co-op-shop" | "reach-cooperative" | "bay-market"
             | "bay-bakery" | "light-store" | "kitt-store" | "alder-pantry" | "alder-kitchen" => {
                 Self::Shop

@@ -424,6 +424,9 @@ impl Sim {
         if act == Travel {
             self.deliver_hunt(i);
         }
+        if matches!(act, Rest | Personal) {
+            self.finish_at_wash_house(i, act, to);
+        }
         self.pick_up_bulletin(i, to, act == Travel && old != to);
         if act == Travel && old != to && self.get(i).postcard.is_some() {
             self.deliver_postcard(i, to);
@@ -795,6 +798,12 @@ impl Sim {
                 .is_some_and(|why| why.provider == ecology::WILDWATCH)
         {
             return self.observe_wildlife(i, plan);
+        }
+        if plan.why.as_ref().is_some_and(|why| {
+            why.provider == wash_house::BATH || why.provider == wash_house::STOKE
+        }) && self.arrive_at_wash_house(i, plan.clone())
+        {
+            return;
         }
         if self.start_cart_step(i, &plan)
             || self.resume_refit(i, &plan)

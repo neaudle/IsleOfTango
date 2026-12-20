@@ -950,6 +950,9 @@ pub struct State {
     /// The scheduled bulletin issue Marit last checked and posted for the ferry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) kittiwake_posted_issue: Option<Minute>,
+    /// Kittiwake's wash-house copper and who used it today.
+    #[serde(default, skip_serializing_if = "wash_house::WashHouse::is_default")]
+    pub(super) wash_house: wash_house::WashHouse,
     /// Hydroponic grow beds a scenario put on the island; none in the
     /// default world. See `greenhouse.rs`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

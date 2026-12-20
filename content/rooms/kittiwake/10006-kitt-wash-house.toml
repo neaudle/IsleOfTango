@@ -1,0 +1,16 @@
+key = "kitt-wash-house"
+name = "Wash house"
+town = "kittiwake"
+building = "kitt-wash-house"
+parent = "kitt-landing"
+outdoor = false
+width = 20.0
+depth = 14.0
+portal = "door"
+door_x = 0.0
+private = false
+x = 17580.0
+y = 9440.0
+z = 0.0
+capacity = 8
+temperature = 24
