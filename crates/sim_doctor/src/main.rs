@@ -1,6 +1,7 @@
 //! Command line for the behavioural evaluation harness.
 
 use sim_core::ISLAND;
+use sim_doctor::scenario::spec::Spec;
 use sim_doctor::{Config, Error, HungerBounds, Report, Scenario, evaluate};
 use std::process::ExitCode;
 
@@ -14,12 +15,18 @@ sim_doctor: measure a simulated world and report behavioural findings
       [--resident INDEX_OR_NAME | --watch INDEX_OR_NAME [--every 60]] [--json] [--check]
       [--peak-hunger 900] [--hungry-mornings 10] [--far-hungry-mornings 15]
       [--list] [--help | -h]
+  cargo run --release -p sim_doctor -- --spec crates/sim_doctor/scenarios/reach-counter-short.json [--json]
 
 --minutes sets the simulation length in minutes and overrides --days.
 --resident and --watch accept an index or a name (for example, \"Ada Cho\").
 Names ignore case. An exact match wins, otherwise the first partial match is used.
 --timings adds wall-clock metrics to an --against comparison.
 --list prints the available scenarios and exits.
+--spec runs a versioned scenario file (schema 1) twice from its own seed: a matched
+control and the same world with its one condition (stock, weather or social) applied
+from `from` to `until`. It reports where the two runs diverge, which event kinds
+moved and the followed resident's events only one run recorded, all by event ID.
+--spec takes only --json besides; the file holds the seed, people and length.
 --help or -h prints this help and exits.
 
 Measured: activity budget per activity, per-settlement needs, travel legs, social
@@ -39,6 +46,38 @@ Scenarios: baseline, newcomer, storm, outage, isolation.
 Exit code 0 is clean, 1 is findings under --check, 3 is a determinism failure or a
 broken world invariant (listed under `invariants`) and
 2 is a usage error.\n";
+
+/// Runs one scenario file as a matched control and intervention.
+fn run_spec(args: &[String]) -> sim_doctor::Result<ExitCode> {
+    let path = value(args, "--spec", "");
+    if path.is_empty() || path.starts_with('-') {
+        return Err(Error("--spec needs a scenario file".into()));
+    }
+    if let Some(other) = args
+        .iter()
+        .find(|a| a.starts_with('-') && *a != "--spec" && *a != "--json")
+    {
+        return Err(Error(format!(
+            "{other} does not combine with --spec: the scenario file sets the seed, people and length"
+        )));
+    }
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| Error(format!("cannot read scenario file {path:?}: {e}")))?;
+    let paired = Spec::parse(&text)?.plan()?.compare()?;
+    if args.iter().any(|a| a == "--json") {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&paired).map_err(|e| Error(e.to_string()))?
+        );
+    } else {
+        print!("{}", paired.text());
+    }
+    if paired.control.dropped_events > 0 || paired.intervention.dropped_events > 0 {
+        eprintln!("sim_doctor: the paired runs lost events between reads");
+        return Ok(ExitCode::from(3));
+    }
+    Ok(ExitCode::SUCCESS)
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -64,7 +103,8 @@ fn main() -> ExitCode {
 
 /// Every flag the harness understands, so a typo fails loudly instead of
 /// silently running the default scenario.
-const FLAGS: [&str; 20] = [
+const FLAGS: [&str; 21] = [
+    "--spec",
     "--seed",
     "--people",
     "--days",
@@ -97,6 +137,9 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
             "unknown flag {unknown}: expected one of {}",
             FLAGS.join(", ")
         )));
+    }
+    if args.iter().any(|a| a == "--spec") {
+        return run_spec(args);
     }
     let number = |key: &str, default: u64| -> sim_doctor::Result<u64> {
         let text = value(args, key, &default.to_string());

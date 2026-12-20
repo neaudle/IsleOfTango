@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "reach-counter-short",
+  "seed": 7,
+  "people": 91,
+  "length": "1:00:00",
+  "follow": "Eva Holt",
+  "from": "0:06:00",
+  "until": "0:14:00",
+  "condition": { "stock": { "service": "reach-main", "meals": 0 } }
+}

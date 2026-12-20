@@ -33,4 +33,10 @@ Example: the News incident stories for the stalled truck and the missed salt loa
 - **Model:** put the GLB under `crates/sim_preview/assets/models/tango/<group>/`. The [module index](../crates/sim_preview/README.md) lists which Preview module draws which group (for example, `goods.rs` draws counter meals). Add a provenance row to [ASSETS.md](ASSETS.md).
 - **Check:** `cargo test -p sim_preview --bin sim_preview tango_models::tango_models_food -- --exact`. Use the matching `tango_models_*` test for your group.
 
+## 4. Compare a small change in the real simulation
+
+- **Start:** write a scenario file like [`sim_doctor/scenarios/reach-counter-short.json`](../crates/sim_doctor/scenarios/reach-counter-short.json): schema 1, a seed, a resident to follow by exact name, a `D:HH:MM` window and one `stock`, `weather` or `social` condition. The format and its checks live in [`sim_doctor/src/scenario/spec.rs`](../crates/sim_doctor/src/scenario/spec.rs).
+- **Run:** `cargo run --release -p sim_doctor -- --spec crates/sim_doctor/scenarios/reach-counter-short.json` runs a matched control and the intervention, then prints the first divergence, the event kinds that moved and the followed resident's events by event ID.
+- **Check:** `cargo test -p sim_doctor --lib scenario::spec::tests::a_reversible_stock_condition_has_a_matched_control -- --exact`.
+
 To name one of these checks for Validation, see [the testing guide](TESTING.md#naming-a-validation-scenario).

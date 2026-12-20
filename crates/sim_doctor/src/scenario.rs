@@ -5,6 +5,8 @@
 //! fixture through `Sim::new` and then adjust content, or relocate a resident and let
 //! `Sim::restore` rebuild and validate every derived lookup.
 
+pub mod spec;
+
 use crate::Error;
 use sim_core::{Agent, Sim, State};
 use std::fmt::{self, Display, Formatter};
