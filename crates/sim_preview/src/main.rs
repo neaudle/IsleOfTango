@@ -489,6 +489,7 @@ fn capture(
     keys: Res<ButtonInput<KeyCode>>,
     mut exit: MessageWriter<AppExit>,
     feed: Res<Feed>,
+    socks: Query<&Transform, With<landmark::Windsock>>,
 ) {
     let args: Vec<String> = std::env::args().collect();
     *frame += 1;
@@ -501,6 +502,33 @@ fn capture(
     {
         eprintln!("Capture timed out after {CAPTURE_LIMIT_SECS} seconds; exiting with an error.");
         exit.write(AppExit::error());
+        return;
+    }
+    if args.iter().any(|s| s == "--capture-windsock") {
+        let Ok(sock) = socks.single() else {
+            eprintln!("Missing the Kittiwake mast");
+            exit.write(AppExit::error());
+            return;
+        };
+        if *frame == 1 {
+            v.aim = sock.translation - Vec3::Y * 2.;
+            v.focus = v.aim;
+            v.span = 18.;
+            v.zoom = 18.;
+            v.tilt = 0.38;
+            let drift = smoke::drift(&feed);
+            v.yaw = (-drift.y).atan2(drift.x);
+            v.options[8] = false;
+            v.options[10] = false;
+        }
+        if *frame == 36 || *frame == 56 {
+            let path = if *frame == 36 { "target/windsock.png" } else { "target/windsock-later.png" };
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+        }
+        if *frame == 77 {
+            println!("Kittiwake windsock, visible wind {:.0} km/h", water::wind_kmh(&feed));
+            exit.write(AppExit::Success);
+        }
         return;
     }
     if args.iter().any(|s| s == "--capture-finder") {

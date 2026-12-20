@@ -206,11 +206,49 @@ pub struct Beam;
 #[derive(Component)]
 pub struct Windsock;
 
+#[derive(Component)]
+pub struct SockSeam(usize);
+
+const SLEEVES: [&str; 3] = [
+    "models/tango/weather/kittiwake_windsock_1.glb#Scene0",
+    "models/tango/weather/kittiwake_windsock_2.glb#Scene0",
+    "models/tango/weather/kittiwake_windsock_3.glb#Scene0",
+];
+
+fn sock_pitch(wind: f32, seconds: f32, section: usize) -> f32 {
+    let lift = ((wind - 2.) / 32.).clamp(0., 1.);
+    let section = section as f32;
+    let droop = -0.06 - (1. - lift) * (0.42 + 0.22 * section);
+    let ripple = (seconds * (2.1 + 2.7 * lift) - section * 0.82).sin();
+    droop + ripple * (0.02 + 0.05 * lift) * (1. + section * 0.35)
+}
+
+#[test]
+fn windsock_original_exports_and_wind_response() {
+    for path in SLEEVES {
+        let path = path
+            .strip_prefix("models/tango/")
+            .unwrap()
+            .strip_suffix("#Scene0")
+            .unwrap();
+        let asset = crate::tango_models::read(path);
+        assert!((180..=220).contains(&asset.triangles));
+        assert!(asset.min[0] > -0.07 && asset.max[0] > 1. && asset.max[0] < 1.05);
+        assert!(asset.metallic.iter().all(|&m| m == 0.));
+    }
+    for section in 0..3 {
+        assert!(sock_pitch(4., 0., section) < sock_pitch(42., 0., section) - 0.20);
+    }
+    assert!(sock_pitch(4., 0., 2) < sock_pitch(4., 0., 0));
+    assert_ne!(sock_pitch(42., 0., 2), sock_pitch(42., 0.35, 2));
+}
+
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
     let d = &feed.data;
     let ground = &feed.ground;
@@ -234,7 +272,6 @@ pub fn build(
         paint(crate::style::LIMEWASH),
         paint(0x8f8a7f),
     );
-    let orange = paint(0xd8662a);
     if let Some((j, foot)) = tower_site(d, ground) {
         let part = || Part {
             room: j,
@@ -460,21 +497,6 @@ pub fn build(
                 Quat::IDENTITY,
             );
         }
-        let sock = |a: f32, b: f32| {
-            ConicalFrustum {
-                radius_top: 0.5 - b * 0.1,
-                radius_bottom: 0.5 - a * 0.1,
-                height: b - a,
-            }
-            .mesh()
-            .resolution(10)
-            .build()
-        };
-        let segments = [(0., 1.), (1., 2.), (2., 3.)];
-        let meshes_for_sock: Vec<_> = segments
-            .iter()
-            .map(|&(a, b)| meshes.add(sock(a, b)))
-            .collect();
         commands
             .spawn((
                 Windsock,
@@ -483,19 +505,25 @@ pub fn build(
                 part(),
             ))
             .with_children(|pivot| {
-                for (k, (&(a, b), mesh)) in segments.iter().zip(meshes_for_sock).enumerate() {
-                    pivot.spawn((
-                        Mesh3d(mesh),
-                        MeshMaterial3d(if k % 2 == 0 {
-                            orange.clone()
-                        } else {
-                            white.clone()
-                        }),
-                        // Lying along +X, mouth at the mast.
-                        Transform::from_translation(Vec3::X * (a + b) / 2.)
-                            .with_rotation(Quat::from_rotation_z(-FRAC_PI_2)),
-                    ));
-                }
+                pivot.spawn(SceneRoot(server.load(SLEEVES[0])));
+                pivot
+                    .spawn((
+                        SockSeam(1),
+                        Transform::from_translation(Vec3::X),
+                        Visibility::default(),
+                    ))
+                    .with_children(|first| {
+                        first.spawn(SceneRoot(server.load(SLEEVES[1])));
+                        first
+                            .spawn((
+                                SockSeam(2),
+                                Transform::from_translation(Vec3::X),
+                                Visibility::default(),
+                            ))
+                            .with_children(|second| {
+                                second.spawn(SceneRoot(server.load(SLEEVES[2])));
+                            });
+                    });
             });
     }
 }
@@ -602,14 +630,28 @@ pub fn shine(
     beacon: Option<Res<Beacon>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut lights: Query<&mut PointLight, With<BeaconLight>>,
-    mut beams: Query<(&mut Transform, &mut Visibility), (With<Beam>, Without<Windsock>)>,
-    mut socks: Query<&mut Transform, (With<Windsock>, Without<Beam>)>,
+    mut beams: Query<
+        (&mut Transform, &mut Visibility),
+        (With<Beam>, Without<Windsock>, Without<SockSeam>),
+    >,
+    mut socks: Query<
+        (&mut Transform, Option<&SockSeam>),
+        (Or<(With<Windsock>, With<SockSeam>)>, Without<Beam>),
+    >,
 ) {
     let drift = crate::smoke::drift(&feed);
     let heading = (-drift.y).atan2(drift.x);
-    for mut sock in &mut socks {
-        // Stream downwind with a slight sag.
-        let q = Quat::from_rotation_y(heading) * Quat::from_rotation_z(-0.22);
+    let wind = crate::water::wind_kmh(&feed);
+    let seconds = time.elapsed_secs();
+    for (mut sock, seam) in &mut socks {
+        // Root turns downwind; each seam contributes only its relative bend.
+        let q = if let Some(SockSeam(section)) = seam {
+            Quat::from_rotation_z(
+                sock_pitch(wind, seconds, *section) - sock_pitch(wind, seconds, *section - 1),
+            )
+        } else {
+            Quat::from_rotation_y(heading) * Quat::from_rotation_z(sock_pitch(wind, seconds, 0))
+        };
         if sock.rotation != q {
             sock.rotation = q;
         }
