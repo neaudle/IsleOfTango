@@ -52,7 +52,7 @@ The rules:
 
 Known overlaps that were there before this rule and are kept on purpose: `items/equipment/` and `items/trinkets/` both use 0157 to 0161, and `items/supplies/` and `items/trinkets/` both use 0162 and 0163. They load in a fixed order (by the name after the number), and renaming them would shift item ids, so they stay. Do not add new ones.
 
-Update `VILLAGE` in [lib.rs](../crates/sim_core/src/lib.rs) when growing the standard roster. To check that the shipped tree assembles, run from the repository root:
+The default simulation contains the curated roster and two additional civilians per curated resident. Update `AUTHORED_VILLAGE` in [lib.rs](../crates/sim_core/src/lib.rs) if the number of authored profiles changes; [population.rs](../crates/sim_core/src/population.rs) fits the new households into each settlement without adding Icons. To check that the shipped tree assembles, run from the repository root:
 
 ```sh
 python scripts/verify.py unit -p sim_core the_shipped_tree_assembles

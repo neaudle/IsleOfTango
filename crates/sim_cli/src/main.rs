@@ -268,7 +268,7 @@ Simulation
                     as the chronicle prints it), instead of using --days.
   --workers N       Use N worker threads (default available cores, capped at 8).
   --scenario NAME   Select the scenario (default and only option is village).
-  --original        Start with 15 residents instead of 89.
+  --original        Start with 15 residents instead of the default 267.
   --quiet           Hide daily progress and the final timing line.
   --bench           Benchmark several populations with one and N workers.
 

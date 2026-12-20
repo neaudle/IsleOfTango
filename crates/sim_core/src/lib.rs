@@ -31,6 +31,7 @@ mod objects;
 mod outposts;
 mod pastimes;
 mod persistence;
+mod population;
 mod potluck;
 mod production;
 mod room_move;
@@ -83,7 +84,10 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-pub const VILLAGE: usize = 89;
+/// Curated residents, including the only four Icons in the starting roster.
+const AUTHORED_VILLAGE: usize = 89;
+/// The default playable roster, including the seeded civilian households.
+pub const VILLAGE: usize = AUTHORED_VILLAGE * 3;
 /// Smallest batch of due residents whose scoring `Sim::advance` fans out to
 /// rayon when `Sim::parallel` is set; smaller batches are scored on the
 /// calling thread, because tiny batches often cost more to dispatch than to

@@ -19,10 +19,31 @@ impl Sim {
         data.add_outposts(&network, &ground);
         data.add_sea_rooms(&ground);
         data.add_households();
-        data.resolve().unwrap();
         assert!(n >= 15);
+        if n > AUTHORED_VILLAGE {
+            data.add_civilian_households(seed, &ground);
+            // Resolve the complete playable roster before truncating test
+            // scenarios; names and friend IDs stay stable across roster sizes.
+            data.add_households();
+        }
+        data.resolve().unwrap();
         data.people.truncate(n);
-        if n >= VILLAGE {
+        if (AUTHORED_VILLAGE + 1..VILLAGE).contains(&n) {
+            data.containers
+                .retain(|container| container.owner.is_none_or(|owner| owner < n));
+            let (original, added) = data.people.split_at_mut(AUTHORED_VILLAGE);
+            for p in added {
+                if p.friend >= n {
+                    p.friend = original
+                        .iter()
+                        .find(|known| known.machine.is_none() && known.job == p.job)
+                        .expect("each added trade has an authored resident")
+                        .id;
+                }
+            }
+            data.resolve().unwrap();
+        }
+        if n >= AUTHORED_VILLAGE {
             for i in 0..data.objects.len() {
                 let town = data.district(data.objects[i].room);
                 data.objects[i].slots = data.settlements[town].full_slots;
