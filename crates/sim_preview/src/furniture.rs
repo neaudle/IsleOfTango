@@ -412,6 +412,10 @@ mod tests {
                     Vec2::new(r.door_x as f32, size.y / 2. - 1.5),
                     Vec2::new(gap, 3.),
                 )
+            } else if crate::interior::open_station(d, j) {
+                // An open bench station has no walls or door: its worker steps
+                // up from the open front, which must stay as clear as a door.
+                Rect::from_center_size(Vec2::new(0., size.y / 2. - 1.5), Vec2::new(3., 3.))
             } else {
                 Rect::from_center_size(Vec2::ZERO, Vec2::new(2.4, 8.))
             };
