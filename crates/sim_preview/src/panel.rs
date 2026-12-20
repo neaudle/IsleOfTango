@@ -1048,9 +1048,8 @@ pub fn panel(
                     v.island();
                 }
                 {
-                    let on = &mut watch.news;
                     watch.island_life_button(ui);
-                    ui.toggle_value(on, "News")
+                    ui.toggle_value(&mut watch.news, "News")
                         .on_hover_text("What is happening on the island now");
                     ui.toggle_value(&mut watch.chronicle.open, "Chronicle")
                         .on_hover_text("The island's history by season, week and day");
