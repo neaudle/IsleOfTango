@@ -2037,6 +2037,8 @@ for (i, verb, peer) in moments {
         } else if let Some(duty) = pose.duty.and_then(|duty| d.duties.get(duty)) {
             ui.label("is working:");
             ui.label(&duty.name);
+        } else if let Some(exercise) = pose.exercise {
+            ui.label(exercise.caption());
         } else if pose.act == Act::Personal
             && let Some(hobby) = pose.hobby.and_then(|hobby| d.hobby_list.get(hobby))
         {
@@ -2152,6 +2154,15 @@ if show_trip {
             }
         });
     }
+}
+if !f.exercise_history.is_empty() {
+    egui::CollapsingHeader::new("Recent exercise")
+        .default_open(f.poses[i].exercise.is_some())
+        .show(ui, |ui| {
+            for event in &f.exercise_history {
+                ui.label(format!("{} · {}", time_of_day(event.time), event.detail));
+            }
+        });
 }
 if let Some(event) = failure {
     ui.colored_label(GOLD, why::blocked_action(&event.detail));

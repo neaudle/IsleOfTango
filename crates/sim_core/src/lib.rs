@@ -50,6 +50,7 @@ mod supply;
 pub use supply::{
     FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter,
 };
+pub mod exercise;
 pub mod field_game;
 mod surge;
 pub mod table_game;

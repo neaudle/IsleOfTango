@@ -279,6 +279,9 @@ impl Sim {
                 a.emotion /= 2;
             }
         }
+        if let Some(kind) = exercise::active(self.get(i)) {
+            self.finish_exercise(i, kind, d);
+        }
         // What the minutes just spent leave behind in the hands, in the skill,
         // and in the belief in it. A trade is only ever added to; the belief
         // moves both ways, and it is the leisure of the day that builds it.
@@ -785,6 +788,11 @@ impl Sim {
                 self.note_open_ground(i, here, o);
             }
             return;
+        }
+        match plan.why.as_ref().map(|why| why.provider.as_str()) {
+            Some(exercise::OFFER) => return self.begin_exercise(i, plan),
+            Some(exercise::RECOVERY) => return self.begin_exercise_recovery(i),
+            _ => {}
         }
         if plan
             .why

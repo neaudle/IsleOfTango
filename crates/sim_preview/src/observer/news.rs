@@ -111,6 +111,13 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             d.rooms[pose.room].name
         );
     }
+    if let Some(exercise) = pose.exercise {
+        return match exercise {
+            sim_core::exercise::Exercise::Run => "is running the ridge path",
+            sim_core::exercise::Exercise::Workout => "is doing squats at Hill path",
+        }
+        .into();
+    }
     let room = |r: usize| d.rooms.get(r).map_or("somewhere unrecorded", |r| &r.name);
     let partner = pose
         .partner

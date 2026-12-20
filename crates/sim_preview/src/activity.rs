@@ -524,6 +524,8 @@ pub fn swing(
         } else if a.load.is_some() && a.hand_object.is_none() {
             // Both arms round the coil or drum, walking or set down.
             -0.75
+        } else if a.exercise == Some(sim_core::exercise::Exercise::Workout) {
+            -1.35 * squat(now, a.start)
         } else if w && (*side < 0. || grip_pose(d, a, w).is_none()) {
             walking.1.get(*i).map_or(0., |phase| phase.arm(*side))
         } else {
@@ -545,6 +547,10 @@ pub fn swing(
 /// Which residents the movement system found walking this frame.
 #[derive(Resource, Default)]
 pub struct Walking(pub Vec<bool>, pub(crate) Vec<crate::gait::Frame>);
+
+pub fn squat(now: f32, start: u64) -> f32 {
+    (1. - ((now - start as f32) * std::f32::consts::TAU * 0.65).cos()) * 0.5
+}
 
 pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visibility)>) {
     let raining = crate::ambient::raining(&feed.view);

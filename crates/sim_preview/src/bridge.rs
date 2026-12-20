@@ -17,6 +17,7 @@ pub enum Cmd {
 pub struct Pose {
     pub clinic: Option<sim_core::ClinicRole>,
     pub wildwatch: Option<usize>,
+    pub exercise: Option<sim_core::exercise::Exercise>,
     pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
     pub potluck_place: Option<usize>,
@@ -141,6 +142,7 @@ pub struct Frame {
     /// The relay yard's cable stand and the cooperative's net loft.
     pub workbenches: Vec<crate::workbenches::Bench>,
     pub events: Vec<Event>,
+    pub exercise_history: Vec<Event>,
     pub boat_assists: Vec<sim_core::BoatAssist>,
     pub workshop_news: Option<sim_core::Moment>,
     pub focus: (Id, Agent),
@@ -435,6 +437,7 @@ impl Frame {
                 Pose {
                     clinic: s.clinic_role(p.id),
                     hunt: s.hunt_stage(p.id),
+                    exercise: sim_core::exercise::active(a),
                     wildwatch: match a.act {
                         Act::Travel => a
                             .plan
@@ -690,6 +693,18 @@ impl Frame {
                     m.what != "sledge-refit/deliver" || s.state().clock.now < m.time + 3 * 1440
                 })
                 .cloned(),
+            exercise_history: s
+                .state()
+                .events
+                .iter()
+                .rev()
+                .filter(|e| {
+                    e.system == sim_core::exercise::OFFER
+                        && (e.actor == selected || e.peer == Some(selected))
+                })
+                .take(4)
+                .cloned()
+                .collect(),
             focus: (selected, s.get(selected).clone()),
             why: s.why(selected),
             needs: {

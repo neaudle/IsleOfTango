@@ -12,6 +12,7 @@ pub(crate) struct Cursor {
 pub(crate) struct Frame {
     pub phase: f32,
     pub hip: f32,
+    pub running: bool,
 }
 
 impl Cursor {
@@ -19,7 +20,11 @@ impl Cursor {
         if !walking {
             self.previous = None;
             self.phase = 0.25;
-            return Frame { phase: 0.25, hip };
+            return Frame {
+                phase: 0.25,
+                hip,
+                running: false,
+            };
         }
         let cycle = (4.0 * travel(hip) * base_scale).max(0.35);
         match self.previous.replace(at) {
@@ -34,6 +39,7 @@ impl Cursor {
         Frame {
             phase: self.phase,
             hip,
+            running: false,
         }
     }
 }
@@ -49,25 +55,42 @@ impl Frame {
     /// rigid whole-leg part; this is not full terrain-aware inverse kinematics.
     pub fn foot(self, side: f32) -> (f32, f32) {
         let p = (self.phase + if side < 0. { 0.5 } else { 0. }).fract();
-        let (offset, swing) = if p < 0.5 {
-            (1. - p * 4., 0.)
+        let stance = if self.running { 0.35 } else { 0.5 };
+        let (offset, swing) = if p < stance {
+            (1. - 2. * p / stance, 0.)
         } else {
-            let u = (p - 0.5) * 2.;
+            let u = (p - stance) / (1. - stance);
             (
                 2. * u * u * (3. - 2. * u) - 1.,
                 (std::f32::consts::PI * u).sin(),
             )
         };
         let hip = self.hip.max(0.2);
-        let angle = -(offset * travel(hip) / hip).asin();
+        let reach = if self.running {
+            0.52
+        } else {
+            travel(hip) / hip
+        };
+        let angle = -(offset * reach).asin();
         // Keep the nominal sole on the ground and give a rigid toe some
         // clearance at the extremes of its arc.
         let y = hip * (angle.cos() - 1.) + angle.sin().abs() * hip * 0.12;
-        (angle, y + swing * hip * 0.16)
+        let lift = if self.running { 0.4 } else { 0.16 };
+        (angle, y + swing * hip * lift)
     }
 
     pub fn arm(self, side: f32) -> f32 {
-        -self.foot(side).0 * 0.68
+        if self.running {
+            -0.28 - self.foot(side).0 * 1.15
+        } else {
+            -self.foot(side).0 * 0.68
+        }
+    }
+
+    pub fn flight(self) -> f32 {
+        let step = (2. * self.phase).fract();
+        let airborne = ((step - 0.7) / 0.3).max(0.);
+        (std::f32::consts::PI * airborne).sin() * self.hip * 0.16
     }
 }
 

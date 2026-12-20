@@ -164,6 +164,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Leisure,
     &TableGame,
     &FieldFootball,
+    &ExerciseBreak,
     &Festival,
     &Company,
     &Errands,
@@ -480,6 +481,28 @@ impl Provider for Leisure {
                 Personal,
                 town.gather,
                 60 + noise + p.social / 4,
+                None,
+            );
+        }
+    }
+}
+
+struct ExerciseBreak;
+impl Provider for ExerciseBreak {
+    fn name(&self) -> &'static str {
+        exercise::OFFER
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if !cx.bedtime && sim.exercise_recovery(cx.i) {
+            out.provider = exercise::RECOVERY;
+            out.add(Need::Ease, Rest, cx.a.room, 175, None);
+        } else if let Some((room, appeal)) = sim.exercise_offer(cx.i) {
+            out.add(
+                Need::Play,
+                Personal,
+                room,
+                45 + cx.noise + cx.a.mood + appeal,
                 None,
             );
         }

@@ -388,6 +388,30 @@ fn main() {
         }
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = arg_after(&given, "--capture-exercise") {
+        use sim_core::exercise::{Exercise, active};
+        let kind = match stage {
+            "run" => Exercise::Run,
+            "workout" => Exercise::Workout,
+            _ => {
+                eprintln!("Unknown exercise scene {stage}");
+                std::process::exit(1);
+            }
+        };
+        let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
+        let found = (4..=8 * 1440).step_by(4).find(|&minute| {
+            sim.advance(minute);
+            (600..=1170).contains(&(minute % 1440))
+                && sim.active_residents().any(|p| {
+                    let a = sim.get(p.id);
+                    a.start < minute && minute < a.end && active(a) == Some(kind)
+                })
+        });
+        let Some(minute) = found else {
+            eprintln!("Exercise scene {stage} was not reached");
+            std::process::exit(1);
+        };
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-field-game") {
         use sim_core::field_game::FieldPhase;
         let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
@@ -1391,6 +1415,17 @@ fn capture(
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len())
         .or_else(|| keepsakes::capture_resident(&feed.data, keepsake_shot?));
+    if let Some(stage) = arg_after(&args, "--capture-exercise") {
+        use sim_core::exercise::Exercise;
+        let kind = if stage == "run" {
+            Exercise::Run
+        } else {
+            Exercise::Workout
+        };
+        resident = feed.view.poses.iter().position(|a| {
+            a.exercise == Some(kind) && (a.start + 1..a.end).contains(&feed.view.minute)
+        });
+    }
     let cart_shot = arg_after(&args, "--capture-cart-assembly");
     if cart_shot == Some("freight-road") {
         resident = feed.view.cart_freight.as_ref().and_then(|cart| {
@@ -2603,6 +2638,31 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     {
         return (pier.head() + Vec3::new(1.9, 0., 0.8), Some(0.), false);
     }
+    if let Some(kind) = a.exercise {
+        use sim_core::exercise::Exercise;
+        let t = progress(f, a);
+        if kind == Exercise::Run
+            && let Some(turn) = sim_core::exercise::ridge_turn(d, a.room)
+        {
+            let (from, to, u) = if t < 0.5 {
+                (a.room, turn, t * 2.)
+            } else {
+                (turn, a.room, t * 2. - 1.)
+            };
+            let (point, h) = d.leg(from, to).sample(u);
+            let side = a
+                .partner
+                .filter(|&j| f.poses[j].exercise == Some(kind))
+                .map_or(0., |j| if i < j { -0.55 } else { 0.55 });
+            let offset = Vec3::new(-h.sin() as f32, 0., h.cos() as f32)
+                * side
+                * (std::f64::consts::PI * u).sin() as f32;
+            return (world(point) + offset, Some(h), true);
+        }
+        let angle = i as f32 * 2.39996;
+        let spot = world(d.anchor(a.room)) + 3. * Vec3::new(angle.cos(), 0., angle.sin());
+        return (spot, Some(angle as f64), false);
+    }
     if a.act == Act::Travel {
         if let Some(ride) = freight::ride_pose(feed, i)
             .or_else(|| services::ride_pose(feed, i))
@@ -2809,8 +2869,9 @@ fn animate(
             }
         });
         let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
-        walk.1
-            .push(cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, base));
+        let mut step = cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, base);
+        step.running = feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run);
+        walk.1.push(step);
     }
     for (Figure(i), mut tr, mut vis) in &mut people {
         let i = *i;
@@ -2855,6 +2916,11 @@ fn animate(
             .map(|_| 1.)
             .or_else(|| dining_settle(&feed, a));
         let (pitch, h) = match a.act {
+            _ if walk.1[i].running => (0.26, walk.1[i].flight()),
+            _ if a.exercise.is_some() => {
+                let bend = activity::squat(now, a.start);
+                (0.3 * bend, -0.22 * bend)
+            }
             _ if relay || walking || settle.is_some() => (0.0, 0.0),
             _ if salvaging => (0., 0.),
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
@@ -2926,6 +2992,7 @@ fn animate(
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
+            _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,
             _ => 0.,
         };

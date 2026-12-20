@@ -7,6 +7,7 @@ impl Sim {
         let a = self.get(j);
         let now = self.s.clock.now;
         !self.on_field(j)
+            && exercise::active(a).is_none()
             && !self
                 .table_game()
                 .is_some_and(|g| g.status.live() && g.players.contains(&Some(j)))

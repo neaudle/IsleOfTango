@@ -199,6 +199,7 @@ impl Sim {
                 target: p.home,
                 crossing: None,
                 activity_reason: None,
+                last_exercise_day: None,
                 wildwatch_day: None,
                 hunt_attempt_day: None,
                 hunt_cargo: None,

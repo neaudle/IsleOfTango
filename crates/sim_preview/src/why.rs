@@ -44,6 +44,7 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
         }
         Act::Personal => {
             match o.why.as_ref().map(|why| why.provider.as_str()) {
+                Some(sim_core::exercise::OFFER) => return format!("exercise {at}"),
                 Some(sim_core::field_game::OFFER) => return format!("play football {at}"),
                 Some(sim_core::table_game::OFFER) => {
                     return format!("play noughts and crosses {at}");
@@ -195,6 +196,9 @@ pub fn act_word(act: Act) -> &'static str {
 
 /// Name the activity actually in progress, not the resident's next plan.
 fn live_activity(d: &Content, a: &Agent) -> String {
+    if let Some(exercise) = sim_core::exercise::active(a) {
+        return exercise.caption().into();
+    }
     if a.act == Act::Personal {
         if let Some(chore) = a.chore_run.and_then(|k| d.chores.get(k)) {
             // A keepsake is shown to someone: say who.
@@ -239,6 +243,8 @@ pub fn progress_label(
         } else {
             format!("Heading to {there} · {left} min left")
         }
+    } else if let Some(exercise) = sim_core::exercise::active(a) {
+        format!("{} · {left} min left", exercise.caption())
     } else {
         let activity = live_activity(d, a);
         format!("{activity} at {here} · {left} min left")

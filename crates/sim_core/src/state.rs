@@ -590,6 +590,8 @@ pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wildwatch_day: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_exercise_day: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hunt_attempt_day: Option<u64>,
     /// The successful harvest event for the undelivered cargo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
