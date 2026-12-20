@@ -417,6 +417,11 @@ impl Book {
             .flat_map(|w| &w.days)
             .flat_map(|d| &d.entries)
     }
+    /// What led to a moment and what came of it, as the day ledger kept it
+    /// when the events were still in the ring.
+    pub fn chain(&self, event: u64, time: Minute) -> Option<&sim_core::history::Chain> {
+        self.day(time / DAY)?.record.as_ref()?.chain(event)
+    }
     /// A kept moment by its event id.
     pub fn moment(&self, event: u64) -> Option<&Entry> {
         self.entries().find(|e| e.event == event)

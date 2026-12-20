@@ -667,6 +667,9 @@ fn moment(
             }
         }
     });
+    ui.add_space(4.);
+    let rec = Record::new(b, &feed.view.events);
+    kept_chain(ui, d, b, &rec, e.event, e.time, &mut go);
     let others: Vec<&Entry> = b
         .of_person(e.actor)
         .into_iter()
@@ -1045,6 +1048,68 @@ fn linked(ui: &mut egui::Ui, d: &Content, h: &find::Hit, go: &mut Option<Go>) {
     });
 }
 
+/// One step of a chain the day ledger kept: when, why, what (a link while
+/// the event is still in the record), who and where.
+fn kept_step(
+    ui: &mut egui::Ui,
+    d: &Content,
+    rec: &Record,
+    s: &sim_core::history::Step,
+    go: &mut Option<Go>,
+) {
+    ui.horizontal_wrapped(|ui| {
+        ui.weak(book::clock(s.time));
+        if s.why.typed() {
+            ui.label(RichText::new(s.why.phrase()).small().color(GOLD));
+        }
+        if rec.hit(s.event).is_some() {
+            if ui
+                .link(&s.said)
+                .on_hover_text(format!("Event #{} · open it", s.event))
+                .clicked()
+            {
+                *go = Some(Go::Page(Page::Event(s.event)));
+            }
+        } else {
+            ui.label(&s.said)
+                .on_hover_text("Kept in words with the day's record; the event itself has gone");
+        }
+        let who = d.people.get(s.actor).map_or("someone", |p| p.name.as_str());
+        ui.weak(format!("{who} · {}", room_name(d, s.room)));
+    });
+}
+
+/// What led to a moment and what came of it, as its day's record kept them.
+/// Returns false when the day kept no chain for it.
+fn kept_chain(
+    ui: &mut egui::Ui,
+    d: &Content,
+    b: &Book,
+    rec: &Record,
+    event: u64,
+    time: sim_core::Minute,
+    go: &mut Option<Go>,
+) -> bool {
+    let Some(c) = b.chain(event, time) else {
+        return false;
+    };
+    ui.strong("What led to this");
+    if c.earlier {
+        ui.weak("…after earlier steps the record no longer holds:");
+    }
+    for s in &c.before {
+        kept_step(ui, d, rec, s, go);
+    }
+    if !c.after.is_empty() {
+        ui.add_space(4.);
+        ui.strong("What came of it");
+        for s in &c.after {
+            kept_step(ui, d, rec, s, go);
+        }
+    }
+    true
+}
+
 /// One event with its recorded causes and what came of it.
 fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Option<Go> {
     let mut go = None;
@@ -1116,6 +1181,12 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
         }
     });
     ui.add_space(4.);
+    if rec.causes(id).is_none() && kept_chain(ui, d, b, &rec, id, h.time, &mut go) {
+        // The ring has let it go, but its day kept the chain in words.
+        ui.add_space(2.);
+        ui.weak("These events have left the detailed record; the day's record kept them in words.");
+        return go;
+    }
     ui.strong("What led to this");
     match rec.causes(id) {
         None => {

@@ -409,6 +409,71 @@ pub const DAYS_KEEP: usize = 4 * (SEASON / 1440) as usize;
 /// The busiest residents and places a closed day keeps.
 const DAY_TOP: usize = 3;
 
+/// The most cause chains one day keeps, and how many steps each keeps before
+/// and after its moment.
+pub const DAY_CHAINS: usize = 16;
+pub const CHAIN_BEFORE: usize = 4;
+pub const CHAIN_AFTER: usize = 3;
+
+/// One event in a kept cause chain, worded when it was still in the ring so
+/// the chain reads after the event itself has gone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Step {
+    pub event: u64,
+    pub time: Minute,
+    pub actor: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer: Option<Id>,
+    pub room: Id,
+    /// How the event after it in the chain names it as a cause.
+    #[serde(default)]
+    pub why: Why,
+    /// The event's own first clause, or its system and kind in words.
+    pub said: String,
+}
+impl Step {
+    fn of(e: &Event, why: Why) -> Self {
+        let said = e.detail.split('|').next().unwrap_or("").trim();
+        Self {
+            event: e.id,
+            time: e.time,
+            actor: e.actor,
+            peer: e.peer,
+            room: e.room,
+            why,
+            said: if said.is_empty() {
+                format!("{} {}", e.system, e.kind).replace(['-', '_', '/'], " ")
+            } else {
+                said.to_string()
+            },
+        }
+    }
+}
+
+/// What led to one remembered moment and what came straight of it, captured
+/// while those events were still in the ring.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Chain {
+    /// The moment's own event.
+    pub event: u64,
+    pub mark: Mark,
+    /// Its causes, oldest first, ending with the direct cause.
+    pub before: Vec<Step>,
+    /// Whether the record held earlier causes than `before` shows.
+    #[serde(default)]
+    pub earlier: bool,
+    /// Events that named it as a cause, oldest first.
+    #[serde(default)]
+    pub after: Vec<Step>,
+}
+impl Chain {
+    /// Which chain a full day gives up first: a first-time moment before
+    /// anything else, then the shortest.
+    fn rank(&self) -> (bool, usize) {
+        (self.mark != Mark::First, self.before.len())
+    }
+}
+
 /// One island day, counted from every logged event as it is noted, so the
 /// summary survives after the events themselves leave the bounded log.
 /// Nothing here is estimated: each figure is a count of recorded events.
@@ -444,10 +509,32 @@ pub struct DayRecord {
     /// The day has ended and been trimmed.
     #[serde(default)]
     pub closed: bool,
+    /// The day's notable cause chains, in time order, at most [`DAY_CHAINS`].
+    /// Not folded into weeks or seasons: each belongs to its moment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chains: Vec<Chain>,
 }
 impl DayRecord {
     pub fn moments(&self) -> u32 {
         self.marks.values().sum()
+    }
+    /// The kept cause chain of a moment on this day.
+    pub fn chain(&self, event: u64) -> Option<&Chain> {
+        self.chains.iter().find(|c| c.event == event)
+    }
+    /// Keep a chain, giving up the day's least telling one when full.
+    fn keep_chain(&mut self, c: Chain) {
+        if self.chains.len() >= DAY_CHAINS {
+            let Some((i, worst)) = self.chains.iter().enumerate().min_by_key(|(_, c)| c.rank())
+            else {
+                return;
+            };
+            if worst.rank() >= c.rank() {
+                return;
+            }
+            self.chains.remove(i);
+        }
+        self.chains.push(c);
     }
     /// Add another day's counts to this one (for a week or season).
     pub fn fold(&mut self, o: &DayRecord) {
@@ -736,6 +823,16 @@ impl History {
             .get(day.checked_sub(first)? as usize)
             .filter(|d| d.day == day)
     }
+    fn day_mut(&mut self, day: u64) -> Option<&mut DayRecord> {
+        let first = self.days.front()?.day;
+        self.days
+            .get_mut(day.checked_sub(first)? as usize)
+            .filter(|d| d.day == day)
+    }
+    /// The kept cause chain of a moment, from its day's record.
+    pub fn chain_of(&self, event: u64, time: Minute) -> Option<&Chain> {
+        self.day(time / 1440)?.chain(event)
+    }
     /// Hold a place's nickname up against its current character. A name stands
     /// while its own trait is still alive here and is not outweighed two to one
     /// by another; otherwise the place takes the name of its strongest
@@ -927,6 +1024,67 @@ impl History {
 }
 
 impl Sim {
+    /// Settle a freshly logged event into the day ledger's cause chains while
+    /// its causes are still in the ring: if it named a kept moment as a cause
+    /// it becomes part of that moment's aftermath, and if it became a moment
+    /// itself its chain of causes is worded and kept with its day.
+    pub(crate) fn remember_chain(&mut self, id: u64) {
+        let Some(e) = self.s.event(id) else { return };
+        let moment = self
+            .s
+            .history
+            .chronicle
+            .back()
+            .filter(|m| m.event == id)
+            .map(|m| m.mark);
+        // Aftermath: what the moment's own actor did next is routine unless
+        // the writer said why, or it was itself worth remembering.
+        let mut after = Vec::new();
+        for c in e.causes() {
+            let Some(p) = self.s.event(c.event) else {
+                continue;
+            };
+            if c.why.typed() || p.actor != e.actor || moment.is_some() {
+                after.push((p.time / 1440, p.id, Step::of(e, c.why)));
+            }
+        }
+        for (day, parent, step) in after {
+            if let Some(ch) = self
+                .s
+                .history
+                .day_mut(day)
+                .and_then(|d| d.chains.iter_mut().find(|c| c.event == parent))
+                .filter(|ch| ch.after.len() < CHAIN_AFTER)
+            {
+                ch.after.push(step);
+            }
+        }
+        let Some(mark) = moment else { return };
+        let (ids, lost) = Lookup::chain(&*self, id);
+        if ids.len() < 2 {
+            return;
+        }
+        // `ids` runs from the earliest kept cause to this event.
+        let skip = (ids.len() - 1).saturating_sub(CHAIN_BEFORE);
+        let mut before = Vec::new();
+        for w in ids.windows(2).skip(skip) {
+            let (Some(cause), Some(next)) = (self.s.event(w[0]), self.s.event(w[1])) else {
+                continue;
+            };
+            before.push(Step::of(cause, next.cause(w[0]).why));
+        }
+        let chain = Chain {
+            event: id,
+            mark,
+            before,
+            earlier: lost || skip > 0,
+            after: vec![],
+        };
+        let day = self.s.clock.now / 1440;
+        if let Some(d) = self.s.history.day_mut(day) {
+            d.keep_chain(chain);
+        }
+    }
     /// A place as the island now speaks of it: its nickname if it has earned one.
     pub fn storied_name(&self, room: Id) -> String {
         let plain = self
@@ -1143,6 +1301,44 @@ mod tests {
         assert_eq!(h.days.back().unwrap().day, 500);
         assert_eq!(h.days.front().unwrap().day, 500 + 1 - DAYS_KEEP as u64);
         assert!(h.day(3).is_none());
+    }
+
+    #[test]
+    fn a_moments_causes_stay_readable_after_its_events_leave_the_ring() {
+        let mut sim = Sim::new(42, VILLAGE);
+        while sim.s.stats.events < causes::RING as u64 * 2 {
+            sim.advance(sim.s.clock.now + 360);
+        }
+        let oldest = sim.s.events.front().unwrap().id;
+        let h = sim.history();
+        let gone: Vec<&Chain> = h
+            .days
+            .iter()
+            .flat_map(|d| &d.chains)
+            .filter(|c| c.event < oldest)
+            .collect();
+        assert!(!gone.is_empty(), "some chain outlived its events");
+        for d in &h.days {
+            assert!(d.chains.len() <= DAY_CHAINS);
+            for c in &d.chains {
+                assert!(!c.before.is_empty() && c.before.len() <= CHAIN_BEFORE);
+                assert!(c.after.len() <= CHAIN_AFTER);
+                assert!(c.before.windows(2).all(|w| w[0].event < w[1].event));
+                assert!(
+                    c.before
+                        .iter()
+                        .all(|s| s.event < c.event && !s.said.is_empty())
+                );
+                assert!(c.after.iter().all(|s| s.event > c.event));
+            }
+        }
+        // The kept chain is found from the moment alone, its causes in words.
+        let c = gone[0];
+        let m = h.chronicle.iter().find(|m| m.event == c.event);
+        if let Some(m) = m {
+            assert_eq!(h.chain_of(m.event, m.time), Some(c));
+        }
+        assert!(sim.s.event(c.before.last().unwrap().event).is_none());
     }
 
     #[test]

@@ -731,6 +731,8 @@ impl Sim {
         if let Some(e) = s.events.back() {
             s.history.note(e);
         }
+        self.remember_chain(id);
+        let s = &mut self.s;
         if s.events.len() > causes::RING {
             s.events.pop_front();
         }
