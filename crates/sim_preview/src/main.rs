@@ -922,12 +922,15 @@ fn main() {
                 )
                     .chain(),
                 wildlife::animate,
-                ambient::rain,
-                ambient::sway,
-                ambient::surge,
-                ambient::dampen,
-                ambient::drift_clouds,
-                ambient::tint,
+                (
+                    ambient::rain,
+                    ambient::sway,
+                    ambient::surge,
+                    ambient::dampen,
+                    ambient::drift_clouds,
+                    ambient::tint,
+                )
+                    .chain(),
                 pip::follow,
                 atmosphere,
                 capture,
