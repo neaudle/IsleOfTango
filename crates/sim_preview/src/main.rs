@@ -1756,6 +1756,36 @@ fn capture(
             }
         }
     }
+    if let Some(section) = arg_after(&args, "--capture-island-life") {
+        if *frame == 1 {
+            use observer::island_life::IslandSection::*;
+            let section = match section {
+                "supplies" => Supplies,
+                "harvests" => Harvests,
+                "work" => Work,
+                "households" => Households,
+                "weather" => Weather,
+                _ => {
+                    eprintln!("Unknown Island life section: {section}");
+                    exit.write(AppExit::error());
+                    return;
+                }
+            };
+            watch.island_life.open(section);
+            if args.iter().any(|s| s == "--island-life-max") {
+                let _ = feed.input.try_send(Cmd::Rate(u32::MAX));
+            }
+        }
+        if *frame == 60 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/island-life.png"));
+        }
+        if *frame == 90 {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
     // `--capture-chronicle` opens the island chronicle and shoots it, on its
     // overview, the latest incident (with `--chronicle-incident`) or (with
     // `--chronicle-day`) the latest whole day, paused or

@@ -91,6 +91,13 @@ SCENES = {
     # Seed 42's first shared favor (about 08:01): live, then after it ends.
     "news-now": (42, 490, ["--capture-news", "--news-show", "now"], "news.png"),
     "news-then": (42, 520, ["--capture-news", "--news-show", "then"], "news.png"),
+    "island-life-supplies": (42, 12240, ["--capture-island-life", "supplies"], "island-life.png"),
+    "island-life-harvests": (42, 12240, ["--capture-island-life", "harvests"], "island-life.png"),
+    "island-life-work": (42, 12240, ["--capture-island-life", "work"], "island-life.png"),
+    "island-life-households": (42, 12240, ["--capture-island-life", "households"], "island-life.png"),
+    "island-life-weather-max": (
+        42, 12240, ["--capture-island-life", "weather", "--island-life-max"], "island-life.png"
+    ),
     # The island chronicle after eight days: a finished week, the week under
     # way and its notable moments; the latest finished day; and the overview
     # while the island runs at Max (crates/sim_preview/src/observer/chronicle.rs).

@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub(crate) mod browse;
 pub(crate) mod chronicle;
 mod director;
+pub(crate) mod island_life;
 mod news;
 mod road_story;
 mod salt_story;
@@ -29,6 +30,7 @@ pub(crate) fn news_lines(d: &sim_core::Content, events: &[sim_core::Event]) -> V
 #[derive(Resource, Default)]
 pub struct Watch {
     pub news: bool,
+    pub(crate) island_life: island_life::Overview,
     /// The island chronicle window, including its physical logbook.
     pub(crate) chronicle: chronicle::Chronicle,
     pub marks: Vec<usize>,
@@ -507,6 +509,7 @@ pub fn ui(
         watch.saved = (watch.marks.clone(), watch.rooms.clone());
     }
 
+    island_life::window(ctx, &feed, v, &mut watch);
     if v.quiet_ui {
         return Ok(());
     }

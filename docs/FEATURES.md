@@ -127,6 +127,10 @@ affect choices. They do not force attendance or interrupt a duty in progress.
 - **Island** zooms out to the continuous 3D island; **Chart** opens the 2D map.
   The town terrain has tapered coastlines, and Kettle Reach has a detailed
   harbor, pier, and repair shed.
+- **Island life** groups local supplies, harvest conditions, work and repairs,
+  households and weather. Filter by settlement, visit the rooms and people
+  involved, or open a recorded account in Chronicle when one is available.
+  Resident and room inspectors show their own related facts under **Island life here**.
 - **News** shows notable recent events and a census; its **Auto camera** picks
   a subject from those events. Bookmarks are session-only.
 - **Follow view** opens a fixed picture-in-picture camera for the selected

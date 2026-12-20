@@ -845,6 +845,7 @@ fn watch_clock(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut crate::
         }
         back_view_button(ui, v, feed, watch);
         chart_button(ui, v);
+        watch.island_life_button(ui);
         finder::button(ui, v);
         ui.strong(calendar(f.minute));
         let active = f.speed != 0;
@@ -1048,6 +1049,7 @@ pub fn panel(
                 }
                 {
                     let on = &mut watch.news;
+                    watch.island_life_button(ui);
                     ui.toggle_value(on, "News")
                         .on_hover_text("What is happening on the island now");
                     ui.toggle_value(&mut watch.chronicle.open, "Chronicle")
@@ -2114,6 +2116,7 @@ let room = match v.peek {
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
 place_account(ui, feed, j, v.selected);
+observer::island_life::inspector(ui, watch, feed, v, finder::Target::Place(j));
 if let Some(order) = f.cart_freight.as_ref().filter(|c|
     [c.supplier, c.depot, c.workshop, c.bench].contains(&j)) {
     cart_order_link(ui, v, f, order);
@@ -2314,6 +2317,7 @@ if !p.is_active() {
     ui.label("Inactive resident");
     return;
 }
+observer::island_life::inspector(ui, watch, feed, v, finder::Target::Resident(i));
 if let Some(outing) = crate::wildlife::outing(d, f, i) {
     ui.label(outing);
     if f.poses[i].hunt.is_some()

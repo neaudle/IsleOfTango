@@ -1,3 +1,5 @@
+pub(crate) mod island_life;
+
 use bevy::prelude::Resource;
 use sim_core::{Act, Agent, Content, Event, Id, Sim, VILLAGE};
 use std::{
@@ -98,6 +100,7 @@ pub struct BayCargo {
 }
 
 pub struct Frame {
+    pub(crate) island_life: island_life::IslandLife,
     pub reach_power: sim_core::power::Grid,
     pub field_game: Option<sim_core::field_game::FieldGame>,
     pub table_game: Option<sim_core::table_game::TableGame>,
@@ -435,6 +438,14 @@ impl Frame {
                 events.push(event.clone());
             }
         }
+        let island_life = island_life::IslandLife::read(s);
+        for id in island_life.accounts().collect::<BTreeSet<_>>() {
+            if !events.iter().any(|event| event.id == id)
+                && let Some(event) = s.state().event(id)
+            {
+                events.push(event.clone());
+            }
+        }
         events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
         let mut poses: Vec<Pose> = s
             .state()
@@ -643,6 +654,7 @@ impl Frame {
             }
         }
         Self {
+            island_life,
             reach_power: s.state().power.clone(),
             field_game: s.field_game(),
             table_game: s.table_game(),
