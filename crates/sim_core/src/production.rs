@@ -75,7 +75,12 @@ impl Sim {
     }
     /// Whether the shelf has room for another batch of this output. A tool is
     /// made one at a time; shop goods are kept stocked to a small target.
-    pub(super) fn output_vacant(&self, container: Id, output: Id) -> bool {
+    fn output_vacant(&self, recipe: &Recipe) -> bool {
+        let container = recipe.output_container;
+        let output = recipe.output_item;
+        if self.container_room_for(container, Some(output)) < recipe.count {
+            return false;
+        }
         let item = &self.s.data.items[output];
         if item.category == "tool" {
             // The sledge on the bench still belongs to this workshop's stock.
@@ -109,14 +114,26 @@ impl Sim {
                 .things_at(Place::Stored(container))
                 .into_iter()
                 .any(|t| self.thing_item(t) == Some(output))
-        } else if item.is_individual() {
-            self.things_at(Place::Stored(container))
-                .into_iter()
-                .filter(|&t| self.thing_item(t) == Some(output))
-                .count()
-                < SHELF_TARGET
         } else {
-            self.s.container_inventory[container][output].count < SHELF_TARGET * 3
+            let stock = if item.is_individual() {
+                self.things_at(Place::Stored(container))
+                    .into_iter()
+                    .filter(|&t| self.thing_item(t) == Some(output))
+                    .count()
+            } else {
+                self.s.container_inventory[container][output].count
+            };
+            recipe.stock_limit.map_or_else(
+                || {
+                    stock
+                        < if item.is_individual() {
+                            SHELF_TARGET
+                        } else {
+                            SHELF_TARGET * 3
+                        }
+                },
+                |limit| stock.saturating_add(recipe.count) <= limit,
+            )
         }
     }
     /// A recipe that takes its input fresh from the catch asks nobody to fetch it.
@@ -128,15 +145,11 @@ impl Sim {
     }
     pub(super) fn recipe_ready(&self, recipe: &Recipe) -> bool {
         let output = recipe.output_item;
-        let container = recipe.output_container;
         // The commission fills the workshop's cart slot through assembly.
         if self.s.cart_assembly.is_some() && self.s.data.items[output].key == "hand-cart" {
             return false;
         }
-        let has_room = self.container_room_for(container, Some(output)) >= recipe.count;
-        let output_available = self.output_vacant(container, output);
-        has_room
-            && output_available
+        self.output_vacant(recipe)
             && recipe.inputs.iter().all(|input| {
                 let resource = &self.s.data.resources[input.resource_id];
                 if resource.edible {
@@ -467,13 +480,11 @@ impl Sim {
             return None;
         }
         let work = person.job;
-        let has_room = |container: Id| self.container_has_room(container);
         let (id, recipe) = self.s.data.recipes.iter().enumerate().find(|(_, recipe)| {
             recipe.work_room == work
                 && self.may_make(i, recipe)
                 && !self.draws_fresh(recipe)
-                && has_room(recipe.output_container)
-                && self.output_vacant(recipe.output_container, recipe.output_item)
+                && self.output_vacant(recipe)
         })?;
         for input in &recipe.inputs {
             let j = input.resource_id;

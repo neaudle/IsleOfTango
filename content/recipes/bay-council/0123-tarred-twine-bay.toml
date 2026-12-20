@@ -3,4 +3,5 @@ workplace = "bay-council"
 inputs = [{ resource = "tarred-rope", kg = 2 }]
 output = "tarred-twine"
 container = "bay-pantry"
+stock_limit = 4
 count = 4

@@ -3,4 +3,5 @@ workplace = "bay-market"
 inputs = [{ resource = "groundfish", kg = 2 }]
 output = "tool-oil"
 container = "bay-pantry"
+stock_limit = 3
 count = 3

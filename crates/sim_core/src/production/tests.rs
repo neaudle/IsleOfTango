@@ -928,3 +928,27 @@ fn bay_specialty_shops_ordinary_week() {
     assert!(market_sale.is_some());
     assert!(forge_repair.is_some());
 }
+
+#[test]
+fn bay_pantry_rejects_a_batch_that_overshoots_its_stock_limit() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let recipe = sim
+        .s
+        .data
+        .recipes
+        .iter()
+        .find(|recipe| recipe.key == "tarred-twine-bay")
+        .unwrap()
+        .clone();
+    let container = recipe.output_container;
+    let item = recipe.output_item;
+    for slot in &mut sim.s.container_inventory[container] {
+        slot.count = 0;
+    }
+    assert!(sim.output_vacant(&recipe));
+
+    // Even one leftover unit would take the next full batch over the limit.
+    sim.s.container_inventory[container][item].count = 1;
+    assert!(sim.container_room_for(container, Some(item)) >= recipe.count);
+    assert!(!sim.output_vacant(&recipe));
+}

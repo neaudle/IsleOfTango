@@ -3,3 +3,4 @@ workplace = "bay-pavilion"
 inputs = [{ resource = "sailcloth", kg = 1 }, { resource = "tarred-rope", kg = 1 }]
 output = "mending-kit"
 container = "bay-pantry"
+stock_limit = 1

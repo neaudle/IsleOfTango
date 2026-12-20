@@ -586,6 +586,9 @@ pub struct Recipe {
     /// How many units a batch makes, for stackable goods put on a shop shelf.
     #[serde(default = "Recipe::single")]
     pub count: usize,
+    /// Maximum shelf stock after a batch, when this recipe has a local limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_limit: Option<usize>,
     /// The specialty the maker must hold, by key in `content/craft/`.
     /// Absent: anyone working the room may make it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

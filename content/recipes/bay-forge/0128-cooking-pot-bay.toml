@@ -3,3 +3,4 @@ workplace = "bay-forge"
 inputs = [{ resource = "reclaimed-steel", kg = 4 }]
 output = "cooking-pot"
 container = "bay-pantry"
+stock_limit = 1
