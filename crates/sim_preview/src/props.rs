@@ -22,15 +22,94 @@ pub(crate) fn rack_base(ox: f32) -> Vec3 {
     Vec3::new(ox - 29., prop_height(true), 368.)
 }
 
+const FLOATS: [&str; 2] = [
+    "models/tango/harbor/harbor_mooring_float_orange.glb#Scene0",
+    "models/tango/harbor/harbor_mooring_float_ochre.glb#Scene0",
+];
+
+#[derive(Component)]
+pub struct HarborFloat {
+    anchor: Vec3,
+    phase: f32,
+}
+
+/// Keep the old alternating mooring rows; move a marker seaward if explicit
+/// terrain or newer shoreline work put its original position on the beach.
+pub(crate) fn float_anchor(feed: &Feed, origin_x: f32, slot: usize) -> Option<Vec3> {
+    let x = origin_x - 130. + slot as f32 * 15.;
+    let side = if slot.is_multiple_of(2) { -1. } else { 1. };
+    let level = crate::water::LEVEL;
+    (0..=9).find_map(|offset| {
+        let z = 370. + side * (32. + 3. * offset as f32);
+        let wet = [(0., 0.), (1.4, 0.), (-1.4, 0.), (0., 1.4), (0., -1.4)]
+            .iter()
+            .all(|(dx, dz)| {
+                crate::terrain::surface(&feed.ground, f64::from(x) + dx, f64::from(z) + dz)
+                    < f64::from(level) - 0.60
+            });
+        wet.then_some(Vec3::new(x, level, z))
+    })
+}
+
+fn float_pose(anchor: Vec3, phase: f32, seconds: f32, wind_kmh: f32, drift: Vec2) -> Transform {
+    let chop = (wind_kmh / 55.).clamp(0., 1.);
+    let wave = seconds * (1.9 + 1.5 * chop) + phase;
+    let drag = Vec3::new(drift.x, 0., drift.y);
+    // Bounded excursions around each mooring, not free-floating traffic.
+    let offset = drag * (0.15 + 0.24 * chop) * (1. + 0.45 * wave.cos())
+        + Vec3::Y * (0.04 + 0.19 * chop) * wave.sin();
+    Transform::from_translation(anchor + offset).with_rotation(Quat::from_euler(
+        EulerRot::YXZ,
+        phase + 0.13 * (wave * 0.5).sin(),
+        (0.05 + 0.16 * chop) * wave.sin(),
+        (0.05 + 0.16 * chop) * (wave + 0.8).cos(),
+    ))
+}
+
+pub fn move_floats(
+    feed: Res<Feed>,
+    time: Res<Time>,
+    mut floats: Query<(&HarborFloat, &mut Transform)>,
+) {
+    let drift = crate::smoke::drift(&feed);
+    let wind = crate::water::wind_kmh(&feed);
+    for (buoy, mut transform) in &mut floats {
+        *transform = float_pose(buoy.anchor, buoy.phase, time.elapsed_secs(), wind, drift);
+    }
+}
+
+#[test]
+fn harbor_floats_stay_anchored_and_exports_straddle_the_waterline() {
+    let anchor = Vec3::new(64., crate::water::LEVEL, 404.);
+    let pose_a = float_pose(anchor, 1., 0., 40., Vec2::X);
+    let pose_b = float_pose(anchor, 1., 0.7, 40., Vec2::X);
+    assert_ne!(pose_a.translation.y, pose_b.translation.y);
+    assert_ne!(pose_a.rotation, pose_b.rotation);
+    for frame in 0..100 {
+        let pose = float_pose(anchor, 0.7, frame as f32, 90., Vec2::X);
+        assert!(pose.translation.distance(anchor) < 0.65);
+    }
+    for path in FLOATS {
+        let glb = crate::tango_models::read(
+            path.strip_prefix("models/tango/")
+                .unwrap()
+                .strip_suffix("#Scene0")
+                .unwrap(),
+        );
+        assert!((360..=440).contains(&glb.triangles));
+        assert!(glb.min[1] < -0.30 && glb.max[1] > 1.30);
+    }
+}
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
+    server: Res<AssetServer>,
 ) {
     let rgb = |c| color(c).to_linear().to_f32_array();
     let mut s = Soup::default();
-    let sea = crate::water::LEVEL;
     for (t, town) in feed
         .data
         .settlements
@@ -182,20 +261,18 @@ pub fn build(
                 );
             }
         }
-        // Moored buoys on the slip.
-        for k in 0..6 {
-            let p = Vec3::new(
-                ox - 130. + k as f32 * 15.,
-                sea + 0.25,
-                370. + if k % 2 == 0 { -31. } else { 33. },
-            );
-            s.drum(
-                p - Vec3::Y * 0.2,
-                0.5,
-                0.9,
-                rgb([0xd9532f, 0xf1b851][k % 2]),
-            );
-            s.beam(p + Vec3::Y * 0.7, p + Vec3::Y * 1.4, 0.04, rgb(0x2b2f35));
+        // Same harbor mooring rows, with individually animated Blender models.
+        for slot in 0..6 {
+            if let Some(anchor) = float_anchor(&feed, ox, slot) {
+                commands.spawn((
+                    HarborFloat {
+                        anchor,
+                        phase: (slot + t * 6) as f32 * 1.67,
+                    },
+                    SceneRoot(server.load(FLOATS[slot % FLOATS.len()])),
+                    Transform::from_translation(anchor),
+                ));
+            }
         }
     }
     commands.spawn((

@@ -343,6 +343,7 @@ fn main() {
             Update,
             (
                 water::update,
+                props::move_floats,
                 infra::glow,
                 landmark::shine,
                 show_activity,
@@ -502,6 +503,37 @@ fn capture(
     {
         eprintln!("Capture timed out after {CAPTURE_LIMIT_SECS} seconds; exiting with an error.");
         exit.write(AppExit::error());
+        return;
+    }
+    if args.iter().any(|s| s == "--capture-harbor-floats") {
+        let at = feed.data.settlements.iter().find(|t| t.key == "reach").and_then(|town| {
+            (0..6).filter(|slot| slot % 2 == 1).find_map(|slot|
+                props::float_anchor(&feed, town.origin_x as f32, slot)
+            )
+        });
+        let Some(at) = at else {
+            eprintln!("No Reach float in navigable water on the southern mooring row");
+            exit.write(AppExit::error());
+            return;
+        };
+        if *frame == 1 {
+            v.aim = at + Vec3::new(4., 0.8, -5.);
+            v.focus = v.aim;
+            v.yaw = std::f32::consts::PI + 0.28;
+            v.tilt = 0.52;
+            v.zoom = 30.;
+            v.span = 30.;
+            v.options[8] = false;
+            v.options[10] = false;
+        }
+        if *frame == 38 || *frame == 67 {
+            let path = if *frame == 38 { "target/harbor-floats.png" } else { "target/harbor-floats-later.png" };
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+        }
+        if *frame == 90 {
+            println!("Reach mooring floats: {:.0} km/h visual wind", water::wind_kmh(&feed));
+            exit.write(AppExit::Success);
+        }
         return;
     }
     if args.iter().any(|s| s == "--capture-windsock") {
