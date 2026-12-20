@@ -80,9 +80,15 @@ impl Audit {
                         }
                     }
                 }
-                ("activity", "failed", _) => {
-                    *self.failures.entry(e.detail.clone()).or_default() += 1
-                }
+                ("activity", "failed", _)
+                | (
+                    "chore",
+                    "failed",
+                    Payload::Chore {
+                        stage: ChoreStage::Failed,
+                        ..
+                    },
+                ) => *self.failures.entry(e.detail.clone()).or_default() += 1,
                 ("perception", "read sign", Payload::Service { closed, .. }) => {
                     *self.signs.entry(format!("closed={closed}")).or_default() += 1
                 }

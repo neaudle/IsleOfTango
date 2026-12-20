@@ -111,6 +111,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-spindle-salvage STAGE  frame the amphibious lift, shore jack, or open ferry (lift, jack, open)
   --capture-gangway CREW     frame the Bay landing (staffed, delayed, recovery, missing-part, seed 988)
   --capture-transport STAGE  Bay service vehicles (shuttle, works, care-busy, control)
+  --capture-exercise STAGE   follow a resident on a run or during a workout (run, workout)
   --capture-clinic STAGE     Reach Clinic during a queue or closed shift (queue, closed)
   --capture-bench-lesson     active chisel lesson at the requested minute (target/room.png)
   --capture-cart-assembly STAGE
