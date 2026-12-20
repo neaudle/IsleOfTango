@@ -67,3 +67,25 @@ The probe or exact-commit Validation must show `1 passed`. If the probe exits
 
 In the handoff, name the check or scene and say whether it passed, failed,
 or is still pending.
+
+## Native Preview check for navigation and parcel rounds
+
+Use the standard island with seed 42 on the published commit under review.
+Record the commit and simulation time for each observation.
+
+- Open an Inspect panel and toggle Watch for a resident or place. Check the
+  Watch list for that subject, then use Find to inspect a different subject
+  and use View Back. Check that the camera and prior panel return while the
+  simulation clock stays at its current time. Unwatch the original subject
+  and check that it disappears from the Watch list.
+- Let ordinary play reach a salt parcel round. Follow the courier at normal
+  zoom and capture the box at pickup, in transit and at the destination
+  doorstep. Use the delivery caption to identify the parcel in transit. The core regression
+  `supply::parcels::tests::ordinary_round_keeps_parcel_custody_through_resume_and_a_blocked_door`
+  reaches a multi-parcel round by day four in seed 42 and checks custody
+  across save/resume and a blocked doorstep.
+
+Use the [navigation regression](../crates/sim_preview/src/navigation.rs) to
+check restoration independently of the window. Record focused test results
+and native observations separately. If the round is missed, record the
+observed time window and leave native parcel visibility pending.
