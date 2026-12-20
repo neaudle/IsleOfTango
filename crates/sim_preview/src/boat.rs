@@ -152,18 +152,23 @@ fn seed_42_tracks_only_actual_sea_transit_in_both_directions() {
     let mut outbound = false;
     let mut inbound = false;
     let mut ashore = false;
+    let mut legs = Vec::new();
     for minute in 0..(10 * 1440) {
         sim.advance(minute);
         let frame = Frame::read(&sim, 0);
         let d = &sim.state().data;
-        for a in &frame.poses {
+        for (person, a) in frame.poses.iter().enumerate() {
             if on_leg(d, a) {
                 assert_eq!(a.act, Act::Travel);
                 assert!(a.start <= minute && minute < a.end);
 
                 if matches!(d.rooms[a.target].portal, Portal::Sea) {
-                    outbound = true;
-                } else {
+                    if !outbound {
+                        legs.push((minute, person));
+                        outbound = true;
+                    }
+                } else if !inbound {
+                    legs.push((minute, person));
                     inbound = true;
                 }
             } else if a.act != Act::Travel && !matches!(d.rooms[a.room].portal, Portal::Sea) {
@@ -175,6 +180,11 @@ fn seed_42_tracks_only_actual_sea_transit_in_both_directions() {
         }
     }
     assert!(outbound && inbound && ashore);
+    for (minute, person) in legs {
+        let feed = Feed::at(42, minute);
+        assert_eq!(crate::panel::transit_activity(&feed, person), Some("Sailing"));
+        assert!(!sample_pose(&feed, person).2, "no walking gait aboard");
+    }
 }
 
 #[test]

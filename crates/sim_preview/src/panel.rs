@@ -654,6 +654,16 @@ fn swap_observer_layout(view: &mut View) {
     view.quiet_ui = !view.quiet_ui;
 }
 
+/// The label follows the same transport state as the rendered hull.
+pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
+    if let Some((sailing, _)) = feed.fleet.passenger(i) {
+        Some(sailing.phase())
+    } else {
+        let pose = &feed.view.poses[i];
+        (pose.act == Act::Travel && boat::on_sea_leg(&feed.data, pose)).then_some("Sailing")
+    }
+}
+
 fn subject_line(v: &View, feed: &Feed, story_subject: Option<&str>) -> String {
     let (d, f) = (&feed.data, &feed.view);
     if let Some(id) = v.ferry {
@@ -672,7 +682,7 @@ fn subject_line(v: &View, feed: &Feed, story_subject: Option<&str>) -> String {
         return format!(
             "{} · {}{}",
             person.name,
-            why::act_word(pose.act),
+            transit_activity(feed, v.selected).unwrap_or_else(|| why::act_word(pose.act)),
             if v.follow { " · Camera locked" } else { "" }
         );
     }
@@ -1410,11 +1420,8 @@ pub fn panel(
                 if !txt.is_empty() {
                     txt.push_str(" · ");
                 }
-                let activity = if let Some((s, _)) = feed.fleet.passenger(i) {
-                    s.phase()
-                } else {
-                    why::act_word(a.act)
-                };
+                let activity =
+                    transit_activity(&feed, i).unwrap_or_else(|| why::act_word(a.act));
                 txt.push_str(activity)
             }
             label(

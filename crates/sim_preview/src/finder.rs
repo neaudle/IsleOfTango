@@ -68,10 +68,11 @@ fn matches<'a>(feed: &'a Feed, query: &str) -> Vec<Match<'a>> {
     }
     let d = &feed.data;
     let mut results = Vec::new();
-    for (p, pose) in d.people.iter().zip(&feed.view.poses) {
+    for (i, (p, pose)) in d.people.iter().zip(&feed.view.poses).enumerate() {
         let place = &d.rooms[pose.room];
         let town = &d.settlements[d.district(pose.room)].name;
-        let action = crate::panel::finder_activity(pose.act);
+        let action = crate::panel::transit_activity(feed, i)
+            .unwrap_or_else(|| crate::panel::finder_activity(pose.act));
         let detail = format!("{town} · {} · {action}", place.name);
         if let Some(rank) = rank(&p.name, &detail, &words) {
             results.push(Match {
