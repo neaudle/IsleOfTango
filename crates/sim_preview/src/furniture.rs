@@ -119,7 +119,8 @@ pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
 // The counter is also the origin for goods::build and activity::station.
 pub const CHAIR_CUSHION: f32 = 0.575;
 
-pub const GAME_TABLE: Vec2 = Vec2::new(12.4, 6.);
+pub const GAME_TABLE: Vec2 = Vec2::new(12.4, 8.);
+pub const GAME_SEAT_OFFSET: f32 = 2.2;
 
 pub const COUNTER: Vec2 = Vec2::new(8., 6.);
 
@@ -176,7 +177,11 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             if game_table {
                 put(GameTable, GAME_TABLE, Vec2::Y);
                 for sign in [-1., 1.] {
-                    put(Chair, GAME_TABLE + Vec2::X * sign * 2.1, Vec2::X * sign);
+                    put(
+                        Chair,
+                        GAME_TABLE + Vec2::X * sign * GAME_SEAT_OFFSET,
+                        Vec2::X * sign,
+                    );
                 }
             }
             put(Counter, COUNTER, Vec2::Y);

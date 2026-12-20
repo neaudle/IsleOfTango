@@ -1,4 +1,9 @@
-use crate::{Feed, center, furniture::GAME_TABLE, interior::FLOOR, scene::facing};
+use crate::{
+    Feed, center,
+    furniture::{GAME_SEAT_OFFSET, GAME_TABLE},
+    interior::FLOOR,
+    scene::facing,
+};
 use bevy::prelude::*;
 use sim_core::{
     Act, Content, Id,
@@ -30,7 +35,12 @@ pub fn seat(feed: &Feed, who: Id) -> Option<(Vec3, f64)> {
     let at = point(
         &feed.data,
         room,
-        Vec3::X * if slot == 0 { -2.1 } else { 2.1 },
+        Vec3::X
+            * if slot == 0 {
+                -GAME_SEAT_OFFSET
+            } else {
+                GAME_SEAT_OFFSET
+            },
     );
     let heading = -feed.data.yaw(room) + if slot == 0 { 0. } else { std::f64::consts::PI };
     Some((at - Vec3::Y * FLOOR, heading))
