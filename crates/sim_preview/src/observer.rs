@@ -2,7 +2,11 @@
 //! a village news feed of notable events, a census of what everyone is doing
 //! now, bookmarks for residents and rooms, and an auto-camera that goes to
 //! whatever is most worth watching. Only the camera and selection change.
-use crate::{View, bridge::*};
+use crate::{
+    View,
+    bridge::*,
+    navigation::{self, Destination, Source},
+};
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::Act;
@@ -42,7 +46,7 @@ pub struct Watch {
     last_headline: Option<(u64, String)>,
     /// The headline the viewer last chose to see, and from which side, so the
     /// panel can say whether the camera shows then or now.
-    shown: Option<Shown>,
+    shown: Option<std::sync::Arc<Shown>>,
     /// Whether bookmarks are read from and saved to `BOOKMARKS_FILE`. Off for
     /// capture runs, so a capture never depends on or changes the file.
     persist: bool,
@@ -130,8 +134,7 @@ impl Watch {
             "News shows event {} from minute {} as {angle:?} at minute {}",
             e.id, e.time, f.minute
         );
-        show(view, feed, angle);
-        self.shown = Some(Shown::of(d, f, e, angle));
+        show_news_story(view, feed, self, e, angle);
         true
     }
 
@@ -230,8 +233,8 @@ fn story_time(minute: u64, now: u64) -> String {
 
 /// A headline the viewer asked to see. `event` is kept, when the story came
 /// from the log, so liveness is read again from every new frame.
-#[derive(Clone)]
-struct Shown {
+#[derive(Clone, Debug)]
+pub(crate) struct Shown {
     event: Option<sim_core::Event>,
     time: u64,
     then: Option<usize>,
@@ -240,12 +243,64 @@ struct Shown {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Angle {
+pub(crate) enum Angle {
     Then(usize),
     Now(usize),
 }
 
+impl PartialEq for Shown {
+    fn eq(&self, other: &Self) -> bool {
+        self.event.as_ref().map(|e| e.id) == other.event.as_ref().map(|e| e.id)
+            && self.time == other.time
+            && self.angle == other.angle
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PanelContext {
+    news: bool,
+    news_filter: Option<news::Section>,
+    shown: Option<std::sync::Arc<Shown>>,
+    island_life: island_life::Overview,
+    chronicle_open: bool,
+    chronicle_trail: browse::Trail<crate::chronicle::Page>,
+}
+
+impl Watch {
+    pub(crate) fn panel_context(&self) -> PanelContext {
+        PanelContext {
+            news: self.news,
+            news_filter: self.news_filter,
+            shown: self.shown.clone(),
+            island_life: self.island_life,
+            chronicle_open: self.chronicle.open,
+            chronicle_trail: self.chronicle.trail.clone(),
+        }
+    }
+
+    pub(crate) fn restore_panels(&mut self, context: PanelContext) {
+        self.news = context.news;
+        self.news_filter = context.news_filter;
+        self.shown = context.shown;
+        self.island_life = context.island_life;
+        self.chronicle.open = context.chronicle_open;
+        self.chronicle.trail = context.chronicle_trail;
+    }
+
+    pub(crate) fn show_headline(&mut self, headline: Shown) {
+        self.shown = Some(std::sync::Arc::new(headline));
+    }
+}
+
 impl Shown {
+    fn destination(&self) -> crate::navigation::Destination {
+        use crate::navigation::Destination;
+        match self.angle {
+            Angle::Then(room) => Destination::Room(room, 70.),
+            Angle::Now(who) => Destination::Follow(who, Some(30.)),
+        }
+    }
+
     fn of(d: &sim_core::Content, frame: &Frame, e: &sim_core::Event, angle: Angle) -> Self {
         let a = news::angles(d, frame, e);
         Self {
@@ -436,24 +491,36 @@ fn angle_buttons(
     picked
 }
 
-fn show(v: &mut View, feed: &Feed, angle: Angle) {
-    match angle {
-        Angle::Then(room) => crate::panel::open_room(v, feed, room, Some(70.)),
-        Angle::Now(who) => go(v, feed, who),
-    }
+pub(crate) fn show_news_story(
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut Watch,
+    event: &sim_core::Event,
+    angle: Angle,
+) {
+    let headline = Shown::of(&feed.data, &feed.view, event, angle);
+    navigation::go(
+        v,
+        feed,
+        watch,
+        headline.destination(),
+        Source::News(headline),
+    );
 }
 
 fn show_incident_target(
     v: &mut View,
     feed: &Feed,
+    watch: &mut Watch,
     target: sim_preview::incidents::Target,
     zoom: f32,
 ) {
     use sim_preview::incidents::Target;
-    match target {
-        Target::Resident(who) => go(v, feed, who),
-        Target::Place(room) => crate::panel::open_room(v, feed, room, Some(zoom)),
-    }
+    let destination = match target {
+        Target::Resident(who) => Destination::Follow(who, Some(30.)),
+        Target::Place(room) => Destination::Room(room, zoom),
+    };
+    navigation::go(v, feed, watch, destination, Source::Scene);
 }
 
 fn locate_object(v: &mut View, feed: &Feed, serial: u32) {
@@ -675,16 +742,15 @@ pub fn ui(
                             payload: sim_core::Payload::Failure,
                         };
                         if let Some(angle) = angle_buttons(ui, d, f, &older) {
-                            show(v, &feed, angle);
-                            watch.shown = Some(Shown::of(d, f, &older, angle));
+                            show_news_story(v, &feed, &mut watch, &older, angle);
                         }
                         ui.separator();
                     }
                     let mut incident_shown = false;
                     if matches!(watch.news_filter, None | Some(Section::Highlights)) {
-                        incident_shown |= road_story::show(ui, &feed, v);
+                        incident_shown |= road_story::show(ui, &feed, v, &mut watch);
                         if let Some(miss) = &f.missed_freight {
-                            salt_story::show(ui, &feed, v, miss);
+                            salt_story::show(ui, &feed, v, &mut watch, miss);
                             ui.separator();
                             incident_shown = true;
                         }
@@ -728,12 +794,10 @@ pub fn ui(
                         if section == Section::Highlights {
                             ui.label(text);
                             if let Some(angle) = angle_buttons(ui, d, f, e) {
-                                show(v, &feed, angle);
-                                watch.shown = Some(Shown::of(d, f, e, angle));
+                                show_news_story(v, &feed, &mut watch, e, angle);
                             }
                             if let Some((linked, angle)) = visit_link_buttons(ui, d, f, e) {
-                                show(v, &feed, angle);
-                                watch.shown = Some(Shown::of(d, f, linked, angle));
+                                show_news_story(v, &feed, &mut watch, linked, angle);
                             }
                             if let Some(report) = crate::harbor_story::report_of(e, &f.events)
                                 && ui
@@ -752,8 +816,7 @@ pub fn ui(
                                 story_time(e.time, f.minute)
                             );
                             if ui.link(text).on_hover_text(hover).clicked() {
-                                show(v, &feed, Angle::Now(who));
-                                watch.shown = Some(Shown::of(d, f, e, Angle::Now(who)));
+                                show_news_story(v, &feed, &mut watch, e, Angle::Now(who));
                             }
                         } else {
                             ui.label(text);
@@ -767,9 +830,13 @@ pub fn ui(
                                 .find(|i| (i.starts, i.ends) == (starts, ends))
                             && ui.small_button("Whole incident").clicked()
                         {
-                            watch
-                                .chronicle
-                                .open_page(crate::chronicle::Page::Incident(incident.id));
+                            navigation::go(
+                                v,
+                                &feed,
+                                &mut watch,
+                                Destination::Chronicle(crate::chronicle::Page::Incident(incident.id)),
+                                Source::Scene,
+                            );
                         }
                         ui.add_space(3.);
                     }

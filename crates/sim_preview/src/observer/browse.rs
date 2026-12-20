@@ -15,7 +15,7 @@ pub(crate) trait Pages: Copy + PartialEq {
 
 /// The pages the viewer has opened, newest last. Bounded: the oldest step is
 /// forgotten past `DEPTH`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Trail<P> {
     pages: Vec<P>,
 }

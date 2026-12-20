@@ -34,7 +34,7 @@ impl Pages for Page {
 #[derive(Default)]
 pub(crate) struct Chronicle {
     pub(crate) open: bool,
-    trail: Trail<Page>,
+    pub(super) trail: Trail<Page>,
     /// What the incident search is looking for.
     query: String,
     /// The history search, kept while the observer follows causes.

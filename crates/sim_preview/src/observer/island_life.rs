@@ -14,28 +14,18 @@ use std::collections::BTreeMap;
 
 pub(crate) use crate::bridge::island_life::Section as IslandSection;
 
-#[derive(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Overview {
-    pub(super) open: bool,
+    pub(crate) open: bool,
     section: Section,
     subject: Option<Target>,
-    returning: bool,
     district: Option<Id>,
 }
 
 impl Watch {
     pub(crate) fn island_life_button(&mut self, ui: &mut egui::Ui) {
-        let overview = &mut self.island_life;
-        if overview.returning && !overview.open {
-            if ui.button("Back to Island life").clicked() {
-                overview.open = true;
-                overview.returning = false;
-                self.chronicle.open = false;
-            }
-        } else {
-            ui.toggle_value(&mut overview.open, "Island life")
-                .on_hover_text("Supplies, harvests, work, households and weather");
-        }
+        ui.toggle_value(&mut self.island_life.open, "Island life")
+            .on_hover_text("Supplies, harvests, work, households and weather");
     }
 }
 
@@ -44,7 +34,6 @@ impl Overview {
         self.open = true;
         self.section = section;
         self.subject = None;
-        self.returning = false;
         self.district = None;
     }
 }
@@ -134,15 +123,12 @@ fn road_summary(facts: &[&Fact]) -> Option<String> {
 }
 
 fn visit(watch: &mut Watch, v: &mut View, feed: &Feed, destination: Destination) {
-    watch.island_life.returning |= watch.island_life.open;
-    watch.island_life.open = false;
-    match destination {
-        Destination::Locate(target) => finder::apply(v, feed, watch, target, Action::Locate),
-        Destination::Account(event) => {
-            v.quiet_ui = false;
-            watch.chronicle.open_page(Page::Event(event));
-        }
-    }
+    use crate::navigation::{self, Source};
+    let destination = match destination {
+        Destination::Locate(target) => finder::destination(target, Action::Locate),
+        Destination::Account(event) => navigation::Destination::Chronicle(Page::Event(event)),
+    };
+    navigation::go(v, feed, watch, destination, Source::IslandLife);
 }
 
 pub(super) fn window(ctx: &egui::Context, feed: &Feed, v: &mut View, watch: &mut Watch) {

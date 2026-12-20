@@ -1,5 +1,6 @@
 //! Island-scale relief, routes and live readings from the same feed as the scene.
 use super::*;
+use crate::navigation::{self, Destination, Source};
 
 pub(super) fn window(
     ctx: &egui::Context,
@@ -13,7 +14,7 @@ pub(super) fn window(
     let mut follow_resident = None;
     let mut town_jump = None;
     let mut landing_jump = None;
-    let mut story_opened = false;
+    let mut story_jump = None;
     let camera = v.focus;
     let subject = if let Some(s) = v.ferry.and_then(|id| feed.fleet.live.get(&id)) {
         Some(("Passenger ferry".to_owned(), s.deck()))
@@ -290,7 +291,7 @@ pub(super) fn window(
                         }
                     });
                     if room.key == "bay-ferry" {
-                        story_opened = crossing_story(ui, &feed.view, watch);
+                        story_jump = crossing_story(ui, &feed.view);
                     }
                     for s in trips {
                         ui.horizontal_wrapped(|ui| {
@@ -361,32 +362,29 @@ pub(super) fn window(
             }
         });
     ctx.data_mut(|data| data.insert_temp(layers_key, layers));
-    if story_opened {
-        v.quiet_ui = false;
-        v.atlas = false;
-    }
-    if let Some(town) = town_jump {
-        frame_settlement(v, feed, watch, arrivals, town);
-        v.ferry = None;
-        v.room = None;
-        v.inspect = false;
-        v.atlas = false;
-    }
-    if let Some(room) = landing_jump {
-        watch.auto = false;
-        open_room(v, feed, room, Some(72.));
-        v.atlas = false;
-    }
-    if let Some(s) = boat {
-        watch.auto = false;
-        follow_ferry(v, feed, s);
-    }
-    if let Some(resident) = follow_resident {
-        watch.auto = false;
-        select(v, feed, resident);
-        v.zoom = 18.;
-        v.atlas = false;
-        v.follow = true;
+    if let Some(page) = story_jump {
+        navigation::go(v, feed, watch, Destination::Chronicle(page), Source::Chart);
+    } else if let Some(town) = town_jump {
+        navigation::jump(v, watch, |v, _| {
+            frame_settlement(v, feed, arrivals, town);
+            v.ferry = None;
+            v.room = None;
+            v.peek = None;
+            v.inspect = false;
+            v.atlas = false;
+        });
+    } else if let Some(room) = landing_jump {
+        navigation::go(v, feed, watch, Destination::Room(room, 72.), Source::Chart);
+    } else if let Some(s) = boat {
+        navigation::jump(v, watch, |v, _| show_ferry(v, feed, s));
+    } else if let Some(id) = follow_resident {
+        navigation::go(
+            v,
+            feed,
+            watch,
+            Destination::Follow(id, Some(18.)),
+            Source::Chart,
+        );
     }
 }
 
@@ -500,10 +498,8 @@ fn latest_break(book: &crate::chronicle::Book) -> Option<&sim_core::SurgeInciden
     })
 }
 
-fn crossing_story(ui: &mut egui::Ui, f: &bridge::Frame, watch: &mut observer::Watch) -> bool {
-    let Some(incident) = latest_break(&f.chronicle) else {
-        return false;
-    };
+fn crossing_story(ui: &mut egui::Ui, f: &bridge::Frame) -> Option<crate::chronicle::Page> {
+    let incident = latest_break(&f.chronicle)?;
     ui.group(|ui| {
         for kinds in [
             &["gangway_broken"][..],
@@ -526,14 +522,9 @@ fn crossing_story(ui: &mut egui::Ui, f: &bridge::Frame, watch: &mut observer::Wa
                 ));
             }
         }
-        if ui.link("Open the Lantern Bay surge story").clicked() {
-            watch
-                .chronicle
-                .open_page(crate::chronicle::Page::Incident(incident.id));
-            true
-        } else {
-            false
-        }
+        ui.link("Open the Lantern Bay surge story")
+            .clicked()
+            .then_some(crate::chronicle::Page::Incident(incident.id))
     })
     .inner
 }

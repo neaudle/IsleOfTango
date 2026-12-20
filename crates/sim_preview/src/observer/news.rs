@@ -3,7 +3,7 @@
 use sim_core::{Act, Catch, Content, Event, Payload};
 use std::collections::HashSet;
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Section {
     Highlights,
     Arrivals,

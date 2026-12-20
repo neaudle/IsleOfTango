@@ -278,9 +278,10 @@ fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
 }
 
 pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
-    if v.selected != i || !v.inspect || v.room.is_some() || v.ferry.is_some() || v.peek.is_some() {
-        crate::navigation::remember(v);
-    }
+    crate::navigation::change_camera(v, |v| select_resident(v, feed, i));
+}
+
+pub(crate) fn select_resident(v: &mut View, feed: &Feed, i: usize) {
     v.ferry = None;
     v.room = None;
     v.peek = None;
@@ -621,12 +622,13 @@ pub(crate) fn focus(v: &mut View, p: Vec3, z: f32) {
     }
 }
 pub(crate) fn open_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32>) {
+    crate::navigation::change_camera(v, |v| show_room(v, feed, room, span));
+}
+
+pub(crate) fn show_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32>) {
     let Some(target) = feed.data.rooms.get(room) else {
         return;
     };
-    if v.room != Some(room) || span.is_some() || v.peek.is_some() {
-        crate::navigation::remember(v);
-    }
     v.ferry = None;
     v.room = Some(room);
     v.peek = None;
@@ -715,7 +717,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     ("F", "Follow and inspect the selected resident"),
     ("Escape", "Stop following and close the inspector"),
-    ("Backspace", "Return to the previous camera view"),
+    ("Backspace", "Return to the previous view or panel"),
     ("WASD", "Pan the camera"),
     ("Middle-drag", "Pan the camera with the mouse"),
     ("Q/E", "Orbit the camera"),
@@ -800,7 +802,7 @@ fn back_view_button(
 ) {
     if ui
         .add_enabled(!v.navigation.is_empty(), egui::Button::new("Back view"))
-        .on_hover_text("Previous camera view (Backspace)")
+        .on_hover_text("Previous view or panel (Backspace)")
         .clicked()
     {
         crate::navigation::back(v, feed, watch);
@@ -815,12 +817,9 @@ fn chart_button(ui: &mut egui::Ui, v: &mut View) {
 fn frame_settlement(
     v: &mut View,
     feed: &Feed,
-    watch: &mut observer::Watch,
     arrivals: Option<&crate::landmark::Arrivals>,
     id: usize,
 ) {
-    crate::navigation::remember(v);
-    watch.auto = false;
     if let Some((close, wide)) = arrivals.and_then(|a| a.0.get(id).copied().flatten()) {
         if close.framed(v) {
             wide.apply(v);
@@ -1001,7 +1000,9 @@ pub fn panel(
                         button
                     };
                     if button.clicked() {
-                        frame_settlement(v, &feed, &mut watch, arrivals.as_deref(), id);
+                        crate::navigation::jump(v, &mut watch, |v, _| {
+                            frame_settlement(v, &feed, arrivals.as_deref(), id);
+                        });
                     }
                 }
                 if ui
@@ -1967,7 +1968,10 @@ fn follow_command_quotes_resident_name() {
 }
 
 pub(crate) fn follow_ferry(v: &mut View, feed: &Feed, s: &ferry::Sailing) {
-    crate::navigation::remember(v);
+    crate::navigation::change_camera(v, |v| show_ferry(v, feed, s));
+}
+
+fn show_ferry(v: &mut View, feed: &Feed, s: &ferry::Sailing) {
     let selected = v
         .peek
         .and_then(finder::Target::resident)
@@ -1977,7 +1981,7 @@ pub(crate) fn follow_ferry(v: &mut View, feed: &Feed, s: &ferry::Sailing) {
     } else {
         s.riders[0]
     };
-    select(v, feed, rider);
+    select_resident(v, feed, rider);
     v.ferry = Some(s.id);
     v.atlas = false;
     v.follow = true;

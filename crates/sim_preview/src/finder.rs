@@ -21,7 +21,7 @@ impl Target {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Finder {
     pub(crate) open: bool,
     focus: bool,
@@ -208,41 +208,38 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
                 });
             });
     }
-    if esc || !open || chosen.is_some() {
+    if esc || !open {
         state.open = false;
     }
     if let Some((target, action)) = chosen {
-        apply(v, feed, watch, target, action);
+        crate::navigation::go(
+            v,
+            feed,
+            watch,
+            destination(target, action),
+            crate::navigation::Source::Find,
+        );
+    }
+}
+
+pub(crate) fn destination(target: Target, action: Action) -> crate::navigation::Destination {
+    use crate::navigation::Destination;
+    match (target, action) {
+        (target, Action::Inspect) => Destination::Inspect(target),
+        (Target::Resident(id), Action::Follow) => Destination::Follow(id, None),
+        (Target::Resident(id), Action::Locate) => Destination::LocateResident(id),
+        (Target::Place(id), _) => Destination::Room(id, 52.),
     }
 }
 
 pub(crate) fn apply(v: &mut View, feed: &Feed, watch: &mut Watch, target: Target, action: Action) {
-    v.quiet_ui = false; // show the inspector, without touching camera or clock
-    match (target, action) {
-        (target, Action::Inspect) => {
-            crate::navigation::remember(v);
-            v.peek = Some(target);
-            v.inspect = true;
-            if let Target::Resident(id) = target {
-                let _ = feed.input.try_send(Cmd::Select(id));
-            }
-        }
-        (Target::Resident(id), action) => {
-            watch.auto = false;
-            crate::navigation::remember(v);
-            crate::panel::select(v, feed, id);
-            if matches!(action, Action::Follow) {
-                v.follow = true;
-                v.zoom = v.zoom.min(38.);
-            } else {
-                crate::panel::focus(v, crate::location(feed, id), 32.);
-            }
-        }
-        (Target::Place(id), _) => {
-            watch.auto = false;
-            crate::panel::open_room(v, feed, id, Some(52.));
-        }
-    }
+    crate::navigation::go(
+        v,
+        feed,
+        watch,
+        destination(target, action),
+        crate::navigation::Source::Scene,
+    );
 }
 
 #[cfg(test)]

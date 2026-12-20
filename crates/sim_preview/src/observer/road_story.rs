@@ -1,9 +1,9 @@
-use super::show_incident_target;
+use super::{Watch, show_incident_target};
 use crate::{View, bridge::Feed};
 use bevy_egui::egui;
 use sim_preview::incidents::{Target, road_story};
 
-pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View) -> bool {
+pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut Watch) -> bool {
     let Some(road) = road_story(
         &feed.view.freight,
         &feed.view.events,
@@ -31,14 +31,14 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View) -> bool {
                         ))
                         .clicked()
                 {
-                    show_incident_target(view, feed, target, 70.);
+                    show_incident_target(view, feed, watch, target, 70.);
                 }
                 if let Some(helper) = stop.responder
                     && ui
                         .link(format!("Follow {}", data.people[helper].name))
                         .clicked()
                 {
-                    show_incident_target(view, feed, Target::Resident(helper), 70.);
+                    show_incident_target(view, feed, watch, Target::Resident(helper), 70.);
                 }
             });
         } else if let Some(outcome) = road.outcome {
@@ -67,7 +67,7 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View) -> bool {
                     Target::Place(room) => format!("Visit {}", data.rooms[room].name),
                 };
                 if ui.link(label).clicked() {
-                    show_incident_target(view, feed, target, 70.);
+                    show_incident_target(view, feed, watch, target, 70.);
                 }
             }
         }

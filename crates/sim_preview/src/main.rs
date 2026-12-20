@@ -2533,8 +2533,7 @@ fn control(
     v.fps = v.fps * 0.93 + 0.07 / dt.max(0.001);
     let held = |k| if keys.pressed(k) { 1.0 } else { 0.0 };
     if !v.keyboard && keys.just_pressed(KeyCode::KeyR) {
-        navigation::remember(&mut v);
-        v.reset_camera();
+        navigation::change_camera(&mut v, View::reset_camera);
         watch.auto = false;
     }
     let rot = Quat::from_rotation_y(v.yaw);
@@ -2554,16 +2553,17 @@ fn control(
         if keys.just_pressed(KeyF)
             && !keys.any_pressed([ControlLeft, ControlRight, SuperLeft, SuperRight])
         {
-            navigation::remember(&mut v);
-            v.ferry = None;
-            v.room = None;
-            if let Some(finder::Target::Resident(id)) = v.peek.take() {
-                v.selected = id;
-            }
-            let _ = feed.input.try_send(Cmd::Select(v.selected));
-            v.inspect = true;
-            v.follow = true;
-            v.zoom = v.zoom.min(38.);
+            let resident = v
+                .peek
+                .and_then(finder::Target::resident)
+                .unwrap_or(v.selected);
+            navigation::go(
+                &mut v,
+                &feed,
+                &mut watch,
+                navigation::Destination::Follow(resident, None),
+                navigation::Source::Scene,
+            );
         }
         if keys.just_pressed(Escape) {
             if !v.follow {

@@ -1,12 +1,18 @@
 //! One pinned News thread for the missed market load, using the same camera
 //! and Log navigation as the other causal stories.
-use super::{go, show_incident_target, story_time};
-use crate::{View, bridge::Feed, panel::open_room};
+use super::{Watch, show_incident_target, story_time};
+use crate::{View, bridge::Feed};
 use bevy_egui::egui;
 use sim_core::{Event, MissedFreight};
 use sim_preview::incidents::{Status, Target, salt_story};
 
-pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, miss: &MissedFreight) {
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    feed: &Feed,
+    view: &mut View,
+    watch: &mut Watch,
+    miss: &MissedFreight,
+) {
     let (data, frame) = (&feed.data, &feed.view);
     let Some(salt) = salt_story(miss, &frame.freight, |who| frame.poses.get(who)?.order) else {
         return;
@@ -23,7 +29,7 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, miss: &Misse
                 .on_hover_text("Visit the depot now")
                 .clicked()
             {
-                open_room(view, feed, depot, Some(40.));
+                show_incident_target(view, feed, watch, Target::Place(depot), 40.);
             }
             if ui
                 .small_button("Salt counter")
@@ -33,6 +39,7 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, miss: &Misse
                 show_incident_target(
                     view,
                     feed,
+                    watch,
                     salt.story
                         .target
                         .filter(|_| salt.story.status == Status::Resolved)
@@ -55,7 +62,7 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, miss: &Misse
         .collect();
         steps.sort_unstable_by_key(|event| event.id);
         for event in steps {
-            step(ui, feed, view, event);
+            step(ui, feed, view, watch, event);
         }
 
         ui.horizontal_wrapped(|ui| {
@@ -67,12 +74,12 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, miss: &Misse
                         vehicle.name()
                     ));
                     if ui.link(format!("Follow {name}")).clicked() {
-                        show_incident_target(view, feed, target, 35.);
+                        show_incident_target(view, feed, watch, target, 35.);
                     }
                 } else {
                     let current = super::news::doing(data, frame, who);
                     if ui.link(format!("Follow the salt with {name}")).clicked() {
-                        show_incident_target(view, feed, target, 35.);
+                        show_incident_target(view, feed, watch, target, 35.);
                     }
                     ui.label(format!("{name} {current}."));
                 }
@@ -101,7 +108,7 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, miss: &Misse
     });
 }
 
-fn step(ui: &mut egui::Ui, feed: &Feed, view: &mut View, event: &Event) {
+fn step(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut Watch, event: &Event) {
     ui.horizontal_wrapped(|ui| {
         let name = &feed.data.people[event.actor].name;
         ui.weak(story_time(event.time, feed.view.minute));
@@ -110,7 +117,7 @@ fn step(ui: &mut egui::Ui, feed: &Feed, view: &mut View, event: &Event) {
             .on_hover_text("Follow this resident now")
             .clicked()
         {
-            go(view, feed, event.actor);
+            show_incident_target(view, feed, watch, Target::Resident(event.actor), 30.);
         }
         ui.label(&event.detail);
         if ui

@@ -1,16 +1,19 @@
-//! A small stack of explicit camera jumps. This is not simulation history.
+//! Bounded history of explicit jumps through the live Preview.
 use crate::{
     View,
     bridge::{Cmd, Feed},
+    chronicle::Page,
     ferry::Crossing,
-    observer::Watch,
+    finder::{Finder, Target},
+    observer::{PanelContext, Shown, Watch},
+    panel,
 };
 use bevy::prelude::Vec3;
 use std::collections::VecDeque;
 
 const LIMIT: usize = 16;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub(crate) struct Stop {
     aim: Vec3,
     focus: Vec3,
@@ -28,6 +31,9 @@ pub(crate) struct Stop {
     floor: usize,
     roofs: bool,
     cut: bool,
+    quiet_ui: bool,
+    finder: Finder,
+    panels: Option<PanelContext>,
 }
 
 impl Stop {
@@ -49,6 +55,9 @@ impl Stop {
             floor: v.floor,
             roofs: v.roofs,
             cut: v.cut,
+            quiet_ui: v.quiet_ui,
+            finder: v.finder.clone(),
+            panels: None,
         }
     }
 
@@ -76,6 +85,111 @@ impl Stop {
         v.floor = self.floor;
         v.roofs = self.roofs;
         v.cut = self.cut;
+        v.quiet_ui = self.quiet_ui;
+        v.finder = self.finder;
+    }
+}
+
+pub(crate) enum Source {
+    Scene,
+    Find,
+    News(Shown),
+    IslandLife,
+    Chart,
+}
+
+pub(crate) enum Destination {
+    Inspect(Target),
+    LocateResident(usize),
+    Follow(usize, Option<f32>),
+    Room(usize, f32),
+    Chronicle(Page),
+}
+
+pub(crate) fn go(
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut Watch,
+    target: Destination,
+    source: Source,
+) {
+    let people = feed.data.people.len().min(feed.view.poses.len());
+    let subject = match &target {
+        Destination::Inspect(target) => Some(*target),
+        Destination::LocateResident(id) | Destination::Follow(id, _) => Some(Target::Resident(*id)),
+        Destination::Room(id, _) => Some(Target::Place(*id)),
+        Destination::Chronicle(_) => None,
+    };
+    if subject.is_some_and(|subject| match subject {
+        Target::Resident(id) => id >= people,
+        Target::Place(id) => id >= feed.data.rooms.len(),
+    }) {
+        return;
+    }
+
+    jump(v, watch, |v, watch| {
+        match source {
+            Source::Scene => {}
+            Source::Find => {
+                v.finder.open = false;
+                v.quiet_ui = false;
+            }
+            Source::News(headline) => watch.show_headline(headline),
+            Source::IslandLife => {
+                watch.island_life.open = false;
+                v.quiet_ui = false;
+            }
+            Source::Chart => v.atlas = false,
+        }
+        show(v, feed, watch, target);
+    });
+}
+
+fn show(v: &mut View, feed: &Feed, watch: &mut Watch, target: Destination) {
+    match target {
+        Destination::Inspect(target) => {
+            v.peek = Some(target);
+            v.inspect = true;
+            if let Target::Resident(id) = target {
+                let _ = feed.input.try_send(Cmd::Select(id));
+            }
+        }
+        Destination::LocateResident(id) => {
+            panel::select_resident(v, feed, id);
+            panel::focus(v, crate::location(feed, id), 32.);
+        }
+        Destination::Follow(id, zoom) => {
+            panel::select_resident(v, feed, id);
+            v.follow = feed.data.people[id].is_active();
+            if v.follow {
+                v.zoom = zoom.unwrap_or_else(|| v.zoom.min(38.));
+            }
+        }
+        Destination::Room(id, zoom) => panel::show_room(v, feed, id, Some(zoom)),
+        Destination::Chronicle(page) => {
+            v.quiet_ui = false;
+            watch.chronicle.open_page(page);
+        }
+    }
+}
+
+pub(crate) fn jump(v: &mut View, watch: &mut Watch, apply: impl FnOnce(&mut View, &mut Watch)) {
+    let mut before = Stop::read(v);
+    before.panels = Some(watch.panel_context());
+    apply(v, watch);
+    let mut after = Stop::read(v);
+    after.panels = Some(watch.panel_context());
+    if before != after {
+        push(&mut v.navigation, before);
+        watch.auto = false;
+    }
+}
+
+pub(crate) fn change_camera(v: &mut View, apply: impl FnOnce(&mut View)) {
+    let before = Stop::read(v);
+    apply(v);
+    if before != Stop::read(v) {
+        push(&mut v.navigation, before);
     }
 }
 
@@ -95,9 +209,12 @@ fn push(stops: &mut VecDeque<Stop>, stop: Stop) {
 }
 
 pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
-    let Some(stop) = v.navigation.pop_back() else {
+    let Some(mut stop) = v.navigation.pop_back() else {
         return false;
     };
+    if let Some(context) = stop.panels.take() {
+        watch.restore_panels(context);
+    }
     stop.restore(
         v,
         feed.view.poses.len().min(feed.data.people.len()),
@@ -105,7 +222,7 @@ pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
         |trip| feed.fleet.live.contains_key(&trip),
     );
     watch.auto = false; // do not immediately replace the requested view with a News cut
-    if !feed.view.poses.is_empty() && v.inspect {
+    if !feed.view.poses.is_empty() {
         let id = v
             .peek
             .and_then(crate::finder::Target::resident)
@@ -120,7 +237,142 @@ mod tests {
     use super::*;
 
     #[test]
-    fn view_back_restores_camera_and_manual_follow_not_news_or_layout() {
+    fn routes_restore_source_panels_and_skip_no_ops() {
+        let feed = Feed::at(42, 0);
+        let resident = feed.data.active_residents().next().unwrap().id;
+        let room = feed.view.poses[resident].room;
+        let mut watch = Watch::default();
+        let mut v = View {
+            quiet_ui: true,
+            floor: 0,
+            cut: true,
+            roofs: false,
+            selected: resident,
+            ..View::default()
+        };
+        crate::finder::open(&mut v);
+        v.finder.query = feed.data.people[resident].name.clone();
+        let origin = Stop::read(&v);
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::Follow(resident, None),
+            Source::Find,
+        );
+        assert!(!v.finder.open && v.follow && !v.quiet_ui);
+        assert_eq!(v.navigation.len(), 1);
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::Follow(resident, None),
+            Source::Scene,
+        );
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::Room(usize::MAX, 72.),
+            Source::Chart,
+        );
+        assert_eq!(v.navigation.len(), 1);
+
+        assert!(back(&mut v, &feed, &mut watch));
+        assert_eq!(Stop::read(&v), origin);
+        assert!(!back(&mut v, &feed, &mut watch));
+
+        v.finder.open = false;
+        v.quiet_ui = false;
+        watch.news = true;
+        watch.show_local_news();
+        let news_origin = Stop::read(&v);
+        let news_panels = watch.panel_context();
+        let headline = sim_core::Event {
+            id: 42,
+            time: feed.view.minute,
+            actor: resident,
+            room,
+            peer: None,
+            parents: Vec::new(),
+            links: Vec::new(),
+            system: String::new(),
+            kind: String::new(),
+            outcome: sim_core::Outcome::Fine,
+            detail: String::new(),
+            payload: sim_core::Payload::Failure,
+        };
+        use crate::observer::{Angle, show_news_story};
+        show_news_story(&mut v, &feed, &mut watch, &headline, Angle::Then(room));
+        assert_eq!(v.room, Some(room));
+        let story_view = Stop::read(&v);
+        let story_panels = watch.panel_context();
+        show_news_story(&mut v, &feed, &mut watch, &headline, Angle::Now(resident));
+        assert!(v.follow);
+        watch.news = false;
+        assert!(back(&mut v, &feed, &mut watch));
+        assert_eq!(Stop::read(&v), story_view);
+        assert_eq!(watch.panel_context(), story_panels);
+        assert!(back(&mut v, &feed, &mut watch));
+        assert_eq!(Stop::read(&v), news_origin);
+        assert_eq!(watch.panel_context(), news_panels);
+
+        v.quiet_ui = true;
+        watch
+            .island_life
+            .open(crate::observer::island_life::IslandSection::Work);
+        watch.chronicle.open_page(Page::Places);
+        let panels = watch.panel_context();
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::Chronicle(Page::Event(42)),
+            Source::IslandLife,
+        );
+        assert!(!watch.island_life.open);
+        assert_eq!(watch.chronicle.page(), Page::Event(42));
+
+        v.atlas = true;
+        let chart = Stop::read(&v);
+        go(
+            &mut v,
+            &feed,
+            &mut watch,
+            Destination::Room(room, 72.),
+            Source::Chart,
+        );
+        assert!(!v.atlas);
+        assert_eq!(v.room, Some(room));
+        // The normal camera controls update these fields without visiting a route.
+        for _ in 0..100 {
+            v.aim.x += 1.;
+            v.zoom += 1.;
+        }
+        assert_eq!(v.navigation.len(), 2);
+        assert!(back(&mut v, &feed, &mut watch));
+        assert_eq!(Stop::read(&v), chart);
+        assert_eq!(watch.chronicle.page(), Page::Event(42));
+        assert!(back(&mut v, &feed, &mut watch));
+        assert_eq!(watch.panel_context(), panels);
+        assert!(v.quiet_ui);
+        assert!(v.navigation.is_empty());
+
+        for step in 0..=LIMIT {
+            go(
+                &mut v,
+                &feed,
+                &mut watch,
+                Destination::Room(room, 72. + step as f32),
+                Source::Scene,
+            );
+        }
+        assert_eq!(v.navigation.len(), LIMIT);
+        assert_eq!(v.navigation.front().unwrap().zoom, 72.);
+    }
+
+    #[test]
+    fn view_back_restores_camera_and_layout_without_rewinding_the_log() {
         let mut v = View {
             selected: 7,
             follow: true,
@@ -144,7 +396,7 @@ mod tests {
             .unwrap()
             .restore(&mut v, 9, 4, |_| false);
         assert_eq!(Stop::read(&v), before);
-        assert!(v.quiet_ui);
+        assert!(!v.quiet_ui);
         assert_eq!(v.event, Some(42));
         assert!(v.navigation.is_empty());
     }
