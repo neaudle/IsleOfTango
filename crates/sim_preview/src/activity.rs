@@ -479,7 +479,7 @@ pub fn swing(
             0.25
         } else if !w && a.act == Act::Wait && feed.view.bay_gangway_measuring == Some(*i) {
             // One hand stays on the hinge while the other shifts the measure.
-            if *side < 0 {
+            if *side < 0.0 {
                 -1.05
             } else {
                 -1.15 + 0.2 * (now * 1.5).sin()
