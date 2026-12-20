@@ -38,7 +38,7 @@ pub(crate) struct Chronicle {
     /// What the incident search is looking for.
     query: String,
     /// The history search, kept while the observer follows causes.
-    search: Finder,
+    pub(super) search: Finder,
     people: people::Browser,
     logbook: logbook::Browser,
     /// The page drawn last frame, to notice a return to the search.
@@ -96,7 +96,11 @@ impl Chronicle {
     /// Open the history search with this phrase.
     pub(crate) fn open_search(&mut self, text: &str) {
         self.open = true;
-        self.search.query.text = text.to_string();
+        self.search.query = Query {
+            text: text.to_owned(),
+            ..Query::default()
+        };
+        self.search.opened = None;
         self.trail.open(Page::Search);
     }
     pub(crate) fn page(&self) -> Page {

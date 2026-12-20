@@ -264,6 +264,8 @@ pub(crate) struct PanelContext {
     island_life: island_life::Overview,
     chronicle_open: bool,
     chronicle_trail: browse::Trail<crate::chronicle::Page>,
+    chronicle_query: crate::chronicle::search::Query,
+    chronicle_result: Option<u64>,
 }
 
 impl Watch {
@@ -275,6 +277,8 @@ impl Watch {
             island_life: self.island_life,
             chronicle_open: self.chronicle.open,
             chronicle_trail: self.chronicle.trail.clone(),
+            chronicle_query: self.chronicle.query(),
+            chronicle_result: self.chronicle.search.opened,
         }
     }
 
@@ -285,6 +289,8 @@ impl Watch {
         self.island_life = context.island_life;
         self.chronicle.open = context.chronicle_open;
         self.chronicle.trail = context.chronicle_trail;
+        self.chronicle.search.query = context.chronicle_query;
+        self.chronicle.search.opened = context.chronicle_result;
     }
 
     pub(crate) fn show_headline(&mut self, headline: Shown) {

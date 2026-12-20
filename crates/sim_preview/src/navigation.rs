@@ -104,6 +104,7 @@ pub(crate) enum Destination {
     Follow(usize, Option<f32>),
     Room(usize, f32),
     Chronicle(Page),
+    ChronicleSearch(String),
 }
 
 pub(crate) fn go(
@@ -118,7 +119,7 @@ pub(crate) fn go(
         Destination::Inspect(target) => Some(*target),
         Destination::LocateResident(id) | Destination::Follow(id, _) => Some(Target::Resident(*id)),
         Destination::Room(id, _) => Some(Target::Place(*id)),
-        Destination::Chronicle(_) => None,
+        Destination::Chronicle(_) | Destination::ChronicleSearch(_) => None,
     };
     if subject.is_some_and(|subject| match subject {
         Target::Resident(id) => id >= people,
@@ -166,6 +167,10 @@ fn show(v: &mut View, feed: &Feed, watch: &mut Watch, target: Destination) {
             }
         }
         Destination::Room(id, zoom) => panel::show_room(v, feed, id, Some(zoom)),
+        Destination::ChronicleSearch(text) => {
+            v.quiet_ui = false;
+            watch.chronicle.open_search(&text);
+        }
         Destination::Chronicle(page) => {
             v.quiet_ui = false;
             watch.chronicle.open_page(page);
