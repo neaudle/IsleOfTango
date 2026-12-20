@@ -1634,7 +1634,16 @@ fn follow_command_quotes_resident_name() {
 
 pub(crate) fn follow_ferry(v: &mut View, feed: &Feed, s: &ferry::Sailing) {
     crate::navigation::remember(v);
-    select(v, feed, s.riders[0]);
+    let selected = v
+        .peek
+        .and_then(finder::Target::resident)
+        .unwrap_or(v.selected);
+    let rider = if s.riders.contains(&selected) {
+        selected
+    } else {
+        s.riders[0]
+    };
+    select(v, feed, rider);
     v.ferry = Some(s.id);
     v.atlas = false;
     v.follow = true;
@@ -1675,6 +1684,13 @@ fn inspect_ferry(ui: &mut egui::Ui, v: &mut View, feed: &Feed, s: &ferry::Sailin
         {
             select(v, feed, i);
             v.follow = true;
+        }
+        let pose = &feed.view.poses[i];
+        if let Some(peer) = pose.visit_peer {
+            ui.weak(format!(
+                "Meeting {} at {}",
+                d.people[peer].name, d.rooms[pose.dest].name
+            ));
         }
     }
 }
@@ -1824,6 +1840,8 @@ if show_trip {
 }
 if let Some(event) = failure {
     ui.colored_label(GOLD, why::blocked_action(&event.detail));
+} else if let Some(peer) = f.poses[i].visit_peer {
+    ui.colored_label(MINT, format!("Meeting {} at {}", d.people[peer].name, d.rooms[f.poses[i].dest].name));
 } else if supply.is_none() && let Some(reason) = why::decision_reason(d, a) {
     ui.colored_label(MINT, reason);
 } else if show_trip {

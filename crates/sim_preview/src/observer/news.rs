@@ -200,9 +200,11 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
                 }
             },
             ("potluck", _)
-            | ("visit", "departed" | "ferry" | "welcomed" | "rescheduled" | "invited" | "lapsed") => {
-                Highlights
-            }
+            | (
+                "visit",
+                "meeting planned" | "departed" | "ferry" | "welcomed" | "rescheduled" | "invited"
+                | "lapsed",
+            ) => Highlights,
             ("visit", "arrived") => Arrivals,
             ("housing", _) => Highlights,
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,

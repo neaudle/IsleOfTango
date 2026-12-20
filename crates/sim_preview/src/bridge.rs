@@ -26,6 +26,7 @@ pub struct Pose {
     pub dest: Id,
     pub act: Act,
     pub partner: Option<Id>,
+    pub visit_peer: Option<Id>,
     pub hobby: Option<Id>,
     pub chore: Option<Id>,
     /// The duty the current shift is spent on, while the resident is at work.
@@ -205,6 +206,19 @@ impl Frame {
                 .take(8)
                 .cloned(),
         );
+        // A sailing and its outcome should remain visible while the observer
+        // follows the passenger off the boat and through the settlement.
+        events.extend(
+            s.state()
+                .events
+                .iter()
+                .rev()
+                .skip(384)
+                .take_while(|e| e.time >= recent)
+                .filter(|e| e.system == "visit")
+                .take(12)
+                .cloned(),
+        );
         // Keep the exact arrivals behind recent visit welcomes. At busy
         // population sizes the first arrival can fall out of the 384-row tail.
         // A returned welcome also keeps the invitation it answers and the
@@ -312,6 +326,11 @@ impl Frame {
                     dest,
                     act: a.act,
                     partner: a.partner,
+                    visit_peer: a
+                        .plan
+                        .as_ref()
+                        .filter(|p| p.visit.is_some())
+                        .and_then(|p| p.peer),
                     hobby: a.session,
                     chore: a.chore_run,
                     duty: a.duty.filter(|_| a.act == Act::Work),

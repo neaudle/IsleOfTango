@@ -836,6 +836,8 @@ pub struct State {
     pub(super) potluck: potluck::Potlucks,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) visits: BTreeMap<Id, visits::Visit>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) weather_exchange_planned: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) returns: BTreeMap<Id, visits::ReturnInvite>,
     /// Welcomes and invitations of open and recently returned exchanges,

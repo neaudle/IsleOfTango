@@ -1,4 +1,4 @@
-//! Optional appointments between established friends. Both walk ordinary plans
+//! Appointments between friends and a first visit from Kittiwake. Both walk ordinary plans
 //! and can only greet once they are waiting at the same venue.
 
 use crate::decide::{Ctx, Offers};
@@ -6,6 +6,8 @@ use crate::decide::{Ctx, Offers};
 use super::*;
 
 const GREETING_MINUTES: Minute = 16;
+const EXCHANGE_DAY: Minute = 5;
+const EXCHANGE_OPEN: Minute = 10 * 60;
 const RETRY: Minute = 1440;
 const VISIT_INTERVAL: Minute = 7 * 1440;
 /// The welcomed guest waits until they are home before asking back.
@@ -38,6 +40,7 @@ pub enum VisitMoment {
     Lapsed {
         invite: u64,
     },
+    MeetingPlanned,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -51,10 +54,12 @@ pub(super) struct Visit {
     /// The return invitation this trip answers, if any.
     #[serde(default)]
     invite: Option<u64>,
+    #[serde(default)]
+    weather_exchange: bool,
 }
 
 /// A welcome to be returned. Keyed in `State::returns` by the original host,
-/// who becomes the guest; `host` is the friend they welcomed.
+/// who becomes the guest; `host` is the person they welcomed.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(super) struct ReturnInvite {
     host: Id,
@@ -64,6 +69,8 @@ pub(super) struct ReturnInvite {
     after: Minute,
     /// Once asked: the invitation event, where to meet, and when it lapses.
     invite: Option<(u64, Id, Minute)>,
+    #[serde(default)]
+    weather_exchange: bool,
 }
 
 impl Sim {
@@ -76,6 +83,88 @@ impl Sim {
     fn free_to_visit(&self, i: Id) -> bool {
         let a = self.get(i);
         !self.on_shift(i) && a.hunger < 280 && a.fatigue < 850 && a.ill_until <= self.s.clock.now
+    }
+
+    /// An agreed meeting takes precedence over discretionary plans once
+    /// each participant finishes their current activity and is free to go.
+    pub(super) fn weather_exchange_plan(&self, i: Id) -> Option<Plan> {
+        let (visitor, visit) = self.visit_with(i)?;
+        if !visit.weather_exchange || !self.free_to_visit(i) {
+            return None;
+        }
+        let (role, peer) = if i == visitor {
+            (VisitRole::Visitor, visit.host)
+        } else {
+            (VisitRole::Host, visitor)
+        };
+        Some(Plan {
+            why: None,
+            act: Personal,
+            to: visit.venue,
+            peer: Some(peer),
+            visit: Some(role),
+            score: 0,
+            packed: None,
+            errand: None,
+            chore: None,
+        })
+    }
+
+    fn plan_weather_exchange(&mut self) {
+        let now = self.s.clock.now;
+        if self.s.weather_exchange_planned
+            || !(EXCHANGE_DAY * RETRY + EXCHANGE_OPEN..EXCHANGE_DAY * RETRY + 12 * 60)
+                .contains(&now)
+        {
+            return;
+        }
+        let data = &self.s.data;
+        let resident = |name| data.people.iter().position(|p| p.name == name);
+        let (Some(visitor), Some(host), Some(venue)) = (
+            resident("Marit Quill"),
+            resident("Cal Hill"),
+            data.rooms.iter().position(|r| r.key == "bay-pavilion"),
+        ) else {
+            return;
+        };
+        if [visitor, host]
+            .into_iter()
+            .any(|i| self.visit_with(i).is_some() || self.s.returns.contains_key(&i))
+            || data.district(self.get(visitor).room) != data.district(data.people[visitor].home)
+            || self
+                .walk_estimate(visitor, self.get(visitor).room, venue)
+                .is_none()
+        {
+            return;
+        }
+        self.s.weather_exchange_planned = true;
+        let notice = self.visit_event(
+            visitor,
+            host,
+            "meeting planned",
+            venue,
+            VisitMoment::MeetingPlanned,
+            format!(
+                "{} plans to take the ferry from Kittiwake for a day visit and compare weather logs with {} at {}.",
+                self.name(visitor),
+                self.name(host),
+                self.venue_name(venue)
+            ),
+            vec![],
+        );
+        self.s.visits.insert(
+            visitor,
+            Visit {
+                host,
+                venue,
+                until: EXCHANGE_DAY * RETRY + 14 * 60,
+                departure: Some(notice),
+                reservation: None,
+                arrivals: [None; 2],
+                invite: None,
+                weather_exchange: true,
+            },
+        );
     }
 
     pub(super) fn offer_visit(&self, cx: &Ctx, out: &mut Offers) {
@@ -163,7 +252,9 @@ impl Sim {
             .visits
             .iter()
             .filter_map(|(&i, v)| {
-                let reason = if !self.friends(i, v.host) || !self.friends(v.host, i) {
+                let reason = if !v.weather_exchange
+                    && (!self.friends(i, v.host) || !self.friends(v.host, i))
+                {
                     "their plans changed"
                 } else if now >= v.until {
                     "they could not meet in time"
@@ -177,6 +268,7 @@ impl Sim {
             self.reschedule_visit(i, reason);
         }
         self.update_return_invites();
+        self.plan_weather_exchange();
     }
 
     /// A visit welcome or invitation of an open or recently returned
@@ -259,7 +351,8 @@ impl Sim {
                 );
                 continue;
             }
-            if !self.friends(guest, r.host) || !self.friends(r.host, guest) {
+            if !r.weather_exchange && (!self.friends(guest, r.host) || !self.friends(r.host, guest))
+            {
                 self.s.returns.remove(&guest);
                 continue;
             }
@@ -269,18 +362,44 @@ impl Sim {
             if host.act == Travel || data.district(host.room) != town {
                 continue;
             }
-            let Some(venue) = self.return_venue(r.host, town) else {
+            let venue = if r.weather_exchange {
+                data.rooms.iter().position(|room| room.key == "kitt-hall")
+            } else {
+                self.return_venue(r.host, town)
+            };
+            let Some(venue) = venue else {
                 self.s.returns.remove(&guest);
                 continue;
             };
-            let until = now + INVITE_OPEN;
-            let detail = format!(
-                "{} invited {} to {} to return the welcome at {}.",
-                self.name(r.host),
-                self.name(guest),
-                self.venue_name(venue),
-                self.venue_name(r.welcomed_at)
-            );
+            let until = now
+                + if r.weather_exchange {
+                    4 * 60
+                } else {
+                    INVITE_OPEN
+                };
+            if r.weather_exchange
+                && [guest, r.host]
+                    .into_iter()
+                    .any(|i| self.visit_with(i).is_some())
+            {
+                continue;
+            }
+            let detail = if r.weather_exchange {
+                format!(
+                    "After the welcome at the Pavilion, {} set aside time to visit {} at {} and see how Kittiwake keeps its weather records.",
+                    self.name(guest),
+                    self.name(r.host),
+                    self.venue_name(venue)
+                )
+            } else {
+                format!(
+                    "{} invited {} to {} to return the welcome at {}.",
+                    self.name(r.host),
+                    self.name(guest),
+                    self.venue_name(venue),
+                    self.venue_name(r.welcomed_at)
+                )
+            };
             let id = self.visit_event(
                 r.host,
                 guest,
@@ -295,6 +414,21 @@ impl Sim {
             );
             self.s.returns.get_mut(&guest).unwrap().invite = Some((id, venue, until));
             self.pin_visit_event(id);
+            if r.weather_exchange {
+                self.s.visits.insert(
+                    guest,
+                    Visit {
+                        host: r.host,
+                        venue,
+                        until,
+                        departure: Some(id),
+                        reservation: None,
+                        arrivals: [None; 2],
+                        invite: Some(id),
+                        weather_exchange: true,
+                    },
+                );
+            }
             let a = self.edit(guest);
             a.visit_after = a.visit_after.min(now);
             self.remember(guest, id, detail.clone());
@@ -359,6 +493,7 @@ impl Sim {
                     reservation: None,
                     arrivals: [None; 2],
                     invite,
+                    weather_exchange: false,
                 },
             );
         }
@@ -419,6 +554,11 @@ impl Sim {
                             self.name(host)
                         )
                     };
+                    let cause = if visit.weather_exchange {
+                        visit.departure
+                    } else {
+                        visit.invite
+                    };
                     let id = self.visit_event(
                         i,
                         host,
@@ -426,9 +566,9 @@ impl Sim {
                         visit.venue,
                         VisitMoment::Departed { next, ferry },
                         detail,
-                        visit.invite.into_iter().collect(),
+                        cause.into_iter().collect(),
                     );
-                    if visit.departure.is_none() {
+                    if visit.departure.is_none() || (visit.weather_exchange && ferry) {
                         self.s.visits.get_mut(&visitor).unwrap().departure = Some(id);
                     }
                 }
@@ -491,7 +631,7 @@ impl Sim {
         let label = self.venue_name(venue);
         let pair = [(visitor, host), (host, visitor)];
         let trust_delta = pair.map(|(i, j)| {
-            let trust = self.get(i).bonds[&j].trust;
+            let trust = self.get(i).bonds.get(&j).map_or(0, |b| b.trust);
             (40 - trust).clamp(0, 2)
         });
         let returned = visit
@@ -503,6 +643,11 @@ impl Sim {
                 "{} welcomed {} at {label}, returning the welcome at {first}. They spent a quarter hour catching up.",
                 self.name(host),
                 self.name(visitor)
+            ),
+            None if visit.weather_exchange => format!(
+                "{} welcomed {} at {label}. They compared weather logs and agreed to meet again on Kittiwake.",
+                self.name(host),
+                self.name(visitor),
             ),
             None => format!(
                 "{} welcomed {} at {label}. They spent a quarter hour catching up.",
@@ -533,8 +678,13 @@ impl Sim {
                     host: visitor,
                     welcome: id,
                     welcomed_at: venue,
-                    after: now + INVITE_AFTER,
+                    after: if visit.weather_exchange {
+                        (now / RETRY + 1) * RETRY + EXCHANGE_OPEN
+                    } else {
+                        now + INVITE_AFTER
+                    },
                     invite: None,
+                    weather_exchange: visit.weather_exchange,
                 },
             );
         }
@@ -546,7 +696,7 @@ impl Sim {
         self.s.stats.social += 1;
         for ((i, j), lift) in pair.into_iter().zip(trust_delta) {
             let a = self.edit(i);
-            let bond = a.bonds.get_mut(&j).unwrap();
+            let bond = a.bonds.entry(j).or_default();
             bond.trust += lift;
             bond.familiar += 1;
             if lift > 0 {
@@ -574,6 +724,10 @@ impl Sim {
     fn reschedule_visit(&mut self, visitor: Id, reason: &str) {
         let visit = self.s.visits.remove(&visitor).unwrap();
         let retry_at = self.s.clock.now + RETRY;
+        if visit.weather_exchange && visit.invite.is_some() {
+            self.s.returns.remove(&visitor);
+            self.prune_visit_pins();
+        }
         for i in [visitor, visit.host] {
             let a = self.edit(i);
             a.visit_after = a.visit_after.max(retry_at);
@@ -581,11 +735,20 @@ impl Sim {
                 a.plan = None;
             }
         }
-        let detail = format!(
-            "{} put off visiting {} until another day because {reason}.",
-            self.name(visitor),
-            self.name(visit.host)
-        );
+        let detail = if visit.weather_exchange {
+            format!(
+                "{} missed the meeting with {} at {} because {reason}.",
+                self.name(visitor),
+                self.name(visit.host),
+                self.venue_name(visit.venue),
+            )
+        } else {
+            format!(
+                "{} put off visiting {} until another day because {reason}.",
+                self.name(visitor),
+                self.name(visit.host)
+            )
+        };
         let id = self.visit_event(
             visitor,
             visit.host,
@@ -599,6 +762,9 @@ impl Sim {
                 .chain(visit.reservation)
                 .collect(),
         );
+        if visit.weather_exchange {
+            self.remember(visit.host, id, detail.clone());
+        }
         self.remember(visitor, id, detail);
     }
 
@@ -680,6 +846,121 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kittiwake_welcome_changes_the_next_day_only_if_the_ferry_sails() {
+        let mut sim = Sim::new(42, ISLAND);
+        let data = &sim.s.data;
+        let marit = data
+            .people
+            .iter()
+            .position(|p| p.name == "Marit Quill")
+            .unwrap();
+        let cal = data
+            .people
+            .iter()
+            .position(|p| p.name == "Cal Hill")
+            .unwrap();
+        let ferry = crate::tests::room(data, "kitt-ferry");
+        let pier = crate::tests::room(data, "bay-isle-pier");
+        let pavilion = crate::tests::room(data, "bay-pavilion");
+        let hall = crate::tests::room(data, "kitt-hall");
+        let start = EXCHANGE_DAY * RETRY + EXCHANGE_OPEN;
+        sim.advance(start - 1);
+
+        let (mut closed_state, agents) = sim.snapshot();
+        closed_state.data.rooms[ferry]
+            .ferry
+            .as_mut()
+            .unwrap()
+            .max_wind_kmh = 0;
+        let mut closed = Sim::restore(closed_state, agents).unwrap();
+
+        let crossing = |sim: &Sim, i, from, to| {
+            let a = sim.get(i);
+            (a.act, a.room, a.target) == (Travel, from, to)
+                && a.end > sim.s.clock.now
+                && a.plan
+                    .as_ref()
+                    .is_some_and(|p| p.visit == Some(VisitRole::Visitor))
+        };
+        let mut landing = None;
+        let mut welcome = None;
+        for t in start..start + 4 * 60 {
+            sim.advance(t);
+            closed.advance(t);
+            assert!(!crossing(&closed, marit, ferry, pier));
+            if landing.is_none() && crossing(&sim, marit, ferry, pier) {
+                landing = Some(sim.get(marit).end);
+                let (state, agents) = sim.snapshot();
+                sim = Sim::restore(state, agents).unwrap();
+            }
+            if Some(t) == landing {
+                assert_eq!(sim.get(marit).room, pier);
+                assert!(
+                    sim.get(marit)
+                        .plan
+                        .as_ref()
+                        .is_some_and(|p| p.to == pavilion)
+                );
+            }
+            if sim.get(marit).act == Talk && sim.get(marit).partner == Some(cal) {
+                assert_eq!(sim.get(marit).room, pavilion);
+                assert_eq!(sim.get(cal).room, pavilion);
+                welcome = sim
+                    .s
+                    .visit_pins
+                    .values()
+                    .find(|event| {
+                        event.kind == "welcomed" && event.actor == cal && event.peer == Some(marit)
+                    })
+                    .map(|event| event.id);
+            }
+        }
+        let welcome = welcome.expect("Cal meets Marit after she takes the ferry to the Bay");
+        assert!(landing.is_some());
+        assert!(closed.s.weather_exchange_planned);
+        assert!(!closed.s.returns.contains_key(&cal));
+        assert!(
+            closed
+                .get(marit)
+                .memories
+                .iter()
+                .any(|(_, line)| line.contains("high winds suspended the ferry"))
+        );
+
+        let morning = start + RETRY;
+        let mut return_crossing = false;
+        for t in morning..morning + 4 * 60 {
+            sim.advance(t);
+            closed.advance(t);
+            return_crossing |= crossing(&sim, cal, pier, ferry);
+            assert!(!crossing(&closed, cal, pier, ferry));
+            if sim.get(cal).act == Talk
+                && sim.get(cal).room == hall
+                && sim.get(cal).partner == Some(marit)
+            {
+                break;
+            }
+        }
+        assert!(return_crossing);
+        assert_eq!(
+            (sim.get(cal).room, sim.get(cal).partner),
+            (hall, Some(marit))
+        );
+        assert!(sim.s.visit_pins.values().any(|e| e.kind == "invited"
+            && e.parents.contains(&welcome)
+            && e.time / RETRY == EXCHANGE_DAY + 1));
+        assert!(
+            !closed
+                .s
+                .visit_pins
+                .values()
+                .any(|e| e.actor == marit && e.peer == Some(cal))
+        );
+        assert_eq!(sim.s.data.people.len(), ISLAND);
+        assert_eq!(closed.s.data.people.len(), ISLAND);
+    }
 
     #[test]
     fn personal_visit_by_ferry_welcomes_both_friends_or_reschedules_if_host_is_working() {

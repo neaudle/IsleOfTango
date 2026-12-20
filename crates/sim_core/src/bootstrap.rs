@@ -420,6 +420,7 @@ impl Sim {
                 ecology: Default::default(),
                 potluck: Default::default(),
                 visits: Default::default(),
+                weather_exchange_planned: false,
                 returns: Default::default(),
                 visit_pins: Default::default(),
                 room_move_decided: Default::default(),

@@ -1268,6 +1268,9 @@ impl Sim {
         if let Some(plan) = self.checkout_plan(i) {
             return standing(crate::tool_checkout::CHECKOUT, plan);
         }
+        if let Some(plan) = self.weather_exchange_plan(i) {
+            return standing("weather exchange", plan);
+        }
         let cx = self.context(i);
         let (a, p, now) = (cx.a, cx.p, cx.now);
         let mut out = Offers {
