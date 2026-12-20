@@ -109,6 +109,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-keepsakes VIEW   backpack, tote, or shelf
   --capture-workbench VIEW   net-loft, net-waiting or cable-stand; pair with --capture-room
   --capture-room N           inside room N (target/room.png)
+  --capture-close vise       with --capture-room, frame the repair-bench vise up close
   --capture-harbor-help     meal shared after a ferry cancellation (target/harbor-help.png)
   --capture-freight STAGE    depot truck at loading, loaded, stalled, roadside-help, return, or delivered
   --capture-freight-routes STAGE

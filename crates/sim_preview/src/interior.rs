@@ -241,6 +241,16 @@ fn floor(room: &mut Blocks, size: Vec2, loft: bool, home: bool) {
     }
 }
 
+/// World position of the authored vise on room `j`'s repair bench, if it has one.
+pub fn repair_vise_point(d: &Content, j: usize) -> Option<Vec3> {
+    let r = &d.rooms[j];
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    furniture::layout(furniture::kind(d, j), size)
+        .into_iter()
+        .find_map(|piece| piece.repair_vise_scene())
+        .map(|(_, local)| center(r) + facing(d, j) * (local.translation + FLOOR * Vec3::Y))
+}
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -451,4 +461,26 @@ fn workshop_stations_have_separate_anchors_and_face_the_workshop_aisle() {
     assert!(
         crate::scene::world(d.anchor(prep)).distance(crate::scene::world(d.anchor(repair))) > 9.0
     );
+}
+
+#[test]
+fn repair_vise_point_sits_on_the_repair_bench_inside_its_room() {
+    let feed = Feed::at(42, 0);
+    let d = &feed.data;
+    let repair = d
+        .rooms
+        .iter()
+        .position(|r| r.key == "reach-repair-room")
+        .unwrap();
+    let at = repair_vise_point(d, repair).unwrap();
+    let r = &d.rooms[repair];
+    let local = facing(d, repair).inverse() * (at - center(r));
+    assert!(local.x.abs() < r.width as f32 / 2. && local.z.abs() < r.depth as f32 / 2.);
+    assert!((1.4..2.0).contains(&(local.y)));
+    let shop = d
+        .rooms
+        .iter()
+        .position(|r| r.key == "reach-workshop")
+        .unwrap();
+    assert!(repair_vise_point(d, shop).is_none());
 }

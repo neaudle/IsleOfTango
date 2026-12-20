@@ -2302,8 +2302,18 @@ fn capture(
             if table_shot {
                 v.aim = table_game::point(&feed.data, j, Vec3::Y * 1.25);
             }
+            // `--capture-close vise` frames the authored vise on the repair
+            // bench closely enough to confirm the model, not just the room.
+            let vise = (arg_after(&args, "--capture-close") == Some("vise"))
+                .then(|| interior::repair_vise_point(&feed.data, j))
+                .flatten();
+            if let Some(at) = vise {
+                v.aim = at;
+            }
             v.focus = v.aim;
-            v.zoom = if field_shot {
+            v.zoom = if vise.is_some() {
+                7.
+            } else if field_shot {
                 56.
             } else if arg_after(&args, "--capture-clinic").is_some() {
                 37.
@@ -2311,7 +2321,7 @@ fn capture(
                 22.
             };
             v.span = v.zoom;
-            v.tilt = 0.55;
+            v.tilt = if vise.is_some() { 0.45 } else { 0.55 };
             v.yaw = feed.data.yaw(j) as f32 + 0.5;
             v.floor = 0;
             v.options[0] = false;

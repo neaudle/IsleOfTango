@@ -257,6 +257,8 @@ SCENES = {
     "bay-freight-detour": (42, 0, ["--capture-freight-routes", "detour"], "resident.png"),
     "bay-freight-shed-road": (42, 0, ["--capture-freight-routes", "shed-road"], "resident.png"),
     "reach-repair-room": (42, 3410, ["--capture-room", "reach-repair-room"], "room.png"),
+    # Close view of the authored vise on that bench, so the model itself is checkable.
+    "reach-repair-vise": (42, 3410, ["--capture-room", "reach-repair-room", "--capture-close", "vise"], "room.png"),
     # Counter dishes: each eating house shows its own menu's dish models.
     "service-bakery-control": (42, 721, ["--service-availability", "control", "--capture-room", "bay-bakery"], "room.png"),
     "service-bakery-interrupted": (42, 721, ["--service-availability", "interrupted", "--capture-room", "bay-bakery"], "room.png"),
