@@ -413,6 +413,7 @@ impl Sim {
                 transport: transport::Transport::stocked(),
                 surfaces: vec![],
                 cart_assembly: None,
+                cart_batch: None,
                 cart_freight: None,
                 resources: data
                     .resources

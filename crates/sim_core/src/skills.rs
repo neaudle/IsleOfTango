@@ -234,6 +234,18 @@ impl Sim {
     pub(crate) fn may_make(&self, i: Id, recipe: &Recipe) -> bool {
         recipe.specialty_id.is_none_or(|s| self.has_specialty(i, s))
     }
+    pub(super) fn apprentice_peer(
+        &self,
+        i: Id,
+        room: Id,
+        eligible: impl Fn(Id) -> bool,
+    ) -> Option<Id> {
+        self.present[room]
+            .iter()
+            .copied()
+            .find(|&peer| peer != i && eligible(peer))
+    }
+
     /// Working in a room beside a holder teaches the specialties its recipes
     /// need, slowly: only minutes worked with a holder present count, and the
     /// holder loses nothing by it.
@@ -254,8 +266,8 @@ impl Sim {
         wanted.dedup();
         for s in wanted {
             let requested = self.get(i).request.filter(|ask| ask.specialty == s);
-            let teacher = self.present[room].iter().copied().find(|&p| {
-                p != i && requested.is_none_or(|ask| ask.teacher == p) && self.has_specialty(p, s)
+            let teacher = self.apprentice_peer(i, room, |p| {
+                requested.is_none_or(|ask| ask.teacher == p) && self.has_specialty(p, s)
             });
             let Some(teacher) = teacher else { continue };
             self.credit_lesson(i, teacher, s, minutes, vec![]);

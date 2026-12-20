@@ -226,9 +226,8 @@ fn stories_for(
                 | "lapsed",
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
-            ("housing" | "freight" | "cart-assembly" | "hunting", _) | ("nature", "observed") => {
-                Highlights
-            }
+            ("housing" | "freight" | "cart-assembly" | "cart-method" | "hunting", _)
+            | ("nature", "observed") => Highlights,
             ("supply", "drive") => Highlights,
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
@@ -393,7 +392,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
         ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
-        ("sledge-refit" | "housing" | "cart-assembly", _, _) => e.detail.clone(),
+        ("sledge-refit" | "housing" | "cart-assembly" | "cart-method", _, _) => e.detail.clone(),
         ("supply", "carry", _) => match e.payload {
             Payload::Supply { part, to, .. } => {
                 format!(

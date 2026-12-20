@@ -182,12 +182,23 @@ pub fn update(
                 let pose = &feed.view.poses[i];
                 let moving = walking.0.get(i).copied().unwrap_or(false);
                 let grip = sockets.get(&i).copied().zip(grip_pose(data, pose, moving));
-                match grip.filter(|_| pose.hand_object == Some(record.serial)) {
+                let deck_with_wheels = key == Some("cart-deck")
+                    && feed.view.cart_workpieces.iter().any(|part| {
+                        part.serial != record.serial
+                            && part.place == record.place
+                            && part
+                                .item
+                                .is_some_and(|item| data.items[item].key == "cart-wheelset")
+                    });
+                match grip.filter(|_| pose.hand_object == Some(record.serial) || deck_with_wheels) {
                     Some((socket, grip)) => (
                         Some(socket),
-                        Some(Transform::from_rotation(Quat::from_rotation_x(
-                            grip.pitch(now),
-                        ))),
+                        Some(
+                            Transform::from_rotation(Quat::from_rotation_x(grip.pitch(now)))
+                                .with_translation(
+                                    Vec3::Y * if deck_with_wheels { 0.4 } else { 0. },
+                                ),
+                        ),
                     ),
                     None => (None, None),
                 }

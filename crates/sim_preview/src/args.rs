@@ -85,7 +85,7 @@ General flags:
   --pip                      open the picture-in-picture view at start
   --watch-mode               start with the compact observer interface
   --cart-assembly STOCK      Reach cart order (ready, missing-wheelset, freight,
-                             or freight-missing-wheelset)
+                             freight-missing-wheelset, habit, or habit-control)
   --print-falls              list waterfall and cascade sites with their indices
   --window-size W H          set the window size for matched captures (default 1440 900)
 
@@ -109,7 +109,8 @@ Capture flags (save a PNG under target/ and exit):
   --capture-bench-lesson     active chisel lesson at the requested minute (target/room.png)
   --capture-cart-assembly STAGE
                              inspection, wheelset, joining, blocked, carry,
-                             freight-waiting, freight-road, or freight-joining
+                             freight-waiting, freight-road, freight-joining,
+                             habit-before, habit-after, habit-result, or habit-encounter
   --capture-building KIND N SPAN [YAW]
                              the Nth ground-floor room whose building matches KIND
                              (\"home\" = has beds, \"any\" = all), SPAN metres, optional yaw

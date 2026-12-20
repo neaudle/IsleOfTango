@@ -502,6 +502,9 @@ impl Frame {
             .things()
             .iter()
             .filter(|thing| {
+                if let Some(active) = s.cart_batch_workpiece(thing.serial) {
+                    return active;
+                }
                 cart_freight
                     .as_ref()
                     .is_some_and(|c| c.finished_cart == Some(thing.serial))

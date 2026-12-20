@@ -28,7 +28,7 @@ impl Outcome {
             | ("chore", "broken")
             | ("vessel", "fault")
             | ("errand", "thin") => Outcome::Failed,
-            ("workshop", "gave-up") => Outcome::Failed,
+            ("workshop", "gave-up") | ("cart-method", "failed" | "dropped") => Outcome::Failed,
             ("social", "declined" | "quarrel" | "feud") => Outcome::Refused,
             ("workshop" | "lost" | "harbor-help", "refused") => Outcome::Refused,
             ("visit", "rescheduled")
@@ -547,7 +547,7 @@ pub enum Payload {
     },
     /// A walker weighed open ground against the route at departure: `taken`
     /// when they struck out across it, else they kept to the route.
-    /// Minutes are paced. Appended last.
+    /// Minutes are paced.
     Crossing {
         crossing: Id,
         from: Id,
@@ -555,6 +555,9 @@ pub enum Payload {
         minutes: Minute,
         road_minutes: Minute,
         taken: bool,
+    },
+    CartMethod {
+        parts: [u32; 2],
     },
 }
 /// Where a request to repair a broken personal tool stands.

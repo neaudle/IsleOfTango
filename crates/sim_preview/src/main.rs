@@ -280,6 +280,10 @@ fn main() {
             || cart_shot.is_some_and(|stage| stage.starts_with("freight-"))
         {
             sim_core::Sim::cart_freight_scene(seed, cart_scene == Some("freight-missing-wheelset"))
+        } else if cart_scene.is_some_and(|scene| matches!(scene, "habit" | "habit-control"))
+            || cart_shot.is_some_and(|stage| stage.starts_with("habit-"))
+        {
+            sim_core::Sim::cart_method_scene(seed, cart_scene == Some("habit-control"))
         } else {
             sim_core::Sim::cart_assembly_scene(
                 seed,
@@ -708,11 +712,35 @@ fn cart_capture_ready(sim: &sim_core::Sim, stage: &str) -> bool {
                 && matches!(r.place, Place::Room(room) if data.rooms[room].key == room_key)
         })
     };
+    let method_at_now = |kind| {
+        sim.state()
+            .events
+            .iter()
+            .rev()
+            .take_while(|event| event.time == sim.state().clock.now)
+            .any(|event| event.system == "cart-method" && event.kind == kind)
+    };
     match stage {
-        "inspection" | "wheelset" => {
+        "habit-before" | "inspection" | "wheelset" => {
             at_bench("cart-deck", "reach-prep-room")
                 && at_bench("cart-wheelset", "reach-repair-room")
         }
+        "habit-after" => {
+            let wheelset = data.item_id("cart-wheelset");
+            at_bench("cart-deck", "reach-repair-room")
+                && sim.things().iter().any(|r| {
+                    let Place::Carried(i) = r.place else {
+                        return false;
+                    };
+                    let carrier = sim.get(i);
+                    r.item == wheelset
+                        && sim.cart_batch_workpiece(r.serial) == Some(true)
+                        && data.rooms[carrier.room].key == "reach-repair-room"
+                        && carrier.act != sim_core::Act::Travel
+                })
+        }
+        "habit-result" => method_at_now("kept"),
+        "habit-encounter" => method_at_now("shown"),
         "joining" | "freight-joining" => {
             at_bench("cart-deck", "reach-repair-room")
                 && at_bench("cart-wheelset", "reach-repair-room")
@@ -1581,6 +1609,8 @@ fn capture(
     };
     let cart_room = match cart_shot {
         Some("inspection") => Some("reach-prep-room"),
+        Some("habit-encounter") => Some("reach-workshop"),
+        Some("habit-before" | "habit-after" | "habit-result") => Some("reach-repair-room"),
         Some("wheelset" | "joining" | "blocked" | "freight-waiting" | "freight-joining") => {
             Some("reach-repair-room")
         }

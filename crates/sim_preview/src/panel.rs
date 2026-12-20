@@ -1809,6 +1809,10 @@ if let Some(order) = f.cart_freight.as_ref().filter(|c|
 if f.cart_freight.is_none() && r.key == "reach-repair-room" && let Some(shortage) = f.cart_shortage {
     ui.colored_label(GOLD, shortage);
 }
+if matches!(r.key.as_str(), "reach-workshop" | "reach-repair-room" | "reach-prep-room")
+    && let Some(method) = f.events.iter().find(|event| event.system == "cart-method") {
+    ui.label(&method.detail);
+}
 if let Some(clinic) = f.clinic.as_ref().filter(|clinic| clinic.room == j) {
     match clinic.available {
         Ok(()) => ui.colored_label(MINT, "Open for drop-ins"),

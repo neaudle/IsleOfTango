@@ -59,11 +59,34 @@ impl Stations {
     }
 }
 
+// A saved bench trip must also shorten the work on the ordinary clock.
+const MINIMUM_SAVING: Minute = 1;
+const METHOD: &str = "cart-method";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct CartBatch {
+    pairs: [[u32; 2]; 5],
+    round: usize,
+    control: bool,
+    baseline: Vec<(Minute, u64)>,
+    tried: bool,
+    known: BTreeMap<Id, u64>,
+    started: Option<Minute>,
+    attempt: Option<u64>,
+    combined: bool,
+    inspection: Option<(Id, u64)>,
+    demonstrated: Option<u64>,
+    output: Option<u32>,
+    last_delivery: Option<u32>,
+}
+
 #[derive(Clone, Copy)]
 enum Step {
     Take(u32),
     Stage(u32),
     ClearPrep,
+    LoadTogether(u32),
+    Standby,
     Reassign,
     Join([u32; 2]),
     Deliver(u32),
@@ -114,6 +137,63 @@ impl Sim {
             a.end = 480 + offset as u64;
         }
         Self::restore(state, agents).expect("valid cart commission")
+    }
+
+    /// Five equal orders, with the same opening stock in both workshop runs.
+    pub fn cart_method_scene(seed: u64, control: bool) -> Self {
+        let (mut state, agents) = Self::cart_assembly_scene(seed, false).snapshot();
+        let st = Stations::find(&state.data).unwrap();
+        let first = state.thing_next - 2;
+        let parts = [first, first + 1].map(|serial| {
+            let record = state
+                .things
+                .iter_mut()
+                .find(|r| r.serial == serial)
+                .unwrap();
+            record.place = Place::Room(st.shop);
+            record.clone()
+        });
+        let pairs = std::array::from_fn(|round| {
+            if round == 0 {
+                return [first, first + 1];
+            }
+            std::array::from_fn(|part| {
+                let mut record = parts[part].clone();
+                record.serial = state.thing_next;
+                state.thing_next += 1;
+                let serial = record.serial;
+                state.things.push(record);
+                serial
+            })
+        });
+        state.cart_batch = Some(CartBatch {
+            pairs,
+            round: 0,
+            control,
+            baseline: vec![],
+            tried: false,
+            known: BTreeMap::new(),
+            started: None,
+            attempt: None,
+            combined: false,
+            inspection: None,
+            demonstrated: None,
+            output: None,
+            last_delivery: None,
+        });
+        Self::restore(state, agents).expect("valid repeated cart orders")
+    }
+
+    /// Show the current workpieces and the cart the crew just handed over.
+    pub fn cart_batch_workpiece(&self, serial: u32) -> Option<bool> {
+        self.s.cart_batch.as_ref().map(|batch| {
+            batch
+                .pairs
+                .get(batch.round)
+                .is_some_and(|pair| pair.contains(&serial))
+                || batch.output == Some(serial)
+                || batch.last_delivery == Some(serial)
+        })
     }
 
     /// The Cooperative opens its dispatch cabinet after the morning bench shift begins.
@@ -381,6 +461,19 @@ impl Sim {
                 return Err("invalid Reach cart commission crew".into());
             }
         }
+        if let Some(batch) = &state.cart_batch {
+            let parts: BTreeSet<_> = batch.pairs.iter().flatten().copied().collect();
+            if batch.round > batch.pairs.len()
+                || (batch.round < batch.pairs.len()) != state.cart_assembly.is_some()
+                || state.cart_freight.is_some()
+                || parts.len() != batch.pairs.len() * 2
+                || parts.iter().any(|part| *part >= state.thing_next)
+                || batch.baseline.len() > 2
+                || batch.known.keys().any(|&id| id >= state.data.people.len())
+            {
+                return Err("invalid repeated Reach cart orders".into());
+            }
+        }
         if let Some(c) = &state.cart_freight {
             let key = |id| state.data.rooms.get(id).map(|r: &Room| r.key.as_str());
             let wheel = state.data.item_id(WHEELS);
@@ -421,6 +514,16 @@ impl Sim {
         })
     }
 
+    fn cart_input(&self, key: &str, place: Place, shop: Id) -> Option<u32> {
+        let Some(batch) = &self.s.cart_batch else {
+            return self.cart_piece(key, place, shop);
+        };
+        let serial = batch.pairs.get(batch.round)?[usize::from(key == WHEELS)];
+        self.thing(serial)
+            .filter(|r| r.place == place && r.owner == Owner::Workplace(shop) && r.loan.is_none())
+            .map(|r| r.serial)
+    }
+
     fn sound_cart_piece(&self, serial: u32) -> bool {
         self.thing(serial).is_some_and(|r| {
             r.item.is_some_and(|item| {
@@ -435,11 +538,20 @@ impl Sim {
         self.s.cart_assembly?;
         let st = Stations::find(&self.s.data)?;
         let bench = Place::Room(st.bench);
-        let deck = self.cart_piece(DECK, bench, st.shop)?;
+        let deck = self.cart_input(DECK, bench, st.shop)?;
         if !self.sound_cart_piece(deck) {
             return Some("The cart deck is too worn to fit.");
         }
-        match self.cart_piece(WHEELS, bench, st.shop) {
+        if self.s.cart_batch.as_ref().is_some_and(|batch| {
+            batch.combined
+                && self.s.cart_assembly.is_some_and(|[_, fitter]| {
+                    self.cart_input(WHEELS, Place::Carried(fitter), st.shop)
+                        .is_some()
+                })
+        }) {
+            return None;
+        }
+        match self.cart_input(WHEELS, bench, st.shop) {
             Some(wheels) if self.sound_cart_piece(wheels) => None,
             Some(_) => Some("The wheelset is too worn to fit."),
             None => Some("The repair bench is waiting for a compatible wheelset."),
@@ -452,11 +564,18 @@ impl Sim {
             return None;
         }
         let st = Stations::find(&self.s.data)?;
-        let stored = Place::Stored(st.cabinet);
+        let batch = self.s.cart_batch.as_ref();
+        let stored = if batch.is_some() {
+            Place::Room(st.shop)
+        } else {
+            Place::Stored(st.cabinet)
+        };
         let held = Place::Carried(i);
         let bench = Place::Room(st.bench);
         let inspect = Place::Room(st.prep);
-        let piece = |key, place| self.cart_piece(key, place, st.shop);
+        let piece = |key, place| self.cart_input(key, place, st.shop);
+        let ready_deck = piece(DECK, inspect).filter(|_| self.get(inspector).room != st.prep);
+        let standby = batch.map(|_| (st.shop, Step::Standby));
         if i == inspector {
             if let Some(deck) = piece(DECK, held) {
                 return Some((st.prep, Step::Stage(deck)));
@@ -466,13 +585,30 @@ impl Sim {
             }
             return piece(DECK, stored)
                 .filter(|&deck| self.can_hold(i, deck))
-                .map(|deck| (st.shop, Step::Take(deck)));
+                .map(|deck| (st.shop, Step::Take(deck)))
+                .or(standby);
         }
-        if let Some(cart) = piece(CART, held) {
+        let finished = |place| {
+            if let Some(batch) = batch {
+                return batch
+                    .output
+                    .filter(|&cart| self.thing(cart).is_some_and(|r| r.place == place));
+            }
+            self.cart_piece(CART, place, st.shop)
+        };
+        if let Some(cart) = finished(held) {
             return Some((st.shop, Step::Deliver(cart)));
         }
-        if let Some(cart) = piece(CART, bench).filter(|&cart| self.can_hold(i, cart)) {
+        if let Some(cart) = finished(bench).filter(|&cart| self.can_hold(i, cart)) {
             return Some((st.bench, Step::Take(cart)));
+        }
+        if let Some(batch) = batch {
+            if let Some(deck) = piece(DECK, held) {
+                return Some((st.bench, Step::Stage(deck)));
+            }
+            if batch.attempt.is_some() && !batch.combined && piece(WHEELS, held).is_some() {
+                return Some((st.prep, Step::LoadTogether(batch.pairs[batch.round][0])));
+            }
         }
         if let Some(part) = piece(WHEELS, held).or_else(|| piece(DECK, held)) {
             return Some((st.bench, Step::Stage(part)));
@@ -483,19 +619,20 @@ impl Sim {
                     matches!(r.place, Place::Stored(box_) if self.s.data.containers[box_].room == Some(st.shop))
                 }).map(|r| r.serial)
             })
-        } else {
+        } else if batch.is_none() || ready_deck.is_some() {
             piece(WHEELS, stored)
+        } else {
+            None
         };
         if let Some(wheels) = wheelset.filter(|&wheels| self.can_hold(i, wheels)) {
             return Some((st.shop, Step::Take(wheels)));
         }
-        if let Some(deck) = piece(DECK, inspect).filter(|&deck| self.can_hold(i, deck)) {
-            // Let the inspector finish at the bench and clear the room first.
-            if self.get(inspector).room != st.prep {
-                return Some((st.prep, Step::Take(deck)));
-            }
+        if let Some(deck) = ready_deck.filter(|&deck| self.can_hold(i, deck)) {
+            return Some((st.prep, Step::Take(deck)));
         }
-        let deck = piece(DECK, bench)?;
+        let Some(deck) = piece(DECK, bench) else {
+            return standby;
+        };
         if let Some(c) = &self.s.cart_freight
             && self.s.orders[c.workshop_order].filled.is_none()
             && !c.reassigned
@@ -542,20 +679,27 @@ impl Sim {
                 };
                 if taken {
                     let name = self.things.name(serial);
-                    self.cart_news(i, "lift", format!("picked up the {name}"), &[serial], None);
+                    let lift =
+                        self.cart_news(i, "lift", format!("picked up the {name}"), &[serial], None);
+                    self.begin_cart_method(i, serial, lift);
                 }
             }
             Step::Stage(serial) => {
                 if self.set_down(i, serial) {
                     let name = self.things.name(serial);
                     let room = &self.s.data.rooms[plan.to].name;
-                    self.cart_news(
+                    let staged = self.cart_news(
                         i,
                         "stage",
                         format!("set the {name} on the {room}"),
                         &[serial],
                         None,
                     );
+                    if plan.to == st.prep
+                        && let Some(batch) = &mut self.s.cart_batch
+                    {
+                        batch.inspection = Some((i, staged));
+                    }
                     if let Some(reason) = self.cart_assembly_shortage() {
                         self.cart_news(
                             i,
@@ -568,7 +712,31 @@ impl Sim {
                     minutes = if plan.to == st.prep { 18 } else { 35 };
                 }
             }
+            Step::LoadTogether(deck) => {
+                if self.pick_up(i, deck) {
+                    let lift = self.cart_news(
+                        i,
+                        "lift",
+                        "picked up the inspected deck with the wheelset still in hand".into(),
+                        &[deck],
+                        None,
+                    );
+                    self.s.cart_batch.as_mut().unwrap().combined = true;
+                    self.cart_method_news(
+                        i,
+                        "together",
+                        None,
+                        "picked up both parts for one trip to the repair bench".into(),
+                        vec![lift],
+                    );
+                } else {
+                    self.drop_cart_method(i, "could not lift the inspected deck alongside the wheelset. The parts will go to the bench separately");
+                    minutes = 8;
+                }
+            }
+            Step::Standby => minutes = 5,
             Step::ClearPrep => {}
+
             Step::Reassign => {
                 self.s.cart_freight.as_mut().unwrap().reassigned = true;
                 self.cart_order_news(i, "shift", "switched to regular Workshop work while the repair bench waits for the wheelset".into());
@@ -595,25 +763,29 @@ impl Sim {
                     c.cart = Some(cart);
                 }
                 self.s.stats.crafted += 1;
-                self.cart_news(
+                if let Some(batch) = &mut self.s.cart_batch {
+                    batch.output = Some(cart);
+                }
+                let joined = self.cart_news(
                     i,
                     "join",
                     "joined the cart deck and wheelset".into(),
                     &parts,
                     Some(cart),
                 );
+                self.review_cart_method(i, joined);
                 minutes = 20;
             }
             Step::Deliver(cart) => {
                 if self.put_thing(i, cart, st.cabinet) || self.set_down(i, cart) {
-                    self.s.cart_assembly = None;
-                    self.cart_news(
+                    let delivered = self.cart_news(
                         i,
                         "deliver",
                         "put the assembled hand cart into service for the basalt crew".into(),
                         &[],
                         Some(cart),
                     );
+                    self.finish_cart_order(i, delivered);
                 }
             }
         }
@@ -621,7 +793,192 @@ impl Sim {
         true
     }
 
-    fn cart_news(&mut self, i: Id, kind: &str, action: String, parts: &[u32], cart: Option<u32>) {
+    fn cart_method_news(
+        &mut self,
+        i: Id,
+        kind: &str,
+        peer: Option<Id>,
+        detail: String,
+        parents: Vec<u64>,
+    ) -> u64 {
+        let batch = self.s.cart_batch.as_ref().unwrap();
+        let parts = batch.pairs[batch.round];
+        self.log(
+            i,
+            METHOD,
+            kind,
+            peer,
+            format!("{} {detail}", self.s.data.people[i].name),
+            Payload::CartMethod { parts },
+            parents,
+        )
+    }
+
+    fn begin_cart_method(&mut self, i: Id, serial: u32, lift: u64) {
+        let Some(batch) = &self.s.cart_batch else {
+            return;
+        };
+        if batch.pairs[batch.round][1] != serial {
+            return;
+        }
+        let known = batch.known.get(&i).copied();
+        let experimenting = !batch.control && !batch.tried && batch.baseline.len() == 2;
+        let attempt = if experimenting || known.is_some() {
+            let (kind, reasons, detail) = if let Some(known) = known {
+                (
+                    "repeat",
+                    vec![known, lift],
+                    "set out to collect both cart parts before going to the repair bench",
+                )
+            } else {
+                let mut reasons: Vec<_> = batch.baseline.iter().map(|&(_, event)| event).collect();
+                reasons.push(lift);
+                (
+                    "try",
+                    reasons,
+                    "had to go back for the deck on two carts. This time they will collect both parts before going to the repair bench",
+                )
+            };
+            Some(self.cart_method_news(i, kind, None, detail.into(), reasons))
+        } else {
+            None
+        };
+        let batch = self.s.cart_batch.as_mut().unwrap();
+        batch.tried |= experimenting;
+        batch.started = Some(self.s.clock.now);
+        batch.attempt = attempt;
+    }
+
+    fn drop_cart_method(&mut self, i: Id, detail: &str) {
+        let batch = self.s.cart_batch.as_mut().unwrap();
+        let remembered = batch.known.remove(&i);
+        let attempt = batch.attempt.take();
+        batch.combined = false;
+        self.cart_method_news(
+            i,
+            if remembered.is_some() {
+                "dropped"
+            } else {
+                "failed"
+            },
+            None,
+            detail.into(),
+            attempt.into_iter().chain(remembered).collect(),
+        );
+    }
+
+    fn review_cart_method(&mut self, i: Id, joined: u64) {
+        let Some(batch) = &self.s.cart_batch else {
+            return;
+        };
+        let Some(start) = batch.started else { return };
+        let elapsed = self.s.clock.now - start;
+        if batch.baseline.len() < 2 {
+            let event = self.cart_method_news(
+                i, "extra-trip", None,
+                format!("staged the wheelset, then went back for the inspected deck. Getting both parts to the bench and fitting them took {elapsed} minutes"),
+                vec![joined],
+            );
+            self.s
+                .cart_batch
+                .as_mut()
+                .unwrap()
+                .baseline
+                .push((elapsed, event));
+        } else if let Some(attempt) = batch.attempt {
+            let baseline = batch
+                .baseline
+                .iter()
+                .map(|&(minutes, _)| minutes)
+                .min()
+                .unwrap();
+            let saved = baseline.saturating_sub(elapsed);
+            if !batch.combined || saved < MINIMUM_SAVING {
+                self.drop_cart_method(
+                    i,
+                    "saved too little time with the combined load and went back to separate trips",
+                );
+                return;
+            }
+            let already_known = batch.known.contains_key(&i);
+            let outcome = self.cart_method_news(
+                i,
+                if already_known { "reused" } else { "kept" },
+                None,
+                format!("brought both parts to the repair bench in one trip and fitted the cart. That took {elapsed} minutes, {saved} fewer than the best separate run"),
+                vec![attempt, joined],
+            );
+            let batch = self.s.cart_batch.as_mut().unwrap();
+            if already_known {
+                batch.demonstrated = Some(outcome);
+            } else {
+                batch.known.insert(i, outcome);
+            }
+        }
+    }
+
+    fn finish_cart_order(&mut self, i: Id, delivered: u64) {
+        let Some(batch) = &self.s.cart_batch else {
+            self.s.cart_assembly = None;
+            return;
+        };
+        let [inspector, _] = self.s.cart_assembly.unwrap();
+        let room = self.get(i).room;
+        // The inspector handled this order's deck. At delivery the two can
+        // compare how it traveled while both are at the finished cart.
+        let lesson = batch.demonstrated.filter(|_| {
+            !batch.known.contains_key(&inspector)
+                && batch.round + 1 < batch.pairs.len()
+                && self
+                    .apprentice_peer(i, room, |p| {
+                        p == inspector && !matches!(self.get(p).act, Travel | Sleep)
+                    })
+                    .is_some()
+        });
+        if let Some(demonstration) = lesson
+            && let Some((helper, inspection)) = batch.inspection
+            && helper == inspector
+        {
+            let teacher = &self.s.data.people[i].name;
+            let observed = self.cart_method_news(
+                inspector, "shown", Some(i),
+                format!("helped prepare the deck and went over the one-trip route with {teacher} beside the finished cart"),
+                vec![inspection, demonstration, delivered],
+            );
+            self.remember(
+                inspector,
+                observed,
+                "Collect the inspected deck before taking the wheelset to the repair bench".into(),
+            );
+            self.s
+                .cart_batch
+                .as_mut()
+                .unwrap()
+                .known
+                .insert(inspector, observed);
+            self.s.cart_assembly = Some([i, inspector]);
+        }
+        let batch = self.s.cart_batch.as_mut().unwrap();
+        batch.round += 1;
+        batch.started = None;
+        batch.attempt = None;
+        batch.combined = false;
+        batch.inspection = None;
+        batch.last_delivery = batch.output.take();
+        batch.demonstrated = None;
+        if batch.round == batch.pairs.len() {
+            self.s.cart_assembly = None;
+        }
+    }
+
+    fn cart_news(
+        &mut self,
+        i: Id,
+        kind: &str,
+        action: String,
+        parts: &[u32],
+        cart: Option<u32>,
+    ) -> u64 {
         self.cart_order_news(i, kind, action.clone());
         self.log(
             i,
@@ -634,7 +991,7 @@ impl Sim {
                 cart,
             },
             vec![],
-        );
+        )
     }
 }
 
@@ -803,4 +1160,139 @@ fn reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls() {
             .iter()
             .any(|r| r.item == control.s.data.item_id(CART))
     );
+}
+
+#[test]
+fn cart_method_changes_real_staging_and_requires_an_encounter() {
+    fn run(control: bool) -> (Sim, Vec<Event>) {
+        let mut sim = Sim::cart_method_scene(42, control);
+        let mut seen = sim.s.stats.events;
+        let mut events = Vec::new();
+        let mut resumed = false;
+        while sim.s.cart_assembly.is_some() {
+            assert!(sim.s.clock.now < 1440, "{events:#?}");
+            sim.advance(sim.s.clock.now + 1);
+            events.extend(
+                sim.s
+                    .events
+                    .iter()
+                    .filter(|e| {
+                        e.id > seen && matches!(e.system.as_str(), METHOD | "cart-assembly")
+                    })
+                    .cloned(),
+            );
+            seen = sim.s.stats.events;
+            if !resumed && sim.s.cart_batch.as_ref().unwrap().combined {
+                let (state, agents) = sim.snapshot();
+                sim = Sim::restore(state, agents).unwrap();
+                resumed = true;
+            }
+        }
+        assert_eq!(resumed, !control);
+        (sim, events)
+    }
+
+    let (learned, log) = run(false);
+    let (control, old_log) = run(true);
+    let order = learned.s.cart_batch.as_ref().unwrap();
+    assert_eq!(order.pairs, control.s.cart_batch.as_ref().unwrap().pairs);
+    let bench = Stations::find(&learned.s.data).unwrap().bench;
+    let staging = |events: &[Event], pair: [u32; 2]| -> Vec<u32> {
+        events
+            .iter()
+            .filter_map(|event| match &event.payload {
+                Payload::CartAssembly { parts, .. }
+                    if event.kind == "stage"
+                        && event.room == bench
+                        && parts.len() == 1
+                        && pair.contains(&parts[0]) =>
+                {
+                    Some(parts[0])
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    for (n, &pair) in order.pairs.iter().enumerate() {
+        let [deck, wheels] = pair;
+        assert_eq!(staging(&old_log, pair), [wheels, deck]);
+        let expected = if n < 2 {
+            [wheels, deck]
+        } else {
+            [deck, wheels]
+        };
+        assert_eq!(staging(&log, pair), expected);
+        assert!(learned.thing(deck).is_none() && learned.thing(wheels).is_none());
+    }
+
+    let method = |kind: &str| {
+        log.iter()
+            .find(|e| e.system == METHOD && e.kind == kind)
+            .unwrap()
+    };
+    let trial = method("try");
+    assert_eq!(
+        log.iter()
+            .filter(|e| e.kind == "extra-trip" && trial.parents.contains(&e.id))
+            .count(),
+        2
+    );
+    let kept = method("kept");
+    assert!(kept.parents.contains(&trial.id));
+    let reused = method("reused");
+    let lesson = method("shown");
+    assert_eq!(lesson.peer, Some(kept.actor));
+    assert_ne!(lesson.actor, kept.actor);
+    assert!(lesson.parents.contains(&reused.id));
+    assert!(log.iter().any(|event| event.kind == "stage"
+        && event.actor == lesson.actor
+        && lesson.parents.contains(&event.id)));
+    assert!(log.iter().any(|event| event.kind == "repeat"
+        && event.actor == lesson.actor
+        && event.parents.contains(&lesson.id)
+        && event.time > lesson.time));
+    assert!(control.s.cart_batch.as_ref().unwrap().known.is_empty());
+
+    // Fill the fitter's remaining slots before the first trial. A rejected
+    // lift spends time at inspection and leaves the same two parts intact.
+    for learned_already in [false, true] {
+        let mut sim = Sim::cart_method_scene(42, false);
+        let [_, fitter] = sim.s.cart_assembly.unwrap();
+        let st = Stations::find(&sim.s.data).unwrap();
+        let round = if learned_already { 3 } else { 2 };
+        while sim.s.cart_batch.as_ref().unwrap().round < round {
+            assert!(sim.s.clock.now < 1440);
+            sim.advance(sim.s.clock.now + 1);
+        }
+        let [deck, wheels] = sim.s.cart_batch.as_ref().unwrap().pairs[round];
+        let item = sim.s.data.item_id(DECK).unwrap();
+        for _ in 0..(crate::objects::WORK_KIT - 1) {
+            sim.spawn_object(item, Owner::Workplace(st.shop), Place::Carried(fitter));
+        }
+        let practice = sim.get(fitter).practice;
+        let cart = sim.s.data.item_id(CART);
+        let cart_count = |sim: &Sim| sim.things().iter().filter(|r| r.item == cart).count();
+        let count = cart_count(&sim);
+        let expected = if learned_already { "dropped" } else { "failed" };
+        loop {
+            assert!(sim.s.clock.now < 1440);
+            sim.advance(sim.s.clock.now + 1);
+            if sim
+                .s
+                .events
+                .iter()
+                .any(|e| e.system == METHOD && e.kind == expected)
+            {
+                break;
+            }
+        }
+        assert_eq!(sim.get(fitter).act, Wait);
+        assert_eq!(sim.get(fitter).room, st.prep);
+        assert_eq!(sim.get(fitter).end - sim.s.clock.now, 8);
+        assert_eq!(sim.thing(wheels).unwrap().place, Place::Carried(fitter));
+        assert_eq!(sim.thing(deck).unwrap().place, Place::Room(st.prep));
+        assert_eq!(sim.get(fitter).practice, practice);
+        assert_eq!(cart_count(&sim), count);
+        assert!(sim.s.cart_batch.as_ref().unwrap().known.is_empty());
+    }
 }
