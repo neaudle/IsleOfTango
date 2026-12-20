@@ -1,6 +1,6 @@
 # Style pass: weather and atmosphere
 
-This pass sets how rain, snow, fog, haze, wet ground, wind and chimney smoke should look in the preview. It answers question 8 of the [playtest pass](../../investigations/playtest-2026-12-18.md#needs-the-style-folder): how should rain and snow read from above (streaks, darkening, sheets)?
+This pass sets how rain, snow, fog, haze, wet ground, wind and chimney smoke should look in the preview. It answers question 8 of the [playtest pass](https://github.com/neaudle/IsleOfTango/blob/7470edc9347255520a3f0d43ef2ff65356c5e709/docs/investigations/playtest-2026-12-18.md#needs-the-style-folder): how should rain and snow read from above (streaks, darkening, sheets)?
 
 **Answer: darkening and wet ground first, faint streaks second, no sheets.** In the references, rain is mostly told by what it does to the scene: the light goes grey and flat, the ground goes dark and shiny, and lamps and windows become the brightest things. The streaks themselves are thin, pale and easy to miss. No reference draws rain as a moving curtain or sheet. Snow is the opposite kind of mark: soft round dots of mixed size, few enough to see the village through, over ground that turns pale blue (not white). At night both rain and snow stay dimmer than any lamp, and show most where a lamp or window lights them.
 

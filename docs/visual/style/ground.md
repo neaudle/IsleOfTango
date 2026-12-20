@@ -1,6 +1,6 @@
 # Style pass: the island ground and moor
 
-This pass sets how the ground outside buildings should look. It answers question 2 of the [playtest pass](../../investigations/playtest-2026-12-18.md#needs-the-style-folder): flat or painterly colour with generated grain, or a photographic texture?
+This pass sets how the ground outside buildings should look. It answers question 2 of the [playtest pass](https://github.com/neaudle/IsleOfTango/blob/7470edc9347255520a3f0d43ef2ff65356c5e709/docs/investigations/playtest-2026-12-18.md#needs-the-style-folder): flat or painterly colour with generated grain, or a photographic texture?
 
 **Answer: painterly colour in clear patches, with a light generated grain. No photographic texture.** Seen from the height the preview uses, every reference ground is a few broad fields of quiet colour with ragged but readable edges. The painted references add a small number of brush marks on top. None shows leaf-level or pebble-level detail at that distance. The optional photo texture in `crates/sim_preview/src/cc0.rs` should be removed (see [Targets](#targets)).
 
@@ -195,7 +195,6 @@ Keep the island mesh receiving shadows, and confirm it with a fresh `house` capt
 
 - [VISUAL.md](../../VISUAL.md), "Ground cover": add the heather and straw tones, the wet shingle band and the new reach of the settlement grass, once they exist in code.
 - [VISUAL.md](../../VISUAL.md), style guide: the palette line should list the same hex values as the table above.
-- [playtest-2026-12-18.md](../../investigations/playtest-2026-12-18.md): question 2 can be marked answered: generated, painterly, no photo.
 
 ## Open questions for the operator
 

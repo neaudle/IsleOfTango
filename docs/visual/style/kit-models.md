@@ -1,6 +1,6 @@
 # Style pass: kit models or shapes built in code
 
-This pass answers question 3 of the [playtest pass](../../investigations/playtest-2026-12-18.md#needs-the-style-folder): do the references mix in stylised kit models, or is everything simple primitives? A kit model here means a ready-made 3D model from a bought or free pack, such as the Kenney packs listed in [ASSETS.md](../../ASSETS.md).
+This pass answers question 3 of the [playtest pass](https://github.com/neaudle/IsleOfTango/blob/7470edc9347255520a3f0d43ef2ff65356c5e709/docs/investigations/playtest-2026-12-18.md#needs-the-style-folder): do the references mix in stylised kit models, or is everything simple primitives? A kit model here means a ready-made 3D model from a bought or free pack, such as the Kenney packs listed in [ASSETS.md](../../ASSETS.md).
 
 **Answer: neither.** No reference looks like a ready-made toy kit, and none is built from bare boxes and cones. The painted references show chunky, hand-shaped props that take their colours from the scene around them. The photographs show real machines with a plain, boxy build and one or two paint colours. The target is a small set of props made for this island: thicker and more shaped than a primitive, far simpler than a real object, and coloured from the project palette. A kit model's shape can stay where it already has that build. Its colours cannot.
 

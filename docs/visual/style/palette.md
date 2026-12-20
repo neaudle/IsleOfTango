@@ -1,6 +1,6 @@
 # Style pass: the overall palette
 
-This pass answers question 1 of the [playtest pass](../../investigations/playtest-2026-12-18.md#needs-the-style-folder): do the references look muted and weathered, or bright and gouache-like?
+This pass answers question 1 of the [playtest pass](https://github.com/neaudle/IsleOfTango/blob/7470edc9347255520a3f0d43ef2ff65356c5e709/docs/investigations/playtest-2026-12-18.md#needs-the-style-folder): do the references look muted and weathered, or bright and gouache-like?
 
 **Answer: a stated middle.** The land, sea, rock and sky in the references are muted and weathered. The things people painted (house walls, metal roofs, boats, clothing details, lamps) are clear and sometimes strong, but small. The look is a quiet field with a few clean accents. It is not grey all over, and it is not bright all over.
 

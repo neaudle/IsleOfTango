@@ -53,7 +53,7 @@ arcs along wet shingle and leave gaps at rocks. Use `0x4c8782` for fresh water.
 
 ## Answers from the references
 
-These follow the [12 playtest questions](../investigations/playtest-2026-12-18.md#needs-the-style-folder) in order. The numbers are design targets for the preview.
+Use these as art targets when making or reviewing changes. They describe the intended look, not what the current build already does. For live work and priorities, check Programs.
 
 1. [Saturation](style/palette.md) — Keep the landscape muted and weathered. Use clear colour on small areas of paint, dyed cloth and lamps. Leave the global grade at 1.0.
 2. [Ground](style/ground.md) — Paint broad patches with ragged edges and faint, directional procedural grain. Retire the optional photographic grass in `cc0.rs`.

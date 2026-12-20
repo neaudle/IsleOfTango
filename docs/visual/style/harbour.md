@@ -1,6 +1,6 @@
 # Style pass: the harbour, piers and boats
 
-This pass sets how the waterfront should look. It answers question 5 of the [playtest pass](../../investigations/playtest-2026-12-18.md#needs-the-style-folder): is the harbour a working industrial port or a small timber fishing landing, and how big should piers, boats and lifting gear be?
+This pass sets how the waterfront should look. It answers question 5 of the [playtest pass](https://github.com/neaudle/IsleOfTango/blob/7470edc9347255520a3f0d43ef2ff65356c5e709/docs/investigations/playtest-2026-12-18.md#needs-the-style-folder): is the harbour a working industrial port or a small timber fishing landing, and how big should piers, boats and lifting gear be?
 
 **Answer: a small timber fishing landing.** Every reference that shows a settlement the size of the island's hamlets has a short, narrow timber jetty or a bare beach, a few open boats of 4 to 7 m, and no cranes or containers. Heavy port gear appears in only two references, and both show something far larger than a hamlet. Targets: a pier **4 m wide**, rowing boats **4.5 m by 1.6 m**, open fishing boats **7 m by 2.4 m**, and one hand derrick no taller than 4.5 m. A derrick is a simple crane: one post and one swinging arm.
 

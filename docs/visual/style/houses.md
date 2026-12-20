@@ -1,6 +1,6 @@
 # Style pass: houses and public buildings
 
-This pass sets the shape, roof, cladding (the outer skin of a wall) and colour mix of the island's buildings. It answers question 4 of the [playtest pass](../../investigations/playtest-2026-12-18.md#needs-the-style-folder): what shape, roof pitch, cladding and colour mix do the reference buildings have, and are red-on-red or all-cream rows acceptable?
+This pass sets the shape, roof, cladding (the outer skin of a wall) and colour mix of the island's buildings. It answers question 4 of the [playtest pass](https://github.com/neaudle/IsleOfTango/blob/7470edc9347255520a3f0d43ef2ff65356c5e709/docs/investigations/playtest-2026-12-18.md#needs-the-style-folder): what shape, roof pitch, cladding and colour mix do the reference buildings have, and are red-on-red or all-cream rows acceptable?
 
 **Answer.**
 
