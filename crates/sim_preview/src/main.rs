@@ -7,6 +7,7 @@ mod cast;
 mod cast_data;
 mod cc0;
 mod chronicle;
+mod construction;
 mod cookout;
 mod exterior;
 mod falls;
@@ -229,6 +230,7 @@ fn main() {
     } else {
         requested_seed
     };
+    let construction_scene = arg_after(&given, "--construction");
     let cart_scene = arg_after(&given, "--cart-assembly");
     let cart_shot = arg_after(&given, "--capture-cart-assembly");
     let mut args = std::env::args();
@@ -236,6 +238,8 @@ fn main() {
         args.next()
             .and_then(|s| s.parse::<u64>().ok())
             .expect("--minute requires a nonnegative integer")
+    } else if construction_scene.is_some() {
+        sim_core::CONSTRUCTION_START
     } else if cart_scene.is_some() || cart_shot.is_some() {
         475
     } else {
@@ -710,6 +714,17 @@ fn main() {
         }
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(stock) = construction_scene {
+        let missing = match stock {
+            "ready" => false,
+            "missing-sailcloth" => true,
+            _ => panic!("--construction expects ready or missing-sailcloth"),
+        };
+        Feed::from_sim(
+            seed,
+            sim_core::Sim::construction_scene(seed, missing),
+            minute,
+        )
     } else if let Some(branch) = arg_after(&given, "--reach-power") {
         let (sim, minute) = match branch {
             "supplied" | "outage" => (
@@ -782,6 +797,14 @@ fn main() {
         quiet_ui: given.iter().any(|a| a == "--watch-mode"),
         ..default()
     };
+    if construction_scene.is_some()
+        && let Some(site) = feed.view.construction
+    {
+        view.aim = center(&feed.data.rooms[site.room]);
+        view.focus = view.aim;
+        view.span = 56.;
+        view.zoom = view.span;
+    }
     if cart_scene.is_some()
         && !capturing
         && let Some(room) = feed
@@ -861,6 +884,7 @@ fn main() {
             (
                 (
                     setup,
+                    construction::build,
                     interior::build,
                     storage_scenes::build,
                     boat::build,
@@ -941,6 +965,7 @@ fn main() {
             Update,
             (
                 feedback::capture.after(capture),
+                construction::show.after(control),
                 (table_game::show, field_game::show).after(control),
             ),
         )
@@ -960,7 +985,14 @@ fn main() {
         )
         .add_systems(
             EguiPrimaryContextPass,
-            (panel::panel, observer::ui, hydroponics::ui, feedback::ui).chain(),
+            (
+                panel::panel,
+                observer::ui,
+                hydroponics::ui,
+                construction::ui,
+                feedback::ui,
+            )
+                .chain(),
         )
         .run();
 }

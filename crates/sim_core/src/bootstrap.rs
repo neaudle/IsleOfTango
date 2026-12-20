@@ -502,6 +502,9 @@ impl Sim {
                 transport: transport::Transport::stocked(),
                 surfaces: vec![],
                 cart_assembly: None,
+                construction: (n == ISLAND)
+                    .then(|| construction::Project::hall_yard(&data))
+                    .flatten(),
                 cart_batch: None,
                 cart_freight: None,
                 resources: data

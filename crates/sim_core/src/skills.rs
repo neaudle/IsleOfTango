@@ -552,7 +552,7 @@ impl Sim {
         let domain = hobby.domain_index;
         let body = &self.s.data.bodies[self.s.data.people[i].body];
         let weather = self.weather();
-        let wet = weather.precip && !hobby.indoor;
+        let wet = weather.precip && !hobby.indoor && !self.construction_shelters(room);
         let crowd = self.present[room].len().min(8) as i64;
         let reach = (100 - body.reach).max(0) as i64;
         let chill = (self.temperature(room) - (body.ideal + body.warm)).abs() as i64;

@@ -49,6 +49,12 @@ impl Sim {
         s.validate_object_identities()?;
         s.validate_inventories(&agents)?;
         Self::validate_cart_assembly(&s)?;
+        if s.construction
+            .as_ref()
+            .is_some_and(|project| !project.valid(d, &agents, s.clock.now))
+        {
+            return Err("invalid construction project".into());
+        }
         s.validate_freight(&agents)?;
         s.potluck.validate(&s.data, s.clock.now)?;
         s.validate_visits(&agents)?;

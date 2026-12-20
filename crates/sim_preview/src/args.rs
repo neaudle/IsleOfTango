@@ -86,6 +86,7 @@ General flags:
   --watch-mode               start with the compact observer interface
   --roster-lifecycle         preview the village after a resident leaves and another joins
     --roster-control         use the original village roster for comparison
+  --construction STOCK      Hall yard shelter (ready or missing-sailcloth)
   --cart-assembly STOCK      Reach cart order (ready, missing-wheelset, freight,
                              freight-missing-wheelset, freight-cancelled, habit, or habit-control)
   --hydroponics STAGE       Visit the salad bed (sown, seedlings, leafing, mature, ready, low-oxygen, cut, salad)

@@ -1481,6 +1481,9 @@ impl Sim {
         if let Some(plan) = self.refit_plan(i) {
             return standing(crate::workshop::REFIT, plan);
         }
+        if let Some(plan) = self.construction_plan(i) {
+            return standing(crate::construction::BUILD, plan);
+        }
         if let Some(plan) = self.checkout_plan(i) {
             return standing(crate::tool_checkout::CHECKOUT, plan);
         }

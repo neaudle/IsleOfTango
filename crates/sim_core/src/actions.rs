@@ -20,6 +20,7 @@ impl Sim {
     }
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
         let now = self.s.clock.now;
+        self.interrupt_construction_shift(i);
         self.leave_table_game(i);
         self.leave_field_game(i);
         self.pause_tool_lesson(i);
@@ -245,6 +246,11 @@ impl Sim {
                 relief = Some(self.consume_meal(i, item).expect("reserved meal"));
             }
         }
+        let exertion = if self.construction_worker(i) {
+            Work
+        } else {
+            act
+        };
         let effort = if act == Work {
             self.duty_effort(i)
         } else {
@@ -259,10 +265,10 @@ impl Sim {
                     a.hunger += if act == Sleep { d / 3 } else { d };
                 }
                 // A break eases fatigue without replacing a night of sleep.
-                a.fatigue = Self::fatigue_after(a.fatigue, act, d);
+                a.fatigue = Self::fatigue_after(a.fatigue, exertion, d);
                 a.cold = (temp - ideal).abs();
                 a.strain = (a.strain
-                    + match act {
+                    + match exertion {
                         Work => d * effort / 100,
                         Travel | Assist | MendBoat => d,
                         Rest | Service | Sleep => -3 * d,
@@ -357,7 +363,9 @@ impl Sim {
                 let at_venue = self.pastime_venue(i, hobby, to);
                 let body = &self.s.data.bodies[self.s.data.people[i].body];
                 let (warm, reach, ideal) = (body.warm, body.reach, body.ideal);
-                let wet = self.weather().precip && self.s.data.rooms[to].outdoor;
+                let wet = self.weather().precip
+                    && self.s.data.rooms[to].outdoor
+                    && !self.construction_shelters(to);
                 // A room that warms the body is a room worth sitting in; a room
                 // that chills it is a room the body pays for.
                 let chill = (ideal + warm - self.temperature(to)).max(0);
@@ -458,6 +466,7 @@ impl Sim {
         }
         if act == Wait {
             self.finish_workshop_step(i);
+            self.finish_construction_shift(i);
         }
         self.pause_refit(i);
         self.lapse_repair(i);
@@ -854,7 +863,8 @@ impl Sim {
         {
             return;
         }
-        if self.arrive_for_wash_water(i, &plan)
+        if self.start_construction_shift(i, &plan)
+            || self.arrive_for_wash_water(i, &plan)
             || self.start_cart_step(i, &plan)
             || self.resume_refit(i, &plan)
             || self.arrive_for_checkout(i, &plan)

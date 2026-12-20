@@ -6,6 +6,8 @@ mod availability;
 mod boat_assist;
 mod bootstrap;
 mod cart_assembly;
+mod construction;
+pub use construction::{BuildStage, CONSTRUCTION_START, ConstructionView};
 pub mod causes;
 pub use cart_assembly::{COMMISSION_NAME, CartFreight};
 pub use causes::{Causal, Cause, Lookup, Why};

@@ -100,6 +100,7 @@ pub struct BayCargo {
 }
 
 pub struct Frame {
+    pub(crate) construction: Option<sim_core::ConstructionView>,
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
     pub(crate) island_life: island_life::IslandLife,
     pub reach_power: sim_core::power::Grid,
@@ -666,6 +667,7 @@ impl Frame {
             }
         }
         Self {
+            construction: s.construction_view(),
             beds: crate::hydroponics::BedFrame::read(s),
             island_life,
             service_availability,
