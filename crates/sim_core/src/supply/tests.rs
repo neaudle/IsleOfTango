@@ -757,7 +757,16 @@ fn the_keeper_tells_the_lamp_condition_seen_before_the_shift_wears_it() {
         }
     }
     assert!(at > 0, "the lamp duty is never offered");
-    sim.s.clock.now = at;
+    // Move the initial schedule with the clock so advance cannot process
+    // a resident turn before the start of this fixture.
+    sim.s.clock.queue = std::mem::take(&mut sim.s.clock.queue)
+        .into_iter()
+        .map(|(time, id)| (time + at, id))
+        .collect();
+    for &(_, id) in &sim.s.clock.queue {
+        sim.agents[id].start += at;
+        sim.agents[id].end += at;
+    }
     stand_in(&mut sim, keeper, tower);
     sim.run_plan(
         keeper,

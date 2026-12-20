@@ -386,7 +386,13 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
             None
         };
         if step == 2 {
-            assert_eq!(frame.workshop_drills.len(), 2);
+            let fixture_drills: Vec<_> = frame
+                .workshop_drills
+                .iter()
+                .filter(|drill| (serial..serial + 2).contains(&drill.serial))
+                .map(|drill| (drill.serial, drill.place))
+                .collect();
+            assert_eq!(fixture_drills, [(serial, held), (serial + 1, stored)]);
         }
         assert_eq!(drill.left, 120);
         app.world_mut().resource_mut::<Feed>().view = Arc::new(frame);
