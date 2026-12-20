@@ -211,6 +211,25 @@ impl Frame {
                 }
             }
         }
+        // An invitation and the first welcome behind it are usually days
+        // older than the return visit, beyond the whole event log; the sim
+        // pins them while the exchange is open or recent.
+        let mut shown: std::collections::HashSet<u64> = events.iter().map(|e| e.id).collect();
+        let mut pending: Vec<u64> = events
+            .iter()
+            .filter(|e| e.system == "visit" && matches!(e.kind.as_str(), "welcomed" | "invited"))
+            .flat_map(|e| e.parents.iter().copied())
+            .collect();
+        while let Some(id) = pending.pop() {
+            if shown.contains(&id) {
+                continue;
+            }
+            if let Some(pinned) = s.pinned_visit_event(id) {
+                shown.insert(id);
+                pending.extend(pinned.parents.iter().copied());
+                events.push(pinned.clone());
+            }
+        }
         for call in s.state().boat_assists.values() {
             if !events.iter().any(|event| event.id == call.latest.id) {
                 events.push(call.latest.clone());

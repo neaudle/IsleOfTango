@@ -417,6 +417,7 @@ impl Sim {
                 potluck: Default::default(),
                 visits: Default::default(),
                 returns: Default::default(),
+                visit_pins: Default::default(),
                 room_move_decided: Default::default(),
                 room_claim: None,
                 surge: None,

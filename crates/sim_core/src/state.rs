@@ -838,6 +838,10 @@ pub struct State {
     pub(super) visits: BTreeMap<Id, visits::Visit>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) returns: BTreeMap<Id, visits::ReturnInvite>,
+    /// Welcomes and invitations of open and recently returned exchanges,
+    /// kept past the rolling event log so the story can still be told.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) visit_pins: BTreeMap<u64, Event>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(super) room_move_decided: BTreeSet<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

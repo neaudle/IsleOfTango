@@ -12,6 +12,8 @@ const VISIT_INTERVAL: Minute = 7 * 1440;
 const INVITE_AFTER: Minute = 720;
 /// How long a return invitation stays open before it lapses.
 const INVITE_OPEN: Minute = 6 * 1440;
+/// Returned exchanges whose three events stay pinned past the event log.
+const PINNED_RETURNS: usize = 16;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum VisitMoment {
@@ -177,6 +179,49 @@ impl Sim {
         self.update_return_invites();
     }
 
+    /// A visit welcome or invitation of an open or recently returned
+    /// exchange, even after it has rolled out of the event log.
+    pub fn pinned_visit_event(&self, id: u64) -> Option<&Event> {
+        self.s.visit_pins.get(&id)
+    }
+
+    /// Keep the event just logged, then drop pins no exchange still needs:
+    /// open ones keep their welcome and invitation, and the latest returned
+    /// ones keep all three.
+    fn pin_visit_event(&mut self, id: u64) {
+        if let Some(e) = self.s.events.back().filter(|e| e.id == id) {
+            self.s.visit_pins.insert(id, e.clone());
+        }
+        self.prune_visit_pins();
+    }
+
+    fn prune_visit_pins(&mut self) {
+        let pins = &self.s.visit_pins;
+        let mut keep: BTreeSet<u64> = self
+            .s
+            .returns
+            .values()
+            .flat_map(|r| [Some(r.welcome), r.invite.map(|(id, _, _)| id)])
+            .flatten()
+            .collect();
+        let returned = pins.values().rev().filter(|e| {
+            e.kind == "welcomed"
+                && e.parents
+                    .iter()
+                    .any(|p| pins.get(p).is_some_and(|x| x.kind == "invited"))
+        });
+        for back in returned.take(PINNED_RETURNS) {
+            keep.insert(back.id);
+            for p in &back.parents {
+                if let Some(invite) = pins.get(p).filter(|x| x.kind == "invited") {
+                    keep.insert(invite.id);
+                    keep.extend(invite.parents.iter().copied());
+                }
+            }
+        }
+        self.s.visit_pins.retain(|id, _| keep.contains(id));
+    }
+
     /// Ask the original host back once the guest is home, and let an
     /// unanswered invitation lapse.
     fn update_return_invites(&mut self) {
@@ -249,6 +294,7 @@ impl Sim {
                 vec![r.welcome],
             );
             self.s.returns.get_mut(&guest).unwrap().invite = Some((id, venue, until));
+            self.pin_visit_event(id);
             let a = self.edit(guest);
             a.visit_after = a.visit_after.min(now);
             self.remember(guest, id, detail.clone());
@@ -491,6 +537,11 @@ impl Sim {
                     invite: None,
                 },
             );
+        }
+        // Both welcomes of an exchange outlive the event log: the first
+        // while it is owed, the return while it is recent news.
+        if returned.is_some() || self.s.returns.get(&host).is_some_and(|r| r.welcome == id) {
+            self.pin_visit_event(id);
         }
         self.s.stats.social += 1;
         for ((i, j), lift) in pair.into_iter().zip(trust_delta) {
