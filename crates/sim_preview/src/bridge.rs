@@ -79,6 +79,8 @@ pub struct Frame {
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
     pub freight: Option<sim_core::FreightTruck>,
+    pub salt_counter: Option<sim_core::SaltCounter>,
+    pub missed_freight: Option<sim_core::MissedFreight>,
     /// Whether Storm Cape Light's own shelf holds a signal lamp, so the tower
     /// is kept lit and ferries lose half the fog delay.
     pub light_lit: bool,
@@ -290,6 +292,16 @@ impl Frame {
                 events.push(call.latest.clone());
             }
         }
+        if let Some(miss) = &s.state().missed_freight {
+            for event in std::iter::once(&miss.delay)
+                .chain(&miss.shift)
+                .chain(&miss.delivery)
+            {
+                if !events.iter().any(|shown| shown.id == event.id) {
+                    events.push(event.clone());
+                }
+            }
+        }
         events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
         let mut poses: Vec<Pose> = s
             .state()
@@ -449,6 +461,8 @@ impl Frame {
                 .collect(),
             weather: s.weather(),
             freight: s.freight_truck(),
+            salt_counter: s.salt_counter(),
+            missed_freight: s.state().missed_freight.clone(),
             light_lit: s.lighthouse_lit(),
             light_station: s.light_station(),
             ferry_fog: {

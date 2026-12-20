@@ -161,6 +161,9 @@ SCENES = {
     "storm": (42, 39600, ["--capture-town", "600", "400", "1800"], "town.png"),
     # Ash Dunn shaping a basalt blank while Tao Li watches in Reach.
     "harbor-help": (42, 0, ["--capture-harbor-help"], "harbor-help.png"),
+    "bay-salt-on-time": (42, 0, ["--capture-market-salt", "on-time", "--capture-room", "bay-market"], "room.png"),
+    "bay-salt-waiting": (42, 0, ["--capture-market-salt", "waiting", "--capture-room", "bay-market"], "room.png"),
+    "bay-salt-reopened": (42, 0, ["--capture-market-salt", "reopened", "--capture-room", "bay-market"], "room.png"),
     "bay-freight-loading": (42, 0, ["--capture-freight", "loading"], "resident.png"),
     "bay-freight-loaded": (42, 0, ["--capture-freight", "loaded"], "resident.png"),
     "bay-freight-delivered": (42, 0, ["--capture-freight", "delivered"], "resident.png"),

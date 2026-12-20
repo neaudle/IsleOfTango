@@ -36,7 +36,8 @@
 //! A depot with nothing to give is not walked to. Each step is logged.
 use super::*;
 mod freight;
-pub use freight::FreightTruck;
+pub(crate) use freight::SALT_COUNTER;
+pub use freight::{FreightTruck, MissedFreight, SaltCounter};
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
 /// is the on-island depot and the only one asked: nothing here is ordered from
@@ -157,7 +158,7 @@ impl Sim {
     }
 
     /// Leave room on the shared market shelf for a full delivery at the low-stock threshold.
-    pub(super) fn shop_restock_space(&self, container: Id, output: Id) -> usize {
+    pub(super) fn shop_restock_space(&self, container: Id, output: Option<Id>) -> usize {
         let Some(room) = self.s.data.containers[container].room else {
             return 0;
         };
@@ -166,11 +167,12 @@ impl Sim {
         }
         let Some(run) = self
             .shop_run()
-            .filter(|run| run.shelf == container && run.part != output)
+            .filter(|run| run.shelf == container && Some(run.part) != output)
         else {
             return 0;
         };
-        let wanted = if self.freight_truck().is_some() {
+        // Reserve the same shelf room for the order even if today's truck misses it.
+        let wanted = if self.s.data.freight_pier(run.depot, run.station).is_some() {
             freight::TRUCK_BATCH
         } else {
             run.batch
@@ -291,7 +293,7 @@ impl Sim {
     /// Whether this resident is offered the walk for one run. The cape road is
     /// shut in a gale; a shop's walk stays inside its own town and is not.
     fn offered_run(&self, i: Id, run: &Run) -> bool {
-        let Some((_, line)) = self.order_line(run) else {
+        let Some((id, line)) = self.order_line(run) else {
             return false;
         };
         let a = self.get(i);
@@ -308,6 +310,7 @@ impl Sim {
         };
         let weather = run.crew.is_some() || self.road_open();
         posted
+            && self.freight_collection_due(id.number())
             && !line.carrier.is_some_and(|c| c != i)
             && !(a.order.is_some() && !mine)
             && a.carried.is_none()
@@ -818,6 +821,16 @@ impl Sim {
             self.s.data.containers[box_].name.clone(),
         );
         self.edit(i).order = None;
+        let missed = self
+            .s
+            .missed_freight
+            .as_ref()
+            .filter(|miss| miss.order == order.number());
+        let mut parents = vec![carried.request];
+        if let Some(miss) = missed {
+            parents.push(miss.delay.id);
+            parents.extend(miss.shift.as_ref().map(|event| event.id));
+        }
         self.log(
             i,
             "supply",
@@ -840,8 +853,16 @@ impl Sim {
                 to: carried.to,
                 stage: Supply::Delivered,
             },
-            vec![carried.request],
+            parents,
         );
+        if let Some(miss) = self
+            .s
+            .missed_freight
+            .as_mut()
+            .filter(|miss| miss.order == order.number())
+        {
+            miss.delivery = self.s.events.back().cloned();
+        }
     }
     /// A keeper who turns from an order leaves the walk behind them, not the
     /// part. The order is read out of the book before the keeper's own record is

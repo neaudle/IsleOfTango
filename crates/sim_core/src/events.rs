@@ -35,7 +35,7 @@ impl Outcome {
             | ("social", "stranded")
             | ("resources", "rough_seas")
             | ("boat-assist", "waiting")
-            | ("freight", "delayed")
+            | ("freight", "delayed" | "shift")
             | ("work", "dark")
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")

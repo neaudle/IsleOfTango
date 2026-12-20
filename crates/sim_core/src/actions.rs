@@ -792,7 +792,7 @@ impl Sim {
                 );
                 // The shift is spent on one of the workplace's duties, which
                 // sets how long it runs.
-                let duty = self.pick_duty(i, here);
+                let duty = self.begin_duty(i, here);
                 self.edit(i).duty = duty;
                 // The duty's own tool comes out of the cabinet with it; a
                 // second-trade shift borrows none of the host's tools.

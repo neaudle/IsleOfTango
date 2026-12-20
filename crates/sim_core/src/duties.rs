@@ -10,12 +10,33 @@ impl Sim {
     /// A duty is open to the posted roles, in its hours, and never the same one
     /// twice running while another is on offer.
     pub(super) fn pick_duty(&self, i: Id, work: Id) -> Option<Id> {
+        self.pick_duty_except(i, work, None)
+    }
+
+    pub(super) fn begin_duty(&mut self, i: Id, work: Id) -> Option<Id> {
+        let normal = self.pick_duty(i, work);
+        if let Some(counter) = normal.filter(|&k| self.s.data.duties[k].key == supply::SALT_COUNTER)
+            && self
+                .s
+                .missed_freight
+                .as_ref()
+                .is_some_and(|miss| miss.delivery.is_none())
+            && self.salt_counter_empty(work)
+        {
+            let other = self.pick_duty_except(i, work, Some(counter));
+            self.record_salt_shift(i, work, other);
+            return other;
+        }
+        normal
+    }
+
+    fn pick_duty_except(&self, i: Id, work: Id, excluded: Option<Id>) -> Option<Id> {
         let now = self.s.clock.now;
         let minute = now % 1440;
         let role = self.s.data.people[i].role.to_lowercase();
         let last = self.get(i).duty;
         let at_work: Vec<Id> = (0..self.s.data.duties.len())
-            .filter(|&k| self.s.data.duties[k].room == work)
+            .filter(|&k| Some(k) != excluded && self.s.data.duties[k].room == work)
             .collect();
         let open = |k: &Id| {
             let d = &self.s.data.duties[*k];

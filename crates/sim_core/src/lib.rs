@@ -43,7 +43,7 @@ mod social;
 mod state;
 pub mod storms;
 mod supply;
-pub use supply::FreightTruck;
+pub use supply::{FreightTruck, MissedFreight, SaltCounter};
 mod surge;
 mod things;
 mod tides;

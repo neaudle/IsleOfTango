@@ -1199,6 +1199,17 @@ pub fn panel(
                 ));
             }
         }
+        if v.span <= 150.
+            && let Some(counter) = f.salt_counter.filter(|counter| counter.room == j)
+            && let Some(at) = project(p + Vec3::Y * 3.)
+        {
+            let (status, ink) = if counter.bags == 0 {
+                ("Salt counter closed", GOLD)
+            } else {
+                ("Salt on sale", MINT)
+            };
+            label(&painter, at, status, ink);
+        }
         if overlays[3]
             && let Some(door) = d.door(j).and_then(|xyz| project(world(xyz)))
         {
@@ -1733,6 +1744,34 @@ let room = match v.peek {
 };
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
+if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
+    if counter.bags == 0 {
+        ui.colored_label(GOLD, "Salt counter closed · shelf empty");
+    } else {
+        ui.colored_label(MINT, format!("Salt counter serving · {} bags on the shelf", counter.bags));
+    }
+    if let Some(miss) = &f.missed_freight {
+        if miss.delivery.is_none() {
+            ui.label(format!("{} {}", d.people[miss.delay.actor].name, miss.delay.detail));
+        }
+        if ui.link(format!("Inspect missed salt load #{}", miss.order)).clicked() {
+            v.history = true;
+            v.visit_event(miss.delay.id);
+        }
+        if let Some(shift) = &miss.shift {
+            if ui.link(format!("{} {}", d.people[shift.actor].name, shift.detail)).clicked() {
+                v.history = true;
+                v.visit_event(shift.id);
+            }
+        }
+        if let Some(delivery) = &miss.delivery {
+            if ui.link(format!("Inspect delivery by {}", d.people[delivery.actor].name)).clicked() {
+                v.history = true;
+                v.visit_event(delivery.id);
+            }
+        }
+    }
+}
 let trail = d.settlements.iter().any(|town| town.trail.as_ref() == Some(&r.key));
 if ui.button(if trail { "Frame trail stop" } else { "Frame room" }).clicked() {
     finder::apply(v, feed, watch, finder::Target::Place(j), finder::Action::Locate);
@@ -2218,7 +2257,9 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                         .on_hover_text(format!("Simulation minute {}", e.time));
                     });
                     ui.label(&e.detail);
-                    if let sim_core::Payload::Supply { order, .. } = e.payload {
+                    if let sim_core::Payload::Supply { order, .. }
+                    | sim_core::Payload::Freight { order, .. } = e.payload
+                    {
                         if ui.button("Follow this supply story").clicked() {
                             v.story_order = Some(order);
                             v.story_events.clear();

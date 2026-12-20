@@ -5,6 +5,25 @@ use super::*;
 pub(super) const TRUCK_BATCH: usize = 12;
 const LOADING_MINUTES: Minute = 8;
 const RETRY_MINUTES: Minute = 8;
+// The next depot pickup is in the afternoon, after the market's morning shift.
+const COLLECTION_MINUTE: Minute = 14 * 60;
+pub(crate) const SALT_COUNTER: &str = "bay-market-stall";
+
+/// The latest missed market load and its consequences, pinned for inspection.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MissedFreight {
+    pub order: u64,
+    pub retry_at: Minute,
+    pub delay: Event,
+    pub shift: Option<Event>,
+    pub delivery: Option<Event>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SaltCounter {
+    pub room: Id,
+    pub bags: usize,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct FreightTruck {
@@ -21,7 +40,7 @@ pub struct FreightTruck {
 impl Content {
     // The model follows the same single outdoor leg that both rooms use.
     // The indoor end of the trip is served from the pier by hand trolley.
-    fn freight_pier(&self, depot: Id, market: Id) -> Option<Id> {
+    pub(super) fn freight_pier(&self, depot: Id, market: Id) -> Option<Id> {
         let pier = self.rooms[market].parent;
         if self.rooms[pier].parent != depot
             || !self.rooms[depot].outdoor
@@ -89,6 +108,88 @@ impl State {
 }
 
 impl Sim {
+    pub fn salt_counter(&self) -> Option<SaltCounter> {
+        let run = self.shop_run()?;
+        Some(SaltCounter {
+            room: run.station,
+            bags: self.stock(run.shelf, run.part),
+        })
+    }
+
+    pub(crate) fn salt_counter_empty(&self, room: Id) -> bool {
+        self.salt_counter()
+            .is_some_and(|counter| counter.room == room && counter.bags == 0)
+    }
+
+    pub(crate) fn record_salt_shift(&mut self, i: Id, room: Id, duty: Option<Id>) {
+        let Some(miss) = self.s.missed_freight.as_ref().filter(|miss| {
+            miss.delivery.is_none() && miss.shift.is_none() && self.salt_counter_empty(room)
+        }) else {
+            return;
+        };
+        let order = miss.order;
+        let delay = miss.delay.id;
+        let task = duty.map_or("other work", |k| self.s.data.duties[k].name.as_str());
+        self.log(
+            i,
+            "freight",
+            "shift",
+            None,
+            format!(
+                "closed the empty salt counter and switched to {} for this shift",
+                task.to_lowercase()
+            ),
+            Payload::Freight { order, to: room },
+            vec![delay],
+        );
+        self.s.missed_freight.as_mut().unwrap().shift = self.s.events.back().cloned();
+    }
+
+    pub(super) fn freight_collection_due(&self, order: u64) -> bool {
+        self.s
+            .missed_freight
+            .as_ref()
+            .is_none_or(|miss| miss.order != order || self.s.clock.now >= miss.retry_at)
+    }
+
+    fn miss_freight_collection(&mut self, i: Id, id: OrderId, line: Order, why: &str) -> bool {
+        let order = id.number();
+        if self
+            .s
+            .missed_freight
+            .as_ref()
+            .is_some_and(|miss| miss.order == order)
+        {
+            // The next collection can go on foot if the truck still cannot run.
+            return false;
+        }
+        let market = &self.s.data.rooms[line.station].name;
+        self.log(
+            i,
+            "freight",
+            "delayed",
+            None,
+            format!("missed the salt delivery to the {market} because {why}. The next collection is tomorrow at 14:00"),
+            Payload::Freight { order, to: line.station },
+            vec![],
+        );
+        self.s.missed_freight = Some(MissedFreight {
+            order,
+            retry_at: (self.s.clock.now / 1440 + 1) * 1440 + COLLECTION_MINUTE,
+            delay: self
+                .s
+                .events
+                .back()
+                .expect("logged the missed load")
+                .clone(),
+            shift: None,
+            delivery: None,
+        });
+        self.drop_order(i);
+        self.start(i, Wait, line.depot, RETRY_MINUTES);
+        true
+    }
+
     pub fn freight_truck(&self) -> Option<FreightTruck> {
         let run = self.shop_run()?;
         let pier = self.s.data.freight_pier(run.depot, run.station)?;
@@ -152,23 +253,12 @@ impl Sim {
                     .route_for(i, truck.depot, truck.market)
                     .is_some_and(|path| path == [truck.pier, truck.market])
         }) else {
-            let market = &self.s.data.rooms[run.station].name;
-            let detail = format!(
-                "can carry {SHOP_BATCH} bags of salt to the {market} on foot while the truck or road is unavailable"
-            );
-            self.log(
-                i,
-                "freight",
-                "delayed",
-                None,
-                detail,
-                Payload::Freight {
-                    order: id.number(),
-                    to: line.station,
-                },
-                vec![],
-            );
-            return false;
+            let why = if self.s.freight_truck_unavailable {
+                "the depot truck was unavailable"
+            } else {
+                "the truck could not use the quay road"
+            };
+            return self.miss_freight_collection(i, id, line, why);
         };
         self.s.freight_trip = Some(FreightTrip {
             driver: i,
@@ -245,13 +335,17 @@ impl Sim {
                 let run = self.shop_run().expect("active truck has a shop order");
                 let usable = self.freight_leg_open(i, truck.depot, truck.pier);
                 if !usable || self.freight_load(run) <= SHOP_BATCH {
-                    if !usable {
-                        self.freight_news(i, "delayed", format!(
-                            "is taking salt to the {} on foot because the road closed during loading",
-                            self.s.data.rooms[truck.market].name
-                        ));
-                    }
                     self.s.freight_trip = None;
+                    if !usable
+                        && self.miss_freight_collection(
+                            i,
+                            OrderId::at(trip.order),
+                            self.s.orders[trip.order],
+                            "the quay road closed during loading",
+                        )
+                    {
+                        return true;
+                    }
                 }
                 if !self.lift_order(i) {
                     self.s.freight_trip = None;

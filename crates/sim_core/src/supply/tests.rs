@@ -1113,3 +1113,120 @@ fn bay_truck_delivers_the_depot_load_and_returns_empty() {
         sim.check();
     }
 }
+
+#[test]
+fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
+    let mut delayed = Sim::new(42, VILLAGE);
+    let (state, agents) = delayed.snapshot();
+    let mut on_time = Sim::restore(state, agents).unwrap();
+    delayed.s.freight_truck_unavailable = true;
+    let run = delayed.shop_run().unwrap();
+    let opening = delayed.stock(run.cabinet, run.part);
+
+    let mut saw_shift = false;
+    for minute in 1..=8 * 1440 {
+        delayed.advance(minute);
+        let Some(miss) = delayed.s.missed_freight.clone() else {
+            continue;
+        };
+        let line = (miss.order - 1) as usize;
+        if let Some(delivery) = miss.delivery {
+            let shift = miss.shift.expect("an empty counter cost a serving shift");
+            assert!(saw_shift);
+            assert!(delivery.time >= miss.retry_at);
+            assert!(delivery.parents.contains(&shift.id));
+            assert!(delivery.parents.contains(&miss.delay.id));
+            assert!(matches!(delivery.payload, Payload::Supply {
+                order, part, from, to, stage: Supply::Delivered,
+            } if (order, part, from, to) == (miss.order, run.part, run.depot, run.station)));
+            assert_eq!(delayed.s.orders[line].filled, Some(delivery.time));
+            assert_eq!(delayed.s.orders[line].batch, 0);
+            assert_eq!(delayed.stock(run.shelf, run.part), SHOP_BATCH);
+            assert_eq!(delayed.stock(run.cabinet, run.part), opening - SHOP_BATCH);
+            assert_eq!(delayed.s.stats.restocked, SHOP_BATCH as u64);
+
+            on_time.advance(minute);
+            let filled = on_time.s.orders[line].filled.unwrap();
+            assert!(
+                on_time.s.events.iter().any(|event| {
+                    event.time >= filled
+                        && event.room == run.station
+                        && matches!(event.payload, Payload::Duty { duty, .. }
+                            if on_time.s.data.duties[duty].key == SALT_COUNTER)
+                }),
+                "the market worked a normal counter shift after the truck delivered"
+            );
+
+            assert_eq!(
+                delayed
+                    .s
+                    .orders
+                    .iter()
+                    .filter(|o| o.part == run.part)
+                    .count(),
+                1
+            );
+            delayed.check();
+            return;
+        }
+
+        if saw_shift || miss.shift.is_some() {
+            assert_eq!(
+                delayed.stock(run.shelf, run.part),
+                0,
+                "the final bag has sold before the counter shift is lost"
+            );
+        }
+        assert!(delayed.s.orders[line].filled.is_none());
+        if !saw_shift && let Some(shift) = miss.shift {
+            saw_shift = true;
+            assert!(shift.parents.contains(&miss.delay.id));
+            assert!(matches!(shift.payload, Payload::Freight { order, to }
+                if (order, to) == (miss.order, run.station)));
+            let worker = delayed.get(shift.actor);
+            assert_eq!(worker.act, Work);
+            assert_ne!(
+                delayed.s.data.duties[worker.duty.unwrap()].key,
+                SALT_COUNTER
+            );
+            assert_eq!(delayed.stock(run.cabinet, run.part), opening);
+
+            on_time.advance(minute);
+            let normal = on_time.s.orders[line];
+            assert_eq!(
+                (normal.asked, normal.part, normal.depot, normal.station),
+                (
+                    delayed.s.orders[line].asked,
+                    run.part,
+                    run.depot,
+                    run.station
+                )
+            );
+            assert!(normal.filled.is_some_and(|filled| filled < shift.time));
+            assert_eq!(on_time.stock(run.cabinet, run.part), 0);
+            assert_eq!(on_time.s.stats.restocked, opening as u64);
+            assert!(!on_time.salt_counter_empty(run.station));
+            assert!(on_time.s.missed_freight.is_none());
+
+            // The closed counter and its causal link survive a save before collection.
+            let (state, agents) = delayed.snapshot();
+            delayed = Sim::restore(state, agents).unwrap();
+            assert_eq!(
+                delayed.s.missed_freight.as_ref().unwrap().delay.id,
+                miss.delay.id
+            );
+        }
+    }
+    panic!(
+        "market recovery: missed {:?}, shelf {}, depot {}, orders {:?}",
+        delayed.s.missed_freight,
+        delayed.stock(run.shelf, run.part),
+        delayed.stock(run.cabinet, run.part),
+        delayed
+            .s
+            .orders
+            .iter()
+            .filter(|o| o.part == run.part)
+            .collect::<Vec<_>>()
+    );
+}

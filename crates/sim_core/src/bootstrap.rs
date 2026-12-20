@@ -417,6 +417,7 @@ impl Sim {
                 upkeep: BTreeMap::new(),
                 orders: vec![],
                 freight_trip: None,
+                missed_freight: None,
                 freight_truck_unavailable: false,
                 history: History::default(),
                 ecology: Default::default(),

@@ -800,9 +800,10 @@ impl Sim {
                 self.start(i, Wait, plan.to, duration);
             }
             WorkshopStage::ToStore => {
+                let item = self.thing(task.thing).unwrap().item;
                 let destination = std::iter::once(task.cabinet)
                     .chain(self.cabinets(plan.to))
-                    .find(|&c| self.container_has_room(c));
+                    .find(|&c| self.container_room_for(c, item) > 0);
                 if destination.is_none_or(|c| !self.put_thing(i, task.thing, c)) {
                     self.set_down(i, task.thing);
                 }

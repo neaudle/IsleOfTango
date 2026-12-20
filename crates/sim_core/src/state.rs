@@ -844,6 +844,8 @@ pub struct State {
     pub orders: Vec<Order>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) freight_trip: Option<FreightTrip>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed_freight: Option<crate::MissedFreight>,
     /// Allows a replay of the same shop demand with the truck unavailable.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub freight_truck_unavailable: bool,

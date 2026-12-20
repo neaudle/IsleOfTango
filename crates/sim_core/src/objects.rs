@@ -93,6 +93,14 @@ impl Sim {
         self.container_load(c) < self.s.data.containers[c].capacity
     }
 
+    /// Free slots for this item after protecting space for the market's salt order.
+    pub(super) fn container_room_for(&self, c: Id, item: Option<Id>) -> usize {
+        self.s.data.containers[c]
+            .capacity
+            .saturating_sub(self.shop_restock_space(c, item))
+            .saturating_sub(self.container_load(c))
+    }
+
     /// Storage in a room, in content order.
     pub(super) fn cabinets(&self, room: Id) -> Vec<Id> {
         self.s
@@ -384,7 +392,7 @@ impl Sim {
         };
         if r.place != Place::Carried(i)
             || !self.can_stow_in(i, container)
-            || !self.container_has_room(container)
+            || self.container_room_for(container, r.item) == 0
         {
             return false;
         }
@@ -635,7 +643,7 @@ impl Sim {
         let cabinet = self
             .cabinets(room)
             .into_iter()
-            .find(|&c| self.container_has_room(c));
+            .find(|&c| self.container_room_for(c, r.item) > 0);
         if let Some(c) = cabinet {
             self.set_place(t, Place::Stored(c));
             let was_loan = r.loan.is_some();

@@ -298,13 +298,15 @@ impl Sim {
 
     /// A shelf at a counter where a found thing can be left: a public room with
     /// meal service and a storage shelf with space. Pantries are for food.
-    fn lost_shelf(&self, room: Id) -> Option<Id> {
+    fn lost_shelf(&self, room: Id, item: Id) -> Option<Id> {
         if !self.venue_ok(room) {
             return None;
         }
         let mut shelves = self.cabinets(room);
         shelves.sort_by_key(|&c| self.s.data.containers[c].key.contains("pantry"));
-        shelves.into_iter().find(|&c| self.container_has_room(c))
+        shelves
+            .into_iter()
+            .find(|&c| self.container_room_for(c, Some(item)) > 0)
     }
 
     /// The thing a resident might set down: their own, in their hands, bound
@@ -578,10 +580,13 @@ impl Sim {
     }
 
     fn shelve_find(&mut self, i: Id, room: Id) {
-        let Some(c) = self.lost_shelf(room) else {
+        let f = self.s.lost.open.clone().unwrap();
+        let Some(item) = self.thing_item(f.thing) else {
             return;
         };
-        let f = self.s.lost.open.clone().unwrap();
+        let Some(c) = self.lost_shelf(room, item) else {
+            return;
+        };
         if !self.put_thing(i, f.thing, c) {
             return;
         }
@@ -857,9 +862,10 @@ impl Sim {
             ));
         }
         let town = self.s.data.district(room);
+        let item = self.thing_item(f.thing)?;
         let counter = (0..self.s.data.rooms.len())
             .filter(|&r| {
-                r != room && self.s.data.district(r) == town && self.lost_shelf(r).is_some()
+                r != room && self.s.data.district(r) == town && self.lost_shelf(r, item).is_some()
             })
             .filter_map(|r| Some((self.walk_estimate(i, room, r)?, r)))
             .min()?;

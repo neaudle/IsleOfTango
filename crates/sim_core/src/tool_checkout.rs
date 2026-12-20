@@ -222,7 +222,7 @@ impl Sim {
         let to = match self
             .cabinets(work)
             .into_iter()
-            .find(|&c| self.container_has_room(c))
+            .find(|&c| self.container_room_for(c, r.item) > 0)
         {
             Some(c) => Place::Stored(c),
             // A full cabinet leaves it on the floor, still the room's tool.

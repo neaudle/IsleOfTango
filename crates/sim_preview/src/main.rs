@@ -269,6 +269,40 @@ fn main() {
         let sim = sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control");
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
+    } else if let Some(stage) = arg_after(&given, "--capture-market-salt") {
+        let mut sim = sim_core::Sim::new(seed, sim_core::VILLAGE);
+        let unavailable = stage != "on-time";
+        let (mut state, agents) = sim.snapshot();
+        state.freight_truck_unavailable = unavailable;
+        sim = sim_core::Sim::restore(state, agents).expect("opening market scenario");
+        let reached = |sim: &sim_core::Sim| match stage {
+            "on-time" => sim
+                .freight_truck()
+                .is_some_and(|truck| freight::capture_stage(truck, "delivered")),
+            "waiting" => sim
+                .state()
+                .missed_freight
+                .as_ref()
+                .is_some_and(|miss| miss.shift.is_some() && miss.delivery.is_none()),
+            "reopened" => sim
+                .state()
+                .missed_freight
+                .as_ref()
+                .is_some_and(|miss| miss.delivery.is_some()),
+            _ => false,
+        };
+        for next in 1..=8 * 1440 {
+            sim.advance(next);
+            if reached(&sim) {
+                break;
+            }
+        }
+        if !reached(&sim) {
+            eprintln!("Market salt scene {stage} was not reached");
+            std::process::exit(1);
+        }
+        let minute = sim.state().clock.now;
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-freight") {
         let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
         sim.advance(1440);

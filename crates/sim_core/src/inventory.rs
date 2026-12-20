@@ -157,7 +157,7 @@ impl Sim {
         if !self.can_stow_in(i, container)
             || self.get(i).inventory[item].count == 0
             || self.get(i).packed == Some(item)
-            || self.container_load(container) >= self.s.data.containers[container].capacity
+            || self.container_room_for(container, Some(item)) == 0
         {
             return false;
         }
