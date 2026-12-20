@@ -433,6 +433,7 @@ impl Sim {
         }
         if matches!(act, Rest | Personal) {
             self.finish_at_wash_house(i, act, to);
+            self.finish_wash_water(i, act, to);
         }
         self.pick_up_bulletin(i, to, act == Travel && old != to);
         if act == Travel && old != to && self.get(i).postcard.is_some() {
@@ -605,6 +606,7 @@ impl Sim {
     }
 
     pub(super) fn run_activity_plan(&mut self, i: Id, plan: Plan) {
+        self.note_wash_postponement(i, &plan);
         self.begin_lost_thanks(i, &plan);
         if plan.act != Fetch {
             // A load promised for a deferred job is only promised while the
@@ -827,7 +829,8 @@ impl Sim {
         {
             return;
         }
-        if self.start_cart_step(i, &plan)
+        if self.arrive_for_wash_water(i, &plan)
+            || self.start_cart_step(i, &plan)
             || self.resume_refit(i, &plan)
             || self.arrive_for_checkout(i, &plan)
             || self.start_workshop_step(i, &plan)

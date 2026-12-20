@@ -167,3 +167,56 @@ fn a_third_bather_waits_once_on_the_bench() {
     );
     assert_eq!(sim.wash_house_view().unwrap().waiting, 1);
 }
+
+#[test]
+fn an_empty_tank_changes_jorys_plan_until_wynn_delivers_water() {
+    let (mut supplied, wash, wynn, jory) = afternoon(true);
+    let (state, agents) = supplied.snapshot();
+    let mut dry = Sim::restore(state, agents).unwrap();
+
+    let bath = supplied.choose(jory).0;
+    assert_eq!(bath.to, wash);
+    assert_eq!(bath.why.unwrap().provider, BATH);
+    let stock = supplied.s.wash_house.water.tank;
+    aching(&mut supplied, jory, wash);
+    let bath = supplied.choose(jory).0;
+    supplied.run_plan(jory, bath);
+    assert_eq!(supplied.s.wash_house.water.tank, stock - 1);
+
+    dry.s.wash_house.water.tank = 0;
+    let (state, agents) = dry.snapshot();
+    let mut dry = Sim::restore(state, agents).unwrap();
+    assert!(dry.wash_house_view().unwrap().water.unwrap().needs_water);
+    assert!(dry.copper_hot());
+    assert_ne!(dry.choose(jory).0.to, wash);
+
+    let hall = crate::tests::room(&dry.s.data, "kitt-hall");
+    crate::tests::relocate(&mut dry, wynn, hall);
+    let keeper = dry.edit(wynn);
+    (keeper.hunger, keeper.fatigue) = (50, 100);
+    let fetch = dry.choose(wynn).0;
+    assert_eq!(fetch.to, hall);
+    assert_eq!(fetch.why.as_ref().unwrap().provider, water::FETCH);
+    dry.run_plan(wynn, fetch);
+    dry.advance(dry.get(wynn).end);
+    let carrying = dry.wash_house_view().unwrap().water.unwrap();
+    assert!(carrying.carrying && carrying.needs_water && !carrying.reserve_available);
+    assert!(dry.bath_offer(jory).is_none());
+
+    let (state, agents) = dry.snapshot();
+    let mut dry = Sim::restore(state, agents).unwrap();
+    let deadline = dry.s.clock.now + 90;
+    while dry.s.wash_house.water.tank == 0 && dry.s.clock.now < deadline {
+        dry.advance(dry.s.clock.now + 1);
+    }
+    let restored = dry.wash_house_view().unwrap().water.unwrap();
+    assert!(!restored.needs_water && !restored.carrying);
+    assert!(restored.delivered_at.is_some());
+    assert!(dry.s.events.iter().any(|event| {
+        event.actor == wynn && event.room == wash && event.kind == "tank replenished"
+    }));
+
+    let smokehouse = crate::tests::room(&dry.s.data, "kitt-smokehouse");
+    aching(&mut dry, jory, smokehouse);
+    assert_eq!(dry.choose(jory).0.why.unwrap().provider, BATH);
+}

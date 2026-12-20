@@ -161,6 +161,8 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Repose,
     &Bathhouse,
     &Copper,
+    &WashWater(wash_house::water::FETCH),
+    &WashWater(wash_house::water::DELIVER),
     &Leisure,
     &TableGame,
     &FieldFootball,
@@ -405,6 +407,21 @@ impl Provider for Copper {
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         if let Some(room) = sim.stoke_offer(cx.i) {
             out.add(Need::Purpose, Personal, room, cx.work.max(100) + 30, None);
+        }
+    }
+}
+
+/// The hall keeper fetches a reserve load, then walks it to the tank.
+struct WashWater(&'static str);
+impl Provider for WashWater {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((room, leg)) = sim.wash_water_offer(cx.i)
+            && leg == self.0
+        {
+            out.add(Need::Purpose, Personal, room, cx.work.max(110) + 45, None);
         }
     }
 }

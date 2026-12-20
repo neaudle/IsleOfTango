@@ -1084,6 +1084,44 @@ pub fn setup(
                     }),
                 )
             };
+        if matches!(r.key.as_str(), "kitt-wash-house" | "kitt-hall") {
+            // The wash-house tank sits under its roof feed. The hall has a
+            // smaller, stand-alone cistern for the spring reserve.
+            let wash = r.key == "kitt-wash-house";
+            let x = w / 2. - 2.1;
+            let z = l / 2. + 2.3;
+            let body = if wash { 0x366c78 } else { 0x677e72 };
+            for (mesh, color, y, size) in [
+                (&cube, 0x77766e, 0.25, Vec3::new(4.5, 0.5, 4.5)),
+                (&barrel, body, 2.15, Vec3::new(3.8, 3.3, 3.8)),
+                (&barrel, 0xbdc7bb, 1.3, Vec3::new(3.9, 0.18, 3.9)),
+                (&barrel, 0xbdc7bb, 3.1, Vec3::new(3.9, 0.18, 3.9)),
+                (&barrel, body, 3.85, Vec3::new(4.1, 0.28, 4.1)),
+            ] {
+                put(mesh, color, Vec3::new(x, y, z), id, size, false, false);
+            }
+            if wash {
+                let pipe = (h - 3.9).max(0.2);
+                put(
+                    &cube,
+                    TRIM,
+                    Vec3::new(x, 3.9 + pipe / 2., z),
+                    id,
+                    Vec3::new(0.24, pipe, 0.24),
+                    false,
+                    false,
+                );
+                put(
+                    &cube,
+                    TRIM,
+                    Vec3::new(x, 3.9 + pipe, l / 2. + 1.15),
+                    id,
+                    Vec3::new(0.24, 0.24, 2.5),
+                    false,
+                    false,
+                );
+            }
+        }
         for sx in [-1., 1.] {
             for sz in [-1., 1.] {
                 put(

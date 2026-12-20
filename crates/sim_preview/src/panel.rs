@@ -1388,9 +1388,59 @@ pub fn panel(
                 (false, None) if hour < 13 => "Copper cold · lit after 1 pm".into(),
                 (false, None) => "Copper cold today".into(),
             };
-            let ink = if wash.hot { GOLD } else { MINT };
-            label(&painter, at, &r.name, MINT);
+            let water = wash.water;
+            let closed = water.is_some_and(|w| w.needs_water);
+            let ink = if wash.hot || closed { GOLD } else { MINT };
+            let status = if closed {
+                wash.postponed.map_or_else(
+                    || "Tank too low · new soaks postponed".into(),
+                    |i| format!("Tank too low · {} put off a soak", name(i)),
+                )
+            } else {
+                status
+            };
+            label(&painter, at, "Kittiwake wash house", MINT);
             label(&painter, at + egui::vec2(0., 19.), &status, ink);
+            if let Some(water) = water {
+                let supply = if water.carrying {
+                    format!(
+                        "{} has cans from the hall spring",
+                        water.keeper.map_or("The keeper", name)
+                    )
+                } else if water.fetching {
+                    format!(
+                        "{} is fetching spring water",
+                        water.keeper.map_or("The keeper", name)
+                    )
+                } else if water
+                    .delivered_at
+                    .is_some_and(|t| f.minute.saturating_sub(t) < 90)
+                {
+                    format!(
+                        "{} topped up the tank",
+                        water.keeper.map_or("The keeper", name)
+                    )
+                } else if closed {
+                    "Rain tank awaiting water".into()
+                } else {
+                    "Rain tank supplying the tubs".into()
+                };
+                label(&painter, at + egui::vec2(0., 38.), &supply, C::WHITE);
+            }
+        }
+        if let Some(water) = f
+            .wash_house
+            .and_then(|wash| wash.water)
+            .filter(|w| w.source == j)
+            && v.span <= 220.
+            && let Some(at) = project(p + Vec3::Y * 12.)
+        {
+            let status = if water.reserve_available {
+                "Spring reserve · cans ready to fill"
+            } else {
+                "Spring reserve · today's load drawn"
+            };
+            label(&painter, at + egui::vec2(0., 44.), status, MINT);
         }
         // What goes in and out of the two trade stations, and why one stopped.
         if v.span <= 220.
@@ -1515,9 +1565,19 @@ pub fn panel(
             }
         });
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
-        if let Some(status) = assist.or(clinic_caption)
+        let water_caption = f.wash_house.and_then(|wash| {
+            let water = wash.water.filter(|w| w.keeper == Some(i))?;
+            if water.carrying {
+                Some("Carrying spring water")
+            } else if water.fetching {
+                Some("Fetching spring water")
+            } else {
+                None
+            }
+        });
+        if let Some(status) = assist.or(clinic_caption).or(water_caption)
             && !overlays[2]
-            && v.span < 120.
+            && (v.span < 120. || (water_caption.is_some() && v.span <= 220.))
             && painter.clip_rect().contains(c)
         {
             label(

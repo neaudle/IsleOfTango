@@ -297,6 +297,7 @@ impl Sim {
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
                 self.weather_streets(day);
+                self.collect_wash_rain(day);
                 self.storm_day(day + 1);
                 self.refresh_supplies(day + 1);
                 self.settle_skills();

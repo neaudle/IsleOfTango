@@ -681,6 +681,39 @@ fn main() {
             _ => panic!("--reach-power expects supplied, outage, with-part, or without-part"),
         };
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = arg_after(&given, "--capture-wash-water") {
+        let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
+        let minute = (1..=14 * 1440).find(|&minute| {
+            sim.advance(minute);
+            let Some(wash) = sim.wash_house_view() else {
+                return false;
+            };
+            let Some(water) = wash.water else {
+                return false;
+            };
+            match stage {
+                "shortage" => water.needs_water && water.fetching,
+                "carrying" => {
+                    water.needs_water
+                        && water.carrying
+                        && water.keeper.is_some_and(|i| {
+                            let keeper = sim.get(i);
+                            keeper.act == sim_core::Act::Travel && keeper.start < minute
+                        })
+                }
+                "restored" => {
+                    wash.hot
+                        && wash.tubs > 0
+                        && water.delivered_at.is_some_and(|at| minute - at < 90)
+                }
+                _ => false,
+            }
+        });
+        let Some(minute) = minute else {
+            eprintln!("Wash-water scene {stage} was not reached");
+            std::process::exit(1);
+        };
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-wildlife") {
         let sim = wildlife::capture_scene(seed, stage);
         let start = sim.state().clock.now;

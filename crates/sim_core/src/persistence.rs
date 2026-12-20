@@ -31,10 +31,7 @@ impl Sim {
         s.field_games.validate(&s.data, &agents, s.clock.now)?;
         s.table_games.validate(&s.data, &agents, s.clock.now)?;
         s.clinic.validate(agents.len())?;
-        let w = &s.wash_house;
-        if w.lit.is_some_and(|(_, i)| i >= agents.len())
-            || w.bathed.iter().chain(&w.waited).any(|&i| i >= agents.len())
-        {
+        if !s.wash_house.valid(agents.len()) {
             return Err("invalid wash house".into());
         }
         let d = &s.data;

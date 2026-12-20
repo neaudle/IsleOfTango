@@ -42,6 +42,7 @@ impl Outcome {
             | ("health", "ill")
             | ("nature", "scarce")
             | ("hunting", "turned back")
+            | ("wash house", "soak postponed")
             | ("roads", "worn") => Outcome::Hindered,
             _ => Outcome::Fine,
         }

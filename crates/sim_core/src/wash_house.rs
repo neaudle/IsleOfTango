@@ -10,6 +10,9 @@
 
 use super::*;
 
+pub(crate) mod water;
+use water::COPPER_DRAW;
+
 /// The provider and reason for a soak at the wash house.
 pub const BATH: &str = "wash house";
 /// The provider and reason for the keeper's walk to light the copper.
@@ -48,17 +51,33 @@ pub struct WashHouse {
     /// Residents who have waited on the bench for a tub today.
     #[serde(default)]
     pub waited: Vec<Id>,
+    #[serde(default, skip_serializing_if = "water::Water::is_default")]
+    water: water::Water,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    postponed: Vec<Id>,
 }
 
 impl WashHouse {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
+    pub(super) fn valid(&self, residents: usize) -> bool {
+        self.water.valid()
+            && self.lit.is_none_or(|(_, i)| i < residents)
+            && self
+                .bathed
+                .iter()
+                .chain(&self.waited)
+                .chain(&self.postponed)
+                .all(|&i| i < residents)
+    }
+
     fn today(&mut self, day: u64) {
         if self.day != day {
             self.day = day;
             self.bathed.clear();
             self.waited.clear();
+            self.postponed.clear();
         }
     }
     fn has(&self, day: u64, list: &[Id], i: Id) -> bool {
@@ -80,6 +99,8 @@ pub struct WashHouseView {
     pub waiting: usize,
     /// Who lit it today.
     pub lit_by: Option<Id>,
+    pub water: Option<water::WaterView>,
+    pub postponed: Option<Id>,
 }
 
 impl Sim {
@@ -158,6 +179,10 @@ impl Sim {
             tubs: self.soaking(room).count(),
             waiting,
             lit_by,
+            water: self.water_view(),
+            postponed: (self.s.wash_house.day == now / 1440)
+                .then(|| self.s.wash_house.postponed.last().copied())
+                .flatten(),
         })
     }
 
@@ -167,6 +192,7 @@ impl Sim {
         let now = self.s.clock.now;
         let a = self.get(i);
         if self.copper_keeper() != Some(i)
+            || self.s.wash_house.water.tank < COPPER_DRAW
             || self
                 .s
                 .wash_house
@@ -182,6 +208,46 @@ impl Sim {
         (a.room == room || self.s.data.route_for(i, a.room, room).is_some()).then_some(room)
     }
 
+    /// A resident who chooses home rest during a water shortage leaves a
+    /// named account of the missed soak once that day.
+    pub(super) fn note_wash_postponement(&mut self, i: Id, plan: &Plan) {
+        if plan.act != Rest
+            || plan.to != self.s.data.people[i].home
+            || !plan.why.as_ref().is_some_and(|why| why.provider == "rest")
+        {
+            return;
+        }
+        let now = self.s.clock.now;
+        let a = self.get(i);
+        let Some(room) = self.wash_house_room() else {
+            return;
+        };
+        if !(STOKE_FROM..CLOSES - SOAK).contains(&(now % 1440))
+            || a.strain / 3 + a.cold < ACHE / 3
+            || a.hunger >= 330
+            || self.s.data.district(a.room) != self.s.data.district(room)
+            || (a.room != room && self.s.data.route_for(i, a.room, room).is_none())
+            || !self.water_view().is_some_and(|w| w.needs_water)
+        {
+            return;
+        }
+        self.s.wash_house.today(now / 1440);
+        if self.s.wash_house.bathed.contains(&i) || self.s.wash_house.postponed.contains(&i) {
+            return;
+        }
+        self.s.wash_house.postponed.push(i);
+        let name = &self.s.data.people[i].name;
+        self.log(
+            i,
+            "wash house",
+            "soak postponed",
+            None,
+            format!("{name} chose to rest at home because the wash-house tank was too low."),
+            Payload::WashHouse { tubs: 0 },
+            vec![],
+        );
+    }
+
     /// A soak at the wash house and the walk to it in minutes, if the copper
     /// is hot, a tub is free, and the resident has the ache to want it.
     pub(crate) fn bath_offer(&self, i: Id) -> Option<(Id, i32)> {
@@ -193,6 +259,7 @@ impl Sim {
         if d.people[i].machine.is_some()
             || d.district(a.room) != d.district(room)
             || !self.copper_hot()
+            || wash.water.tank == 0
             || wash.has(now / 1440, &wash.bathed, i)
             || a.strain / 3 + a.cold < ACHE / 3
             || a.hunger >= 330
@@ -239,6 +306,19 @@ impl Sim {
             self.start(i, Personal, room, STOKING);
         } else if provider == BATH {
             self.s.wash_house.today(day);
+            if self.s.wash_house.water.tank == 0 {
+                self.log(
+                    i,
+                    "wash house",
+                    "soak postponed",
+                    None,
+                    format!("{name} found the tank empty and left the soak for later."),
+                    Payload::WashHouse { tubs: 0 },
+                    vec![],
+                );
+                self.start(i, Wait, room, 5);
+                return true;
+            }
             if !self.copper_hot() {
                 self.log(
                     i,
@@ -274,6 +354,7 @@ impl Sim {
                 self.start(i, Wait, room, BENCH);
                 return true;
             }
+            self.s.wash_house.water.tank -= 1;
             self.s.wash_house.bathed.push(i);
             self.start(i, Rest, room, SOAK);
         } else {
@@ -309,6 +390,10 @@ impl Sim {
             {
                 return;
             }
+            if self.s.wash_house.water.tank < COPPER_DRAW {
+                return;
+            }
+            self.s.wash_house.water.tank -= COPPER_DRAW;
             self.s.wash_house.lit = Some((now / 1440, i));
             self.log(
                 i,
