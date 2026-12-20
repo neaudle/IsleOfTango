@@ -404,6 +404,7 @@ impl Sim {
         (
             State {
                 clinic: Default::default(),
+                transport: transport::Transport::stocked(),
                 surfaces: vec![],
                 resources: data
                     .resources

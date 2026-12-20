@@ -850,6 +850,8 @@ pub const SAVE_VERSION: u32 = 3;
 pub struct State {
     #[serde(default, skip_serializing_if = "clinic::Clinic::is_empty")]
     pub(super) clinic: clinic::Clinic,
+    #[serde(default, skip_serializing_if = "transport::Transport::is_empty")]
+    pub(super) transport: transport::Transport,
     pub surfaces: Vec<Surface>,
     pub resources: Vec<ResourceStock>,
     #[serde(default)]

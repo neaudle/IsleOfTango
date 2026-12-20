@@ -43,6 +43,9 @@ fn supply_caption(
     if let Some((task, place)) = freight::caption(d, f, i) {
         return Some((format!("{} · {task}", d.people[i].name), place));
     }
+    if let Some((task, place)) = services::caption(d, f, i) {
+        return Some((format!("{} · {task}", d.people[i].name), place));
+    }
     let trip = a.order?;
     let item = &d.items[trip.part].name;
     let depot = &d.containers[trip.cabinet].name;
@@ -1791,6 +1794,12 @@ if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
         }
     }
 }
+for line in services::room_lines(d, f, j) {
+    ui.label(line);
+}
+for note in services::notes_for(f, None).filter(|n| n.destination == j).take(3) {
+    ui.colored_label(GOLD, &note.detail);
+}
 for route in f.freight_routes.iter().filter(|route| route.shop == j) {
     let line = freight::route_status(d, f, route);
     ui.colored_label(if route.waiting() { GOLD } else { MINT }, line);
@@ -1919,6 +1928,19 @@ let activity = if let Some((load, leg)) = &supply {
 } else {
     why::progress_label(d, a, f.poses[i].voyage, left)
 };
+for note in services::notes_for(f, Some(i)).take(2) {
+    ui.colored_label(
+        GOLD,
+        format!(
+            "{} to the {} at {:02}:{:02} · {}",
+            note.role.name(),
+            d.rooms[note.destination].name,
+            note.time % 1440 / 60,
+            note.time % 60,
+            note.detail
+        ),
+    );
+}
 let show_trip = supply.is_none() && a.act == Act::Travel;
 if show_trip {
     ui.strong(why::trip_destination(d, i, a));

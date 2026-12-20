@@ -28,6 +28,7 @@ impl Sim {
             return Err("incompatible state".into());
         }
         s.clinic.validate(agents.len())?;
+        s.transport.validate(agents.len())?;
         s.validate_inventories(&agents)?;
         s.validate_freight(&agents)?;
         s.potluck.validate(&s.data, s.clock.now)?;
@@ -261,6 +262,7 @@ impl Sim {
             network: std::sync::Arc::new(network),
             fetch,
             clinic_nurse: Self::clinic_nurse(&s.data),
+            service_line: transport::Line::new(&s.data),
             surge_site: surge::SurgeSite::new(&s.data),
             trade_sites: second_trade::TradeSite::all(&s.data),
             s,

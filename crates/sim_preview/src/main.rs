@@ -36,6 +36,7 @@ mod props;
 mod roof_cutaway;
 mod room_cutaway;
 mod scene;
+mod services;
 mod smoke;
 mod speed_keys;
 mod storage_scenes;
@@ -269,6 +270,59 @@ fn main() {
         let sim = sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control");
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
+    } else if let Some(stage) = arg_after(&given, "--capture-transport") {
+        let mut sim = sim_core::Sim::transport_scene(seed, stage != "control");
+        let start = sim.state().clock.now;
+        let mut found = false;
+        for now in start + 1..12 * 60 {
+            sim.advance(now);
+            let vehicles = sim.service_vehicles();
+            let on_road = |role: sim_core::ServiceRole| {
+                vehicles.iter().any(|v| {
+                    v.role == role && v.moving_to.is_some() && v.riders.iter().any(|r| r.2)
+                })
+            };
+            let event = |kind: &str| {
+                sim.state()
+                    .events
+                    .iter()
+                    .any(|e| e.system == "transport" && e.kind == kind)
+            };
+            found = match stage {
+                // The 07:20 shuttle climbing with two commuters while the
+                // works crew is at the downed line.
+                "shuttle" => on_road(sim_core::ServiceRole::Shuttle),
+                "works" => vehicles.iter().any(|v| {
+                    v.role == sim_core::ServiceRole::Works && v.status.starts_with("Crew repairing")
+                }),
+                // Ada's visit holds the care van while Nora waits at home.
+                "care-busy" => {
+                    event("care_waiting")
+                        && vehicles.iter().any(|v| {
+                            v.role == sim_core::ServiceRole::Care
+                                && v.status.starts_with("Waiting through")
+                        })
+                }
+                // No spare pole: the 09:20 shuttle turns back at the Ridge.
+                "control" => {
+                    now >= 9 * 60 + 21
+                        && event("works_stood_down")
+                        && vehicles.iter().any(|v| {
+                            v.role == sim_core::ServiceRole::Shuttle && v.moving_to.is_some()
+                        })
+                }
+                _ => false,
+            };
+            if found {
+                break;
+            }
+        }
+        if !found {
+            eprintln!("Transport scene {stage} was not reached");
+            std::process::exit(1);
+        }
+        let minute = sim.state().clock.now;
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-clinic") {
         let mut sim = sim_core::Sim::clinic_scene(seed, stage == "closed");
         let start = sim.state().clock.now;
@@ -420,6 +474,7 @@ fn main() {
             Startup,
             (
                 freight::build,
+                services::build,
                 hand_objects::build,
                 household_goods::build,
                 keepsakes::build,
@@ -468,7 +523,14 @@ fn main() {
                 refresh_roads,
                 terrain::narrow_roads,
                 terrain::repaint,
-                (animate, boat::update, ferry::update, freight::update).chain(),
+                (
+                    animate,
+                    boat::update,
+                    ferry::update,
+                    freight::update,
+                    services::update,
+                )
+                    .chain(),
                 (activity::swing, hand_objects::update).chain(),
                 (activity::carry, props::update_apron).chain(),
                 (smoke::rise, cookout::burn),
@@ -1021,6 +1083,17 @@ fn capture(
             .and_then(|truck| truck.driver);
         if resident.is_none() {
             eprintln!("No freight stage {stage} at minute {}", feed.view.minute);
+            exit.write(AppExit::error());
+            return;
+        }
+    }
+    if let Some(stage) = arg_after(&args, "--capture-transport") {
+        resident = services::capture_driver(&feed.view, stage);
+        if resident.is_none() {
+            eprintln!(
+                "No service vehicle view {stage} at minute {}",
+                feed.view.minute
+            );
             exit.write(AppExit::error());
             return;
         }
@@ -1997,7 +2070,10 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (pier.head() + Vec3::new(1.9, 0., 0.8), Some(0.), false);
     }
     if a.act == Act::Travel {
-        if let Some(ride) = freight::ride_pose(feed, i).or_else(|| feed.fleet.pose(d, i)) {
+        if let Some(ride) = freight::ride_pose(feed, i)
+            .or_else(|| services::ride_pose(feed, i))
+            .or_else(|| feed.fleet.pose(d, i))
+        {
             return ride;
         }
         let (point, h) = d.leg(a.room, a.target).sample(progress(f, a));
@@ -2195,11 +2271,13 @@ fn animate(
         let i = *i;
         let a = &feed.view.poses[i];
         let (p, heading, walking) = poses[i];
-        *vis = if freight::riding(&feed, i) || p.y > 3.9 && v.floor == 0 {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
+        *vis =
+            if freight::riding(&feed, i) || services::riding(&feed, i) || p.y > 3.9 && v.floor == 0
+            {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            };
         let yaw = if !walking && matches!(a.act, Act::Wake | Act::Sleep) && d.bed(i).is_some() {
             d.yaw(a.room) as f32
         } else if let Some(h) = heading {

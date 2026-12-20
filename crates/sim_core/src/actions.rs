@@ -29,7 +29,10 @@ impl Sim {
             self.break_off(i);
         }
         // A body that moves slowly is simply further from everywhere.
-        let d = if act == Travel && !self.driving_freight(i, self.get(i).room, target) {
+        let d = if act == Travel
+            && !self.driving_freight(i, self.get(i).room, target)
+            && !self.riding_service(i)
+        {
             let own = self.paced_minutes(i, d);
             match &self.get(i).plan {
                 Some(p) if p.errand.is_some() => {
@@ -587,6 +590,10 @@ impl Sim {
                 return self.fail(i, "no permitted route");
             };
             let next = path[0];
+            // A commuter at the stand may wait for the ridge shuttle instead.
+            if self.offer_ride(i, &plan, here, next) {
+                return;
+            }
             if self.apron_leg_closed(i, here, next) {
                 return self.fail(i, "the working apron is closed");
             }

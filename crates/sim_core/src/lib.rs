@@ -50,6 +50,7 @@ mod things;
 mod tides;
 mod tool_checkout;
 mod tool_lesson;
+mod transport;
 mod visits;
 mod voyage;
 mod walk;
@@ -83,6 +84,7 @@ pub use things::{
 };
 pub use tides::{SeaState, TideState};
 pub use tool_lesson::{ToolLesson, ToolLessonSession};
+pub use transport::{Closure, Gear, SHUTTLE_TIMES, ServiceRole, ServiceVehicle, TransportNote};
 pub use visits::VisitMoment;
 pub use voyage::{Catch, Stage as VoyageStage, Voyage};
 pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, TrailSummary, Waypoint, WorldPos};
@@ -144,6 +146,7 @@ pub struct Sim {
     /// Regional roads derived from relief; rebuilt on restore, never saved.
     network: std::sync::Arc<geography::network::RoadNetwork>,
     clinic_nurse: Option<Id>,
+    service_line: Option<transport::Line>,
     surge_site: Option<surge::SurgeSite>,
     trade_sites: Vec<second_trade::TradeSite>,
     fetch: Vec<Option<[u32; 8]>>,
@@ -260,6 +263,7 @@ impl Sim {
             self.update_visits();
             self.update_potluck();
             let mut batch = batch;
+            batch.retain(|&i| !self.continue_transport(i));
             batch.retain(|&i| !self.continue_freight(i));
             batch.retain(|&i| !self.continue_boat_assist(i));
             if self.s.potluck.gathering.is_some() {

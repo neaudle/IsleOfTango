@@ -93,6 +93,11 @@ pub struct Frame {
     pub freight_routes: Vec<sim_core::FreightRoute>,
     pub salt_counter: Option<sim_core::SaltCounter>,
     pub missed_freight: Option<sim_core::MissedFreight>,
+    /// Lantern Bay's shuttle, works van and care van, parked or on a run.
+    pub services: Vec<sim_core::ServiceVehicle>,
+    /// Recent missed, cut-short or delayed service trips, oldest first.
+    pub transport_notes: Vec<sim_core::TransportNote>,
+    pub transport_closure: Option<sim_core::Closure>,
     /// Whether Storm Cape Light's own shelf holds a signal lamp, so the tower
     /// is kept lit and ferries lose half the fog delay.
     pub light_lit: bool,
@@ -481,6 +486,9 @@ impl Frame {
             freight_routes: s.freight_routes(),
             salt_counter: s.salt_counter(),
             missed_freight: s.state().missed_freight.clone(),
+            services: s.service_vehicles(),
+            transport_notes: s.transport_notes().cloned().collect(),
+            transport_closure: s.transport_closure().cloned(),
             light_lit: s.lighthouse_lit(),
             light_station: s.light_station(),
             ferry_fog: {
