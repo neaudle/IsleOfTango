@@ -20,6 +20,9 @@ pub struct Pose {
     pub exercise: Option<sim_core::exercise::Exercise>,
     pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
+    /// The standing spot this resident holds in their room and where it is,
+    /// from the Preview's one occupancy table (`occupancy::Claims`).
+    pub spot: Option<(usize, bevy::prelude::Vec3)>,
     pub potluck_place: Option<usize>,
     pub potluck_portions: usize,
     /// The boat outing, read once from the kernel. Hull, labels and News
@@ -273,6 +276,7 @@ impl Frame {
     }
     pub(crate) fn read(s: &Sim, selected: Id) -> Self {
         let mut f = Self::read_cached(s, selected, &mut CircleCache::default());
+        crate::occupancy::Claims::default().assign(&s.state().data, &mut f.poses);
         f.chronicle = Arc::new(crate::chronicle::Book::read(s));
         f
     }
@@ -455,6 +459,7 @@ impl Frame {
                     potluck_portions,
                     room: a.room,
                     seat: a.seat,
+                    spot: None,
                     potluck_place: s.potluck_place(p.id),
                     voyage: s.voyage(p.id),
                     target: a.target,
@@ -891,7 +896,9 @@ impl Feed {
         let network = sim.roads().clone();
         let mut circles = CircleCache::default();
         let mut books = crate::chronicle::BookCache::default();
+        let mut claims = crate::occupancy::Claims::default();
         let mut first = Frame::read_cached(&sim, 0, &mut circles);
+        claims.assign(&sim.state().data, &mut first.poses);
         first.chronicle = books.get(&sim, false);
         let view = Arc::new(first);
         let latest = Arc::new(Mutex::new((view.clone(), data.clone())));
@@ -960,6 +967,7 @@ impl Feed {
                 if retry || dirty || speed != 0 && published.elapsed() >= Duration::from_millis(65)
                 {
                     let mut f = Frame::read_cached(&sim, selected, &mut circles);
+                    claims.assign(&sim.state().data, &mut f.poses);
                     f.chronicle = books.get(&sim, speed != 0);
                     f.speed = speed;
                     f.fraction = fraction;

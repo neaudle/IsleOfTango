@@ -306,13 +306,22 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
         )
     } else {
         match kind {
+            // Each place below has its own column and row, so a seventh desk
+            // worker or a fifth at the counter takes a new place instead of
+            // standing inside the first.
             Some("desk") => (
-                (-w * 0.5 + 2.2, -l * 0.3 + (rank % 6) as f32 * 1.7),
+                (
+                    -w * 0.5 + 2.2 + (rank / 6) as f32 * 1.6,
+                    -l * 0.3 + (rank % 6) as f32 * 1.7,
+                ),
                 (-1., 0.),
                 false,
             ),
             Some("counter") if !counter => (
-                (-w * 0.2 + (rank % 5) as f32 * 1.7, l * 0.12 + row * 1.4),
+                (
+                    -w * 0.2 + (rank % 5) as f32 * 1.7,
+                    l * 0.12 + (rank / 5) as f32 * 1.4,
+                ),
                 (0., 1.),
                 false,
             ),
@@ -330,7 +339,7 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
             _ if counter => (
                 (
                     crate::furniture::COUNTER.x + ((rank % 4) as f32 - 1.5) * 1.5,
-                    crate::furniture::COUNTER.y + 1.9 + row * 1.4,
+                    crate::furniture::COUNTER.y + 1.9 + (rank / 4) as f32 * 1.4,
                 ),
                 (0., -1.),
                 false,

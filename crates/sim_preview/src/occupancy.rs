@@ -1,0 +1,254 @@
+//! Who stands where in a room: one owner per standing spot.
+//!
+//! The kernel gives each diner a distinct counter seat and keeps rooms to
+//! their capacity, but it does not place anyone else inside a room. Residents
+//! who are only "in the room" (talking, waiting, resting, at a pastime) used
+//! to be drawn at a spot picked from their resident number, so two people
+//! whose numbers fell on nearly the same angle stood inside one another.
+//!
+//! `Claims` is the Preview's single occupancy source for those people. It is
+//! kept across published frames: a resident arriving in a room claims the
+//! nearest free spot and keeps it until they leave the room or start
+//! something with its own place (a seat, a walk, a boat). Leaving releases
+//! the spot for the next arrival, so nobody is moved when someone else
+//! comes or goes. Spots lie on a sunflower spiral about the room's anchor,
+//! about 1.4 m apart, inside the walls and clear of café tables, the counter
+//! and the doorway; when a small room runs out of clear spots the extra people
+//! stand on a tighter spiral inside its walls rather than on someone.
+
+use crate::bridge::Pose;
+use bevy::prelude::Vec3;
+use sim_core::{Act, Content, Id};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+/// Golden angle in radians: consecutive spiral points never line up.
+const GOLDEN: f64 = 2.399_963_229_728_653;
+/// Spiral scale indoors: neighbouring spots are about 1.75 × this apart.
+const INDOOR: f64 = 0.8;
+/// Streets and yards leave more room between people.
+const OUTDOOR: f64 = 1.8;
+/// Clear spiral points looked for in one room before giving up on the filter.
+const SEARCH: usize = 600;
+
+/// Whether a resident in this pose is placed by the room's standing spots,
+/// rather than by a seat, a walk, a boat or the cookout circle.
+pub fn stands(a: &Pose) -> bool {
+    a.act != Act::Travel && a.seat.is_none() && a.potluck_place.is_none() && a.voyage.is_none()
+}
+
+#[derive(Default)]
+pub struct Claims {
+    /// Resident → (room, spot index).
+    held: HashMap<Id, (Id, usize)>,
+    /// Room → spot indices in use.
+    taken: HashMap<Id, BTreeSet<usize>>,
+    /// Room → clear spot positions found so far, in spiral order.
+    spots: HashMap<Id, Vec<Vec3>>,
+}
+
+impl Claims {
+    /// Bring the claims up to date with `poses` and write each stander's
+    /// spot into their pose. Residents keep the spot they already hold;
+    /// those who left release theirs before newcomers claim, lowest free
+    /// index first, in resident order.
+    pub fn assign(&mut self, d: &Content, poses: &mut [Pose]) {
+        // Release first, so a spot freed this frame can be reused at once.
+        let stale: Vec<Id> = self
+            .held
+            .iter()
+            .filter(|&(&i, &(room, _))| poses.get(i).is_none_or(|a| !stands(a) || a.room != room))
+            .map(|(&i, _)| i)
+            .collect();
+        for i in stale {
+            if let Some((room, k)) = self.held.remove(&i)
+                && let Some(set) = self.taken.get_mut(&room)
+            {
+                set.remove(&k);
+            }
+        }
+        // Newcomers, grouped per room so each room is scanned once.
+        let mut arrivals: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        for (i, a) in poses.iter().enumerate() {
+            if stands(a) && !self.held.contains_key(&i) {
+                arrivals.entry(a.room).or_default().push(i);
+            }
+        }
+        for (room, people) in arrivals {
+            let set = self.taken.entry(room).or_default();
+            let mut k = 0;
+            for i in people {
+                while set.contains(&k) {
+                    k += 1;
+                }
+                set.insert(k);
+                self.held.insert(i, (room, k));
+            }
+        }
+        for (i, a) in poses.iter_mut().enumerate() {
+            let held = self.held.get(&i).copied();
+            a.spot = held.map(|(room, k)| (k, self.place(d, room, k)));
+        }
+    }
+
+    /// World position of spot `k` in `room`.
+    fn place(&mut self, d: &Content, room: Id, k: usize) -> Vec3 {
+        let list = self
+            .spots
+            .entry(room)
+            .or_insert_with(|| clear_spots(d, room, SEARCH));
+        if let Some(&at) = list.get(k) {
+            return at;
+        }
+        // A small room with every clear spot taken: the extra people stand
+        // closer, on a tighter spiral that ignores furniture but still keeps
+        // inside the walls, rather than stacking on someone.
+        let n = k - list.len();
+        let (ax, ay) = anchor_local(d, room);
+        let (x, y) = spiral(d, room, n);
+        let (mut x, mut y) = (ax + (x - ax) * 0.7, ay + (y - ay) * 0.7);
+        let r = &d.rooms[room];
+        if !(r.building == "outside" || r.outdoor) {
+            let (hx, hy) = ((r.width / 2. - 0.5).max(0.), (r.depth / 2. - 0.5).max(0.));
+            x = x.clamp(-hx, hx);
+            y = y.clamp(-hy, hy);
+        }
+        to_world(d, room, x, y)
+    }
+}
+
+/// Room-local spiral point `n`, centred on the room's anchor.
+fn spiral(d: &Content, room: Id, n: usize) -> (f64, f64) {
+    let r = &d.rooms[room];
+    let c = if r.building == "outside" || r.outdoor {
+        OUTDOOR
+    } else {
+        INDOOR
+    };
+    let (ax, ay) = anchor_local(d, room);
+    let radius = c * (n as f64 + 0.5).sqrt();
+    let t = n as f64 * GOLDEN;
+    (ax + radius * t.cos(), ay + radius * t.sin())
+}
+
+fn anchor_local(d: &Content, room: Id) -> (f64, f64) {
+    let r = &d.rooms[room];
+    let [x, y, _] = d.anchor(room);
+    let (s, c) = d.yaw(room).sin_cos();
+    let (dx, dy) = (x - r.x, y - r.y);
+    // Inverse of `x' = x c + y s, y' = -x s + y c` (see `Room::local`).
+    (dx * c - dy * s, dx * s + dy * c)
+}
+
+fn to_world(d: &Content, room: Id, x: f64, y: f64) -> Vec3 {
+    let r = &d.rooms[room];
+    let (s, c) = d.yaw(room).sin_cos();
+    Vec3::new(
+        (r.x + x * c + y * s) as f32,
+        r.z as f32,
+        (r.y - x * s + y * c) as f32,
+    )
+}
+
+/// Whether a room-local point is a sensible place to stand: inside the walls,
+/// off the café tables and their chairs, behind nobody's counter and out of
+/// the doorway. Open ground has no walls to keep to.
+fn clear(d: &Content, room: Id, x: f64, y: f64) -> bool {
+    let r = &d.rooms[room];
+    if r.building == "outside" || r.outdoor {
+        return true;
+    }
+    let margin = 0.8;
+    if x.abs() > r.width / 2. - margin || y.abs() > r.depth / 2. - margin {
+        return false;
+    }
+    // The doorway stays open for people coming and going.
+    if (x - r.door_x).abs() < 1.8 && y > r.depth / 2. - 3. {
+        return false;
+    }
+    let counter = crate::furniture::COUNTER;
+    for o in d.objects.iter().filter(|o| o.room == room) {
+        if o.tables
+            .iter()
+            .any(|&[tx, ty]| (x - tx).abs() < 3.4 && (y - ty).abs() < 2.4)
+        {
+            return false;
+        }
+        // The counter and the staff's place in front of it.
+        let (cx, cy) = (f64::from(counter.x), f64::from(counter.y));
+        if (x - cx).abs() < 4.5 && y > cy - 2. && y < cy + 5.5 {
+            return false;
+        }
+    }
+    true
+}
+
+/// The first `want` clear spiral points of a room, as world positions.
+fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
+    (0..SEARCH * 4)
+        .map(|n| spiral(d, room, n))
+        .filter(|&(x, y)| clear(d, room, x, y))
+        .take(want)
+        .map(|(x, y)| to_world(d, room, x, y))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim_core::{Sim, VILLAGE};
+
+    /// Crowd the café: every resident is moved into it doing something that
+    /// has no seat. No two of them share a spot, each spot is a body apart,
+    /// all are inside the walls, and someone leaving frees their spot for the
+    /// next arrival without moving anybody else.
+    #[test]
+    fn a_crowded_cafe_gives_everyone_their_own_spot_and_frees_it_on_leaving() {
+        let sim = Sim::new(42, VILLAGE);
+        let d = sim.state().data.clone();
+        let cafe = d.rooms.iter().position(|r| r.key == "reach-cafe").unwrap();
+        let mut frame = crate::bridge::Frame::read(&sim, 0);
+        let n = (frame.poses.len() - 1).min(40);
+        for a in frame.poses.iter_mut().take(n) {
+            a.room = cafe;
+            a.act = Act::Talk;
+            a.seat = None;
+            a.potluck_place = None;
+            a.voyage = None;
+        }
+        let mut claims = Claims::default();
+        claims.assign(&d, &mut frame.poses);
+        let spots: Vec<(usize, Vec3)> = frame.poses[..n].iter().map(|a| a.spot.unwrap()).collect();
+        let r = &d.rooms[cafe];
+        for (x, &(k, at)) in spots.iter().enumerate() {
+            let half = (r.width.max(r.depth) / 2.) as f32;
+            assert!(
+                at.distance(crate::scene::center(r)) < half,
+                "spot {k} outside"
+            );
+            for &(j, other) in &spots[..x] {
+                assert_ne!(k, j);
+                assert!(at.distance(other) > 1.0, "spots {k} and {j} overlap");
+            }
+        }
+        // One leaves; their spot goes to the next arrival, nobody else moves.
+        let before: Vec<_> = frame.poses[..n].iter().map(|a| a.spot).collect();
+        let leaver = 3;
+        frame.poses[leaver].act = Act::Travel;
+        claims.assign(&d, &mut frame.poses);
+        assert!(frame.poses[leaver].spot.is_none());
+        for i in (0..n).filter(|&i| i != leaver) {
+            assert_eq!(frame.poses[i].spot.map(|s| s.0), before[i].map(|s| s.0));
+        }
+        let newcomer = n;
+        frame.poses[newcomer].room = cafe;
+        frame.poses[newcomer].act = Act::Wait;
+        frame.poses[newcomer].seat = None;
+        frame.poses[newcomer].potluck_place = None;
+        frame.poses[newcomer].voyage = None;
+        claims.assign(&d, &mut frame.poses);
+        assert_eq!(
+            frame.poses[newcomer].spot.map(|s| s.0),
+            before[leaver].map(|s| s.0)
+        );
+    }
+}

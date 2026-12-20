@@ -30,6 +30,7 @@ mod landmark;
 mod lights;
 mod navigation;
 mod observer;
+mod occupancy;
 mod panel;
 mod pip;
 mod ports;
@@ -2602,6 +2603,8 @@ fn dining_settle(feed: &Feed, a: &Pose) -> Option<f32> {
 fn location(feed: &Feed, i: usize) -> Vec3 {
     sample_pose(feed, i).0
 }
+/// How far a walker keeps to the right of a leg's centre line, in metres.
+const KEEP_RIGHT: f32 = 0.4;
 fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
@@ -2660,7 +2663,10 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             return (world(point) + offset, Some(h), true);
         }
         let angle = i as f32 * 2.39996;
-        let spot = world(d.anchor(a.room)) + 3. * Vec3::new(angle.cos(), 0., angle.sin());
+        let spot = a.spot.map_or_else(
+            || world(d.anchor(a.room)) + 3. * Vec3::new(angle.cos(), 0., angle.sin()),
+            |(_, at)| at,
+        );
         return (spot, Some(angle as f64), false);
     }
     if a.act == Act::Travel {
@@ -2707,6 +2713,10 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         } else {
             0.
         };
+        // Everyone keeps to the same hand of a leg's centre line, so two
+        // people meeting in a doorway or lane pass side by side instead of
+        // walking through one another.
+        let side = side - KEEP_RIGHT;
         let abreast = Vec3::new(-(h.sin() as f32), 0., h.cos() as f32) * side;
         return (world(point) + abreast, Some(h), true);
     }
@@ -2747,22 +2757,18 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some((point, h, walking)) = d.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
         return (world(point), Some(h), walking);
     }
-    // Display offsets spread stationary occupants around a shared activity anchor.
+    // Everyone else in the room stands at the spot they hold in the Preview's
+    // occupancy table (`occupancy.rs`): one owner per spot, kept until they
+    // leave. A pose read without the table falls back to the room's anchor.
     let spot = |k: usize| {
-        let r = &d.rooms[a.room];
-        let offset = if r.building == "outside" {
-            5.
-        } else if r.z > 0. {
-            0.2
-        } else {
-            1.
-        };
-        let t = k as f32 * 2.39996;
-        world(d.anchor(a.room))
-            + Vec3::new(t.cos(), 0., t.sin()) * (1.3 + (k % 5) as f32 * 0.55) * offset
+        f.poses[k]
+            .spot
+            .filter(|_| f.poses[k].room == a.room)
+            .map_or_else(|| world(d.anchor(a.room)), |(_, at)| at)
     };
-    // Two residents who are talking to each other stand a pace apart, face to
-    // face, at the place the lower-numbered of them would have stood.
+    // Two residents who are talking to each other stand a short pace apart,
+    // face to face, at the spot the lower-numbered of them holds. Spots are
+    // about 1.4 m apart, so the partner stays clear of the neighbours.
     if a.act == Act::Talk
         && let Some(j) = a.partner
         && let Some(b) = f.poses.get(j)
@@ -2775,7 +2781,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             return (lead, None, false);
         }
         let t = i.min(j) as f32 * 1.13;
-        return (lead + Vec3::new(t.cos(), 0., t.sin()) * 1.15, None, false);
+        return (lead + Vec3::new(t.cos(), 0., t.sin()) * 0.75, None, false);
     }
     // Pastimes shared in one room form a ring around its anchor, everyone
     // turned to the middle, as dancers and listeners do.
