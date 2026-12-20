@@ -288,7 +288,7 @@ pub fn build(
         // Indoors and on a built yard the floor is at FLOOR; on open ground
         // (the harbour, the ferry landing) the tool rests on the terrain.
         let floor = if room.building == "outside" {
-            (feed.ground.height(at.x as f64, at.z as f64) as f32).max(0.)
+            (feed.ground.kernel.height(at.x as f64, at.z as f64) as f32).max(0.)
         } else {
             FLOOR
         };

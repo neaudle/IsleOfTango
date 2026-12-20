@@ -15,6 +15,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use rayon::prelude::*;
+use sim_core::geography::{Drainage, ground::Ground as KernelGround};
 
 /// Metres one repeat of the ground detail texture covers.
 const TILE: f32 = 48.;
@@ -162,17 +163,59 @@ fn smooth(a: f64, b: f64, x: f64) -> f64 {
     t * t * (3. - 2. * t)
 }
 
-/// Fine relief the kernel's coarse field lacks: rolling tundra, drainage
-/// gullies and ridged spurs on the hills. Shore and every settlement's levelled
-/// ground are left alone, and the wavelengths stay over three mesh cells so the
-/// road ribbons that sample the same function stay on the drawn surface.
-fn detail(x: f64, z: f64, h: f64, gap: f64) -> f64 {
+/// Preview ground and the drainage that shapes its fine relief.
+pub struct Surface {
+    pub kernel: KernelGround,
+    pub reach_burn: Catchment,
+}
+
+impl Surface {
+    pub fn new(seed: u64, data: &sim_core::Content, drainage: &Drainage) -> Self {
+        Self {
+            kernel: KernelGround::new(seed, data),
+            reach_burn: Catchment::new(drainage, REACH_BURN),
+        }
+    }
+
+    /// Fit walkers on open ground to the surface while keeping authored
+    /// heights on paths outside the Reach and on levelled ground.
+    pub fn reach_walk_height(&self, x: f64, z: f64, authored: f32) -> f32 {
+        let catchment = smooth(0., 1., self.reach_burn.mask.at(x, z));
+        if catchment == 0. {
+            return authored;
+        }
+        let open = smooth(120., 240., self.kernel.gap(x, z));
+        if open == 0. {
+            return authored;
+        }
+        let h = surface(self, x, z);
+        let weight = (catchment * open * smooth(3., 20., h)) as f32;
+        authored + (h as f32 - authored) * weight
+    }
+}
+
+/// Fine relief fades out toward the shore and levelled ground. The burn's
+/// broad channel and divide profiles span several 40 m mesh cells.
+fn detail(burn: &Catchment, x: f64, z: f64, h: f64, gap: f64) -> f64 {
     let land = smooth(3., 40., h);
-    let hills = smooth(30., 260., h);
     let away = smooth(120., 700., gap);
+    if land == 0. || away == 0. {
+        return 0.;
+    }
+    let m = burn.mask.at(x, z);
+    if m >= 1. {
+        return burn.relief(x, z) * land * away;
+    }
+    let hills = smooth(30., 260., h);
     let ridged = 1. - (2. * fbm(x / 420., z / 420., 3) - 1.).abs();
     let rolling = fbm(x / 170., z / 170., 2) - 0.5;
-    (rolling * 9. + (ridged - 0.45) * 55. * hills * hills) * land * away
+    let outside = rolling * 9. + (ridged - 0.45) * 55. * hills * hills;
+    let fine = if m > 0. {
+        outside + (burn.relief(x, z) - outside) * smooth(0., 1., m)
+    } else {
+        outside
+    };
+    fine * land * away
 }
 
 static HARBOURS: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
@@ -206,16 +249,13 @@ pub struct Patch {
 pub const PATCH_STEP: f64 = 2.5;
 const SUB: usize = (CELL / PATCH_STEP) as usize;
 
-pub fn patches(g: &sim_core::geography::ground::Ground) -> Vec<Patch> {
+pub fn patches(g: &Surface) -> Vec<Patch> {
     patches_with_edges(g, |i, j| {
         surface(g, X0 + i as f64 * CELL, Y0 + j as f64 * CELL)
     })
 }
 
-fn patches_with_edges(
-    g: &sim_core::geography::ground::Ground,
-    lattice: impl Fn(usize, usize) -> f64,
-) -> Vec<Patch> {
+fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec<Patch> {
     let Some(origins) = HARBOURS.get() else {
         return vec![];
     };
@@ -267,12 +307,12 @@ fn patches_with_edges(
 
 /// The one surface everything on the island stands on: the kernel's ground
 /// plus the preview's fine relief. The piers build over it, not through it.
-pub fn surface(g: &sim_core::geography::ground::Ground, x: f64, z: f64) -> f64 {
-    let h = g.height(x, z);
+pub fn surface(g: &Surface, x: f64, z: f64) -> f64 {
+    let h = g.kernel.height(x, z);
     if h < 3. {
         return h;
     }
-    h + detail(x, z, h, g.gap(x, z))
+    h + detail(&g.reach_burn, x, z, h, g.kernel.gap(x, z))
 }
 
 /// What covers a patch of open moor. See `ground_cover`.
@@ -367,7 +407,7 @@ pub struct Wetness {
 const WET_STEP: f64 = 200.;
 
 impl Wetness {
-    pub fn from_drainage(d: &sim_core::geography::Drainage) -> Self {
+    pub fn from_drainage(d: &Drainage) -> Self {
         let nx = ((X1 - X0) / WET_STEP) as usize + 1;
         let ny = ((Y1 - Y0) / WET_STEP) as usize + 1;
         let mut v = vec![0f32; nx * ny];
@@ -453,15 +493,19 @@ pub struct Form {
 const RING_NEAR: f64 = 80.;
 const RING_FAR: f64 = 240.;
 
+type Segment = [(f64, f64); 2];
+
 /// One stream's catchment: where it lies and where its water runs. Inside it
-/// the ground is tinted by landform so the valley and the ridges beside it
-/// read from the observer camera. Heights are never changed.
+/// the stream and its divides shape the relief, and the kernel's gullies and
+/// ridges guide the tint.
 pub struct Catchment {
     /// 1 inside the catchment and one drainage cell beyond its divide, on the
     /// wetness lattice; bilinear sampling fades it out over the next cell.
     mask: Wetness,
     /// The drawn stream as short segments, following `streams::course`.
-    course: Vec<[(f64, f64); 2]>,
+    course: Vec<Segment>,
+    /// Edges between drainage cells on opposite sides of the divide.
+    divides: Vec<Segment>,
     /// Upstream ends of the drainage channels that make up that stream.
     reaches: Vec<(f64, f64)>,
 }
@@ -469,7 +513,7 @@ pub struct Catchment {
 impl Catchment {
     /// The catchment of the stream leaving through the drainage cell nearest
     /// `outlet`. Empty (and so painting nothing) if that cell is sea.
-    pub fn new(d: &sim_core::geography::Drainage, outlet: (f64, f64)) -> Self {
+    pub fn new(d: &Drainage, outlet: (f64, f64)) -> Self {
         let nx = ((X1 - X0) / WET_STEP) as usize + 1;
         let ny = ((Y1 - Y0) / WET_STEP) as usize + 1;
         let index = |x: f64, z: f64| {
@@ -478,7 +522,8 @@ impl Catchment {
                 .then(|| j as usize * nx + i as usize)
         };
         let mut inside = vec![false; nx * ny];
-        for (x, z) in d.catchment(outlet.0, outlet.1) {
+        let cells = d.catchment(outlet.0, outlet.1);
+        for &(x, z) in &cells {
             if let Some(k) = index(x, z) {
                 inside[k] = true;
             }
@@ -491,6 +536,20 @@ impl Catchment {
                     (i.saturating_sub(1)..=(i + 1).min(nx - 1)).any(|a| inside[b * nx + a])
                 });
                 v[j * nx + i] = f32::from(near);
+            }
+        }
+        let mut divides = vec![];
+        let half = WET_STEP / 2.;
+        for (x, z) in cells {
+            for side in [-1., 1.] {
+                if !index(x + side * WET_STEP, z).is_some_and(|k| inside[k]) {
+                    let edge = x + side * half;
+                    divides.push([(edge, z - half), (edge, z + half)]);
+                }
+                if !index(x, z + side * WET_STEP).is_some_and(|k| inside[k]) {
+                    let edge = z + side * half;
+                    divides.push([(x - half, edge), (x + half, edge)]);
+                }
             }
         }
         let (mut course, mut reaches) = (vec![], vec![]);
@@ -506,6 +565,7 @@ impl Catchment {
         Self {
             mask: Wetness { nx, ny, v },
             course,
+            divides,
             reaches,
         }
     }
@@ -518,19 +578,22 @@ impl Catchment {
 
     /// Metres from a point to the drawn stream.
     fn stream_distance(&self, x: f64, z: f64) -> f64 {
-        let mut best = f64::INFINITY;
-        for [(ax, az), (bx, bz)] in &self.course {
-            let (vx, vz) = (bx - ax, bz - az);
-            let t = (((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz).max(1e-9)).clamp(0., 1.);
-            best = best.min((x - ax - vx * t).hypot(z - az - vz * t));
-        }
-        best
+        distance_to(&self.course, x, z)
+    }
+
+    fn relief(&self, x: f64, z: f64) -> f64 {
+        let channel = self.stream_distance(x, z);
+        let divide = distance_to(&self.divides, x, z);
+        let valley = 1. - smooth(20., 200., channel);
+        // At the narrow mouth a divide can be close to the channel itself.
+        let shoulder = (1. - smooth(0., 260., divide)) * smooth(80., 210., channel);
+        12. * shoulder - 18. * valley
     }
 
     /// The landform at a point, from the kernel's height field. Nothing below
     /// 3 m (the shore keeps its own colours), nothing outside the catchment,
     /// and only the stream bank on ground people have levelled.
-    pub fn form(&self, g: &sim_core::geography::ground::Ground, x: f64, z: f64) -> Form {
+    pub fn form(&self, g: &KernelGround, x: f64, z: f64) -> Form {
         let m = self.mask.at(x, z);
         if m <= 0. {
             return Form::default();
@@ -573,12 +636,7 @@ impl Catchment {
     /// The form of every land vertex of the coarse mesh that has one, as
     /// (vertex index, form). Only the catchment's own rows and columns are
     /// visited, so the rest of the island costs nothing.
-    fn forms(
-        &self,
-        g: &sim_core::geography::ground::Ground,
-        nx: usize,
-        land: &[bool],
-    ) -> Vec<(u32, Form)> {
+    fn forms(&self, g: &KernelGround, nx: usize, land: &[bool]) -> Vec<(u32, Form)> {
         let ny = land.len() / nx;
         let (mut lo, mut hi) = ((usize::MAX, usize::MAX), (0, 0));
         for (k, v) in self.mask.v.iter().enumerate() {
@@ -611,6 +669,17 @@ impl Catchment {
             })
             .collect()
     }
+}
+
+fn distance_to(segments: &[Segment], x: f64, z: f64) -> f64 {
+    let mut best = f64::INFINITY;
+    for &[(ax, az), (bx, bz)] in segments {
+        let (vx, vz) = (bx - ax, bz - az);
+        let t = (((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz).max(1e-9)).clamp(0., 1.);
+        let (dx, dz) = (x - ax - vx * t, z - az - vz * t);
+        best = best.min(dx * dx + dz * dz);
+    }
+    best.sqrt()
 }
 
 /// Tint one ground colour (linear RGB) by its landform: steep ground a little
@@ -793,11 +862,7 @@ pub struct Ground;
 
 /// Ground gap and drawn surface height at every lattice vertex of rows
 /// `0..ny`, sampled a row per task and joined in row-major order.
-fn sample_rows(
-    ground: &sim_core::geography::ground::Ground,
-    nx: usize,
-    ny: usize,
-) -> (Vec<f64>, Vec<f64>) {
+fn sample_rows(ground: &Surface, nx: usize, ny: usize) -> (Vec<f64>, Vec<f64>) {
     let rows: Vec<(Vec<f64>, Vec<f64>)> = (0..ny)
         .into_par_iter()
         .map(|j| {
@@ -805,7 +870,7 @@ fn sample_rows(
             let mut gaps = Vec::with_capacity(nx);
             for i in 0..nx {
                 let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
-                gaps.push(ground.gap(x, z));
+                gaps.push(ground.kernel.gap(x, z));
                 heights.push(surface(ground, x, z));
             }
             (heights, gaps)
@@ -905,10 +970,10 @@ fn paint_rows(
 mod tests {
     use super::*;
 
-    fn feed_ground() -> sim_core::geography::ground::Ground {
+    fn feed_ground() -> Surface {
         // As `Feed::at` builds it: the scenario's content after `Sim::new`.
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        sim_core::geography::ground::Ground::new(42, &sim.state().data)
+        Surface::new(42, &sim.state().data, sim.drainage())
     }
 
     #[test]
@@ -955,7 +1020,7 @@ mod tests {
         for j in 0..ny {
             for i in 0..nx {
                 let (x, z) = (X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
-                want_g.push(ground.gap(x, z));
+                want_g.push(ground.kernel.gap(x, z));
                 want_h.push(surface(&ground, x, z));
             }
         }
@@ -1083,19 +1148,19 @@ mod tests {
     #[test]
     fn catchment_reach_burn_valley_and_spur_read_apart() {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        let ground = sim_core::geography::ground::Ground::new(42, &sim.state().data);
-        let burn = Catchment::new(sim.drainage(), REACH_BURN);
+        let ground = Surface::new(42, &sim.state().data, sim.drainage());
+        let burn = &ground.reach_burn;
         // The stream is drawn from the fell to the last land cell.
         assert!(burn.carries(-1000., -1200.) && burn.carries(0., 0.));
         // North of the village the kernel's valley floor lies near x = -40
         // and the spur east of it near x = 160 (both at z = -240).
         let (floor, spur) = (
-            burn.form(&ground, -40., -240.),
-            burn.form(&ground, 160., -240.),
+            burn.form(&ground.kernel, -40., -240.),
+            burn.form(&ground.kernel, 160., -240.),
         );
         assert!(floor.gully > 0.6 && floor.ridge == 0., "{floor:?}");
         assert!(spur.ridge > 0.6 && spur.gully == 0., "{spur:?}");
-        assert!(ground.height(-40., -240.) < ground.height(160., -240.));
+        assert!(surface(&ground, -40., -240.) < surface(&ground, 160., -240.));
         // On the same heath the two end up clearly apart in lightness.
         let heath = rgb(heath(JANUARY));
         let light = |f: &Form| {
@@ -1105,16 +1170,31 @@ mod tests {
         assert!(light(&spur) - light(&floor) > 0.12, "{floor:?} {spur:?}");
         // The banks follow the drawn stream and nothing else.
         let (mx, mz) = crate::streams::course((0., -400.), (0., -200.), 0.5);
-        assert!(burn.form(&ground, mx, mz).bank > 0.9);
-        assert_eq!(burn.form(&ground, mx + 200., mz).bank, 0.);
+        assert!(burn.form(&ground.kernel, mx, mz).bank > 0.9);
+        assert_eq!(burn.form(&ground.kernel, mx + 200., mz).bank, 0.);
         // Shore, levelled village ground and Lantern Bay are left alone.
-        assert_eq!(burn.form(&ground, 0., 240.), Form::default());
-        let street = burn.form(&ground, 280., 80.);
+        assert_eq!(burn.form(&ground.kernel, 0., 240.), Form::default());
+        let street = burn.form(&ground.kernel, 280., 80.);
         assert_eq!((street.ridge, street.gully, street.steep), (0., 0., 0.));
-        assert_eq!(burn.form(&ground, 20260., -400.), Form::default());
-        // Shading is colour only: the surface everything stands on is the
-        // same function as before, so nothing here can move it.
+        assert_eq!(burn.form(&ground.kernel, 20260., -400.), Form::default());
+        for (x, z) in [(0., 240.), (280., 80.)] {
+            assert_eq!(surface(&ground, x, z), ground.kernel.height(x, z));
+        }
         assert_eq!(tint(heath, &Form::default()), heath);
+
+        // Upstream, the centreline is cut into the ground and the road
+        // sampler and walking pose both pick up the changed elevation.
+        let (x, z) = (-1000., -1200.);
+        let h = surface(&ground, x, z);
+        assert!(h > 0. && h < ground.kernel.height(x, z));
+        let points = [[x - CELL, z, 0.], [x, z, 0.], [x + CELL, z, 0.]];
+        assert_eq!(lay_route(&points, &ground)[1].pos[2], h);
+        let feet = ground.reach_walk_height(x, z, ground.kernel.height(x, z) as f32);
+        assert!((feet - h as f32).abs() < 0.01, "feet {feet}, surface {h}");
+
+        // At the shaded cross-section the relief profile favours the spur
+        // over the floor, where the profile follows the stream.
+        assert!(burn.relief(160., -240.) > burn.relief(-40., -240.));
     }
 
     const JULY: u32 = 196;
@@ -1218,7 +1298,7 @@ mod tests {
     fn ground_cover_seed_42_island_shows_all_four_covers() {
         // The island as the preview paints it, with the kernel's drainage.
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        let ground = sim_core::geography::ground::Ground::new(42, &sim.state().data);
+        let ground = Surface::new(42, &sim.state().data, sim.drainage());
         let wet = Wetness::from_drainage(sim.drainage());
         let mut seen = std::collections::BTreeMap::new();
         let step = 10. * CELL;
@@ -1286,7 +1366,7 @@ pub fn build(
     let cuts = patches_with_edges(ground, |i, j| heights[j * nx + i]);
     let holes: Vec<(usize, usize, usize, usize)> =
         cuts.iter().map(|p| (p.i0, p.i1, p.j0, p.j1)).collect();
-    let catchment = Catchment::new(&feed.view.drainage, REACH_BURN);
+    let catchment = &ground.reach_burn;
     let mut wetness = Wetness::from_drainage(&feed.view.drainage);
     wetness.dry(&catchment.mask.v);
     let Painted {
@@ -1340,7 +1420,7 @@ pub fn build(
         perceptual_roughness: 0.92,
         ..default()
     });
-    let forms = catchment.forms(ground, nx, &land);
+    let forms = catchment.forms(&ground.kernel, nx, &land);
     let mut layers = vec![Layer {
         mesh: handle.clone(),
         tone,
@@ -1369,7 +1449,7 @@ pub fn build(
                     z,
                     h + 2.7,
                     slope,
-                    ground.gap(x, z),
+                    ground.kernel.gap(x, z),
                     Some(wetness.at(x, z)),
                 );
                 col.push(t.on(summer));
@@ -1641,7 +1721,7 @@ const CLASSES: [(sim_core::geography::network::Class, f64, u32); 3] = {
 
 /// Lay a densified route on the ground and precompute, for every point, what a
 /// ribbon of any width needs. This is the only place the relief is sampled.
-fn lay_route(dense: &[[f64; 3]], ground: &sim_core::geography::ground::Ground) -> Vec<Pt> {
+fn lay_route(dense: &[[f64; 3]], ground: &Surface) -> Vec<Pt> {
     lay_with(dense, &|x, z| surface(ground, x, z))
 }
 
@@ -1673,7 +1753,7 @@ fn lay_with(dense: &[[f64; 3]], surface: &dyn Fn(f64, f64) -> f64) -> Vec<Pt> {
         .collect()
 }
 
-fn lay_regional_span(points: &[[f64; 3]], ground: &sim_core::geography::ground::Ground) -> Vec<Pt> {
+fn lay_regional_span(points: &[[f64; 3]], ground: &Surface) -> Vec<Pt> {
     // Smooth the lattice's diagonal steps so the ribbon curves.
     let mut p = points.to_vec();
     for _ in 0..3 {

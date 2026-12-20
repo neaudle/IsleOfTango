@@ -1623,7 +1623,7 @@ mod tests {
     #[test]
     fn waterfall_default_island_has_falls_and_cascades() {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        let ground = sim_core::geography::ground::Ground::new(42, &sim.state().data);
+        let ground = crate::terrain::Surface::new(42, &sim.state().data, sim.drainage());
         let surface = |x: f64, z: f64| crate::terrain::surface(&ground, x, z);
         let segs: Vec<Segment> = sim
             .drainage()

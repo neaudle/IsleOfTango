@@ -169,8 +169,12 @@ pub fn build(
                 |m: &Handle<Mesh>, mat: &Handle<StandardMaterial>, p: Vec3, q: Quat, s: Vec3| {
                     let mut position = at + yaw * p;
                     if !shore {
-                        position.y =
-                            feed.ground.height(position.x as f64, position.z as f64) as f32 + p.y;
+                        position.y = feed
+                            .ground
+                            .kernel
+                            .height(position.x as f64, position.z as f64)
+                            as f32
+                            + p.y;
                     }
                     commands.spawn((
                         Mesh3d(m.clone()),
@@ -289,7 +293,7 @@ pub fn build(
                 // Keep these anchored to the same world ground as the picker.
                 let place = |local: Vec3| {
                     let mut p = at + yaw * local;
-                    p.y = feed.ground.height(p.x as f64, p.z as f64) as f32 + local.y;
+                    p.y = feed.ground.kernel.height(p.x as f64, p.z as f64) as f32 + local.y;
                     p
                 };
                 let count = feed

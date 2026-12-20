@@ -234,10 +234,10 @@ pub(crate) fn tufts(feed: &Feed) -> BTreeMap<String, Vec<Tuft>> {
                 }
                 let (x, z) = (p.x as f64, p.y as f64);
                 // Only on the levelled settlement ground, never in the water.
-                if feed.ground.gap(x, z) > 12. {
+                if feed.ground.kernel.gap(x, z) > 12. {
                     continue;
                 }
-                let y = feed.ground.height(x, z) as f32;
+                let y = feed.ground.kernel.height(x, z) as f32;
                 if y < -0.5 {
                     continue;
                 }

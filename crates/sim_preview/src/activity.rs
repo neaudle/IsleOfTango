@@ -724,11 +724,15 @@ pub fn shore(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
     let z = anchor[1] + (rank as f64 - 2.) * 3.4;
     // Walk west from the room to where the ground meets the water.
     let mut x = anchor[0];
-    while x > anchor[0] - 600. && feed.ground.height(x, z) > -0.3 {
+    while x > anchor[0] - 600. && feed.ground.kernel.height(x, z) > -0.3 {
         x -= 2.;
     }
     let x = x + 6.;
-    let at = Vec3::new(x as f32, feed.ground.height(x, z).max(0.) as f32, z as f32);
+    let at = Vec3::new(
+        x as f32,
+        feed.ground.kernel.height(x, z).max(0.) as f32,
+        z as f32,
+    );
     // Facing west, toward the water.
     Some((at, std::f64::consts::PI))
 }

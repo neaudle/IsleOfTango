@@ -12,12 +12,13 @@
 //! Settlement buttons use `shot` to frame the station around those landmarks
 //! and the real ground behind them. Presentation only: nothing here reaches the
 //! kernel.
+use crate::terrain::Surface;
 use crate::{
     Feed, View,
     scene::{Part, center, color, world},
 };
 use bevy::{light::NotShadowCaster, prelude::*};
-use sim_core::{Act, Content, geography::ground::Ground};
+use sim_core::{Act, Content};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 /// Tower radius at its foot, metres.
@@ -35,7 +36,7 @@ const LAMP_DUTY: &str = "light-tower-lamp";
 
 /// The tower room and the point on the ground the tower stands on: against
 /// the back wall of the keepers' tower building, away from its door.
-pub fn tower_site(d: &Content, ground: &Ground) -> Option<(usize, Vec3)> {
+pub fn tower_site(d: &Content, ground: &Surface) -> Option<(usize, Vec3)> {
     let j = d.rooms.iter().position(|r| r.key == "light-tower")?;
     let c = center(&d.rooms[j]);
     let door = d.door(j).map(world)?;
@@ -49,7 +50,7 @@ pub fn tower_site(d: &Content, ground: &Ground) -> Option<(usize, Vec3)> {
 
 /// Unit direction (x east, z south) from `p` to the nearest open sea, and how
 /// far it is, found by walking the real ground outward in 16 directions.
-pub fn seaward(ground: &Ground, p: Vec3) -> (Vec2, f32) {
+pub fn seaward(ground: &Surface, p: Vec3) -> (Vec2, f32) {
     let level = f64::from(crate::water::LEVEL);
     let mut best = (Vec2::X, f32::MAX);
     for k in 0..16 {
@@ -58,7 +59,7 @@ pub fn seaward(ground: &Ground, p: Vec3) -> (Vec2, f32) {
         let mut d = 25.;
         while d < 4000. && d < best.1 {
             let q = Vec2::new(p.x, p.z) + dir * d;
-            if ground.height(q.x as f64, q.y as f64) < level {
+            if ground.kernel.height(q.x as f64, q.y as f64) < level {
                 best = (dir, d);
                 break;
             }
@@ -112,7 +113,7 @@ fn yaw_facing(toward: Vec2, turn: f32) -> f32 {
 
 /// The arrival shot for settlement `town`, close or wide; `None` for towns
 /// that keep the plain framing.
-pub fn shot(d: &Content, ground: &Ground, town: usize, wide: bool) -> Option<Shot> {
+pub fn shot(d: &Content, ground: &Surface, town: usize, wide: bool) -> Option<Shot> {
     let settlement = d.settlements.get(town)?;
     let yard = center(&d.rooms[d.center(town)]).with_y(0.);
     match settlement.key.as_str() {
@@ -571,7 +572,7 @@ fn compound_wall(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     d: &Content,
-    ground: &Ground,
+    ground: &Surface,
     town: usize,
     tower: Vec3,
     lime: &Handle<StandardMaterial>,
@@ -748,9 +749,9 @@ pub fn shine(
 mod tests {
     use super::*;
 
-    fn island() -> (sim_core::Sim, Ground) {
+    fn island() -> (sim_core::Sim, Surface) {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        let ground = Ground::new(42, &sim.state().data);
+        let ground = Surface::new(42, &sim.state().data, sim.drainage());
         (sim, ground)
     }
 

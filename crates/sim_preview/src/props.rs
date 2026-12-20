@@ -673,7 +673,7 @@ pub fn update_apron(
                 let y = match r.key.as_str() {
                     "bay-pier-walk" => YARD_RACK_TOP,
                     "bay-working-apron" => crate::scene::deck_top(),
-                    _ => feed.ground.height(x, z) as f32,
+                    _ => feed.ground.kernel.height(x, z) as f32,
                 };
                 Some(Vec3::new(x as f32, y + 0.64, z as f32))
             }

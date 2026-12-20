@@ -149,7 +149,7 @@ pub fn build(
     mut stone: ResMut<Assets<StandardMaterial>>,
     feed: Res<Feed>,
 ) {
-    let rocks = crate::surf::cape_rocks(&feed.ground, &feed.data);
+    let rocks = crate::surf::cape_rocks(&feed.ground.kernel, &feed.data);
     crate::surf::spawn_rocks(&mut commands, &mut meshes, &mut stone, &rocks);
     let (rock_at, rock_sea, cape) =
         crate::surf::uniforms(&rocks, wind_kmh(&feed), crate::smoke::drift(&feed));

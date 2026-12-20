@@ -2647,7 +2647,7 @@ mod tests {
     fn streetzoom_keeps_ground_and_buildings_in_view() {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
         let data = &sim.state().data;
-        let ground = sim_core::geography::ground::Ground::new(42, data);
+        let ground = terrain::Surface::new(42, data, sim.drainage());
         let focus = Vec3::new(560., 0., 330.);
         let terrain = focus.with_y(terrain::surface(&ground, 560., 330.) as f32);
         let street = data
@@ -2875,6 +2875,13 @@ fn location(feed: &Feed, i: usize) -> Vec3 {
 }
 /// How far a walker keeps to the right of a leg's centre line, in metres.
 const KEEP_RIGHT: f32 = 0.4;
+fn ground_walker(feed: &Feed, mut at: Vec3) -> Vec3 {
+    at.y = feed
+        .ground
+        .reach_walk_height(at.x.into(), at.z.into(), at.y);
+    at
+}
+
 fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
@@ -2930,7 +2937,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             let offset = Vec3::new(-h.sin() as f32, 0., h.cos() as f32)
                 * side
                 * (std::f64::consts::PI * u).sin() as f32;
-            return (world(point) + offset, Some(h), true);
+            return (ground_walker(feed, world(point) + offset), Some(h), true);
         }
         let angle = i as f32 * 2.39996;
         let spot = a.spot.map_or_else(
@@ -2988,7 +2995,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         // walking through one another.
         let side = side - KEEP_RIGHT;
         let abreast = Vec3::new(-(h.sin() as f32), 0., h.cos() as f32) * side;
-        return (world(point) + abreast, Some(h), true);
+        return (ground_walker(feed, world(point) + abreast), Some(h), true);
     }
     // A resident remains aboard the same vessel while working offshore.
     if let Some(v) = a.voyage {

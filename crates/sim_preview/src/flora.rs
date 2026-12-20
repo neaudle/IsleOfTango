@@ -175,7 +175,7 @@ pub(super) fn build(
         }));
     }
     let clear = |p: Vec2| {
-        feed.ground.gap(p.x as f64, p.y as f64) > 16.
+        feed.ground.kernel.gap(p.x as f64, p.y as f64) > 16.
             && segments.iter().all(|&[a, b]| {
                 let low = a.min(b) - Vec2::splat(threshold);
                 let high = a.max(b) + Vec2::splat(threshold);

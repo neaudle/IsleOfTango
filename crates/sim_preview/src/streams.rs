@@ -143,7 +143,7 @@ pub fn build(
     // so a ribbon never sinks under a terrain triangle and every channel, plain
     // or falling, meets its neighbours at the same height.
     let resting = |x: f64, z: f64| surface(x, z).max(drawn.height(x, z));
-    let burn = crate::terrain::Catchment::new(&feed.view.drainage, crate::terrain::REACH_BURN);
+    let burn = &g.reach_burn;
     let (mut water, mut bed) = (Strip::default(), Strip::default());
     // Falls and cascades: found on the drawn ground along each channel that
     // is not the broad burn, kept off roads and away from buildings.

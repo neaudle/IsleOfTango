@@ -940,7 +940,7 @@ pub struct Feed {
     pub data: Arc<Content>,
     pub network: Arc<sim_core::geography::network::RoadNetwork>,
     /// The one ground every thing in the scene stands on.
-    pub ground: Arc<sim_core::geography::ground::Ground>,
+    pub ground: crate::terrain::Surface,
     pub view: Arc<Frame>,
     pub fleet: crate::ferry::Fleet,
     pub input: SyncSender<Cmd>,
@@ -1075,8 +1075,8 @@ impl Feed {
                 }
             }
         });
-        let ground = Arc::new(sim_core::geography::ground::Ground::new(seed, &data));
-        let mut fleet = crate::ferry::Fleet::new(crate::ports::Piers::new(&data, &ground));
+        let ground = crate::terrain::Surface::new(seed, &data, &view.drainage);
+        let mut fleet = crate::ferry::Fleet::new(crate::ports::Piers::new(&data, &ground.kernel));
         fleet.refresh(&data, &view);
         Self {
             fleet,

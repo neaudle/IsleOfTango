@@ -370,7 +370,7 @@ pub fn build(
         let room = &d.rooms[j];
         let mut at = center(room);
         at.y += if room.building == "outside" {
-            (feed.ground.height(at.x as f64, at.z as f64) as f32).max(0.)
+            (feed.ground.kernel.height(at.x as f64, at.z as f64) as f32).max(0.)
         } else {
             FLOOR
         };

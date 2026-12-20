@@ -555,7 +555,7 @@ pub fn setup(
             (106., 3.2, -1.1),
         ] {
             let x = bay.origin_x + offset;
-            let Some(z) = bay_shore_crossing(&feed.ground, x) else {
+            let Some(z) = bay_shore_crossing(&feed.ground.kernel, x) else {
                 continue;
             };
             let p = Vec3::new(x as f32, waterline, z as f32);
@@ -588,7 +588,7 @@ pub fn setup(
                 (7., 43., 4.8, 0.28),
             ] {
                 let (x, z) = (quay.x + dx, quay.y + dz);
-                if feed.ground.gap(x, z) < 5. {
+                if feed.ground.kernel.gap(x, z) < 5. {
                     continue;
                 }
                 let h = crate::terrain::surface(&feed.ground, x, z) as f32;
@@ -622,7 +622,11 @@ pub fn setup(
                 0.,
                 (k * k * 7 % 983) as f32 - 85.,
             );
-            let p = Vec3::new(p.x, feed.ground.height(p.x as f64, p.z as f64) as f32, p.z);
+            let p = Vec3::new(
+                p.x,
+                feed.ground.kernel.height(p.x as f64, p.z as f64) as f32,
+                p.z,
+            );
             if p.y < 2.
                 || d.rooms.iter().any(|r| p.distance(center(r)) < 32.)
                 || d.streets().iter().any(|edge| {
@@ -2195,13 +2199,7 @@ pub struct Pavement(usize);
 /// local x spans -0.5..0.5 (scaled to the road's width), local z the street's
 /// length, and local y follows the surface beneath so no slope or hollow
 /// buries it. Over water it keeps the street's own deck height.
-fn strip(
-    a: Vec3,
-    b: Vec3,
-    mid_y: f32,
-    lift: f32,
-    ground: &sim_core::geography::ground::Ground,
-) -> Mesh {
+fn strip(a: Vec3, b: Vec3, mid_y: f32, lift: f32, ground: &crate::terrain::Surface) -> Mesh {
     use bevy::asset::RenderAssetUsages;
     use bevy::mesh::{Indices, PrimitiveTopology};
     let len = (b - a).xz().length().max(0.01);
