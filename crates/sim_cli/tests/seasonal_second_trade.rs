@@ -79,8 +79,8 @@ fn berry_picker_mends_kelp_gear_in_winter_and_picks_again_in_spring() {
                         thing,
                         inputs,
                         left,
-                    } => {
-                        assert_eq!((e.actor, *home, *h), (leo, meadow, host));
+                    } if e.actor == leo => {
+                        assert_eq!((*home, *h), (meadow, host));
                         match e.kind.as_str() {
                             "gathering_ended" => {
                                 assert!(ended.is_none(), "one season end");
@@ -229,4 +229,153 @@ fn berry_picker_mends_kelp_gear_in_winter_and_picks_again_in_spring() {
         )
         .unwrap();
     }
+}
+
+#[test]
+fn bay_and_reach_gatherers_mend_their_own_hosts_gear_and_return() {
+    let mut sim = Sim::new(SEED, VILLAGE);
+    let data = sim.state().data.clone();
+    let room = |key: &str| data.rooms.iter().position(|r| r.key == key).unwrap();
+    let crop = |key: &str| data.resources.iter().position(|r| r.key == key).unwrap();
+    let resident = |name: &str| data.people.iter().position(|p| p.name == name).unwrap();
+    let cast = [
+        (
+            resident("Leo Orr"),
+            crop("wild-berries"),
+            room("bay-kelp-shed"),
+        ),
+        (
+            resident("Sol Pike"),
+            crop("sea-beet"),
+            room("reach-cooperative"),
+        ),
+    ];
+    assert_eq!(data.resources[cast[1].1].work, room("reach-hall-yard"));
+
+    let mut last = 0;
+    let mut traces = [Vec::new(), Vec::new()];
+    let mut restored = false;
+    for minute in (60..=LAST_DAY * 1440).step_by(60) {
+        sim.advance(minute);
+        for event in sim.state().events.iter().filter(|e| e.id > last) {
+            for (index, &(worker, crop, _)) in cast.iter().enumerate() {
+                if event.actor == worker
+                    && match event.payload {
+                        Payload::SecondTrade { .. } => true,
+                        Payload::Harvest { resource, .. } => resource == Some(crop),
+                        _ => false,
+                    }
+                {
+                    traces[index].push(event.clone());
+                }
+            }
+        }
+        last = sim.state().stats.events;
+        if !restored
+            && cast
+                .iter()
+                .all(|&(worker, _, host)| sim.second_shift_host(worker) == Some(host))
+        {
+            let before: Vec<_> = sim.second_trades().cloned().collect();
+            let mut save = serde_json::to_value(sim.save_view()).unwrap();
+
+            // The old seasonal object has the same Bay fields and no other crops.
+            let reach = save[0]["seasonal"]
+                .as_object_mut()
+                .unwrap()
+                .remove("other_crops")
+                .unwrap();
+            let (legacy, _): (sim_core::State, Vec<sim_core::Agent>) =
+                serde_json::from_value(save.clone()).unwrap();
+            assert_eq!(
+                serde_json::to_value(legacy).unwrap()["seasonal"],
+                save[0]["seasonal"]
+            );
+
+            save[0]["seasonal"]["other_crops"] = reach;
+            let (state, agents) = serde_json::from_value(save).unwrap();
+            sim = Sim::restore(state, agents).unwrap();
+            assert_eq!(sim.second_trades().cloned().collect::<Vec<_>>(), before);
+            restored = true;
+        }
+        if traces
+            .iter()
+            .all(|trace| trace.iter().any(|e| e.kind == "gathering_resumed"))
+        {
+            break;
+        }
+    }
+
+    for ((worker, crop, host), trace) in cast.into_iter().zip(traces) {
+        let name = &data.people[worker].name;
+        let event = |kind: &str| {
+            trace
+                .iter()
+                .find(|e| e.kind == kind)
+                .unwrap_or_else(|| panic!("{name} has no {kind} event"))
+        };
+        let season_end = event("gathering_ended");
+        let opened = event("second_trade_begins");
+        let closed = event("second_trade_ends");
+        let resumed = event("gathering_resumed");
+        assert_eq!(opened.parents, [season_end.id]);
+        assert_eq!(closed.parents, [opened.id]);
+        assert!(resumed.parents.contains(&closed.id));
+        assert!(closed.time / 1440 >= 151);
+        let spring_pick = trace
+            .iter()
+            .find(|e| {
+                e.id > closed.id
+                    && matches!(e.payload, Payload::Harvest { resource: Some(r), .. } if r == crop)
+            })
+            .unwrap();
+        assert!(resumed.parents.contains(&spring_pick.id));
+        assert!(!trace.iter().any(|e| {
+            opened.id < e.id && e.id < closed.id && matches!(e.payload, Payload::Harvest { .. })
+        }));
+
+        let Payload::SecondTrade {
+            thing: Some(worn),
+            left: before,
+            ..
+        } = opened.payload
+        else {
+            panic!("{name} started without a worn tool");
+        };
+        let shift = trace
+            .iter()
+            .find(|e| {
+                e.kind == "second_shift"
+                    && matches!(e.payload, Payload::SecondTrade { thing: Some(t), .. } if t == worn)
+            })
+            .unwrap_or_else(|| panic!("{name} never mended the tool that opened the trade"));
+        let Payload::SecondTrade {
+            home,
+            host: at,
+            inputs,
+            left: full,
+            ..
+        } = &shift.payload
+        else {
+            unreachable!()
+        };
+        assert_eq!(
+            (*home, *at, shift.room),
+            (data.resources[crop].work, host, host)
+        );
+        assert!(!inputs.is_empty());
+        assert!(shift.parents.contains(&opened.id));
+        assert!(opened.id < shift.id && shift.id < closed.id);
+        assert!((1..*full / 2).contains(&before));
+
+        let trade = sim.second_trades().find(|t| t.worker == worker).unwrap();
+        assert!(trade.mended.contains(&worn));
+        assert_eq!(trade.ended, Some(closed.time));
+        assert_eq!(sim.second_shift_host(worker), None);
+        let tool = sim.thing(worn).expect("the mended tool still exists");
+        assert_eq!(tool.owner, Owner::Workplace(host));
+        assert_eq!(*full, data.items[tool.item.unwrap()].uses as i32);
+    }
+    assert!(restored, "both trades must be active in the same saved run");
+    sim.check();
 }

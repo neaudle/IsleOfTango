@@ -851,8 +851,11 @@ pub struct State {
     /// Each Lantern Bay surge told whole, kept after its events leave the log.
     #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
     pub(super) surge_incidents: VecDeque<surge::SurgeIncident>,
-    #[serde(default, skip_serializing_if = "second_trade::Seasonal::is_empty")]
-    pub(super) seasonal: second_trade::Seasonal,
+    #[serde(
+        default,
+        skip_serializing_if = "second_trade::SeasonalTrades::is_empty"
+    )]
+    pub(super) seasonal: second_trade::SeasonalTrades,
     #[serde(default, skip_serializing_if = "lost_found::LostAndFound::is_empty")]
     pub(super) lost: lost_found::LostAndFound,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

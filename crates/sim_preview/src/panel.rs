@@ -66,13 +66,14 @@ fn supply_caption(
 /// The caption over a forager on their off-season trade: where the winter
 /// shift is, what it mends, and why they are not at their own work.
 fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(String, String)> {
-    let t = f
-        .second_trade
-        .as_ref()
-        .filter(|t| t.worker == i && t.ended.is_none())?;
+    let frame = f
+        .second_trades
+        .iter()
+        .find(|frame| frame.trade.worker == i)?;
+    let t = &frame.trade;
     let a = &f.poses[i];
     let (host, home) = (&d.rooms[t.host].name, &d.rooms[t.home].name);
-    let load = match &f.second_gear {
+    let load = match &frame.gear {
         Some((tool, left, uses)) => {
             format!("Winter trade at the {host}\nThe {tool} is worn to {left} of {uses} uses")
         }
@@ -1268,9 +1269,9 @@ pub fn panel(
                     && v.span > 120.
                     && supply.is_none()
                     && a.order.is_some_and(|trip| trip.lifted != u64::MAX)));
-        let on_trade_shift = f.second_trade.as_ref().is_some_and(|t| {
+        let on_trade_shift = f.second_trades.iter().any(|frame| {
+            let t = &frame.trade;
             t.worker == i
-                && t.ended.is_none()
                 && ((a.act == Act::Work && a.room == t.host)
                     || (a.act == Act::Travel && a.dest == t.host))
         });
@@ -2419,7 +2420,7 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
             sim_core::Payload::SecondTrade {
                 thing: Some(serial),
                 ..
-            } if e.kind == "second_trade_begins" => Some(serial),
+            } if e.actor == leo && e.kind == "second_trade_begins" => Some(serial),
             _ => None,
         })
         .expect("the trade opens on one worn tool");

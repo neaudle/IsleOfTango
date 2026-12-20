@@ -141,7 +141,7 @@ pub struct Sim {
     /// Regional roads derived from relief; rebuilt on restore, never saved.
     network: std::sync::Arc<geography::network::RoadNetwork>,
     surge_site: Option<surge::SurgeSite>,
-    trade_site: Option<second_trade::TradeSite>,
+    trade_sites: Vec<second_trade::TradeSite>,
     fetch: Vec<Option<[u32; 8]>>,
     agents: Vec<Agent>,
     present: Vec<BTreeSet<Id>>,

@@ -122,14 +122,17 @@ pub struct Frame {
     /// container: (container, item, count), only the stacks that are not
     /// empty, plus one entry per stored item thing.
     pub stores: Vec<(usize, usize, usize)>,
-    /// A forager's off-season trade, and the host tool worn past half now:
-    /// (name, uses left, uses new).
-    pub second_trade: Option<sim_core::SecondTrade>,
-    pub second_gear: Option<(String, i32, i32)>,
+    pub second_trades: Vec<TradeFrame>,
     /// The lost thing being followed (or the last one returned), its name and
     /// where it is now.
     pub lost: Option<(sim_core::LostFind, String, sim_core::Place)>,
 }
+pub struct TradeFrame {
+    pub trade: sim_core::SecondTrade,
+    /// The host tool worn past half now (name, uses left, uses new).
+    pub gear: Option<(String, i32, i32)>,
+}
+
 fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
     bag.iter()
         .enumerate()
@@ -528,12 +531,16 @@ impl Frame {
                 .filter(|thing| s.state().data.thing_kinds[thing.kind].class == "vessel")
                 .cloned()
                 .collect(),
-            second_trade: s.second_trade().cloned(),
-            second_gear: s
-                .second_trade()
+            second_trades: s
+                .second_trades()
                 .filter(|t| t.ended.is_none())
-                .and_then(|t| s.worn_gear(t.host))
-                .and_then(|g| Some((s.thing(g.serial)?.name, g.left, g.uses))),
+                .map(|t| TradeFrame {
+                    trade: t.clone(),
+                    gear: s
+                        .worn_gear(t.host)
+                        .and_then(|g| Some((s.thing(g.serial)?.name, g.left, g.uses))),
+                })
+                .collect(),
             lost: s.lost_find().and_then(|l| {
                 let thing = s.thing(l.thing)?;
                 Some((l.clone(), thing.name, thing.place))

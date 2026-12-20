@@ -301,6 +301,10 @@ impl Sim {
                     record.left = 0;
                     record.refit = Some(SledgeRefit::Loose);
                 }
+                // The Reach crew starts the year with a landing net due for mending.
+                if tool.key == "landing-net" && data.rooms[work].key == "reach-cooperative" {
+                    record.left = record.left / 2 - 1;
+                }
                 things.push(record);
             }
         }

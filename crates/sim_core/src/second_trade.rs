@@ -13,28 +13,40 @@
 //! A tool is never mended twice for the same wear.
 
 use super::*;
+use std::collections::BTreeMap;
 
 /// One seasonal wild crop paired with the indoor workplace whose gear its
 /// forager mends while the crop is dormant: (crop resource key, host room key).
-/// A later pass can add rows for other trades.
-const PAIRS: &[(&str, &str)] = &[("wild-berries", "bay-kelp-shed")];
+const BAY_CROP: &str = "wild-berries";
+const PAIRS: &[(&str, &str)] = &[
+    (BAY_CROP, "bay-kelp-shed"),
+    ("sea-beet", "reach-cooperative"),
+];
 
 /// What a forager's hands can mend with: lashings, pegs and cloth. Metal is
 /// for the forge, so a tool with none of these in its recipe is not theirs to
 /// mend.
-const SOFT: [&str; 3] = ["driftwood", "tarred-rope", "sailcloth"];
+const SOFT: [&str; 4] = ["driftwood", "tarred-rope", "sailcloth", "bandage-linen"];
 
 /// The people and places of one pairing, read from content. Rebuilt on restore,
 /// never saved.
+#[derive(Clone, Copy)]
 pub(super) struct TradeSite {
     crop: Id,
     worker: Id,
     host: Id,
+    legacy: bool,
 }
 
 impl TradeSite {
-    pub(super) fn new(data: &Content) -> Option<Self> {
-        let (crop_key, host_key) = PAIRS[0];
+    pub(super) fn all(data: &Content) -> Vec<Self> {
+        PAIRS
+            .iter()
+            .filter_map(|&(crop, host)| Self::new(data, crop, host))
+            .collect()
+    }
+
+    fn new(data: &Content, crop_key: &str, host_key: &str) -> Option<Self> {
         let crop = data.resources.iter().position(|r| r.key == crop_key)?;
         let host = data.rooms.iter().position(|r| r.key == host_key)?;
         let home = data.resources[crop].work;
@@ -42,7 +54,14 @@ impl TradeSite {
             .people
             .iter()
             .position(|p| p.job == home && p.machine.is_none())?;
-        (host != home && !data.rooms[host].outdoor).then_some(Self { crop, worker, host })
+        (host != home && !data.rooms[host].outdoor && data.can_enter(worker, host)).then_some(
+            Self {
+                crop,
+                worker,
+                host,
+                legacy: crop_key == BAY_CROP,
+            },
+        )
     }
 }
 
@@ -80,8 +99,39 @@ pub(super) struct Seasonal {
 }
 
 impl Seasonal {
-    pub(super) fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.last_harvest.is_none() && self.dormant.is_none() && self.trade.is_none()
+    }
+}
+
+/// Keep the original Bay fields in place when reading and writing saves.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(super) struct SeasonalTrades {
+    #[serde(flatten)]
+    bay: Seasonal,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    other_crops: BTreeMap<Id, Seasonal>,
+}
+
+impl SeasonalTrades {
+    pub(super) fn is_empty(&self) -> bool {
+        self.bay.is_empty() && self.other_crops.is_empty()
+    }
+
+    fn get(&self, site: TradeSite) -> Option<&Seasonal> {
+        if site.legacy {
+            Some(&self.bay)
+        } else {
+            self.other_crops.get(&site.crop)
+        }
+    }
+
+    fn get_mut(&mut self, site: TradeSite) -> &mut Seasonal {
+        if site.legacy {
+            &mut self.bay
+        } else {
+            self.other_crops.entry(site.crop).or_default()
+        }
     }
 }
 
@@ -96,29 +146,44 @@ pub struct WornGear {
 }
 
 impl Sim {
-    /// The off-season trade in progress or the last one that ended.
+    /// The Bay off-season trade in progress or the last one that ended.
     pub fn second_trade(&self) -> Option<&SecondTrade> {
-        self.s.seasonal.trade.as_ref()
+        self.s.seasonal.bay.trade.as_ref()
     }
 
-    fn active_trade(&self) -> Option<&SecondTrade> {
-        self.second_trade().filter(|t| t.ended.is_none())
+    /// The current or most recent off-season trade for each pairing.
+    pub fn second_trades(&self) -> impl Iterator<Item = &SecondTrade> {
+        self.second_trade().into_iter().chain(
+            self.s
+                .seasonal
+                .other_crops
+                .values()
+                .filter_map(|season| season.trade.as_ref()),
+        )
+    }
+
+    fn active_trade(&self, worker: Id) -> Option<&SecondTrade> {
+        self.second_trades()
+            .find(|t| t.worker == worker && t.ended.is_none())
     }
 
     /// The host room a resident is taken on at for the off-season, if any.
     pub fn second_shift_host(&self, i: Id) -> Option<Id> {
-        self.active_trade()
-            .filter(|t| t.worker == i)
-            .map(|t| t.host)
+        self.active_trade(i).map(|t| t.host)
     }
 
     /// Whether this crop's forager is away at a winter trade, so nothing on
     /// the patch is picked until the trade ends in spring.
     pub(super) fn crop_dormant(&self, crop: Id) -> bool {
-        self.trade_site
-            .as_ref()
-            .is_some_and(|site| site.crop == crop)
-            && self.active_trade().is_some()
+        self.trade_sites.iter().copied().any(|site| {
+            site.crop == crop
+                && self
+                    .s
+                    .seasonal
+                    .get(site)
+                    .and_then(|s| s.trade.as_ref())
+                    .is_some_and(|t| t.ended.is_none())
+        })
     }
 
     /// Whether the patch has at least one picking above the reserve that
@@ -194,7 +259,7 @@ impl Sim {
     /// The host room a second shift is open at right now. The trade must be
     /// active, some gear worn and the bench free of the host's own crew.
     pub fn second_shift_open(&self, i: Id) -> Option<Id> {
-        let t = self.active_trade().filter(|t| t.worker == i)?;
+        let t = self.active_trade(i)?;
         (self.worn_gear(t.host).is_some() && self.bench_taken_by(t.host).is_none())
             .then_some(t.host)
     }
@@ -217,7 +282,15 @@ impl Sim {
 
     /// Dawn of `day`: end the gathering season, open or close a second trade.
     pub(super) fn second_trade_day(&mut self, day: u64) {
-        let Some(site) = &self.trade_site else { return };
+        for index in 0..self.trade_sites.len() {
+            let site = self.trade_sites[index];
+            let mut season = std::mem::take(self.s.seasonal.get_mut(site));
+            self.update_trade(site, &mut season, day);
+            *self.s.seasonal.get_mut(site) = season;
+        }
+    }
+
+    fn update_trade(&mut self, site: TradeSite, season: &mut Seasonal, day: u64) {
         let (crop, worker, host) = (site.crop, site.worker, site.host);
         let now = self.s.clock.now;
         let d = &self.s.data;
@@ -228,7 +301,13 @@ impl Sim {
         let source = self.s.resources[crop].source;
         let back = self.crop_pickable(crop) && self.crop_regrowing(crop, day);
 
-        if let Some(t) = self.active_trade() {
+        let growing_place = if site.legacy {
+            "on the bushes"
+        } else {
+            "in the patch"
+        };
+
+        if let Some(t) = season.trade.as_mut().filter(|t| t.ended.is_none()) {
             if !back {
                 return;
             }
@@ -248,30 +327,29 @@ impl Sim {
                 "second_trade_ends",
                 None,
                 format!(
-                    "The {crop_name} are back on the {home_name} ({source} kg on the bushes). \
+                    "The {crop_name} are back on the {home_name} ({source} kg {growing_place}). \
                      {name} leaves the {host_name} after {shifts} winter shifts and {mended} \
                      tools mended, and goes back to gathering."
                 ),
                 self.trade_payload(home, host, None, 0),
                 vec![opened],
             );
-            let t = self.s.seasonal.trade.as_mut().unwrap();
             t.ended = Some(now);
             t.returned = Some(returned);
-            self.s.seasonal.dormant = None;
+            season.dormant = None;
             return;
         }
         if back {
-            self.s.seasonal.dormant = None;
+            season.dormant = None;
             return;
         }
         if self.crop_regrowing(crop, day) || self.crop_pickable(crop) {
             return;
         }
-        let ended = match self.s.seasonal.dormant {
+        let ended = match season.dormant {
             Some((_, ended)) => ended,
             None => {
-                let last = self.s.seasonal.last_harvest.take();
+                let last = season.last_harvest.take();
                 let ended = self.log(
                     worker,
                     "work",
@@ -279,21 +357,21 @@ impl Sim {
                     None,
                     format!(
                         "Nothing more can be picked on the {home_name}: {source} kg of \
-                         {crop_name} stay on the bushes for the winter, and nothing regrows \
+                         {crop_name} stay {growing_place} for the winter, and nothing regrows \
                          until spring. {name}'s gathering season is over."
                     ),
                     self.trade_payload(home, host, None, 0),
                     last.into_iter().collect(),
                 );
-                self.s.seasonal.dormant = Some((day, ended));
+                season.dormant = Some((day, ended));
                 ended
             }
         };
         // A second trade is for one season: once ended, the next opens only
         // after the crop has come back and gone again.
-        if self.second_trade().is_some_and(|t| {
+        if season.trade.as_ref().is_some_and(|t| {
             t.ended
-                .is_some_and(|e| e / 1440 >= self.s.seasonal.dormant.unwrap().0)
+                .is_some_and(|e| e / 1440 >= season.dormant.unwrap().0)
         }) {
             return;
         }
@@ -314,7 +392,7 @@ impl Sim {
             self.trade_payload(home, host, Some(&gear), gear.left),
             vec![ended],
         );
-        self.s.seasonal.trade = Some(SecondTrade {
+        season.trade = Some(SecondTrade {
             worker,
             home,
             host,
@@ -330,14 +408,26 @@ impl Sim {
     /// A shift at the host just finished: mend the most worn tool, if one
     /// still needs it and the materials are still in store.
     pub(super) fn work_second_shift(&mut self, i: Id, room: Id) {
+        let Some(site) = self
+            .trade_sites
+            .iter()
+            .copied()
+            .find(|s| s.worker == i && s.host == room)
+        else {
+            return;
+        };
         let Some(t) = self
-            .active_trade()
-            .filter(|t| t.worker == i && t.host == room)
+            .s
+            .seasonal
+            .get_mut(site)
+            .trade
+            .as_mut()
+            .filter(|t| t.ended.is_none())
         else {
             return;
         };
         let (opened, home) = (t.opened, t.home);
-        self.s.seasonal.trade.as_mut().unwrap().shifts += 1;
+        t.shifts += 1;
         let name = self.s.data.people[i].name.clone();
         let host_name = self.s.data.rooms[room].name.clone();
         let Some(gear) = self.worn_gear(room) else {
@@ -361,6 +451,7 @@ impl Sim {
         let left = self.mend_thing(gear.serial, gear.uses);
         self.s
             .seasonal
+            .get_mut(site)
             .trade
             .as_mut()
             .unwrap()
@@ -398,19 +489,22 @@ impl Sim {
     /// A harvest by the forager: the last one of a season or the first after
     /// the return.
     pub(super) fn note_seasonal_harvest(&mut self, i: Id, crop: Id, event: u64) {
-        let Some(site) = &self.trade_site else { return };
-        if site.worker != i || site.crop != crop {
+        let Some(site) = self
+            .trade_sites
+            .iter()
+            .copied()
+            .find(|s| s.worker == i && s.crop == crop)
+        else {
             return;
-        }
-        self.s.seasonal.last_harvest = Some(event);
-        let returned = self
-            .s
-            .seasonal
-            .trade
-            .as_mut()
-            .and_then(|t| t.returned.take());
-        let Some(returned) = returned else { return };
-        let t = self.s.seasonal.trade.as_ref().unwrap();
+        };
+        let season = self.s.seasonal.get_mut(site);
+        season.last_harvest = Some(event);
+        let Some(t) = season.trade.as_mut() else {
+            return;
+        };
+        let Some(returned) = t.returned.take() else {
+            return;
+        };
         let (home, host) = (t.home, t.host);
         let d = &self.s.data;
         let detail = format!(
@@ -475,9 +569,29 @@ mod tests {
     }
 
     #[test]
+    fn both_hosts_get_their_own_tools_mended_in_winter() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut minute = 0;
+        while minute < 100 * 1440
+            && sim.second_trades().filter(|t| !t.mended.is_empty()).count() < 2
+        {
+            minute += 1440;
+            sim.advance(minute);
+        }
+        let trades: Vec<_> = sim.second_trades().collect();
+        assert_eq!(trades.len(), 2, "{trades:?}");
+        for trade in trades {
+            assert_eq!(trade.ended, None);
+            assert!(!trade.mended.is_empty(), "{trade:?}");
+            let gear = sim.thing(trade.mended[0]).unwrap();
+            assert_eq!(gear.owner, Owner::Workplace(trade.host));
+        }
+    }
+
+    #[test]
     fn a_bare_patch_opens_no_trade_until_the_host_has_worn_gear() {
         let (mut sim, c) = after_the_season();
-        let (day, ended) = sim.s.seasonal.dormant.unwrap();
+        let (day, ended) = sim.s.seasonal.bay.dormant.unwrap();
         assert_eq!(day, 5, "the patch is picked bare on the fifth winter dawn");
         // No demand: every kelp-shed tool is above half its uses.
         assert!(sim.worn_gear(c.host).is_none());
@@ -485,7 +599,7 @@ mod tests {
         sim.second_trade_day(7);
         assert!(sim.second_trade().is_none());
         assert_eq!(
-            sim.s.seasonal.dormant,
+            sim.s.seasonal.bay.dormant,
             Some((day, ended)),
             "the season ends once"
         );
