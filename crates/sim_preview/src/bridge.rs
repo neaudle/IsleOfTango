@@ -73,6 +73,15 @@ pub struct Frame {
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
+    /// Whether Storm Cape Light's own shelf holds a signal lamp, so the tower
+    /// is kept lit and ferries lose half the fog delay.
+    pub light_lit: bool,
+    /// The station room whose shelf keeps that lamp, if content has one.
+    pub light_station: Option<Id>,
+    /// Every cross-water ferry terminal with what fog adds to a crossing it
+    /// starts now and what it would add with the light dark, in minutes:
+    /// `(room, applied, unlit)`, read from the sim's own crossing rule.
+    pub ferry_fog: Vec<(Id, u64, u64)>,
     pub temp: Vec<i32>,
     pub minute: u64,
     pub fraction: f64,
@@ -319,6 +328,21 @@ impl Frame {
                 .map(|j| s.sea(j))
                 .collect(),
             weather: s.weather(),
+            light_lit: s.lighthouse_lit(),
+            light_station: s.light_station(),
+            ferry_fog: {
+                let d = &s.state().data;
+                (0..d.rooms.len())
+                    .filter(|&r| {
+                        matches!(d.rooms[r].portal, sim_core::Portal::Ferry)
+                            && d.district(d.rooms[r].parent) != d.district(r)
+                    })
+                    .map(|r| {
+                        let (applied, unlit) = s.ferry_fog_minutes(r);
+                        (r, applied, unlit)
+                    })
+                    .collect()
+            },
             temp: (0..s.state().data.rooms.len())
                 .map(|j| s.temperature(j))
                 .collect(),

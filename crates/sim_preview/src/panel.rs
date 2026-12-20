@@ -2170,6 +2170,9 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                         });
                     } else { ui.weak(missing); }
                 }
+                if story.iter().any(|e| matches!(e.payload, sim_core::Payload::Supply { stage: sim_core::Supply::Delivered, to, .. } if Some(to) == f.light_station)) {
+                    ui.label(RichText::new(light_effect(d, f)).color(GOLD));
+                }
             }
             egui::ScrollArea::vertical().show(ui, |ui| {
                 let matches = |s: &str, q: &str| s.to_lowercase().contains(&q.to_lowercase());
@@ -2577,6 +2580,99 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
     panic!("expected a crossing in seed 42 during the first four days");
 }
 
+/// An open ferry's status in words. In clear weather, or with no authored fog
+/// delay, it is plain "open": the light changes nothing then. In fog it names
+/// what a crossing starting now loses and whether Storm Cape Light's stocked
+/// lamp is halving it, from the sim's own crossing rule.
+fn ferry_fog_status(d: &sim_core::Content, f: &bridge::Frame, ferry: usize) -> String {
+    let Some(&(_, applied, unlit)) = f.ferry_fog.iter().find(|row| row.0 == ferry) else {
+        return "open".to_owned();
+    };
+    if unlit == 0 {
+        return "open".to_owned();
+    }
+    let light = f.light_station.map_or("the lighthouse", |r| {
+        d.settlements[d.district(r)].name.as_str()
+    });
+    if applied < unlit {
+        format!("open in fog: +{applied} min a crossing, not +{unlit}, {light} is lit")
+    } else {
+        format!("open in fog: +{unlit} min a crossing, {light} is dark (no lamp on its shelf)")
+    }
+}
+
+/// What a lamp on Storm Cape Light's shelf does for the ferries right now,
+/// shown under a followed supply story once its lamp has been delivered.
+fn light_effect(d: &sim_core::Content, f: &bridge::Frame) -> String {
+    let crossing = f
+        .ferry_fog
+        .iter()
+        .find(|row| row.2 > 0)
+        .map(|&(ferry, applied, unlit)| {
+            let room = &d.rooms[ferry];
+            let route = format!(
+                "{} / {}",
+                d.settlements[d.district(room.parent)].name,
+                d.settlements[d.district(ferry)].name
+            );
+            (route, applied, unlit)
+        });
+    match (f.light_lit, crossing) {
+        (false, _) => "The lamp is used up: the tower is dark again and ferries pay the whole fog delay"
+            .to_owned(),
+        (true, Some((route, applied, unlit))) => {
+            format!("The lamp is lit: in this fog the {route} ferry loses {applied} min, not {unlit}")
+        }
+        (true, None) => {
+            "The lamp is lit: no fog now, so the ferries cross as usual; in fog they lose half the delay"
+                .to_owned()
+        }
+    }
+}
+
+#[test]
+fn seed_42_ferry_status_shows_the_delivered_lamp_halving_the_fog_delay() {
+    // The observer's ferry line on the chart, read through one seed-42 run:
+    // in fog before the lamp lands the light is dark and the crossing loses
+    // the whole delay; after the keeper puts it on the shelf the same line
+    // shows half; in clear weather it is plain "open".
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = sim.state().data.clone();
+    let ferry = d.rooms.iter().position(|r| r.key == "bay-ferry").unwrap();
+    let mut seen = (None, None, None);
+    for hour in 1..=6 * 24 {
+        sim.advance(hour * 60);
+        let f = bridge::Frame::read(&sim, 0);
+        let status = ferry_fog_status(&d, &f, ferry);
+        let delivered = sim
+            .state()
+            .orders
+            .first()
+            .is_some_and(|o| o.filled.is_some());
+        match (f.weather.fog, f.light_lit) {
+            (false, _) => {
+                assert_eq!(status, "open");
+                seen.0.get_or_insert(status);
+            }
+            (true, false) if !delivered => {
+                assert!(status.contains("is dark"), "{status}");
+                seen.1.get_or_insert(status);
+            }
+            (true, true) => {
+                assert!(status.contains(", not +"), "{status}");
+                assert!(light_effect(&d, &f).starts_with("The lamp is lit: in this fog"));
+                seen.2.get_or_insert(status);
+            }
+            _ => {}
+        }
+    }
+    println!("{seen:?}");
+    assert!(
+        seen.0.is_some() && seen.1.is_some() && seen.2.is_some(),
+        "{seen:?}"
+    );
+}
+
 fn ferry_chart_point(a: Pos2, b: Pos2, t: f32) -> Pos2 {
     // Schematic sea lane bows towards open water, rather than crossing the mountains.
     a + (b - a) * t
@@ -2738,16 +2834,12 @@ fn atlas(
             }) {
                 let remote = &d.rooms[room.parent];
                 let (a, b) = (xy(room.x, room.y), xy(remote.x, remote.y));
-                let (capacity, limit, delay) =
-                    room.ferry
-                        .as_ref()
-                        .map_or((room.capacity, d.climate.wind_max, 0), |service| {
-                            (
-                                service.capacity,
-                                service.max_wind_kmh,
-                                service.fog_delay_minutes,
-                            )
-                        });
+                let (capacity, limit) = room
+                    .ferry
+                    .as_ref()
+                    .map_or((room.capacity, d.climate.wind_max), |service| {
+                        (service.capacity, service.max_wind_kmh)
+                    });
                 let suspended = weather.wind_kmh > limit;
                 let tint = if suspended {
                     C::from_rgb(255, 151, 129)
@@ -2780,10 +2872,8 @@ fn atlas(
                     )
                 } else if aboard >= capacity {
                     "at capacity".to_owned()
-                } else if weather.fog && delay > 0 {
-                    format!("open (+{delay} min for new crossings in fog)")
                 } else {
-                    "open".to_owned()
+                    ferry_fog_status(d, &feed.view, id)
                 };
                 ui.colored_label(
                     tint,

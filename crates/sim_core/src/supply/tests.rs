@@ -51,6 +51,82 @@ fn a_lit_lighthouse_halves_the_fog_delay_on_the_ferry() {
     assert_eq!(dark - lit, delay - delay / 2);
 }
 
+/// The lamp-in-fog first playable, as a matched pair on seed 42. The stocked
+/// run is the island as it plays: the light asks, a keeper lifts the bay's
+/// lamp and puts it on the station shelf, and the first fog after that costs
+/// the bay ferry half its authored delay. The control is the same seed with
+/// the bay's cabinet kept empty of lamps, so the ask is written but nothing
+/// is ever lifted or delivered, and the same foggy minute costs the whole
+/// delay. The weather is the seed's alone, so both runs meet the same fog.
+#[test]
+fn a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not() {
+    let ferry = crate::tests::room(&Sim::new(42, VILLAGE).s.data, "bay-ferry");
+    let deadline = 6 * 1440;
+
+    // The stocked run: walked until the lamp is on the shelf, then hour by
+    // hour to the first fog the light is still lit in.
+    let mut lit = Sim::new(42, VILLAGE);
+    let run = lit.supply_run().unwrap();
+    while lit.s.orders.first().is_none_or(|o| o.filled.is_none()) && lit.s.clock.now < deadline {
+        lit.advance(lit.s.clock.now + 1);
+    }
+    let order = lit.s.orders[0];
+    let filled = order.filled.expect("the lamp lands");
+    // A filled line lets its carrier go; the delivery itself names them.
+    let carrier = lit
+        .s
+        .events
+        .iter()
+        .rev()
+        .find(|e| {
+            matches!(
+                e.payload,
+                Payload::Supply {
+                    order: 1,
+                    stage: Supply::Delivered,
+                    ..
+                }
+            )
+        })
+        .expect("the delivery is told")
+        .actor;
+    while !(lit.weather().fog && lit.lighthouse_lit()) && lit.s.clock.now < deadline {
+        lit.advance(lit.s.clock.now + 60);
+    }
+    let foggy = lit.s.clock.now;
+    assert!(
+        lit.weather().fog && lit.lighthouse_lit(),
+        "fog with the lamp lit"
+    );
+    let (applied, unlit) = lit.ferry_fog_minutes(ferry);
+    assert!(unlit >= 2, "authored ferry fog delay");
+    assert_eq!(applied, unlit / 2, "the lit light halves the delay");
+
+    // The control: the same seed and minutes, with the bay's cabinet never
+    // holding a lamp to send.
+    let mut dark = Sim::new(42, VILLAGE);
+    while dark.s.clock.now < foggy {
+        set_stock(&mut dark, run.cabinet, run.part, 0);
+        dark.advance(dark.s.clock.now + 1);
+    }
+    let lines = lamp_lines(&dark, run.part);
+    assert!(!lines.is_empty(), "the control still asks for a lamp");
+    assert!(
+        lines
+            .iter()
+            .all(|o| o.filled.is_none() && o.reserved.is_none()),
+        "nothing is lifted or delivered in the control: {lines:?}"
+    );
+    assert_eq!(dark.stock(run.shelf, run.part), 0);
+    assert!(dark.weather().fog && !dark.lighthouse_lit());
+    assert_eq!(dark.ferry_fog_minutes(ferry), (unlit, unlit));
+    println!(
+        "seed 42: asked m{}, {} carried it, landed m{filled}; fog at m{foggy}: \
+         stocked +{applied} min, control +{unlit} min",
+        order.asked, lit.s.data.people[carrier].name
+    );
+}
+
 #[test]
 fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
     let mut sim = Sim::new(42, VILLAGE);

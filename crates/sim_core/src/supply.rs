@@ -894,8 +894,12 @@ impl Sim {
         let part = duty.needs.filter(|&need| need == run.part)?;
         (duty.room == room).then_some((part, run.shelf))
     }
+    /// The station room whose shelf keeps the island's light, if content has one.
+    pub fn light_station(&self) -> Option<Id> {
+        self.supply_run().map(|run| run.station)
+    }
     /// Whether the station's own shelf holds the lamp its light is trimmed with.
-    pub(super) fn lighthouse_lit(&self) -> bool {
+    pub fn lighthouse_lit(&self) -> bool {
         self.supply_run()
             .is_some_and(|run| self.stock(run.shelf, run.part) > 0)
     }

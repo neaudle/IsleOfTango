@@ -461,6 +461,24 @@ impl Sim {
         Some(self.travel_minutes(i, from, to))
     }
 
+    /// What fog adds to a crossing this ferry starts now, and what it would
+    /// add with Storm Cape Light dark: `(applied, unlit)` minutes, both zero
+    /// in clear weather. Under a lit lighthouse the skipper finds the quay in
+    /// half the time the fog would otherwise cost. The crossing itself and the
+    /// preview's ferry status both read this one rule.
+    pub fn ferry_fog_minutes(&self, ferry: Id) -> (Minute, Minute) {
+        if !self.weather().fog {
+            return (0, 0);
+        }
+        let delay = self.s.data.ferry_fog_delay(ferry);
+        let applied = if self.lighthouse_lit() {
+            delay / 2
+        } else {
+            delay
+        };
+        (applied, delay)
+    }
+
     /// Unscaled duration of a permitted leg, before applying a resident's pace.
     pub(super) fn leg_minutes(&self, here: Id, next: Id) -> Minute {
         let r = &self.s.data.rooms[next];
@@ -478,19 +496,7 @@ impl Sim {
         }
         if self.s.data.district(next) != self.s.data.district(here) {
             ferry.map_or(36, |ferry| {
-                self.s.data.ferry_minutes(ferry)
-                    + if self.weather().fog {
-                        // Under a lit lighthouse the skipper finds the quay in
-                        // half the time the fog would otherwise cost.
-                        let delay = self.s.data.ferry_fog_delay(ferry);
-                        if self.lighthouse_lit() {
-                            delay / 2
-                        } else {
-                            delay
-                        }
-                    } else {
-                        0
-                    }
+                self.s.data.ferry_minutes(ferry) + self.ferry_fog_minutes(ferry).0
             })
         } else {
             self.weather_drag(self.walk_minutes(here, next).unwrap_or_else(|| {

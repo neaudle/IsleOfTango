@@ -4,8 +4,9 @@
 //! tower building (`content/rooms/light/0069-light-tower.toml`), a lantern that
 //! glows by day, lights at dusk, in fog or while a keeper is tending the lamp
 //! (`content/craft/duties/0102-light-tower-lamp.toml`), and sweeps its beam when
-//! it is lit. A limewashed compound wall rings the keepers' yard, open wherever
-//! a kernel street or the trail passes. Kittiwake Island gets the mast of its
+//! it is lit. A station whose shelf holds no signal lamp stands dark. A
+//! limewashed compound wall rings the keepers' yard, open wherever a kernel
+//! street or the trail passes. Kittiwake Island gets the mast of its
 //! weather hut, whose sock streams the way the kernel's wind blows.
 //!
 //! Settlement buttons use `shot` to frame the station around those landmarks
@@ -671,8 +672,15 @@ pub fn shine(
             .iter()
             .any(|p| p.room == beacon.room && p.act == Act::Work && p.duty == Some(k))
     });
-    // Lit from dusk to dawn and in fog, as the street lamps are.
-    let on = dark.max(if fog { 0.8 } else { 0. });
+    // Lit from dusk to dawn and in fog, as the street lamps are, but only
+    // while the station's shelf holds a signal lamp: a light out of lamps
+    // stands dark in the fog it is meant for. The composed still keeps it lit.
+    let stocked = feed.view.light_lit || !view.atmosphere;
+    let on = if stocked {
+        dark.max(if fog { 0.8 } else { 0. })
+    } else {
+        0.
+    };
     let glow = 0.35 + if tending { 0.9 } else { 0. } + 2.6 * on;
     if let Some(m) = materials.get_mut(&beacon.glass) {
         m.emissive = LinearRgba::rgb(9., 7., 3.6) * glow;
