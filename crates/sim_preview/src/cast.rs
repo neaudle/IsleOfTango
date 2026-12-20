@@ -71,6 +71,7 @@ pub struct Scales(pub Vec<Option<f32>>);
 /// about 2.45 m and 2.25 m tall), so the Icons stay the giants they were.
 const SUNBEAM_HEIGHT: f32 = 10.;
 const FRAME_HEIGHT: f32 = 9.;
+const RELAY_HEIGHT: f32 = 4.5;
 
 /// Which design a resident wears, and the scale it is drawn at.
 ///
@@ -88,6 +89,7 @@ pub(crate) fn design_for(
         (Some(p), _) if p.contains("Sunbeam") => "tanny",
         (Some(p), _) if p.contains("amphibious") => "spindle",
         (Some("doglike interceptor"), _) => "jetty",
+        (Some("relay crawler"), _) => "mica",
         (Some(_), _) => return None,
         (None, FigureKind::Wolf) => "wolf",
         (None, FigureKind::Fox) => "fox",
@@ -98,6 +100,7 @@ pub(crate) fn design_for(
     let scale = match key {
         "tanny" => SUNBEAM_HEIGHT / design.top,
         "spindle" | "jetty" => FRAME_HEIGHT / design.top,
+        "mica" => RELAY_HEIGHT / design.top,
         _ => 1.,
     };
     Some((design, scale))
@@ -117,6 +120,27 @@ pub(crate) fn is_sunbeam(person: &sim_core::Person) -> bool {
         .machine
         .as_ref()
         .is_some_and(|m| m.platform.contains("Sunbeam"))
+}
+
+pub(crate) fn is_relay_crawler(person: &sim_core::Person) -> bool {
+    person
+        .machine
+        .as_ref()
+        .is_some_and(|m| m.platform == "relay crawler")
+}
+
+pub(crate) fn relay_stride(walking: bool, phase: f32, diagonal: f32) -> (f32, f32) {
+    if !walking {
+        return (0.0, 0.0);
+    }
+    let swing = phase.sin() * diagonal;
+    let angle = 0.23 * swing;
+    // One diagonal lifts while its partner is planted. A small clearance
+    // allowance covers the modeled foot's length during the rigid swing.
+    (
+        angle,
+        0.14 * (phase.cos() * diagonal).max(0.0) + 0.1 * angle.abs(),
+    )
 }
 
 fn path(key: &str) -> String {
@@ -247,10 +271,17 @@ pub(crate) fn spawn(
                         ));
                         if design.key == "tanny" && piece.role == Role::Head {
                             moving.insert(crate::scene::SunbeamHead);
+                        } else if design.key == "mica" && piece.role == Role::Head {
+                            moving.insert(crate::scene::RelayDish);
                         }
                         moving.with_children(|part| meshes(part, Vec3::ZERO));
                     }
                     Role::Leg(side) => {
+                        let diagonal = if design.key == "mica" && pivot.z < 0. {
+                            -side
+                        } else {
+                            side
+                        };
                         c.spawn((
                             Transform::from_xyz(0., pivot.y - LIMB_HIP, pivot.z),
                             Visibility::default(),
@@ -258,7 +289,7 @@ pub(crate) fn spawn(
                         .with_children(|mount| {
                             mount
                                 .spawn((
-                                    Limb(id, side),
+                                    Limb(id, diagonal),
                                     Transform::from_xyz(pivot.x, LIMB_HIP - LIMB_REACH, 0.),
                                     Visibility::default(),
                                 ))
@@ -266,16 +297,17 @@ pub(crate) fn spawn(
                         });
                     }
                     Role::Arm(side) => {
-                        let arm = c
-                            .spawn((
-                                crate::activity::Arm(id, side),
-                                Transform::from_translation(pivot),
-                                Visibility::default(),
-                            ))
-                            .with_children(|arm| meshes(arm, Vec3::ZERO))
-                            .id();
+                        let mut arm = c.spawn((
+                            crate::activity::Arm(id, side),
+                            Transform::from_translation(pivot),
+                            Visibility::default(),
+                        ));
+                        if design.key == "mica" {
+                            arm.insert(crate::activity::RelayArm);
+                        }
+                        arm.with_children(|arm| meshes(arm, Vec3::ZERO));
                         if side > 0. {
-                            right_arm = arm;
+                            right_arm = arm.id();
                         }
                     }
                 }
@@ -298,8 +330,19 @@ mod tests {
             let count = |want: fn(&Role) -> bool| d.parts.iter().filter(|p| want(&p.role)).count();
             assert_eq!(count(|r| *r == Role::Body), 1, "{}", d.key);
             assert_eq!(count(|r| *r == Role::Head), 1, "{}", d.key);
-            assert_eq!(count(|r| matches!(r, Role::Leg(_))), 2, "{}", d.key);
-            assert_eq!(count(|r| matches!(r, Role::Arm(_))), 2, "{}", d.key);
+            let relay = d.key == "mica";
+            assert_eq!(
+                count(|r| matches!(r, Role::Leg(_))),
+                if relay { 4 } else { 2 },
+                "{}",
+                d.key
+            );
+            assert_eq!(
+                count(|r| matches!(r, Role::Arm(_))),
+                if relay { 1 } else { 2 },
+                "{}",
+                d.key
+            );
             for p in d.parts {
                 assert!(!p.paint.is_empty(), "{}", d.key);
                 match p.role {
@@ -311,7 +354,15 @@ mod tests {
                     _ => {}
                 }
             }
-            assert!(d.hand[1] < -0.3, "{}", d.key);
+            assert!(
+                if relay {
+                    d.hand[2] > 0.4
+                } else {
+                    d.hand[1] < -0.3
+                },
+                "{}",
+                d.key
+            );
             // The file ships with the preview.
             let file = format!("{}/assets/{}", env!("CARGO_MANIFEST_DIR"), path(d.key));
             assert!(std::path::Path::new(&file).is_file(), "{file}");
@@ -377,7 +428,12 @@ mod tests {
                     *worn.entry(d.key).or_insert(0) += 1;
                     let tall = d.top * scale;
                     if p.machine.is_some() {
-                        assert!((8.0..=10.5).contains(&tall), "{}: {tall}", p.name);
+                        let range = if d.key == "mica" {
+                            4.3..=4.7
+                        } else {
+                            8.0..=10.5
+                        };
+                        assert!(range.contains(&tall), "{}: {tall}", p.name);
                     } else {
                         assert!((1.7..=2.3).contains(&tall), "{}: {tall}", p.name);
                     }
@@ -391,10 +447,41 @@ mod tests {
         assert_eq!(worn.get("tanny"), Some(&1));
         assert_eq!(worn.get("spindle"), Some(&1));
         assert_eq!(worn.get("jetty"), Some(&1));
+        assert_eq!(worn.get("mica"), Some(&1));
         assert!(!worn.contains_key("dragon"));
         for key in ["wolf", "fox", "lynx"] {
             assert!(worn.get(key).copied().unwrap_or(0) >= 10, "{key}: {worn:?}");
         }
+    }
+
+    #[test]
+    fn cast_mica_has_a_four_legged_chassis_one_gripper_and_a_dish() {
+        let d = DESIGNS.iter().find(|d| d.key == "mica").unwrap();
+        for side in [-1., 1.] {
+            for z in [-1., 1.] {
+                assert!(
+                    d.parts
+                        .iter()
+                        .any(|p| { p.role == Role::Leg(side) && p.pivot[2].signum() == z })
+                );
+            }
+        }
+        assert_eq!(
+            d.parts
+                .iter()
+                .filter(|p| matches!(p.role, Role::Arm(_)))
+                .count(),
+            1
+        );
+        assert!(d.parts.iter().any(|p| p.role == Role::Head
+            && p.pivot[2] < -0.3
+            && p.paint.contains(&Paint::Hex(0x52cabc))));
+        assert!(d.triangles < 3400);
+        assert_eq!(relay_stride(false, 2.0, 1.0), (0., 0.));
+        let (front_left, lift_left) = relay_stride(true, 0.4, 1.0);
+        let (front_right, lift_right) = relay_stride(true, 0.4, -1.0);
+        assert!((front_left + front_right).abs() < 1e-6);
+        assert!(lift_left > lift_right);
     }
 
     #[test]

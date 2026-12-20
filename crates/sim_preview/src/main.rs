@@ -765,13 +765,29 @@ fn capture(
             },
             |h| (std::f64::consts::FRAC_PI_2 - h) as f32,
         );
-        let tall = feed.data.people[id].machine.is_some();
+        let cast_person = &feed.data.people[id];
+        let tall = cast_person.machine.is_some();
+        let relay = cast::enabled() && cast::is_relay_crawler(cast_person) && cast::on_disk("mica");
         if *frame == 1 {
-            v.aim = pos + Vec3::Y * if tall { 4.1 } else { 0.9 };
+            v.aim = pos
+                + Vec3::Y
+                    * if relay {
+                        2.0
+                    } else if tall {
+                        4.1
+                    } else {
+                        0.9
+                    };
             v.focus = v.aim;
             v.yaw = face + 0.37;
             v.tilt = 0.31;
-            v.zoom = if tall { 18. } else { 6. };
+            v.zoom = if relay {
+                11.
+            } else if tall {
+                18.
+            } else {
+                6.
+            };
             v.span = v.zoom;
             v.options[8] = false;
             v.options[10] = false;
@@ -1850,7 +1866,9 @@ fn animate(
         let p_ = &d.people[i];
         let modelled = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten());
         let sunbeam = modelled.is_some() && cast::is_sunbeam(p_);
+        let relay = modelled.is_some() && cast::is_relay_crawler(p_);
         let (pitch, h) = match a.act {
+            _ if relay => (0.0, 0.0),
             _ if walking && sunbeam => (
                 0.0,
                 activity::sunbeam_step_lift(activity::sunbeam_step(now, i) * 0.30)
@@ -1893,6 +1911,14 @@ fn animate(
     }
     for (l, mut tr) in &mut limbs {
         let a = &feed.view.poses[l.0];
+        let modelled = cast.as_ref().is_some_and(|c| c.0[l.0].is_some());
+        if modelled && cast::is_relay_crawler(&d.people[l.0]) {
+            let (angle, lift) = cast::relay_stride(poses[l.0].2, now * 7.5, l.1);
+            tr.rotation = Quat::from_rotation_x(angle);
+            tr.translation.y = 0.7 - 0.35 * angle.cos() + lift;
+            tr.translation.z = -0.35 * angle.sin();
+            continue;
+        }
         let angle = match a.act {
             _ if poses[l.0].2 && cast::is_sunbeam(&d.people[l.0]) => {
                 l.1 * activity::sunbeam_step(now, l.0) * 0.30

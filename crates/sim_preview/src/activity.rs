@@ -12,6 +12,8 @@ use sim_core::{Act, Content};
 #[derive(Component)]
 pub struct Arm(pub usize, pub f32);
 #[derive(Component)]
+pub struct RelayArm;
+#[derive(Component)]
 pub struct Pack(pub usize, pub u8);
 #[derive(Component)]
 pub struct Tool(pub usize, pub Kind);
@@ -402,16 +404,29 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
 
 pub fn swing(
     feed: Res<Feed>,
-    mut arms: Query<(&Arm, &mut Transform)>,
+    mut arms: Query<(&Arm, &mut Transform, Has<RelayArm>)>,
     mut tools: Query<(&Tool, &mut Visibility)>,
     walking: Res<Walking>,
 ) {
     let d = &feed.data;
     let now = feed.view.visual_time() as f32;
-    for (Arm(i, side), mut tr) in &mut arms {
+    for (Arm(i, side), mut tr, relay) in &mut arms {
         let a = &feed.view.poses[*i];
         let w = walking.0.get(*i).copied().unwrap_or(false);
-        tr.rotation = Quat::from_rotation_x(arm(d, a, *i, *side, w, now));
+        let angle = if relay {
+            if w {
+                0.0
+            } else if matches!(a.act, Act::Work | Act::Assist) || held(d, a).is_some() {
+                // Lower the clamp toward a load rather than swinging it
+                // on a humanoid gait. The dish has its own independent scan.
+                0.22 + (now * 2.1).sin() * 0.10
+            } else {
+                0.0
+            }
+        } else {
+            arm(d, a, *i, *side, w, now)
+        };
+        tr.rotation = Quat::from_rotation_x(angle);
     }
     for (Tool(i, kind), mut vis) in &mut tools {
         let a = &feed.view.poses[*i];

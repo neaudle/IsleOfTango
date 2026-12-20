@@ -108,4 +108,19 @@ pub(crate) const DESIGNS: &[Design] = &[
             Piece { role: Arm(1.), mesh: 1, pivot: [0.252, 1.610, 0.080], paint: &[Hex(0x37444e), Hex(0x848f94), Hex(0xc6d0d1), Hex(0xedece4)] },
         ],
     },
+    Design {
+        key: "mica",
+        triangles: 2628,
+        top: 1.571,
+        hand: [0.000, 0.103, 0.561],
+        parts: &[
+            Piece { role: Body, mesh: 1, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0x172227), Hex(0x232f38), Hex(0x50656d), Hex(0x52cabc), Hex(0x7eaca3), Hex(0xb08449), Hex(0xc46c36), Hex(0xe8d8b6)] },
+            Piece { role: Head, mesh: 2, pivot: [-0.114, 1.116, -0.377], paint: &[Hex(0x232f38), Hex(0x50656d), Hex(0x52cabc), Hex(0x7eaca3), Hex(0xc46c36), Hex(0xe8d8b6)] },
+            Piece { role: Leg(-1.), mesh: 3, pivot: [-0.431, 0.555, 0.450], paint: &[Hex(0x172227), Hex(0x232f38), Hex(0x50656d), Hex(0x7eaca3), Hex(0xc46c36), Hex(0xe8d8b6)] },
+            Piece { role: Leg(1.), mesh: 5, pivot: [0.431, 0.555, 0.450], paint: &[Hex(0x172227), Hex(0x232f38), Hex(0x50656d), Hex(0x7eaca3), Hex(0xc46c36), Hex(0xe8d8b6)] },
+            Piece { role: Arm(1.), mesh: 0, pivot: [0.152, 0.911, 0.155], paint: &[Hex(0x172227), Hex(0x232f38), Hex(0x50656d), Hex(0x7eaca3), Hex(0xc46c36), Hex(0xe8d8b6)] },
+            Piece { role: Leg(-1.), mesh: 4, pivot: [-0.431, 0.555, -0.450], paint: &[Hex(0x172227), Hex(0x232f38), Hex(0x50656d), Hex(0x7eaca3), Hex(0xc46c36), Hex(0xe8d8b6)] },
+            Piece { role: Leg(1.), mesh: 6, pivot: [0.431, 0.555, -0.450], paint: &[Hex(0x172227), Hex(0x232f38), Hex(0x50656d), Hex(0x7eaca3), Hex(0xc46c36), Hex(0xe8d8b6)] },
+        ],
+    },
 ];

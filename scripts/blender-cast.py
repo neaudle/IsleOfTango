@@ -1276,7 +1276,163 @@ def tanny():
     return f
 
 
-BUILDERS = {"wolf": wolf, "fox": fox, "lynx": lynx, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny, "jetty": jetty}
+def mica():
+    """A low cargo chassis with four exposed linkage legs, a dish and one boom."""
+    f = Figure("mica", {})
+    dark, rubber, frame = "hex:232f38", "hex:172227", "hex:50656d"
+    enamel, cream = "hex:c46c36", "hex:e8d8b6"
+    lens, trim, stripe = "hex:52cabc", "hex:7eaca3", "hex:b08449"
+    f.part("body", (0, 0, 0))
+    f.bone("chassis", (0, .54, -.55), (0, .54, .58), None)
+
+    def box(part, c, ext, paint, bone, edge=None):
+        x,y,z=ext
+        f.box(part,c,(x,0,0),(0,y,0),(0,0,z),paint,edge,bone)
+
+    def cylinder(part, a,b,r,paint,bone,tip=None,n=10):
+        a,b=V(a),V(b)
+        axis=(b-a).normalized()
+        w=axis.cross(UP if abs(axis.y)<.85 else FWD).normalized()
+        v=axis.cross(w)
+        # f.loft associates adjacent rings with an articulated bone. Use a
+        # plain cylinder here so joints never write over authored pivots.
+        mesh=f.parts[part]
+        rings=[]
+        for c,rad in ((a,r),(b,tip if tip is not None else r)):
+            rings.append([f._vert(mesh,c+rad*(w*math.cos(k*math.tau/n)+v*math.sin(k*math.tau/n)),bone)
+                          for k in range(n)])
+        ar,br=rings
+        mesh["f"].append((ar[::-1],paint))
+        mesh["f"].append((br,paint))
+        for k in range(n):
+            j=(k+1)%n
+            mesh["f"].append(([ar[k],ar[j],br[j],br[k]],paint))
+
+    def link(part,a,b,w,h,paint,bone,edge=None):
+        a,b=V(a),V(b)
+        d=(b-a).normalized()
+        cross=V((1,0,0))
+        f.box(part,(a+b)*.5,(b-a)*.5,cross*w,d.cross(cross)*h,paint,edge,bone)
+
+    # An insulated case with clipped corners, a separate heavy skid plate,
+    # and side-access cargo doors that look built to take a beating.
+    octagon=[(-.31,-.64),(.31,-.64),(.415,-.50),(.415,.51),
+             (.31,.66),(-.31,.66),(-.415,.51),(-.415,-.50)]
+    def shell(y,sx,sz):
+        return [V((x*sx,y,z*sz)) for x,z in octagon]
+    for y,sx,sz,depth,paint in ((.565,.99,1.00,.18,dark),
+                               (.737,.97,.98,.244,enamel),
+                               (.886,.88,.89,.063,cream)):
+        f.slab("body",shell(y,sx,sz),(0,depth,0),paint,paint,paint,"chassis")
+    box("body",(0,.63,.660),(.315,.075,.048),rubber,"chassis")
+    box("body",(0,.62,-.648),(.327,.060,.036),rubber,"chassis")
+    box("body",(0,.750,.652),(.267,.046,.018),dark,"chassis")
+    box("body",(0,.754,.673),(.108,.017,.006),lens,"chassis")
+    for s in (-1,1):
+        for k in range(4):
+            box("body",(s*(.166+.021*k),.750,.674),(.005,.019,.007),
+                stripe if k==0 else frame,"chassis")
+        box("body",(s*.408,.751,0),(.020,.098,.315),cream,"chassis",dark)
+        box("body",(s*.435,.801,.042),(.012,.013,.126),dark,"chassis")
+        for z in (-.248,.252):
+            box("body",(s*.437,.709,z),(.012,.034,.021),enamel,"chassis")
+        for z in (-.443,.447):
+            box("body",(s*.330,.554,z),(.119,.095,.103),frame,"chassis",dark)
+        for y in (.66,.73):
+            box("body",(s*.226,y,-.653),(.047,.014,.009),
+                trim if y>.7 else enamel,"chassis")
+
+    for side,label in ((-1,"n"),(1,"p")):
+        for fore in (-1,1):
+            hip=V((side*.431,.555,fore*.450))
+            knee=V((side*.510,.317,fore*.274))
+            ankle=V((side*.539,.098,fore*.510))
+            toe=V((side*.539,.045,fore*.522))
+            part="leg_"+label+("_rear" if fore<0 else "")
+            upper,lower,sole=(part+"_upper",part+"_lower",part+"_sole")
+            f.part(part,hip)
+            f.bone(upper,hip,knee,"chassis")
+            f.bone(lower,knee,ankle,upper)
+            f.bone(sole,ankle,toe,lower)
+            link(part,hip,knee,.072,.069,enamel,upper,dark)
+            link(part,knee,ankle,.043,.045,frame,lower,dark)
+            link(part,knee+V((side*.036,.01,-fore*.04)),
+                 ankle+V((side*.036,.022,-fore*.016)),.019,.021,cream,lower)
+            for c,r,bone in ((hip,.100,upper),(knee,.072,lower),(ankle,.044,sole)):
+                cylinder(part,c-V((.054,0,0)),c+V((.054,0,0)),r,dark,bone,n=12)
+                cylinder(part,c+V((side*.053,0,0)),c+V((side*.065,0,0)),r*.70,trim,bone,n=10)
+            box(part,toe,(.082,.045,.091),rubber,sole,frame)
+            for dz in (-.052,0,.052):
+                box(part,toe+V((0,-.034,dz)),(.087,.011,.013),dark,sole)
+
+    # One working arm, folded over the roof when idle. A wrist clevis
+    # anchors the two padded clamp fingers and the existing held tools.
+    shoulder=V((.152,.911,.155))
+    elbow=V((.152,1.239,.264))
+    wrist=V((.152,1.061,.559))
+    grip=V((.152,1.014,.716))
+    part="arm_p"
+    f.part(part,shoulder)
+    f.bone("boom",shoulder,elbow,"chassis")
+    f.bone("elbow",elbow,wrist,"boom")
+    f.bone("pincher",wrist,grip,"elbow")
+    f.parts[part]["tool_grip"]=tuple(round(v,3) for v in (grip-shoulder))
+    box("body",shoulder-V((0,.014,0)),(.125,.028,.118),frame,"chassis",dark)
+    link(part,shoulder,elbow,.062,.054,cream,"boom",dark)
+    link(part,elbow,wrist,.049,.049,enamel,"elbow",frame)
+    link(part,elbow+V((-.058,.018,.061)),wrist+V((-.057,.043,.018)),
+         .014,.017,frame,"elbow",dark)
+    for c,r,b in ((shoulder,.080,"boom"),(elbow,.078,"elbow"),(wrist,.058,"pincher")):
+        cylinder(part,c-V((.065,0,0)),c+V((.065,0,0)),r,dark,b)
+        cylinder(part,c+V((.065,0,0)),c+V((.075,0,0)),r*.55,trim,b)
+    box(part,wrist+V((0,-.012,.050)),(.082,.041,.046),frame,"pincher")
+    for side in (-1,1):
+        p=wrist+V((side*.063,-.013,.061))
+        k=wrist+V((side*.088,-.035,.130))
+        tip=grip+V((side*.037,-.013,.025))
+        link(part,p,k,.025,.025,cream,"pincher",dark)
+        link(part,k,tip,.025,.020,cream,"pincher",dark)
+        f.box(part,tip+V((-side*.011,0,-.008)),(.012,0,0),(0,.019,0),(0,0,.026),rubber,dark,"pincher")
+
+    # Dish is the only moving part on the mast. Build a true concave
+    # bowl with a backed rim and three struts meeting at one feed horn.
+    base=V((-.114,.913,-.377))
+    bore=V((0,.43,.90)).normalized()
+    pivot=V((-.114,1.116,-.377))
+    center=pivot+V((0,.110,0))
+    f.part("head",pivot)
+    f.bone("dish",pivot,center+bore*.41,"chassis")
+    cylinder("body",base,base+UP*.088,.122,dark,"chassis",n=12)
+    cylinder("body",base+UP*.079,pivot,.063,frame,"chassis",n=10)
+    rear=center-bore*.056
+    cylinder("head",pivot,rear,.064,enamel,"dish",.047)
+    cylinder("head",rear-bore*.014,center-bore*.018,.063,frame,"dish",.045)
+    u=V((1,0,0))
+    v=bore.cross(u)
+    sec=20
+    dish=f.parts["head"]
+    rings=[]
+    for radius,depth in ((.037,0.),(.138,.035),(.263,.111),(.288,.146),
+                         (.312,.148),(.306,.113),(.240,.049),(.044,-.026)):
+        rings.append([f._vert(dish,center+bore*depth+radius*(u*math.cos(i*math.tau/sec)+
+                      v*math.sin(i*math.tau/sec)),"dish") for i in range(sec)])
+    dish["f"].append((rings[0],cream))
+    for i,(a,b) in enumerate(zip(rings,rings[1:])):
+        paint=(cream,cream,trim,enamel,enamel,frame,dark)[i]
+        for k in range(sec):
+            n=(k+1)%sec
+            dish["f"].append(([a[k],a[n],b[n],b[k]],paint))
+    dish["f"].append((rings[-1][::-1],frame))
+    focal=center+bore*.324
+    for deg in (30,150,270):
+        angle=math.radians(deg)
+        point=center+bore*.141+.264*(u*math.cos(angle)+v*math.sin(angle))
+        cylinder("head",point,focal,.012,frame,"dish",n=6)
+    cylinder("head",focal-bore*.030,focal+bore*.053,.036,lens,"dish",.027,n=10)
+    return f
+
+
+BUILDERS = {"wolf": wolf, "fox": fox, "lynx": lynx, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny, "jetty": jetty, "mica": mica}
 
 # ------------------------------------------------------------- Blender
 
@@ -1426,7 +1582,8 @@ def export(fig, objs):
 
 def rust(fig, rows, tris, top):
     role = {"body": "Body", "head": "Head", "tail": "Tail", "leg_n": "Leg(-1.)", "leg_p": "Leg(1.)",
-            "arm_n": "Arm(-1.)", "arm_p": "Arm(1.)"}
+            "arm_n": "Arm(-1.)", "arm_p": "Arm(1.)",
+            "leg_n_rear": "Leg(-1.)", "leg_p_rear": "Leg(1.)"}
     out = [f"    Design {{", f'        key: "{fig.name}",', f"        triangles: {tris},", f"        top: {top:.3f},",
            "        hand: [%s]," % ", ".join(f"{v:.3f}" for v in fig.parts.get("arm_p", {}).get("tool_grip", fig.attach.get("hand", (0, -0.62, 0.1)))),
            "        parts: &["]
