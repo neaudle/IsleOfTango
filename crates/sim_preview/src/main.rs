@@ -10,6 +10,7 @@ mod exterior;
 mod feedback;
 mod ferry;
 mod figure;
+mod finder;
 mod furniture;
 mod goods;
 mod hand_objects;
@@ -19,7 +20,6 @@ mod kenney;
 mod landmark;
 mod lights;
 mod navigation;
-mod finder;
 mod observer;
 mod panel;
 mod pip;
@@ -554,11 +554,20 @@ fn capture(
             v.options[10] = false;
         }
         if *frame == 36 || *frame == 56 {
-            let path = if *frame == 36 { "target/windsock.png" } else { "target/windsock-later.png" };
-            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            let path = if *frame == 36 {
+                "target/windsock.png"
+            } else {
+                "target/windsock-later.png"
+            };
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(path));
         }
         if *frame == 77 {
-            println!("Kittiwake windsock, visible wind {:.0} km/h", water::wind_kmh(&feed));
+            println!(
+                "Kittiwake windsock, visible wind {:.0} km/h",
+                water::wind_kmh(&feed)
+            );
             exit.write(AppExit::Success);
         }
         return;
@@ -583,7 +592,9 @@ fn capture(
             }
             35 => Some("target/finder-search.png"),
             45 => {
-                let Some(target @ finder::Target::Resident(id)) = finder::first_match(&feed, "paz mo") else {
+                let Some(target @ finder::Target::Resident(id)) =
+                    finder::first_match(&feed, "paz mo")
+                else {
                     exit.write(AppExit::error());
                     return;
                 };
@@ -596,14 +607,19 @@ fn capture(
                 None
             }
             75 => {
-                if v.selected != ren || !v.follow || v.peek.and_then(finder::Target::resident) != Some(feed.view.focus.0) {
+                if v.selected != ren
+                    || !v.follow
+                    || v.peek.and_then(finder::Target::resident) != Some(feed.view.focus.0)
+                {
                     exit.write(AppExit::error());
                     return;
                 }
                 Some("target/finder-inspect.png")
             }
             86 => {
-                let Some(target @ finder::Target::Place(id)) = finder::first_match(&feed, "co-op shop") else {
+                let Some(target @ finder::Target::Place(id)) =
+                    finder::first_match(&feed, "co-op shop")
+                else {
                     exit.write(AppExit::error());
                     return;
                 };
@@ -615,13 +631,19 @@ fn capture(
                 None
             }
             120 => {
-                if !v.room.is_some_and(|id| feed.data.rooms[id].key == "reach-co-op-shop")
-                    || v.follow || v.peek.is_some() || feed.view.minute != *stamp
+                if !v
+                    .room
+                    .is_some_and(|id| feed.data.rooms[id].key == "reach-co-op-shop")
+                    || v.follow
+                    || v.peek.is_some()
+                    || feed.view.minute != *stamp
                 {
                     exit.write(AppExit::error());
                     return;
                 }
-                println!("Finder inspected Paz without leaving Ren, then located Co-op shop without advancing the clock");
+                println!(
+                    "Finder inspected Paz without leaving Ren, then located Co-op shop without advancing the clock"
+                );
                 Some("target/finder-locate.png")
             }
             135 => {
@@ -631,7 +653,9 @@ fn capture(
             _ => None,
         };
         if let Some(path) = path {
-            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(path));
         }
         return;
     }
@@ -1286,7 +1310,9 @@ fn control(
             navigation::remember(&mut v);
             v.ferry = None;
             v.room = None;
-            if let Some(finder::Target::Resident(id)) = v.peek.take() { v.selected = id; }
+            if let Some(finder::Target::Resident(id)) = v.peek.take() {
+                v.selected = id;
+            }
             let _ = feed.input.try_send(Cmd::Select(v.selected));
             v.inspect = true;
             v.follow = true;

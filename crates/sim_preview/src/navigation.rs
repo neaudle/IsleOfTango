@@ -106,7 +106,10 @@ pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
     );
     watch.auto = false; // do not immediately replace the requested view with a News cut
     if !feed.view.poses.is_empty() && v.inspect {
-        let id = v.peek.and_then(crate::finder::Target::resident).unwrap_or(v.selected);
+        let id = v
+            .peek
+            .and_then(crate::finder::Target::resident)
+            .unwrap_or(v.selected);
         let _ = feed.input.try_send(Cmd::Select(id));
     }
     true

@@ -277,8 +277,8 @@ impl Sim {
         };
         let Some(kind) = kind else { return };
         let what = [
-            "The first snow of the winter fell",
             "The first autumn gale blew",
+            "The first fog of the summer rolled in",
         ][kind as usize];
         let event = self.log(
             keeper,
@@ -480,14 +480,44 @@ mod tests {
 
     #[test]
     fn the_year_has_a_first_gale_and_a_first_fog() {
-        let (_, found) = gather(365, &["season"]);
-        let kinds: std::collections::BTreeSet<u8> = found
-            .iter()
-            .filter_map(|e| match e.payload {
-                Payload::Season { kind } => Some(kind),
-                _ => None,
-            })
+        // The firsts read only the weather, which is a pure function of the
+        // seed and the minute, so a year of midnights proves them without a
+        // year of residents walking about (that run alone was most of this
+        // binary's time limit). The daily wiring is `community_day`, which the
+        // other `gather` runs here pass through every midnight.
+        let mut sim = Sim::new(42, VILLAGE);
+        let organic: Vec<Id> = (0..VILLAGE)
+            .filter(|&i| sim.s.data.people[i].machine.is_none())
             .collect();
+        let mut found = vec![];
+        for day in 1..=365 {
+            let seen = sim.s.stats.events;
+            sim.seasonal_firsts(day);
+            found.extend(
+                sim.s
+                    .events
+                    .iter()
+                    .filter(|e| e.id > seen && e.kind == "season")
+                    .cloned(),
+            );
+        }
+        let mut kinds = std::collections::BTreeSet::new();
+        for e in &found {
+            let Payload::Season { kind } = e.payload else {
+                unreachable!()
+            };
+            kinds.insert(kind);
+            // What the island remembers says what the sky did.
+            let word = ["gale", "fog"][kind as usize];
+            assert!(e.detail.contains(word), "{kind}: {}", e.detail);
+            for &i in &organic {
+                assert!(
+                    sim.get(i).memories.iter().any(|(id, _)| *id == e.id),
+                    "#{i} remembers {}",
+                    e.detail
+                );
+            }
+        }
         assert!(kinds.contains(&0) && kinds.contains(&1), "{kinds:?}");
     }
 

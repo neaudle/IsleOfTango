@@ -2616,7 +2616,9 @@ fn atlas(
     } else if let Some(room) = v.room {
         d.rooms.get(room).map(|r| (r.name.clone(), center(r)))
     } else if (v.inspect || v.follow) && v.selected < feed.view.poses.len() {
-        d.people.get(v.selected).map(|p| (p.name.clone(), location(feed, p.id)))
+        d.people
+            .get(v.selected)
+            .map(|p| (p.name.clone(), location(feed, p.id)))
     } else {
         None
     };
@@ -2881,7 +2883,8 @@ fn atlas(
 }
 
 fn nearest_chart_town(targets: &[(usize, Pos2)], pt: Pos2) -> Option<usize> {
-    targets.iter()
+    targets
+        .iter()
         .filter(|(_, pos)| pt.distance(*pos) <= 12.)
         .min_by(|(_, a), (_, b)| pt.distance(*a).total_cmp(&pt.distance(*b)))
         .map(|&(id, _)| id)
