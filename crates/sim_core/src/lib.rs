@@ -75,7 +75,7 @@ mod workshop;
 #[cfg(test)]
 mod tests;
 
-pub use access::{Access, Blocked, Entry, Mode};
+pub use access::{Access, Blocked, Entry, Mode, RouteStats};
 pub use clinic::{CLINIC_WAITING_PLACES, ClinicRole, ClinicStatus};
 pub use conditions::{Precip, Visibility};
 pub use content::*;

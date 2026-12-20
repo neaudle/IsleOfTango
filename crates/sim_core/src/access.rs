@@ -1,5 +1,7 @@
 use super::*;
+mod cache;
 mod journey;
+pub use cache::{RouteCache, RouteStats};
 pub use journey::{Access, Blocked, Mode};
 
 /// Rooms grouped under the room they open off, in room order: the portal
@@ -168,8 +170,15 @@ impl Content {
         prev
     }
 
+    /// A fresh, uncached search; the parity oracle for the shared trees.
+    #[cfg(test)]
     fn search(&self, who: Credentials, from: Id, goal: Option<Id>) -> Vec<Option<Id>> {
         self.search_by(from, goal, |room| self.admits(who, room))
+    }
+
+    /// The shared tree from `from` for these rights (see `access/cache.rs`).
+    fn tree_for(&self, who: Credentials, from: Id) -> cache::Tree {
+        self.tree(from, self.admit_key(who.home, who.job))
     }
 
     /// The earlier all-rooms scan, kept only as the parity oracle for the
@@ -197,6 +206,7 @@ impl Content {
     }
 
     /// Walk a search's back-links from `to` to `from`, without `from`.
+    #[cfg(test)]
     fn unwind(prev: &[Option<Id>], from: Id, to: Id) -> Option<Vec<Id>> {
         let mut result = vec![];
         let mut cursor = to;
@@ -210,7 +220,10 @@ impl Content {
     }
 
     fn path(&self, who: Credentials, from: Id, to: Id) -> Option<Vec<Id>> {
-        Self::unwind(&self.search(who, from, Some(to)), from, to)
+        if from >= self.rooms.len() {
+            return None;
+        }
+        Self::unwind_tree(&self.tree_for(who, from), from, to)
     }
 
     /// The permitted room route for a resident, or the typed reason there is
@@ -232,7 +245,7 @@ impl Content {
                 return Err(Blocked::NoEntry { room });
             }
         }
-        let open = Self::unwind(&self.search_by(from, Some(to), |_| true), from, to);
+        let open = Self::unwind_tree(&self.tree(from, cache::Admit::Open), from, to);
         match open.and_then(|line| line.into_iter().find(|&r| !self.admits(who, r))) {
             Some(room) => Err(Blocked::NoEntry { room }),
             None => Err(Blocked::NoLink),
@@ -254,9 +267,9 @@ impl Content {
             }
         }
         for p in &self.people {
-            let prev = self.search(p.into(), p.home, None);
+            let prev = self.tree_for(p.into(), p.home);
             let require = |room: Id| {
-                if prev[room].is_none() {
+                if !Self::reaches(&prev, room) {
                     Err(format!("{} cannot reach {}", p.name, self.rooms[room].key))
                 } else {
                     Ok(())
@@ -270,11 +283,7 @@ impl Content {
             }
             // Every district the resident can enter offers local leisure and meals.
             for (id, town) in self.index.towns.iter().enumerate() {
-                if prev
-                    .iter()
-                    .enumerate()
-                    .any(|(j, via)| via.is_some() && self.district(j) == id)
-                {
+                if (0..prev.len()).any(|j| Self::reaches(&prev, j) && self.district(j) == id) {
                     require(town.gather)?;
                     if p.machine.is_none() {
                         require(self.objects[town.primary].room)?;
@@ -574,6 +583,141 @@ mod tests {
         eprintln!(
             "room route queries: {} over {n} rooms, graph {graph:?}, scan {scan:?}",
             pairs.len()
+        );
+    }
+
+    /// The shared trees answer exactly what a fresh search answers, for every
+    /// resident, origin and goal; residents whose rights the rules of entry
+    /// cannot tell apart share trees; and closing a room on someone's way
+    /// drops the stale trees at the next lookup, changing that route while a
+    /// route that never passed the room is unchanged. Prints the repeated
+    /// query timing, cached against fresh, and the search counts.
+    #[test]
+    fn shared_route_trees_match_fresh_search_and_follow_a_closure() {
+        let mut d = Sim::new(42, VILLAGE).s.data;
+        let n = d.rooms.len();
+        let fresh = |d: &Content, who: Credentials, from: Id, to: Id| {
+            Content::unwind(&d.search(who, from, Some(to)), from, to)
+        };
+        let parity = |d: &Content| {
+            for p in &d.people {
+                let who: Credentials = p.into();
+                for from in (0..n).step_by(2) {
+                    let tree = d.tree_for(who, from);
+                    let full = d.search(who, from, None);
+                    assert_eq!(tree.len(), full.len());
+                    for to in 0..n {
+                        assert_eq!(
+                            Content::unwind_tree(&tree, from, to),
+                            Content::unwind(&full, from, to),
+                            "{} from {from} to {to}",
+                            p.name
+                        );
+                    }
+                }
+                for to in 0..n {
+                    assert_eq!(
+                        d.path(who, p.home, to),
+                        fresh(d, who, p.home, to),
+                        "{} to {to}",
+                        p.name
+                    );
+                }
+            }
+        };
+        parity(&d);
+        // Rights the rules cannot tell apart share one tree: a public room
+        // as "job" grants nothing a jobless visitor lacks.
+        let p = &d.people[0];
+        assert_eq!(d.rooms[0].rule(), Entry::Public);
+        let (visitor, clerk) = (
+            Credentials {
+                home: p.home,
+                job: None,
+            },
+            Credentials {
+                home: p.home,
+                job: Some(0),
+            },
+        );
+        let first = d.path(visitor, p.home, 0);
+        let warm = d.route_stats();
+        assert_eq!(d.path(clerk, p.home, 0), first);
+        let shared = d.route_stats();
+        assert_eq!(
+            shared.searches, warm.searches,
+            "matching rights reuse the tree"
+        );
+        assert_eq!(shared.queries, warm.queries + 1);
+        // Find a commuter through a public room, and someone whose own
+        // commute never touches it.
+        let (via, walker) = d
+            .people
+            .iter()
+            .find_map(|p| {
+                let route = d.route_for(p.id, p.home, p.job)?;
+                let via = route
+                    .iter()
+                    .copied()
+                    .find(|&r| r != p.job && d.rooms[r].rule() == Entry::Public)?;
+                Some((via, p.id))
+            })
+            .expect("someone commutes through a public room");
+        let unrelated = d
+            .people
+            .iter()
+            .find(|p| {
+                p.id != walker
+                    && p.home != via
+                    && d.route_for(p.id, p.home, p.job)
+                        .is_some_and(|r| !r.contains(&via))
+            })
+            .map(|p| (p.id, d.route_for(p.id, p.home, p.job)))
+            .expect("someone commutes elsewhere");
+        let (wh, wj) = (d.people[walker].home, d.people[walker].job);
+        let before = d.route_for(walker, wh, wj);
+        let was = d.rooms[via].entry;
+        d.rooms[via].entry = Some(Entry::Closed);
+        let after = d.route_for(walker, wh, wj);
+        assert_ne!(before, after, "the closure changes the cached route");
+        assert!(after.as_ref().is_none_or(|r| !r.contains(&via)));
+        assert_eq!(
+            d.route_answer(walker, wh, wj).err().is_some(),
+            after.is_none()
+        );
+        let (o, route) = unrelated;
+        let (oh, oj) = (d.people[o].home, d.people[o].job);
+        assert_eq!(d.route_for(o, oh, oj), route, "an unrelated route is kept");
+        assert!(d.route_stats().invalidations >= 1);
+        parity(&d);
+        // Reopen: the original route comes back.
+        d.rooms[via].entry = was;
+        assert_eq!(d.route_for(walker, wh, wj), before);
+
+        // Repeated room queries, as departure and the planners make them.
+        let pairs: Vec<(Id, Id, Id)> = d
+            .people
+            .iter()
+            .flat_map(|p| (0..n).step_by(3).map(move |to| (p.id, p.home, to)))
+            .collect();
+        let time = |f: &dyn Fn(Credentials, Id, Id) -> Option<Vec<Id>>| {
+            let t = std::time::Instant::now();
+            for _ in 0..5 {
+                for &(i, from, to) in &pairs {
+                    std::hint::black_box(f((&d.people[i]).into(), from, to));
+                }
+            }
+            t.elapsed()
+        };
+        let s0 = d.route_stats();
+        let cached = time(&|w, a, b| d.path(w, a, b));
+        let s1 = d.route_stats();
+        let uncached = time(&|w, a, b| fresh(&d, w, a, b));
+        eprintln!(
+            "room route queries: {} x5 over {n} rooms, cached {cached:?} ({} searches, {} rooms expanded), fresh {uncached:?}",
+            pairs.len(),
+            s1.searches - s0.searches,
+            s1.expanded - s0.expanded,
         );
     }
 

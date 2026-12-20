@@ -110,8 +110,11 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         let elapsed = t.elapsed().as_secs_f64().max(1e-9);
         let stats = &sim.state().stats;
         let bytes = serde_json::to_vec(&sim.save_view())?.len();
+        // Simulation route work only: a cloned world (Preview, forks) counts
+        // its own queries on a cold cache of its own.
+        let routes = sim.state().data.route_stats();
         println!(
-            "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} finish_ms={:.2} daily_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes} batches={} wide_batches={} wide_share={:.2} largest_batch={}",
+            "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} finish_ms={:.2} daily_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes} batches={} wide_batches={} wide_share={:.2} largest_batch={} route_queries={} route_searches={} route_expanded={} route_invalidations={}",
             end - start,
             (end - start) as f64 * 60. / elapsed,
             (stats.decisions - before.decisions) as f64 / elapsed,
@@ -126,6 +129,10 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
             sim.batches.wide,
             sim.batches.wide_residents as f64 / sim.batches.residents.max(1) as f64,
             sim.batches.largest,
+            routes.queries,
+            routes.searches,
+            routes.expanded,
+            routes.invalidations,
         );
     }
     if output.report {

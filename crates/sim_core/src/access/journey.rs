@@ -10,6 +10,10 @@
 //! all read this one answer, so the route a resident is shown taking is the
 //! route they take, and a refusal names the real room or closure.
 //!
+//! The room route comes from the shared search trees in `cache.rs`; the
+//! open-ground choice and closures below are worked out fresh at each call,
+//! since they turn on weather, load and the minute.
+//!
 //! Still shared on purpose: boat readiness and rough water, ferry wind and
 //! capacity and full rooms stay in the departure itself, because they depend
 //! on who else is setting out in the same minute.
