@@ -293,11 +293,13 @@ pub struct Chore {
     /// How it reads when done, after the resident's name.
     pub line: String,
     /// What the planner and the settling code do with it: `cook`, `sweep`,
-    /// `wash`, `mend`, `maintain`, `shop`, `store`, `tidy`, `retrieve`, and the
-    /// pottering kinds `straighten` and `keepsake` (`chores/pottering.rs`).
+    /// `wash`, `mend`, `maintain`, `shop`, `store`, `tidy`, `retrieve`, the
+    /// pottering kinds `straighten` and `keepsake` (`chores/pottering.rs`),
+    /// and `tend` (a grow bed, `greenhouse.rs`).
     pub kind: String,
-    /// `home`, `shop` (the settlement's reserve counter room) or `neighbour`
-    /// (the doorstep of another household).
+    /// `home`, `shop` (the settlement's reserve counter room), `neighbour`
+    /// (the doorstep of another household) or `bed` (a grow bed's room,
+    /// `greenhouse.rs`).
     pub venue: String,
     pub minutes: u64,
     /// Functions of equipment it needs in hand (`cook`, `sweep`).
@@ -330,6 +332,11 @@ pub struct Chore {
     pub from: u64,
     #[serde(default = "Chore::late")]
     pub until: u64,
+    /// Only done when a scenario assigns it (`State::assigned`): never
+    /// offered to the planner or a potluck, so the default world's chores
+    /// are as they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub assigned_only: bool,
     #[serde(skip, default)]
     pub domain_index: usize,
     #[serde(skip, default)]
@@ -342,7 +349,7 @@ impl Chore {
     fn late() -> u64 {
         1320
     }
-    pub const KINDS: [&'static str; 13] = [
+    pub const KINDS: [&'static str; 14] = [
         "cook",
         "sweep",
         "wash",
@@ -356,6 +363,7 @@ impl Chore {
         "return",
         "straighten",
         "keepsake",
+        "tend",
     ];
 }
 

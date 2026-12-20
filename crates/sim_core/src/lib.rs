@@ -20,6 +20,7 @@ mod events;
 mod fabric;
 mod forecast;
 pub mod geography;
+pub mod greenhouse;
 mod harbor_help;
 mod harbor_news;
 pub mod history;
@@ -296,6 +297,12 @@ impl Sim {
             let t = std::time::Instant::now();
             for (i, (plan, trace, weighed, gave_way)) in batch.into_iter().zip(plans) {
                 self.edit(i).plan = None;
+                // A scenario's assignment stands in for the resident's own
+                // choice; the default world never makes one.
+                if let Some(plan) = self.take_assignment(i) {
+                    self.run_plan(i, plan);
+                    continue;
+                }
                 if let Some(skipped) = plan.why.as_ref().and_then(|why| why.passed_over_route)
                     && self.bay_gangway_closed()
                 {

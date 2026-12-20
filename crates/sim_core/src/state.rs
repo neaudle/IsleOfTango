@@ -950,6 +950,14 @@ pub struct State {
     /// The scheduled bulletin issue Marit last checked and posted for the ferry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) kittiwake_posted_issue: Option<Minute>,
+    /// Hydroponic grow beds a scenario put on the island; none in the
+    /// default world. See `greenhouse.rs`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beds: Vec<greenhouse::GrowBed>,
+    /// Plans handed to residents by a scenario, taken up at their next
+    /// decision in place of their own choice. Empty in the default world.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub assigned: BTreeMap<Id, Plan>,
 }
 
 fn is_zero(x: &i32) -> bool {

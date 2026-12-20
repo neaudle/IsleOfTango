@@ -3,7 +3,8 @@
 //! The island authors chores (`content/craft/chores/`): cooking, sweeping,
 //! washing up, tidying, mending, oiling a tool, buying groceries, putting them
 //! away, fetching back what was left lying, borrowing a pot from a neighbour
-//! and taking it home. Every one runs the same way:
+//! and taking it home, and (only when a scenario assigns it) tending a
+//! hydroponic grow bed (`greenhouse.rs`). Every one runs the same way:
 //!
 //! 1. **Offer.** `chore_offer` weighs what the home, the larder, the
 //!    cupboard, the hands and the purse say needs doing, against the hour, the
@@ -250,6 +251,9 @@ impl Sim {
         match chore.kind.as_str() {
             "borrow" => return self.visit_neighbour(i, k, plan.peer, true),
             "return" => return self.visit_neighbour(i, k, plan.peer, false),
+            "tend" if !self.tend_possible(i) => {
+                return self.fail_chore(i, k, "the bed wanted nothing just now", None);
+            }
             _ => {}
         }
         // The goods it uses up come from this household's own stores.
@@ -589,6 +593,7 @@ impl Sim {
                 result = format!("{result}: {put} things back in the cupboard");
             }
             "shop" => result = self.shop(i, &chore),
+            "tend" => result = self.tend_bed(i),
             "mend" => result = self.mend_worn(i, &chore, &task),
             "maintain" => result = self.maintain_worn(i, &chore, &task),
             "straighten" => result = self.settle_straighten(i),

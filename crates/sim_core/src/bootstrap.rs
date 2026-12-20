@@ -454,6 +454,8 @@ impl Sim {
                 lost: Default::default(),
                 boat_assists: Default::default(),
                 kittiwake_posted_issue: None,
+                beds: vec![],
+                assigned: BTreeMap::new(),
                 events: Default::default(),
             },
             agents,

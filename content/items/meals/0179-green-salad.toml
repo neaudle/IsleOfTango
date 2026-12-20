@@ -1,0 +1,5 @@
+key = "green-salad"
+name = "green salad"
+category = "meal"
+stack = 2
+hunger = 150

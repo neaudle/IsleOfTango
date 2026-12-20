@@ -494,7 +494,7 @@ impl Content {
                 }
             }
             chore.venue_room = match chore.venue.as_str() {
-                "home" | "neighbour" => vec![],
+                "home" | "neighbour" | "bed" => vec![],
                 "shop" => index
                     .towns
                     .iter()
@@ -510,6 +510,8 @@ impl Content {
                 || !(3..=180).contains(&chore.minutes)
                 || chore.from >= chore.until
                 || chore.until > 1440
+                || (chore.kind == "tend") != (chore.venue == "bed")
+                || (chore.kind == "tend" && !chore.assigned_only)
             {
                 return Err(format!("invalid chore {}", chore.key));
             }

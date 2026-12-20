@@ -64,7 +64,7 @@ impl Sim {
         let at_home = a.room == home;
         let mut all: Vec<ChoreOffer> = vec![];
         for (k, c) in data.chores.iter().enumerate() {
-            if minute < c.from || minute + c.minutes > c.until {
+            if c.assigned_only || minute < c.from || minute + c.minutes > c.until {
                 continue;
             }
             if let Some(&(_, last)) = a.chores.get(&k)

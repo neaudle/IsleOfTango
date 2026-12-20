@@ -1054,7 +1054,7 @@ impl Sim {
             return None;
         }
         let mut pots: Vec<_> = (0..data.chores.len())
-            .filter(|&k| data.chores[k].kind == "cook")
+            .filter(|&k| data.chores[k].kind == "cook" && !data.chores[k].assigned_only)
             .collect();
         pots.sort_by_key(|&k| !data.chores[k].produces.iter().any(|c| c.item_id == f.dish));
         pots.into_iter().find_map(|k| {

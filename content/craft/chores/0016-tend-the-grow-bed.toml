@@ -1,0 +1,14 @@
+# A hydroponic grow bed (`greenhouse.rs`) is worked by whoever a scenario
+# assigns: the bed itself decides whether this visit sows, feeds, cuts or
+# clears it. Never offered to the planner yet.
+key = "tend-the-grow-bed"
+name = "Tend the grow bed"
+verb = "tending the grow bed"
+line = "tended the grow bed"
+kind = "tend"
+venue = "bed"
+minutes = 15
+domain = "land"
+wear = 0
+mood = 8
+assigned_only = true
