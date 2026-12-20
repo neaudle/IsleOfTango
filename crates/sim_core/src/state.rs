@@ -699,6 +699,11 @@ pub struct Agent {
     pub hobby: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<Id>,
+    /// The day and the minutes of it already given to the pastime, so a day
+    /// off holds the hobby to a morning's worth and leaves the rest of the
+    /// day to meals, chores and company.
+    #[serde(default)]
+    pub pastime_today: (u64, u32),
     /// The duty the latest shift was spent on; it is the one just done once
     /// the resident is no longer at work.
     #[serde(default, skip_serializing_if = "Option::is_none")]

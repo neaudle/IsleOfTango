@@ -323,6 +323,7 @@ impl Content {
         // it: the room of the kind the activity wants that this settlement
         // keeps and its people may enter.
         let venue_rooms = &self.rooms;
+        let objects = &self.objects;
         let mut hobbies = BTreeMap::new();
         for (id, hobby) in self.hobby_list.iter_mut().enumerate() {
             let Some(domain) = Domain::parse(&hobby.domain) else {
@@ -358,8 +359,14 @@ impl Content {
                             let want = [
                                 town.gather,
                                 town.center,
-                                town.backup,
-                                town.primary,
+                                // `backup` and `primary` are meal services,
+                                // not rooms: the venue is the room each one
+                                // stands in (the shop and the main counter).
+                                // Read as rooms they named whatever room had
+                                // the service's index, which sent every
+                                // town's painters to the Reach café.
+                                objects[town.backup].room,
+                                objects[town.primary].room,
                                 town.trail,
                                 town.shore,
                                 town.outing,
@@ -429,8 +436,8 @@ impl Content {
                             let want = [
                                 town.gather,
                                 town.center,
-                                town.backup,
-                                town.primary,
+                                self.objects[town.backup].room,
+                                self.objects[town.primary].room,
                                 town.trail,
                                 town.shore,
                                 town.outing,

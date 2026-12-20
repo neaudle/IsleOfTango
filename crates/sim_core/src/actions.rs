@@ -62,6 +62,14 @@ impl Sim {
                 None
             };
         self.edit(i).session = session;
+        // The day's pastime minutes are booked when it is taken up, so a
+        // session broken off by a chat still counts against the day off.
+        if session.is_some() {
+            let today = now / 1440;
+            let (day, spent) = self.get(i).pastime_today;
+            let spent = if day == today { spent } else { 0 };
+            self.edit(i).pastime_today = (today, spent.saturating_add(d as u32));
+        }
         self.s.clock.schedule(now + d, i);
         let a = self.edit(i);
         a.partner = None;
@@ -340,13 +348,7 @@ impl Sim {
                     let h = self.s.data.hobby(hobby);
                     (h.name.clone(), h.mood)
                 };
-                let at_venue = self
-                    .s
-                    .data
-                    .hobby(hobby)
-                    .venue_room
-                    .iter()
-                    .any(|&venue| venue == to);
+                let at_venue = self.pastime_venue(i, hobby, to);
                 let body = &self.s.data.bodies[self.s.data.people[i].body];
                 let (warm, reach, ideal) = (body.warm, body.reach, body.ideal);
                 let wet = self.weather().precip && self.s.data.rooms[to].outdoor;

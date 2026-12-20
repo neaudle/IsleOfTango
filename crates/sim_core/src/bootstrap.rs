@@ -172,6 +172,7 @@ impl Sim {
                 request: None,
                 hobby,
                 session: None,
+                pastime_today: (0, 0),
                 duty: None,
                 trial: None,
                 reconsider: 0,

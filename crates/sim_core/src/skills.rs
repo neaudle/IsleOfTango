@@ -37,6 +37,13 @@ pub const SPEND_PER_MINUTE: u64 = 22;
 pub const EFFICACY_MAX: u64 = 1000;
 /// The levels a skill is reported in, the way the source games count them.
 pub const LEVELS: u64 = 10;
+/// On a free day the resident's own pastime is open from ten, after
+/// breakfast, until four, when supper and the evening take over.
+pub const FREE_PASTIME_FROM: u64 = 10 * 60;
+pub const FREE_PASTIME_UNTIL: u64 = 16 * 60;
+/// The most of a free day's daytime a pastime takes before the rest of the
+/// day goes back to meals, chores and company.
+pub const FREE_PASTIME_MINUTES: u32 = 150;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Domain {
@@ -401,25 +408,59 @@ impl Sim {
         let (open, shift) = self.workday(i);
         (open + shift + 120 < 1380).then_some((open + shift + 120).clamp(1020, 1260))
     }
+    /// Whether this minute falls in the daytime a free day leaves the
+    /// resident for their own pastime, and they have not yet spent it.
+    /// Chores and errands already take a free day from nine; before this the
+    /// pastime still waited for five o'clock, so a day off went to idle hours
+    /// "of their own" at the hall or the café. Meals still win when due
+    /// (`Leisure` caps the appeal) and sleep is untouched.
+    pub(crate) fn free_daytime(&self, i: Id, minute: u64) -> bool {
+        let (day, spent) = self.get(i).pastime_today;
+        self.free_day()
+            && (FREE_PASTIME_FROM..FREE_PASTIME_UNTIL).contains(&minute)
+            && (day != self.s.clock.now / 1440 || spent < FREE_PASTIME_MINUTES)
+    }
+    /// Whether `room` is where this pastime is meant to be done for this
+    /// resident: the settlement's venue for it, or, for a pastime done at
+    /// home (knitting, chess, carving at the table), their own home.
+    pub(crate) fn pastime_venue(&self, i: Id, hobby: Id, room: Id) -> bool {
+        let h = self.s.data.hobby(hobby);
+        if h.venue == "home" {
+            room == self.s.data.people[i].home
+        } else {
+            h.venue_room.contains(&room)
+        }
+    }
     /// What the resident can take up in the time they have: the activity, the
     /// room to be in, the minutes it takes, and why they want it. A pastime at
     /// home needs no venue, no crowd and no weather, which is why it is always
     /// available and rarely enough.
     pub fn leisure_offer(&self, i: Id) -> Option<(Id, Id, u32, i64)> {
         let hobby_id = self.get(i).hobby?;
-        // The island owns the day until the shift is done: a pastime is taken
-        // up in the hours the day leaves over, not in the hours the island
-        // owns. It is an hour of the day the resident keeps, and it never eats
-        // the night's sleep: the lamp goes out at eleven.
+        // The island owns a working day until the shift is done: a pastime is
+        // taken up in the hours the day leaves over, not in the hours the
+        // island owns. A free day also leaves part of the late morning and
+        // afternoon (`free_daytime`). It never eats the night's sleep: the
+        // lamp goes out at eleven.
         let evening = self.leisure_hour(i)?;
         let day = self.s.clock.now % 1440;
-        if day < evening {
+        if day < evening && !self.free_daytime(i, day) {
             return None;
         }
-        let minutes = self
+        let mut minutes = self
             .free_minutes(i)
             .min(60)
             .min((1380i64.saturating_sub(day as i64) / 2) as u32);
+        if day < evening {
+            // By day on a free day, only what is left of the morning's worth.
+            let (on, spent) = self.get(i).pastime_today;
+            let spent = if on == self.s.clock.now / 1440 {
+                spent
+            } else {
+                0
+            };
+            minutes = minutes.min(FREE_PASTIME_MINUTES.saturating_sub(spent));
+        }
         let (room, at_venue, rest) = {
             let hobby = self.s.data.hobby(hobby_id);
             let (room, at_venue) = self.leisure_room(i, hobby);
@@ -462,6 +503,11 @@ impl Sim {
     /// no room its people may enter.
     fn leisure_room(&self, i: Id, hobby: &Hobby) -> (Id, bool) {
         let here = self.get(i).room;
+        // A pastime done at home is done at the resident's own table, where
+        // the Preview seats them with it, not wherever they happen to stand.
+        if hobby.venue == "home" {
+            return (self.s.data.people[i].home, true);
+        }
         let town = self.s.data.district(here);
         let Some(&venue) = hobby.venue_room.get(town) else {
             return (here, false);
@@ -675,6 +721,92 @@ mod specialty_tests {
                 }
             }
         }
+    }
+
+    /// A day off is no longer hours "of their own" at the hall or the café:
+    /// the shop-venue crafts resolve to each town's own shop, a home pastime
+    /// to the resident's own home, and the pastime opens after breakfast on a
+    /// free day (never on a working morning), for a morning's worth and no
+    /// more. Over a real weekend residents take their pastime by day, never
+    /// in the Reach café unless they live there, and still sleep the nights.
+    #[test]
+    fn a_free_day_opens_the_residents_own_pastime_by_day() {
+        let sim = Sim::new(42, VILLAGE);
+        let d = &sim.s.data;
+        let cafe = d.rooms.iter().position(|r| r.key == "reach-cafe").unwrap();
+        for h in &d.hobby_list {
+            if h.venue == "shop" {
+                for (town, &room) in h.venue_room.iter().enumerate() {
+                    assert_eq!(
+                        d.district(room),
+                        town,
+                        "{} in {}",
+                        h.key,
+                        d.rooms[room].name
+                    );
+                    assert_ne!(room, cafe, "{} sent to the café", h.key);
+                }
+            }
+        }
+        let mut sim = Sim::new(42, VILLAGE);
+        let people: Vec<Id> = (0..sim.agents.len())
+            .filter(|&i| sim.s.data.people[i].machine.is_none() && sim.get(i).hobby.is_some())
+            .collect();
+        let offered = |sim: &mut Sim, at: u64| {
+            sim.s.clock.now = at;
+            people
+                .iter()
+                .filter(|&&i| sim.leisure_offer(i).is_some())
+                .count()
+        };
+        // Day 1 is a working day; day 5 is the first free day.
+        assert_eq!(offered(&mut sim, 1440 + 10 * 60 + 30), 0);
+        assert_eq!(offered(&mut sim, 5 * 1440 + 8 * 60), 0);
+        assert!(offered(&mut sim, 5 * 1440 + 10 * 60 + 30) > people.len() / 4);
+
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut daytime: BTreeMap<(Id, u64), u64> = BTreeMap::new();
+        let mut stray = 0;
+        let mut asleep_at_three = 0;
+        for minute in (0..7 * 1440).step_by(5) {
+            sim.advance(minute);
+            let (day, clock) = (minute / 1440, minute % 1440);
+            for &i in &people {
+                let a = sim.get(i);
+                if day >= 5
+                    && (FREE_PASTIME_FROM..FREE_PASTIME_UNTIL).contains(&clock)
+                    && a.act == Act::Personal
+                    && a.session.is_some()
+                {
+                    *daytime.entry((i, day)).or_default() += 5;
+                    if a.room == cafe && sim.s.data.district(sim.s.data.people[i].home) != 0 {
+                        stray += 1;
+                    }
+                }
+                if clock == 3 * 60 && a.act == Act::Sleep {
+                    asleep_at_three += 1;
+                }
+            }
+        }
+        let who: BTreeSet<Id> = daytime.keys().map(|&(i, _)| i).collect();
+        assert!(
+            who.len() >= people.len() / 5,
+            "only {} of {} residents took their pastime on a day off",
+            who.len(),
+            people.len()
+        );
+        assert_eq!(
+            stray, 0,
+            "out-of-town residents still sent to the Reach café"
+        );
+        // A day off holds the pastime to a morning's worth (one more session
+        // may already be under way when the cap is reached).
+        let most = daytime.values().copied().max().unwrap_or(0);
+        assert!(most <= FREE_PASTIME_MINUTES as u64 + 65, "{most}");
+        assert!(
+            asleep_at_three > 7 * people.len() * 3 / 4,
+            "{asleep_at_three}"
+        );
     }
 
     fn gated(sim: &Sim) -> (usize, Id) {

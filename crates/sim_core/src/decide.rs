@@ -455,9 +455,10 @@ impl Provider for Leisure {
         // body may leave the hobby for the company.
         if let Some((_, room, _, appeal)) = sim.leisure_offer(i) {
             // A pastime is worth the hour it takes and no more: it never
-            // outranks a meal that is due or the night's sleep.
+            // outranks a meal that is due or the night's sleep. A free day's
+            // daytime pastime is held to what the earliest evening allows.
             let appeal = appeal
-                .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).max(0))
+                .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).clamp(0, 120))
                 .max(0) as i32;
             out.add(Need::Play, Personal, room, idle + appeal, None);
             if room != gather {
