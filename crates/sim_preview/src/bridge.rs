@@ -163,6 +163,7 @@ pub struct Frame {
 }
 pub struct TradeFrame {
     pub trade: sim_core::SecondTrade,
+    pub mended_tools: Vec<String>,
     /// The host tool worn past half now (name, uses left, uses new).
     pub gear: Option<(String, i32, i32)>,
 }
@@ -732,8 +733,18 @@ impl Frame {
                 .collect(),
             second_trades: s
                 .second_trades()
-                .filter(|t| t.ended.is_none())
                 .map(|t| TradeFrame {
+                    mended_tools: t
+                        .mended
+                        .iter()
+                        .map(|serial| {
+                            t.mended_names
+                                .get(serial)
+                                .cloned()
+                                .or_else(|| s.thing(*serial).map(|tool| tool.name))
+                                .unwrap_or_else(|| "Unnamed tool".into())
+                        })
+                        .collect(),
                     trade: t.clone(),
                     gear: s
                         .worn_gear(t.host)

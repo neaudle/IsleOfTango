@@ -79,6 +79,9 @@ pub struct SecondTrade {
     pub shifts: u32,
     /// Tools those shifts mended.
     pub mended: Vec<u32>,
+    /// Names at the time of repair, even if the gear later wears out.
+    #[serde(default)]
+    pub mended_names: std::collections::BTreeMap<u32, String>,
     /// The event that opened the off-season trade. Every shift links to it.
     pub opened: u64,
     /// The return to gathering, until the first harvest after it is logged.
@@ -406,6 +409,7 @@ impl Sim {
             ended: None,
             shifts: 0,
             mended: vec![],
+            mended_names: Default::default(),
             opened,
             returned: None,
         });
@@ -455,14 +459,10 @@ impl Sim {
             self.s.resources[j].stored -= kg;
         }
         let left = self.mend_thing(gear.serial, gear.uses);
-        self.s
-            .seasonal
-            .get_mut(site)
-            .trade
-            .as_mut()
-            .unwrap()
-            .mended
-            .push(gear.serial);
+        let record = self.thing(gear.serial).unwrap();
+        let trade = self.s.seasonal.get_mut(site).trade.as_mut().unwrap();
+        trade.mended.push(gear.serial);
+        trade.mended_names.insert(gear.serial, record.name.clone());
         let d = &self.s.data;
         let materials = gear
             .inputs
@@ -470,7 +470,6 @@ impl Sim {
             .map(|&(j, kg)| format!("{kg} kg of {}", d.resources[j].name))
             .collect::<Vec<_>>()
             .join(" and ");
-        let record = self.thing(gear.serial).unwrap();
         let cabinet = match record.place {
             Place::Stored(c) => d.containers[c].name.clone(),
             _ => host_name.clone(),
@@ -481,7 +480,7 @@ impl Sim {
             record.name, gear.left
         );
         let payload = self.trade_payload(home, room, Some(&gear), left);
-        self.log(
+        let shift = self.log(
             i,
             "work",
             "second_shift",
@@ -490,6 +489,37 @@ impl Sim {
             payload,
             vec![opened],
         );
+        let crew: Vec<_> = self
+            .s
+            .data
+            .people
+            .iter()
+            .enumerate()
+            .filter(|&(j, p)| j != i && p.job == room)
+            .map(|(j, p)| (j, p.name.clone()))
+            .collect();
+        for (j, resident) in crew {
+            let before = self.regard(j, i);
+            self.fabric_owe(j, i, 2);
+            let regard_delta = self.regard(j, i) - before;
+            let event = self.log(
+                j,
+                "social",
+                "repair_appreciated",
+                Some(i),
+                format!(
+                    "{resident} appreciates {name} mending the {} at the {host_name}.",
+                    record.name
+                ),
+                Payload::RepairAppreciated { regard_delta },
+                vec![shift],
+            );
+            self.remember(
+                j,
+                event,
+                format!("{name} mended the {} for our crew", record.name),
+            );
+        }
     }
 
     /// A harvest by the forager: the last one of a season or the first after

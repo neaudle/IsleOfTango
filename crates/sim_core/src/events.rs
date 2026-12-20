@@ -66,6 +66,9 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    RepairAppreciated {
+        regard_delta: i32,
+    },
     Freight {
         order: u64,
         to: Id,

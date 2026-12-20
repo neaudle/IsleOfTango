@@ -95,7 +95,7 @@ fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(
     let frame = f
         .second_trades
         .iter()
-        .find(|frame| frame.trade.worker == i)?;
+        .find(|frame| frame.trade.worker == i && frame.trade.ended.is_none())?;
     let t = &frame.trade;
     let a = &f.poses[i];
     let (host, home) = (&d.rooms[t.host].name, &d.rooms[t.home].name);
@@ -116,6 +116,18 @@ fn trade_caption(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<(
         format!("Off season · the {home} is bare until spring")
     };
     Some((load, leg))
+}
+
+fn winter_trade_history(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> Option<String> {
+    let frame = f
+        .second_trades
+        .iter()
+        .find(|frame| frame.trade.worker == i && !frame.mended_tools.is_empty())?;
+    let host = &d.rooms[frame.trade.host].name;
+    Some(format!(
+        "Winter trade at the {host}\nTools mended: {}",
+        frame.mended_tools.join(", ")
+    ))
 }
 
 fn harbor_help_caption(
@@ -1305,6 +1317,7 @@ pub fn panel(
         let on_trade_shift = f.second_trades.iter().any(|frame| {
             let t = &frame.trade;
             t.worker == i
+                && t.ended.is_none()
                 && ((a.act == Act::Work && a.room == t.host)
                     || (a.act == Act::Travel && a.dest == t.host))
         });
@@ -1964,6 +1977,9 @@ if let Some(outing) = crate::wildlife::outing(d, f, i) {
 if f.focus.0 != i {
     ui.spinner();
     return;
+}
+if let Some(history) = winter_trade_history(d, f, i) {
+    ui.label(history);
 }
 let a = &f.focus.1;
 let pos = location(feed, i);
@@ -2773,6 +2789,20 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         load,
         "Winter trade at the Kelp shed\nTools mended this winter: 1"
     );
+    assert_eq!(
+        winter_trade_history(&d, &f, leo).unwrap(),
+        format!("Winter trade at the Kelp shed\nTools mended: {}", tool.name)
+    );
+    let shift = f.events.iter().find(|e| {
+        e.actor == leo && e.kind == "second_shift"
+            && matches!(e.payload, sim_core::Payload::SecondTrade { thing: Some(t), .. } if t == gear)
+    }).unwrap();
+    assert!(f.events.iter().any(|e| {
+        matches!(d.people[e.actor].name.as_str(), "June Orr" | "Wes Cho" | "Sam Lim")
+            && e.peer == Some(leo)
+            && e.parents.contains(&shift.id)
+            && matches!(e.payload, sim_core::Payload::RepairAppreciated { regard_delta } if regard_delta > 0)
+    }));
     let news: Vec<_> = crate::observer::news_lines(&d, &f.events);
     let mended = format!(
         "mends the {} from {} to {uses} uses",
