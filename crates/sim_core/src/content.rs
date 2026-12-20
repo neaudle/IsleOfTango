@@ -131,10 +131,13 @@ impl Object {
             return None;
         }
         let [x, y] = *self.tables.get(slot / 6)?;
-        Some([
-            x + ((slot % 3) as f64 - 1.) * 1.7,
-            y + if slot % 6 < 3 { -1.35 } else { 1.35 },
-        ])
+        Some(Self::chair_at([x, y], slot).0)
+    }
+
+    /// Room-local cushion center and the direction towards the chair back.
+    pub fn chair_at([x, y]: [f64; 2], slot: usize) -> ([f64; 2], f64) {
+        let back = if slot % 6 < 3 { -1. } else { 1. };
+        ([x + ((slot % 3) as f64 - 1.) * 1.7, y + back * 1.35], back)
     }
 }
 // Optional machine embodiment is separate from personal identity and social state.

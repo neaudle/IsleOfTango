@@ -1424,6 +1424,12 @@ pub fn panel(
                 let activity = transit_activity(&feed, i).unwrap_or_else(|| why::act_word(a.act));
                 txt.push_str(activity)
             }
+            if v.span < 80.
+                && crate::dining_settle(&feed, a).is_some_and(|settle| settle > 0.)
+                && let Some(chair) = project(pos + Vec3::Y * crate::furniture::CHAIR_CUSHION)
+            {
+                painter.line_segment([c - egui::vec2(0., 8.), chair], (1., GOLD));
+            }
             label(
                 &painter,
                 c - egui::vec2(0., 17.),
@@ -1855,7 +1861,7 @@ ui.collapsing("Diagnostics",|ui|{
         ctx.copy_text(follow_command(feed.seed, f.minute, &p.name));
     }
     if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
-    if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot+1));}
+    if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot%6+1));}
     ui.label(format!("#{} · {} years · {}\n{} / home {}", i, p.age, d.bodies[p.body].name, p.role, d.rooms[p.home].name));
     if let Some(m) = &p.machine { ui.label(&m.platform); }
     ui.label(format!("Task: {}\nGoal: {}", p.task, p.goal));

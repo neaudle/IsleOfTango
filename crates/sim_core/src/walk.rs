@@ -182,8 +182,8 @@ impl Content {
             let r = &self.rooms[o.room];
             let link = &mut links[o.room];
             for slot in 0..o.slots.min(o.tables.len() * 6) {
-                let [x, y] = o.chair(slot).unwrap();
-                let aisle = y + if slot % 6 < 3 { -1.1 } else { 1.1 };
+                let ([x, y], back) = Object::chair_at(o.tables[slot / 6], slot);
+                let aisle = y + back * 1.1;
                 let blocked = o.tables.iter().any(|&[tx, ty]| {
                     let crosses_spine =
                         tx.abs() < 3.1 && ty + 2.1 > aisle.min(0.) && ty - 2.1 < aisle.max(0.);
@@ -300,13 +300,18 @@ impl Content {
     /// half a minute at each end without changing the service duration.
     pub fn dining_pose(&self, room: Id, slot: Id, t: f64) -> Option<(Waypoint, f64, bool)> {
         let leg = self.seat_path(room, slot)?;
-        let minutes = self.objects[self.index.counters[room]?].minutes as f64;
-        let phase = t.min(1. - t) * (2. * minutes).max(4.);
+        let phase = self.dining_phase(room, t)?;
         let (point, mut heading) = leg.sample(phase);
         if t > 0.5 && phase < 1. {
             heading += std::f64::consts::PI;
         }
         Some((point, heading, phase < 1.))
+    }
+
+    /// Reaches one at the chair, then increases during the meal.
+    pub fn dining_phase(&self, room: Id, t: f64) -> Option<f64> {
+        let minutes = self.objects[self.index.counters[room]?].minutes as f64;
+        Some(t.min(1. - t) * (2. * minutes).max(4.))
     }
 }
 

@@ -1805,6 +1805,14 @@ mod tests {
 fn progress(f: &Frame, a: &Pose) -> f64 {
     ((f.visual_time() - a.start as f64) / (a.end - a.start) as f64).clamp(0., 1.)
 }
+/// Lower and raise the diner while the path is parked at the reserved chair.
+fn dining_settle(feed: &Feed, a: &Pose) -> Option<f32> {
+    feed.data.seat_path(a.room, a.seat?)?;
+    let phase = feed.data.dining_phase(a.room, progress(&feed.view, a))?;
+    let blend = ((phase - 1.) * 4.).clamp(0., 1.) as f32;
+    Some(blend * blend * (3. - 2. * blend))
+}
+
 fn location(feed: &Feed, i: usize) -> Vec3 {
     sample_pose(feed, i).0
 }
@@ -1869,16 +1877,17 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (at, Some(f64::from(angle + std::f32::consts::PI)), false);
     }
     let t = progress(f, a);
+    if let Some((point, heading, walking)) = a.seat.and_then(|slot| d.dining_pose(a.room, slot, t))
+    {
+        return (world(point), Some(heading), walking);
+    }
     if let Some((at, h, moving)) = activity::station(feed, i) {
         return (at, Some(h), moving);
     }
     if let Some((at, h)) = activity::seat(feed, i).or_else(|| activity::shore(feed, i)) {
         return (at, Some(h), false);
     }
-    if let Some((point, h, walking)) = d
-        .bed_pose(i, a.act, t, (a.end - a.start) as f64)
-        .or_else(|| a.seat.and_then(|slot| d.dining_pose(a.room, slot, t)))
-    {
+    if let Some((point, h, walking)) = d.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
         return (world(point), Some(h), walking);
     }
     // Display offsets spread stationary occupants around a shared activity anchor.
@@ -2029,8 +2038,9 @@ fn animate(
         let p_ = &d.people[i];
         let modelled = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten());
         let relay = modelled.is_some() && cast::is_relay_crawler(p_);
+        let settle = dining_settle(&feed, a);
         let (pitch, h) = match a.act {
-            _ if relay || walking => (0.0, 0.0),
+            _ if relay || walking || settle.is_some() => (0.0, 0.0),
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
             Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
@@ -2067,7 +2077,13 @@ fn animate(
                 v.follow,
             ))
         };
-        tr.translation = p + Vec3::Y * (if ferry { 0. } else { 0.19 } + h);
+        let mut lift = if ferry { 0. } else { 0.19 } + h;
+        if let Some(settle) = settle.filter(|_| !relay) {
+            let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
+            let seated_lift = furniture::CHAIR_CUSHION - hip * tr.scale.y;
+            lift += (seated_lift - lift) * settle;
+        }
+        tr.translation = p + Vec3::Y * lift;
         tr.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
     }
     for (l, mut tr) in &mut limbs {
@@ -2086,6 +2102,7 @@ fn animate(
                 0.
             }
             Act::Eat if a.potluck_place.is_some() => 0.,
+            Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
             Act::Eat | Act::Rest => -1.32,
             _ => 0.,
         };

@@ -5,7 +5,7 @@ use crate::{
     style::{CREAM, SLATE, WOOD},
 };
 use bevy::prelude::*;
-use sim_core::Content;
+use sim_core::{Content, Object};
 
 #[derive(Clone, Copy)]
 pub enum Kind<'a> {
@@ -104,6 +104,8 @@ pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
 }
 
 // The counter is also the origin for goods::build and activity::station.
+pub const CHAIR_CUSHION: f32 = 0.575;
+
 pub const COUNTER: Vec2 = Vec2::new(8., 6.);
 
 pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
@@ -140,29 +142,35 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
 
             // Keep the simulation's 1.7 m spacing. A six-place group
             // splits into a table for four and a separate table for two.
+            for &table in tables {
+                let [x, z] = table.map(|coordinate| coordinate as f32);
+                put(Table(2.92), Vec2::new(x - 0.85, z), Vec2::Y);
+                put(Table(1.38), Vec2::new(x + 1.7, z), Vec2::Y);
+                for slot in 0..6 {
+                    let ([x, z], back) = Object::chair_at(table, slot);
+                    put(Chair, Vec2::new(x as f32, z as f32), Vec2::Y * back as f32);
+                }
+            }
             let mut group = |p: Vec2, six: bool, facing: Vec2| {
                 let across = Vec2::new(facing.y, -facing.x);
                 let four = if six { p - across * 0.85 } else { p };
                 put(Table(2.92), four, facing);
-                for side in [-1., 1.] {
-                    let end = four + across * (side * 0.85);
-                    for sign in [-1., 1.] {
-                        put(Chair, end + facing * (sign * 1.35), facing * sign);
-                    }
-                }
                 if six {
-                    let two = p + across * 1.7;
-                    put(Table(1.38), two, facing);
-                    for sign in [-1., 1.] {
-                        put(Chair, two + facing * (sign * 1.35), facing * sign);
+                    put(Table(1.38), p + across * 1.7, facing);
+                }
+                for slot in 0..6 {
+                    if !six && slot % 3 == 2 {
+                        continue;
                     }
+                    let ([x, z], back) = Object::chair_at([0., 0.], slot);
+                    let x = x as f32 + if six { 0. } else { 0.85 };
+                    put(
+                        Chair,
+                        p + across * x + facing * z as f32,
+                        facing * back as f32,
+                    );
                 }
             };
-            // Assigned seats take priority. The remaining groups run along
-            // either side of the central aisle, leaving the kitchen clear.
-            for &[tx, tz] in tables {
-                group(Vec2::new(tx as f32, tz as f32), true, Vec2::Y);
-            }
             let mut seats = tables.len() * 6;
             for row in [-z + 2.35, -4., 1., 6.] {
                 for col in [-x + 3.6, -6., 6., x - 3.6] {
@@ -335,7 +343,7 @@ impl Piece {
                     block(oak, s * 0.29, 0.23, 0., 0.11, 0.46, 0.63);
                     block(oak, s * 0.29, 0.81, 0.35, 0.1, 0.67, 0.1);
                 }
-                block(teal, 0., 0.51, 0., 0.8, 0.13, 0.8);
+                block(teal, 0., CHAIR_CUSHION - 0.065, 0., 0.8, 0.13, 0.8);
                 block(teal, 0., 1.06, 0.35, 0.8, 0.22, 0.12);
             }
             Counter => {
@@ -504,11 +512,7 @@ mod tests {
             let find = |item| pieces.iter().find(|p| p.item == item).unwrap().at;
             assert!(find(Range).y > find(Counter).y);
             assert!(pieces.iter().any(|p| p.item == Shelf));
-            let seats: Vec<_> = pieces
-                .iter()
-                .filter(|p| p.item == Chair)
-                .map(|p| p.at)
-                .collect();
+            let seats: Vec<_> = pieces.iter().filter(|p| p.item == Chair).collect();
             assert!(
                 seats.len() >= r.capacity,
                 "{} has {} of {} seats",
@@ -518,7 +522,19 @@ mod tests {
             );
             for k in 0..service.slots {
                 let [x, z] = service.chair(k).unwrap();
-                assert!(seats.contains(&Vec2::new(x as f32, z as f32)));
+                let chair = seats
+                    .iter()
+                    .find(|p| p.at == Vec2::new(x as f32, z as f32))
+                    .unwrap();
+                let room_rotation = Quat::from_rotation_y(d.yaw(j) as f32);
+                let center = crate::center(r);
+                let (point, heading, walking) = d.dining_pose(j, k, 0.5).unwrap();
+                assert!(!walking);
+                let chair_center = center + room_rotation * Vec3::new(chair.at.x, 0., chair.at.y);
+                assert!(chair_center.abs_diff_eq(crate::world(point), 0.001));
+                let back = room_rotation * Vec3::new(chair.front.x, 0., chair.front.y);
+                let forward = Vec3::new(heading.cos() as f32, 0., heading.sin() as f32);
+                assert!(forward.abs_diff_eq(-back, 0.001));
             }
         }
     }
