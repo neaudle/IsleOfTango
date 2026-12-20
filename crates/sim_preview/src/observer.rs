@@ -29,7 +29,7 @@ pub(crate) fn news_lines(d: &sim_core::Content, events: &[sim_core::Event]) -> V
 #[derive(Resource, Default)]
 pub struct Watch {
     pub news: bool,
-    /// The island chronicle window, beside News.
+    /// The island chronicle window, including its physical logbook.
     pub(crate) chronicle: chronicle::Chronicle,
     pub marks: Vec<usize>,
     pub rooms: Vec<usize>,

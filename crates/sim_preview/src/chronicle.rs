@@ -9,6 +9,7 @@
 use sim_core::{DayRecord, Id, Mark, Minute, Moment, Sim};
 use std::sync::Arc;
 
+pub(crate) mod logbook;
 pub mod search;
 pub(crate) mod social;
 pub mod stories;
@@ -138,6 +139,8 @@ pub enum Page {
     Incident(u64),
     /// Search the island's history by resident, place, activity or phrase.
     Search,
+    Logbook,
+    LogbookStory(logbook::Story),
     /// One recorded event with its causes and consequences, by id.
     Event(u64),
     /// The island's longer stories (gifts, favours, feuds, storms...), or
@@ -448,7 +451,10 @@ impl Book {
                 Some(Page::Overview)
             }
             Page::Incident(_) => Some(Page::Incidents),
-            Page::Search | Page::Stories(None) | Page::People => Some(Page::Overview),
+            Page::Search | Page::Stories(None) | Page::People | Page::Logbook => {
+                Some(Page::Overview)
+            }
+            Page::LogbookStory(_) => Some(Page::Logbook),
             Page::Relationships(_) | Page::Pair(_, _) | Page::News(_) => Some(Page::People),
             Page::Stories(Some(who)) | Page::Life { who, .. } => Some(Page::Person(who)),
             Page::Event(_) => Some(Page::Search),
@@ -498,6 +504,8 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
             None => "Incident".into(),
         },
         Page::Search => "Search".into(),
+        Page::Logbook => "Logbook".into(),
+        Page::LogbookStory(_) => "Related stages".into(),
         Page::Stories(None) => "Stories".into(),
         Page::Stories(Some(who)) => format!("Stories with {}", name(who)),
         Page::Life { who, day: None } => format!("{}'s days", name(who)),

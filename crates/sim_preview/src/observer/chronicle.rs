@@ -2,6 +2,7 @@
 //! from an overview of eras and recent notable moments down through seasons,
 //! weeks and days to one moment and the people and place in it. It reads the
 //! shared [`Book`] from the frame and formats only the page on screen.
+mod logbook;
 mod people;
 
 use super::browse::{Pages, Trail};
@@ -39,6 +40,7 @@ pub(crate) struct Chronicle {
     /// The history search, kept while the observer follows causes.
     search: Finder,
     people: people::Browser,
+    logbook: logbook::Browser,
     /// The page drawn last frame, to notice a return to the search.
     shown: Option<Page>,
     /// The resident whose days were last asked of the simulation.
@@ -63,6 +65,8 @@ enum Go {
     Page(Page),
     Resident(Id),
     Place(Id),
+    Vessel(u32),
+    Ferry(Id),
     /// Open this event in the Log at the bottom of the screen.
     Event(u64),
     /// Open a search result on its own page, remembering the row.
@@ -194,6 +198,8 @@ impl Chronicle {
                             Page::Incidents => incidents(ui, d, b, &mut self.query),
                             Page::Incident(id) => incident(ui, d, feed, b, id),
                             Page::Search => search(ui, d, feed, &mut self.search),
+                            Page::Logbook => self.logbook.show(ui, feed),
+                            Page::LogbookStory(story) => logbook::related(ui, feed, story),
                             Page::Event(id) => event(ui, d, feed, id, &self.search),
                             Page::Stories(who) => stories(ui, d, &f.tales, who),
                             Page::Life { who, day } => life(ui, d, feed, b, who, day),
@@ -215,6 +221,8 @@ impl Chronicle {
             }
             Some(Go::Resident(who)) => super::go(v, feed, who),
             Some(Go::Place(room)) => crate::panel::open_room(v, feed, room, Some(40.)),
+            Some(Go::Vessel(serial)) => crate::panel::open_vessel(v, feed, serial),
+            Some(Go::Ferry(room)) => crate::panel::open_ferry_at(v, feed, room),
             Some(Go::Event(id)) => {
                 v.history = true;
                 v.event_back.clear();
@@ -299,6 +307,10 @@ fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
 
 fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<Go> {
     let mut go = None;
+    if ui.link("Island logbook").clicked() {
+        go = Some(Go::Page(Page::Logbook));
+    }
+
     if ui
         .button("People")
         .on_hover_text("Friendships, falling-outs and how news travels")
@@ -775,27 +787,14 @@ fn spans(today: u64) -> [(&'static str, Option<u64>, Option<u64>); 4] {
     ]
 }
 
-/// The history search: a phrase, an optional time range and the newest
-/// matches, each opening its causes and consequences.
-fn search(ui: &mut egui::Ui, d: &Content, feed: &Feed, s: &mut Finder) -> Option<Go> {
-    let mut go = None;
-    let b: &Book = &feed.view.chronicle;
-    let today = b.now / book::DAY;
-    ui.horizontal(|ui| {
-        ui.label("Find");
-        ui.add(
-            egui::TextEdit::singleline(&mut s.query.text)
-                .hint_text("a resident, place, activity or phrase")
-                .desired_width(250.),
-        );
-    });
+fn dates(ui: &mut egui::Ui, query: &mut Query, today: u64) {
     ui.horizontal_wrapped(|ui| {
         ui.weak("When:");
         for (label, from, to) in spans(today) {
-            let on = (s.query.from_day, s.query.to_day) == (from, to);
+            let on = (query.from_day, query.to_day) == (from, to);
             if ui.selectable_label(on, label).clicked() {
-                s.query.from_day = from;
-                s.query.to_day = to;
+                query.from_day = from;
+                query.to_day = to;
             }
         }
     });
@@ -815,11 +814,30 @@ fn search(ui: &mut egui::Ui, d: &Content, feed: &Feed, s: &mut Finder) -> Option
                 *n = shown - 1;
             }
         };
-        day(ui, "From", &mut s.query.from_day, today.saturating_sub(2));
-        day(ui, "to", &mut s.query.to_day, today);
-        if s.query.timed() && ui.small_button("Any time").clicked() {
-            s.query.reset_time();
+        day(ui, "From", &mut query.from_day, today.saturating_sub(2));
+        day(ui, "to", &mut query.to_day, today);
+        if query.timed() && ui.small_button("Any time").clicked() {
+            query.reset_time();
         }
+    });
+}
+
+/// The history search: a phrase, an optional time range and the newest
+/// matches, each opening its causes and consequences.
+fn search(ui: &mut egui::Ui, d: &Content, feed: &Feed, s: &mut Finder) -> Option<Go> {
+    let mut go = None;
+    let b: &Book = &feed.view.chronicle;
+    let today = b.now / book::DAY;
+    ui.horizontal(|ui| {
+        ui.label("Find");
+        ui.add(
+            egui::TextEdit::singleline(&mut s.query.text)
+                .hint_text("a resident, place, activity or phrase")
+                .desired_width(250.),
+        );
+    });
+    dates(ui, &mut s.query, today);
+    ui.horizontal_wrapped(|ui| {
         if !s.query.is_blank()
             && ui
                 .button("Reset search")

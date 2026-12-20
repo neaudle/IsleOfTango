@@ -147,6 +147,7 @@ Capture flags (save a PNG under target/ and exit):
     --watchlist              pin two residents and a room and open the watchlist
     --news-show then|now     show the top help story from where it happened or its resident now
   --capture-chronicle        the island chronicle overview (target/chronicle.png)
+    --chronicle-logbook      show the island logbook
     --chronicle-day          open the latest finished day instead
     --chronicle-incident     open the latest incident (a Lantern Bay surge) instead
     --chronicle-max          run the island at Max speed while it is shown

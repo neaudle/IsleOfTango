@@ -95,6 +95,7 @@ SCENES = {
     # way and its notable moments; the latest finished day; and the overview
     # while the island runs at Max (crates/sim_preview/src/observer/chronicle.rs).
     "chronicle": (42, 12000, ["--capture-chronicle"], "chronicle.png"),
+    "chronicle-logbook": (42, 12000, ["--capture-chronicle", "--chronicle-logbook"], "chronicle.png"),
     "chronicle-day": (42, 12000, ["--capture-chronicle", "--chronicle-day"], "chronicle.png"),
     "chronicle-max": (42, 12000, ["--capture-chronicle", "--chronicle-max"], "chronicle.png"),
     "chronicle-people-village": (42, 43200, ["--capture-chronicle", "--chronicle-people", "village"], "chronicle.png"),

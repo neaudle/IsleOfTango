@@ -42,7 +42,7 @@ impl Query {
         self.from_day = None;
         self.to_day = None;
     }
-    fn in_time(&self, t: Minute) -> bool {
+    pub(crate) fn in_time(&self, t: Minute) -> bool {
         let d = t / DAY;
         self.from_day.is_none_or(|f| d >= f) && self.to_day.is_none_or(|l| d <= l)
     }

@@ -32,6 +32,7 @@ impl Life {
 /// The Chronicle’s Stories, resident days and People snapshot.
 #[derive(Clone, Debug, Default)]
 pub struct Tales {
+    pub(crate) logbook: Arc<super::logbook::Logbook>,
     /// The fullest story of each kind in each week, as `--stories` prints
     /// them, oldest first.
     pub island: Vec<Told>,
@@ -120,6 +121,8 @@ pub fn one_based(story: &str) -> String {
 /// published [`Tales`] only when something can have changed.
 pub(crate) struct TaleCache {
     stories: Stories,
+    logbook: Arc<super::logbook::Logbook>,
+    physical: super::logbook::Reader,
     social: Arc<social::Record>,
     seen: u64,
     lives: Lives,
@@ -136,6 +139,8 @@ impl TaleCache {
     pub(crate) fn new(sim: &Sim) -> Self {
         let mut c = Self {
             stories: Stories::default(),
+            logbook: Arc::default(),
+            physical: super::logbook::Reader::default(),
             social: Arc::default(),
             seen: sim.state().stats.events - sim.state().events.len() as u64,
             lives: Lives::new(sim),
@@ -155,6 +160,7 @@ impl TaleCache {
         self.seen = st.stats.events;
         for e in st.events.iter().skip(st.events.len() - held) {
             self.stories.observe(e);
+            self.physical.observe(&mut self.logbook, sim, e);
             social::Record::observe(&mut self.social, e);
         }
     }
@@ -184,6 +190,7 @@ impl TaleCache {
 
     fn read(&self, sim: &Sim) -> Tales {
         Tales {
+            logbook: self.logbook.clone(),
             island: self.stories.told(sim, None, ISLAND_LIMIT),
             every: self.stories.told(sim, Some(""), EVERY_LIMIT),
             life: self.life_of.map(|who| Life {

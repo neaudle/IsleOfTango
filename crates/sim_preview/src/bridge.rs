@@ -270,6 +270,10 @@ impl Frame {
         })
     }
 
+    pub(crate) fn logbook(&self) -> &crate::chronicle::logbook::Logbook {
+        &self.tales.logbook
+    }
+
     /// A boat outing in words, naming the real boat from this frame's fleet.
     /// The inspector, captions and News all describe a voyage through here.
     pub(crate) fn voyage_caption(&self, d: &Content, voyage: &sim_core::Voyage) -> String {

@@ -1760,7 +1760,9 @@ fn capture(
             watch.news = false;
             v.inspect = false;
             let book = &feed.view.chronicle;
-            if args.iter().any(|s| s == "--chronicle-incident") {
+            if args.iter().any(|s| s == "--chronicle-logbook") {
+                watch.chronicle.open_page(chronicle::Page::Logbook);
+            } else if args.iter().any(|s| s == "--chronicle-incident") {
                 match book.incidents.last() {
                     Some(i) => watch.chronicle.open_page(chronicle::Page::Incident(i.id)),
                     None => {

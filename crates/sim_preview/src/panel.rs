@@ -630,6 +630,32 @@ pub(crate) fn open_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32
     }
 }
 
+pub(crate) fn open_vessel(v: &mut View, feed: &Feed, serial: u32) {
+    let Some(boat) = feed.view.vessels.iter().find(|boat| boat.serial == serial) else {
+        return;
+    };
+    if let Some(crew) = boat.user {
+        select(v, feed, crew);
+        v.follow = true;
+        v.zoom = 30.;
+    } else if let sim_core::Place::Room(room) = boat.place {
+        open_room(v, feed, room, Some(40.));
+    }
+}
+
+pub(crate) fn open_ferry_at(v: &mut View, feed: &Feed, room: usize) {
+    if let Some(sailing) = feed
+        .fleet
+        .live
+        .values()
+        .find(|sailing| sailing.id.service == room)
+    {
+        follow_ferry(v, feed, sailing);
+    } else {
+        open_room(v, feed, room, Some(40.));
+    }
+}
+
 fn time_of_day(minute: u64) -> String {
     format!("{:02}:{:02}", minute / 60 % 24, minute % 60)
 }
