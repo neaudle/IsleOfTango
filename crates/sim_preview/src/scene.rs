@@ -1586,6 +1586,16 @@ pub fn setup(
                     .id();
                 commands.entity(root).add_child(pack);
             }
+            if let Some(bag) = crate::keepsakes::worn(
+                &server,
+                d,
+                p.id,
+                Vec3::new(0., sy - 0.15, sz - 0.2),
+                Vec3::new(-sx - 0.18, sy, sz),
+            ) {
+                let bag = commands.spawn(bag).id();
+                commands.entity(root).add_child(bag);
+            }
             let grip = commands
                 .spawn((
                     crate::activity::Grip(p.id),
@@ -1594,6 +1604,10 @@ pub fn setup(
                 ))
                 .id();
             commands.entity(arm).add_child(grip);
+            let card = commands
+                .spawn(crate::keepsakes::held_card(&server, p.id))
+                .id();
+            commands.entity(grip).add_child(card);
             for (tool, parts) in crate::activity::implements() {
                 let held = commands
                     .spawn((
@@ -2017,6 +2031,15 @@ pub fn setup(
                     Transform::from_xyz(-0.42, 0.78, 0.),
                     Visibility::Hidden,
                 ));
+                if let Some(bag) = crate::keepsakes::worn(
+                    &server,
+                    d,
+                    p.id,
+                    Vec3::new(0., 1.25, -0.22),
+                    Vec3::new(-0.5, 1.335, 0.),
+                ) {
+                    c.spawn(bag);
+                }
                 if !organic {
                     c.spawn((
                         Mesh3d(cube.clone()),
@@ -2107,6 +2130,7 @@ pub fn setup(
                                 Visibility::Inherited,
                             ))
                             .with_children(|grip| {
+                                grip.spawn(crate::keepsakes::held_card(&server, p.id));
                                 for (kind, parts) in crate::activity::implements() {
                                     grip.spawn((
                                         crate::activity::Tool(p.id, kind),

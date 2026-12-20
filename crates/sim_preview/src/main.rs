@@ -18,6 +18,7 @@ mod hand_objects;
 mod household_goods;
 mod infra;
 mod interior;
+mod keepsakes;
 mod kenney;
 mod landmark;
 mod lights;
@@ -296,6 +297,7 @@ fn main() {
             (
                 hand_objects::build,
                 household_goods::build,
+                keepsakes::build,
                 wind_grass::build,
             ),
         )
@@ -340,6 +342,7 @@ fn main() {
                     goods::stock,
                     storage_scenes::groceries,
                     household_goods::stock,
+                    keepsakes::show,
                     wild::fruit_stock,
                 )
                     .chain(),

@@ -36,6 +36,12 @@ pub struct Pose {
     pub tools: usize,
     pub meals: usize,
     pub clothing: usize,
+    /// Trinkets the resident holds (item ids with a count above zero), and
+    /// how many postcards sent to them they keep.
+    pub trinkets: Vec<usize>,
+    pub cards: usize,
+    /// Carrying someone else's postcard to its addressee.
+    pub postcard: bool,
     pub start: u64,
     pub end: u64,
     pub path: Vec<Id>,
@@ -231,6 +237,30 @@ impl Frame {
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal") + s.potluck_portions(p.id),
                     clothing: held(&s.state().data, &a.inventory, "clothing"),
+                    trinkets: a
+                        .inventory
+                        .iter()
+                        .enumerate()
+                        .filter(|(k, n)| {
+                            n.count > 0
+                                && s.state()
+                                    .data
+                                    .items
+                                    .get(*k)
+                                    .is_some_and(|i| i.category == "trinket")
+                        })
+                        .map(|(k, _)| k)
+                        .collect(),
+                    cards: s
+                        .things()
+                        .iter()
+                        .filter(|t| {
+                            t.owner == sim_core::Owner::Person(p.id)
+                                && t.place == sim_core::Place::Carried(p.id)
+                                && s.state().data.thing_kinds[t.kind].key == "postcard"
+                        })
+                        .count(),
+                    postcard: a.postcard.is_some(),
                     start: a.start,
                     end: a.end,
                     path: if a.act == Act::Travel {

@@ -286,8 +286,11 @@ tote, whale vertebra, glass float. Front row: driftwood burl, urchin test,
 postcard, ptarmigan feather, chiton plate, agate pebble.
 
 The two bags are personal containers, the postcard is a keepsake thing kind
-and the rest are trinkets. Nothing in the preview draws any of them yet: no
-code loads `models/tango/keepsakes/`. Same rules as the food batch (one mesh,
+and the rest are trinkets. `crates/sim_preview/src/keepsakes.rs` places
+them: each trinket on the shelf of its owner's home peg rail (by the door),
+a received postcard stood up behind the urchin there, a carried postcard in
+the carrier's hand, and each bag on its owner's back or side while away and
+on the floor under the coats when home. Same rules as the food batch (one mesh,
 origin at the floor centre, front on +Z, metallic 0, roughness 0.9, at most
 150 triangles). The glass float, urchin test and agate are smooth-shaded
 lathes; the rest is flat. The organic pieces (burl, float, urchin, chiton,
