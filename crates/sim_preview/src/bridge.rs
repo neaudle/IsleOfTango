@@ -93,6 +93,8 @@ pub struct Frame {
     pub total: u64,
     pub poses: Vec<Pose>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
+    /// Item and place of each workplace-owned tool that `work_tools` draws.
+    pub work_tools: Vec<(usize, sim_core::Place)>,
     pub events: Vec<Event>,
     pub boat_assists: Vec<sim_core::BoatAssist>,
     pub workshop_news: Option<sim_core::Moment>,
@@ -312,6 +314,16 @@ impl Frame {
             })
             .cloned()
             .collect();
+        let work_tools = s
+            .things()
+            .iter()
+            .filter(|thing| matches!(thing.owner, sim_core::Owner::Workplace(_)))
+            .filter_map(|thing| {
+                let item = thing.item?;
+                crate::work_tools::drawn(&s.state().data.items[item].key)
+                    .then_some((item, thing.place))
+            })
+            .collect();
         for thing in &workshop_drills {
             if let (sim_core::Place::Carried(i), sim_core::Owner::Workplace(workshop)) =
                 (thing.place, thing.owner)
@@ -360,6 +372,7 @@ impl Frame {
             total: s.state().stats.events,
             poses,
             workshop_drills,
+            work_tools,
             events,
             boat_assists: s.state().boat_assists.values().cloned().collect(),
             workshop_news: s

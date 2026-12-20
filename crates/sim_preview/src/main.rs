@@ -46,6 +46,7 @@ mod water;
 mod why;
 mod wild;
 mod wind_grass;
+mod work_tools;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
@@ -301,6 +302,7 @@ fn main() {
                 household_goods::build,
                 keepsakes::build,
                 wind_grass::build,
+                work_tools::build,
             ),
         )
         .add_systems(
@@ -354,6 +356,7 @@ fn main() {
                     household_goods::stock,
                     keepsakes::show,
                     wild::fruit_stock,
+                    work_tools::show,
                 )
                     .chain(),
                 ambient::fly,

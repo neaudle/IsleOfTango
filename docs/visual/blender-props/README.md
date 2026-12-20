@@ -349,9 +349,12 @@ rack, gaff pole, clam rake, garden fork, wheel barrow. Front row: groundfish
 net, anvil stand, bellows, fish basket, shell bucket, signal lamp, and the
 kelp knife lying in front.
 
-The game has more than 100 tool items in `content/items/tools/` and none is
-drawn; these twelve cover the main workplaces, two each. Nothing in the
-preview loads `models/tango/tools/` yet. Same rules as batch 1 (one mesh,
+The game has more than 100 tool items in `content/items/tools/`; these twelve, the first drawn, cover the main workplaces, two each. `work_tools.rs`
+sets each one out in its workplace room while the workplace owns one (the
+registry tool `bootstrap` hangs in that room's cabinet): carried tools leave
+their spot, and a worn-out tool is gone until a new one is made. The anvil,
+bellows and drying rack stay shown while in use. The kelp knife lies on the
+first bench at 1.5x so it reads. Same rules as batch 1 (one mesh,
 origin at the floor centre of the bounding box, front on +Z, metallic 0,
 roughness 0.9, at most 250 triangles); all flat-shaded. Each is fitted to its
 documented size at the end of its build. Sizes are width x depth x height in
