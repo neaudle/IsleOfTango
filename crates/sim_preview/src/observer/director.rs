@@ -13,7 +13,7 @@ use sim_core::{Act, Event, Payload, Place};
 use sim_preview::incidents::salt_pickup;
 
 #[derive(Clone, Copy)]
-enum Subject {
+pub(super) enum Subject {
     Resident(usize),
     Site(usize),
 }
@@ -164,6 +164,26 @@ pub(super) fn live_resident(frame: &Frame, event: &Event) -> Option<usize> {
     }
 }
 
+pub(super) fn story_candidates(frame: &Frame) -> impl Iterator<Item = &Event> {
+    let salt = frame.missed_freight.as_ref().map(|miss| {
+        miss.serving
+            .as_ref()
+            .or(miss.delivery.as_ref())
+            .or(miss.pickup.as_ref())
+            .or(miss.shift.as_ref())
+            .unwrap_or(&miss.delay)
+    });
+    news::filter_stories(&frame.events, Some(news::Section::Highlights), |event| {
+        sim_preview::incidents::salt_owns_event(frame.missed_freight.as_ref(), event)
+    })
+    .map(|(_, event)| event)
+    .chain(salt)
+}
+
+pub(super) fn story_subject(frame: &Frame, event: &Event) -> (Cue, Subject) {
+    Episode::read(frame, event)
+}
+
 #[derive(Default)]
 pub(super) struct Director {
     episode: Option<Episode>,
@@ -182,22 +202,7 @@ impl Director {
         let newest = frame.events.first().map(|e| e.id);
         if self.scanned != newest {
             self.scanned = newest;
-            self.candidates =
-                news::filter_stories(&frame.events, Some(news::Section::Highlights), |event| {
-                    sim_preview::incidents::salt_owns_event(frame.missed_freight.as_ref(), event)
-                })
-                .map(|(_, e)| e.clone())
-                .collect();
-            if let Some(miss) = &frame.missed_freight {
-                let stage = miss
-                    .serving
-                    .as_ref()
-                    .or(miss.delivery.as_ref())
-                    .or(miss.pickup.as_ref())
-                    .or(miss.shift.as_ref())
-                    .unwrap_or(&miss.delay);
-                self.candidates.push(stage.clone());
-            }
+            self.candidates = story_candidates(frame).cloned().collect();
         }
         if let Some(episode) = &mut self.episode {
             let (cue, subject) = Episode::read(frame, &episode.event);

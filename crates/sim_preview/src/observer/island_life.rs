@@ -139,12 +139,16 @@ pub(super) fn window(ctx: &egui::Context, feed: &Feed, v: &mut View, watch: &mut
     let d = &feed.data;
     let mut open = true;
     let mut go = None;
+    let mut watch_now = None;
     let height = (ctx.content_rect().height() * 0.55).clamp(145., 460.);
     egui::Window::new("Island life")
         .open(&mut open)
         .default_pos([16., 112.])
         .default_width(440.)
         .show(ctx, |ui| {
+            ui.collapsing("What can I watch now?", |ui| {
+                watch_now = super::watch_now::links(ui, feed);
+            });
             ui.horizontal_wrapped(|ui| {
                 for section in Section::ALL {
                     ui.selectable_value(&mut overview.section, section, section.label());
@@ -224,7 +228,16 @@ pub(super) fn window(ctx: &egui::Context, feed: &Feed, v: &mut View, watch: &mut
                 });
         });
     watch.island_life.open = open;
-    if let Some(destination) = go {
+    if let Some(target) = watch_now {
+        use crate::navigation::{self, Source};
+        navigation::go(
+            v,
+            feed,
+            watch,
+            finder::destination(target, Action::Locate),
+            Source::WatchActivity,
+        );
+    } else if let Some(destination) = go {
         visit(watch, v, feed, destination);
     }
 }
@@ -438,6 +451,24 @@ mod tests {
         assert_eq!(watch.chronicle.page(), Page::Event(41));
         assert_eq!(watch.island_life.section, Section::Households);
         assert_eq!(feed.view.speed, 0);
+
+        view.quiet_ui = true;
+        view.follow = true;
+        watch.auto = true;
+        watch.island_life.open(Section::Work);
+        crate::navigation::go(
+            &mut view,
+            &feed,
+            &mut watch,
+            finder::destination(Target::Resident(resident), Action::Locate),
+            crate::navigation::Source::WatchActivity,
+        );
+        assert_eq!(view.aim, crate::location(&feed, resident));
+        assert!(view.quiet_ui);
+        assert!(!view.inspect && !view.follow && !watch.auto && !watch.island_life.open);
+        assert!(crate::navigation::back(&mut view, &feed, &mut watch));
+        assert!(watch.island_life.open);
+        assert_eq!(watch.island_life.section, Section::Work);
 
         let mut watched = Sim::new(42, VILLAGE);
         let mut control = Sim::new(42, VILLAGE);

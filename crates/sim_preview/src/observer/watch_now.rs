@@ -1,0 +1,131 @@
+//! A short, read-only list drawn from the same frame as the island.
+use super::{director, news};
+use crate::{activity, bridge::Feed, finder::Target};
+use bevy_egui::egui;
+use sim_core::{Act, Event, Payload};
+
+type StoryLink<'a> = ((u8, u64), &'a Event, Target, usize);
+
+pub(super) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
+    let (d, frame) = (&feed.data, &feed.view);
+    let mut next = None;
+    let mut rooms = Vec::new();
+    let mut live_story: Option<StoryLink<'_>> = None;
+    let mut recent_story: Option<StoryLink<'_>> = None;
+    for event in director::story_candidates(frame) {
+        let (cue, subject) = director::story_subject(frame, event);
+        let live = cue.live
+            && !(event.kind == "home" && matches!(event.payload, Payload::BoatAssist { .. }));
+        let target = match (live, subject) {
+            (true, director::Subject::Resident(who)) => Target::Resident(who),
+            (true, director::Subject::Site(room)) => Target::Place(room),
+            (false, _) => Target::Place(news::place(event)),
+        };
+        let room = match target {
+            Target::Resident(who) => frame.poses.get(who).map(|pose| pose.room),
+            Target::Place(room) => Some(room),
+        };
+        let Some(room) = room.filter(|room| *room < d.rooms.len()) else {
+            continue;
+        };
+        let rank = (cue.priority, cue.event);
+        let slot = if live {
+            &mut live_story
+        } else if frame.minute.saturating_sub(event.time) <= 90 {
+            &mut recent_story
+        } else {
+            continue;
+        };
+        if slot.as_ref().is_none_or(|(old, ..)| rank > *old) {
+            *slot = Some((rank, event, target, room));
+        }
+    }
+
+    if let Some((_, event, target, room)) = live_story {
+        rooms.push(room);
+        let caption = match target {
+            Target::Resident(who) => {
+                format!("{} {}", d.people[who].name, news::doing(d, frame, who))
+            }
+            Target::Place(_) => news::sentence(d, event),
+        };
+        if ui.link(format!("Live · {caption}")).clicked() {
+            next = Some(target);
+        }
+    }
+
+    // Offer one of each activity, rotating among eligible subjects every half
+    // hour of island time. Every row is still checked against the current frame.
+    let mut routines = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    for person in d.active_residents().filter(|p| p.machine.is_none()) {
+        let who = person.id;
+        let Some(pose) = frame.poses.get(who) else {
+            continue;
+        };
+        if frame.minute < pose.start || frame.minute >= pose.end {
+            continue;
+        }
+        let kind = if frame
+            .parcels
+            .iter()
+            .any(|parcel| parcel.carrier == Some(who) && !parcel.returning)
+        {
+            0
+        } else {
+            match pose.act {
+                Act::Eat if activity::at_table(d, pose) => 1,
+                Act::Work if pose.bench.is_some() || pose.duty.is_some() => 2,
+                Act::Talk if pose.partner.is_some() => 3,
+                _ => continue,
+            }
+        };
+        routines[kind].push((who, pose.room));
+    }
+    let rotation = (frame.minute / 30) as usize;
+    for index in 0..routines.len() {
+        let kind = (rotation + index) % routines.len();
+        let candidates = &routines[kind];
+        if candidates.is_empty() || rooms.len() == 3 {
+            continue;
+        }
+        let offset = rotation % candidates.len();
+        let Some(&(who, room)) = candidates[offset..]
+            .iter()
+            .chain(&candidates[..offset])
+            .find(|(_, room)| !rooms.contains(room))
+        else {
+            continue;
+        };
+        rooms.push(room);
+        let doing = if kind == 0 {
+            format!("is carrying a parcel through {}", d.rooms[room].name)
+        } else {
+            news::doing(d, frame, who)
+        };
+        if ui
+            .push_id(who, |ui| {
+                ui.link(format!("Live · {} {doing}", d.people[who].name))
+            })
+            .inner
+            .clicked()
+        {
+            next = Some(Target::Resident(who));
+        }
+    }
+
+    if let Some((_, event, target, room)) =
+        recent_story.filter(|(_, _, _, room)| !rooms.contains(room))
+    {
+        let caption = news::sentence(d, event);
+        if ui
+            .link(format!("Recent · {caption}"))
+            .on_hover_text(format!("See {} as it looks now", d.rooms[room].name))
+            .clicked()
+        {
+            next = Some(target);
+        }
+    } else if rooms.is_empty() {
+        ui.weak("Nothing to watch here right now.");
+    }
+    next
+}

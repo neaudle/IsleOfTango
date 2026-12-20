@@ -20,6 +20,7 @@ mod news;
 mod road_story;
 mod salt_story;
 mod shot;
+mod watch_now;
 mod watchlist;
 
 /// The news feed's headlines for these events, as the panel words them.

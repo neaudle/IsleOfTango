@@ -95,6 +95,7 @@ pub(crate) enum Source {
     Find,
     News(Shown),
     IslandLife,
+    WatchActivity,
     Chart,
 }
 
@@ -129,6 +130,7 @@ pub(crate) fn go(
     }
 
     jump(v, watch, |v, watch| {
+        let watching = matches!(source, Source::WatchActivity);
         match source {
             Source::Scene => {}
             Source::Find => {
@@ -140,9 +142,15 @@ pub(crate) fn go(
                 watch.island_life.open = false;
                 v.quiet_ui = false;
             }
+            Source::WatchActivity => watch.island_life.open = false,
             Source::Chart => v.atlas = false,
         }
         show(v, feed, watch, target);
+        if watching {
+            v.inspect = false;
+            v.atlas = false;
+            v.floor = usize::from(v.aim.y > 1.);
+        }
     });
 }
 
