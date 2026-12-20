@@ -103,6 +103,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-freight STAGE    depot truck at loading, loaded, stalled, roadside-help, return, or delivered
   --capture-freight-routes STAGE
                              Bay freight routes at both-routes, detour, or shed-road
+  --freight-supper BRANCH    Sill House supper (delivered or missed)
   --capture-market-salt STAGE
                              market salt at on-time, waiting, collected, reopened, serving, or no-salt
   --capture-jetty-survey STAGE  frame Jetty’s flight, the open ferry, or the shore crew (flight, open, shore)

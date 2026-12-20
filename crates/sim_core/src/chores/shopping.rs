@@ -38,6 +38,40 @@ impl Sim {
             .then_some(market)
     }
 
+    pub(crate) fn sill_pottage(&self, i: Id) -> Option<&Chore> {
+        let home = self.s.data.people[i].home;
+        (self.s.data.rooms[home].key == "alder-sill-house")
+            .then(|| {
+                self.s
+                    .data
+                    .chores
+                    .iter()
+                    .find(|c| c.key == "cook-kelp-pottage")
+            })
+            .flatten()
+    }
+
+    /// The empty counter is relevant only if salt is the ingredient missing
+    /// from this household's pottage.
+    pub(crate) fn sill_supper_delay(&self, i: Id) -> Option<u64> {
+        let pottage = self.sill_pottage(i)?;
+        let salt = self.alder_salt_needed(i)?;
+        let home = self.s.data.people[i].home;
+        let counter = self.salt_counter()?;
+        let miss = self.s.missed_freight.as_ref()?;
+        if miss.delivery.is_some()
+            || miss.supper.is_some()
+            || counter.bags != 0
+            || pottage
+                .consumes
+                .iter()
+                .any(|c| c.item_id != salt && self.stores_of(home, c.item_id) < c.count)
+        {
+            return None;
+        }
+        Some(miss.delay.id)
+    }
+
     /// What the household would buy: whatever it found missing, then a staple
     /// or a store that has run out. Private to the household: it is what the
     /// kitchen says, not what the shelf holds.

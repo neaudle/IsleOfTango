@@ -65,6 +65,8 @@ pub struct MissedFreight {
     pub delivery: Option<Event>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub serving: Option<Event>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supper: Option<Event>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -409,6 +411,7 @@ impl Sim {
             pickup: None,
             delivery: None,
             serving: None,
+            supper: None,
         });
         self.drop_order(i);
         self.start(i, Wait, line.depot, RETRY_MINUTES);
@@ -560,6 +563,72 @@ impl Sim {
             sim.s.container_inventory[run.cabinet][run.part].count = room;
         }
         sim.write_orders();
+        sim
+    }
+
+    /// Matched Preview starts as the clerk collects salt and Nessa waits
+    /// at the Market for the afternoon shop.
+    pub fn freight_supper_scene(seed: u64, missed: bool) -> Self {
+        let mut sim = Self::new(seed, VILLAGE);
+        sim.advance(5 * 1440 + 12 * 60 + 30);
+        let run = sim.shop_run().expect("Market freight route");
+        let clerk = sim.station_keeper(&run).expect("Market clerk");
+        let nessa = sim
+            .s
+            .data
+            .people
+            .iter()
+            .position(|p| p.name == "Nessa Sill")
+            .expect("Sill House shopper");
+        let home = sim.s.data.people[nessa].home;
+        let (mut state, mut agents) = sim.snapshot();
+        state.freight_truck_unavailable = missed;
+        state.container_inventory[run.shelf][run.part].count = 0;
+        for (i, room, wait) in [(clerk, run.depot, 1), (nessa, run.station, 40)] {
+            let a = &mut agents[i];
+            a.room = room;
+            a.target = room;
+            a.act = Wait;
+            a.start = state.clock.now;
+            a.end = state.clock.now + wait;
+            a.plan = None;
+            a.seat = None;
+            a.partner = None;
+            a.task = None;
+            a.chore_run = None;
+        }
+        agents[nessa].inventory[run.part].count = 0;
+        agents[nessa].hunger = 0;
+        agents[nessa].fatigue = 100;
+        agents[nessa].money = agents[nessa].money.max(20);
+        let mut sim = Self::restore(state, agents).expect("valid supper start");
+        for bin in [sim.larder(home), sim.cupboard(home)].into_iter().flatten() {
+            for (item, stock) in sim
+                .s
+                .data
+                .items
+                .iter()
+                .zip(&mut sim.s.container_inventory[bin])
+            {
+                if item.category == "meal" || item.key == SHOP_GOOD {
+                    stock.count = 0;
+                }
+            }
+        }
+        for key in ["dried-kelp", "smoked-fish", "rye-flour", "stove-wood"] {
+            let item = sim.s.data.item_id(key).expect("supper ingredient");
+            if sim.stores_of(home, item) == 0 {
+                sim.stow_stores(home, item, 1);
+            }
+        }
+        sim.write_order(run);
+        if sim.reserve_for_order(clerk) {
+            let end = sim.get(clerk).end;
+            sim.s.clock.queue.remove(&(end, clerk));
+            if !sim.begin_freight_loading(clerk) {
+                sim.s.clock.schedule(end, clerk);
+            }
+        }
         sim
     }
 

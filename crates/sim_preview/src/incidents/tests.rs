@@ -81,6 +81,7 @@ fn freight_incident_targets() {
         pickup: None,
         delivery: None,
         serving: None,
+        supper: None,
     };
     let salt = salt_story(&miss, &fleet, |_| None).unwrap();
     assert_eq!(salt.story.status, Status::Live);

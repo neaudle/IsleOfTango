@@ -1748,3 +1748,112 @@ fn default_island_roadside_recovery() {
     }
     panic!("Expected a recovered default-island truck within four days");
 }
+
+#[test]
+fn market_salt_load_changes_sill_house_supper() {
+    for missed in [false, true] {
+        let mut sim = Sim::new(42, VILLAGE);
+        let run = sim.shop_run().unwrap();
+        let opening = sim.stock(run.cabinet, run.part);
+        set_units(&mut sim, run.shelf, run.part, 0);
+        sim.s.freight_truck_unavailable = missed;
+        sim.write_orders();
+        let order = sim.order_line(&run).unwrap().0;
+        let clerk = arrive_for_salt(&mut sim, &run);
+        if missed {
+            assert_eq!(sim.s.missed_freight.as_ref().unwrap().order, order.number());
+            assert_eq!(sim.stock(run.cabinet, run.part), opening);
+        } else {
+            let aboard = sim.s.orders[order.0].batch;
+            assert_eq!(aboard + sim.stock(run.cabinet, run.part), opening);
+            assert!(aboard > SHOP_BATCH);
+            let start = sim.s.clock.now;
+            for minute in start + 1..=start + 180 {
+                sim.advance(minute);
+                if sim.s.orders[order.0].filled.is_some() {
+                    break;
+                }
+            }
+            assert!(
+                sim.s.orders[order.0].filled.is_some(),
+                "truck driven by {clerk} arrives"
+            );
+            assert_eq!(sim.s.orders[order.0].batch, 0);
+            assert_eq!(sim.stock(run.shelf, run.part), aboard);
+        }
+
+        let i = sim
+            .s
+            .data
+            .people
+            .iter()
+            .position(|p| p.name == "Nessa Sill")
+            .unwrap();
+        let home = sim.s.data.people[i].home;
+        let recipe = |sim: &Sim, key| sim.s.data.chores.iter().position(|c| c.key == key).unwrap();
+        let shop = recipe(&sim, "buy-groceries");
+        let store = recipe(&sim, "put-away-shopping");
+        let pottage = recipe(&sim, "cook-kelp-pottage");
+        let porridge = recipe(&sim, "cook-fish-porridge");
+        for bin in [sim.larder(home), sim.cupboard(home)].into_iter().flatten() {
+            for stock in &mut sim.s.container_inventory[bin] {
+                stock.count = 0;
+            }
+        }
+        for key in ["smoked-fish", "rye-flour", "dried-kelp", "stove-wood"] {
+            let item = sim.s.data.item_id(key).unwrap();
+            assert_eq!(sim.stow_stores(home, item, 1), 0);
+        }
+        // Isolate the consumer step at supper time following the freight replay.
+        sim.s.clock.now = if missed { 17 * 60 } else { 5 * 1440 + 17 * 60 };
+        sim.edit(i).money = 100;
+        sim.edit(i).hunger = 100;
+        sim.edit(i).fatigue = 100;
+        let run_chore = |sim: &mut Sim, at, chore| {
+            sim.begin_chore(
+                i,
+                Plan {
+                    act: Personal,
+                    chore: Some(chore),
+                    ..supply_plan(at)
+                },
+            );
+            sim.progress_chore(i, chore, 60);
+        };
+        stand_in(&mut sim, i, run.station);
+        let shelf = sim.stock(run.shelf, run.part);
+        run_chore(&mut sim, run.station, shop);
+        let sold = usize::from(!missed);
+        assert_eq!(sim.stock(run.shelf, run.part) + sold, shelf);
+        assert_eq!(sim.carried_count(i, run.part), sold);
+        stand_in(&mut sim, i, home);
+        if sold > 0 {
+            run_chore(&mut sim, home, store);
+        }
+        assert_eq!(sim.stores_of(home, run.part), sold);
+        let expected = if missed { porridge } else { pottage };
+        assert_eq!(
+            sim.chore_offers(i)
+                .into_iter()
+                .find(|offer| sim.s.data.chores[offer.chore].kind == "cook")
+                .map(|offer| offer.chore),
+            Some(expected)
+        );
+        run_chore(&mut sim, home, expected);
+        assert_eq!(sim.stores_of(home, run.part), 0);
+        let dish = sim.s.data.chores[expected].produces[0].item_id;
+        assert_eq!(sim.stores_of(home, dish), 3);
+        if missed {
+            let supper = sim
+                .s
+                .missed_freight
+                .as_ref()
+                .unwrap()
+                .supper
+                .as_ref()
+                .unwrap();
+            assert_eq!(supper.actor, i);
+            assert_eq!(supper.kind, "supper cooked");
+        }
+    }
+}

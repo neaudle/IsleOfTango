@@ -45,6 +45,7 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, miss: &Misse
         let mut steps: Vec<_> = [
             Some(&miss.delay),
             miss.shift.as_ref(),
+            miss.supper.as_ref(),
             miss.pickup.as_ref(),
             miss.delivery.as_ref(),
             miss.serving.as_ref(),

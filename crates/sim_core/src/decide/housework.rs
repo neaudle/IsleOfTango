@@ -81,12 +81,15 @@ impl Sim {
             let has_gear = |sim: &Sim| c.needs.iter().all(|f| sim.find_equipment(i, f).is_some());
             let (room, peer, need): (Id, Option<Id>, i32) = match c.kind.as_str() {
                 "cook" => {
+                    let substitute = c.key == "cook-fish-porridge"
+                        && matches!(minute / 60, 13..=19)
+                        && self.sill_supper_delay(i).is_some();
                     let wanted = (members * 2).saturating_sub(ready);
                     if wanted == 0
                         || up.dishes >= 12
                         || !self.can_supply(home, c)
-                        || !has_gear(self)
-                        || (!at_home && !self.at_hand(i, &c.needs))
+                        || (!substitute
+                            && (!has_gear(self) || (!at_home && !self.at_hand(i, &c.needs))))
                     {
                         continue;
                     }
@@ -101,10 +104,23 @@ impl Sim {
                         (true, 1) => EMPTY_LARDER_BOOST / 2,
                         _ => 0,
                     };
+                    let preferred =
+                        self.sill_pottage(i).is_some_and(|pot| pot.key == c.key) || substitute;
+                    let preference = if substitute {
+                        140
+                    } else if preferred {
+                        40
+                    } else {
+                        0
+                    };
                     (
                         home,
                         None,
-                        wanted as i32 * 12 + if near_meal { 18 } else { 0 } + a.hunger / 12 + boost,
+                        wanted as i32 * 12
+                            + if near_meal { 18 } else { 0 }
+                            + a.hunger / 12
+                            + boost
+                            + preference,
                     )
                 }
                 "sweep" => {
@@ -127,10 +143,14 @@ impl Sim {
                     (home, None, 30 + 12 * lying as i32)
                 }
                 "store" => {
-                    if !at_home || self.carried_stores(i).is_empty() {
+                    let carrying_salt_home = self.sill_pottage(i).is_some()
+                        && data
+                            .item_id("coarse-salt")
+                            .is_some_and(|salt| self.carried_count(i, salt) > 0);
+                    if (!at_home && !carrying_salt_home) || self.carried_stores(i).is_empty() {
                         continue;
                     }
-                    (home, None, 120)
+                    (home, None, if carrying_salt_home { 280 } else { 120 })
                 }
                 "mend" => {
                     if self.worn_things(i, 50).is_empty()
@@ -177,27 +197,39 @@ impl Sim {
                             continue;
                         }
                     }
-                    let list = self.shopping_list(i);
-                    let Some(first) = list.first() else { continue };
-                    if matches!(data.rooms[room].key.as_str(), "bay-market" | "alder-pantry")
-                        && (self.specialty_shop_open(room) == Some(false)
-                            || !self.market_has_wanted(room, &list))
+                    if data.rooms[room].key == "bay-market"
+                        && self.sill_pottage(i).is_some()
+                        && let Some(salt) = self.alder_salt_needed(i)
+                        && self.specialty_shop_open(room) == Some(true)
+                        && self.market_has_wanted(room, &[Wanted::Item(salt)])
+                        && a.money >= self.price_of(&Wanted::Item(salt))
+                        && self.personal_item_count(i) < self.carried_capacity(i).max(4)
                     {
-                        continue;
+                        let walk = self.travel_minutes(i, a.room, room);
+                        (room, None, 190 - walk as i32 / 2)
+                    } else {
+                        let list = self.shopping_list(i);
+                        let Some(first) = list.first() else { continue };
+                        if matches!(data.rooms[room].key.as_str(), "bay-market" | "alder-pantry")
+                            && (self.specialty_shop_open(room) == Some(false)
+                                || !self.market_has_wanted(room, &list))
+                        {
+                            continue;
+                        }
+                        let price = self.price_of(first);
+                        if a.money < price || (list.len() < 2 && a.lacks.is_none()) {
+                            continue;
+                        }
+                        // A resident with a neighbour who has it to lend would
+                        // rather ask than pay, some of the time.
+                        if matches!(first, Wanted::Function(_))
+                            && self.lender_for(i, first).is_some()
+                            && draw(self.s.seed, i, day * 5 + 1) % 100 < 50 + p.community as u64 / 2
+                        {
+                            continue;
+                        }
+                        (room, None, 25 + 10 * list.len().min(5) as i32)
                     }
-                    let price = self.price_of(first);
-                    if a.money < price || (list.len() < 2 && a.lacks.is_none()) {
-                        continue;
-                    }
-                    // A resident with a neighbour who has it to lend would
-                    // rather ask than pay, some of the time.
-                    if matches!(first, Wanted::Function(_))
-                        && self.lender_for(i, first).is_some()
-                        && draw(self.s.seed, i, day * 5 + 1) % 100 < 50 + p.community as u64 / 2
-                    {
-                        continue;
-                    }
-                    (room, None, 25 + 10 * list.len().min(5) as i32)
                 }
                 "borrow" => {
                     let Some((Lack::Function(f), _)) = &a.lacks else {

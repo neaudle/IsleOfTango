@@ -515,6 +515,18 @@ fn main() {
         }
         let sim = sim_core::Sim::restore(state, agents).expect("opening gangway scenario");
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(branch) = arg_after(&given, "--freight-supper") {
+        let missed = match branch {
+            "delivered" => false,
+            "missed" => true,
+            _ => {
+                eprintln!("Use --freight-supper delivered or --freight-supper missed");
+                std::process::exit(2);
+            }
+        };
+        let sim = sim_core::Sim::freight_supper_scene(seed, missed);
+        let start = sim.state().clock.now;
+        Feed::from_sim(seed, sim, start)
     } else if let Some(stage) = arg_after(&given, "--capture-market-salt") {
         let mut sim = sim_core::Sim::new(seed, sim_core::VILLAGE);
         let (mut state, agents) = sim.snapshot();
