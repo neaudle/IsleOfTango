@@ -1420,8 +1420,7 @@ pub fn panel(
                 if !txt.is_empty() {
                     txt.push_str(" · ");
                 }
-                let activity =
-                    transit_activity(&feed, i).unwrap_or_else(|| why::act_word(a.act));
+                let activity = transit_activity(&feed, i).unwrap_or_else(|| why::act_word(a.act));
                 txt.push_str(activity)
             }
             label(

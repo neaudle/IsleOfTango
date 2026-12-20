@@ -402,19 +402,10 @@ mod tests {
             assert_eq!(exchange(&social(action, false), "Ana", "May"), no);
         }
         for (topic, expected) in [
-            (
-                "try rye",
-                "May accepted Ana’s offer to help.",
-            ),
-            (
-                "check grounding",
-                "May accepted Ana’s offer to help.",
-            ),
+            ("try rye", "May accepted Ana’s offer to help."),
+            ("check grounding", "May accepted Ana’s offer to help."),
             ("   ", "May accepted Ana’s offer to help."),
-            (
-                "inspect May’s Relay",
-                "May accepted Ana’s offer to help.",
-            ),
+            ("inspect May’s Relay", "May accepted Ana’s offer to help."),
         ] {
             let mut offer = social("offer help", true);
             offer.detail = format!("offer help about {topic}|internal");
@@ -511,7 +502,8 @@ mod tests {
         let welcome = filter_stories(&frame.events, Some(Section::Highlights))
             .map(|(_, event)| event)
             .find(|event| {
-                event.system == "visit" && event.kind == "welcomed"
+                event.system == "visit"
+                    && event.kind == "welcomed"
                     && sentence(&sim.state().data, event)
                         .contains("Ana Li welcomed Pia Vale at the Cafe in Kettle Reach")
             })
@@ -519,7 +511,8 @@ mod tests {
         assert_eq!(welcome.parents.len(), 2);
         let arrivals = filter_stories(&frame.events, Some(Section::Arrivals))
             .filter(|(_, event)| {
-                event.system == "visit" && event.kind == "arrived"
+                event.system == "visit"
+                    && event.kind == "arrived"
                     && welcome.parents.contains(&event.id)
             })
             .count();

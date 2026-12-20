@@ -149,7 +149,11 @@ impl Frame {
         // Keep the exact arrivals behind recent visit welcomes. At busy
         // population sizes the first arrival can fall out of the 384-row tail.
         let mut visit_parents = Vec::new();
-        for event in events.iter().filter(|e| e.system == "visit" && e.kind == "welcomed").take(4) {
+        for event in events
+            .iter()
+            .filter(|e| e.system == "visit" && e.kind == "welcomed")
+            .take(4)
+        {
             visit_parents.extend(event.parents.iter().copied());
         }
         visit_parents.retain(|id| !events.iter().any(|event| event.id == *id));

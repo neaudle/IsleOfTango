@@ -182,7 +182,10 @@ fn seed_42_tracks_only_actual_sea_transit_in_both_directions() {
     assert!(outbound && inbound && ashore);
     for (minute, person) in legs {
         let feed = Feed::at(42, minute);
-        assert_eq!(crate::panel::transit_activity(&feed, person), Some("Sailing"));
+        assert_eq!(
+            crate::panel::transit_activity(&feed, person),
+            Some("Sailing")
+        );
         assert!(!sample_pose(&feed, person).2, "no walking gait aboard");
     }
 }
