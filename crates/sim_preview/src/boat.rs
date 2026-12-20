@@ -5,26 +5,12 @@ use crate::{
     scene::color,
 };
 use bevy::prelude::*;
-use sim_core::{Act, Content, Portal};
 
 #[derive(Component)]
 pub(crate) struct Skiff(usize);
 
 #[derive(Component)]
 pub(crate) struct Wake;
-
-fn on_leg(d: &Content, a: &Pose) -> bool {
-    if a.act != Act::Travel {
-        return false;
-    }
-    let from = &d.rooms[a.room];
-    let to = &d.rooms[a.target];
-    (matches!(from.portal, Portal::Sea) && from.parent == a.target)
-        || (matches!(to.portal, Portal::Sea) && to.parent == a.room)
-}
-pub(crate) fn on_sea_leg(d: &Content, a: &Pose) -> bool {
-    a.boat.is_some() && (on_leg(d, a) || matches!(d.rooms[a.room].portal, Portal::Sea))
-}
 
 /// Display berths at a shared offshore room. Use the same offset at the
 /// end of the approach so hulls and their sailors stay together.
@@ -106,9 +92,10 @@ pub fn build(
             });
     }
 }
-fn display(d: &Content, a: &Pose) -> (bool, bool) {
-    let afloat = on_sea_leg(d, a);
-    (afloat, afloat && on_leg(d, a))
+/// The hull shows while the kernel has the resident out in a boat, and
+/// leaves a wake only on the legs between mooring and water.
+fn display(a: &Pose) -> (bool, bool) {
+    a.voyage.map_or((false, false), |v| (true, v.underway()))
 }
 
 pub fn update(
@@ -117,7 +104,7 @@ pub fn update(
     mut wakes: Query<&mut Visibility, (With<Wake>, Without<Skiff>)>,
 ) {
     for (Skiff(i), children, mut tr, mut vis) in &mut boats {
-        let (afloat, making_wake) = display(&feed.data, &feed.view.poses[*i]);
+        let (afloat, making_wake) = display(&feed.view.poses[*i]);
         *vis = if afloat {
             Visibility::Inherited
         } else {
@@ -144,10 +131,15 @@ pub fn update(
     }
 }
 
+#[cfg(test)]
+fn underway(a: &Pose) -> Option<sim_core::Voyage> {
+    a.voyage.filter(|v| v.underway())
+}
+
 #[test]
 fn seed_42_tracks_only_actual_sea_transit_in_both_directions() {
     use crate::bridge::Frame;
-    use sim_core::{Sim, VILLAGE};
+    use sim_core::{Act, Portal, Sim, VILLAGE, VoyageStage};
     let mut sim = Sim::new(42, VILLAGE);
     let mut outbound = false;
     let mut inbound = false;
@@ -158,20 +150,25 @@ fn seed_42_tracks_only_actual_sea_transit_in_both_directions() {
         let frame = Frame::read(&sim, 0);
         let d = &sim.state().data;
         for (person, a) in frame.poses.iter().enumerate() {
-            if on_leg(d, a) {
+            if let Some(v) = underway(a) {
                 assert_eq!(a.act, Act::Travel);
                 assert!(a.start <= minute && minute < a.end);
-
-                if matches!(d.rooms[a.target].portal, Portal::Sea) {
+                assert_eq!(v.crew, person);
+                if v.stage == VoyageStage::Outbound {
+                    assert_eq!((a.room, a.target), (v.harbor, v.water));
                     if !outbound {
                         legs.push((minute, person));
                         outbound = true;
                     }
-                } else if !inbound {
-                    legs.push((minute, person));
-                    inbound = true;
+                } else {
+                    assert_eq!((a.room, a.target), (v.water, v.harbor));
+                    if !inbound {
+                        legs.push((minute, person));
+                        inbound = true;
+                    }
                 }
             } else if a.act != Act::Travel && !matches!(d.rooms[a.room].portal, Portal::Sea) {
+                assert!(a.voyage.is_none(), "ashore is never afloat");
                 ashore = true;
             }
         }
@@ -193,7 +190,7 @@ fn seed_42_tracks_only_actual_sea_transit_in_both_directions() {
 #[test]
 fn seed_42_pose_uses_wet_berth_and_has_no_skiff_before_departure() {
     use crate::bridge::Frame;
-    use sim_core::{Sim, VILLAGE};
+    use sim_core::{Sim, VILLAGE, VoyageStage};
     // Find, rather than assume, a crossing: the first two residents seen on a
     // sea leg (at the minute of their sighting) and the minute before the first
     // of them sets out.
@@ -203,9 +200,7 @@ fn seed_42_pose_uses_wet_berth_and_has_no_skiff_before_departure() {
         sim.advance(minute);
         let frame = Frame::read(&sim, 0);
         for (person, pose) in frame.poses.iter().enumerate() {
-            if on_leg(&sim.state().data, pose)
-                && !seen.iter().any(|&(_, p)| p == person)
-                && seen.len() < 2
+            if underway(pose).is_some() && !seen.iter().any(|&(_, p)| p == person) && seen.len() < 2
             {
                 seen.push((minute, person));
             }
@@ -217,19 +212,16 @@ fn seed_42_pose_uses_wet_berth_and_has_no_skiff_before_departure() {
     assert_eq!(seen.len(), 2, "two residents are seen crossing in ten days");
     let (first, who) = seen[0];
     let before = Feed::at(42, first - 1);
-    assert!(!on_leg(&before.data, &before.view.poses[who]));
+    assert!(underway(&before.view.poses[who]).is_none());
     for (minute, person) in seen {
         let feed = Feed::at(42, minute);
         let pose = &feed.view.poses[person];
-        assert_eq!(display(&feed.data, pose), (true, true));
+        assert_eq!(display(pose), (true, true));
+        let v = pose.voyage.unwrap();
         let t = (minute - pose.start) as f64 / (pose.end - pose.start) as f64;
         let (actual, actual_heading, walking) = sample_pose(&feed, person);
-        let from_sea = matches!(feed.data.rooms[pose.room].portal, Portal::Sea);
-        let (land, sea) = if from_sea {
-            (pose.target, pose.room)
-        } else {
-            (pose.room, pose.target)
-        };
+        let from_sea = v.stage == VoyageStage::Returning;
+        let (land, sea) = (v.harbor, v.water);
         if let Some(pier) = feed.fleet.piers.room(land) {
             let dock = pier.head() - Vec3::X * 7.;
             let offshore = crate::world(feed.data.anchor(sea));
@@ -259,15 +251,17 @@ fn seed_42_pose_uses_wet_berth_and_has_no_skiff_before_departure() {
 #[test]
 fn offshore_workers_remain_visible_with_their_vessel() {
     use crate::bridge::Frame;
-    use sim_core::{Sim, VILLAGE};
+    use sim_core::{Act, Portal, Sim, VILLAGE, VoyageStage};
     let mut sim = Sim::new(42, VILLAGE);
     for minute in (0..10 * 1440).step_by(10) {
         sim.advance(minute);
         let frame = Frame::read(&sim, 0);
         for (id, a) in frame.poses.iter().enumerate() {
             if a.act == Act::Work && matches!(sim.state().data.rooms[a.room].portal, Portal::Sea) {
-                assert!(a.boat.is_some());
-                assert_eq!(display(&sim.state().data, a), (true, false));
+                let v = a.voyage.expect("an offshore worker is aboard");
+                assert_eq!(v.stage, VoyageStage::Working);
+                assert_eq!(Some(v.boat), sim.get(id).boat);
+                assert_eq!(display(a), (true, false));
                 eprintln!("Offshore work: seed 42, minute {minute}, resident {id}");
                 return;
             }

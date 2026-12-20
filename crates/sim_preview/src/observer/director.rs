@@ -224,7 +224,7 @@ impl Director {
                     (sailing.deck() + Vec3::Y, 58., pose.room, "Aboard the ferry")
                 } else {
                     let at = location(feed, i);
-                    if pose.boat.is_some() {
+                    if pose.voyage.is_some() {
                         (at + Vec3::Y, 58., pose.room, "Aboard a boat")
                     } else if at.y > 1. {
                         (

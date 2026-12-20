@@ -22,7 +22,7 @@ pub struct Crossing {
 
 impl Crossing {
     fn read(d: &Content, minute: u64, p: &Pose) -> Option<Self> {
-        if p.act != Act::Travel || p.boat.is_some() || !(p.start..p.end).contains(&minute) {
+        if p.act != Act::Travel || p.voyage.is_some() || !(p.start..p.end).contains(&minute) {
             return None;
         }
         Some(Self {

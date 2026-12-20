@@ -190,21 +190,24 @@ fn live_activity<'a>(d: &'a Content, a: &Agent) -> &'a str {
     act_word(a.act)
 }
 
-/// The progress bar times this leg or activity, not the whole outing.
-pub fn progress_label(d: &Content, a: &Agent, left: u64) -> String {
+/// The progress bar times this leg or activity, not the whole outing. A
+/// boat leg is the kernel's voyage, never guessed from the resident alone.
+pub fn progress_label(
+    d: &Content,
+    a: &Agent,
+    voyage: Option<sim_core::Voyage>,
+    left: u64,
+) -> String {
     let here = &d.rooms[a.room].name;
-    if a.act == Act::Travel && a.target != a.room {
+    if let Some(v) = voyage.filter(|v| v.underway()) {
+        format!("{} · {left} min left", v.caption(d, None))
+    } else if a.act == Act::Travel && a.target != a.room {
         let there = &d.rooms[a.target].name;
-        let travel = if a.boat.is_some() {
-            "Sailing"
-        } else {
-            "Heading"
-        };
-        if a.boat.is_none() && d.ferry_between(a.room, a.target).is_some() {
+        if d.ferry_between(a.room, a.target).is_some() {
             let district = &d.settlements[d.district(a.target)].name;
             format!("Ferry to {district} · {left} min left")
         } else {
-            format!("{travel} to {there} · {left} min left")
+            format!("Heading to {there} · {left} min left")
         }
     } else {
         let activity = live_activity(d, a);
@@ -387,7 +390,7 @@ fn inspector_progress_names_ongoing_work_at_its_location() {
     let here = &d.rooms[a.room].name;
     a.act = Act::Rest;
     assert_eq!(
-        progress_label(d, &a, 12),
+        progress_label(d, &a, None, 12),
         format!("Resting at {here} · 12 min left")
     );
 
@@ -399,15 +402,15 @@ fn inspector_progress_names_ongoing_work_at_its_location() {
     a.errand = None;
     a.chore_run = None;
     a.session = None;
-    assert!(progress_label(d, &a, 12).starts_with("Passing the time"));
+    assert!(progress_label(d, &a, None, 12).starts_with("Passing the time"));
     a.errand = Some(0);
-    assert!(progress_label(d, &a, 12).starts_with(&d.errands[0].name));
+    assert!(progress_label(d, &a, None, 12).starts_with(&d.errands[0].name));
     a.errand = None;
     a.chore_run = Some(0);
-    assert!(progress_label(d, &a, 12).starts_with(&d.chores[0].verb));
+    assert!(progress_label(d, &a, None, 12).starts_with(&d.chores[0].verb));
     a.chore_run = None;
     a.session = Some(0);
-    assert!(progress_label(d, &a, 12).starts_with(&d.hobby_list[0].name));
+    assert!(progress_label(d, &a, None, 12).starts_with(&d.hobby_list[0].name));
 }
 
 #[test]
@@ -421,13 +424,20 @@ fn inspector_progress_names_the_leg_now_in_progress() {
     a.act = Act::Travel;
     a.boat = None;
     assert_eq!(
-        progress_label(d, &a, 5),
+        progress_label(d, &a, None, 5),
         format!("Heading to {destination} · 5 min left")
     );
+    // A real boat leg: from a mooring out to its own water.
+    let water = (0..d.rooms.len())
+        .find(|&r| matches!(d.rooms[r].portal, sim_core::Portal::Sea))
+        .expect("seed 42 has a fishing ground");
+    a.room = d.rooms[water].parent;
+    a.target = water;
     a.boat = Some(0);
+    let voyage = sim_core::Voyage::of(d, 0, &a);
     assert_eq!(
-        progress_label(d, &a, 5),
-        format!("Sailing to {destination} · 5 min left")
+        progress_label(d, &a, voyage, 5),
+        format!("Sailing to {} · 5 min left", d.rooms[water].name)
     );
     assert_eq!(wind_label(12, Some(50)), "12 km/h (bulletin 50 km/h)");
 }
@@ -443,7 +453,7 @@ fn inspector_trip_keeps_destination_separate_from_the_leg() {
     assert_eq!(a.act, Act::Travel);
     assert_eq!(d.rooms[a.room].name, "Co-op shop");
     assert_eq!(trip_destination(d, ren.id, a), "Going to Cafe to eat");
-    assert!(progress_label(d, a, a.end - 5251).starts_with("Heading to Market walk"));
+    assert!(progress_label(d, a, None, a.end - 5251).starts_with("Heading to Market walk"));
     assert_eq!(
         decision_reason(d, a).as_deref(),
         Some("They needed a meal.")
@@ -465,7 +475,7 @@ fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
     let d = &sim.state().data;
     let ada = d.people.iter().find(|p| p.name == "Ada Cho").unwrap();
     let a = sim.get(ada.id);
-    assert!(progress_label(d, a, a.end - 5589).starts_with("Eating at Co-op shop"));
+    assert!(progress_label(d, a, None, a.end - 5589).starts_with("Eating at Co-op shop"));
     assert_eq!(
         decision_reason(d, a).as_deref(),
         Some("They believed Cafe was closed.")
@@ -474,7 +484,7 @@ fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
     let mut waiting = a.clone();
     waiting.act = Act::Wait;
     assert_eq!(decision_reason(d, &waiting), None);
-    assert!(progress_label(d, &waiting, 2).starts_with("Waiting at Co-op shop"));
+    assert!(progress_label(d, &waiting, None, 2).starts_with("Waiting at Co-op shop"));
     assert_eq!(
         blocked_action("no permitted route"),
         "There was no permitted route."

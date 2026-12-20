@@ -48,6 +48,7 @@ mod things;
 mod tides;
 mod tool_lesson;
 mod visits;
+mod voyage;
 mod walk;
 mod weather;
 mod wind;
@@ -77,6 +78,7 @@ pub use things::{FaultKind, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, 
 pub use tides::{SeaState, TideState};
 pub use tool_lesson::{ToolLesson, ToolLessonSession};
 pub use visits::VisitMoment;
+pub use voyage::{Catch, Stage as VoyageStage, Voyage};
 pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, TrailSummary, Waypoint, WorldPos};
 
 use Act::*;

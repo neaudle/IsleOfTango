@@ -1,6 +1,6 @@
 //! News reads the same newest-first events as the Log. Keep the original event
 //! for navigation, even when the sentence starts with the person who replied.
-use sim_core::{Act, Content, Event, Payload};
+use sim_core::{Act, Catch, Content, Event, Payload};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -83,6 +83,13 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     let Some(pose) = frame.poses.get(who) else {
         return "is not on the island".into();
     };
+    // Out in a boat, News says what the hull and its caption show.
+    if let Some(voyage) = pose.voyage {
+        let caption = frame.voyage_caption(d, &voyage);
+        let mut chars = caption.chars();
+        let first = chars.next().map(|c| c.to_lowercase().collect::<String>());
+        return format!("is {}{}", first.unwrap_or_default(), chars.as_str());
+    }
     let room = |r: usize| d.rooms.get(r).map_or("somewhere unrecorded", |r| &r.name);
     let partner = pose
         .partner
@@ -280,6 +287,13 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
 pub(super) fn sentence(d: &Content, e: &Event) -> String {
     let a = &d.people[e.actor].name;
     let peer = e.peer.map(|p| d.people[p].name.as_str());
+    // A haul made out on the water, as the kernel recorded it.
+    if let Some(catch) = Catch::of(d, e) {
+        return format!(
+            "{a} caught {} kg of {} at {}.",
+            catch.kg, d.resources[catch.resource].name, d.rooms[catch.water].name
+        );
+    }
     match (e.system.as_str(), e.kind.as_str(), peer) {
         ("potluck" | "visit" | "harbor-help" | "boat-assist", _, _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
@@ -553,5 +567,124 @@ mod tests {
         for ((_, row), index) in rows.iter().zip([46, 47, 45, 0]) {
             assert!(std::ptr::eq(*row, &events[index]));
         }
+    }
+
+    /// One seeded fishing trip read from the kernel, the Preview pose and
+    /// News: the same crew, boat, water and catch event on every side, and
+    /// nothing afloat once the crew is ashore. A cancelled haul and a
+    /// harvest on land are the controls: neither is told as a catch.
+    #[test]
+    fn seed_42_fishing_trip_matches_across_sim_preview_and_news() {
+        use sim_core::VoyageStage as Stage;
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let mut crew = None;
+        let mut stages = vec![];
+        let mut catch = None;
+        let mut land_harvest = None;
+        for minute in 0..(10 * 1440) {
+            sim.advance(minute);
+            let d = &sim.state().data;
+            if crew.is_none() {
+                crew = (0..d.people.len()).find(|&i| {
+                    sim.voyage(i).is_some_and(|v| v.stage == Stage::Outbound)
+                        && sim.get(i).plan.as_ref().is_some_and(|p| p.act == Act::Work)
+                });
+            }
+            if land_harvest.is_none() {
+                land_harvest = sim
+                    .state()
+                    .events
+                    .iter()
+                    .rev()
+                    .take(16)
+                    .find(|e| {
+                        matches!(
+                            e.payload,
+                            Payload::Harvest {
+                                resource: Some(_),
+                                ..
+                            }
+                        ) && Catch::of(d, e).is_none()
+                    })
+                    .cloned();
+            }
+            let Some(i) = crew else { continue };
+            let voyage = sim.voyage(i);
+            let fresh = catch.is_none().then(|| {
+                sim.state()
+                    .events
+                    .iter()
+                    .rev()
+                    .take(32)
+                    .find_map(|e| Catch::of(d, e).filter(|c| c.crew == i))
+            });
+            let changed = stages.last() != Some(&voyage.map(|v| v.stage));
+            if !changed && fresh.flatten().is_none() {
+                continue;
+            }
+            stages.push(voyage.map(|v| v.stage));
+            let frame = crate::bridge::Frame::read(&sim, i);
+            let pose = &frame.poses[i];
+            // Preview's pose carries the kernel's own read, unchanged.
+            assert_eq!(pose.voyage, voyage);
+            let now = doing(d, &frame, i);
+            match voyage {
+                Some(v) => {
+                    assert_eq!((v.crew, Some(v.boat)), (i, sim.get(i).boat));
+                    let boat = sim.thing(v.boat).unwrap();
+                    assert_eq!(boat.user, Some(i));
+                    let caption = frame.voyage_caption(d, &v);
+                    assert!(caption.contains(&boat.name), "{caption}");
+                    assert_eq!(now.to_lowercase(), format!("is {}", caption.to_lowercase()));
+                    eprintln!("m{minute} {} · {caption}", d.people[i].name);
+                }
+                None => {
+                    assert!(!now.contains("aboard"), "{now}");
+                    eprintln!("m{minute} {} {now}", d.people[i].name);
+                }
+            }
+            if let Some(Some(c)) = fresh {
+                catch = Some(c);
+                let event = frame
+                    .events
+                    .iter()
+                    .find(|e| e.id == c.event)
+                    .expect("the catch reaches the preview frame");
+                let headline = sentence(d, event);
+                assert_eq!(
+                    headline,
+                    format!(
+                        "{} caught {} kg of {} at {}.",
+                        d.people[i].name, c.kg, d.resources[c.resource].name, d.rooms[c.water].name
+                    )
+                );
+                assert!(stories(&frame.events).iter().any(|(_, e)| e.id == c.event));
+                let angles = angles(d, &frame, event);
+                assert_eq!((angles.then, angles.now), (Some(c.water), Some(i)));
+                eprintln!("m{minute} News: {headline} (event #{})", c.event);
+            }
+            if catch.is_some() && voyage.is_none() && stages.contains(&Some(Stage::Returning)) {
+                break;
+            }
+        }
+        let d = &sim.state().data;
+        let catch = catch.expect("the crew's catch is recorded at sea");
+        assert_eq!(stages[0], Some(Stage::Outbound));
+        assert!(stages.contains(&Some(Stage::Working)));
+        assert!(stages.contains(&Some(Stage::Returning)));
+        assert_eq!(stages.last(), Some(&None), "the trip ends ashore");
+        let mut cancelled = sim
+            .state()
+            .events
+            .iter()
+            .find(|e| e.id == catch.event)
+            .unwrap()
+            .clone();
+        cancelled.kind = "rough_seas".into();
+        cancelled.payload = Payload::Failure;
+        let told = sentence(d, &cancelled);
+        assert!(told.starts_with("Rough seas stopped") && !told.contains("caught"));
+        let land = land_harvest.expect("a harvest on land in ten days");
+        assert!(sentence(d, &land).contains(" gathered "));
     }
 }

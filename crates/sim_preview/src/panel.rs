@@ -26,13 +26,8 @@ fn supply_travel_leg(
     if let Some((s, _)) = fleet.passenger(i) {
         let destination = &d.settlements[d.district(s.id.to)].name;
         format!("{} · {destination}", s.phase())
-    } else if let Some(serial) = a.boat
-        && boat::on_sea_leg(d, a)
-    {
-        match f.vessels.iter().find(|boat| boat.serial == serial) {
-            Some(boat) => format!("Aboard {} to {next}", boat.name),
-            None => format!("Sailing to {next}"),
-        }
+    } else if let Some(voyage) = a.voyage {
+        f.voyage_caption(d, &voyage)
     } else {
         format!("Walking to {next}")
     }
@@ -660,7 +655,9 @@ pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
         Some(sailing.phase())
     } else {
         let pose = &feed.view.poses[i];
-        (pose.act == Act::Travel && boat::on_sea_leg(&feed.data, pose)).then_some("Sailing")
+        pose.voyage
+            .is_some_and(|v| v.underway())
+            .then_some("Sailing")
     }
 }
 
@@ -1289,7 +1286,7 @@ pub fn panel(
         let assist = f.boat_assists.iter().find_map(|call| {
             if matches!(call.latest.payload, sim_core::Payload::BoatAssist { occupant, .. } if occupant == i) {
                 Some(if call.repaired { "Heading back to harbor" } else { "Stopped offshore" })
-            } else if call.responder.is_some_and(|(helper, craft)| helper == i && a.boat == Some(craft)) {
+            } else if call.responder.is_some_and(|(helper, craft)| helper == i && a.voyage.is_some_and(|v| v.boat == craft)) {
                 Some(if call.repaired { "Returning to harbor" } else if a.act == Act::Travel { "On the way to help" } else { "Mending the stopped boat" })
             } else {
                 None
@@ -1796,7 +1793,7 @@ let activity = if let Some((load, leg)) = &supply {
 } else if let Some(lesson) = f.poses[i].chisel_lesson {
     format!("{} · {left} min left", lesson.caption(d))
 } else {
-    why::progress_label(d, a, left)
+    why::progress_label(d, a, f.poses[i].voyage, left)
 };
 let show_trip = supply.is_none() && a.act == Act::Travel;
 if show_trip {
@@ -1927,10 +1924,9 @@ if let Some((hobby, source, visits, root)) = hobby_trial(d, a) {
         }
     });
 }
-if let Some(boat) = f.poses[i].boat.and_then(|id| f.vessels.iter().find(|boat| boat.serial == id)) {
+if let Some((voyage, boat)) = f.poses[i].voyage.and_then(|v| Some((v, f.vessels.iter().find(|boat| boat.serial == v.boat)?))) {
     ui.label(format!("Aboard {} · {}", boat.name, vessel_condition(d, boat)));
-    let room = f.poses[i].room;
-    let mooring = if matches!(d.rooms[room].portal, sim_core::Portal::Sea) { d.rooms[room].parent } else { room };
+    let mooring = voyage.harbor;
     if ui.link(format!("Go to {}", d.rooms[mooring].name)).clicked() {
         open_room(v, feed, mooring, Some(64.));
     }
@@ -2489,7 +2485,7 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     let pose = &underway.poses[carrier];
     assert_eq!(pose.order, Some(trip));
     assert_eq!(pose.act, Act::Travel);
-    assert_eq!(pose.boat, None);
+    assert_eq!(pose.voyage, None);
     assert!(d.ferry_between(pose.room, pose.target).is_none());
     assert_eq!(sim.thing(lamp).unwrap().place, Place::Carried(carrier));
     assert_eq!(
@@ -2559,7 +2555,7 @@ fn atlas_lists_real_ferry_passengers_with_their_destination() {
         let destination = &d.settlements[d.district(expected)].name;
         println!("capture minute {minute}, {name} aboard to {destination}");
         assert_eq!(
-            why::progress_label(d, &f.focus.1, f.focus.1.end - minute),
+            why::progress_label(d, &f.focus.1, None, f.focus.1.end - minute),
             format!(
                 "Ferry to {destination} · {} min left",
                 f.focus.1.end - minute

@@ -1707,18 +1707,14 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             return ride;
         }
         let (point, h) = d.leg(a.room, a.target).sample(progress(f, a));
-        if boat::on_sea_leg(d, a) {
+        if let Some(v) = a.voyage.filter(|v| v.underway()) {
             let mut at = world(point);
             // The preview's sea slab has its surface at y = -2.7.
             at.y = -2.7;
             let progress = progress(f, a) as f32;
-            let from_sea = matches!(d.rooms[a.room].portal, sim_core::Portal::Sea);
+            let from_sea = v.stage == sim_core::VoyageStage::Returning;
             let offshore = if from_sea { 1. - progress } else { progress };
-            let (port_room, sea_room) = if from_sea {
-                (a.target, a.room)
-            } else {
-                (a.room, a.target)
-            };
+            let (port_room, sea_room) = (v.harbor, v.water);
             let heading = if let Some(pier) = feed.fleet.piers.room(port_room) {
                 let head = (pier.head() - Vec3::X * 7.).with_y(-2.7);
                 let end = world(d.anchor(sea_room)).with_y(-2.7);
@@ -1728,7 +1724,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             } else {
                 h
             };
-            at += boat::offshore_offset(a.boat.unwrap()) * offshore.powi(8);
+            at += boat::offshore_offset(v.boat) * offshore.powi(8);
             return (at, Some(heading), false);
         }
         // Walk abreast on a shared leg, even when passengers leaving the
@@ -1749,10 +1745,10 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (world(point) + abreast, Some(h), true);
     }
     // A resident remains aboard the same vessel while working offshore.
-    if boat::on_sea_leg(d, a) {
-        let mut at = world(d.anchor(a.room));
+    if let Some(v) = a.voyage {
+        let mut at = world(d.anchor(v.water));
         at.y = -2.7;
-        at += boat::offshore_offset(a.boat.unwrap());
+        at += boat::offshore_offset(v.boat);
         return (at, None, false);
     }
     if let Some(place) = a.potluck_place {
@@ -1950,7 +1946,7 @@ fn animate(
             1.24
         };
         let ferry = feed.fleet.passenger(i).is_some();
-        tr.scale = if boat::on_sea_leg(d, a) || ferry {
+        tr.scale = if a.voyage.is_some() || ferry {
             Vec3::ONE
         } else {
             Vec3::splat(cast::ground_scale(

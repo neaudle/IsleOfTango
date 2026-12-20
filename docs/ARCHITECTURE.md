@@ -119,7 +119,9 @@ Regional walking times are estimates. Residents move on the room graph, which no
 
 The preview also draws a quay and dry apron at the landward end of each hand-placed harbor slip. These are rendered geometry only; the shared ground and routes are unchanged.
 
-The preview runs the simulation on a worker thread, in `sim_preview/src/bridge.rs`. The thread shares the roads and drainage, which do not change, and publishes the latest frame. A frame can be skipped when drawing without skipping any actions. The inspector uses egui. The CLI can archive history to SQLite, and the doctor measures behavior offline. Neither the camera nor the archive changes a decision.
+The preview runs the simulation on a worker thread, in `sim_preview/src/bridge.rs`. The thread shares the roads and drainage, which do not change, and publishes the latest frame. A frame can be skipped when drawing without skipping any actions. The inspector uses egui.
+
+A boat outing is read in one place: `sim_core/src/voyage.rs`. `Sim::voyage` gives the crew, boat serial, mooring, water and stage (outbound, working, afloat, returning) from the resident's own state, and `Catch::of` reads a haul made at sea back from its harvest event. Each frame `Pose::voyage` carries that read unchanged. The skiff hull and wake, the sailor's pose, the inspector and supply captions, the progress bar and News's "now" line and catch headline all use it, so a change to how a sailor or a catch is described belongs in `voyage.rs`. The CLI can archive history to SQLite, and the doctor measures behavior offline. Neither the camera nor the archive changes a decision.
 
 ## Social continuity
 

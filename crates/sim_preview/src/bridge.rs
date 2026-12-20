@@ -17,7 +17,9 @@ pub enum Cmd {
 pub struct Pose {
     pub seat: Option<usize>,
     pub potluck_place: Option<usize>,
-    pub boat: Option<u32>,
+    /// The boat outing, read once from the kernel. Hull, labels and News
+    /// all take "afloat" from here.
+    pub voyage: Option<sim_core::Voyage>,
     pub room: Id,
     pub target: Id,
     pub dest: Id,
@@ -141,6 +143,16 @@ impl CircleCache {
     }
 }
 impl Frame {
+    /// A boat outing in words, naming the real boat from this frame's fleet.
+    /// The inspector, captions and News all describe a voyage through here.
+    pub(crate) fn voyage_caption(&self, d: &Content, voyage: &sim_core::Voyage) -> String {
+        let name = self
+            .vessels
+            .iter()
+            .find(|boat| boat.serial == voyage.boat)
+            .map(|boat| boat.name.as_str());
+        voyage.caption(d, name)
+    }
     pub(crate) fn read(s: &Sim, selected: Id) -> Self {
         Self::read_cached(s, selected, &mut CircleCache::default())
     }
@@ -205,7 +217,7 @@ impl Frame {
                     room: a.room,
                     seat: a.seat,
                     potluck_place: s.potluck_place(p.id),
-                    boat: a.boat,
+                    voyage: s.voyage(p.id),
                     target: a.target,
                     dest,
                     act: a.act,
