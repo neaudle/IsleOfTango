@@ -1,5 +1,5 @@
 key = "kitt-weather-hut"
-name = "Weather hut"
+name = "Kittiwake Weather Hut"
 town = "kittiwake"
 building = "kitt-weather-hut"
 parent = "kitt-landing"

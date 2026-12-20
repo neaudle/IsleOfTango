@@ -479,6 +479,30 @@ pub fn build(
             roof: false,
             wall: false,
         };
+        // The case is mounted next to the entrance, clear of the walk.
+        let rotation = crate::scene::facing(d, j);
+        let board = door + rotation * Vec3::new(4.2, 2.6, 0.32);
+        for (size, position, finish) in [
+            (Vec3::new(4.8, 2.6, 0.24), board, &iron),
+            (
+                Vec3::new(4.3, 2.1, 0.08),
+                board + rotation * Vec3::Z * 0.15,
+                &white,
+            ),
+            (
+                Vec3::new(3.7, 0.28, 0.05),
+                board + rotation * Vec3::new(0., 0.65, 0.21),
+                &red,
+            ),
+        ] {
+            commands.spawn((
+                Mesh3d(meshes.add(Cuboid::from_size(size))),
+                MeshMaterial3d(finish.clone()),
+                Transform::from_translation(position).with_rotation(rotation),
+                part(),
+            ));
+        }
+
         let mast = 13.;
         let mut piece = |mesh: Mesh, m: &Handle<StandardMaterial>, at: Vec3, q: Quat| {
             commands.spawn((

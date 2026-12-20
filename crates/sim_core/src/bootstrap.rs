@@ -453,6 +453,7 @@ impl Sim {
                 seasonal: Default::default(),
                 lost: Default::default(),
                 boat_assists: Default::default(),
+                kittiwake_posted_issue: None,
                 events: Default::default(),
             },
             agents,

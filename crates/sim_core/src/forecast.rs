@@ -134,6 +134,35 @@ impl Sim {
 const WIND_SKILL_MIN: f64 = 2.0 * 1440.0;
 
 impl Sim {
+    pub(super) fn post_kittiwake_outlook(&mut self, i: Id, room: Id) {
+        if self.s.data.rooms[room].key != "kitt-weather-hut" || self.s.data.people[i].job != room {
+            return;
+        }
+        let issue = self.bulletin_issued();
+        if self.s.kittiwake_posted_issue == Some(issue) {
+            return;
+        }
+        self.s.kittiwake_posted_issue = Some(issue);
+        self.log(
+            i,
+            "weather",
+            "ferry outlook",
+            None,
+            format!(
+                "{} posted the wind outlook for the Kittiwake ferry.",
+                self.s.data.people[i].name
+            ),
+            Payload::FerryOutlookPosted,
+            vec![],
+        );
+    }
+
+    /// The station posts and relays the outlook around Kittiwake. A new
+    /// forecast window needs a fresh reading before there is advice to use.
+    pub fn kittiwake_outlook_current(&self) -> bool {
+        self.s.kittiwake_posted_issue == Some(self.bulletin_issued())
+    }
+
     /// The minute of the latest 06:00 or 18:00 bulletin.
     pub fn bulletin_issued(&self) -> Minute {
         ((self.s.clock.now + 360) / 720 * 720).saturating_sub(360)
@@ -178,9 +207,18 @@ impl Sim {
     /// The first minute in `from..=to` at which the bulletin expects wind above
     /// `limit`, if any.
     pub fn expected_gale(&self, who: Id, from: Minute, to: Minute, limit: u64) -> Option<Minute> {
+        Self::first_wind_over(from, to, limit, |t| self.believed_wind(who, t))
+    }
+
+    pub(super) fn first_wind_over(
+        from: Minute,
+        to: Minute,
+        limit: u64,
+        wind: impl Fn(Minute) -> u64,
+    ) -> Option<Minute> {
         let mut t = from;
         while t <= to {
-            if self.believed_wind(who, t) > limit {
+            if wind(t) > limit {
                 return Some(t);
             }
             t = (t / 180 + 1) * 180;

@@ -947,6 +947,9 @@ pub struct State {
     pub(super) lost: lost_found::LostAndFound,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub boat_assists: BTreeMap<Id, BoatAssist>,
+    /// The scheduled bulletin issue Marit last checked and posted for the ferry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) kittiwake_posted_issue: Option<Minute>,
 }
 
 fn is_zero(x: &i32) -> bool {

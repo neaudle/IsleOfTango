@@ -1584,13 +1584,17 @@ impl Sim {
     /// the ferry's limit when it applied.
     fn heed_bulletin(&self, i: Id, options: &mut [Plan]) -> Option<(u64, u64)> {
         let a = self.get(i);
-        // Only a resident who has heard the current bulletin plans by it.
-        if a.heard < self.bulletin_issued() || self.ignores_bulletin(i) {
+        if self.ignores_bulletin(i) {
             return None;
         }
+        let heard = a.heard >= self.bulletin_issued();
         let home = self.s.data.people[i].home;
         let now = self.s.clock.now;
         let local = self.s.data.district(a.room);
+        let posted = self.kittiwake_outlook_current();
+        if !heard && (!posted || self.s.data.settlements[local].key != "kittiwake") {
+            return None;
+        }
         let mut used = None;
         for o in options.iter_mut() {
             // A meal that is due is never worth less for the wind. Measured over
@@ -1611,17 +1615,25 @@ impl Sim {
             if self.s.data.district(o.to) == local && !homeward {
                 continue;
             }
-            let Some((depart, limit)) = self.ferry_leg(i, a.room, o.to) else {
+            let Some((depart, limit, from)) = self.ferry_leg(i, a.room, o.to) else {
                 continue;
             };
-            if homeward {
-                if let Some(t) = self.expected_gale(i, depart, now + 300, limit) {
-                    o.score += 60;
-                    used = Some((self.believed_wind(i, t), limit));
+            let from_kittiwake = self.s.data.rooms[from].key == "kitt-ferry";
+            let has_outlook = if from_kittiwake { posted } else { heard };
+            if !has_outlook {
+                continue;
+            }
+            let wind = |t| {
+                if from_kittiwake {
+                    self.wind_outlook(t)
+                } else {
+                    self.believed_wind(i, t)
                 }
-            } else if let Some(t) = self.expected_gale(i, depart, depart, limit) {
-                o.score -= 70;
-                used = Some((self.believed_wind(i, t), limit));
+            };
+            let until = if homeward { now + 300 } else { depart };
+            if let Some(t) = Self::first_wind_over(depart, until, limit, wind) {
+                o.score += if homeward { 60 } else { -70 };
+                used = Some((wind(t), limit));
             }
         }
         used
@@ -1636,12 +1648,12 @@ impl Sim {
     }
 
     /// The minute the resident would board the ferry on the way to `to`, and
-    /// the wind that ferry will not sail in.
-    fn ferry_leg(&self, i: Id, from: Id, to: Id) -> Option<(Minute, u64)> {
+    /// the wind that ferry will not sail in, and the boarding room.
+    fn ferry_leg(&self, i: Id, from: Id, to: Id) -> Option<(Minute, u64, Id)> {
         let (mut at, mut t) = (from, self.s.clock.now);
         for next in self.s.data.route_for(i, from, to)? {
             if let Some(ferry) = self.s.data.ferry_between(at, next) {
-                return Some((t, self.s.data.ferry_max_wind(ferry)));
+                return Some((t, self.s.data.ferry_max_wind(ferry), at));
             }
             t += self.paced_minutes(i, self.leg_minutes(at, next));
             at = next;
@@ -1881,6 +1893,69 @@ mod tests {
         assert_eq!(meal.act, Eat);
         assert_eq!(meal.why.unwrap().interrupted, Some(Need::Purpose));
     }
+    #[test]
+    fn kittiwake_weather_shift_changes_the_walk_to_the_ferry() {
+        let mut staffed = Sim::new(42, VILLAGE);
+        let mut closed = Sim::new(42, VILLAGE);
+        let d = &staffed.s.data;
+        let hut = crate::tests::room(d, "kitt-weather-hut");
+        let landing = crate::tests::room(d, "kitt-landing");
+        let ferry = crate::tests::room(d, "kitt-ferry");
+        let bay = crate::tests::room(d, "bay-isle-pier");
+        let observer = d.people.iter().find(|p| p.job == hut).unwrap().id;
+        let passenger = d
+            .people
+            .iter()
+            .find(|p| {
+                p.machine.is_none()
+                    && p.job != hut
+                    && d.district(p.home) == d.district(landing)
+                    && !staffed.ignores_bulletin(p.id)
+            })
+            .unwrap()
+            .id;
+        let plan = |act, to, score| Plan {
+            act,
+            to,
+            score,
+            why: None,
+            packed: None,
+            peer: None,
+            errand: None,
+            chore: None,
+            visit: None,
+        };
+
+        crate::tests::relocate(&mut staffed, observer, hut);
+        staffed.run_plan(observer, plan(Work, hut, 0));
+        let report_time = staffed.get(observer).end;
+        staffed.advance(report_time - 1);
+        assert!(!staffed.kittiwake_outlook_current());
+        staffed.advance(report_time);
+        closed.advance(report_time);
+        assert!(staffed.kittiwake_outlook_current());
+        assert!(!closed.kittiwake_outlook_current());
+        assert!(staffed.s.events.iter().any(|e| e.actor == observer
+            && e.room == hut
+            && e.time == report_time
+            && matches!(e.payload, Payload::FerryOutlookPosted)));
+
+        for sim in [&mut staffed, &mut closed] {
+            sim.s.data.climate.wind_min = 90;
+            sim.s.data.climate.wind_max = 90;
+            sim.s.data.rooms[ferry].ferry.as_mut().unwrap().max_wind_kmh = 0;
+            crate::tests::relocate(sim, passenger, landing);
+            let mut options = [plan(Personal, bay, 50), plan(Rest, landing, 10)];
+            sim.heed_bulletin(passenger, &mut options);
+            let chosen = options.into_iter().max_by_key(|p| p.score).unwrap();
+            sim.run_plan(passenger, chosen);
+        }
+        assert_eq!(staffed.get(passenger).act, Rest);
+        assert_eq!(staffed.get(passenger).room, landing);
+        assert_eq!(closed.get(passenger).act, Travel);
+        assert_eq!(closed.get(passenger).target, ferry);
+    }
+
     #[test]
     fn a_forecast_gale_keeps_a_resident_ashore_and_sends_a_visitor_home() {
         let mut sim = Sim::new(42, VILLAGE);

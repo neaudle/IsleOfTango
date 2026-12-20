@@ -559,6 +559,7 @@ pub enum Payload {
     CartMethod {
         parts: [u32; 2],
     },
+    FerryOutlookPosted,
 }
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

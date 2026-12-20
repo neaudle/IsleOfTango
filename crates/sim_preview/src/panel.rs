@@ -1234,6 +1234,35 @@ pub fn panel(
                 ));
             }
         }
+        if r.key == "kitt-weather-hut"
+            && v.span <= 220.
+            && let Some(at) = project(p + Vec3::Y * 15.)
+        {
+            let observer = d.people.iter().find(|person| person.job == j);
+            let reading = observer.is_some_and(|person| {
+                f.poses
+                    .get(person.id)
+                    .is_some_and(|pose| pose.room == j && pose.act == Act::Work)
+            });
+            let ferry = d
+                .rooms
+                .iter()
+                .find(|room| room.key == "kitt-ferry")
+                .and_then(|room| room.ferry.as_ref());
+            let status = match f.kittiwake_outlook_kmh {
+                Some(wind) if ferry.is_some_and(|service| wind > service.max_wind_kmh) => {
+                    format!("Ferry wind warning · {wind} km/h")
+                }
+                Some(wind) => format!("Ferry wind outlook · {wind} km/h"),
+                None if reading => format!(
+                    "{} is preparing the ferry report",
+                    observer.map_or("The observer", |person| person.name.as_str())
+                ),
+                None => "No current ferry wind report".into(),
+            };
+            label(&painter, at, &r.name, MINT);
+            label(&painter, at + egui::vec2(0., 19.), &status, C::WHITE);
+        }
         if v.span <= 150.
             && let Some(counter) = f.salt_counter.filter(|counter| counter.room == j)
             && let Some(at) = project(p + Vec3::Y * 3.)

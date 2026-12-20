@@ -459,6 +459,7 @@ impl Sim {
                 self.pay_work(i);
             } else {
                 self.log_duty(i, d as u64);
+                self.post_kittiwake_outlook(i, to);
                 self.complete_work(i, to);
                 self.continue_tool_training(i, to);
                 self.pay_work(i);

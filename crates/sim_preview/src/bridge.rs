@@ -139,6 +139,8 @@ pub struct Frame {
     pub storm: Option<String>,
     /// The wind the current bulletin gives for now, in km/h.
     pub bulletin_kmh: Option<u64>,
+    /// The wind outlook Marit has posted for the current ferry forecast window.
+    pub kittiwake_outlook_kmh: Option<u64>,
     pub feuds: Vec<Id>,
     /// The island chronicle, grouped by season, week and day. Shared, and
     /// rebuilt on the sim thread only when the history moves (see `BookCache`).
@@ -679,6 +681,9 @@ impl Frame {
                 ]
             },
             bulletin_kmh: Some(s.wind_outlook(s.state().clock.now)),
+            kittiwake_outlook_kmh: s
+                .kittiwake_outlook_current()
+                .then(|| s.wind_outlook(s.state().clock.now)),
             storm: {
                 let now = s.state().clock.now;
                 s.spell()
