@@ -151,6 +151,7 @@ pub struct Sim {
     service_line: Option<transport::Line>,
     surge_site: Option<surge::SurgeSite>,
     trade_sites: Vec<second_trade::TradeSite>,
+    wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
     fetch: Vec<Option<[u32; 8]>>,
     agents: Vec<Agent>,
     present: Vec<BTreeSet<Id>>,

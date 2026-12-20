@@ -582,6 +582,9 @@ pub struct Agent {
     /// The reason carried into the activity actually started at a destination.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity_reason: Option<ActivityReason>,
+    /// Last day the resident reached a wildlife lookout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wildwatch_day: Option<u64>,
     pub plan: Option<Plan>,
     /// The goal held across decisions; see [`Intention`].
     #[serde(default, skip_serializing_if = "Option::is_none")]

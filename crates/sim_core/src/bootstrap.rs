@@ -195,6 +195,7 @@ impl Sim {
                 end,
                 target: p.home,
                 activity_reason: None,
+                wildwatch_day: None,
                 plan: None,
                 hunger: if p.machine.is_some() { 0 } else { 230 },
                 fatigue: 0,

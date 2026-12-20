@@ -16,6 +16,7 @@ pub enum Cmd {
 }
 pub struct Pose {
     pub clinic: Option<sim_core::ClinicRole>,
+    pub wildwatch: Option<usize>,
     pub seat: Option<usize>,
     pub potluck_place: Option<usize>,
     pub potluck_portions: usize,
@@ -87,6 +88,7 @@ pub struct Frame {
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
+    pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
     pub freight: Vec<sim_core::FreightTruck>,
     /// Each shop's road from the depot and who is serving it.
@@ -245,6 +247,17 @@ impl Frame {
                 .take(8)
                 .cloned(),
         );
+        events.extend(
+            s.state()
+                .events
+                .iter()
+                .rev()
+                .skip(384)
+                .take_while(|e| e.time >= recent)
+                .filter(|e| e.system == "nature" && e.kind == "observed")
+                .take(8)
+                .cloned(),
+        );
         // A sailing and its outcome should remain visible while the observer
         // follows the passenger off the boat and through the settlement.
         events.extend(
@@ -374,6 +387,20 @@ impl Frame {
                 let potluck_portions = s.potluck_portions(p.id);
                 Pose {
                     clinic: s.clinic_role(p.id),
+                    wildwatch: match a.act {
+                        Act::Travel => a
+                            .plan
+                            .as_ref()
+                            .and_then(|p| p.why.as_ref())
+                            .map(|why| (why, dest)),
+                        Act::Personal => a
+                            .activity_reason
+                            .as_ref()
+                            .map(|active| (&active.reason, a.room)),
+                        _ => None,
+                    }
+                    .filter(|(why, _)| why.provider == sim_core::ecology::WILDWATCH)
+                    .map(|(_, room)| room),
                     potluck_portions,
                     room: a.room,
                     seat: a.seat,
@@ -550,6 +577,11 @@ impl Frame {
                     })
                     .collect()
             },
+            wildlife: s
+                .wildlife_habitats()
+                .iter()
+                .map(|&site| (site, s.wildlife_visibility(site)))
+                .collect(),
             temp: (0..s.state().data.rooms.len())
                 .map(|j| s.temperature(j))
                 .collect(),

@@ -45,6 +45,343 @@ fn capacity(k: usize, doy: u64) -> u32 {
     high - (high - low) * dist.min(120) / 120
 }
 
+pub const WILDWATCH: &str = "wildwatch";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Fauna {
+    Seabirds,
+    Seals,
+    Shoals,
+}
+
+impl Fauna {
+    pub fn name(self) -> &'static str {
+        SPECIES[self as usize]
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Seabirds => "Seabirds",
+            Self::Seals => "Seals",
+            Self::Shoals => "Fish shoals",
+        }
+    }
+
+    pub fn members(self) -> u8 {
+        match self {
+            Self::Seabirds => 9,
+            Self::Seals => 5,
+            Self::Shoals => 8,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Habitat {
+    pub fauna: Fauna,
+    /// The room a resident can reach to observe this group.
+    pub room: Id,
+    /// Geographic coordinates in metres, with height last.
+    pub center: [f64; 3],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Visibility {
+    Visible(u8),
+    OutOfSeason,
+    Scarce,
+    Obscured,
+}
+
+impl Visibility {
+    pub fn caption(self) -> &'static str {
+        match self {
+            Self::Visible(_) => "In view",
+            Self::OutOfSeason => "Away for the season",
+            Self::Scarce => "Too few to see a group",
+            Self::Obscured => "Out of view in these conditions",
+        }
+    }
+}
+
+impl Habitat {
+    pub fn visibility(
+        self,
+        counts: &[u32; 4],
+        doy: u64,
+        light: Light,
+        weather: Weather,
+    ) -> Visibility {
+        let k = self.fauna as usize;
+        let threshold = match self.fauna {
+            Fauna::Seabirds => 420,
+            Fauna::Seals => 77,
+            Fauna::Shoals => 500,
+        };
+        if capacity(k, doy) < threshold {
+            return Visibility::OutOfSeason;
+        }
+        let stock = counts[k];
+        if stock < threshold / 2 {
+            return Visibility::Scarce;
+        }
+        // Seals can stay ashore in a gale. Breaking water hides surface shoals
+        // and the birds stop circling the nesting cliff in hard wind.
+        let wind_limit = match self.fauna {
+            Fauna::Seabirds => 50,
+            Fauna::Seals => u64::MAX,
+            Fauna::Shoals => 34,
+        };
+        if light != Light::Day || weather.fog || weather.wind_kmh >= wind_limit {
+            return Visibility::Obscured;
+        }
+        let limit = u32::from(self.fauna.members());
+        let mut members = (stock.saturating_mul(limit) / capacity(k, doy)).clamp(2, limit);
+        if self.fauna == Fauna::Seabirds && weather.precip {
+            members = members.div_ceil(2);
+        }
+        Visibility::Visible(members as u8)
+    }
+}
+
+fn habitats(seed: u64, data: &Content) -> Vec<Habitat> {
+    let ground = geography::ground::Ground::new(seed, data);
+    let room = |key: &str| data.rooms.iter().position(|room| room.key == key);
+    let mut sites = Vec::new();
+    if let Some(id) = room("outpost-west-stack") {
+        let r = &data.rooms[id];
+        sites.push(Habitat {
+            fauna: Fauna::Seabirds,
+            room: id,
+            center: [r.x, r.y, ground.height(r.x, r.y).max(r.z) + 8.],
+        });
+    }
+    let seal_site = [
+        "light-rocks",
+        "kitt-strand",
+        "bay-strand",
+        "reach-north-point",
+    ]
+    .into_iter()
+    .filter_map(room)
+    .filter_map(|id| {
+        let r = &data.rooms[id];
+        haul_out(&ground, r.x, r.y).map(|center| Habitat {
+            fauna: Fauna::Seals,
+            room: id,
+            center,
+        })
+    })
+    .min_by(|a, b| {
+        let distance = |site: &Habitat| {
+            let r = &data.rooms[site.room];
+            (site.center[0] - r.x).hypot(site.center[1] - r.y)
+        };
+        distance(a).total_cmp(&distance(b))
+    });
+    sites.extend(seal_site);
+    for key in ["sea-south-shoals", "sea-ribbon-beds"] {
+        if let Some(id) = room(key) {
+            let r = &data.rooms[id];
+            sites.push(Habitat {
+                fauna: Fauna::Shoals,
+                room: id,
+                center: [r.x + 9., r.y, 0.],
+            });
+        }
+    }
+    sites
+}
+
+/// Find gently sloping natural ground immediately beside the sea. Trace
+/// shore crossings so a narrow shelf cannot fall between coarse samples.
+fn haul_out(ground: &geography::ground::Ground, x: f64, y: f64) -> Option<[f64; 3]> {
+    (0..96)
+        .filter_map(|bearing| {
+            let angle = bearing as f64 * std::f64::consts::TAU / 96.;
+            let (dx, dy) = angle.sin_cos();
+            let sample = |r| ground.height(x + r * dx, y + r * dy);
+            let mut near = 30.;
+            let mut h = sample(near);
+            for step in 2..=22 {
+                let far = f64::from(step) * 30.;
+                let next = sample(far);
+                if (h > 2.) != (next > 2.) {
+                    let (mut lo, mut hi) = (near, far);
+                    for _ in 0..8 {
+                        let mid = (lo + hi) / 2.;
+                        if (sample(mid) > 2.) == (h > 2.) {
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    let r = (lo + hi) / 2.;
+                    let (px, py) = (x + r * dx, y + r * dy);
+                    let seaward = if next < h { r + 40. } else { r - 40. };
+                    let edges = [(4., 0.), (-4., 0.), (0., 4.), (0., -4.)];
+                    if ground.gap(px, py) > 5.
+                        && sample(seaward) < -0.5
+                        && edges
+                            .into_iter()
+                            .all(|(a, b)| (0.4..=4.).contains(&ground.height(px + a, py + b)))
+                    {
+                        return Some((r, [px, py, sample(r)]));
+                    }
+                }
+                near = far;
+                h = next;
+            }
+            None
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, center)| center)
+}
+
+impl Sim {
+    pub fn wildlife_habitats(&self) -> &[Habitat] {
+        self.wildlife_habitats
+            .get_or_init(|| habitats(self.s.seed, &self.s.data))
+    }
+
+    pub fn wildlife_visibility(&self, habitat: Habitat) -> Visibility {
+        habitat.visibility(
+            &self.s.ecology.counts,
+            self.ecology_doy(),
+            self.light(),
+            self.weather(),
+        )
+    }
+
+    /// A short preview fixture for a season's habitat. Stage a local resident
+    /// who has free time at the lookout approach and let the ordinary chooser
+    /// and movement schedule run the outing from there.
+    pub fn wildlife_scene(seed: u64, fauna: Fauna, in_season: bool) -> Self {
+        let (mut state, mut agents) = Self::initial_state(seed, VILLAGE);
+        let sites = habitats(seed, &state.data);
+        let site = sites.iter().find(|site| site.fauna == fauna).copied();
+        let day = if in_season {
+            [153, 300, 209][fauna as usize]
+        } else {
+            75
+        };
+        let start = day * 1440 + 10 * 60;
+        state.clock.now = start;
+        for agent in &mut agents {
+            agent.start += start;
+            agent.end += start;
+        }
+        let mut candidates = Vec::new();
+        if in_season
+            && fauna == Fauna::Seals
+            && let Some(site) = site
+        {
+            let data = &state.data;
+            let approach = data.rooms[site.room].parent;
+            for person in &data.people {
+                if person.machine.is_some()
+                    || !(18..65).contains(&person.age)
+                    || data.district(person.home) != data.district(site.room)
+                    || data.route_for(person.id, approach, site.room).is_none()
+                {
+                    continue;
+                }
+                let agent = &mut agents[person.id];
+                agent.room = approach;
+                agent.target = approach;
+                agent.mood = -100;
+                agent.hunger = 0;
+                agent.fatigue = 0;
+                candidates.push(person.id);
+            }
+        }
+        let mut sim = Self::restore(state, agents).expect("valid wildlife scene");
+        sim.wildlife_habitats
+            .set(sites)
+            .expect("new wildlife scene");
+        sim.ecology_day(day);
+        sim.s.ecology.notable = in_season.then_some((fauna as u8, day));
+        // Capture only chooses a start time with a clear view and calm weather
+        // when this seed has such a period. Weather remains the kernel's own.
+        if let Some(site) = site {
+            for minute in (start..start + 5 * 60).step_by(15) {
+                sim.s.clock.now = minute;
+                if !in_season
+                    || (storms::spell_at(seed, minute).is_none()
+                        && matches!(sim.wildlife_visibility(site), Visibility::Visible(_)))
+                {
+                    break;
+                }
+            }
+        }
+        let delta = sim.s.clock.now - start;
+        sim.s.clock.queue.clear();
+        for i in 0..sim.agents.len() {
+            let a = sim.edit(i);
+            a.start += delta;
+            a.end += delta;
+            let end = a.end;
+            sim.s.clock.schedule(end, i);
+        }
+        if let Some(i) = candidates.into_iter().find(|&i| {
+            sim.choose(i)
+                .0
+                .why
+                .is_some_and(|why| why.provider == WILDWATCH)
+        }) {
+            let end = sim.get(i).end;
+            sim.s.clock.queue.remove(&(end, i));
+            let ready = sim.s.clock.now + 1;
+            sim.edit(i).end = ready;
+            sim.s.clock.schedule(ready, i);
+        }
+        sim
+    }
+
+    pub(crate) fn observe_wildlife(&mut self, i: Id, plan: Plan) {
+        let visible = self
+            .wildlife_habitats()
+            .iter()
+            .find(|&&site| {
+                site.room == plan.to
+                    && matches!(self.wildlife_visibility(site), Visibility::Visible(_))
+            })
+            .copied();
+        let minutes = if visible.is_some() { 24 } else { 8 };
+        self.start(i, Personal, plan.to, minutes);
+        let day = self.s.clock.now / 1440;
+        let agent = self.edit(i);
+        agent.wildwatch_day = Some(day);
+        agent.session = None;
+        agent.activity_reason = plan.why.map(|reason| ActivityReason {
+            act: Personal,
+            start: agent.start,
+            reason,
+        });
+        if let Some(site) = visible {
+            let species = site.fauna as u8;
+            self.log(
+                i,
+                "nature",
+                "observed",
+                None,
+                format!(
+                    "{} spotted {} at {}.",
+                    self.s.data.people[i].name,
+                    site.fauna.name(),
+                    self.s.data.rooms[site.room].name,
+                ),
+                Payload::Wildlife {
+                    species,
+                    count: self.s.ecology.counts[species as usize],
+                },
+                vec![],
+            );
+        }
+    }
+}
+
 impl Ecology {
     /// Sea and shore abundance in percent of what the season carries on `doy`
     /// (day of the year, `day % 365`), clamped to 40..=120.
@@ -142,9 +479,9 @@ impl Sim {
                     k as u8,
                     "sighting",
                     match k {
-                        0 => format!("The cliffs are loud with seabirds: about {n} on the ledges"),
-                        1 => format!("Seals are hauled out on the skerries: about {n} counted"),
-                        2 => "The water is dark with fish shoals close inshore".to_string(),
+                        0 => format!("The island’s seabird count has reached {n}"),
+                        1 => format!("The island’s seal count has reached {n}"),
+                        2 => "Fish stocks are near their seasonal high".to_string(),
                         _ => "The low-tide rocks are thick with shellfish".to_string(),
                     },
                 ));
@@ -192,6 +529,96 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seasonal_habitats_survive_restore_without_changing_stocks() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let habitats = sim.wildlife_habitats().to_vec();
+        for fauna in [Fauna::Seabirds, Fauna::Seals, Fauna::Shoals] {
+            let site = *habitats
+                .iter()
+                .find(|site| site.fauna == fauna)
+                .expect(fauna.name());
+            let day = [150, 300, 210][fauna as usize];
+            sim.s.ecology = Ecology::default();
+            sim.ecology_day(day);
+            let counts = sim.s.ecology.counts;
+            let clear = Weather {
+                celsius: 12,
+                wind_kmh: 10,
+                fog: false,
+                precip: false,
+            };
+            assert!(matches!(
+                site.visibility(&counts, day, Light::Day, clear.clone()),
+                Visibility::Visible(_)
+            ));
+            assert_eq!(
+                site.visibility(&counts, 75, Light::Day, clear.clone()),
+                Visibility::OutOfSeason
+            );
+            assert_eq!(
+                site.visibility(
+                    &counts,
+                    day,
+                    Light::Day,
+                    Weather {
+                        fog: true,
+                        ..clear.clone()
+                    }
+                ),
+                Visibility::Obscured
+            );
+            assert_eq!(
+                site.visibility(&[0; 4], day, Light::Day, clear),
+                Visibility::Scarce
+            );
+        }
+        let (state, agents) = sim.snapshot();
+        let restored = Sim::restore(state, agents).unwrap();
+        assert_eq!(restored.wildlife_habitats(), habitats);
+        assert_eq!(restored.s.ecology, sim.s.ecology);
+
+        let mut outing = Sim::wildlife_scene(42, Fauna::Seals, true);
+        let start = outing.s.clock.now;
+        outing.advance(start + 1);
+        let watcher = outing
+            .active_residents()
+            .find(|p| {
+                let a = outing.get(p.id);
+                a.act == Travel
+                    && a.plan
+                        .as_ref()
+                        .and_then(|p| p.why.as_ref())
+                        .is_some_and(|why| why.provider == WILDWATCH)
+            })
+            .expect("a resident chose to walk to a haul-out")
+            .id;
+        assert!(
+            !outing
+                .s
+                .events
+                .iter()
+                .any(|e| e.system == "nature" && e.kind == "observed")
+        );
+        let arrive = outing.get(watcher).end;
+        let (state, agents) = outing.snapshot();
+        let mut replay = Sim::restore(state, agents).unwrap();
+        for run in [&mut outing, &mut replay] {
+            run.advance(arrive);
+            assert_eq!(run.get(watcher).act, Personal);
+            let event = run
+                .s
+                .events
+                .iter()
+                .find(|e| e.system == "nature" && e.kind == "observed")
+                .expect("sighting on arrival");
+            assert_eq!(event.room, run.get(watcher).room);
+            assert_eq!(event.actor, watcher);
+            assert_eq!(run.wildlife_habitats(), habitats);
+        }
+        assert_eq!(outing.s.ecology, replay.s.ecology);
+    }
 
     fn edible(sim: &Sim, key: &str) -> bool {
         sim.s

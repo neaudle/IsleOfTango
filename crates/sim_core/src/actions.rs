@@ -727,6 +727,14 @@ impl Sim {
             self.start(i, Travel, next, d);
             return;
         }
+        if plan.act == Personal
+            && plan
+                .why
+                .as_ref()
+                .is_some_and(|why| why.provider == ecology::WILDWATCH)
+        {
+            return self.observe_wildlife(i, plan);
+        }
         if self.start_cart_step(i, &plan)
             || self.resume_refit(i, &plan)
             || self.arrive_for_checkout(i, &plan)

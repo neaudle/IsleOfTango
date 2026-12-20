@@ -731,35 +731,61 @@ impl Provider for Stormwatch {
     }
 }
 
-/// Something worth seeing on the shore: the day the birds or seals come in,
-/// or the rocks are thick with shellfish, some residents walk out to look.
+/// A daylight outing to a habitat with a group currently in view.
 struct Wildwatch;
 impl Provider for Wildwatch {
     fn name(&self) -> &'static str {
-        "wildwatch"
+        ecology::WILDWATCH
     }
+
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        let day = cx.now / 1440;
-        let Some((k, noted)) = sim.s.ecology.notable else {
-            return;
-        };
-        if day > noted + 1
-            || cx.p.machine.is_some()
-            || !(9..18).contains(&cx.hour)
+        if cx.p.machine.is_some()
+            || cx.a.wildwatch_day == Some(cx.now / 1440)
+            || !(9..16).contains(&cx.hour)
             || sim.vulnerable(cx.i)
+            || (draw(sim.s.seed, 9350 + cx.i, cx.now / 1440) % 5 != 0 && cx.needs.play < 65)
+            || storms::spell_at(sim.s.seed, cx.now).is_some()
         {
             return;
         }
-        let seed = sim.s.seed;
-        if storms::spell_at(seed, cx.now).is_some() || draw(seed, 9350 + cx.i, day) % 4 != 0 {
-            return;
-        }
         let data = &sim.s.data;
-        let spot = (0..data.rooms.len())
-            .filter(|&r| data.rooms[r].outdoor && data.district(r) == cx.local && r != cx.a.room)
-            .min_by_key(|&r| draw(seed, 9351 + k as usize, (day << 16) + r as u64));
-        if let Some(r) = spot {
-            out.add(Need::Play, Personal, r, 44 + cx.noise, None);
+        for &site in sim.wildlife_habitats() {
+            let room = site.room;
+            if room == cx.a.room
+                || data.district(room) != cx.local
+                || !matches!(
+                    sim.wildlife_visibility(site),
+                    ecology::Visibility::Visible(_)
+                )
+            {
+                continue;
+            }
+            let Some(path) = data.route_for(cx.i, cx.a.room, room) else {
+                continue;
+            };
+            if site.fauna == ecology::Fauna::Shoals {
+                let harbor = data.rooms[room].parent;
+                if !sim.boat_free_at(harbor)
+                    || sim.rough_water(room, sim.ready_boat_for(harbor, true))
+                {
+                    continue;
+                }
+            }
+            let recent = sim
+                .s
+                .ecology
+                .notable
+                .is_some_and(|(k, day)| k == site.fauna as u8 && cx.now / 1440 <= day + 1);
+            let walk = 4 * path.len() as i32;
+            out.add_walked(
+                Need::Play,
+                Personal,
+                room,
+                67 + cx.noise + 18 * i32::from(recent),
+                None,
+                WALK,
+                walk,
+            );
         }
     }
 }

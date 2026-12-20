@@ -92,6 +92,9 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some((task, _)) = crate::freight::caption(d, frame, who) {
         return format!("is {task}");
     }
+    if let Some(caption) = crate::wildlife::outing(d, frame, who) {
+        return format!("is {caption}");
+    }
     // Out in a boat, News says what the hull and its caption show.
     if let Some(voyage) = pose.voyage {
         let caption = frame.voyage_caption(d, &voyage);
@@ -223,7 +226,7 @@ fn stories_for(
                 | "lapsed",
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
-            ("housing" | "freight" | "cart-assembly", _) => Highlights,
+            ("housing" | "freight" | "cart-assembly", _) | ("nature", "observed") => Highlights,
             ("supply", "drive") => Highlights,
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
@@ -373,7 +376,9 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         );
     }
     match (e.system.as_str(), e.kind.as_str(), peer) {
-        ("potluck" | "visit" | "harbor-help" | "boat-assist", _, _) => e.detail.clone(),
+        ("potluck" | "visit" | "harbor-help" | "boat-assist", _, _) | ("nature", "observed", _) => {
+            e.detail.clone()
+        }
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),

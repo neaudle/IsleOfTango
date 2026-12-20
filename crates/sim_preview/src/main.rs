@@ -50,6 +50,7 @@ mod terrain;
 mod water;
 mod why;
 mod wild;
+mod wildlife;
 mod wind_grass;
 mod work_tools;
 use bevy::{
@@ -522,6 +523,10 @@ fn main() {
         }
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = arg_after(&given, "--capture-wildlife") {
+        let sim = wildlife::capture_scene(seed, stage);
+        let start = sim.state().clock.now;
+        Feed::from_sim(seed, sim, start)
     } else if given.iter().any(|s| s == "--capture-harbor-help") {
         let (sim, handoff) = sim_core::Sim::harbor_help_scene(seed, true);
         Feed::from_sim(seed, sim, handoff)
@@ -604,6 +609,7 @@ fn main() {
                     lights::build.after(interior::build),
                     storefront::build.after(interior::build),
                     ambient::build,
+                    wildlife::build,
                 ),
                 (
                     goods::build,
@@ -650,7 +656,7 @@ fn main() {
                     work_tools::hold,
                 )
                     .chain(),
-                ambient::fly,
+                wildlife::animate,
                 ambient::rain,
                 ambient::sway,
                 ambient::surge,
@@ -1580,6 +1586,67 @@ fn capture(
         }
         _ => None,
     };
+    if let Some(stage) = arg_after(&args, "--capture-wildlife") {
+        if *frame == 1 {
+            let fauna = wildlife::capture_fauna(stage);
+            let Some(&(site, visibility)) = feed
+                .view
+                .wildlife
+                .iter()
+                .find(|(site, _)| site.fauna == fauna)
+            else {
+                eprintln!("Missing {} habitat", fauna.name());
+                exit.write(AppExit::error());
+                return;
+            };
+            let expected_visible = stage != "spring";
+            if matches!(visibility, sim_core::ecology::Visibility::Visible(_)) != expected_visible {
+                eprintln!("Unexpected visibility for {}: {visibility:?}", fauna.name());
+                exit.write(AppExit::error());
+                return;
+            }
+            if matches!(stage, "outbound" | "sighting") {
+                let act = if stage == "outbound" {
+                    Act::Travel
+                } else {
+                    Act::Personal
+                };
+                let Some(i) = feed
+                    .view
+                    .poses
+                    .iter()
+                    .position(|pose| pose.act == act && pose.wildwatch == Some(site.room))
+                else {
+                    eprintln!("No wildlife watcher at stage {stage}");
+                    exit.write(AppExit::error());
+                    return;
+                };
+                v.selected = i;
+                v.follow = true;
+                v.inspect = true;
+                v.aim = location(&feed, i);
+                v.zoom = 32.;
+                watch.news = stage == "sighting";
+                let _ = feed.input.try_send(Cmd::Select(i));
+            } else {
+                panel::open_room(&mut v, &feed, site.room, Some(32.));
+                v.aim = wildlife::center(site);
+            }
+            v.focus = v.aim;
+            v.span = v.zoom;
+            v.tilt = 0.68;
+            v.options[0] = false;
+        }
+        if *frame == 35 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/wildlife.png"));
+        }
+        if *frame == 65 {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
     let room = arg_after(&args, "--capture-room")
         .or(cart_room)
         .and_then(|s| {
@@ -1976,6 +2043,7 @@ fn control(
     // continues ashore with the selected passenger.
     v.ferry = v.ferry.filter(|id| feed.fleet.live.contains_key(id));
     let alpha = 1. - (-12. * dt).exp();
+    let mut span = v.zoom;
     if v.follow {
         if let Some(id) = v.ferry {
             v.aim = feed.fleet.live[&id].deck() + Vec3::Y;
@@ -1989,13 +2057,22 @@ fn control(
             };
         }
     }
+    if v.follow
+        && v.ferry.is_none()
+        && let Some((site, sim_core::ecology::Visibility::Visible(_))) =
+            wildlife::observed(&feed.view, v.selected)
+    {
+        let animal = wildlife::center(site);
+        span = span.max(v.aim.distance(animal) * 1.4 + 18.);
+        v.aim = v.aim.lerp(animal, 0.5);
+    }
     // A camera easing toward a moving ferry can lag by several boat lengths.
     if v.follow && (v.ferry.is_some() || feed.fleet.passenger(v.selected).is_some()) {
         v.focus = v.aim;
     } else {
         v.focus = v.focus.lerp(v.aim, alpha);
     }
-    v.span += (v.zoom - v.span) * alpha;
+    v.span += (span - v.span) * alpha;
     let (mut camera, mut proj) = cam.into_inner();
     *camera = main_camera_transform(&v, &mut proj);
 }
@@ -2468,6 +2545,11 @@ fn animate(
             d.yaw(a.room) as f32
         } else if let Some(h) = heading {
             (std::f64::consts::FRAC_PI_2 - h) as f32
+        } else if let Some((site, sim_core::ecology::Visibility::Visible(_))) =
+            wildlife::observed(&feed.view, i)
+        {
+            let dir = wildlife::center(site) - p;
+            dir.x.atan2(dir.z)
         } else if let Some(j) = a.partner {
             let dir = poses[j].0 - p;
             dir.x.atan2(dir.z)

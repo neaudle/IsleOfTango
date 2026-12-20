@@ -35,6 +35,13 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
             Some(n) => format!("talk with {n}"),
             None => "talk".into(),
         },
+        Act::Personal
+            if o.why
+                .as_ref()
+                .is_some_and(|why| why.provider == sim_core::ecology::WILDWATCH) =>
+        {
+            format!("look for wildlife {at}")
+        }
         Act::Personal => {
             if let Some(e) = o.errand.and_then(|k| d.errands.get(k)) {
                 format!("{} {at}", e.name)

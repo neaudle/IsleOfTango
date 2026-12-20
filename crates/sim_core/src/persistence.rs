@@ -261,6 +261,7 @@ impl Sim {
         let sim = Self {
             drainage: std::sync::Arc::new(drainage),
             network: std::sync::Arc::new(network),
+            wildlife_habitats: Default::default(),
             fetch,
             clinic_nurse: Self::clinic_nurse(&s.data),
             service_line: transport::Line::new(&s.data),

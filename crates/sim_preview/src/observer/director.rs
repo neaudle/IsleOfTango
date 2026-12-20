@@ -112,6 +112,15 @@ impl Episode {
                     pose.act == Act::Eat && pose.start == event.time && pose.room == event.room;
                 (3, eating.then_some(Subject::Resident(*stranded)))
             }
+            Payload::Wildlife { species, .. } if event.kind == "observed" => {
+                let watching = frame.poses[event.actor].start == event.time
+                    && crate::wildlife::observed(frame, event.actor).is_some_and(|(site, view)| {
+                        site.fauna as u8 == *species
+                            && site.room == event.room
+                            && matches!(view, sim_core::ecology::Visibility::Visible(_))
+                    });
+                (2, watching.then_some(Subject::Resident(event.actor)))
+            }
             Payload::Potluck { venue, .. } if event.kind == "served" => {
                 let gathering =
                     frame.potluck_fire == Some(*venue) && frame.minute / 1440 == event.time / 1440;

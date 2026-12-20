@@ -127,6 +127,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-finder           search, inspect and locate; save three target/finder-*.png frames
   --capture-windsock         Kittiwake mast in two frames (target/windsock*.png)
   --capture-harbor-floats    Reach mooring row in two frames (target/harbor-floats*.png)
+  --capture-wildlife STAGE   outbound, sighting, seals, spring, birds, or shoals
   --boat-assist              start from Tess’s seed-42 breakdown at South Shoals
   --boat-assist-control      use the same breakdown with no ready boats at the slip
   --capture-news             the news feed with the auto-camera (target/news.png)

@@ -1890,6 +1890,16 @@ if let Some(owner) = d.specialty_proprietor(j)
         _ => {}
     }
 }
+for &(site, visibility) in &f.wildlife {
+    if site.room == j {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("{} · {}", site.fauna.display_name(), visibility.caption()));
+            if ui.link("View habitat").clicked() {
+                focus(v, crate::wildlife::center(site), 32.);
+            }
+        });
+    }
+}
 let moments = live_room_moments(f, j);
 let n = moments.iter().map(|(_, _, peer)| 1 + usize::from(peer.is_some())).sum::<usize>();
 ui.strong("Here now");
@@ -1942,6 +1952,15 @@ return}
 let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
 ui.heading(&p.name);
+if let Some(outing) = crate::wildlife::outing(d, f, i) {
+    ui.label(outing);
+    if let Some(room) = f.poses[i].wildwatch
+        && ui.link("Open wildlife lookout").clicked()
+    {
+        open_room(v, feed, room, Some(38.));
+    }
+}
+
 if f.focus.0 != i {
     ui.spinner();
     return;
