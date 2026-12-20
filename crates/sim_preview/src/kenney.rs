@@ -1,5 +1,6 @@
 //! CC0 models from Kenney's Nature Kit and Pirate Kit (see
-//! `assets/LICENSES.md`), under `assets/models/kenney/`. A model stands in for
+//! `assets/LICENSES.md`), under `assets/models/kenney/`, plus the project's own
+//! rowing skiff from `assets/models/tango/`. A model stands in for
 //! a primitive only once its file has loaded: the primitive carries `Stand`
 //! and is removed then, so a missing or unreadable file leaves it in place.
 use crate::Feed;
@@ -130,17 +131,28 @@ fn swap(mut commands: Commands, server: Res<AssetServer>, stands: Query<(Entity,
     }
 }
 
-/// Moored boats and deck cargo along the two harbour piers (the pier line
+/// Where the rowing skiffs lie along one pier, in ones and twos with gaps
+/// (docs/visual/style/harbour.md): distance from the first berth and the side
+/// of the pier, three or four boats in all. Bows point along the pier, so a
+/// pair lies end to end with a short gap between the 5.2 m hulls.
+fn skiff_berths(t: usize) -> Vec<(f32, f32)> {
+    const PAIR: f32 = 6.4;
+    let side = if t % 2 == 0 { 1. } else { -1. };
+    if t % 2 == 0 {
+        vec![(6., side), (6. + PAIR, side), (44., -side), (80., side)]
+    } else {
+        // The second pier gets the pair further out and one fewer boat.
+        vec![(10., side), (52., -side), (52. + PAIR, -side)]
+    }
+}
+
+/// Moored skiffs and deck cargo along the two harbour piers (the pier line
 /// used by `props.rs`). Additive decor: if a file fails to load nothing is
 /// drawn and the procedural clutter stands alone.
 fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
-    const BOATS: [&str; 3] = [
-        "pirate/boat-row-large",
-        "pirate/boat-row-small",
-        "nature/canoe",
-    ];
     const CARGO: [&str; 2] = ["pirate/barrel", "pirate/crate"];
     let sea = crate::water::LEVEL;
+    let skiff: Handle<Scene> = server.load("models/tango/skiff.glb#Scene0");
 
     for (t, town) in feed
         .data
@@ -155,6 +167,7 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
         };
         let reach = town.key == "reach";
         let deck = crate::props::prop_height(reach);
+        let first = ox - if reach { 82. } else { 98. };
         if reach && let Some(room) = feed.data.rooms.iter().position(|r| r.key == "reach-harbor") {
             loading_rack(
                 &mut commands,
@@ -164,25 +177,23 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
                 port,
             );
         }
+        // The project's skiff, the same boat a resident takes to sea in
+        // `boat.rs`. It is authored in metres with the bow on +Z, so it needs
+        // no scale.
+        for (k, (along, side)) in skiff_berths(t).into_iter().enumerate() {
+            commands.spawn((
+                SceneRoot(skiff.clone()),
+                Transform::from_translation(port.at(Vec3::new(
+                    first + along,
+                    sea - 0.12,
+                    370. + side * 8.6,
+                )))
+                .with_rotation(port.rotation() * Quat::from_rotation_y(1.5 + k as f32 * 0.05)),
+            ));
+        }
         for k in 0..10 {
-            let x = ox - if reach { 82. } else { 98. } + k as f32 * 12.;
+            let x = first + k as f32 * 12.;
             let n = k + t * 31;
-            // A row boat tied up on alternating sides of the pier.
-            if n % 3 != 2 {
-                let side = if n % 2 == 0 { 1. } else { -1. };
-                commands.spawn((
-                    SceneRoot(scene(&server, pick(&BOATS, n, 1))),
-                    Transform::from_translation(port.at(Vec3::new(
-                        x,
-                        sea - 0.12,
-                        370. + side * 8.6,
-                    )))
-                    .with_rotation(
-                        port.rotation() * Quat::from_rotation_y(1.45 + (n % 5) as f32 * 0.07),
-                    )
-                    .with_scale(Vec3::splat(1.7)),
-                ));
-            }
             // A couple of cargo pieces on the deck, clear of the centre line.
             for j in 0..2 {
                 // The rack and its provisions replace the loose box at this berth.
@@ -265,6 +276,27 @@ fn rack_stock(feed: Res<Feed>, mut paddles: Query<(&Paddle, &mut Visibility)>) {
         } else {
             Visibility::Hidden
         });
+    }
+}
+
+#[test]
+fn skiffs_moor_in_ones_and_twos() {
+    for t in 0..2 {
+        let berths = skiff_berths(t);
+        assert!((3..=4).contains(&berths.len()));
+        // Group boats that lie end to end on the same side.
+        let mut group = 1;
+        for w in berths.windows(2) {
+            let ((a, sa), (b, sb)) = (w[0], w[1]);
+            assert!(b > a, "berths run outward along the pier");
+            if sa == sb && b - a < 8. {
+                assert!(b - a > 5.2, "skiffs in a pair must not overlap");
+                group += 1;
+                assert!(group <= 2, "no more than two skiffs together");
+            } else {
+                group = 1;
+            }
+        }
     }
 }
 
