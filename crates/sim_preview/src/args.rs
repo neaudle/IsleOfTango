@@ -84,7 +84,8 @@ General flags:
   --no-cast                  draw every resident as a block figure, not a modelled design
   --pip                      open the picture-in-picture view at start
   --watch-mode               start with the compact observer interface
-  --cart-assembly STOCK      start the Reach cart order (ready or missing-wheelset)
+  --cart-assembly STOCK      Reach cart order (ready, missing-wheelset, freight,
+                             or freight-missing-wheelset)
   --print-falls              list waterfall and cascade sites with their indices
   --window-size W H          set the window size for matched captures (default 1440 900)
 
@@ -107,7 +108,8 @@ Capture flags (save a PNG under target/ and exit):
   --capture-clinic STAGE     Reach Clinic during a queue or closed shift (queue, closed)
   --capture-bench-lesson     active chisel lesson at the requested minute (target/room.png)
   --capture-cart-assembly STAGE
-                             cart order at inspection, wheelset, joining, blocked, or carry
+                             inspection, wheelset, joining, blocked, carry,
+                             freight-waiting, freight-road, or freight-joining
   --capture-building KIND N SPAN [YAW]
                              the Nth ground-floor room whose building matches KIND
                              (\"home\" = has beds, \"any\" = all), SPAN metres, optional yaw

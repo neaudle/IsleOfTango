@@ -206,6 +206,9 @@ SCENES = {
     "cart-assembly-joining": (42, 0, ["--capture-cart-assembly", "joining"], "room.png"),
     "cart-assembly-carry": (42, 0, ["--capture-cart-assembly", "carry"], "resident.png"),
     "cart-assembly-blocked": (42, 0, ["--capture-cart-assembly", "blocked"], "room.png"),
+    "reach-cart-freight-waiting": (42, 0, ["--capture-cart-assembly", "freight-waiting"], "room.png"),
+    "reach-cart-freight-road": (42, 0, ["--capture-cart-assembly", "freight-road"], "resident.png"),
+    "reach-cart-freight-joining": (42, 0, ["--capture-cart-assembly", "freight-joining"], "room.png"),
     # Tao Li handling registry drill #21 at the Workshop bench. The cabinet
     # holds the same drill at minute 2245 and again at minute 2366.
     "workshop-drill": (42, 2250, ["--capture-resident", "39", "--close"], "resident.png"),

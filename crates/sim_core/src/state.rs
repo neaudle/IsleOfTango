@@ -879,6 +879,8 @@ pub struct State {
     /// Inspector and fitter assigned to the open Reach cart commission.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cart_assembly: Option<[Id; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) cart_freight: Option<crate::cart_assembly::Commission>,
     /// The order book: one line per part a station has asked a depot for, kept
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]

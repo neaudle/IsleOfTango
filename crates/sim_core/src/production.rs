@@ -444,6 +444,7 @@ impl Sim {
             },
             vec![],
         );
+        self.record_commission_haul(i, vehicle, kg);
         true
     }
     /// Whether the sea over this offshore room is too high to put out into.

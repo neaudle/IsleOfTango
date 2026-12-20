@@ -301,7 +301,7 @@ fn moving(feed: &Feed, truck: &FreightTruck) -> Option<f64> {
 }
 
 /// Where a vehicle stands and which way it faces.
-fn vehicle_pose(feed: &Feed, truck: &FreightTruck) -> (Vec3, f64) {
+pub(crate) fn vehicle_pose(feed: &Feed, truck: &FreightTruck) -> (Vec3, f64) {
     let park = park(feed, truck.depot, truck.pier);
     let along = |t: f64| road_pose(feed, truck.depot, truck.pier, t.min(park));
     match (truck.stage, moving(feed, truck)) {
@@ -393,7 +393,12 @@ pub(crate) fn update(
         *visible = Visibility::Inherited;
         // Bags on the bed: on loading and on the road out, this shop's; any
         // other shop's riding along behind them until they are delivered.
+        let commission = frame
+            .cart_freight
+            .as_ref()
+            .is_some_and(|c| truck.order == Some(c.order));
         let own = match truck.stage {
+            _ if commission => 0,
             Some(FreightStage::Loading | FreightStage::Outbound) => truck.units,
             Some(FreightStage::AtPier) if truck.pier == truck.market => truck.units,
             _ => 0,
@@ -408,7 +413,13 @@ pub(crate) fn update(
         show_load(children, &mut crates, &load);
     }
     let trolley = frame.freight.iter().find(|truck| {
-        truck.stage == Some(FreightStage::AtPier) && truck.units > 0 && truck.pier != truck.market
+        truck.stage == Some(FreightStage::AtPier)
+            && truck.units > 0
+            && truck.pier != truck.market
+            && !frame
+                .cart_freight
+                .as_ref()
+                .is_some_and(|c| truck.order == Some(c.order))
     });
     for (children, mut transform, mut visible) in &mut carts {
         let Some((truck, i)) = trolley.and_then(|truck| Some((truck, truck.driver?))) else {
@@ -483,6 +494,13 @@ fn show_load(children: &Children, crates: &mut CrateQuery, load: &[(usize, usize
 
 /// Plain words for one shop's road: who serves it, or that it still waits.
 pub(crate) fn route_status(d: &sim_core::Content, frame: &Frame, route: &FreightRoute) -> String {
+    if let Some(cart) = frame
+        .cart_freight
+        .as_ref()
+        .filter(|c| c.workshop == route.shop)
+    {
+        return cart.status.clone();
+    }
     let depot = &d.rooms[route.depot].name;
     let Some(order) = route.order else {
         return format!("Salt by road from the {depot} · nothing on order");
@@ -515,6 +533,23 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
     let shop = &data.rooms[truck.market].name;
     let vehicle = truck.vehicle.name();
     let pose = &frame.poses[i];
+    if let Some(cart) = frame
+        .cart_freight
+        .as_ref()
+        .filter(|c| truck.order == Some(c.order))
+    {
+        let task = match truck.stage? {
+            FreightStage::Loading => "loading the wheelset onto the utility cart",
+            FreightStage::Outbound => "driving the wheelset to Market walk",
+            FreightStage::AtPier if truck.units > 0 => "taking the wheelset into the Workshop",
+            FreightStage::AtPier => "walking back to the utility cart",
+            FreightStage::Returning => "returning the empty utility cart to the Harbor",
+        };
+        return Some((
+            format!("{task} · order #{}", cart.order),
+            data.rooms[pose.target].name.clone(),
+        ));
+    }
     let next = truck
         .then
         .map(|aboard| (aboard.units, data.rooms[aboard.shop].name.as_str()));

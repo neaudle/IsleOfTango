@@ -5,6 +5,7 @@ mod affairs;
 mod boat_assist;
 mod bootstrap;
 mod cart_assembly;
+pub use cart_assembly::{COMMISSION_NAME, CartFreight};
 mod chores;
 mod clinic;
 pub mod community;

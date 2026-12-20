@@ -275,15 +275,27 @@ fn main() {
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
     } else if cart_scene.is_some() || cart_shot.is_some() {
-        let mut sim = sim_core::Sim::cart_assembly_scene(
-            seed,
-            cart_scene == Some("missing-wheelset") || cart_shot == Some("blocked"),
-        );
+        let mut sim = if cart_scene.is_some_and(|scene| scene.starts_with("freight"))
+            || cart_shot.is_some_and(|stage| stage.starts_with("freight-"))
+        {
+            sim_core::Sim::cart_freight_scene(seed, cart_scene == Some("freight-missing-wheelset"))
+        } else {
+            sim_core::Sim::cart_assembly_scene(
+                seed,
+                cart_scene == Some("missing-wheelset") || cart_shot == Some("blocked"),
+            )
+        };
         if let Some(stage) = cart_shot {
             let mut found = false;
             for at in minute..2880 {
                 sim.advance(at);
                 if cart_capture_ready(&sim, stage) {
+                    if stage == "freight-road"
+                        && let Some(driver) = cart_freight_driver(&sim)
+                    {
+                        let trip = sim.get(driver);
+                        sim.advance(trip.start + (trip.end - trip.start) / 2);
+                    }
                     if stage == "carry"
                         && let Some(carrier) = cart_carrier(&sim)
                     {
@@ -652,7 +664,7 @@ fn cart_capture_ready(sim: &sim_core::Sim, stage: &str) -> bool {
             at_bench("cart-deck", "reach-prep-room")
                 && at_bench("cart-wheelset", "reach-repair-room")
         }
-        "joining" => {
+        "joining" | "freight-joining" => {
             at_bench("cart-deck", "reach-repair-room")
                 && at_bench("cart-wheelset", "reach-repair-room")
         }
@@ -665,8 +677,18 @@ fn cart_capture_ready(sim: &sim_core::Sim, stage: &str) -> bool {
                     .is_some_and(|bench| sim.occupants(bench).is_empty())
         }
         "carry" => cart_carrier(sim).is_some(),
+        "freight-road" => cart_freight_driver(sim).is_some(),
+        "freight-waiting" => sim.cart_assembly_shortage().is_some(),
         _ => false,
     }
+}
+
+fn cart_freight_driver(sim: &sim_core::Sim) -> Option<usize> {
+    let order = sim.cart_freight()?.order;
+    sim.freight_fleet()
+        .into_iter()
+        .find(|trip| trip.order == Some(order) && freight::capture_stage(*trip, "loaded"))?
+        .driver
 }
 
 fn cart_carrier(sim: &sim_core::Sim) -> Option<usize> {
@@ -1166,6 +1188,15 @@ fn capture(
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
     let cart_shot = arg_after(&args, "--capture-cart-assembly");
+    if cart_shot == Some("freight-road") {
+        resident = feed.view.cart_freight.as_ref().and_then(|cart| {
+            feed.view
+                .freight
+                .iter()
+                .find(|trip| trip.order == Some(cart.order))?
+                .driver
+        });
+    }
     if cart_shot == Some("carry") {
         resident = feed
             .view
@@ -1501,7 +1532,9 @@ fn capture(
     };
     let cart_room = match cart_shot {
         Some("inspection") => Some("reach-prep-room"),
-        Some("wheelset" | "joining" | "blocked") => Some("reach-repair-room"),
+        Some("wheelset" | "joining" | "blocked" | "freight-waiting" | "freight-joining") => {
+            Some("reach-repair-room")
+        }
         _ => None,
     };
     let room = arg_after(&args, "--capture-room")

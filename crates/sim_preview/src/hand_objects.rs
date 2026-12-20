@@ -152,8 +152,33 @@ pub fn update(
             Some("hand-cart") => &models.cart,
             _ => &models.drill,
         };
-        let (parent, transform) = match record.place {
-            Place::Carried(i) => {
+        let wheelset_ride = feed.view.cart_freight.as_ref().and_then(|cart| {
+            let Place::Carried(i) = record.place else {
+                return None;
+            };
+            if key != Some("cart-wheelset") {
+                return None;
+            }
+            feed.view.freight.iter().find(|truck| {
+                truck.order == Some(cart.order)
+                    && truck.driver == Some(i)
+                    && truck.stage == Some(sim_core::FreightStage::Outbound)
+            })
+        });
+        let (parent, transform) = match (record.place, wheelset_ride) {
+            (_, Some(truck)) => {
+                let (at, heading) = crate::freight::vehicle_pose(&feed, truck);
+                let rotation =
+                    Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
+                let bed = at + rotation * Vec3::new(0., 0.75, -0.56);
+                (
+                    None,
+                    Some(Transform::from_translation(bed).with_rotation(
+                        rotation * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+                    )),
+                )
+            }
+            (Place::Carried(i), None) => {
                 let pose = &feed.view.poses[i];
                 let moving = walking.0.get(i).copied().unwrap_or(false);
                 let grip = sockets.get(&i).copied().zip(grip_pose(data, pose, moving));
@@ -167,7 +192,7 @@ pub fn update(
                     None => (None, None),
                 }
             }
-            Place::Stored(cabinet) => {
+            (Place::Stored(cabinet), None) => {
                 let slot = records[..index]
                     .iter()
                     .filter(|r| r.place == record.place)
@@ -181,7 +206,7 @@ pub fn update(
                 });
                 (None, transform)
             }
-            Place::Room(room) => {
+            (Place::Room(room), None) => {
                 let r = &data.rooms[room];
                 let on_cart_bench =
                     matches!(r.key.as_str(), "reach-prep-room" | "reach-repair-room")

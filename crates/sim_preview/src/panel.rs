@@ -1462,7 +1462,28 @@ pub fn panel(
     if let Some((at, text)) = supply {
         draw_supply_caption(&painter, at, text);
     }
-    if let Some(s) = boat_hit
+    let commission_vehicle = f.cart_freight.as_ref().and_then(|order| {
+        let truck = f.freight.iter().find(|t| t.market == order.workshop)?;
+        let (at, _) = freight::vehicle_pose(&feed, truck);
+        let center = project(at + Vec3::Y)?;
+        if !v.quiet_ui && truck.units > 0 {
+            label(
+                &painter,
+                center - egui::vec2(0., 18.),
+                &format!("Wheelset · #{}", order.order),
+                GOLD,
+            );
+        }
+        click
+            .filter(|at| at.distance(center) < 15.)
+            .map(|_| (order, truck))
+    });
+    if let Some((order, truck)) = commission_vehicle {
+        if let Some(driver) = truck.driver {
+            select(v, &feed, driver);
+        }
+        open_cart_order(v, f, order);
+    } else if let Some(s) = boat_hit
         && (hit.is_none() || v.span > 80.)
     {
         follow_ferry(v, &feed, s);
@@ -1749,7 +1770,11 @@ let room = match v.peek {
 };
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
-if r.key == "reach-repair-room" && let Some(shortage) = f.cart_shortage {
+if let Some(order) = f.cart_freight.as_ref().filter(|c|
+    [c.supplier, c.depot, c.workshop, c.bench].contains(&j)) {
+    cart_order_link(ui, v, f, order);
+}
+if f.cart_freight.is_none() && r.key == "reach-repair-room" && let Some(shortage) = f.cart_shortage {
     ui.colored_label(GOLD, shortage);
 }
 if let Some(clinic) = f.clinic.as_ref().filter(|clinic| clinic.room == j) {
@@ -1803,7 +1828,7 @@ for line in services::room_lines(d, f, j) {
 for note in services::notes_for(f, None).filter(|n| n.destination == j).take(3) {
     ui.colored_label(GOLD, &note.detail);
 }
-for route in f.freight_routes.iter().filter(|route| route.shop == j) {
+for route in f.freight_routes.iter().filter(|route| route.shop == j && !f.cart_freight.as_ref().is_some_and(|c| c.workshop == j)) {
     let line = freight::route_status(d, f, route);
     ui.colored_label(if route.waiting() { GOLD } else { MINT }, line);
 }
@@ -1969,6 +1994,11 @@ if let Some(event) = failure {
     ui.colored_label(MINT, reason);
 } else if show_trip {
     ui.weak("No reason recorded for this trip.");
+}
+if let Some(order) = f.cart_freight.as_ref().filter(|c| {
+    c.fitter == i || f.freight.iter().any(|truck| truck.order == Some(c.order) && truck.driver == Some(i))
+}) {
+    cart_order_link(ui, v, f, order);
 }
 ui.add(egui::ProgressBar::new(
     ((f.visual_time() - a.start as f64) / (a.end - a.start).max(1) as f64).clamp(0., 1.) as f32
@@ -2202,6 +2232,84 @@ fn event_residents(
     .filter(|&id| data.people.get(id).is_some())
 }
 
+fn open_cart_order(v: &mut View, f: &bridge::Frame, order: &sim_core::CartFreight) {
+    v.history = true;
+    v.event = None;
+    v.story_report = None;
+    v.story_order = Some(order.order);
+    v.story_events.clear();
+    remember_supply_story(v, &f.events);
+}
+
+fn cart_order_link(
+    ui: &mut egui::Ui,
+    v: &mut View,
+    f: &bridge::Frame,
+    order: &sim_core::CartFreight,
+) {
+    if ui
+        .link(format!("{} #{}", sim_core::COMMISSION_NAME, order.order))
+        .clicked()
+    {
+        open_cart_order(v, f, order);
+    }
+    ui.label(&order.status);
+}
+
+fn cart_order_view(ui: &mut egui::Ui, v: &mut View, feed: &Feed, order: &sim_core::CartFreight) {
+    ui.horizontal(|ui| {
+        ui.strong(format!("{} #{}", sim_core::COMMISSION_NAME, order.order));
+        if ui.button("Close order").clicked() {
+            v.story_order = None;
+        }
+    });
+    ui.label(&order.status);
+    ui.horizontal_wrapped(|ui| {
+        for (room, name) in [
+            (order.supplier, "Cooperative"),
+            (order.depot, "Harbor depot"),
+            (order.workshop, "Workshop"),
+            (order.bench, "Repair bench"),
+        ] {
+            if ui.link(name).clicked() {
+                open_room(v, feed, room, Some(65.));
+            }
+        }
+        if let Some(driver) = feed
+            .view
+            .freight
+            .iter()
+            .find(|t| t.order == Some(order.order))
+            .and_then(|t| t.driver)
+            && ui
+                .link(format!("Follow {}", feed.data.people[driver].name))
+                .clicked()
+        {
+            select(v, feed, driver);
+            v.follow = true;
+            v.zoom = 45.;
+        }
+    });
+    let mut events: Vec<_> = feed.view.events.iter().filter(|e| {
+        matches!(e.payload, sim_core::Payload::Freight { order: id, .. }
+            | sim_core::Payload::Supply { order: id, .. } if id == order.order || id == order.supplier_order)
+    }).filter(|e| matches!(e.kind.as_str(), "ask" | "carry" | "deliver" | "shift" | "loading"
+        | "drive" | "delayed" | "join" | "in-use")).collect();
+    events.sort_by_key(|e| e.id);
+    egui::ScrollArea::vertical()
+        .id_salt("cart-order-steps")
+        .max_height(125.)
+        .show(ui, |ui| {
+            for e in events {
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak(time_of_day(e.time));
+                    ui.label(format!("{} · {}", feed.data.people[e.actor].name, e.detail));
+                    event_link(ui, v, e.id);
+                });
+            }
+        });
+}
+
 fn remember_supply_story(v: &mut View, events: &[sim_core::Event]) {
     if let Some(report) = v.story_report {
         crate::harbor_story::remember(&mut v.story_events, events, report);
@@ -2342,9 +2450,15 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     | sim_core::Payload::Freight { order, .. } = e.payload
                     {
                         if ui.button("Follow this supply story").clicked() {
-                            v.story_order = Some(order);
-                            v.story_events.clear();
-                            remember_supply_story(v, &f.events);
+                            if let Some(cart) = f.cart_freight.as_ref()
+                                .filter(|c| order == c.order || order == c.supplier_order)
+                            {
+                                open_cart_order(v, f, cart);
+                            } else {
+                                v.story_order = Some(order);
+                                v.story_events.clear();
+                                remember_supply_story(v, &f.events);
+                            }
                         }
                     }
                     let known: Vec<_> = f.events.iter().chain(&kept).cloned().collect();
@@ -2387,7 +2501,10 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     ui.label("Outside recent 384 events");
                 }
             }
-            if v.story_order.is_some() {
+            if let Some(order) = f.cart_freight.as_ref().filter(|c| v.story_order == Some(c.order)) {
+                ui.separator();
+                cart_order_view(ui, v, feed, order);
+            } else if v.story_order.is_some() {
                 ui.separator();
                 ui.horizontal(|ui| {
                     ui.strong("Supply story");

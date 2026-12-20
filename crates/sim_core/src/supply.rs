@@ -194,6 +194,45 @@ impl Sim {
         self.shop_run().into_iter().chain(self.shed_run()).collect()
     }
 
+    pub(super) fn cart_runs(&self) -> Vec<Run> {
+        let Some(c) = &self.s.cart_freight else {
+            return vec![];
+        };
+        let cabinet = |key| {
+            self.s
+                .data
+                .containers
+                .iter()
+                .position(|box_| box_.key == key)
+        };
+        let (Some(supplier), Some(depot), Some(workshop)) = (
+            cabinet("reach-fishery-cabinet"),
+            cabinet("reach-harbor-cabinet"),
+            cabinet("reach-tool-cabinet"),
+        ) else {
+            return vec![];
+        };
+        [
+            (c.supplier_order, supplier, depot),
+            (c.workshop_order, depot, workshop),
+        ]
+        .into_iter()
+        .map(|(index, cabinet, shelf)| {
+            let line = self.s.orders[index];
+            Run {
+                part: line.part,
+                depot: line.depot,
+                station: line.station,
+                cabinet,
+                shelf,
+                crew: Some(line.station),
+                batch: 0,
+                low: 1,
+            }
+        })
+        .collect()
+    }
+
     /// Leave room on the shared market shelf for a full delivery at the low-stock threshold.
     pub(super) fn shop_restock_space(&self, container: Id, output: Option<Id>) -> usize {
         let Some(room) = self.s.data.containers[container].room else {
@@ -222,6 +261,11 @@ impl Sim {
         self.supply_run()
             .into_iter()
             .chain(self.shop_runs())
+            .chain(
+                self.cart_runs()
+                    .into_iter()
+                    .filter(|run| self.order_line(run).is_some()),
+            )
             .collect()
     }
     /// How many of a part lie in one of the island's own containers: things in
@@ -329,10 +373,20 @@ impl Sim {
     }
     /// Whether this resident is offered the walk for one run. The cape road is
     /// shut in a gale; a shop's walk stays inside its own town and is not.
-    fn offered_run(&self, i: Id, run: &Run) -> bool {
+    pub(super) fn offered_run(&self, i: Id, run: &Run) -> bool {
         let Some((id, line)) = self.order_line(run) else {
             return false;
         };
+        if let Some(c) = &self.s.cart_freight {
+            if id.0 == c.supplier_order && (i != c.collector || self.s.clock.now < c.opening) {
+                return false;
+            }
+            if id.0 == c.workshop_order
+                && (i != c.driver || self.s.orders[c.supplier_order].filled.is_none())
+            {
+                return false;
+            }
+        }
         let a = self.get(i);
         let mine = a.order.is_some_and(|carried| {
             carried.to == run.station && carried.part == run.part && carried.lifted == Minute::MAX
@@ -611,7 +665,9 @@ impl Sim {
             "supply",
             if trucking { "drive" } else { "carry" },
             None,
-            if trucking {
+            if trucking && !counted {
+                format!("drove the {vehicle} from the {at} with the {part} for the {to}")
+            } else if trucking {
                 format!(
                     "drove the {vehicle} out from the {at} with {taken} bags of salt for the {to}"
                 )
@@ -632,6 +688,7 @@ impl Sim {
             },
             vec![carried.request],
         );
+        self.pin_cart_freight_event();
         if !counted {
             self.take_postcard(i, carried);
         }
@@ -826,8 +883,22 @@ impl Sim {
             }
             (put > 0 && put == units).then_some(named)
         } else {
-            line.reserved
-                .and_then(|t| self.give_part_in(named, place, carried.part, t))
+            let supplier = self
+                .s
+                .cart_freight
+                .as_ref()
+                .is_some_and(|c| c.supplier_order == order.0);
+            line.reserved.and_then(|t| {
+                if supplier {
+                    if named == Id::MAX || !self.part_fits(named, carried.part) {
+                        return None;
+                    }
+                    self.set_place(t, Place::Stored(named));
+                    Some(named)
+                } else {
+                    self.give_part_in(named, place, carried.part, t)
+                }
+            })
         };
         if landed.is_some() && !counted {
             self.line_mut(order).reserved = None;
@@ -878,7 +949,9 @@ impl Sim {
             "supply",
             "deliver",
             None,
-            if trucking {
+            if trucking && !counted {
+                format!("unloaded the {part} from the {vehicle} into the {shelf} at the {to}")
+            } else if trucking {
                 format!("put {units} bags of salt from the {vehicle} into the {to}. The {shelf} now holds {stock}")
             } else if counted {
                 format!(
@@ -897,6 +970,7 @@ impl Sim {
             },
             parents,
         );
+        self.pin_cart_freight_event();
         if let Some(miss) = self
             .s
             .missed_freight

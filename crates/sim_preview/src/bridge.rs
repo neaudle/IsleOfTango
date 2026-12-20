@@ -120,6 +120,7 @@ pub struct Frame {
     pub potluck_fire: Option<Id>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
     pub cart_workpieces: Vec<sim_core::ThingRecord>,
+    pub cart_freight: Option<sim_core::CartFreight>,
     pub cart_shortage: Option<&'static str>,
     /// Item and place of each workplace-owned tool that `work_tools` draws.
     pub work_tools: Vec<(usize, sim_core::Place)>,
@@ -324,6 +325,11 @@ impl Frame {
                 }
             }
         }
+        for event in s.cart_freight_events() {
+            if !events.iter().any(|shown| shown.id == event.id) {
+                events.push(event.clone());
+            }
+        }
         events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
         let mut poses: Vec<Pose> = s
             .state()
@@ -439,17 +445,21 @@ impl Frame {
             })
             .cloned()
             .collect();
+        let cart_freight = s.cart_freight();
         let cart_workpieces: Vec<_> = s
             .things()
             .iter()
             .filter(|thing| {
-                s.state().cart_assembly.is_some()
-                    && thing.item.is_some_and(|item| {
-                        matches!(
-                            s.state().data.items[item].key.as_str(),
-                            "cart-deck" | "cart-wheelset" | "hand-cart"
-                        )
-                    })
+                cart_freight
+                    .as_ref()
+                    .is_some_and(|c| c.finished_cart == Some(thing.serial))
+                    || s.state().cart_assembly.is_some()
+                        && thing.item.is_some_and(|item| {
+                            matches!(
+                                s.state().data.items[item].key.as_str(),
+                                "cart-deck" | "cart-wheelset" | "hand-cart"
+                            )
+                        })
             })
             .cloned()
             .collect();
@@ -540,6 +550,7 @@ impl Frame {
             potluck_fire: s.potluck_fire(),
             workshop_drills,
             cart_workpieces,
+            cart_freight,
             cart_shortage: s.cart_assembly_shortage(),
             work_tools,
             events,

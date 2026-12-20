@@ -1293,6 +1293,9 @@ impl Sim {
         {
             return standing("queued", plan);
         }
+        if let Some(plan) = self.cart_freight_plan(i) {
+            return standing("cart freight", plan);
+        }
         if let Some(plan) = self.cart_plan(i) {
             return standing(crate::cart_assembly::ASSEMBLY, plan);
         }
