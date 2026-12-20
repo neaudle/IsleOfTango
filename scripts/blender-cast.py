@@ -765,6 +765,9 @@ def spindle_armor(f, head, lean, hip, rings):
     box("tail",tip+V((0,0,.027)),(.085,.059,.091),dark,"tail.04",steel)
 
 
+JETTY_FOLD_DEG = 89.
+
+
 def jetty():
     """Upright canine air-rescue Icon with a white airframe and twin jet pods."""
     white, grey, frame = "hex:edece4", "hex:c6d0d1", "hex:37444e"
@@ -806,7 +809,11 @@ def jetty():
         arm(f,s,(.252,1.61,z),(.053,-.278,-.015),(.024,-.512,.075),
             (.084,.064,.056),(.11,.057),(white,grey))
         p=f.parts[arm_piece]["pivot"]
-        f.ball(arm_piece,p+V((s*.043,-.023,.002)),(.088,.104,.105),white,"upper_arm"+side)
+        cap=p+V((s*.065,-.024,0))
+        f.slab(arm_piece,[cap+V((0,.092,-.078)),cap+V((0,.070,.105)),
+                           cap+V((s*.016,-.064,.089)),cap+V((s*.016,-.102,-.034)),
+                           cap+V((0,-.033,-.097))],
+               (s*.066,0,0),white,grey,grey,"upper_arm"+side)
         wrist=f.bones["hand"+side][0]
         for dx,dy in ((-.039,-.095),(0,-.112),(.039,-.088)):
             c=wrist+V((s*dx,dy,.041))
@@ -838,31 +845,47 @@ def jetty():
         f.ball("body",pt(1.573,1.86,-.83),(.028,.028,.042),
                "hex:e74d42" if s<0 else "hex:64c7a5",wing)
 
-        # Big paired side jets, separate silhouette and open dark intakes.
-        pod="pod"+side
-        center=pt(.642,1.47,-.65)
-        f.bone(pod,center,pt(.642,1.47,-1.12),wing)
-        f.box("body",pt(.635,1.646,-.515),(.079,0,0),(0,.096,0),(0,0,.129),grey,frame,wing)
-        def nacelle(rings):
-            f.loft("body",[(pt(.640,y,z),rx,ry,c,pod,FWD) for y,z,rx,ry,c in rings],
-                   n=12,parent=wing,caps=(False,False))
-        nacelle([(1.481,-1.174,.124,.123,frame),(1.482,-1.112,.163,.145,alloy),
-                 (1.485,-.978,.172,.171,grey),(1.483,-.820,.205,.197,white),
-                 (1.474,-.425,.198,.183,white),(1.468,-.292,.179,.163,orange),
-                 (1.467,-.236,.159,.146,grey),(1.467,-.227,.129,.115,frame),
-                 (1.467,-.293,.125,.111,black)])
-        nacelle([(1.481,-1.178,.126,.124,alloy),(1.481,-1.183,.106,.105,frame),
-                 (1.481,-1.091,.098,.097,black)])
-        # The lip surrounds an actual recess; no flames or running engine
-        # effect is implied while Jetty is on foot.
-        f.ball("body",pt(.640,1.467,-.338),(.124,.112,.032),black,pod,n=12)
-        f.ball("body",pt(.640,1.467,-.314),(.041,.038,.018),alloy,pod,n=8)
-        for k in range(9):
-            a=k*math.tau/9
-            x,y = math.cos(a),math.sin(a)
-            c=V(pt(.640,1.467,-.307))+V((x*.074,y*.066,0))
-            f.box("body",c,(x*.042,y*.039,0),(-y*.017,x*.018,0),(0,0,.007),alloy,frame,pod)
-        f.ball("body",pt(.640,1.481,-1.079),(.100,.099,.013),black,pod,n=12)
+        # The airfoils fold down against the back for all ground poses.
+        # Retain explicit wing and pod bones for the source flight pose.
+        fold = Quaternion(FWD, math.radians(-s * JETTY_FOLD_DEG))
+        pivot = V(hinge)
+        for i in f.parts["body"]["g"][wing]:
+            f.parts["body"]["v"][i] = pivot + fold @ (f.parts["body"]["v"][i] - pivot)
+        f.bones[wing][1] = pivot + fold @ (f.bones[wing][1] - pivot)
+
+        # Fixed dorsal trunnions; the square pods swivel on their own bones
+        # in the flight study, not on the folding wing panels.
+        pod = "pod" + side
+        x, y, zmid = s*.534, 1.476, -.660
+        f.bone(pod, (x,y,zmid), (x,y,zmid-.45), "chest")
+        f.box("body",(s*.351,y,zmid),(.176,0,0),(0,.070,0),(0,0,.105),grey,frame,"chest")
+        f.loft("body", [((s*.445,y,zmid),.124,.124,alloy,"chest",(s,0,0)),
+                        ((s*.567,y,zmid),.124,.124,alloy,None,(s,0,0))],
+               n=8,parent="spine")
+
+        def duct(rows):
+            # Chamfered rectangular section, including inset intake and outlet
+            # lips. Plot the actual box edges, not an octagonal cylinder.
+            corners = [(.77,1.),(-.77,1.),(-1.,.75),(-1.,-.75),
+                       (-.77,-1.),(.77,-1.),(1.,-.75),(1.,.75)]
+            part=f.parts["body"]
+            loops=[]
+            for z,w,h,_ in rows:
+                loops.append([f._vert(part,(x+u*w,y+v*h,z),pod) for u,v in corners])
+            for i,(near,far) in enumerate(zip(loops,loops[1:])):
+                for k in range(len(near)):
+                    n=(k+1)%len(near)
+                    part["f"].append(([near[k],near[n],far[n],far[k]],rows[i][3]))
+        duct([(-1.133,.132,.116,black),(-1.197,.130,.114,alloy),
+              (-1.203,.168,.147,frame),(-1.139,.174,.150,grey),
+              (-.972,.194,.170,white),(-.474,.190,.160,orange),
+              (-.304,.177,.150,white),(-.263,.168,.146,alloy),
+              (-.249,.130,.111,frame),(-.366,.124,.102,black)])
+        f.box("body",(x,y,-.371),(.126,0,0),(0,.103,0),(0,0,.008),black,black,pod)
+        f.box("body",(x,y,-1.124),(.132,0,0),(0,.117,0),(0,0,.006),black,black,pod)
+        for i in range(-2,3):
+            f.box("body",(x+i*.045,y,-.336),(.010,0,0),(0,.093,0),(0,0,.014),alloy,frame,pod)
+            f.box("body",(x+i*.040,y,-1.166),(.007,0,0),(0,.084,0),(0,0,.008),alloy,frame,pod)
 
     # Canine balance and outline: a narrower hock, an S-drop behind the
     # hips, and a lifted tail tip. The tail is a sealed control boom.
@@ -879,19 +902,26 @@ def jetty():
                     (h+V((0,.041,-.102)),.133,.126,white,None,FWD),
                     (h+V((0,.044,.026)),.139,.134,None,None,FWD),
                     (h+V((0,.018,.108)),.115,.100,None,None,FWD),
-                    (h+V((0,-.026,.168)),.083,.060,white,None,FWD),
-                    (h+V((0,-.029,.261)),.062,.051,None,None,FWD),
-                    (h+V((0,-.024,.298)),.047,.042,black,None,FWD)],
+                    (h+V((0,-.020,.159)),.091,.055,white,None,FWD),
+                    (h+V((0,-.025,.243)),.090,.052,None,None,FWD),
+                    (h+V((0,-.025,.274)),.081,.046,grey,None,FWD)],
            n=10,parent="neck")
     f.loft("head",[(h+V((0,-.067,.021)),.114,.043,grey,"head",FWD),
                     (h+V((0,-.072,.142)),.081,.038,white,None,FWD),
-                    (h+V((0,-.072,.254)),.057,.020,None,None,FWD)],
+                    (h+V((0,-.067,.251)),.078,.023,None,None,FWD)],
            n=8,parent="neck")
+    # Two clean airframe planes meet at the canopy break, then the
+    # anti-glare stripe follows the squared radome. No fur-like contours.
+    f.slab("head",[h+V((-.078,.153,.014)),h+V((.078,.153,.014)),
+                   h+V((.051,.105,.112)),h+V((-.051,.105,.112))],
+           (0,.020,0),grey,grey,alloy,"head")
+    f.slab("head",[h+V((-.039,.105,.118)),h+V((.039,.105,.118)),
+                   h+V((.049,.016,.251)),h+V((-.049,.016,.251))],
+           (0,.017,0),blue,frame,grey,"head")
     # A dark blunt radome keeps the canine nose readable head-on,
     # while the cheeks and lower jaw stay ivory ceramic.
-    f.slab("head",[h+V((-.043,.008,.300)),h+V((.043,.008,.300)),
-                   h+V((.035,-.039,.302)),h+V((0,-.052,.303)),
-                   h+V((-.035,-.039,.302))],(0,0,.024),black,frame,alloy,"head")
+    f.slab("head",[h+V((-.060,.006,.270)),h+V((.060,.006,.270)),
+                   h+V((.046,-.041,.275)),h+V((-.046,-.041,.275))],(0,0,.028),black,frame,alloy,"head")
     for s in (-1,1):
         b=h+V((s*.089,.137,-.051))
         earbone="ear.R" if s>0 else "ear.L"
@@ -906,7 +936,7 @@ def jetty():
         # Hard-sealed, pupil-free side optics under the brow.
         eye=h+V((s*.116,.032,.103))
         u=V((s*.56,0,-.83)); normal=V((s*.83,0,.56))
-        for off,wide,high,color in ((.010,.085,.036,frame),(.019,.062,.018,ice)):
+        for off,wide,high,color in ((.009,.061,.027,frame),(.017,.039,.010,ice)):
             c=eye+normal*off
             f.slab("head",[c-u*wide-UP*high*.24,c-u*wide*.72+UP*high*.55,
                            c+u*wide+UP*high,c+u*wide*.86-UP*high*.65,c-u*wide*.6-UP*high*.55],
@@ -1232,6 +1262,31 @@ POSE = {"thigh": (-35, (1, 0, 0)), "shin": (55, (1, 0, 0)), "hock": (-40, (1, 0,
         "head": (12, (1, 0, 0)), "tail.01": (20, (0, 1, 0)), "tail.02": (28, (0, 1, 0)), "tail.03": (28, (0, 1, 0)),
         "tail.04": (25, (0, 1, 0)), "ear": (25, (0, 0, 1)), "wing": (-20, (1, 0, 0))}
 
+def jetty_flight_pose(rig_ob):
+    """Art-study pose only: arms lead, body follows, wings and pods deploy."""
+    pose(rig_ob, {
+        "wing.L": (-JETTY_FOLD_DEG, (0,-1,0)),
+        "wing.R": (JETTY_FOLD_DEG, (0,-1,0)),
+        "pod": (-85, (1,0,0)),
+        "upper_arm.L": (-176, (1,0,0)),
+        "upper_arm.R": (-152, (1,0,0)),
+        "forearm.L": (-4, (1,0,0)),
+        "forearm.R": (-17, (1,0,0)),
+        "neck": (-9, (1,0,0)),
+        "head": (-58, (1,0,0)),
+        "tail.01": (-59, (1,0,0)),
+    })
+    # A reach extension in the leading forearm puts its fist visibly
+    # ahead of the radome rather than beside the face.
+    rig_ob.pose.bones["forearm.L"].scale.y=1.34
+    rig_ob.pose.bones["forearm.R"].scale.y=1.15
+    tilt=Quaternion(V((1,0,0)),math.radians(82))
+    pivot=to_blender((0,1.15,0))
+    rig_ob.rotation_mode="QUATERNION"
+    rig_ob.rotation_quaternion=tilt
+    rig_ob.location=pivot-tilt@pivot
+
+
 def main():
     if not bpy.app.background:
         raise RuntimeError("blender-cast.py clears the file it runs in: run it with blender -b --factory-startup")
@@ -1272,6 +1327,28 @@ def main():
             shot(f"{RENDERS}/{fig.name}-pose-colour.png", cam, False, (700, 700))
             shot(f"{RENDERS}/{fig.name}-pose-flat.png", cam, True, (700, 700))
             pose(rig_ob, {})
+            if fig.name == "jetty":
+                jetty_flight_pose(rig_ob)
+                # Aim from the flight path's side, and frame the evaluated
+                # pose rather than cropping the deployed far wing.
+                bpy.context.view_layer.update()
+                deps=bpy.context.evaluated_depsgraph_get()
+                evaluated=[ob.evaluated_get(deps) for ob in objs.values()]
+                points=[ob.matrix_world@V(p) for ob in evaluated for p in ob.bound_box]
+                direction=to_blender((-.76,.49,.72)).normalized()
+                basis=(-direction).to_track_quat("-Z","Y")
+                local=[basis.inverted()@point for point in points]
+                low=V(tuple(min(p[i] for p in local) for i in range(3)))
+                high=V(tuple(max(p[i] for p in local) for i in range(3)))
+                mid=basis@((low+high)/2)
+                span=max(high.x-low.x,(high.y-low.y)*1000/720)*1.13
+                cam=camera("jetty-flight",(-.76,.49,.72),(mid.x,mid.z,-mid.y),span)
+                shot(f"{RENDERS}/jetty-flight.png",cam,False,(1000,720))
+                pose(rig_ob, {})
+                for side in ("L","R"):
+                    rig_ob.pose.bones[f"forearm.{side}"].scale=(1,1,1)
+                rig_ob.rotation_quaternion=(1,0,0,0)
+                rig_ob.location=(0,0,0)
             sheet(f"{RENDERS}/sheet-{fig.name}.png",
                   [[f"{RENDERS}/{fig.name}-{v}-{k}.png" for v in ("front", "side", "quarter", "game", "pose")]
                    for k in ("colour", "flat")])

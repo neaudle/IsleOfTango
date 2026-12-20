@@ -95,7 +95,7 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "jetty",
-        triangles: 2598,
+        triangles: 2282,
         top: 2.457,
         hand: [0.000, -0.672, 0.110],
         parts: &[

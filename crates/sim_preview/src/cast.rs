@@ -406,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn cast_jetty_has_wide_white_wings_and_distinct_engine_pods() {
+    fn cast_jetty_has_folded_wings_and_distinct_engine_pods() {
         let d = DESIGNS.iter().find(|d| d.key == "jetty").unwrap();
         let body = d.parts.iter().find(|p| p.role == Role::Body).unwrap();
         let head = d.parts.iter().find(|p| p.role == Role::Head).unwrap();
@@ -426,7 +426,8 @@ mod tests {
             wing_span[0] = wing_span[0].min(a["min"][0].as_f64().unwrap());
             wing_span[1] = wing_span[1].max(a["max"][0].as_f64().unwrap());
         }
-        assert!(wing_span[0] < -1.55 && wing_span[1] > 1.55);
+        assert!((-0.83..-0.58).contains(&wing_span[0]));
+        assert!((0.58..0.83).contains(&wing_span[1]));
         assert!((wing_span[0] + wing_span[1]).abs() < 0.01);
     }
 
