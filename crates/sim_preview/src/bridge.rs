@@ -1,3 +1,6 @@
+//! The simulation thread owns the island. Preview sends requests and reads
+//! snapshots; it never changes resident decisions or reserves seats itself.
+
 pub(crate) mod island_life;
 
 use bevy::prelude::Resource;
@@ -25,8 +28,8 @@ pub struct Pose {
     pub exercise: Option<sim_core::exercise::Exercise>,
     pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
-    /// The standing spot this resident holds in their room and where it is,
-    /// from the Preview's one occupancy table (`occupancy::Claims`).
+    /// Where Preview draws this standing resident. Actual seats and room
+    /// capacity still belong to the simulation.
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
     pub potluck_place: Option<usize>,
     pub potluck_portions: usize,
@@ -960,6 +963,8 @@ pub struct Feed {
 }
 impl Feed {
     pub fn refresh(&mut self) {
+        // Don't stop drawing if the simulation is publishing right now.
+        // Keep the old frame and try again on the next draw.
         if let Ok(published) = self.latest.try_lock() {
             (self.view, self.data) = published.clone();
         }
@@ -990,6 +995,8 @@ impl Feed {
         first.chronicle = books.get(&sim, false);
         first.tales = tales.get(&sim, false);
         let view = Arc::new(first);
+        // Publish the frame with its matching content; a newer frame can
+        // replace it before Preview reads it without skipping any sim actions.
         let latest = Arc::new(Mutex::new((view.clone(), data.clone())));
         let mut live_data = data.clone();
         let output = latest.clone();

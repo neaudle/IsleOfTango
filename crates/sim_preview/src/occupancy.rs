@@ -1,21 +1,12 @@
-//! Who stands where in a room: one owner per standing spot.
+//! Give each standing resident their own spot in the drawing.
 //!
-//! The kernel gives each diner a distinct counter seat and keeps rooms to
-//! their capacity, but it does not place anyone else inside a room. Residents
-//! who are only "in the room" (talking, waiting, resting, at a pastime) used
-//! to be drawn at a spot picked from their resident number, so two people
-//! whose numbers fell on nearly the same angle stood inside one another.
+//! The simulation already assigns dining seats and limits room capacity.
+//! Preview gives spots only to people without their own place to stand or
+//! sit. Keeping the same spot between frames stops nearby people jumping
+//! around when someone enters or leaves.
 //!
-//! `Claims` is the Preview's single occupancy source for those people. It is
-//! kept across published frames: a resident arriving in a room claims the
-//! nearest free spot and keeps it until they leave the room or start
-//! something with its own place (a seat, a walk, a boat). Leaving releases
-//! the spot for the next arrival, so nobody is moved when someone else
-//! comes or goes. Spots lie on a sunflower spiral about the room's anchor,
-//! about 1.4 m apart, inside the walls and clear of café tables, the counter
-//! and the doorway; when a small room runs out of clear spots the extra people
-//! stand on a tighter spiral inside its walls rather than on someone.
-
+//! Clear spots avoid walls, doors, and some furniture. A crowded room has
+//! a tighter fallback. These spots don't decide where residents can go.
 use crate::bridge::Pose;
 use bevy::prelude::Vec3;
 use sim_core::{Act, Content, Id};
@@ -47,10 +38,8 @@ pub struct Claims {
 }
 
 impl Claims {
-    /// Bring the claims up to date with `poses` and write each stander's
-    /// spot into their pose. Residents keep the spot they already hold;
-    /// those who left release theirs before newcomers claim, lowest free
-    /// index first, in resident order.
+    /// Update who stands where. Keep existing spots, free the spots of
+    /// people who left, then give arrivals the first free spots in ID order.
     pub fn assign(&mut self, d: &Content, poses: &mut [Pose]) {
         // Release first, so a spot freed this frame can be reused at once.
         let stale: Vec<Id> = self
@@ -102,9 +91,8 @@ impl Claims {
         if let Some(&at) = list.get(k) {
             return at;
         }
-        // A small room with every clear spot taken: the extra people stand
-        // closer, on a tighter spiral that ignores furniture but still keeps
-        // inside the walls, rather than stacking on someone.
+        // In a crowded room, keep the remaining spots inside the walls
+        // even if that means ignoring furniture. This is only a drawing aid.
         let n = k - list.len();
         let (ax, ay) = anchor_local(d, room);
         let (x, y) = spiral(d, room, n);
