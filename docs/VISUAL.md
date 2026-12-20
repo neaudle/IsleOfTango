@@ -1,6 +1,6 @@
 # Preview reference and style guide
 
-The Bevy preview displays the simulation. Start with the reference images for the [island](visual/island.png), [street](visual/street.png), [house](visual/house.png), and [night lighting](visual/night.png). For the Bay quay, see the [before](visual/preview-shore/harbor-before.png) and [after](visual/preview-shore/harbor-after.png) captures.
+The Bevy preview displays the simulation. Start with the reference images for the [island](visual/island.png), [street](visual/street.png), [house](visual/house.png), and [night lighting](visual/night.png). To check the Bay Quay today, take a fresh capture rather than relying on the old comparison.
 
 ## Reproduce a reference scene
 

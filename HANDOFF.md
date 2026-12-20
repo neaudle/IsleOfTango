@@ -30,7 +30,7 @@ This file lists what is open right now. Read it first. It assumes you know Rust,
 - **Bay Quay.** Houses still clip into the quay. This is still tracked here.
 - **Water seam.** A rectangular seam shows in the water. This is also still tracked here.
 - **Foundation blend.** The experimental foundation blend is not merged.
-- **More reading.** See the [visual guide](docs/VISUAL.md) and the [quay comparison](docs/visual/preview-shore/harbor-after.png).
+- **More reading.** See the [visual guide](docs/VISUAL.md) for how to capture the current quay.
 
 ### Suspected ecology bug (unverified, found by reading the code, Dec 18)
 

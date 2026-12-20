@@ -85,7 +85,7 @@ The preview's default camera matters for every size. It shows 316 m of ground fr
 
 ## Where the preview differs today
 
-All files are in `crates/sim_preview/src`. The code has changed since the playtest, and no capture has been taken since. [harbor.png](../harbor.png), [preview-shore/harbor-before.png](../preview-shore/harbor-before.png) and [preview-shore/harbor-after.png](../preview-shore/harbor-after.png) all still show the 14 m wide pier, six containers, two orange gantries and box boats. Everything marked *(code only)* below was found by reading the code and needs a fresh capture to confirm.
+All files are in `crates/sim_preview/src`. The code has changed since the playtest, and no capture has been taken since. [harbor.png](../harbor.png), [preview-shore/harbor-before.png](https://github.com/neaudle/IsleOfTango/blob/716cc32c90e2f8387bc85669e4de8f19e423f21b/docs/visual/preview-shore/harbor-before.png) and [preview-shore/harbor-after.png](https://github.com/neaudle/IsleOfTango/blob/716cc32c90e2f8387bc85669e4de8f19e423f21b/docs/visual/preview-shore/harbor-after.png) all still show the 14 m wide pier, six containers, two orange gantries and box boats. Everything marked *(code only)* below was found by reading the code and needs a fresh capture to confirm.
 
 **Already in line with the references.**
 
