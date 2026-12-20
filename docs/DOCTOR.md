@@ -6,7 +6,7 @@ From the repository root, run the doctor to see what residents did over one simu
 cargo run --release -p sim_doctor -- --seed 42 --days 7
 ```
 
-The doctor runs an independent scenario and reads the kernel’s public reports. It does not write authoritative state. Use `--list` to see scenario names. To run a storm and treat findings as failures:
+The doctor starts a separate simulation and reports what happened. It doesn't change a running Preview or its save. Use `--list` to see scenario names. To run a storm and treat findings as failures:
 
 ```powershell
 cargo run --release -p sim_doctor -- --list
@@ -17,85 +17,49 @@ Defaults are seed 42, the full fixture, seven days, a 15-minute sample grid, and
 
 ## Inspecting one life
 
-`--resident <index>` adds a `resident` block for one inhabitant, by content ordinal:
-their settlement, home and work room, their own 24-glyph day, activity entropy, need
-peaks, bond and conversation counts, the belief they carry and whom they heard it from
-and how long ago, their memory and observation occupancy, how many plans they
-completed and failed, and only the findings that name them.
+Use `--resident ID` to see where someone lives and works, what they did that
+day, and any problems the report found for them. The `explain` section shows
+the options the simulation considered, their scores, and why the resident
+did what they did. Read that before assuming they simply got stuck.
 
-It also prints `explain`, which is the kernel's own utility trace for what that
-inhabitant is doing right now: the needs, duty, mood and noise that fed the decision,
-every candidate plan with its score, and the event the kernel says caused the action.
-The harness copies that trace, so the report shows why Sleep beat Work instead of
-leaving an observer to guess.
-
-```powershell
+```sh
 cargo run --release -p sim_doctor -- --days 7 --resident 52
 cargo run --release -p sim_doctor -- --days 1 --watch 12 --every 15
 ```
 
-`--watch <index>` implies `--resident` and adds a `timeline`: what that inhabitant was
-doing, where, and how they were feeling, sampled every `--every` simulated minutes
-(60 by default). A long window sampled every minute would flood the report, so the
-recorded interval grows to fit at most 512 rows and rounds up to a multiple of
-the simulation chunk. The report names the interval it used.
+Use `--watch ID` to add a timeline of their actions, locations and needs.
+`--every` sets the sample interval in simulated minutes (60 by default).
+The report can use a larger interval to keep the timeline under 512 rows;
+it tells you the interval it used.
 
-The kernel recomputes needs when an activity completes, so a sampled moment carries
-the needs as of the last completion. A sleeping resident therefore shows an unchanged
-hunger for the whole nap, which is the kernel working as designed rather than a stalled
-sample.
-
-The block is the only part of a report that identifies an inhabitant, so the default
-report omits it and every aggregate is measured identically with and without it.
-`one_life_can_be_inspected_without_changing_the_world` asserts that the two runs end in
-the same serialised state, so inspecting a life can never become a simulation
-mechanism. Icons report no hunger because the kernel gives them no appetite.
+Needs update when the resident finishes an activity. Hunger may stay flat
+through a nap in the report; that alone doesn't mean the simulation stalled.
+Icons don't get hungry. Watching a resident doesn't change the run; the
+`one_life_can_be_inspected_without_changing_the_world` test checks that.
 
 ## Comparing two runs
 
-Save a report with `--json`, then compare a later run against it with `--against`. Use the same scenario, seed, and duration to compare builds:
+Use the same scenario, seed and duration on both builds. Save the first
+report with `--json`, then give that file to the second build with `--against`.
 
 ```sh
 cargo run --release -p sim_doctor -- --scenario storm --seed 42 --days 7 --json > earlier.json
 cargo run --release -p sim_doctor -- --scenario storm --seed 42 --days 7 --against earlier.json
 ```
 
-The header says whether the final serialised states match. Read the three sections for different kinds of change:
+The first line tells you whether the final saved states match. Then look at:
 
-- **behaviour** the named metrics that moved, biggest move first in either direction.
-  Metrics that measure the machine rather than the world (`wall advance ms` and the
-  two per-decision timings) are kept out of that list, because they move on every run
-  and bury the metrics worth reading; `--timings` lists them on their own.
-- **findings** the findings that moved, counted per inhabitant. The metric list
-  compares totals, so a stall that moves from one inhabitant to another leaves the
-  total untouched and reads as no change; only this section shows the move. It says so
-  when either run hit the 40-finding cap, because a capped list can hide a move.
-- **life** where the focused inhabitant diverged, minute by minute. Both reports have
-  to focus the same inhabitant with `--resident`, and both have to carry a recorded
-  life, written with `--watch`, for the section to name a divergence minute. The
-  activity budget of that inhabitant is compared in every pair, with `share` naming
-  this inhabitant's share of the window.
+- **Behaviour:** Which totals changed. Add `--timings` for time spent on
+  the computer; those numbers aren't part of how the island behaves.
+- **Findings:** Which residents the problems happened to. A stall moving
+  from one person to another won't change the island-wide total. If the
+  report hit its 40-finding limit, it might not show every change.
+- **Life:** What changed for one resident. Use `--watch` with the same
+  resident in both runs to see the first time their recorded lives differ.
 
-Example comparison from an earlier run:
-
-```text
-compare  earlier.json: seed 42 vs 42, 10080 vs 10080 minutes, state DIFFERENT
-         behaviour:
-           metric                                before       after        move
-           share Wait                            0.0016      0.0122      670.9%
-           crossings                           134.0000      0.0000     -100.0%
-           travel max minutes                   60.0000     30.0000      -50.0%
-         findings:
-           stalled     resident 53    2 ->4   Work in room 9 for 360 minutes
-           stalled     resident 52    1 ->2   Work in room 3 for 360 minutes
-         life     resident 50: 54 of 168 recorded minutes differ, first at minute 240
-                    day    WW.....WWWWW.W.WWW.....W -> WW.....WWWWW...WWWW....W
-                    share Personal          15.9%    17.1%
-```
-
-`Report::metrics`, `Report::diff`, `Report::diff_wall`, `Report::diff_findings` and
-`Report::diff_life` are public, so a script can compare two reports without the
-command line.
+Scripts can compare the reports directly through `Report::metrics`,
+`Report::diff`, `Report::diff_wall`, `Report::diff_findings` and
+`Report::diff_life`.
 
 ## Measurements
 
