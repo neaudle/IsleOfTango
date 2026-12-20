@@ -107,9 +107,10 @@ pub(crate) fn design_for(
     Some((design, scale))
 }
 
-/// Icons keep their authored scale on land, even at island-chart zoom.
-pub(crate) fn ground_scale(base: f32, span: f32, icon: bool) -> f32 {
-    if icon {
+/// Follow is a close observation mode even when the user zooms out.
+/// Only the free overview gets size amplification; Icons never grow.
+pub(crate) fn ground_scale(base: f32, span: f32, icon: bool, follow: bool) -> f32 {
+    if icon || follow {
         base
     } else {
         base * (span / 90.).max(1.).powf(0.75).min(7.)
@@ -612,11 +613,13 @@ mod tests {
     fn cast_icons_keep_world_size_at_every_zoom() {
         for base in [1.0, 3.72, 4.0, 4.32] {
             for span in [18.0, 89.0, 90.0, 91.0, 720.0, 6000.0] {
-                assert_eq!(ground_scale(base, span, true), base);
+                assert_eq!(ground_scale(base, span, true, false), base);
+                assert_eq!(ground_scale(base, span, false, true), base);
+                assert_eq!(ground_scale(base, span, true, true), base);
             }
         }
-        assert!(ground_scale(1.0, 720.0, false) > 1.0);
-        assert_eq!(ground_scale(1.0, 6000.0, false), 7.0);
+        assert!(ground_scale(1.0, 720.0, false, false) > 1.0);
+        assert_eq!(ground_scale(1.0, 6000.0, false, false), 7.0);
     }
 
     /// The identity colour stays on cloth: no beast design paints head,

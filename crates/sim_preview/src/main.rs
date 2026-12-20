@@ -1900,7 +1900,7 @@ fn animate(
             // Breathing.
             _ => (0., (now * 1.8 + i as f32).sin() * 0.012),
         };
-        // Small resident silhouettes retain their distance aid, not Icons.
+        // The free overview can enlarge small silhouettes; Follow stays literal.
         let base = if let Some(modelled) = modelled {
             modelled
         } else if p_.machine.is_some() {
@@ -1914,7 +1914,12 @@ fn animate(
         tr.scale = if boat::on_sea_leg(d, a) || ferry {
             Vec3::ONE
         } else {
-            Vec3::splat(cast::ground_scale(base, v.span, p_.machine.is_some()))
+            Vec3::splat(cast::ground_scale(
+                base,
+                v.span,
+                p_.machine.is_some(),
+                v.follow,
+            ))
         };
         tr.translation = p + Vec3::Y * (if ferry { 0. } else { 0.19 } + h);
         tr.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
