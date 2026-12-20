@@ -91,6 +91,99 @@ impl Sim {
         }
     }
 
+    /// Test fixture for the grounded-skiff story. Boat assists and harbor
+    /// crews now clear most breakdowns before anyone tells a friend, so the
+    /// story cannot be found by waiting on a seed. This stages the `nth` setup
+    /// it can: a docked working boat takes a real disabling fault in front of a
+    /// resident, who is put beside a friend at a public venue in the harbor's
+    /// district and has an ordinary conversation with them. Returns the report
+    /// that conversation logged; what the listener does next is the sim's own.
+    #[doc(hidden)]
+    pub fn stage_harbor_account(&mut self, nth: usize) -> Option<u64> {
+        let d = &self.s.data;
+        let free = |i: Id| {
+            let a = self.get(i);
+            d.people[i].machine.is_none()
+                && a.boat.is_none()
+                && a.errand.is_none()
+                && a.partner.is_none()
+                && a.carried.is_none()
+                && a.harbor_account.is_none()
+                && a.act != Sleep
+        };
+        let mut setups = vec![];
+        for boat in self.things.serials() {
+            let r = self.things.record(boat).unwrap();
+            let kind = self.kind_of(boat);
+            let Place::Room(harbor) = r.place else {
+                continue;
+            };
+            let Some(fault) = kind.faults.iter().position(|f| f.disables) else {
+                continue;
+            };
+            if kind.class != "vessel"
+                || !kind.traits.iter().any(|t| t == "working")
+                || r.user.is_some()
+                || !r.defects.is_empty()
+                || matches!(d.rooms[harbor].portal, Portal::Sea)
+            {
+                continue;
+            }
+            let Some(venue) = (0..d.rooms.len()).find(|&v| {
+                let room = &d.rooms[v];
+                room.rule() == Entry::Public
+                    && !room.private
+                    && (room.outdoor || d.index.counters[v].is_some())
+                    && d.district(v) == d.district(harbor)
+            }) else {
+                continue;
+            };
+            for w in (0..self.agents.len()).filter(|&w| free(w)) {
+                for l in (0..self.agents.len()).filter(|&l| l != w && free(l)) {
+                    if self.friends(w, l) {
+                        setups.push((boat, fault, harbor, venue, w, l));
+                    }
+                }
+            }
+        }
+        let (boat, fault, harbor, venue, w, l) = *setups.get(nth)?;
+        self.record_boat_fault(w, harbor, boat, fault);
+        for p in [w, l] {
+            self.stage_at(p, venue);
+        }
+        self.talk(w, l);
+        self.get(l)
+            .harbor_account
+            .filter(|a| a.witness == w && a.boat == boat)
+            .and_then(|a| a.report)
+    }
+
+    /// Put a resident at rest in `room`, free to talk, for a staged scene.
+    fn stage_at(&mut self, p: Id, room: Id) {
+        let now = self.s.clock.now;
+        let (old, end, seated) = {
+            let a = self.get(p);
+            (a.room, a.end, a.seat.is_some())
+        };
+        self.s.clock.queue.remove(&(end, p));
+        self.s.clock.queue.insert((now + 30, p));
+        if seated {
+            let counter = self.s.data.counter(old);
+            self.seats[counter] -= 1;
+        }
+        self.present[old].remove(&p);
+        self.present[room].insert(p);
+        let a = self.edit(p);
+        a.room = room;
+        a.act = Rest;
+        a.start = now.saturating_sub(10);
+        a.end = now + 30;
+        a.target = room;
+        a.plan = None;
+        a.seat = None;
+        a.last_chat = now.saturating_sub(200);
+    }
+
     pub(super) fn harbor_repair_offer(&self, i: Id) -> Option<HarborAccount> {
         self.fresh_harbor_account(i)
             .filter(|a| a.witness != i && a.report.is_some())
@@ -155,24 +248,45 @@ impl Sim {
 #[test]
 fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
     // Most offshore breakdowns are now mended at sea or rowed in and mended
-    // by the crew before anyone tells a friend, so a told grounding is rare.
-    // Seed 13 has one on day 25 (seed 2's moved past day 60 with boat assists).
-    let mut heard = Sim::new(13, VILLAGE);
-    let report = loop {
-        let now = heard.s.clock.now;
-        assert!(now < 40 * 1440, "no grounded-skiff report by day 40");
-        heard.advance(now + 1);
-        if let Some(report) = heard
-            .s
-            .events
-            .iter()
-            .rev()
-            .take_while(|e| e.time > now)
-            .find(|e| matches!(e.payload, Payload::HarborAccount { .. }))
-        {
-            break report;
+    // by the crew before anyone tells a friend, so a told grounding is too
+    // rare to wait for. Stage one on seed 13 instead: the fault, the
+    // conversation and everything after it are the sim's own.
+    let mut base = Sim::new(13, VILLAGE);
+    base.advance(1440 + 9 * 60);
+    let (base_state, base_agents) = base.snapshot();
+    let staged = (0..24).find_map(|nth| {
+        let mut heard = Sim::restore(base_state.clone(), base_agents.clone()).unwrap();
+        let report_id = heard.stage_harbor_account(nth)?;
+        let report = heard.s.events.iter().find(|e| e.id == report_id)?.clone();
+        let listener = report.peer?;
+        // Replay the same resident with the report withheld. Preserve the
+        // social exchange and the physical fault so only the knowledge differs.
+        let (state, mut agents) = heard.snapshot();
+        agents[listener].harbor_account = None;
+        let unheard = Sim::restore(state, agents).unwrap();
+        let deadline = heard.s.clock.now + FRESH_MINUTES;
+        while heard.s.clock.now < deadline {
+            let now = heard.s.clock.now;
+            heard.advance(now + 1);
+            if let Some(choice) = heard
+                .s
+                .events
+                .iter()
+                .rev()
+                .take_while(|e| e.time > now)
+                .find(|e| {
+                    e.actor == listener
+                        && matches!(&e.payload, Payload::Decision(plan) if plan.act == MendBoat)
+                })
+            {
+                let choice = choice.clone();
+                return Some((heard, unheard, report, choice));
+            }
         }
-    };
+        None
+    });
+    let (mut heard, mut unheard, report, choice) =
+        staged.expect("no staged listener chose to mend the grounded skiff");
     let Payload::HarborAccount {
         boat,
         fault,
@@ -209,34 +323,7 @@ fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
             .collect::<Vec<_>>(),
         vec![listener]
     );
-
-    // Replay the same resident with the report withheld. Preserve the social
-    // exchange and the physical fault so only the knowledge differs.
-    let (state, mut agents) = heard.snapshot();
-    agents[listener].harbor_account = None;
-    let mut unheard = Sim::restore(state, agents).unwrap();
-    let deadline = heard.s.clock.now + FRESH_MINUTES;
-    let choice = loop {
-        let now = heard.s.clock.now;
-        assert!(
-            now < deadline,
-            "listener never chose to mend the grounded skiff"
-        );
-        heard.advance(now + 1);
-        if let Some(choice) = heard
-            .s
-            .events
-            .iter()
-            .rev()
-            .take_while(|e| e.time > now)
-            .find(|e| {
-                e.actor == listener
-                    && matches!(&e.payload, Payload::Decision(plan) if plan.act == MendBoat)
-            })
-        {
-            break choice;
-        }
-    };
+    assert_eq!(choice.actor, listener);
     assert!(choice.parents.contains(&report_id));
     let choice_time = choice.time;
     unheard.advance(choice_time);

@@ -172,34 +172,42 @@ pub(crate) fn report_of(e: &Event, events: &[Event]) -> Option<u64> {
 
 #[test]
 fn seed_13_harbor_story_runs_from_the_report_to_the_repair_and_back_to_the_fault() {
-    // The grounded-skiff report the kernel test tells (harbor_news.rs): find
-    // it, then keep following the same IDs until the listener mends the skiff.
-    let mut sim = sim_core::Sim::new(13, sim_core::VILLAGE);
-    let mut kept = vec![];
-    let mut report = None;
-    let deadline = 40 * 1440;
-    let mut circles = crate::bridge::CircleCache::default();
-    loop {
-        let now = sim.state().clock.now;
-        assert!(now < deadline, "no told and mended skiff by day 40");
-        sim.advance(now + 15);
-        // Read the frame as the preview does, so the fault must reach the
-        // story through the frame's own events, not from the full history.
-        let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut circles);
-        if report.is_none() {
-            report = frame
-                .events
-                .iter()
-                .find(|e| links(e).is_some())
-                .map(|e| e.id);
+    // The grounded-skiff report the kernel test tells (harbor_news.rs). Boat
+    // assists and harbor crews clear most breakdowns before anyone tells a
+    // friend, so stage the report, then keep following the same IDs until
+    // the listener mends the skiff.
+    let mut base = sim_core::Sim::new(13, sim_core::VILLAGE);
+    base.advance(1440 + 9 * 60);
+    let (state, agents) = base.snapshot();
+    let told = (0..24).find_map(|nth| {
+        let mut sim = sim_core::Sim::restore(state.clone(), agents.clone()).unwrap();
+        sim.stage_harbor_account(nth)?;
+        let mut kept = vec![];
+        let mut report = None;
+        let deadline = sim.state().clock.now + 1440;
+        let mut circles = crate::bridge::CircleCache::default();
+        while sim.state().clock.now < deadline {
+            // Read the frame as the preview does, so the fault must reach the
+            // story through the frame's own events, not the full history.
+            let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut circles);
+            if report.is_none() {
+                report = frame
+                    .events
+                    .iter()
+                    .find(|e| links(e).is_some())
+                    .map(|e| e.id);
+            }
+            let Some(report) = report else { return None };
+            remember(&mut kept, &frame.events, report);
+            if find(&kept, report, Step::Mended).is_some() {
+                return Some((sim, kept, report));
+            }
+            let now = sim.state().clock.now;
+            sim.advance(now + 15);
         }
-        let Some(report) = report else { continue };
-        remember(&mut kept, &frame.events, report);
-        if find(&kept, report, Step::Mended).is_some() {
-            break;
-        }
-    }
-    let report = report.unwrap();
+        None
+    });
+    let (sim, kept, report) = told.expect("no staged report was told and mended within a day");
     let d = &sim.state().data;
     let told = find(&kept, report, Step::Report).unwrap();
     let (fault, talk) = links(told).unwrap();
