@@ -541,6 +541,30 @@ mod tests {
     }
 
     #[test]
+    fn reach_repair_bench_mounts_authored_vise() {
+        let data = village();
+        let room = data
+            .rooms
+            .iter()
+            .position(|room| room.key == "reach-repair-room")
+            .unwrap();
+        let size = Vec2::new(data.rooms[room].width as f32, data.rooms[room].depth as f32);
+        let bench = layout(kind(data, room), size)
+            .into_iter()
+            .find(|piece| piece.item == RepairBench)
+            .unwrap();
+        let (path, mount) = bench.repair_vise_scene().unwrap();
+
+        assert_eq!(path, "models/tango/workshop/bench_vise.glb#Scene0");
+        assert_eq!(
+            mount.translation,
+            Vec3::new(bench.at.x + 0.7, 1.4, bench.at.y)
+        );
+        assert_eq!(mount.rotation, Quat::IDENTITY);
+        assert_eq!(mount.scale, Vec3::ONE);
+    }
+
+    #[test]
     fn interior_pieces_clear_walls_doors_stairs_and_each_other() {
         for (j, kind, size) in rooms() {
             let d = village();
