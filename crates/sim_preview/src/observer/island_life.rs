@@ -423,8 +423,15 @@ mod tests {
         watch.island_life.open(Section::Households);
         visit(&mut watch, &mut view, &feed, expected[0]);
         assert_eq!(view.room, Some(home));
+        // The jump closes the overview and records one return stop; Back must
+        // reopen it on the same section (this replaced the old `returning` flag).
+        assert!(!watch.island_life.open);
+        assert_eq!(view.navigation.len(), 1);
         assert!(crate::navigation::back(&mut view, &feed, &mut watch));
         assert_eq!(view.room, None);
+        assert!(watch.island_life.open);
+        assert_eq!(watch.island_life.section, Section::Households);
+        assert!(view.navigation.is_empty());
         visit(&mut watch, &mut view, &feed, expected[1]);
         assert_eq!(view.selected, resident);
         visit(&mut watch, &mut view, &feed, expected[2]);
