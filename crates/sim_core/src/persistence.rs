@@ -130,6 +130,14 @@ impl Sim {
                 || !s.data.can_enter(id, a.room)
                 || !s.data.can_enter(id, a.target)
                 || (a.act == Travel && !s.data.travel_step(a.room, a.target, a.crossing))
+                || a.crowd_wait.is_some_and(|wait| {
+                    a.act != Wait
+                        || a.target != a.room
+                        || a.plan.is_none()
+                        || wait.next >= d.rooms.len()
+                        || wait.next == a.room
+                        || a.end > wait.until
+                })
                 || a.plan
                     .as_ref()
                     .is_some_and(|p| s.data.route_for(id, a.room, p.to).is_none())

@@ -587,6 +587,10 @@ pub enum Payload {
         to: Id,
         blocked: crate::Blocked,
     },
+    CrowdYield {
+        next: Id,
+        retry: Minute,
+    },
 }
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

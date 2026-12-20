@@ -61,6 +61,7 @@ impl Sim {
             interest[domain] += 500;
         }
         Agent {
+            crowd_wait: None,
             tool_lesson: ToolLesson::default(),
             workshop_task: None,
             repair_ask: None,

@@ -549,6 +549,13 @@ pub struct HarborAccount {
     pub grounded: Minute,
 }
 
+/// A resident waiting in their current room for their next passage to clear.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct CrowdWait {
+    pub next: Id,
+    pub until: Minute,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
     #[serde(default, skip_serializing_if = "ToolLesson::is_empty")]
@@ -597,6 +604,8 @@ pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hunt_cargo: Option<u64>,
     pub plan: Option<Plan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crowd_wait: Option<CrowdWait>,
     /// The goal held across decisions; see [`Intention`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub intention: Option<Intention>,

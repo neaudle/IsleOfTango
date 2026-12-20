@@ -240,6 +240,8 @@ SCENES = {
     "bay-freight-shed-road": (42, 0, ["--capture-freight-routes", "shed-road"], "resident.png"),
     "reach-repair-room": (42, 3410, ["--capture-room", "reach-repair-room"], "room.png"),
     # Counter dishes: each eating house shows its own menu's dish models.
+    "movement-crowd-cafe": (42, 0, ["--movement-crowd", "cafe", "--capture-room", "reach-cafe"], "room.png"),
+    "movement-crowd-ferry": (42, 0, ["--movement-crowd", "ferry", "--capture-town", "40", "370", "80"], "town.png"),
     "reach-cafe-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "reach-cafe"], "room.png"),
     "light-mess-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "light-mess"], "room.png"),
     "bay-bakery-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "bay-bakery"], "room.png"),

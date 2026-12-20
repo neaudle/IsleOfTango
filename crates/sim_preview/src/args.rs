@@ -89,6 +89,7 @@ General flags:
   --cart-assembly STOCK      Reach cart order (ready, missing-wheelset, freight,
                              freight-missing-wheelset, habit, or habit-control)
   --reach-power BRANCH       Reach shifts (supplied, outage, with-part, without-part)
+  --movement-crowd PLACE     start at the crowded Reach doorway or landing (cafe, ferry)
   --print-falls              list waterfall and cascade sites with their indices
   --window-size W H          set the window size for matched captures (default 1440 900)
 

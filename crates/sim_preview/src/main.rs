@@ -219,7 +219,8 @@ fn main() {
     };
     let jetty_scene = arg_after(&given, "--capture-jetty-survey");
     let spindle_scene = arg_after(&given, "--capture-spindle-salvage");
-    let seed = if boat_scene.is_some() {
+    let crowd_scene = arg_after(&given, "--movement-crowd");
+    let seed = if boat_scene.is_some() || crowd_scene.is_some() {
         42
     } else if jetty_scene.is_some() || spindle_scene.is_some() {
         988
@@ -461,6 +462,19 @@ fn main() {
             eprintln!("Table game scene {stage} was not reached");
             std::process::exit(1);
         };
+        Feed::from_sim(seed, sim, minute)
+    } else if let Some(place) = crowd_scene {
+        let ferry = match place {
+            "cafe" => false,
+            "ferry" => true,
+            _ => {
+                eprintln!("Unknown movement crowd scene {place}");
+                std::process::exit(2);
+            }
+        };
+        let mut sim = sim_core::Sim::movement_crowd_scene(ferry, false);
+        let minute = sim.state().clock.now + 1;
+        sim.advance(minute);
         Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-clinic") {
         let mut sim = sim_core::Sim::clinic_scene(seed, stage == "closed");
@@ -757,6 +771,24 @@ fn main() {
         view.floor = 0;
         view.room = Some(room);
         view.inspect = true;
+    }
+    if let Some(place) = crowd_scene.filter(|_| !capturing) {
+        let key = if place == "ferry" {
+            "reach-harbor"
+        } else {
+            "reach-cafe"
+        };
+        if let Some(room) = feed.data.rooms.iter().position(|r| r.key == key) {
+            view.aim = center(&feed.data.rooms[room]);
+            view.focus = view.aim;
+            view.zoom = if place == "ferry" { 80. } else { 22. };
+            view.span = view.zoom;
+            if place == "cafe" {
+                view.yaw = feed.data.yaw(room) as f32 + 0.5;
+                view.room = Some(room);
+                view.inspect = true;
+            }
+        }
     }
     app.insert_resource(feed)
         .insert_resource(view)

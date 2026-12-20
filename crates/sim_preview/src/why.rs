@@ -243,6 +243,13 @@ pub fn progress_label(
         } else {
             format!("Heading to {there} · {left} min left")
         }
+    } else if let Some(wait) = a.crowd_wait {
+        if d.ferry_between(a.room, wait.next).is_some() {
+            format!("Waiting to board the ferry · checks again in {left} min")
+        } else {
+            let next = &d.rooms[wait.next].name;
+            format!("Waiting for space to enter {next} · checks again in {left} min")
+        }
     } else if let Some(exercise) = sim_core::exercise::active(a) {
         format!("{} · {left} min left", exercise.caption())
     } else {

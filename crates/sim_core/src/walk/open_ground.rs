@@ -873,6 +873,36 @@ mod tests {
     }
 
     #[test]
+    fn crowd_at_shortcut_landing_sends_walker_along_the_permitted_route() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (i, from, _, path) = walker(&sim, 0);
+        let fair = minute_where(&sim, 1440 * 30, calm);
+        stand(&mut sim, i, from, fair);
+        let shortcut = sim.open_ground(i, from, &path, None).unwrap();
+        assert!(shortcut.unwise.is_none());
+        let to = shortcut.to;
+        let next = path[0];
+        assert_ne!(next, to);
+        assert_eq!(
+            sim.access(i, from, to, Some(Act::Personal))
+                .unwrap()
+                .next_room(),
+            Some(to)
+        );
+        sim.s.data.rooms[to].capacity = sim.present[to].len() + sim.reserved[to];
+        sim.run_plan(i, outing(to));
+        let a = sim.get(i);
+        assert_eq!((a.act, a.room, a.target), (Act::Travel, from, next));
+        assert!(a.crossing.is_none() && a.crowd_wait.is_none());
+        assert_eq!(
+            sim.access(i, from, to, Some(Act::Personal))
+                .unwrap()
+                .next_room(),
+            Some(to)
+        );
+    }
+
+    #[test]
     fn crossings_survive_a_save_and_restore() {
         let sim = Sim::new(42, VILLAGE);
         let (state, agents) = sim.snapshot();

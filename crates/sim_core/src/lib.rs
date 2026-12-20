@@ -351,6 +351,7 @@ impl Sim {
             batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.continue_power_repair(i));
             batch.retain(|&i| !self.consider_room_move(i));
+            batch.retain(|&i| !self.continue_crowd_wait(i));
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
             self.batches.record(batch.len());

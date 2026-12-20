@@ -532,6 +532,9 @@ impl Sim {
         }
         if here != visit.venue {
             self.run_activity_plan(i, plan);
+            if self.get(i).crowd_wait.is_some() {
+                return;
+            }
             if self.get(i).act != Travel {
                 self.cancel_visit_journey(i, "the way to the meeting was blocked");
                 return;

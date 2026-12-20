@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod crowd;
+
 /// The minutes a resident stands still for when the plan they were walking
 /// comes apart on them: a room that turned out full, an order the hand that
 /// carried it had already filled. One number for all of them, so a keeper's
@@ -85,6 +87,7 @@ impl Sim {
         a.target = target;
         // Every new action walks the route unless its departure chose open ground.
         a.crossing = None;
+        a.crowd_wait = None;
     }
     /// How long an hour of their own in a room runs: the pastime's minutes
     /// when the pastime is here, else an hour and five.
@@ -642,8 +645,7 @@ impl Sim {
                 Ok(access) => access,
                 Err(blocked) => return self.fail_access(i, here, to, blocked),
             };
-            let open = access.open;
-            let Some(step) = access.next() else {
+            let Some((step, open)) = self.crowd_step(i, here, &access) else {
                 return self.fail_access(i, here, to, Blocked::NoLink);
             };
             let (next, crossing) = (step.to, step.crossing);
@@ -708,14 +710,34 @@ impl Sim {
                     return;
                 }
                 if self.ferry_reserved[ferry] >= self.s.data.ferry_capacity(ferry) {
+                    if let Some(retry) = self.ferry_space_at(here, next)
+                        && self.yield_for_crowd(i, &plan, next, retry, "ferry at capacity")
+                    {
+                        return;
+                    }
                     return self.fail(i, "ferry at capacity");
                 }
             }
             if self.present[next].len() + self.reserved[next] >= capacity {
+                if access.mode == Mode::Foot
+                    && let Some(retry) = self.room_space_at(next)
+                    && self.yield_for_crowd(i, &plan, next, retry, "full room")
+                {
+                    return;
+                }
                 if hunt {
                     self.hunt_empty(i, "the next stop on the walk is full");
                 }
                 return self.fail(i, "full room");
+            }
+            if access.mode == Mode::Foot
+                && crossing.is_none()
+                && let Some(retry) = self.passage_clear_at(here, next, ferry.is_some())
+            {
+                if self.yield_for_crowd(i, &plan, next, retry, "letting others through") {
+                    return;
+                }
+                return self.fail(i, "postponed the trip because the passage stayed crowded");
             }
             if plan.act == Fetch && self.get(i).carried.is_none() {
                 // The ask is written down the moment they set out, with the
