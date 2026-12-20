@@ -226,3 +226,19 @@ fn tango_models_skiff() {
 fn tango_models_depot_truck() {
     check_within(&[("harbor/depot_truck.glb", [2.1, 2.08, 4.4])], 800);
 }
+
+/// The Lantern Bay service vehicles, scripts/blender-service-vehicles.py:
+/// width (mirror to mirror) x height (destination board, beacon or roof lamp)
+/// x length, origin on the road under the middle, facing +Z, under 1000
+/// triangles each. Tinted glass is the only translucent paint.
+#[test]
+fn tango_models_service_vehicles() {
+    check_within(
+        &[
+            ("transport/bay_shuttle.glb", [2.02, 2.5, 5.44]),
+            ("transport/works_van.glb", [2.02, 2.16, 4.53]),
+            ("transport/care_van.glb", [2.02, 2.4, 4.44]),
+        ],
+        1000,
+    );
+}

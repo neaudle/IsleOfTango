@@ -1,8 +1,8 @@
-//! Lantern Bay's three service vehicles, drawn so each reads by its shape and
-//! what it carries: the long blue ridge shuttle with a head in each occupied
-//! window, the orange works van with the spare pole and toolbox on its bed
-//! and an amber beacon, and the white care van with a green cross and its
-//! patient and companion behind the driver. A striped barrier stands across
+//! Lantern Bay's three service vehicles, authored models that each read by
+//! shape and what they carry: the long blue ridge shuttle with a head behind
+//! each occupied window, the orange works van with the spare pole and toolbox
+//! on its flatbed and an amber beacon, and the white care van with a green
+//! band and cross and its patient and companion behind the driver. A striped barrier stands across
 //! the ridge road while the line is down.
 use super::{
     bridge::{Feed, Frame},
@@ -42,160 +42,46 @@ fn seats(role: ServiceRole) -> &'static [(f32, f32, f32)] {
     }
 }
 
+/// The authored model for each vehicle (scripts/blender-service-vehicles.py):
+/// metres, origin on the road under the middle of the vehicle, facing +Z, in
+/// the depot truck's style. Each leaves its seats and the works van's bed
+/// clear for the heads and load spawned below; tinted glass lets the heads
+/// read from outside.
+fn model(role: ServiceRole) -> &'static str {
+    match role {
+        ServiceRole::Shuttle => "models/tango/transport/bay_shuttle.glb#Scene0",
+        ServiceRole::Works => "models/tango/transport/works_van.glb#Scene0",
+        ServiceRole::Care => "models/tango/transport/care_van.glb#Scene0",
+    }
+}
+
+/// The spare pole on the works van: along the bed at x = -0.35 on the 0.85 m
+/// steel deck, from behind the headache rack to a short overhang at the tail.
+const POLE_AT: Vec3 = Vec3::new(-0.35, 0.97, -1.1);
+const POLE_LENGTH: f32 = 3.1;
+/// The toolbox on the deck beside the pole.
+const TOOLBOX_AT: Vec3 = Vec3::new(0.45, 1.075, -1.6);
+const TOOLBOX: Vec3 = Vec3::new(0.6, 0.45, 0.5);
+
 pub(crate) fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
     let block = meshes.add(Cuboid::default());
-    let wheel = meshes.add(Cylinder::new(0.42, 0.3));
     let head = meshes.add(Sphere::new(0.2));
     let pole = meshes.add(Cylinder::new(0.12, 1.));
     let rubber = materials.add(color(0x24282a));
-    let glass = materials.add(color(0x2c3b45));
     let skin = materials.add(color(0xd9a77c));
-    let mut paint = |hex| materials.add(color(hex));
-    let blue = paint(0x2f6fb3);
-    let orange = paint(0xe0782a);
-    let white = paint(0xeeeeea);
-    let green = paint(0x2f9e5a);
-    let amber = paint(0xffb52e);
-    let red = paint(0xc0392b);
-    let timber = paint(0x8a6a45);
-    let stripe = paint(0xf4f1e8);
-    // (role, [(centre, size, material)])
-    let shapes: [(ServiceRole, Vec<(Vec3, Vec3, Handle<StandardMaterial>)>); 3] = [
-        (
-            ServiceRole::Shuttle,
-            vec![
-                // A long low bus: body, window band, roof sign.
-                (
-                    Vec3::new(0., 1.05, 0.),
-                    Vec3::new(1.9, 1.1, 5.2),
-                    blue.clone(),
-                ),
-                (
-                    Vec3::new(0., 1.85, 0.),
-                    Vec3::new(1.92, 0.5, 5.0),
-                    glass.clone(),
-                ),
-                (
-                    Vec3::new(0., 2.2, 0.),
-                    Vec3::new(1.9, 0.12, 5.2),
-                    blue.clone(),
-                ),
-                (
-                    Vec3::new(0., 2.45, 1.8),
-                    Vec3::new(1.2, 0.35, 0.1),
-                    amber.clone(),
-                ),
-            ],
-        ),
-        (
-            ServiceRole::Works,
-            vec![
-                // A cab up front and an open flatbed behind it.
-                (
-                    Vec3::new(0., 1.2, 1.3),
-                    Vec3::new(1.8, 1.4, 1.5),
-                    orange.clone(),
-                ),
-                (
-                    Vec3::new(0., 1.6, 1.55),
-                    Vec3::new(1.82, 0.5, 0.9),
-                    glass.clone(),
-                ),
-                (
-                    Vec3::new(0., 0.7, -0.9),
-                    Vec3::new(1.8, 0.3, 2.9),
-                    orange.clone(),
-                ),
-                (
-                    Vec3::new(-0.88, 0.95, -0.9),
-                    Vec3::new(0.06, 0.3, 2.9),
-                    rubber.clone(),
-                ),
-                (
-                    Vec3::new(0.88, 0.95, -0.9),
-                    Vec3::new(0.06, 0.3, 2.9),
-                    rubber.clone(),
-                ),
-                // The beacon on the cab roof.
-                (
-                    Vec3::new(0., 2.0, 1.3),
-                    Vec3::new(0.3, 0.2, 0.3),
-                    amber.clone(),
-                ),
-            ],
-        ),
-        (
-            ServiceRole::Care,
-            vec![
-                // A tall white box van with a green band and a cross on each side.
-                (
-                    Vec3::new(0., 1.35, 0.),
-                    Vec3::new(1.9, 1.9, 4.0),
-                    white.clone(),
-                ),
-                (
-                    Vec3::new(0., 1.85, 1.2),
-                    Vec3::new(1.92, 0.5, 1.4),
-                    glass.clone(),
-                ),
-                (
-                    Vec3::new(0., 0.85, 0.),
-                    Vec3::new(1.93, 0.22, 4.02),
-                    green.clone(),
-                ),
-                (
-                    Vec3::new(0.97, 1.6, -0.9),
-                    Vec3::new(0.02, 0.7, 0.22),
-                    green.clone(),
-                ),
-                (
-                    Vec3::new(0.97, 1.6, -0.9),
-                    Vec3::new(0.02, 0.22, 0.7),
-                    green.clone(),
-                ),
-                (
-                    Vec3::new(-0.97, 1.6, -0.9),
-                    Vec3::new(0.02, 0.7, 0.22),
-                    green.clone(),
-                ),
-                (
-                    Vec3::new(-0.97, 1.6, -0.9),
-                    Vec3::new(0.02, 0.22, 0.7),
-                    green.clone(),
-                ),
-            ],
-        ),
-    ];
-    for (role, parts) in shapes {
-        let length = match role {
-            ServiceRole::Shuttle => 2.,
-            ServiceRole::Works => 1.6,
-            ServiceRole::Care => 1.5,
-        };
+    let red = materials.add(color(0xc0392b));
+    let timber = materials.add(color(0x8a6a45));
+    let stripe = materials.add(color(0xf4f1e8));
+    for role in [ServiceRole::Shuttle, ServiceRole::Works, ServiceRole::Care] {
         commands
             .spawn((Body(role), Transform::default(), Visibility::Hidden))
             .with_children(|v| {
-                for (at, size, look) in parts {
-                    v.spawn((
-                        Mesh3d(block.clone()),
-                        MeshMaterial3d(look),
-                        Transform::from_translation(at).with_scale(size),
-                    ));
-                }
-                for x in [-0.9, 0.9] {
-                    for z in [length, -length] {
-                        v.spawn((
-                            Mesh3d(wheel.clone()),
-                            MeshMaterial3d(rubber.clone()),
-                            Transform::from_xyz(x, 0.42, z)
-                                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                        ));
-                    }
-                }
+                v.spawn((SceneRoot(server.load(model(role))), Transform::default()));
                 for (n, &(x, y, z)) in seats(role).iter().enumerate() {
                     v.spawn((
                         Seat(n),
@@ -206,21 +92,20 @@ pub(crate) fn build(
                     ));
                 }
                 if role == ServiceRole::Works {
-                    // The spare pole lies along the bed, the toolbox beside it.
                     v.spawn((
                         Load(Gear::SparePole),
                         Mesh3d(pole.clone()),
                         MeshMaterial3d(timber.clone()),
-                        Transform::from_xyz(-0.35, 1.0, -0.6)
+                        Transform::from_translation(POLE_AT)
                             .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
-                            .with_scale(Vec3::new(1., 4.4, 1.)),
+                            .with_scale(Vec3::new(1., POLE_LENGTH, 1.)),
                         Visibility::Hidden,
                     ));
                     v.spawn((
                         Load(Gear::Toolbox),
                         Mesh3d(block.clone()),
                         MeshMaterial3d(red.clone()),
-                        Transform::from_xyz(0.45, 1.07, -1.6).with_scale(Vec3::new(0.6, 0.45, 0.5)),
+                        Transform::from_translation(TOOLBOX_AT).with_scale(TOOLBOX),
                         Visibility::Hidden,
                     ));
                 }
