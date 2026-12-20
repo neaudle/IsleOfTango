@@ -40,6 +40,11 @@ pub struct Pose {
     /// item position: the duty's own tool when they hold it.
     pub work_tool: Option<usize>,
     pub order: Option<sim_core::CarriedPart>,
+    /// The work station this resident is working at (`workbenches`).
+    pub bench: Option<crate::workbenches::Trade>,
+    /// Material in both arms, as a resource ordinal: a lifted fetch, or a
+    /// drum from the station's own pile (`workbenches::dress`).
+    pub load: Option<Id>,
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
     pub tools: usize,
     pub meals: usize,
@@ -130,6 +135,8 @@ pub struct Frame {
     pub cart_shortage: Option<&'static str>,
     /// Item and place of each workplace-owned tool that `work_tools` draws.
     pub work_tools: Vec<(usize, sim_core::Place)>,
+    /// The relay yard's cable stand and the cooperative's net loft.
+    pub workbenches: Vec<crate::workbenches::Bench>,
     pub events: Vec<Event>,
     pub boat_assists: Vec<sim_core::BoatAssist>,
     pub workshop_news: Option<sim_core::Moment>,
@@ -458,6 +465,12 @@ impl Frame {
                     hand_object: None,
                     work_tool: None,
                     order,
+                    bench: None,
+                    load: a
+                        .carried
+                        .as_ref()
+                        .filter(|c| c.lifted != u64::MAX)
+                        .map(|c| c.resource),
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal") + potluck_portions,
                     clothing: held(&s.state().data, &a.inventory, "clothing"),
@@ -577,6 +590,8 @@ impl Frame {
                 pose.work_tool = Some(item);
             }
         }
+        let workbenches = crate::workbenches::read(s);
+        crate::workbenches::dress(&s.state().data, &workbenches, &mut poses);
         for thing in &workshop_drills {
             if let (sim_core::Place::Carried(i), sim_core::Owner::Workplace(workshop)) =
                 (thing.place, thing.owner)
@@ -644,6 +659,7 @@ impl Frame {
             cart_freight,
             cart_shortage: s.cart_assembly_shortage(),
             work_tools,
+            workbenches,
             events,
             boat_assists: s.state().boat_assists.values().cloned().collect(),
             workshop_news: s

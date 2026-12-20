@@ -52,6 +52,9 @@ SCENES = {
     "keepsakes-backpack": (42, 0, ["--capture-keepsakes", "backpack"], "resident.png"),
     "keepsakes-tote": (42, 0, ["--capture-keepsakes", "tote"], "resident.png"),
     "keepsakes-shelf": (42, 0, ["--capture-keepsakes", "shelf"], "room.png"),
+    "workbench-net-loft": (42, 0, ["--capture-workbench", "net-loft", "--capture-room", "reach-cooperative"], "room.png"),
+    "workbench-net-waiting": (42, 0, ["--capture-workbench", "net-waiting", "--capture-room", "reach-cooperative"], "room.png"),
+    "workbench-cable-stand": (42, 0, ["--capture-workbench", "cable-stand", "--capture-room", "reach-relay-yard"], "room.png"),
     # name: (seed, minute, preview args, produced file)
     "island": (42, 5100, ["--capture-town", "10000", "-1500", "34000"], "town.png"),
     "village": (42, 5100, ["--capture-town", "600", "400", "1800"], "town.png"),

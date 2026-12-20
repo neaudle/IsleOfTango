@@ -487,9 +487,16 @@ pub fn hold(
         matches!(poses[i].act, sim_core::Act::Work | sim_core::Act::Assist)
             && !walking.0.get(i).copied().unwrap_or(false)
     };
+    // At the net loft the net is on the frame, not in the arms.
+    let in_hand = |i: usize| {
+        poses
+            .get(i)
+            .filter(|p| p.bench.is_none())
+            .and_then(|p| p.work_tool)
+    };
     let mut shown = vec![false; poses.len()];
     for (entity, tool, mut tr) in &mut held {
-        if poses.get(tool.person).and_then(|p| p.work_tool) != Some(tool.item) {
+        if in_hand(tool.person) != Some(tool.item) {
             commands.entity(entity).despawn();
             continue;
         }
@@ -498,7 +505,7 @@ pub fn hold(
     }
     for (root, figure) in &figures {
         let i = figure.0;
-        let Some(item) = poses.get(i).and_then(|p| p.work_tool) else {
+        let Some(item) = in_hand(i) else {
             continue;
         };
         if shown[i] {

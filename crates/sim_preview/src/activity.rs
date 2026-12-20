@@ -143,7 +143,9 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
     }
     // A modelled workplace tool in the hands (`work_tools::hold`) takes the
     // place of the generic implement.
-    if a.hand_object.is_some() || a.work_tool.is_some() {
+    // At a work station, or with material in both arms, the hands are on the
+    // net, the cable or the load (`workbenches`), not a generic implement.
+    if a.hand_object.is_some() || a.work_tool.is_some() || a.bench.is_some() || a.load.is_some() {
         return None;
     }
     if matches!(a.act, Act::Work | Act::Assist)
@@ -210,6 +212,11 @@ fn route(points: &[(f32, f32)], loops: f32) -> ((f32, f32), (f32, f32), bool) {
 pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     let (d, poses) = (&feed.data, &feed.view.poses);
     let a = &poses[i];
+    // The one resident working a trade station stands at it, facing it.
+    if a.bench.is_some() {
+        let (at, heading) = crate::workbenches::stand(d, a.room);
+        return Some((at, heading, false));
+    }
     if let Some(chore) = a.chore
         && crate::interior::home_door(d, a.room)
     {
@@ -486,6 +493,11 @@ pub fn swing(
             }
         } else if !w && a.act == Act::Wait && feed.view.bay_gangway_worker == Some(*i) {
             -0.95 + 0.18 * (now * 3. + *side as f32).sin()
+        } else if let Some(trade) = a.bench.filter(|_| !w) {
+            crate::workbenches::arm(trade, *side, now)
+        } else if a.load.is_some() && a.hand_object.is_none() {
+            // Both arms round the coil or drum, walking or set down.
+            -0.75
         } else if w && (*side < 0. || grip_pose(d, a, w).is_none()) {
             walking.1.get(*i).map_or(0., |phase| phase.arm(*side))
         } else {

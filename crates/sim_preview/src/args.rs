@@ -97,6 +97,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-falls N SPAN     look upstream at site N, or use cascade for the largest cascade
                              SPAN metres across (target/town.png)
   --capture-keepsakes VIEW   backpack, tote, or shelf
+  --capture-workbench VIEW   net-loft, net-waiting or cable-stand; pair with --capture-room
   --capture-room N           inside room N (target/room.png)
   --capture-harbor-help     meal shared after a ferry cancellation (target/harbor-help.png)
   --capture-freight STAGE    depot truck at loading, loaded, return, or delivered

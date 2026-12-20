@@ -497,6 +497,16 @@ impl Sim {
         }
         None
     }
+    /// What stops this resident's own bench: the recipe they would make next,
+    /// the material its store is short of and by how many kilograms. `None`
+    /// while the bench has something it can make, the same reading the
+    /// fetch is asked on (`material_request`). Read-only, for observers.
+    pub fn bench_waiting_on(&self, i: Id) -> Option<(Id, Id, usize)> {
+        if self.craft_ready(Some(i), self.s.data.people[i].job) {
+            return None;
+        }
+        self.deferred_job(i)
+    }
     /// The material a deferred job is waiting on, lying in a room this resident
     /// may walk to, and the finite amount one pair of hands can bring back: the
     /// least of what the bench lacks, what lies at the source, a hand-load and

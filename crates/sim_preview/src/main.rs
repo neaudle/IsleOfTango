@@ -53,6 +53,7 @@ mod wild;
 mod wildlife;
 mod wind_grass;
 mod work_tools;
+mod workbenches;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
@@ -275,7 +276,12 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let feed = if let Some(shot) = arg_after(&given, "--capture-keepsakes") {
+    let feed = if let Some(shot) = arg_after(&given, "--capture-workbench") {
+        workbenches::capture_feed(seed, shot).unwrap_or_else(|| {
+            eprintln!("Workbench scene {shot} was not reached");
+            std::process::exit(1);
+        })
+    } else if let Some(shot) = arg_after(&given, "--capture-keepsakes") {
         keepsakes::capture_feed(seed, shot).unwrap_or_else(|| {
             eprintln!("Keepsakes scene {shot} was not reached");
             std::process::exit(1);
@@ -640,6 +646,7 @@ fn main() {
                 keepsakes::build,
                 wind_grass::build,
                 work_tools::build,
+                workbenches::build,
             ),
         )
         .add_systems(
@@ -705,6 +712,8 @@ fn main() {
                     wild::fruit_stock,
                     work_tools::show,
                     work_tools::hold,
+                    workbenches::show,
+                    workbenches::carry_loads,
                 )
                     .chain(),
                 wildlife::animate,

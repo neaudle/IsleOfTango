@@ -1,0 +1,724 @@
+//! Two trades read from what their hands are on: the Reach relay yard's
+//! cable stand, where salvaged cable is spliced and piles up waiting to be
+//! hauled, and the Reach cooperative's net loft, where that cable is worked
+//! into nets. The two stations sit on one real supply line: the yard's pile
+//! is the cable it has salvaged (`ResourceStock::gathered`), the loft's coils
+//! are what has been hauled into the cooperative store (`stored`), and a haul
+//! between them is the kernel's own `Payload::Haul`.
+//!
+//! Nothing here is decided in the preview. A station's worker is the
+//! resident the kernel has at that duty in that room; the hand-over-hand pull
+//! or the splice is drawn only for them, only while they are there. The
+//! staged material shows only while the stock exists, and a stopped station
+//! says why from the same reading the kernel asks its fetches on
+//! (`Sim::bench_waiting_on`).
+use std::f32::consts::{FRAC_PI_2, PI};
+
+use bevy::prelude::*;
+use sim_core::{Act, Content, Id, Payload, Sim};
+
+use crate::{
+    Feed,
+    bridge::Pose,
+    interior::FLOOR,
+    scene::{Figure, Part, center, color, facing},
+};
+
+/// Which station a resident is working at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Trade {
+    /// The relay yard's splicing stand and its pile of salvaged drums.
+    CableStand,
+    /// The cooperative's net loft frame and its cable coils.
+    NetLoft,
+}
+
+struct Spec {
+    trade: Trade,
+    room: &'static str,
+    /// The duty that puts a resident at the station.
+    duty: &'static str,
+    /// A second duty in the same room whose hands carry the staged material.
+    carry: Option<&'static str>,
+    input: &'static str,
+}
+
+const SPECS: [Spec; 2] = [
+    Spec {
+        trade: Trade::CableStand,
+        room: "reach-relay-yard",
+        duty: "reach-relay-yard-splice",
+        carry: Some("reach-relay-yard-drums"),
+        input: "salvaged-cable",
+    },
+    Spec {
+        trade: Trade::NetLoft,
+        room: "reach-cooperative",
+        duty: "reach-cooperative-nets",
+        carry: None,
+        input: "salvaged-cable",
+    },
+];
+
+/// Room-local floor points (x across, z toward the door): the station's
+/// centre, where its worker stands facing it (toward -z), and the staging
+/// spot for its material. Clear of the back-wall benches, the side desks and
+/// the rounds and carry routes `activity::station` walks.
+const STATION: Vec2 = Vec2::new(4.5, 0.);
+const STAND: Vec2 = Vec2::new(4.5, 1.3);
+const STAGE: Vec2 = Vec2::new(7.6, 0.2);
+/// How many coils or drums can stand on a staging spot.
+const STAGED: usize = 4;
+/// How long a haul from the yard stays news at both stations, minutes.
+const HAUL_NEWS: u64 = 360;
+
+/// One station as the kernel has it this minute.
+#[derive(Clone, Debug)]
+pub struct Bench {
+    pub trade: Trade,
+    pub room: Id,
+    /// The material the station works, as a resource ordinal.
+    pub input: Id,
+    /// The resident working the station now.
+    pub worker: Option<Id>,
+    /// Kilograms of the material staged at the station.
+    pub stock_kg: usize,
+    /// Kilograms that fill the staging spot.
+    pub full_kg: usize,
+    /// What a bench in the room cannot be worked for: the material and how
+    /// many kilograms it is short.
+    pub waiting: Option<(Id, usize)>,
+    /// The cooperative store has no room, so the yard's pile cannot go.
+    pub store_full: bool,
+    /// The latest haul of the material from the yard: who, how many kg, when.
+    pub haul: Option<(Id, usize, u64)>,
+    /// Residents walking a lifted load to this room: who, what, how many kg.
+    pub incoming: Vec<(Id, Id, usize)>,
+}
+
+impl Bench {
+    /// How many coils or drums stand on the staging spot.
+    pub fn staged(&self) -> usize {
+        if self.stock_kg == 0 {
+            0
+        } else {
+            (self.stock_kg * STAGED)
+                .div_ceil(self.full_kg.max(1))
+                .clamp(1, STAGED)
+        }
+    }
+}
+
+/// Read both stations from the kernel.
+pub fn read(s: &Sim) -> Vec<Bench> {
+    let d = &s.state().data;
+    let now = s.state().clock.now;
+    SPECS
+        .iter()
+        .filter_map(|spec| {
+            let room = d.rooms.iter().position(|r| r.key == spec.room)?;
+            let duty = d.duties.iter().position(|x| x.key == spec.duty)?;
+            let input = d.resources.iter().position(|r| r.key == spec.input)?;
+            let resource = &d.resources[input];
+            let stock = &s.state().resources[input];
+            let staff: Vec<Id> = d
+                .people
+                .iter()
+                .filter(|p| p.job == room)
+                .map(|p| p.id)
+                .collect();
+            let worker = staff.iter().copied().find(|&i| {
+                let a = s.get(i);
+                a.act == Act::Work && a.room == room && a.duty == Some(duty)
+            });
+            let (stock_kg, full_kg) = match spec.trade {
+                // What the yard has salvaged and not yet hauled; the yard
+                // stops gathering at ten harvests' worth (`FIELD_FULL`).
+                Trade::CableStand => (stock.gathered, resource.take * 10),
+                Trade::NetLoft => (stock.stored, resource.storage_capacity.unwrap_or(900)),
+            };
+            let waiting = match spec.trade {
+                Trade::NetLoft => staff
+                    .iter()
+                    .find_map(|&i| s.bench_waiting_on(i))
+                    .map(|(_, material, kg)| (material, kg)),
+                Trade::CableStand => None,
+            };
+            let store_full = resource
+                .storage_capacity
+                .is_some_and(|capacity| stock.stored >= capacity);
+            let haul = s
+                .state()
+                .events
+                .iter()
+                .rev()
+                .take_while(|e| e.time + HAUL_NEWS >= now)
+                .find_map(|e| match e.payload {
+                    Payload::Haul { resource, kg, .. } if resource == input => {
+                        Some((e.actor, kg, e.time))
+                    }
+                    _ => None,
+                });
+            let incoming = d
+                .people
+                .iter()
+                .filter_map(|p| {
+                    let c = s.get(p.id).carried.as_ref()?;
+                    (c.to == room && c.lifted != u64::MAX).then_some((p.id, c.resource, c.kg))
+                })
+                .collect();
+            Some(Bench {
+                trade: spec.trade,
+                room,
+                input,
+                worker,
+                stock_kg,
+                full_kg,
+                waiting,
+                store_full,
+                haul,
+                incoming,
+            })
+        })
+        .collect()
+}
+
+/// Mark the station workers and put the staged material in the hands that
+/// are carrying it: a lifted fetch, or a drum from the yard's pile while the
+/// pile is there to carry from.
+pub fn dress(d: &Content, benches: &[Bench], poses: &mut [Pose]) {
+    for bench in benches {
+        if let Some(i) = bench.worker {
+            poses[i].bench = Some(bench.trade);
+        }
+        let Some(spec) = SPECS.iter().find(|spec| spec.trade == bench.trade) else {
+            continue;
+        };
+        let Some(carry) = spec
+            .carry
+            .and_then(|key| d.duties.iter().position(|x| x.key == key))
+        else {
+            continue;
+        };
+        if bench.stock_kg == 0 {
+            continue;
+        }
+        for pose in poses.iter_mut() {
+            if pose.act == Act::Work
+                && pose.room == bench.room
+                && pose.duty == Some(carry)
+                && pose.load.is_none()
+            {
+                pose.load = Some(bench.input);
+            }
+        }
+    }
+}
+
+/// Where a station's worker stands and the heading they face (kernel
+/// convention, as `activity::station` returns it).
+pub fn stand(d: &Content, room: Id) -> (Vec3, f64) {
+    let r = &d.rooms[room];
+    let at = center(r) + facing(d, room) * Vec3::new(STAND.x, 0., STAND.y);
+    // Facing local -z is the room's yaw plus pi in the preview's frame.
+    let face = d.yaw(room) as f32 + PI;
+    (at, std::f64::consts::FRAC_PI_2 - face as f64)
+}
+
+/// Shoulder angle at a station: hand over hand on the net, or both hands
+/// close in at the splice, the right one working the fid.
+pub fn arm(trade: Trade, side: f32, now: f32) -> f32 {
+    match trade {
+        Trade::NetLoft => -2.05 + 0.5 * (now * 2.2 + side * FRAC_PI_2).sin(),
+        Trade::CableStand if side > 0. => -1.2 + 0.3 * (now * 5.).sin().max(-0.4),
+        Trade::CableStand => -1.0 + 0.06 * (now * 2.).sin(),
+    }
+}
+
+/// A plain-language name and status line for a station.
+pub fn caption(d: &Content, b: &Bench) -> (String, String) {
+    let name = |i: Id| d.people[i].name.as_str();
+    let material = &d.resources[b.input].name;
+    let title = match b.trade {
+        Trade::CableStand => "Relay yard · cable stand",
+        Trade::NetLoft => "Cooperative · net loft",
+    }
+    .to_string();
+    let haul = b.haul.map(|(who, kg, _)| (name(who), kg));
+    let status = match (b.trade, b.worker) {
+        (Trade::NetLoft, Some(i)) => {
+            format!(
+                "{} is pulling a net across the frame · {} kg {material} on the pegs",
+                name(i),
+                b.stock_kg
+            )
+        }
+        (Trade::CableStand, Some(i)) => {
+            format!(
+                "{} is splicing cable · {} kg salvaged, waiting to go",
+                name(i),
+                b.stock_kg
+            )
+        }
+        (Trade::NetLoft, None) => {
+            if let Some(&(who, what, kg)) = b.incoming.first() {
+                format!(
+                    "{} is bringing {kg} kg {}",
+                    name(who),
+                    d.resources[what].name
+                )
+            } else if let Some((what, kg)) = b.waiting {
+                format!(
+                    "Frame stopped · waiting for {}, {kg} kg short",
+                    d.resources[what].name
+                )
+            } else if b.stock_kg == 0 {
+                format!("Frame stopped · no {material} on the pegs")
+            } else if let Some((who, kg)) = haul {
+                format!("{who} hauled {kg} kg {material} in from the yard")
+            } else {
+                format!("Frame idle · {} kg {material} on the pegs", b.stock_kg)
+            }
+        }
+        (Trade::CableStand, None) => {
+            if b.store_full && b.stock_kg > 0 {
+                format!(
+                    "Stand stopped · cooperative store full, {} kg can't go",
+                    b.stock_kg
+                )
+            } else if let Some((who, kg)) = haul {
+                format!("{who} hauled {kg} kg {material} to the cooperative")
+            } else if b.stock_kg == 0 {
+                "Stand stopped · no salvaged cable in the yard".into()
+            } else {
+                format!(
+                    "Stand empty · {} kg salvaged, waiting to be hauled",
+                    b.stock_kg
+                )
+            }
+        }
+    };
+    (title, status)
+}
+
+/// What a station piece does with the state.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    /// The frame or stand itself: always there.
+    Fixture,
+    /// Work in hand on the station: only while its worker is at it.
+    Handled,
+    /// The k-th coil or drum on the staging spot.
+    Staged(usize),
+}
+
+#[derive(Component)]
+pub struct Piece {
+    trade: Trade,
+    role: Role,
+}
+
+/// The net panel or the turning cable loop, moved while worked.
+#[derive(Component)]
+pub struct Moving(Trade);
+
+/// Material in a resident's arms, a child of their figure.
+#[derive(Component)]
+pub struct Load {
+    person: usize,
+    resource: usize,
+}
+
+fn paint(materials: &mut Assets<StandardMaterial>, c: u32) -> Handle<StandardMaterial> {
+    materials.add(StandardMaterial {
+        base_color: color(c),
+        perceptual_roughness: 0.9,
+        ..default()
+    })
+}
+
+const TIMBER: u32 = 0x6b4f36;
+const NET: u32 = 0x2f5e55;
+const FLOAT: u32 = 0xd9662f;
+const CABLE: u32 = 0x2b2d31;
+const DRUM: u32 = 0x9a6b3f;
+const STEEL: u32 = 0x7d8a92;
+
+pub fn build(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let d = &feed.data;
+    let timber = paint(&mut materials, TIMBER);
+    let net = paint(&mut materials, NET);
+    let float = paint(&mut materials, FLOAT);
+    let cable = paint(&mut materials, CABLE);
+    let drum = paint(&mut materials, DRUM);
+    let steel = paint(&mut materials, STEEL);
+    for spec in &SPECS {
+        let Some(j) = d.rooms.iter().position(|r| r.key == spec.room) else {
+            continue;
+        };
+        let room = &d.rooms[j];
+        let mut at = center(room);
+        at.y += if room.building == "outside" {
+            (feed.ground.height(at.x as f64, at.z as f64) as f32).max(0.)
+        } else {
+            FLOOR
+        };
+        // The cutaway drives the root's visibility, the state each piece's.
+        let root = commands
+            .spawn((
+                Transform::from_translation(at).with_rotation(facing(d, j)),
+                Visibility::Inherited,
+                Part {
+                    room: j,
+                    roof: false,
+                    wall: false,
+                },
+            ))
+            .id();
+        let trade = spec.trade;
+        let station = Vec3::new(STATION.x, 0., STATION.y);
+        let stage = Vec3::new(STAGE.x, 0., STAGE.y);
+        // Fixed timber and steel, there whenever the station is.
+        let mut fixture = |size: Vec3, at: Vec3, m: &Handle<StandardMaterial>| {
+            commands.spawn((
+                Mesh3d(meshes.add(Cuboid::from_size(size))),
+                MeshMaterial3d(m.clone()),
+                Transform::from_translation(at),
+                Visibility::Hidden,
+                Piece {
+                    trade,
+                    role: Role::Fixture,
+                },
+                ChildOf(root),
+            ));
+        };
+        match trade {
+            Trade::NetLoft => {
+                // Two posts, a head beam and a foot rail: a frame 3.2 m wide
+                // and 2.5 m high that reads at yard zoom.
+                for side in [-1.6, 1.6] {
+                    fixture(
+                        Vec3::new(0.14, 2.5, 0.14),
+                        station + Vec3::new(side, 1.25, 0.),
+                        &timber,
+                    );
+                }
+                fixture(Vec3::new(3.5, 0.14, 0.16), station + Vec3::Y * 2.5, &timber);
+                fixture(Vec3::new(3.3, 0.08, 0.1), station + Vec3::Y * 0.35, &timber);
+            }
+            Trade::CableStand => {
+                // A trestle with an axle across it, and a short splicing
+                // board in front of it.
+                for side in [-0.9, 0.9] {
+                    fixture(
+                        Vec3::new(0.12, 1.1, 0.5),
+                        station + Vec3::new(side, 0.55, -0.2),
+                        &timber,
+                    );
+                }
+                fixture(
+                    Vec3::new(2.0, 0.08, 0.08),
+                    station + Vec3::new(0., 1.05, -0.2),
+                    &steel,
+                );
+                fixture(
+                    Vec3::new(1.6, 0.08, 0.5),
+                    station + Vec3::new(0., 0.9, 0.45),
+                    &timber,
+                );
+            }
+        }
+        match trade {
+            Trade::NetLoft => {
+                // The net being worked: a mesh of cord hung from the head
+                // beam, with a float line along its top.
+                let panel = commands
+                    .spawn((
+                        Transform::from_translation(station + Vec3::new(0., 1.4, 0.06)),
+                        Visibility::Hidden,
+                        Piece {
+                            trade,
+                            role: Role::Handled,
+                        },
+                        Moving(trade),
+                        ChildOf(root),
+                    ))
+                    .id();
+                let mut cords = Vec::new();
+                for k in 0..9 {
+                    let x = -1.4 + k as f32 * 0.35;
+                    cords.push((Vec3::new(0.035, 2.0, 0.035), Vec3::new(x, 0., 0.), &net));
+                }
+                for k in 0..6 {
+                    let y = -0.95 + k as f32 * 0.38;
+                    cords.push((Vec3::new(2.9, 0.035, 0.035), Vec3::new(0., y, 0.), &net));
+                }
+                for k in 0..5 {
+                    let x = -1.2 + k as f32 * 0.6;
+                    cords.push((Vec3::splat(0.16), Vec3::new(x, 1.0, 0.04), &float));
+                }
+                for (size, local, m) in cords {
+                    commands.spawn((
+                        Mesh3d(meshes.add(Cuboid::from_size(size))),
+                        MeshMaterial3d(m.clone()),
+                        Transform::from_translation(local),
+                        ChildOf(panel),
+                    ));
+                }
+                // Coils of salvaged cable on the staging spot, one per
+                // quarter of the cooperative's store.
+                for k in 0..STAGED {
+                    commands.spawn((
+                        Mesh3d(meshes.add(Torus::new(0.18, 0.42))),
+                        MeshMaterial3d(cable.clone()),
+                        Transform::from_translation(stage + Vec3::Y * (0.08 + k as f32 * 0.13)),
+                        Visibility::Hidden,
+                        Piece {
+                            trade,
+                            role: Role::Staged(k),
+                        },
+                        ChildOf(root),
+                    ));
+                }
+            }
+            Trade::CableStand => {
+                // The cable being spliced: a loop on the axle that turns
+                // while it is worked.
+                commands.spawn((
+                    Mesh3d(meshes.add(Torus::new(0.22, 0.5))),
+                    MeshMaterial3d(cable.clone()),
+                    Transform::from_translation(station + Vec3::new(0., 1.05, -0.2))
+                        .with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
+                    Visibility::Hidden,
+                    Piece {
+                        trade,
+                        role: Role::Handled,
+                    },
+                    Moving(trade),
+                    ChildOf(root),
+                ));
+                // Salvaged drums standing on their rims, waiting to be hauled.
+                for k in 0..STAGED {
+                    commands.spawn((
+                        Mesh3d(meshes.add(Cylinder::new(0.5, 0.45))),
+                        MeshMaterial3d(drum.clone()),
+                        Transform::from_translation(
+                            stage + Vec3::new(0., 0.5, -1.2 + k as f32 * 0.8),
+                        )
+                        .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+                        Visibility::Hidden,
+                        Piece {
+                            trade,
+                            role: Role::Staged(k),
+                        },
+                        ChildOf(root),
+                    ));
+                }
+            }
+        }
+    }
+}
+
+/// Show what each station holds this minute and move the work in hand.
+pub fn show(
+    feed: Res<Feed>,
+    mut pieces: Query<(&Piece, &mut Visibility)>,
+    mut moving: Query<(&Moving, &mut Transform)>,
+) {
+    let benches = &feed.view.workbenches;
+    let bench = |trade: Trade| benches.iter().find(|b| b.trade == trade);
+    for (piece, mut vis) in &mut pieces {
+        let on = match piece.role {
+            Role::Fixture => bench(piece.trade).is_some(),
+            Role::Handled => bench(piece.trade).is_some_and(|b| b.worker.is_some()),
+            Role::Staged(k) => bench(piece.trade).is_some_and(|b| k < b.staged()),
+        };
+        vis.set_if_neq(if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    let now = feed.view.visual_time() as f32;
+    for (Moving(trade), mut tr) in &mut moving {
+        if !bench(*trade).is_some_and(|b| b.worker.is_some()) {
+            continue;
+        }
+        let station = Vec3::new(STATION.x, 0., STATION.y);
+        match trade {
+            // Drawn across the frame a hand at a time, swinging as it goes.
+            Trade::NetLoft => {
+                tr.translation = station
+                    + Vec3::new(
+                        0.3 * (now * 1.1).sin(),
+                        1.4,
+                        0.06 + 0.05 * (now * 2.2).sin(),
+                    );
+                tr.rotation = Quat::from_rotation_x(0.06 * (now * 2.2).sin());
+            }
+            Trade::CableStand => {
+                tr.rotation = Quat::from_rotation_x(now * 0.8) * Quat::from_rotation_z(FRAC_PI_2);
+            }
+        }
+    }
+}
+
+/// Put staged material in the arms of the residents carrying it, and take it
+/// away once it is put down.
+pub fn carry_loads(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    figures: Query<(Entity, &Figure)>,
+    loads: Query<(Entity, &Load)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let poses = &feed.view.poses;
+    let mut shown = vec![false; poses.len()];
+    for (entity, load) in &loads {
+        if poses.get(load.person).and_then(|p| p.load) != Some(load.resource) {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        shown[load.person] = true;
+    }
+    for (root, Figure(i)) in &figures {
+        let i = *i;
+        let Some(resource) = poses.get(i).and_then(|p| p.load) else {
+            continue;
+        };
+        if shown[i] {
+            continue;
+        }
+        shown[i] = true;
+        let key = feed.data.resources[resource].key.as_str();
+        let (mesh, c, rotation) = match key {
+            "salvaged-cable" => (
+                meshes.add(Cylinder::new(0.3, 0.3)),
+                DRUM,
+                Quat::from_rotation_z(FRAC_PI_2),
+            ),
+            "basalt" => (
+                meshes.add(Cuboid::new(0.4, 0.3, 0.3)),
+                0x5d6166,
+                Quat::IDENTITY,
+            ),
+            _ => (
+                meshes.add(Cuboid::new(0.45, 0.35, 0.3)),
+                0xb59a6a,
+                Quat::IDENTITY,
+            ),
+        };
+        let load = commands
+            .spawn((
+                Mesh3d(mesh),
+                MeshMaterial3d(paint(&mut materials, c)),
+                // Held against the chest in both arms, as `work_tools` holds a net.
+                Transform::from_xyz(0., 0.8, 0.38).with_rotation(rotation),
+                Visibility::Inherited,
+                Load {
+                    person: i,
+                    resource,
+                },
+            ))
+            .id();
+        commands.entity(root).add_child(load);
+    }
+}
+
+/// A feed at the first working minute the asked view shows: `net-loft`
+/// (a net maker at the frame), `net-waiting` (the cooperative's cable store
+/// emptied, the frame stopped) or `cable-stand` (a splicer at the yard).
+/// Pair it with `--capture-room` for the station's room.
+pub fn capture_feed(seed: u64, shot: &str) -> Option<Feed> {
+    let want = match shot {
+        "net-loft" | "net-waiting" => Trade::NetLoft,
+        "cable-stand" => Trade::CableStand,
+        _ => return None,
+    };
+    let mut sim = Sim::new(seed, sim_core::ISLAND);
+    if shot == "net-waiting" {
+        let (mut state, agents) = sim.snapshot();
+        let cable = state
+            .data
+            .resources
+            .iter()
+            .position(|r| r.key == "salvaged-cable")?;
+        state.resources[cable].stored = 0;
+        state.resources[cable].gathered = 0;
+        sim = Sim::restore(state, agents).ok()?;
+    }
+    for minute in (0..=14 * 1440).step_by(5) {
+        sim.advance(minute);
+        if !(8 * 60..17 * 60).contains(&(minute % 1440)) {
+            continue;
+        }
+        let benches = read(&sim);
+        let ready = benches.iter().find(|b| b.trade == want).is_some_and(|b| {
+            if shot == "net-waiting" {
+                b.worker.is_none() && (b.waiting.is_some() || b.stock_kg == 0)
+            } else {
+                b.worker.is_some()
+            }
+        });
+        if ready {
+            return Some(Feed::from_sim(seed, sim, minute));
+        }
+    }
+    None
+}
+
+#[test]
+fn both_stations_and_their_duties_exist_in_content() {
+    let feed = Feed::at(42, 0);
+    let d = &feed.data;
+    for spec in &SPECS {
+        let room = d.rooms.iter().position(|r| r.key == spec.room).unwrap();
+        for key in std::iter::once(spec.duty).chain(spec.carry) {
+            let duty = d.duties.iter().find(|x| x.key == key).unwrap();
+            assert_eq!(duty.room, room, "{key}");
+        }
+        assert!(d.resources.iter().any(|r| r.key == spec.input));
+    }
+    assert_eq!(feed.view.workbenches.len(), SPECS.len());
+}
+
+#[test]
+fn a_cooperative_without_cable_stops_its_net_frame_and_says_why() {
+    let sim = sim_core::Sim::new(42, sim_core::ISLAND);
+    let (mut state, agents) = sim.snapshot();
+    let cable = state
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == "salvaged-cable")
+        .unwrap();
+    state.resources[cable].stored = 0;
+    state.resources[cable].gathered = 0;
+    let sim = sim_core::Sim::restore(state, agents).unwrap();
+    let benches = read(&sim);
+    let loft = benches.iter().find(|b| b.trade == Trade::NetLoft).unwrap();
+    let yard = benches
+        .iter()
+        .find(|b| b.trade == Trade::CableStand)
+        .unwrap();
+    assert_eq!(loft.staged(), 0);
+    assert_eq!(yard.staged(), 0);
+    assert!(loft.worker.is_none() && loft.incoming.is_empty());
+    // Whichever reading stops it, the frame names the material it lacks.
+    let (_, status) = caption(&sim.state().data, loft);
+    assert!(status.starts_with("Frame stopped"), "{status}");
+    let lacking = loft.waiting.map_or(cable, |(material, kg)| {
+        assert!(kg > 0);
+        material
+    });
+    let name = &sim.state().data.resources[lacking].name;
+    assert!(status.contains(name.as_str()), "{status}");
+    let (_, status) = caption(&sim.state().data, yard);
+    assert!(status.contains("no salvaged cable"), "{status}");
+}

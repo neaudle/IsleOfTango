@@ -1263,6 +1263,20 @@ pub fn panel(
             label(&painter, at, &r.name, MINT);
             label(&painter, at + egui::vec2(0., 19.), &status, C::WHITE);
         }
+        // What goes in and out of the two trade stations, and why one stopped.
+        if v.span <= 220.
+            && let Some(bench) = f.workbenches.iter().find(|bench| bench.room == j)
+            && let Some(at) = project(p + Vec3::Y * 12.)
+        {
+            let (title, status) = crate::workbenches::caption(d, bench);
+            let tint = if status.contains("stopped") {
+                GOLD
+            } else {
+                C::WHITE
+            };
+            label(&painter, at, &title, MINT);
+            label(&painter, at + egui::vec2(0., 19.), &status, tint);
+        }
         if v.span <= 150.
             && let Some(counter) = f.salt_counter.filter(|counter| counter.room == j)
             && let Some(at) = project(p + Vec3::Y * 3.)
