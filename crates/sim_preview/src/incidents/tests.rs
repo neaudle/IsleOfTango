@@ -38,7 +38,7 @@ fn freight_incident_targets() {
             .unwrap(),
         ),
     }];
-    let live = road_story(&fleet, &[]).unwrap();
+    let live = road_story(&fleet, &[], None).unwrap();
     assert_eq!(live.story.status, Status::Live);
     assert_eq!(live.story.target, Some(Target::Resident(4)));
     let story_id = live.story.id;
@@ -46,7 +46,7 @@ fn freight_incident_targets() {
     fleet[0].stage = Some(FreightStage::Outbound);
     fleet[0].recovery = None;
     let recovery = event(2, "roadside recovery", freight.clone());
-    let moving = road_story(&fleet, std::slice::from_ref(&recovery)).unwrap();
+    let moving = road_story(&fleet, &[], Some(&recovery)).unwrap();
     assert_eq!(moving.story.target, Some(Target::Resident(4)));
 
     let delivery = event(
@@ -63,11 +63,15 @@ fn freight_incident_targets() {
     // The truck and driver have since taken another order.
     fleet[0].order = Some(8);
     let events = [delivery.clone(), recovery];
-    let resolved = road_story(&fleet, &events).unwrap();
+    let resolved = road_story(&fleet, &events, None).unwrap();
     assert_eq!(resolved.story.id, story_id);
     assert_eq!(resolved.story.status, Status::Resolved);
     assert_eq!(resolved.story.target, Some(Target::Place(9)));
     assert_eq!(resolved.outcome.unwrap().id, delivery.id);
+
+    let late = road_story(&[], &[], Some(&delivery)).unwrap();
+    assert_eq!(late.story.target, Some(Target::Place(9)));
+    assert_eq!(late.outcome.unwrap().id, delivery.id);
 
     let mut miss = MissedFreight {
         order: 8,

@@ -994,6 +994,7 @@ impl Sim {
         let event = self.log(i, "freight", "breakdown", None,
             format!("stopped the depot truck on the road to {road} when a worn belt slipped. The {shop} is waiting for {} bags of salt", line.batch),
             Payload::Freight { order: OrderId::at(trip.order).number(), to: line.station }, vec![]);
+        self.s.roadside_outcome = None;
         self.s.road_recovery = Some(RoadRecovery {
             driver: i,
             depot,
@@ -1059,6 +1060,7 @@ impl Sim {
                     payload,
                     vec![r.event],
                 );
+                self.s.roadside_outcome = self.s.events.back().cloned();
                 r.returning = true;
                 self.s.road_recovery = Some(r);
                 self.s.truck_wear = Some(0);

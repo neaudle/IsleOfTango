@@ -916,6 +916,8 @@ pub struct State {
     #[serde(default)]
     pub(super) road_recovery: Option<crate::RoadRecovery>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roadside_outcome: Option<Event>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missed_freight: Option<crate::MissedFreight>,
     /// Allows a replay of the same shop demand with no depot vehicle available.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

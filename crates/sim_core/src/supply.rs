@@ -958,7 +958,12 @@ impl Sim {
             .missed_freight
             .as_ref()
             .filter(|miss| miss.order == order.number());
+        let recovery = self.s.roadside_outcome.as_ref().and_then(|event| {
+            matches!(event.payload, Payload::Freight { order: n, .. } if n == order.number())
+                .then_some(event.id)
+        });
         let mut parents = vec![carried.request];
+        parents.extend(recovery);
         if let Some(miss) = missed {
             parents.push(miss.delay.id);
             parents.extend(miss.pickup.as_ref().map(|event| event.id));
@@ -990,6 +995,9 @@ impl Sim {
             },
             parents,
         );
+        if recovery.is_some() {
+            self.s.roadside_outcome = self.s.events.back().cloned();
+        }
         self.pin_cart_freight_event();
         if let Some(miss) = self
             .s

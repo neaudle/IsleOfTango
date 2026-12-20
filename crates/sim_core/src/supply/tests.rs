@@ -1650,6 +1650,19 @@ fn worn_depot_truck_keeps_its_load_until_roadside_repair() {
         }
     }
     assert!(restored);
+    let outcome = sim.s.roadside_outcome.as_ref().expect("pinned delivery");
+    assert!(matches!(outcome.payload, Payload::Supply {
+        order: n, stage: Supply::Delivered, ..
+    } if n == order));
+    let recovery = events
+        .iter()
+        .find(|e| e.kind == "roadside recovery")
+        .unwrap();
+    assert!(outcome.parents.contains(&recovery.id));
+    let (state, agents) = sim.snapshot();
+    let resumed = Sim::restore(state, agents).unwrap();
+    assert_eq!(resumed.s.roadside_outcome.as_ref().unwrap().id, outcome.id);
+    assert!(healthy.s.roadside_outcome.is_none());
     for kind in ["breakdown", "roadside help", "roadside recovery"] {
         let event = events.iter().find(|e| e.kind == kind).expect(kind);
         println!(

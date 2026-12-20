@@ -7,9 +7,13 @@ pub struct RoadStory<'a> {
     pub outcome: Option<&'a Event>,
 }
 
-pub fn road_story<'a>(fleet: &'a [FreightTruck], events: &'a [Event]) -> Option<RoadStory<'a>> {
-    let truck = fleet.iter().find(|truck| truck.vehicle == Vehicle::Truck)?;
-    if truck.stage == Some(FreightStage::Stalled)
+pub fn road_story<'a>(
+    fleet: &'a [FreightTruck],
+    events: &'a [Event],
+    pinned: Option<&'a Event>,
+) -> Option<RoadStory<'a>> {
+    if let Some(truck) = fleet.iter().find(|truck| truck.vehicle == Vehicle::Truck)
+        && truck.stage == Some(FreightStage::Stalled)
         && let Some(stop) = truck.recovery
     {
         return Some(RoadStory {
@@ -23,9 +27,29 @@ pub fn road_story<'a>(fleet: &'a [FreightTruck], events: &'a [Event]) -> Option<
         });
     }
 
-    let recovery = events
-        .iter()
-        .find(|event| event.system == "freight" && event.kind == "roadside recovery")?;
+    if let Some(outcome) = pinned
+        && let Payload::Supply {
+            order,
+            to,
+            stage: Supply::Delivered,
+            ..
+        } = outcome.payload
+    {
+        return Some(RoadStory {
+            story: Story {
+                id: order,
+                status: Status::Resolved,
+                target: Some(Target::Place(to)),
+            },
+            stalled: None,
+            outcome: Some(outcome),
+        });
+    }
+    let recovery = pinned.or_else(|| {
+        events
+            .iter()
+            .find(|event| event.system == "freight" && event.kind == "roadside recovery")
+    })?;
     let Payload::Freight { order, .. } = recovery.payload else {
         return None;
     };
@@ -37,8 +61,12 @@ pub fn road_story<'a>(fleet: &'a [FreightTruck], events: &'a [Event]) -> Option<
     });
     let target = match arrival.map(|event| &event.payload) {
         Some(Payload::Supply { to, .. }) => Some(Target::Place(*to)),
-        _ if truck.order == Some(order) && truck.units > 0 => truck.driver.map(Target::Resident),
-        _ => arrival.map(|event| Target::Place(event.room)),
+        _ => fleet
+            .iter()
+            .find(|vehicle| vehicle.order == Some(order) && vehicle.units > 0)
+            .and_then(|vehicle| vehicle.driver)
+            .map(Target::Resident)
+            .or_else(|| arrival.map(|event| Target::Place(event.room))),
     };
     Some(RoadStory {
         story: Story {

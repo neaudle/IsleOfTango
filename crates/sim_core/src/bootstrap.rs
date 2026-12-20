@@ -441,6 +441,7 @@ impl Sim {
                 freight_trips: Vec::new(),
                 truck_wear: None,
                 road_recovery: None,
+                roadside_outcome: None,
                 missed_freight: None,
                 freight_truck_unavailable: false,
                 history: History::default(),

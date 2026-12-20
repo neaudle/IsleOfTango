@@ -4,7 +4,11 @@ use bevy_egui::egui;
 use sim_preview::incidents::{Target, road_story};
 
 pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View) -> bool {
-    let Some(road) = road_story(&feed.view.freight, &feed.view.events) else {
+    let Some(road) = road_story(
+        &feed.view.freight,
+        &feed.view.events,
+        feed.view.roadside_outcome.as_ref(),
+    ) else {
         return false;
     };
     let data = &feed.data;
@@ -38,7 +42,19 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View) -> bool {
                 }
             });
         } else if let Some(outcome) = road.outcome {
-            ui.strong("Depot truck recovered");
+            ui.strong(
+                if matches!(
+                    outcome.payload,
+                    sim_core::Payload::Supply {
+                        stage: sim_core::Supply::Delivered,
+                        ..
+                    }
+                ) {
+                    "Stranded delivery reached the shop"
+                } else {
+                    "Depot truck recovered"
+                },
+            );
             ui.label(format!(
                 "{} {}",
                 data.people[outcome.actor].name, outcome.detail
