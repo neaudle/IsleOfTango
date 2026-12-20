@@ -500,7 +500,7 @@ def dragon(mech=False):
                    n=5, parent="chest")
         f.slab("body", [sh, wrist, middle, root], (s * 0.018, 0, 0), rust, bone=bone)
         f.slab("body", [root, middle, tip], (s * 0.017, 0, 0), "hex:a84635", bone=bone)
-    tail(f, [
+    tail_rings = [
         ((0, 0.86, -0.20), 0.224, 0.21, teal),
         ((0, 0.66, -0.50), 0.245, 0.213),
         ((0, 0.37, -0.80), 0.220, 0.180),
@@ -509,7 +509,8 @@ def dragon(mech=False):
         ((0.175, 0.125, -1.84), 0.094, 0.078),
         ((0.327, 0.140, -2.08), 0.054, 0.046),
         ((0.474, 0.171, -2.17), 0, 0),
-    ])
+    ]
+    tail(f, tail_rings)
     # Tail weight is carried through the middle; a small upturned fluke
     # finishes the curve without changing the pivot used by the walk cycle.
     f.slab("tail", [(0.275, 0.145, -1.99), (0.364, 0.290, -2.215), (0.458, 0.173, -2.14)],
@@ -594,12 +595,12 @@ def dragon(mech=False):
         # rig unchanged for future skinning as well as current rigid pivots.
         rest_bones = {name: [head.copy(), tip.copy(), parent]
                       for name, (head, tip, parent) in f.bones.items()}
-        spindle_armor(f, hc, lean, hip)
+        spindle_armor(f, hc, lean, hip, tail_rings)
         f.bones = rest_bones
     return f
 
 
-def spindle_armor(f, head, lean, hip):
+def spindle_armor(f, head, lean, hip, rings):
     """A salvage frame, built onto the dragon pivots rather than replacing them."""
     metal, dark, copper = "hex:4b7478", "hex:1c272d", "hex:c87b4d"
     enamel, glass = "hex:c8c5aa", "hex:81d6c1"
@@ -641,17 +642,23 @@ def spindle_armor(f, head, lean, hip):
             f.box("head", node, (0, 0.006, 0), (s * -0.011, 0.002, 0.032),
                   (s * 0.009, 0, 0.004), dark, copper, "head")
 
-    # Plates follow the taper over the narrow center of the tail. Gaps between
-    # them make it read as a segmented machine while keeping the original outline.
-    for i, (x, y, z, w) in enumerate(((0., .77, -.365, .19), (0., .53, -.63, .18),
-                                     (.012, .355, -.88, .166), (.032, .254, -1.15, .138),
-                                     (.072, .254, -1.47, .104), (.137, .218, -1.70, .081))):
+    # Put the plates directly on the same swept shaft as the tail. Each
+    # jacket follows the local bend and leaves an exposed rubber gap.
+    for i, (start, end) in enumerate(zip(rings, rings[1:])):
+        if i == len(rings) - 2:  # keep the little terminal fluke bare
+            break
+        a, b = V(start[0]), V(end[0])
+        tangent = (b - a).normalized()
         bone = f"tail.{min(4, 1 + i // 2):02d}"
-        ridge = [(x - w, y, z + 0.055), (x, y + 0.061, z + 0.077), (x + w, y, z + 0.055),
-                 (x + w * 0.76, y - 0.032, z - 0.112), (x, y + 0.040, z - 0.132),
-                 (x - w * 0.76, y - 0.032, z - 0.112)]
-        f.slab("tail", ridge, (0, 0.032, 0), metal if i % 2 else copper,
-               dark, dark, bone)
+        sections = []
+        for at, lip, shade in ((0.10, 1.014, dark),
+                                (0.19, 1.094, copper if i in (0, 3, 5) else metal),
+                                (0.70, 1.074, dark),
+                                (0.78, 1.019, dark)):
+            rx = (start[1] * (1 - at) + end[1] * at) * lip
+            ry = (start[2] * (1 - at) + end[2] * at) * lip
+            sections.append((a.lerp(b, at), rx, ry, shade, bone, tangent))
+        f.loft("tail", sections, n=8, parent="pelvis", caps=(False, False))
 
 
 def tanny():
