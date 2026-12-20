@@ -1349,7 +1349,7 @@ pub fn setup(
     for (j, r) in d.rooms.iter().enumerate() {
         let base = center(r);
         let q = facing(d, j);
-        if r.building == "outside" {
+        if r.building == "outside" || interior::open_station(d, j) {
             continue;
         }
         let w = r.width as f32;

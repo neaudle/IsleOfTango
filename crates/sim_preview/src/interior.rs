@@ -28,6 +28,20 @@ pub fn door_width(d: &Content, j: usize) -> f32 {
     }
 }
 
+/// A path-linked station on the same indoor floor has furniture and a
+/// logical work area, but shares its enclosing room's architecture.
+pub(crate) fn open_station(d: &Content, j: usize) -> bool {
+    let r = &d.rooms[j];
+    let parent = &d.rooms[r.parent];
+    r.parent != j
+        && !r.outdoor
+        && !parent.outdoor
+        && r.building != "outside"
+        && r.building == parent.building
+        && r.z == parent.z
+        && matches!(r.portal, sim_core::Portal::Path)
+}
+
 /// In each wall's frame, +Z is outside and x runs along the wall.
 #[derive(Component)]
 pub struct Wall {
@@ -253,8 +267,9 @@ pub fn build(
             entity.id()
         };
         let paint = Role::of(r).finishes(j).0;
+        let open = open_station(d, j);
         let mut windows = Vec::new();
-        for mut wall in walls(d, j) {
+        for mut wall in walls(d, j).into_iter().filter(|_| !open) {
             wall.authored_window = assets.is_some() && wall.role == Role::Home;
             let panes = if wall.authored_window {
                 wall.windows()
@@ -272,12 +287,14 @@ pub fn build(
         let kind = furniture::kind(d, j);
         let size = Vec2::new(r.width as f32, r.depth as f32);
         let mut room = Blocks::default();
-        floor(
-            &mut room,
-            size,
-            r.z > 0.,
-            matches!(kind, furniture::Kind::Home(_)),
-        );
+        if !open {
+            floor(
+                &mut room,
+                size,
+                r.z > 0.,
+                matches!(kind, furniture::Kind::Home(_)),
+            );
+        }
         let mut models = Vec::new();
         for piece in furniture::layout(kind, size) {
             if let Some(server) = &assets
@@ -380,7 +397,12 @@ fn interior_closed_rooms_have_a_floor_and_four_capped_walls() {
             } else {
                 style::WORN_BOARDS
             };
-            assert!(boards.into_iter().any(uses));
+            assert_eq!(
+                boards.into_iter().any(uses),
+                !open_station(d, j),
+                "{}",
+                d.rooms[j].key
+            );
             let positions = mesh
                 .attribute(Mesh::ATTRIBUTE_POSITION)
                 .unwrap()
@@ -391,7 +413,34 @@ fn interior_closed_rooms_have_a_floor_and_four_capped_walls() {
     }
     for (j, r) in d.rooms.iter().enumerate() {
         if !r.outdoor && r.building != "outside" {
-            assert_eq!(counts[j], [1, 4], "{}", r.key);
+            assert_eq!(
+                counts[j],
+                if open_station(d, j) { [1, 0] } else { [1, 4] },
+                "{}",
+                r.key
+            );
         }
     }
+}
+
+#[test]
+fn workshop_stations_have_separate_anchors_and_face_the_workshop_aisle() {
+    let feed = Feed::at(42, 0);
+    let d = &feed.data;
+    let id = |key: &str| d.rooms.iter().position(|r| r.key == key).unwrap();
+    let shop = id("reach-workshop");
+    let prep = id("reach-prep-room");
+    let repair = id("reach-repair-room");
+    for station in [prep, repair] {
+        assert!(open_station(d, station));
+        assert!(d.door(station).is_none());
+        assert!((d.yaw(station) - d.yaw(shop)).abs() < 1e-8);
+        let local =
+            facing(d, shop).inverse() * (center(&d.rooms[station]) - center(&d.rooms[shop]));
+        assert!(local.x.abs() > 4.0 && local.x.abs() < 7.0);
+        assert!((1.0..2.0).contains(&local.z));
+    }
+    assert!(
+        crate::scene::world(d.anchor(prep)).distance(crate::scene::world(d.anchor(repair))) > 9.0
+    );
 }
