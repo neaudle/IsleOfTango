@@ -684,7 +684,8 @@ impl Sim {
                 }
             }
             if let Some(ferry) = ferry {
-                if weather.wind_kmh > self.s.data.ferry_max_wind(ferry) {
+                let availability = self.ferry_leg_availability(here, next, ferry, weather.wind_kmh);
+                if availability == Availability::Unavailable(ServiceReason::HighWind) {
                     let delay = 180 - self.s.clock.now % 180;
                     self.share_hardship(i, weather.wind_kmh);
                     self.fail_after(i, "ferry suspended by wind", delay);
@@ -709,13 +710,20 @@ impl Sim {
                     }
                     return;
                 }
-                if self.ferry_reserved[ferry] >= self.s.data.ferry_capacity(ferry) {
-                    if let Some(retry) = self.ferry_space_at(here, next)
-                        && self.yield_for_crowd(i, &plan, next, retry, "ferry at capacity")
-                    {
-                        return;
+                match availability {
+                    Availability::Queueable { retry } => {
+                        if self.yield_for_crowd(i, &plan, next, retry, "ferry at capacity") {
+                            return;
+                        }
+                        return self.fail(i, "ferry at capacity");
                     }
-                    return self.fail(i, "ferry at capacity");
+                    Availability::Unavailable(ServiceReason::FerryFull) => {
+                        return self.fail(i, "ferry at capacity");
+                    }
+                    Availability::Unavailable(ServiceReason::GangwayBroken) => {
+                        return self.fail_access(i, here, to, Blocked::GangwayBroken { ferry });
+                    }
+                    _ => {}
                 }
             }
             if self.present[next].len() + self.reserved[next] >= capacity {
@@ -998,15 +1006,15 @@ impl Sim {
                     let k = self.s.data.counter(here);
                     let obj = &self.s.data.objects[k];
                     assert_eq!(obj.room, here);
-                    if self.s.data.primary(here)
-                        && let Some(cause) = self.closed(self.s.data.district(here))
+                    if let Availability::Unavailable(reason) = self.meal_counter_availability(here)
                     {
-                        self.observe(i);
-                        self.defer_counter(i, k);
-                        return self.fail(i, &format!("counter closed: {cause}"));
-                    }
-                    if self.seats[k] >= obj.slots || self.s.stock[k] == 0 {
-                        if self.s.stock[k] == 0 {
+                        if self.s.data.primary(here) && reason != ServiceReason::NoSeats {
+                            let cause = self.counter_closure_detail(reason);
+                            self.observe(i);
+                            self.defer_counter(i, k);
+                            return self.fail(i, &format!("counter closed: {cause}"));
+                        }
+                        if reason == ServiceReason::NoStock {
                             self.defer_counter(i, k);
                         }
                         return self.fail(i, "no seat or meal");

@@ -220,7 +220,8 @@ fn main() {
     let jetty_scene = arg_after(&given, "--capture-jetty-survey");
     let spindle_scene = arg_after(&given, "--capture-spindle-salvage");
     let crowd_scene = arg_after(&given, "--movement-crowd");
-    let seed = if boat_scene.is_some() || crowd_scene.is_some() {
+    let availability_scene = arg_after(&given, "--service-availability");
+    let seed = if boat_scene.is_some() || crowd_scene.is_some() || availability_scene.is_some() {
         42
     } else if jetty_scene.is_some() || spindle_scene.is_some() {
         988
@@ -469,6 +470,18 @@ fn main() {
             eprintln!("Table game scene {stage} was not reached");
             std::process::exit(1);
         };
+        Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = availability_scene {
+        let interrupted = match stage {
+            "control" => false,
+            "interrupted" => true,
+            _ => {
+                eprintln!("Unknown service availability scene {stage}");
+                std::process::exit(2);
+            }
+        };
+        let sim = sim_core::Sim::service_availability_scene(interrupted);
+        let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
     } else if let Some(place) = crowd_scene {
         let ferry = match place {

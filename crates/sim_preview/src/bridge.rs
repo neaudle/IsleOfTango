@@ -105,6 +105,7 @@ pub struct Frame {
     pub field_game: Option<sim_core::field_game::FieldGame>,
     pub table_game: Option<sim_core::table_game::TableGame>,
     pub clinic: Option<sim_core::ClinicStatus>,
+    pub service_availability: Vec<(Id, sim_core::Availability)>,
     pub drainage: Arc<sim_core::geography::Drainage>,
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
@@ -653,8 +654,19 @@ impl Frame {
                 }
             }
         }
+        let mut service_availability = Vec::new();
+        for (id, room) in s.state().data.rooms.iter().enumerate() {
+            if room.key == "bay-bakery" {
+                service_availability.push((id, s.meal_counter_availability(id)));
+            }
+            if matches!(room.portal, sim_core::Portal::Ferry) {
+                let answer = s.ferry_availability(room.parent, id);
+                service_availability.extend([(id, answer), (room.parent, answer)]);
+            }
+        }
         Self {
             island_life,
+            service_availability,
             reach_power: s.state().power.clone(),
             field_game: s.field_game(),
             table_game: s.table_game(),

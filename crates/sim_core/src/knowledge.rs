@@ -5,33 +5,21 @@ impl Sim {
     /// storm blowing, or every resident posted to the counter being ill.
     pub(super) fn closed(&self, local: usize) -> Option<String> {
         let counter = self.s.data.index.towns[local].primary;
-        if self.s.stock[counter] == 0 {
-            return Some("no stock".into());
+        self.primary_counter_closure(counter)
+            .map(|reason| self.counter_closure_detail(reason))
+    }
+
+    pub(super) fn counter_closure_detail(&self, reason: ServiceReason) -> String {
+        match reason {
+            ServiceReason::NoStock => "no stock".into(),
+            ServiceReason::NoStaff => "the baker is away".into(),
+            ServiceReason::Gale => "a storm is on".into(),
+            ServiceReason::StaffIll { only: Some(who) } => {
+                format!("the cook is ill ({})", self.s.data.people[who].name)
+            }
+            ServiceReason::StaffIll { only: None } => "the counter staff are ill".into(),
+            other => other.describe(&self.s.data),
         }
-        if self.specialty_shop_open(self.s.data.objects[counter].room) == Some(false) {
-            return Some("the baker is away".into());
-        }
-        let now = self.s.clock.now;
-        if let Some(spell) = storms::spell_at(self.s.seed, now)
-            && spell.kind == storms::SpellKind::Gale
-        {
-            return Some("a storm is on".into());
-        }
-        let room = self.s.data.objects[counter].room;
-        let staff: Vec<Id> = self
-            .active_residents()
-            .filter(|p| p.job == room)
-            .map(|p| p.id)
-            .collect();
-        if !staff.is_empty() && staff.iter().all(|&j| self.get(j).ill_until > now) {
-            let who = &self.s.data.people[staff[0]].name;
-            return Some(if staff.len() == 1 {
-                format!("the cook is ill ({who})")
-            } else {
-                "the counter staff are ill".into()
-            });
-        }
-        None
     }
     pub(super) fn remember(&mut self, i: Id, e: u64, note: String) {
         let a = self.edit(i);

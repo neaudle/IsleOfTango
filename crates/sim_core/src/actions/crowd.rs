@@ -47,7 +47,7 @@ impl Sim {
             .min()
     }
 
-    pub(super) fn ferry_space_at(&self, here: Id, next: Id) -> Option<Minute> {
+    pub(crate) fn ferry_space_at(&self, here: Id, next: Id) -> Option<Minute> {
         self.in_flight(here, next)
             .chain(self.in_flight(next, here))
             .map(|a| a.end)

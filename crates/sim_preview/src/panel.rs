@@ -2038,6 +2038,61 @@ pub(crate) fn finder_activity(act: Act) -> &'static str {
     }
 }
 
+fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
+    use sim_core::{Availability, CounterFallback, Payload, ServiceReason};
+    let d = &feed.data;
+    let f = &feed.view;
+    let bakery = d.rooms[room].key == "bay-bakery";
+    for &(_, answer) in f.service_availability.iter().filter(|(id, _)| *id == room) {
+        let (ink, line) = match answer {
+            Availability::Available if bakery => (MINT, "Serving meals".into()),
+            Availability::Available => (MINT, "Ferry crossing available".into()),
+            Availability::Queueable { retry } => (
+                GOLD,
+                format!(
+                    "Ferry full · next chance to board at {}",
+                    crate::chronicle::clock(retry)
+                ),
+            ),
+            Availability::Unavailable(reason) => (GOLD, reason.describe(d)),
+            Availability::Unknown => (GOLD, "Service status unknown".into()),
+        };
+        ui.colored_label(ink, line);
+        if bakery
+            && let Availability::Unavailable(ServiceReason::NoStaff | ServiceReason::NoStock) =
+                answer
+            && let Some((actor, destination)) = f.events.iter().find_map(|event| {
+                if f.minute.saturating_sub(event.time) > 60 {
+                    return None;
+                }
+                let Payload::Decision(plan) = &event.payload else {
+                    return None;
+                };
+                let counter = match plan.why.as_ref()?.counter_fallback? {
+                    CounterFallback::Shut(k)
+                        if answer == Availability::Unavailable(ServiceReason::NoStaff) =>
+                    {
+                        k
+                    }
+                    CounterFallback::SoldOut(k)
+                        if answer == Availability::Unavailable(ServiceReason::NoStock) =>
+                    {
+                        k
+                    }
+                    _ => return None,
+                };
+                (plan.act == Act::Eat && d.objects[counter].room == room)
+                    .then_some((event.actor, plan.to))
+            })
+        {
+            ui.label(format!(
+                "{} chose {} for a meal instead.",
+                d.people[actor].name, d.rooms[destination].name
+            ));
+        }
+    }
+}
+
 fn place_account(ui: &mut egui::Ui, feed: &Feed, room: usize, selected: usize) {
     use crate::chronicle::clock;
     let accounts = &feed.view.chronicle.accounts;
@@ -2114,6 +2169,7 @@ let room = match v.peek {
 };
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
+place_service(ui, feed, j);
 place_account(ui, feed, j, v.selected);
 observer::island_life::inspector(ui, watch, feed, v, finder::Target::Place(j));
 if let Some(order) = f.cart_freight.as_ref().filter(|c|

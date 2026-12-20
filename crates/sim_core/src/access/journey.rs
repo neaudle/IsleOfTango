@@ -14,9 +14,9 @@
 //! open-ground choice and closures below are worked out fresh at each call,
 //! since they turn on weather, load and the minute.
 //!
-//! Still shared on purpose: boat readiness and rough water, ferry wind and
-//! capacity and full rooms stay in the departure itself, because they depend
-//! on who else is setting out in the same minute.
+//! Boat readiness and rough water, ferry wind and capacity, and full rooms
+//! are checked at departure. Preview can read ferry service conditions through
+//! `Sim::ferry_availability` without attempting to board.
 use super::*;
 use crate::walk::{Hop, OpenGround};
 

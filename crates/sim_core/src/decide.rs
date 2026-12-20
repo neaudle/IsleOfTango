@@ -1325,9 +1325,10 @@ impl Sim {
             b.district == local && b.day == now / 1440 && b.closed && b.confidence >= 40
         });
         let primary = &self.s.data.objects[town.primary];
-        let bakery_available = primary.key != "bay-main"
-            || (self.s.stock[town.primary] > 0
-                && self.specialty_shop_open(primary.room) != Some(false));
+        let bakery_blocked = (primary.key == "bay-main")
+            .then(|| self.counter_stock_or_staff(town.primary))
+            .flatten();
+        let bakery_available = bakery_blocked.is_none();
         let wants_bakery = primary.key == "bay-main"
             && self.favorite_meal(i).is_some_and(|item| {
                 primary.resolved_meals.contains(&item)
@@ -1349,8 +1350,8 @@ impl Sim {
         };
         // They can see a thin counter in front of them, not the exact
         // supplies at two distant establishments.
-        let mut fallback = if !bakery_available {
-            Some(if self.s.stock[town.primary] == 0 {
+        let mut fallback = if let Some(reason) = bakery_blocked {
+            Some(if reason == ServiceReason::NoStock {
                 CounterFallback::SoldOut(town.primary)
             } else {
                 CounterFallback::Shut(town.primary)
