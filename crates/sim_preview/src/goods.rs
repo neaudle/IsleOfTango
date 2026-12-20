@@ -45,7 +45,11 @@ const MEAL_MODELS: &[MealModel] = &[
     MealModel {
         path: "models/tango/food/meal_platter.glb#Scene0",
         size: Vec3::new(0.42, 0.06, 0.26),
-        meals: &["surf-and-turf-platter", "steamed-shellfish"],
+        meals: &[
+            "surf-and-turf-platter",
+            "steamed-shellfish",
+            "meadow-hare-supper",
+        ],
     },
     MealModel {
         path: "models/tango/food/meal_strips.glb#Scene0",
