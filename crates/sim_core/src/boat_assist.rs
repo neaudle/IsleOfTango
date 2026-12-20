@@ -297,37 +297,61 @@ impl Sim {
 }
 
 impl Sim {
-    /// Recreate the playtest on Tess's day-3 seed-42 South Shoals voyage, with a
-    /// sprung plank on arrival. Whichever work boat she took out is the one
-    /// that fails. The control starts with the local fleet due for maintenance.
+    /// Stage a real departure from Reach before the breakdown. The control
+    /// starts with the local fleet due for maintenance.
     pub fn boat_assist_scene(no_ready_boats: bool) -> Self {
-        let mut sim = Self::new(42, VILLAGE);
-        let i = sim
-            .s
+        let (state, mut agents) = Self::initial_state(42, VILLAGE);
+        let find_resident = |name| {
+            state
+                .data
+                .people
+                .iter()
+                .position(|p| p.name == name)
+                .unwrap()
+        };
+        let i = find_resident("Tess Pike");
+        let helper = find_resident("Min Wu");
+        let harbor = state.data.people[i].job;
+        let water = state
             .data
-            .people
+            .rooms
             .iter()
-            .position(|p| p.name == "Tess Pike")
+            .position(|r| r.key == "sea-south-shoals")
             .unwrap();
-        // Find the minute she first comes onto the Shoals on day 3 rather than
-        // assume one, so unrelated changes earlier in her days do not break it.
-        sim.advance(3 * 1440);
-        loop {
-            let now = sim.s.clock.now;
-            assert!(now < 5 * 1440, "Tess never reached the Shoals");
-            sim.advance(now + 1);
-            let a = sim.get(i);
-            if a.start == sim.s.clock.now
-                && a.boat.is_some()
-                && sim.s.data.rooms[a.room].key == "sea-south-shoals"
-            {
-                break;
-            }
+        assert_eq!(state.data.rooms[water].parent, harbor);
+
+        // Use the original playtest's morning weather and tide. Keep Tess
+        // and Min at Reach so unrelated changes to their daily decisions do
+        // not decide whether the demonstration can start.
+        let departure = 3 * 1440 + 7 * 60 + 18;
+        for resident in [i, helper] {
+            let a = &mut agents[resident];
+            a.room = harbor;
+            a.target = harbor;
+            a.end = departure + 180;
         }
+        let mut sim = Self::restore(state, agents).expect("valid boat assistance setup");
+        sim.advance(departure);
+        sim.run_plan(
+            i,
+            Plan {
+                act: Personal,
+                to: water,
+                visit: None,
+                packed: None,
+                peer: None,
+                score: 0,
+                errand: None,
+                chore: None,
+                why: None,
+            },
+        );
         let a = sim.get(i);
-        let water = a.room;
-        let boat = a.boat.expect("Tess has reached the Shoals in her boat");
-        assert_eq!(sim.s.data.rooms[water].key, "sea-south-shoals");
+        let boat = a.boat.expect("Tess boarded a boat for the Shoals");
+        assert_eq!((a.act, a.target), (Travel, water));
+        sim.advance(a.end);
+        assert_eq!(sim.get(i).room, water);
+
         let fault = sim
             .kind_of(boat)
             .faults
@@ -335,7 +359,6 @@ impl Sim {
             .position(|f| f.key == "sprung-plank")
             .unwrap();
         if no_ready_boats {
-            let harbor = sim.s.data.rooms[water].parent;
             for serial in sim.things.serials() {
                 let r = sim.things.record(serial).unwrap();
                 if serial != boat
@@ -361,10 +384,13 @@ impl Sim {
                 }
             }
         }
-        let end = sim.get(i).end;
-        assert_eq!(sim.get(i).start, sim.s.clock.now);
-        sim.s.clock.queue.remove(&(end, i));
-        sim.record_boat_fault(i, water, boat, fault);
+        // A harbor hand is due to look out from the slip just after the
+        // breakdown. In the control, maintenance still has to finish before
+        // anyone can launch.
+        sim.start(helper, Rest, harbor, 1);
+        if !sim.s.boat_assists.contains_key(&i) {
+            sim.record_boat_fault(i, water, boat, fault);
+        }
         assert!(sim.continue_boat_assist(i));
         sim.sync_things();
         sim
