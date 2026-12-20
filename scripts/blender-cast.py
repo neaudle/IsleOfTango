@@ -980,6 +980,7 @@ def tanny():
     shell, frame, mint, jade = "hex:102426", "hex:293a43", "hex:9beac0", "hex:279e80"
     coral, violet, solar, coat = "hex:e07161", "hex:494498", "hex:252254", "hex:203734"
     grey, edge = "hex:828e88", "hex:637ab1"
+    robe, fold, lining = "hex:314745", "hex:253a37", "hex:4b5d55"
     f = Figure("tanny", {"ink": 0x191619})
     hip, lean = 1.16, 0.07
     j = torso(f, [
@@ -994,15 +995,46 @@ def tanny():
         (1.98, 0.055, 0.055, shell, "neck", 0.04),
         (2.16, 0.05, 0.05, None, None, 0.10),
     ], lean=lean, hip=hip)
-    # Open coat-shaped armor, leaving the hips and legs free.
+    # A continuous draped robe over the chassis, narrow at the ribs
+    # and heavy through the hips and hem. A widening front split clears
+    # the knees on a full step; the rear halves meet in an inverted pleat.
     zc = lambda y: lean_z(y, lean, hip)
-    f.loft("body", [((0,1.56,zc(1.56)-.02),.136,.116,frame,"spine"),
-                    ((0,1.74,zc(1.74)+.026),.224,.158,coat,"chest"),
-                    ((0,1.85,zc(1.85)+.018),.203,.130,None,None),
-                    ((0,1.91,zc(1.91)+.042),.116,.103,jade,None)],n=8,parent="spine")
-    f.slab("body",[(-.115,1.79,.202),(.115,1.79,.202),(.092,1.60,.167),
-                   (0,1.53,.171),(-.092,1.60,.167)],(0,0,.035),frame,coat,grey,"chest")
-    f.ball("body",(0,1.731,.234),(.055,.052,.020),coral,"chest",n=10)
+    material = (robe, lining, robe, fold, robe, fold, lining, robe)
+    silhouette = [(1.880,.199,.143,.059,.22),
+                  (1.769,.259,.176,.031,.16),
+                  (1.541,.239,.182,.003,.22),
+                  (1.304,.271,.199,-.019,.30),
+                  (1.109,.430,.253,-.038,.40),
+                  (.842,.575,.326,-.069,.49),
+                  (.485,.665,.366,-.090,.49)]
+    part = f.parts["body"]
+    for side in (-1,1):
+        shell_loops=[]
+        for row_index,(y,rx,rz,z,opening) in enumerate(silhouette):
+            row=[]
+            for k in range(9):
+                a=opening+(math.pi-opening)*k/8
+                d=1.+(.065 if k%2==0 else -.025)*row_index/6
+                hem=(.050*math.cos(k*1.48) if row_index==6 else 0.)
+                row.append(V((side*math.sin(a)*rx*d,y+hem,z+math.cos(a)*rz*d)))
+            shell_loops.append(row)
+        faces=[[f._vert(part,v,"spine") for v in row] for row in shell_loops]
+        inside=[[f._vert(part,v+V((-v.x*.022,0,-(v.z+.06)*.045)),"spine")
+                 for v in row] for row in shell_loops]
+        for i in range(len(faces)-1):
+            for k in range(8):
+                face=[faces[i][k],faces[i][k+1],faces[i+1][k+1],faces[i+1][k]]
+                rear=[inside[i][k],inside[i+1][k],inside[i+1][k+1],inside[i][k+1]]
+                part["f"].append((face,material[k]))
+                part["f"].append((rear,fold))
+            for k in (0,8):
+                part["f"].append(([faces[i][k],inside[i][k],inside[i+1][k],faces[i+1][k]],jade))
+        for i in (0,len(faces)-1):
+            for k in range(8):
+                part["f"].append(([faces[i][k],faces[i][k+1],inside[i][k+1],inside[i][k]],lining))
+    f.slab("body",[(-.095,1.78,.214),(.095,1.78,.214),(.072,1.66,.197),
+                   (0,1.61,.200),(-.072,1.66,.197)],(0,0,.020),frame,coat,grey,"chest")
+    f.ball("body",(0,1.736,.236),(.044,.045,.015),coral,"chest",n=10)
     for k in range(5):
         f.box("body",(0,1.31+.038*k,.144),(.041,0,0),(0,.013,0),(0,0,.019),
               mint if k<4 else jade,frame,"spine")
@@ -1010,32 +1042,81 @@ def tanny():
         suf = ".R" if s>0 else ".L"
         ap,leg = ("arm_p","leg_p") if s>0 else ("arm_n","leg_n")
         pt=lambda x,y,z:(s*x,y,z)
-        f.slab("body",[pt(.15,1.66,.182),pt(.241,1.60,.050),pt(.262,1.25,-.107),
-                       pt(.311,.73,-.187),pt(.239,.78,-.247),pt(.185,1.24,-.204),
-                       pt(.127,1.49,.124)],(s*.036,0,0),coat,shell,frame,"spine")
-        f.slab("body",[pt(.085,1.911,.166),pt(.194,1.899,.150),pt(.188,1.753,.227),
-                       pt(.110,1.672,.201)],(0,0,.017),jade,frame,mint,"chest")
-        f.slab("body",[pt(.146,1.701,.192),pt(.157,1.686,.197),pt(.224,1.30,-.025),
-                       pt(.205,1.327,-.027)],(s*.017,0,.011),mint,edge,coat,"spine")
+        f.slab("body",[pt(.069,1.916,.157),pt(.182,1.899,.153),pt(.186,1.740,.234),
+                       pt(.080,1.644,.220)],(0,0,.020),jade,frame,mint,"chest")
+        f.slab("body",[pt(.150,1.276,.159),pt(.309,1.259,.118),pt(.364,1.168,.102),
+                       pt(.189,1.170,.170)],(0,0,.015),fold,lining,lining,"spine")
         leg_digi(f,s,(.13,hip,0.),(.72,.12),(.36,-.10),(.07,.03),
-                 ((.10,.11),.08,.055,.055),(.30,.085,.10),(shell,frame,coat),claws=shell)
+                 ((.140,.135),.091,.061,.058),(.30,.091,.10),(shell,frame,coat))
         f.slab(leg,[pt(.197,1.086,.061),pt(.210,1.004,.144),pt(.195,.749,.165),
                     pt(.178,.735,.087),pt(.154,.959,.029)],(s*.040,0,0),coat,frame,grey,"thigh"+suf)
-        for toe,z in ((-.050,.278),(.008,.318),(.062,.289)):
-            f.box(leg,(s*(.13+toe),.047,z),(.024,0,0),(0,.029,0),(0,0,.055),frame,grey,"foot"+suf)
-        arm(f,s,(.30,1.80,zc(1.80)),(.033,-.40,-.04),(.032,-.74,.07),
-            (.079,.061,.073),(.128,.069),(coat,violet))
+        # Below the cloth hem, deep armor overlaps the hock and plants
+        # into a broad armored foot, not an exposed stick leg.
+        f.loft(leg,[(pt(.13,.695,.101),.116,.106,frame,"shin"+suf),
+                     (pt(.13,.593,.056),.124,.112,coat,None),
+                     (pt(.13,.368,-.092),.096,.085,frame,None)],
+               n=8,parent="thigh"+suf)
+        f.loft(leg,[(pt(.13,.371,-.091),.088,.082,frame,"hock"+suf),
+                     (pt(.13,.205,-.042),.093,.080,coat,None),
+                     (pt(.13,.089,.026),.077,.073,frame,None)],
+               n=8,parent="shin"+suf)
+        for z,w in ((.077,.090),(.144,.103)):
+            f.box(leg,pt(.13,.064,z),(s*w,0,0),(0,.044,.006),(0,0,.063),frame,grey,"foot"+suf)
+        def claw(part_name, root, delta, width, depth, mat, bone):
+            # Rounded triangle (the corners are bevelled), with the same
+            # curved tangent from nail bed to the narrowing point.
+            root,d=V(root),V(delta)
+            axis=d.normalized()
+            cross=V((1,0,0))-axis*axis.x
+            cross.normalize()
+            other=axis.cross(cross)
+            if other.z < 0:
+                other=-other
+            shape=[(-.17,.96),(.18,.94),(.65,.45),(.88,-.49),(.65,-.73),
+                   (-.57,-.73),(-.85,-.49),(-.64,.45)]
+            q=f.parts[part_name]
+            loops=[]
+            for u,w,curve in ((0.,.89,0.),(.24,1.,.010),(.65,.73,.022),(.90,.34,.025)):
+                c=root+d*u+other*curve
+                loops.append([f._vert(q,c+cross*(x*width*w)+other*(y*depth*w),bone)
+                              for x,y in shape])
+            q["f"].append((loops[0][::-1],mat))
+            for i,(a,b) in enumerate(zip(loops,loops[1:])):
+                for k in range(len(a)):
+                    n=(k+1)%len(a)
+                    q["f"].append(([a[k],a[n],b[n],b[k]],mat if i!=1 or k in (3,4,5) else violet))
+            tip=f._vert(q,root+d+other*.028,bone)
+            for k in range(len(loops[-1])):
+                q["f"].append(([loops[-1][k],loops[-1][(k+1)%len(shape)],tip],mat))
+
+        for x,z,reach in ((-.048,.231,.126),(.003,.234,.152),(.052,.216,.114)):
+            claw(leg,pt(.13+x,.050,z),(0,-.044,reach),.027,.027,frame,"foot"+suf)
+        arm(f,s,(.30,1.80,zc(1.80)),(.064,-.40,-.012),(.098,-.734,.148),
+            (.090,.070,.075),(.105,.075),(robe,solar))
         elbow=f.bones["forearm"+suf][0]
         wrist=f.bones["hand"+suf][0]
-        f.slab(ap,[elbow+V((s*.046,.040,.043)),elbow+V((s*.062,.031,-.086)),
-                   wrist+V((s*.079,-.035,-.032)),wrist+V((s*.056,-.042,.047))],
-               (s*.055,0,0),coat,shell,mint,"forearm"+suf)
-        for k,reach in ((-.055,.169),(0,.217),(.054,.185),(.080,.120)):
-            c=wrist+V((s*k,-.112,.025))
-            f.ball(ap,c,(.033,.045,.024),violet,"hand"+suf)
-            f.slab(ap,[c+V((-.023,.005,.014)),c+V((.023,.006,.014)),
-                       c+V((.009,-reach*.70,.064)),c+V((-.011,-reach,.037))],
-                   (0,0,.029),violet,solar,edge,"hand"+suf)
+        # A layered cuff and exposed heel of the gauntlet show the
+        # chassis beneath the fabric without making the fabric itself armor.
+        f.box(ap,wrist+V((s*.041,.049,.016)),(s*.078,0,0),(0,.073,.017),
+              (0,0,.071),frame,grey,"forearm"+suf)
+        f.loft(ap,[(elbow+V((0,.067,.012)),.081,.076,robe,"forearm"+suf),
+                   (elbow+V((0,-.047,.010)),.096,.087,None,None),
+                   (wrist+V((0,.070,-.013)),.105,.089,fold,None),
+                   (wrist+V((0,.003,-.003)),.104,.086,lining,None)],
+               n=8,parent="upper_arm"+suf)
+        hand="hand"+suf
+        for x,st,reach,spread,w in ((-.050,-.074,.152,-.011,.027),
+                                     (.001,-.083,.190,.002,.029),
+                                     (.050,-.075,.167,.013,.027),
+                                     (.085,-.061,.111,.015,.024)):
+            c=wrist+V((s*x,st,.015))
+            f.ball(ap,c,(w,.031,.027),solar,hand)
+            claw(ap,c,(s*spread,-reach,.018),w,.034,violet,hand)
+        claw(ap,wrist+V((-s*.054,-.043,.033)),(-s*.025,-.084,.043),
+             .026,.033,violet,hand)
+        if s>0:
+            grip=wrist+V((0,-.089,.050))-f.parts[ap]["pivot"]
+            f.parts[ap]["tool_grip"]=[0.,round(grip.y,3),round(grip.z,3)]
         # Segmented photovoltaic-feather fans attach to dorsal rails.
         f.box("body",(s*.167,1.44,-.153),(s*.06,0,0),(0,.332,0),(0,0,.084),frame,coat,"chest")
         for y,span,tip_y in ((1.65,.57,1.90),(1.45,.69,1.59),(1.25,.65,1.26)):
@@ -1050,33 +1131,41 @@ def tanny():
     top = j["top"]
     hc = V((0, top.y + 0.10, top.z + 0.03))
     head_part(f, top)
-    # A hooked upper beak and a separate jaw, under a graphite brow.
-    f.loft("head",[(hc+V((0,.012,-.162)),.087,.086,shell,"head",FWD),
-                   (hc+V((0,.032,-.073)),.128,.123,None,None,FWD),
-                   (hc+V((0,.018,.060)),.111,.102,None,None,FWD),
-                   (hc+V((0,-.010,.198)),.076,.078,None,None,FWD),
-                   (hc+V((0,-.048,.298)),.057,.052,frame,None,FWD),
-                   (hc+V((0,-.088,.359)),.040,.040,None,None,FWD),
-                   (hc+V((0,-.145,.358)),.013,.020,grey,None,(0,-1,0)),
-                   (hc+V((0,-.171,.344)),0,0,None,None,(0,-1,0))],n=8,parent="neck")
-    f.loft("head",[(hc+V((0,-.075,-.011)),.094,.051,frame,"head",FWD),
-                   (hc+V((0,-.107,.131)),.083,.035,shell,None,FWD),
-                   (hc+V((0,-.124,.211)),.056,.027,None,None,FWD),
-                   (hc+V((0,-.117,.257)),.025,.011,mint,None,FWD)],n=8,parent="neck")
+    # Silhouette from tanny-03: a high shoulder at the brow, a full
+    # rounded ramphotheca, then a short downturned end. Model the side
+    # outline first, not a cone plus a separate hooked appendage.
+    rings=[(-.17,.058,.075,-.072),(-.12,.100,.110,-.101),
+           (-.047,.118,.126,-.113),(.048,.117,.116,-.119),
+           (.133,.106,.085,-.107),(.216,.085,.050,-.095),
+           (.291,.065,.012,-.097),(.330,.044,-.035,-.116),
+           (.341,.025,-.078,-.137),(.330,.008,-.122,-.153)]
+    profile=[(0,1),(.58,.95),(.92,.73),(1,.39),(.86,.14),(.50,.035),
+             (0,0),(-.50,.035),(-.86,.14),(-1,.39),(-.92,.73),(-.58,.95)]
+    head=f.parts["head"]
+    loops=[]
+    for z,w,upper,lower in rings:
+        loops.append([f._vert(head,hc+V((u*w,lower+v*(upper-lower),z)),"head")
+                      for u,v in profile])
+    head["f"].append((loops[0][::-1],shell))
+    for i,(a,b) in enumerate(zip(loops,loops[1:])):
+        for k in range(len(profile)):
+            n=(k+1)%len(profile)
+            color=frame if k in (0,11) else shell
+            head["f"].append(([a[k],a[n],b[n],b[k]],color))
+    head["f"].append((loops[-1],shell))
+    # Follow the jaw line with a subdued seam. The mask stays eyeless:
+    # no irises, bars, lights or simulated eye graphics on the face.
     f.slab("head",[hc+V(v) for v in [(-.109,.138,-.112),(.109,.138,-.112),
                                       (.126,.114,.030),(.070,.079,.170),
                                       (-.070,.079,.170),(-.126,.114,.030)]],
            (0,.032,0),solar,violet,mint,"head")
     for s in (-1,1):
-        e=hc+V((s*.099,.017,.092))
-        along=V((s*-.28,0,.96)); norm=V((s*.96,0,.28))
-        for off,material,shape in (
-            (0,jade,[(-.064,.012),(-.029,.043),(.040,.035),(.085,.006),(.043,-.023),(-.030,-.015)]),
-            (.013,shell,[(-.045,.007),(-.018,.027),(.028,.026),(.060,.007),(.029,-.011),(-.023,-.008)]),
-            (.020,coral,[(-.020,.018),(-.009,.017),(-.005,.004),(.011,.002),(.018,.013),
-                        (.028,.014),(.023,-.003),(.004,-.010),(-.013,-.004)])):
-            f.slab("head",[e+norm*off+along*u+UP*v for u,v in shape],
-                   norm*.010,material,shell,material,"head")
+        for i,j in ((1,2),(2,3),(3,4),(4,5),(5,6),(6,7)):
+            src,dst=rings[i],rings[j]
+            a=hc+V((s*src[1]*.861,src[3]+(src[2]-src[3])*.14,src[0]))
+            b=hc+V((s*dst[1]*.861,dst[3]+(dst[2]-dst[3])*.14,dst[0]))
+            f.slab("head",[a,a+UP*.010,b+UP*.010,b],(s*.014,0,0),
+                   frame,shell,frame,"head")
         for k,(z,spread,drop) in enumerate(((-.097,.132,.37),(-.179,.156,.48),(-.248,.174,.35))):
             c=hc+V((s*spread,.073-.026*k,z))
             f.slab("head",[c+V((-s*.040,0,.035)),c+V((s*.031,.018,-.024)),

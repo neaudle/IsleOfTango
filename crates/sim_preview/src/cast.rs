@@ -457,6 +457,31 @@ mod tests {
     }
 
     #[test]
+    fn cast_tanny_has_a_wide_robe_and_an_eyeless_mask() {
+        let d = DESIGNS.iter().find(|d| d.key == "tanny").unwrap();
+        let body = d.parts.iter().find(|p| p.role == Role::Body).unwrap();
+        let head = d.parts.iter().find(|p| p.role == Role::Head).unwrap();
+        assert!(!head.paint.contains(&Paint::Hex(0xe07161)));
+        assert!(body.paint.contains(&Paint::Hex(0xe07161)));
+        let robe = body
+            .paint
+            .iter()
+            .position(|p| *p == Paint::Hex(0x314745))
+            .unwrap();
+        let data = include_bytes!("../assets/models/tango/cast/tanny.glb");
+        let len = u32::from_le_bytes(data[12..16].try_into().unwrap()) as usize;
+        let doc: serde_json::Value = serde_json::from_slice(&data[20..20 + len]).unwrap();
+        let index = doc["meshes"][body.mesh]["primitives"][robe]["attributes"]["POSITION"]
+            .as_u64()
+            .unwrap() as usize;
+        let bounds = &doc["accessors"][index];
+        assert!(bounds["max"][0].as_f64().unwrap() > 0.60);
+        assert!(bounds["min"][0].as_f64().unwrap() < -0.60);
+        assert!(bounds["min"][1].as_f64().unwrap() < 0.56);
+        assert!(d.triangles < 4500);
+    }
+
+    #[test]
     fn cast_icons_keep_world_size_at_every_zoom() {
         for base in [1.0, 3.72, 4.0, 4.32] {
             for span in [18.0, 89.0, 90.0, 91.0, 720.0, 6000.0] {

@@ -146,9 +146,9 @@ two legs at the ends of the game's walk swing, then the seated pose.
 
 ![Tanny sheet](sheet-tanny.png)
 
-- Refined from tanny-03, tanny-04 and r308: hooked beak with separate jaw,
-  swept photovoltaic blades, a dark optic with coloured markings, green-edged
-  open armor, wider forearm gauntlets and unequal violet talons.
+- Refined from tanny-03, tanny-04 and r308: a rounded, downturned beak shell
+  without eyes, swept photovoltaic blades, a wide split robe with green
+  trim, and unequal violet talons with rounded triangular sections.
 - The sheet above predates the refit. The current full model can be rendered
   with `scripts/blender-cast.py --only tanny --renders DIR`.
 
