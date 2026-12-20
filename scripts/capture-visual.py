@@ -168,6 +168,13 @@ SCENES = {
     "bay-freight-loaded": (42, 0, ["--capture-freight", "loaded"], "resident.png"),
     "bay-freight-delivered": (42, 0, ["--capture-freight", "delivered"], "resident.png"),
     "bay-freight-return": (42, 0, ["--capture-freight", "return"], "resident.png"),
+    # Both Lantern Bay shops short of salt at once: a depot vehicle on one road
+    # while the other shop is served too or still waits (studs and flag).
+    "bay-freight-two-routes": (42, 0, ["--capture-freight-routes", "both-routes"], "resident.png"),
+    # The truck driving back by the depot with the shed's bags still aboard.
+    # Only reached when the market's hand loads first and shares the load.
+    "bay-freight-detour": (42, 0, ["--capture-freight-routes", "detour"], "resident.png"),
+    "bay-freight-shed-road": (42, 0, ["--capture-freight-routes", "shed-road"], "resident.png"),
     "reach-repair-room": (42, 3410, ["--capture-room", "reach-repair-room"], "room.png"),
     # Counter dishes: each eating house shows its own menu's dish models.
     "reach-cafe-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "reach-cafe"], "room.png"),

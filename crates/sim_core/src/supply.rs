@@ -31,13 +31,16 @@
 //! the walk starts. The depot's store gives up one batch on the minute the
 //! carrier lifts it. That is the only time the depot's stock falls for the
 //! order. The order holds the batch until it reaches the market shelf. A
-//! larger load goes by truck along the quay road and by trolley into the
-//! market. One hand batch can still go on foot when the truck cannot go.
-//! A depot with nothing to give is not walked to. Each step is logged.
+//! larger load goes by depot vehicle along the quay road and by trolley into
+//! the market. The kelp shed, which cures with the same salt, is a second shop
+//! on a second road: the shed lane from the depot to its own door. The depot
+//! truck and the utility cart are shared by both (see `freight`). One hand
+//! batch can still go on foot when no vehicle can go. A depot with nothing to
+//! give is not walked to. Each step is logged.
 use super::*;
 mod freight;
 pub(crate) use freight::SALT_COUNTER;
-pub use freight::{FreightTruck, MissedFreight, SaltCounter};
+pub use freight::{FreightDrop, FreightRoute, FreightTruck, MissedFreight, SaltCounter};
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
 /// is the on-island depot and the only one asked: nothing here is ordered from
@@ -65,6 +68,12 @@ const SHOP_GOOD: &str = "coarse-salt";
 const DEPOT_STORE: &str = "bay-ferry-stores";
 /// The shop asks once its shelf holds fewer units than this.
 const SHOP_LOW: usize = 2;
+/// The second shop on the depot's roads: the kelp shed, which cures with the
+/// same salt and keeps it in its own bin. It asks once the bin holds fewer
+/// than `SHED_LOW` bags.
+const SHED_ROOM: &str = "bay-kelp-shed";
+const SHED_BIN: &str = "bay-kelp-salt-bin";
+const SHED_LOW: usize = 2;
 /// Units one pair of hands carries from the depot to the shop in one walk.
 const SHOP_BATCH: usize = 4;
 
@@ -157,6 +166,34 @@ impl Sim {
         })
     }
 
+    /// The kelp shed's salt: the same depot store, the shed and its salt bin.
+    pub(super) fn shed_run(&self) -> Option<Run> {
+        let d = &self.s.data;
+        let part = d.items.iter().position(|item| item.key == SHOP_GOOD)?;
+        let depot = d.rooms.iter().position(|room| room.key == DEPOT)?;
+        let station = d.rooms.iter().position(|room| room.key == SHED_ROOM)?;
+        let cabinet = d.containers.iter().position(|c| c.key == DEPOT_STORE)?;
+        let shelf = d.containers.iter().position(|c| c.key == SHED_BIN)?;
+        (!d.items[part].is_individual()
+            && d.containers[cabinet].room == Some(depot)
+            && d.containers[shelf].room == Some(station)
+            && d.district(depot) == d.district(station))
+        .then_some(Run {
+            part,
+            depot,
+            cabinet,
+            station,
+            shelf,
+            crew: Some(station),
+            batch: SHOP_BATCH,
+            low: SHED_LOW,
+        })
+    }
+    /// The shops the depot's vehicles serve, the market first.
+    pub(super) fn shop_runs(&self) -> Vec<Run> {
+        self.shop_run().into_iter().chain(self.shed_run()).collect()
+    }
+
     /// Leave room on the shared market shelf for a full delivery at the low-stock threshold.
     pub(super) fn shop_restock_space(&self, container: Id, output: Option<Id>) -> usize {
         let Some(room) = self.s.data.containers[container].room else {
@@ -172,7 +209,7 @@ impl Sim {
             return 0;
         };
         // Reserve the same shelf room for the order even if today's truck misses it.
-        let wanted = if self.s.data.freight_pier(run.depot, run.station).is_some() {
+        let wanted = if self.s.data.freight_stop(run.depot, run.station).is_some() {
             freight::TRUCK_BATCH
         } else {
             run.batch
@@ -180,11 +217,11 @@ impl Sim {
         (run.low - 1 + wanted).saturating_sub(self.stock(container, run.part))
     }
 
-    /// Every run the order book keeps: the light's lamp, then the market's salt.
+    /// Every run the order book keeps: the light's lamp, then the shops' salt.
     pub(super) fn supply_runs(&self) -> Vec<Run> {
         self.supply_run()
             .into_iter()
-            .chain(self.shop_run())
+            .chain(self.shop_runs())
             .collect()
     }
     /// How many of a part lie in one of the island's own containers: things in
@@ -311,6 +348,7 @@ impl Sim {
         let weather = run.crew.is_some() || self.road_open();
         posted
             && self.freight_collection_due(id.number())
+            && !self.freight_aboard(id.0)
             && !line.carrier.is_some_and(|c| c != i)
             && !(a.order.is_some() && !mine)
             && a.carried.is_none()
@@ -510,21 +548,21 @@ impl Sim {
         // what the store holds, or the batch the order already keeps.
         let counted = self.counted(carried.part);
         let trucking = self.is_freight_loading(i);
+        let vehicle = self.freight_vehicle_name(i);
         let taken = if !counted {
             usize::from(line.reserved.is_some())
         } else if line.batch > 0 {
             line.batch
         } else {
-            let wanted = self
-                .supply_runs()
-                .into_iter()
-                .find(|run| run.part == carried.part && run.station == carried.to)
-                .map_or(1, |run| run.batch.max(1));
-            let n = if trucking {
-                self.freight_load(self.shop_run().expect("truck serves the market"))
+            let wanted = if trucking {
+                self.legacy_freight_load(&line)
             } else {
-                wanted.min(self.stock(carried.cabinet, carried.part))
+                self.supply_runs()
+                    .into_iter()
+                    .find(|run| run.part == carried.part && run.station == carried.to)
+                    .map_or(1, |run| run.batch.max(1))
             };
+            let n = wanted.min(self.stock(carried.cabinet, carried.part));
             self.s.container_inventory[carried.cabinet][carried.part].count -= n;
             self.line_mut(order).batch = n;
             n
@@ -566,7 +604,7 @@ impl Sim {
             ..carried
         });
         if trucking {
-            self.s.freight_trip.as_mut().unwrap().stage = FreightStage::Outbound;
+            self.freight_depart(i);
         }
         self.log(
             i,
@@ -574,7 +612,9 @@ impl Sim {
             if trucking { "drive" } else { "carry" },
             None,
             if trucking {
-                format!("drove out from the {at} with {taken} bags of salt for the {to}")
+                format!(
+                    "drove the {vehicle} out from the {at} with {taken} bags of salt for the {to}"
+                )
             } else if counted {
                 format!(
                     "{taken} {}: lifted from the {at}'s store to carry to the {to}",
@@ -764,8 +804,10 @@ impl Sim {
         let units = line.batch;
         let trucking = self
             .s
-            .freight_trip
-            .is_some_and(|trip| trip.order == order.0);
+            .freight_trips
+            .iter()
+            .any(|trip| trip.order == order.0);
+        let vehicle = self.freight_vehicle_name(i);
         let landed = if counted {
             // The shelf takes what it has room for. What it has no room for
             // stays with the order, in the carrier's hands.
@@ -837,7 +879,7 @@ impl Sim {
             "deliver",
             None,
             if trucking {
-                format!("put {units} bags of salt from the truck onto the {to}'s shelf. The {shelf} now holds {stock}")
+                format!("put {units} bags of salt from the {vehicle} into the {to}. The {shelf} now holds {stock}")
             } else if counted {
                 format!(
                     "delivered {units} {} from the {at} to the {to}. The {shelf} now holds {stock}",

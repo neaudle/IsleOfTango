@@ -96,12 +96,44 @@ pub enum FreightStage {
     Returning,
 }
 
+/// One of the depot's two road vehicles, shared by the shops it serves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Vehicle {
+    /// The depot truck: the big load, at road speed.
+    #[default]
+    Truck,
+    /// The utility cart: a smaller load, slower, for the narrow shed lane.
+    Cart,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct FreightTrip {
     pub driver: Id,
     /// Index in the existing order book, which owns all cargo.
     pub order: usize,
     pub stage: FreightStage,
+    #[serde(default)]
+    pub vehicle: Vehicle,
+    /// A second shop's order riding along, delivered after `order` by way of
+    /// the depot. Its bags are in the order book line, with no carrier yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<usize>,
+}
+
+fn deserialize_freight_trips<'de, D>(deserializer: D) -> Result<Vec<FreightTrip>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Trips {
+        Fleet(Vec<FreightTrip>),
+        Truck(FreightTrip),
+    }
+    Ok(match Trips::deserialize(deserializer)? {
+        Trips::Fleet(trips) => trips,
+        Trips::Truck(trip) => vec![trip],
+    })
 }
 
 /// One craft a resident has asked the very hands that taught them the last to
@@ -842,11 +874,17 @@ pub struct State {
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]
     pub orders: Vec<Order>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) freight_trip: Option<FreightTrip>,
+    /// The depot vehicles out on the road, at most one trip per vehicle.
+    #[serde(
+        default,
+        alias = "freight_trip",
+        deserialize_with = "deserialize_freight_trips",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub(super) freight_trips: Vec<FreightTrip>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missed_freight: Option<crate::MissedFreight>,
-    /// Allows a replay of the same shop demand with the truck unavailable.
+    /// Allows a replay of the same shop demand with no depot vehicle available.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub freight_truck_unavailable: bool,
     /// The island's memory of its own notable moments; see `history`.

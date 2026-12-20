@@ -360,6 +360,12 @@ impl Sim {
                     stock[item].count = 12;
                 }
             }
+            // The kelp shed starts with the salt it cures with, at its reorder level.
+            if data.containers[container].key == "bay-kelp-salt-bin" {
+                if let Some(item) = data.item_id("coarse-salt") {
+                    stock[item].count = 2;
+                }
+            }
         }
         if let Some((p, item)) = data
             .people
@@ -416,7 +422,7 @@ impl Sim {
                 things,
                 upkeep: BTreeMap::new(),
                 orders: vec![],
-                freight_trip: None,
+                freight_trips: Vec::new(),
                 missed_freight: None,
                 freight_truck_unavailable: false,
                 history: History::default(),

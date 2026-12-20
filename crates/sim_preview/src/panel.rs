@@ -1282,7 +1282,7 @@ pub fn panel(
                     && !v.inspect
                     && v.span > 120.
                     && supply.is_none()
-                    && (f.freight.is_some_and(|truck| truck.driver == Some(i))
+                    && (f.freight.iter().any(|truck| truck.driver == Some(i))
                         || a.order.is_some_and(|trip| trip.lifted != u64::MAX))));
         let on_trade_shift = f.second_trades.iter().any(|frame| {
             let t = &frame.trade;
@@ -1771,6 +1771,10 @@ if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
             }
         }
     }
+}
+for route in f.freight_routes.iter().filter(|route| route.shop == j) {
+    let line = freight::route_status(d, f, route);
+    ui.colored_label(if route.waiting() { GOLD } else { MINT }, line);
 }
 let trail = d.settlements.iter().any(|town| town.trail.as_ref() == Some(&r.key));
 if ui.button(if trail { "Frame trail stop" } else { "Frame room" }).clicked() {

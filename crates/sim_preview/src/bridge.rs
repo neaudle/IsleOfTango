@@ -78,7 +78,10 @@ pub struct Frame {
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
-    pub freight: Option<sim_core::FreightTruck>,
+    /// The depot's shared vehicles, parked or out on a shop's road.
+    pub freight: Vec<sim_core::FreightTruck>,
+    /// Each shop's road from the depot and who is serving it.
+    pub freight_routes: Vec<sim_core::FreightRoute>,
     pub salt_counter: Option<sim_core::SaltCounter>,
     pub missed_freight: Option<sim_core::MissedFreight>,
     /// Whether Storm Cape Light's own shelf holds a signal lamp, so the tower
@@ -460,7 +463,8 @@ impl Frame {
                 .map(|j| s.sea(j))
                 .collect(),
             weather: s.weather(),
-            freight: s.freight_truck(),
+            freight: s.freight_fleet(),
+            freight_routes: s.freight_routes(),
             salt_counter: s.salt_counter(),
             missed_freight: s.state().missed_freight.clone(),
             light_lit: s.lighthouse_lit(),

@@ -1,54 +1,176 @@
-//! The depot truck and the trolley that takes its load inside the market.
+//! The depot's two vehicles, the roads they serve and the trolley that takes a
+//! load inside the market.
+//!
+//! Each shop's road has its own colour: studs along the road glow while a
+//! vehicle is serving that shop, and a flag stands at the road's stop while
+//! the shop is still waiting. Crates on a vehicle take the colour of the shop
+//! they are for, so a shared load shows both shops' crates.
 use super::{
-    bridge::Feed,
+    bridge::{Feed, Frame},
     progress, sample_pose,
     scene::{color, world},
 };
 use bevy::prelude::*;
-use sim_core::{Act, FreightStage, FreightTruck, Id};
+use sim_core::{Act, FreightRoute, FreightStage, FreightTruck, Id, Vehicle};
 
 #[derive(Component)]
-pub(crate) struct Truck;
+pub(crate) struct Truck(Vehicle);
 #[derive(Component)]
 pub(crate) struct Trolley;
+/// One crate place on a vehicle, in one shop's colour.
 #[derive(Component)]
-pub(crate) struct CrateLoad(usize);
+pub(crate) struct CrateLoad {
+    slot: usize,
+    route: usize,
+}
+#[derive(Component)]
+pub(crate) struct RouteStud {
+    route: usize,
+    lit: Handle<StandardMaterial>,
+    dim: Handle<StandardMaterial>,
+}
+#[derive(Component)]
+pub(crate) struct RouteFlag(usize);
 
 /// Top of the authored truck's bed floor, where the cargo crates rest.
 const BED_FLOOR: f32 = 1.06;
+/// Top of the utility cart's flat bed.
+const CART_FLOOR: f32 = 0.62;
 /// One cargo crate: width, height and length in metres.
 const CRATE: Vec3 = Vec3::new(0.8, 0.63, 0.75);
-/// Crate centres (x, z) on the bed: two behind the headboard, one behind them.
-const CRATE_SLOTS: [(f32, f32); 3] = [(-0.47, -0.48), (0.47, -0.48), (0., -1.42)];
+/// Bags of salt in one crate.
+const BAGS_PER_CRATE: usize = 4;
+/// Crate centres (x, z) on the truck bed: two behind the headboard, two behind them.
+const CRATE_SLOTS: [(f32, f32); 4] = [(-0.47, -0.48), (0.47, -0.48), (-0.47, -1.42), (0.47, -1.42)];
+/// Crate centres (x, z) on the cart's bed, behind the seat.
+const CART_SLOTS: [(f32, f32); 2] = [(0., -0.15), (0., -1.0)];
+/// Road colours: the quay road to the market, then the shed lane.
+const ROUTE_COLORS: [u32; 2] = [0xd98a2b, 0x2b9e8f];
+/// Studs drawn along each road from the depot to its stop.
+const STUDS: usize = 9;
+/// How far the cart parks beside the truck at the depot, in metres.
+const DEPOT_BAY: f32 = 3.4;
+
+fn route_color(route: usize) -> u32 {
+    ROUTE_COLORS[route.min(ROUTE_COLORS.len() - 1)]
+}
+
+fn slots(vehicle: Vehicle) -> &'static [(f32, f32)] {
+    match vehicle {
+        Vehicle::Truck => &CRATE_SLOTS,
+        Vehicle::Cart => &CART_SLOTS,
+    }
+}
+
+fn floor(vehicle: Vehicle) -> f32 {
+    match vehicle {
+        Vehicle::Truck => BED_FLOOR,
+        Vehicle::Cart => CART_FLOOR,
+    }
+}
 
 pub(crate) fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     server: Res<AssetServer>,
+    feed: Res<Feed>,
 ) {
     let block = meshes.add(Cuboid::default());
     let wheel = meshes.add(Cylinder::new(0.46, 0.33));
+    let stud = meshes.add(Cylinder::new(0.32, 0.06));
     let paint = materials.add(color(0x326866));
+    let cart_paint = materials.add(color(0xc9b458));
     let rubber = materials.add(color(0x272a2a));
-    let wood = materials.add(color(0xaf7842));
+    let steel = materials.add(color(0x6d7377));
+    let crate_wood: Vec<_> = ROUTE_COLORS
+        .iter()
+        .map(|&c| materials.add(color(c)))
+        .collect();
     // The authored truck (scripts/blender-depot-truck.py) is in metres with its
     // origin on the road and the cab facing +Z; its open bed floor is at
     // 1.06 m, under the cargo crates below.
     let model = server.load("models/tango/harbor/depot_truck.glb#Scene0");
-    commands
-        .spawn((Truck, Transform::default(), Visibility::Hidden))
-        .with_children(|truck| {
-            truck.spawn((SceneRoot(model), Transform::default()));
-            for (slot, (x, z)) in CRATE_SLOTS.into_iter().enumerate() {
-                truck.spawn((
-                    CrateLoad(slot),
+    let crates = |parent: &mut ChildSpawnerCommands, vehicle: Vehicle| {
+        for (slot, (x, z)) in slots(vehicle).iter().copied().enumerate() {
+            for (route, wood) in crate_wood.iter().enumerate() {
+                parent.spawn((
+                    CrateLoad { slot, route },
                     Mesh3d(block.clone()),
                     MeshMaterial3d(wood.clone()),
-                    Transform::from_xyz(x, BED_FLOOR + CRATE.y / 2., z).with_scale(CRATE),
+                    Transform::from_xyz(x, floor(vehicle) + CRATE.y / 2., z).with_scale(CRATE),
                     Visibility::Hidden,
                 ));
             }
+        }
+    };
+    commands
+        .spawn((
+            Truck(Vehicle::Truck),
+            Transform::default(),
+            Visibility::Hidden,
+        ))
+        .with_children(|truck| {
+            truck.spawn((SceneRoot(model), Transform::default()));
+            crates(truck, Vehicle::Truck);
+        });
+    // The utility cart: a low flat bed on four small wheels, a bench seat and
+    // a canopy frame at the front, facing +Z like the truck.
+    commands
+        .spawn((
+            Truck(Vehicle::Cart),
+            Transform::default(),
+            Visibility::Hidden,
+        ))
+        .with_children(|cart| {
+            let parts = [
+                // Bed.
+                (
+                    Vec3::new(0., 0.5, -0.45),
+                    Vec3::new(1.3, 0.24, 2.3),
+                    &cart_paint,
+                ),
+                // Seat and its back.
+                (
+                    Vec3::new(0., 0.85, 0.95),
+                    Vec3::new(1.1, 0.16, 0.55),
+                    &rubber,
+                ),
+                (Vec3::new(0., 1.15, 0.7), Vec3::new(1.1, 0.5, 0.1), &rubber),
+                // Canopy posts and roof.
+                (
+                    Vec3::new(-0.55, 1.45, 1.15),
+                    Vec3::new(0.07, 1.6, 0.07),
+                    &steel,
+                ),
+                (
+                    Vec3::new(0.55, 1.45, 1.15),
+                    Vec3::new(0.07, 1.6, 0.07),
+                    &steel,
+                ),
+                (
+                    Vec3::new(0., 2.25, 0.95),
+                    Vec3::new(1.3, 0.08, 0.9),
+                    &cart_paint,
+                ),
+            ];
+            for (at, size, look) in parts {
+                cart.spawn((
+                    Mesh3d(block.clone()),
+                    MeshMaterial3d(look.clone()),
+                    Transform::from_translation(at).with_scale(size),
+                ));
+            }
+            for (x, z) in [(-0.68, 0.9), (0.68, 0.9), (-0.68, -1.2), (0.68, -1.2)] {
+                cart.spawn((
+                    Mesh3d(wheel.clone()),
+                    MeshMaterial3d(rubber.clone()),
+                    Transform::from_xyz(x, 0.3, z)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::new(0.65, 0.6, 0.65)),
+                ));
+            }
+            crates(cart, Vehicle::Cart);
         });
     commands
         .spawn((Trolley, Transform::default(), Visibility::Hidden))
@@ -69,108 +191,288 @@ pub(crate) fn build(
             }
             for slot in 0..3 {
                 cart.spawn((
-                    CrateLoad(slot),
+                    CrateLoad { slot, route: 0 },
                     Mesh3d(block.clone()),
-                    MeshMaterial3d(wood.clone()),
+                    MeshMaterial3d(crate_wood[0].clone()),
                     Transform::from_xyz(0., 0.49 + slot as f32 * 0.35, 0.)
                         .with_scale(Vec3::new(0.76, 0.35, 0.68)),
                     Visibility::Hidden,
                 ));
             }
         });
+    // Each shop's road: studs from the depot to the stop, and a flag at the
+    // stop for a shop that is still waiting.
+    for (route, road) in feed.view.freight_routes.iter().enumerate() {
+        let c = Color::from(color(route_color(route)));
+        let lit = materials.add(StandardMaterial {
+            base_color: c,
+            emissive: c.to_linear() * 2.5,
+            ..default()
+        });
+        let dim = materials.add(StandardMaterial {
+            base_color: c.with_alpha(0.55),
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        });
+        let park = park(&feed, road.depot, road.stop);
+        for k in 0..STUDS {
+            let t = (k as f64 + 0.5) / STUDS as f64 * park;
+            let (at, _) = road_pose(&feed, road.depot, road.stop, t);
+            commands.spawn((
+                RouteStud {
+                    route,
+                    lit: lit.clone(),
+                    dim: dim.clone(),
+                },
+                Mesh3d(stud.clone()),
+                MeshMaterial3d(dim.clone()),
+                Transform::from_translation(at - Vec3::Y * 0.33),
+                Visibility::Hidden,
+            ));
+        }
+        let (at, heading) = road_pose(&feed, road.depot, road.stop, park);
+        let side = Vec3::new(-heading.sin() as f32, 0., heading.cos() as f32) * 2.6;
+        commands
+            .spawn((
+                RouteFlag(route),
+                Transform::from_translation(at + side - Vec3::Y * 0.37),
+                Visibility::Hidden,
+            ))
+            .with_children(|flag| {
+                flag.spawn((
+                    Mesh3d(block.clone()),
+                    MeshMaterial3d(steel.clone()),
+                    Transform::from_xyz(0., 1.6, 0.).with_scale(Vec3::new(0.08, 3.2, 0.08)),
+                ));
+                flag.spawn((
+                    Mesh3d(block.clone()),
+                    MeshMaterial3d(lit.clone()),
+                    Transform::from_xyz(0.45, 2.85, 0.).with_scale(Vec3::new(0.9, 0.55, 0.04)),
+                ));
+            });
+    }
 }
 
-pub(crate) fn riding(feed: &Feed, i: Id) -> bool {
-    feed.view.freight.is_some_and(|truck| {
-        truck.driver == Some(i)
-            && matches!(
-                truck.stage,
-                Some(FreightStage::Outbound | FreightStage::Returning)
-            )
-            && feed.view.poses[i].act == Act::Travel
-    })
-}
-
-fn road_pose(feed: &Feed, from: Id, to: Id, fraction: f64) -> (Vec3, f64) {
-    let (point, heading) = feed.data.leg(from, to).sample(fraction);
+/// The road position a fraction `t` of the way from `from` to `to`.
+fn road_pose(feed: &Feed, from: Id, to: Id, t: f64) -> (Vec3, f64) {
+    let (point, heading) = feed.data.leg(from, to).sample(t);
     let mut position = world(point);
     position.y = crate::terrain::surface(&feed.ground, point[0], point[1]).max(0.) as f32 + 0.37;
     (position, heading)
 }
 
-pub(crate) fn ride_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bool)> {
-    if !riding(feed, i) {
-        return None;
+/// How far along the depot-to-stop leg a vehicle parks: the stop itself on
+/// an open square, or at the door of a shop it drives up to.
+fn park(feed: &Feed, depot: Id, stop: Id) -> f64 {
+    let d = &feed.data;
+    if d.rooms[stop].outdoor {
+        return 1.;
     }
+    let Some(door) = d.door(stop) else {
+        return 0.9;
+    };
+    let leg = d.leg(depot, stop);
+    let off = |t: f64| {
+        let (p, _) = leg.sample(t);
+        (p[0] - door[0]).hypot(p[1] - door[1])
+    };
+    (0..=40)
+        .map(|k| k as f64 / 40.)
+        .min_by(|a, b| off(*a).total_cmp(&off(*b)))
+        .unwrap_or(0.9)
+}
+
+fn route_of(frame: &Frame, shop: Id) -> usize {
+    frame
+        .freight_routes
+        .iter()
+        .position(|route| route.shop == shop)
+        .unwrap_or(0)
+}
+
+fn moving(feed: &Feed, truck: &FreightTruck) -> Option<f64> {
+    let i = truck.driver?;
     let a = &feed.view.poses[i];
-    let (at, heading) = road_pose(feed, a.room, a.target, progress(&feed.view, a));
+    (matches!(
+        truck.stage,
+        Some(FreightStage::Outbound | FreightStage::Returning)
+    ) && a.act == Act::Travel)
+        .then(|| progress(&feed.view, a))
+}
+
+/// Where a vehicle stands and which way it faces.
+fn vehicle_pose(feed: &Feed, truck: &FreightTruck) -> (Vec3, f64) {
+    let park = park(feed, truck.depot, truck.pier);
+    let along = |t: f64| road_pose(feed, truck.depot, truck.pier, t.min(park));
+    match (truck.stage, moving(feed, truck)) {
+        (Some(FreightStage::Outbound), Some(f)) => along(f),
+        (Some(FreightStage::Returning), Some(f)) => {
+            let (at, heading) = along(1. - f);
+            (at, heading + std::f64::consts::PI)
+        }
+        (Some(FreightStage::AtPier), _) => along(park),
+        _ => {
+            // Parked at the depot, the cart in the bay beside the truck.
+            let (mut at, heading) = along(0.);
+            if truck.vehicle == Vehicle::Cart {
+                at += Vec3::new(-heading.sin() as f32, 0., heading.cos() as f32) * DEPOT_BAY;
+            }
+            (at, heading)
+        }
+    }
+}
+
+pub(crate) fn riding(feed: &Feed, i: Id) -> bool {
+    feed.view
+        .freight
+        .iter()
+        .any(|truck| truck.driver == Some(i) && moving(feed, truck).is_some())
+}
+
+pub(crate) fn ride_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bool)> {
+    let truck = feed
+        .view
+        .freight
+        .iter()
+        .find(|truck| truck.driver == Some(i) && moving(feed, truck).is_some())?;
+    let (at, heading) = vehicle_pose(feed, truck);
     Some((at, Some(heading), false))
 }
+
+type CrateQuery<'w, 's> = Query<
+    'w,
+    's,
+    (&'static CrateLoad, &'static mut Visibility),
+    (Without<Truck>, Without<Trolley>),
+>;
 
 pub(crate) fn update(
     feed: Res<Feed>,
     mut trucks: Query<
-        (&Children, &mut Transform, &mut Visibility),
-        (With<Truck>, Without<Trolley>, Without<CrateLoad>),
+        (&Truck, &Children, &mut Transform, &mut Visibility),
+        (Without<Trolley>, Without<CrateLoad>),
     >,
     mut carts: Query<
         (&Children, &mut Transform, &mut Visibility),
         (With<Trolley>, Without<Truck>, Without<CrateLoad>),
     >,
-    mut crates: Query<(&CrateLoad, &mut Visibility), (Without<Truck>, Without<Trolley>)>,
+    mut crates: CrateQuery,
+    mut studs: Query<
+        (
+            &RouteStud,
+            &mut MeshMaterial3d<StandardMaterial>,
+            &mut Visibility,
+        ),
+        (
+            Without<Truck>,
+            Without<Trolley>,
+            Without<CrateLoad>,
+            Without<RouteFlag>,
+        ),
+    >,
+    mut flags: Query<
+        (&RouteFlag, &mut Visibility),
+        (
+            Without<Truck>,
+            Without<Trolley>,
+            Without<CrateLoad>,
+            Without<RouteStud>,
+        ),
+    >,
 ) {
-    for (children, mut transform, mut visible) in &mut trucks {
-        let Some(truck) = feed.view.freight else {
+    let frame = &feed.view;
+    for (kind, children, mut transform, mut visible) in &mut trucks {
+        let Some(truck) = frame.freight.iter().find(|t| t.vehicle == kind.0) else {
             *visible = Visibility::Hidden;
             continue;
         };
-        let (mut at, heading) = truck
-            .driver
-            .and_then(|i| ride_pose(&feed, i))
-            .map(|(at, heading, _)| (at, heading.unwrap_or_default()))
-            .unwrap_or_else(|| {
-                let leg = (truck.depot, truck.pier);
-                let at_pier = truck.stage == Some(FreightStage::AtPier);
-                road_pose(&feed, leg.0, leg.1, if at_pier { 1. } else { 0. })
-            });
+        let (mut at, heading) = vehicle_pose(&feed, truck);
         at.y += 0.01;
         transform.translation = at;
         transform.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
         *visible = Visibility::Inherited;
-        let units = if truck.stage == Some(FreightStage::Outbound) {
-            truck.units
-        } else {
-            0
+        // Bags on the bed: on loading and on the road out, this shop's; any
+        // other shop's riding along behind them until they are delivered.
+        let own = match truck.stage {
+            Some(FreightStage::Loading | FreightStage::Outbound) => truck.units,
+            Some(FreightStage::AtPier) if truck.pier == truck.market => truck.units,
+            _ => 0,
         };
-        show_load(children, &mut crates, units);
+        let mut load = vec![(route_of(frame, truck.market), own.div_ceil(BAGS_PER_CRATE))];
+        if let Some(next) = truck.then {
+            load.push((
+                route_of(frame, next.shop),
+                next.units.div_ceil(BAGS_PER_CRATE),
+            ));
+        }
+        show_load(children, &mut crates, &load);
     }
+    let trolley = frame.freight.iter().find(|truck| {
+        truck.stage == Some(FreightStage::AtPier) && truck.units > 0 && truck.pier != truck.market
+    });
     for (children, mut transform, mut visible) in &mut carts {
-        let Some(truck) = feed
-            .view
-            .freight
-            .filter(|truck| truck.stage == Some(FreightStage::AtPier) && truck.units > 0)
-        else {
+        let Some((truck, i)) = trolley.and_then(|truck| Some((truck, truck.driver?))) else {
             *visible = Visibility::Hidden;
             continue;
         };
-        let Some(i) = truck.driver else { continue };
         let (at, heading, _) = sample_pose(&feed, i);
         let h = heading.unwrap_or_default();
         transform.translation = at + Vec3::new(h.cos() as f32, 0., h.sin() as f32) * 1.15;
         transform.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - h) as f32);
         *visible = Visibility::Inherited;
-        show_load(children, &mut crates, truck.units);
+        let route = route_of(frame, truck.market);
+        show_load(
+            children,
+            &mut crates,
+            &[(route, truck.units.div_ceil(BAGS_PER_CRATE))],
+        );
+    }
+    for (stud, mut look, mut visible) in &mut studs {
+        let Some(road) = frame.freight_routes.get(stud.route) else {
+            *visible = Visibility::Hidden;
+            continue;
+        };
+        // A road glows while a vehicle drives it for its shop.
+        let driven = frame
+            .freight
+            .iter()
+            .any(|truck| truck.pier == road.stop && moving(&feed, truck).is_some());
+        *visible = if driven || road.order.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        let want = if driven { &stud.lit } else { &stud.dim };
+        if look.0 != *want {
+            look.0 = want.clone();
+        }
+    }
+    for (flag, mut visible) in &mut flags {
+        let waiting = frame
+            .freight_routes
+            .get(flag.0)
+            .is_some_and(FreightRoute::waiting);
+        *visible = if waiting {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
     }
 }
 
-fn show_load(
-    children: &Children,
-    crates: &mut Query<(&CrateLoad, &mut Visibility), (Without<Truck>, Without<Trolley>)>,
-    units: usize,
-) {
+/// Show `crates` crates in each listed shop colour, filling slots in order.
+fn show_load(children: &Children, crates: &mut CrateQuery, load: &[(usize, usize)]) {
+    let mut shown = vec![];
+    let mut next = 0;
+    for &(route, n) in load {
+        for _ in 0..n {
+            shown.push((next, route));
+            next += 1;
+        }
+    }
     for child in children.iter() {
-        if let Ok((slot, mut visible)) = crates.get_mut(child) {
-            *visible = if slot.0 < units.div_ceil(4) {
+        if let Ok((place, mut visible)) = crates.get_mut(child) {
+            *visible = if shown.contains(&(place.slot, place.route)) {
                 Visibility::Inherited
             } else {
                 Visibility::Hidden
@@ -179,28 +481,83 @@ fn show_load(
     }
 }
 
-pub(crate) fn caption(
-    data: &sim_core::Content,
-    frame: &super::bridge::Frame,
-    i: Id,
-) -> Option<(String, String)> {
-    let truck = frame.freight.filter(|t| t.driver == Some(i))?;
-    let market = &data.rooms[truck.market].name;
+/// Plain words for one shop's road: who serves it, or that it still waits.
+pub(crate) fn route_status(d: &sim_core::Content, frame: &Frame, route: &FreightRoute) -> String {
+    let depot = &d.rooms[route.depot].name;
+    let Some(order) = route.order else {
+        return format!("Salt by road from the {depot} · nothing on order");
+    };
+    if let Some(vehicle) = route.serving {
+        let truck = frame.freight.iter().find(|t| t.vehicle == vehicle);
+        let units = truck.map_or(0, |t| t.units);
+        let who = truck
+            .and_then(|t| t.driver)
+            .map_or(String::new(), |i| format!(" by {}", d.people[i].name));
+        return format!(
+            "Salt order #{order} · the {} is serving it{who} with {units} bags",
+            vehicle.name()
+        );
+    }
+    if let Some(vehicle) = route.next {
+        let truck = frame.freight.iter().find(|t| t.vehicle == vehicle);
+        let units = truck.and_then(|t| t.then).map_or(0, |aboard| aboard.units);
+        let first = truck.map_or("other shop", |t| d.rooms[t.market].name.as_str());
+        return format!(
+            "Salt order #{order} · still waiting: {units} bags aboard the {}, coming after the {first}",
+            vehicle.name()
+        );
+    }
+    format!("Salt order #{order} · still waiting for a vehicle or a hand at the {depot}")
+}
+
+pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<(String, String)> {
+    let truck = frame.freight.iter().find(|t| t.driver == Some(i))?;
+    let shop = &data.rooms[truck.market].name;
+    let vehicle = truck.vehicle.name();
     let pose = &frame.poses[i];
+    let next = truck
+        .then
+        .map(|aboard| (aboard.units, data.rooms[aboard.shop].name.as_str()));
     let task = match truck.stage? {
-        FreightStage::Loading => format!("loading salt for the {market}"),
-        FreightStage::Outbound => format!("driving {} bags of salt to the {market}", truck.units),
+        FreightStage::Loading => match next {
+            Some((n, other)) => format!(
+                "loading the {vehicle}: {} bags for the {shop}, {n} for the {other}",
+                truck.units
+            ),
+            None => format!(
+                "loading {} bags of salt onto the {vehicle} for the {shop}",
+                truck.units
+            ),
+        },
+        FreightStage::Outbound => match next {
+            Some((n, other)) => format!(
+                "driving the {vehicle} with {} bags to the {shop}, then {n} to the {other}",
+                truck.units
+            ),
+            None => format!(
+                "driving the {vehicle} with {} bags of salt to the {shop}",
+                truck.units
+            ),
+        },
+        FreightStage::AtPier if truck.units > 0 && truck.pier == truck.market => {
+            format!("unloading {} bags at the {shop} door", truck.units)
+        }
         FreightStage::AtPier if truck.units > 0 => {
             format!(
-                "taking {} bags of salt by trolley to the {market}",
+                "taking {} bags of salt by trolley to the {shop}",
                 truck.units
             )
         }
         FreightStage::AtPier if pose.act == Act::Wait && pose.room == truck.pier => {
-            "waiting to drive the empty truck back to the depot".into()
+            format!("waiting to drive the {vehicle} back to the depot")
         }
-        FreightStage::AtPier => "walking back to the truck after delivery".into(),
-        FreightStage::Returning => format!("driving back empty after delivering to the {market}"),
+        FreightStage::AtPier => format!("walking back to the {vehicle} after delivery"),
+        FreightStage::Returning => match next {
+            Some((n, other)) => {
+                format!("driving back by the depot with {n} bags still aboard for the {other}")
+            }
+            None => format!("driving the empty {vehicle} back after delivering to the {shop}"),
+        },
     };
     Some((task, data.rooms[pose.target].name.clone()))
 }
@@ -212,6 +569,41 @@ pub(crate) fn capture_stage(truck: FreightTruck, scene: &str) -> bool {
         | ("return", Some(FreightStage::Returning)) => true,
         ("delivered", Some(FreightStage::AtPier)) => truck.units == 0,
         _ => false,
+    }
+}
+
+/// The vehicle to follow for a two-road view. `both-routes`: a vehicle is on
+/// the road while both shops have orders, so one road is served and the other
+/// is served too or still waiting. `detour`: a vehicle driving back by the
+/// depot with the other shop's bags still aboard. `shed-road`: the truck
+/// taking its second load to the shed after the market has been served.
+pub(crate) fn capture_fleet(
+    fleet: &[FreightTruck],
+    routes: &[FreightRoute],
+    scene: &str,
+) -> Option<FreightTruck> {
+    let on_road = |truck: &&FreightTruck| truck.stage == Some(FreightStage::Outbound);
+    match scene {
+        "both-routes" => (routes.len() >= 2 && routes.iter().all(|r| r.order.is_some()))
+            .then(|| fleet.iter().find(on_road))
+            .flatten()
+            .copied(),
+        "detour" => fleet
+            .iter()
+            .find(|t| t.stage == Some(FreightStage::Returning) && t.then.is_some())
+            .copied(),
+        "shed-road" => fleet
+            .iter()
+            .filter(on_road)
+            .find(|t| {
+                t.vehicle == Vehicle::Truck
+                    && t.pier == t.market
+                    && routes
+                        .iter()
+                        .any(|route| route.shop != t.market && route.order.is_none())
+            })
+            .copied(),
+        _ => None,
     }
 }
 
@@ -238,5 +630,20 @@ mod tests {
                 assert!(apart, "crates {a:?} and {b:?} overlap");
             }
         }
+        // A full truck (16 bags) and a full cart (8 bags) fit their beds.
+        assert!(CRATE_SLOTS.len() * BAGS_PER_CRATE >= 16);
+        assert!(CART_SLOTS.len() * BAGS_PER_CRATE >= 8);
+    }
+
+    /// The cart's crates rest on its bed, behind the seat and inside its sides.
+    #[test]
+    fn crates_sit_on_the_cart_bed() {
+        for (x, z) in CART_SLOTS {
+            assert!(x.abs() + CRATE.x / 2. <= 0.65);
+            // The bed runs from z -1.6 to 0.7; the seat starts at z 0.67.
+            assert!(z - CRATE.z / 2. >= -1.6 && z + CRATE.z / 2. <= 0.67);
+        }
+        let (a, b) = (CART_SLOTS[0], CART_SLOTS[1]);
+        assert!((a.1 - b.1).abs() >= CRATE.z);
     }
 }

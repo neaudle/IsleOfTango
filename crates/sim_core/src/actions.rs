@@ -664,7 +664,9 @@ impl Sim {
                     self.sail_minutes(b, metres)
                 }
                 None if self.driving_freight(i, here, next) => {
-                    (self.s.data.leg(here, next).length() / 135.).ceil().max(1.) as u64
+                    (self.s.data.leg(here, next).length() / self.freight_speed(i))
+                        .ceil()
+                        .max(1.) as u64
                 }
                 None => self.leg_minutes(here, next),
             };

@@ -1,13 +1,57 @@
-//! One depot truck serves the market's salt order over the quay road.
+//! The depot's two vehicles serve two shops over two roads.
+//!
+//! The depot truck and the utility cart are shared by the Market, reached by
+//! the quay road to the Pier walk and a trolley inside, and the Kelp shed,
+//! reached by the shed lane to its own door. A shop hand who reaches the depot
+//! for a load bigger than one pair of hands takes the smallest free vehicle
+//! that holds it all, else the biggest free one. With both out, they wait for
+//! one that is already driving back, or carry one hand batch. A vehicle with
+//! room to spare takes the other shop's waiting order along and goes on to it
+//! by way of the depot. The order book owns every bag throughout: a vehicle's
+//! load leaves the depot store when loading starts and is in no container
+//! until it is put on the shop's shelf, or back in the store.
 
 use super::*;
 
+/// The most one shop's order takes off the depot store at once.
 pub(super) const TRUCK_BATCH: usize = 12;
+/// Bags the depot truck carries: one shop's full order and part of another's.
+const TRUCK_LOAD: usize = 16;
+/// Bags the utility cart carries: the kelp shed's bin full.
+const CART_LOAD: usize = 8;
 const LOADING_MINUTES: Minute = 8;
 const RETRY_MINUTES: Minute = 8;
 // The next depot pickup is in the afternoon, after the market's morning shift.
 const COLLECTION_MINUTE: Minute = 14 * 60;
 pub(crate) const SALT_COUNTER: &str = "bay-market-stall";
+
+impl Vehicle {
+    /// The depot's shared fleet, biggest first.
+    pub const FLEET: [Vehicle; 2] = [Vehicle::Truck, Vehicle::Cart];
+
+    /// Bags of salt one trip can carry.
+    pub fn capacity(self) -> usize {
+        match self {
+            Vehicle::Truck => TRUCK_LOAD,
+            Vehicle::Cart => CART_LOAD,
+        }
+    }
+
+    /// Road speed in metres per minute.
+    pub fn speed(self) -> f64 {
+        match self {
+            Vehicle::Truck => 135.,
+            Vehicle::Cart => 80.,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Vehicle::Truck => "depot truck",
+            Vehicle::Cart => "utility cart",
+        }
+    }
+}
 
 /// The latest missed market load and its consequences, pinned for inspection.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -25,85 +69,163 @@ pub struct SaltCounter {
     pub bags: usize,
 }
 
+/// A second shop's load riding on a vehicle, to be delivered after the first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FreightDrop {
+    pub shop: Id,
+    pub stop: Id,
+    pub order: u64,
+    pub units: usize,
+}
+
+/// One depot vehicle as the observer sees it: parked at the depot, or out on
+/// one shop's road with that shop's bags.
 #[derive(Clone, Copy, Debug)]
 pub struct FreightTruck {
+    pub vehicle: Vehicle,
     pub depot: Id,
+    /// Where the vehicle parks to unload: the Pier walk, or the shop's door.
     pub pier: Id,
+    /// The shop this trip is serving now. An idle vehicle names its usual shop.
     pub market: Id,
     pub driver: Option<Id>,
     pub order: Option<u64>,
     pub stage: Option<FreightStage>,
-    /// Salt still in transit. The order book owns these units through unloading.
+    /// Salt still in transit for `market`. The order book owns these units
+    /// through unloading.
     pub units: usize,
+    /// The other shop's bags aboard, delivered next by way of the depot.
+    pub then: Option<FreightDrop>,
+}
+
+/// One shop's road from the depot and who, if anyone, is serving it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FreightRoute {
+    pub depot: Id,
+    pub stop: Id,
+    pub shop: Id,
+    /// The shop's open order, one-based, while it waits or is being served.
+    pub order: Option<u64>,
+    /// The vehicle loading for or driving to this shop now.
+    pub serving: Option<Vehicle>,
+    /// The vehicle carrying this shop's bags as its second stop.
+    pub next: Option<Vehicle>,
+}
+
+impl FreightRoute {
+    /// Whether the shop has an order that no vehicle is driving to yet.
+    pub fn waiting(&self) -> bool {
+        self.order.is_some() && self.serving.is_none()
+    }
 }
 
 impl Content {
-    // The model follows the same single outdoor leg that both rooms use.
-    // The indoor end of the trip is served from the pier by hand trolley.
-    pub(super) fn freight_pier(&self, depot: Id, market: Id) -> Option<Id> {
-        let pier = self.rooms[market].parent;
-        if self.rooms[pier].parent != depot
+    /// Where a depot vehicle parks to serve a shop. A shop off the depot's own
+    /// yard is driven to its door. A shop off a square next to the depot is
+    /// served from that square by hand trolley. Either way the one outdoor leg
+    /// is a road the model follows.
+    pub(super) fn freight_stop(&self, depot: Id, shop: Id) -> Option<Id> {
+        let parent = self.rooms[shop].parent;
+        let stop = if parent == depot { shop } else { parent };
+        if self.rooms[stop].parent != depot
             || !self.rooms[depot].outdoor
-            || !self.rooms[pier].outdoor
-            || self.district(depot) != self.district(pier)
+            || (stop != shop && !self.rooms[stop].outdoor)
+            || self.district(depot) != self.district(stop)
         {
             return None;
         }
-        let road = self.approach(depot, pier);
-        (!road.is_empty() && road.iter().all(|&id| self.streets()[id].road)).then_some(pier)
+        let road = self.approach(depot, stop);
+        (!road.is_empty() && road.iter().all(|&id| self.streets()[id].road)).then_some(stop)
     }
 }
 
 impl State {
     pub(crate) fn validate_freight(&self, agents: &[Agent]) -> Result<(), String> {
-        let Some(trip) = self.freight_trip else {
-            return Ok(());
-        };
-        let invalid = || "invalid depot truck assignment".to_string();
-        let order = self.orders.get(trip.order).ok_or_else(invalid)?;
-        let driver = agents.get(trip.driver).ok_or_else(invalid)?;
+        let invalid = || "invalid depot vehicle assignment".to_string();
         let d = &self.data;
-        if !d.rooms.get(order.depot).is_some_and(|r| r.key == DEPOT)
-            || !d
-                .rooms
-                .get(order.station)
-                .is_some_and(|r| r.key == SHOP_ROOM)
-            || !d
-                .items
-                .get(order.part)
-                .is_some_and(|item| item.key == SHOP_GOOD)
-        {
-            return Err(invalid());
-        }
-        let pier = d
-            .freight_pier(order.depot, order.station)
-            .ok_or_else(invalid)?;
-        let holds_order = order.carrier == Some(trip.driver)
-            && driver.order.is_some_and(|carried| {
-                (carried.part, carried.from, carried.to) == (order.part, order.depot, order.station)
-            });
-        let valid = match trip.stage {
-            FreightStage::Loading => {
-                holds_order && order.batch == 0 && driver.room == order.depot && driver.act == Wait
-            }
-            FreightStage::Outbound => {
-                holds_order
-                    && order.batch > 0
-                    && order.batch <= TRUCK_BATCH
-                    && driver.act == Travel
-                    && (driver.room, driver.target) == (order.depot, pier)
-            }
-            FreightStage::AtPier => {
-                (holds_order && order.batch > 0) || (order.filled.is_some() && order.batch == 0)
-            }
-            FreightStage::Returning => {
-                order.filled.is_some()
-                    && order.batch == 0
-                    && driver.act == Travel
-                    && (driver.room, driver.target) == (pier, order.depot)
-            }
+        let shop_line = |o: &Order| {
+            d.rooms.get(o.depot).is_some_and(|r| r.key == DEPOT)
+                && d.rooms
+                    .get(o.station)
+                    .is_some_and(|r| r.key == SHOP_ROOM || r.key == SHED_ROOM)
+                && d.items
+                    .get(o.part)
+                    .is_some_and(|item| item.key == SHOP_GOOD)
         };
-        valid.then_some(()).ok_or_else(invalid)
+        for (n, trip) in self.freight_trips.iter().enumerate() {
+            let earlier = &self.freight_trips[..n];
+            let orders = |t: &FreightTrip| [Some(t.order), t.then];
+            if earlier.iter().any(|t| {
+                t.vehicle == trip.vehicle
+                    || t.driver == trip.driver
+                    || orders(t)
+                        .into_iter()
+                        .flatten()
+                        .any(|k| orders(trip).contains(&Some(k)))
+            }) {
+                return Err(invalid());
+            }
+            let order = self.orders.get(trip.order).ok_or_else(invalid)?;
+            let driver = agents.get(trip.driver).ok_or_else(invalid)?;
+            if !shop_line(order) {
+                return Err(invalid());
+            }
+            let stop = d
+                .freight_stop(order.depot, order.station)
+                .ok_or_else(invalid)?;
+            let mut aboard = 0;
+            if let Some(b) = trip.then {
+                let other = self.orders.get(b).ok_or_else(invalid)?;
+                if b == trip.order
+                    || !shop_line(other)
+                    || other.depot != order.depot
+                    || other.station == order.station
+                    || other.filled.is_some()
+                    || other.carrier.is_some()
+                    || other.batch == 0
+                    || d.freight_stop(other.depot, other.station).is_none()
+                {
+                    return Err(invalid());
+                }
+                aboard = other.batch;
+            }
+            let holds_order = order.carrier == Some(trip.driver)
+                && driver.order.is_some_and(|carried| {
+                    (carried.part, carried.from, carried.to)
+                        == (order.part, order.depot, order.station)
+                });
+            let valid = match trip.stage {
+                FreightStage::Loading => {
+                    // Old truck saves took the bags from the store at departure.
+                    holds_order
+                        && (order.batch > 0
+                            || (trip.vehicle == Vehicle::Truck
+                                && trip.then.is_none()
+                                && d.rooms[order.station].key == SHOP_ROOM))
+                        && driver.room == order.depot
+                        && driver.act == Wait
+                }
+                FreightStage::Outbound => {
+                    holds_order
+                        && order.batch > 0
+                        && driver.act == Travel
+                        && (driver.room, driver.target) == (order.depot, stop)
+                }
+                FreightStage::AtPier => {
+                    (holds_order && order.batch > 0) || (order.filled.is_some() && order.batch == 0)
+                }
+                FreightStage::Returning => {
+                    order.filled.is_some()
+                        && order.batch == 0
+                        && driver.act == Travel
+                        && (driver.room, driver.target) == (stop, order.depot)
+                }
+            };
+            if !valid || order.batch + aboard > trip.vehicle.capacity() {
+                return Err(invalid());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -160,7 +282,7 @@ impl Sim {
             .as_ref()
             .is_some_and(|miss| miss.order == order)
         {
-            // The next collection can go on foot if the truck still cannot run.
+            // The next collection can go on foot if no vehicle still can run.
             return false;
         }
         let market = &self.s.data.rooms[line.station].name;
@@ -190,22 +312,173 @@ impl Sim {
         true
     }
 
-    pub fn freight_truck(&self) -> Option<FreightTruck> {
-        let run = self.shop_run()?;
-        let pier = self.s.data.freight_pier(run.depot, run.station)?;
-        let trip = self.s.freight_trip;
-        if self.s.freight_truck_unavailable && trip.is_none() {
-            return None;
+    /// Each shop the vehicles serve, with the stop its road ends at.
+    fn freight_route_stops(&self) -> Vec<(Run, Id)> {
+        self.shop_runs()
+            .into_iter()
+            .filter_map(|run| Some((run, self.s.data.freight_stop(run.depot, run.station)?)))
+            .collect()
+    }
+
+    /// The shop run an order book line belongs to.
+    fn freight_run_of(&self, line: &Order) -> Option<Run> {
+        self.shop_runs()
+            .into_iter()
+            .find(|run| (run.part, run.depot, run.station) == (line.part, line.depot, line.station))
+    }
+
+    fn trip_of(&self, i: Id) -> Option<(usize, FreightTrip)> {
+        self.s
+            .freight_trips
+            .iter()
+            .enumerate()
+            .find(|(_, trip)| trip.driver == i)
+            .map(|(k, trip)| (k, *trip))
+    }
+
+    fn trip_mut(&mut self, i: Id) -> &mut FreightTrip {
+        self.s
+            .freight_trips
+            .iter_mut()
+            .find(|trip| trip.driver == i)
+            .expect("driver has a trip")
+    }
+
+    fn vehicle_free(&self, vehicle: Vehicle) -> bool {
+        !self.s.freight_truck_unavailable
+            && !self.s.freight_trips.iter().any(|t| t.vehicle == vehicle)
+    }
+
+    /// Whether this order's bags ride on a vehicle as its second stop.
+    pub(super) fn freight_aboard(&self, order: usize) -> bool {
+        self.s.freight_trips.iter().any(|t| t.then == Some(order))
+    }
+
+    /// Road speed of the vehicle this resident drives, metres per minute.
+    pub(crate) fn freight_speed(&self, i: Id) -> f64 {
+        self.trip_of(i)
+            .map_or(Vehicle::Truck.speed(), |(_, trip)| trip.vehicle.speed())
+    }
+
+    pub(super) fn freight_vehicle_name(&self, i: Id) -> &'static str {
+        self.trip_of(i)
+            .map_or(Vehicle::Truck.name(), |(_, trip)| trip.vehicle.name())
+    }
+
+    /// Every depot vehicle, out on a road or parked at the depot.
+    pub fn freight_fleet(&self) -> Vec<FreightTruck> {
+        let routes = self.freight_route_stops();
+        let (Some(&first), Some(&last)) = (routes.first(), routes.last()) else {
+            return vec![];
+        };
+        let aboard = |k: usize| {
+            let o = self.s.orders[k];
+            FreightDrop {
+                shop: o.station,
+                stop: self
+                    .s
+                    .data
+                    .freight_stop(o.depot, o.station)
+                    .unwrap_or(o.station),
+                order: OrderId::at(k).number(),
+                units: o.batch,
+            }
+        };
+        Vehicle::FLEET
+            .into_iter()
+            .filter_map(|vehicle| {
+                let trip = self
+                    .s
+                    .freight_trips
+                    .iter()
+                    .find(|t| t.vehicle == vehicle)
+                    .copied();
+                let Some(trip) = trip else {
+                    if self.s.freight_truck_unavailable {
+                        return None;
+                    }
+                    // The truck usually serves the market, the cart the shed.
+                    let (run, stop) = if vehicle == Vehicle::Truck {
+                        first
+                    } else {
+                        last
+                    };
+                    return Some(FreightTruck {
+                        vehicle,
+                        depot: run.depot,
+                        pier: stop,
+                        market: run.station,
+                        driver: None,
+                        order: None,
+                        stage: None,
+                        units: 0,
+                        then: None,
+                    });
+                };
+                let order = self.s.orders[trip.order];
+                Some(FreightTruck {
+                    vehicle,
+                    depot: order.depot,
+                    pier: self.s.data.freight_stop(order.depot, order.station)?,
+                    market: order.station,
+                    driver: Some(trip.driver),
+                    order: Some(OrderId::at(trip.order).number()),
+                    stage: Some(trip.stage),
+                    units: order.batch,
+                    then: trip.then.map(aboard),
+                })
+            })
+            .collect()
+    }
+
+    /// Both shops out of salt and asked for at once, with the depot store as
+    /// full as it holds: the opening of the two-road freight scene. The shops'
+    /// own hands then decide who takes which vehicle.
+    pub fn freight_routes_scene(seed: u64) -> Self {
+        let mut sim = Self::new(seed, VILLAGE);
+        let runs = sim.shop_runs();
+        for run in &runs {
+            sim.s.container_inventory[run.shelf][run.part].count = 0;
         }
-        Some(FreightTruck {
-            depot: run.depot,
-            pier,
-            market: run.station,
-            driver: trip.map(|trip| trip.driver),
-            order: trip.map(|trip| OrderId::at(trip.order).number()),
-            stage: trip.map(|trip| trip.stage),
-            units: trip.map_or(0, |trip| self.s.orders[trip.order].batch),
-        })
+        if let Some(run) = runs.first() {
+            sim.s.container_inventory[run.cabinet][run.part].count = 0;
+            let room = sim.s.data.containers[run.cabinet]
+                .capacity
+                .saturating_sub(sim.container_load(run.cabinet));
+            sim.s.container_inventory[run.cabinet][run.part].count = room;
+        }
+        sim.write_orders();
+        sim
+    }
+
+    /// The depot truck, as the first freight slice watched it.
+    pub fn freight_truck(&self) -> Option<FreightTruck> {
+        self.freight_fleet()
+            .into_iter()
+            .find(|truck| truck.vehicle == Vehicle::Truck)
+    }
+
+    /// Each shop's road, its open order, and which vehicle serves it.
+    pub fn freight_routes(&self) -> Vec<FreightRoute> {
+        self.freight_route_stops()
+            .into_iter()
+            .map(|(run, stop)| {
+                let open = self.order_line(&run).map(|(id, _)| id.0);
+                let trips = &self.s.freight_trips;
+                FreightRoute {
+                    depot: run.depot,
+                    stop,
+                    shop: run.station,
+                    order: open.map(|k| OrderId::at(k).number()),
+                    serving: open
+                        .and_then(|k| trips.iter().find(|t| t.order == k))
+                        .map(|t| t.vehicle),
+                    next: open
+                        .and_then(|k| trips.iter().find(|t| t.then == Some(k)))
+                        .map(|t| t.vehicle),
+                }
+            })
+            .collect()
     }
 
     fn freight_leg_open(&self, i: Id, from: Id, to: Id) -> bool {
@@ -215,71 +488,57 @@ impl Sim {
             && self.present[to].len() + self.reserved[to] < self.s.data.rooms[to].capacity
     }
 
-    pub(in crate::supply) fn freight_load(&self, run: Run) -> usize {
+    /// Whether this resident can drive from the depot to the shop's stop now.
+    fn freight_road_open(&self, i: Id, run: &Run, stop: Id) -> bool {
+        self.freight_leg_open(i, run.depot, stop)
+            && self
+                .s
+                .data
+                .route_for(i, run.depot, run.station)
+                .is_some_and(|path| path.first() == Some(&stop))
+    }
+
+    pub(super) fn legacy_freight_load(&self, order: &Order) -> usize {
+        self.freight_run_of(order)
+            .map_or(0, |run| self.freight_load(run, TRUCK_BATCH))
+    }
+
+    /// Bags a vehicle of this capacity would take for one shop now.
+    pub(in crate::supply) fn freight_load(&self, run: Run, capacity: usize) -> usize {
         let space = self.s.data.containers[run.shelf]
             .capacity
             .saturating_sub(self.container_load(run.shelf));
-        TRUCK_BATCH
+        capacity
+            .min(TRUCK_BATCH)
             .min(space)
             .min(self.stock(run.cabinet, run.part))
     }
 
     pub(in crate::supply) fn is_freight_loading(&self, i: Id) -> bool {
-        self.s
-            .freight_trip
-            .is_some_and(|trip| trip.driver == i && trip.stage == FreightStage::Loading)
+        self.trip_of(i)
+            .is_some_and(|(_, trip)| trip.stage == FreightStage::Loading)
     }
 
-    pub(crate) fn begin_freight_loading(&mut self, i: Id) -> bool {
-        if self.s.freight_trip.is_some() {
-            return false;
+    /// Bags loaded for an order go back into the depot store.
+    fn unload_at_depot(&mut self, k: usize) {
+        let line = self.s.orders[k];
+        if line.batch == 0 || line.filled.is_some() {
+            return;
         }
-        let Some((id, line)) = self.order_of(i) else {
-            return false;
+        let Some(run) = self.freight_run_of(&line) else {
+            return;
         };
-        let Some(run) = self.shop_run().filter(|run| {
-            run.part == line.part && run.station == line.station && run.depot == self.get(i).room
-        }) else {
-            return false;
-        };
-        if line.batch != 0 || self.freight_load(run) <= SHOP_BATCH {
-            return false;
-        }
-        let Some(truck) = self.freight_truck().filter(|truck| {
-            self.freight_leg_open(i, truck.depot, truck.pier)
-                && self
-                    .s
-                    .data
-                    .route_for(i, truck.depot, truck.market)
-                    .is_some_and(|path| path == [truck.pier, truck.market])
-        }) else {
-            let why = if self.s.freight_truck_unavailable {
-                "the depot truck was unavailable"
-            } else {
-                "the truck could not use the quay road"
-            };
-            return self.miss_freight_collection(i, id, line, why);
-        };
-        self.s.freight_trip = Some(FreightTrip {
-            driver: i,
-            order: id.0,
-            stage: FreightStage::Loading,
-        });
-        self.freight_news(
-            i,
-            "loading",
-            format!(
-                "is loading the truck for the {}",
-                self.s.data.rooms[truck.market].name
-            ),
-        );
-        self.start(i, Wait, truck.depot, LOADING_MINUTES);
-        true
+        let space = self.s.data.containers[run.cabinet]
+            .capacity
+            .saturating_sub(self.container_load(run.cabinet));
+        let returned = line.batch.min(space);
+        self.s.container_inventory[run.cabinet][run.part].count += returned;
+        // A full depot leaves the rest in the open order for the next pickup.
+        self.s.orders[k].batch -= returned;
     }
 
-    fn freight_news(&mut self, i: Id, kind: &str, detail: String) {
-        let trip = self.s.freight_trip.expect("assigned truck");
-        let order = self.s.orders[trip.order];
+    fn freight_log(&mut self, i: Id, k: usize, kind: &str, detail: String) {
+        let to = self.s.orders[k].station;
         self.log(
             i,
             "freight",
@@ -287,22 +546,197 @@ impl Sim {
             None,
             detail,
             Payload::Freight {
-                order: OrderId::at(trip.order).number(),
-                to: order.station,
+                order: OrderId::at(k).number(),
+                to,
             },
             vec![],
         );
     }
 
+    fn freight_news(&mut self, i: Id, kind: &str, detail: String) {
+        let (_, trip) = self.trip_of(i).expect("assigned vehicle");
+        self.freight_log(i, trip.order, kind, detail);
+    }
+
+    /// The other shop's waiting order, if the vehicle has room for some of it
+    /// and its road is open: its bags come off the store with this load.
+    fn share_load(&mut self, i: Id, run: &Run, spare: usize) -> Option<usize> {
+        if spare == 0 {
+            return None;
+        }
+        let (other, stop) = self.freight_route_stops().into_iter().find(|(other, _)| {
+            other.station != run.station && other.depot == run.depot && other.part == run.part
+        })?;
+        let (id, line) = self.order_line(&other)?;
+        if line.carrier.is_some()
+            || line.batch != 0
+            || self.freight_aboard(id.0)
+            || !self.freight_collection_due(id.number())
+            || !self.freight_road_open(i, &other, stop)
+        {
+            return None;
+        }
+        let units = self.freight_load(other, spare);
+        if units == 0 {
+            return None;
+        }
+        self.s.container_inventory[other.cabinet][other.part].count -= units;
+        self.line_mut(id).batch = units;
+        Some(id.0)
+    }
+
+    pub(crate) fn begin_freight_loading(&mut self, i: Id) -> bool {
+        if self.trip_of(i).is_some() {
+            return false;
+        }
+        let Some((id, line)) = self.order_of(i) else {
+            return false;
+        };
+        let here = self.get(i).room;
+        let Some(run) = self.freight_run_of(&line).filter(|run| run.depot == here) else {
+            return false;
+        };
+        let Some(stop) = self.s.data.freight_stop(run.depot, run.station) else {
+            return false;
+        };
+        let want = self.freight_load(run, TRUCK_BATCH);
+        if line.batch != 0 || want <= SHOP_BATCH {
+            // One pair of hands carries it.
+            return false;
+        }
+        let shop = self.s.data.rooms[run.station].name.clone();
+        let market = self.shop_run() == Some(run);
+        if self.s.freight_truck_unavailable || !self.freight_road_open(i, &run, stop) {
+            let why = if self.s.freight_truck_unavailable {
+                "the depot truck was unavailable"
+            } else {
+                "no vehicle could use the road"
+            };
+            // The market's missed load costs a counter shift; the shed's hand
+            // carries what they can.
+            return market && self.miss_freight_collection(i, id, line, why);
+        }
+        let free: Vec<Vehicle> = Vehicle::FLEET
+            .into_iter()
+            .filter(|&v| self.vehicle_free(v))
+            .collect();
+        // The smallest free vehicle that takes it all, else the biggest free one.
+        let pick = free
+            .iter()
+            .copied()
+            .filter(|v| v.capacity() >= want)
+            .min_by_key(|v| v.capacity())
+            .or_else(|| free.iter().copied().max_by_key(|v| v.capacity()))
+            .filter(|v| want.min(v.capacity()) > SHOP_BATCH);
+        let Some(vehicle) = pick else {
+            return self.freight_busy(i, id, run, want, &shop);
+        };
+        let load = want.min(vehicle.capacity());
+        self.s.container_inventory[run.cabinet][run.part].count -= load;
+        self.line_mut(id).batch = load;
+        let then = self.share_load(i, &run, vehicle.capacity() - load);
+        self.s.freight_trips.push(FreightTrip {
+            driver: i,
+            order: id.0,
+            stage: FreightStage::Loading,
+            vehicle,
+            then,
+        });
+        let left = if vehicle != Vehicle::Truck && want > load {
+            format!(
+                " The depot truck is out, so {} bags stay in the store",
+                want - load
+            )
+        } else {
+            String::new()
+        };
+        self.freight_news(
+            i,
+            "loading",
+            format!(
+                "is loading {load} bags of salt onto the {} for the {shop}.{left}",
+                vehicle.name()
+            ),
+        );
+        if let Some(b) = then {
+            let other = self.s.orders[b];
+            let other_shop = self.s.data.rooms[other.station].name.clone();
+            self.freight_log(
+                i,
+                b,
+                "shared",
+                format!(
+                    "put {} bags for the waiting {other_shop} on the {} too: it has room, and it will go on there by way of the depot after the {shop}",
+                    other.batch,
+                    vehicle.name()
+                ),
+            );
+        }
+        self.start(i, Wait, run.depot, LOADING_MINUTES);
+        true
+    }
+
+    /// Both vehicles are out. Wait for one already driving back empty, or
+    /// carry one hand batch now.
+    fn freight_busy(&mut self, i: Id, id: OrderId, run: Run, want: usize, shop: &str) -> bool {
+        let coming = self
+            .s
+            .freight_trips
+            .iter()
+            .find(|t| t.stage == FreightStage::Returning && t.then.is_none())
+            .map(|t| t.vehicle);
+        let order = id.number();
+        let told = |sim: &Sim, kind: &str| {
+            sim.s.events.iter().rev().take(64).any(|e| {
+                e.actor == i
+                    && e.kind == kind
+                    && matches!(e.payload, Payload::Freight { order: o, .. } if o == order)
+            })
+        };
+        if let Some(vehicle) = coming {
+            if !told(self, "wait") {
+                self.freight_log(
+                    i,
+                    id.0,
+                    "wait",
+                    format!(
+                        "is waiting at the depot with {want} bags for the {shop}: the {} is on its way back",
+                        vehicle.name()
+                    ),
+                );
+            }
+            self.start(i, Wait, run.depot, RETRY_MINUTES);
+            return true;
+        }
+        if !told(self, "by-hand") {
+            self.freight_log(
+                i,
+                id.0,
+                "by-hand",
+                format!(
+                    "is carrying {SHOP_BATCH} bags to the {shop} by hand: the depot truck and the utility cart are both out"
+                ),
+            );
+        }
+        false
+    }
+
+    /// Loading is done: the vehicle sets out.
+    pub(in crate::supply) fn freight_depart(&mut self, i: Id) {
+        self.trip_mut(i).stage = FreightStage::Outbound;
+    }
+
     pub(crate) fn driving_freight(&self, i: Id, from: Id, to: Id) -> bool {
-        let Some(trip) = self.s.freight_trip.filter(|trip| trip.driver == i) else {
+        let Some((_, trip)) = self.trip_of(i) else {
             return false;
         };
         let order = self.s.orders[trip.order];
-        let pier = self.s.data.rooms[order.station].parent;
+        let Some(stop) = self.s.data.freight_stop(order.depot, order.station) else {
+            return false;
+        };
         match trip.stage {
-            FreightStage::Outbound => (from, to) == (order.depot, pier),
-            FreightStage::Returning => (from, to) == (pier, order.depot),
+            FreightStage::Outbound => (from, to) == (order.depot, stop),
+            FreightStage::Returning => (from, to) == (stop, order.depot),
             _ => false,
         }
     }
@@ -324,19 +758,41 @@ impl Sim {
         );
     }
 
+    /// Ends a trip, putting any bags still aboard back in the depot store.
+    fn end_trip(&mut self, i: Id) {
+        let Some((k, trip)) = self.trip_of(i) else {
+            return;
+        };
+        self.s.freight_trips.remove(k);
+        if let Some(b) = trip.then {
+            self.unload_at_depot(b);
+        }
+    }
+
     pub(crate) fn continue_freight(&mut self, i: Id) -> bool {
-        let Some(trip) = self.s.freight_trip.filter(|trip| trip.driver == i) else {
+        let Some((_, trip)) = self.trip_of(i) else {
             return false;
         };
-        let truck = self.freight_truck().expect("active truck has a route");
+        let order = self.s.orders[trip.order];
+        let Some(stop) = self.s.data.freight_stop(order.depot, order.station) else {
+            self.end_trip(i);
+            return false;
+        };
         let here = self.get(i).room;
+        let shop = self.s.data.rooms[order.station].name.clone();
+        let vehicle = trip.vehicle.name();
         match trip.stage {
             FreightStage::Loading => {
-                let run = self.shop_run().expect("active truck has a shop order");
-                let usable = self.freight_leg_open(i, truck.depot, truck.pier);
-                if !usable || self.freight_load(run) <= SHOP_BATCH {
-                    self.s.freight_trip = None;
-                    if !usable
+                if !self
+                    .freight_run_of(&order)
+                    .is_some_and(|run| self.freight_road_open(i, &run, stop))
+                {
+                    self.end_trip(i);
+                    self.unload_at_depot(trip.order);
+                    let market = self
+                        .shop_run()
+                        .is_some_and(|run| run.station == order.station);
+                    if market
                         && self.miss_freight_collection(
                             i,
                             OrderId::at(trip.order),
@@ -348,45 +804,129 @@ impl Sim {
                     }
                 }
                 if !self.lift_order(i) {
-                    self.s.freight_trip = None;
+                    self.end_trip(i);
+                    self.unload_at_depot(trip.order);
                     return false;
                 }
             }
             FreightStage::Outbound => {
-                self.s.freight_trip.as_mut().unwrap().stage = FreightStage::AtPier;
-                self.freight_news(i, "unloading", format!(
-                    "parked at the Pier walk and is taking {units} bags of salt by trolley to the {}",
-                    self.s.data.rooms[truck.market].name, units = truck.units,
-                ));
-                self.freight_plan(i, Act::Supply, truck.market);
+                self.trip_mut(i).stage = FreightStage::AtPier;
+                let units = order.batch;
+                if stop == order.station {
+                    self.freight_news(
+                        i,
+                        "unloading",
+                        format!("parked the {vehicle} at the {shop} door and is unloading {units} bags of salt"),
+                    );
+                    self.fill_order(i);
+                    self.start(i, Wait, here, 2);
+                } else {
+                    let pier = self.s.data.rooms[stop].name.clone();
+                    self.freight_news(
+                        i,
+                        "unloading",
+                        format!("parked the {vehicle} at the {pier} and is taking {units} bags of salt by trolley to the {shop}"),
+                    );
+                    self.freight_plan(i, Act::Supply, order.station);
+                }
             }
             FreightStage::AtPier => {
                 if self.s.orders[trip.order].filled.is_none() {
-                    self.freight_plan(i, Act::Supply, truck.market);
-                } else if here != truck.pier {
+                    self.freight_plan(i, Act::Supply, order.station);
+                } else if here != stop {
                     // Unloading filled the order. The driver can walk back to
-                    // the truck and drive it home without taking another one.
-                    self.freight_plan(i, Act::Wait, truck.pier);
-                } else if self.freight_leg_open(i, here, truck.depot) {
-                    self.s.freight_trip.as_mut().unwrap().stage = FreightStage::Returning;
-                    self.freight_plan(i, Act::Wait, truck.depot);
-                    if self.get(i).act != Travel || self.get(i).target != truck.depot {
-                        self.s.freight_trip.as_mut().unwrap().stage = FreightStage::AtPier;
+                    // the vehicle and drive it home without taking another one.
+                    self.freight_plan(i, Act::Wait, stop);
+                } else if self.freight_leg_open(i, here, order.depot) {
+                    self.trip_mut(i).stage = FreightStage::Returning;
+                    self.freight_plan(i, Act::Wait, order.depot);
+                    if self.get(i).act != Travel || self.get(i).target != order.depot {
+                        self.trip_mut(i).stage = FreightStage::AtPier;
                         return true;
                     }
-                    self.freight_news(i, "returning", format!(
-                        "is driving the empty truck back to the depot after delivering to the {}",
-                        self.s.data.rooms[truck.market].name
-                    ));
+                    let detail = match trip.then.map(|b| self.s.orders[b]) {
+                        Some(next) => format!(
+                            "is driving the {vehicle} back by the depot after the {shop}, with {} bags still aboard for the {}",
+                            next.batch, self.s.data.rooms[next.station].name
+                        ),
+                        None => format!(
+                            "is driving the empty {vehicle} back to the depot after delivering to the {shop}"
+                        ),
+                    };
+                    self.freight_news(i, "returning", detail);
                 } else {
                     self.start(i, Wait, here, RETRY_MINUTES);
                 }
             }
             FreightStage::Returning => {
-                self.s.freight_trip = None;
+                if let Some(b) = trip.then
+                    && self.go_on_to(i, b)
+                {
+                    return true;
+                }
+                self.end_trip(i);
                 return false;
             }
         }
+        true
+    }
+
+    /// Back at the depot with the other shop's bags aboard: the driver takes
+    /// that order as their own and drives on along its road.
+    fn go_on_to(&mut self, i: Id, b: usize) -> bool {
+        let line = self.s.orders[b];
+        let Some(run) = self.freight_run_of(&line) else {
+            return false;
+        };
+        let Some(stop) = self.s.data.freight_stop(run.depot, run.station) else {
+            return false;
+        };
+        if line.filled.is_some()
+            || line.carrier.is_some()
+            || line.batch == 0
+            || self.get(i).order.is_some()
+            || !self.freight_road_open(i, &run, stop)
+        {
+            return false;
+        }
+        let request = self.get(i).cause;
+        self.edit(i).order = Some(CarriedPart {
+            part: run.part,
+            cabinet: run.cabinet,
+            from: run.depot,
+            to: run.station,
+            shelf: run.shelf,
+            request,
+            lifted: self.s.clock.now,
+        });
+        self.line_mut(OrderId::at(b)).carrier = Some(i);
+        {
+            let trip = self.trip_mut(i);
+            trip.order = b;
+            trip.then = None;
+            trip.stage = FreightStage::Outbound;
+        }
+        self.freight_plan(i, Act::Supply, run.station);
+        if self.get(i).act != Travel || self.get(i).target != stop {
+            // The road filled up on the minute: the bags go back in the store
+            // and the trip ends at the depot.
+            self.edit(i).order = None;
+            self.line_mut(OrderId::at(b)).carrier = None;
+            self.unload_at_depot(b);
+            return false;
+        }
+        let (vehicle, shop) = (
+            self.freight_vehicle_name(i),
+            self.s.data.rooms[run.station].name.clone(),
+        );
+        self.freight_news(
+            i,
+            "detour",
+            format!(
+                "drove the {vehicle} on from the depot with {} bags for the {shop}",
+                line.batch
+            ),
+        );
         true
     }
 }

@@ -321,6 +321,27 @@ fn main() {
         }
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = arg_after(&given, "--capture-freight-routes") {
+        // Both shops short of salt with the depot store full: watch the two
+        // roads until the asked view appears, then stop halfway along a drive.
+        let mut sim = sim_core::Sim::freight_routes_scene(seed);
+        for next in 1..=2 * 1440 {
+            sim.advance(next);
+            let fleet = sim.freight_fleet();
+            let Some(truck) = freight::capture_fleet(&fleet, &sim.freight_routes(), stage) else {
+                continue;
+            };
+            if let Some(i) = truck
+                .driver
+                .filter(|&i| sim.get(i).act == sim_core::Act::Travel)
+            {
+                let driver = sim.get(i);
+                sim.advance(driver.start + (driver.end - driver.start) / 2);
+            }
+            break;
+        }
+        let minute = sim.state().clock.now;
+        Feed::from_sim(seed, sim, minute)
     } else if given.iter().any(|s| s == "--capture-harbor-help") {
         let (sim, handoff) = sim_core::Sim::harbor_help_scene(seed, true);
         Feed::from_sim(seed, sim, handoff)
@@ -952,10 +973,25 @@ fn capture(
         resident = feed
             .view
             .freight
-            .filter(|truck| freight::capture_stage(*truck, stage))
+            .iter()
+            .find(|truck| {
+                truck.vehicle == sim_core::Vehicle::Truck && freight::capture_stage(**truck, stage)
+            })
             .and_then(|truck| truck.driver);
         if resident.is_none() {
             eprintln!("No freight stage {stage} at minute {}", feed.view.minute);
+            exit.write(AppExit::error());
+            return;
+        }
+    }
+    if let Some(stage) = arg_after(&args, "--capture-freight-routes") {
+        resident = freight::capture_fleet(&feed.view.freight, &feed.view.freight_routes, stage)
+            .and_then(|truck| truck.driver);
+        if resident.is_none() {
+            eprintln!(
+                "No two-road freight view {stage} at minute {}",
+                feed.view.minute
+            );
             exit.write(AppExit::error());
             return;
         }

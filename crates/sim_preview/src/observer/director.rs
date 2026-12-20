@@ -69,7 +69,11 @@ impl Episode {
             {
                 let driver = frame
                     .freight
-                    .filter(|truck| truck.order == Some(*order))
+                    .iter()
+                    .find(|truck| {
+                        truck.order == Some(*order)
+                            || truck.then.is_some_and(|aboard| aboard.order == *order)
+                    })
                     .and_then(|truck| truck.driver);
                 (3, driver.map(Subject::Resident))
             }

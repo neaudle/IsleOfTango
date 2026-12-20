@@ -1090,12 +1090,12 @@ fn bay_truck_delivers_the_depot_load_and_returns_empty() {
                 assert_eq!(sim.stock(run.cabinet, run.part) + expected, opening);
                 assert!(sim.stock(run.shelf, run.part) > 0);
             }
-            if delivered && sim.s.freight_trip.is_none() {
+            if delivered && sim.s.freight_trips.is_empty() {
                 break;
             }
         }
         assert!(delivered, "seed 42 reaches the market shelf");
-        assert!(sim.s.freight_trip.is_none(), "truck is back at the depot");
+        assert!(sim.s.freight_trips.is_empty(), "truck is back at the depot");
         if unavailable {
             assert!(stages.is_empty());
         } else {
@@ -1257,4 +1257,321 @@ fn worked_counter_since(sim: &Sim, station: Id, since: Minute, scanned: &mut u64
         *scanned = last.id;
     }
     worked
+}
+
+fn supply_plan(to: Id) -> Plan {
+    Plan {
+        why: None,
+        packed: None,
+        errand: None,
+        act: Supply,
+        to,
+        peer: None,
+        score: 1,
+        chore: None,
+        visit: None,
+    }
+}
+
+/// One shop's own hand takes its open order and walks into the depot.
+fn arrive_for_salt(sim: &mut Sim, run: &Run) -> Id {
+    let hand = sim.station_keeper(run).expect("a hand posted to the shop");
+    assert!(sim.reserve_for_order(hand), "the hand is offered the order");
+    stand_in(sim, hand, run.depot);
+    sim.run_plan(hand, supply_plan(run.depot));
+    hand
+}
+
+/// Both shops empty, both asked, and the depot store as full as it holds.
+fn two_shops_short() -> (Sim, Run, Run, usize) {
+    let mut sim = Sim::new(42, VILLAGE);
+    let market = sim.shop_run().unwrap();
+    let shed = sim
+        .shed_run()
+        .expect("the kelp shed keeps salt in its own bin");
+    set_units(&mut sim, market.shelf, market.part, 0);
+    set_units(&mut sim, shed.shelf, shed.part, 0);
+    set_units(&mut sim, market.cabinet, market.part, 0);
+    let store = sim.s.data.containers[market.cabinet].capacity - sim.container_load(market.cabinet);
+    assert!(store >= 13, "the depot store holds {store} bags at most");
+    set_units(&mut sim, market.cabinet, market.part, store);
+    sim.write_orders();
+    let routes = sim.freight_routes();
+    assert_eq!(
+        routes.iter().map(|r| r.shop).collect::<Vec<_>>(),
+        [market.station, shed.station]
+    );
+    assert!(routes.iter().all(|r| r.waiting()), "both shops wait");
+    (sim, market, shed, store)
+}
+
+fn freight_events(sim: &Sim, told: &mut u64, into: &mut Vec<Event>) {
+    for e in sim.s.events.iter().filter(|e| e.id > *told) {
+        if e.system == "freight" || matches!(e.payload, Payload::Supply { .. }) {
+            into.push(e.clone());
+        }
+    }
+    *told = sim.s.events.iter().map(|e| e.id).max().unwrap_or(*told);
+}
+
+/// Both shops' hands reach the depot together. The shed's hand takes the
+/// utility cart, which holds the shed's whole order, and the market's hand
+/// takes the truck with what is left. Both drive at once on their own roads,
+/// a save in the middle of both drives changes nothing, and every bag that
+/// left the store is on one of the two shelves.
+#[test]
+fn two_shops_send_the_truck_and_the_cart_out_on_their_own_roads() {
+    let (mut sim, market, shed, store) = two_shops_short();
+    let routes = sim.freight_routes();
+    assert_ne!(routes[0].stop, routes[1].stop, "two roads leave the depot");
+    assert_eq!(
+        routes[1].stop, shed.station,
+        "the shed lane ends at its door"
+    );
+    let cutter = arrive_for_salt(&mut sim, &shed);
+    let clerk = arrive_for_salt(&mut sim, &market);
+    let fleet = sim.freight_fleet();
+    let of = |fleet: &[FreightTruck], v: Vehicle| *fleet.iter().find(|t| t.vehicle == v).unwrap();
+    let (truck, cart) = (of(&fleet, Vehicle::Truck), of(&fleet, Vehicle::Cart));
+    assert_eq!(
+        (cart.driver, cart.market, cart.stage, cart.units),
+        (Some(cutter), shed.station, Some(FreightStage::Loading), 8)
+    );
+    assert_eq!(
+        (truck.driver, truck.market, truck.stage, truck.units),
+        (
+            Some(clerk),
+            market.station,
+            Some(FreightStage::Loading),
+            store - 8
+        )
+    );
+    assert_eq!(
+        truck.then, None,
+        "the shed's order already has its own cart"
+    );
+    assert_eq!(sim.stock(market.cabinet, market.part), 0);
+    sim.check();
+
+    let mut tale = vec![];
+    let mut told = 0;
+    let mut both_out = false;
+    let mut cart_home = false;
+    let start = sim.s.clock.now;
+    for minute in start + 1..=start + 600 {
+        sim.advance(minute);
+        freight_events(&sim, &mut told, &mut tale);
+        let fleet = sim.freight_fleet();
+        if !both_out
+            && fleet
+                .iter()
+                .all(|t| t.stage == Some(FreightStage::Outbound))
+        {
+            both_out = true;
+            let (truck, cart) = (of(&fleet, Vehicle::Truck), of(&fleet, Vehicle::Cart));
+            assert_ne!(truck.pier, cart.pier);
+            assert_eq!(
+                (sim.get(cutter).room, sim.get(cutter).target),
+                (shed.depot, shed.station)
+            );
+            let (state, agents) = sim.snapshot();
+            sim = Sim::restore(state, agents).expect("both drives resume");
+            let fleet = sim.freight_fleet();
+            assert_eq!(of(&fleet, Vehicle::Cart).units, 8);
+            assert_eq!(of(&fleet, Vehicle::Truck).units, store - 8);
+        }
+        if both_out && !cart_home && of(&fleet, Vehicle::Cart).stage.is_none() {
+            assert_eq!(
+                sim.get(cutter).room,
+                shed.depot,
+                "the driver brings the cart to the depot before handing it back"
+            );
+            cart_home = true;
+        }
+        if sim.s.freight_trips.is_empty()
+            && sim
+                .s
+                .orders
+                .iter()
+                .filter(|o| o.part == market.part)
+                .all(|o| o.filled.is_some())
+        {
+            break;
+        }
+    }
+    for e in &tale {
+        println!(
+            "  m{} {} {}/{}: {}",
+            e.time, sim.s.data.people[e.actor].name, e.system, e.kind, e.detail
+        );
+    }
+    assert!(both_out, "the truck and the cart are on the road at once");
+    assert!(sim.s.freight_trips.is_empty(), "both vehicles are home");
+    assert!(
+        sim.s
+            .orders
+            .iter()
+            .filter(|o| o.part == market.part)
+            .all(|o| o.filled.is_some() && o.batch == 0)
+    );
+    assert_eq!(
+        sim.stock(shed.shelf, shed.part),
+        8,
+        "the cart's 8 bags are in the bin"
+    );
+    assert_eq!(sim.stock(market.cabinet, market.part), 0);
+    assert_eq!(
+        sim.s.stats.restocked, store as u64,
+        "no bag lost or doubled"
+    );
+    let delivered = |who: Id| {
+        tale.iter()
+            .find(|e| e.actor == who && e.kind == "deliver")
+            .unwrap_or_else(|| panic!("{who} delivers"))
+            .detail
+            .clone()
+    };
+    assert!(delivered(cutter).contains("utility cart"));
+    assert!(delivered(clerk).contains("depot truck"));
+    assert!(cart_home, "the cart returned to the depot");
+    sim.check();
+}
+
+/// Only the market's hand comes. The truck takes the market's whole order and
+/// still has room, so the shed's waiting bags ride along: the truck serves the
+/// market, comes back by the depot and drives on up the shed lane. The shed's
+/// own hands are not sent while its bags are aboard, and a save on either
+/// side of the depot keeps the shed's load with the truck.
+#[test]
+fn a_truck_with_room_takes_the_waiting_shed_order_on_by_the_depot() {
+    let (mut sim, market, shed, store) = two_shops_short();
+    let clerk = arrive_for_salt(&mut sim, &market);
+    let truck = sim.freight_truck().unwrap();
+    let spare = store - freight::TRUCK_BATCH;
+    assert_eq!(
+        (truck.driver, truck.market, truck.units),
+        (Some(clerk), market.station, freight::TRUCK_BATCH)
+    );
+    let aboard = truck.then.expect("the shed's bags ride along");
+    assert_eq!((aboard.shop, aboard.units), (shed.station, spare.min(8)));
+    let routes = sim.freight_routes();
+    assert_eq!(routes[0].serving, Some(Vehicle::Truck));
+    assert_eq!(
+        (routes[1].serving, routes[1].next),
+        (None, Some(Vehicle::Truck))
+    );
+    assert!(routes[1].waiting(), "the shed still waits for its turn");
+    assert!(
+        sim.order_offer(sim.station_keeper(&shed).unwrap())
+            .is_none(),
+        "nobody walks for bags already on the truck"
+    );
+    sim.check();
+
+    let mut tale = vec![];
+    let mut told = 0;
+    let (mut back_with_load, mut on_to_shed) = (false, false);
+    let start = sim.s.clock.now;
+    for minute in start + 1..=start + 600 {
+        sim.advance(minute);
+        freight_events(&sim, &mut told, &mut tale);
+        let Some(truck) = sim.freight_truck() else {
+            break;
+        };
+        if !back_with_load
+            && truck.stage == Some(FreightStage::Returning)
+            && truck.market == market.station
+        {
+            back_with_load = true;
+            assert!(
+                sim.stock(market.shelf, market.part) > 0,
+                "the market was served first"
+            );
+            let (state, agents) = sim.snapshot();
+            sim = Sim::restore(state, agents).expect("returning with the shed's bags");
+            assert_eq!(
+                sim.freight_truck().unwrap().then.map(|d| d.units),
+                Some(aboard.units)
+            );
+        }
+        if !on_to_shed
+            && truck.stage == Some(FreightStage::Outbound)
+            && truck.market == shed.station
+        {
+            on_to_shed = true;
+            assert_eq!(truck.driver, Some(clerk), "the same driver goes on");
+            assert_eq!(truck.units, aboard.units);
+            assert_eq!(
+                sim.stock(shed.shelf, shed.part),
+                0,
+                "nothing in the bin before the truck"
+            );
+            let (state, agents) = sim.snapshot();
+            sim = Sim::restore(state, agents).expect("driving on to the shed");
+            assert_eq!(sim.freight_truck().unwrap().units, aboard.units);
+        }
+        if on_to_shed && sim.s.freight_trips.is_empty() {
+            break;
+        }
+    }
+    for e in &tale {
+        println!(
+            "  m{} {} {}/{}: {}",
+            e.time, sim.s.data.people[e.actor].name, e.system, e.kind, e.detail
+        );
+    }
+    assert!(
+        back_with_load && on_to_shed,
+        "the truck detoured by the depot to the shed"
+    );
+    assert!(tale.iter().any(|e| e.kind == "shared"));
+    assert!(tale.iter().any(|e| e.kind == "detour"));
+    assert_eq!(sim.stock(shed.shelf, shed.part), aboard.units);
+    assert!(
+        sim.s
+            .orders
+            .iter()
+            .filter(|o| o.part == market.part)
+            .all(|o| o.filled.is_some() && o.batch == 0)
+    );
+    assert_eq!(
+        sim.s.stats.restocked, store as u64,
+        "every bag reached a shelf"
+    );
+    let shed_delivery = tale
+        .iter()
+        .find(|e| {
+            e.kind == "deliver"
+                && matches!(e.payload, Payload::Supply { to, .. } if to == shed.station)
+        })
+        .expect("the shed's bags are delivered");
+    assert_eq!(shed_delivery.actor, clerk);
+    assert!(sim.s.freight_trips.is_empty());
+    sim.check();
+}
+
+#[test]
+fn freight_preview_reaches_both_legs_of_the_shared_load() {
+    let mut sim = Sim::freight_routes_scene(42);
+    let mut saw_waiting = false;
+    let mut returning_with_load = false;
+    for minute in 1..=2 * 1440 {
+        sim.advance(minute);
+        let truck = sim.freight_truck().unwrap();
+        if truck.stage == Some(FreightStage::Outbound) && truck.then.is_some() {
+            saw_waiting |= sim.freight_routes().iter().any(FreightRoute::waiting);
+        }
+        if truck.stage == Some(FreightStage::Returning) && truck.then.is_some() {
+            returning_with_load = true;
+        }
+        if returning_with_load
+            && truck.stage == Some(FreightStage::Outbound)
+            && truck.pier == truck.market
+        {
+            assert!(saw_waiting, "the first drive shows the other shop waiting");
+            assert!(truck.units > 0, "the truck reaches the shed road loaded");
+            return;
+        }
+    }
+    panic!("the preview never reached the loaded truck on the shed road");
 }

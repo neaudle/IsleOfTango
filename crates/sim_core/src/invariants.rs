@@ -176,7 +176,7 @@ impl Sim {
         );
         cmp("upkeep", s.upkeep == c.upkeep);
         cmp("orders", s.orders == c.orders);
-        cmp("freight truck", s.freight_trip == c.freight_trip);
+        cmp("freight vehicles", s.freight_trips == c.freight_trips);
         cmp(
             "stats",
             format!("{:?}", s.stats) == format!("{:?}", c.stats),
