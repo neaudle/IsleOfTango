@@ -19,6 +19,7 @@ mod kenney;
 mod landmark;
 mod lights;
 mod navigation;
+mod finder;
 mod observer;
 mod panel;
 mod pip;
@@ -68,6 +69,8 @@ struct View {
     options: [bool; 11],
     event: Option<u64>,
     event_back: Vec<u64>,
+    finder: finder::Finder,
+    peek: Option<finder::Target>,
     navigation: std::collections::VecDeque<navigation::Stop>,
     story_room: Option<usize>,
     story_order: Option<u64>,
@@ -108,6 +111,8 @@ impl Default for View {
             ],
             event: None,
             event_back: Vec::new(),
+            finder: Default::default(),
+            peek: None,
             navigation: Default::default(),
             story_room: None,
             story_order: None,
@@ -496,6 +501,78 @@ fn capture(
     {
         eprintln!("Capture timed out after {CAPTURE_LIMIT_SECS} seconds; exiting with an error.");
         exit.write(AppExit::error());
+        return;
+    }
+    if args.iter().any(|s| s == "--capture-finder") {
+        let Some(ren) = feed.data.people.iter().position(|p| p.name == "Ren Aras") else {
+            exit.write(AppExit::error());
+            return;
+        };
+        let path = match *frame {
+            1 => {
+                *stamp = feed.view.minute;
+                panel::select(&mut v, &feed, ren);
+                v.follow = true;
+                v.zoom = 36.;
+                v.span = 36.;
+                v.aim = location(&feed, ren);
+                v.focus = v.aim;
+                finder::open(&mut v);
+                v.finder.query = "paz mo".to_owned();
+                None
+            }
+            35 => Some("target/finder-search.png"),
+            45 => {
+                let Some(target @ finder::Target::Resident(id)) = finder::first_match(&feed, "paz mo") else {
+                    exit.write(AppExit::error());
+                    return;
+                };
+                if feed.data.people[id].name != "Paz Moss" {
+                    exit.write(AppExit::error());
+                    return;
+                }
+                v.finder.open = false;
+                finder::apply(&mut v, &feed, &mut watch, target, finder::Action::Inspect);
+                None
+            }
+            75 => {
+                if v.selected != ren || !v.follow || v.peek.and_then(finder::Target::resident) != Some(feed.view.focus.0) {
+                    exit.write(AppExit::error());
+                    return;
+                }
+                Some("target/finder-inspect.png")
+            }
+            86 => {
+                let Some(target @ finder::Target::Place(id)) = finder::first_match(&feed, "co-op shop") else {
+                    exit.write(AppExit::error());
+                    return;
+                };
+                if feed.data.rooms[id].key != "reach-co-op-shop" {
+                    exit.write(AppExit::error());
+                    return;
+                }
+                finder::apply(&mut v, &feed, &mut watch, target, finder::Action::Locate);
+                None
+            }
+            120 => {
+                if !v.room.is_some_and(|id| feed.data.rooms[id].key == "reach-co-op-shop")
+                    || v.follow || v.peek.is_some() || feed.view.minute != *stamp
+                {
+                    exit.write(AppExit::error());
+                    return;
+                }
+                println!("Finder inspected Paz without leaving Ren, then located Co-op shop without advancing the clock");
+                Some("target/finder-locate.png")
+            }
+            135 => {
+                exit.write(AppExit::Success);
+                None
+            }
+            _ => None,
+        };
+        if let Some(path) = path {
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+        }
         return;
     }
     if args.iter().any(|s| s == "--capture-view-history") {
@@ -1092,7 +1169,7 @@ fn control(
         watch.auto = false;
     }
     let rot = Quat::from_rotation_y(v.yaw);
-    if !v.keyboard {
+    if !v.keyboard && !v.finder.open {
         use KeyCode::*;
         if keys.just_pressed(Space) {
             let _ = feed
@@ -1105,10 +1182,14 @@ fn control(
         if keys.just_pressed(Backspace) {
             navigation::back(&mut v, &feed, &mut watch);
         }
-        if keys.just_pressed(KeyF) {
+        if keys.just_pressed(KeyF)
+            && !keys.any_pressed([ControlLeft, ControlRight, SuperLeft, SuperRight])
+        {
             navigation::remember(&mut v);
             v.ferry = None;
             v.room = None;
+            if let Some(finder::Target::Resident(id)) = v.peek.take() { v.selected = id; }
+            let _ = feed.input.try_send(Cmd::Select(v.selected));
             v.inspect = true;
             v.follow = true;
             v.zoom = v.zoom.min(38.);
@@ -1118,6 +1199,7 @@ fn control(
                 watch.auto = false;
             }
             v.inspect = false;
+            v.peek = None;
             v.ferry = None;
             v.room = None;
             v.follow = false;

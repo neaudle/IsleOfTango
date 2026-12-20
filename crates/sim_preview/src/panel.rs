@@ -242,11 +242,12 @@ fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
 }
 
 pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
-    if v.selected != i || !v.inspect || v.room.is_some() || v.ferry.is_some() {
+    if v.selected != i || !v.inspect || v.room.is_some() || v.ferry.is_some() || v.peek.is_some() {
         crate::navigation::remember(v);
     }
     v.ferry = None;
     v.room = None;
+    v.peek = None;
     v.selected = i;
     v.inspect = true;
     let _ = feed.input.try_send(Cmd::Select(i));
@@ -533,7 +534,7 @@ fn inspector_distinguishes_trying_a_hobby_from_having_adopted_it() {
     assert_eq!(hobby_trial(data, &resident), None);
 }
 
-fn focus(v: &mut View, p: Vec3, z: f32) {
+pub(crate) fn focus(v: &mut View, p: Vec3, z: f32) {
     v.follow = false;
     v.aim = p;
     v.zoom = z;
@@ -545,11 +546,12 @@ pub(crate) fn open_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32
     let Some(target) = feed.data.rooms.get(room) else {
         return;
     };
-    if v.room != Some(room) || span.is_some() {
+    if v.room != Some(room) || span.is_some() || v.peek.is_some() {
         crate::navigation::remember(v);
     }
     v.ferry = None;
     v.room = Some(room);
+    v.peek = None;
     v.inspect = true;
     v.follow = false;
     if let Some(span) = span {
@@ -738,6 +740,7 @@ fn watch_clock(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut crate::
         }
         back_view_button(ui, v, feed, watch);
         chart_button(ui, v);
+        finder::button(ui, v);
         ui.strong(calendar(f.minute));
         let active = f.speed != 0;
         if ui.button(if active { "Pause" } else { "Resume" }).clicked() {
@@ -839,6 +842,7 @@ pub fn panel(
                 }
                 back_view_button(ui, v, &feed, &mut watch);
                 chart_button(ui, v);
+                finder::button(ui, v);
                 ui.label(RichText::new("ISLE OF TANGO").strong().color(MINT));
                 ui.separator();
                 ui.strong(calendar(f.minute));
@@ -1011,9 +1015,10 @@ pub fn panel(
             events(ctx, v, &feed)
         }
         if v.inspect {
-            inspect(ctx, v, &feed)
+            inspect(ctx, v, &feed, &mut watch)
         }
     }
+    finder::show(ctx, v, &feed, &mut watch);
     if !v.quiet_ui && v.span > 3000. {
         let p = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Background,
@@ -1661,19 +1666,44 @@ fn inspect_ferry(ui: &mut egui::Ui, v: &mut View, feed: &Feed, s: &ferry::Sailin
     }
 }
 
-fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed) {
+pub(crate) fn finder_activity(act: Act) -> &'static str {
+    match act {
+        Act::Work | Act::Assist => "Working",
+        Act::Travel => "Traveling",
+        Act::Eat => "Eating",
+        Act::Talk => "Talking",
+        Act::Sleep => "Sleeping",
+        Act::Personal => "Leisure",
+        _ => "Between activities",
+    }
+}
+
+fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     let d = &feed.data;
     let f = &feed.view;
     egui::SidePanel::right("detail").default_width(320.).min_width(300.).show(ctx,|ui|{
-ui.horizontal(|ui|{ui.heading("Inspect");if ui.button("Close").clicked(){v.inspect=false}});
+ui.horizontal(|ui| {
+    ui.heading("Inspect");
+    finder::button(ui, v);
+    if ui.button("Close").clicked() {
+        v.inspect = false;
+        if v.peek.take().is_some() { let _ = feed.input.try_send(Cmd::Select(v.selected)); }
+    }
+});
 egui::ScrollArea::vertical().show(ui,|ui|{
-if let Some(s) = v.ferry.and_then(|id| feed.fleet.live.get(&id)) { inspect_ferry(ui,v,feed,s); return; }
-egui::ComboBox::from_id_salt("pick").selected_text(&d.people[v.selected].name).show_ui(ui,|ui|{
-for p in &d.people{if ui.selectable_label(p.id==v.selected,&p.name).clicked(){select(v,feed,p.id)}}});
-if let Some(j)=v.room{
+if v.peek.is_none() && let Some(s) = v.ferry.and_then(|id| feed.fleet.live.get(&id)) { inspect_ferry(ui,v,feed,s); return; }
+if v.peek.is_some() { ui.weak("Inspecting without moving the camera"); }
+let room = match v.peek {
+    Some(finder::Target::Place(id)) => Some(id),
+    Some(finder::Target::Resident(_)) => None,
+    None => v.room,
+};
+if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
 let trail = d.settlements.iter().any(|town| town.trail.as_ref() == Some(&r.key));
-if ui.button(if trail { "Frame trail stop" } else { "Frame room" }).clicked(){focus(v,center(r),52.);}
+if ui.button(if trail { "Frame trail stop" } else { "Frame room" }).clicked() {
+    finder::apply(v, feed, watch, finder::Target::Place(j), finder::Action::Locate);
+}
 if trail {
     let approach = &d.rooms[r.parent];
     let distance = d.leg(r.parent, j).points().windows(2)
@@ -1736,7 +1766,7 @@ for p in d.people.iter().filter(|p| p.home == j) {
     ui.weak(format!("Home of {}", p.name));
 }
 return}
-let i = v.selected;
+let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
 ui.heading(&p.name);
 if f.focus.0 != i {
@@ -1790,14 +1820,19 @@ ui.add(egui::ProgressBar::new(
     ((f.visual_time() - a.start as f64) / (a.end - a.start).max(1) as f64).clamp(0., 1.) as f32
 ));
 ui.horizontal_wrapped(|ui| {
-    let mut follow = v.follow;
-    if ui.checkbox(&mut follow, "Follow").changed() {
-        crate::navigation::remember(v);
-        v.follow = follow;
+    if v.peek.is_some() {
+        if ui.button("Follow").clicked() {
+            finder::apply(v, feed, watch, finder::Target::Resident(i), finder::Action::Follow);
+        }
+    } else {
+        let mut follow = v.follow;
+        if ui.checkbox(&mut follow, "Follow").changed() {
+            crate::navigation::remember(v);
+            v.follow = follow;
+        }
     }
     if ui.button("Locate").clicked() {
-        crate::navigation::remember(v);
-        focus(v, location(feed, i), 32.);
+        finder::apply(v, feed, watch, finder::Target::Resident(i), finder::Action::Locate);
     }
     if let Some((s, _)) = feed.fleet.passenger(i)
         && ui.button("Inspect ferry").clicked()

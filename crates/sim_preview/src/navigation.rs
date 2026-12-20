@@ -20,6 +20,7 @@ pub(crate) struct Stop {
     tilt: f32,
     selected: usize,
     room: Option<usize>,
+    peek: Option<crate::finder::Target>,
     ferry: Option<Crossing>,
     follow: bool,
     inspect: bool,
@@ -40,6 +41,7 @@ impl Stop {
             tilt: v.tilt,
             selected: v.selected,
             room: v.room,
+            peek: v.peek,
             ferry: v.ferry,
             follow: v.follow,
             inspect: v.inspect,
@@ -54,6 +56,10 @@ impl Stop {
         let has_resident = self.selected < people;
         v.selected = if has_resident { self.selected } else { 0 };
         v.room = self.room.filter(|&id| id < rooms);
+        v.peek = self.peek.filter(|target| match *target {
+            crate::finder::Target::Resident(id) => id < people,
+            crate::finder::Target::Place(id) => id < rooms,
+        });
         v.ferry = self.ferry.filter(|&trip| live(trip));
         // An ended sailing falls back to its saved resident. A deleted room or
         // unavailable resident leaves a free camera at the saved location.
@@ -99,8 +105,9 @@ pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
         |trip| feed.fleet.live.contains_key(&trip),
     );
     watch.auto = false; // do not immediately replace the requested view with a News cut
-    if !feed.view.poses.is_empty() && v.room.is_none() && v.inspect {
-        let _ = feed.input.try_send(Cmd::Select(v.selected));
+    if !feed.view.poses.is_empty() && v.inspect {
+        let id = v.peek.and_then(crate::finder::Target::resident).unwrap_or(v.selected);
+        let _ = feed.input.try_send(Cmd::Select(id));
     }
     true
 }

@@ -62,6 +62,7 @@ Controls:
   Space         start or pause the island
   Right arrow   step one minute while paused
   Backspace     return to the previous camera view
+  Ctrl/⌘+F      find a resident or place
   W A S D       pan the camera; middle mouse drag also pans
   Q / E         turn the camera
   Up / Down     tilt the camera
@@ -105,6 +106,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-roads            top-down road map (target/roads.png)
   --capture-chart            the island chart (target/chart.png)
   --capture-view-history     resident → room → Back; save three target/view-history-*.png frames
+  --capture-finder           search, inspect and locate; save three target/finder-*.png frames
   --boat-assist              start from Tess’s seed-42 breakdown at South Shoals
   --boat-assist-control      use the same breakdown with no ready boats at the slip
   --capture-news             the news feed with the auto-camera (target/news.png)

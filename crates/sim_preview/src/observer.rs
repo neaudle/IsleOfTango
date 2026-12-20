@@ -171,7 +171,9 @@ fn go(v: &mut View, feed: &Feed, who: usize) {
     v.inspect = true;
     v.follow = true;
     v.zoom = 30.;
-    let _ = feed.input.try_send(Cmd::Select(who));
+    if v.peek.and_then(crate::finder::Target::resident).is_none() {
+        let _ = feed.input.try_send(Cmd::Select(who));
+    }
 }
 
 pub fn ui(
