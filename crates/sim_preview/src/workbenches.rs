@@ -7,8 +7,9 @@
 //! between them is the kernel's own `Payload::Haul`.
 //!
 //! Nothing here is decided in the preview. A station's worker is the
-//! resident the kernel has at that duty in that room; the hand-over-hand pull
-//! or the splice is drawn only for them, only while they are there. The
+//! resident the kernel has at that duty in that room (at the loft, only while
+//! there is cable on the pegs to pull); the hand-over-hand pull or the splice
+//! is drawn only for them, only while they are there. The
 //! staged material shows only while the stock exists, and a stopped station
 //! says why from the same reading the kernel asks its fetches on
 //! (`Sim::bench_waiting_on`).
@@ -127,16 +128,21 @@ pub fn read(s: &Sim) -> Vec<Bench> {
                 .filter(|p| p.job == room)
                 .map(|p| p.id)
                 .collect();
-            let worker = staff.iter().copied().find(|&i| {
-                let a = s.get(i);
-                a.act == Act::Work && a.room == room && a.duty == Some(duty)
-            });
             let (stock_kg, full_kg) = match spec.trade {
                 // What the yard has salvaged and not yet hauled; the yard
                 // stops gathering at ten harvests' worth (`FIELD_FULL`).
                 Trade::CableStand => (stock.gathered, resource.take * 10),
                 Trade::NetLoft => (stock.stored, resource.storage_capacity.unwrap_or(900)),
             };
+            // A shift's duty is picked without looking at the store
+            // (`Sim::pick_duty`), so a net maker can be on the nets duty with
+            // no cable on the pegs. The frame cannot be pulled then: it reads
+            // as stopped, not as worked with nothing on it.
+            let workable = spec.trade != Trade::NetLoft || stock_kg > 0;
+            let worker = staff.iter().copied().filter(|_| workable).find(|&i| {
+                let a = s.get(i);
+                a.act == Act::Work && a.room == room && a.duty == Some(duty)
+            });
             let waiting = match spec.trade {
                 Trade::NetLoft => staff
                     .iter()
@@ -649,8 +655,11 @@ pub fn capture_feed(seed: u64, shot: &str) -> Option<Feed> {
             .resources
             .iter()
             .position(|r| r.key == "salvaged-cable")?;
+        // The store and the yard's pile are empty and the salvage site is
+        // picked clean, so no haul refills the pegs before the shift.
         state.resources[cable].stored = 0;
         state.resources[cable].gathered = 0;
+        state.resources[cable].source = 0;
         sim = Sim::restore(state, agents).ok()?;
     }
     for minute in (0..=14 * 1440).step_by(5) {
@@ -721,4 +730,24 @@ fn a_cooperative_without_cable_stops_its_net_frame_and_says_why() {
     assert!(status.contains(name.as_str()), "{status}");
     let (_, status) = caption(&sim.state().data, yard);
     assert!(status.contains("no salvaged cable"), "{status}");
+}
+
+#[test]
+fn the_stopped_frame_scene_is_reached_on_a_working_day() {
+    // The `workbench-net-waiting` capture: a shift at the cooperative with no
+    // cable shows the frame stopped, even with a net maker on the nets duty.
+    let feed = capture_feed(42, "net-waiting").expect("net-waiting is reached");
+    let loft = feed
+        .view
+        .workbenches
+        .iter()
+        .find(|b| b.trade == Trade::NetLoft)
+        .unwrap();
+    assert!(loft.worker.is_none());
+    assert!((8 * 60..17 * 60).contains(&(feed.view.minute % 1440)));
+    let (_, status) = caption(&feed.data, loft);
+    assert!(
+        status.starts_with("Frame stopped") || status.contains("is bringing"),
+        "{status}"
+    );
 }
