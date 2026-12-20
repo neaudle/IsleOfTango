@@ -831,6 +831,7 @@ mod resident_life_story {
             kind: "choose".into(),
             detail: String::new(),
             parents: vec![],
+            links: vec![],
             system: "utility".into(),
             outcome: Outcome::Fine,
         }
@@ -847,6 +848,7 @@ mod resident_life_story {
             kind: "failed".into(),
             detail: "the stove was cold".into(),
             parents: vec![],
+            links: vec![],
             system: "activity".into(),
             outcome: Outcome::of("activity", "failed"),
         }
@@ -958,6 +960,7 @@ mod resident_life_story {
                 kind: kind.into(),
                 detail: String::new(),
                 parents: vec![],
+                links: vec![],
                 system: "social".into(),
             });
         };
