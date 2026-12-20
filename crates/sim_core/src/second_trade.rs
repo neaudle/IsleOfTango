@@ -321,6 +321,9 @@ impl Sim {
                 return;
             }
             let (shifts, mended, opened) = (t.shifts, t.mended.len(), t.opened);
+            // The trade's turning points hang off the trade alone, not off
+            // whatever the worker last happened to do.
+            self.edit(worker).cause = 0;
             let returned = self.log(
                 worker,
                 "work",
@@ -379,6 +382,9 @@ impl Sim {
             return;
         };
         let tool = self.thing(gear.serial).unwrap().name;
+        // The gear may wear past half days after the season ended: the
+        // opening still follows from that ending, not the worker's last act.
+        self.edit(worker).cause = 0;
         let opened = self.log(
             worker,
             "work",
