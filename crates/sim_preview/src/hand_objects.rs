@@ -173,20 +173,69 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
     use sim_core::{Sim, VILLAGE};
     use std::sync::Arc;
 
+    const SERIAL: u32 = 21;
+    const LAST_MINUTE: u64 = 4000;
+    let place_of = |sim: &Sim| {
+        sim.things()
+            .iter()
+            .find(|r| r.serial == SERIAL)
+            .map(|r| r.place)
+    };
+
+    // Find drill 21's first cabinet-to-hand pickup made while both workshop
+    // drills exist, and the end of that carry, instead of pinning a resident or
+    // minute that shifts with population changes.
+    let drills_in_frame = |sim: &Sim| Frame::read(sim, 0).workshop_drills.len();
+    let mut scan = Sim::new(42, VILLAGE);
+    let mut previous = place_of(&scan);
+    let mut pickup = None;
+    let mut carry_end = None;
+    for minute in 1..=LAST_MINUTE {
+        scan.advance(minute);
+        let place = place_of(&scan);
+        match (pickup, previous, place) {
+            (None, Some(Place::Stored(cabinet)), Some(Place::Carried(holder)))
+                if drills_in_frame(&scan) == 2 =>
+            {
+                pickup = Some((minute, cabinet, holder));
+            }
+            (Some((_, _, holder)), Some(Place::Carried(was)), now)
+                if was == holder && now != Some(Place::Carried(holder)) =>
+            {
+                carry_end = Some((minute - 1, now));
+                break;
+            }
+            _ => {}
+        }
+        previous = place;
+    }
+    let (picked_at, cabinet, holder) = pickup.unwrap_or_else(|| {
+        panic!(
+            "drill {SERIAL} never went from a cabinet to a hand while both workshop drills \
+             existed by minute {LAST_MINUTE}"
+        )
+    });
+    let (last_carried, after) = carry_end.unwrap_or_else(|| {
+        panic!("drill {SERIAL} taken at minute {picked_at} was still carried at {LAST_MINUTE}")
+    });
+    let Some(Place::Stored(returned_to)) = after else {
+        panic!(
+            "drill {SERIAL} left the holder's hand at minute {} for {after:?}, not a cabinet",
+            last_carried + 1
+        )
+    };
+    let returned_at = last_carried + 1;
+    let partway = picked_at + (last_carried - picked_at) / 2;
+
     let mut sim = Sim::new(42, VILLAGE);
     let feed = Feed::at(42, 0);
-    let tao = feed
-        .data
-        .people
-        .iter()
-        .position(|p| p.name == "Tao Li")
-        .unwrap();
-    let kit = feed
+    let other = feed
         .data
         .people
         .iter()
         .position(|p| p.name == "Kit Snow")
-        .unwrap();
+        .filter(|&i| i != holder)
+        .unwrap_or_else(|| (0..feed.data.people.len()).find(|&i| i != holder).unwrap());
     let mut app = App::new();
     app.insert_resource(Walking(vec![false; feed.data.people.len()], Vec::new()))
         .insert_resource(feed)
@@ -195,37 +244,40 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
         .add_systems(Startup, build)
         .add_systems(Update, update);
 
-    let tao_grip = app.world_mut().spawn(Grip(tao)).id();
-    let kit_grip = app.world_mut().spawn(Grip(kit)).id();
+    let holder_grip = app.world_mut().spawn(Grip(holder)).id();
+    let other_grip = app.world_mut().spawn(Grip(other)).id();
     let mut drill_entity = None;
     for (minute, place) in [
-        (2245, Place::Stored(2)),
-        (2246, Place::Carried(tao)),
-        (2250, Place::Carried(tao)),
-        (2366, Place::Stored(2)),
+        (picked_at - 1, Place::Stored(cabinet)),
+        (picked_at, Place::Carried(holder)),
+        (partway, Place::Carried(holder)),
+        (returned_at, Place::Stored(returned_to)),
     ] {
         sim.advance(minute);
-        let frame = Frame::read(&sim, tao);
+        let frame = Frame::read(&sim, holder);
         let drill = frame
             .workshop_drills
             .iter()
-            .find(|r| r.serial == 21)
+            .find(|r| r.serial == SERIAL)
             .unwrap();
-        assert_eq!(drill.place, place);
-        let expected_parent = if place == Place::Carried(tao) {
-            assert!(matches!(
-                grip_pose(
-                    &app.world().resource::<Feed>().data,
-                    &frame.poses[tao],
-                    false
+        assert_eq!(drill.place, place, "drill {SERIAL} at minute {minute}");
+        let expected_parent = if place == Place::Carried(holder) {
+            assert!(
+                matches!(
+                    grip_pose(
+                        &app.world().resource::<Feed>().data,
+                        &frame.poses[holder],
+                        false
+                    ),
+                    Some(crate::activity::GripPose::Bench)
                 ),
-                Some(crate::activity::GripPose::Bench)
-            ));
-            Some(tao_grip)
+                "holder {holder} should grip drill {SERIAL} at the bench at minute {minute}"
+            );
+            Some(holder_grip)
         } else {
             None
         };
-        if minute == 2250 {
+        if minute == partway {
             assert_eq!(frame.workshop_drills.len(), 2);
         }
         assert_eq!(drill.left, 120);
@@ -241,12 +293,12 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
         )>();
         let (entity, _, visibility, parent, pieces) = drill_query
             .iter(app.world())
-            .find(|(_, prop, _, _, _)| prop.0 == 21)
+            .find(|(_, prop, _, _, _)| prop.0 == SERIAL)
             .unwrap();
         assert_eq!(*drill_entity.get_or_insert(entity), entity);
         assert_eq!(*visibility, Visibility::Inherited);
         assert!(!pieces.is_empty());
         assert_eq!(parent.map(ChildOf::parent), expected_parent);
-        assert!(app.world().get::<Children>(kit_grip).is_none());
+        assert!(app.world().get::<Children>(other_grip).is_none());
     }
 }
