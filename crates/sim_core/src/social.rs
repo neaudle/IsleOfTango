@@ -480,6 +480,9 @@ fn favor_contrast_changes_the_residents_choice() {
     }
     sim.edit(debtor).strain = 150;
     sim.edit(creditor).mood = 0;
+    // The decision loop normally dequeues the initiator before calling talk.
+    let end = sim.get(debtor).end;
+    assert!(sim.s.clock.queue.remove(&(end, debtor)));
     sim.talk(debtor, creditor);
     let bond = &sim.get(debtor).bonds[&creditor];
     let favor = bond.favor_event.unwrap();
