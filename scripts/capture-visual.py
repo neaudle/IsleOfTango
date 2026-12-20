@@ -117,6 +117,7 @@ SCENES = {
     # Composed by crates/sim_preview/src/landmark.rs `shot`.
     "lighthouse-arrival": (42, 5100, ["--capture-settlement", "light"], "town.png"),
     "lighthouse-wide": (42, 5100, ["--capture-settlement", "light", "wide"], "town.png"),
+    "alder-cut": (42, 650, ["--capture-settlement", "alder-cut"], "town.png"),
     # Kittiwake Island's own arrival shot: a low look across the water.
     "kittiwake-arrival": (42, 5100, ["--capture-settlement", "kittiwake"], "town.png"),
     # Matched calm/wind pair from the workshop follow camera: seed 42 minute

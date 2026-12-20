@@ -1,0 +1,15 @@
+key = "alder-pantry"
+name = "Alder pantry"
+town = "alder-cut"
+building = "alder-pantry"
+parent = "alder-road-yard"
+outdoor = false
+width = 20.0
+depth = 15.0
+portal = "door"
+private = false
+x = 19836.0
+y = -613.0
+z = 0.0
+capacity = 24
+temperature = 19

@@ -1,0 +1,32 @@
+key = "nessa-sill"
+
+[identity]
+name = "Nessa Sill"
+age = 38
+body = "human"
+role = "road grader mechanic"
+
+[place]
+home = "alder-sill-house"
+job = "alder-grader-shed"
+
+[personality]
+social = 29
+duty = 74
+community = 55
+trust = 13
+likes = "cooking"
+dislikes = "ruts left to freeze"
+
+[story]
+task = "set the grader blade"
+goal = "keep the road down to Lantern Bay clear"
+history = "Serviced the Bay quay winches alongside Lin Oka before moving uphill"
+memory = "Lin showed her which sack held the coarse salt"
+
+[relations]
+friend = "lin-oka"
+
+[craft]
+skill = "motors"
+hours = ["tide", "tide", "off"]

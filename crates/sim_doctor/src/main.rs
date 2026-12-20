@@ -9,7 +9,7 @@ sim_doctor: measure a simulated world and report behavioural findings
 
   cargo run --release -p sim_doctor -- --seed 42 --days 7 [--minutes 600]
       [--scenario baseline]
-      [--people 267] [--chunk 15] [--workers 1] [--stall-minutes 360]
+      [--people N] [--chunk 15] [--workers 1] [--stall-minutes 360]
       [--failure-loop 4] [--reversals 3] [--against earlier.json [--timings]]
       [--resident INDEX_OR_NAME | --watch INDEX_OR_NAME [--every 60]] [--json] [--check]
       [--peak-hunger 900] [--hungry-mornings 10] [--far-hungry-mornings 15]

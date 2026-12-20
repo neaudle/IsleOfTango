@@ -1,5 +1,7 @@
 use super::*;
 
+pub(crate) const BAY_MARKET_HOURS: std::ops::Range<Minute> = 420..1140;
+
 // Provisional local accounting units. Public services remain communal.
 impl Content {
     /// The proprietors of the Bay's three public counters.
@@ -22,7 +24,7 @@ impl Sim {
     pub fn specialty_shop_open(&self, room: Id) -> Option<bool> {
         self.s.data.specialty_proprietor(room)?;
         Some(if self.s.data.rooms[room].key == "bay-market" {
-            (420..1140).contains(&(self.s.clock.now % 1440))
+            BAY_MARKET_HOURS.contains(&(self.s.clock.now % 1440))
         } else {
             self.present[room]
                 .iter()

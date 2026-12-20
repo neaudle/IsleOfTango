@@ -1,0 +1,16 @@
+key = "alder-grader-shed"
+name = "Grader shed"
+town = "alder-cut"
+building = "alder-grader-shed"
+parent = "alder-road-yard"
+outdoor = false
+width = 46.0
+depth = 21.0
+portal = "door"
+private = false
+x = 19802.0
+y = -703.0
+z = 0.0
+capacity = 24
+temperature = 19
+domain = "craft"

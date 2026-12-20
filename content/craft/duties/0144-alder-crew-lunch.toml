@@ -1,0 +1,7 @@
+key = "alder-crew-lunch"
+room = "alder-kitchen"
+name = "Preparing crew lunch"
+line = "set out hot pottage at the crew table"
+stance = "bench"
+minutes = 100
+effort = 100

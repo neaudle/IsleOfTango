@@ -4,6 +4,40 @@
 use super::*;
 
 impl Sim {
+    /// Alder's regular pantry does not carry the coarse salt used in pottage.
+    pub(crate) fn alder_salt_needed(&self, i: Id) -> Option<Id> {
+        let home = self.s.data.people[i].home;
+        if self.s.data.rooms[home].town != "alder-cut" {
+            return None;
+        }
+        let salt = self.s.data.item_id("coarse-salt")?;
+        (self.stores_of(home, salt) == 0 && self.carried_count(i, salt) == 0).then_some(salt)
+    }
+
+    pub(crate) fn alder_salt_shop(&self, i: Id, local_shop: Id, minutes: Minute) -> Option<Id> {
+        let salt = Wanted::Item(self.alder_salt_needed(i)?);
+        if self.market_has_wanted(local_shop, std::slice::from_ref(&salt))
+            || self.get(i).money < self.price_of(&salt)
+            || self.personal_item_count(i) >= self.carried_capacity(i).max(4)
+        {
+            return None;
+        }
+        let data = &self.s.data;
+        let home_town = data.district(self.s.data.people[i].home);
+        let bay = data.index.towns[home_town].visit;
+        let market = data.objects[data.index.towns[bay].backup].room;
+        if self.specialty_shop_open(market) != Some(true)
+            || !self.market_has_wanted(market, &[salt])
+        {
+            return None;
+        }
+        let walk = self.walk_estimate(i, self.get(i).room, market)?;
+        let finish = self.s.clock.now % 1440 + walk + minutes;
+        economy::BAY_MARKET_HOURS
+            .contains(&finish)
+            .then_some(market)
+    }
+
     /// What the household would buy: whatever it found missing, then a staple
     /// or a store that has run out. Private to the household: it is what the
     /// kitchen says, not what the shelf holds.
@@ -91,7 +125,13 @@ impl Sim {
         if self.specialty_shop_open(here) == Some(false) {
             return format!("found {} shut", self.s.data.rooms[here].name);
         }
-        let list = self.shopping_list(i);
+        let mut list = self.shopping_list(i);
+        if self.s.data.rooms[here].key == "bay-market"
+            && let Some(salt) = self.alder_salt_needed(i)
+        {
+            list.retain(|want| !matches!(want, Wanted::Item(item) if *item == salt));
+            list.insert(0, Wanted::Item(salt));
+        }
         let mut bought = vec![];
         let mut missed = vec![];
         for w in list {
@@ -192,19 +232,81 @@ impl Sim {
             }
         }
         let _ = chore;
+        let shop = &self.s.data.rooms[here].name;
         if bought.is_empty() {
             format!(
-                "went to the shop and came away empty-handed ({})",
+                "went to {shop} and came away empty-handed ({})",
                 missed.join("; ")
             )
         } else if missed.is_empty() {
-            format!("bought {} at the shop", bought.join(", "))
+            format!("bought {} at {shop}", bought.join(", "))
         } else {
             format!(
-                "bought {} at the shop ({})",
+                "bought {} at {shop} ({})",
                 bought.join(", "),
                 missed.join("; ")
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nessa_walks_to_bay_for_salt() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let data = &sim.s.data;
+        let nessa = data
+            .people
+            .iter()
+            .position(|p| p.name == "Nessa Sill")
+            .unwrap();
+        let home = data.people[nessa].home;
+        let room = |key| data.rooms.iter().position(|r| r.key == key).unwrap();
+        let yard = room("alder-road-yard");
+        let pantry = room("alder-pantry");
+        let market = room("bay-market");
+        let salt = data.item_id("coarse-salt").unwrap();
+        let shelf = sim.shelf(market).unwrap();
+
+        let route = data.route_for(nessa, home, market).unwrap();
+        assert!(route.contains(&yard));
+        assert!(
+            data.rooms[yard].trail.len() > 2,
+            "expected the regional road"
+        );
+        assert_eq!(sim.stores_of(home, salt), 0);
+        assert!(!sim.market_has_wanted(pantry, &[Wanted::Item(salt)]));
+
+        let mut bought = false;
+        for now in (30..=7 * 1440).step_by(30) {
+            sim.advance(now);
+            bought |= sim.s.events.iter().any(|e| {
+                e.actor == nessa
+                    && e.room == market
+                    && e.kind == "bought"
+                    && matches!(e.payload, Payload::Item { item, container: Some(c), .. }
+                        if item == salt && c == shelf)
+            });
+            if bought && sim.stores_of(home, salt) > 0 {
+                break;
+            }
+        }
+        assert!(bought, "Nessa never bought salt at Lantern Bay Market");
+        assert!(
+            sim.stores_of(home, salt) > 0,
+            "the salt did not reach Sill House"
+        );
+
+        let mut control = Sim::new(42, VILLAGE);
+        control.edit(nessa).money = 10;
+        control.s.clock.now = 1140;
+        assert_eq!(control.alder_salt_shop(nessa, pantry, 20), None);
+        control.s.clock.now = 1020;
+        assert_eq!(control.alder_salt_shop(nessa, pantry, 20), Some(market));
+        control.s.container_inventory[shelf][salt].count = 0;
+        assert_eq!(control.alder_salt_shop(nessa, pantry, 20), None);
     }
 }

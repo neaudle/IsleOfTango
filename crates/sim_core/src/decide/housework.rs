@@ -164,9 +164,22 @@ impl Sim {
                     let Some(&room) = c.venue_room.get(local) else {
                         continue;
                     };
+                    if let Some(market) = self.alder_salt_shop(i, room, c.minutes) {
+                        let walk = self.travel_minutes(i, a.room, market);
+                        let back = self.travel_minutes(i, market, home);
+                        if a.hunger as u64 + walk + c.minutes + back + 90 <= 430 {
+                            all.push(ChoreOffer {
+                                chore: k,
+                                room: market,
+                                peer: None,
+                                score: 120 - walk as i32 / 4,
+                            });
+                            continue;
+                        }
+                    }
                     let list = self.shopping_list(i);
                     let Some(first) = list.first() else { continue };
-                    if data.rooms[room].key == "bay-market"
+                    if matches!(data.rooms[room].key.as_str(), "bay-market" | "alder-pantry")
                         && (self.specialty_shop_open(room) == Some(false)
                             || !self.market_has_wanted(room, &list))
                     {

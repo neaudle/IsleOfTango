@@ -243,6 +243,12 @@ impl Follow {
                         peer.as_deref().unwrap_or("a housemate")
                     ),
                     Some(c) => format!("pottered at {place}: set about {}", c.verb),
+                    None if plan
+                        .chore
+                        .is_some_and(|k| sim.s.data.chores[k].kind == "shop") =>
+                    {
+                        format!("went shopping at {place}")
+                    }
                     None => deed(plan.act, &place, peer.as_deref()),
                 };
                 let why = plan.why.as_ref().map(reasoning).unwrap_or_default();

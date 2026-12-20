@@ -94,10 +94,11 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
         let stem = path.rsplit('/').next().unwrap_or(path).to_string();
         kinds.entry(array).or_default().push((stem, table));
     }
+    let number = |name: &str| -> Option<u32> { name.split_once('-')?.0.parse().ok() };
     let mut kinds: BTreeMap<&str, Vec<Table>> = kinds
         .into_iter()
         .map(|(array, mut list)| {
-            list.sort_by(|a, b| a.0.cmp(&b.0));
+            list.sort_by(|a, b| number(&a.0).cmp(&number(&b.0)).then_with(|| a.0.cmp(&b.0)));
             (array, list.into_iter().map(|(_, t)| t).collect())
         })
         .collect();
@@ -240,6 +241,8 @@ mod tests {
         let table = assemble(&[
             ("rooms/x/0001-b.toml", "key=\"b\"\nparent=\"a\""),
             ("rooms/x/0000-a.toml", "key=\"a\"\nparent=\"a\""),
+            ("rooms/x/10000-d.toml", "key=\"d\"\nparent=\"a\""),
+            ("rooms/x/9999-c.toml", "key=\"c\"\nparent=\"a\""),
             ("bodies/0000-human.toml", "key=\"human\"\nname=\"human\""),
             (
                 "people/x/0000-p.toml",
@@ -250,6 +253,8 @@ mod tests {
         let rooms = table["rooms"].as_array().unwrap();
         assert_eq!(rooms[0]["key"].as_str(), Some("a"));
         assert_eq!(rooms[1]["parent"].as_integer(), Some(0));
+        assert_eq!(rooms[2]["key"].as_str(), Some("c"));
+        assert_eq!(rooms[3]["key"].as_str(), Some("d"));
         let p = &table["people"].as_array().unwrap()[0];
         assert_eq!(p["home"].as_integer(), Some(1));
         assert_eq!(p["job"].as_integer(), Some(0));

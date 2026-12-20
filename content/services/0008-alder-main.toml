@@ -1,0 +1,8 @@
+key = "alder-main"
+name = "crew table"
+location = "alder-kitchen"
+meals = ["kelp-pottage", "pantry-bread", "smoked-groundfish-roll"]
+supply = 1
+tables = [[-6.0, -4.0]]
+slots = 6
+minutes = 20

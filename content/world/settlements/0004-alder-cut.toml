@@ -1,0 +1,9 @@
+key = "alder-cut"
+name = "Alder Cut"
+origin_x = 19800.0
+center = "alder-road-yard"
+gather = "alder-kitchen"
+visit = "bay"
+primary = "alder-main"
+backup = "alder-reserve"
+full_slots = 6

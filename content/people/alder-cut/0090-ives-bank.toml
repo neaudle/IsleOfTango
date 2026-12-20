@@ -1,0 +1,32 @@
+key = "ives-bank"
+
+[identity]
+name = "Ives Bank"
+age = 47
+body = "human"
+role = "road crew cook"
+
+[place]
+home = "alder-bank-house"
+job = "alder-kitchen"
+
+[personality]
+social = 53
+duty = 66
+community = 72
+trust = 9
+likes = "gardening"
+dislikes = "boots on the kitchen bench"
+
+[story]
+task = "set out lunch for the road crew"
+goal = "keep a hot table for the uphill crew"
+history = "Opened the crew kitchen in the old road camp canteen"
+memory = "Nessa freed a grader stuck in the ditch"
+
+[relations]
+friend = "nessa-sill"
+
+[craft]
+skill = "broth"
+hours = ["day", "day", "off"]

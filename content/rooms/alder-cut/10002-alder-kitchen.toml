@@ -1,0 +1,15 @@
+key = "alder-kitchen"
+name = "Road crew kitchen"
+town = "alder-cut"
+building = "alder-kitchen"
+parent = "alder-road-yard"
+outdoor = false
+width = 24.0
+depth = 18.0
+portal = "door"
+private = false
+x = 19848.0
+y = -657.0
+z = 0.0
+capacity = 24
+temperature = 19

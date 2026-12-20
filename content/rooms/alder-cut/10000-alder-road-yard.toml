@@ -1,0 +1,15 @@
+key = "alder-road-yard"
+name = "Road yard"
+town = "alder-cut"
+building = "outside"
+parent = "bay-pier-walk"
+outdoor = true
+width = 36.0
+depth = 24.0
+portal = "trail"
+private = false
+x = 19800.0
+y = -650.0
+z = 0.0
+capacity = 24
+temperature = 11

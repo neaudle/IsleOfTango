@@ -182,7 +182,7 @@ mod tests {
         let mut sim = Sim::new(42, ISLAND);
         let original = Sim::new(42, VILLAGE);
         let data = &sim.s.data;
-        assert_eq!(data.people.len(), 267);
+        assert_eq!(data.people.len(), ISLAND);
         assert_eq!(
             data.people
                 .iter()
@@ -215,7 +215,7 @@ mod tests {
                 assert!(sim.household(p.home).len() <= PER_HOME);
             }
         }
-        assert_eq!(beds.len(), 178);
+        assert_eq!(beds.len(), 2 * VILLAGE);
         assert_eq!(
             data.objects.iter().map(|o| o.slots).collect::<Vec<_>>(),
             original
@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn civilian_expansion_allows_a_partial_household() {
         let sim = Sim::new(42, VILLAGE + 1);
-        assert_eq!(sim.s.data.people.len(), 90);
-        assert!(sim.s.data.people[89].friend < 90);
+        assert_eq!(sim.s.data.people.len(), VILLAGE + 1);
+        assert!(sim.s.data.people[VILLAGE].friend <= VILLAGE);
     }
 }

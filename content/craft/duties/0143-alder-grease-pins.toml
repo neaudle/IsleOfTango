@@ -1,0 +1,7 @@
+key = "alder-grease-pins"
+room = "alder-grader-shed"
+name = "Greasing the grader pins"
+line = "brushed grit off the grader pins and greased them"
+stance = "bench"
+minutes = 100
+effort = 100

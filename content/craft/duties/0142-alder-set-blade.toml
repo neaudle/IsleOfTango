@@ -1,0 +1,7 @@
+key = "alder-set-blade"
+room = "alder-grader-shed"
+name = "Setting the grader blade"
+line = "checked the blade pitch before the next road shift"
+stance = "bench"
+minutes = 100
+effort = 100
