@@ -123,7 +123,7 @@ pub fn groceries(feed: Res<Feed>, mut shown: Query<(&Grocery, &mut Visibility)>)
     for (grocery, mut vis) in &mut shown {
         let stocked = feed
             .view
-            .groceries
+            .stores
             .iter()
             .any(|&(c, i, n)| c == grocery.container && i == grocery.item && n > 0);
         vis.set_if_neq(if stocked {

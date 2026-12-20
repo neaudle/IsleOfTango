@@ -186,9 +186,13 @@ model carries one of them at most.
 broom, split stove wood, wash basin. Front row: cooking pot, mending kit,
 tarred twine, whetstone, tool oil, lye soap.
 
-These items exist in `content/items/equipment/` and `content/items/supplies/`,
-but the preview does not draw any of them yet: no code loads
-`models/tango/goods/`. Same rules as the food batch (one mesh, origin at the
+These items exist in `content/items/equipment/` and `content/items/supplies/`.
+`crates/sim_preview/src/household_goods.rs` sets them out in every home at
+true size: the pot on the stove's free left plate, the wood left of the stove
+(in front of it when a bed is in the way), the broom by the door, the basin on
+the floor by the wash stand, the soap on the stand, the mending box on the
+table, and the whetstone, twine and oiler on the shelf's empty top board.
+Each one shows only while the home's larder or cupboard holds that item. Same rules as the food batch (one mesh, origin at the
 floor centre, front on +Z, metallic 0, roughness 0.9, at most 150
 triangles). The pot, basin, twine and oiler are smooth-shaded 8- or 12-sided
 lathes; the rest is flat. Sizes are width x depth x height in metres, read

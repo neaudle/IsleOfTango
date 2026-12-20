@@ -14,6 +14,7 @@ mod finder;
 mod furniture;
 mod goods;
 mod hand_objects;
+mod household_goods;
 mod infra;
 mod interior;
 mod kenney;
@@ -286,7 +287,7 @@ fn main() {
             auto_create_primary_context: false,
             ..default()
         })
-        .add_systems(Startup, hand_objects::build)
+        .add_systems(Startup, (hand_objects::build, household_goods::build))
         .add_systems(
             Startup,
             (
@@ -324,7 +325,13 @@ fn main() {
                 (activity::carry, props::update_apron).chain(),
                 smoke::rise,
                 lights::shine,
-                (goods::stock, storage_scenes::groceries, wild::fruit_stock).chain(),
+                (
+                    goods::stock,
+                    storage_scenes::groceries,
+                    household_goods::stock,
+                    wild::fruit_stock,
+                )
+                    .chain(),
                 ambient::fly,
                 ambient::rain,
                 ambient::sway,

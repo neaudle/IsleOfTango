@@ -97,9 +97,10 @@ pub struct Frame {
     pub vessels: Vec<sim_core::ThingRecord>,
     pub bay_apron: sim_core::ApronStatus,
     pub bay_cargo: Vec<(u32, sim_core::Place, bool)>,
-    /// Groceries on hand in each container: (container, item, count), only
-    /// the stacks that are not empty.
-    pub groceries: Vec<(usize, usize, usize)>,
+    /// Groceries, household supplies and equipment on hand in each
+    /// container: (container, item, count), only the stacks that are not
+    /// empty, plus one entry per stored item thing.
+    pub stores: Vec<(usize, usize, usize)>,
     /// A forager's off-season trade, and the host tool worn past half now:
     /// (name, uses left, uses new).
     pub second_trade: Option<sim_core::SecondTrade>,
@@ -353,7 +354,7 @@ impl Frame {
                 .filter(|r| s.state().data.thing_kinds[r.kind].key == "dock-crate")
                 .map(|r| (r.serial, r.place, s.cargo_is_wet(r.serial)))
                 .collect(),
-            groceries: s
+            stores: s
                 .state()
                 .container_inventory
                 .iter()
@@ -365,10 +366,20 @@ impl Frame {
                         .enumerate()
                         .filter(move |&(item, stack)| {
                             stack.count > 0
-                                && items.get(item).is_some_and(|i| i.category == "grocery")
+                                && items.get(item).is_some_and(|i| {
+                                    matches!(
+                                        i.category.as_str(),
+                                        "grocery" | "supply" | "equipment"
+                                    )
+                                })
                         })
                         .map(move |(item, stack)| (container, item, stack.count))
                 })
+                // Equipment is kept as single things, each in one container.
+                .chain(s.things().iter().filter_map(|r| match (r.place, r.item) {
+                    (sim_core::Place::Stored(container), Some(item)) => Some((container, item, 1)),
+                    _ => None,
+                }))
                 .collect(),
             vessels: s
                 .things()
