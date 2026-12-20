@@ -218,3 +218,11 @@ fn tango_models_tools() {
 fn tango_models_skiff() {
     check_within(&[("skiff.glb", [2.7, 0.95, 5.2])], 400);
 }
+
+/// The Lantern Bay depot truck, scripts/blender-depot-truck.py: width (mirror
+/// to mirror) x height (roof lantern) x length, origin on the road under the
+/// middle of the truck, cab facing +Z, under 800 triangles.
+#[test]
+fn tango_models_depot_truck() {
+    check_within(&[("harbor/depot_truck.glb", [2.1, 2.08, 4.4])], 800);
+}

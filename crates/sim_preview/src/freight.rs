@@ -18,47 +18,21 @@ pub(crate) fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
     let block = meshes.add(Cuboid::default());
     let wheel = meshes.add(Cylinder::new(0.46, 0.33));
     let paint = materials.add(color(0x326866));
-    let cream = materials.add(color(0xe7d6a9));
-    let glass = materials.add(color(0x354e52));
     let rubber = materials.add(color(0x272a2a));
     let wood = materials.add(color(0xaf7842));
+    // The authored truck (scripts/blender-depot-truck.py) is in metres with its
+    // origin on the road and the cab facing +Z; its open bed floor is at
+    // 1.06 m, under the cargo crates below.
+    let model = server.load("models/tango/harbor/depot_truck.glb#Scene0");
     commands
         .spawn((Truck, Transform::default(), Visibility::Hidden))
         .with_children(|truck| {
-            for (pos, size, material) in [
-                ([0., 0.72, 0.], [2.1, 0.45, 4.4], &paint),
-                ([0., 1.32, 0.9], [2.04, 1.1, 1.8], &paint),
-                ([0., 1.92, 0.9], [2.12, 0.16, 1.85], &cream),
-                ([0., 1.57, 1.81], [1.7, 0.49, 0.03], &glass),
-                ([-1.03, 1.56, 0.9], [0.035, 0.44, 1.3], &glass),
-                ([1.03, 1.56, 0.9], [0.035, 0.44, 1.3], &glass),
-                ([0., 0.98, -1.06], [2.06, 0.18, 2.15], &wood),
-                ([-1.01, 1.08, -1.07], [0.12, 0.37, 2.23], &paint),
-                ([1.01, 1.08, -1.07], [0.12, 0.37, 2.23], &paint),
-                ([0., 1.08, -2.13], [2., 0.37, 0.13], &paint),
-                ([-0.73, 1.1, 1.82], [0.3, 0.22, 0.07], &cream),
-                ([0.73, 1.1, 1.82], [0.3, 0.22, 0.07], &cream),
-            ] {
-                truck.spawn((
-                    Mesh3d(block.clone()),
-                    MeshMaterial3d(material.clone()),
-                    Transform::from_translation(pos.into()).with_scale(size.into()),
-                ));
-            }
-            for x in [-1.04, 1.04] {
-                for z in [-1.46, 1.16] {
-                    truck.spawn((
-                        Mesh3d(wheel.clone()),
-                        MeshMaterial3d(rubber.clone()),
-                        Transform::from_xyz(x, 0.46, z)
-                            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                    ));
-                }
-            }
+            truck.spawn((SceneRoot(model), Transform::default()));
             for (slot, (x, z)) in [(-0.47, -0.48), (0.47, -0.48), (0., -1.42)]
                 .into_iter()
                 .enumerate()
