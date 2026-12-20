@@ -77,7 +77,7 @@ General flags:
   --minute M                 start at simulated minute M (default 5060)
   --force-rain               draw rain even when the weather is dry
   --force-snow               draw rain or snow as snow even when it is warm
-  --force-wind KMH           draw the sea, its whitecaps and the surf for this wind speed
+  --force-wind KMH           draw the sea, surf, windsock and settlement grass for this wind speed
   --plain                    no rain streaks; with --capture-resident also survey light and no labels
   --no-flora                 skip the generated shrub and grass patches
   --no-models                skip the scattered kit models (rocks, bushes, flowers)

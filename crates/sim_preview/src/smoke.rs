@@ -161,18 +161,35 @@ pub fn build(
 /// The way the wind carries smoke, in the preview's ground plane. The sea's
 /// whitecap streaks (`water::update`) follow the same direction.
 pub(crate) fn drift(feed: &Feed) -> Vec2 {
-    let from = feed.view.seas.iter().flatten().next().map(|s| s.from);
-    let (east, south) = match from {
-        Some("N") => (0., -1.),
-        Some("NE") => (1., -1.),
-        Some("E") => (1., 0.),
-        Some("SE") => (1., 1.),
-        Some("S") => (0., 1.),
-        Some("SW") => (-1., 1.),
-        Some("W") => (-1., 0.),
-        Some("NW") => (-1., -1.),
-        _ => (-1., 0.),
-    };
+    sector_drift(sector(feed))
+}
+
+/// The compass sector the wind blows from, as an index into
+/// N, NE, E, SE, S, SW, W, NW; a west wind when no sea reports one.
+pub(crate) fn sector(feed: &Feed) -> usize {
+    const FROM: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    feed.view
+        .seas
+        .iter()
+        .flatten()
+        .next()
+        .and_then(|s| FROM.iter().position(|&f| f == s.from))
+        .unwrap_or(6)
+}
+
+/// Where a wind from sector `k` carries things, in the ground plane (x east,
+/// z south).
+pub(crate) fn sector_drift(k: usize) -> Vec2 {
+    let (east, south) = [
+        (0., -1.),
+        (1., -1.),
+        (1., 0.),
+        (1., 1.),
+        (0., 1.),
+        (-1., 1.),
+        (-1., 0.),
+        (-1., -1.),
+    ][k % 8];
     -Vec2::new(east, south).normalize_or_zero()
 }
 

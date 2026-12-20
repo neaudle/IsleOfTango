@@ -40,6 +40,7 @@ mod terrain;
 mod water;
 mod why;
 mod wild;
+mod wind_grass;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
@@ -280,6 +281,7 @@ fn main() {
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(plugins)
         .add_plugins(water::WaterPlugin)
+        .add_plugins(wind_grass::WindGrassPlugin)
         .add_plugins(cc0::Cc0Plugin)
         .add_plugins(kenney::KenneyPlugin)
         .add_plugins(EguiPlugin::default())
@@ -287,7 +289,14 @@ fn main() {
             auto_create_primary_context: false,
             ..default()
         })
-        .add_systems(Startup, (hand_objects::build, household_goods::build))
+        .add_systems(
+            Startup,
+            (
+                hand_objects::build,
+                household_goods::build,
+                wind_grass::build,
+            ),
+        )
         .add_systems(
             Startup,
             (
@@ -351,6 +360,7 @@ fn main() {
             (
                 water::update,
                 props::move_floats,
+                wind_grass::blow,
                 infra::glow,
                 landmark::shine,
                 show_activity,

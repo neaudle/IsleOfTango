@@ -87,6 +87,12 @@ SCENES = {
     "lighthouse-wide": (42, 5100, ["--capture-settlement", "light", "wide"], "town.png"),
     # Kittiwake Island's own arrival shot: a low look across the water.
     "kittiwake-arrival": (42, 5100, ["--capture-settlement", "kittiwake"], "town.png"),
+    # Matched calm/wind pair from the workshop follow camera: seed 42 minute
+    # 9480 blows 47 km/h from the east. Beach rye round the Workshop lies
+    # over westward, pale, with gusts sweeping it, except in the building's
+    # lee; `--force-wind 0` is the same place in still air (crates/sim_preview/src/wind_grass.rs).
+    "wind-workshop": (42, 9480, ["--capture-resident", "39"], "resident.png"),
+    "wind-workshop-calm": (42, 9480, ["--capture-resident", "39", "--force-wind", "0"], "resident.png"),
     # Matched windy shoreline pair: same seed, minute, span and a forced
     # 60 km/h wind (`--force-wind` changes only the drawn sea). At Storm Cape
     # the breakers gather on the projecting rocks east of the Cape rocks room

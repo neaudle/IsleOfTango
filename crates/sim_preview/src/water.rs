@@ -472,7 +472,7 @@ mod tests {
     }
 }
 
-/// `--force-wind KMH` sets the wind the sea shows, for matched captures of
+/// `--force-wind KMH` sets the wind the sea, windsock and grass show, for matched captures of
 /// the same minute in a blow; the kernel's weather is untouched.
 fn forced_wind() -> Option<f32> {
     static FORCED: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
