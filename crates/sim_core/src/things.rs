@@ -94,6 +94,21 @@ pub struct Loan {
     pub due: Minute,
     #[serde(default)]
     pub asked: u8,
+    /// Set when a workplace tool is signed out of its cabinet for a day at
+    /// the far site (`tool_checkout.rs`); it comes back through the cabinet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trip: Option<FieldTrip>,
+}
+
+/// A workplace tool out at the far site: where it was taken, what it has
+/// cut there, and the uses spent on the way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldTrip {
+    pub field: Id,
+    /// Uses left when it left the cabinet.
+    pub uses_out: i32,
+    /// Kilograms cut with it on this checkout.
+    pub cut: u32,
 }
 
 /// The state of the workshop's loose-headed sledge while it is being refitted.

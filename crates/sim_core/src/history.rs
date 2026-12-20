@@ -536,12 +536,16 @@ impl History {
         self.count_day(e);
         if let Payload::Postcard { thing, .. }
         | Payload::Workshop { thing, .. }
-        | Payload::SledgeRefit { thing, .. } = &e.payload
+        | Payload::SledgeRefit { thing, .. }
+        | Payload::ToolCheckout { thing, .. } = &e.payload
         {
             let mark = Mark::of(e);
             if mark.is_some()
                 || !self.objects.contains_key(thing)
-                || matches!(e.payload, Payload::SledgeRefit { .. })
+                || matches!(
+                    e.payload,
+                    Payload::SledgeRefit { .. } | Payload::ToolCheckout { .. }
+                )
             {
                 let m = Moment {
                     time: e.time,

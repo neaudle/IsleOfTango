@@ -46,6 +46,7 @@ mod supply;
 mod surge;
 mod things;
 mod tides;
+mod tool_checkout;
 mod tool_lesson;
 mod visits;
 mod voyage;
@@ -74,7 +75,9 @@ pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
 pub use surge::ApronStatus;
-pub use things::{FaultKind, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, ThingRecord};
+pub use things::{
+    FaultKind, FieldTrip, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, ThingRecord,
+};
 pub use tides::{SeaState, TideState};
 pub use tool_lesson::{ToolLesson, ToolLessonSession};
 pub use visits::VisitMoment;

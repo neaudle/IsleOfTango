@@ -308,7 +308,7 @@ impl Provider for Shift {
         "work"
     }
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
+        let (i, p) = (cx.i, cx.p);
         // Out of season, a shift open at the second trade comes first.
         if let Some(host) = sim.second_shift_open(i) {
             out.add(Need::Purpose, Work, host, cx.work, None);
@@ -317,17 +317,7 @@ impl Provider for Shift {
         // A day at the far site is only for someone who can last it: fed well
         // enough for the walk out, the shift and the walk back, and home
         // before dark. Otherwise the shift is at the workplace.
-        let site = sim
-            .field_trip(i, p.job)
-            .filter(|&field| {
-                let out = sim.travel_minutes(i, a.room, field);
-                let back = sim.travel_minutes(i, field, p.home);
-                a.hunger as u64 + out + 100 + back < 420
-                    && now % 1440 + out + 100 + back < 19 * 60
-                    && !(matches!(sim.s.data.rooms[field].portal, Portal::Sea)
-                        && sim.bulletin_warns_of_sea(i, out + 100 + back))
-            })
-            .unwrap_or(p.job);
+        let site = sim.field_day(i, None).unwrap_or(p.job);
         out.add(Need::Purpose, Work, site, cx.work, None);
     }
 }
@@ -1273,6 +1263,9 @@ impl Sim {
         }
         if let Some(plan) = self.refit_plan(i) {
             return standing(crate::workshop::REFIT, plan);
+        }
+        if let Some(plan) = self.checkout_plan(i) {
+            return standing(crate::tool_checkout::CHECKOUT, plan);
         }
         let cx = self.context(i);
         let (a, p, now) = (cx.a, cx.p, cx.now);

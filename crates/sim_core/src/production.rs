@@ -83,6 +83,10 @@ impl Sim {
             {
                 return false;
             }
+            // A tool signed out for the far site is still the shelf's one.
+            if self.signed_out(output) {
+                return false;
+            }
             !self
                 .things_at(Place::Stored(container))
                 .into_iter()
@@ -234,6 +238,26 @@ impl Sim {
             && stock.source > 0
             && self.sea_closure(id).is_none())
         .then_some(r.field?)
+    }
+    /// The far site this resident can spend the next shift at, if they can
+    /// last the day: fed well enough for the walk out (by way of `via`, if
+    /// they stop there first), the shift and the walk back, and home before
+    /// dark.
+    pub(super) fn field_day(&self, i: Id, via: Option<Id>) -> Option<Id> {
+        let (a, p, now) = (self.get(i), &self.s.data.people[i], self.s.clock.now);
+        self.field_trip(i, p.job).filter(|&field| {
+            let out = match via {
+                Some(stop) => {
+                    self.travel_minutes(i, a.room, stop) + self.travel_minutes(i, stop, field)
+                }
+                None => self.travel_minutes(i, a.room, field),
+            };
+            let back = self.travel_minutes(i, field, p.home);
+            a.hunger as u64 + out + 100 + back < 420
+                && now % 1440 + out + 100 + back < 19 * 60
+                && !(matches!(self.s.data.rooms[field].portal, Portal::Sea)
+                    && self.bulletin_warns_of_sea(i, out + 100 + back))
+        })
     }
     #[cfg(test)]
     pub(super) fn work_supply_adjustment(&self, work: Id) -> i32 {
@@ -664,7 +688,15 @@ impl Sim {
             return;
         }
         let inventory = self.s.resources[j].stored;
-        let tool = self.best_tool(i, work, ItemAbilityKind::Harvest);
+        // A tool signed out of the cabinet for this trip is the one in hand.
+        let tool = self
+            .checked_out(i)
+            .filter(|&t| self.tool_ability(t, ItemAbilityKind::Harvest) > 0)
+            .or_else(|| {
+                // The sledge only cuts where it has been carried to.
+                self.best_tool(i, work, ItemAbilityKind::Harvest)
+                    .filter(|&t| self.get(i).room == work || !self.goes_to_the_field(t))
+            });
         let (kg, site, name, remaining, destination, service, tool) = {
             let resource = &self.s.data.resources[j];
             let reserve = if resource.edible {
@@ -710,6 +742,7 @@ impl Sim {
                 None => name,
             };
             let uses_remaining = self.wear_tool(i, t, 1);
+            self.note_field_cut(i, t, kg);
             (
                 Some(label),
                 Some(uses_remaining.max(0) as usize),

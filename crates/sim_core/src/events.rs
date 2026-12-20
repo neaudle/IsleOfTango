@@ -135,6 +135,17 @@ pub enum Payload {
         refit: Option<SledgeRefit>,
         room: Id,
     },
+    /// A workplace tool signed out of its cabinet for the far site, or
+    /// brought back to it. On the return, `cut` is what it cut out there and
+    /// `carried` the kilograms of that brought back for the store.
+    ToolCheckout {
+        thing: u32,
+        resource: Id,
+        field: Id,
+        uses_left: i32,
+        cut: u32,
+        carried: usize,
+    },
     Workshop {
         thing: u32,
         stage: WorkshopStage,

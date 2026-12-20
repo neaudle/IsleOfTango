@@ -692,7 +692,10 @@ impl Sim {
             self.start(i, Travel, next, d);
             return;
         }
-        if self.resume_refit(i, &plan) || self.start_workshop_step(i, &plan) {
+        if self.resume_refit(i, &plan)
+            || self.arrive_for_checkout(i, &plan)
+            || self.start_workshop_step(i, &plan)
+        {
             return;
         }
         // The walk to ask for a repair, or to collect one, has arrived.

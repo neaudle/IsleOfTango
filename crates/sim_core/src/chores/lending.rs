@@ -189,6 +189,7 @@ impl Sim {
                     since: now,
                     due: now + 2 * 1440,
                     asked: 0,
+                    trip: None,
                 }),
             );
             self.s.stats.lent += 1;

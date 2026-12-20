@@ -191,6 +191,7 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
             | ("vessel", "fault")
             | ("work", "dark")
             | ("sledge-refit", "handoff" | "resume" | "fit" | "deliver")
+            | ("tool-checkout", "checkout" | "return")
             | ("postcard" | "supply", "deliver") => Highlights,
             ("resources", "rough_seas") => {
                 if !rough_seas.insert(e.room) {

@@ -481,6 +481,7 @@ impl Sim {
                 since: now,
                 due: now + days * 1440,
                 asked: 0,
+                trip: None,
             }),
         );
         self.s.stats.lent += 1;
@@ -510,10 +511,14 @@ impl Sim {
         if self.get(from).room != room || !self.s.data.can_enter(to, room) {
             return None;
         }
+        // A tool signed out for the far site is not passed on in the room.
         let holds = |sim: &Sim, i: Id| {
             sim.carried_things(i).into_iter().find(|&t| {
                 sim.item_of(t)
                     .is_some_and(|item| item.work_room == Some(job))
+                    && sim
+                        .thing(t)
+                        .is_none_or(|r| r.loan.is_none_or(|l| l.trip.is_none()))
             })
         };
         if holds(self, to).is_some() {
@@ -568,6 +573,11 @@ impl Sim {
             let Some(r) = self.things.record(t) else {
                 continue;
             };
+            // A tool signed out for the far site goes back through the
+            // cabinet on its own walk (`tool_checkout.rs`), not on the way out.
+            if r.loan.is_some_and(|l| l.trip.is_some()) {
+                continue;
+            }
             if self.item_of(t).and_then(|x| x.work_room) != Some(room) {
                 continue;
             }
