@@ -43,7 +43,19 @@ Game main after six published landings or two hours with changes waiting.
 
 A `Validation: {"scenario":[CRATE, TARGET, TEST]}` line becomes exactly
 `cargo test -p CRATE <TARGET selector> TEST -- --exact` on the pushed commit.
-Fill all three fields from the test itself, not from a template:
+Generate the line rather than typing it. This reads the source and does not
+build anything:
+
+```text
+python scripts/test-path.py FUNCTION_NAME
+```
+
+It prints one ready-to-paste line for each target that compiles the test. If
+it prints nothing, Validation will not find the test either. A test such as
+`watch_layout_leaves_the_subject_camera_story_and_full_panel_options_unchanged`
+sits directly in `panel.rs`, outside `mod tests`, so its path is
+`panel::watch_layout_…`. Neither the bare name nor `panel::tests::…` matches.
+If you fill the fields by hand, take each one from the test itself:
 
 - **CRATE** is the package that owns the test file. A test under
   `crates/sim_preview/src/` is `sim_preview`, not `sim_cli`.
