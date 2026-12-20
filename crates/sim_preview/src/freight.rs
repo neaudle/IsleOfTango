@@ -11,9 +11,7 @@ use super::{
     scene::{color, world},
 };
 use bevy::prelude::*;
-use sim_core::{
-    Act, Event, FreightRoute, FreightStage, FreightTruck, Id, MissedFreight, Payload, Vehicle,
-};
+use sim_core::{Act, FreightRoute, FreightStage, FreightTruck, Id, Vehicle};
 
 #[derive(Component)]
 pub(crate) struct Truck(Vehicle);
@@ -549,27 +547,13 @@ fn show_load(children: &Children, crates: &mut CrateQuery, load: &[(usize, usize
     }
 }
 
-pub(crate) fn salt_pickup<'a>(frame: &Frame, miss: &'a MissedFreight) -> Option<&'a Event> {
-    let event = miss.pickup.as_ref()?;
-    let Payload::Supply { from, to, part, .. } = event.payload else {
-        return None;
-    };
-    (miss.delivery.is_none()
-        && frame.poses.get(event.actor).is_some_and(|pose| {
-            pose.order.is_some_and(|trip| {
-                (trip.from, trip.to, trip.part, trip.lifted) == (from, to, part, event.time)
-            })
-        }))
-    .then_some(event)
-}
-
 pub(crate) fn show_salt_hand_load(
     feed: Res<Feed>,
     mut load: Query<(&mut Transform, &mut Visibility), With<SaltHandLoad>>,
 ) {
     let frame = &feed.view;
     let courier = frame.missed_freight.as_ref().and_then(|miss| {
-        let pickup = salt_pickup(frame, miss)?;
+        let pickup = sim_preview::incidents::salt_pickup(miss, |who| frame.poses.get(who)?.order)?;
         let by_vehicle = frame.freight.iter().any(|truck| {
             truck.driver == Some(pickup.actor)
                 && (truck.order == Some(miss.order)

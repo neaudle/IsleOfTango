@@ -1,0 +1,61 @@
+use super::show_incident_target;
+use crate::{View, bridge::Feed};
+use bevy_egui::egui;
+use sim_preview::incidents::{Target, road_story};
+
+pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View) -> bool {
+    let Some(road) = road_story(&feed.view.freight, &feed.view.events) else {
+        return false;
+    };
+    let data = &feed.data;
+    ui.push_id(("road recovery", road.story.id), |ui| {
+        if let Some((truck, stop)) = road
+            .stalled
+            .and_then(|truck| truck.recovery.map(|stop| (truck, stop)))
+        {
+            ui.strong("Depot truck breakdown");
+            ui.label(format!(
+                "The {} is waiting for {} bags of salt on the road to {}.",
+                data.rooms[truck.market].name, truck.units, data.rooms[stop.stop].name
+            ));
+            ui.horizontal_wrapped(|ui| {
+                if let Some(target) = road.story.target
+                    && ui
+                        .link(format!(
+                            "Follow the truck with {}",
+                            data.people[stop.driver].name
+                        ))
+                        .clicked()
+                {
+                    show_incident_target(view, feed, target, 70.);
+                }
+                if let Some(helper) = stop.responder
+                    && ui
+                        .link(format!("Follow {}", data.people[helper].name))
+                        .clicked()
+                {
+                    show_incident_target(view, feed, Target::Resident(helper), 70.);
+                }
+            });
+        } else if let Some(outcome) = road.outcome {
+            ui.strong("Depot truck recovered");
+            ui.label(format!(
+                "{} {}",
+                data.people[outcome.actor].name, outcome.detail
+            ));
+            if let Some(target) = road.story.target {
+                let label = match target {
+                    Target::Resident(who) => {
+                        format!("Follow the truck with {}", data.people[who].name)
+                    }
+                    Target::Place(room) => format!("Visit {}", data.rooms[room].name),
+                };
+                if ui.link(label).clicked() {
+                    show_incident_target(view, feed, target, 70.);
+                }
+            }
+        }
+    });
+    ui.separator();
+    true
+}

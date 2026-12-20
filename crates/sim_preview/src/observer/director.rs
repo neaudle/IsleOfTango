@@ -173,13 +173,12 @@ impl Director {
         let newest = frame.events.first().map(|e| e.id);
         if self.scanned != newest {
             self.scanned = newest;
-            self.candidates = news::filter_stories(
-                &frame.events,
-                Some(news::Section::Highlights),
-                frame.missed_freight.as_ref().map(|miss| miss.order),
-            )
-            .map(|(_, e)| e.clone())
-            .collect();
+            self.candidates =
+                news::filter_stories(&frame.events, Some(news::Section::Highlights), |event| {
+                    sim_preview::incidents::salt_owns_event(frame.missed_freight.as_ref(), event)
+                })
+                .map(|(_, e)| e.clone())
+                .collect();
             if let Some(miss) = &frame.missed_freight {
                 let stage = miss
                     .serving

@@ -12,6 +12,7 @@ pub(crate) mod browse;
 pub(crate) mod chronicle;
 mod director;
 mod news;
+mod road_story;
 mod salt_story;
 mod shot;
 mod watchlist;
@@ -440,6 +441,19 @@ fn show(v: &mut View, feed: &Feed, angle: Angle) {
     }
 }
 
+fn show_incident_target(
+    v: &mut View,
+    feed: &Feed,
+    target: sim_preview::incidents::Target,
+    zoom: f32,
+) {
+    use sim_preview::incidents::Target;
+    match target {
+        Target::Resident(who) => go(v, feed, who),
+        Target::Place(room) => crate::panel::open_room(v, feed, room, Some(zoom)),
+    }
+}
+
 fn go(v: &mut View, feed: &Feed, who: usize) {
     crate::navigation::remember(v);
     v.ferry = None;
@@ -642,37 +656,17 @@ pub fn ui(
                         }
                         ui.separator();
                     }
-                    if matches!(watch.news_filter, None | Some(Section::Highlights))
-                        && let Some(truck) = f.freight.iter().find(|t| t.stage == Some(sim_core::FreightStage::Stalled))
-                        && let Some(stop) = truck.recovery
-                    {
-                        ui.push_id(("road recovery", truck.order), |ui| {
-                            ui.strong("Depot truck breakdown");
-                            ui.label(format!("The {} is waiting for {} bags of salt on the road to {}.",
-                                d.rooms[truck.market].name, truck.units, d.rooms[stop.stop].name));
-                            ui.horizontal_wrapped(|ui| {
-                                if ui.link(format!("Follow the truck with {}", d.people[stop.driver].name)).clicked() {
-                                    go(v, &feed, stop.driver);
-                                }
-                                if let Some(helper) = stop.responder
-                                    && ui.link(format!("Follow {}", d.people[helper].name)).clicked()
-                                {
-                                    go(v, &feed, helper);
-                                }
-                            });
-                        });
-                        ui.separator();
-                    }
                     let mut incident_shown = false;
-                    if let Some(miss) = &f.missed_freight
-                        && matches!(watch.news_filter, None | Some(Section::Highlights))
-                    {
-                        salt_story::show(ui, &feed, v, miss);
-                        ui.separator();
-                        incident_shown = true;
+                    if matches!(watch.news_filter, None | Some(Section::Highlights)) {
+                        incident_shown |= road_story::show(ui, &feed, v);
+                        if let Some(miss) = &f.missed_freight {
+                            salt_story::show(ui, &feed, v, miss);
+                            ui.separator();
+                            incident_shown = true;
+                        }
                     }
                     let mut previous = None;
-                    for (section, e) in news::filter_stories(&f.events, watch.news_filter, f.missed_freight.as_ref().map(|miss| miss.order)) {
+                    for (section, e) in news::filter_stories(&f.events, watch.news_filter, |event| sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)) {
                         if previous != Some(section) {
                             if previous.is_some() {
                                 ui.separator();
