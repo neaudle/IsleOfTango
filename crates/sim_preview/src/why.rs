@@ -44,6 +44,9 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
         }
         Act::Personal => {
             match o.why.as_ref().map(|why| why.provider.as_str()) {
+                Some(sim_core::table_game::OFFER) => {
+                    return format!("play noughts and crosses {at}");
+                }
                 Some(sim_core::ecology::HUNT) => return format!("take the licensed hunt {at}"),
                 Some(sim_core::ecology::RETURN) => return "bring the hare home for supper".into(),
                 _ => {}

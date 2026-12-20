@@ -44,6 +44,7 @@ mod storefront;
 mod streams;
 mod style;
 mod surf;
+mod table_game;
 #[cfg(test)]
 mod tango_models;
 mod terrain;
@@ -386,6 +387,22 @@ fn main() {
         }
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = arg_after(&given, "--capture-table-game") {
+        use sim_core::table_game::TableStatus;
+        let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
+        let found = (4..=8 * 1440).step_by(4).find(|&minute| {
+            sim.advance(minute);
+            sim.table_game().is_some_and(|game| match stage {
+                "turn" => game.status == TableStatus::Playing && game.last_move.is_some(),
+                "winner" => matches!(game.status, TableStatus::Won { .. }),
+                _ => false,
+            })
+        });
+        let Some(minute) = found else {
+            eprintln!("Table game scene {stage} was not reached");
+            std::process::exit(1);
+        };
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-clinic") {
         let mut sim = sim_core::Sim::clinic_scene(seed, stage == "closed");
         let start = sim.state().clock.now;
@@ -647,6 +664,7 @@ fn main() {
                 wind_grass::build,
                 work_tools::build,
                 workbenches::build,
+                table_game::build,
             ),
         )
         .add_systems(
@@ -729,7 +747,13 @@ fn main() {
             )
                 .chain(),
         )
-        .add_systems(Update, feedback::capture.after(capture))
+        .add_systems(
+            Update,
+            (
+                feedback::capture.after(capture),
+                table_game::show.after(control),
+            ),
+        )
         .add_systems(
             Update,
             (
@@ -1777,6 +1801,7 @@ fn capture(
         }
         return;
     }
+    let table_shot = arg_after(&args, "--capture-table-game").is_some();
     let room = arg_after(&args, "--capture-room")
         .or(cart_room)
         .and_then(|s| {
@@ -1791,6 +1816,11 @@ fn capture(
                 .flatten()
         })
         .or_else(|| bench_learner.map(|i| feed.view.poses[i].room))
+        .or_else(|| {
+            table_shot
+                .then(|| feed.view.table_game.map(|game| game.room))
+                .flatten()
+        })
         .or_else(|| {
             arg_after(&args, "--capture-clinic")?;
             feed.view.clinic.as_ref().map(|clinic| clinic.room)
@@ -1904,6 +1934,9 @@ fn capture(
             v.aim = bench_learner
                 .and_then(|i| activity::station(&feed, i).map(|(at, _, _)| at))
                 .unwrap_or_else(|| center(&feed.data.rooms[j]));
+            if table_shot {
+                v.aim = table_game::point(&feed.data, j, Vec3::Y * 1.25);
+            }
             v.focus = v.aim;
             v.zoom = if arg_after(&args, "--capture-clinic").is_some() {
                 37.
@@ -2575,6 +2608,9 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         let at = center + Vec3::new(angle.cos(), 0., angle.sin()) * 2.5;
         return (at, Some(f64::from(angle + std::f32::consts::PI)), false);
     }
+    if let Some((at, heading)) = table_game::seat(feed, i) {
+        return (at, Some(heading), false);
+    }
     let t = progress(f, a);
     if let Some((point, heading, walking)) = a.seat.and_then(|slot| d.dining_pose(a.room, slot, t))
     {
@@ -2756,7 +2792,9 @@ fn animate(
         let p_ = &d.people[i];
         let modelled = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten());
         let relay = modelled.is_some() && cast::is_relay_crawler(p_);
-        let settle = dining_settle(&feed, a);
+        let settle = table_game::seated(&feed, i)
+            .map(|_| 1.)
+            .or_else(|| dining_settle(&feed, a));
         let (pitch, h) = match a.act {
             _ if relay || walking || settle.is_some() => (0.0, 0.0),
             _ if salvaging => (0., 0.),
@@ -2826,6 +2864,7 @@ fn animate(
             {
                 0.
             }
+            Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
             Act::Eat | Act::Rest => -1.32,

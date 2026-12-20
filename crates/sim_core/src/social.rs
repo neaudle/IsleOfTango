@@ -6,7 +6,10 @@ impl Sim {
         }
         let a = self.get(j);
         let now = self.s.clock.now;
-        matches!(a.act, Personal | Rest | Work)
+        !self
+            .table_game()
+            .is_some_and(|g| g.status.live() && g.players.contains(&Some(j)))
+            && matches!(a.act, Personal | Rest | Work)
             && !(a.errand.is_some() && a.partner.is_some())
             && a.end > now
             && now > a.last_chat + 105

@@ -227,7 +227,10 @@ fn stories_for(
             ("visit", "arrived") => Arrivals,
             ("housing" | "freight" | "cart-assembly" | "cart-method" | "hunting", _)
             | ("nature", "observed") => Highlights,
-            ("supply", "drive") => Highlights,
+            ("supply", "drive")
+            | (sim_core::table_game::OFFER, "won" | "draw" | "unfinished" | "changed plans") => {
+                Highlights
+            }
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("weather", "ferry outlook") => Local,
             ("wash house", _) => Local,
@@ -381,7 +384,8 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         ("potluck" | "visit" | "harbor-help" | "boat-assist" | "hunting", _, _)
         | ("nature", "observed", _)
         | ("weather", "ferry outlook", _)
-        | ("wash house", _, _) => e.detail.clone(),
+        | ("wash house", _, _)
+        | (sim_core::table_game::OFFER, _, _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),

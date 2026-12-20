@@ -860,6 +860,8 @@ pub const SAVE_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct State {
+    #[serde(default)]
+    pub(super) table_games: table_game::TableGames,
     #[serde(default, skip_serializing_if = "clinic::Clinic::is_empty")]
     pub(super) clinic: clinic::Clinic,
     #[serde(default, skip_serializing_if = "transport::Transport::is_empty")]

@@ -409,6 +409,7 @@ impl Sim {
         }
         (
             State {
+                table_games: Default::default(),
                 clinic: Default::default(),
                 transport: transport::Transport::stocked(),
                 surfaces: vec![],

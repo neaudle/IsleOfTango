@@ -162,6 +162,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Bathhouse,
     &Copper,
     &Leisure,
+    &TableGame,
     &Festival,
     &Company,
     &Errands,
@@ -477,6 +478,25 @@ impl Provider for Leisure {
                 Personal,
                 town.gather,
                 60 + noise + p.social / 4,
+                None,
+            );
+        }
+    }
+}
+
+struct TableGame;
+impl Provider for TableGame {
+    fn name(&self) -> &'static str {
+        table_game::OFFER
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((room, appeal)) = sim.table_offer(cx.i) {
+            out.add(
+                Need::Play,
+                Personal,
+                room,
+                45 + cx.noise + cx.a.mood + appeal,
                 None,
             );
         }

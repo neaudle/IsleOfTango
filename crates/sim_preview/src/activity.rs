@@ -469,6 +469,20 @@ pub fn swing(
             } else {
                 0.0
             }
+        } else if let Some(slot) = crate::table_game::seated(&feed, *i) {
+            let game = feed.view.table_game.unwrap();
+            let remaining = game.deadline as f64 - feed.view.visual_time();
+            match game.status {
+                sim_core::table_game::TableStatus::Playing
+                    if slot == game.turn && *side > 0. && (0. ..=2.).contains(&remaining) =>
+                {
+                    -0.45 - 0.8 * (remaining as f32 * std::f32::consts::FRAC_PI_2).sin()
+                }
+                sim_core::table_game::TableStatus::Won { side: winner, .. } if slot == winner => {
+                    -0.4 - 0.9 * (now * 2.5).sin().max(0.)
+                }
+                _ => -0.38,
+            }
         } else if crate::props::salvage_at_ramp(&feed, *i).is_some() {
             // Both salvage arms keep their grip on the outboard rail.
             crate::props::SALVAGE_ARM_PITCH

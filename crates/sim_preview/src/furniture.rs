@@ -17,6 +17,7 @@ pub enum Kind<'a> {
     Annex(&'a [[f64; 2]]),
     Cafe {
         tables: &'a [[f64; 2]],
+        game_table: bool,
         capacity: usize,
     },
     Public,
@@ -31,6 +32,7 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
     if let Some(service) = d.objects.iter().find(|o| o.room == j) {
         Kind::Cafe {
             tables: &service.tables,
+            game_table: r.key == sim_core::table_game::VENUE,
             capacity: r.capacity,
         }
     } else if r.private && d.household_room(j) != j {
@@ -55,6 +57,7 @@ enum Item {
     Range,
     Shelf,
     Table(f32),
+    GameTable,
     Chair,
     Counter,
     Bench,
@@ -116,6 +119,8 @@ pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
 // The counter is also the origin for goods::build and activity::station.
 pub const CHAIR_CUSHION: f32 = 0.575;
 
+pub const GAME_TABLE: Vec2 = Vec2::new(12.4, 6.);
+
 pub const COUNTER: Vec2 = Vec2::new(8., 6.);
 
 pub const CLINIC_DESK: Vec2 = Vec2::new(6., -2.);
@@ -163,7 +168,17 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             }
             put(Shelf, Vec2::new(0., -z + 0.85), Vec2::Y);
         }
-        Kind::Cafe { tables, capacity } => {
+        Kind::Cafe {
+            tables,
+            capacity,
+            game_table,
+        } => {
+            if game_table {
+                put(GameTable, GAME_TABLE, Vec2::Y);
+                for sign in [-1., 1.] {
+                    put(Chair, GAME_TABLE + Vec2::X * sign * 2.1, Vec2::X * sign);
+                }
+            }
             put(Counter, COUNTER, Vec2::Y);
             put(Range, Vec2::new(COUNTER.x, z - 1.35), Vec2::NEG_Y);
             put(Shelf, Vec2::new(COUNTER.x + 4.65, z - 1.), Vec2::NEG_Y);
@@ -371,6 +386,19 @@ impl Piece {
                         block(c, x, y + 0.05 + h / 2., 0.05, 0.49, h, 0.58);
                         block(oak, x, y + 0.09 + h, 0.05, 0.52, 0.08, 0.6);
                     }
+                }
+            }
+            GameTable => {
+                for x in [-1.48, 1.48] {
+                    for z in [-0.92, 0.92] {
+                        block(oak, x, 0.41, z, 0.18, 0.82, 0.18);
+                    }
+                }
+                block(WOOD, 0., 0.88, 0., 3.45, 0.14, 2.24);
+                block(0x37434a, 0., 1.01, 0., 1.95, 0.12, 1.95);
+                for offset in [-0.305, 0.305] {
+                    block(0xc4aa83, offset, 1.074, 0., 0.035, 0.017, 1.83);
+                    block(0xc4aa83, 0., 1.074, offset, 1.83, 0.017, 0.035);
                 }
             }
             Table(w) => {
@@ -671,6 +699,7 @@ fn authored_appliances_keep_the_existing_kitchen_anchors() {
         Kind::Cafe {
             tables: &[],
             capacity: 24,
+            game_table: false,
         },
         Vec2::new(32., 20.),
     );

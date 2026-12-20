@@ -18,6 +18,7 @@ impl Sim {
     }
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
         let now = self.s.clock.now;
+        self.leave_table_game(i);
         self.pause_tool_lesson(i);
         let d = if act == Work {
             self.begin_tool_lesson(i, target).unwrap_or(d)
@@ -779,6 +780,13 @@ impl Sim {
             }
             return;
         }
+        if plan
+            .why
+            .as_ref()
+            .is_some_and(|why| why.provider == table_game::OFFER)
+        {
+            return self.take_table_seat(i, plan);
+        }
         if hunt {
             return self.begin_hunt(i, plan);
         }
@@ -994,6 +1002,7 @@ impl Sim {
             _ => unreachable!(),
         };
         self.start(i, plan.act, to, d);
+        self.note_table_break(i, &plan);
         if plan.act == Work {
             self.note_restored_ferry_use(i, to, to, true);
         }

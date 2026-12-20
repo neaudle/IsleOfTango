@@ -1107,6 +1107,15 @@ pub fn panel(
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
+    if let Some(game) = f.table_game
+        && v.span < 90.
+        && crate::room_cutaway::framed_room(d, v, f.poses[v.selected].room) == Some(game.room)
+        && let Some(at) = project(crate::table_game::point(d, game.room, Vec3::Y * 3.1))
+    {
+        let (summary, detail) = crate::table_game::caption(d, game);
+        label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
+        label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
+    }
     if !v.quiet_ui && v.roads {
         let mut hover = None;
         let mut closest = 12.;

@@ -91,6 +91,7 @@ pub struct BayCargo {
 }
 
 pub struct Frame {
+    pub table_game: Option<sim_core::table_game::TableGame>,
     pub clinic: Option<sim_core::ClinicStatus>,
     pub drainage: Arc<sim_core::geography::Drainage>,
     pub surfaces: Vec<sim_core::Surface>,
@@ -608,6 +609,7 @@ impl Frame {
             }
         }
         Self {
+            table_game: s.table_game(),
             clinic: s.clinic_status(),
             drainage: s.drainage().clone(),
             surfaces: s.state().surfaces.clone(),
