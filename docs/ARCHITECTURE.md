@@ -121,10 +121,17 @@ Saving and loading the world.
 
 ### Resident lifecycle and remembrance
 
-Use `active_residents()` and `active_resident(id)` when choosing a new participant from the roster or a saved relationship. Room occupants already come from the occupancy index. History resolves names from the full roster. Today both roster queries include every saved resident.
+Keep a resident's ID even when they no longer take part in the simulation.
+History still needs to find their name and relationships. For a new action,
+use `active_residents()` or `active_resident(id)`; for an old event, look up
+the ID in the full roster instead.
 
-1. **Make resident IDs survive roster changes.** Keep roster slots addressable and persist whether each resident takes part in play. Existing v3 saves should load with everyone active. Restore and audit must agree on who has wake-ups, occupancy, seats and travel reservations. Check both an existing save and a saved scene with an inactive resident in a middle slot. The inactive resident's name and historical relationships should still resolve, and the next day's community, household and workplace choices should skip them. Cover outstanding plans and commitments as well as fresh choices.
-2. **Resolve one loss and its aftermath.** Only enable the natural death scenario once the lifecycle transition can close or hand over active commitments. Use the item registry and holder records to account for personal belongings, loans and carried goods before and after the transition. Keep the memorial's time, venue and actual attendees in durable state. Let surviving housemates, friends and coworkers make their own choices, including declining to attend. Use an existing home or job for a lasting change and let the observer find it after the gathering ends. Compare with a matched scene that keeps the resident active. Resume around the loss and the gathering, and check names, attendance and item custody at the next shift.
+[Save restoration](../crates/sim_core/src/persistence.rs) rejects an inactive
+resident who still has an activity in progress. It leaves them in the roster
+but does not give them a wake-up, a place in a room or a travel reservation.
+When checking a lifecycle change, compare what happens before and after a
+save: the resident should still appear in old events, but should not take
+a seat or turn up for a new shift.
 
 ## Detail and presentation
 

@@ -247,6 +247,8 @@ impl Sim {
         let mut occupied = BTreeSet::new();
         s.clock.queue.clear();
         for (i, a) in agents.iter_mut().enumerate() {
+            // Keep the roster slot for old events, but don't restore an inactive
+            // resident to the schedule, room occupancy, or trip reservations.
             if !d.people[i].is_active() {
                 if a.act != Wake || a.start != 0 || a.seat.is_some() || a.partner.is_some() {
                     return Err(format!("inactive resident {i} has an activity in progress"));
