@@ -42,6 +42,10 @@ pub(super) struct FeederRepair {
     phase: Phase,
     opened: Minute,
     event: u64,
+    /// The outage that opened this repair: what every changed shift stands
+    /// on. Zero in older saves, which fall back to the latest stage.
+    #[serde(default)]
+    outage: u64,
 }
 
 impl FeederRepair {
@@ -137,7 +141,7 @@ impl Sim {
 
     fn feeder_news(&mut self, i: Id, sites: &Sites, kind: &str, part: Option<u32>, detail: String) {
         let previous = self.s.power.repair.event;
-        let event = self.log(
+        let event = self.log_caused(
             i,
             "power",
             kind,
@@ -148,9 +152,16 @@ impl Sim {
                 workshop: sites.workshop,
                 part,
             },
-            (previous != 0).then_some(previous).into_iter().collect(),
+            vec![
+                Cause::new(previous, Why::Follows)
+                    .place(sites.yard)
+                    .thing(part),
+            ],
         );
         self.s.power.repair.event = event;
+        if kind == "outage" {
+            self.s.power.repair.outage = event;
+        }
     }
 
     pub(crate) fn continue_power_repair(&mut self, i: Id) -> bool {
@@ -296,8 +307,15 @@ impl Sim {
                 )
             },
         );
-        // This is a consequence of the outage, not a prerequisite for the repair.
-        self.log(
+        // This is a consequence of the outage, not a prerequisite for the
+        // repair: it stands on the outage itself, at the dark Workshop.
+        let repair = &self.s.power.repair;
+        let outage = if repair.outage > 0 {
+            repair.outage
+        } else {
+            repair.event
+        };
+        self.log_caused(
             i,
             "power",
             "changed shift",
@@ -308,7 +326,7 @@ impl Sim {
                 workshop: sites.workshop,
                 part: None,
             },
-            vec![self.s.power.repair.event],
+            vec![Cause::new(outage, Why::Disrupted).place(sites.workshop)],
         );
     }
 

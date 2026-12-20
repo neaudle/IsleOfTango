@@ -12,6 +12,7 @@ fn freight_incident_targets() {
         peer: None,
         room: 2,
         parents: vec![],
+        links: Vec::new(),
         system: "freight".into(),
         kind: kind.into(),
         outcome: Outcome::Fine,

@@ -980,14 +980,19 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
             let mut gone = 0;
             for c in &causes {
                 match c {
-                    Link::Kept(p) => linked(ui, d, p, &mut go),
+                    Link::Kept(p, c) => {
+                        if let Some(why) = find::because(d, c) {
+                            ui.label(RichText::new(why).small().color(GOLD));
+                        }
+                        linked(ui, d, p, &mut go)
+                    }
                     Link::Gone(..) => gone += 1,
                 }
             }
             if gone > 0 {
                 let why = causes.iter().find_map(|c| match c {
                     Link::Gone(_, st) => Some(st.explain(since)),
-                    Link::Kept(_) => None,
+                    Link::Kept(..) => None,
                 });
                 ui.label(
                     RichText::new(format!(
@@ -1055,8 +1060,8 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
                 let ids: Vec<String> = c
                     .iter()
                     .map(|l| match l {
-                        Link::Kept(p) => format!("#{}", p.event),
-                        Link::Gone(p, _) => format!("#{p} (gone)"),
+                        Link::Kept(p, c) => format!("#{} ({:?})", p.event, c.why),
+                        Link::Gone(c, _) => format!("#{} ({:?}, gone)", c.event, c.why),
                     })
                     .collect();
                 if !ids.is_empty() {

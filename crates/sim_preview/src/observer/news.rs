@@ -493,6 +493,7 @@ mod tests {
             time: 820,
             id: 1,
             parents: vec![],
+            links: Vec::new(),
             system: "social".into(),
             kind: if accepted { "accepted" } else { "declined" }.into(),
             outcome: if accepted {

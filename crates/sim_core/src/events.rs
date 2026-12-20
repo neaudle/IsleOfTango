@@ -634,6 +634,12 @@ pub struct Event {
     pub system: String,
     #[serde(default, skip_serializing_if = "Outcome::is_fine")]
     pub outcome: Outcome,
+    /// What kind of evidence some of `parents` are, with the people, place,
+    /// thing and minute they carry (`causes.rs`). Every link's event is also
+    /// in `parents`; a parent without a link is [`Why::Recorded`]. Older saves
+    /// have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Cause>,
 }
 impl Sim {
     pub(super) fn log(
@@ -644,7 +650,49 @@ impl Sim {
         peer: Option<Id>,
         detail: String,
         payload: Payload,
+        parents: Vec<u64>,
+    ) -> u64 {
+        self.log_linked(i, system, kind, peer, detail, payload, parents, vec![])
+    }
+    /// Log an event whose causes are typed evidence. Each link's event joins
+    /// `parents` (so every reader of parents still sees it), and a link
+    /// without a minute takes its cause's own time from the ring.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn log_caused(
+        &mut self,
+        i: Id,
+        system: &str,
+        kind: &str,
+        peer: Option<Id>,
+        detail: String,
+        payload: Payload,
+        causes: Vec<Cause>,
+    ) -> u64 {
+        let mut parents = Vec::new();
+        let mut links = Vec::new();
+        for mut c in causes.into_iter().filter(|c| c.event > 0) {
+            if parents.contains(&c.event) {
+                continue;
+            }
+            parents.push(c.event);
+            if c.at.is_none() {
+                c.at = self.s.event(c.event).map(|e| e.time);
+            }
+            links.push(c);
+        }
+        self.log_linked(i, system, kind, peer, detail, payload, parents, links)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn log_linked(
+        &mut self,
+        i: Id,
+        system: &str,
+        kind: &str,
+        peer: Option<Id>,
+        detail: String,
+        payload: Payload,
         mut parents: Vec<u64>,
+        links: Vec<Cause>,
     ) -> u64 {
         let room = self.get(i).room;
         let cause = self.get(i).cause;
@@ -666,11 +714,12 @@ impl Sim {
             system: system.into(),
             detail,
             parents,
+            links,
         });
         if let Some(e) = s.events.back() {
             s.history.note(e);
         }
-        if s.events.len() > 4096 {
+        if s.events.len() > causes::RING {
             s.events.pop_front();
         }
         self.edit(i).cause = id;

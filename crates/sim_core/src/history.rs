@@ -19,7 +19,8 @@ const STEP: Minute = FADE / 4;
 const STEP_KEEP: i32 = 841;
 /// The same thing at the same place is one moment until this long has passed.
 const ECHO: Minute = 1440;
-const CHRONICLE_CAP: usize = 1024;
+/// The most moments the chronicle keeps.
+pub const CHRONICLE_CAP: usize = 1024;
 const KEEP: usize = 16;
 /// The lowest a resident's own feeling for a place can be pushed by routine trouble.
 const ROUTINE_FLOOR: i32 = -8;
@@ -1062,6 +1063,7 @@ mod tests {
             kind: kind.into(),
             detail: String::new(),
             parents: vec![],
+            links: Vec::new(),
             system: system.into(),
             outcome: Outcome::of(system, kind),
         }

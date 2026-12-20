@@ -482,6 +482,34 @@ mod tests {
         ]));
         assert!(actual[3].1 > actual[2].1);
         assert_eq!(kinds.last(), Some(&"work resumed"));
+        // Each stage follows the one before by type, and every changed shift
+        // stands on the outage itself at the dark Workshop, saved and resumed alike.
+        let outage = actual[0].0;
+        for w in actual.windows(2) {
+            let step = supplied.s.event(w[1].0).unwrap();
+            assert_eq!(step.cause(w[0].0).why, Why::Follows, "{}", step.kind);
+        }
+        let changed = |sim: &Sim| {
+            sim.s
+                .events
+                .iter()
+                .filter(|e| e.kind == "changed shift")
+                .map(|e| (e.id, e.actor, e.links.clone()))
+                .collect::<Vec<_>>()
+        };
+        let shifts = changed(&supplied);
+        assert!(!shifts.is_empty(), "the outage moved a shift");
+        assert_eq!(shifts, changed(&resumed));
+        for (id, _, _) in &shifts {
+            let c = supplied.s.event(*id).unwrap().cause(outage);
+            assert_eq!(c.why, Why::Disrupted);
+            assert!(c.place.is_some());
+            assert_eq!(c.at, supplied.s.event(outage).map(|e| e.time));
+            assert!(
+                supplied.chain(*id).0.contains(&outage),
+                "traced to the outage"
+            );
+        }
         let bo_duty = supplied.get(bo).duty.unwrap();
         assert!(workshop_powered_duty(&supplied.s.data.duties[bo_duty].key));
         let bo_duty = missing.get(bo).duty.unwrap();

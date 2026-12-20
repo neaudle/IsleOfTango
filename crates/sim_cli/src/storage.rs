@@ -175,6 +175,40 @@ mod tests {
     }
 
     #[test]
+    fn typed_cause_links_survive_save_and_older_saves_read_them_as_recorded() {
+        let mut sim = Sim::reach_repair_scene(42, true);
+        sim.advance(power::REPAIR_SCENE_MINUTE);
+        let shift = sim
+            .state()
+            .events
+            .iter()
+            .rev()
+            .find(|e| e.kind == "changed shift")
+            .expect("the feeder outage moved a shift")
+            .clone();
+        assert!(shift.links.iter().any(|c| c.why == Why::Disrupted));
+        let restored = load(&bytes(&sim)).unwrap();
+        assert_eq!(bytes(&sim), bytes(&restored));
+        assert_eq!(restored.state().event(shift.id).unwrap().links, shift.links);
+        assert_eq!(
+            Lookup::chain(&restored, shift.id),
+            Lookup::chain(&sim, shift.id)
+        );
+        // A save written before links existed loads with the same parents,
+        // each read as a plain recorded cause.
+        let mut legacy: serde_json::Value = serde_json::from_slice(&bytes(&sim)).unwrap();
+        for e in legacy[0]["events"].as_array_mut().unwrap() {
+            e.as_object_mut().unwrap().remove("links");
+        }
+        let legacy = load(&serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let old = legacy.state().event(shift.id).unwrap();
+        assert!(old.links.is_empty());
+        assert_eq!(old.parents, shift.parents);
+        assert!(old.causes().iter().all(|c| c.why == Why::Recorded));
+        assert_eq!(Lookup::status(&legacy, shift.id), causes::Status::Traced);
+    }
+
+    #[test]
     fn active_snapshot_rebuilds_occupancy_and_schedule() {
         let mut sim = Sim::new(42, VILLAGE);
         for minute in 1..=1440 {

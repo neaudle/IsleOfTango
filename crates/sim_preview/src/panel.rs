@@ -457,6 +457,7 @@ fn inspector_links_both_sides_of_completed_gifts_and_shared_meals() {
         kind: "gift".into(),
         detail: String::new(),
         parents: vec![20],
+        links: Vec::new(),
         system: "social".into(),
         outcome: Outcome::default(),
     });
@@ -520,6 +521,7 @@ fn inspector_traces_a_borrowed_tool_back_to_its_lender() {
         kind: "lend".into(),
         detail: String::new(),
         parents: vec![],
+        links: Vec::new(),
         system: "objects".into(),
         outcome: Outcome::default(),
     };

@@ -141,6 +141,10 @@ pub struct LostFind {
     pub at_venue: Minute,
     /// The minute the story ended.
     pub closed_at: Minute,
+    /// The event in which the owner was named: the witness's evidence the
+    /// hand-back stands on. Zero in older saves and before anyone named them.
+    #[serde(default)]
+    pub named_event: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -271,7 +275,11 @@ impl Sim {
                 ),
             )
         };
-        let event = self.log(
+        let mut answers = Cause::new(visit.origin, Why::Answers)
+            .who(finder)
+            .place(visit.room);
+        answers.at = Some(visit.at);
+        let event = self.log_caused(
             i,
             "lost",
             kind,
@@ -281,7 +289,7 @@ impl Sim {
                 origin: visit.origin,
                 thanked,
             },
-            vec![visit.origin],
+            vec![answers],
         );
         self.remember(i, event, note);
         // A passing thank-you doesn't end or interrupt the other resident's plan.
@@ -332,13 +340,38 @@ impl Sim {
         custody: Option<u64>,
     ) -> u64 {
         let f = self.s.lost.open.clone().expect("an open lost thing");
-        let mut parents = vec![];
-        if f.last > 0 {
-            parents.push(f.last);
-        }
-        parents.extend(custody);
         let witness = f.named_by.filter(|&w| w != f.owner && Some(w) != f.finder);
-        let id = self.log(
+        // Each stage stands on the one before it and on the move or the
+        // conversation it happened in; a hand-back the owner was named for by
+        // someone who saw the thing set down also stands on that naming.
+        let mut causes = vec![];
+        if f.last > 0 {
+            causes.push(
+                Cause::new(f.last, Why::Follows)
+                    .thing(f.thing)
+                    .place(f.venue),
+            );
+        }
+        if let Some(c) = custody {
+            causes.push(match moment {
+                FindMoment::Named | FindMoment::Asked => Cause::new(c, Why::Talk).who(peer),
+                _ => Cause::new(c, Why::Custody).thing(f.thing).who(actor),
+            });
+        }
+        if moment == FindMoment::Returned
+            && let Some(w) = witness
+            && f.named_event > 0
+        {
+            let seen = Cause::new(f.named_event, Why::Witnessed)
+                .who(w)
+                .place(f.venue)
+                .thing(f.thing);
+            match causes.iter_mut().find(|c| c.event == f.named_event) {
+                Some(c) => *c = seen,
+                None => causes.push(seen),
+            }
+        }
+        let id = self.log_caused(
             actor,
             "lost",
             moment.kind(),
@@ -353,11 +386,14 @@ impl Sim {
                 witness,
                 shelf: f.shelf,
             },
-            parents,
+            causes,
         );
         let open = self.s.lost.open.as_mut().unwrap();
         open.last = id;
         open.events.push(id);
+        if moment == FindMoment::Named {
+            open.named_event = id;
+        }
         id
     }
 
@@ -422,6 +458,7 @@ impl Sim {
             events: vec![],
             at_venue: 0,
             closed_at: 0,
+            named_event: 0,
         });
         let note = format!(
             "{} set their {} down on a table at the {}",
@@ -936,6 +973,7 @@ mod tests {
             events: vec![],
             at_venue: 0,
             closed_at: 0,
+            named_event: 0,
         });
         (sim, owner, witness, finder, thing)
     }
@@ -1024,6 +1062,21 @@ mod tests {
             .unwrap();
         assert!(matches!(returned.payload, Payload::LostFound {
             moment: FindMoment::Returned, witness: Some(j), .. } if j == witness));
+        // The hand-back stands on the witness's naming, by id, with who saw
+        // it, where, which thing and when: typed evidence, not proximity.
+        let named = sim.s.lost.last.as_ref().unwrap().named_event;
+        let seen = returned.cause(named);
+        assert_eq!(
+            (seen.why, seen.who, seen.place, seen.thing),
+            (Why::Witnessed, Some(witness), Some(cafe), Some(thing))
+        );
+        assert_eq!(seen.at, sim.s.event(named).map(|e| e.time));
+        assert!(
+            returned
+                .causes()
+                .iter()
+                .any(|c| c.why == Why::Custody && c.thing == Some(thing))
+        );
         assert_eq!(sim.get(owner).bonds[&finder].favor_event, Some(1));
         assert!(
             sim.lost_thanks_offer(owner).is_none(),
@@ -1112,6 +1165,22 @@ mod tests {
             (owner, cafe, Some(finder))
         );
         assert!(thanks.parents.contains(&receipt.origin));
+        let answers = thanks.cause(receipt.origin);
+        assert_eq!(
+            (answers.why, answers.who, answers.place),
+            (Why::Answers, Some(finder), Some(cafe))
+        );
+        // Following the thank-you back reaches the witness's naming.
+        let (chain, _) = sim.chain(thanks.id);
+        assert!(
+            chain.contains(&receipt.origin) && chain.contains(&named),
+            "{chain:?}"
+        );
+        assert!(
+            sim.effects(named)
+                .iter()
+                .any(|(e, c)| *e == receipt.origin && c.why == Why::Witnessed)
+        );
         assert_eq!(
             sim.get(owner).bonds[&finder].favor_event,
             Some(1),

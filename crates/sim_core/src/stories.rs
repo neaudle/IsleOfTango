@@ -1747,6 +1747,7 @@ fn help_written_as_the_kernel_writes_it(
             kind: kind.into(),
             detail: String::new(),
             parents,
+            links: Vec::new(),
             system: system.into(),
         };
         stories.observe(&e);
@@ -2369,6 +2370,7 @@ fn help_and_the_walk_it_sends(
             kind: kind.into(),
             detail: String::new(),
             parents,
+            links: Vec::new(),
             system: system.into(),
         };
         stories.observe(&e);
@@ -2587,6 +2589,7 @@ fn a_gift_with_no_find_names_the_thing_with_its_article() {
             kind: "gift".into(),
             detail: String::new(),
             parents: vec![],
+            links: Vec::new(),
             system: "social".into(),
         };
         stories.observe(&e);
@@ -2655,6 +2658,7 @@ fn a_storm_is_told_from_forecast_to_aftermath_in_a_fixed_format() {
             kind: kind.into(),
             detail: String::new(),
             parents,
+            links: Vec::new(),
             system: system.into(),
         };
         stories.observe(&e);
@@ -2796,6 +2800,7 @@ fn social(
         kind: kind.into(),
         detail: String::new(),
         parents: vec![],
+        links: Vec::new(),
         system: "social".into(),
     });
     id

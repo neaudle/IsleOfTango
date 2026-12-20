@@ -77,7 +77,8 @@ impl Day {
 }
 
 /// A recorded event kept for search and cause tracing.
-struct Record {
+pub(super) struct Record {
+    id: u64,
     time: Minute,
     actor: Id,
     peer: Option<Id>,
@@ -85,6 +86,21 @@ struct Record {
     kind: String,
     detail: String,
     parents: Vec<u64>,
+    links: Vec<Cause>,
+}
+impl Causal for Record {
+    fn id(&self) -> u64 {
+        self.id
+    }
+    fn time(&self) -> Minute {
+        self.time
+    }
+    fn parents(&self) -> &[u64] {
+        &self.parents
+    }
+    fn links(&self) -> &[Cause] {
+        &self.links
+    }
 }
 
 pub(super) struct Chronicle<'a> {
@@ -193,6 +209,7 @@ impl<'a> Chronicle<'a> {
             }
             if keep {
                 let r = Record {
+                    id: e.id,
                     time: e.time,
                     actor: e.actor,
                     peer: e.peer,
@@ -200,6 +217,7 @@ impl<'a> Chronicle<'a> {
                     kind: e.kind.clone(),
                     detail: e.detail.clone(),
                     parents: e.parents.clone(),
+                    links: e.links.clone(),
                 };
                 if let Some(n) = &needle {
                     let hay = format!(
@@ -325,51 +343,55 @@ impl<'a> Chronicle<'a> {
         }
     }
 
-    /// Follow recorded parent ids back to the earliest retained cause.
+    /// Follow recorded causes back to the earliest retained one, typed
+    /// evidence first, through the kernel's shared lookup.
     fn trace(&self, sim: &Sim, id: u64) {
-        let Some(first) = self.index.get(&id) else {
+        if !self.index.contains_key(&id) {
             println!("trace #{id}: no such event in this run");
             return;
-        };
+        }
         println!("trace #{id}");
-        let mut chain = vec![id];
-        let mut cursor = first;
-        while let Some(parent) = cursor
-            .parents
-            .iter()
-            .copied()
-            .find(|p| self.index.contains_key(p))
-        {
-            if chain.contains(&parent) {
-                break;
-            }
-            chain.push(parent);
-            cursor = &self.index[&parent];
+        let (chain, lost) = Lookup::chain(self, id);
+        for (depth, step) in chain.iter().enumerate() {
+            let r = &self.index[step];
+            let why = chain
+                .get(depth + 1)
+                .map(|next| self.index[next].cause(*step).why)
+                .filter(|w| w.typed())
+                .map_or(String::new(), |w| format!(" [{w:?}]"));
+            println!("  {}{}{why}", "  ".repeat(depth), Self::line(sim, *step, r));
         }
-        for (depth, id) in chain.iter().rev().enumerate() {
-            let r = &self.index[id];
-            println!("  {}{}", "  ".repeat(depth), Self::line(sim, *id, r));
+        if lost {
+            let earliest = &self.index[&chain[0]];
+            let gone: Vec<_> = earliest
+                .parents
+                .iter()
+                .filter(|p| !self.index.contains_key(p))
+                .collect();
+            println!("  (earlier causes {gone:?} predate this run's window)");
         }
-        let lost: Vec<_> = cursor
-            .parents
-            .iter()
-            .filter(|p| !self.index.contains_key(p))
-            .collect();
-        if !lost.is_empty() {
-            println!("  (earlier causes {lost:?} predate this run's window)");
+        for (c, cause) in Lookup::effects(self, id).into_iter().take(10) {
+            let why = if cause.why.typed() {
+                format!(" [{:?}]", cause.why)
+            } else {
+                String::new()
+            };
+            println!("  caused -> {}{why}", Self::line(sim, c, &self.index[&c]));
         }
-        let children: Vec<_> = self
-            .index
-            .iter()
-            .filter(|(_, r)| r.parents.contains(&id))
-            .map(|(c, _)| *c)
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .take(10)
-            .collect();
-        for c in children {
-            println!("  caused -> {}", Self::line(sim, c, &self.index[&c]));
-        }
+    }
+}
+
+/// The run's retained records answer the kernel's one cause lookup.
+impl Lookup for Chronicle<'_> {
+    type Item = Record;
+    fn find(&self, id: u64) -> Option<&Record> {
+        self.index.get(&id)
+    }
+    fn kept(&self) -> impl Iterator<Item = &Record> {
+        self.index.values()
+    }
+    fn remembered(&self, _: u64) -> bool {
+        false
     }
 }
 

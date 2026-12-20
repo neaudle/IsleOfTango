@@ -8,49 +8,18 @@
 //! since the book was last read is still found. Nothing is invented: a link
 //! leads to a recorded event or says plainly that it is no longer kept.
 use super::{Book, DAY, Entry, clock};
+use sim_core::causes::Lookup;
+pub use sim_core::causes::{Cause, Status};
 use sim_core::{Content, Event, Id, Minute};
 
 /// The newest matches a search shows; the count stays exact.
 pub const SHOWN: usize = 60;
 /// Effects listed under one event.
 pub const EFFECTS: usize = 12;
-/// How far a cause chain is walked back.
-pub const CHAIN: usize = 24;
 
-/// One recorded event as search and cause pages read it: the kernel's event
-/// without its payload.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Logged {
-    pub id: u64,
-    pub time: Minute,
-    pub actor: Id,
-    pub peer: Option<Id>,
-    pub room: Id,
-    pub system: String,
-    pub kind: String,
-    /// The event's own wording, first clause only.
-    pub detail: String,
-    pub parents: Vec<u64>,
-}
-impl Logged {
-    pub fn of(e: &Event) -> Self {
-        Self {
-            id: e.id,
-            time: e.time,
-            actor: e.actor,
-            peer: e.peer,
-            room: e.room,
-            system: e.system.clone(),
-            kind: e.kind.clone(),
-            detail: first_clause(&e.detail),
-            parents: e.parents.clone(),
-        }
-    }
-}
-
-fn first_clause(s: &str) -> String {
-    s.split('|').next().unwrap_or("").trim().to_string()
-}
+/// One recorded event as search and cause pages read it: the kernel's own
+/// read-only projection (`sim_core::causes::Node`), without the payload.
+pub type Logged = sim_core::causes::Node;
 
 /// What the observer is looking for. Days are 0-based, inclusive.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -200,7 +169,7 @@ impl<'a> Record<'a> {
 
     /// The oldest event id whose causes are still kept.
     pub fn oldest_traced(&self) -> Option<u64> {
-        self.all_logged().map(|l| l.id).min()
+        Lookup::oldest(self)
     }
 
     pub fn hit(&self, id: u64) -> Option<Hit> {
@@ -312,119 +281,87 @@ impl<'a> Record<'a> {
     }
 
     /// What happened to one id: kept with its causes, remembered only as a
-    /// moment, or gone (and why).
+    /// moment, or gone (and why). The kernel's shared lookup decides.
     pub fn status(&self, id: u64) -> Status {
-        if self.logged(id).is_some() {
-            Status::Traced
-        } else if self.moments.contains_key(&id) {
-            Status::MomentOnly
-        } else if self.oldest_traced().is_some_and(|o| id < o) {
-            Status::Expired
-        } else {
-            Status::Unknown
-        }
+        Lookup::status(self, id)
     }
 
-    /// The recorded causes of an event, each kept or gone. `None` when the
-    /// event's own causes are no longer known.
+    /// The recorded causes of an event, each kept or gone, with the kind of
+    /// evidence each is. `None` when the event's own causes are no longer known.
     pub fn causes(&self, id: u64) -> Option<Vec<Link>> {
-        let l = self.logged(id)?;
-        Some(l.parents.iter().map(|&p| self.link(p)).collect())
+        Some(
+            Lookup::causes(self, id)?
+                .into_iter()
+                .map(|(c, st)| match self.hit(c.event) {
+                    Some(h) => Link::Kept(h, c),
+                    None => Link::Gone(c, st),
+                })
+                .collect(),
+        )
     }
 
     /// The kept events this one led to, oldest first, at most [`EFFECTS`],
     /// with the full count.
     pub fn effects(&self, id: u64) -> (Vec<Hit>, usize) {
-        let mut all: Vec<u64> = self
-            .all_logged()
-            .filter(|l| l.id > id && l.parents.contains(&id))
-            .map(|l| l.id)
-            .collect();
-        all.sort_unstable();
-        all.dedup();
+        let all = Lookup::effects(self, id);
         let shown = all
             .iter()
             .take(EFFECTS)
-            .filter_map(|c| self.hit(*c))
+            .filter_map(|(c, _)| self.hit(*c))
             .collect();
         (shown, all.len())
     }
 
-    /// Follow the first kept cause back, as the CLI's trace does: the chain
-    /// from the earliest kept cause to this event, and whether that earliest
-    /// one had a cause that has since left the record.
+    /// Follow causes back, typed evidence first, as the CLI's trace does: the
+    /// chain from the earliest kept cause to this event, and whether that
+    /// earliest one had a cause that has since left the record.
     pub fn chain(&self, id: u64) -> (Vec<u64>, bool) {
-        let mut chain = vec![id];
-        let mut lost = false;
-        let mut cursor = id;
-        while chain.len() < CHAIN {
-            let Some(l) = self.logged(cursor) else {
-                break;
-            };
-            let next = l
-                .parents
-                .iter()
-                .copied()
-                .find(|p| self.logged(*p).is_some() && !chain.contains(p));
-            lost = next.is_none() && l.parents.iter().any(|p| self.logged(*p).is_none());
-            match next {
-                Some(p) => {
-                    chain.push(p);
-                    cursor = p;
-                }
-                None => break,
-            }
-        }
-        chain.reverse();
-        (chain, lost)
-    }
-
-    fn link(&self, id: u64) -> Link {
-        match self.hit(id) {
-            Some(h) => Link::Kept(h),
-            None => Link::Gone(id, self.status(id)),
-        }
+        Lookup::chain(self, id)
     }
 }
 
-/// Where an event stands in the record.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
-    /// In the event record, with its causes.
-    Traced,
-    /// Remembered by the chronicle, but its causes have left the record.
-    MomentOnly,
-    /// Older than anything still kept.
-    Expired,
-    /// Not in anything this window can read.
-    Unknown,
-}
-impl Status {
-    /// A plain sentence for an event that cannot be opened in full.
-    pub fn explain(self, oldest: Option<Minute>) -> String {
-        let since = oldest.map_or(String::new(), |t| {
-            format!(" The record now starts at {}.", clock(t))
-        });
-        match self {
-            Status::Traced => "Its causes and effects are in the record.".into(),
-            Status::MomentOnly => format!(
-                "The chronicle remembers this moment, but the events around it have \
-                 left the record, so its causes can no longer be followed.{since}"
-            ),
-            Status::Expired => format!(
-                "This happened before the oldest event the island still keeps in \
-                 detail.{since}"
-            ),
-            Status::Unknown => "This event is not in the record this window can read.".into(),
-        }
+/// The preview's record answers the kernel's one cause lookup, so a cause is
+/// kept, remembered or gone by the same rules in every view.
+impl Lookup for Record<'_> {
+    type Item = Logged;
+    fn find(&self, id: u64) -> Option<&Logged> {
+        self.logged(id)
+    }
+    fn kept(&self) -> impl Iterator<Item = &Logged> {
+        self.all_logged()
+    }
+    fn remembered(&self, id: u64) -> bool {
+        self.moments.contains_key(&id)
     }
 }
 
-/// A cause: a kept event or a gap in the record.
+/// A cause: a kept event or a gap in the record, with the kind of evidence it is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Link {
-    Kept(Hit),
-    Gone(u64, Status),
+    Kept(Hit, Cause),
+    Gone(Cause, Status),
+}
+
+/// What kind of evidence a cause is, in words, with the resident and place
+/// it stands on: "a witness: Ada Cho, at the Harbor Cafe". `None` for a
+/// parent of no stated kind, which the page lists without a label.
+pub fn because(d: &Content, c: &Cause) -> Option<String> {
+    if !c.why.typed() {
+        return None;
+    }
+    let mut s = c.why.phrase().to_string();
+    if let Some(p) = c.who.and_then(|i| d.people.get(i)) {
+        s.push_str(": ");
+        s.push_str(&p.name);
+    }
+    if let Some(r) = c.place.and_then(|r| d.rooms.get(r)) {
+        s.push_str(", at the ");
+        s.push_str(&r.name);
+    }
+    let mut chars = s.chars();
+    chars
+        .next()
+        .map(|f| f.to_uppercase().chain(chars).collect())
 }
 
 /// Who and where, in words, for a result row.
@@ -632,7 +569,7 @@ mod tests {
         let parent = causes
             .iter()
             .find_map(|c| match c {
-                Link::Kept(h) => Some(h.clone()),
+                Link::Kept(h, _) => Some(h.clone()),
                 Link::Gone(..) => None,
             })
             .unwrap();
@@ -684,7 +621,7 @@ mod tests {
             let causes = rec.causes(l.id).unwrap();
             assert!(causes.iter().any(|c| matches!(
                 c,
-                Link::Gone(_, Status::Expired) | Link::Kept(Hit { traced: false, .. })
+                Link::Gone(_, Status::Expired) | Link::Kept(Hit { traced: false, .. }, _)
             )));
         }
     }
