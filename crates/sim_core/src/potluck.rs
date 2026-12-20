@@ -1,16 +1,23 @@
-//! A few Kettle Reach households share their own supper at the Hall yard.
+//! On a feast day of the island's calendar (`community::FESTIVALS`), a Kettle
+//! Reach host gathers a few households to cook out at the Hall yard with
+//! supper from their own larders or the co-op counter. When the forecast or
+//! bare stores rule the cookout out, the host moves the feast into the café,
+//! and the Reach keeps it there instead.
 use super::*;
 
 const INVITE: Minute = 16 * 60 + 30;
 const SUPPER: Minute = 18 * 60 + 10;
 const LAST_ARRIVAL: Minute = 19 * 60;
 const SHARE: usize = 2;
-const COHORT: usize = 4;
+const COHORT: usize = 6;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Potlucks {
     tried_day: Option<Minute>,
-    held_season: Option<Minute>,
+    /// The feast day whose cookout was called off: the Reach keeps that
+    /// evening's feast in the café instead of the Hall yard.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    moved_day: Option<Minute>,
     pub(super) gathering: Option<Gathering>,
     /// Dishes a guest ate at supper and has not yet repaid.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -69,7 +76,10 @@ struct Offer {
 
 impl Potlucks {
     pub(super) fn is_empty(&self) -> bool {
-        self.tried_day.is_none() && self.gathering.is_none() && self.favors.is_empty()
+        self.tried_day.is_none()
+            && self.moved_day.is_none()
+            && self.gathering.is_none()
+            && self.favors.is_empty()
     }
 
     pub(super) fn validate(&self, data: &Content, now: Minute) -> Result<(), String> {
@@ -144,6 +154,55 @@ impl Sim {
             .position(|x| x.resident == i && x.offer.is_some_and(|o| o.arrival.is_some()))
     }
 
+    /// Where a town keeps tonight's feast: its gathering room, unless the
+    /// Reach cookout was called off and the host moved the feast into the café.
+    pub fn feast_venue(&self, town: Id) -> Id {
+        let gather = self.s.data.index.towns[town].gather;
+        if self.s.potluck.moved_day == Some(self.s.clock.now / 1440)
+            && self.s.data.rooms[gather].key == "reach-hall-yard"
+            && let Some(cafe) = self.feast_shelter()
+        {
+            return cafe;
+        }
+        gather
+    }
+
+    /// The public indoor room a called-off cookout moves into.
+    fn feast_shelter(&self) -> Option<Id> {
+        self.s.data.rooms.iter().position(|r| r.key == "reach-cafe")
+    }
+
+    /// The feast a cookout on this day belongs to.
+    fn feast_name(&self, day: Minute) -> &'static str {
+        self.festival_on(day)
+            .map_or("feast", |which| community::FESTIVALS[which].1)
+    }
+
+    /// The host calls the cookout off and tells the Reach where the feast is
+    /// kept instead; the Festival provider sends everyone there.
+    fn move_feast(&mut self, host: Id, venue: Id, parents: Vec<u64>, reason: &str) {
+        let day = self.s.clock.now / 1440;
+        let feast = self.feast_name(day);
+        let name = self.s.data.people[host].name.clone();
+        let detail = match self.feast_shelter() {
+            Some(cafe) => {
+                self.s.potluck.moved_day = Some(day);
+                format!(
+                    "{name} called off the {feast} cookout at the Hall yard because {reason}, and moved the feast into {}.",
+                    self.s.data.rooms[cafe].name
+                )
+            }
+            None => {
+                format!("{name} called off the {feast} cookout at the Hall yard because {reason}.")
+            }
+        };
+        // Told where the feast is now kept, so the news leads there.
+        let kept = self.feast_venue(self.s.data.district(venue));
+        let event =
+            self.potluck_event(host, "postponed", None, kept, None, parents, detail.clone());
+        self.remember(host, event, detail);
+    }
+
     pub(super) fn update_potluck(&mut self) {
         let now = self.s.clock.now;
         let day = now / 1440;
@@ -159,16 +218,25 @@ impl Sim {
                 return;
             }
             let (venue, organizer, invite, served) = (g.venue, g.organizer, g.invitation, g.served);
+            let feast = self.feast_name(g.day);
             if day != g.day || self.weather().precip || self.weather().wind_kmh >= 40 {
-                self.close_potluck(if served.is_some() {
-                    "ended supper early when the weather turned"
+                if served.is_some() || day != g.day {
+                    self.close_potluck(&format!(
+                        "ended the {feast} cookout early when the weather turned"
+                    ));
                 } else {
-                    "postponed supper at the Hall yard when the weather turned"
-                });
+                    // The guests carry their dishes home again; the feast goes on indoors.
+                    self.s.potluck.gathering.as_mut().unwrap().closed = true;
+                    self.move_feast(organizer, venue, vec![invite], "the weather turned");
+                }
             } else if served.is_some_and(|start| now >= start + 25) {
-                self.close_potluck("cleared up after supper at the Hall yard");
+                self.close_potluck(&format!(
+                    "banked the fire and cleared up after the {feast} cookout"
+                ));
             } else if served.is_none() && time >= LAST_ARRIVAL {
-                self.close_potluck("called off supper when too few neighbors made it");
+                self.close_potluck(&format!(
+                    "called off the {feast} cookout when too few neighbors made it"
+                ));
             } else if served.is_none() && time >= SUPPER {
                 let at: Vec<_> = g
                     .guests
@@ -189,18 +257,13 @@ impl Sim {
             return;
         }
 
-        // Try the first fortnight of the spring, summer and autumn seasons.
-        // A postponement leaves the next evening available.
-        let season = match day % 365 {
-            90..=103 => 90,
-            151..=164 => 151,
-            243..=256 => 243,
-            _ => return,
-        } + day / 365 * 365;
-        if !(INVITE..INVITE + 30).contains(&time)
-            || self.s.potluck.tried_day == Some(day)
-            || self.s.potluck.held_season == Some(season)
-        {
+        // The cookout belongs to the island's own feast days; its notice goes
+        // out on the afternoon of the feast.
+        let Some(which) = self.festival_on(day) else {
+            return;
+        };
+        let feast = community::FESTIVALS[which].1;
+        if !(INVITE..INVITE + 30).contains(&time) || self.s.potluck.tried_day == Some(day) {
             return;
         }
         self.s.potluck.tried_day = Some(day);
@@ -216,7 +279,8 @@ impl Sim {
         };
         let counter = self.s.data.index.towns[self.s.data.district(venue)].backup;
         let shop = self.s.data.objects[counter].room;
-        let mut neighbors: Vec<_> = (0..self.agents.len())
+        // Who is free and near enough to come, before asking what they could bring.
+        let free: Vec<_> = (0..self.agents.len())
             .filter(|&i| {
                 let p = &self.s.data.people[i];
                 let a = self.get(i);
@@ -229,7 +293,21 @@ impl Sim {
                     && self
                         .walk_estimate(i, p.home, venue)
                         .is_some_and(|d| d <= 25)
-                    && (self.meals_ready(p.home) > 1 || self.potluck_counter_stock(counter) > 0)
+            })
+            .collect();
+        let host_of = |people: &[Id]| {
+            people
+                .iter()
+                .copied()
+                .max_by_key(|&i| (self.s.data.people[i].social, std::cmp::Reverse(i)))
+        };
+        let mut neighbors: Vec<_> = free
+            .iter()
+            .copied()
+            .filter(|&i| {
+                let p = &self.s.data.people[i];
+                let a = self.get(i);
+                (self.meals_ready(p.home) > 1 || self.potluck_counter_stock(counter) > 0)
                     && self
                         .walk_estimate(
                             i,
@@ -243,19 +321,32 @@ impl Sim {
                         .is_some_and(|d| d <= 35)
             })
             .collect();
-        let Some(&organizer) = neighbors
-            .iter()
-            .max_by_key(|&&i| self.s.data.people[i].social)
-        else {
+        let Some(organizer) = host_of(&neighbors) else {
+            // Nobody can bring a dish: the larders are bare and the co-op
+            // counter is down to what it keeps for its own diners.
+            if let Some(host) = host_of(&free) {
+                self.move_feast(
+                    host,
+                    venue,
+                    vec![],
+                    "nobody had supper to spare and the co-op counter was down to its reserve",
+                );
+            }
             return;
         };
         let home = self.s.data.people[organizer].home;
         neighbors.retain(|&i| self.s.data.people[i].home != home);
         neighbors.sort_by_key(|&i| {
             let bond = self.get(organizer).bonds.get(&i);
-            std::cmp::Reverse(bond.map_or(0, |b| b.trust))
+            (std::cmp::Reverse(bond.map_or(0, |b| b.trust)), i)
         });
         if neighbors.is_empty() {
+            self.move_feast(
+                organizer,
+                venue,
+                vec![],
+                "no other household had supper to spare",
+            );
             return;
         }
         let name = &self.s.data.people[organizer].name;
@@ -267,19 +358,11 @@ impl Sim {
             let reason = if forecast.precip_chance_pct >= 30 {
                 "rain was likely"
             } else if forecast.wind_peak_kmh >= 40 {
-                "strong winds were expected"
+                "the wind was too strong for a fire"
             } else {
                 "the evening looked too cold"
             };
-            self.potluck_event(
-                organizer,
-                "postponed",
-                None,
-                venue,
-                None,
-                vec![],
-                format!("{name} put off supper at the Hall yard because {reason}."),
-            );
+            self.move_feast(organizer, venue, vec![], reason);
             return;
         }
 
@@ -311,7 +394,7 @@ impl Sim {
             None,
             vec![],
             format!(
-                "{name} invited {} to bring supper to the Hall yard.",
+                "{name} is hosting the {feast} cookout at the Hall yard and asked {} to bring supper.",
                 guests[1..]
                     .iter()
                     .map(|g| self.s.data.people[g.resident].name.as_str())
@@ -430,8 +513,9 @@ impl Sim {
                 Some((item, portions)),
                 vec![invite],
                 format!(
-                    "{name} packed {portions} portions of {} from {source} for supper.",
-                    self.s.data.items[item].name
+                    "{name} packed {portions} portions of {} from {source} for the {} cookout.",
+                    self.s.data.items[item].name,
+                    self.feast_name(now / 1440)
                 ),
             );
         }
@@ -448,8 +532,9 @@ impl Sim {
                 Some((o.item, o.portions)),
                 vec![invite],
                 format!(
-                    "{name} brought {} to the Hall yard.",
-                    self.s.data.items[o.item].name
+                    "{name} brought {} to the {} cookout at the Hall yard.",
+                    self.s.data.items[o.item].name,
+                    self.feast_name(now / 1440)
                 ),
             );
             self.potluck_guest(index).offer.as_mut().unwrap().arrival = Some(event);
@@ -516,13 +601,7 @@ impl Sim {
     fn share_potluck(&mut self, at: &[(usize, Id, u64)], venue: Id, organizer: Id, invite: u64) {
         let now = self.s.clock.now;
         self.s.potluck.gathering.as_mut().unwrap().served = Some(now);
-        let day = now / 1440;
-        let season = [90, 151, 243]
-            .into_iter()
-            .rev()
-            .find(|&start| start <= day % 365)
-            .unwrap();
-        self.s.potluck.held_season = Some(day / 365 * 365 + season);
+        let feast = self.feast_name(now / 1440);
         let meal = self.potluck_event(
             organizer,
             "served",
@@ -533,7 +612,7 @@ impl Sim {
                 .chain(at.iter().map(|x| x.2))
                 .collect(),
             format!(
-                "{} served supper for {} neighbors at the Hall yard.",
+                "{} lit the cookout fire and served the {feast} supper for {} neighbors at the Hall yard.",
                 self.s.data.people[organizer].name,
                 at.len()
             ),
@@ -548,7 +627,7 @@ impl Sim {
             let food = &self.s.data.items[item];
             let relief = food.hunger;
             let detail = format!(
-                "{} shared {} with {} over supper.",
+                "{} shared {} with {} at the {feast} cookout.",
                 self.s.data.people[cook].name, food.name, self.s.data.people[diner].name
             );
             self.edit(diner).hunger = (self.get(diner).hunger - relief).max(0);
@@ -562,7 +641,11 @@ impl Sim {
                 vec![meal],
                 detail,
             );
-            self.remember(diner, event, "Shared supper at the Hall yard".into());
+            self.remember(
+                diner,
+                event,
+                format!("Shared the {feast} cookout at the Hall yard"),
+            );
             self.bond_over(diner, cook, 1);
             self.edit(diner).bonds.get_mut(&cook).unwrap().cause = event;
             self.edit(cook).bonds.get_mut(&diner).unwrap().cause = event;
@@ -857,9 +940,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn potluck_shares_real_dishes_and_wet_forecast_leaves_them_home() {
+    fn feast_cookout_shares_real_dishes_and_wet_or_bare_moves_the_feast_indoors() {
         let mut probe = Sim::new(42, VILLAGE);
-        let day = 90 * 1440;
+        // The Midsummer feast, from the island's own calendar.
+        let day = community::FESTIVALS[0].0 * 1440;
+        assert!(probe.festival_on(day / 1440).is_some());
         probe.s.clock.now = day + INVITE;
         let mut weather_seed = |wet: bool| {
             (0..1000)
@@ -911,9 +996,32 @@ mod tests {
             }
         }
 
-        for seed in [clear, wet] {
+        let reach = state.data.district(venue);
+        let cafe = crate::tests::room(&state.data, "reach-cafe");
+        let counter = state.data.index.towns[reach].backup;
+        // The same clear evening with nothing to bring: larders bare and the
+        // co-op counter down to its reserve.
+        let mut bare = state.clone();
+        for &home in &homes {
+            let larder = probe.larder(home).unwrap();
+            for (slot, item) in bare.container_inventory[larder]
+                .iter_mut()
+                .zip(&probe.s.data.items)
+            {
+                if item.category == "meal" {
+                    slot.count = 0;
+                }
+            }
+        }
+        bare.stock[counter] = 0;
+        for (case, seed) in [("clear", clear), ("wet", wet), ("bare", clear)] {
+            let mut state = if case == "bare" {
+                bare.clone()
+            } else {
+                state.clone()
+            };
             state.seed = seed;
-            let mut sim = Sim::restore(state.clone(), agents.clone()).unwrap();
+            let mut sim = Sim::restore(state, agents.clone()).unwrap();
             let count = |sim: &Sim, item: Id| {
                 sim.s
                     .container_inventory
@@ -926,9 +1034,13 @@ mod tests {
                         .map(|a| a.inventory[item].count)
                         .sum::<usize>()
             };
-            assert_eq!(dishes.map(|item| count(&sim, item)), [3; 3]);
+            let stocked = if case == "bare" { [0; 3] } else { [3; 3] };
+            assert_eq!(dishes.map(|item| count(&sim, item)), stocked);
             sim.advance(day + 17 * 60 + 30);
-            if seed == clear {
+            // Where the Reach keeps tonight's feast.
+            let kept = sim.feast_venue(reach);
+            if case == "clear" {
+                assert_eq!(kept, venue);
                 assert_eq!(dishes.map(|item| count(&sim, item)), [1; 3]);
                 assert_eq!(
                     (0..agents.len())
@@ -959,7 +1071,9 @@ mod tests {
                     })
                     .sum::<usize>()
             };
-            if seed == clear {
+            if case == "clear" {
+                let invite = events.iter().find(|e| e.kind == "invited").unwrap();
+                assert!(invite.detail.contains("Midsummer feast cookout"));
                 assert!(events.iter().any(|e| e.kind == "served" && e.room == venue));
                 assert!(events.iter().any(|e| e.kind == "cleared"));
                 for item in dishes {
@@ -969,11 +1083,36 @@ mod tests {
                     assert_eq!(quantity("leftovers", item), 1);
                     assert_eq!(count(&sim, item) + quantity("ate", item), 3);
                 }
+                // Guests leave owing their cooks, the cookout's lasting thread.
+                assert!(
+                    !sim.s.potluck.favors.is_empty()
+                        || events.iter().any(|e| e.kind == "returned favor"),
+                    "guests owe their cooks"
+                );
             } else {
+                // A different evening, not the same one in other words: the
+                // feast moves into the café, no dish leaves a larder and
+                // nobody owes a cook anything afterwards.
+                assert_eq!(kept, cafe);
                 assert_eq!(events.len(), 1);
                 assert_eq!(events[0].kind, "postponed");
-                assert!(events[0].detail.contains("rain was likely"));
-                assert_eq!(dishes.map(|item| count(&sim, item)), [3; 3]);
+                let reason = if case == "wet" {
+                    "rain was likely"
+                } else {
+                    "nobody had supper to spare"
+                };
+                assert!(events[0].detail.contains(reason), "{}", events[0].detail);
+                assert!(
+                    events[0].detail.contains(&sim.s.data.rooms[cafe].name),
+                    "{}",
+                    events[0].detail
+                );
+                // On the wet evening the dishes stay in the larders; on the
+                // bare one a hungry household may cook its own supper instead.
+                if case == "wet" {
+                    assert_eq!(dishes.map(|item| count(&sim, item)), stocked);
+                }
+                assert!(sim.s.potluck.favors.is_empty());
             }
             assert!((0..agents.len()).all(|i| sim.potluck_portions(i) == 0));
         }

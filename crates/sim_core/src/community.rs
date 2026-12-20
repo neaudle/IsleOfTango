@@ -306,7 +306,7 @@ impl Sim {
         let hour = now % 1440 / 60;
         let town = self.s.data.district(at);
         if !(17..22).contains(&hour)
-            || self.s.data.index.towns[town].gather != at
+            || self.feast_venue(town) != at
             || self.s.data.people[i].machine.is_some()
             || self.get(i).festival == now / 1440 + 1
         {
@@ -318,7 +318,14 @@ impl Sim {
             "community",
             "festival",
             None,
-            format!("at the {}", FESTIVALS[which].1),
+            if at == self.s.data.index.towns[town].gather {
+                format!("at the {}", FESTIVALS[which].1)
+            } else {
+                format!(
+                    "at the {}, kept in {} after the cookout was called off",
+                    FESTIVALS[which].1, self.s.data.rooms[at].name
+                )
+            },
             Payload::Festival { which: which as u8 },
             vec![],
         );
@@ -405,9 +412,13 @@ mod tests {
             at.iter().map(|e| sim.s.data.district(e.room)).collect();
         assert!(towns.len() >= 2, "feast in {towns:?}");
         for e in &at {
-            assert_eq!(
-                sim.s.data.index.towns[sim.s.data.district(e.room)].gather,
-                e.room
+            // The town's gathering room, or the café when the Reach cookout
+            // was called off and the feast moved indoors.
+            let gather = sim.s.data.index.towns[sim.s.data.district(e.room)].gather;
+            assert!(
+                e.room == gather || sim.s.data.rooms[e.room].key == "reach-cafe",
+                "feast kept at {}",
+                sim.s.data.rooms[e.room].key
             );
         }
     }

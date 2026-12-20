@@ -465,7 +465,7 @@ fn hour_at(sim: &Sim, cx: &Ctx, out: &mut Offers, need: Need, room: Id, score: i
     }
 }
 
-/// The feast evening pulls a free resident to the gathering room.
+/// The feast evening pulls a free resident to where the town keeps the feast.
 struct Festival;
 impl Provider for Festival {
     fn name(&self) -> &'static str {
@@ -482,7 +482,8 @@ impl Provider for Festival {
         {
             return;
         }
-        let room = sim.s.data.index.towns[cx.local].gather;
+        // A called-off cookout moves the Reach's feast indoors.
+        let room = sim.feast_venue(cx.local);
         out.add(
             Need::Company,
             Personal,

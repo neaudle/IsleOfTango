@@ -30,6 +30,9 @@ pub(super) fn place(event: &Event) -> usize {
     match event.payload {
         Payload::Deliver { to, .. } | Payload::Supply { to, .. } => to,
         Payload::BoatAssist { water, .. } if event.kind != "home" => water,
+        // A feast cookout is told where it is kept: the Hall yard, or the
+        // café it moved into.
+        Payload::Potluck { venue, .. } => venue,
         _ => event.room,
     }
 }
@@ -156,7 +159,17 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
     let mut arrivals = HashSet::new();
     let mut rough_seas = HashSet::new();
     let mut boat_incidents = HashSet::new();
+    let mut cookouts = HashSet::new();
     for e in events {
+        // One evening's cookout is one entry that grows from notice to
+        // clearing up: only its newest step is listed. A favor returned on a
+        // later day is the aftermath, told on its own.
+        if e.system == "potluck"
+            && !matches!(e.kind.as_str(), "favor" | "returned favor")
+            && !cookouts.insert(e.time / 1440)
+        {
+            continue;
+        }
         if let Payload::BoatAssist { incident, .. } = e.payload
             && !boat_incidents.insert(incident)
         {

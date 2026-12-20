@@ -1860,7 +1860,8 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (at, None, false);
     }
     if let Some(place) = a.potluck_place {
-        let angle = place as f32 * std::f32::consts::FRAC_PI_2;
+        // Up to six households sit round the cookout fire.
+        let angle = place as f32 * std::f32::consts::TAU / 6.;
         let center = world(d.anchor(a.room));
         let at = center + Vec3::new(angle.cos(), 0., angle.sin()) * 2.5;
         return (at, Some(f64::from(angle + std::f32::consts::PI)), false);
