@@ -267,6 +267,8 @@ impl Sim {
             self.update_potluck();
             let mut batch = batch;
             batch.retain(|&i| !self.continue_transport(i));
+            // A later driver turn can reschedule riders already visited in this batch.
+            batch.retain(|&i| self.get(i).end == self.s.clock.now);
             batch.retain(|&i| !self.continue_freight(i));
             batch.retain(|&i| !self.continue_boat_assist(i));
             if self.s.potluck.gathering.is_some() {
