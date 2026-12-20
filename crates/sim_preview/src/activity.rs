@@ -462,6 +462,13 @@ pub fn swing(
             } else {
                 0.0
             }
+        } else if !w && a.act == Act::Wait && feed.view.bay_gangway_measuring == Some(*i) {
+            // One hand stays on the hinge while the other shifts the measure.
+            if *side < 0 {
+                -1.05
+            } else {
+                -1.15 + 0.2 * (now * 1.5).sin()
+            }
         } else if !w && a.act == Act::Wait && feed.view.bay_gangway_worker == Some(*i) {
             -0.95 + 0.18 * (now * 3. + *side as f32).sin()
         } else if w && (*side < 0. || grip_pose(d, a, w).is_none()) {

@@ -103,6 +103,7 @@ Capture flags (save a PNG under target/ and exit):
                              Bay freight routes at both-routes, detour, or shed-road
   --capture-market-salt STAGE
                              market salt at on-time, waiting, collected, reopened, serving, or no-salt
+  --capture-jetty-survey STAGE  frame Jetty’s flight, the open ferry, or the shore crew (flight, open, shore)
   --capture-gangway CREW     frame the Bay landing (staffed, delayed, recovery, missing-part, seed 988)
   --capture-transport STAGE  Bay service vehicles (shuttle, works, care-busy, control)
   --capture-clinic STAGE     Reach Clinic during a queue or closed shift (queue, closed)

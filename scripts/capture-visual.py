@@ -96,6 +96,10 @@ SCENES = {
     "surge-gangway-recovery": (988, 3430, ["--capture-gangway", "recovery"], "town.png"),
     "surge-gangway-missing-part": (988, 3430, ["--capture-gangway", "missing-part"], "town.png"),
     "surge-gangway-braced": (988, 3250, ["--capture-gangway", "staffed"], "town.png"),
+    # The last two cameras use the same minute, when the surveyed gangway reopens.
+    "jetty-gangway-flight": (988, 0, ["--capture-jetty-survey", "flight"], "town.png"),
+    "jetty-gangway-open": (988, 0, ["--capture-jetty-survey", "open"], "town.png"),
+    "jetty-gangway-shore": (988, 0, ["--capture-jetty-survey", "shore"], "town.png"),
     # The Reach hall yard (content/rooms, key reach-hall-yard, at 260, 430)
     # on day 3 at 13:00 and again at 15:30: hands working the beds with the
     # garden fork or pushing the wheel barrow, the tool changing with the duty

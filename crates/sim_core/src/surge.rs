@@ -6,6 +6,9 @@ use crate::storms::Spell;
 const NOTICE: Minute = 1440;
 const BRACE_MINUTES: Minute = 15;
 const REPAIR_MINUTES: Minute = 45;
+const SURVEYED_REPAIR_MINUTES: Minute = 15;
+const SURVEY_MINUTES: Minute = 18;
+const SURVEY_MAX_WIND: u64 = 45;
 /// Past surges the island keeps told whole.
 const INCIDENTS_KEPT: usize = 16;
 
@@ -189,6 +192,15 @@ struct GangwayDamage {
     turned_back: BTreeSet<Id>,
     #[serde(default)]
     request: Option<GangwayRequest>,
+    #[serde(default)]
+    survey: Option<GangwaySurvey>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+enum GangwaySurvey {
+    Flying { pilot: Id, due: Minute, launch: u64 },
+    Mapped(u64),
+    Aborted,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -207,6 +219,7 @@ pub(super) struct SurgeSite {
     gangway: Option<u32>,
     spare: Option<u32>,
     crew: Vec<Id>,
+    survey_pilot: Option<Id>,
 }
 
 impl SurgeSite {
@@ -241,6 +254,14 @@ impl SurgeSite {
                 .iter()
                 .position(|k| k.key == "dock-crate")?,
             crew,
+            survey_pilot: data.people.iter().position(|p| {
+                p.name == "Jetty"
+                    && data.bodies[p.body].name == "Icon"
+                    && data.rooms[p.job].key == "reach-airstrip"
+                    && p.machine
+                        .as_ref()
+                        .is_some_and(|m| m.platform == "doglike interceptor")
+            }),
         })
     }
 }
@@ -284,6 +305,27 @@ impl Sim {
                     .map(|(worker, due, _)| (worker, due))
             })
             .map(|(worker, _)| worker)
+    }
+
+    /// The fitter spends the first part of a repair measuring when there is no aerial survey.
+    pub fn bay_gangway_measuring(&self) -> Option<Id> {
+        let (worker, due, _) = self.s.surge.as_ref()?.gangway_damage.as_ref()?.repair?;
+        (due.saturating_sub(self.s.clock.now) > SURVEYED_REPAIR_MINUTES).then_some(worker)
+    }
+
+    /// The airborne pilot and the landing being surveyed.
+    pub fn bay_gangway_survey(&self) -> Option<(Id, Id)> {
+        let site = self.surge_site.as_ref()?;
+        let survey = self.s.surge.as_ref()?.gangway_damage.as_ref()?.survey?;
+        let GangwaySurvey::Flying { pilot, due, .. } = survey else {
+            return None;
+        };
+        if site.survey_pilot != Some(pilot) {
+            return None;
+        }
+        let a = self.get(pilot);
+        (a.act == Wait && a.room == self.s.data.people[pilot].job && a.end == due)
+            .then_some((pilot, site.ferry))
     }
 
     fn bay_gangway(&self) -> Option<(u32, i32)> {
@@ -564,6 +606,7 @@ impl Sim {
             repair: None,
             turned_back: BTreeSet::new(),
             request: None,
+            survey: None,
         });
     }
 
@@ -589,6 +632,37 @@ impl Sim {
                     vec![warning],
                 );
                 self.s.surge.as_mut().unwrap().braced = Some(event);
+            }
+        } else if let Some(damage) = &surge.gangway_damage
+            && let Some(GangwaySurvey::Flying { pilot, due, launch }) = damage.survey
+            && pilot == i
+            && now >= due
+        {
+            let spell = damage.spell;
+            let success = now == due
+                && self.bay_gangway_survey().is_some()
+                && self.get(i).ill_until <= now
+                && self.gangway_survey_safe();
+            self.gangway_damage_mut().survey = Some(GangwaySurvey::Aborted);
+            if success {
+                let event = self.surge_log(
+                    i,
+                    "gangway_survey_mapped",
+                    None,
+                    spell,
+                    "Jetty radios the hinge alignment from above. The crew can skip measuring it from shore.".into(),
+                    vec![launch],
+                );
+                self.gangway_damage_mut().survey = Some(GangwaySurvey::Mapped(event));
+            } else {
+                self.surge_log(
+                    i,
+                    "gangway_survey_aborted",
+                    None,
+                    spell,
+                    "Jetty lands without a usable survey. The crew will measure from shore.".into(),
+                    vec![launch],
+                );
             }
         } else if let Some(damage) = &surge.gangway_damage
             && let Some((worker, due, start)) = damage.repair
@@ -661,6 +735,9 @@ impl Sim {
         let Some(damage) = &surge.gangway_damage else {
             return false;
         };
+        if site.survey_pilot == Some(i) {
+            return self.consider_gangway_survey(i);
+        }
         let person = &self.s.data.people[i];
         if person.machine.is_some()
             || person.age < 16
@@ -746,16 +823,37 @@ impl Sim {
                     self.walk_surge(i, ferry);
                     return true;
                 }
+                if let Some(GangwaySurvey::Flying { due, .. }) = damage.survey
+                    && due > now
+                    && self.bay_gangway_survey().is_some()
+                {
+                    self.start(i, Wait, ferry, due - now);
+                    return true;
+                }
+                let (minutes, detail, parents) = match damage.survey {
+                    Some(GangwaySurvey::Mapped(survey)) => (
+                        SURVEYED_REPAIR_MINUTES,
+                        format!("{name} uses Jetty’s measurements to fit the pin straight away."),
+                        vec![delivered, survey],
+                    ),
+                    _ => (
+                        REPAIR_MINUTES,
+                        format!(
+                            "{name} has no aerial measurements, so measures the broken hinge from shore before fitting the pin."
+                        ),
+                        vec![delivered],
+                    ),
+                };
                 let start = self.surge_log(
                     i,
                     "gangway_repair",
                     Some(part.serial),
                     spell,
-                    format!("{name} lines up the broken hinge and starts fitting the pin."),
-                    vec![delivered],
+                    detail,
+                    parents,
                 );
-                self.gangway_damage_mut().repair = Some((i, now + REPAIR_MINUTES, start));
-                self.start(i, Wait, ferry, REPAIR_MINUTES);
+                self.gangway_damage_mut().repair = Some((i, now + minutes, start));
+                self.start(i, Wait, ferry, minutes);
                 true
             }
             Place::Room(room)
@@ -783,6 +881,87 @@ impl Sim {
             }
             _ => false,
         }
+    }
+
+    /// Paired preview fixture. A real surge breaks the gangway, the crew
+    /// requests a pin, and Jetty is due at the airstrip when the call comes in.
+    pub fn gangway_survey_scene(available: bool) -> Self {
+        let (state, mut agents) = Self::initial_state(988, VILLAGE);
+        let site = SurgeSite::new(&state.data).expect("Lantern Bay ferry");
+        for i in site.crew {
+            agents[i].ill_until = 2080;
+        }
+        let pilot = site.survey_pilot.expect("Jetty");
+        let runway = state.data.people[pilot].job;
+        let a = &mut agents[pilot];
+        a.room = runway;
+        a.target = runway;
+        a.act = Wait;
+        a.end = 3600;
+        let mut sim = Self::restore(state, agents).expect("survey scene");
+        // The seeded gale ebbs at 3159. Stop before the next weather interval.
+        for minute in 3159..3420 {
+            sim.advance(minute);
+            if sim
+                .s
+                .surge
+                .as_ref()
+                .and_then(|s| s.gangway_damage.as_ref())
+                .is_some_and(|d| d.request.is_some())
+            {
+                let parked_until = sim.get(pilot).end;
+                sim.s.clock.queue.remove(&(parked_until, pilot));
+                if !available {
+                    sim.edit(pilot).ill_until = 3600;
+                }
+                sim.start(pilot, Wait, runway, 1);
+                return sim;
+            }
+        }
+        panic!("the ferry crew did not request the spare pin");
+    }
+
+    fn consider_gangway_survey(&mut self, i: Id) -> bool {
+        let damage = self.gangway_damage();
+        let Some(request) = &damage.request else {
+            return false;
+        };
+        let a = self.get(i);
+        let runway = self.s.data.people[i].job;
+        let now = self.s.clock.now;
+        if damage.repair.is_some()
+            || damage.survey.is_some()
+            || self.gangway_spare().is_none()
+            || a.room != runway
+            || a.fatigue >= 850
+            || a.strain >= 350
+            || now % 1440 + SURVEY_MINUTES >= 1140
+            || !self.gangway_survey_safe()
+        {
+            return false;
+        }
+        let (spell, order) = (damage.spell, request.event);
+        let launch = self.surge_log(
+            i,
+            "gangway_survey_launch",
+            None,
+            spell,
+            "Jetty takes off from Reach to circle the broken gangway and sight the hinge from above.".into(),
+            vec![order],
+        );
+        self.gangway_damage_mut().survey = Some(GangwaySurvey::Flying {
+            pilot: i,
+            due: now + SURVEY_MINUTES,
+            launch,
+        });
+        self.start(i, Wait, runway, SURVEY_MINUTES);
+        self.edit(i).strain += 90;
+        true
+    }
+
+    fn gangway_survey_safe(&self) -> bool {
+        let weather = self.weather();
+        self.gangway_work_safe() && weather.wind_kmh <= SURVEY_MAX_WIND && !weather.fog
     }
 
     fn gangway_damage(&self) -> &GangwayDamage {
@@ -1067,6 +1246,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn jetty_surveys_the_hinge_and_the_crew_reopens_the_crossing_sooner() {
+        let mut reopenings = Vec::new();
+        for available in [true, false] {
+            let mut sim = Sim::gangway_survey_scene(available);
+            let pilot = sim.surge_site.as_ref().unwrap().survey_pilot.unwrap();
+            if available {
+                sim.advance(sim.s.clock.now + 1);
+                assert_eq!(sim.bay_gangway_survey().map(|(i, _)| i), Some(pilot));
+                assert!(sim.bay_gangway_closed());
+                let (state, agents) = sim.snapshot();
+                sim = Sim::restore(state, agents).unwrap();
+                assert_eq!(sim.bay_gangway_survey().map(|(i, _)| i), Some(pilot));
+            }
+            sim.advance(3430);
+            assert!(!sim.bay_gangway_closed());
+            let incident = sim.surge_incidents().next().unwrap();
+            let delivered = incident.of_kind("gangway_part_delivered").next().unwrap();
+            let repair = incident.of_kind("gangway_repair").next().unwrap();
+            let reopened = incident.of_kind("gangway_reopened").next().unwrap();
+            let mapped = incident.of_kind("gangway_survey_mapped").next();
+            assert_eq!(mapped.map(|step| step.actor), available.then_some(pilot));
+            assert_ne!(delivered.actor, pilot);
+            assert_ne!(repair.actor, delivered.actor);
+            assert_ne!(repair.actor, pilot);
+            assert_eq!(reopened.actor, repair.actor);
+            assert_eq!(
+                reopened.time - repair.time,
+                if available {
+                    SURVEYED_REPAIR_MINUTES
+                } else {
+                    REPAIR_MINUTES
+                }
+            );
+            let event = sim.s.events.iter().find(|e| e.id == repair.event).unwrap();
+            assert!(event.parents.contains(&delivered.event));
+            if let Some(mapped) = mapped {
+                assert!(event.parents.contains(&mapped.event));
+            }
+            reopenings.push(reopened.time);
+        }
+        assert!(reopenings[0] < reopenings[1], "{reopenings:?}");
+    }
+
+    #[test]
     fn a_braced_gangway_keeps_the_seeded_crossing_in_service() {
         const SEED: u64 = 988;
         const WARNING: Minute = 639;
@@ -1080,7 +1303,12 @@ mod tests {
         let mut live = Sim::restore(state, agents).unwrap();
         live.advance(3300);
         assert!(live.bay_gangway_closed());
+        // Save during fitting, with the original reopening deadline still in force.
+        while live.bay_gangway_worker().is_none() && live.s.clock.now < 3430 - REPAIR_MINUTES {
+            live.advance(live.s.clock.now + 1);
+        }
         assert!(live.bay_gangway_worker().is_some());
+        assert!(live.bay_gangway_closed());
         assert_eq!(
             live.thing(site.spare.unwrap()).unwrap().place,
             Place::Room(site.ferry)

@@ -212,8 +212,11 @@ fn main() {
             std::process::exit(2);
         }
     };
+    let jetty_scene = arg_after(&given, "--capture-jetty-survey");
     let seed = if boat_scene.is_some() {
         42
+    } else if jetty_scene.is_some() {
+        988
     } else {
         requested_seed
     };
@@ -394,6 +397,27 @@ fn main() {
             std::process::exit(1);
         }
         let minute = sim.state().clock.now;
+        Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = jetty_scene {
+        let mut assisted = sim_core::Sim::gangway_survey_scene(true);
+        let start = assisted.state().clock.now;
+        let capture = (start + 1..3430).find(|&minute| {
+            assisted.advance(minute);
+            if stage == "flight" {
+                assisted.bay_gangway_survey().is_some_and(|(pilot, _)| {
+                    let a = assisted.get(pilot);
+                    minute == a.start + (a.end - a.start) / 2
+                })
+            } else {
+                !assisted.bay_gangway_closed()
+            }
+        });
+        let minute = capture.expect("Jetty survey scene reached its capture point");
+        let sim = if stage == "shore" {
+            sim_core::Sim::gangway_survey_scene(false)
+        } else {
+            assisted
+        };
         Feed::from_sim(seed, sim, minute)
     } else if let Some(crew) = arg_after(&given, "--capture-gangway") {
         let (mut state, mut agents) = sim_core::Sim::initial_state(seed, sim_core::VILLAGE);
@@ -1739,7 +1763,8 @@ fn capture(
         .take(3)
         .filter_map(|s| s.parse().ok())
         .collect();
-    let gangway = arg_after(&args, "--capture-gangway").is_some();
+    let gangway = arg_after(&args, "--capture-gangway").is_some()
+        || arg_after(&args, "--capture-jetty-survey").is_some();
     if gangway && let Some(pier) = feed.fleet.piers.origin(20000.) {
         let head = pier.head();
         town = vec![head.x, head.z - 7., 42.];
@@ -2398,6 +2423,29 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
+    if let Some((pilot, ferry)) = f.bay_gangway_survey
+        && pilot == i
+        && let Some(pier) = feed.fleet.piers.room(ferry)
+    {
+        let runway = world(d.anchor(a.room));
+        let center = pier.head() + Vec3::new(0., 7., 3.);
+        let t = progress(f, a) as f32;
+        let (at, direction) = if (0.3..=0.7).contains(&t) {
+            let angle = (t - 0.3) / 0.4 * std::f32::consts::TAU;
+            let offset = Vec3::new(-angle.cos(), 0., angle.sin()) * 12.;
+            (center + offset, Vec3::new(angle.sin(), 0., angle.cos()))
+        } else {
+            let turn = center - Vec3::X * 12.;
+            let (from, to, u) = if t < 0.3 {
+                (runway, turn, t / 0.3)
+            } else {
+                (turn, runway, (t - 0.7) / 0.3)
+            };
+            let cruise = Vec3::Y * (160. * (std::f32::consts::PI * u).sin());
+            (from.lerp(to, u) + cruise, to - from)
+        };
+        return (at, Some(f64::from(direction.z.atan2(direction.x))), false);
+    }
     if f.bay_gangway_worker == Some(i)
         && a.act == Act::Wait
         && let Some(pier) = feed.fleet.piers.room(a.room)
@@ -2608,13 +2656,18 @@ fn animate(
         let i = *i;
         let a = &feed.view.poses[i];
         let (p, heading, walking) = poses[i];
-        *vis =
-            if freight::riding(&feed, i) || services::riding(&feed, i) || p.y > 3.9 && v.floor == 0
-            {
-                Visibility::Hidden
-            } else {
-                Visibility::Inherited
-            };
+        let surveying = feed
+            .view
+            .bay_gangway_survey
+            .is_some_and(|(pilot, _)| pilot == i);
+        *vis = if freight::riding(&feed, i)
+            || services::riding(&feed, i)
+            || !surveying && p.y > 3.9 && v.floor == 0
+        {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
         let yaw = if !walking && matches!(a.act, Act::Wake | Act::Sleep) && d.bed(i).is_some() {
             d.yaw(a.room) as f32
         } else if let Some(h) = heading {
@@ -2680,7 +2733,13 @@ fn animate(
             lift += (seated_lift - lift) * settle;
         }
         tr.translation = p + Vec3::Y * lift;
-        tr.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
+        let bank = if surveying && (0.3..=0.7).contains(&progress(&feed.view, a)) {
+            -0.3
+        } else {
+            0.
+        };
+        tr.rotation =
+            Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * Quat::from_rotation_z(bank);
     }
     for (l, mut tr) in &mut limbs {
         let a = &feed.view.poses[l.0];

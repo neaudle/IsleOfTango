@@ -155,6 +155,8 @@ pub struct Frame {
     pub bay_apron: sim_core::ApronStatus,
     pub bay_gangway_sound: Option<bool>,
     pub bay_gangway_worker: Option<Id>,
+    pub bay_gangway_measuring: Option<Id>,
+    pub bay_gangway_survey: Option<(Id, Id)>,
     pub bay_cargo: Vec<BayCargo>,
     /// Groceries, household supplies and equipment on hand in each
     /// container: (container, item, count), only the stacks that are not
@@ -694,6 +696,8 @@ impl Frame {
             bay_apron: s.bay_apron_status(),
             bay_gangway_sound: s.bay_gangway_condition(),
             bay_gangway_worker: s.bay_gangway_worker(),
+            bay_gangway_measuring: s.bay_gangway_measuring(),
+            bay_gangway_survey: s.bay_gangway_survey(),
             bay_cargo: s
                 .things()
                 .iter()
