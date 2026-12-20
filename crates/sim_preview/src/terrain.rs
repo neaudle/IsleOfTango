@@ -432,7 +432,10 @@ impl Wetness {
             put(x, z, s);
             put((x + u) / 2., (z + w) / 2., s);
         }
-        for (x, z) in d.pools() {
+        for (x, z) in d.wet_ground() {
+            put(x, z, 0.55);
+        }
+        for (x, z) in d.pools().flat_map(|pool| pool.wet_vertices()) {
             put(x, z, 1.);
         }
         // Spread to the banks: each cell keeps at least its 3x3 mean.

@@ -1,21 +1,14 @@
-//! Streams and ponds drawn from the kernel's drainage: every channel that
-//! gathers enough catchment becomes a thin water ribbon laid on the ground
-//! (wider downstream), every pool a pond. Presentation only; the ribbons follow
-//! the shared `terrain::surface`, wander a little so the 200 m lattice steps do
-//! not show, and the colour is the sea's shallow teal.
-//!
-//! Steep stretches carry waterfalls and stepped cascades (`falls`): those
-//! channels are laid in spans that stop at each lip and resume in each pool.
-//!
-//! The Kettle Reach burn (`terrain::REACH_BURN`) is drawn broader, on a pale
-//! gravel bed, so it can be followed from the fell to the sea at village
-//! distance; `terrain::Catchment` shades the valley it runs in.
+//! Catchment-fed stream ribbons and standing water clipped to the terrain.
+//! Falls and cascades interrupt steep reaches at their lips and pools.
+//! The broad Kettle Reach burn keeps its gravel bed and shaded banks.
 use crate::Feed;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::math::DVec2;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use sim_core::geography::Pool;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Drainage cells a channel must gather before it is drawn as a stream.
 pub const MIN_CELLS: u32 = 28;
@@ -28,13 +21,18 @@ fn wobble(x: f64, z: f64) -> f64 {
     ((x * 0.043).sin() + (z * 0.037 + 1.3).sin() + (x * 0.011 + z * 0.017).sin()) * 0.5
 }
 
-/// The drawn centreline of the channel from `a` to `b` at `t` in 0..1: it
-/// wanders, pinned at the lattice points so channels still join.
+/// The shared centreline for ribbons, banks and falls. Only the existing
+/// Reach channel treatment adds a meander to aligned survey points.
 pub fn course(a: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
     let (dx, dz) = (b.0 - a.0, b.1 - a.1);
     let len = dx.hypot(dz).max(1.);
     let (nx, nz) = (-dz / len, dx / len);
-    let off = wobble(a.0 + dx * t, a.1 + dz * t) * 14. * (std::f64::consts::PI * t).sin();
+    let surveyed = [a.0, a.1, b.0, b.1].into_iter().all(|v| v % 200. == 0.);
+    let off = if surveyed {
+        wobble(a.0 + dx * t, a.1 + dz * t) * 14. * (std::f64::consts::PI * t).sin()
+    } else {
+        0.
+    };
     (a.0 + dx * t + nx * off, a.1 + dz * t + nz * off)
 }
 
@@ -43,6 +41,7 @@ pub fn course(a: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
 struct Strip {
     pos: Vec<[f32; 3]>,
     idx: Vec<u32>,
+    ends: BTreeMap<(i32, i32), Vec<u32>>,
 }
 
 impl Strip {
@@ -58,12 +57,14 @@ impl Strip {
     ) {
         let len = (b.0 - a.0).hypot(b.1 - a.1).max(1.);
         let steps = (len / 8.).ceil() as usize;
-        let rows: Vec<_> = (0..=steps)
-            .filter_map(|k| {
-                crate::falls::row(ground, a, b, width, lift, k as f64 / steps as f64, None)
-            })
-            .collect();
-        self.join(&rows);
+        self.lay_rows(
+            a,
+            b,
+            (0..=steps).map(|k| {
+                let t = k as f64 / steps as f64;
+                (t, crate::falls::row(ground, a, b, width, lift, t, None))
+            }),
+        );
     }
 
     /// Lay a channel that carries falls or cascades: the ribbon runs to each
@@ -75,39 +76,117 @@ impl Strip {
         lift: f64,
     ) {
         for span in reach.spans() {
-            let rows: Vec<_> = span
-                .iter()
-                .filter_map(|&t| {
-                    crate::falls::row(
-                        ground,
-                        reach.a,
-                        reach.b,
-                        reach.width,
-                        lift,
+            self.lay_rows(
+                reach.a,
+                reach.b,
+                span.iter().map(|&t| {
+                    (
                         t,
-                        reach.shape(t),
+                        crate::falls::row(
+                            ground,
+                            reach.a,
+                            reach.b,
+                            reach.width,
+                            lift,
+                            t,
+                            reach.shape(t),
+                        ),
                     )
-                })
-                .collect();
-            self.join(&rows);
+                }),
+            );
         }
     }
 
-    /// One continuous run of ribbon through `rows` (left and right edges).
-    fn join(&mut self, rows: &[[[f64; 3]; 2]]) {
-        let base = self.pos.len() as u32;
-        for r in rows {
-            for e in r {
-                self.pos.push(e.map(|v| v as f32));
+    fn lay_rows(
+        &mut self,
+        a: (f64, f64),
+        b: (f64, f64),
+        rows: impl Iterator<Item = (f64, Option<[[f64; 3]; 2]>)>,
+    ) {
+        let mut previous = None;
+        for (t, row) in rows {
+            let Some(row) = row else {
+                previous = None;
+                continue;
+            };
+            let index = self.pos.len() as u32;
+            self.pos.extend(row.map(|edge| edge.map(|v| v as f32)));
+            if let Some(i) = previous {
+                self.idx.extend([i, index, i + 1, i + 1, index, index + 1]);
+            }
+            previous = Some(index);
+            if t == 0. || t == 1. {
+                let (x, z) = if t == 0. { a } else { b };
+                self.ends
+                    .entry((x as i32, z as i32))
+                    .or_default()
+                    .extend([index, index + 1]);
             }
         }
-        for k in 0..rows.len().saturating_sub(1) {
-            let i = base + 2 * k as u32;
-            self.idx.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
+    }
+
+    /// Cut the horizontal water surface against the same terrain triangles
+    /// that form the visible shoreline. Each wet triangle is emitted once.
+    fn pond(&mut self, pool: &Pool, ground: &dyn Fn(f64, f64) -> f64) {
+        let step = Pool::STEP;
+        let tiles: BTreeSet<_> = pool
+            .wet_vertices()
+            .flat_map(|(x, z)| {
+                let (x, z) = ((x / step) as i32, (z / step) as i32);
+                [(x - 1, z - 1), (x - 1, z), (x, z - 1), (x, z)]
+            })
+            .collect();
+        for (i, j) in tiles {
+            let (x, z) = (f64::from(i) * step, f64::from(j) * step);
+            let points = [(x, z), (x + step, z), (x, z + step), (x + step, z + step)];
+            let depth = points.map(|(x, z)| pool.level - ground(x, z));
+            for tri in [[0, 2, 1], [1, 2, 3]] {
+                if !tri
+                    .iter()
+                    .any(|&k| pool.has_vertex(points[k].0, points[k].1))
+                {
+                    continue;
+                }
+                let start = self.pos.len() as u32;
+                let mut push = |x: f64, z: f64| {
+                    self.pos
+                        .push([x as f32, (pool.level + 0.06) as f32, z as f32])
+                };
+                for k in 0..3 {
+                    let (a, b) = (tri[k], tri[(k + 1) % 3]);
+                    let ((x, z), (u, v)) = (points[a], points[b]);
+                    if depth[a] > 0. {
+                        push(x, z);
+                    }
+                    if (depth[a] > 0.) != (depth[b] > 0.) {
+                        let t = depth[a] / (depth[a] - depth[b]);
+                        push(x + (u - x) * t, z + (v - z) * t);
+                    }
+                }
+                for k in 2..self.pos.len() as u32 - start {
+                    self.idx.extend([start, start + k - 1, start + k]);
+                }
+            }
         }
     }
 
-    fn mesh(self) -> Option<Mesh> {
+    fn mesh(mut self) -> Option<Mesh> {
+        // Adjacent ribbons can share a centreline point while their banks
+        // end at different angles. Close the join with their actual edges.
+        for ((x, z), mut edges) in self.ends {
+            if edges.len() < 4 {
+                continue;
+            }
+            let (x, z) = (x as f32, z as f32);
+            let angle = |i: u32| {
+                let [a, _, b] = self.pos[i as usize];
+                (b - z).atan2(a - x)
+            };
+            edges.sort_by(|&a, &b| angle(b).total_cmp(&angle(a)));
+            for k in 2..edges.len() {
+                self.idx.extend([edges[0], edges[k - 1], edges[k]]);
+            }
+        }
         if self.pos.is_empty() {
             return None;
         }
@@ -147,12 +226,22 @@ pub fn build(
     let (mut water, mut bed) = (Strip::default(), Strip::default());
     // Falls and cascades: found on the drawn ground along each channel that
     // is not the broad burn, kept off roads and away from buildings.
+    let pools: Vec<_> = feed.view.drainage.pools().collect();
+    let flooded = |x, z| {
+        pools
+            .iter()
+            .any(|p| p.has_vertex(x, z) && resting(x, z) < p.level)
+    };
     let segments: Vec<crate::falls::Segment> = feed
         .view
         .drainage
         .channels()
         .filter(|&((x, y), (u, w), cells)| {
-            cells >= MIN_CELLS && !burn.carries(x, y) && !(surface(x, y) < 1. && surface(u, w) < 1.)
+            cells >= MIN_CELLS
+                && !burn.carries(x, y)
+                && !flooded(x, y)
+                && !flooded(u, w)
+                && !(surface(x, y) < 1. && surface(u, w) < 1.)
         })
         .map(|(a, b, cells)| crate::falls::Segment {
             a,
@@ -225,27 +314,16 @@ pub fn build(
         }
     }
     commands.insert_resource(crate::falls::Sites(sites));
-    // Ponds: a flat octagon at the pool's ground height.
-    for (n, (x, y)) in feed.view.drainage.pools().enumerate() {
-        if n % 3 != 0 {
-            continue;
-        }
-        let h = surface(x, y);
-        if h < 3. {
-            continue;
-        }
-        let c = water.pos.len() as u32;
-        let top = (h + 0.5) as f32;
-        water.pos.push([x as f32, top, y as f32]);
-        for s in 0..=12 {
-            let a = s as f64 / 12. * std::f64::consts::TAU;
-            water
-                .pos
-                .push([(x + a.cos() * 26.) as f32, top, (y + a.sin() * 22.) as f32]);
-            if s > 0 {
-                water.idx.extend([c, c + s as u32 + 1, c + s as u32]);
+    for pool in feed.view.drainage.pools() {
+        water.pond(pool, &|x, z| {
+            // Built ground and maintained crossings keep their surfaces.
+            if g.kernel.gap(x, z) < 45. {
+                return pool.level;
             }
-        }
+            drawn
+                .height(x, z)
+                .max(sim_core::geography::relief(feed.seed, x, z))
+        });
     }
     if let Some(mesh) = bed.mesh() {
         commands.spawn((

@@ -72,8 +72,6 @@ const SAMPLE_M: f64 = 30.;
 pub(crate) const CLIFF_GRADE: f64 = 0.5;
 /// Ground this steep turns treacherous when wet or frozen.
 pub(crate) const STEEP_GRADE: f64 = 0.25;
-/// Standing water nearer the line than this (a tarn, a flooded hollow) bars it.
-pub(crate) const POOL_CLEARANCE_M: f64 = 110.;
 /// Clearance a line keeps from a building's walls.
 const WALL_CLEARANCE_M: f64 = 3.;
 /// Bare ground is this much slower than a made trail; a well-trodden line is not.
@@ -116,7 +114,7 @@ fn to_segment(p: [f64; 2], a: Waypoint, b: Waypoint) -> f64 {
 /// What bars open ground: standing water and buildings, on the seeded ground.
 pub(crate) struct Barriers<'a> {
     ground: &'a Ground,
-    pools: Vec<(f64, f64)>,
+    drainage: Drainage,
     walls: Vec<([f64; 2], f64)>,
 }
 
@@ -124,7 +122,7 @@ impl<'a> Barriers<'a> {
     pub(crate) fn new(seed: u64, ground: &'a Ground, d: &Content) -> Self {
         Self {
             ground,
-            pools: Drainage::new(seed).pools().collect(),
+            drainage: Drainage::new(seed),
             walls: d
                 .rooms
                 .iter()
@@ -146,9 +144,9 @@ impl<'a> Barriers<'a> {
             return Some("sea");
         }
         if self
-            .pools
-            .iter()
-            .any(|&(x, y)| (x - b[0]).hypot(y - b[1]) < POOL_CLEARANCE_M)
+            .drainage
+            .pools()
+            .any(|pool| b[2] < pool.level && pool.has_vertex(b[0], b[1]))
         {
             return Some("standing water");
         }

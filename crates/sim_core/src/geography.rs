@@ -4,7 +4,7 @@ pub mod coastal_profiles;
 mod drainage;
 pub mod ground;
 pub mod network;
-pub use drainage::{Drainage, rain_mm};
+pub use drainage::{Drainage, Pool, rain_mm};
 
 /// Regional relief in metres: the authored island (with seeded cliffs and tidal flats
 /// on its shore) plus seeded minor features and the airstrip.

@@ -160,8 +160,8 @@ pub(super) fn window(
                     let width = (cells as f32 / 55.).sqrt().clamp(0.7, 2.5);
                     p.line_segment([xy(x, y), xy(u, w)], (width, blue));
                 }
-                for (x, y) in drainage.pools() {
-                    p.circle_filled(xy(x, y), 1.6, blue);
+                for pool in drainage.pools() {
+                    p.circle_filled(xy(pool.centre.0, pool.centre.1), 1.6, blue);
                 }
                 for (mark, site) in d.landmarks.iter().zip(d.landmark_sites()) {
                     let c = xy(mark.x, mark.y);

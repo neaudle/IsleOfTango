@@ -14,90 +14,336 @@ fn point(i: usize) -> (f64, f64) {
     )
 }
 
-fn neighbors(i: usize) -> impl Iterator<Item = usize> {
-    let (x, y) = (i % W, i / W);
-    (y.saturating_sub(1)..=(y + 1).min(H - 1))
+fn neighbors(i: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
+    let (x, y) = (i % w, i / w);
+    (y.saturating_sub(1)..=(y + 1).min(h - 1))
         .flat_map(move |row| {
-            (x.saturating_sub(1)..=(x + 1).min(W - 1)).map(move |col| row * W + col)
+            (x.saturating_sub(1)..=(x + 1).min(w - 1)).map(move |col| row * w + col)
         })
         .filter(move |&j| j != i)
+}
+
+type Point = (f64, f64);
+
+fn node(i: usize) -> Point {
+    let (x, y) = point(i);
+    // Keep the surveyed Reach burn profile and its road crossing aligned.
+    if (-3400. ..=1000.).contains(&x) && (-5600. ..=400.).contains(&y) {
+        return (x, y);
+    }
+    let offset = |axis| (draw(0, axis, i as u64) % 101) as f64 - 50.;
+    (x + offset(8917), y + offset(8918))
+}
+
+fn elevation(seed: u64, p: Point) -> i32 {
+    (relief(seed, p.0, p.1) * 100.).round() as i32
+}
+
+struct Flood {
+    level: Vec<i32>,
+    downstream: Vec<usize>,
+    order: Vec<usize>,
+}
+
+impl Flood {
+    fn solve(
+        ground: &[i32],
+        outlets: impl Iterator<Item = usize>,
+        adjacent: impl Fn(usize) -> Vec<(usize, i32)>,
+    ) -> Self {
+        let mut level = vec![i32::MAX; ground.len()];
+        let mut downstream = vec![usize::MAX; ground.len()];
+        let mut queue = BinaryHeap::new();
+        for i in outlets {
+            level[i] = ground[i];
+            downstream[i] = i;
+            queue.push(Reverse((level[i], i)));
+        }
+        let mut order = Vec::with_capacity(ground.len());
+        // The maximum elevation along a path includes the saddle between
+        // samples. Relax an edge until its cheapest route to an outlet settles.
+        while let Some(Reverse((z, i))) = queue.pop() {
+            if z != level[i] {
+                continue;
+            }
+            order.push(i);
+            for (j, saddle) in adjacent(i) {
+                let spill = z.max(saddle).max(ground[j]);
+                if spill < level[j] {
+                    level[j] = spill;
+                    downstream[j] = i;
+                    queue.push(Reverse((spill, j)));
+                }
+            }
+        }
+        Self {
+            level,
+            downstream,
+            order,
+        }
+    }
+}
+
+/// One connected depression, with a single spill height and a footprint
+/// sampled at terrain-mesh resolution. Cells index wet vertices, not discs.
+pub struct Pool {
+    pub level: f64,
+    pub centre: Point,
+    origin: Point,
+    width: usize,
+    wet: Vec<usize>,
+}
+
+impl Pool {
+    pub const STEP: f64 = 40.;
+
+    pub fn wet_vertices(&self) -> impl Iterator<Item = Point> + '_ {
+        self.wet.iter().map(|&i| {
+            (
+                self.origin.0 + (i % self.width) as f64 * Self::STEP,
+                self.origin.1 + (i / self.width) as f64 * Self::STEP,
+            )
+        })
+    }
+
+    pub fn has_vertex(&self, x: f64, y: f64) -> bool {
+        let col = ((x - self.origin.0) / Self::STEP).round();
+        let row = ((y - self.origin.1) / Self::STEP).round();
+        col >= 0.
+            && col < self.width as f64
+            && row >= 0.
+            && self
+                .wet
+                .binary_search(&(row as usize * self.width + col as usize))
+                .is_ok()
+    }
+}
+
+/// Flooded samples with a common spill and a connected water surface.
+fn depressions(
+    flood: &Flood,
+    ground: &[i32],
+    adjacent: impl Fn(usize) -> Vec<(usize, i32)>,
+) -> Vec<Vec<usize>> {
+    let mut visited = vec![false; ground.len()];
+    let mut basins = vec![];
+    for i in 0..ground.len() {
+        let level = flood.level[i];
+        if visited[i] || level <= ground[i] || level < 300 {
+            continue;
+        }
+        visited[i] = true;
+        let mut wet = vec![i];
+        let mut head = 0;
+        while let Some(&j) = wet.get(head) {
+            for (k, saddle) in adjacent(j) {
+                if !visited[k] && ground[k] < level && saddle < level && flood.level[k] == level {
+                    wet.push(k);
+                    visited[k] = true;
+                }
+            }
+            head += 1;
+        }
+        basins.push(wet);
+    }
+    basins
+}
+
+fn resolve_pools(seed: u64, coarse: &[usize]) -> Vec<Pool> {
+    let step = Pool::STEP;
+    let bounds = |axis: fn(Point) -> f64| {
+        let coords = coarse.iter().map(|&i| axis(node(i)));
+        let lo = coords.clone().reduce(f64::min).unwrap() - STEP;
+        let hi = coords.reduce(f64::max).unwrap() + STEP;
+        ((lo / step).floor() * step, (hi / step).ceil() * step)
+    };
+    let ((x0, x1), (y0, y1)) = (bounds(|p| p.0), bounds(|p| p.1));
+    let (w, h) = (
+        ((x1 - x0) / step) as usize + 1,
+        ((y1 - y0) / step) as usize + 1,
+    );
+    let at = |i: usize| (x0 + (i % w) as f64 * step, y0 + (i / w) as f64 * step);
+    let ground: Vec<_> = (0..w * h).map(|i| elevation(seed, at(i))).collect();
+    let adjacent = |i| {
+        neighbors(i, w, h)
+            // Match the diagonal of the terrain triangles.
+            .filter(|&j| (i % w).cmp(&(j % w)) != (i / w).cmp(&(j / w)))
+            .map(|j| (j, i32::MIN))
+            .collect()
+    };
+    let outlets = (0..w * h).filter(|&i| {
+        let (x, y) = (i % w, i / w);
+        x == 0 || x == w - 1 || y == 0 || y == h - 1
+    });
+    let fine = Flood::solve(&ground, outlets, adjacent);
+    depressions(&fine, &ground, adjacent)
+        .into_iter()
+        .filter_map(|mut wet| {
+            let bottom = *wet.iter().min_by_key(|&&i| ground[i])?;
+            let level = fine.level[bottom];
+            // A pool must have both room and depth. Shallower hollows can
+            // still colour the wet ground without becoming open water.
+            if wet.len() < 4 || level - ground[bottom] < 300 {
+                return None;
+            }
+            let centre = at(bottom);
+            let belongs = coarse.iter().any(|&i| {
+                let (x, y) = node(i);
+                (centre.0 - x).abs().max((centre.1 - y).abs()) <= STEP
+            });
+            wet.sort_unstable();
+            belongs.then_some(Pool {
+                level: f64::from(level) / 100.,
+                centre,
+                origin: (x0, y0),
+                width: w,
+                wet,
+            })
+        })
+        .collect()
+}
+
+// Spring renewal was calibrated against saturated regional contributing
+// area at the survey spacing. Keep that runoff proxy independent of short
+// surface diversions around saddles and open-water shorelines.
+fn recharge_area(seed: u64) -> Vec<u32> {
+    let ground: Vec<_> = (0..W * H)
+        .map(|i| elevation(seed, point(i)).max(0))
+        .collect();
+    let adjacent = |i| neighbors(i, W, H).map(|j| (j, i32::MIN)).collect();
+    let flood = Flood::solve(&ground, (0..W * H).filter(|&i| ground[i] == 0), adjacent);
+    let mut area: Vec<_> = ground.iter().map(|&z| u32::from(z > 0)).collect();
+    for &i in flood.order.iter().rev().filter(|&&i| ground[i] > 0) {
+        let grade = |j: usize| {
+            let diagonal = i % W != j % W && i / W != j / W;
+            i64::from(flood.level[i] - flood.level[j]) * if diagonal { 707 } else { 1000 }
+        };
+        let mut outlet = flood.downstream[i];
+        let mut best = 0;
+        for j in neighbors(i, W, H) {
+            let slope = grade(j);
+            if slope > best {
+                best = slope;
+                outlet = j;
+            }
+        }
+        area[outlet] += area[i];
+    }
+    for (area, height) in area.iter_mut().zip(ground) {
+        if height == 0 {
+            *area = 0;
+        }
+    }
+    area
 }
 
 pub struct Drainage {
     area: Vec<u32>,
     downstream: Vec<usize>,
-    depth_cm: Vec<i32>,
+    pools: Vec<Pool>,
+    wet_ground: Vec<usize>,
+    recharge_area: std::sync::OnceLock<Vec<u32>>,
+    seed: u64,
+    #[cfg(test)]
+    filled: Vec<i32>,
 }
 
 impl Drainage {
     pub(crate) fn new(seed: u64) -> Self {
-        let mut level: Vec<_> = (0..W * H)
-            .map(|i| {
-                let (x, y) = point(i);
-                (relief(seed, x, y) * 100.).round().max(0.) as i32
-            })
-            .collect();
-        let mut area: Vec<_> = level.iter().map(|&z| u32::from(z > 0)).collect();
-        let mut depth_cm = vec![0; W * H];
-        let mut downstream = vec![usize::MAX; W * H];
-        let mut queue = BinaryHeap::new();
-        // Start at marine outlets. Priority-Flood raises enclosed pits to their spill level.
+        let points: Vec<_> = (0..W * H).map(node).collect();
+        let ground: Vec<_> = points.iter().map(|&p| elevation(seed, p)).collect();
+        let mut saddles = vec![[i32::MIN; 4]; W * H];
+        let forward = [1, W - 1, W, W + 1];
         for i in 0..W * H {
-            if level[i] == 0 {
-                downstream[i] = i;
-                if neighbors(i).any(|j| level[j] > 0) {
-                    queue.push(Reverse((0, i)));
-                }
-            }
-        }
-        let mut order = Vec::new();
-        while let Some(Reverse((z, i))) = queue.pop() {
-            if z > 0 {
-                order.push(i);
-            }
-            for j in neighbors(i) {
-                if downstream[j] != usize::MAX {
+            for j in neighbors(i, W, H).filter(|&j| j > i) {
+                if ground[i] <= 0 && ground[j] <= 0 {
                     continue;
                 }
-                downstream[j] = i;
-                depth_cm[j] = (z - level[j]).max(0);
-                level[j] += depth_cm[j];
-                queue.push(Reverse((level[j], j)));
+                let (a, b) = (points[i], points[j]);
+                let at = |t| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+                let slot = forward.iter().position(|&d| i + d == j).unwrap();
+                saddles[i][slot] = [0.25, 0.5, 0.75]
+                    .into_iter()
+                    .map(|t| elevation(seed, at(t)))
+                    .max()
+                    .unwrap();
             }
         }
-        // Prefer the steepest D8 descent. On flats retain the earlier flood parent.
-        for i in order.into_iter().rev() {
-            let mut best = 0;
-            for j in neighbors(i) {
-                let drop = i64::from(level[i] - level[j]);
-                let diagonal = i % W != j % W && i / W != j / W;
-                let grade = drop * if diagonal { 707 } else { 1000 };
+        let adjacent = |i| {
+            neighbors(i, W, H)
+                .map(|j| {
+                    let (a, b) = (i.min(j), i.max(j));
+                    let slot = forward.iter().position(|&d| a + d == b).unwrap();
+                    (j, saddles[a][slot])
+                })
+                .collect()
+        };
+        let outlets = (0..W * H).filter(|&i| ground[i] <= 0);
+        let mut flood = Flood::solve(&ground, outlets, adjacent);
+        let mut area: Vec<_> = ground.iter().map(|&z| u32::from(z > 0)).collect();
+        // Descend by grade when it is possible without crossing a higher
+        // saddle. On flats, use the already settled spill path.
+        for &i in flood.order.iter().rev().filter(|&&i| ground[i] > 0) {
+            let (x, y) = points[i];
+            let mut best = 0.;
+            for (j, saddle) in adjacent(i) {
+                if saddle > flood.level[i] || flood.level[j] >= flood.level[i] {
+                    continue;
+                }
+                let (u, v) = points[j];
+                let grade =
+                    f64::from(flood.level[i] - flood.level[j].max(0)) / (x - u).hypot(y - v);
                 if grade > best {
                     best = grade;
-                    downstream[i] = j;
+                    flood.downstream[i] = j;
                 }
             }
-            area[downstream[i]] += area[i];
+            area[flood.downstream[i]] += area[i];
         }
+        let mut pools: Vec<_> = depressions(&flood, &ground, adjacent)
+            .into_iter()
+            .filter(|wet| wet.iter().any(|&i| flood.level[i] - ground[i] >= 150))
+            .flat_map(|wet| resolve_pools(seed, &wet))
+            .collect();
+        pools.sort_by(|a, b| {
+            a.centre
+                .0
+                .total_cmp(&b.centre.0)
+                .then(a.centre.1.total_cmp(&b.centre.1))
+                .then(b.level.total_cmp(&a.level))
+        });
+        pools.dedup_by_key(|p| p.centre);
+        let wet_ground = ground
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &z)| (z > 0 && flood.level[i] - z >= 150).then_some(i))
+            .collect();
         Self {
             area,
-            downstream,
-            depth_cm,
+            downstream: flood.downstream,
+            pools,
+            wet_ground,
+            recharge_area: std::sync::OnceLock::new(),
+            seed,
+            #[cfg(test)]
+            filled: flood.level,
         }
     }
 
-    pub fn channels(&self) -> impl Iterator<Item = ((f64, f64), (f64, f64), u32)> + '_ {
+    pub fn channels(&self) -> impl Iterator<Item = (Point, Point, u32)> + '_ {
         self.area.iter().enumerate().filter_map(|(i, &n)| {
             let j = self.downstream[i];
-            (n >= 20 && i != j).then(|| (point(i), point(j), n))
+            (n >= 20 && i != j).then(|| (node(i), node(j), n))
         })
     }
 
-    pub fn pools(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
-        self.depth_cm
-            .iter()
-            .enumerate()
-            .filter_map(|(i, &d)| (d >= 150).then(|| point(i)))
+    pub fn pools(&self) -> impl Iterator<Item = &Pool> {
+        self.pools.iter()
+    }
+
+    /// Low ground that holds runoff, including hollows too shallow for ponds.
+    pub fn wet_ground(&self) -> impl Iterator<Item = Point> + '_ {
+        self.wet_ground.iter().copied().map(node)
     }
 
     /// Centres of the land cells whose water leaves through the cell nearest
@@ -140,13 +386,14 @@ impl Drainage {
             return 0;
         }
         let center = y * W + x;
-        neighbors(center)
-            .flat_map(neighbors)
+        let recharge = self.recharge_area.get_or_init(|| recharge_area(self.seed));
+        neighbors(center, W, H)
+            .flat_map(|i| neighbors(i, W, H))
             .filter(|&i| {
                 let (x, y) = point(i);
-                self.downstream[i] != i && (site.x - x).hypot(site.y - y) <= STEP * 2.
+                (site.x - x).hypot(site.y - y) <= STEP * 2.
             })
-            .map(|i| self.area[i] * 4)
+            .map(|i| recharge[i] * 4)
             .max()
             .unwrap_or(0)
     }
@@ -207,8 +454,77 @@ fn every_upland_drains_once() {
         }
         assert_eq!(land, discharged);
         assert!(d.channels().count() > 100);
-        assert!(d.pools().any(|(x, y)| (x - 13600.).hypot(y + 900.) < 150.));
+        assert!(
+            d.pools()
+                .any(|p| (p.centre.0 - 13600.).hypot(p.centre.1 + 900.) < 150.)
+        );
     }
+}
+
+#[test]
+fn target_basins_branch_and_reach_the_sea() {
+    let seed = 42;
+    let d = Drainage::new(seed);
+    // Representative channels west of Magazine Tunnels and above Lantern Bay.
+    for (start, shore) in [
+        ((2600., -3000.), (3200., -7000.)),
+        ((19600., -2200.), (21600., 1200.)),
+    ] {
+        let index = |p| (0..W * H).find(|&i| point(i) == p).unwrap();
+        let (mut i, outlet) = (index(start), index(shore));
+        let start_height = elevation(seed, node(i));
+        assert!(d.area[i] >= 28);
+        let mut joined = false;
+        let mut count = 0;
+        while d.downstream[i] != i {
+            let j = d.downstream[i];
+            assert!(
+                d.filled[j] <= d.filled[i],
+                "uphill hydraulic grade at {:?}",
+                node(i)
+            );
+            let ((x, y), (u, v)) = (node(i), node(j));
+            for t in [0.25, 0.5, 0.75] {
+                assert!(elevation(seed, (x + (u - x) * t, y + (v - y) * t)) <= d.filled[i]);
+            }
+            joined |= neighbors(j, W, H)
+                .any(|k| k != i && k != j && d.downstream[k] == j && d.area[k] >= 20);
+            i = j;
+            count += 1;
+            assert!(count < W * H, "cycle");
+        }
+        assert!(joined, "trunk has a contributing tributary");
+        assert_eq!(i, outlet);
+        assert!(elevation(seed, node(i)) <= 0 && start_height > 6000);
+    }
+
+    for ((x, y), radius) in [
+        ((1960., -3680.), 400.),
+        ((20200., -1600.), 400.),
+        ((13600., -900.), 120.),
+    ] {
+        let pool = d
+            .pools()
+            .find(|p| (p.centre.0 - x).hypot(p.centre.1 - y) < radius)
+            .unwrap();
+        assert!(pool.wet_vertices().count() >= 4);
+        assert!(
+            pool.wet_vertices()
+                .all(|p| elevation(seed, p) < (pool.level * 100.).round() as i32)
+        );
+        assert!(pool.level - relief(seed, pool.centre.0, pool.centre.1) >= 2.99);
+    }
+
+    // Preserve the calibrated spring yield while the surface reaches move.
+    let sim = crate::Sim::new(seed, crate::VILLAGE);
+    let spring = sim
+        .state()
+        .data
+        .landmarks
+        .iter()
+        .find(|p| p.name == "Cold Spring")
+        .unwrap();
+    assert_eq!(d.catchment_ha(spring), 428);
 }
 
 #[test]
