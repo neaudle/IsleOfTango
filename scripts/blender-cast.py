@@ -480,61 +480,115 @@ def dragon():
         z = lean_z(1.40, lean, hip)
         arm(f, s, (0.20, 1.40, z), (0.04, -0.24, -0.03), (0.02, -0.44, 0.09),
             (0.062, 0.055, 0.05), (0.12, 0.05), (teal, cream), claws=(0.09, cream))
-        # Folded wing: a finger spar rising behind the shoulder and a membrane
-        # hanging from it down the back.
+        # A swept wrist and two separate spar lines read from front and
+        # side without turning a dock worker into a fully spread silhouette.
         sh = V((s * 0.09, 1.36, lean_z(1.36, lean, hip) - 0.15))
-        peak = V((s * 0.25, 1.86, sh.z - 0.20))
-        tip = V((s * 0.20, 0.82, sh.z - 0.42))
-        S = ".R" if s > 0 else ".L"
-        f.loft("body", [(sh, 0.04, 0.04, dusk, "wing" + S), (peak, 0.032, 0.032), (peak + V((0, 0.02, -0.03)), 0, 0)],
+        wrist = V((s * 0.34, 1.84, sh.z - 0.25))
+        tip = V((s * 0.28, 0.84, sh.z - 0.48))
+        middle = V((s * 0.38, 1.18, sh.z - 0.44))
+        root = sh + V((0, -0.37, -0.11))
+        bone = "wing.R" if s > 0 else "wing.L"
+        f.loft("body", [(sh, 0.046, 0.039, dusk, bone),
+                        (sh.lerp(wrist, 0.56), 0.041, 0.034),
+                        (wrist, 0.026, 0.025),
+                        (wrist + V((s * 0.016, 0.02, -0.023)), 0, 0)],
                n=5, parent="chest")
-        f.loft("body", [(peak, 0.028, 0.028, dusk, "wing" + S), ((peak + tip) / 2 + V((0, 0, -0.07)), 0.022, 0.022),
-                        (tip, 0, 0)], n=5, parent="chest")
-        f.slab("body", [sh, peak, (peak + tip) / 2 + V((0, 0, -0.06)), tip, sh + V((0, -0.34, -0.06))],
-               (s * 0.03, 0, 0), rust, bone="wing" + S)
+        for end, bend in [(tip, 0.59), (middle, 0.50)]:
+            elbow = wrist.lerp(end, bend) + V((s * 0.025, 0, -0.025))
+            f.loft("body", [(wrist, 0.027, 0.025, dusk, bone),
+                            (elbow, 0.017, 0.019), (end, 0, 0)],
+                   n=5, parent="chest")
+        f.slab("body", [sh, wrist, middle, root], (s * 0.018, 0, 0), rust, bone=bone)
+        f.slab("body", [root, middle, tip], (s * 0.017, 0, 0), "hex:a84635", bone=bone)
     tail(f, [
-        ((0, 0.86, -0.20), 0.19, 0.19, teal),
-        ((0, 0.66, -0.50), 0.19, 0.18),
-        ((0, 0.36, -0.80), 0.16, 0.15),
-        ((0, 0.14, -1.12), 0.125, 0.12),
-        ((0.04, 0.10, -1.50), 0.095, 0.09),
-        ((0.14, 0.075, -1.84), 0.065, 0.065),
-        ((0.30, 0.05, -2.08), 0.035, 0.04),
-        ((0.46, 0.04, -2.18), 0, 0),
+        ((0, 0.86, -0.20), 0.224, 0.21, teal),
+        ((0, 0.66, -0.50), 0.245, 0.213),
+        ((0, 0.37, -0.80), 0.220, 0.180),
+        ((0.018, 0.205, -1.12), 0.189, 0.152),
+        ((0.070, 0.154, -1.50), 0.143, 0.116),
+        ((0.175, 0.125, -1.84), 0.094, 0.078),
+        ((0.327, 0.140, -2.08), 0.054, 0.046),
+        ((0.474, 0.171, -2.17), 0, 0),
     ])
-    # A small fluke near the tail tip, in the wing colour.
-    f.slab("tail", [(0.20, 0.07, -1.96), (0.34, 0.24, -2.20), (0.44, 0.05, -2.17)], (0.02, 0, 0.02), rust,
-           bone="tail.04")
+    # Tail weight is carried through the middle; a small upturned fluke
+    # finishes the curve without changing the pivot used by the walk cycle.
+    f.slab("tail", [(0.275, 0.145, -1.99), (0.364, 0.290, -2.215), (0.458, 0.173, -2.14)],
+           (0.02, 0, 0.02), rust, bone="tail.04")
     top = j["top"]
     hc = V((0, top.y + 0.10, top.z + 0.04))
     head_part(f, top)
+    # A broad crown and a distinct, rounded muzzle rather than a pointed
+    # cone. The original neck, head pivot and total height remain the same.
     f.loft("head", [
-        (hc + V((0, 0.02, -0.15)), 0.075, 0.08, teal, "head", FWD),
-        (hc + V((0, 0.03, -0.05)), 0.125, 0.12, None, None, FWD),
-        (hc + V((0, 0.02, 0.06)), 0.12, 0.105, None, None, FWD),
-        (hc + V((0, -0.01, 0.16)), 0.085, 0.075, None, None, FWD),
-        (hc + V((0, -0.03, 0.31)), 0.06, 0.05, None, None, FWD),
-        (hc + V((0, -0.035, 0.38)), 0.045, 0.036, None, None, FWD),
-        (hc + V((0, -0.04, 0.395)), 0, 0, None, None, FWD),
+        (hc + V((0, 0.024, -0.154)), 0.084, 0.088, teal, "head", FWD),
+        (hc + V((0, 0.045, -0.064)), 0.149, 0.133, None, None, FWD),
+        (hc + V((0, 0.036, 0.037)), 0.150, 0.120, None, None, FWD),
+        (hc + V((0, -0.002, 0.139)), 0.112, 0.089, None, None, FWD),
+        (hc + V((0, -0.022, 0.255)), 0.079, 0.064, None, None, FWD),
+        (hc + V((0, -0.025, 0.327)), 0.077, 0.055, None, None, FWD),
+        (hc + V((0, -0.029, 0.369)), 0.054, 0.043, dusk, None, FWD),
+        (hc + V((0, -0.031, 0.378)), 0.036, 0.029, None, None, FWD),
     ], parent="neck")
-    # Pale lower jaw.
+    # The lower face comes off the cheek plane in one continuous pale shell.
     f.loft("head", [
-        (hc + V((0, -0.075, -0.02)), 0.09, 0.03, cream, "head", FWD),
-        (hc + V((0, -0.075, 0.16)), 0.075, 0.028, None, None, FWD),
-        (hc + V((0, -0.075, 0.36)), 0.04, 0.02, None, None, FWD),
-    ], n=6, parent="neck")
+        (hc + V((0, -0.072, -0.055)), 0.117, 0.045, cream, "head", FWD),
+        (hc + V((0, -0.080, 0.089)), 0.114, 0.039, None, None, FWD),
+        (hc + V((0, -0.085, 0.214)), 0.081, 0.031, None, None, FWD),
+        (hc + V((0, -0.081, 0.346)), 0.057, 0.023, None, None, FWD),
+        (hc + V((0, -0.076, 0.367)), 0.037, 0.017, None, None, FWD),
+    ], n=8, parent="neck")
+
     for s in (-1, 1):
-        S = ".R" if s > 0 else ".L"
-        b = hc + V((s * 0.075, 0.11, -0.07))
-        f.loft("head", [(b, 0.036, 0.036, rust, "horn" + S), (b + V((s * 0.05, 0.13, -0.10)), 0.028, 0.028),
-                        (b + V((s * 0.06, 0.29, -0.16)), 0.016, 0.016), (b + V((s * 0.04, 0.40, -0.14)), 0, 0)],
-               n=5, parent="head")
-        for k, (dy, length) in enumerate([(0.03, 0.26), (-0.04, 0.22), (-0.10, 0.16)]):
-            a = hc + V((s * 0.11, dy, -0.06))
-            d = V((s * (0.55 + 0.1 * k), 0.25 - 0.3 * k, -0.75)).normalized() * length
-            f.slab("head", [a + V((0, 0.035, 0)), a + V((0, -0.035, 0)), a + d], (s * 0.02, 0, 0.02),
-                   dusk if k != 1 else rust, bone="head")
-    eyes(f, (0, hc.y + 0.035, hc.z + 0.095), 0.098, (0.02, 0.024, 0.018), "ink", disc=cream)
+        suffix = ".R" if s > 0 else ".L"
+        horn = "horn" + suffix
+        b = hc + V((s * 0.093, 0.109, -0.085))
+        # Match the old maximum height with a base flare, brief outward
+        # sweep and a soft inward hook. Copper is a small tip, not a spike.
+        f.loft("head", [
+            (b, 0.048, 0.046, dusk, horn),
+            (b + V((s * 0.038, 0.075, -0.055)), 0.041, 0.038),
+            (b + V((s * 0.067, 0.160, -0.126)), 0.032, 0.029),
+            (b + V((s * 0.073, 0.258, -0.164)), 0.023, 0.021),
+            (b + V((s * 0.056, 0.328, -0.145)), 0.014, 0.015, rust),
+            (b + V((s * 0.033, 0.401, -0.105)), 0, 0),
+        ], n=6, parent="head")
+        # Three overlapping cheek fins, starting behind the eye socket.
+        for k, (dy, length, fan) in enumerate([(0.069, 0.238, 0.32), (-0.002, 0.253, -0.10), (-0.071, 0.219, -0.52)]):
+            a = hc + V((s * 0.119, dy, -0.071))
+            d = V((s * (0.62 + 0.04 * k), fan, -0.76)).normalized() * length
+            side = V((s * 0.017, 0, 0.017))
+            ridge = a + d * 0.52 + V((s * 0.014, 0.032, 0.011))
+            f.slab("head", [a + V((0, 0.047, 0)), a + V((0, -0.035, 0)), a + d, ridge],
+                   side, dusk, bone="head")
+            f.slab("head", [a + d * 0.63 + V((0, 0.015, 0)), a + d * 0.68 + V((0, -0.017, 0)), a + d * 0.994],
+                   side * 1.17, rust if k != 1 else teal, bone="head")
+
+        # An almond-shaped inset lens on a forward-facing cheek plane, not
+        # bead eyes stuck to the sides. This gives a readable facing at play zoom.
+        eye = hc + V((s * 0.109, 0.040, 0.132))
+        across = V((s * 0.77, 0., -0.64))
+        normal = V((s * 0.64, 0., 0.77))
+        for push, width, height, shade in [(0., 0.056, 0.047, "ink"), (0.008, 0.046, 0.035, cream)]:
+            c = eye + normal * push
+            outline = [c - across * width - UP * height * 0.15,
+                       c - across * width * 0.28 + UP * height * 0.82,
+                       c + across * width + UP * height * 0.22,
+                       c + across * width * 0.4 - UP * height * 0.66,
+                       c - across * width * 0.30 - UP * height * 0.58]
+            f.slab("head", outline, normal * 0.012, shade, bone="head")
+        # Substantial brow mass at the outside corner makes the bright,
+        # unlit-eye silhouette alert rather than a round bead or an angry slit.
+        brow = eye + normal * 0.007 + UP * 0.030
+        f.slab("head", [
+            brow - across * 0.048 - UP * 0.012,
+            brow - across * 0.015 + UP * 0.013,
+            brow + across * 0.055 + UP * 0.025,
+            brow + across * 0.046 - UP * 0.007,
+        ], normal * 0.015, teal, bone="head")
+        f.ball("head", eye + normal * 0.020, (0.019, 0.025, 0.014), "hex:73c9ba", "head")
+        f.ball("head", eye + normal * 0.032 - across * 0.003, (0.009, 0.017, 0.009), "ink", "head")
+        f.ball("head", eye + normal * 0.040 + UP * 0.008, (0.005, 0.005, 0.005), cream, "head")
+        f.ball("head", hc + V((s * 0.052, 0.001, 0.355)), (0.009, 0.006, 0.009), "ink", "head")
     return f
 
 

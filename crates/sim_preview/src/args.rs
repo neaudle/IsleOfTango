@@ -98,6 +98,7 @@ Capture flags (save a PNG under target/ and exit):
                              the Nth ground-floor room whose building matches KIND
                              (\"home\" = has beds, \"any\" = all), SPAN metres, optional yaw
   --capture-ferry N          follow resident N's current ferry (target/ferry.png)
+  --capture-cast-views N     three-quarter and profile view of resident N (target/cast-*.png)
   --capture-resident N       follow resident N (target/resident.png)
     --close                  close-up camera at eye level
     --behind                 with --close, look from behind the resident

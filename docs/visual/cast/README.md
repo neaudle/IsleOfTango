@@ -32,7 +32,7 @@ designs.
 | `fox` | the 11 with `engineered-fox` | 1.82 m | 840 |
 | `lynx` | the 10 with `engineered-lynx` | 1.92 m | 820 |
 | `tanny` | Tanny (the Sunbeam platform) | 10 m to the crest tip, as the block figure was | 1026 |
-| `dragon` | Spindle (the amphibious salvage frame) | 9 m, as the block figure was | 1320 |
+| `dragon` | Spindle (the amphibious salvage frame) | 9 m, as the block figure was | 1774 |
 
 Everyone else keeps the block figure from `figure.rs`: humans, otters,
 seals, bears, and the Icons Jetty and Mica. So does any resident whose
@@ -131,11 +131,8 @@ two legs at the ends of the game's walk swing, then the seated pose.
   (r25); a pale belly plate from throat to groin (r25); a wide pelvis and
   heavy thighs on digitigrade legs (r308); a tail longer than the body
   lying along the ground (r308, r200); wings folded behind the shoulder.
-- Gaps: the trunk leans much further forward than r200, which stands
-  nearly upright. The folded wing is a single triangle; r25 and r200 show
-  a ribbed membrane with a clear wrist. The horns are simple spikes where
-  r25 curls them. The colours are this game's own teal and rust, not a
-  reference's.
+- The Spindle revision keeps the 9 m salvage-frame scale and the same part pivots and hand anchor. It gives the muzzle a readable blunt tip, shapes the forehead and eyes as one face, and rounds out the cheeks into layered fins. The horns hook inward at their tips, the wings have a wrist and two rib lines, and the tail carries more weight through the middle and curls upward slightly at the end.
+- Use the Preview cast capture for the updated model. The older Blender sheet above documents the original shape, not this revision.
 
 ### Tanny (tanny-03 side view, the tallest figure in r308)
 

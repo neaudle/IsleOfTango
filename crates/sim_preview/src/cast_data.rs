@@ -51,12 +51,12 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "dragon",
-        triangles: 1320,
+        triangles: 1774,
         top: 2.450,
         hand: [0.000, -0.619, 0.180],
         parts: &[
-            Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Slot(S::Coat), Hex(0x23434a), Hex(0x2f5d62), Hex(0xc8643c), Hex(0xd9d2b8)] },
-            Piece { role: Head, mesh: 3, pivot: [0.000, 1.840, 0.295], paint: &[Slot(S::Ink), Hex(0x23434a), Hex(0x2f5d62), Hex(0xc8643c), Hex(0xd9d2b8)] },
+            Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Slot(S::Coat), Hex(0x23434a), Hex(0x2f5d62), Hex(0xa84635), Hex(0xc8643c), Hex(0xd9d2b8)] },
+            Piece { role: Head, mesh: 3, pivot: [0.000, 1.840, 0.295], paint: &[Slot(S::Ink), Hex(0x23434a), Hex(0x2f5d62), Hex(0x73c9ba), Hex(0xc8643c), Hex(0xd9d2b8)] },
             Piece { role: Tail, mesh: 6, pivot: [0.000, 0.860, -0.200], paint: &[Hex(0x2f5d62), Hex(0xc8643c)] },
             Piece { role: Leg(-1.), mesh: 4, pivot: [-0.190, 0.840, 0.020], paint: &[Hex(0x2f5d62), Hex(0xd9d2b8)] },
             Piece { role: Leg(1.), mesh: 5, pivot: [0.190, 0.840, 0.020], paint: &[Hex(0x2f5d62), Hex(0xd9d2b8)] },

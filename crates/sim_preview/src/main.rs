@@ -702,6 +702,44 @@ fn capture(
         return;
     }
     let chart = args.iter().any(|s| s == "--capture-chart");
+    if let Some(id) = arg_after(&args, "--capture-cast-views")
+        .and_then(|id| id.parse::<usize>().ok())
+        .filter(|&id| id < feed.view.poses.len())
+    {
+        let (pos, heading, _) = sample_pose(&feed, id);
+        let now = feed.view.visual_time() as f32;
+        let face = heading.map_or_else(
+            || feed.view.poses[id].partner.map_or(
+                id as f32 * 1.71 + (now * 0.35 + id as f32 * 2.3).sin() * 0.55,
+                |peer| { let dir = location(&feed, peer) - pos; dir.x.atan2(dir.z) },
+            ),
+            |h| (std::f64::consts::FRAC_PI_2 - h) as f32,
+        );
+        let tall = feed.data.people[id].machine.is_some();
+        if *frame == 1 {
+            v.aim = pos + Vec3::Y * if tall { 4.1 } else { 0.9 };
+            v.focus = v.aim;
+            v.yaw = face + 0.37;
+            v.tilt = 0.31;
+            v.zoom = if tall { 18. } else { 6. };
+            v.span = v.zoom;
+            v.options[8] = false;
+            v.options[10] = false;
+        }
+        if *frame == 54 {
+            v.yaw = face + 1.50;
+        }
+        if *frame == 36 || *frame == 86 {
+            let path = if *frame == 36 { "target/cast-quarter.png" } else { "target/cast-profile.png" };
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+        }
+        if *frame == 108 {
+            println!("Cast proof: {} at minute {}, pose {:?}", feed.data.people[id].name, feed.view.minute, feed.view.poses[id].act);
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
+
     let capture_ferry = arg_after(&args, "--capture-ferry");
     let harbor_help = args.iter().any(|s| s == "--capture-harbor-help");
     let mut resident = capture_ferry
