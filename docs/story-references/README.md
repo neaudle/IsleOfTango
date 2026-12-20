@@ -8,4 +8,4 @@ Short fiction about ordinary residents and the things that happen when their pla
 | 002 | [The inconvenience of kindness](stories/002-the-inconvenience-of-kindness.md) | [When a relationship changes the work](guides/002-the-inconvenience-of-kindness.md) |
 | 003 | [A perfectly ordinary parent](stories/003-a-perfectly-ordinary-parent.md) (possible future) | [School projects and family routines](guides/003-a-perfectly-ordinary-parent.md) |
 
-Keep each story in `stories/`. If it suggests useful simulation behavior, put the notes in `guides/` so the fiction can stand on its own. A guide should point to an observable cause, choice and consequence, plus a counterexample where the story does not happen.
+Keep fiction in `stories/` and optional design notes in `guides/`. Use the notes when choosing a program's direction or reviewing how it feels in ordinary Preview. They describe qualities worth aiming for and questions worth asking. They are not a feature backlog, job brief, implementation plan, or acceptance gate. No program needs to reproduce a story beat.
