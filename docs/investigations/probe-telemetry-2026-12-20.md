@@ -41,3 +41,14 @@ A runner-owned JSON line per probe: SHA, crate, target, test, cache state,
 outcome, elapsed seconds, compile seconds, tests passed. That change is in the
 runner's `game_probe.py`, outside this repository. Once it has three warm
 and three cold records, repeat this review from that log.
+
+## Repeat review, 2026-12-20 (blocked: no telemetry yet)
+
+The precondition is not met, so no table was refreshed. `game_probe.py` (last
+change `37979ac`) still only appends deferral lines. No per-probe JSON log
+exists anywhere under the runner state, so there are 0 warm and 0 cold
+telemetry records. Sample sizes, assertion reach, elapsed seconds,
+dependency-build seconds and exact-SHA matches are all unrecorded and stay
+marked pending above. The retained deferral logs are still 127 files. Repeat
+this review once the runner-owned JSON line lands and holds three warm and
+three cold records.
