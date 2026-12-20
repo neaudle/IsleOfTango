@@ -12,7 +12,36 @@ pub(super) struct Potlucks {
     tried_day: Option<Minute>,
     held_season: Option<Minute>,
     pub(super) gathering: Option<Gathering>,
+    /// Dishes a guest ate at supper and has not yet repaid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) favors: Vec<Favor>,
 }
+
+/// A guest remembers whose dish they ate at the Hall yard. While it is fresh,
+/// a shortage in that cook's stores is theirs to help with.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Favor {
+    guest: Id,
+    cook: Id,
+    dish: Id,
+    meal: u64,
+    day: Minute,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    basket: Option<Basket>,
+}
+
+/// Goods taken from the guest's own stores for the cook's chore.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Basket {
+    chore: Id,
+    goods: Vec<(Id, usize)>,
+    decided: u64,
+    /// Nobody answered: the goods go back to the guest's own stores.
+    homeward: bool,
+}
+
+/// How many days a shared dish stays a reason to help.
+const FAVOR_DAYS: Minute = 10;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Gathering {
@@ -40,10 +69,29 @@ struct Offer {
 
 impl Potlucks {
     pub(super) fn is_empty(&self) -> bool {
-        self.tried_day.is_none() && self.gathering.is_none()
+        self.tried_day.is_none() && self.gathering.is_none() && self.favors.is_empty()
     }
 
     pub(super) fn validate(&self, data: &Content, now: Minute) -> Result<(), String> {
+        if self.favors.iter().any(|f| {
+            f.day > now / 1440
+                || f.guest == f.cook
+                || !data
+                    .people
+                    .get(f.guest)
+                    .is_some_and(|p| p.machine.is_none())
+                || !data.people.get(f.cook).is_some_and(|p| p.machine.is_none())
+                || !data.items.get(f.dish).is_some_and(|i| i.category == "meal")
+                || f.basket.as_ref().is_some_and(|b| {
+                    data.chores.get(b.chore).is_none_or(|c| c.kind != "cook")
+                        || b.goods.is_empty()
+                        || b.goods
+                            .iter()
+                            .any(|&(item, n)| n == 0 || data.items.get(item).is_none())
+                })
+        }) {
+            return Err("invalid potluck favor".into());
+        }
         if let Some(g) = &self.gathering
             && (g.day > now / 1440
                 || !data
@@ -518,7 +566,264 @@ impl Sim {
             self.bond_over(diner, cook, 1);
             self.edit(diner).bonds.get_mut(&cook).unwrap().cause = event;
             self.edit(cook).bonds.get_mut(&diner).unwrap().cause = event;
+            if diner != cook {
+                self.owe_supper(diner, cook, item, event);
+            }
         }
+    }
+
+    /// The guest keeps the cook's dish in mind; an older debt to the same
+    /// cook is replaced by the newer supper.
+    fn owe_supper(&mut self, guest: Id, cook: Id, dish: Id, meal: u64) {
+        let day = self.s.clock.now / 1440;
+        let favors = &mut self.s.potluck.favors;
+        favors.retain(|f| !(f.guest == guest && f.cook == cook && f.basket.is_none()));
+        favors.push(Favor {
+            guest,
+            cook,
+            dish,
+            meal,
+            day,
+            basket: None,
+        });
+    }
+
+    /// Called only when the resident is due for a new decision. A guest who
+    /// ate a neighbor's dish at the Hall yard notices that the neighbor's
+    /// stores are short for a pot of their own, and brings what is missing
+    /// to their door from the guest's own stores.
+    pub(super) fn return_potluck_favor(&mut self, i: Id) -> bool {
+        let day = self.s.clock.now / 1440;
+        self.s
+            .potluck
+            .favors
+            .retain(|f| f.basket.is_some() || f.day + FAVOR_DAYS > day);
+        let Some(n) = self.s.potluck.favors.iter().position(|f| f.guest == i) else {
+            return false;
+        };
+        if self.potluck_portions(i) > 0 {
+            return false;
+        }
+        if self.s.potluck.favors[n].basket.is_some() {
+            return self.carry_favor(n);
+        }
+        let f = self.s.potluck.favors[n].clone();
+        let Some((chore, goods)) = self.favor_goods(&f) else {
+            return false;
+        };
+        let home = self.s.data.people[i].home;
+        if self.get(i).room != home {
+            return self.potluck_walk(i, home);
+        }
+        for &(item, count) in &goods {
+            assert!(self.use_stores(home, item, count));
+        }
+        let people = &self.s.data.people;
+        let (guest, cook) = (people[i].name.clone(), people[f.cook].name.clone());
+        let listed = goods
+            .iter()
+            .map(|&(item, count)| {
+                format!("{count} {}", self.s.data.items[item].name.to_lowercase())
+            })
+            .collect::<Vec<_>>()
+            .join(" and ");
+        let detail = format!(
+            "{guest} remembered {cook}'s {} at the Hall yard supper and packed {listed} for {cook}, who was short for {}.",
+            self.s.data.items[f.dish].name.to_lowercase(),
+            self.s.data.chores[chore].verb,
+        );
+        let venue = self.favor_venue();
+        let decided = self.potluck_event(
+            i,
+            "favor",
+            Some(f.cook),
+            venue,
+            Some((f.dish, 0)),
+            vec![f.meal],
+            detail.clone(),
+        );
+        self.remember(i, decided, detail);
+        self.s.potluck.favors[n].basket = Some(Basket {
+            chore,
+            goods,
+            decided,
+            homeward: false,
+        });
+        self.carry_favor(n)
+    }
+
+    /// What the cook's household lacks for a pot, if the guest can spare it
+    /// and keep enough for a pot of their own. The dish they shared comes first.
+    fn favor_goods(&self, f: &Favor) -> Option<(Id, Vec<(Id, usize)>)> {
+        let data = &self.s.data;
+        let (i, now) = (f.guest, self.s.clock.now);
+        let a = self.get(i);
+        let minute = now % 1440;
+        let (home, their_home) = (data.people[i].home, data.people[f.cook].home);
+        let doorstep = data.rooms[their_home].parent;
+        if a.ill_until > now
+            || a.hunger >= 300
+            || a.fatigue >= 800
+            || a.task.is_some()
+            || self.on_shift(i)
+            || !(420..1200).contains(&minute)
+            || self.meals_ready(their_home) > 1
+            || a.bonds.get(&f.cook).is_some_and(|b| b.trust < 0)
+            || data.district(a.room) != data.district(their_home)
+            || self.walk_estimate(i, a.room, home).is_none_or(|d| d > 20)
+            || self.walk_estimate(i, home, doorstep).is_none_or(|d| d > 20)
+        {
+            return None;
+        }
+        let mut pots: Vec<_> = (0..data.chores.len())
+            .filter(|&k| data.chores[k].kind == "cook")
+            .collect();
+        pots.sort_by_key(|&k| !data.chores[k].produces.iter().any(|c| c.item_id == f.dish));
+        pots.into_iter().find_map(|k| {
+            let c = &data.chores[k];
+            let short: Vec<_> = c
+                .consumes
+                .iter()
+                .filter_map(|c| {
+                    let lack = c
+                        .count
+                        .saturating_sub(self.stores_of(their_home, c.item_id));
+                    (lack > 0).then_some((c.item_id, lack, c.count))
+                })
+                .collect();
+            (!short.is_empty()
+                && short
+                    .iter()
+                    .all(|&(item, lack, keep)| self.stores_of(home, item) >= lack + keep))
+            .then(|| {
+                (
+                    k,
+                    short.iter().map(|&(item, lack, _)| (item, lack)).collect(),
+                )
+            })
+        })
+    }
+
+    fn favor_venue(&self) -> Id {
+        self.s
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-hall-yard")
+            .expect("a potluck favor needs the Hall yard")
+    }
+
+    /// The packed goods go to the cook's door; whoever of the household is
+    /// in takes them. With nobody in they go back home.
+    fn carry_favor(&mut self, n: usize) -> bool {
+        let f = self.s.potluck.favors[n].clone();
+        let b = f.basket.clone().unwrap();
+        let i = f.guest;
+        let here = self.get(i).room;
+        let home = self.s.data.people[i].home;
+        let their_home = self.s.data.people[f.cook].home;
+        let to = if b.homeward {
+            home
+        } else {
+            self.s.data.rooms[their_home].parent
+        };
+        if here != to && self.potluck_walk(i, to) {
+            return true;
+        }
+        if b.homeward {
+            // Back home, or with no way home left: the goods came out of
+            // these stores, so they go back in.
+            for &(item, count) in &b.goods {
+                self.stow_stores(home, item, count);
+            }
+            self.s.potluck.favors.remove(n);
+            return false;
+        }
+        let venue = self.favor_venue();
+        let (guest, cook) = (
+            self.s.data.people[i].name.clone(),
+            self.s.data.people[f.cook].name.clone(),
+        );
+        let answer = self
+            .household(their_home)
+            .into_iter()
+            .find(|&m| self.get(m).room == their_home);
+        let Some(m) = answer.filter(|_| here == to) else {
+            let why = if here == to {
+                "found nobody in at"
+            } else {
+                "could not get through to"
+            };
+            self.potluck_event(
+                i,
+                "favor",
+                Some(f.cook),
+                venue,
+                None,
+                vec![b.decided],
+                format!("{guest} {why} {cook}'s door and carried the goods home again."),
+            );
+            self.s.potluck.favors[n].basket.as_mut().unwrap().homeward = true;
+            return self.carry_favor(n);
+        };
+        let mut handed = vec![];
+        let mut kept = vec![];
+        for &(item, count) in &b.goods {
+            // What does not fit in their stores stays in the guest's basket.
+            let spilled = self.stow_stores(their_home, item, count);
+            if spilled > 0 {
+                kept.push((item, spilled));
+            }
+            if count > spilled {
+                handed.push((item, count - spilled));
+            }
+        }
+        let chore = &self.s.data.chores[b.chore];
+        let taker = if m == f.cook {
+            String::new()
+        } else {
+            format!(" to {}", self.s.data.people[m].name)
+        };
+        let listed = handed
+            .iter()
+            .map(|&(item, count)| {
+                format!("{count} {}", self.s.data.items[item].name.to_lowercase())
+            })
+            .collect::<Vec<_>>();
+        let detail = format!(
+            "{guest} brought {}{taker} at {cook}'s door for {}, returning the favor of {cook}'s {} at the Hall yard supper.",
+            if listed.is_empty() {
+                "goods that would not fit in the larder".to_string()
+            } else {
+                listed.join(" and ")
+            },
+            chore.verb,
+            self.s.data.items[f.dish].name.to_lowercase(),
+        );
+        let event = self.potluck_event(
+            i,
+            "returned favor",
+            Some(f.cook),
+            venue,
+            handed.first().copied(),
+            vec![b.decided, f.meal],
+            detail.clone(),
+        );
+        self.remember(i, event, detail.clone());
+        self.remember(f.cook, event, detail);
+        self.bond_over(i, f.cook, 2);
+        self.edit(i).bonds.get_mut(&f.cook).unwrap().cause = event;
+        self.edit(f.cook).bonds.get_mut(&i).unwrap().cause = event;
+        if kept.is_empty() {
+            self.s.potluck.favors.remove(n);
+        } else {
+            let basket = self.s.potluck.favors[n].basket.as_mut().unwrap();
+            basket.goods = kept;
+            basket.homeward = true;
+        }
+        self.edit(i).plan = None;
+        self.start(i, Wait, here, 10);
+        true
     }
 
     fn potluck_event(
@@ -671,6 +976,142 @@ mod tests {
                 assert_eq!(dishes.map(|item| count(&sim, item)), [3; 3]);
             }
             assert!((0..agents.len()).all(|i| sim.potluck_portions(i) == 0));
+        }
+    }
+
+    #[test]
+    fn supper_guest_brings_the_cook_what_their_pot_lacks() {
+        let probe = Sim::new(42, VILLAGE);
+        let (mut state, mut agents) = probe.snapshot();
+        // A free morning, so nobody is kept at work.
+        let day = 96 * 1440;
+        state.clock.now = day + 10 * 60 - 1;
+        let start = state.clock.now;
+        let venue = crate::tests::room(&state.data, "reach-hall-yard");
+        let local = state.data.district(venue);
+        let item = |key: &str| state.data.item_id(key).unwrap();
+        let (kelp, salt, wood, pottage) = (
+            item("dried-kelp"),
+            item("coarse-salt"),
+            item("stove-wood"),
+            item("kelp-pottage"),
+        );
+        let residents: Vec<_> = (0..agents.len())
+            .filter(|&i| {
+                let p = &state.data.people[i];
+                p.machine.is_none() && state.data.district(p.home) == local
+            })
+            .collect();
+        let (guest, cook) = residents
+            .iter()
+            .flat_map(|&g| residents.iter().map(move |&c| (g, c)))
+            .find(|&(g, c)| {
+                let (gh, ch) = (state.data.people[g].home, state.data.people[c].home);
+                gh != ch
+                    && probe
+                        .walk_estimate(g, gh, state.data.rooms[ch].parent)
+                        .is_some_and(|d| d <= 15)
+            })
+            .unwrap();
+        let (gh, ch) = (state.data.people[guest].home, state.data.people[cook].home);
+        for (i, a) in agents.iter_mut().enumerate() {
+            a.start = start;
+            a.end = day + 23 * 60;
+            a.hunger = 0;
+            a.task = None;
+            if i == guest || i == cook {
+                let home = state.data.people[i].home;
+                a.room = home;
+                a.target = home;
+                a.act = if i == guest { Wake } else { Personal };
+                a.fatigue = 0;
+                a.hunger = 40;
+                a.bonds.remove(&if i == guest { cook } else { guest });
+            }
+            if i == guest {
+                a.end = start + 1;
+            }
+        }
+        for c in [
+            probe.larder(ch),
+            probe.cupboard(ch),
+            probe.larder(gh),
+            probe.cupboard(gh),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            for x in state.container_inventory[c].iter_mut() {
+                x.count = 0;
+            }
+        }
+        let larder = |home| probe.larder(home).unwrap();
+        for (home, goods) in [(ch, [(salt, 2), (wood, 2)]), (gh, [(kelp, 3), (salt, 2)])] {
+            for (it, n) in goods {
+                state.container_inventory[larder(home)][it].count = n;
+            }
+        }
+        state.container_inventory[larder(gh)][wood].count = 2;
+
+        for shared in [true, false] {
+            let mut sim = Sim::restore(state.clone(), agents.clone()).unwrap();
+            if shared {
+                // The supper the guest remembers: one portion of the cook's pottage.
+                sim.s.clock.now = start - 3 * 1440;
+                let names = &sim.s.data.people;
+                let detail = format!(
+                    "{} shared Kelp pottage with {} over supper.",
+                    names[cook].name, names[guest].name
+                );
+                let meal = sim.potluck_event(
+                    guest,
+                    "ate",
+                    Some(cook),
+                    venue,
+                    Some((pottage, 1)),
+                    vec![],
+                    detail,
+                );
+                sim.owe_supper(guest, cook, pottage, meal);
+                sim.s.clock.now = start;
+                let (saved, residents) = sim.snapshot();
+                sim = Sim::restore(saved, residents).unwrap();
+            }
+            sim.advance(day + 12 * 60);
+            let favors: Vec<_> = sim
+                .s
+                .events
+                .iter()
+                .filter(|e| e.system == "potluck" && e.actor == guest)
+                .collect();
+            if !shared {
+                assert!(favors.is_empty());
+                assert_eq!(sim.stores_of(ch, kelp), 0);
+                continue;
+            }
+            let meal = sim.s.events.iter().find(|e| e.kind == "ate").unwrap().id;
+            let decided = favors.iter().find(|e| e.kind == "favor").unwrap();
+            assert!(decided.parents.contains(&meal));
+            let returned = favors.iter().find(|e| e.kind == "returned favor").unwrap();
+            assert_eq!(returned.peer, Some(cook));
+            assert!(returned.parents.contains(&decided.id) && returned.parents.contains(&meal));
+            // Told at the cook's door, where the observer finds the guest.
+            assert_eq!(returned.room, sim.s.data.rooms[ch].parent);
+            let names = &sim.s.data.people;
+            for text in [
+                names[guest].name.as_str(),
+                names[cook].name.as_str(),
+                "cooking kelp pottage",
+                "Hall yard supper",
+            ] {
+                assert!(returned.detail.contains(text), "{}", returned.detail);
+            }
+            // The cook stays busy at home all morning, so the delivered kelp
+            // is still in their stores; the guest kept enough for a pot.
+            assert_eq!(sim.stores_of(ch, kelp), 1);
+            assert!(sim.stores_of(gh, kelp) <= 2);
+            assert!(sim.s.potluck.favors.is_empty());
+            assert!(sim.get(guest).bonds[&cook].trust >= 2);
         }
     }
 }

@@ -104,7 +104,7 @@ impl Sim {
     }
 
     /// Take stackable goods out of a home's larder and cupboard.
-    fn use_stores(&mut self, home: Id, item: Id, mut count: usize) -> bool {
+    pub(super) fn use_stores(&mut self, home: Id, item: Id, mut count: usize) -> bool {
         if self.stores_of(home, item) < count {
             return false;
         }
@@ -121,7 +121,7 @@ impl Sim {
 
     /// Put stackable goods in the larder (food) or the cupboard (stores) of a
     /// home, as far as there is room. Returns the units that did not fit.
-    fn stow_stores(&mut self, home: Id, item: Id, count: usize) -> usize {
+    pub(super) fn stow_stores(&mut self, home: Id, item: Id, count: usize) -> usize {
         let cat = self.s.data.items[item].category.clone();
         let order = if cat == "supply" {
             [self.cupboard(home), self.larder(home)]

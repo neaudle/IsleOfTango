@@ -245,6 +245,9 @@ impl Sim {
             if self.s.potluck.gathering.is_some() {
                 batch.retain(|&i| !self.keep_potluck(i));
             }
+            if !self.s.potluck.favors.is_empty() {
+                batch.retain(|&i| !self.return_potluck_favor(i));
+            }
             batch.retain(|&i| !self.work_surge(i));
             batch.retain(|&i| !self.consider_room_move(i));
             self.finish_ns += t.elapsed().as_nanos();
