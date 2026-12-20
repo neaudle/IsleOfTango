@@ -14,6 +14,7 @@ use sim_core::Act;
 pub enum Glow {
     Occupied(usize),
     PublicEntry,
+    GridPilot,
 }
 
 #[derive(Component)]
@@ -68,7 +69,10 @@ pub fn build(
                     .is_none_or(|parent| parent.building != room.building)
         });
         // A public step remains findable even when the room itself is dark.
-        let porch = if room.private || d.people.iter().any(|p| p.home == part.room) {
+        let porch = if sim_core::power::dependent_room(&room.key)
+            || room.private
+            || d.people.iter().any(|p| p.home == part.room)
+        {
             occupied
         } else {
             Glow::PublicEntry
@@ -214,7 +218,11 @@ pub fn shine(
         .map_or(1., |time| time.delta_secs().min(0.1) / 0.45);
     for (glow, mut vis, light, inward) in &mut panes {
         let on = match glow {
-            Glow::Occupied(j) => awake[*j],
+            Glow::Occupied(j) => {
+                awake[*j]
+                    && (f.reach_power || !sim_core::power::dependent_room(&feed.data.rooms[*j].key))
+            }
+            Glow::GridPilot => f.reach_power,
             Glow::PublicEntry => dark,
         };
         let mut visible = on;

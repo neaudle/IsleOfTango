@@ -56,6 +56,12 @@ SCENES = {
     "workbench-net-waiting": (42, 0, ["--capture-workbench", "net-waiting", "--capture-room", "reach-cooperative"], "room.png"),
     "workbench-cable-stand": (42, 0, ["--capture-workbench", "cable-stand", "--capture-room", "reach-relay-yard"], "room.png"),
     # name: (seed, minute, preview args, produced file)
+    "reach-power-supplied-grid": (42, 1242, ["--reach-power", "supplied", "--capture-town", "350", "330", "590"], "town.png"),
+    "reach-power-supplied-workshop": (42, 1242, ["--reach-power", "supplied", "--capture-town", "510", "405", "140"], "town.png"),
+    "reach-power-supplied-cafe": (42, 1242, ["--reach-power", "supplied", "--capture-town", "123", "165", "100"], "town.png"),
+    "reach-power-outage-grid": (42, 1242, ["--reach-power", "outage", "--capture-town", "350", "330", "590"], "town.png"),
+    "reach-power-outage-workshop": (42, 1242, ["--reach-power", "outage", "--capture-town", "510", "405", "140"], "town.png"),
+    "reach-power-outage-cafe": (42, 1242, ["--reach-power", "outage", "--capture-town", "123", "165", "100"], "town.png"),
     "island": (42, 5100, ["--capture-town", "10000", "-1500", "34000"], "town.png"),
     "village": (42, 5100, ["--capture-town", "600", "400", "1800"], "town.png"),
     "street": (42, 5100, ["--capture-town", "560", "330", "140"], "town.png"),

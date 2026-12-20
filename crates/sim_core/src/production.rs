@@ -144,6 +144,11 @@ impl Sim {
             .any(|input| self.s.data.resources[input.resource_id].edible)
     }
     pub(super) fn recipe_ready(&self, recipe: &Recipe) -> bool {
+        if matches!(recipe.key.as_str(), "basalt-drill" | "core-bit-virtanen")
+            && !self.s.power.serving()
+        {
+            return false;
+        }
         let output = recipe.output_item;
         // The commission fills the workshop's cart slot through assembly.
         if self.s.cart_assembly.is_some() && self.s.data.items[output].key == "hand-cart" {

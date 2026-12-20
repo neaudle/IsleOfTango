@@ -1107,6 +1107,21 @@ pub fn panel(
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
+    if v.span < 650.
+        && let Some(at) = crate::power::plant(&feed).and_then(|p| project(p + Vec3::Y * 10.))
+    {
+        let (status, color) = if f.reach_power {
+            ("Running", MINT)
+        } else {
+            ("Out of fuel", GOLD)
+        };
+        label(
+            &painter,
+            at,
+            &format!("{} · {status}", sim_core::power::NAME),
+            color,
+        );
+    }
     if !v.quiet_ui
         && let Some(game) = f.field_game
         && v.span < 125.
@@ -1218,6 +1233,35 @@ pub fn panel(
         }
         let p = center(r);
         let Some(c) = project(p) else { continue };
+        if v.span < 180.
+            && sim_core::power::dependent_room(&r.key)
+            && let Some(at) = project(p + Vec3::Y * 12.)
+        {
+            let status = if f.reach_power {
+                "Power on"
+            } else {
+                "Power out"
+            };
+            label(
+                &painter,
+                at,
+                &format!("{} · {status}", r.name),
+                if f.reach_power { MINT } else { GOLD },
+            );
+            if let Some((i, duty)) = f.poses.iter().enumerate().find_map(|(i, a)| {
+                (a.room == j && a.act == sim_core::Act::Work)
+                    .then_some(a.duty)
+                    .flatten()
+                    .map(|k| (i, &d.duties[k]))
+            }) {
+                label(
+                    &painter,
+                    at + egui::vec2(0., 17.),
+                    &format!("{} · {}", d.people[i].name, duty.name),
+                    C::WHITE,
+                );
+            }
+        }
         if overlays[0] && d.district(r.parent) == d.district(j) && j != r.parent {
             for pair in d.leg(j, r.parent).points().windows(2) {
                 if let (Some(a), Some(b)) = (project(world(pair[0])), project(world(pair[1]))) {

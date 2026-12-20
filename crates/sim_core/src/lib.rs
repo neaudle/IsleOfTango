@@ -37,6 +37,7 @@ mod pastimes;
 mod persistence;
 mod population;
 mod potluck;
+pub mod power;
 mod production;
 mod room_move;
 mod second_trade;
@@ -236,7 +237,8 @@ impl Sim {
             self.update_surge();
         }
         while self.s.clock.now < end {
-            let previous_day = self.s.clock.now / 1440;
+            let previous = self.s.clock.now;
+            let previous_day = previous / 1440;
             // A day turns at its own midnight, never at whatever minute the
             // caller's `end` or the next due resident happens to fall on:
             // the daily systems stamp events and reckon illness, loans and
@@ -245,7 +247,11 @@ impl Sim {
             let midnight = (previous_day + 1) * 1440;
             let surge_tick = self.next_surge_tick();
             let stall = self.next_truck_stall();
-            let deadline = end.min(midnight).min(surge_tick).min(stall);
+            let deadline = end
+                .min(midnight)
+                .min(surge_tick)
+                .min(stall)
+                .min(self.power_deadline());
             let batch = self.s.clock.next_batch(
                 deadline
                     .min(self.table_deadline())
@@ -274,6 +280,7 @@ impl Sim {
                 self.stall_truck();
             }
             if batch.is_empty() {
+                self.settle_power(previous);
                 // Nobody was due: the clock reached a deadline between resident turns.
                 continue;
             }
@@ -282,6 +289,7 @@ impl Sim {
                 self.finish(i);
                 self.finish_clinic(i);
             }
+            self.settle_power(previous);
             for &i in &batch {
                 if self.get(i).started_talk {
                     self.invite_on_errand(i);

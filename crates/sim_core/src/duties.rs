@@ -33,13 +33,25 @@ impl Sim {
         normal
     }
 
+    pub(super) fn prepare_duty(&mut self, i: Id, room: Id) -> Minute {
+        let duty = self.begin_duty(i, room);
+        self.edit(i).duty = duty;
+        if self.second_shift_host(i) != Some(room) {
+            self.take_duty_tool(i, room);
+        }
+        duty.map_or(100, |k| self.s.data.duties[k].minutes)
+    }
+
     fn pick_duty_except(&self, i: Id, work: Id, excluded: Option<Id>) -> Option<Id> {
         let now = self.s.clock.now;
         let minute = now % 1440;
         let role = self.s.data.people[i].role.to_lowercase();
         let last = self.get(i).duty;
         let at_work: Vec<Id> = (0..self.s.data.duties.len())
-            .filter(|&k| Some(k) != excluded && self.s.data.duties[k].room == work)
+            .filter(|&k| {
+                let duty = &self.s.data.duties[k];
+                Some(k) != excluded && duty.room == work && self.duty_has_power(&duty.key)
+            })
             .collect();
         let open = |k: &Id| {
             let d = &self.s.data.duties[*k];

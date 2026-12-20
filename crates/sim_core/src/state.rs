@@ -868,6 +868,8 @@ pub const SAVE_VERSION: u32 = 3;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct State {
     #[serde(default)]
+    pub power: power::Grid,
+    #[serde(default)]
     pub(super) table_games: table_game::TableGames,
     #[serde(default)]
     pub(super) field_games: field_game::FieldGames,

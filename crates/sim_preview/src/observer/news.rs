@@ -29,6 +29,7 @@ fn intent(e: &Event) -> &str {
 
 pub(super) fn place(event: &Event) -> usize {
     match event.payload {
+        Payload::GridPower { site, .. } => site,
         Payload::Deliver { to, .. } | Payload::Supply { to, .. } | Payload::Freight { to, .. } => {
             to
         }
@@ -232,7 +233,7 @@ fn stories_for(
                 | "lapsed",
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
-            ("housing" | "freight" | "cart-assembly" | "cart-method" | "hunting", _)
+            ("housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power", _)
             | ("nature", "observed") => Highlights,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             ("supply", "drive")
@@ -389,7 +390,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         );
     }
     match (e.system.as_str(), e.kind.as_str(), peer) {
-        ("potluck" | "visit" | "harbor-help" | "boat-assist" | "hunting", _, _)
+        ("potluck" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power", _, _)
         | ("nature", "observed", _)
         | ("weather", "ferry outlook", _)
         | ("wash house", _, _)

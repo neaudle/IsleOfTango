@@ -86,6 +86,7 @@ General flags:
   --watch-mode               start with the compact observer interface
   --cart-assembly STOCK      Reach cart order (ready, missing-wheelset, freight,
                              freight-missing-wheelset, habit, or habit-control)
+  --reach-power BRANCH       matched Reach evening shifts (supplied or outage)
   --print-falls              list waterfall and cascade sites with their indices
   --window-size W H          set the window size for matched captures (default 1440 900)
 

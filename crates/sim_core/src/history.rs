@@ -135,7 +135,7 @@ impl Mark {
             (_, "birthday") => Mark::Birthday,
             (_, "stranded") => Mark::Stranded,
             ("resources", "rough_seas") | ("weather", "heed") => Mark::Storm,
-            ("vessel", "fault") | ("chore", "broken") => Mark::Breakdown,
+            ("vessel", "fault") | ("chore", "broken") | ("power", "outage") => Mark::Breakdown,
             (_, "voyage") => Mark::Voyage,
             (_, "find") => Mark::Find,
             (_, "tale") => Mark::Tale,

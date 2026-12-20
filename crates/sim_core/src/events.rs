@@ -37,6 +37,7 @@ impl Outcome {
             | ("boat-assist", "waiting")
             | ("freight", "delayed" | "shift")
             | ("work", "dark")
+            | ("power", "outage")
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")
             | ("nature", "scarce")
@@ -67,6 +68,10 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    GridPower {
+        site: Id,
+        serving: bool,
+    },
     RepairAppreciated {
         regard_delta: i32,
     },

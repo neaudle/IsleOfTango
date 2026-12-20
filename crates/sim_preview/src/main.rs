@@ -34,6 +34,7 @@ mod occupancy;
 mod panel;
 mod pip;
 mod ports;
+mod power;
 mod props;
 mod roof_cutaway;
 mod room_cutaway;
@@ -667,6 +668,14 @@ fn main() {
         }
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(branch) = arg_after(&given, "--reach-power") {
+        let reserve = match branch {
+            "supplied" => true,
+            "outage" => false,
+            _ => panic!("--reach-power expects supplied or outage"),
+        };
+        let sim = sim_core::Sim::reach_power_scene(seed, reserve);
+        Feed::from_sim(seed, sim, sim_core::power::SCENE_MINUTE)
     } else if let Some(stage) = arg_after(&given, "--capture-wildlife") {
         let sim = wildlife::capture_scene(seed, stage);
         let start = sim.state().clock.now;
@@ -734,6 +743,7 @@ fn main() {
                 wind_grass::build,
                 work_tools::build,
                 workbenches::build,
+                power::build,
                 (table_game::build, field_game::build),
             ),
         )

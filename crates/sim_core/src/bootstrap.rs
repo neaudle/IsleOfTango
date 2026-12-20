@@ -411,6 +411,7 @@ impl Sim {
         }
         (
             State {
+                power: Default::default(),
                 table_games: Default::default(),
                 field_games: Default::default(),
                 clinic: Default::default(),
