@@ -304,28 +304,35 @@ fn main() {
         )
         .add_systems(
             Startup,
+            // Bevy accepts at most 20 entries per system tuple, so the
+            // startup builders are split into two nested groups. Ordering
+            // constraints still work across groups.
             (
-                setup,
-                interior::build,
-                storage_scenes::build,
-                boat::build,
-                ferry::build,
-                build_roads.after(terrain::build),
-                smoke::build,
-                lights::build.after(interior::build),
-                storefront::build.after(interior::build),
-                ambient::build,
-                goods::build,
-                pip::build,
-                terrain::build,
-                infra::build,
-                landmark::build,
-                props::build,
-                props::build_apron,
-                streams::build.after(terrain::build),
-                water::build,
-                terrain::build_roads.after(build_roads),
-                wild::build,
+                (
+                    setup,
+                    interior::build,
+                    storage_scenes::build,
+                    boat::build,
+                    ferry::build,
+                    build_roads.after(terrain::build),
+                    smoke::build,
+                    lights::build.after(interior::build),
+                    storefront::build.after(interior::build),
+                    ambient::build,
+                ),
+                (
+                    goods::build,
+                    pip::build,
+                    terrain::build,
+                    infra::build,
+                    landmark::build,
+                    props::build,
+                    props::build_apron,
+                    streams::build.after(terrain::build),
+                    water::build,
+                    terrain::build_roads.after(build_roads),
+                    wild::build,
+                ),
             ),
         )
         .add_systems(
