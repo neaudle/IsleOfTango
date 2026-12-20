@@ -1,5 +1,6 @@
 //! Regional relief in metres. Local building and landing surveys take precedence.
 use crate::{Landmark, draw};
+pub mod coastal_profiles;
 mod drainage;
 pub mod ground;
 pub mod network;
@@ -9,10 +10,27 @@ pub use drainage::{Drainage, rain_mm};
 /// on its shore) plus seeded minor features and the airstrip.
 /// Features never touch the surveyed sites; `exposed_water_and_shelter` checks this.
 pub fn relief(seed: u64, x: f64, y: f64) -> f64 {
+    let z = regional_relief(seed, x, y);
+    rock_relief(seed, x, y, z)
+}
+
+// Keep the rock profile outside the averaging done by Ground. The cliff and
+// its waterline are then sampled from the same section at every scale.
+fn rock_relief(seed: u64, x: f64, y: f64, regional: f64) -> f64 {
+    let west = coastal_profiles::west_stack(x, y).map_or(regional, |h| h.max(regional));
+    if west < 0. {
+        stack_relief(seed, x, y).map_or(west, |h| h.max(west))
+    } else {
+        west
+    }
+}
+
+fn regional_relief(seed: u64, x: f64, y: f64) -> f64 {
     let z = base_relief(seed, x, y);
     if z < 0. {
-        return stack_relief(seed, x, y).map_or(z, |h| h.max(z));
+        return z;
     }
+    let z = z + coastal_profiles::mainland_rise(x, y, z);
     let z = z + cone_relief(seed, x, y) + lava_relief(seed, x, y);
     airstrip(seed, x, y, z)
 }
@@ -181,7 +199,8 @@ fn stack_at(seed: u64, cx: i64, cy: i64) -> Option<(f64, f64, f64)> {
     let open = [0., 20.].iter().any(|p| (x - p).abs() < 2.8 && y < 3.5)
         || y > lane - 1.0
         || (x + 2.4).hypot(y - 6.1) < 1.8
-        || (x - 23.).hypot(y - 5.1) < 1.8;
+        || (x - 23.).hypot(y - 5.1) < 1.8
+        || (x - coastal_profiles::WEST_X / 1000.).hypot(y - coastal_profiles::WEST_Y / 1000.) < 1.;
     (!open).then_some((x, y, r))
 }
 
@@ -197,12 +216,21 @@ fn stack_relief(seed: u64, x: f64, y: f64) -> Option<f64> {
             let Some((sx, sy, r)) = stack_at(seed, cx, cy) else {
                 continue;
             };
-            let edge = r - (kx - sx).hypot(ky - sy);
-            // A stack must stand off the real coast, not merge into it.
-            let inshore = base_relief(seed, sx * 1000., sy * 1000.);
-            if edge > 0. && (-300. ..-20.).contains(&inshore) {
-                let steep = 260. + 140. * unit(seed, 8924, cx as u64 ^ cy as u64);
-                let h = (edge * steep).max(1.);
+            let (dx, dy) = (kx - sx, ky - sy);
+            if dx.abs().max(dy.abs()) > r * 1.4 {
+                continue;
+            }
+            let key = (cx as u64).rotate_left(32) ^ cy as u64;
+            let angle = unit(seed, 8925, key) * std::f64::consts::TAU;
+            let (sin, cos) = angle.sin_cos();
+            let along = (dx * cos + dy * sin) / r;
+            let across = (dy * cos - dx * sin) / (r * (0.74 + 0.32 * unit(seed, 8926, key)));
+            let summit = r * (260. + 140. * unit(seed, 8924, key));
+            let Some(h) = coastal_profiles::rock(along, across, summit) else {
+                continue;
+            };
+            // A stack must stand off the real coast.
+            if (-300. ..-20.).contains(&base_relief(seed, sx * 1000., sy * 1000.)) {
                 best = Some(best.map_or(h, |b| b.max(h)));
             }
         }
@@ -290,9 +318,7 @@ fn base_relief(seed: u64, x: f64, y: f64) -> f64 {
     edge = edge
         .min((x + 2.4).hypot(y - 6.1) - 1.)
         .min((x - 23.).hypot(y - 5.1) - 0.7);
-    edge = edge
-        .max(cone(-8.7, 0.8, 0.38, 0.47))
-        .max(cone(27.7, -4.3, 0.8, 0.6));
+    edge = edge.max(cone(27.7, -4.3, 0.8, 0.6));
     if edge < 0. {
         let z = (edge * 38.).max(-480.);
         let flat = flats(seed, x, y) * smooth((edge + 0.8) / 0.3);

@@ -6,7 +6,7 @@
 //! height answers for a doorstep, a regional trail and a summit, so nothing is
 //! "inside a village" or "outside" one: there is only distance from where
 //! people have levelled the ground.
-use super::relief;
+use super::{regional_relief, rock_relief};
 use crate::{Content, Portal};
 use std::collections::BTreeMap;
 
@@ -91,10 +91,10 @@ impl Ground {
         let mut sum = 0.;
         for u in [-1., 0., 1.] {
             for v in [-1., 0., 1.] {
-                sum += relief(self.seed, x + u * SMOOTH, y + v * SMOOTH);
+                sum += regional_relief(self.seed, x + u * SMOOTH, y + v * SMOOTH);
             }
         }
-        sum / 9.
+        rock_relief(self.seed, x, y, sum / 9.)
     }
 
     /// Ground height in metres; negative is below the sea's surface datum.

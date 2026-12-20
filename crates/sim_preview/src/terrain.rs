@@ -231,7 +231,7 @@ pub fn detail_ports(data: &sim_core::Content) {
     });
 }
 
-/// A finely meshed window of ground (2.5 m cells) cut into the 40 m island
+/// A finely meshed window of ground cut into the 40 m island
 /// mesh around each harbour, aligned to the coarse lattice so its border
 /// follows the coarse mesh's edges exactly.
 pub struct Patch {
@@ -242,12 +242,11 @@ pub struct Patch {
     pub j1: usize,
     pub x0: f64,
     pub z0: f64,
+    pub step: f64,
     pub na: usize,
     pub nb: usize,
     pub h: Vec<f64>,
 }
-pub const PATCH_STEP: f64 = 2.5;
-const SUB: usize = (CELL / PATCH_STEP) as usize;
 
 pub fn patches(g: &Surface) -> Vec<Patch> {
     patches_with_edges(g, |i, j| {
@@ -256,28 +255,32 @@ pub fn patches(g: &Surface) -> Vec<Patch> {
 }
 
 fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec<Patch> {
-    let Some(origins) = HARBOURS.get() else {
-        return vec![];
-    };
-    origins
-        .iter()
-        .map(|&ox| {
-            let i0 = ((ox - 246. - X0) / CELL).floor() as usize;
-            let i1 = ((ox + 36. - X0) / CELL).ceil() as usize;
-            let j0 = ((300. - Y0) / CELL).floor() as usize;
-            let j1 = ((820. - Y0) / CELL).ceil() as usize;
-            let (na, nb) = ((i1 - i0) * SUB, (j1 - j0) * SUB);
+    let harbours = HARBOURS
+        .get()
+        .into_iter()
+        .flatten()
+        .map(|&ox| ([ox - 246., ox + 36., 300., 820.], 16));
+    let west_stack = ([-9100., -8300., 220., 1380.], 4);
+    harbours
+        .chain(std::iter::once(west_stack))
+        .map(|([west, east, north, south], sub)| {
+            let i0 = ((west - X0) / CELL).floor() as usize;
+            let i1 = ((east - X0) / CELL).ceil() as usize;
+            let j0 = ((north - Y0) / CELL).floor() as usize;
+            let j1 = ((south - Y0) / CELL).ceil() as usize;
+            let step = CELL / sub as f64;
+            let (na, nb) = ((i1 - i0) * sub, (j1 - j0) * sub);
             let (x0, z0) = (X0 + i0 as f64 * CELL, Y0 + j0 as f64 * CELL);
             let mut h = Vec::with_capacity((na + 1) * (nb + 1));
             for b in 0..=nb {
                 for a in 0..=na {
-                    let (x, z) = (x0 + a as f64 * PATCH_STEP, z0 + b as f64 * PATCH_STEP);
+                    let (x, z) = (x0 + a as f64 * step, z0 + b as f64 * step);
                     let edge = a == 0 || b == 0 || a == na || b == nb;
                     h.push(if edge {
                         // Linear along the coarse mesh's own edge.
-                        let (ci, cj) = (a / SUB, b / SUB);
+                        let (ci, cj) = (a / sub, b / sub);
                         let (fx, fz) =
-                            ((a % SUB) as f64 / SUB as f64, (b % SUB) as f64 / SUB as f64);
+                            ((a % sub) as f64 / sub as f64, (b % sub) as f64 / sub as f64);
                         let (ci1, cj1) = (
                             (ci + (fx > 0.) as usize).min(i1 - i0),
                             (cj + (fz > 0.) as usize).min(j1 - j0),
@@ -297,6 +300,7 @@ fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec
                 j1,
                 x0,
                 z0,
+                step,
                 na,
                 nb,
                 h,
@@ -312,7 +316,11 @@ pub fn surface(g: &Surface, x: f64, z: f64) -> f64 {
     if h < 3. {
         return h;
     }
-    h + detail(&g.reach_burn, x, z, h, g.kernel.gap(x, z))
+    let weight = sim_core::geography::coastal_profiles::preview_detail_weight(x, z);
+    if weight == 0. {
+        return h;
+    }
+    h + weight * detail(&g.reach_burn, x, z, h, g.kernel.gap(x, z))
 }
 
 /// What covers a patch of open moor. See `ground_cover`.
@@ -1146,6 +1154,35 @@ mod tests {
     }
 
     #[test]
+    fn west_stack_mesh_retains_the_shared_cliff_and_water_gap() {
+        let ground = feed_ground();
+        let patch = patches(&ground)
+            .into_iter()
+            .find(|p| p.x0 < -8000.)
+            .expect("fine West Stack mesh");
+        assert_eq!(patch.step, 10.);
+        let sampled = |x: f64, z: f64| {
+            let i = ((x - patch.x0) / patch.step) as usize;
+            let j = ((z - patch.z0) / patch.step) as usize;
+            patch.h[j * (patch.na + 1) + i]
+        };
+        for x in [-8850., -8800., -8700., -8600., -8500., -8400.] {
+            assert_eq!(sampled(x, 800.), ground.kernel.height(x, 800.));
+        }
+        assert_eq!(sampled(-8700., 800.), 96.);
+        assert!(sampled(-8800., 800.) > sampled(-8600., 800.) + 20.);
+        assert!(sampled(-8400., 800.) < -3.);
+        let saddle = surface(&ground, -6050., -1050.);
+        for (x, z) in [(-6650., -720.), (-5450., -1120.)] {
+            assert!(surface(&ground, x, z) > saddle + 25.);
+        }
+        // A boundary vertex between coarse samples must lie on the coarse edge.
+        let a = surface(&ground, patch.x0, patch.z0);
+        let b = surface(&ground, patch.x0 + CELL, patch.z0);
+        assert_eq!(patch.h[2], (a + b) * 0.5);
+    }
+
+    #[test]
     fn catchment_reach_burn_valley_and_spur_read_apart() {
         let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
         let ground = Surface::new(42, &sim.state().data, sim.drainage());
@@ -1437,13 +1474,13 @@ pub fn build(
             (vec![], vec![], vec![], vec![], vec![]);
         for b in 0..d {
             for a in 0..w {
-                let (x, z) = (p.x0 + a as f64 * PATCH_STEP, p.z0 + b as f64 * PATCH_STEP);
+                let (x, z) = (p.x0 + a as f64 * p.step, p.z0 + b as f64 * p.step);
                 let h = at(a as isize, b as isize);
                 pos.push([x as f32, h.max(-80.) as f32, z as f32]);
                 let (ai, bi) = (a as isize, b as isize);
                 let slope = (at(ai + 1, bi) - at(ai - 1, bi))
                     .hypot(at(ai, bi + 1) - at(ai, bi - 1))
-                    / (2. * PATCH_STEP);
+                    / (2. * p.step);
                 let (t, n) = paint(
                     x,
                     z,

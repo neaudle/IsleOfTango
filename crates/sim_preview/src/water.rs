@@ -275,7 +275,7 @@ pub fn build(
         }
         idx.extend([base, base + 2, base + 1, base + 1, base + 2, base + 3]);
     }
-    // Fine windows around each harbour, matching the ground's own.
+    // Fine water windows matching the ground mesh.
     let mut windows = vec![];
     for p in &cuts {
         let (wd, dp) = (p.na + 1, p.nb + 1);
@@ -284,10 +284,7 @@ pub fn build(
         let mut idx = vec![];
         for b in 0..dp {
             for a in 0..wd {
-                let (x, z) = (
-                    p.x0 + a as f64 * crate::terrain::PATCH_STEP,
-                    p.z0 + b as f64 * crate::terrain::PATCH_STEP,
-                );
+                let (x, z) = (p.x0 + a as f64 * p.step, p.z0 + b as f64 * p.step);
                 pos.push([x as f32, LEVEL, z as f32]);
                 // Use the dug seabed's real depth. Artificially tinting
                 // only the channel draws a blue stripe across the sea.
