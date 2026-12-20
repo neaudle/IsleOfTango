@@ -189,6 +189,38 @@ pub struct Sim {
     pub finish_ns: u128,
     /// Time spent in the midnight daily systems, not saved.
     pub daily_ns: u128,
+    /// Shape of the scoring batches, not saved: how much work could fan out.
+    pub batches: BatchShape,
+}
+/// How the due residents fell into scoring batches over a run. Benchmarks read
+/// it to see whether parallel scoring has any headroom: only batches of at
+/// least `MIN_PARALLEL_BATCH` can leave the calling thread.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BatchShape {
+    /// Non-empty scoring batches.
+    pub scored: u64,
+    /// Residents scored across those batches.
+    pub residents: u64,
+    /// Batches at or above `MIN_PARALLEL_BATCH`, whatever `parallel` says.
+    pub wide: u64,
+    /// Residents in those wide batches.
+    pub wide_residents: u64,
+    /// The largest batch scored.
+    pub largest: usize,
+}
+impl BatchShape {
+    fn record(&mut self, len: usize) {
+        if len == 0 {
+            return;
+        }
+        self.scored += 1;
+        self.residents += len as u64;
+        if len >= MIN_PARALLEL_BATCH {
+            self.wide += 1;
+            self.wide_residents += len as u64;
+        }
+        self.largest = self.largest.max(len);
+    }
 }
 impl Sim {
     pub fn state(&self) -> &State {
@@ -317,6 +349,7 @@ impl Sim {
             batch.retain(|&i| !self.consider_room_move(i));
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
+            self.batches.record(batch.len());
             let evaluate = |&i: &Id| self.choose(i);
             let plans: Vec<_> = if self.parallel && batch.len() >= MIN_PARALLEL_BATCH {
                 batch.par_iter().map(evaluate).collect()

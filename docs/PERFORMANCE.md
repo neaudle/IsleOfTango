@@ -6,7 +6,7 @@ From the repository root, run the scaling benchmark:
 cargo run --release -p sim_cli -- --bench --seed 42 --days 3 --workers 4
 ```
 
-For each roster size the command runs once with one worker and once with the requested worker count. To measure a single month on the standard fixture:
+For each roster size the command runs with one worker, then two, four and the requested count (default: the machine's cores, capped at 8), skipping repeats. It stops with an error if any count ends in a different saved world, event total, decision total or newest event than the single-worker run. Each line also reports the shape of the scoring batches: `batches` (non-empty scoring batches), `wide_batches` (batches of at least `MIN_PARALLEL_BATCH`, the only ones that can leave the calling thread), `wide_share` (the fraction of scored residents in those batches) and `largest_batch`. A low `wide_share` means extra workers have nothing to do. A high one, together with `evaluate_ms` that is large compared with `commit_ms + finish_ms + daily_ms`, shows where parallel scoring has headroom. To measure a single month on the standard fixture:
 
 ```sh
 cargo run --release -p sim_cli -- --seed 42 --days 30 --workers 1 --brief
@@ -21,3 +21,7 @@ The seed 42 month ran in 0.22728 s without archiving, about 11.4 million simulat
 The archived scaling benchmark covers three days per case with one and four workers. At 74 residents single-threaded throughput was 12.19 million simulated seconds per second versus 9.26 million. At 1,000 the measurements were 860,878 and 893,213. Treat small differences as noisy. Larger populations reuse profiles and expand capacity. They do not represent a populated archipelago. sim_cli now defaults to the available cores, capped at 8; proposal scoring only goes parallel for batches of at least `MIN_PARALLEL_BATCH` residents, and `--workers 1` forces a sequential run. Re-run on target hardware before optimizing.
 
 Those numbers predate the batch threshold. Even with `parallel` set, `Sim::advance` now fans scoring out to rayon only when a batch holds at least `sim_core::MIN_PARALLEL_BATCH` (16) due residents. Smaller batches are scored on the calling thread. Commit order is unchanged. The threshold is a starting guess and has not been measured on target hardware; re-run the benchmark before tuning it. The `parallel_batch*` tests in `crates/sim_core/src/tests.rs` check that parallel and sequential runs agree.
+
+## Worker-count tuning status (December 2026)
+
+Development-build measurements on an M5 (seed 42, three days, four warm alternating runs each) gave 0.833 s with one worker and 0.803 s with two for the 89-resident village, with overlapping ranges. One exploratory pair gave 2.981 s and 2.554 s at 500 residents, and 10.279 s and 6.289 s at 1,000. These figures are not release measurements, so no threshold or default changed: `MIN_PARALLEL_BATCH` stays 16, `sim_cli` keeps its capped default and Preview still advances the sim on its own thread with `parallel` off. Only scoring runs in parallel. Completion, daily systems and commits stay serial because they write shared state in canonical order. The release matrix above, with batch shapes and the parity check, is pending on a quiet host. Change the threshold only if that matrix shows a clear gain.

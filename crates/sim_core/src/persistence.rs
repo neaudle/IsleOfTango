@@ -309,6 +309,7 @@ impl Sim {
             commit_ns: 0,
             finish_ns: 0,
             daily_ns: 0,
+            batches: Default::default(),
         };
         sim.check();
         Ok(sim)

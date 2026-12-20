@@ -74,7 +74,7 @@ pub(super) fn room(data: &Content, key: &str) -> Id {
 /// Runs `people` residents of seed 42 to `end` one batch at a time, so the size of
 /// every batch is seen, and returns the final snapshot and the largest batch.
 /// Both the parallel and the sequential run are cut the same way.
-fn parallel_batch_run(people: usize, end: Minute, parallel: bool) -> (String, usize) {
+fn parallel_batch_run(people: usize, end: Minute, parallel: bool) -> (String, usize, BatchShape) {
     let mut sim = Sim::new(42, people);
     sim.parallel = parallel;
     let mut largest = 0;
@@ -90,7 +90,7 @@ fn parallel_batch_run(people: usize, end: Minute, parallel: bool) -> (String, us
         largest = largest.max(due);
         sim.advance(next);
     }
-    (format!("{:?}", sim.snapshot()), largest)
+    (format!("{:?}", sim.snapshot()), largest, sim.batches)
 }
 
 /// The same run on a 4-thread pool with `parallel` set and on the calling thread
@@ -100,11 +100,17 @@ fn parallel_batch_parity(people: usize, end: Minute) -> usize {
         .num_threads(4)
         .build()
         .unwrap();
-    let (parallel, largest) = pool.install(|| parallel_batch_run(people, end, true));
-    let (sequential, _) = parallel_batch_run(people, end, false);
+    let (parallel, largest, wide) = pool.install(|| parallel_batch_run(people, end, true));
+    let (sequential, _, narrow) = parallel_batch_run(people, end, false);
     assert!(
         parallel == sequential,
         "{people} residents to minute {end}: parallel and sequential runs diverged"
+    );
+    // The batches themselves, ties included, must not depend on the threads.
+    assert_eq!(wide, narrow, "{people} residents: batch shapes diverged");
+    assert!(
+        wide.largest <= largest && wide.residents > 0,
+        "{wide:?} against a largest due batch of {largest}"
     );
     largest
 }

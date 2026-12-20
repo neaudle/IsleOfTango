@@ -112,7 +112,7 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         let stats = &sim.state().stats;
         let bytes = serde_json::to_vec(&sim.save_view())?.len();
         println!(
-            "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} finish_ms={:.2} daily_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes}",
+            "n={n} workers={workers} minutes={} elapsed={elapsed:.5}s sim_s/s={:.0} decisions/s={:.0} events/s={:.0} evaluate_ms={:.2} commit_ms={:.2} finish_ms={:.2} daily_ms={:.2} sqlite_ms={:.2} queue={} snapshot_bytes={bytes} batches={} wide_batches={} wide_share={:.2} largest_batch={}",
             end - start,
             (end - start) as f64 * 60. / elapsed,
             (stats.decisions - before.decisions) as f64 / elapsed,
@@ -122,7 +122,11 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
             sim.finish_ns as f64 / 1e6,
             sim.daily_ns as f64 / 1e6,
             io * 1000.,
-            sim.state().clock.queue.len()
+            sim.state().clock.queue.len(),
+            sim.batches.scored,
+            sim.batches.wide,
+            sim.batches.wide_residents as f64 / sim.batches.residents.max(1) as f64,
+            sim.batches.largest,
         );
     }
     if output.report {
@@ -258,6 +262,35 @@ fn print_report(sim: &Sim) {
         sim.state().events.len()
     );
 }
+/// The worker counts a benchmark compares: one, two, four and the requested
+/// cap, in that order and without repeats. One always runs first so every
+/// other count is checked against the sequential result.
+fn bench_workers(cap: usize) -> Vec<usize> {
+    let mut counts = vec![1];
+    for w in [2, 4, cap] {
+        if w <= cap.max(1) && !counts.contains(&w) {
+            counts.push(w);
+        }
+    }
+    counts
+}
+
+/// What a benchmark run must agree on across worker counts: the saved world,
+/// its event and decision totals and the newest event.
+fn fingerprint(sim: &Sim) -> Result<(u64, u64, u64, u64)> {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    serde_json::to_vec(&sim.save_view())?.hash(&mut hasher);
+    format!("{:?}", sim.state().events.back()).hash(&mut hasher);
+    let stats = &sim.state().stats;
+    Ok((
+        hasher.finish(),
+        stats.events,
+        stats.decisions,
+        sim.state().clock.now,
+    ))
+}
+
 /// Worker threads when `--workers` is not given: the machine's cores, at
 /// least 1 and at most 8. Results do not depend on the count.
 fn default_workers() -> usize {
@@ -279,7 +312,7 @@ Simulation
   --scenario NAME   Select the scenario (default and only option is village).
   --original        Start with 15 residents instead of the full island roster.
   --quiet           Hide daily progress and the final timing line.
-  --bench           Benchmark several populations with one and N workers.
+  --bench           Benchmark several populations with 1, 2, 4 and N workers.
 
 Files (off by default)
   --load FILE       Resume a saved simulation.
@@ -467,8 +500,9 @@ fn main() -> Result<()> {
     }
     if bench && !list_residents {
         for n in [15, VILLAGE, 100, ISLAND, 500, 1000] {
-            for w in [1, workers] {
-                run(
+            let mut serial = None;
+            for w in bench_workers(workers) {
+                let sim = run(
                     Sim::new(seed, n),
                     days * 1440,
                     w,
@@ -477,6 +511,18 @@ fn main() -> Result<()> {
                         ..Output::default()
                     },
                 )?;
+                // Every worker count must end in the same world as one worker.
+                let print = fingerprint(&sim)?;
+                match &serial {
+                    None => serial = Some(print),
+                    Some(expected) if *expected != print => {
+                        return Err(format!(
+                            "n={n}: {w} workers diverged from 1 worker ({print:?} vs {expected:?})"
+                        )
+                        .into());
+                    }
+                    Some(_) => {}
+                }
             }
         }
         return Ok(());
@@ -543,6 +589,15 @@ mod default_workers_tests {
 #[cfg(test)]
 mod cli_args {
     use super::*;
+
+    #[test]
+    fn bench_compares_one_two_four_and_the_cap() {
+        assert_eq!(bench_workers(1), vec![1]);
+        assert_eq!(bench_workers(2), vec![1, 2]);
+        assert_eq!(bench_workers(3), vec![1, 2, 3]);
+        assert_eq!(bench_workers(4), vec![1, 2, 4]);
+        assert_eq!(bench_workers(8), vec![1, 2, 4, 8]);
+    }
 
     #[test]
     fn progress_line_updates_once_per_day() {
