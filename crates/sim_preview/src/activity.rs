@@ -469,6 +469,18 @@ pub fn swing(
             } else {
                 0.0
             }
+        } else if let Some(slot) = crate::field_game::slot(&feed, *i)
+            && let Some(game) = feed.view.field_game
+            && matches!(
+                game.phase,
+                sim_core::field_game::FieldPhase::Finished { .. }
+            )
+        {
+            if game.winner().is_none_or(|winner| winner == slot % 2) {
+                -2.25 + 0.32 * (now * 2.5).sin()
+            } else {
+                -0.15
+            }
         } else if let Some(slot) = crate::table_game::seated(&feed, *i) {
             let game = feed.view.table_game.unwrap();
             let remaining = game.deadline as f64 - feed.view.visual_time();

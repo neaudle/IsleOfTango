@@ -227,6 +227,7 @@ fn stories_for(
             ("visit", "arrived") => Arrivals,
             ("housing" | "freight" | "cart-assembly" | "cart-method" | "hunting", _)
             | ("nature", "observed") => Highlights,
+            (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             ("supply", "drive")
             | (sim_core::table_game::OFFER, "won" | "draw" | "unfinished" | "changed plans") => {
                 Highlights
@@ -385,7 +386,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         | ("nature", "observed", _)
         | ("weather", "ferry outlook", _)
         | ("wash house", _, _)
-        | (sim_core::table_game::OFFER, _, _) => e.detail.clone(),
+        | (sim_core::table_game::OFFER | sim_core::field_game::OFFER, _, _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),

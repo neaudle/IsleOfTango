@@ -50,6 +50,7 @@ mod supply;
 pub use supply::{
     FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter,
 };
+pub mod field_game;
 mod surge;
 pub mod table_game;
 mod things;
@@ -160,6 +161,7 @@ pub struct Sim {
     service_line: Option<transport::Line>,
     surge_site: Option<surge::SurgeSite>,
     table_venue: Option<Id>,
+    field_venue: Option<Id>,
     trade_sites: Vec<second_trade::TradeSite>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
     fetch: Vec<Option<[u32; 8]>>,
@@ -243,8 +245,13 @@ impl Sim {
             let surge_tick = self.next_surge_tick();
             let stall = self.next_truck_stall();
             let deadline = end.min(midnight).min(surge_tick).min(stall);
-            let batch = self.s.clock.next_batch(deadline.min(self.table_deadline()));
+            let batch = self.s.clock.next_batch(
+                deadline
+                    .min(self.table_deadline())
+                    .min(self.field_deadline()),
+            );
             self.update_table_game();
+            self.update_field_game();
             self.expire_lost_thanks();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();

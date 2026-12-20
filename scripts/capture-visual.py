@@ -220,6 +220,8 @@ SCENES = {
     "bay-specialty-bakery": (42, 417, ["--capture-room", "bay-bakery"], "room.png"),
     "bay-specialty-market": (42, 6895, ["--capture-room", "bay-market"], "room.png"),
     "bay-specialty-forge": (42, 2299, ["--capture-room", "bay-forge"], "room.png"),
+    "reach-field-football-shot": (42, 0, ["--capture-field-game", "shot"], "room.png"),
+    "reach-field-football-winner": (42, 0, ["--capture-field-game", "winner"], "room.png"),
     "reach-table-game-turn": (42, 0, ["--capture-table-game", "turn"], "room.png"),
     "reach-table-game-winner": (42, 0, ["--capture-table-game", "winner"], "room.png"),
     "clinic-queue": (42, 0, ["--capture-clinic", "queue"], "room.png"),

@@ -19,6 +19,7 @@ impl Sim {
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
         let now = self.s.clock.now;
         self.leave_table_game(i);
+        self.leave_field_game(i);
         self.pause_tool_lesson(i);
         let d = if act == Work {
             self.begin_tool_lesson(i, target).unwrap_or(d)
@@ -623,6 +624,9 @@ impl Sim {
                 i,
                 "the ferry shift is suspended while the gangway is broken",
             );
+        }
+        if Self::field_plan(&plan) && self.take_field_plan(i, &plan) {
+            return;
         }
         if here != to {
             let Some(path) = self.s.data.route_for(i, here, to) else {

@@ -163,6 +163,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Copper,
     &Leisure,
     &TableGame,
+    &FieldFootball,
     &Festival,
     &Company,
     &Errands,
@@ -499,6 +500,38 @@ impl Provider for TableGame {
                 45 + cx.noise + cx.a.mood + appeal,
                 None,
             );
+        }
+    }
+}
+
+struct FieldFootball;
+impl Provider for FieldFootball {
+    fn name(&self) -> &'static str {
+        field_game::OFFER
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((room, appeal, previous_result, travel)) = sim.field_offer(cx.i) {
+            let plan = out.add_walked(
+                Need::Play,
+                Personal,
+                room,
+                55 + cx.noise + cx.a.mood + appeal,
+                None,
+                WALK,
+                travel as i32,
+            );
+            if previous_result != 0 {
+                plan.score += previous_result;
+                if let Some(why) = &mut plan.why {
+                    let reason = if previous_result > 0 {
+                        "won at Hill path"
+                    } else {
+                        "lost at Hill path"
+                    };
+                    why.factors.push((reason.into(), previous_result));
+                }
+            }
         }
     }
 }

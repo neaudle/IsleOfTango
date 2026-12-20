@@ -28,6 +28,7 @@ impl Sim {
         {
             return Err("incompatible state".into());
         }
+        s.field_games.validate(&s.data, &agents, s.clock.now)?;
         s.table_games.validate(&s.data, &agents, s.clock.now)?;
         s.clinic.validate(agents.len())?;
         let w = &s.wash_house;
@@ -289,6 +290,7 @@ impl Sim {
             clinic_nurse: Self::clinic_nurse(&s.data),
             service_line: transport::Line::new(&s.data),
             surge_site: surge::SurgeSite::new(&s.data),
+            field_venue: field_game::venue(&s.data),
             table_venue: s.data.rooms.iter().position(|r| {
                 r.key == table_game::VENUE && !r.private && r.rule() == Entry::Public
             }),

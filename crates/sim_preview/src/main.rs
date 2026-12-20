@@ -12,6 +12,7 @@ mod exterior;
 mod falls;
 mod feedback;
 mod ferry;
+mod field_game;
 mod figure;
 mod finder;
 mod freight;
@@ -387,6 +388,38 @@ fn main() {
         }
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = arg_after(&given, "--capture-field-game") {
+        use sim_core::field_game::FieldPhase;
+        let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
+        let mut shot = None;
+        let found = (1..=31 * 1440).find(|&minute| {
+            sim.advance(minute);
+            let Some(game) = sim.field_game() else {
+                return false;
+            };
+            if stage == "shot"
+                && game.possession == 0
+                && matches!(game.phase, FieldPhase::Shot { .. })
+                && minute == game.phase_start + 2
+            {
+                shot = Some(sim.snapshot());
+            }
+            matches!(stage, "shot" | "winner") && game.winner().is_some()
+        });
+        let Some(minute) = found else {
+            eprintln!("Hill path football scene {stage} was not reached");
+            std::process::exit(1);
+        };
+        if let Some((state, agents)) = shot {
+            let minute = state.clock.now;
+            Feed::from_sim(
+                seed,
+                sim_core::Sim::restore(state, agents).expect("football checkpoint"),
+                minute,
+            )
+        } else {
+            Feed::from_sim(seed, sim, minute)
+        }
     } else if let Some(stage) = arg_after(&given, "--capture-table-game") {
         use sim_core::table_game::TableStatus;
         let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
@@ -664,7 +697,7 @@ fn main() {
                 wind_grass::build,
                 work_tools::build,
                 workbenches::build,
-                table_game::build,
+                (table_game::build, field_game::build),
             ),
         )
         .add_systems(
@@ -751,7 +784,7 @@ fn main() {
             Update,
             (
                 feedback::capture.after(capture),
-                table_game::show.after(control),
+                (table_game::show, field_game::show).after(control),
             ),
         )
         .add_systems(
@@ -1801,6 +1834,7 @@ fn capture(
         }
         return;
     }
+    let field_shot = arg_after(&args, "--capture-field-game").is_some();
     let table_shot = arg_after(&args, "--capture-table-game").is_some();
     let room = arg_after(&args, "--capture-room")
         .or(cart_room)
@@ -1816,6 +1850,11 @@ fn capture(
                 .flatten()
         })
         .or_else(|| bench_learner.map(|i| feed.view.poses[i].room))
+        .or_else(|| {
+            field_shot
+                .then(|| feed.view.field_game.map(|game| game.room))
+                .flatten()
+        })
         .or_else(|| {
             table_shot
                 .then(|| feed.view.table_game.map(|game| game.room))
@@ -1934,11 +1973,16 @@ fn capture(
             v.aim = bench_learner
                 .and_then(|i| activity::station(&feed, i).map(|(at, _, _)| at))
                 .unwrap_or_else(|| center(&feed.data.rooms[j]));
+            if field_shot {
+                v.aim = field_game::pitch(&feed.data, j);
+            }
             if table_shot {
                 v.aim = table_game::point(&feed.data, j, Vec3::Y * 1.25);
             }
             v.focus = v.aim;
-            v.zoom = if arg_after(&args, "--capture-clinic").is_some() {
+            v.zoom = if field_shot {
+                56.
+            } else if arg_after(&args, "--capture-clinic").is_some() {
                 37.
             } else {
                 22.
@@ -2607,6 +2651,9 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         let center = world(d.anchor(a.room));
         let at = center + Vec3::new(angle.cos(), 0., angle.sin()) * 2.5;
         return (at, Some(f64::from(angle + std::f32::consts::PI)), false);
+    }
+    if let Some((at, heading, walking)) = field_game::pose(feed, i) {
+        return (at, Some(heading), walking);
     }
     if let Some((at, heading)) = table_game::seat(feed, i) {
         return (at, Some(heading), false);

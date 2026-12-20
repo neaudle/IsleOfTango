@@ -1107,6 +1107,15 @@ pub fn panel(
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
+    if !v.quiet_ui
+        && let Some(game) = f.field_game
+        && v.span < 125.
+        && let Some(at) = project(crate::field_game::pitch(d, game.room) + Vec3::new(0., 4., -10.))
+    {
+        let (summary, detail) = crate::field_game::caption(d, game);
+        label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
+        label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
+    }
     if let Some(game) = f.table_game
         && v.span < 90.
         && crate::room_cutaway::framed_room(d, v, f.poses[v.selected].room) == Some(game.room)

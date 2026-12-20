@@ -6,9 +6,10 @@ impl Sim {
         }
         let a = self.get(j);
         let now = self.s.clock.now;
-        !self
-            .table_game()
-            .is_some_and(|g| g.status.live() && g.players.contains(&Some(j)))
+        !self.on_field(j)
+            && !self
+                .table_game()
+                .is_some_and(|g| g.status.live() && g.players.contains(&Some(j)))
             && matches!(a.act, Personal | Rest | Work)
             && !(a.errand.is_some() && a.partner.is_some())
             && a.end > now
