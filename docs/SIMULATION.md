@@ -30,10 +30,26 @@ Where to read the code for each part above:
 - [Counter beliefs and conversation](../crates/sim_core/src/knowledge.rs) and [help and favors](../crates/sim_core/src/social.rs)
 - [Production and harvest](../crates/sim_core/src/production.rs) and [weather](../crates/sim_core/src/weather.rs)
 
-## Pastime verdict research
+## Test a different way to judge a new hobby
 
-Run `cargo run --release -p sim_cli -- --seed 42 --days 30 --pastime-shadow --quiet` to compare utility and neural verdicts on the same completed pastime trials. Each row identifies the resident, room and event for a matched case. Use `--follow NAME` or `--trace ID` with the same seed and roster to see what actually happened. The summary counts completed comparisons and disagreements. A run without completed trials gives no comparison.
+This is a report, not a rule the game uses. Run it to compare the game's
+usual scoring with an experimental scoring model on the same completed
+hobby trials:
 
-After three practice days, utility compares the total net enjoyment plus trust in the friend against twice the old pastime's authored mood value. The shadow scorer sees that enjoyment margin, trust and the final practice day's net lift. Its fixed integer network adds a penalty for a negative final lift. The weights are hand-set to test whether a disappointing final visit should make residents more likely to resume the old pastime. A positive or zero score suggests keeping the trial pastime.
+```sh
+cargo run --release -p sim_cli -- --seed 42 --days 30 --pastime-shadow --quiet
+```
 
-The report reads existing events after the simulation advances. The normal game uses utility and incurs no neural inference. The experiment cannot start a trial, schedule an activity, open a route or change a resident's hobby. A disagreement supplies a case for review. Assess retention against later believable behavior in held-out seeds before considering an opt-in policy, including save and replay parity and measured cost.
+After three practice days, the usual rule compares how much the resident
+enjoyed the trial, plus their trust in the friend, with twice the old hobby's
+mood value. The experiment looks at that difference, the same trust score,
+and how the last practice day went. It weighs a bad last day more heavily.
+A score of zero or higher suggests keeping the new hobby.
+
+The report shows the resident, room and event for each comparison. Follow
+that resident with `--follow NAME` or inspect the event with `--trace ID`
+using the same seed and roster. No completed trials means nothing to compare.
+The report can't schedule activities, change a route, or make a resident
+keep a hobby. Before changing the game, test whether its suggestions lead to
+believable behavior on seeds you haven't used to tune it, and check that
+saves and replays still agree.
