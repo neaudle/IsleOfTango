@@ -16,6 +16,7 @@ const PNG_LIMIT: usize = 12 * 1024 * 1024;
 const CAPTURE_WAIT: Duration = Duration::from_secs(10);
 
 struct ReportRow {
+    id: String,
     note: String,
     status: String,
 }
@@ -329,7 +330,7 @@ fn inbox(root: &Path) -> Vec<ReportRow> {
                     status.push_str(&format!(" · {job}"));
                 }
             }
-            Some(ReportRow { note, status })
+            Some(ReportRow { id, note, status })
         })
         .collect()
 }
@@ -454,6 +455,7 @@ pub(crate) fn ui(
                     .show(ui, |ui| {
                         for row in &draft.reports {
                             ui.strong(&row.status);
+                            ui.weak(format!("Report {}", row.id));
                             ui.label(&row.note);
                             ui.separator();
                         }
@@ -519,13 +521,14 @@ pub(crate) fn ui(
                 match encoded {
                     Ok(bytes) => {
                         match publish(root, &draft.note, &context, &draft.marks, bytes.as_deref()) {
-                            Ok(_) => {
+                            Ok(id) => {
                                 draft.note.clear();
                                 draft.note_context = None;
                                 draft.shot = None;
                                 draft.marks.clear();
-                                draft.message =
-                                    "Saved privately. Runner approval is separate.".into();
+                                draft.message = format!(
+                                    "Saved privately as report {id}. Runner approval is separate."
+                                );
                             }
                             Err(error) => draft.message = error.into(),
                         }
@@ -587,6 +590,7 @@ mod tests {
         );
         assert_eq!(fs::read_dir(reports).unwrap().count(), 2);
         assert_eq!(inbox(&d.0)[0].status, "Waiting for Runner");
+        assert_eq!(inbox(&d.0)[0].id, id);
 
         let results = checked_subdir(&d.0, "results", true).unwrap();
         let result = results.join(format!("{id}.json"));
