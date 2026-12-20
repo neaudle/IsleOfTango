@@ -1,4 +1,5 @@
 mod ecosystem;
+mod toolbar;
 
 use super::*;
 use egui::{Color32 as C, FontId, Pos2, RichText, pos2};
@@ -720,6 +721,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("F", "Follow and inspect the selected resident"),
     ("Escape", "Stop following and close the inspector"),
     ("Backspace", "Return to the previous view or panel"),
+    ("Ctrl/⌘+F", "Find a resident or place"),
     ("WASD", "Pan the camera"),
     ("Middle-drag", "Pan the camera with the mouse"),
     ("Q/E", "Orbit the camera"),
@@ -745,8 +747,15 @@ pub fn shortcut_help() -> String {
         .join("\n")
 }
 
-fn swap_observer_layout(view: &mut View) {
-    view.quiet_ui = !view.quiet_ui;
+/// Watch is the compact layout with the story strip; Inspect is the full
+/// layout. Neither moves the camera or changes the subject, story or overlays.
+/// Arriving in Inspect from Watch opens the Inspector, because that is what
+/// the observer asked to see.
+fn set_watch_layout(view: &mut View, watch: bool) {
+    if view.quiet_ui && !watch {
+        view.inspect = true;
+    }
+    view.quiet_ui = watch;
 }
 
 /// The label follows the same transport state as the rendered hull.
@@ -834,36 +843,6 @@ fn frame_settlement(
     }
 }
 
-fn watch_clock(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut crate::observer::Watch) {
-    let f = &feed.view;
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Inspect")
-            .on_hover_text("Show the full observer controls")
-            .clicked()
-        {
-            swap_observer_layout(v);
-        }
-        back_view_button(ui, v, feed, watch);
-        chart_button(ui, v);
-        watch.island_life_button(ui);
-        finder::button(ui, v);
-        ui.strong(calendar(f.minute));
-        let active = f.speed != 0;
-        if ui.button(if active { "Pause" } else { "Resume" }).clicked() {
-            let _ = feed.input.try_send(Cmd::Rate(if active { 0 } else { 10 }));
-        }
-        ui.menu_button(format!("Speed · {}", rate_text(f.speed)), |ui| {
-            for (_, n) in SPEED_KEYS {
-                if ui.selectable_label(n == f.speed, rate_text(n)).clicked() {
-                    let _ = feed.input.try_send(Cmd::Rate(n));
-                    ui.close();
-                }
-            }
-        });
-    });
-}
-
 fn watch_strip(ctx: &egui::Context, subject: &str, headline: &str) {
     egui::TopBottomPanel::bottom("watch subject and headline")
         .frame(
@@ -925,9 +904,6 @@ pub fn panel(
             .ok()
             .map(|p| pos2(p.x, p.y))
     };
-    let rate = |n| {
-        let _ = feed.input.try_send(Cmd::Rate(n));
-    };
     egui::TopBottomPanel::top("clock")
         .frame(
             egui::Frame::new()
@@ -936,178 +912,10 @@ pub fn panel(
         )
         .show(ctx, |ui| {
             if v.quiet_ui {
-                watch_clock(ui, v, &feed, &mut watch);
-                return;
+                toolbar::watch_bar(ui, v, &feed, &mut watch);
+            } else {
+                toolbar::inspect_bar(ui, v, &feed, &mut watch, &mut feedback, arrivals.as_deref());
             }
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button("Watch")
-                    .on_hover_text("Give the world more space")
-                    .clicked()
-                {
-                    swap_observer_layout(v);
-                }
-                back_view_button(ui, v, &feed, &mut watch);
-                chart_button(ui, v);
-                finder::button(ui, v);
-                ui.label(RichText::new("ISLE OF TANGO").strong().color(MINT));
-                ui.separator();
-                ui.strong(calendar(f.minute));
-                ui.label(format!(
-                    "{} C   {}{}",
-                    f.weather.celsius,
-                    why::wind_label(f.weather.wind_kmh, f.bulletin_kmh),
-                    if f.weather.fog { "   fog" } else { "" }
-                ));
-                if ui
-                    .button(if f.speed == 0 { "Resume" } else { "Pause" })
-                    .clicked()
-                {
-                    rate(if f.speed == 0 { 10 } else { 0 })
-                }
-                if ui.button("+1m").clicked() {
-                    let _ = feed.input.try_send(Cmd::Step);
-                }
-                for (_, n) in SPEED_KEYS {
-                    if ui
-                        .selectable_label(
-                            n == f.speed,
-                            if n == u32::MAX {
-                                "MAX".into()
-                            } else {
-                                format!("{n}x")
-                            },
-                        )
-                        .clicked()
-                    {
-                        rate(n)
-                    }
-                }
-                ui.separator();
-                ui.weak(format!("{} residents", f.poses.len()));
-                ui.selectable_value(&mut v.floor, 0, "Ground");
-                ui.selectable_value(&mut v.floor, 1, "Upper");
-            });
-            ui.horizontal_wrapped(|ui| {
-                for (id, town) in d.settlements.iter().enumerate() {
-                    // Outlying stations arrive on their landmark; a second
-                    // click steps back to show the ground around it.
-                    let arrival = arrivals
-                        .as_ref()
-                        .and_then(|a| a.0.get(id).copied().flatten());
-                    let button = ui.button(&town.name);
-                    let button = if arrival.is_some() {
-                        button.on_hover_text("Frame the station; click again for the wider view")
-                    } else {
-                        button
-                    };
-                    if button.clicked() {
-                        crate::navigation::jump(v, &mut watch, |v, _| {
-                            frame_settlement(v, &feed, arrivals.as_deref(), id);
-                        });
-                    }
-                }
-                if ui
-                    .button("Harbor")
-                    .on_hover_text("Frame the Kettle Reach landing")
-                    .clicked()
-                {
-                    crate::navigation::remember(v);
-                    watch.auto = false;
-                    v.harbor();
-                }
-                // Jump to what is happening now: the room with the most people
-                // doing each thing, read from the kernel's current poses.
-                for (label, acts) in [
-                    ("Gathering", &[Act::Personal, Act::Talk][..]),
-                    ("Working", &[Act::Work, Act::Assist][..]),
-                    ("Eating", &[Act::Eat][..]),
-                ] {
-                    let mut count = vec![0usize; d.rooms.len()];
-                    for a in &f.poses {
-                        if acts.contains(&a.act) {
-                            count[a.room] += 1;
-                        }
-                    }
-                    let best = (0..count.len())
-                        .max_by_key(|&j| count[j])
-                        .filter(|&j| count[j] > 0);
-                    if ui
-                        .add_enabled(best.is_some(), egui::Button::new(label))
-                        .on_hover_text("Frame the room where most residents are doing this now")
-                        .clicked()
-                        && let Some(j) = best
-                    {
-                        open_room(v, &feed, j, Some(40.));
-                    }
-                }
-                if ui
-                    .button("Island")
-                    .on_hover_text("Fly out to the whole island")
-                    .clicked()
-                {
-                    crate::navigation::remember(v);
-                    watch.auto = false;
-                    v.island();
-                }
-                {
-                    watch.island_life_button(ui);
-                    ui.toggle_value(&mut watch.news, "News")
-                        .on_hover_text("What is happening on the island now");
-                    ui.toggle_value(&mut watch.chronicle.open, "Chronicle")
-                        .on_hover_text("The island's history by season, week and day");
-                    ui.toggle_value(&mut watch.pip, "Follow view");
-                }
-                ui.toggle_value(&mut v.atmosphere, "World light")
-                    .on_hover_text(
-                        "Use simulated daylight and fog; turn off for constant survey lighting",
-                    );
-                ui.toggle_value(&mut v.inspect, "Inspector");
-                if ui.button("Feedback").clicked() {
-                    feedback.open();
-                }
-                ui.checkbox(&mut v.roofs, "Roofs");
-                if ui.button("Top").clicked() {
-                    v.tilt = 1.57;
-                    v.yaw = 0.
-                }
-                if ui.button("Iso").clicked() {
-                    v.tilt = 0.72;
-                    v.yaw = -0.785
-                }
-                ui.menu_button("Diagnostics", |ui| {
-                    ui.weak(format!(
-                        "{:.0} fps   {:.1}x achieved   {:.1} us per simulated minute",
-                        v.fps, f.achieved, f.cost
-                    ));
-                    ui.toggle_value(&mut v.history, "Event log");
-                    ui.toggle_value(&mut v.roads, "Road wear");
-                    ui.checkbox(&mut v.cut, "Cutaway");
-                    ui.separator();
-                    ui.label("Overlays");
-                    for (j, name) in [
-                        "Navigation",
-                        "Walkable floors",
-                        "Room bounds + IDs",
-                        "Portals",
-                        "Destinations",
-                        "Planned paths",
-                        "Conversations",
-                        "Reservations",
-                        "Names",
-                        "Relationships",
-                        "Activity",
-                    ]
-                    .iter()
-                    .enumerate()
-                    {
-                        ui.checkbox(&mut v.options[j], *name);
-                    }
-                    ui.weak("Collision, sensory ranges and spatial partitions are not modeled.");
-                });
-                ui.weak("?")
-                    .on_hover_text(RichText::new(shortcut_help()).monospace());
-            });
         });
     if v.history {
         remember_supply_story(v, &f.events);
@@ -1804,7 +1612,7 @@ fn watch_layout_leaves_the_subject_camera_story_and_full_panel_options_unchanged
     let zoom = v.zoom;
     let overlays = v.options;
     for quiet in [true, false] {
-        swap_observer_layout(&mut v);
+        set_watch_layout(&mut v, quiet);
         assert_eq!(v.quiet_ui, quiet);
         assert_eq!(
             (v.selected, v.event, v.story_order),
@@ -1813,6 +1621,14 @@ fn watch_layout_leaves_the_subject_camera_story_and_full_panel_options_unchanged
         assert_eq!((v.aim, v.zoom, v.options), (aim, zoom, overlays));
         assert!(v.follow && v.inspect && v.history && v.atlas && v.roads);
     }
+    v.inspect = false;
+    set_watch_layout(&mut v, true);
+    set_watch_layout(&mut v, false);
+    assert!(
+        v.inspect,
+        "Inspect opens the Inspector on the selected subject"
+    );
+    assert_eq!((v.aim, v.zoom, v.selected), (aim, zoom, 39));
     assert_eq!(
         [rate_text(0), rate_text(500), rate_text(u32::MAX)],
         ["Paused", "500×", "Max"]
