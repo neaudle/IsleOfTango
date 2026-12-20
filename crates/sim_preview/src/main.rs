@@ -34,6 +34,7 @@ mod scene;
 mod smoke;
 mod speed_keys;
 mod storage_scenes;
+mod storefront;
 mod streams;
 mod style;
 mod surf;
@@ -312,6 +313,7 @@ fn main() {
                 build_roads.after(terrain::build),
                 smoke::build,
                 lights::build.after(interior::build),
+                storefront::build.after(interior::build),
                 ambient::build,
                 goods::build,
                 pip::build,
@@ -368,6 +370,7 @@ fn main() {
                 wind_grass::blow,
                 infra::glow,
                 landmark::shine,
+                storefront::show,
                 show_activity,
                 scene::sway,
             ),
