@@ -391,7 +391,10 @@ fn unspecified_body() -> Id {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub machine: Option<Machine>,
+    /// Permanent slot in the saved roster. Never compact or reuse it.
     pub id: Id,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) inactive: bool,
     pub name: String,
     pub age: u32,
     pub home: Id,
@@ -432,6 +435,10 @@ pub struct Person {
 }
 
 impl Person {
+    pub fn is_active(&self) -> bool {
+        !self.inactive
+    }
+
     /// The immediate parent whose body plan passed down to this resident.
     pub fn body_parent(&self) -> Option<Id> {
         self.inherited_from.map(|(parent, _)| parent)

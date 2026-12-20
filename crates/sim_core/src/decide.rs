@@ -821,16 +821,17 @@ impl Provider for Stormwatch {
         if draw(seed, 8920 + cx.i, day) % 3 != 0 {
             return;
         }
-        let ward = (0..sim.s.data.people.len())
-            .filter(|&j| {
-                let q = &sim.s.data.people[j];
-                j != cx.i
+        let ward = sim
+            .active_residents()
+            .filter(|q| {
+                q.id != cx.i
                     && q.machine.is_none()
                     && q.home != cx.home
-                    && sim.vulnerable(j)
+                    && sim.vulnerable(q.id)
                     && sim.s.data.district(q.home) == cx.local
-                    && sim.get(j).room == q.home
+                    && sim.get(q.id).room == q.home
             })
+            .map(|q| q.id)
             .min_by_key(|&j| draw(seed, 8921 + cx.i * 131 + j, day));
         if let Some(j) = ward {
             // Their home is private to their household, so the call is made

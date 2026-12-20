@@ -589,7 +589,13 @@ impl Sim {
         for k in fresh {
             let bench = self.mending_bench(self.s.data.streets()[k].town);
             let actor = bench
-                .and_then(|w| self.s.data.people.iter().position(|p| p.job == w))
+                .and_then(|w| {
+                    self.s
+                        .data
+                        .active_residents()
+                        .find(|p| p.job == w)
+                        .map(|p| p.id)
+                })
                 .filter(|&a| a < self.agents.len())
                 .unwrap_or(0);
             let s = self.s.surfaces[k];

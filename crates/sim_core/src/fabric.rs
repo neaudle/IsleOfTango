@@ -272,7 +272,7 @@ impl Sim {
             }
             x
         }
-        for x in 0..n {
+        for x in self.active_residents().map(|p| p.id) {
             for (&y, b) in &self.agents[x].bonds {
                 let split = |p: Id, q: Id| {
                     self.agents[p]
@@ -280,7 +280,7 @@ impl Sim {
                         .get(&q)
                         .is_some_and(|b| b.feud.is_some() || b.rift.is_some())
                 };
-                if y < n
+                if self.active_resident(y).is_some()
                     && b.friends.is_some()
                     && self.friends(y, x)
                     && !split(x, y)
@@ -303,7 +303,9 @@ impl Sim {
     /// knows them, and how far the best and worst opinions lie apart. A wide
     /// spread is a divisive figure; no one holds this number themselves.
     pub fn renown(&self, y: Id) -> (i32, i32) {
-        let views: Vec<i32> = (0..self.agents.len())
+        let views: Vec<i32> = self
+            .active_residents()
+            .map(|p| p.id)
             .filter(|&x| x != y && self.agents[x].bonds.contains_key(&y))
             .map(|x| self.regard(x, y))
             .collect();

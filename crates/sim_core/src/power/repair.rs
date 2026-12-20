@@ -112,8 +112,7 @@ impl Sim {
         let Some(operator) = self
             .s
             .data
-            .people
-            .iter()
+            .active_residents()
             .find(|p| p.job == sites.yard && p.machine.is_none())
             .map(|p| p.id)
         else {

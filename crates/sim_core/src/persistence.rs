@@ -235,6 +235,12 @@ impl Sim {
         let mut occupied = BTreeSet::new();
         s.clock.queue.clear();
         for (i, a) in agents.iter_mut().enumerate() {
+            if !d.people[i].is_active() {
+                if a.act != Wake || a.start != 0 || a.seat.is_some() || a.partner.is_some() {
+                    return Err(format!("inactive resident {i} has an activity in progress"));
+                }
+                continue;
+            }
             if a.start > s.clock.now || a.end <= s.clock.now {
                 return Err(format!("invalid activity times for resident {i}"));
             }

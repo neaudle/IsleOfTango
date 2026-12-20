@@ -701,6 +701,12 @@ impl Sim {
             let who = format!("resident {i} ({})", d.people[i].name);
             let p = &d.people[i];
             let listed = self.present.iter().filter(|room| room.contains(&i)).count();
+            if !p.is_active() {
+                a.need(listed == 0, Occupancy, &who, || {
+                    "inactive resident is present in a room".into()
+                });
+                continue;
+            }
             a.need(
                 listed == 1 && self.present[agent.room].contains(&i),
                 Occupancy,
@@ -807,15 +813,16 @@ impl Sim {
                 );
             }
         }
+        let active = self.active_residents().count();
         a.need(
-            self.s.clock.queue.len() == self.agents.len(),
+            self.s.clock.queue.len() == active,
             Occupancy,
             "clock",
             || {
                 format!(
                     "{} wake-ups for {} residents",
                     self.s.clock.queue.len(),
-                    self.agents.len()
+                    active
                 )
             },
         );

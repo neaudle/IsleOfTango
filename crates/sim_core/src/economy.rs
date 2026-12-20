@@ -12,9 +12,9 @@ impl Content {
             "bay-forge" => "Pia Vale",
             _ => return None,
         };
-        self.people
-            .iter()
-            .position(|p| p.job == room && p.name == name)
+        self.active_residents()
+            .find(|p| p.job == room && p.name == name)
+            .map(|p| p.id)
     }
 }
 

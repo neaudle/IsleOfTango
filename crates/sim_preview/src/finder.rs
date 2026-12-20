@@ -68,7 +68,9 @@ fn matches<'a>(feed: &'a Feed, query: &str) -> Vec<Match<'a>> {
     }
     let d = &feed.data;
     let mut results = Vec::new();
-    for (i, (p, pose)) in d.people.iter().zip(&feed.view.poses).enumerate() {
+    for p in d.active_residents() {
+        let i = p.id;
+        let pose = &feed.view.poses[i];
         let place = &d.rooms[pose.room];
         let town = &d.settlements[d.district(pose.room)].name;
         let action = crate::panel::transit_activity(feed, i)

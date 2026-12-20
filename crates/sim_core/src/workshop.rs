@@ -104,7 +104,7 @@ impl Sim {
         let shop = self.repair_shop(item)?;
         let bonds = &self.get(owner).bonds;
         let mut best: Option<(i32, bool, Id)> = None;
-        for q in &self.s.data.people {
+        for q in self.active_residents() {
             if q.id == owner || q.job != shop || q.machine.is_some() || skip.contains(&q.id) {
                 continue;
             }

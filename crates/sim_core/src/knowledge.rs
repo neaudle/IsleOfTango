@@ -18,8 +18,10 @@ impl Sim {
             return Some("a storm is on".into());
         }
         let room = self.s.data.objects[counter].room;
-        let staff: Vec<Id> = (0..self.s.data.people.len())
-            .filter(|&j| self.s.data.people[j].job == room)
+        let staff: Vec<Id> = self
+            .active_residents()
+            .filter(|p| p.job == room)
+            .map(|p| p.id)
             .collect();
         if !staff.is_empty() && staff.iter().all(|&j| self.get(j).ill_until > now) {
             let who = &self.s.data.people[staff[0]].name;

@@ -8,6 +8,208 @@ impl Sim {
         Self::restore(state, agents).expect("valid scenario")
     }
 
+    fn opening_agent(seed: u64, data: &Content, p: &Person, inventory: Vec<ItemStack>) -> Agent {
+        let i = p.id;
+        let end = if p.machine.is_some() {
+            1 + draw(seed, i, 0) % 60
+        } else {
+            360 + draw(seed, i, 0) % 101
+        };
+        let mut bonds = BTreeMap::new();
+        for q in data.active_residents() {
+            if q.id != i
+                && (q.id == p.friend
+                    || ((q.job == p.job || q.home == p.home) && q.id / ISLAND == i / ISLAND))
+            {
+                bonds.insert(
+                    q.id,
+                    Bond {
+                        trust: if q.id == p.friend { p.trust } else { 3 },
+                        familiar: 6,
+                        owed: if q.id == p.friend && p.trust > 8 {
+                            1
+                        } else {
+                            0
+                        },
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        // A resident arrives knowing something: the trade they were
+        // written with is the family they have spent hours at, and the
+        // liking they were written with is the hobby they came with.
+        let leisure = p.likes.trim();
+        let hobby = if leisure.is_empty() {
+            None
+        } else {
+            data.leisure(leisure)
+        };
+        let mut practice = [0; SKILLS];
+        let mut efficacy = [0; SKILLS];
+        let mut interest = [0; SKILLS];
+        let trade = p.skill.trim();
+        for (domain, points) in [
+            data.domain_of(trade).map(|d| (d.index(), 5000)),
+            hobby.map(|k| (data.hobby(k).domain_index, 2000)),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            practice[domain] += points;
+            efficacy[domain] += 260;
+            interest[domain] += 500;
+        }
+        Agent {
+            tool_lesson: ToolLesson::default(),
+            workshop_task: None,
+            repair_ask: None,
+            repair_job: None,
+            harbor_account: None,
+            intention: None,
+            interruptions: 0,
+            agenda: vec![],
+            agenda_since: 0,
+            money: 0,
+            practice,
+            efficacy,
+            interest,
+            idle: [0; SKILLS],
+            known: {
+                let mut known: Vec<Id> = p
+                    .specialties
+                    .iter()
+                    .filter_map(|key| data.specialty_id(key))
+                    .collect();
+                known.sort();
+                known.dedup();
+                known
+            },
+            lessons: BTreeMap::new(),
+            request: None,
+            hobby,
+            session: None,
+            pastime_today: (0, 0),
+            duty: None,
+            trial: None,
+            reconsider: 0,
+            boat: None,
+            errand: None,
+            errands: BTreeMap::new(),
+            chore_run: None,
+            task: None,
+            lacks: None,
+            chores: BTreeMap::new(),
+            keepsakes: BTreeMap::new(),
+            postcard: None,
+            tidings: Vec::new(),
+            retry_meal: BTreeMap::new(),
+            inventory,
+            seat: None,
+            packed: None,
+            partner: None,
+            started_talk: false,
+            room: p.home,
+            act: Wake,
+            start: 0,
+            end,
+            target: p.home,
+            crossing: None,
+            activity_reason: None,
+            last_exercise_day: None,
+            wildwatch_day: None,
+            hunt_attempt_day: None,
+            hunt_cargo: None,
+            plan: None,
+            hunger: if p.machine.is_some() { 0 } else { 230 },
+            fatigue: 0,
+            strain: 0,
+            cold: 0,
+            mood: 0,
+            emotion: 0,
+            bonds,
+            belief: None,
+            memories: VecDeque::from([(0, p.history.clone()), (0, p.memory.clone())]),
+            observations: Default::default(),
+            scores: String::new(),
+            weighed: Vec::new(),
+            decided: 0,
+            gave_way: None,
+            cause: 0,
+            carried: Default::default(),
+            order: None,
+            last_chat: 0,
+            heard: 0,
+            wind_slip: 0,
+            ill_until: 0,
+            storm_ready: 0,
+            festival: 0,
+            turned_back: None,
+            visit_after: 0,
+            counts: Default::default(),
+            hungry: 0,
+        }
+    }
+
+    /// Add an active resident to opening scenario records before calling
+    /// [Self::restore]. The caller supplies a profile with an existing home
+    /// and workplace. Their ID is allocated here and never recycled.
+    pub fn append_opening_resident(
+        state: &mut State,
+        agents: &mut Vec<Agent>,
+        mut person: Person,
+    ) -> Result<Id, String> {
+        let id = state.data.people.len();
+        if state.clock.now != 0 || id != agents.len() || !person.is_active() {
+            return Err(
+                "arrivals require matching opening scenario records and an active profile".into(),
+            );
+        }
+        person.id = id;
+        let inventory = vec![ItemStack::default(); state.data.items.len()];
+        let agent = Self::opening_agent(state.seed, &state.data, &person, inventory);
+        state.data.people.push(person);
+        agents.push(agent);
+        Ok(id)
+    }
+
+    /// Keep a resident's opening record available to history without putting
+    /// them into the active cast. Live departures need their own handoff rules.
+    pub fn archive_opening_resident(
+        state: &mut State,
+        agents: &[Agent],
+        id: Id,
+    ) -> Result<(), String> {
+        let person = state.data.people.get_mut(id).ok_or("unknown resident")?;
+        if state.clock.now != 0
+            || !agents
+                .get(id)
+                .is_some_and(|a| a.act == Wake && a.start == 0)
+        {
+            return Err("archiving requires an opening resident before their first turn".into());
+        }
+        person.inactive = true;
+        Ok(())
+    }
+
+    /// Deterministic Preview fixture for following Lio after an opening roster edit.
+    pub fn edit_roster_scene(state: &mut State, agents: &mut Vec<Agent>) {
+        let mut newcomer = state
+            .data
+            .people
+            .iter()
+            .find(|p| p.name == "Kit Snow")
+            .expect("Kit's opening profile")
+            .clone();
+        Self::archive_opening_resident(state, agents, newcomer.id).expect("archive Kit");
+        newcomer.name = "Mina Fen".into();
+        newcomer.age = 34;
+        newcomer.family = Family::default();
+        newcomer.history = "Moved to Reach to work in the workshop".into();
+        newcomer.memory.clear();
+        Self::append_opening_resident(state, agents, newcomer).expect("add Mina");
+    }
+
     /// Scenario authors edit these records before restore builds runtime indices.
     pub fn initial_state(seed: u64, n: usize) -> (State, Vec<Agent>) {
         let mut data = Content::parse(layout::village_toml()).unwrap();
@@ -78,32 +280,6 @@ impl Sim {
         let mut personal_tools: Vec<(Id, Id)> = vec![];
         for (i, p) in data.people.iter().enumerate() {
             assert_eq!(p.id, i);
-            let end = if p.machine.is_some() {
-                1 + draw(seed, i, 0) % 60
-            } else {
-                360 + draw(seed, i, 0) % 101
-            };
-            let mut bonds = BTreeMap::new();
-            for q in &data.people {
-                if q.id != i
-                    && (q.id == p.friend
-                        || ((q.job == p.job || q.home == p.home) && q.id / ISLAND == i / ISLAND))
-                {
-                    bonds.insert(
-                        q.id,
-                        Bond {
-                            trust: if q.id == p.friend { p.trust } else { 3 },
-                            familiar: 6,
-                            owed: if q.id == p.friend && p.trust > 8 {
-                                1
-                            } else {
-                                0
-                            },
-                            ..Default::default()
-                        },
-                    );
-                }
-            }
             let mut inventory = vec![ItemStack::default(); data.items.len()];
             let carried_capacity = data
                 .containers
@@ -127,119 +303,7 @@ impl Sim {
                     }
                 }
             }
-            // A resident arrives knowing something: the trade they were
-            // written with is the family they have spent hours at, and the
-            // liking they were written with is the hobby they came with.
-            let leisure = data.people[i].likes.trim();
-            let hobby = if leisure.is_empty() {
-                None
-            } else {
-                data.leisure(leisure)
-            };
-            let mut practice = [0; SKILLS];
-            let mut efficacy = [0; SKILLS];
-            let mut interest = [0; SKILLS];
-            let trade = data.people[i].skill.trim();
-            for (domain, points) in [
-                data.domain_of(trade).map(|d| (d.index(), 5000)),
-                hobby.map(|k| (data.hobby(k).domain_index, 2000)),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                practice[domain] += points;
-                efficacy[domain] += 260;
-                interest[domain] += 500;
-            }
-            agents.push(Agent {
-                tool_lesson: ToolLesson::default(),
-                workshop_task: None,
-                repair_ask: None,
-                repair_job: None,
-                harbor_account: None,
-                intention: None,
-                interruptions: 0,
-                agenda: vec![],
-                agenda_since: 0,
-                money: 0,
-                practice,
-                efficacy,
-                interest,
-                idle: [0; SKILLS],
-                known: {
-                    let mut known: Vec<Id> = data.people[i]
-                        .specialties
-                        .iter()
-                        .filter_map(|key| data.specialty_id(key))
-                        .collect();
-                    known.sort();
-                    known.dedup();
-                    known
-                },
-                lessons: BTreeMap::new(),
-                request: None,
-                hobby,
-                session: None,
-                pastime_today: (0, 0),
-                duty: None,
-                trial: None,
-                reconsider: 0,
-                boat: None,
-                errand: None,
-                errands: BTreeMap::new(),
-                chore_run: None,
-                task: None,
-                lacks: None,
-                chores: BTreeMap::new(),
-                keepsakes: BTreeMap::new(),
-                postcard: None,
-                tidings: Vec::new(),
-                retry_meal: BTreeMap::new(),
-                inventory,
-                seat: None,
-                packed: None,
-                partner: None,
-                started_talk: false,
-                room: p.home,
-                act: Wake,
-                start: 0,
-                end,
-                target: p.home,
-                crossing: None,
-                activity_reason: None,
-                last_exercise_day: None,
-                wildwatch_day: None,
-                hunt_attempt_day: None,
-                hunt_cargo: None,
-                plan: None,
-                hunger: if p.machine.is_some() { 0 } else { 230 },
-                fatigue: 0,
-                strain: 0,
-                cold: 0,
-                mood: 0,
-                emotion: 0,
-                bonds,
-                belief: None,
-                memories: VecDeque::from([(0, p.history.clone()), (0, p.memory.clone())]),
-                observations: Default::default(),
-                scores: String::new(),
-                weighed: Vec::new(),
-                decided: 0,
-                gave_way: None,
-                cause: 0,
-                carried: Default::default(),
-                order: None,
-                last_chat: 0,
-                heard: 0,
-                wind_slip: 0,
-                ill_until: 0,
-                storm_ready: 0,
-                festival: 0,
-                turned_back: None,
-                visit_after: 0,
-                counts: Default::default(),
-                hungry: 0,
-            })
+            agents.push(Self::opening_agent(seed, &data, p, inventory));
         }
         let mut container_inventory =
             vec![vec![ItemStack::default(); data.items.len()]; data.containers.len()];

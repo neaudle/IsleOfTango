@@ -102,6 +102,9 @@ impl Sim {
     pub fn stage_harbor_account(&mut self, nth: usize) -> Option<u64> {
         let d = &self.s.data;
         let free = |i: Id| {
+            if self.active_resident(i).is_none() {
+                return false;
+            }
             let a = self.get(i);
             d.people[i].machine.is_none()
                 && a.boat.is_none()

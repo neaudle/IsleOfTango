@@ -128,9 +128,9 @@ impl Line {
     pub(super) fn new(data: &Content) -> Option<Self> {
         let room = |key: &str| data.rooms.iter().position(|r| r.key == key);
         let person = |name: &str| {
-            data.people
-                .iter()
-                .position(|p| p.machine.is_none() && p.name == name)
+            data.active_residents()
+                .find(|p| p.machine.is_none() && p.name == name)
+                .map(|p| p.id)
         };
         let line = Self {
             pier: room(PIER)?,
@@ -1450,9 +1450,9 @@ impl Sim {
         let find = |name: &str| {
             state
                 .data
-                .people
-                .iter()
-                .position(|p| p.name == name)
+                .active_residents()
+                .find(|p| p.name == name)
+                .map(|p| p.id)
                 .expect("transport scene cast")
         };
         let room = |key: &str| {

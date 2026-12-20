@@ -58,6 +58,11 @@ impl Content {
         Ok(data)
     }
 
+    /// The playable subset of the permanent roster, in ID order.
+    pub fn active_residents(&self) -> impl Iterator<Item = &Person> {
+        self.people.iter().filter(|p| p.is_active())
+    }
+
     pub(super) fn resolve(&mut self) -> Result<(), String> {
         if self.version != 2 || self.settlements.is_empty() {
             return Err("expected v2 settlements".into());
@@ -553,7 +558,7 @@ impl Content {
         // Residents cook at home, so a settlement plans its meals for the people
         // who live there. Icons serve frames instead of eating.
         let mut diners = vec![0; towns.len()];
-        for p in self.people.iter().filter(|p| p.machine.is_none()) {
+        for p in self.active_residents().filter(|p| p.machine.is_none()) {
             diners[index.districts[p.home]] += 1;
         }
         index.diners = diners;

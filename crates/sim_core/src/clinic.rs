@@ -91,8 +91,7 @@ pub struct ClinicStatus {
 
 impl Sim {
     pub(super) fn clinic_nurse(data: &Content) -> Option<Id> {
-        data.people
-            .iter()
+        data.active_residents()
             .find(|p| {
                 p.machine.is_none()
                     && p.name == "Uma Bell"
@@ -558,9 +557,9 @@ impl Sim {
         let residents = ["Uma Bell", "Lio Park", "Bo Vale", "Ari Fox"].map(|name| {
             state
                 .data
-                .people
-                .iter()
-                .position(|p| p.name == name)
+                .active_residents()
+                .find(|p| p.name == name)
+                .map(|p| p.id)
                 .expect("clinic scene cast")
         });
         for (offset, i) in residents.into_iter().enumerate() {

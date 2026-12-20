@@ -226,7 +226,7 @@ impl Content {
         // Stable resident order allocates a separate sleeping place per household member.
         let mut next = vec![0; self.rooms.len()];
         let mut beds = vec![None; self.people.len()];
-        for p in &self.people {
+        for p in self.active_residents() {
             let r = &self.rooms[p.home];
             if p.machine.is_some() || r.beds.is_empty() {
                 continue;

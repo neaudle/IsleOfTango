@@ -718,6 +718,13 @@ fn main() {
         let sim = wildlife::capture_scene(seed, stage);
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, start)
+    } else if given.iter().any(|s| s == "--roster-lifecycle") {
+        let (mut state, mut agents) = sim_core::Sim::initial_state(seed, sim_core::VILLAGE);
+        if !given.iter().any(|s| s == "--roster-control") {
+            sim_core::Sim::edit_roster_scene(&mut state, &mut agents);
+        }
+        let sim = sim_core::Sim::restore(state, agents).expect("valid edited roster");
+        Feed::from_sim(seed, sim, minute)
     } else if given.iter().any(|s| s == "--capture-harbor-help") {
         let (sim, handoff) = sim_core::Sim::harbor_help_scene(seed, true);
         Feed::from_sim(seed, sim, handoff)

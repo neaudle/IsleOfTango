@@ -284,7 +284,7 @@ impl Sim {
         {
             let data = &state.data;
             let approach = data.rooms[site.room].parent;
-            for person in &data.people {
+            for person in data.active_residents() {
                 if person.machine.is_some()
                     || !(18..65).contains(&person.age)
                     || data.district(person.home) != data.district(site.room)

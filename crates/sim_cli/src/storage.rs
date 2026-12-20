@@ -120,6 +120,71 @@ mod tests {
         serde_json::to_vec(&s.save_view()).unwrap()
     }
     #[test]
+    fn resident_identity_survives_opening_roster_edits_and_resume() {
+        let mut opening = Sim::new(42, VILLAGE);
+        let legacy = bytes(&opening);
+        assert!(
+            !std::str::from_utf8(&legacy)
+                .unwrap()
+                .contains("\"inactive\"")
+        );
+        let mut unchanged = load(&legacy).unwrap();
+        assert_eq!(bytes(&unchanged), legacy);
+
+        let (mut state, mut agents) = unchanged.snapshot();
+        opening.advance(480);
+        unchanged.advance(480);
+        assert_eq!(bytes(&opening), bytes(&unchanged));
+        assert_eq!(opening.state().clock.queue, unchanged.state().clock.queue);
+        let by_name = |name: &str| {
+            state
+                .data
+                .people
+                .iter()
+                .find(|p| p.name == name)
+                .unwrap()
+                .id
+        };
+        let lio = by_name("Lio Park");
+        let kit = by_name("Kit Snow");
+        let bo = by_name("Bo Vale");
+        let original_appearance = state.data.people[lio].body_tone_source();
+        let trust = agents[lio].bonds[&bo].trust;
+        let history = agents[kit].memories.clone();
+        assert!(history.iter().any(|(_, line)| line == "Bo covered a shift"));
+        Sim::edit_roster_scene(&mut state, &mut agents);
+        let mut edited = Sim::restore(state, agents).unwrap();
+
+        assert_eq!(edited.active_residents().count(), VILLAGE);
+        assert_eq!(edited.active_residents().nth(kit).unwrap().id, kit + 1);
+        assert_eq!(edited.active_resident(VILLAGE).unwrap().name, "Mina Fen");
+        assert_eq!(edited.active_resident(lio).unwrap().name, "Lio Park");
+        assert!(edited.active_resident(kit).is_none());
+        assert_eq!(edited.state().data.people[kit].name, "Kit Snow");
+        assert_eq!(edited.get(kit).memories, history);
+        assert_eq!(edited.get(lio).bonds[&bo].trust, trust);
+
+        let wake = edited.get(VILLAGE).end.max(edited.get(kit).end);
+        edited.advance(wake);
+        assert!(edited.get(VILLAGE).end > wake);
+        assert_eq!(edited.get(kit).act, Act::Wake);
+        assert!(edited.get(kit).end <= wake);
+        assert!(!edited.occupants(edited.get(kit).room).contains(&kit));
+
+        let saved = bytes(&edited);
+        let resumed = load(&saved).unwrap();
+        assert_eq!(bytes(&resumed), saved);
+        assert_eq!(resumed.state().clock.queue, edited.state().clock.queue);
+        let data = &resumed.state().data;
+        let child = &data.people[lio];
+        assert!(child.family.parents.contains(&kit));
+        assert_eq!(data.people[child.body_parent().unwrap()].name, "Kit Snow");
+        assert_eq!(child.body_tone_source(), original_appearance);
+        assert!(resumed.active_resident(kit).is_none());
+        assert_eq!(resumed.get(kit).memories, history);
+    }
+
+    #[test]
     fn family_body_plans_survive_save_and_resume() {
         let sim = Sim::new(42, VILLAGE);
         let data = &sim.state().data;

@@ -148,7 +148,12 @@ impl Sim {
         }
         if had_fuel != has_fuel
             && let Some(site) = self.s.data.rooms.iter().position(|r| r.key == SITE)
-            && let Some(operator) = self.s.data.people.iter().find(|p| p.job == site)
+            && let Some(operator) = self
+                .s
+                .data
+                .active_residents()
+                .find(|p| p.job == site)
+                .map(|p| p.id)
         {
             let (kind, detail) = match (has_fuel, self.s.power.workshop_isolated()) {
                 (true, true) => (
@@ -165,7 +170,7 @@ impl Sim {
                 ),
             };
             self.log(
-                operator.id,
+                operator,
                 "power",
                 kind,
                 None,

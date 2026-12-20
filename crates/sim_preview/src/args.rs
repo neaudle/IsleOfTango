@@ -125,6 +125,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-ferry N          follow resident N's current ferry (target/ferry.png)
   --capture-cast-views N     three-quarter and profile view of resident N (target/cast-*.png)
   --capture-resident N       follow resident N (target/resident.png)
+  --roster-lifecycle         use the opening roster edit fixture
     --close                  close-up camera at eye level
     --behind                 with --close, look from behind the resident
     --sequence               save a frame every 12 (target/seq-NNN.png)

@@ -285,6 +285,7 @@ pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
     v.room = None;
     v.peek = None;
     v.selected = i;
+    v.follow &= feed.data.people[i].is_active();
     v.inspect = true;
     let _ = feed.input.try_send(Cmd::Select(i));
 }
@@ -295,7 +296,13 @@ fn resident_family(ui: &mut egui::Ui, v: &mut View, feed: &Feed, id: usize) {
     let mut link = |label: &str, relative: usize| {
         ui.horizontal_wrapped(|ui| {
             ui.label(label);
-            if ui.link(&data.people[relative].name).clicked() {
+            let person = &data.people[relative];
+            let label = if person.is_active() {
+                person.name.clone()
+            } else {
+                format!("{} (inactive)", person.name)
+            };
+            if ui.link(label).clicked() {
                 select(v, feed, relative);
             }
         });
@@ -1847,11 +1854,14 @@ fn vessel_snapshot_only_contains_real_boats_and_reports_current_condition() {
 
 /// Show a shared moment once, rather than putting two identical actions in a roster.
 fn live_room_moments(
+    data: &sim_core::Content,
     frame: &bridge::Frame,
     room: usize,
 ) -> Vec<(usize, &'static str, Option<usize>)> {
     let mut moments = Vec::new();
-    for (i, pose) in frame.poses.iter().enumerate() {
+    for person in data.active_residents() {
+        let i = person.id;
+        let pose = &frame.poses[i];
         if pose.room != room || pose.act == Act::Travel {
             continue;
         }
@@ -1915,7 +1925,7 @@ fn room_watch_lists_a_live_conversation_once_and_ignores_walkers() {
     frame.poses[0].act = Act::Wait;
     frame.poses[1].act = Act::Eat;
     assert_eq!(
-        live_room_moments(&frame, room),
+        live_room_moments(&sim.state().data, &frame, room),
         [
             (2, "are talking", Some(3)),
             (1, "is eating", None),
@@ -1924,7 +1934,7 @@ fn room_watch_lists_a_live_conversation_once_and_ignores_walkers() {
     );
     frame.minute += 1;
     assert!(
-        live_room_moments(&frame, room)
+        live_room_moments(&sim.state().data, &frame, room)
             .iter()
             .all(|row| row.2.is_none())
     );
@@ -2228,7 +2238,7 @@ for &(site, visibility) in &f.wildlife {
         });
     }
 }
-let moments = live_room_moments(f, j);
+let moments = live_room_moments(d, f, j);
 let n = moments.iter().map(|(_, _, peer)| 1 + usize::from(peer.is_some())).sum::<usize>();
 ui.strong("Here now");
 if moments.is_empty() {
@@ -2292,7 +2302,7 @@ if objects.peek().is_some() {
     });
 }
 for (k,o) in d.objects.iter().enumerate().filter(|(_,o)|o.room==j){ui.label(format!("{} / eat {} min\n{} of {} seats in use   {} meals",o.name,o.minutes,f.seats[k],o.slots,f.stock[k]));}
-for p in d.people.iter().filter(|p| p.home == j) {
+for p in d.active_residents().filter(|p| p.home == j) {
     ui.weak(format!("Home of {}", p.name));
 }
 return}
@@ -2300,6 +2310,10 @@ let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
 ui.heading(&p.name);
 resident_family(ui, v, feed, i);
+if !p.is_active() {
+    ui.label("Inactive resident");
+    return;
+}
 if let Some(outing) = crate::wildlife::outing(d, f, i) {
     ui.label(outing);
     if f.poses[i].hunt.is_some()

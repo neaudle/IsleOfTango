@@ -111,8 +111,7 @@ impl Sim {
     fn copper_keeper(&self) -> Option<Id> {
         let d = &self.s.data;
         let job = d.rooms.iter().position(|r| r.key == KEEPER_JOB)?;
-        d.people
-            .iter()
+        d.active_residents()
             .find(|p| p.job == job && p.machine.is_none())
             .map(|p| p.id)
     }

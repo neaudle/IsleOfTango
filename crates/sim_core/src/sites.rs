@@ -46,7 +46,7 @@ impl Content {
         for room in 0..self.rooms.len() {
             sites[self.district(room)].rooms += 1;
         }
-        for p in &self.people {
+        for p in self.active_residents() {
             sites[self.district(p.home)].residents += 1;
         }
         let towns = sites.len();

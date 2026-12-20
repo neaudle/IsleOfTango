@@ -51,9 +51,9 @@ impl TradeSite {
         let host = data.rooms.iter().position(|r| r.key == host_key)?;
         let home = data.resources[crop].work;
         let worker = data
-            .people
-            .iter()
-            .position(|p| p.job == home && p.machine.is_none())?;
+            .active_residents()
+            .find(|p| p.job == home && p.machine.is_none())?
+            .id;
         (host != home && !data.rooms[host].outdoor && data.can_enter(worker, host)).then_some(
             Self {
                 crop,
@@ -492,11 +492,9 @@ impl Sim {
         let crew: Vec<_> = self
             .s
             .data
-            .people
-            .iter()
-            .enumerate()
-            .filter(|&(j, p)| j != i && p.job == room)
-            .map(|(j, p)| (j, p.name.clone()))
+            .active_residents()
+            .filter(|p| p.id != i && p.job == room)
+            .map(|p| (p.id, p.name.clone()))
             .collect();
         for (j, resident) in crew {
             let before = self.regard(j, i);

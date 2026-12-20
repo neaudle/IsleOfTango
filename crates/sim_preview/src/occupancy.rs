@@ -56,7 +56,10 @@ impl Claims {
         let stale: Vec<Id> = self
             .held
             .iter()
-            .filter(|&(&i, &(room, _))| poses.get(i).is_none_or(|a| !stands(a) || a.room != room))
+            .filter(|&(&i, &(room, _))| {
+                d.people.get(i).is_none_or(|p| !p.is_active())
+                    || poses.get(i).is_none_or(|a| !stands(a) || a.room != room)
+            })
             .map(|(&i, _)| i)
             .collect();
         for i in stale {
@@ -69,7 +72,7 @@ impl Claims {
         // Newcomers, grouped per room so each room is scanned once.
         let mut arrivals: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
         for (i, a) in poses.iter().enumerate() {
-            if stands(a) && !self.held.contains_key(&i) {
+            if d.people[i].is_active() && stands(a) && !self.held.contains_key(&i) {
                 arrivals.entry(a.room).or_default().push(i);
             }
         }

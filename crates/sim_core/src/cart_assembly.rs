@@ -99,8 +99,7 @@ impl Sim {
         let stations = Stations::find(&state.data).expect("Reach workshop stations");
         let mut crew = state
             .data
-            .people
-            .iter()
+            .active_residents()
             .filter(|p| p.job == stations.shop && p.machine.is_none());
         let workers = [crew.next().unwrap().id, crew.next().unwrap().id];
         state.cart_assembly = Some(workers);
@@ -212,8 +211,7 @@ impl Sim {
         let worker = |room, exclude: &[Id]| {
             state
                 .data
-                .people
-                .iter()
+                .active_residents()
                 .find(|p| p.job == room && p.machine.is_none() && !exclude.contains(&p.id))
                 .unwrap()
                 .id

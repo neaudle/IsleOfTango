@@ -239,10 +239,9 @@ impl SurgeSite {
         let room = |key| data.rooms.iter().position(|r| r.key == key);
         let ferry = room("bay-ferry")?;
         let crew: Vec<_> = data
-            .people
-            .iter()
-            .enumerate()
-            .filter_map(|(i, p)| (p.job == ferry && p.machine.is_none()).then_some(i))
+            .active_residents()
+            .filter(|p| p.job == ferry && p.machine.is_none())
+            .map(|p| p.id)
             .collect();
         if crew.is_empty() {
             return None;
@@ -266,21 +265,27 @@ impl SurgeSite {
                 .iter()
                 .position(|k| k.key == "dock-crate")?,
             crew,
-            salvage_worker: data.people.iter().position(|p| {
-                p.name == "Spindle"
-                    && data.rooms[p.job].key == "reach-harbor"
-                    && p.machine
-                        .as_ref()
-                        .is_some_and(|m| m.platform == "amphibious salvage frame")
-            }),
-            survey_pilot: data.people.iter().position(|p| {
-                p.name == "Jetty"
-                    && data.bodies[p.body].name == "Icon"
-                    && data.rooms[p.job].key == "reach-airstrip"
-                    && p.machine
-                        .as_ref()
-                        .is_some_and(|m| m.platform == "doglike interceptor")
-            }),
+            salvage_worker: data
+                .active_residents()
+                .find(|p| {
+                    p.name == "Spindle"
+                        && data.rooms[p.job].key == "reach-harbor"
+                        && p.machine
+                            .as_ref()
+                            .is_some_and(|m| m.platform == "amphibious salvage frame")
+                })
+                .map(|p| p.id),
+            survey_pilot: data
+                .active_residents()
+                .find(|p| {
+                    p.name == "Jetty"
+                        && data.bodies[p.body].name == "Icon"
+                        && data.rooms[p.job].key == "reach-airstrip"
+                        && p.machine
+                            .as_ref()
+                            .is_some_and(|m| m.platform == "doglike interceptor")
+                })
+                .map(|p| p.id),
         })
     }
 }

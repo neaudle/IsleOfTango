@@ -674,7 +674,10 @@ impl Sim {
     }
     /// Settle accumulated idle time once at each midnight, before finishing actions.
     pub(super) fn settle_skills(&mut self) {
-        for a in &mut self.agents {
+        for (p, a) in self.s.data.people.iter().zip(&mut self.agents) {
+            if !p.is_active() {
+                continue;
+            }
             for (domain, idle) in a.idle.iter_mut().enumerate() {
                 let blocks = (*idle / 480).min(7);
                 if blocks > 0 {

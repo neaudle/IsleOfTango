@@ -1570,7 +1570,8 @@ pub fn setup(
     let use_cast = crate::cast::enabled();
     // Keep activity visible without putting each resident on a solid platform.
     let marker = meshes.add(Annulus::new(0.49, 0.62));
-    for p in &d.people {
+    for p in d.active_residents() {
+        let coat = mat(crate::style::COATS[p.id % crate::style::COATS.len()]);
         // A modelled design, where this resident has one and its file is
         // there; otherwise the block figures below.
         let kind = crate::figure::resident_kind(d, p);
@@ -1579,7 +1580,7 @@ pub fn setup(
         {
             let tones = crate::figure::model(kind);
             let dress = crate::cast::Dress {
-                coat: mat(crate::style::COATS[p.id % crate::style::COATS.len()]),
+                coat: coat.clone(),
                 cloth: mat(crate::figure::CLOTH),
                 body: mat(tones.body_tone(p.body_tone_source())),
                 pale: mat(tones.pale),
@@ -1953,7 +1954,6 @@ pub fn setup(
         } else {
             1.24
         };
-        let coat = mat(crate::style::COATS[p.id % crate::style::COATS.len()]);
         let dark = mat(SLATE);
         let organic = kind != FigureKind::Machine;
         let design = model(kind);

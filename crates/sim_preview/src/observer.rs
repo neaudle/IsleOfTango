@@ -471,6 +471,10 @@ fn locate_object(v: &mut View, feed: &Feed, serial: u32) {
 }
 
 fn go(v: &mut View, feed: &Feed, who: usize) {
+    if !feed.data.people[who].is_active() {
+        crate::panel::select(v, feed, who);
+        return;
+    }
     crate::navigation::remember(v);
     v.ferry = None;
     v.room = None;
