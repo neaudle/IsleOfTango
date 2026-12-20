@@ -343,7 +343,13 @@ impl Sim {
     }
 
     pub(crate) fn traffic(&mut self, from: Id, to: Id) {
-        for &id in self.s.data.approach(from, to) {
+        let ids: Vec<Id> = self.s.data.approach(from, to).to_vec();
+        self.tread(ids);
+    }
+
+    /// One pass over these sections: counted, and trodden where not a road.
+    pub(crate) fn tread(&mut self, ids: Vec<Id>) {
+        for &id in &ids {
             let state = &mut self.s.surfaces[id];
             state.passes = state.passes.saturating_add(1);
             state.today = state.today.saturating_add(1);
@@ -351,7 +357,6 @@ impl Sim {
                 state.tread = state.tread.saturating_add(3).min(TREAD_MAX);
             }
         }
-        let ids: Vec<Id> = self.s.data.approach(from, to).to_vec();
         for id in ids {
             self.note_trail(id);
         }
@@ -371,6 +376,43 @@ impl Sim {
             return;
         };
         self.s.surfaces[id].trodden = !faded;
+        // An open-ground line wears and fades as one: it is told once, by its
+        // first section, as the desire path it has become or ceased to be.
+        if let Some(c) = self.s.data.crossing_of_section(id) {
+            let x = &self.s.data.crossings()[c];
+            if x.segments.first() != Some(&id) {
+                return;
+            }
+            let rooms = &self.s.data.rooms;
+            let detail = if faded {
+                format!(
+                    "The desire path across open ground from the {} to the {} has faded back into the grass after {} passes",
+                    rooms[x.a].name, rooms[x.b].name, s.passes
+                )
+            } else {
+                format!(
+                    "Feet have worn a desire path across open ground from the {} to the {}: tread {}% after {} passes",
+                    rooms[x.a].name, rooms[x.b].name, s.tread, s.passes
+                )
+            };
+            let cause = self.get(0).cause;
+            self.edit(0).cause = 0;
+            self.log(
+                0,
+                "trail",
+                if faded { "faded" } else { "trodden" },
+                None,
+                detail,
+                Payload::Trail {
+                    section: id,
+                    passes: s.passes,
+                    faded,
+                },
+                vec![],
+            );
+            self.edit(0).cause = cause;
+            return;
+        }
         let name = self
             .section_name(id)
             .replacen("road section", "trail section", 1);

@@ -73,6 +73,8 @@ impl Sim {
         a.act = act;
         a.activity_reason = None;
         a.target = target;
+        // Every new action walks the route unless its departure chose open ground.
+        a.crossing = None;
     }
     /// How long an hour of their own in a room runs: the pastime's minutes
     /// when the pastime is here, else an hour and five.
@@ -122,7 +124,11 @@ impl Sim {
         assert_eq!(a.end, self.s.clock.now);
         self.finish_gangway_task(i);
         if act == Travel {
-            self.traffic(old, to);
+            let crossing = self.get(i).crossing;
+            match crossing.filter(|&c| self.s.data.crossing_joins(c, old, to)) {
+                Some(c) => self.tread_crossing(c),
+                None => self.traffic(old, to),
+            }
             self.reserved[to] -= 1;
             if let Some(ferry) = self.s.data.ferry_between(old, to) {
                 self.ferry_reserved[ferry] -= 1;
@@ -470,11 +476,19 @@ impl Sim {
         (duration * 100 / self.s.data.bodies[self.s.data.people[i].body].pace.max(25) as u64).max(1)
     }
 
+    /// Paced minutes for the walk as it would be taken if set out on now:
+    /// the same steps, open ground included, that departure chooses.
     pub(super) fn travel_minutes(&self, i: Id, mut from: Id, to: Id) -> Minute {
+        let act = self
+            .agents
+            .get(i)
+            .and_then(|a| a.plan.as_ref())
+            .map(|p| p.act);
+        let load = self.load_reason(i, act);
         let mut total = 0;
-        for next in self.s.data.route_for(i, from, to).unwrap_or_default() {
-            total += self.paced_minutes(i, self.leg_minutes(from, next));
-            from = next;
+        for hop in self.hops(i, from, to, load).unwrap_or_default() {
+            total += self.paced_minutes(i, self.hop_minutes(from, hop));
+            from = hop.to;
         }
         total
     }
@@ -507,6 +521,11 @@ impl Sim {
 
     /// Unscaled duration of a permitted leg, before applying a resident's pace.
     pub(super) fn leg_minutes(&self, here: Id, next: Id) -> Minute {
+        if !self.s.data.adjacent(here, next)
+            && let Some(c) = self.s.data.crossing_between(here, next)
+        {
+            return self.crossing_minutes(c, here);
+        }
         let r = &self.s.data.rooms[next];
         let src = &self.s.data.rooms[here];
         let ferry = self.s.data.ferry_between(here, next);
@@ -604,7 +623,11 @@ impl Sim {
             let Some(path) = self.s.data.route_for(i, here, to) else {
                 return self.fail(i, "no permitted route");
             };
-            let next = path[0];
+            // Open ground competes with the route at every departure.
+            let open = self.open_ground(i, here, &path, self.load_reason(i, Some(plan.act)));
+            let across = open.filter(|o| o.unwise.is_none());
+            let crossing = across.map(|o| o.crossing);
+            let next = across.map_or(path[0], |o| o.to);
             // A commuter at the stand may wait for the ridge shuttle instead.
             if self.offer_ride(i, &plan, here, next) {
                 return;
@@ -712,7 +735,10 @@ impl Sim {
                         .ceil()
                         .max(1.) as u64
                 }
-                None => self.leg_minutes(here, next),
+                None => match crossing {
+                    Some(c) => self.crossing_minutes(c, here),
+                    None => self.leg_minutes(here, next),
+                },
             };
             if let Some(b) = boat
                 && sea_destination
@@ -743,6 +769,10 @@ impl Sim {
             }
             self.edit(i).plan = Some(plan);
             self.start(i, Travel, next, d);
+            self.edit(i).crossing = crossing;
+            if let Some(o) = open {
+                self.note_open_ground(i, here, o);
+            }
             return;
         }
         if hunt {

@@ -579,6 +579,9 @@ pub struct Agent {
     pub start: u64,
     pub end: u64,
     pub target: Id,
+    /// The open-ground line this walk to `target` takes instead of the route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crossing: Option<Id>,
     /// The reason carried into the activity actually started at a destination.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity_reason: Option<ActivityReason>,

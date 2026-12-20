@@ -9,6 +9,8 @@ pub struct Index {
     pub(super) sites: Vec<Site>,
     pub(super) streets: Vec<Street>,
     pub(super) walks: Vec<crate::walk::Link>,
+    /// Open-ground lines between places, resolved from `Content::crossings`.
+    pub(super) crossings: Vec<crate::walk::Crossing>,
     pub(super) beds: Vec<Option<(Id, Leg)>>,
     districts: Vec<Id>,
     pub(super) counters: Vec<Option<Id>>,
@@ -702,6 +704,8 @@ impl Content {
         }
         index.walks = self.build_walks()?;
         index.streets = self.build_streets(&mut index.walks, &index.districts);
+        index.crossings =
+            self.build_crossings(&index.walks, &index.districts, &mut index.streets)?;
         index.beds = self.build_beds(&index.walks)?;
         index.larders = vec![None; rooms.len()];
         index.cupboards = vec![None; rooms.len()];

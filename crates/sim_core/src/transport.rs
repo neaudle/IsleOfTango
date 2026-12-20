@@ -370,6 +370,11 @@ impl Sim {
             .any(|r| matches!(r.stage, Stage::Moving { .. }) && r.aboard().any(|j| j == i))
     }
 
+    /// Whether this resident is crewing or riding a service vehicle's run.
+    pub(crate) fn on_service_run(&self, i: Id) -> bool {
+        self.run_of(i).is_some()
+    }
+
     fn run_of(&self, i: Id) -> Option<usize> {
         self.s
             .transport

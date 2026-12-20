@@ -108,7 +108,7 @@ impl Sim {
                 || a.target >= s.data.rooms.len()
                 || !s.data.can_enter(id, a.room)
                 || !s.data.can_enter(id, a.target)
-                || (a.act == Travel && !s.data.adjacent(a.room, a.target))
+                || (a.act == Travel && !s.data.travel_step(a.room, a.target, a.crossing))
                 || a.plan
                     .as_ref()
                     .is_some_and(|p| s.data.route_for(id, a.room, p.to).is_none())

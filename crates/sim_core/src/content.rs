@@ -716,4 +716,8 @@ pub struct Content {
     /// The skill family of each trade named in `content/people/`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub skill_domains: BTreeMap<String, String>,
+    /// Lines across open ground between places, surveyed from the seeded
+    /// ground when the scenario is built and saved with it like a trail.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crossings: Vec<crate::walk::CrossingLine>,
 }

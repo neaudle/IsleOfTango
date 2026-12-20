@@ -1399,8 +1399,12 @@ pub fn panel(
             let mut from = c;
             let mut room = a.room;
             for &j in &a.path {
-                let t = if room == a.room { progress(f, a) } else { 0. };
-                for &xyz in d.leg(room, j).remaining(t) {
+                let (t, leg) = if room == a.room {
+                    (progress(f, a), d.travel_leg(room, j, a.crossing))
+                } else {
+                    (0., d.leg(room, j))
+                };
+                for &xyz in leg.remaining(t) {
                     if let Some(next) = project(world(xyz)) {
                         painter.line_segment([from, next], (2., MINT));
                         from = next;

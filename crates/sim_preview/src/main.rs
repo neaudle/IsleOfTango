@@ -2381,7 +2381,9 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         {
             return ride;
         }
-        let (point, h) = d.leg(a.room, a.target).sample(progress(f, a));
+        let (point, h) = d
+            .travel_leg(a.room, a.target, a.crossing)
+            .sample(progress(f, a));
         if let Some(v) = a.voyage.filter(|v| v.underway()) {
             let mut at = world(point);
             // The preview's sea slab has its surface at y = -2.7.

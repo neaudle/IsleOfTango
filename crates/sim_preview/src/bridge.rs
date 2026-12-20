@@ -53,6 +53,8 @@ pub struct Pose {
     pub start: u64,
     pub end: u64,
     pub path: Vec<Id>,
+    /// The open-ground line the current walk takes instead of the route.
+    pub crossing: Option<Id>,
 }
 #[derive(Clone, Copy)]
 pub struct ChiselLesson {
@@ -455,14 +457,18 @@ impl Frame {
                     postcard: a.postcard.is_some(),
                     start: a.start,
                     end: a.end,
+                    // The step under way, then the steps the walker would
+                    // take from there, open ground included.
                     path: if a.act == Act::Travel {
-                        s.state()
-                            .data
-                            .route_for(p.id, a.room, dest)
-                            .unwrap_or_default()
+                        let mut path = vec![a.target];
+                        if a.target != dest {
+                            path.extend(s.planned_route(p.id, a.target, dest).unwrap_or_default());
+                        }
+                        path
                     } else {
                         vec![]
                     },
+                    crossing: s.crossing_walked(p.id),
                 }
             })
             .collect();

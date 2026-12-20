@@ -89,7 +89,10 @@ pub use tool_lesson::{ToolLesson, ToolLessonSession};
 pub use transport::{Closure, Gear, SHUTTLE_TIMES, ServiceRole, ServiceVehicle, TransportNote};
 pub use visits::VisitMoment;
 pub use voyage::{Catch, Stage as VoyageStage, Voyage};
-pub use walk::{HOME_ISLAND, Leg, Position, Street, Surface, TrailSummary, Waypoint, WorldPos};
+pub use walk::{
+    Crossing, CrossingLine, HOME_ISLAND, Leg, Position, Street, Surface, TrailSummary, Waypoint,
+    WorldPos,
+};
 
 use Act::*;
 use rayon::prelude::*;

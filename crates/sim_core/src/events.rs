@@ -545,6 +545,17 @@ pub enum Payload {
         parts: Vec<u32>,
         cart: Option<u32>,
     },
+    /// A walker weighed open ground against the route at departure: `taken`
+    /// when they struck out across it, else they kept to the route.
+    /// Minutes are paced. Appended last.
+    Crossing {
+        crossing: Id,
+        from: Id,
+        to: Id,
+        minutes: Minute,
+        road_minutes: Minute,
+        taken: bool,
+    },
 }
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

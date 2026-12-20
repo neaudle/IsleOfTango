@@ -40,6 +40,7 @@ This is the ground, the water and the ways between places. See [map and movement
 - `outposts.rs` joins distant landmarks to the road network by trail, and joins destinations across the sea by boat.
 - `access.rs` checks who is allowed to use a route.
 - `walk.rs` describes paths, and `walk/roads.rs` describes the condition of the streets.
+- `walk/open_ground.rs` surveys lines across open ground between public outdoor places when a scenario is built (never across sea, standing water, cliffs or walls) and decides at each departure whether a walker cuts across instead of following the room route. Weather, load and vehicles keep walkers to the route. Each pass treads the line like a trail, so a well-used line becomes a desire path. A walk across open ground is `Agent::crossing`; `Content::travel_leg` is the ground it covers.
 
 ### Decisions
 

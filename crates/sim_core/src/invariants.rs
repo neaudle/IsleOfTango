@@ -732,12 +732,12 @@ impl Sim {
                         ferries[ferry] += 1;
                     }
                     a.need(
-                        d.adjacent(agent.room, agent.target),
+                        d.travel_step(agent.room, agent.target, agent.crossing),
                         Occupancy,
                         &who,
                         || {
                             format!(
-                                "travels from room {} to {}, which are not adjacent",
+                                "travels from room {} to {}, which are not adjacent or joined by its open-ground line",
                                 agent.room, agent.target
                             )
                         },

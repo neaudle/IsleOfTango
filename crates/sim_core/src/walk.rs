@@ -1,5 +1,7 @@
 use super::*;
+mod open_ground;
 mod roads;
+pub use open_ground::{Crossing, CrossingLine};
 pub use roads::{Street, Surface, TrailSummary};
 
 pub type Waypoint = [f64; 3];
@@ -284,13 +286,18 @@ impl Content {
     pub fn door(&self, id: Id) -> Option<Waypoint> {
         self.index.walks[id].door
     }
-    /// Call only on adjacent rooms from a permitted route.
+    /// Call only on adjacent rooms from a permitted route, or on the two
+    /// ends of an open-ground line (see `travel_leg` when both apply).
     pub fn leg(&self, from: Id, to: Id) -> &Leg {
         if self.rooms[from].parent == to {
             &self.index.walks[from].outward
-        } else {
-            assert_eq!(self.rooms[to].parent, from);
+        } else if self.rooms[to].parent == from {
             &self.index.walks[to].inward
+        } else {
+            let c = self
+                .crossing_between(from, to)
+                .expect("rooms are neither adjacent nor joined by open ground");
+            self.crossing_leg(c, from)
         }
     }
     pub fn seat_path(&self, room: Id, slot: Id) -> Option<&Leg> {
@@ -459,7 +466,7 @@ impl Sim {
             if let Some((xyz, h, _)) = data.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
                 (xyz, h)
             } else if a.act == Travel {
-                data.leg(a.room, a.target).sample(t)
+                data.travel_leg(a.room, a.target, a.crossing).sample(t)
             } else if let Some(seat) = a.seat {
                 data.dining_pose(a.room, seat, t)
                     .map(|(xyz, h, _)| (xyz, h))

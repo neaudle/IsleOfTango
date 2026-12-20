@@ -26,6 +26,8 @@ impl Sim {
             // scenarios; names and friend IDs stay stable across roster sizes.
             data.add_households();
         }
+        // Every room and wall is in place: lay the lines across open ground.
+        data.survey_crossings(seed, &ground);
         data.resolve().unwrap();
         data.people.truncate(n);
         if (VILLAGE + 1..ISLAND).contains(&n) {
@@ -194,6 +196,7 @@ impl Sim {
                 start: 0,
                 end,
                 target: p.home,
+                crossing: None,
                 activity_reason: None,
                 wildwatch_day: None,
                 hunt_attempt_day: None,

@@ -379,6 +379,11 @@ impl Sim {
             .find(|run| (run.part, run.depot, run.station) == (line.part, line.depot, line.station))
     }
 
+    /// Whether this resident is driving a freight trip.
+    pub(crate) fn hauling_freight(&self, i: Id) -> bool {
+        self.trip_of(i).is_some()
+    }
+
     fn trip_of(&self, i: Id) -> Option<(usize, FreightTrip)> {
         self.s
             .freight_trips
