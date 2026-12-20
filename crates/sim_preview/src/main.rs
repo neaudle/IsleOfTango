@@ -1339,6 +1339,8 @@ mod tests {
             history: true,
             event: Some(12),
             event_back: vec![7],
+            finder: Default::default(),
+            peek: None,
             navigation: Default::default(),
             story_room: None,
             story_order: None,

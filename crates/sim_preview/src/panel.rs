@@ -2665,10 +2665,6 @@ fn atlas(
             let day = feed.view.minute / 1440;
             let rain = sim_core::geography::rain_mm(feed.seed, day);
             let blue = C::from_rgb(97, 208, 235);
-            let drainage = &feed.view.drainage;
-            let day = feed.view.minute / 1440;
-            let rain = sim_core::geography::rain_mm(feed.seed, day);
-            let blue = C::from_rgb(97, 208, 235);
             let survey_key = egui::Id::new("chart survey layers");
             let mut survey = ctx.data(|data| data.get_temp::<bool>(survey_key)).unwrap_or(false);
             if survey {
@@ -2716,11 +2712,11 @@ fn atlas(
             p.rect_stroke(
                 egui::Rect::from_center_size(camera, egui::vec2(15., 15.)),
                 1.,
-                egui::Stroke::new(2., C::WHITE),
+                egui::Stroke::new(2_f32, C::WHITE),
                 egui::StrokeKind::Inside,
             );
             if let Some((_, at)) = subject {
-                p.circle_stroke(xy(f64::from(at.x), f64::from(at.z)), 11., egui::Stroke::new(2., GOLD));
+                p.circle_stroke(xy(f64::from(at.x), f64::from(at.z)), 11., egui::Stroke::new(2_f32, GOLD));
             }
             ui.horizontal_wrapped(|ui| {
                 ui.weak("Go to:");
