@@ -50,8 +50,8 @@ fn pier_head(d: &Content, room: usize) -> Vec3 {
     (anchor - Vec3::X * length).with_y(scene::deck_top())
 }
 
-// The Lantern Bay basin is separated from the channel by a shallow sill.
-// Carry the boarding walk over it on piles instead of cutting the bank.
+// At Lantern Bay the boarding walk extends over the seaward side of
+// the basin, alongside the approach opened by terrain::basin.
 fn pier(d: &Content, room: usize) -> Vec3 {
     let head = pier_head(d, room);
     if d.rooms[room].key == "bay-ferry" {
@@ -398,7 +398,7 @@ pub fn build(
     }
 
     // Timber walkways reach from the authored landing rooms (or existing
-    // pier head at Lantern Bay) across the shallows. No terrain changes.
+    // pier head at Lantern Bay) across the shallows to the working berth.
     for (j, room) in feed.data.rooms.iter().enumerate() {
         let end = pier(&feed.data, j);
         let (start, direction) = match room.key.as_str() {

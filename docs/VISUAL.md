@@ -36,6 +36,17 @@ The `storm` scene may also take up to 1200 seconds.
 
 `cape-surf` and `bay-surf` are a matched pair for the sea's exposure (`surf.rs`). Each rock off Storm Cape gets an exposure from how many 2 km rays from it stay over water, and the surf on it grows with that exposure, the wind speed and how directly the wind blows onshore. Breakers gather on the rocks and the shore foam between them is held back, so the gaps stay dark. Lantern Bay's enclosed bank scores less than half the cape's exposure and keeps its short broken wash.
 
+### Kettle Reach and Lantern Bay harbors
+
+The old isolated rectangular cuts are now turning pockets with open
+approaches to the natural sea. Lantern Bay has a larger ferry approach;
+Kettle Reach keeps a smaller landing. Existing ferry berths, piers and
+working routes stay in place; the preview ground and water share the
+same cut. The docks use short, staggered finger floats, loosely informed by
+[False Pass](https://commons.wikimedia.org/wiki/File:Falsepass_ak_dock-beringpacificsfds-north2009.JPG)
+and [Seldovia](https://commons.wikimedia.org/wiki/File:Harbor_at_Seldovia.jpg).
+No reference photographs are included in the game assets.
+
 ### Fog and camera pans
 
 Fog still changes the sky, daylight, shadows and water. The orthographic

@@ -884,6 +884,56 @@ pub fn setup(
         for (centre, size) in pier_piles(x) {
             make(&cube, SLATE, centre, id, size, None);
         }
+        // Small working floats branch off the protected side. Keep the
+        // seaward end open for turning and leave the ferry approach clear.
+        let fingers: &[(f32, f32, f32)] = if town.key == "bay" {
+            &[(-42., 1., 12.), (-66., 1., 14.), (-88., -1., 10.)]
+        } else {
+            &[(-48., -1., 10.), (-72., -1., 12.)]
+        };
+        for &(offset, side, reach) in fingers {
+            let dz = 370. + side * (half + reach / 2. - 0.2);
+            let y = crate::water::LEVEL + 0.48;
+            make(
+                &cube,
+                0x8d7865,
+                Vec3::new(x + offset, y, dz),
+                id,
+                Vec3::new(4.2, 0.8, reach),
+                None,
+            );
+            for rib in [-(reach * 0.32), 0., reach * 0.32] {
+                make(
+                    &cube,
+                    0x655c56,
+                    Vec3::new(x + offset, y + 0.44, dz + rib),
+                    id,
+                    Vec3::new(4.4, 0.12, 0.23),
+                    None,
+                );
+            }
+            for side in [-1., 1.] {
+                make(
+                    &cube,
+                    SLATE,
+                    Vec3::new(x + offset + side * 1.7, y + 0.2, dz),
+                    id,
+                    Vec3::new(0.3, 1.55, 0.3),
+                    None,
+                );
+            }
+            let low = Vec3::new(x + offset, y + 0.4, 370. + side * (half + 7.5));
+            let high = Vec3::new(x + offset, deck_top(), 370. + side * (half - 0.6));
+            let v = low - high;
+            make(
+                &cube,
+                0xa69783,
+                (low + high) / 2.,
+                Quat::from_rotation_x(-v.y.atan2(v.z)),
+                Vec3::new(2., 0.19, v.length()),
+                None,
+            );
+        }
         // Lamp posts: a weathered timber post, a dark head and its pane.
         for lamp in pier_lamps(x) {
             let top = lamp.y + 0.1;

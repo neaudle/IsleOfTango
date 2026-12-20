@@ -32,20 +32,13 @@ pub fn whitecap_cover(wind_kmh: f32) -> f32 {
     ((wind_kmh - CAPS_FROM_KMH) / 40.).clamp(0., 1.)
 }
 
-/// The depth the shader colours by: the true depth, pulled to the open-sea
-/// depth inside a harbour basin (`basin` 1 inside, 0 outside), so the basin
-/// wears the same colour as the open sea.
-pub fn tint_depth(depth: f32, basin: f32) -> f32 {
-    depth + (OPEN_DEPTH - depth) * basin.clamp(0., 1.)
-}
-
 /// The sea's base colour (linear) before light and sky: the shallow tint at
 /// the waterline easing into the deep colour by `SHALLOW_FADE`. Mirrors
 /// `water.wgsl`, which gets the same colours and limits through `Sea`.
-pub fn base_colour(depth: f32, basin: f32) -> LinearRgba {
+pub fn base_colour(depth: f32) -> LinearRgba {
     let shallow = crate::style::color(crate::style::SEA_SHALLOW).to_linear();
     let deep = crate::style::color(crate::style::SEA_DEEP).to_linear();
-    let t = crate::style::fade(0., SHALLOW_FADE, tint_depth(depth, basin));
+    let t = crate::style::fade(0., SHALLOW_FADE, depth);
     shallow.mix(&deep, t)
 }
 
@@ -179,8 +172,8 @@ pub fn build(
             params: Vec4::ZERO,
             tint: Vec4::ONE,
             sky: Vec4::ZERO,
-            shallow: base_colour(0., 0.).to_vec3().extend(SHALLOW_FADE),
-            deep: base_colour(OPEN_DEPTH, 0.).to_vec3().extend(OPEN_DEPTH),
+            shallow: base_colour(0.).to_vec3().extend(SHALLOW_FADE),
+            deep: base_colour(OPEN_DEPTH).to_vec3().extend(OPEN_DEPTH),
             foam: crate::style::color(crate::style::SEA_FOAM)
                 .to_linear()
                 .to_vec3()
@@ -296,10 +289,9 @@ pub fn build(
                     p.z0 + b as f64 * crate::terrain::PATCH_STEP,
                 );
                 pos.push([x as f32, LEVEL, z as f32]);
-                // Green carries how far inside the dug basin this is, so the
-                // shader colours basin water like the open sea.
-                let inside = crate::terrain::basin(x, z) as f32;
-                col.push([-(p.h[b * wd + a] as f32 + 3.0), inside, 0., 1.]);
+                // Use the dug seabed's real depth. Artificially tinting
+                // only the channel draws a blue stripe across the sea.
+                col.push([-(p.h[b * wd + a] as f32 + 3.0), 0., 0., 1.]);
             }
         }
         for b in 0..dp - 1 {
@@ -446,22 +438,17 @@ mod tests {
     fn sea_surface_shallow_tint_is_darker_and_greyer_than_the_old_cyan_band() {
         // The old shader's shallow colour (linear), which drew the cyan band.
         let old = Oklcha::from(Color::linear_rgb(0.15, 0.60, 0.56));
-        let now = Oklcha::from(Color::from(base_colour(0., 0.)));
+        let now = Oklcha::from(Color::from(base_colour(0.)));
         assert!(now.lightness < old.lightness, "{now:?} vs {old:?}");
         assert!(now.chroma < old.chroma, "{now:?} vs {old:?}");
         // It fades out to the open-sea colour.
-        assert_eq!(base_colour(SHALLOW_FADE, 0.), base_colour(OPEN_DEPTH, 0.));
+        assert_eq!(base_colour(SHALLOW_FADE), base_colour(OPEN_DEPTH));
     }
 
     #[test]
-    fn sea_surface_basin_and_open_sea_share_a_base_colour() {
-        // The basin is about 4 m deep; inside it the colour is the open sea's.
-        let open = base_colour(OPEN_DEPTH, 0.);
-        for depth in [0.5, 4., 7.] {
-            assert_eq!(base_colour(depth, 1.), open, "basin depth {depth}");
-        }
-        // Outside a basin, the same depth is tinted as shallows.
-        assert_ne!(base_colour(4., 0.), open);
+    fn sea_surface_does_not_paint_shallow_water_as_deep_sea() {
+        assert_ne!(base_colour(4.), base_colour(OPEN_DEPTH));
+        assert_eq!(base_colour(SHALLOW_FADE), base_colour(OPEN_DEPTH));
     }
 
     #[test]

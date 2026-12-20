@@ -436,14 +436,7 @@ impl Feed {
     pub fn from_sim(seed: u64, mut sim: Sim, minute: u64) -> Self {
         sim.advance(minute);
         let data = Arc::new(sim.state().data.clone());
-        crate::terrain::dig_harbours(
-            &data
-                .settlements
-                .iter()
-                .filter(|t| matches!(t.key.as_str(), "reach" | "bay"))
-                .map(|t| t.origin_x)
-                .collect::<Vec<_>>(),
-        );
+        crate::terrain::dig_harbours(&data);
         let network = sim.roads().clone();
         let mut circles = CircleCache::default();
         let view = Arc::new(Frame::read_cached(&sim, 0, &mut circles));

@@ -1,7 +1,6 @@
 // Stylised sea: depth tint, wind-driven ripples, travelling swell, a narrow
 // shoreline foam line and wind-streaked whitecaps. Vertex colour red carries
-// the water depth in metres (negative over land); green how far inside a dug
-// harbour basin the point is (basin water takes the open-sea colour).
+// the water depth in metres (negative over land) from the shared seabed.
 // Presentation only.
 #import bevy_pbr::{
     pbr_fragment::pbr_input_from_standard_material,
@@ -85,9 +84,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     pbr_input.N = normalize(vec3<f32>(-(hx - h0) / e * slope * 3.0, 1.0, -(hz - h0) / e * slope * 3.0));
 
     // Depth colour: a dark, greyed shallow tint at the waterline easing into
-    // the open-sea colour. Inside a harbour basin the colour depth is pulled
-    // to the open sea's, so the basin matches it (`water::tint_depth`).
-    let tint_d = mix(depth, sea.deep.a, clamp(in.color.g, 0.0, 1.0));
+    // the open-sea colour, using the same depth inside and outside ports.
+    let tint_d = depth;
     var col = mix(sea.shallow.rgb, sea.deep.rgb, smoothstep(0.0, sea.shallow.a, tint_d));
     // Slow broad patches of lighter and darker water.
     col *= 0.9 + 0.2 * vnoise(p * 0.004 + vec2<f32>(t * 0.01, 0.0));
