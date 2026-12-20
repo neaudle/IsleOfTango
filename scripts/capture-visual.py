@@ -100,6 +100,9 @@ SCENES = {
     "jetty-gangway-flight": (988, 0, ["--capture-jetty-survey", "flight"], "town.png"),
     "jetty-gangway-open": (988, 0, ["--capture-jetty-survey", "open"], "town.png"),
     "jetty-gangway-shore": (988, 0, ["--capture-jetty-survey", "shore"], "town.png"),
+    "spindle-gangway-lift": (988, 0, ["--capture-spindle-salvage", "lift"], "town.png"),
+    "spindle-gangway-jack": (988, 0, ["--capture-spindle-salvage", "jack"], "town.png"),
+    "spindle-gangway-open": (988, 0, ["--capture-spindle-salvage", "open"], "town.png"),
     # The Reach hall yard (content/rooms, key reach-hall-yard, at 260, 430)
     # on day 3 at 13:00 and again at 15:30: hands working the beds with the
     # garden fork or pushing the wheel barrow, the tool changing with the duty

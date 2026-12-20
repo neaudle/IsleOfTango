@@ -89,14 +89,8 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     let Some(pose) = frame.poses.get(who) else {
         return "is not on the island".into();
     };
-    if frame
-        .bay_gangway_survey
-        .is_some_and(|(pilot, _)| pilot == who)
-    {
-        return "is flying a hinge survey over Lantern Bay’s gangway".into();
-    }
-    if frame.bay_gangway_measuring == Some(who) {
-        return "is measuring the broken hinge from shore before fitting the pin".into();
+    if let Some(activity) = frame.gangway_activity(who) {
+        return format!("is {activity}");
     }
     if let Some((task, _)) = crate::freight::caption(d, frame, who) {
         return format!("is {task}");

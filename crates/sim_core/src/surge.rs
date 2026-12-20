@@ -7,6 +7,8 @@ const NOTICE: Minute = 1440;
 const BRACE_MINUTES: Minute = 15;
 const REPAIR_MINUTES: Minute = 45;
 const SURVEYED_REPAIR_MINUTES: Minute = 15;
+const JACK_MINUTES: Minute = 8;
+const LIFT_TRIP_MINUTES: Minute = 18;
 const SURVEY_MINUTES: Minute = 18;
 const SURVEY_MAX_WIND: u64 = 45;
 /// Past surges the island keeps told whole.
@@ -194,6 +196,15 @@ struct GangwayDamage {
     request: Option<GangwayRequest>,
     #[serde(default)]
     survey: Option<GangwaySurvey>,
+    #[serde(default)]
+    lift: Option<GangwayLift>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+enum GangwayLift {
+    Underway { worker: Id, due: Minute, start: u64 },
+    OnBlocks(u64),
+    Aborted,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -220,6 +231,7 @@ pub(super) struct SurgeSite {
     spare: Option<u32>,
     crew: Vec<Id>,
     survey_pilot: Option<Id>,
+    salvage_worker: Option<Id>,
 }
 
 impl SurgeSite {
@@ -254,6 +266,13 @@ impl SurgeSite {
                 .iter()
                 .position(|k| k.key == "dock-crate")?,
             crew,
+            salvage_worker: data.people.iter().position(|p| {
+                p.name == "Spindle"
+                    && data.rooms[p.job].key == "reach-harbor"
+                    && p.machine
+                        .as_ref()
+                        .is_some_and(|m| m.platform == "amphibious salvage frame")
+            }),
             survey_pilot: data.people.iter().position(|p| {
                 p.name == "Jetty"
                     && data.bodies[p.body].name == "Icon"
@@ -307,10 +326,53 @@ impl Sim {
             .map(|(worker, _)| worker)
     }
 
-    /// The fitter spends the first part of a repair measuring when there is no aerial survey.
+    /// Minutes left in the fitter's shift and whether Spindle set the ramp on blocks.
+    fn gangway_fitting(&self) -> Option<(Id, Minute, bool)> {
+        let damage = self.s.surge.as_ref()?.gangway_damage.as_ref()?;
+        let (worker, due, _) = damage.repair?;
+        Some((
+            worker,
+            due.saturating_sub(self.s.clock.now),
+            self.bay_gangway_on_blocks(),
+        ))
+    }
+
     pub fn bay_gangway_measuring(&self) -> Option<Id> {
-        let (worker, due, _) = self.s.surge.as_ref()?.gangway_damage.as_ref()?.repair?;
-        (due.saturating_sub(self.s.clock.now) > SURVEYED_REPAIR_MINUTES).then_some(worker)
+        let (worker, left, lifted) = self.gangway_fitting()?;
+        let shore_minutes = SURVEYED_REPAIR_MINUTES - if lifted { JACK_MINUTES } else { 0 };
+        (left > shore_minutes).then_some(worker)
+    }
+
+    /// The shore-jack operator and the minutes left in that phase.
+    pub fn bay_gangway_jacking(&self) -> Option<(Id, Minute)> {
+        let (worker, left, lifted) = self.gangway_fitting()?;
+        let fitting = SURVEYED_REPAIR_MINUTES - JACK_MINUTES;
+        (!lifted && (fitting + 1..=SURVEYED_REPAIR_MINUTES).contains(&left))
+            .then(|| (worker, left - fitting))
+    }
+
+    pub fn bay_gangway_on_blocks(&self) -> bool {
+        self.s
+            .surge
+            .as_ref()
+            .and_then(|surge| surge.gangway_damage.as_ref())
+            .is_some_and(|damage| matches!(damage.lift, Some(GangwayLift::OnBlocks(_))))
+    }
+
+    /// The amphibious worker and the Bay landing on the current salvage trip.
+    pub fn bay_gangway_lift(&self) -> Option<(Id, Id)> {
+        let site = self.surge_site.as_ref()?;
+        let GangwayLift::Underway { worker, due, .. } =
+            self.s.surge.as_ref()?.gangway_damage.as_ref()?.lift?
+        else {
+            return None;
+        };
+        if site.salvage_worker != Some(worker) {
+            return None;
+        }
+        let a = self.get(worker);
+        (a.act == Wait && a.room == self.s.data.people[worker].job && a.end == due)
+            .then_some((worker, site.ferry))
     }
 
     /// The airborne pilot and the landing being surveyed.
@@ -607,6 +669,7 @@ impl Sim {
             turned_back: BTreeSet::new(),
             request: None,
             survey: None,
+            lift: None,
         });
     }
 
@@ -664,6 +727,34 @@ impl Sim {
                     vec![launch],
                 );
             }
+        } else if let Some(damage) = &surge.gangway_damage
+            && let Some(GangwayLift::Underway { worker, due, start }) = damage.lift
+            && worker == i
+            && now >= due
+        {
+            let spell = damage.spell;
+            let success = now == due
+                && self.bay_gangway_lift().is_some()
+                && damage.repair.is_none()
+                && self.get(i).ill_until <= now
+                && self.gangway_work_safe();
+            let (kind, detail) = if success {
+                (
+                    "gangway_lift_blocked_up",
+                    "Spindle sets the ramp on blocks from the water. The fitter can skip the shore jack.",
+                )
+            } else {
+                (
+                    "gangway_lift_aborted",
+                    "Spindle leaves the ramp in the water. The crew will use the shore jack.",
+                )
+            };
+            let event = self.surge_log(i, kind, None, spell, detail.into(), vec![start]);
+            self.gangway_damage_mut().lift = Some(if success {
+                GangwayLift::OnBlocks(event)
+            } else {
+                GangwayLift::Aborted
+            });
         } else if let Some(damage) = &surge.gangway_damage
             && let Some((worker, due, start)) = damage.repair
             && worker == i
@@ -737,6 +828,9 @@ impl Sim {
         };
         if site.survey_pilot == Some(i) {
             return self.consider_gangway_survey(i);
+        }
+        if site.salvage_worker == Some(i) {
+            return self.consider_gangway_lift(i);
         }
         let person = &self.s.data.people[i];
         if person.machine.is_some()
@@ -830,19 +924,37 @@ impl Sim {
                     self.start(i, Wait, ferry, due - now);
                     return true;
                 }
-                let (minutes, detail, parents) = match damage.survey {
+                if let Some(GangwayLift::Underway { due, .. }) = damage.lift
+                    && due > now
+                    && self.bay_gangway_lift().is_some()
+                {
+                    self.start(i, Wait, ferry, due - now);
+                    return true;
+                }
+                let lift = damage.lift;
+                let (mut minutes, measurement, mut parents) = match damage.survey {
                     Some(GangwaySurvey::Mapped(survey)) => (
                         SURVEYED_REPAIR_MINUTES,
-                        format!("{name} uses Jetty’s measurements to fit the pin straight away."),
+                        "uses Jetty’s measurements",
                         vec![delivered, survey],
                     ),
                     _ => (
                         REPAIR_MINUTES,
-                        format!(
-                            "{name} has no aerial measurements, so measures the broken hinge from shore before fitting the pin."
-                        ),
+                        "measures the hinge from shore",
                         vec![delivered],
                     ),
+                };
+                let lifting = if let Some(GangwayLift::OnBlocks(lift)) = lift {
+                    minutes -= JACK_MINUTES;
+                    parents.push(lift);
+                    "fits the pin on the blocks Spindle set"
+                } else {
+                    "raises the ramp with the shore jack before fitting the pin"
+                };
+                let detail = if lift.is_none() && site.salvage_worker.is_some() {
+                    format!("Spindle is unavailable, so {name} {measurement}, then {lifting}.")
+                } else {
+                    format!("{name} {measurement}, then {lifting}.")
                 };
                 let start = self.surge_log(
                     i,
@@ -886,6 +998,10 @@ impl Sim {
     /// Paired preview fixture. A real surge breaks the gangway, the crew
     /// requests a pin, and Jetty is due at the airstrip when the call comes in.
     pub fn gangway_survey_scene(available: bool) -> Self {
+        Self::gangway_icons_scene(available, false)
+    }
+
+    pub fn gangway_icons_scene(pilot_available: bool, salvage_available: bool) -> Self {
         let (state, mut agents) = Self::initial_state(988, VILLAGE);
         let site = SurgeSite::new(&state.data).expect("Lantern Bay ferry");
         for i in site.crew {
@@ -896,6 +1012,17 @@ impl Sim {
         let a = &mut agents[pilot];
         a.room = runway;
         a.target = runway;
+        a.act = Wait;
+        a.end = 3600;
+        let salvage = site.salvage_worker.expect("Spindle");
+        let a = &mut agents[salvage];
+        let staging = if salvage_available {
+            state.data.people[salvage].job
+        } else {
+            state.data.people[salvage].home
+        };
+        a.room = staging;
+        a.target = staging;
         a.act = Wait;
         a.end = 3600;
         let mut sim = Self::restore(state, agents).expect("survey scene");
@@ -911,14 +1038,55 @@ impl Sim {
             {
                 let parked_until = sim.get(pilot).end;
                 sim.s.clock.queue.remove(&(parked_until, pilot));
-                if !available {
+                if !pilot_available {
                     sim.edit(pilot).ill_until = 3600;
                 }
                 sim.start(pilot, Wait, runway, 1);
+                if salvage_available {
+                    sim.s.clock.queue.remove(&(3600, salvage));
+                    sim.start(salvage, Wait, staging, 1);
+                }
                 return sim;
             }
         }
         panic!("the ferry crew did not request the spare pin");
+    }
+
+    fn consider_gangway_lift(&mut self, i: Id) -> bool {
+        let damage = self.gangway_damage();
+        let Some(request) = &damage.request else {
+            return false;
+        };
+        let harbor = self.s.data.people[i].job;
+        let a = self.get(i);
+        let now = self.s.clock.now;
+        if damage.repair.is_some()
+            || damage.lift.is_some()
+            || self.gangway_spare().is_none()
+            || a.room != harbor
+            || a.fatigue >= 850
+            || a.strain >= 350
+            || now % 1440 + LIFT_TRIP_MINUTES >= 1140
+            || !self.gangway_work_safe()
+        {
+            return false;
+        }
+        let start = self.surge_log(
+            i,
+            "gangway_lift_departure",
+            None,
+            damage.spell,
+            "Spindle leaves Reach by water to lift the fallen ramp with both salvage arms.".into(),
+            vec![request.event],
+        );
+        self.gangway_damage_mut().lift = Some(GangwayLift::Underway {
+            worker: i,
+            due: now + LIFT_TRIP_MINUTES,
+            start,
+        });
+        self.start(i, Wait, harbor, LIFT_TRIP_MINUTES);
+        self.edit(i).strain += 90;
+        true
     }
 
     fn consider_gangway_survey(&mut self, i: Id) -> bool {
@@ -1285,6 +1453,60 @@ mod tests {
                 assert!(event.parents.contains(&mapped.event));
             }
             reopenings.push(reopened.time);
+        }
+        assert!(reopenings[0] < reopenings[1], "{reopenings:?}");
+    }
+
+    #[test]
+    fn spindle_lifts_the_ramp_or_the_fitter_uses_the_shore_jack() {
+        let mut reopenings = Vec::new();
+        for available in [true, false] {
+            let mut sim = Sim::gangway_icons_scene(true, available);
+            let spindle = sim.surge_site.as_ref().unwrap().salvage_worker.unwrap();
+            sim.advance(sim.s.clock.now + 1);
+            assert_eq!(
+                sim.bay_gangway_lift().map(|(i, _)| i),
+                available.then_some(spindle)
+            );
+            let (state, agents) = sim.snapshot();
+            let mut sim = Sim::restore(state, agents).unwrap();
+            assert_eq!(
+                sim.bay_gangway_lift().map(|(i, _)| i),
+                available.then_some(spindle)
+            );
+            let mut jacking = false;
+            for minute in sim.s.clock.now + 1..3430 {
+                sim.advance(minute);
+                jacking |= sim.bay_gangway_jacking().is_some();
+                if !sim.bay_gangway_closed() {
+                    break;
+                }
+            }
+            assert_eq!(jacking, !available);
+            assert!(!sim.bay_gangway_closed());
+            let incident = sim.surge_incidents().next().unwrap();
+            let mapped = incident.of_kind("gangway_survey_mapped").next().unwrap();
+            let lifted = incident.of_kind("gangway_lift_blocked_up").next();
+            let fitting = incident.of_kind("gangway_repair").next().unwrap();
+            let reopened = incident.of_kind("gangway_reopened").next().unwrap();
+            reopenings.push(reopened.time);
+            assert_eq!(lifted.map(|lift| lift.actor), available.then_some(spindle));
+            assert_ne!(fitting.actor, spindle);
+            assert_ne!(mapped.actor, spindle);
+            assert_eq!(
+                reopened.time - fitting.time,
+                SURVEYED_REPAIR_MINUTES - if available { JACK_MINUTES } else { 0 }
+            );
+            let event = sim
+                .s
+                .events
+                .iter()
+                .find(|event| event.id == fitting.event)
+                .unwrap();
+            assert!(event.parents.contains(&mapped.event));
+            if let Some(lift) = lifted {
+                assert!(event.parents.contains(&lift.event));
+            }
         }
         assert!(reopenings[0] < reopenings[1], "{reopenings:?}");
     }

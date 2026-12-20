@@ -2016,6 +2016,8 @@ let supply = supply_caption(d, f, &feed.fleet, i);
 let activity = if let Some((load, leg)) = &supply {
     ui.colored_label(GOLD, load);
     format!("{leg} · {left} min left")
+} else if let Some(task) = f.gangway_activity(i) {
+    format!("Is {task} · {left} min left")
 } else if let Some(role) = f.poses[i].clinic {
     ui.colored_label(MINT, role.caption());
     why::progress_label(d, a, f.poses[i].voyage, left)
@@ -2045,11 +2047,16 @@ if show_trip {
 } else {
     ui.strong(activity);
     if supply.is_none() {
-        let place = &d.rooms[a.room];
+        let room = [f.bay_gangway_lift, f.bay_gangway_survey]
+            .into_iter()
+            .flatten()
+            .find_map(|(worker, room)| (worker == i).then_some(room))
+            .unwrap_or(a.room);
+        let place = &d.rooms[room];
         ui.horizontal_wrapped(|ui| {
             ui.weak("At");
             if ui.link(&place.name).clicked() {
-                open_room(v, feed, a.room, Some(52.));
+                open_room(v, feed, room, Some(52.));
             }
         });
     }

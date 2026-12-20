@@ -157,6 +157,9 @@ pub struct Frame {
     pub bay_gangway_worker: Option<Id>,
     pub bay_gangway_measuring: Option<Id>,
     pub bay_gangway_survey: Option<(Id, Id)>,
+    pub bay_gangway_lift: Option<(Id, Id)>,
+    pub bay_gangway_on_blocks: bool,
+    pub bay_gangway_jacking: Option<(Id, u64)>,
     pub bay_cargo: Vec<BayCargo>,
     /// Groceries, household supplies and equipment on hand in each
     /// container: (container, item, count), only the stacks that are not
@@ -206,6 +209,29 @@ impl CircleCache {
     }
 }
 impl Frame {
+    pub(crate) fn gangway_activity(&self, who: Id) -> Option<&'static str> {
+        if self
+            .bay_gangway_survey
+            .is_some_and(|(pilot, _)| pilot == who)
+        {
+            Some("flying a hinge survey over Lantern Bay’s gangway")
+        } else if self
+            .bay_gangway_lift
+            .is_some_and(|(worker, _)| worker == who)
+        {
+            Some("recovering Lantern Bay’s fallen ramp from the water with both salvage arms")
+        } else if self
+            .bay_gangway_jacking
+            .is_some_and(|(worker, _)| worker == who)
+        {
+            Some("raising the ramp with the shore jack before fitting the pin")
+        } else if self.bay_gangway_measuring == Some(who) {
+            Some("measuring the broken hinge from shore before fitting the pin")
+        } else {
+            None
+        }
+    }
+
     pub(crate) fn salt_server(&self, data: &Content, counter: sim_core::SaltCounter) -> Option<Id> {
         if counter.bags == 0 {
             return None;
@@ -698,6 +724,9 @@ impl Frame {
             bay_gangway_worker: s.bay_gangway_worker(),
             bay_gangway_measuring: s.bay_gangway_measuring(),
             bay_gangway_survey: s.bay_gangway_survey(),
+            bay_gangway_lift: s.bay_gangway_lift(),
+            bay_gangway_on_blocks: s.bay_gangway_on_blocks(),
+            bay_gangway_jacking: s.bay_gangway_jacking(),
             bay_cargo: s
                 .things()
                 .iter()

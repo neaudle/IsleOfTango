@@ -213,9 +213,10 @@ fn main() {
         }
     };
     let jetty_scene = arg_after(&given, "--capture-jetty-survey");
+    let spindle_scene = arg_after(&given, "--capture-spindle-salvage");
     let seed = if boat_scene.is_some() {
         42
-    } else if jetty_scene.is_some() {
+    } else if jetty_scene.is_some() || spindle_scene.is_some() {
         988
     } else {
         requested_seed
@@ -418,6 +419,23 @@ fn main() {
         } else {
             assisted
         };
+        Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = spindle_scene {
+        let mut sim = sim_core::Sim::gangway_icons_scene(true, stage != "jack");
+        let minute = (sim.state().clock.now + 1..3430)
+            .find(|&minute| {
+                sim.advance(minute);
+                match stage {
+                    "lift" => sim.bay_gangway_lift().is_some_and(|(worker, _)| {
+                        let a = sim.get(worker);
+                        minute == a.start + (a.end - a.start) / 2
+                    }),
+                    "jack" => sim.bay_gangway_jacking().is_some_and(|(_, left)| left == 4),
+                    "open" => !sim.bay_gangway_closed(),
+                    _ => false,
+                }
+            })
+            .expect("Spindle salvage scene reached its capture point");
         Feed::from_sim(seed, sim, minute)
     } else if let Some(crew) = arg_after(&given, "--capture-gangway") {
         let (mut state, mut agents) = sim_core::Sim::initial_state(seed, sim_core::VILLAGE);
@@ -1764,7 +1782,8 @@ fn capture(
         .filter_map(|s| s.parse().ok())
         .collect();
     let gangway = arg_after(&args, "--capture-gangway").is_some()
-        || arg_after(&args, "--capture-jetty-survey").is_some();
+        || arg_after(&args, "--capture-jetty-survey").is_some()
+        || arg_after(&args, "--capture-spindle-salvage").is_some();
     if gangway && let Some(pier) = feed.fleet.piers.origin(20000.) {
         let head = pier.head();
         town = vec![head.x, head.z - 7., 42.];
@@ -2423,6 +2442,9 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
+    if let Some(pose) = props::salvage_pose(feed, i) {
+        return pose;
+    }
     if let Some((pilot, ferry)) = f.bay_gangway_survey
         && pilot == i
         && let Some(pier) = feed.fleet.piers.room(ferry)
@@ -2660,6 +2682,10 @@ fn animate(
             .view
             .bay_gangway_survey
             .is_some_and(|(pilot, _)| pilot == i);
+        let salvaging = feed
+            .view
+            .bay_gangway_lift
+            .is_some_and(|(worker, _)| worker == i);
         *vis = if freight::riding(&feed, i)
             || services::riding(&feed, i)
             || !surveying && p.y > 3.9 && v.floor == 0
@@ -2690,6 +2716,7 @@ fn animate(
         let settle = dining_settle(&feed, a);
         let (pitch, h) = match a.act {
             _ if relay || walking || settle.is_some() => (0.0, 0.0),
+            _ if salvaging => (0., 0.),
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
             Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
@@ -2726,7 +2753,7 @@ fn animate(
                 v.follow,
             ))
         };
-        let mut lift = if ferry { 0. } else { 0.19 } + h;
+        let mut lift = if ferry || salvaging { 0. } else { 0.19 } + h;
         if let Some(settle) = settle.filter(|_| !relay) {
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
             let seated_lift = furniture::CHAIR_CUSHION - hip * tr.scale.y;

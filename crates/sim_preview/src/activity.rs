@@ -462,6 +462,21 @@ pub fn swing(
             } else {
                 0.0
             }
+        } else if crate::props::salvage_at_ramp(&feed, *i).is_some() {
+            // Both salvage arms keep their grip on the outboard rail.
+            crate::props::SALVAGE_ARM_PITCH
+        } else if feed
+            .view
+            .bay_gangway_jacking
+            .is_some_and(|(worker, _)| worker == *i)
+        {
+            -0.85 + 0.35 * (now * 3.).sin()
+        } else if feed
+            .view
+            .bay_gangway_survey
+            .is_some_and(|(pilot, _)| pilot == *i)
+        {
+            0.25
         } else if !w && a.act == Act::Wait && feed.view.bay_gangway_measuring == Some(*i) {
             // One hand stays on the hinge while the other shifts the measure.
             if *side < 0 {
