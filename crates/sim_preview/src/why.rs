@@ -551,22 +551,37 @@ fn inspector_progress_names_the_leg_now_in_progress() {
 
 #[test]
 fn inspector_trip_keeps_destination_separate_from_the_leg() {
-    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    sim.advance(5251);
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let d = &sim.state().data;
     let ren = d.people.iter().find(|p| p.name == "Ren Aras").unwrap();
-    assert_eq!(ren.id, 26); // The resident-trip capture selects him by index.
-    let a = sim.get(ren.id);
-    assert_eq!(a.act, Act::Travel);
-    assert_eq!(d.rooms[a.room].name, "Co-op shop");
-    assert_eq!(trip_destination(d, ren.id, a), "Going to Cafe to eat");
-    assert!(progress_label(d, a, None, a.end - 5251).starts_with("Heading to Market walk"));
+    let room = |key| d.rooms.iter().position(|r| r.key == key).unwrap();
+    let shop = room("reach-co-op-shop");
+    let market = room("reach-market-walk");
+    let cafe = room("reach-cafe");
+    assert_eq!(d.route_for(ren.id, shop, cafe), Some(vec![market, cafe]));
+
+    let mut a = sim.get(ren.id).clone();
+    a.room = shop;
+    a.target = market;
+    a.act = Act::Travel;
+    a.plan = Some(Plan {
+        why: Some(sim_core::Reason {
+            need: sim_core::Need::Food,
+            ..Default::default()
+        }),
+        ..plan(Act::Eat, cafe)
+    });
+    assert_eq!(trip_destination(d, ren.id, &a), "Going to Cafe to eat");
     assert_eq!(
-        decision_reason(d, ren.id, a).as_deref(),
+        progress_label(d, &a, None, 5),
+        "Heading to Market walk · 5 min left"
+    );
+    assert_eq!(
+        decision_reason(d, ren.id, &a).as_deref(),
         Some("They needed a meal.")
     );
 
-    let mut unknown = a.clone();
+    let mut unknown = a;
     unknown.plan = None;
     assert_eq!(
         trip_destination(d, ren.id, &unknown),

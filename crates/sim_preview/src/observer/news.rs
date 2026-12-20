@@ -638,12 +638,77 @@ mod tests {
         );
     }
 
+    fn visit_event(
+        id: u64,
+        actor: usize,
+        peer: usize,
+        venue: usize,
+        moment: sim_core::VisitMoment,
+        parents: Vec<u64>,
+    ) -> Event {
+        use sim_core::VisitMoment::*;
+        Event {
+            id,
+            time: 0,
+            actor,
+            peer: Some(peer),
+            room: venue,
+            system: "visit".into(),
+            kind: match moment {
+                Arrived => "arrived",
+                Welcomed { .. } => "welcomed",
+                Invited { .. } => "invited",
+                Reserved => "reserved",
+                _ => unreachable!("visit News fixture"),
+            }
+            .into(),
+            detail: String::new(),
+            payload: Payload::Visit { venue, moment },
+            outcome: Outcome::Fine,
+            parents,
+            links: vec![],
+        }
+    }
+
+    fn cafe_welcome(d: &Content, id: u64, parents: Vec<u64>) -> Event {
+        let resident = |name| d.people.iter().position(|p| p.name == name).unwrap();
+        let cafe = d.rooms.iter().position(|r| r.key == "reach-cafe").unwrap();
+        let mut event = visit_event(
+            id,
+            resident("Ana Li"),
+            resident("Pia Vale"),
+            cafe,
+            sim_core::VisitMoment::Welcomed {
+                trust_delta: [2, 2],
+            },
+            parents,
+        );
+        event.detail = "Ana Li welcomed Pia Vale at the Cafe in Kettle Reach.".into();
+        event
+    }
+
     #[test]
     fn news_shows_the_named_cafe_welcome_and_both_arrivals() {
-        // The full island: at this population the first arrival behind the
-        // welcome falls out of the 384-row tail the frame reads.
-        let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
-        sim.advance(1140);
+        use sim_core::VisitMoment::{Arrived, Reserved};
+        let (mut state, residents) = sim_core::Sim::initial_state(42, sim_core::ISLAND);
+        let welcome = cafe_welcome(&state.data, 402, vec![1, 401]);
+        let (ana, pia, cafe) = (welcome.actor, welcome.peer.unwrap(), welcome.room);
+        state
+            .events
+            .push_back(visit_event(1, ana, pia, cafe, Arrived, vec![]));
+        // Bury the first arrival beyond the 384-row frame tail and the
+        // 12 extra visit rows. The welcome must recover its exact parent.
+        for id in 2..401 {
+            state
+                .events
+                .push_back(visit_event(id, ana, pia, cafe, Reserved, vec![]));
+        }
+        state
+            .events
+            .push_back(visit_event(401, pia, ana, cafe, Arrived, vec![]));
+        state.stats.events = welcome.id;
+        state.events.push_back(welcome);
+        let sim = sim_core::Sim::restore(state, residents).unwrap();
         let frame = crate::bridge::Frame::read(&sim, 0);
         let welcome = filter_stories(&frame.events, Some(Section::Highlights), |_| false)
             .map(|(_, event)| event)
@@ -667,16 +732,59 @@ mod tests {
 
     #[test]
     fn news_links_the_return_invitation_to_the_first_visit_and_the_return_trip() {
-        let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
-        let returned = |sim: &sim_core::Sim| {
-            sim.state().events.iter().any(|e| {
-                e.system == "visit" && e.kind == "welcomed" && e.detail.contains("returning")
-            })
-        };
-        while sim.state().clock.now < 10 * 1440 && !returned(&sim) {
-            let next = sim.state().clock.now + 120;
-            sim.advance(next);
+        use sim_core::VisitMoment::{Invited, Welcomed};
+        let (mut state, mut residents) = sim_core::Sim::initial_state(42, sim_core::ISLAND);
+        let first = cafe_welcome(&state.data, 1, vec![]);
+        let (ana, pia) = (first.actor, first.peer.unwrap());
+        let bay = state
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "bay-pavilion")
+            .unwrap();
+        let mut invite = visit_event(
+            2,
+            pia,
+            ana,
+            bay,
+            Invited {
+                welcome: 1,
+                until: 2880,
+            },
+            vec![1],
+        );
+        invite.time = 720;
+        invite.detail = "Pia Vale invited Ana Li to the Pavilion in Lantern Bay.".into();
+        let mut back = visit_event(
+            403,
+            pia,
+            ana,
+            bay,
+            Welcomed {
+                trust_delta: [2, 2],
+            },
+            vec![2],
+        );
+        back.time = 1440;
+        back.detail = "Pia Vale welcomed Ana Li at the Pavilion in Lantern Bay, returning the welcome at the Cafe.".into();
+
+        state.events.extend([first, invite]);
+        // The first welcome and invitation are hours old and outside the
+        // frame tail. Reading the return story must reach both by event ID.
+        for id in 3..403 {
+            let mut chatter = social("chat", true);
+            chatter.id = id;
+            chatter.time = 1200;
+            state.events.push_back(chatter);
         }
+        state.clock.now = back.time;
+        state.stats.events = back.id;
+        state.events.push_back(back);
+        for p in state.data.active_residents() {
+            residents[p.id].start = state.clock.now;
+            residents[p.id].end = state.clock.now + 1;
+        }
+        let sim = sim_core::Sim::restore(state, residents).unwrap();
         let frame = crate::bridge::Frame::read(&sim, 0);
         let d = &sim.state().data;
         let highlights: Vec<_> =

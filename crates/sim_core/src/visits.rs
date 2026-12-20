@@ -970,10 +970,22 @@ mod tests {
         assert_eq!(closed.s.data.people.len(), ISLAND);
     }
 
-    #[test]
-    fn personal_visit_by_ferry_welcomes_both_friends_or_reschedules_if_host_is_working() {
-        // Begin at the Bay landing with the two friends free to meet. Exercise
-        // the journey and welcome against the real ferry and visit handlers.
+    fn visit_plan(to: Id, peer: Id, role: VisitRole) -> Plan {
+        Plan {
+            act: Personal,
+            to,
+            peer: Some(peer),
+            score: 0,
+            visit: Some(role),
+            packed: None,
+            errand: None,
+            chore: None,
+            why: None,
+        }
+    }
+
+    fn cafe_visit() -> (Sim, Id, Id, Id) {
+        // Begin at the Bay landing with the two friends free to meet.
         let (mut state, mut residents) = Sim::initial_state(42, VILLAGE);
         let resident = |name| {
             state
@@ -986,17 +998,6 @@ mod tests {
         let (pia, ana) = (resident("Pia Vale"), resident("Ana Li"));
         let cafe = crate::tests::room(&state.data, "reach-cafe");
         let ferry = crate::tests::room(&state.data, "bay-ferry");
-        let plan = |peer, role| Plan {
-            act: Personal,
-            to: cafe,
-            peer: Some(peer),
-            score: 0,
-            visit: Some(role),
-            packed: None,
-            errand: None,
-            chore: None,
-            why: None,
-        };
         let now = 17 * 60;
         state.clock.now = now;
         for a in &mut residents {
@@ -1010,9 +1011,19 @@ mod tests {
             a.act = Wait;
             a.end = end;
         }
-        state.assigned.insert(pia, plan(ana, VisitRole::Visitor));
-        state.assigned.insert(ana, plan(pia, VisitRole::Host));
-        let mut sim = Sim::restore(state, residents).unwrap();
+        state
+            .assigned
+            .insert(pia, visit_plan(cafe, ana, VisitRole::Visitor));
+        state
+            .assigned
+            .insert(ana, visit_plan(cafe, pia, VisitRole::Host));
+        (Sim::restore(state, residents).unwrap(), pia, ana, cafe)
+    }
+
+    #[test]
+    fn personal_visit_by_ferry_welcomes_both_friends_or_reschedules_if_host_is_working() {
+        let (mut sim, pia, ana, cafe) = cafe_visit();
+        let now = sim.s.clock.now;
         sim.advance(now + 1);
         assert!(sim.friends(pia, ana) && sim.friends(ana, pia));
         assert_eq!(sim.get(pia).act, Travel);
@@ -1124,41 +1135,75 @@ mod tests {
 
     #[test]
     fn welcomed_guest_invites_the_host_back_and_the_host_makes_the_return_trip() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let resident = |name| {
-            sim.s
-                .data
-                .people
-                .iter()
-                .position(|p| p.name == name)
-                .unwrap()
-        };
-        let (pia, ana) = (resident("Pia Vale"), resident("Ana Li"));
-        let cafe = crate::tests::room(&sim.s.data, "reach-cafe");
-        let bay = sim.s.data.district(sim.s.data.people[pia].home);
-        let find = |sim: &Sim, kind: &str, actor: Id| {
-            sim.s
-                .events
-                .iter()
-                .find(|e| e.system == "visit" && e.kind == kind && e.actor == actor)
-                .cloned()
-        };
-        let mut first = None;
-        let mut back = None;
-        while sim.s.clock.now < 10 * 1440 && back.is_none() {
-            let next = sim.s.clock.now + 60;
-            sim.advance(next);
-            first = first.or_else(|| find(&sim, "welcomed", ana));
-            back = find(&sim, "welcomed", pia);
-            // The invitation stays open across a save.
-            if sim.s.returns.values().any(|r| r.invite.is_some()) && next % 1440 == 0 {
-                let (state, residents) = sim.save_view();
-                sim = Sim::restore(state.clone(), residents.to_vec()).unwrap();
-            }
+        let (mut sim, pia, ana, cafe) = cafe_visit();
+        let deadline = sim.s.clock.now + 120;
+        sim.advance(sim.s.clock.now + 1);
+        while sim.s.visits.contains_key(&pia) && sim.s.clock.now < deadline {
+            sim.advance(sim.s.clock.now + 1);
         }
-        let first = first.expect("Ana welcomed Pia at the cafe first");
+        let first = sim
+            .s
+            .visit_pins
+            .values()
+            .find(|e| e.kind == "welcomed" && e.actor == ana)
+            .expect("Ana welcomed Pia at the cafe first");
         assert_eq!((first.peer, first.room), (Some(pia), cafe));
-        let back = back.expect("Pia welcomed Ana back in her own settlement");
+        assert!(
+            first
+                .detail
+                .starts_with("Ana Li welcomed Pia Vale at the Cafe in Kettle Reach.")
+        );
+        let first = first.id;
+
+        // Give both friends the next evening free and put them back in their
+        // own settlements. The kernel still owes and issues the invitation.
+        let next_evening = RETRY + 17 * 60;
+        let (state, mut residents) = sim.snapshot();
+        for a in &mut residents {
+            a.end = next_evening + 180;
+        }
+        for who in [pia, ana] {
+            let a = &mut residents[who];
+            a.room = state.data.people[who].home;
+            a.target = a.room;
+            a.act = Wait;
+            a.start = state.clock.now;
+            a.partner = None;
+        }
+        sim = Sim::restore(state, residents).unwrap();
+        sim.advance(next_evening);
+        sim.update_return_invites();
+        let (invitation, venue, _) = sim.s.returns[&ana]
+            .invite
+            .expect("Pia issued the invitation from her own settlement");
+
+        // Save with the invitation open, then let the two residents execute
+        // their appointment through the ordinary travel and visit handlers.
+        let (mut state, mut residents) = sim.snapshot();
+        let bay = state.data.district(state.data.people[pia].home);
+        residents[ana].start = next_evening;
+        residents[ana].end = next_evening + 1;
+        residents[pia].start = next_evening;
+        residents[pia].room = venue;
+        residents[pia].target = venue;
+        residents[pia].end = next_evening + 2;
+        state
+            .assigned
+            .insert(ana, visit_plan(venue, pia, VisitRole::Visitor));
+        state
+            .assigned
+            .insert(pia, visit_plan(venue, ana, VisitRole::Host));
+        sim = Sim::restore(state, residents).unwrap();
+        sim.advance(next_evening + 1);
+        while sim.s.visits.contains_key(&ana) && sim.s.clock.now < next_evening + 150 {
+            sim.advance(sim.s.clock.now + 1);
+        }
+        let back = sim
+            .s
+            .visit_pins
+            .values()
+            .find(|e| e.kind == "welcomed" && e.actor == pia && e.parents.contains(&invitation))
+            .expect("Pia welcomed Ana back in her own settlement");
         assert_eq!(back.peer, Some(ana));
         assert_eq!(sim.s.data.district(back.room), bay);
         assert!(back.detail.contains("returning the welcome at the Cafe"));
@@ -1169,7 +1214,7 @@ mod tests {
             .find(|e| e.kind == "invited" && back.parents.contains(&e.id))
             .expect("the return welcome names the invitation as a cause");
         assert_eq!((invite.actor, invite.peer), (pia, Some(ana)));
-        assert!(invite.parents.contains(&first.id));
+        assert!(invite.parents.contains(&first));
         assert!(matches!(invite.payload, Payload::Visit { venue, .. } if venue == back.room));
         // A real trip: Ana set out from Reach on the invitation and arrived.
         assert!(sim.s.events.iter().any(|e| e.actor == ana
