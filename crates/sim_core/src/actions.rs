@@ -61,6 +61,10 @@ impl Sim {
         let a = self.edit(i);
         a.partner = None;
         a.started_talk = false;
+        // An interrupted outing must not complete when its replacement ends.
+        if act != Personal {
+            a.errand = None;
+        }
         a.start = now;
         a.end = now + d;
         a.act = act;
