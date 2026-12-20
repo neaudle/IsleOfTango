@@ -79,7 +79,7 @@ impl SurgeIncident {
     pub fn reopened(&self) -> Option<&SurgeStep> {
         self.of_kind("apron_reopened").next()
     }
-    pub fn gangway_steps(&self) -> impl Iterator<Item = &SurgeStep> {
+    pub fn gangway_steps(&self) -> impl DoubleEndedIterator<Item = &SurgeStep> {
         self.steps
             .iter()
             .filter(|step| step.kind.starts_with("gangway_"))

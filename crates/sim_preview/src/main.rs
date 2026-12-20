@@ -1937,7 +1937,10 @@ fn capture(
     let gangway = arg_after(&args, "--capture-gangway").is_some()
         || arg_after(&args, "--capture-jetty-survey").is_some()
         || arg_after(&args, "--capture-spindle-salvage").is_some();
-    if gangway && let Some(pier) = feed.fleet.piers.origin(20000.) {
+    if gangway
+        && !chart
+        && let Some(pier) = feed.fleet.piers.origin(20000.)
+    {
         let head = pier.head();
         town = vec![head.x, head.z - 7., 42.];
     }

@@ -68,7 +68,7 @@ fn berth(d: &Content, piers: &Piers, room: usize) -> Vec3 {
 
 // The kernel leg is a straight line through the hills. Follow the southern
 // passage cut by geography::base_relief, entering both slips from open water.
-fn lane(d: &Content, piers: &Piers, service: usize) -> Leg {
+pub(crate) fn lane(d: &Content, piers: &Piers, service: usize) -> Leg {
     let a = berth(d, piers, d.rooms[service].parent);
     let b = berth(d, piers, service);
     let main_line = d.rooms[service].key == "bay-ferry";
