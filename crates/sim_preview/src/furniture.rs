@@ -10,6 +10,11 @@ use sim_core::Content;
 #[derive(Clone, Copy)]
 pub enum Kind<'a> {
     Home(&'a [[f64; 2]]),
+    /// A private room that opens off another room of the same household (a
+    /// cottage bedroom or bathroom off its hall). The household's kitchen,
+    /// table and cupboard stay in the hall; the annex keeps its own beds and
+    /// one shelf on its back wall.
+    Annex(&'a [[f64; 2]]),
     Cafe {
         tables: &'a [[f64; 2]],
         capacity: usize,
@@ -25,6 +30,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
             tables: &service.tables,
             capacity: r.capacity,
         }
+    } else if r.private && d.household_room(j) != j {
+        Kind::Annex(&r.beds)
     } else if r.private || !r.beds.is_empty() {
         Kind::Home(&r.beds)
     } else if r.key == "reach-repair-room" {
@@ -118,6 +125,12 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 let offset = Vec2::new(dx, dz);
                 put(Chair, table + offset, offset.normalize());
             }
+        }
+        Kind::Annex(beds) => {
+            for &[bx, bz] in beds {
+                put(Bed, Vec2::new(bx as f32, bz as f32), Vec2::Y);
+            }
+            put(Shelf, Vec2::new(0., -z + 0.85), Vec2::Y);
         }
         Kind::Cafe { tables, capacity } => {
             put(Counter, COUNTER, Vec2::Y);
