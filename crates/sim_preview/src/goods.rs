@@ -79,7 +79,7 @@ const MEAL_MODELS: &[MealModel] = &[
     MealModel {
         path: "models/tango/food/meal_greens.glb#Scene0",
         size: Vec3::new(0.3, 0.09, 0.3),
-        meals: &["wilted-beet-greens", "kelp-berry-salad"],
+        meals: &["wilted-beet-greens", "kelp-berry-salad", "green-salad"],
     },
     MealModel {
         path: "models/tango/food/meal_roll.glb#Scene0",

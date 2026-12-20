@@ -42,6 +42,13 @@ const GROCERIES: &[(&str, &str, [f32; 2])] = &[
         "models/tango/food/dried_kelp.glb#Scene0",
         [0.52, 1.38],
     ),
+    // The hydroponic bed's greens, heaped on a plate against the wall
+    // beside the cupboard, clear of the front row and the market's tool oil.
+    (
+        "salad-greens",
+        "models/tango/food/meal_greens.glb#Scene0",
+        [1.2, 0.62],
+    ),
 ];
 
 #[derive(Component)]

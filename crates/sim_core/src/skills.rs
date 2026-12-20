@@ -505,8 +505,12 @@ impl Sim {
         let here = self.get(i).room;
         // A pastime done at home is done at the resident's own table, where
         // the Preview seats them with it, not wherever they happen to stand.
+        // It still bids as a pastime with no venue: always available and
+        // rarely enough. Counting home as its venue lifted every home
+        // pastime by the full off-venue penalty, enough to outbid supper,
+        // the salt errand and a friend's return visit.
         if hobby.venue == "home" {
-            return (self.s.data.people[i].home, true);
+            return (self.s.data.people[i].home, false);
         }
         let town = self.s.data.district(here);
         let Some(&venue) = hobby.venue_room.get(town) else {
