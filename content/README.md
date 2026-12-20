@@ -46,21 +46,29 @@ has no family records.
 
 ## References and order
 
-Things refer to each other by `key`, never by position. Keys are unique within a kind. The loader turns keys into the indices the simulation uses.
-
-Those indices (persistent ids) come from the order of file names within a kind, so every file is `NNNN-key.toml`. Give a new thing the next number; leave existing numbers alone, even when the new thing belongs to an earlier district, because renumbering changes every id after it. The folder a file sits in does not affect order.
+Use a `key` to refer to something from another file: for example,
+`home = "reach-tern"`. Keys must be unique within each kind of content.
 
 ### What the number prefix means
 
-The `NNNN` prefix is a sort order, not an id that is read anywhere. The loader sorts all files of one kind (the rows of the table above: every file under `items/`, every file under `rooms/`, and so on) by numeric filename prefix and then filename, ignoring the folder, and gives each thing its position in that list. A thing's id is therefore its position, which the number fixes. Because the whole file name is compared, two files with the same number still sort by the rest of the name (`0157-a…` before `0157-b…`), so a shared number does not break loading, but the order then depends on the name instead of the number.
+When the game loads, it sorts all files of a kind by the number at the
+front of the filename. The position in that sorted list becomes the ID used
+in saves and replays. The folder is not part of the sort: room files from
+different towns all share the same list.
 
-The rules:
-
-- **Within one folder, every number is used once.** The test `content_number_prefixes_are_unique_within_each_folder` in [tree.rs](../crates/sim_core/src/layout/tree.rs) fails, naming both files, when two files in one folder share a number. This usually means a file was copied and its number was not changed.
-- **Within one kind, use the next free number across all its folders.** For example, a new item takes the next number after the highest one in any `items/` subfolder, a new room the next after the highest in any `rooms/<town>/`, and a new recipe the next after the highest in any `recipes/<workplace>/`. Numbers start again from `0000` for each kind. Rooms `9990` to `9999` are a fixed block that keeps older positions: `rooms/reach/` holds `9990-reach-prep-room` and `9991-reach-repair-room`, and `rooms/bay/` holds the doorsteps `9992` to `9998` and `9999-bay-council-bedroom`. A new room appends after the highest prefix, which is above 10000. Never use a number inside the `9990` to `9999` block.
-- **Never renumber or rename existing files to tidy up**: that changes the load order, the ids and so the simulation results.
-
-Known overlaps that were there before this rule and are kept on purpose: `items/equipment/` and `items/trinkets/` both use 0157 to 0161, and `items/supplies/` and `items/trinkets/` both use 0162 and 0163. They load in a fixed order (by the name after the number), and renaming them would shift item ids, so they stay. Do not add new ones.
+- **Add at the end.** Give a new room the next number after the highest
+  number anywhere under `rooms/`. Do the same separately for items, recipes,
+  people, and other kinds. New rooms go above the current highest prefix, not
+  in the reserved `9990–9999` block.
+- **Don't tidy by renumbering.** Changing an existing prefix can move later
+  entries to new IDs. Removing a file or changing its sort position also needs
+  a save and replay review. Prefer editing the contents when an existing
+  entry just needs a correction.
+- **Don't add duplicate prefixes.** The loader breaks older ties by the
+  rest of the filename. Leave the existing ties between equipment,
+  trinkets and supplies alone. The
+  `content_number_prefixes_are_unique_within_each_folder` test names clashes
+  in one folder; check the other folders in the same kind yourself.
 
 The default simulation contains the curated roster and two additional civilians per curated resident. Update `VILLAGE` in [lib.rs](../crates/sim_core/src/lib.rs) if the number of authored profiles changes; `ISLAND` (the default playable roster) follows from it. Tests use the curated `VILLAGE` fixture; [population.rs](../crates/sim_core/src/population.rs) fits the new households into each settlement without adding Icons. To check that the shipped tree assembles, run from the repository root:
 
@@ -68,7 +76,7 @@ The default simulation contains the curated roster and two additional civilians 
 python scripts/verify.py unit -p sim_core the_shipped_tree_assembles
 ```
 
-Use the [verification guide](../docs/BUILD.md) to choose checks for behavior changes. For structural edits, compare fresh seed-42 month saves before and after. See [world constraints](../docs/WORLD.md) before adding setting details.
+Use the [verification guide](../docs/BUILD.md) to choose checks for behavior changes. If you change how entries are numbered or loaded, send the save and replay comparison to Validation. See [world constraints](../docs/WORLD.md) before adding setting details.
 
 ## Tool components
 

@@ -1,13 +1,9 @@
-//! Assemble the island from the `content/` tree.
+//! Read the files in `content/` and build the island's starting data.
 //!
-//! Every `.toml` file under `content/` is one thing: a resident, a room, an
-//! item, a recipe. The directory it sits in says what kind. The files are not
-//! read in sequence as one document; they are gathered by kind, and the
-//! things that refer to each other do so by key (`home = "reach-tern"`,
-//! `friend = "finn-holt"`), which this module turns into the positions the
-//! simulation indexes by. A file's position inside its kind is the order of
-//! its file name (`0042-name.toml`), which fixes persistent ids; a new thing
-//! takes the next number and nothing else has to change.
+//! The folder says what a file contains. References in the files use names
+//! such as `home = "reach-tern"`. We turn those names into numbers after sorting
+//! each kind of file. Saved games use the numbers, so add new files at the end
+//! of their kind instead of renumbering old ones.
 use std::{collections::BTreeMap, sync::OnceLock};
 use toml::{Table, Value};
 
@@ -98,6 +94,8 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
     let mut kinds: BTreeMap<&str, Vec<Table>> = kinds
         .into_iter()
         .map(|(array, mut list)| {
+            // Sort by filename across folders. Breaking old ties differently
+            // would give existing items different IDs.
             list.sort_by(|a, b| number(&a.0).cmp(&number(&b.0)).then_with(|| a.0.cmp(&b.0)));
             (array, list.into_iter().map(|(_, t)| t).collect())
         })

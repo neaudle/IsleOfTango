@@ -64,8 +64,8 @@ Validation: {"scenario":["sim_preview","bin:sim_preview","chronicle::stories::te
 
 If the Game worker already has what it needs to run this test quickly, it
 can try the named check locally. Look for `1 passed`. If it stops with exit
-code 75, the quick check ran out of room to finish: send the same test to
-Validation and report it as pending, not as a failed assertion.
+code 75, the Runner deferred the check. Send the same test to Validation
+and report it as pending, not as a failed assertion.
 
 In the handoff, name the check or scene and say whether it passed, failed,
 or is still pending.
