@@ -37,6 +37,7 @@ Example: the News incident stories for the stalled truck and the missed salt loa
 
 - **Start:** write a scenario file like [`sim_doctor/scenarios/reach-counter-short.json`](../crates/sim_doctor/scenarios/reach-counter-short.json): schema 1, a seed, a resident to follow by exact name, a `D:HH:MM` window and one `stock`, `weather` or `social` condition. The format and its checks live in [`sim_doctor/src/scenario/spec.rs`](../crates/sim_doctor/src/scenario/spec.rs).
 - **Run:** `cargo run --release -p sim_doctor -- --spec crates/sim_doctor/scenarios/reach-counter-short.json` runs the same setup twice, once with your change and once without it. It prints the first difference, which kinds of events changed, and what happened to the resident you followed.
-- **Check:** `cargo test -p sim_doctor --lib scenario::spec::tests::a_reversible_stock_condition_has_a_matched_control -- --exact`.
+- **Watch:** `cargo run --release -p sim_preview -- --scenario crates/sim_doctor/scenarios/reach-counter-short.json` opens the run with your change in Preview; add `--scenario-control` for the run without it. Both open where the window ends, following the resident, and the Log's Scenario section links each difference to its recorded event. [`sim_preview/src/scenario.rs`](../crates/sim_preview/src/scenario.rs) draws it; both tools build the run through `Plan::play`, so the event numbers match.
+- **Check:** `cargo test -p sim_doctor --lib scenario::spec::tests::a_reversible_stock_condition_has_a_matched_control -- --exact`, and `scenario::spec::tests::an_arm_opened_at_the_window_end_holds_the_reported_events` for the Preview side.
 
 To name one of these checks for Validation, see [the testing guide](TESTING.md#naming-a-validation-scenario).

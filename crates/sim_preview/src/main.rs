@@ -43,6 +43,7 @@ mod props;
 mod roof_cutaway;
 mod room_cutaway;
 mod ruins;
+mod scenario;
 mod scene;
 mod services;
 mod smoke;
@@ -222,11 +223,27 @@ fn main() {
             std::process::exit(2);
         }
     };
+    // A scenario file sets its own seed, people and opening minute, and plays
+    // its window before the window opens.
+    let mut scenario_launch = arg_after(&given, "--scenario").map(|path| {
+        let arm = if given.iter().any(|a| a == "--scenario-control") {
+            sim_doctor::scenario::spec::Arm::Control
+        } else {
+            sim_doctor::scenario::spec::Arm::Intervention
+        };
+        let asked = arg_after(&given, "--minute").and_then(|m| m.parse::<u64>().ok());
+        scenario::open(path, arm, asked).unwrap_or_else(|why| {
+            eprintln!("{why}");
+            std::process::exit(2);
+        })
+    });
     let jetty_scene = arg_after(&given, "--capture-jetty-survey");
     let spindle_scene = arg_after(&given, "--capture-spindle-salvage");
     let crowd_scene = arg_after(&given, "--movement-crowd");
     let availability_scene = arg_after(&given, "--service-availability");
-    let seed = if boat_scene.is_some() || crowd_scene.is_some() || availability_scene.is_some() {
+    let seed = if let Some(launch) = &scenario_launch {
+        launch.seed
+    } else if boat_scene.is_some() || crowd_scene.is_some() || availability_scene.is_some() {
         42
     } else if jetty_scene.is_some() || spindle_scene.is_some() {
         988
@@ -237,7 +254,9 @@ fn main() {
     let cart_scene = arg_after(&given, "--cart-assembly");
     let cart_shot = arg_after(&given, "--capture-cart-assembly");
     let mut args = std::env::args();
-    let minute = if args.any(|s| s == "--minute") {
+    let minute = if let Some(launch) = &scenario_launch {
+        launch.minute
+    } else if args.any(|s| s == "--minute") {
         args.next()
             .and_then(|s| s.parse::<u64>().ok())
             .expect("--minute requires a nonnegative integer")
@@ -269,7 +288,14 @@ fn main() {
         .unwrap_or((1440, 900));
     let mut plugins = DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
-            title: format!("Tango / Island survey - Seed {seed}"),
+            title: match scenario::opened() {
+                Some(o) => format!(
+                    "Tango / Scenario {} ({} run) - Seed {seed}",
+                    o.paired.id,
+                    o.arm.name()
+                ),
+                None => format!("Tango / Island survey - Seed {seed}"),
+            },
             resolution: resolution.into(),
             ..default()
         }),
@@ -290,7 +316,9 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let feed = if let Some(shot) =
+    let feed = if let Some(launch) = scenario_launch.take() {
+        Feed::from_ready(seed, launch.sim, launch.tales)
+    } else if let Some(shot) =
         arg_after(&given, "--capture-hydroponics").or_else(|| arg_after(&given, "--hydroponics"))
     {
         hydroponics::feed(seed, shot).unwrap_or_else(|| {
@@ -800,6 +828,7 @@ fn main() {
         quiet_ui: given.iter().any(|a| a == "--watch-mode"),
         ..default()
     };
+    scenario::frame(&mut view, &feed);
     if construction_scene.is_some()
         && let Some(site) = feed.view.construction
     {

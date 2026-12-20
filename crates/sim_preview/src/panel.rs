@@ -2958,6 +2958,7 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
             if let Some(report) = v.story_report {
                 harbor_story_view(ui, v, feed, report);
             }
+            crate::scenario::section(ui, v, feed);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 let matches = |s: &str, q: &str| s.to_lowercase().contains(&q.to_lowercase());
                 for e in &f.events {

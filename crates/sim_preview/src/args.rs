@@ -98,6 +98,9 @@ General flags:
   --movement-crowd PLACE     start at the crowded Reach doorway or landing (cafe, ferry)
   --print-falls              list waterfall and cascade sites with their indices
   --window-size W H          set the window size for matched captures (default 1440 900)
+  --scenario FILE            open a sim_doctor scenario file's intervention run at the end of its
+                             window, following its resident, with the Log showing what differs
+    --scenario-control       open the same file's matched control run instead
 
 Capture flags (save a PNG under target/ and exit):
   --capture                  tour of set views, saved as target/tango-FRAME.png

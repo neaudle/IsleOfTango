@@ -52,6 +52,10 @@ pub struct Spec {
     pub schema: u32,
     /// Short stable name: lower-case letters, digits and dashes.
     pub id: String,
+    /// The story the spec tells, in one plain line, shown when Preview opens
+    /// it. Optional, so files written before it existed still read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub seed: u64,
     #[serde(default = "default_people")]
     pub people: usize,
@@ -173,6 +177,11 @@ impl Spec {
                 "scenario spec id {:?} must be 1-48 lower-case letters, digits or dashes",
                 self.id
             )));
+        }
+        if let Some(title) = &self.title
+            && (title.trim().is_empty() || title.chars().count() > 80)
+        {
+            return bad("title must be 1-80 characters".into());
         }
         if self.seed > MAX_SEED {
             return bad(format!("seed {} is above the limit {MAX_SEED}", self.seed));
@@ -370,10 +379,33 @@ impl Plan {
         Ok(Paired::new(self, control, intervention))
     }
 
-    fn run(&self, intervene: bool) -> Result<Run, Error> {
+    /// The minute Preview opens this scenario at by default: the moment the
+    /// condition is lifted, or the moment it starts when it is never lifted. By
+    /// then every seam has been crossed, so the live world carries on exactly as
+    /// the paired report's run does.
+    pub fn opens_at(&self) -> u64 {
+        self.until.unwrap_or(self.from)
+    }
+
+    /// Builds the seeded world and advances one arm to `end`, crossing the same
+    /// save/restore seams as the paired report. `each` sees the world once before
+    /// the first step and again after every step, so a reader can keep up with
+    /// the event ring. The report and Preview both open a scenario through here,
+    /// so a run opened in Preview is the run the report describes.
+    pub fn play(&self, arm: Arm, end: u64, mut each: impl FnMut(&Sim)) -> Result<Sim, Error> {
+        let intervene = arm == Arm::Intervention;
         let mut sim = Scenario::Baseline.build(self.spec.seed, self.spec.people)?;
-        let mut log = Run::default();
-        log.step(&mut sim, self.from);
+        each(&sim);
+        let step = |sim: &mut Sim, to: u64, each: &mut dyn FnMut(&Sim)| {
+            while sim.state().clock.now < to {
+                sim.advance((sim.state().clock.now + STEP).min(to));
+                each(sim);
+            }
+        };
+        step(&mut sim, self.from.min(end), &mut each);
+        if end < self.from {
+            return Ok(sim);
+        }
         let mut saved = None;
         sim = seam(sim, |state, agents| {
             if intervene {
@@ -381,24 +413,62 @@ impl Plan {
             }
         })?;
         if let Some(until) = self.until {
-            log.step(&mut sim, until);
+            step(&mut sim, until.min(end), &mut each);
+            if end < until {
+                return Ok(sim);
+            }
             sim = seam(sim, |state, agents| {
                 if let Some(saved) = saved.take() {
                     self.lift(saved, state, agents);
                 }
             })?;
         }
-        log.step(&mut sim, self.minutes);
+        step(&mut sim, end, &mut each);
+        Ok(sim)
+    }
+
+    fn run(&self, intervene: bool) -> Result<Run, Error> {
+        let mut log = Run::default();
+        let arm = if intervene {
+            Arm::Intervention
+        } else {
+            Arm::Control
+        };
+        let sim = self.play(arm, self.minutes, |sim| log.read(sim))?;
         let broken: Vec<String> = sim.audit().iter().map(ToString::to_string).collect();
         if !broken.is_empty() {
             return Err(Error(format!(
                 "the {} run broke a world invariant: {}",
-                if intervene { "intervention" } else { "control" },
+                arm.name(),
                 broken.join("; ")
             )));
         }
         log.hash = crate::state_hash(&sim)?;
         Ok(log)
+    }
+}
+
+/// One half of a paired scenario.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Arm {
+    /// The unchanged world crossing the same seams.
+    Control,
+    /// The world with the spec's condition applied for its window.
+    Intervention,
+}
+
+impl Arm {
+    pub fn name(self) -> &'static str {
+        match self {
+            Arm::Control => "control",
+            Arm::Intervention => "intervention",
+        }
+    }
+    pub fn other(self) -> Arm {
+        match self {
+            Arm::Control => Arm::Intervention,
+            Arm::Intervention => Arm::Control,
+        }
     }
 }
 
@@ -429,35 +499,35 @@ impl Line {
 #[derive(Debug, Default)]
 struct Run {
     events: Vec<Line>,
-    next: u64,
+    /// The next event ID to read; unset until the world has been seen once, so
+    /// events recorded while building the world are not counted.
+    next: Option<u64>,
     dropped: u64,
     hash: String,
 }
 
 impl Run {
-    fn step(&mut self, sim: &mut Sim, end: u64) {
-        if self.next == 0 {
-            self.next = sim.state().stats.events + 1;
+    fn read(&mut self, sim: &Sim) {
+        let Some(next) = self.next else {
+            self.next = Some(sim.state().stats.events + 1);
+            return;
+        };
+        let events = &sim.state().events;
+        if let Some(first) = events.front().map(|e| e.id)
+            && first > next
+        {
+            self.dropped += first - next;
         }
-        while sim.state().clock.now < end {
-            sim.advance((sim.state().clock.now + STEP).min(end));
-            let events = &sim.state().events;
-            if let Some(first) = events.front().map(|e| e.id)
-                && first > self.next
-            {
-                self.dropped += first - self.next;
-            }
-            for e in events.iter().filter(|e| e.id >= self.next) {
-                self.events.push(Line {
-                    time: e.time,
-                    id: e.id,
-                    actor: e.actor,
-                    kind: e.kind.clone(),
-                    detail: e.detail.clone(),
-                });
-            }
-            self.next = sim.state().stats.events + 1;
+        for e in events.iter().filter(|e| e.id >= next) {
+            self.events.push(Line {
+                time: e.time,
+                id: e.id,
+                actor: e.actor,
+                kind: e.kind.clone(),
+                detail: e.detail.clone(),
+            });
         }
+        self.next = Some(sim.state().stats.events + 1);
     }
 }
 
@@ -492,6 +562,8 @@ pub struct Divergence {
 pub struct Paired {
     pub schema: u32,
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub seed: u64,
     pub people: usize,
     pub length: String,
@@ -593,6 +665,7 @@ impl Paired {
         Paired {
             schema: SCHEMA,
             id: spec.id.clone(),
+            title: spec.title.clone(),
             seed: spec.seed,
             people: spec.people,
             length: stamp(plan.minutes),
@@ -621,6 +694,9 @@ impl Paired {
             "scenario {} (schema {}): seed {}, {} people, {}",
             self.id, self.schema, self.seed, self.people, self.length
         );
+        if let Some(title) = &self.title {
+            let _ = writeln!(out, "story: {title}");
+        }
         let _ = writeln!(out, "condition: {} from {}", self.condition, self.window);
         let _ = writeln!(
             out,
@@ -777,6 +853,44 @@ mod tests {
         let again = plan.run(false).unwrap();
         assert_eq!(again.hash, paired.control.state_hash);
         assert_ne!(paired.control.state_hash, paired.intervention.state_hash);
+    }
+
+    #[test]
+    fn an_arm_opened_at_the_window_end_holds_the_reported_events() {
+        // Preview opens one arm through `play` at the end of the window. It must
+        // hold the very events the paired report names, under the same IDs, or
+        // the report's links would point at a different world.
+        let mut plan = spec(|_| {}).unwrap();
+        plan.minutes = 900;
+        let paired = plan.compare().unwrap();
+        let divergence = paired.divergence.as_ref().unwrap();
+        for (arm, line, only) in [
+            (
+                Arm::Intervention,
+                &divergence.intervention,
+                &paired.only_intervention,
+            ),
+            (Arm::Control, &divergence.control, &paired.only_control),
+        ] {
+            let mut seen = BTreeMap::new();
+            let sim = plan
+                .play(arm, plan.opens_at(), |sim| {
+                    for e in &sim.state().events {
+                        seen.insert(e.id, (e.time, e.actor, e.kind.clone(), e.detail.clone()));
+                    }
+                })
+                .unwrap();
+            assert_eq!(sim.state().clock.now, plan.opens_at());
+            for l in line.iter().chain(only).filter(|l| l.time < plan.opens_at()) {
+                assert_eq!(
+                    seen.get(&l.id),
+                    Some(&(l.time, l.actor, l.kind.clone(), l.detail.clone())),
+                    "{} run lost event {}",
+                    arm.name(),
+                    l.id
+                );
+            }
+        }
     }
 
     #[test]

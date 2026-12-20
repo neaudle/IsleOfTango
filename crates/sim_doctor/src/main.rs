@@ -27,6 +27,7 @@ control and the same world with its one condition (stock, weather or social) app
 from `from` to `until`. It reports where the two runs diverge, which event kinds
 moved and the followed resident's events only one run recorded, all by event ID.
 --spec takes only --json besides; the file holds the seed, people and length.
+`sim_preview --scenario FILE [--scenario-control]` opens either run in Preview.
 --help or -h prints this help and exits.
 
 Measured: activity budget per activity, per-settlement needs, travel legs, social
@@ -71,6 +72,14 @@ fn run_spec(args: &[String]) -> sim_doctor::Result<ExitCode> {
         );
     } else {
         print!("{}", paired.text());
+        // The same file opens either run in Preview, where the Log, News and
+        // inspector show these events in the live world.
+        println!(
+            "open the intervention in Preview: cargo run --release -p sim_preview -- --scenario {path}"
+        );
+        println!(
+            "open the control in Preview:      cargo run --release -p sim_preview -- --scenario {path} --scenario-control"
+        );
     }
     if paired.control.dropped_events > 0 || paired.intervention.dropped_events > 0 {
         eprintln!("sim_doctor: the paired runs lost events between reads");

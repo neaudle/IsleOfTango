@@ -1007,6 +1007,16 @@ impl Feed {
             sim.advance(minute.min(sim.state().clock.now + 60));
             tales.absorb(&sim);
         }
+        Self::from_ready(seed, sim, tales)
+    }
+
+    /// Starts Preview on a world already advanced to its opening minute, with a
+    /// story cache that read every step of the way there.
+    pub(crate) fn from_ready(
+        seed: u64,
+        mut sim: Sim,
+        mut tales: crate::chronicle::stories::TaleCache,
+    ) -> Self {
         let data = Arc::new(sim.state().data.clone());
         crate::terrain::detail_ports(&data);
         let network = sim.roads().clone();

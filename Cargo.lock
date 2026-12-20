@@ -4582,6 +4582,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "sim_core",
+ "sim_doctor",
 ]
 
 [[package]]

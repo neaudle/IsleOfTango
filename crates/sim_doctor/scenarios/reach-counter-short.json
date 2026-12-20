@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "id": "reach-counter-short",
+  "title": "The Reach counter is empty from breakfast to mid-afternoon",
   "seed": 7,
   "people": 91,
   "length": "1:00:00",

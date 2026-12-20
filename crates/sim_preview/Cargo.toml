@@ -7,6 +7,7 @@ edition="2024"
 rand="0.9"
 rayon="1"
 sim_core={path="../sim_core"}
+sim_doctor={path="../sim_doctor"}
 bevy={version="0.18.1",default-features=false,features=["default_app","std","bevy_winit","multi_threaded","x11","3d_bevy_render","png","jpeg","bevy_gltf","bevy_scene"]}
 bevy_input={version="0.18.1",default-features=false,features=["keyboard","std"]}
 bevy_egui={version="0.39.1",default-features=false,features=["render","default_fonts","manage_clipboard"]}
