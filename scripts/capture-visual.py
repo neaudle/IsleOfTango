@@ -304,7 +304,9 @@ SCENES = {
     "reach-cart-freight-road": (42, 0, ["--capture-cart-assembly", "freight-road"], "resident.png"),
     "reach-cart-freight-joining": (42, 0, ["--capture-cart-assembly", "freight-joining"], "room.png"),
     # Tao Li handling registry drill #21 at the Workshop bench. The cabinet
-    # holds the same drill at minute 2245 and again at minute 2366.
+    # holds the same drill at minute 2245 and again at minute 2366. Its first
+    # capture (at 1aaef28bd427) failed only because every native capture then
+    # crashed building the water pipeline on Metal, fixed by b01ea0a.
     "workshop-drill": (42, 2250, ["--capture-resident", "39", "--close"], "resident.png"),
     # Lost and found handoff: Zoe Hill (resident 48) one minute after taking
     # her reading spectacles out of the Market tool cabinet, where Lin Oka
