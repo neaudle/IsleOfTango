@@ -2,6 +2,14 @@
 
 For routine verification, start with the [build and verification guide](../docs/BUILD.md). The scripts below check replay, trace an archived event, or measure scaling.
 
+## Name a test for Validation
+
+`python scripts/test-path.py FUNCTION_NAME` prints the exact
+`Validation: {"scenario":[...]}` line for a Rust test: crate, target and full
+module path. It reads the source, so nothing is built. See
+[Naming a Validation scenario](../docs/TESTING.md#naming-a-validation-scenario).
+`python -m unittest test_test_path`, run from `scripts/`, checks the resolver.
+
 ## Replay check (Windows)
 
 From the repository root, build the headless runner and then run:
