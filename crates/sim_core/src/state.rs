@@ -848,6 +848,8 @@ pub const SAVE_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct State {
+    #[serde(default, skip_serializing_if = "clinic::Clinic::is_empty")]
+    pub(super) clinic: clinic::Clinic,
     pub surfaces: Vec<Surface>,
     pub resources: Vec<ResourceStock>,
     #[serde(default)]

@@ -243,6 +243,28 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
         let heading = f64::from(std::f32::consts::FRAC_PI_2 - toward.x.atan2(toward.z));
         return Some((at, heading, false));
     }
+    if let Some((point, toward)) = match a.clinic {
+        Some(sim_core::ClinicRole::Desk) => {
+            Some((crate::furniture::CLINIC_DESK - Vec2::Y * 2.5, Vec2::Y))
+        }
+        Some(sim_core::ClinicRole::Seen) => {
+            Some((crate::furniture::CLINIC_DESK + Vec2::Y * 2.5, Vec2::NEG_Y))
+        }
+        Some(sim_core::ClinicRole::Waiting(slot)) => Some((
+            crate::furniture::clinic_chair(slot) + Vec2::X * 1.3,
+            Vec2::X,
+        )),
+        _ => None,
+    } {
+        let q = crate::scene::facing(d, a.room);
+        let at = center(&d.rooms[a.room]) + q * Vec3::new(point.x, 0., point.y);
+        let heading = q * Vec3::new(toward.x, 0., toward.y);
+        return Some((
+            at,
+            f64::from(std::f32::consts::FRAC_PI_2 - heading.x.atan2(heading.z)),
+            false,
+        ));
+    }
     if !at_station(d, a) {
         return None;
     }

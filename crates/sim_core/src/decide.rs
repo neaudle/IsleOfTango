@@ -1382,7 +1382,12 @@ impl Sim {
             if let Some(w) = &mut o.why
                 && o.score != was
             {
-                w.factors.push(("illness".into(), o.score - was));
+                let reason = if a.ill_until > now {
+                    "illness"
+                } else {
+                    "run down"
+                };
+                w.factors.push((reason.into(), o.score - was));
             }
         }
         let before: Vec<i32> = options.iter().map(|o| o.score).collect();

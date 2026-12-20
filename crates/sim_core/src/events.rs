@@ -531,6 +531,7 @@ pub enum Payload {
         item: Id,
         stage: RepairStage,
     },
+    Clinic,
 }
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

@@ -191,6 +191,8 @@ SCENES = {
     "bay-specialty-bakery": (42, 417, ["--capture-room", "bay-bakery"], "room.png"),
     "bay-specialty-market": (42, 6895, ["--capture-room", "bay-market"], "room.png"),
     "bay-specialty-forge": (42, 2299, ["--capture-room", "bay-forge"], "room.png"),
+    "clinic-queue": (42, 0, ["--capture-clinic", "queue"], "room.png"),
+    "clinic-closed": (42, 0, ["--capture-clinic", "closed"], "room.png"),
     "bench-lesson": (42, 3410, ["--capture-bench-lesson"], "room.png"),
     # Tao Li handling registry drill #21 at the Workshop bench. The cabinet
     # holds the same drill at minute 2245 and again at minute 2366.

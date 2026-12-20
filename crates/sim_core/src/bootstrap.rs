@@ -403,6 +403,7 @@ impl Sim {
         }
         (
             State {
+                clinic: Default::default(),
                 surfaces: vec![],
                 resources: data
                     .resources

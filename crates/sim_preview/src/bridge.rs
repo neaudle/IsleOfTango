@@ -15,6 +15,7 @@ pub enum Cmd {
     Select(Id),
 }
 pub struct Pose {
+    pub clinic: Option<sim_core::ClinicRole>,
     pub seat: Option<usize>,
     pub potluck_place: Option<usize>,
     pub potluck_portions: usize,
@@ -81,6 +82,7 @@ pub struct BayCargo {
 }
 
 pub struct Frame {
+    pub clinic: Option<sim_core::ClinicStatus>,
     pub drainage: Arc<sim_core::geography::Drainage>,
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
@@ -343,6 +345,7 @@ impl Frame {
                 });
                 let potluck_portions = s.potluck_portions(p.id);
                 Pose {
+                    clinic: s.clinic_role(p.id),
                     potluck_portions,
                     room: a.room,
                     seat: a.seat,
@@ -467,6 +470,7 @@ impl Frame {
             }
         }
         Self {
+            clinic: s.clinic_status(),
             drainage: s.drainage().clone(),
             surfaces: s.state().surfaces.clone(),
             seas: (0..s.state().data.landmarks.len())

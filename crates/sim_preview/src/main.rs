@@ -269,6 +269,30 @@ fn main() {
         let sim = sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control");
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
+    } else if let Some(stage) = arg_after(&given, "--capture-clinic") {
+        let mut sim = sim_core::Sim::clinic_scene(seed, stage == "closed");
+        let start = sim.state().clock.now;
+        let mut found = false;
+        for now in start + 1..12 * 60 {
+            sim.advance(now);
+            let clinic = sim.clinic_status().expect("Reach Clinic");
+            found = match stage {
+                "queue" => clinic.staffed && clinic.seen.is_some() && !clinic.waiting.is_empty(),
+                "closed" => clinic
+                    .latest
+                    .is_some_and(|line| line.contains("Uma is away sick")),
+                _ => false,
+            };
+            if found {
+                break;
+            }
+        }
+        if !found {
+            eprintln!("Clinic scene {stage} was not reached");
+            std::process::exit(1);
+        }
+        let minute = sim.state().clock.now;
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(crew) = arg_after(&given, "--capture-gangway") {
         let (mut state, mut agents) = sim_core::Sim::initial_state(seed, sim_core::VILLAGE);
         if crew == "missing-part" {
@@ -1305,7 +1329,11 @@ fn capture(
                 .filter(|&i| i < feed.data.rooms.len())
                 .or_else(|| feed.data.rooms.iter().position(|room| room.key == s))
         })
-        .or_else(|| bench_learner.map(|i| feed.view.poses[i].room));
+        .or_else(|| bench_learner.map(|i| feed.view.poses[i].room))
+        .or_else(|| {
+            arg_after(&args, "--capture-clinic")?;
+            feed.view.clinic.as_ref().map(|clinic| clinic.room)
+        });
     let mut town: Vec<f32> = args
         .iter()
         .skip_while(|s| *s != "--capture-town")
@@ -1414,8 +1442,12 @@ fn capture(
                 .and_then(|i| activity::station(&feed, i).map(|(at, _, _)| at))
                 .unwrap_or_else(|| center(&feed.data.rooms[j]));
             v.focus = v.aim;
-            v.zoom = 22.;
-            v.span = 22.;
+            v.zoom = if arg_after(&args, "--capture-clinic").is_some() {
+                37.
+            } else {
+                22.
+            };
+            v.span = v.zoom;
             v.tilt = 0.55;
             v.yaw = feed.data.yaw(j) as f32 + 0.5;
             v.floor = 0;

@@ -5,6 +5,7 @@ mod affairs;
 mod boat_assist;
 mod bootstrap;
 mod chores;
+mod clinic;
 pub mod community;
 mod conditions;
 mod content;
@@ -60,6 +61,7 @@ mod workshop;
 mod tests;
 
 pub use access::Entry;
+pub use clinic::{CLINIC_WAITING_PLACES, ClinicRole, ClinicStatus};
 pub use conditions::{Precip, Visibility};
 pub use content::*;
 pub use events::{Aid, ChoreStage, Event, Outcome, Over, Payload, RepairStage, Supply};
@@ -141,6 +143,7 @@ pub struct Sim {
     drainage: std::sync::Arc<geography::Drainage>,
     /// Regional roads derived from relief; rebuilt on restore, never saved.
     network: std::sync::Arc<geography::network::RoadNetwork>,
+    clinic_nurse: Option<Id>,
     surge_site: Option<surge::SurgeSite>,
     trade_sites: Vec<second_trade::TradeSite>,
     fetch: Vec<Option<[u32; 8]>>,
@@ -246,7 +249,8 @@ impl Sim {
             }
             let t = std::time::Instant::now();
             for &i in &batch {
-                self.finish(i)
+                self.finish(i);
+                self.finish_clinic(i);
             }
             for &i in &batch {
                 if self.get(i).started_talk {
@@ -265,6 +269,7 @@ impl Sim {
                 batch.retain(|&i| !self.return_potluck_favor(i));
             }
             batch.retain(|&i| !self.work_surge(i));
+            batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.consider_room_move(i));
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();

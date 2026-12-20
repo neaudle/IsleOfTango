@@ -21,6 +21,7 @@ pub enum Kind<'a> {
     },
     Public,
     Repair,
+    Clinic,
 }
 
 pub fn kind(d: &Content, j: usize) -> Kind<'_> {
@@ -36,6 +37,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::Home(&r.beds)
     } else if r.key == "reach-repair-room" {
         Kind::Repair
+    } else if r.key == "reach-clinic" {
+        Kind::Clinic
     } else {
         Kind::Public
     }
@@ -107,6 +110,12 @@ pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
 pub const CHAIR_CUSHION: f32 = 0.575;
 
 pub const COUNTER: Vec2 = Vec2::new(8., 6.);
+
+pub const CLINIC_DESK: Vec2 = Vec2::new(6., -2.);
+
+pub fn clinic_chair(slot: usize) -> Vec2 {
+    Vec2::new(-8., 1. + slot as f32 * 4.)
+}
 
 pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
     use Item::*;
@@ -191,6 +200,16 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                     group(Vec2::new(col, row), six, facing);
                     seats += if six { 6 } else { 4 };
                 }
+            }
+        }
+        Kind::Clinic => {
+            put(Table(1.7), CLINIC_DESK, Vec2::Y);
+            for slot in 0..sim_core::CLINIC_WAITING_PLACES {
+                put(Chair, clinic_chair(slot), Vec2::NEG_X);
+            }
+            put(Shelf, Vec2::new(13., -6.), Vec2::NEG_X);
+            for i in 0..BENCHES {
+                put(Bench, Vec2::new(bench_x(i), -size.y * 0.38), Vec2::Y);
             }
         }
         Kind::Public | Kind::Repair => {

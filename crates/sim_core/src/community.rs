@@ -242,7 +242,7 @@ impl Sim {
     /// The ill rest at home: sleep, a meal and rest are all that are worth
     /// anything, and no shift or outing is.
     pub(super) fn heed_illness(&self, i: Id, options: &mut [Plan]) {
-        if self.get(i).ill_until <= self.s.clock.now {
+        if self.get(i).ill_until <= self.s.clock.now && !self.clinic_recovery_pending(i) {
             return;
         }
         let home = self.s.data.people[i].home;

@@ -1311,7 +1311,8 @@ pub fn panel(
                 None
             }
         });
-        if let Some(status) = assist
+        let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
+        if let Some(status) = assist.or(clinic_caption)
             && !overlays[2]
             && v.span < 120.
             && painter.clip_rect().contains(c)
@@ -1339,7 +1340,8 @@ pub fn panel(
                     .flatten()
             })
             .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten());
-        let marked = caption.is_some() || assist.is_some();
+        let marked =
+            caption.is_some() || assist.is_some() || (clinic_caption.is_some() && v.span < 120.);
         if let Some((load, leg)) = caption {
             supply = Some((c, format!("{}\n{load}\n{leg}", d.people[i].name)));
         }
@@ -1744,6 +1746,23 @@ let room = match v.peek {
 };
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
+if let Some(clinic) = f.clinic.as_ref().filter(|clinic| clinic.room == j) {
+    match clinic.available {
+        Ok(()) => ui.colored_label(MINT, "Open for drop-ins"),
+        Err(reason) => ui.colored_label(GOLD, format!("No new visits · {reason}")),
+    };
+    ui.label("Morning shift · 08:00–12:00");
+    if clinic.staffed {
+        ui.label(format!("{} is on duty", d.people[clinic.nurse].name));
+    }
+    ui.label(format!(
+        "{} of {} waiting places in use · {} fresh linens",
+        clinic.waiting.len(), sim_core::CLINIC_WAITING_PLACES, clinic.linens,
+    ));
+    if let Some(latest) = &clinic.latest {
+        ui.label(latest);
+    }
+}
 if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
     if counter.bags == 0 {
         ui.colored_label(GOLD, "Salt counter closed · shelf empty");
@@ -1836,7 +1855,9 @@ for (i, verb, peer) in moments {
             if ui.link(&d.people[other].name).clicked() { select(v, feed, other); }
         }
         let pose = &f.poses[i];
-        if let Some(duty) = pose.duty.and_then(|duty| d.duties.get(duty)) {
+        if let Some(role) = pose.clinic {
+            ui.label(role.caption());
+        } else if let Some(duty) = pose.duty.and_then(|duty| d.duties.get(duty)) {
             ui.label("is working:");
             ui.label(&duty.name);
         } else if pose.act == Act::Personal
@@ -1890,6 +1911,8 @@ let supply = supply_caption(d, f, &feed.fleet, i);
 let activity = if let Some((load, leg)) = &supply {
     ui.colored_label(GOLD, load);
     format!("{leg} · {left} min left")
+} else if let Some(role) = f.poses[i].clinic {
+    ui.colored_label(MINT, role.caption());
 } else if let Some(lesson) = f.poses[i].chisel_lesson {
     format!("{} · {left} min left", lesson.caption(d))
 } else {
