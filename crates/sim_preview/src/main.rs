@@ -12,6 +12,7 @@ mod ferry;
 mod figure;
 mod finder;
 mod furniture;
+mod gait;
 mod goods;
 mod hand_objects;
 mod household_goods;
@@ -866,10 +867,14 @@ fn capture(
         exit.write(AppExit::Success);
     }
     // `--sequence` follows the `--capture-resident` resident for a short run at
-    // 20x and saves a frame every ten, to judge motion that a still cannot.
+    // 20x by default and saves a frame every twelve, to judge cadence.
     if resident.is_some() && args.iter().any(|s| s == "--sequence") {
         if *frame == 2 {
-            let _ = feed.input.try_send(Cmd::Rate(20));
+            let speed = arg_after(&args, "--sequence-speed")
+                .and_then(|s| s.parse::<u32>().ok())
+                .filter(|rate| (1..=1000).contains(rate))
+                .unwrap_or(20);
+            let _ = feed.input.try_send(Cmd::Rate(speed));
         }
         if *frame >= 20 && *frame % 12 == 0 && *frame <= 120 {
             commands
@@ -1799,6 +1804,7 @@ fn animate(
     feed: Res<Feed>,
     mut poses: Local<Vec<(Vec3, Option<f64>, bool)>>,
     mut walk: ResMut<activity::Walking>,
+    mut cursors: Local<Vec<gait::Cursor>>,
     v: Res<View>,
     cast: Option<Res<cast::Scales>>,
     mut people: Query<(&Figure, &mut Transform, &mut Visibility), Without<Part>>,
@@ -1852,6 +1858,23 @@ fn animate(
     }
     walk.0.clear();
     walk.0.extend(poses.iter().map(|p| p.2));
+    walk.1.clear();
+    cursors.resize(poses.len(), gait::Cursor::default());
+    for (i, (at, _, walking)) in poses.iter().copied().enumerate() {
+        let base = cast.as_ref().and_then(|c| c.0[i]).unwrap_or_else(|| {
+            let p = &d.people[i];
+            if p.machine.is_some() {
+                4.
+            } else if p.body == 0 {
+                1.
+            } else {
+                1.24
+            }
+        });
+        let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
+        walk.1
+            .push(cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, base));
+    }
     for (Figure(i), mut tr, mut vis) in &mut people {
         let i = *i;
         let a = &feed.view.poses[i];
@@ -1872,19 +1895,11 @@ fn animate(
             // Standing about, a resident glances around rather than staring one way.
             i as f32 * 1.71 + (now * 0.35 + i as f32 * 2.3).sin() * 0.55
         };
-        let wave = (now * 11. + i as f32).sin();
         let p_ = &d.people[i];
         let modelled = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten());
-        let sunbeam = modelled.is_some() && cast::is_sunbeam(p_);
         let relay = modelled.is_some() && cast::is_relay_crawler(p_);
         let (pitch, h) = match a.act {
-            _ if relay => (0.0, 0.0),
-            _ if walking && sunbeam => (
-                0.0,
-                activity::sunbeam_step_lift(activity::sunbeam_step(now, i) * 0.30)
-                    * modelled.unwrap_or(1.0),
-            ),
-            _ if walking => (0.05, wave.abs() * 0.07),
+            _ if relay || walking => (0.0, 0.0),
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
             Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
@@ -1926,19 +1941,19 @@ fn animate(
     }
     for (l, mut tr) in &mut limbs {
         let a = &feed.view.poses[l.0];
-        let modelled = cast.as_ref().is_some_and(|c| c.0[l.0].is_some());
-        if modelled && cast::is_relay_crawler(&d.people[l.0]) {
-            let (angle, lift) = cast::relay_stride(poses[l.0].2, now * 7.5, l.1);
+        if poses[l.0].2 {
+            let (angle, lift) = walk.1[l.0].foot(l.1);
             tr.rotation = Quat::from_rotation_x(angle);
             tr.translation.y = 0.7 - 0.35 * angle.cos() + lift;
             tr.translation.z = -0.35 * angle.sin();
             continue;
         }
         let angle = match a.act {
-            _ if poses[l.0].2 && cast::is_sunbeam(&d.people[l.0]) => {
-                l.1 * activity::sunbeam_step(now, l.0) * 0.30
+            _ if cast.as_ref().is_some_and(|c| c.0[l.0].is_some())
+                && cast::is_relay_crawler(&d.people[l.0]) =>
+            {
+                0.
             }
-            _ if poses[l.0].2 => l.1 * (now * 11.).sin() * 0.62,
             Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat | Act::Rest => -1.32,
             _ => 0.,

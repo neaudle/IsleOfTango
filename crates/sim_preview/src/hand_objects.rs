@@ -188,7 +188,7 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
         .position(|p| p.name == "Kit Snow")
         .unwrap();
     let mut app = App::new();
-    app.insert_resource(Walking(vec![false; feed.data.people.len()]))
+    app.insert_resource(Walking(vec![false; feed.data.people.len()], Vec::new()))
         .insert_resource(feed)
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<StandardMaterial>>()

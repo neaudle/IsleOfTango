@@ -313,6 +313,7 @@ pub(crate) fn sunbeam_step(now: f32, id: usize) -> f32 {
 
 /// The modeled heel/toe plane, relative to its 1.16 m hip in authoring
 /// units. Lift just enough to plant the lower foot instead of bobbing.
+#[cfg(test)]
 pub(crate) fn sunbeam_step_lift(angle: f32) -> f32 {
     let (sin, cos) = angle.abs().sin_cos();
     (0.40 * sin - 1.16 * (1.0 - cos)).max(0.0)
@@ -423,6 +424,8 @@ pub fn swing(
             } else {
                 0.0
             }
+        } else if w && (*side < 0. || grip_pose(d, a, w).is_none()) {
+            walking.1.get(*i).map_or(0., |phase| phase.arm(*side))
         } else {
             arm(d, a, *i, *side, w, now)
         };
@@ -441,7 +444,7 @@ pub fn swing(
 
 /// Which residents the movement system found walking this frame.
 #[derive(Resource, Default)]
-pub struct Walking(pub Vec<bool>);
+pub struct Walking(pub Vec<bool>, pub(crate) Vec<crate::gait::Frame>);
 
 pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visibility)>) {
     let raining = crate::ambient::raining(&feed.view);

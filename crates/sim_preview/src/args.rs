@@ -102,7 +102,8 @@ Capture flags (save a PNG under target/ and exit):
   --capture-resident N       follow resident N (target/resident.png)
     --close                  close-up camera at eye level
     --behind                 with --close, look from behind the resident
-    --sequence               save a frame every 12 at 20x speed (target/seq-NNN.png)
+    --sequence               save a frame every 12 (target/seq-NNN.png)
+    --sequence-speed N       use N× speed for that capture (default 20)
   --capture-harbor           the harbour (target/harbor.png)
   --capture-roads            top-down road map (target/roads.png)
   --capture-chart            the island chart (target/chart.png)

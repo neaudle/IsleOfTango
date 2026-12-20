@@ -1490,7 +1490,8 @@ pub fn setup(
         shrub: Some(mat(0x70834b)),
     });
     commands.insert_resource(crate::ambient::PineMesh(pine.clone()));
-    let mut cast_scales = crate::cast::Scales(vec![None; d.people.len()]);
+    let mut cast_scales =
+        crate::cast::Scales(vec![None; d.people.len()], vec![0.7; d.people.len()]);
     let use_cast = crate::cast::enabled();
     // Keep activity visible without putting each resident on a solid platform.
     let marker = meshes.add(Annulus::new(0.49, 0.62));
@@ -1524,6 +1525,11 @@ pub fn setup(
                 &dress,
             );
             cast_scales.0[p.id] = Some(scale);
+            cast_scales.1[p.id] = design
+                .parts
+                .iter()
+                .find(|part| matches!(part.role, crate::cast::Role::Leg(_)))
+                .map_or(0.7, |part| part.pivot[1]);
             // What the resident carries, placed against this design's back
             // and hip, and the tools in its right hand.
             let [sx, sy, sz] = design.shoulder();

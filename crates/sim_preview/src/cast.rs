@@ -60,11 +60,10 @@ impl Design {
 
 pub(crate) use crate::cast_data::DESIGNS;
 
-/// The scale each resident's modelled design is drawn at, by resident id;
-/// `None` for a block figure. `animate` reads it for the camera-distance
-/// growth it applies to every resident.
+/// Base world scale and local hip height by resident id, before any
+/// overview-only enlargement. A missing scale denotes a block figure.
 #[derive(Resource, Default)]
-pub struct Scales(pub Vec<Option<f32>>);
+pub struct Scales(pub Vec<Option<f32>>, pub Vec<f32>);
 
 /// How tall the named machine designs stand in the world, crest tip included.
 /// These match the block figures they replace (drawn at scale 4 on builds
@@ -129,20 +128,6 @@ pub(crate) fn is_relay_crawler(person: &sim_core::Person) -> bool {
         .machine
         .as_ref()
         .is_some_and(|m| m.platform == "relay crawler")
-}
-
-pub(crate) fn relay_stride(walking: bool, phase: f32, diagonal: f32) -> (f32, f32) {
-    if !walking {
-        return (0.0, 0.0);
-    }
-    let swing = phase.sin() * diagonal;
-    let angle = 0.23 * swing;
-    // One diagonal lifts while its partner is planted. A small clearance
-    // allowance covers the modeled foot's length during the rigid swing.
-    (
-        angle,
-        0.14 * (phase.cos() * diagonal).max(0.0) + 0.1 * angle.abs(),
-    )
 }
 
 fn path(key: &str) -> String {
@@ -506,11 +491,6 @@ mod tests {
             && p.pivot[2] < -0.3
             && p.paint.contains(&Paint::Hex(0x52cabc))));
         assert!(d.triangles < 3400);
-        assert_eq!(relay_stride(false, 2.0, 1.0), (0., 0.));
-        let (front_left, lift_left) = relay_stride(true, 0.4, 1.0);
-        let (front_right, lift_right) = relay_stride(true, 0.4, -1.0);
-        assert!((front_left + front_right).abs() < 1e-6);
-        assert!(lift_left > lift_right);
     }
 
     #[test]
