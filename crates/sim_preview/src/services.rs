@@ -18,7 +18,10 @@ pub(crate) struct Body(ServiceRole);
 #[derive(Component)]
 pub(crate) struct Seat(usize);
 #[derive(Component)]
-pub(crate) struct Load(Gear);
+pub(crate) enum Load {
+    Gear(Gear),
+    BoardingLamp,
+}
 #[derive(Component)]
 pub(crate) struct Barrier;
 
@@ -75,6 +78,11 @@ pub(crate) fn build(
     let rubber = materials.add(color(0x24282a));
     let skin = materials.add(color(0xd9a77c));
     let red = materials.add(color(0xc0392b));
+    let boarding_lamp = materials.add(StandardMaterial {
+        base_color: crate::style::raw(0xffcf79),
+        unlit: true,
+        ..default()
+    });
     let timber = materials.add(color(0x8a6a45));
     let stripe = materials.add(color(0xf4f1e8));
     for role in [ServiceRole::Shuttle, ServiceRole::Works, ServiceRole::Care] {
@@ -91,9 +99,23 @@ pub(crate) fn build(
                         Visibility::Hidden,
                     ));
                 }
+                if role == ServiceRole::Shuttle {
+                    // A steady amber stripe on each side of the front roof lip,
+                    // visible from the curb and from the ordinary overhead view.
+                    for side in [-1., 1.] {
+                        v.spawn((
+                            Load::BoardingLamp,
+                            Mesh3d(block.clone()),
+                            MeshMaterial3d(boarding_lamp.clone()),
+                            Transform::from_xyz(side, 2.20, 1.72)
+                                .with_scale(Vec3::new(0.09, 0.16, 0.78)),
+                            Visibility::Hidden,
+                        ));
+                    }
+                }
                 if role == ServiceRole::Works {
                     v.spawn((
-                        Load(Gear::SparePole),
+                        Load::Gear(Gear::SparePole),
                         Mesh3d(pole.clone()),
                         MeshMaterial3d(timber.clone()),
                         Transform::from_translation(POLE_AT)
@@ -102,7 +124,7 @@ pub(crate) fn build(
                         Visibility::Hidden,
                     ));
                     v.spawn((
-                        Load(Gear::Toolbox),
+                        Load::Gear(Gear::Toolbox),
                         Mesh3d(block.clone()),
                         MeshMaterial3d(red.clone()),
                         Transform::from_translation(TOOLBOX_AT).with_scale(TOOLBOX),
@@ -220,6 +242,14 @@ pub(crate) fn ride_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bool)>
     Some((at, Some(heading), false))
 }
 
+// Only light the shuttle for a real upcoming departure with someone waiting.
+fn boarding(v: &ServiceVehicle, minute: u64, at_stop: impl Fn(Id) -> bool) -> bool {
+    v.role == ServiceRole::Shuttle
+        && v.moving_to.is_none()
+        && v.depart.is_some_and(|depart| minute < depart)
+        && v.riders.iter().any(|r| !r.2 && at_stop(r.0))
+}
+
 type SeatQuery<'w, 's> = Query<
     'w,
     's,
@@ -272,7 +302,15 @@ pub(crate) fn update(
                 };
             }
             if let Ok((load, mut seen)) = loads.get_mut(child) {
-                *seen = if v.gear.contains(&load.0) {
+                let show = match load {
+                    Load::Gear(gear) => v.gear.contains(gear),
+                    Load::BoardingLamp => boarding(v, frame.minute, |i| {
+                        frame.poses.get(i).is_some_and(|rider| {
+                            rider.room == v.at && rider.act == sim_core::Act::Wait
+                        })
+                    }),
+                };
+                *seen = if show {
                     Visibility::Inherited
                 } else {
                     Visibility::Hidden
@@ -402,4 +440,37 @@ pub(crate) fn capture_driver(f: &Frame, stage: &str) -> Option<Id> {
         _ => ServiceRole::Shuttle,
     };
     f.services.iter().find(|v| v.role == role)?.driver
+}
+
+#[cfg(test)]
+mod boarding_tests {
+    use super::*;
+
+    #[test]
+    fn shuttle_lamp_only_lights_for_waiting_riders_before_departure() {
+        let mut vehicle = ServiceVehicle {
+            role: ServiceRole::Shuttle,
+            at: 1,
+            from: 1,
+            moving_to: None,
+            driver: Some(2),
+            crew: vec![],
+            riders: vec![],
+            gear: vec![],
+            goal: Some(3),
+            depart: Some(120),
+            status: String::new(),
+        };
+        let at_stop = |id| id == 4;
+        assert!(!boarding(&vehicle, 119, at_stop));
+        vehicle.riders.push((4, 3, false));
+        assert!(!boarding(&vehicle, 119, |_| false));
+        assert!(boarding(&vehicle, 119, at_stop));
+        assert!(!boarding(&vehicle, 120, at_stop));
+        vehicle.moving_to = Some(3);
+        assert!(!boarding(&vehicle, 119, at_stop));
+        vehicle.moving_to = None;
+        vehicle.riders[0].2 = true;
+        assert!(!boarding(&vehicle, 119, at_stop));
+    }
 }
