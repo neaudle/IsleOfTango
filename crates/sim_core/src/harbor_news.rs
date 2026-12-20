@@ -151,6 +151,13 @@ impl Sim {
         for p in [w, l] {
             self.stage_at(p, venue);
         }
+        // `talk` runs for a speaker the clock has already popped: it takes
+        // only the listener's entry off the queue and reschedules both. Pop
+        // the witness the same way, or a help (30 minutes, like the staged
+        // rest) schedules the same (minute, id) twice and a plain talk leaves
+        // the witness queued twice.
+        let end = self.get(w).end;
+        assert!(self.s.clock.queue.remove(&(end, w)));
         self.talk(w, l);
         self.get(l)
             .harbor_account
@@ -161,6 +168,11 @@ impl Sim {
     /// Put a resident at rest in `room`, free to talk, for a staged scene.
     fn stage_at(&mut self, p: Id, room: Id) {
         let now = self.s.clock.now;
+        // Leave whatever they were doing as an interruption would: a chore
+        // keeps what was done, and a packed meal not yet eaten stays in the
+        // bag (a resting resident holding `packed` is not a valid save).
+        self.break_off(p);
+        self.edit(p).packed = None;
         let (old, end, seated) = {
             let a = self.get(p);
             (a.room, a.end, a.seat.is_some())

@@ -456,7 +456,9 @@ impl Sim {
             .set::<Defects>(boat, |d| d.0.retain(|&f| f != (fault, at)));
         self.s.stats.mended += 1;
     }
-    /// A boat that lies at this mooring and wants a hand.
+    /// A boat that lies at this mooring and wants a hand. A boat someone is
+    /// already mending on a friend's word is theirs to finish: the crew does
+    /// not take the fault out from under them.
     fn needing_care(&self, room: Id) -> Option<u32> {
         self.things.serials().into_iter().find(|&s| {
             let r = self.things.record(s).unwrap();
@@ -465,6 +467,10 @@ impl Sim {
                 && r.place == Place::Room(room)
                 && r.user.is_none()
                 && (!r.defects.is_empty() || r.left * 10 < kind.durability * 7)
+                && !self
+                    .agents
+                    .iter()
+                    .any(|a| a.act == MendBoat && a.harbor_account.is_some_and(|h| h.boat == s))
         })
     }
     pub(super) fn boats_need_tending(&self, room: Id) -> bool {
