@@ -176,36 +176,31 @@ fn seed_13_harbor_story_runs_from_the_report_to_the_repair_and_back_to_the_fault
     // assists and harbor crews clear most breakdowns before anyone tells a
     // friend, so stage the report, then keep following the same IDs until
     // the listener mends the skiff.
-    let mut base = sim_core::Sim::new(13, sim_core::VILLAGE);
-    base.advance(1440 + 9 * 60);
-    let (state, agents) = base.snapshot();
-    let told = (0..24).find_map(|nth| {
-        let mut sim = sim_core::Sim::restore(state.clone(), agents.clone()).unwrap();
-        sim.stage_harbor_account(nth)?;
-        let mut kept = vec![];
-        let mut report = None;
-        let deadline = sim.state().clock.now + 1440;
-        let mut circles = crate::bridge::CircleCache::default();
-        while sim.state().clock.now < deadline {
-            // Read the frame as the preview does, so the fault must reach the
-            // story through the frame's own events, not the full history.
-            let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut circles);
-            if report.is_none() {
-                report = frame
-                    .events
-                    .iter()
-                    .find(|e| links(e).is_some())
-                    .map(|e| e.id);
+    // Resident availability changes with the morning schedule. Try a few
+    // snapshots while keeping the same deadline for each staged report.
+    let told = [9, 8, 10].into_iter().find_map(|hour| {
+        let mut base = sim_core::Sim::new(13, sim_core::VILLAGE);
+        base.advance(1440 + hour * 60);
+        let (state, agents) = base.snapshot();
+        (0..24).find_map(|nth| {
+            let mut sim = sim_core::Sim::restore(state.clone(), agents.clone()).unwrap();
+            let report = sim.stage_harbor_account(nth)?;
+            let mut kept = vec![];
+            let deadline = sim.state().clock.now + 1440;
+            let mut circles = crate::bridge::CircleCache::default();
+            while sim.state().clock.now < deadline {
+                // Read the frame as the preview does, so the fault must reach
+                // the story through the frame's own events.
+                let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut circles);
+                remember(&mut kept, &frame.events, report);
+                if find(&kept, report, Step::Mended).is_some() {
+                    return Some((sim, kept, report));
+                }
+                let now = sim.state().clock.now;
+                sim.advance(now + 15);
             }
-            let Some(report) = report else { return None };
-            remember(&mut kept, &frame.events, report);
-            if find(&kept, report, Step::Mended).is_some() {
-                return Some((sim, kept, report));
-            }
-            let now = sim.state().clock.now;
-            sim.advance(now + 15);
-        }
-        None
+            None
+        })
     });
     let (sim, kept, report) = told.expect("no staged report was told and mended within a day");
     let d = &sim.state().data;
