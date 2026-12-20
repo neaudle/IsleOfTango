@@ -1170,22 +1170,24 @@ def tanny():
             color=frame if k in (0,11) else shell
             head["f"].append(([a[k],a[n],b[n],b[k]],color))
     head["f"].append((loops[-1],shell))
-    # The roof is a low armored plate, not a dome. Its front bevel
-    # meets the beak shoulder without editing the approved beak mesh.
+    # Shallow crown with a rounded-off shoulder under the solar blades.
+    # Keep the approved beak mesh and the lower visor mounting line.
     roof=[(-.087,.127,-.188),(.087,.127,-.188),(.133,.127,-.125),
           (.136,.127,.006),(.111,.122,.083),(.074,.107,.126),
           (-.074,.107,.126),(-.111,.122,.083),(-.136,.127,.006),
           (-.133,.127,-.125)]
     rim=[(x*1.07,y-.045,z+.008) for x,y,z in roof]
-    f.slab("head",[hc+V(v) for v in roof],(0,.014,0),violet,solar,solar,"head")
-    for i,(a,b) in enumerate(zip(roof,roof[1:]+roof[:1])):
-        k=(i+1)%len(roof)
-        f.slab("head",[hc+V(v) for v in (a,b,rim[k],rim[i])],
-               (0,.008,0),violet,solar,solar,"head")
+    crown=[(x*.71,y+.026,(z+.032)*.75-.032) for x,y,z in roof]
+    f.slab("head",[hc+V(v) for v in crown],(0,.009,0),violet,solar,solar,"head")
+    for row,upper in ((rim,roof),(roof,crown)):
+        for i,(a,b) in enumerate(zip(row,row[1:]+row[:1])):
+            k=(i+1)%len(row)
+            f.slab("head",[hc+V(v) for v in (a,b,upper[k],upper[i])],
+                   (0,.007,0),violet,solar,solar,"head")
 
     # A continuous unlit smoked visor wraps around the beak root.
     # The lens is distinct from the black beak but has no eye graphics.
-    glass="hex:20565b"
+    visor_opaque="hex:20565b"
     visor=[(-.143,.080,-.085),(-.142,.086,-.019),(-.134,.080,.057),
            (-.113,.073,.117),(-.079,.075,.151),(-.037,.073,.137),
            (0,.072,.135),(.037,.073,.137),(.079,.075,.151),
@@ -1198,7 +1200,7 @@ def tanny():
         al,bl=chin(a),chin(b)
         outward=V((a[0]+b[0],0,.090)).normalized()
         f.slab("head",[hc+V(v) for v in (a,al,bl,b)],outward*.012,
-               glass,shell,frame,"head")
+               visor_opaque,shell,frame,"head")
         f.slab("head",[hc+V(v)+outward*.009 for v in
                        (al,bl,(bl[0],bl[1]+.008,bl[2]),(al[0],al[1]+.008,al[2]))],
                outward*.006,jade,frame,frame,"head")
@@ -1239,26 +1241,38 @@ def tanny():
             pts=(p-w*.55,p+w*.55,p+w*.55+d*.012,p-w*.55+d*.012)
             mesh["f"].append(([f._vert(mesh,v,"head") for v in pts],edge))
 
+    # Shingle the leaves from the visor back. Successive hinges are
+    # staggered, with the rear edge of each leaf covering the next root.
     for side in (-1,1):
-        veil(side*.134,-.082,side,0,.348,.041,.037)
-        veil(side*.137,-.177,side,-.28,.455,.047,.079)
-        veil(side*.104,-.253,side*.66,-.75,.398,.047,.061)
-    veil(0,-.291,0,-1,.420,.048,.044)
+        for x,z,nx,nz,length,width,flare in (
+            (.138,.048,1,.11,.417,.066,.130),
+            (.151,-.024,1,.02,.499,.073,.127),
+            (.169,-.098,1,-.11,.527,.077,.109),
+            (.170,-.175,.94,-.34,.506,.078,.097),
+            (.129,-.248,.68,-.74,.481,.073,.085),
+            (.064,-.290,.31,-.95,.495,.062,.080),
+        ):
+            veil(side*x,z,side*nx,nz,length,width,flare)
+    veil(0,-.290,0,-1,.515,.065,.087)
 
-    f.bone("crest",hc+V((0,.136,-.125)),hc+V((0,.36,-.49)),"head")
-    for x,dy,dz,length in ((-.101,.17,-.97,.47),(0,.53,-.85,.58),(.101,.28,-.95,.51)):
-        b=hc+V((x,.145,-.145))
+    f.bone("crest",hc+V((0,.153,-.055)),hc+V((0,.36,-.45)),"head")
+    f.box("head",hc+V((0,.148,-.071)),(0,0,.113),(0,.013,0),
+          (.025,0,0),frame,solar,"crest")
+    for z,y,dy,dz,length in ((.041,.149,.74,-.67,.47),
+                             (-.072,.163,.45,-.89,.48),
+                             (-.183,.137,.22,-.98,.48)):
+        b=hc+V((0,y,z))
         # Each crown blade lies in a fore-aft plane: only the narrow
         # thickness is visible head-on; the solar cells face out sideways.
         d=V((0,dy,dz)).normalized()*length
-        w=V((0,-d.z,d.y)).normalized()*.061
-        n=V((-1 if x<0 else 1,0,0))*.014
-        f.slab("head",[b-w,b+w,b+d*.74+w*.83,b+d+w*.26,b+d*.78-w*.67],
+        w=V((0,-d.z,d.y)).normalized()*.047
+        n=V((1,0,0))*.014
+        f.slab("head",[b-w*.30,b+w*.35,b+d*.72+w*.88,b+d+w*.24,b+d*.78-w*.67],
                n,violet,solar,mint,"crest")
         for u in (.34,.56,.76):
             p=b+d*u
             for side in (-1,1):
-                f.box("head",p+n*.57*side,w*.70,d*.012,n*.11,edge,solar,"crest")
+                f.box("head",p+n*.57*side,w*(.29+u*.48),d*.012,n*.11,edge,solar,"crest")
     return f
 
 

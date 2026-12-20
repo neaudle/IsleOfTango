@@ -461,7 +461,11 @@ mod tests {
         let d = DESIGNS.iter().find(|d| d.key == "tanny").unwrap();
         let body = d.parts.iter().find(|p| p.role == Role::Body).unwrap();
         let head = d.parts.iter().find(|p| p.role == Role::Head).unwrap();
-        assert!(head.paint.contains(&Paint::Hex(0x20565b)));
+        let visor = head
+            .paint
+            .iter()
+            .position(|p| *p == Paint::Hex(0x20565b))
+            .unwrap();
         assert!(!head.paint.contains(&Paint::Hex(0xe07161)));
         assert!(body.paint.contains(&Paint::Hex(0xe07161)));
         let robe = body
@@ -472,6 +476,13 @@ mod tests {
         let data = include_bytes!("../assets/models/tango/cast/tanny.glb");
         let len = u32::from_le_bytes(data[12..16].try_into().unwrap()) as usize;
         let doc: serde_json::Value = serde_json::from_slice(&data[20..20 + len]).unwrap();
+        let visor_mat = doc["meshes"][head.mesh]["primitives"][visor]["material"]
+            .as_u64()
+            .unwrap() as usize;
+        let material = &doc["materials"][visor_mat];
+        assert_eq!(material["alphaMode"].as_str().unwrap_or("OPAQUE"), "OPAQUE");
+        let tint = &material["pbrMetallicRoughness"]["baseColorFactor"];
+        assert_eq!(tint[3].as_f64().unwrap_or(1.0), 1.0);
         let index = doc["meshes"][body.mesh]["primitives"][robe]["attributes"]["POSITION"]
             .as_u64()
             .unwrap() as usize;
@@ -479,7 +490,7 @@ mod tests {
         assert!(bounds["max"][0].as_f64().unwrap() > 0.60);
         assert!(bounds["min"][0].as_f64().unwrap() < -0.60);
         assert!(bounds["min"][1].as_f64().unwrap() < 0.56);
-        assert!(d.triangles < 5100);
+        assert!(d.triangles < 5600);
     }
 
     #[test]

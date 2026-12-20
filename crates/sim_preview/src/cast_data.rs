@@ -81,8 +81,8 @@ pub(crate) const DESIGNS: &[Design] = &[
     },
     Design {
         key: "tanny",
-        triangles: 4930,
-        top: 2.725,
+        triangles: 5386,
+        top: 2.765,
         hand: [0.000, -0.823, 0.198],
         parts: &[
             Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Hex(0x102426), Hex(0x203734), Hex(0x252254), Hex(0x253a37), Hex(0x279e80), Hex(0x293a43), Hex(0x314745), Hex(0x494498), Hex(0x4b5d55), Hex(0x637ab1), Hex(0x828e88), Hex(0x9beac0), Hex(0xe07161)] },
