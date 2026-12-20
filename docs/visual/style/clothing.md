@@ -172,8 +172,7 @@ The references place the strong colour in two different ways.
 
 ## Where the preview differs today
 
-The capture [`resident.png`](../resident.png) (also kept as
-[`baseline/resident.png`](../baseline/resident.png)) shows one seated
+An [early screenshot](../resident.png) shows one seated
 human in a red garment. It was committed a day before the last change to
 `figure.rs`, so it may not match the current code exactly. I did not take
 a new capture for this pass.

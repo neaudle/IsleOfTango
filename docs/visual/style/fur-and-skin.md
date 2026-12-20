@@ -213,8 +213,7 @@ tones into matte materials.
   targets to match.
 - **Skin sits close to the warm coats in hue.** The mid skin base
   `0xae7351` (hue 22°) is 33 from madder red (hue 11°) and 22 from
-  clay. [resident.png](../resident.png) and
-  [baseline/resident.png](../baseline/resident.png) show it: a seated
+  clay. [An early screenshot](../resident.png) shows it: a seated
   human from behind, with the head at about `#B47655` and the coat at
   about `#D86B4C` *(sampled from the capture)*. They separate, but
   both are orange-brown and the neck is the only break.

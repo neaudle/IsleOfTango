@@ -3,7 +3,7 @@
 Follow the body key resolved by the simulation from a resident's authored
 body or biological family. For character design, species changes appearance only. It
 never implies personality, job or social role. Any resident can wear any
-of the clothing cuts below. See [the brief, §1.3](../BRIEF.md) and
+of the clothing cuts below. See [the original brief, §1.3](https://github.com/neaudle/IsleOfTango/blob/38b843948cfbdc11b8a935e4b52c2b28e53d654c/docs/BRIEF.md) and
 [style direction](STYLE-DIRECTION.md).
 
 Keep fur and skin natural. Put the resident's identity colour on one

@@ -12,7 +12,7 @@ Kettle Reach and Lantern Bay are the two main settlements in the playable area. 
 
 The residents’ homes, trades, relationships, and local institutions were created for the simulation. The Kettle Reach workshop and Lantern Bay forge admit assigned staff. Local catches and berries can supply meal counters. Material stores, salvage, and recipes that turn materials into tools are simulation inventions. See [map and movement](SPATIAL_MODEL.md) for crossings and [objects and chores](OBJECTS.md) for everyday goods.
 
-Tanny and Jetty are included by subsequent request. Their ages, assignments, service bays and relationships here are inventions. Spindle and Mica are original Icons. No story visits or future outcomes are scheduled. The original specification is preserved in [BRIEF.md](BRIEF.md).
+Tanny and Jetty are included by subsequent request. Their ages, assignments, service bays and relationships here are inventions. Spindle and Mica are original Icons. No story visits or future outcomes are scheduled. The original specification is preserved in [the original project brief](https://github.com/neaudle/IsleOfTango/blob/38b843948cfbdc11b8a935e4b52c2b28e53d654c/docs/BRIEF.md).
 
 ### Geographic inspiration
 
@@ -32,7 +32,7 @@ Climate change has moderated the maritime climate. Provisional winter and summer
 - Icons are autonomous persons with limitations, private memories and independent judgment, not omniscient administrators.
 - Keep institutional power grounded in people, rules, resources and permissions.
 
-See [BRIEF.md](BRIEF.md) for the full historical specification. Its setting details are subordinate to the current Project Bible summary above.
+See [the original project brief](https://github.com/neaudle/IsleOfTango/blob/38b843948cfbdc11b8a935e4b52c2b28e53d654c/docs/BRIEF.md) for the full historical specification. Its setting details are subordinate to the current Project Bible summary above.
 
 ## Visual reference notes
 

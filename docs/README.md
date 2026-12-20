@@ -36,4 +36,6 @@ The [main README has the controls and launch command](../README.md#take-the-isla
 
 ## Older notes
 
-The [original brief](BRIEF.md) describes where the project started, not what still needs building. [Progress notes](../PROGRESS.md) point to older investigations and test runs.
+The [original brief](https://github.com/neaudle/IsleOfTango/blob/38b843948cfbdc11b8a935e4b52c2b28e53d654c/docs/BRIEF.md) describes where the project started, not what still needs building. [Progress notes](../PROGRESS.md) point to older investigations and test runs.
+
+The [first ferry screenshots](https://github.com/neaudle/IsleOfTango/tree/38b843948cfbdc11b8a935e4b52c2b28e53d654c/docs/visual/ferry) and [old visual baselines](https://github.com/neaudle/IsleOfTango/tree/38b843948cfbdc11b8a935e4b52c2b28e53d654c/docs/visual/baseline) are in Git history. For current views, use the [visual guide](VISUAL.md).
