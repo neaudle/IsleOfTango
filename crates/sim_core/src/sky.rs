@@ -131,7 +131,7 @@ impl Sim {
 fn daylight_follows_the_seasons() {
     let mut sim = Sim::new(42, 15);
     let winter = sim.daylight();
-    sim.advance(172 * 1440);
+    sim.s.clock.now = 172 * 1440;
     let summer = sim.daylight();
     assert!(winter.hours < 9.0, "{winter:?}");
     assert!(summer.hours > 15.5, "{summer:?}");
@@ -142,10 +142,10 @@ fn daylight_follows_the_seasons() {
 #[test]
 fn light_tracks_the_hour() {
     let mut sim = Sim::new(42, 15);
-    sim.advance(172 * 1440 + 720);
+    sim.s.clock.now = 172 * 1440 + 720;
     assert_eq!(sim.light(), Light::Day);
     assert!(sim.sun_altitude() > 40.0);
-    sim.advance(173 * 1440);
+    sim.s.clock.now = 173 * 1440;
     assert_ne!(sim.light(), Light::Day);
 }
 
@@ -155,8 +155,7 @@ fn moon_cycles_through_its_phases() {
     let mut seen = BTreeSet::new();
     for _ in 0..30 {
         seen.insert(format!("{:?}", sim.moon_phase()));
-        let t = sim.s.clock.now + 1440;
-        sim.advance(t);
+        sim.s.clock.now += 1440;
     }
     assert_eq!(seen.len(), 8, "{seen:?}");
     let lit = sim.moon_illumination();

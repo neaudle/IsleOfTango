@@ -48,7 +48,7 @@ impl Sim {
 fn wind_direction_is_a_bearing() {
     let mut sim = Sim::new(42, 15);
     for d in 0..10u64 {
-        sim.advance(d * 500);
+        sim.s.clock.now = d * 500;
         let w = sim.wind_from_deg();
         assert!((0.0..360.0).contains(&w), "{w}");
     }
@@ -59,7 +59,7 @@ fn terrain_shelters_and_exposes() {
     let mut sim = Sim::new(42, 15);
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
     for d in 0..60u64 {
-        sim.advance(d * 700);
+        sim.s.clock.now = d * 700;
         for &(x, y) in &[
             (9500.0, -2200.0),
             (580.0, 500.0),

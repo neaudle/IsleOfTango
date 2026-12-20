@@ -72,7 +72,7 @@ fn tide_swings_twice_a_day_within_range() {
     let mut sim = Sim::new(42, 15);
     let (mut lo, mut hi, mut turns, mut last) = (f64::MAX, f64::MIN, 0, sim.tide_state());
     for m in (0..1440).step_by(10) {
-        sim.advance(m);
+        sim.s.clock.now = m;
         let h = sim.tide_m();
         lo = lo.min(h);
         hi = hi.max(h);
@@ -92,7 +92,7 @@ fn springs_exceed_neaps() {
     for d in 0..15u64 {
         let mut hi = 0.0f64;
         for m in (0..1440).step_by(15) {
-            sim.advance(d * 1440 + m);
+            sim.s.clock.now = d * 1440 + m;
             hi = hi.max(sim.tide_m().abs());
         }
         by_day.push(hi);
