@@ -4,9 +4,15 @@
 //! shared [`Book`] from the frame and formats only the page on screen.
 use super::browse::{Pages, Trail};
 use crate::chronicle::search::{self as find, Found, Link, Query, Record};
+use crate::chronicle::stories::{Tales, one_based};
 use crate::chronicle::{self as book, Book, Coverage, Entry, Page};
-use crate::{View, bridge::Feed};
+use crate::{
+    View,
+    bridge::{Cmd, Feed},
+};
 use bevy_egui::egui::{self, Color32, RichText};
+use sim_core::narrative::{Beat, hm};
+use sim_core::stories::Told;
 use sim_core::{Content, DayRecord, Id};
 
 const GOLD: Color32 = Color32::from_rgb(255, 208, 114);
@@ -32,6 +38,8 @@ pub(crate) struct Chronicle {
     search: Finder,
     /// The page drawn last frame, to notice a return to the search.
     shown: Option<Page>,
+    /// The resident whose days were last asked of the simulation.
+    asked: Option<Id>,
 }
 
 /// The history search: what was asked and which result was opened last, so
@@ -67,6 +75,11 @@ impl Chronicle {
     pub(crate) fn open_person(&mut self, who: Id) {
         self.open = true;
         self.trail.open(Page::Person(who));
+    }
+    /// Open the window on one resident's own days, latest first.
+    pub(crate) fn open_life(&mut self, who: Id) {
+        self.open = true;
+        self.trail.open(Page::Life { who, day: None });
     }
     /// Open the window on a page (captures and tests).
     pub(crate) fn open_page(&mut self, page: Page) {
@@ -120,6 +133,15 @@ impl Chronicle {
         };
         let mut open = self.open;
         let mut go = None;
+        // A resident's days are folded on the simulation thread; ask for
+        // the one on screen once.
+        if let Page::Life { who, .. } = self.trail.current()
+            && f.tales.life.as_ref().map(|l| l.who) != Some(who)
+            && self.asked != Some(who)
+            && feed.input.try_send(Cmd::Life(who)).is_ok()
+        {
+            self.asked = Some(who);
+        }
         egui::Window::new("Island chronicle")
             .open(&mut open)
             .default_pos([420., 80.])
@@ -149,17 +171,19 @@ impl Chronicle {
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         go = match page {
-                            Page::Overview => overview(ui, d, b),
+                            Page::Overview => overview(ui, d, b, &f.tales),
                             Page::Season(s) => season(ui, d, b, s),
                             Page::Week(w) => week(ui, d, b, w),
                             Page::Day(n) => day(ui, d, b, n),
                             Page::Moment { day, event } => moment(ui, d, feed, b, day, event),
-                            Page::Person(who) => person(ui, d, b, who),
+                            Page::Person(who) => person(ui, d, b, &f.tales, who),
                             Page::Places => places(ui, d, b),
                             Page::Incidents => incidents(ui, d, b, &mut self.query),
                             Page::Incident(id) => incident(ui, d, feed, b, id),
                             Page::Search => search(ui, d, feed, &mut self.search),
                             Page::Event(id) => event(ui, d, feed, id, &self.search),
+                            Page::Stories(who) => stories(ui, d, &f.tales, who),
+                            Page::Life { who, day } => life(ui, d, feed, b, who, day),
                         };
                     });
             });
@@ -260,8 +284,24 @@ fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
     });
 }
 
-fn overview(ui: &mut egui::Ui, d: &Content, b: &Book) -> Option<Go> {
+fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<Go> {
     let mut go = None;
+    if !tales.island.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Stories");
+            if ui
+                .small_button("All stories")
+                .on_hover_text("Gifts, favours, feuds, storms and more, told whole")
+                .clicked()
+            {
+                go = Some(Go::Page(Page::Stories(None)));
+            }
+        });
+        for t in tales.island.iter().rev().take(2) {
+            told(ui, d, t, &mut go);
+        }
+        ui.add_space(4.);
+    }
     if b.is_empty() {
         ui.label("Nothing has been remembered yet.");
         ui.weak(
@@ -616,7 +656,7 @@ fn moment(
     go
 }
 
-fn person(ui: &mut egui::Ui, d: &Content, b: &Book, who: Id) -> Option<Go> {
+fn person(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales, who: Id) -> Option<Go> {
     let mut go = None;
     let Some(p) = d.people.get(who) else {
         ui.weak("No such resident.");
@@ -632,6 +672,23 @@ fn person(ui: &mut egui::Ui, d: &Content, b: &Book, who: Id) -> Option<Go> {
             .clicked()
         {
             go = Some(Go::Search(p.name.clone()));
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button(format!("{}'s days", p.name))
+            .on_hover_text("Where they went, what they chose and why, whom they met")
+            .clicked()
+        {
+            go = Some(Go::Page(Page::Life { who, day: None }));
+        }
+        let n = tales.of_person(who).len();
+        if ui
+            .add_enabled(n > 0, egui::Button::new(format!("Stories ({n})")))
+            .on_hover_text("The longer stories they are part of")
+            .clicked()
+        {
+            go = Some(Go::Page(Page::Stories(Some(who))));
         }
     });
     let mine = b.of_person(who);
@@ -1190,9 +1247,384 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
     go
 }
 
+/// One story: its day and kind, the sentence, and links to the residents,
+/// places and recorded events it stands on.
+fn told(ui: &mut egui::Ui, d: &Content, t: &Told, go: &mut Option<Go>) {
+    ui.weak(format!("Day {} · {}", t.day + 1, t.category));
+    ui.label(RichText::new(one_based(&t.story)).color(GOLD));
+    ui.horizontal_wrapped(|ui| {
+        for &who in &t.people {
+            if let Some(p) = d.people.get(who)
+                && ui
+                    .small_button(&p.name)
+                    .on_hover_text(format!("{}'s days and stories", p.name))
+                    .clicked()
+            {
+                *go = Some(Go::Page(Page::Life {
+                    who,
+                    day: Some(t.day),
+                }));
+            }
+        }
+        for &room in &t.rooms {
+            if room < d.rooms.len()
+                && ui
+                    .link(room_name(d, room))
+                    .on_hover_text("Go there now")
+                    .clicked()
+            {
+                *go = Some(Go::Place(room));
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("Recorded as");
+        for &id in &t.cited {
+            if ui
+                .small_button(format!("#{id}"))
+                .on_hover_text("This event: what led to it and what came of it")
+                .clicked()
+            {
+                *go = Some(Go::Page(Page::Event(id)));
+            }
+        }
+    });
+    ui.add_space(6.);
+}
+
+/// The island's stories, newest first, or one resident's.
+fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>) -> Option<Go> {
+    let mut go = None;
+    let name = |i: Id| d.people.get(i).map_or("Someone", |p| p.name.as_str());
+    match who {
+        None => {
+            ui.weak(
+                "Longer stories told whole from what was recorded: the fullest of each \
+                 kind each week, and every storm.",
+            );
+            let storied = t.storied();
+            if !storied.is_empty() {
+                egui::ComboBox::from_id_salt("stories-narrow")
+                    .selected_text("Everyone")
+                    .show_ui(ui, |ui| {
+                        for &(w, n) in &storied {
+                            if ui
+                                .selectable_label(false, format!("{} ({n})", name(w)))
+                                .clicked()
+                            {
+                                go = Some(Go::Page(Page::Stories(Some(w))));
+                            }
+                        }
+                    });
+            }
+            if t.island.is_empty() {
+                ui.label("No longer story has been told yet.");
+                ui.weak(
+                    "Gifts, favours and their return, feuds and their mending, storms, colds \
+                     and new pastimes appear here once their events are recorded.",
+                );
+            }
+            for x in t.island.iter().rev() {
+                told(ui, d, x, &mut go);
+            }
+        }
+        Some(w) => {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(format!("{}'s days", name(w))).clicked() {
+                    go = Some(Go::Page(Page::Life { who: w, day: None }));
+                }
+                if ui.button("Everyone's stories").clicked() {
+                    go = Some(Go::Page(Page::Stories(None)));
+                }
+            });
+            let mine = t.of_person(w);
+            if mine.is_empty() {
+                ui.label(format!("No story names {} yet.", name(w)));
+            }
+            for x in mine.iter().rev() {
+                told(ui, d, x, &mut go);
+            }
+        }
+    }
+    if let Some(t0) = t.began.filter(|t| *t > 0) {
+        ui.weak(format!(
+            "Told from {}, when this island began to be read.",
+            book::clock(t0)
+        ));
+    }
+    go
+}
+
+/// One stretch of a day: when, what was chosen (and how many times running),
+/// the recorded reason, the walk and what happened during it.
+fn stretch(ui: &mut egui::Ui, d: &Content, b: &Beat, me: Id, day: u64, go: &mut Option<Go>) {
+    ui.horizontal_wrapped(|ui| {
+        ui.weak(hm(b.time));
+        let text = RichText::new(b.title()).color(if b.troubled() {
+            TROUBLE
+        } else {
+            Color32::WHITE
+        });
+        match b.event {
+            Some(id) => {
+                if ui
+                    .link(text)
+                    .on_hover_text("The choice as recorded: what led to it and what came of it")
+                    .clicked()
+                {
+                    *go = Some(Go::Page(Page::Event(id)));
+                }
+            }
+            None => {
+                ui.label(text);
+            }
+        }
+        if let Some(room) = b.place.filter(|r| *r < d.rooms.len())
+            && ui
+                .small_button("Go there")
+                .on_hover_text(format!("Visit {} now", room_name(d, room)))
+                .clicked()
+        {
+            *go = Some(Go::Place(room));
+        }
+        if let Some(o) = b.peer.filter(|o| *o != me)
+            && let Some(p) = d.people.get(o)
+            && ui
+                .small_button(&p.name)
+                .on_hover_text("Their side of the day")
+                .clicked()
+        {
+            *go = Some(Go::Page(Page::Life {
+                who: o,
+                day: Some(day),
+            }));
+        }
+    });
+    ui.indent(("stretch", b.time), |ui| {
+        if !b.why.is_empty() {
+            ui.label(
+                RichText::new(format!("Why: {}", b.why))
+                    .italics()
+                    .color(Color32::LIGHT_GRAY),
+            );
+        }
+        if b.legs > 0 {
+            ui.weak(format!(
+                "Walked {} stretch{}, there by {}",
+                b.legs,
+                if b.legs == 1 { "" } else { "es" },
+                hm(b.arrived)
+            ));
+        }
+        for n in &b.notes {
+            ui.horizontal_wrapped(|ui| {
+                let text = RichText::new(n.line()).color(if n.bad {
+                    TROUBLE
+                } else {
+                    Color32::LIGHT_GRAY
+                });
+                if ui
+                    .link(text)
+                    .on_hover_text("This event: what led to it and what came of it")
+                    .clicked()
+                {
+                    *go = Some(Go::Page(Page::Event(n.event)));
+                }
+                if let Some(o) = n.other.filter(|o| *o != me)
+                    && let Some(p) = d.people.get(o)
+                    && ui
+                        .small_button(&p.name)
+                        .on_hover_text("Their side of the day")
+                        .clicked()
+                {
+                    *go = Some(Go::Page(Page::Life {
+                        who: o,
+                        day: Some(day),
+                    }));
+                }
+            });
+        }
+    });
+}
+
+/// One resident's own days: a chooser of the days kept, the shape and counts
+/// of the chosen day, its stretches, and the stories and moments of that day.
+fn life(
+    ui: &mut egui::Ui,
+    d: &Content,
+    feed: &Feed,
+    b: &Book,
+    who: Id,
+    day: Option<u64>,
+) -> Option<Go> {
+    let mut go = None;
+    let Some(p) = d.people.get(who) else {
+        ui.weak("No such resident.");
+        return None;
+    };
+    let t: &Tales = &feed.view.tales;
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button(format!("Follow {}", p.name))
+            .on_hover_text("Follow them as they are now")
+            .clicked()
+        {
+            go = Some(Go::Resident(who));
+        }
+        let n = t.of_person(who).len();
+        if ui
+            .add_enabled(n > 0, egui::Button::new(format!("Stories ({n})")))
+            .on_hover_text("The longer stories they are part of")
+            .clicked()
+        {
+            go = Some(Go::Page(Page::Stories(Some(who))));
+        }
+        if ui
+            .button(format!("Remembered ({})", b.of_person(who).len()))
+            .on_hover_text("The island chronicle's moments with them")
+            .clicked()
+        {
+            go = Some(Go::Page(Page::Person(who)));
+        }
+    });
+    let Some(life) = t.life.as_ref().filter(|l| l.who == who) else {
+        ui.weak(format!("Reading {}'s days…", p.name));
+        return go;
+    };
+    let Some(latest) = life.days.last() else {
+        ui.label(format!(
+            "Nothing {} did has been recorded since the island began to be read.",
+            p.name
+        ));
+        if let Some(t0) = t.began {
+            ui.weak(format!("Reading began {}.", book::clock(t0)));
+        }
+        return go;
+    };
+    let shown = day.and_then(|n| life.day(n)).unwrap_or(latest);
+    let today = feed.view.minute / book::DAY;
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("Days kept:");
+        for x in &life.days {
+            let label = if x.index == today {
+                format!("Today, day {}", x.index + 1)
+            } else {
+                format!("Day {}", x.index + 1)
+            };
+            if ui.selectable_label(x.index == shown.index, label).clicked() {
+                go = Some(Go::Page(Page::Life {
+                    who,
+                    day: Some(x.index),
+                }));
+            }
+        }
+    });
+    if day.is_some_and(|n| n != shown.index) {
+        ui.weak("That day is not among the days kept; showing the latest.");
+    }
+    if let Some(note) = t.coverage(shown.index) {
+        ui.label(RichText::new(note).italics().color(Color32::LIGHT_GRAY));
+    }
+    if !shown.shape.is_empty() {
+        let h: Vec<String> = shown
+            .shape
+            .iter()
+            .map(|(w, m)| format!("{}h{:02} {w}", m / 60, m % 60))
+            .collect();
+        ui.label(format!(
+            "The shape of it: {} (walks included).",
+            h.join(", ")
+        ));
+    }
+    let needs: Vec<String> = shown
+        .needs
+        .iter()
+        .take(3)
+        .map(|(k, v)| format!("{k} ×{v}"))
+        .collect();
+    ui.label(format!(
+        "{} choices{}, {} stretches on foot, paid {} times, {} went wrong.",
+        shown.decisions,
+        if needs.is_empty() {
+            String::new()
+        } else {
+            format!(" (mostly {})", needs.join(", "))
+        },
+        shown.legs,
+        shown.wages,
+        shown.wrong
+    ));
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("Met:");
+        if shown.met.is_empty() {
+            ui.weak("nobody");
+        }
+        for &o in &shown.met {
+            if let Some(q) = d.people.get(o)
+                && ui
+                    .link(&q.name)
+                    .on_hover_text("Their side of the day")
+                    .clicked()
+            {
+                go = Some(Go::Page(Page::Life {
+                    who: o,
+                    day: Some(shown.index),
+                }));
+            }
+        }
+    });
+    ui.separator();
+    for beat in &shown.beats {
+        stretch(ui, d, beat, who, shown.index, &mut go);
+    }
+    let came: Vec<&Told> = t
+        .of_person(who)
+        .into_iter()
+        .filter(|x| x.day == shown.index)
+        .collect();
+    if !came.is_empty() {
+        ui.add_space(6.);
+        ui.strong("Stories that came to a head this day");
+        for x in came {
+            told(ui, d, x, &mut go);
+        }
+    }
+    let moments: Vec<&Entry> = b
+        .of_person(who)
+        .into_iter()
+        .filter(|e| e.time / book::DAY == shown.index)
+        .collect();
+    if !moments.is_empty() {
+        ui.add_space(6.);
+        ui.strong("Remembered from this day");
+        for e in moments {
+            entry(ui, e, false, &mut go);
+        }
+    }
+    go
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resident_life_story_pages_nest_under_the_person() {
+        let mut c = Chronicle::default();
+        c.open_life(4);
+        assert!(c.open);
+        assert_eq!(c.page(), Page::Life { who: 4, day: None });
+        assert_eq!(
+            c.trail.crumbs(),
+            [
+                Page::Overview,
+                Page::Person(4),
+                Page::Life { who: 4, day: None }
+            ]
+        );
+        assert_eq!(Book::parent(Page::Stories(Some(4))), Some(Page::Person(4)));
+        assert_eq!(Book::parent(Page::Stories(None)), Some(Page::Overview));
+    }
 
     #[test]
     fn chronicle_search_returns_to_the_same_search_and_row() {

@@ -1,10 +1,12 @@
-//! Sparse evidence for an observer. No report feeds back into planning.
-use sim_core::*;
+//! Village stories told from recorded events: gifts, favours, feuds, storms
+//! and the rest. Sparse evidence for an observer. No report feeds back into
+//! planning. The CLI's `--stories` and the Preview's Chronicle both read it.
+use crate::*;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
 #[derive(Default)]
-pub(super) struct Stories {
+pub struct Stories {
     packed: BTreeMap<(Id, Id), Event>,
     disagreements: BTreeMap<(Id, Id), Event>,
     prior: BTreeMap<u64, Event>,
@@ -94,6 +96,81 @@ struct Gust {
     ids: Vec<u64>,
     /// The events the story cites.
     cited: Vec<u64>,
+}
+
+/// One story as told: the day of its last event, its kind, the sentence,
+/// the recorded events it stands on, and the residents and rooms those
+/// events name. Nothing in it is inferred beyond what `told` wrote.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Told {
+    /// The id of the latest event it tells.
+    pub last: u64,
+    /// The 0-based day of that event.
+    pub day: u64,
+    pub category: &'static str,
+    pub story: String,
+    /// The events it cites, oldest first.
+    pub cited: Vec<u64>,
+    /// Everyone the cited events name, in first-seen order.
+    pub people: Vec<Id>,
+    /// Every room the cited events were written at, in first-seen order.
+    pub rooms: Vec<Id>,
+}
+
+impl Told {
+    fn of(
+        last: u64,
+        day: u64,
+        category: &'static str,
+        story: String,
+        events: &[&Event],
+        more: &[Id],
+    ) -> Self {
+        let mut people = vec![];
+        let mut rooms = vec![];
+        for e in events {
+            for who in [Some(e.actor), e.peer].into_iter().flatten() {
+                if !people.contains(&who) {
+                    people.push(who);
+                }
+            }
+            if !rooms.contains(&e.room) {
+                rooms.push(e.room);
+            }
+        }
+        for &who in more {
+            if !people.contains(&who) {
+                people.push(who);
+            }
+        }
+        Self {
+            last,
+            day,
+            category,
+            story,
+            cited: events.iter().map(|e| e.id).collect(),
+            people,
+            rooms,
+        }
+    }
+
+    /// The CLI's printed row.
+    pub fn line(&self) -> String {
+        let ids = self
+            .cited
+            .iter()
+            .map(|id| format!("#{id}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "**Day {} | {}**  {}  ({ids})",
+            self.day, self.category, self.story
+        )
+    }
+
+    pub fn involves(&self, who: Id) -> bool {
+        self.people.contains(&who)
+    }
 }
 
 /// A thing's name with "a" or "an" before it ("an acorn", "a shell").
@@ -296,10 +373,10 @@ impl Stories {
             }
             Payload::Visit {
                 moment:
-                    sim_core::VisitMoment::Welcomed { .. }
-                    | sim_core::VisitMoment::Rescheduled { .. }
-                    | sim_core::VisitMoment::Invited { .. }
-                    | sim_core::VisitMoment::Lapsed { .. },
+                    crate::VisitMoment::Welcomed { .. }
+                    | crate::VisitMoment::Rescheduled { .. }
+                    | crate::VisitMoment::Invited { .. }
+                    | crate::VisitMoment::Lapsed { .. },
                 ..
             } => e.id,
             Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => e.id,
@@ -841,7 +918,22 @@ impl Stories {
         Some(("A hand at the bench", rank, story))
     }
 
+    /// The stories as the CLI prints them, one row each, oldest first.
     pub fn render(&self, sim: &Sim, follow: Option<&str>, limit: usize) -> String {
+        let mut out = String::new();
+        for t in self.told(sim, follow, limit) {
+            writeln!(out, "\n{}", t.line()).unwrap();
+        }
+        if out.is_empty() {
+            out.push_str("No matching stories in this interval.\n");
+        }
+        out
+    }
+
+    /// The stories worth telling, oldest last event first: the fullest of
+    /// each kind in its week (or, when `follow` is given, every one whose
+    /// text or places match it), at most `limit` of them, and every storm.
+    pub fn told(&self, sim: &Sim, follow: Option<&str>, limit: usize) -> Vec<Told> {
         let d = &sim.state().data;
         let name = |i: Id| d.people[i].name.as_str();
         let place = |e: &Event| {
@@ -887,16 +979,16 @@ impl Stories {
                 Payload::Decision(p) if second_thoughts(p) => {
                     let w = p.why.as_ref().unwrap();
                     let dropped = match w.interrupted {
-                        Some(sim_core::Need::Purpose) => "their work",
-                        Some(sim_core::Need::Company) => "the company they were keeping",
-                        Some(sim_core::Need::Order) => "the housework",
-                        Some(sim_core::Need::Ease) => "their rest",
+                        Some(crate::Need::Purpose) => "their work",
+                        Some(crate::Need::Company) => "the company they were keeping",
+                        Some(crate::Need::Order) => "the housework",
+                        Some(crate::Need::Ease) => "their rest",
                         _ => "what they were about",
                     };
                     let sought = match w.need {
-                        sim_core::Need::Company => "went looking for company",
-                        sim_core::Need::Order => "turned to the house instead",
-                        sim_core::Need::Ease => "went to put their feet up",
+                        crate::Need::Company => "went looking for company",
+                        crate::Need::Order => "turned to the house instead",
+                        crate::Need::Ease => "went to put their feet up",
                         _ => "took the hour for themselves",
                     };
                     (
@@ -1252,10 +1344,10 @@ impl Stories {
                 ),
                 Payload::Visit {
                     moment:
-                        sim_core::VisitMoment::Welcomed { .. }
-                        | sim_core::VisitMoment::Rescheduled { .. }
-                        | sim_core::VisitMoment::Invited { .. }
-                        | sim_core::VisitMoment::Lapsed { .. },
+                        crate::VisitMoment::Welcomed { .. }
+                        | crate::VisitMoment::Rescheduled { .. }
+                        | crate::VisitMoment::Invited { .. }
+                        | crate::VisitMoment::Lapsed { .. },
                     ..
                 } => (
                     "Visits between settlements",
@@ -1278,7 +1370,7 @@ impl Stories {
                         9,
                         format!(
                             "On day {day}, {n} residents came to the {} at {at}. {who} was the first there, and by the end of the evening they knew each other a little better.",
-                            sim_core::community::FESTIVALS[*which as usize].1
+                            crate::community::FESTIVALS[*which as usize].1
                         ),
                     )
                 }
@@ -1414,18 +1506,13 @@ impl Stories {
                 continue;
             }
             let key = (day / 7, category, if follow.is_some() { root } else { 0 });
-            let ids = context
-                .into_iter()
-                .chain(chain.iter())
-                .map(|x| format!("#{}", x.id))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let entry = selected.entry(key).or_insert((0, 0, String::new()));
+            let entry = selected.entry(key).or_insert((0, 0, None));
             if (rank, e.id) > (entry.0, entry.1) {
+                let events: Vec<&Event> = context.into_iter().chain(chain.iter()).collect();
                 *entry = (
                     rank,
                     e.id,
-                    format!("**Day {day} | {category}**  {story}  ({ids})"),
+                    Some(Told::of(e.id, day, category, story, &events, &[])),
                 )
             }
         }
@@ -1450,23 +1537,25 @@ impl Stories {
                 if follow.is_some() { f.opened.id } else { 0 },
             );
             let rank = cited.len() as u64;
-            let ids = cited
-                .iter()
-                .map(|id| format!("#{id}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let entry = selected.entry(key).or_insert((0, 0, String::new()));
+            let entry = selected.entry(key).or_insert((0, 0, None));
             if (rank, last.id) > (entry.0, entry.1) {
-                *entry = (
-                    rank,
-                    last.id,
-                    format!("**Day {day} | {category}**  {story}  ({ids})"),
-                );
+                let events: Vec<&Event> = f
+                    .before
+                    .iter()
+                    .chain([&f.opened])
+                    .chain(f.also.iter())
+                    .chain(f.word.iter())
+                    .chain(f.mend.iter())
+                    .filter(|e| cited.contains(&e.id))
+                    .collect();
+                let mut told = Told::of(last.id, day, category, story, &events, &[]);
+                told.cited = cited;
+                *entry = (rank, last.id, Some(told));
             }
         }
-        let mut rows: Vec<(u64, u64, &str, String)> = selected
+        let mut rows: Vec<(u64, u64, &str, Told)> = selected
             .into_iter()
-            .map(|((week, category, _), (_, id, row))| (id, week, category, row))
+            .filter_map(|((week, category, _), (_, id, row))| Some((id, week, category, row?)))
             .collect();
         rows.sort_by_key(|r| r.0);
         let mut kept = rows.split_off(rows.len().saturating_sub(limit));
@@ -1480,7 +1569,7 @@ impl Stories {
                 kept[k] = feud;
             }
         }
-        let mut rows: Vec<(u64, String)> = kept.into_iter().map(|r| (r.0, r.3)).collect();
+        let mut rows: Vec<Told> = kept.into_iter().map(|r| r.3).collect();
         // Hard weather is rare and island-wide: every spell is told, outside
         // the page limit, so it is not crowded out by a busy week.
         for g in self.spells.values() {
@@ -1494,17 +1583,22 @@ impl Stories {
             if !near && !story.to_lowercase().contains(&needle) {
                 continue;
             }
-            rows.push((last.id, storm_line(last.time / 1440, &story, &g.cited)));
+            let events: Vec<&Event> = [&g.forecast, &g.broke, &g.passed]
+                .into_iter()
+                .flatten()
+                .collect();
+            let pairs: Vec<Id> = g
+                .shelter
+                .iter()
+                .chain(&g.aid)
+                .flat_map(|&(a, b)| [a, b])
+                .collect();
+            let mut told = Told::of(last.id, last.time / 1440, "Storms", story, &events, &pairs);
+            told.cited = g.cited.clone();
+            rows.push(told);
         }
-        rows.sort_by_key(|r| r.0);
-        let mut out = String::new();
-        for (_, row) in &rows {
-            writeln!(out, "\n{row}").unwrap();
-        }
-        if out.is_empty() {
-            out.push_str("No matching stories in this interval.\n");
-        }
-        out
+        rows.sort_by_key(|r| r.last);
+        rows
     }
 }
 
@@ -2517,17 +2611,6 @@ fn a_gift_with_no_find_names_the_thing_with_its_article() {
     );
 }
 
-/// The printed line of a storm story: day of its latest event, the category,
-/// the story and the events it cites.
-fn storm_line(day: u64, story: &str, cited: &[u64]) -> String {
-    let ids = cited
-        .iter()
-        .map(|id| format!("#{id}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!("**Day {day} | Storms**  {story}  ({ids})")
-}
-
 /// A storm written event by event the way `storms.rs` writes it: forecast,
 /// two households readying, the damage, an illness caused by it, a shelter, an
 /// aftermath logged at a dawn while it was still blowing (not its end), the
@@ -2878,7 +2961,7 @@ fn feud_requires_opening() {
 
 /// The decision's own structured reason, told after the sentence it explains.
 /// Nothing is added for a choice the kernel wrote no reason on.
-fn reckoning(p: &sim_core::Plan) -> String {
+fn reckoning(p: &crate::Plan) -> String {
     p.why
         .as_ref()
         .map(|w| format!(" As they weighed it: {}.", w.explain()))
@@ -2887,8 +2970,8 @@ fn reckoning(p: &sim_core::Plan) -> String {
 
 /// A choice where an unmet need, grown pressing, pulled the resident off an
 /// intention they held: the kernel's reason names both.
-fn second_thoughts(p: &sim_core::Plan) -> bool {
-    use sim_core::Need::*;
+fn second_thoughts(p: &crate::Plan) -> bool {
+    use crate::Need::*;
     p.peer.is_none()
         && p.why.as_ref().is_some_and(|w| {
             matches!(w.need, Company | Play | Order | Ease)

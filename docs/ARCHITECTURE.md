@@ -160,7 +160,7 @@ A resident can carry a meal and eat it later, and can go back to a place where t
 
 The command-line tool can turn the event record into readable stories.
 
-- `sim_cli/src/chronicle.rs` feeds the optional `stories.rs` from each verified interval of the history buffer.
+- `sim_cli/src/chronicle.rs` feeds the optional `sim_core::stories` from each verified interval of the history buffer. The Preview folds the same `Stories` and `narrative::Lives` on its sim thread (`sim_preview/src/chronicle/stories.rs`) for the Chronicle's Stories page and each resident's own days.
 - The reader groups typed events by the exchange they came from, follows successive lessons by teacher and specialty, and links uninterrupted packed-item custody by actor and item.
 - An earlier disagreement supplies context when the same pair helps later.
 - Display IDs include supporting events, while `Event.parents` keeps the kernel's causal evidence.

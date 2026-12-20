@@ -7,35 +7,78 @@
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-struct Note {
+/// Something that happened during a stretch: a meeting, a setback, a word
+/// heard. Repeats of the same kind of event within the stretch are counted,
+/// and the latest wording kept.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
     key: String,
-    text: String,
-    count: u32,
-    bad: bool,
+    pub text: String,
+    pub count: u32,
+    /// It went wrong (the event's own outcome says so).
+    pub bad: bool,
+    /// The latest event it tells.
+    pub event: u64,
+    /// The other resident the event names, if any.
+    pub other: Option<Id>,
 }
 
-struct Beat {
-    act: Option<Act>,
-    time: Minute,
-    head: String,
-    why: String,
-    legs: u32,
-    arrived: Minute,
-    done: Minute,
-    repeats: u32,
-    notes: Vec<Note>,
+/// One stretch of a resident's day: a choice they made, how many times
+/// running they made it, the reason recorded with it, the walking it took
+/// and what happened while it lasted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Beat {
+    pub act: Option<Act>,
+    pub time: Minute,
+    /// "went to eat at The Kettle, Kettle Reach", or "Woke" for a day that
+    /// opens on events before any choice.
+    pub head: String,
+    /// The recorded reason in words; empty when none was recorded.
+    pub why: String,
+    pub legs: u32,
+    pub arrived: Minute,
+    pub done: Minute,
+    pub repeats: u32,
+    pub notes: Vec<Note>,
+    /// The room the choice was for.
+    pub place: Option<Id>,
+    /// The resident the choice named.
+    pub peer: Option<Id>,
+    /// The choice event itself (the first, when repeated).
+    pub event: Option<u64>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Tally {
     decisions: u32,
     legs: u32,
     wages: u32,
     wrong: u32,
-    met: BTreeSet<String>,
+    met: BTreeSet<Id>,
     needs: BTreeMap<String, u32>,
 }
 
+/// One day of a resident's life, as recorded: how the hours went, the
+/// counts the day's events add up to and its stretches in order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Day {
+    /// The 0-based day.
+    pub index: u64,
+    /// Minutes spent on each kind of choice, longest first (15 min or more).
+    pub shape: Vec<(&'static str, u64)>,
+    pub decisions: u32,
+    /// The needs behind the day's choices, most frequent first.
+    pub needs: Vec<(String, u32)>,
+    pub legs: u32,
+    pub wages: u32,
+    pub wrong: u32,
+    /// Everyone met, in id order.
+    pub met: Vec<Id>,
+    /// The stretches that began this day, oldest first.
+    pub beats: Vec<Beat>,
+}
+
+#[derive(Clone)]
 pub struct Follow {
     needle: String,
     who: Option<Id>,
@@ -43,7 +86,8 @@ pub struct Follow {
     days: BTreeMap<u64, Tally>,
 }
 
-fn hm(t: Minute) -> String {
+/// "14:05" within a day.
+pub fn hm(t: Minute) -> String {
     format!("{:02}:{:02}", t % 1440 / 60, t % 60)
 }
 
@@ -144,6 +188,23 @@ impl Follow {
         }
     }
 
+    /// Follow one resident by id.
+    pub fn of(who: Id) -> Self {
+        let mut f = Self::new("");
+        f.who = Some(who);
+        f
+    }
+
+    pub fn who(&self) -> Option<Id> {
+        self.who
+    }
+
+    /// Forget the stretches and counts of days before `day`.
+    pub fn forget_before(&mut self, day: u64) {
+        self.beats.retain(|b| b.time / 1440 >= day);
+        self.days = self.days.split_off(&day);
+    }
+
     fn name(sim: &Sim, id: Id) -> String {
         sim.state()
             .data
@@ -163,7 +224,7 @@ impl Follow {
         })
     }
 
-    fn note(&mut self, e: &Event, text: String, bad: bool) {
+    fn note(&mut self, e: &Event, text: String, bad: bool, other: Option<Id>) {
         if self.beats.is_empty() {
             self.beats.push(Beat {
                 act: None,
@@ -175,6 +236,9 @@ impl Follow {
                 done: e.time,
                 repeats: 1,
                 notes: vec![],
+                place: None,
+                peer: None,
+                event: None,
             });
         }
         let beat = self.beats.last_mut().unwrap();
@@ -183,12 +247,17 @@ impl Follow {
         if let Some(n) = beat.notes.iter_mut().find(|n| n.key == key) {
             n.count += 1;
             n.text = text;
+            n.event = e.id;
+            n.bad |= bad;
+            n.other = other.or(n.other);
         } else {
             beat.notes.push(Note {
                 key,
                 text,
                 count: 1,
                 bad,
+                event: e.id,
+                other,
             });
         }
         if bad {
@@ -209,7 +278,7 @@ impl Follow {
         let other = if mine { e.peer } else { Some(e.actor) }.filter(|p| *p != me);
         let day = self.days.entry(e.time / 1440).or_default();
         if let Some(o) = other {
-            day.met.insert(Self::name(sim, o));
+            day.met.insert(o);
         }
         if !mine {
             // Someone else's event that names the followed resident.
@@ -221,9 +290,14 @@ impl Follow {
                         Act::Assist => format!("{them} came to lend a hand"),
                         a => format!("{them} came over ({a:?})").to_lowercase(),
                     };
-                    self.note(e, text, false)
+                    self.note(e, text, false, Some(e.actor))
                 }
-                _ => self.note(e, format!("{them}: {} ({})", e.detail, e.kind), false),
+                _ => self.note(
+                    e,
+                    format!("{them}: {} ({})", e.detail, e.kind),
+                    false,
+                    Some(e.actor),
+                ),
             }
             return;
         }
@@ -275,6 +349,9 @@ impl Follow {
                     done: e.time,
                     repeats: 1,
                     notes: vec![],
+                    place: Some(plan.to),
+                    peer: plan.peer,
+                    event: Some(e.id),
                 });
             }
             ("activity", "complete", _) => {
@@ -330,19 +407,15 @@ impl Follow {
                     ("perception", _) => format!("noticed: {detail}"),
                     _ => detail.to_string(),
                 };
-                self.note(e, text, bad)
+                self.note(e, text, bad, other)
             }
         }
     }
 
-    pub fn render(&self, sim: &Sim) -> String {
-        let Some(me) = self.who else {
-            return format!("No resident matches {:?}.\n", self.needle);
-        };
-        let p = &sim.state().data.people[me];
-        let mut out = format!("\n# Following {}\n", p.name);
+    /// The followed resident's days, oldest first, as recorded so far.
+    pub fn account(&self, sim: &Sim) -> Vec<Day> {
         // The shape of each day: the hours each kind of choice held them.
-        let mut shape: BTreeMap<u64, BTreeMap<&str, u64>> = BTreeMap::new();
+        let mut shape: BTreeMap<u64, BTreeMap<&'static str, u64>> = BTreeMap::new();
         let end = sim.state().clock.now;
         for (k, b) in self.beats.iter().enumerate() {
             let until = self.beats.get(k + 1).map_or(end, |n| n.time);
@@ -367,77 +440,84 @@ impl Follow {
                 from = to;
             }
         }
-        let mut day = u64::MAX;
+        let mut days: Vec<Day> = vec![];
         for b in &self.beats {
             let d = b.time / 1440;
-            if d != day {
-                day = d;
-                let t = self.days.get(&d);
-                out.push_str(&format!("\n## Day {d}\n"));
-                if let Some(h) = shape.get(&d) {
-                    let mut h: Vec<_> = h.iter().filter(|(_, m)| **m >= 15).collect();
-                    h.sort_by(|a, b| b.1.cmp(a.1));
-                    let h: Vec<_> = h
-                        .iter()
-                        .map(|(w, m)| format!("{}h{:02} {w}", **m / 60, **m % 60))
-                        .collect();
-                    if !h.is_empty() {
-                        out.push_str(&format!(
-                            "The shape of it: {} (walks included).\n",
-                            h.join(", ")
-                        ));
-                    }
-                }
-                if let Some(t) = t {
-                    let mut needs: Vec<_> = t.needs.iter().collect();
-                    needs.sort_by(|a, b| b.1.cmp(a.1));
-                    let needs: Vec<_> = needs
-                        .iter()
-                        .take(3)
-                        .map(|(k, v)| format!("{k} x{v}"))
-                        .collect();
-                    let met: Vec<_> = t.met.iter().cloned().collect();
-                    out.push_str(&format!(
-                        "{} choices (mostly {}), {} stretches on foot, paid {} times, {} went wrong. Met: {}.\n\n",
-                        t.decisions,
-                        if needs.is_empty() { "-".into() } else { needs.join(", ") },
-                        t.legs,
-                        t.wages,
-                        t.wrong,
-                        if met.is_empty() { "nobody".into() } else { met.join(", ") },
-                    ));
-                }
+            if days.last().is_none_or(|x| x.index != d) {
+                let t = self.days.get(&d).cloned().unwrap_or_default();
+                let mut hours: Vec<(&'static str, u64)> = shape
+                    .get(&d)
+                    .map(|h| {
+                        h.iter()
+                            .map(|(w, m)| (*w, *m))
+                            .filter(|x| x.1 >= 15)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                hours.sort_by(|a, b| b.1.cmp(&a.1));
+                let mut needs: Vec<(String, u32)> = t.needs.into_iter().collect();
+                needs.sort_by(|a, b| b.1.cmp(&a.1));
+                days.push(Day {
+                    index: d,
+                    shape: hours,
+                    decisions: t.decisions,
+                    needs,
+                    legs: t.legs,
+                    wages: t.wages,
+                    wrong: t.wrong,
+                    met: t.met.into_iter().collect(),
+                    beats: vec![],
+                });
             }
-            let mut line = format!("{}  {}", hm(b.time), capital(&b.head));
-            if b.repeats > 1 {
-                line.push_str(&format!(
-                    " (chose it {} times running, until {})",
-                    b.repeats,
-                    hm(b.done)
+            days.last_mut().unwrap().beats.push(b.clone());
+        }
+        days
+    }
+
+    pub fn render(&self, sim: &Sim) -> String {
+        let Some(me) = self.who else {
+            return format!("No resident matches {:?}.\n", self.needle);
+        };
+        let p = &sim.state().data.people[me];
+        let mut out = format!("\n# Following {}\n", p.name);
+        for day in self.account(sim) {
+            out.push_str(&format!("\n## Day {}\n", day.index));
+            let h: Vec<_> = day
+                .shape
+                .iter()
+                .map(|(w, m)| format!("{}h{:02} {w}", m / 60, m % 60))
+                .collect();
+            if !h.is_empty() {
+                out.push_str(&format!(
+                    "The shape of it: {} (walks included).\n",
+                    h.join(", ")
                 ));
             }
-            if !b.why.is_empty() {
-                line.push_str(&format!(" — {}", b.why));
-            }
-            line.push('.');
-            if b.legs > 0 {
-                line.push_str(&format!(
-                    " Walked {} stretch{}, there by {}.",
-                    b.legs,
-                    if b.legs == 1 { "" } else { "es" },
-                    hm(b.arrived)
+            if self.days.contains_key(&day.index) {
+                let needs: Vec<_> = day
+                    .needs
+                    .iter()
+                    .take(3)
+                    .map(|(k, v)| format!("{k} x{v}"))
+                    .collect();
+                let mut met: Vec<_> = day.met.iter().map(|&o| Self::name(sim, o)).collect();
+                met.sort();
+                out.push_str(&format!(
+                    "{} choices (mostly {}), {} stretches on foot, paid {} times, {} went wrong. Met: {}.\n\n",
+                    day.decisions,
+                    if needs.is_empty() { "-".into() } else { needs.join(", ") },
+                    day.legs,
+                    day.wages,
+                    day.wrong,
+                    if met.is_empty() { "nobody".into() } else { met.join(", ") },
                 ));
             }
-            out.push_str(&line);
-            out.push('\n');
-            for n in &b.notes {
-                let mark = if n.bad { "!" } else { "·" };
-                let times = if n.count > 1 {
-                    format!(" (x{}, last shown)", n.count)
-                } else {
-                    String::new()
-                };
-                out.push_str(&format!("         {mark} {}{times}\n", capital(&n.text)));
+            for b in &day.beats {
+                out.push_str(&b.line());
+                out.push('\n');
+                for n in &b.notes {
+                    out.push_str(&format!("         {}\n", n.line()));
+                }
             }
         }
         // Where the telling leaves them.
@@ -524,11 +604,150 @@ impl Follow {
     }
 }
 
+impl Beat {
+    /// The stretch as one line: when, what, how often, why and the walk.
+    pub fn line(&self) -> String {
+        let mut line = format!("{}  {}", hm(self.time), capital(&self.head));
+        if self.repeats > 1 {
+            line.push_str(&format!(
+                " (chose it {} times running, until {})",
+                self.repeats,
+                hm(self.done)
+            ));
+        }
+        if !self.why.is_empty() {
+            line.push_str(&format!(" — {}", self.why));
+        }
+        line.push('.');
+        if self.legs > 0 {
+            line.push_str(&format!(
+                " Walked {} stretch{}, there by {}.",
+                self.legs,
+                if self.legs == 1 { "" } else { "es" },
+                hm(self.arrived)
+            ));
+        }
+        line
+    }
+
+    /// The stretch's sentence without its clock: what and how often.
+    pub fn title(&self) -> String {
+        let mut t = capital(&self.head);
+        if self.repeats > 1 {
+            t.push_str(&format!(
+                " (chose it {} times running, until {})",
+                self.repeats,
+                hm(self.done)
+            ));
+        }
+        t
+    }
+
+    /// Whether anything in the stretch went wrong.
+    pub fn troubled(&self) -> bool {
+        self.notes.iter().any(|n| n.bad)
+    }
+}
+
+impl Note {
+    /// "· Met Ana (x2, last shown)", or "!" for something that went wrong.
+    pub fn line(&self) -> String {
+        let mark = if self.bad { "!" } else { "·" };
+        format!("{mark} {}", self.text())
+    }
+
+    /// The note in words, with its count.
+    pub fn text(&self) -> String {
+        let times = if self.count > 1 {
+            format!(" (x{}, last shown)", self.count)
+        } else {
+            String::new()
+        };
+        format!("{}{times}", capital(&self.text))
+    }
+}
+
 fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| {
         f.to_uppercase().collect::<String>() + c.as_str()
     })
+}
+
+/// Every resident's recent days, folded from the event ring as the island
+/// runs: what a live observer can open for anyone without re-reading a log
+/// that has since moved on. Each event goes to the two residents it names;
+/// days older than `keep` are forgotten.
+#[derive(Clone)]
+pub struct Lives {
+    lives: BTreeMap<Id, Follow>,
+    /// Events read so far (the kernel's running count).
+    seen: u64,
+    /// Events written while nobody was reading, so never told.
+    pub missed: u64,
+    /// The minute of the first event read: earlier hours were not kept.
+    pub began: Option<Minute>,
+    keep: u64,
+    today: u64,
+}
+
+impl Lives {
+    /// How many days, today included, each resident's account keeps.
+    pub const KEEP: u64 = 7;
+
+    /// Start reading at whatever the event ring still holds.
+    pub fn new(sim: &Sim) -> Self {
+        let mut l = Self {
+            lives: BTreeMap::new(),
+            seen: sim.state().stats.events - sim.state().events.len() as u64,
+            missed: 0,
+            began: None,
+            keep: Self::KEEP,
+            today: 0,
+        };
+        l.absorb(sim);
+        l
+    }
+
+    /// Read every event written since the last call. Events the ring has
+    /// already dropped are counted in `missed`, never guessed at.
+    pub fn absorb(&mut self, sim: &Sim) {
+        let st = sim.state();
+        let fresh = st.stats.events.saturating_sub(self.seen);
+        let held = (st.events.len() as u64).min(fresh);
+        self.missed += fresh - held;
+        self.seen = st.stats.events;
+        for e in st.events.iter().skip(st.events.len() - held as usize) {
+            self.began.get_or_insert(e.time);
+            for who in [Some(e.actor), e.peer.filter(|p| *p != e.actor)]
+                .into_iter()
+                .flatten()
+            {
+                if who < st.data.people.len() {
+                    self.lives
+                        .entry(who)
+                        .or_insert_with(|| Follow::of(who))
+                        .observe(sim, e);
+                }
+            }
+        }
+        let today = st.clock.now / 1440;
+        if today != self.today {
+            self.today = today;
+            let from = (today + 1).saturating_sub(self.keep);
+            for f in self.lives.values_mut() {
+                f.forget_before(from);
+            }
+        }
+    }
+
+    /// One resident's kept days, oldest first; empty if nothing was recorded.
+    pub fn account(&self, sim: &Sim, who: Id) -> Vec<Day> {
+        self.lives
+            .get(&who)
+            .map(|f| f.account(sim))
+            .unwrap_or_default()
+    }
 }
 
 /// What the island's memory holds about one resident: the moments they were
@@ -579,4 +798,243 @@ pub fn lore(sim: &Sim, who: Id) -> String {
         }
     }
     out
+}
+
+/// A resident's day as the Preview opens it from their inspector: stretches
+/// folded from the same events `--follow` reads, and the longer stories
+/// `--stories` tells, linked to the people and events behind them.
+#[cfg(test)]
+mod resident_life_story {
+    use super::*;
+    use crate::stories::Stories;
+
+    const DAY: Minute = 1440;
+
+    fn choose(id: u64, time: Minute, act: Act, to: Id, why: Option<Reason>) -> Event {
+        Event {
+            payload: Payload::Decision(Plan {
+                visit: None,
+                packed: None,
+                act,
+                to,
+                peer: None,
+                score: 0,
+                errand: None,
+                chore: None,
+                why,
+            }),
+            id,
+            time,
+            actor: 0,
+            room: 0,
+            peer: None,
+            kind: "choose".into(),
+            detail: String::new(),
+            parents: vec![],
+            system: "utility".into(),
+            outcome: Outcome::Fine,
+        }
+    }
+
+    fn failed(id: u64, time: Minute) -> Event {
+        Event {
+            payload: Payload::Failure,
+            id,
+            time,
+            actor: 0,
+            room: 0,
+            peer: None,
+            kind: "failed".into(),
+            detail: "the stove was cold".into(),
+            parents: vec![],
+            system: "activity".into(),
+            outcome: Outcome::of("activity", "failed"),
+        }
+    }
+
+    #[test]
+    fn repeated_choices_fold_into_one_stretch_until_something_goes_wrong() {
+        let sim = Sim::new(42, VILLAGE);
+        let mut f = Follow::of(0);
+        for (k, t) in [480, 500, 520].into_iter().enumerate() {
+            f.observe(&sim, &choose(k as u64 + 1, t, Act::Eat, 1, None));
+        }
+        f.observe(&sim, &failed(4, 530));
+        // The same choice after a setback starts a new stretch: the setback
+        // stays visible instead of being folded away.
+        f.observe(&sim, &choose(5, 540, Act::Eat, 1, None));
+        let days = f.account(&sim);
+        assert_eq!(days.len(), 1);
+        let beats = &days[0].beats;
+        assert_eq!(beats.len(), 2, "{beats:?}");
+        assert_eq!(beats[0].repeats, 3);
+        assert_eq!(beats[0].event, Some(1), "linked to the first choice");
+        assert_eq!(beats[0].place, Some(1));
+        assert!(
+            beats[0]
+                .title()
+                .contains("chose it 3 times running, until 08:50")
+        );
+        assert!(beats[0].troubled());
+        assert_eq!(beats[0].notes[0].event, 4);
+        assert!(beats[0].notes[0].line().starts_with("! It went wrong"));
+        assert_eq!(beats[1].repeats, 1);
+        assert_eq!(days[0].decisions, 4);
+        assert_eq!(days[0].wrong, 1);
+        // The CLI prints the same stretches.
+        let text = f.render(&sim);
+        assert!(text.contains(&beats[0].line()), "{text}");
+    }
+
+    #[test]
+    fn day_boundaries_split_stretches_and_tallies() {
+        let sim = Sim::new(42, VILLAGE);
+        let mut f = Follow::of(0);
+        f.observe(&sim, &choose(1, DAY - 10, Act::Sleep, 1, None));
+        f.observe(&sim, &choose(2, DAY + 10, Act::Sleep, 1, None));
+        f.observe(&sim, &choose(3, 2 * DAY + 400, Act::Eat, 1, None));
+        let days = f.account(&sim);
+        let index: Vec<u64> = days.iter().map(|d| d.index).collect();
+        assert_eq!(
+            index,
+            [0, 1, 2],
+            "the same choice does not run past midnight"
+        );
+        for d in &days {
+            assert!(d.beats.iter().all(|b| b.time / DAY == d.index));
+            assert_eq!(d.decisions, 1);
+        }
+        f.forget_before(1);
+        let index: Vec<u64> = f.account(&sim).iter().map(|d| d.index).collect();
+        assert_eq!(index, [1, 2]);
+    }
+
+    #[test]
+    fn recorded_reasons_are_told_and_absent_reasons_are_not_invented() {
+        let sim = Sim::new(42, VILLAGE);
+        let mut f = Follow::of(0);
+        let why = Reason {
+            provider: "the kitchen".into(),
+            need: Need::Food,
+            urgency: 80,
+            factors: vec![("an old friend there".into(), 12), ("rain".into(), -15)],
+            interrupted: Some(Need::Purpose),
+            ..Default::default()
+        };
+        f.observe(&sim, &choose(1, 600, Act::Eat, 1, Some(why)));
+        f.observe(&sim, &choose(2, 700, Act::Rest, 1, None));
+        let days = f.account(&sim);
+        let [told, bare] = &days[0].beats[..] else {
+            panic!("two stretches")
+        };
+        for part in [
+            "badly hungry (80%)",
+            "offered by the kitchen",
+            "an old friend there counted for it (+12)",
+            "rain counted against (-15)",
+            "dropped purpose for this",
+        ] {
+            assert!(told.why.contains(part), "{part}: {}", told.why);
+        }
+        assert!(bare.why.is_empty(), "no reason recorded, none told");
+        assert!(!bare.line().contains(" — "), "{}", bare.line());
+        assert_eq!(days[0].needs, [("food".to_string(), 1)]);
+    }
+
+    #[test]
+    fn linked_story_outcomes_name_everyone_and_cite_their_events() {
+        let sim = Sim::new(42, VILLAGE);
+        let d = &sim.state().data;
+        let mut s = Stories::default();
+        let social = |s: &mut Stories, id: u64, time: Minute, kind: &str, payload: Payload| {
+            s.observe(&Event {
+                outcome: Outcome::of("social", kind),
+                payload,
+                id,
+                time,
+                actor: 0,
+                room: 3,
+                peer: Some(1),
+                kind: kind.into(),
+                detail: String::new(),
+                parents: vec![],
+                system: "social".into(),
+            });
+        };
+        let standing = |shift| Payload::Standing {
+            teller: 0,
+            hearer: 0,
+            about: 1,
+            shift,
+        };
+        let quarrel = Payload::Quarrel {
+            over: Over::Words,
+            blame: [1, 0],
+            trust: 6,
+        };
+        social(&mut s, 11, 2 * DAY + 600, "quarrel", quarrel);
+        social(&mut s, 12, 3 * DAY + 600, "feud", standing(-20));
+        social(&mut s, 13, 4 * DAY + 600, "mend", standing(8));
+        let told = s.told(&sim, None, usize::MAX);
+        let feud = told
+            .iter()
+            .find(|t| t.category == "Feuds")
+            .expect("the feud is told");
+        assert_eq!(feud.cited, [11, 12, 13]);
+        assert_eq!(feud.people, [0, 1]);
+        assert_eq!(feud.rooms, [3]);
+        assert_eq!(feud.day, 4);
+        assert!(feud.involves(0) && feud.involves(1) && !feud.involves(2));
+        let (a, b) = (&d.people[0].name, &d.people[1].name);
+        assert!(
+            feud.story
+                .contains(&format!("{a} let the grudge against {b} go")),
+            "the outcome is told: {}",
+            feud.story
+        );
+        assert_eq!(s.render(&sim, None, usize::MAX).trim(), feud.line());
+        // The person view reads every story, not only the week's best.
+        let every = s.told(&sim, Some(""), usize::MAX);
+        assert!(every.iter().any(|t| t == feud));
+    }
+
+    #[test]
+    fn residents_with_little_history_get_an_honest_short_account() {
+        let fresh = Sim::new(42, VILLAGE);
+        let lives = Lives::new(&fresh);
+        assert!(lives.account(&fresh, 0).is_empty());
+        assert_eq!(lives.missed, 0);
+        // A real run read as the Preview reads it, an hour at a time, against
+        // the CLI's own follow fed every event.
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut lives = Lives::new(&sim);
+        let who = 3;
+        let mut cli = Follow::of(who);
+        let mut seen = 0;
+        while sim.state().clock.now < DAY + 600 {
+            sim.advance(sim.state().clock.now + 60);
+            let fresh = (sim.state().stats.events - seen) as usize;
+            for e in sim.state().events.iter().rev().take(fresh).rev() {
+                cli.observe(&sim, e);
+            }
+            seen = sim.state().stats.events;
+            lives.absorb(&sim);
+        }
+        assert_eq!(lives.missed, 0);
+        assert!(lives.began.is_some_and(|t| t < 60), "read from the start");
+        let mine = lives.account(&sim, who);
+        assert_eq!(
+            mine,
+            cli.account(&sim),
+            "the Preview tells what --follow tells"
+        );
+        assert_eq!(
+            mine.iter().map(|d| d.index).collect::<Vec<_>>(),
+            [0, 1],
+            "both days so far"
+        );
+        assert!(mine.iter().all(|d| !d.beats.is_empty()));
+        // Nobody past the roster has an account.
+        assert!(lives.account(&sim, usize::MAX).is_empty());
+    }
 }

@@ -2404,6 +2404,23 @@ if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.
     if ui.link(label).on_hover_text("Open the island chronicle at this resident").clicked() {
         watch.chronicle.open_person(i);
     }
+    // Their own days, stretch by stretch, and the longer stories they are in.
+    if ui
+        .link(format!("{}'s days, told", p.name))
+        .on_hover_text("Where they went, what they chose and why, whom they met and what went wrong, day by day")
+        .clicked()
+    {
+        watch.chronicle.open_life(i);
+    }
+    let stories = f.tales.of_person(i).len();
+    if stories > 0
+        && ui
+            .link(format!("Stories: {stories} with {}", p.name))
+            .on_hover_text("Gifts, favours, feuds and the rest, told whole from the record")
+            .clicked()
+    {
+        watch.chronicle.open_page(crate::chronicle::Page::Stories(Some(i)));
+    }
 }
 ui.collapsing("Memories",|ui|{for (id,note) in a.memories.iter().rev(){ui.label(format!("#{id} {note}"));}});
 ui.collapsing("Relationships",|ui|{for (&j,b) in &a.bonds{if ui.link(format!("{}   trust {:+}   met {}",d.people[j].name,b.trust,b.familiar)).clicked(){select(v,feed,j)}}});

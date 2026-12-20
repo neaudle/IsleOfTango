@@ -149,6 +149,8 @@ Capture flags (save a PNG under target/ and exit):
     --chronicle-day          open the latest finished day instead
     --chronicle-incident     open the latest incident (a Lantern Bay surge) instead
     --chronicle-max          run the island at Max speed while it is shown
+    --chronicle-stories      open the island's Stories instead
+    --chronicle-life N       open resident N's own days instead
     --chronicle-search WORDS open the history search for WORDS instead
     --chronicle-trace        with --chronicle-search, open the newest match's causes
 

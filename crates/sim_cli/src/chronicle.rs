@@ -95,7 +95,7 @@ pub(super) struct Chronicle<'a> {
     index: HashMap<u64, Record>,
     hits: Vec<u64>,
     hit_total: u64,
-    stories: crate::stories::Stories,
+    stories: sim_core::stories::Stories,
     logbook: Option<crate::logbook::Logbook>,
     life: Option<narrative::Follow>,
     social: Option<crate::social::Social>,

@@ -1746,6 +1746,15 @@ fn capture(
                         return;
                     }
                 }
+            } else if args.iter().any(|s| s == "--chronicle-stories") {
+                watch.chronicle.open_page(chronicle::Page::Stories(None));
+            } else if let Some(who) = args
+                .iter()
+                .position(|s| s == "--chronicle-life")
+                .and_then(|i| args.get(i + 1))
+                .and_then(|n| n.parse::<usize>().ok())
+            {
+                watch.chronicle.open_life(who);
             } else if let Some(text) = args
                 .iter()
                 .position(|s| s == "--chronicle-search")

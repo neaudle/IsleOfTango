@@ -47,6 +47,7 @@ mod skills;
 mod sky;
 mod social;
 mod state;
+pub mod stories;
 pub mod storms;
 mod supply;
 pub use supply::{

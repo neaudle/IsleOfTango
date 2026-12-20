@@ -13,6 +13,8 @@ pub enum Cmd {
     Rate(u32),
     Step,
     Select(Id),
+    /// Publish this resident's own days in `Frame::tales`.
+    Life(Id),
 }
 pub struct Pose {
     pub clinic: Option<sim_core::ClinicRole>,
@@ -163,6 +165,9 @@ pub struct Frame {
     /// The island chronicle, grouped by season, week and day. Shared, and
     /// rebuilt on the sim thread only when the history moves (see `BookCache`).
     pub chronicle: Arc<crate::chronicle::Book>,
+    /// The island's stories and the asked-for resident's days, folded from
+    /// every event as it is written (see `TaleCache`).
+    pub tales: Arc<crate::chronicle::stories::Tales>,
     pub place: String,
     pub circle: Vec<Id>,
     pub reserved: Vec<usize>,
@@ -279,6 +284,9 @@ impl Frame {
         let mut f = Self::read_cached(s, selected, &mut CircleCache::default());
         crate::occupancy::Claims::default().assign(&s.state().data, &mut f.poses);
         f.chronicle = Arc::new(crate::chronicle::Book::read(s));
+        let mut tales = crate::chronicle::stories::TaleCache::new(s);
+        tales.life_of = Some(selected);
+        f.tales = tales.get(s, false);
         f
     }
     pub(crate) fn read_cached(s: &Sim, selected: Id, circles: &mut CircleCache) -> Self {
@@ -755,6 +763,7 @@ impl Frame {
             },
             feuds: s.feuds(selected),
             chronicle: Default::default(),
+            tales: Default::default(),
             place: {
                 let room = s.get(selected).room;
                 let name = s.storied_name(room);
@@ -898,10 +907,12 @@ impl Feed {
         let network = sim.roads().clone();
         let mut circles = CircleCache::default();
         let mut books = crate::chronicle::BookCache::default();
+        let mut tales = crate::chronicle::stories::TaleCache::new(&sim);
         let mut claims = crate::occupancy::Claims::default();
         let mut first = Frame::read_cached(&sim, 0, &mut circles);
         claims.assign(&sim.state().data, &mut first.poses);
         first.chronicle = books.get(&sim, false);
+        first.tales = tales.get(&sim, false);
         let view = Arc::new(first);
         let latest = Arc::new(Mutex::new((view.clone(), data.clone())));
         let mut live_data = data.clone();
@@ -939,6 +950,7 @@ impl Feed {
                                     fraction = 0.
                                 }
                                 Cmd::Select(i) => selected = i,
+                                Cmd::Life(i) => tales.life_of = Some(i),
                             }
                         }
                         Err(mpsc::TryRecvError::Disconnected) => return,
@@ -959,6 +971,7 @@ impl Feed {
                     let start = Instant::now();
                     sim.advance(sim.state().clock.now + steps);
                     cost = start.elapsed().as_secs_f64() * 1e6 / steps as f64;
+                    tales.absorb(&sim);
                 }
                 if sample.elapsed().as_secs_f64() >= 1. {
                     achieved = (sim.state().clock.now as f64 + fraction - base) * 60.
@@ -971,6 +984,7 @@ impl Feed {
                     let mut f = Frame::read_cached(&sim, selected, &mut circles);
                     claims.assign(&sim.state().data, &mut f.poses);
                     f.chronicle = books.get(&sim, speed != 0);
+                    f.tales = tales.get(&sim, speed != 0);
                     f.speed = speed;
                     f.fraction = fraction;
                     f.achieved = if speed == 0 { 0. } else { achieved };

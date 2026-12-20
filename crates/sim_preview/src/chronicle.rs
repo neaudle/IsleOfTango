@@ -10,6 +10,7 @@ use sim_core::{DayRecord, Id, Mark, Minute, Moment, Sim};
 use std::sync::Arc;
 
 pub mod search;
+pub mod stories;
 
 pub const DAY: Minute = 1440;
 pub const WEEK_DAYS: u64 = sim_core::history::WEEK / DAY;
@@ -134,6 +135,15 @@ pub enum Page {
     Search,
     /// One recorded event with its causes and consequences, by id.
     Event(u64),
+    /// The island's longer stories (gifts, favours, feuds, storms...), or
+    /// only those one resident is part of.
+    Stories(Option<Id>),
+    /// One resident's own days, stretch by stretch: a chosen day, or the
+    /// latest kept.
+    Life {
+        who: Id,
+        day: Option<u64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -433,7 +443,8 @@ impl Book {
                 Some(Page::Overview)
             }
             Page::Incident(_) => Some(Page::Incidents),
-            Page::Search => Some(Page::Overview),
+            Page::Search | Page::Stories(None) => Some(Page::Overview),
+            Page::Stories(Some(who)) | Page::Life { who, .. } => Some(Page::Person(who)),
             Page::Event(_) => Some(Page::Search),
             Page::Week(w) => Some(Page::Season(w / SEASON_WEEKS)),
             Page::Day(d) => Some(Page::Week(d / WEEK_DAYS)),
@@ -477,6 +488,10 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
             None => "Incident".into(),
         },
         Page::Search => "Search".into(),
+        Page::Stories(None) => "Stories".into(),
+        Page::Stories(Some(who)) => format!("Stories with {}", name(who)),
+        Page::Life { who, day: None } => format!("{}'s days", name(who)),
+        Page::Life { who, day: Some(d) } => format!("{} · day {}", name(who), d + 1),
         Page::Event(id) => match book
             .logged(id)
             .map(|l| l.time)

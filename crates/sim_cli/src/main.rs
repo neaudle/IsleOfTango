@@ -5,7 +5,6 @@ mod logbook;
 mod pastime_shadow;
 mod social;
 mod storage;
-mod stories;
 use audit::{Audit, audit_chunk};
 use chronicle::{Chronicle, Request};
 use sim_core::*;
