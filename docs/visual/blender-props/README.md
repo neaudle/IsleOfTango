@@ -353,8 +353,11 @@ The game has more than 100 tool items in `content/items/tools/`; these twelve, t
 sets each one out in its workplace room while the workplace owns one (the
 registry tool `bootstrap` hangs in that room's cabinet): carried tools leave
 their spot, and a worn-out tool is gone until a new one is made. The anvil,
-bellows and drying rack stay shown while in use. The kelp knife lies on the
-first bench at 1.5x so it reads. Same rules as batch 1 (one mesh,
+bellows and drying rack stay shown while in use. The upright tools lean
+with their top on something: the gaff on the co-op's left wall, the clam
+rake and garden fork on a timber lean-rack in the open harbour and hall
+yard (which have no walls); the rack stays when its tool is out. The kelp
+knife lies on the first bench at 1.5x so it reads. Same rules as batch 1 (one mesh,
 origin at the floor centre of the bounding box, front on +Z, metallic 0,
 roughness 0.9, at most 250 triangles); all flat-shaded. Each is fitted to its
 documented size at the end of its build. Sizes are width x depth x height in

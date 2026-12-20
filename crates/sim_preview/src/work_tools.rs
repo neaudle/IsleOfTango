@@ -21,13 +21,32 @@ use crate::{
 enum Rest {
     /// On the floor as modelled, turned `yaw` about Y.
     Floor(f32),
-    /// Upright tool leaning toward the left wall, as on a wall rack.
-    Leaning,
-    /// Upright tool laid on the ground, `depth` metres thick (`tango_models`).
-    Flat(f32),
+    /// An upright tool `height` metres tall (`tango_models`), its top resting
+    /// on something toward -X: the inner face of the left wall indoors, or a
+    /// timber lean-rack set up for it in an open yard. `spot[0]` is then
+    /// that surface's distance from the left edge.
+    Leaning { height: f32, on: Lean },
     /// On top of the first work bench (`furniture::layout`), turned `yaw`.
     Bench(f32),
 }
+
+#[derive(Clone, Copy, PartialEq)]
+enum Lean {
+    Wall,
+    Rack,
+}
+
+/// How far an upright tool tips from vertical, about its base.
+const LEAN: f32 = 0.2;
+/// Inner face of a room wall, metres in from the room edge (`interior`:
+/// the limewash sits 0.12 to 0.2 m inside the wall line).
+const WALL_FACE: f32 = 0.2;
+/// Half the thickness of a tool shaft and of the lean-rack's rail.
+const SHAFT: f32 = 0.04;
+const RAIL: f32 = 0.03;
+/// The lean-rack: a rail this long between two posts, along the wall line.
+const RACK_LENGTH: f32 = 1.4;
+const POST: f32 = 0.08;
 
 struct Tool {
     item: &'static str,
@@ -82,8 +101,11 @@ static TOOLS: [Tool; 12] = [
         "gaff-pole",
         "reach-cooperative",
         "models/tango/tools/gaff_pole.glb#Scene0",
-        [0.7, -0.5],
-        Rest::Leaning,
+        [WALL_FACE, -0.5],
+        Rest::Leaning {
+            height: 2.2,
+            on: Lean::Wall,
+        },
         false,
     ),
     tool(
@@ -106,8 +128,11 @@ static TOOLS: [Tool; 12] = [
         "clam-rake",
         "reach-harbor",
         "models/tango/tools/clam_rake.glb#Scene0",
-        [1.5, 2.0],
-        Rest::Flat(0.1),
+        [1.0, 2.0],
+        Rest::Leaning {
+            height: 1.6,
+            on: Lean::Rack,
+        },
         false,
     ),
     tool(
@@ -130,8 +155,11 @@ static TOOLS: [Tool; 12] = [
         "garden-fork",
         "reach-hall-yard",
         "models/tango/tools/garden_fork.glb#Scene0",
-        [1.2, 3.2],
-        Rest::Floor(FRAC_PI_2),
+        [1.0, 3.6],
+        Rest::Leaning {
+            height: 1.2,
+            on: Lean::Rack,
+        },
         false,
     ),
     tool(
@@ -176,16 +204,29 @@ pub struct WorkTool {
     fixed: bool,
 }
 
+/// Height of the lean-rack's rail for a tool this tall: just under its top.
+fn rail_height(height: f32) -> f32 {
+    height * LEAN.cos() - 0.15
+}
+
 /// Room-local pose of a tool in a room of this size, floor level at y = 0.
 fn pose(t: &Tool, size: Vec2) -> Transform {
     let (x, z) = (-size.x / 2. + t.spot[0], t.spot[1]);
     match t.rest {
         Rest::Floor(yaw) => Transform::from_xyz(x, 0., z).with_rotation(Quat::from_rotation_y(yaw)),
-        // Tip the top toward -X, the left wall, about the base.
-        Rest::Leaning => Transform::from_xyz(x, 0., z).with_rotation(Quat::from_rotation_z(0.2)),
-        // Lay it down along the wall, as the asset notes describe.
-        Rest::Flat(depth) => {
-            Transform::from_xyz(x, depth / 2., z).with_rotation(Quat::from_rotation_x(-FRAC_PI_2))
+        // Stand the base out from the surface so that, tipped toward -X
+        // about the base, the shaft touches the wall face or the rail.
+        Rest::Leaning { height, on } => {
+            let touch = match on {
+                Lean::Wall => height * LEAN.cos(),
+                Lean::Rack => rail_height(height),
+            };
+            let gap = SHAFT + if on == Lean::Rack { RAIL } else { 0. };
+            let base = x + gap + touch * LEAN.tan();
+            // Turned a quarter so the head, hook or grip lies along the
+            // wall and the tines face into the room.
+            Transform::from_xyz(base, 0., z)
+                .with_rotation(Quat::from_rotation_z(LEAN) * Quat::from_rotation_y(FRAC_PI_2))
         }
         Rest::Bench(yaw) => Transform::from_xyz(
             crate::activity::bench_x(0) + t.spot[0],
@@ -211,8 +252,35 @@ fn placements(data: &Content) -> Vec<(usize, usize, Transform, &'static Tool)> {
         .collect()
 }
 
-pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
+/// Posts and rail of a lean-rack whose rail is `rail` m up, in the frame
+/// of the tool's floor point: the rail runs along Z at `-dx` (toward the
+/// left edge), `dx` being the tool base's distance from it.
+fn rack_parts(dx: f32, rail: f32) -> [(Vec3, Vec3); 3] {
+    let post = Vec3::new(POST, rail + RAIL, POST);
+    let half = RACK_LENGTH / 2. - POST / 2.;
+    [
+        (Vec3::new(-dx, (rail + RAIL) / 2., -half), post),
+        (Vec3::new(-dx, (rail + RAIL) / 2., half), post),
+        (
+            Vec3::new(-dx, rail, 0.),
+            Vec3::new(RAIL * 2., RAIL * 2., RACK_LENGTH),
+        ),
+    ]
+}
+
+pub fn build(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    feed: Res<Feed>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
     let data = &feed.data;
+    let timber = materials.add(StandardMaterial {
+        base_color: crate::style::color(crate::style::WOOD),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
     for (j, item, local, t) in placements(data) {
         let room = &data.rooms[j];
         let q = facing(data, j);
@@ -226,26 +294,39 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
         };
         at.y += floor;
         // The cutaway drives the parent's visibility, the tool's presence
-        // the model's own.
-        commands
-            .spawn((
-                Transform::from_translation(at).with_rotation(q * local.rotation),
-                Visibility::Inherited,
-                Part {
-                    room: j,
-                    roof: false,
-                    wall: false,
-                },
-            ))
-            .with_child((
-                SceneRoot(server.load(t.model)),
-                Transform::from_scale(local.scale),
-                Visibility::Hidden,
-                WorkTool {
-                    item,
-                    fixed: t.fixed,
-                },
-            ));
+        // the model's own; a lean-rack stays when its tool is out.
+        let mut spot = commands.spawn((
+            Transform::from_translation(at).with_rotation(q),
+            Visibility::Inherited,
+            Part {
+                room: j,
+                roof: false,
+                wall: false,
+            },
+        ));
+        spot.with_child((
+            SceneRoot(server.load(t.model)),
+            Transform::from_rotation(local.rotation).with_scale(local.scale),
+            Visibility::Hidden,
+            WorkTool {
+                item,
+                fixed: t.fixed,
+            },
+        ));
+        if let Rest::Leaning {
+            height,
+            on: Lean::Rack,
+        } = t.rest
+        {
+            let dx = local.translation.x - (-(room.width as f32) / 2. + t.spot[0]);
+            for (centre, size) in rack_parts(dx, rail_height(height)) {
+                spot.with_child((
+                    Mesh3d(meshes.add(Cuboid::from_size(size))),
+                    MeshMaterial3d(timber.clone()),
+                    Transform::from_translation(centre),
+                ));
+            }
+        }
     }
 }
 
@@ -261,6 +342,51 @@ pub fn show(feed: Res<Feed>, mut tools: Query<(&WorkTool, &mut Visibility)>) {
         } else {
             Visibility::Hidden
         });
+    }
+}
+
+#[test]
+fn every_work_tool_binding_names_an_existing_glb() {
+    for t in &TOOLS {
+        let path = t
+            .model
+            .strip_prefix("models/tango/")
+            .and_then(|p| p.strip_suffix("#Scene0"))
+            .unwrap_or_else(|| panic!("{}: {} is not a tango model scene", t.item, t.model));
+        // Reads the file and checks it is a GLB with at least one triangle.
+        let glb = crate::tango_models::read(path);
+        assert!(glb.triangles > 0, "{}: {path} has no triangles", t.item);
+        if let Rest::Leaning { height, .. } = t.rest {
+            let modelled = glb.max[1] - glb.min[1];
+            assert!(
+                (modelled - height).abs() < 0.05,
+                "{}: leans as {height} m tall but {path} is {modelled} m",
+                t.item
+            );
+        }
+    }
+}
+
+/// Upright tools rest their top on the wall face or the rack's rail, rather
+/// than hanging in the air or sinking into it.
+#[test]
+fn leaning_tools_touch_what_they_lean_on() {
+    let size = Vec2::new(32., 22.);
+    for t in TOOLS.iter() {
+        let Rest::Leaning { height, on } = t.rest else {
+            continue;
+        };
+        let p = pose(t, size);
+        let surface = -size.x / 2. + t.spot[0];
+        let at = match on {
+            Lean::Wall => height * LEAN.cos(),
+            Lean::Rack => rail_height(height),
+        };
+        // The shaft's centre line at the touching height, after the tilt.
+        let shaft = p.translation + p.rotation * (Vec3::Y * at / LEAN.cos());
+        let gap = shaft.x - surface - if on == Lean::Rack { RAIL } else { 0. };
+        assert!((gap - SHAFT).abs() < 0.01, "{}: gap {gap}", t.item);
+        assert!(shaft.y > 0.9 * at && shaft.y < 1.1 * at, "{}", t.item);
     }
 }
 
