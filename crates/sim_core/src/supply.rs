@@ -660,6 +660,15 @@ impl Sim {
         if trucking {
             self.freight_depart(i);
         }
+        let mut parents = vec![carried.request];
+        if let Some(miss) = self
+            .s
+            .missed_freight
+            .as_ref()
+            .filter(|miss| miss.order == order.number())
+        {
+            parents.push(miss.delay.id);
+        }
         self.log(
             i,
             "supply",
@@ -686,8 +695,16 @@ impl Sim {
                 to: carried.to,
                 stage: Supply::Lifted,
             },
-            vec![carried.request],
+            parents,
         );
+        if let Some(miss) = self
+            .s
+            .missed_freight
+            .as_mut()
+            .filter(|miss| miss.order == order.number())
+        {
+            miss.pickup = self.s.events.back().cloned();
+        }
         self.pin_cart_freight_event();
         if !counted {
             self.take_postcard(i, carried);
@@ -942,6 +959,7 @@ impl Sim {
         let mut parents = vec![carried.request];
         if let Some(miss) = missed {
             parents.push(miss.delay.id);
+            parents.extend(miss.pickup.as_ref().map(|event| event.id));
             parents.extend(miss.shift.as_ref().map(|event| event.id));
         }
         self.log(

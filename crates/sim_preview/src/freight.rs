@@ -11,12 +11,17 @@ use super::{
     scene::{color, world},
 };
 use bevy::prelude::*;
-use sim_core::{Act, FreightRoute, FreightStage, FreightTruck, Id, Vehicle};
+use sim_core::{
+    Act, Event, FreightRoute, FreightStage, FreightTruck, Id, MissedFreight, Payload, Vehicle,
+};
 
 #[derive(Component)]
 pub(crate) struct Truck(Vehicle);
 #[derive(Component)]
 pub(crate) struct Trolley;
+/// The load for a missed market delivery when it comes by hand.
+#[derive(Component)]
+pub(crate) struct SaltHandLoad;
 /// One crate place on a vehicle, in one shop's colour.
 #[derive(Component)]
 pub(crate) struct CrateLoad {
@@ -87,6 +92,13 @@ pub(crate) fn build(
         .iter()
         .map(|&c| materials.add(color(c)))
         .collect();
+    commands.spawn((
+        SaltHandLoad,
+        Mesh3d(block.clone()),
+        MeshMaterial3d(crate_wood[0].clone()),
+        Transform::default().with_scale(CRATE),
+        Visibility::Hidden,
+    ));
     // The authored truck (scripts/blender-depot-truck.py) is in metres with its
     // origin on the road and the cab facing +Z; its open bed floor is at
     // 1.06 m, under the cargo crates below.
@@ -489,6 +501,49 @@ fn show_load(children: &Children, crates: &mut CrateQuery, load: &[(usize, usize
                 Visibility::Hidden
             };
         }
+    }
+}
+
+pub(crate) fn salt_pickup<'a>(frame: &Frame, miss: &'a MissedFreight) -> Option<&'a Event> {
+    let event = miss.pickup.as_ref()?;
+    let Payload::Supply { from, to, part, .. } = event.payload else {
+        return None;
+    };
+    (miss.delivery.is_none()
+        && frame.poses.get(event.actor).is_some_and(|pose| {
+            pose.order.is_some_and(|trip| {
+                (trip.from, trip.to, trip.part, trip.lifted) == (from, to, part, event.time)
+            })
+        }))
+    .then_some(event)
+}
+
+pub(crate) fn show_salt_hand_load(
+    feed: Res<Feed>,
+    mut load: Query<(&mut Transform, &mut Visibility), With<SaltHandLoad>>,
+) {
+    let frame = &feed.view;
+    let courier = frame.missed_freight.as_ref().and_then(|miss| {
+        let pickup = salt_pickup(frame, miss)?;
+        let by_vehicle = frame.freight.iter().any(|truck| {
+            truck.driver == Some(pickup.actor)
+                && (truck.order == Some(miss.order)
+                    || truck.then.is_some_and(|drop| drop.order == miss.order))
+        });
+        (!by_vehicle && frame.poses[pickup.actor].act == Act::Travel).then_some(pickup.actor)
+    });
+    for (mut transform, mut visibility) in &mut load {
+        if let Some(who) = courier {
+            let (at, heading, _) = sample_pose(&feed, who);
+            let h = heading.unwrap_or_default() as f32;
+            transform.translation = at + Vec3::new(h.cos() * 0.52, 1.05, h.sin() * 0.52);
+            transform.rotation = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 - h);
+        }
+        visibility.set_if_neq(if courier.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 

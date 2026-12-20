@@ -60,7 +60,11 @@ pub struct MissedFreight {
     pub retry_at: Minute,
     pub delay: Event,
     pub shift: Option<Event>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pickup: Option<Event>,
     pub delivery: Option<Event>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serving: Option<Event>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -283,6 +287,34 @@ impl Sim {
         self.s.missed_freight.as_mut().unwrap().shift = self.s.events.back().cloned();
     }
 
+    /// The first staffed salt shift after this load actually reached the shelf.
+    pub(crate) fn record_salt_recovery(&mut self, i: Id, room: Id) {
+        let Some((order, delivery)) = self.s.missed_freight.as_ref().and_then(|miss| {
+            let delivery = miss.delivery.as_ref()?;
+            matches!(delivery.payload, Payload::Supply { to, .. } if to == room)
+                .then_some((miss.order, delivery.id))
+                .filter(|_| miss.serving.is_none())
+        }) else {
+            return;
+        };
+        if !self
+            .salt_counter()
+            .is_some_and(|counter| counter.room == room && counter.bags > 0)
+        {
+            return;
+        }
+        self.log(
+            i,
+            "freight",
+            "serving",
+            None,
+            "started serving at the restocked salt counter".into(),
+            Payload::Freight { order, to: room },
+            vec![delivery],
+        );
+        self.s.missed_freight.as_mut().unwrap().serving = self.s.events.back().cloned();
+    }
+
     pub(super) fn freight_collection_due(&self, order: u64) -> bool {
         self.s
             .missed_freight
@@ -321,7 +353,9 @@ impl Sim {
                 .expect("logged the missed load")
                 .clone(),
             shift: None,
+            pickup: None,
             delivery: None,
+            serving: None,
         });
         self.drop_order(i);
         self.start(i, Wait, line.depot, RETRY_MINUTES);

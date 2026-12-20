@@ -409,28 +409,53 @@ fn main() {
         Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-market-salt") {
         let mut sim = sim_core::Sim::new(seed, sim_core::VILLAGE);
-        let unavailable = stage != "on-time";
         let (mut state, agents) = sim.snapshot();
-        state.freight_truck_unavailable = unavailable;
+        state.freight_truck_unavailable = stage != "on-time";
         sim = sim_core::Sim::restore(state, agents).expect("opening market scenario");
-        let reached = |sim: &sim_core::Sim| match stage {
-            "on-time" => sim
-                .freight_truck()
-                .is_some_and(|truck| freight::capture_stage(truck, "delivered")),
-            "waiting" => sim
-                .state()
-                .missed_freight
-                .as_ref()
-                .is_some_and(|miss| miss.shift.is_some() && miss.delivery.is_none()),
-            "reopened" => sim
-                .state()
-                .missed_freight
-                .as_ref()
-                .is_some_and(|miss| miss.delivery.is_some()),
-            _ => false,
+        let reached = |sim: &sim_core::Sim| {
+            let miss = sim.state().missed_freight.as_ref();
+            match stage {
+                "on-time" => sim
+                    .freight_truck()
+                    .is_some_and(|truck| freight::capture_stage(truck, "delivered")),
+                "waiting" => {
+                    miss.is_some_and(|miss| miss.shift.is_some() && miss.delivery.is_none())
+                }
+                "collected" => {
+                    miss.is_some_and(|miss| miss.pickup.is_some() && miss.delivery.is_none())
+                }
+                "reopened" => miss.is_some_and(|miss| miss.delivery.is_some()),
+                "serving" | "no-salt" => miss.is_some_and(|miss| miss.serving.is_some()),
+                _ => false,
+            }
         };
-        for next in 1..=8 * 1440 {
+        let mut control = None;
+        for next in 1..=12 * 1440 {
             sim.advance(next);
+            if stage == "no-salt"
+                && control.is_none()
+                && let Some(miss) = sim
+                    .state()
+                    .missed_freight
+                    .as_ref()
+                    .filter(|miss| miss.shift.is_some())
+            {
+                // Branch after the same missed load and lost shift, before
+                // anyone collects the retry. Take only the depot's salt away.
+                let order = sim.state().orders[(miss.order - 1) as usize];
+                let (mut state, agents) = sim.snapshot();
+                let depot = state
+                    .data
+                    .containers
+                    .iter()
+                    .position(|container| {
+                        container.key == "bay-ferry-stores" && container.room == Some(order.depot)
+                    })
+                    .expect("finding the salt depot");
+                state.container_inventory[depot][order.part].count = 0;
+                control =
+                    Some(sim_core::Sim::restore(state, agents).expect("opening salt control"));
+            }
             if reached(&sim) {
                 break;
             }
@@ -438,6 +463,23 @@ fn main() {
         if !reached(&sim) {
             eprintln!("Market salt scene {stage} was not reached");
             std::process::exit(1);
+        }
+        if stage == "no-salt" {
+            let mut control =
+                control.expect("branching the matched salt control after the lost shift");
+            control.advance(sim.state().clock.now);
+            assert!(control.state().missed_freight.as_ref().is_some_and(|miss| {
+                miss.shift.is_some()
+                    && miss.pickup.is_none()
+                    && miss.delivery.is_none()
+                    && miss.serving.is_none()
+            }));
+            assert!(
+                control
+                    .salt_counter()
+                    .is_some_and(|counter| counter.bags == 0)
+            );
+            sim = control;
         }
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
@@ -590,6 +632,7 @@ fn main() {
                     boat::update,
                     ferry::update,
                     freight::update,
+                    freight::show_salt_hand_load,
                     services::update,
                 )
                     .chain(),

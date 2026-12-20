@@ -24,6 +24,7 @@ pub enum Sign {
         shelf: usize,
         item: usize,
     },
+    SaltDisplay(usize),
     ForgeSteel {
         room: usize,
         resource: usize,
@@ -273,6 +274,13 @@ pub fn build(
                     }
                 }
                 "bay-market" => {
+                    display(
+                        "models/tango/food/coarse_salt.glb#Scene0",
+                        Sign::SaltDisplay(j),
+                        1.38,
+                        0.91,
+                        2.5,
+                    );
                     if let Some(shelf) = d.containers.iter().position(|c| c.key == "bay-pantry") {
                         for (key, path, x) in [
                             ("rye-flour", "models/tango/food/rye_flour.glb#Scene0", -0.78),
@@ -354,6 +362,11 @@ pub fn show(
             Visibility::Hidden
         }
     };
+    let serving_salt = feed.view.salt_counter.and_then(|counter| {
+        feed.view
+            .salt_server(&feed.data, counter)
+            .map(|_| counter.room)
+    });
     for (sign, mut vis) in &mut signs {
         let on = match *sign {
             Sign::Shutter(j) => !is_open(j),
@@ -367,6 +380,7 @@ pub fn show(
                         .iter()
                         .any(|&(c, k, n)| c == shelf && k == item && n > 0)
             }
+            Sign::SaltDisplay(room) => serving_salt == Some(room),
             Sign::ForgeSteel { room, resource } => {
                 is_open(room)
                     && feed.view.resources[resource].stored

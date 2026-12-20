@@ -33,6 +33,26 @@ fn supply_travel_leg(
     }
 }
 
+pub(crate) fn salt_status(
+    d: &sim_core::Content,
+    f: &bridge::Frame,
+    counter: sim_core::SaltCounter,
+) -> String {
+    if counter.bags == 0 {
+        "Salt counter closed · shelf empty".into()
+    } else if let Some(who) = f.salt_server(d, counter) {
+        format!(
+            "{} serving salt · {} bags on the shelf",
+            d.people[who].name, counter.bags
+        )
+    } else {
+        format!(
+            "Salt stocked · {} bags awaiting counter staff",
+            counter.bags
+        )
+    }
+}
+
 fn supply_caption(
     d: &sim_core::Content,
     f: &bridge::Frame,
@@ -218,7 +238,7 @@ fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
     if max_width < 100. {
         return;
     }
-    let galley = p.layout(text, FontId::proportional(16.), GOLD, max_width);
+    let galley = p.layout(text, FontId::proportional(16.), MINT, max_width);
     let size = galley.size() + 2. * padding;
     if size.x > area.width() || size.y > area.height() {
         return;
@@ -237,10 +257,10 @@ fn draw_supply_caption(p: &egui::Painter, at: Pos2, text: String) {
         rect.bottom()
     };
     let tip = pos2(at.x.clamp(rect.left() + 5., rect.right() - 5.), edge);
-    p.line_segment([at + (tip - at).normalized() * 10., tip], (1.5, GOLD));
-    p.circle_stroke(at, 10., (2., GOLD));
+    p.line_segment([at + (tip - at).normalized() * 10., tip], (1.5, MINT));
+    p.circle_stroke(at, 10., (2., MINT));
     p.rect_filled(rect, 5., C::from_rgb(18, 35, 43));
-    p.galley(rect.min + padding, galley, GOLD);
+    p.galley(rect.min + padding, galley, MINT);
 }
 
 pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
@@ -1206,12 +1226,8 @@ pub fn panel(
             && let Some(counter) = f.salt_counter.filter(|counter| counter.room == j)
             && let Some(at) = project(p + Vec3::Y * 3.)
         {
-            let (status, ink) = if counter.bags == 0 {
-                ("Salt counter closed", GOLD)
-            } else {
-                ("Salt on sale", MINT)
-            };
-            label(&painter, at, status, ink);
+            let ink = if counter.bags == 0 { GOLD } else { MINT };
+            label(&painter, at, &salt_status(d, f, counter), ink);
         }
         if overlays[3]
             && let Some(door) = d.door(j).and_then(|xyz| project(world(xyz)))
@@ -1278,15 +1294,14 @@ pub fn panel(
             continue;
         };
         let selected = v.selected == i && v.room.is_none() && v.ferry.is_none();
+        let logistics = supply.is_none()
+            && (f.freight.iter().any(|truck| truck.driver == Some(i))
+                || (v.span <= 120. && f.services.iter().any(|vehicle| vehicle.driver == Some(i)))
+                || a.order.is_some_and(|trip| trip.lifted != u64::MAX));
         let show_supply = !overlays[2]
             && painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
-                || (!v.follow
-                    && !v.inspect
-                    && v.span > 120.
-                    && supply.is_none()
-                    && (f.freight.iter().any(|truck| truck.driver == Some(i))
-                        || a.order.is_some_and(|trip| trip.lifted != u64::MAX))));
+                || (!v.follow && logistics && (v.span <= 120. || !v.inspect)));
         let on_trade_shift = f.second_trades.iter().any(|frame| {
             let t = &frame.trade;
             t.worker == i
@@ -1324,7 +1339,7 @@ pub fn panel(
                 &painter,
                 c - egui::vec2(0., 17.),
                 &format!("{} · {status}", d.people[i].name),
-                GOLD,
+                if assist.is_some() { GOLD } else { MINT },
             );
             labels.push(c);
         }
@@ -1795,11 +1810,8 @@ if let Some(clinic) = f.clinic.as_ref().filter(|clinic| clinic.room == j) {
     }
 }
 if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
-    if counter.bags == 0 {
-        ui.colored_label(GOLD, "Salt counter closed · shelf empty");
-    } else {
-        ui.colored_label(MINT, format!("Salt counter serving · {} bags on the shelf", counter.bags));
-    }
+    let ink = if counter.bags == 0 { GOLD } else { MINT };
+    ui.colored_label(ink, salt_status(d, f, counter));
     if let Some(miss) = &f.missed_freight {
         if miss.delivery.is_none() {
             ui.label(format!("{} {}", d.people[miss.delay.actor].name, miss.delay.detail));
@@ -1814,10 +1826,10 @@ if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
                 v.visit_event(shift.id);
             }
         }
-        if let Some(delivery) = &miss.delivery {
-            if ui.link(format!("Inspect delivery by {}", d.people[delivery.actor].name)).clicked() {
+        for event in [&miss.pickup, &miss.delivery, &miss.serving].into_iter().flatten() {
+            if ui.link(format!("{} · {}", d.people[event.actor].name, event.detail)).clicked() {
                 v.history = true;
-                v.visit_event(delivery.id);
+                v.visit_event(event.id);
             }
         }
     }
@@ -2167,7 +2179,7 @@ ui.collapsing("Recent events", |ui| {
 }
 
 impl View {
-    fn visit_event(&mut self, to: u64) {
+    pub(crate) fn visit_event(&mut self, to: u64) {
         const MAX_BACK: usize = 64;
         if let Some(from) = self.event.filter(|&from| from != to) {
             if self.event_back.len() == MAX_BACK {

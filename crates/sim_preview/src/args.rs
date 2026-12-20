@@ -102,7 +102,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-freight-routes STAGE
                              Bay freight routes at both-routes, detour, or shed-road
   --capture-market-salt STAGE
-                             market salt delivery at on-time, waiting, or reopened
+                             market salt at on-time, waiting, collected, reopened, serving, or no-salt
   --capture-gangway CREW     frame the Bay landing (staffed, delayed, recovery, missing-part, seed 988)
   --capture-transport STAGE  Bay service vehicles (shuttle, works, care-busy, control)
   --capture-clinic STAGE     Reach Clinic during a queue or closed shift (queue, closed)

@@ -27,6 +27,9 @@ impl Sim {
             self.record_salt_shift(i, work, other);
             return other;
         }
+        if normal.is_some_and(|k| self.s.data.duties[k].key == supply::SALT_COUNTER) {
+            self.record_salt_recovery(i, work);
+        }
         normal
     }
 

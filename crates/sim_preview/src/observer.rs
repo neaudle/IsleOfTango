@@ -12,6 +12,7 @@ pub(crate) mod browse;
 pub(crate) mod chronicle;
 mod director;
 mod news;
+mod salt_story;
 mod shot;
 mod watchlist;
 
@@ -641,8 +642,16 @@ pub fn ui(
                         }
                         ui.separator();
                     }
+                    let mut incident_shown = false;
+                    if let Some(miss) = &f.missed_freight
+                        && matches!(watch.news_filter, None | Some(Section::Highlights))
+                    {
+                        salt_story::show(ui, &feed, v, miss);
+                        ui.separator();
+                        incident_shown = true;
+                    }
                     let mut previous = None;
-                    for (section, e) in news::filter_stories(&f.events, watch.news_filter) {
+                    for (section, e) in news::filter_stories(&f.events, watch.news_filter, f.missed_freight.as_ref().map(|miss| miss.order)) {
                         if previous != Some(section) {
                             if previous.is_some() {
                                 ui.separator();
@@ -725,7 +734,7 @@ pub fn ui(
                         }
                         ui.add_space(3.);
                     }
-                    if previous.is_none() {
+                    if previous.is_none() && !incident_shown {
                         ui.weak(if watch.news_filter.is_some() {
                             "No recent stories here."
                         } else {

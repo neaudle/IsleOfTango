@@ -64,6 +64,21 @@ impl Episode {
                     }),
                 )
             }
+            Payload::Supply {
+                stage: sim_core::Supply::Lifted,
+                ..
+            } if frame
+                .missed_freight
+                .as_ref()
+                .and_then(|miss| miss.pickup.as_ref())
+                .is_some_and(|pickup| pickup.id == event.id) =>
+            {
+                let carrier = frame
+                    .missed_freight
+                    .as_ref()
+                    .and_then(|miss| crate::freight::salt_pickup(frame, miss));
+                (3, carrier.map(|pickup| Subject::Resident(pickup.actor)))
+            }
             Payload::Freight { order, .. } | Payload::Supply { order, .. }
                 if event.system == "freight" || event.kind == "drive" =>
             {
@@ -149,11 +164,23 @@ impl Director {
         let newest = frame.events.first().map(|e| e.id);
         if self.scanned != newest {
             self.scanned = newest;
-            self.candidates = news::stories(&frame.events)
-                .into_iter()
-                .filter(|(section, _)| *section == news::Section::Highlights)
-                .map(|(_, e)| e.clone())
-                .collect();
+            self.candidates = news::filter_stories(
+                &frame.events,
+                Some(news::Section::Highlights),
+                frame.missed_freight.as_ref().map(|miss| miss.order),
+            )
+            .map(|(_, e)| e.clone())
+            .collect();
+            if let Some(miss) = &frame.missed_freight {
+                let stage = miss
+                    .serving
+                    .as_ref()
+                    .or(miss.delivery.as_ref())
+                    .or(miss.pickup.as_ref())
+                    .or(miss.shift.as_ref())
+                    .unwrap_or(&miss.delay);
+                self.candidates.push(stage.clone());
+            }
         }
         if let Some(episode) = &mut self.episode {
             let (cue, subject) = Episode::read(frame, &episode.event);

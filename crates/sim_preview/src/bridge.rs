@@ -197,6 +197,19 @@ impl CircleCache {
     }
 }
 impl Frame {
+    pub(crate) fn salt_server(&self, data: &Content, counter: sim_core::SaltCounter) -> Option<Id> {
+        if counter.bags == 0 {
+            return None;
+        }
+        self.poses.iter().position(|pose| {
+            pose.room == counter.room
+                && pose.act == Act::Work
+                && pose
+                    .duty
+                    .is_some_and(|duty| data.duties[duty].key == "bay-market-stall")
+        })
+    }
+
     /// A boat outing in words, naming the real boat from this frame's fleet.
     /// The inspector, captions and News all describe a voyage through here.
     pub(crate) fn voyage_caption(&self, d: &Content, voyage: &sim_core::Voyage) -> String {
@@ -318,7 +331,9 @@ impl Frame {
         if let Some(miss) = &s.state().missed_freight {
             for event in std::iter::once(&miss.delay)
                 .chain(&miss.shift)
+                .chain(&miss.pickup)
                 .chain(&miss.delivery)
+                .chain(&miss.serving)
             {
                 if !events.iter().any(|shown| shown.id == event.id) {
                     events.push(event.clone());

@@ -1171,8 +1171,28 @@ fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
                     .count(),
                 1
             );
-            delayed.check();
-            return;
+            let miss = delayed.s.missed_freight.as_ref().unwrap();
+            let pickup = miss.pickup.as_ref().expect("salt was physically collected");
+            assert!(pickup.time <= delivery.time && delivery.parents.contains(&pickup.id));
+            assert!(miss.serving.is_none(), "stock alone does not start a shift");
+
+            let (state, agents) = delayed.snapshot();
+            delayed = Sim::restore(state, agents).unwrap();
+            for next in (minute + 1)..=minute + 2 * 1440 {
+                delayed.advance(next);
+                if let Some(serving) = delayed.s.missed_freight.as_ref().unwrap().serving.as_ref() {
+                    assert!(serving.parents.contains(&delivery.id));
+                    let worker = delayed.get(serving.actor);
+                    assert_eq!((worker.room, worker.act), (run.station, Work));
+                    assert_eq!(
+                        delayed.s.data.duties[worker.duty.unwrap()].key,
+                        SALT_COUNTER
+                    );
+                    delayed.check();
+                    return;
+                }
+            }
+            panic!("the restocked salt counter never resumed service");
         }
 
         if saw_shift || miss.shift.is_some() {

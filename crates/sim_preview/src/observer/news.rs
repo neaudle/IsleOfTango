@@ -13,8 +13,9 @@ pub(super) enum Section {
 pub(super) fn filter_stories(
     events: &[Event],
     filter: Option<Section>,
+    incident_order: Option<u64>,
 ) -> impl Iterator<Item = (Section, &Event)> {
-    stories_for(events, filter).into_iter()
+    stories_for(events, filter, incident_order).into_iter()
 }
 
 fn intent(e: &Event) -> &str {
@@ -160,10 +161,14 @@ pub(super) fn repeat(a: &Event, b: &Event) -> bool {
 }
 
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
-    stories_for(events, None)
+    stories_for(events, None, None)
 }
 
-fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Event)> {
+fn stories_for(
+    events: &[Event],
+    filter: Option<Section>,
+    incident_order: Option<u64>,
+) -> Vec<(Section, &Event)> {
     use Section::*;
     let mut rows = Vec::new();
     let mut pairs = HashSet::new();
@@ -171,7 +176,14 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
     let mut rough_seas = HashSet::new();
     let mut boat_incidents = HashSet::new();
     let mut cookouts = HashSet::new();
+    // The market outage has a single developing News thread. Its detailed
+    // movement and retry events are still available from the Log.
     for e in events {
+        if let Payload::Freight { order, .. } | Payload::Supply { order, .. } = e.payload
+            && incident_order == Some(order)
+        {
+            continue;
+        }
         if e.system == "potluck" {
             // A notice becomes the supper headline once it happens. An
             // interruption and an actual favor repaid can each add one row.
@@ -376,6 +388,16 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
         ("sledge-refit" | "housing" | "cart-assembly", _, _) => e.detail.clone(),
+        ("supply", "carry", _) => match e.payload {
+            Payload::Supply { part, to, .. } => {
+                format!(
+                    "{a} picked up {} for {}.",
+                    d.items[part].name.to_lowercase(),
+                    d.rooms[to].name
+                )
+            }
+            _ => format!("{a} {}.", e.detail),
+        },
         ("freight", _, _) | ("supply", "drive", _) => format!("{a} {}.", e.detail),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
@@ -559,7 +581,7 @@ mod tests {
         };
         let event = advance_to(&mut sim, "handoff", 5 * 1440);
         let frame = crate::bridge::Frame::read(&sim, 0);
-        let (_, handoff) = filter_stories(&frame.events, Some(Section::Highlights))
+        let (_, handoff) = filter_stories(&frame.events, Some(Section::Highlights), None)
             .find(|(_, story)| story.id == event.id)
             .expect("the new handoff appears in Highlights");
         let headline = sentence(&sim.state().data, handoff);
@@ -589,7 +611,7 @@ mod tests {
         let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
         sim.advance(1140);
         let frame = crate::bridge::Frame::read(&sim, 0);
-        let welcome = filter_stories(&frame.events, Some(Section::Highlights))
+        let welcome = filter_stories(&frame.events, Some(Section::Highlights), None)
             .map(|(_, event)| event)
             .find(|event| {
                 event.system == "visit"
@@ -599,7 +621,7 @@ mod tests {
             })
             .expect("the real welcome appears in Highlights");
         assert_eq!(welcome.parents.len(), 2);
-        let arrivals = filter_stories(&frame.events, Some(Section::Arrivals))
+        let arrivals = filter_stories(&frame.events, Some(Section::Arrivals), None)
             .filter(|(_, event)| {
                 event.system == "visit"
                     && event.kind == "arrived"
@@ -623,7 +645,7 @@ mod tests {
         }
         let frame = crate::bridge::Frame::read(&sim, 0);
         let d = &sim.state().data;
-        let highlights: Vec<_> = filter_stories(&frame.events, Some(Section::Highlights))
+        let highlights: Vec<_> = filter_stories(&frame.events, Some(Section::Highlights), None)
             .map(|(_, e)| e)
             .collect();
         let back = highlights
@@ -673,11 +695,14 @@ mod tests {
         for (index, event) in events.iter_mut().enumerate() {
             event.id = event_count - index as u64;
         }
-        assert_eq!(filter_stories(&events, None).count(), 4);
-        let local: Vec<_> = filter_stories(&events, Some(Section::Local)).collect();
+        assert_eq!(filter_stories(&events, None, None).count(), 4);
+        let local: Vec<_> = filter_stories(&events, Some(Section::Local), None).collect();
         assert_eq!(local.len(), 1);
         assert!(std::ptr::eq(local[0].1, &events[0]));
-        assert_eq!(filter_stories(&[], Some(Section::Arrivals)).count(), 0);
+        assert_eq!(
+            filter_stories(&[], Some(Section::Arrivals), None).count(),
+            0
+        );
         let rows = stories(&events);
         assert_eq!(rows.len(), 4);
         for ((_, row), index) in rows.iter().zip([46, 47, 45, 0]) {
