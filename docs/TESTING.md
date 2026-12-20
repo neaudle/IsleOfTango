@@ -85,21 +85,40 @@ or is still pending.
 ## Native Preview check for navigation and parcel rounds
 
 Use the standard island with seed 42 on the published commit under review.
-Record the commit and simulation time for each observation.
+Record the commit and simulation time for each observation. Have the fresh
+observer do the parcel check before the navigation check below.
 
 - Open an Inspect panel and toggle Watch for a resident or place. Check the
   Watch list for that subject, then use Find to inspect a different subject
   and use View Back. Check that the camera and prior panel return while the
   simulation clock stays at its current time. Unwatch the original subject
   and check that it disappears from the Watch list.
-- Let ordinary play reach a salt parcel round. Follow the courier at normal
-  zoom and capture the box at pickup, in transit and at the destination
-  doorstep. Use the delivery caption to identify the parcel in transit. The core regression
-  `supply::parcels::tests::ordinary_round_keeps_parcel_custody_through_resume_and_a_blocked_door`
-  reaches a multi-parcel round by day four in seed 42 and checks custody
-  across save/resume and a blocked doorstep.
 
-Use the [navigation regression](../crates/sim_preview/src/navigation.rs) to
-check restoration independently of the window. Record focused test results
-and native observations separately. If the round is missed, record the
-observed time window and leave native parcel visibility pending.
+### Fresh observer parcel check
+
+Start in the normal Preview view. Ask a fresh observer to find and follow an
+ordinary parcel delivery and describe where it ends. Keep the courier, timing
+and destination out of the briefing. Let real orders drive the round.
+
+- At normal zoom, record the first physical action the observer notices
+  before opening a panel or reading a delivery caption. Follow the box from
+  pickup through travel to the correct doorstep. Ask what made it readable
+  and worth following. If they need Find or Watch, record that and which
+  physical action they could see afterward.
+- After the visual observation, use the caption and simulation events to
+  match the parcel serial across pickup, doorstep drop and household receipt.
+  If a step was missed, record the exact gap, camera location and time watched.
+- Check another eligible day or stop. Record how many eligible orders
+  dispatched, how many rounds the observer could see, and when and where they
+  saw them. If dispatch stalls, check depot stock, on-shift carrier availability
+  and door access. If dispatch works but the round is hard to find, record
+  where discovery breaks down.
+
+Run the core regression
+`supply::parcels::tests::ordinary_round_keeps_parcel_custody_through_resume_and_a_blocked_door`
+on the same commit. It checks a multi-parcel round, save/resume, a blocked
+doorstep and delivery across days. Record the test result separately from
+native observations. A missed or unavailable native run leaves ordinary
+visibility pending. Use the
+[navigation regression](../crates/sim_preview/src/navigation.rs) to check
+view restoration independently of the window.
