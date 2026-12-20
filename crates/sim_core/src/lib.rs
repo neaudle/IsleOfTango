@@ -75,6 +75,7 @@ pub use inventory::ItemStack;
 use layout::Index;
 pub use lost_found::{FindEnd, FindMoment, FindStage, LostFind};
 pub use objects::{HANDS, ObjectAct, WORK_KIT};
+pub use pastimes::PastimeShadow;
 pub use second_trade::{SecondTrade, WornGear};
 pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;

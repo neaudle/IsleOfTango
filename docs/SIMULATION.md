@@ -29,3 +29,11 @@ Where to read the code for each part above:
 - [Clock and plan resolution](../crates/sim_core/src/lib.rs) and [plan scoring](../crates/sim_core/src/decide.rs)
 - [Counter beliefs and conversation](../crates/sim_core/src/knowledge.rs) and [help and favors](../crates/sim_core/src/social.rs)
 - [Production and harvest](../crates/sim_core/src/production.rs) and [weather](../crates/sim_core/src/weather.rs)
+
+## Pastime verdict research
+
+Run `cargo run --release -p sim_cli -- --seed 42 --days 30 --pastime-shadow --quiet` to compare utility and neural verdicts on the same completed pastime trials. Each row identifies the resident, room and event for a matched case. Use `--follow NAME` or `--trace ID` with the same seed and roster to see what actually happened. The summary counts completed comparisons and disagreements. A run without completed trials gives no comparison.
+
+After three practice days, utility compares the total net enjoyment plus trust in the friend against twice the old pastime's authored mood value. The shadow scorer sees that enjoyment margin, trust and the final practice day's net lift. Its fixed integer network adds a penalty for a negative final lift. The weights are hand-set to test whether a disappointing final visit should make residents more likely to resume the old pastime. A positive or zero score suggests keeping the trial pastime.
+
+The report reads existing events after the simulation advances. The normal game uses utility and incurs no neural inference. The experiment cannot start a trial, schedule an activity, open a route or change a resident's hobby. A disagreement supplies a case for review. Assess retention against later believable behavior in held-out seeds before considering an opt-in policy, including save and replay parity and measured cost.

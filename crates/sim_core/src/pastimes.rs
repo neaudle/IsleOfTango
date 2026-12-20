@@ -1,7 +1,74 @@
 //! A suggestion can redirect free evenings. Only the listener knows the verdict.
 use super::*;
 
+/// A read-only comparison at the close of a completed pastime trial.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PastimeShadow {
+    pub utility_keeps: bool,
+    pub neural_score: i32,
+    pub enjoyment_margin: i32,
+    pub trust: i32,
+    pub last_lift: i32,
+}
+
+impl PastimeShadow {
+    pub fn neural_keeps(self) -> bool {
+        self.neural_score >= 0
+    }
+}
+
+// Fixed integer weights for a 3 -> 4 ReLU -> 1 network. The first two
+// units retain the signed enjoyment margin, the third retains trust,
+// and the fourth penalizes a disappointing final session. The weights
+// encode a hypothesis about retention and were chosen by hand.
+fn neural_score(inputs: [i32; 3]) -> i32 {
+    const HIDDEN: [([i32; 3], i32); 4] = [
+        ([1, 0, 0], 0),
+        ([-1, 0, 0], 0),
+        ([0, 1, 0], 100),
+        ([0, 0, -1], 0),
+    ];
+    const OUTPUT: [i32; 4] = [2, -2, 2, -3];
+    let hidden = HIDDEN.map(|(weights, bias)| {
+        let sum: i32 = weights.iter().zip(inputs).map(|(w, x)| w * x).sum();
+        (sum + bias).max(0)
+    });
+    hidden.iter().zip(OUTPUT).map(|(h, w)| h * w).sum::<i32>() - 200
+}
+
 impl Sim {
+    /// Score the exact evidence the utility verdict saw, including the net
+    /// enjoyment of the final practice day. This runs only on request over
+    /// recorded verdicts. It cannot offer an action or change a hobby.
+    pub fn pastime_shadow(&self, event: &Event) -> Option<PastimeShadow> {
+        let Payload::Pastime {
+            trial, trust, lift, ..
+        } = &event.payload
+        else {
+            return None;
+        };
+        let utility_keeps = match event.kind.as_str() {
+            "adopted" => true,
+            "resumed" => false,
+            _ => return None,
+        };
+        if trial.visits != 3 {
+            return None;
+        }
+        let old_mood = self.s.data.hobby_list.get(trial.previous)?.mood;
+        let enjoyment_margin =
+            (i64::from(trial.enjoyment) - 2 * i64::from(old_mood)).clamp(-128, 128) as i32;
+        let trust = (*trust).clamp(-100, 100);
+        let last_lift = (*lift).clamp(-128, 128);
+        Some(PastimeShadow {
+            utility_keeps,
+            neural_score: neural_score([enjoyment_margin, trust, last_lift]),
+            enjoyment_margin,
+            trust,
+            last_lift,
+        })
+    }
+
     pub(super) fn consider_pastime(&mut self, i: Id, j: Id, event: u64) {
         let a = self.get(i);
         let now = self.s.clock.now;
@@ -173,6 +240,59 @@ fn trusted_friend_cannot_talk_a_drum_hater_into_drumming() {
         sim.consider_pastime(0, j, 1);
         assert_eq!(sim.get(0).trial.is_some(), expected, "dislikes {dislike}");
     }
+}
+
+#[test]
+fn pastime_shadow_replays_completed_trial() {
+    // At the utility tie, a disappointing final visit can tip the neural
+    // verdict back to the old hobby. A good final visit leaves the tie alone.
+    assert_eq!(neural_score([-6, 6, -8]), -24);
+    assert_eq!(neural_score([-6, 6, 8]), 0);
+
+    let mut sim = Sim::new(42, VILLAGE);
+    let mut resumed = None;
+    for tick in 1..=120 {
+        let prior = sim.s.stats.events;
+        sim.advance(tick * 360);
+        if let Some(replay) = resumed.as_mut() {
+            let replay: &mut Sim = replay;
+            replay.advance(tick * 360);
+            let verdicts = |sim: &Sim| {
+                sim.s
+                    .events
+                    .iter()
+                    .filter(|e| e.id > prior)
+                    .filter_map(|e| {
+                        let shadow = sim.pastime_shadow(e)?;
+                        Some((e.id, e.actor, e.room, shadow, sim.get(e.actor).hobby))
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let actual = verdicts(&sim);
+            assert_eq!(actual, verdicts(replay));
+            if !actual.is_empty() {
+                for (event, actor, room, shadow, _) in actual {
+                    println!(
+                        "Seed 42 event {event}: {} at {}. Utility keeps: {}. Neural keeps: {} (score {}).",
+                        sim.s.data.people[actor].name,
+                        sim.s.data.rooms[room].name,
+                        shadow.utility_keeps,
+                        shadow.neural_keeps(),
+                        shadow.neural_score,
+                    );
+                }
+                return;
+            }
+        } else if sim
+            .agents
+            .iter()
+            .any(|a| a.trial.is_some_and(|t| t.visits == 2))
+        {
+            let (state, agents) = sim.snapshot();
+            resumed = Some(Sim::restore(state, agents).unwrap());
+        }
+    }
+    panic!("seed 42 never replayed a completed pastime trial after the checkpoint");
 }
 
 #[test]

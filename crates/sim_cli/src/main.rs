@@ -2,6 +2,7 @@ mod audit;
 mod chronicle;
 mod follow;
 mod logbook;
+mod pastime_shadow;
 mod social;
 mod storage;
 mod stories;
@@ -20,6 +21,7 @@ struct Output<'a> {
     report: bool,
     audit: bool,
     roads: bool,
+    pastime_shadow: bool,
     chronicle: Request<'a>,
 }
 
@@ -49,7 +51,7 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         .build()?;
     let mut io = 0.;
     // An audit reads every event, so its chunk has to fit the kernel event ring.
-    let chunk = if output.audit || output.chronicle.wanted() {
+    let chunk = if output.audit || output.chronicle.wanted() || output.pastime_shadow {
         audit_chunk(n)
     } else if db.is_some() {
         720
@@ -57,6 +59,7 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         1440
     };
     let mut tally = output.audit.then(|| Audit::new(&sim));
+    let mut shadow = output.pastime_shadow.then(pastime_shadow::Report::default);
     let mut log = output
         .chronicle
         .wanted()
@@ -76,6 +79,9 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         if let Some(a) = tally.as_mut() {
             a.absorb(&sim, last)?
         }
+        if let Some(report) = shadow.as_mut() {
+            report.absorb(&sim, last)?;
+        }
         if let Some(c) = log.as_mut() {
             c.absorb(&sim, last)?
         }
@@ -94,6 +100,9 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
     }
     if let Some(a) = &tally {
         a.report(&sim, chunk)
+    }
+    if let Some(report) = shadow {
+        report.summary();
     }
     if let Some(c) = &log {
         c.report(&sim)
@@ -287,6 +296,7 @@ Reports (off by default)
   --stories         Tell village stories from recorded events.
   --logbook         Show voyages and harbor news.
   --social          Show relationships, disputes and gossip.
+  --pastime-shadow  Compare recorded pastime verdicts with the experimental neural scorer.
   --follow NAME     Narrate a resident's days or filter stories and ledgers.
                     Part of a name picks the first match and says which.
   --list-residents  Print each resident's index, name and home settlement, then exit.
@@ -375,7 +385,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
             }
             "--quiet" | "--bench" | "--original" | "--brief" | "--report" | "--audit"
             | "--roads" | "--chronicle" | "--stories" | "--logbook" | "--social"
-            | "--list-residents" => {}
+            | "--list-residents" | "--pastime-shadow" => {}
             _ => return Err(format!("unknown flag {flag} (try --help)").into()),
         }
     }
@@ -410,6 +420,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
             report: has("--report"),
             audit: has("--audit"),
             roads: has("--roads"),
+            pastime_shadow: has("--pastime-shadow"),
             chronicle: Request {
                 summary: has("--chronicle"),
                 stories: has("--stories"),
