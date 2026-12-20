@@ -77,7 +77,7 @@ pub fn update(
                 }
                 let p = scene::world(feed.data.anchor(room)) + offset;
                 let y = crate::terrain::surface(&feed.ground, p.x.into(), p.z.into());
-                p.with_y(y + 0.24)
+                p.with_y(y as f32 + 0.24)
             }
             Place::Stored(_) => return None,
         };

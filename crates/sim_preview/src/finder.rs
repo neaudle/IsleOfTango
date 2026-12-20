@@ -2,7 +2,7 @@
 use crate::egui::{self, Context, Key, Modifiers, Ui};
 use crate::{
     View,
-    bridge::{Cmd, Feed},
+    bridge::Feed,
     observer::Watch,
 };
 

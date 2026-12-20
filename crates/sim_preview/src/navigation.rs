@@ -415,8 +415,9 @@ mod tests {
         v.room = Some(100);
         v.inspect = true;
         let missing = Stop::read(&v);
+        let saved_aim = missing.aim;
         missing.restore(&mut v, 4, 10, |_| false);
-        assert_eq!(v.aim, missing.aim);
+        assert_eq!(v.aim, saved_aim);
         assert_eq!(v.room, None);
         assert!(!v.inspect);
         assert!(!v.follow);

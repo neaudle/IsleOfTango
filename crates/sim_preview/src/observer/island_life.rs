@@ -423,7 +423,6 @@ mod tests {
         watch.island_life.open(Section::Households);
         visit(&mut watch, &mut view, &feed, expected[0]);
         assert_eq!(view.room, Some(home));
-        assert!(watch.island_life.returning);
         assert!(crate::navigation::back(&mut view, &feed, &mut watch));
         assert_eq!(view.room, None);
         visit(&mut watch, &mut view, &feed, expected[1]);

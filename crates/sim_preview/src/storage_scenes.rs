@@ -242,7 +242,7 @@ fn every_shop_pantry_grocery_has_a_model() {
 fn empty_pantry_groceries_stay_hidden_with_room_framed_or_not() {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-        .init_asset::<Scene>()
+        .init_asset::<bevy::scene::Scene>()
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
         .insert_resource(Feed::at(42, 0))
@@ -255,9 +255,9 @@ fn empty_pantry_groceries_stay_hidden_with_room_framed_or_not() {
         app.world_mut().resource_mut::<crate::View>().inspect = inspect;
         app.update();
         app.update();
+        let mut query = app.world_mut().query::<(&Grocery, &Visibility)>();
         let feed = app.world().resource::<Feed>();
         let mut hidden = 0;
-        let mut query = app.world_mut().query::<(&Grocery, &Visibility)>();
         for (grocery, vis) in query.iter(app.world()) {
             let stocked = feed
                 .view
