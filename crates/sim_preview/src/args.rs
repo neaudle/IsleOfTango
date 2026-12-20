@@ -84,6 +84,8 @@ General flags:
   --no-cast                  draw every resident as a block figure, not a modelled design
   --pip                      open the picture-in-picture view at start
   --watch-mode               start with the compact observer interface
+  --roster-lifecycle         preview the village after a resident leaves and another joins
+    --roster-control         use the original village roster for comparison
   --cart-assembly STOCK      Reach cart order (ready, missing-wheelset, freight,
                              freight-missing-wheelset, habit, or habit-control)
   --reach-power BRANCH       Reach shifts (supplied, outage, with-part, without-part)
@@ -149,6 +151,7 @@ Capture flags (save a PNG under target/ and exit):
     --news-show then|now     show the top help story from where it happened or its resident now
   --capture-chronicle        the island chronicle overview (target/chronicle.png)
     --chronicle-logbook      show the island logbook
+    --chronicle-people VIEW  show the social ledger (village, pair, or news)
     --chronicle-places       show storied places by settlement
     --chronicle-day          open the latest finished day instead
     --chronicle-incident     open the latest incident (a Lantern Bay surge) instead
