@@ -1913,6 +1913,7 @@ let activity = if let Some((load, leg)) = &supply {
     format!("{leg} · {left} min left")
 } else if let Some(role) = f.poses[i].clinic {
     ui.colored_label(MINT, role.caption());
+    why::progress_label(d, a, f.poses[i].voyage, left)
 } else if let Some(lesson) = f.poses[i].chisel_lesson {
     format!("{} · {left} min left", lesson.caption(d))
 } else {
