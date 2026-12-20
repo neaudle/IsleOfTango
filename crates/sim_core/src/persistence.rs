@@ -30,6 +30,7 @@ impl Sim {
         s.clinic.validate(agents.len())?;
         s.transport.validate(agents.len())?;
         s.validate_inventories(&agents)?;
+        Self::validate_cart_assembly(&s)?;
         s.validate_freight(&agents)?;
         s.potluck.validate(&s.data, s.clock.now)?;
         s.validate_visits(&agents)?;

@@ -406,6 +406,7 @@ impl Sim {
                 clinic: Default::default(),
                 transport: transport::Transport::stocked(),
                 surfaces: vec![],
+                cart_assembly: None,
                 resources: data
                     .resources
                     .iter()

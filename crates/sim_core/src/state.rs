@@ -876,6 +876,9 @@ pub struct State {
     /// Floors and dishes in each home, by room.
     #[serde(default)]
     pub upkeep: BTreeMap<Id, Upkeep>,
+    /// Inspector and fitter assigned to the open Reach cart commission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cart_assembly: Option<[Id; 2]>,
     /// The order book: one line per part a station has asked a depot for, kept
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]

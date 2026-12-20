@@ -727,7 +727,8 @@ impl Sim {
             self.start(i, Travel, next, d);
             return;
         }
-        if self.resume_refit(i, &plan)
+        if self.start_cart_step(i, &plan)
+            || self.resume_refit(i, &plan)
             || self.arrive_for_checkout(i, &plan)
             || self.start_workshop_step(i, &plan)
         {

@@ -4,6 +4,7 @@ mod actions;
 mod affairs;
 mod boat_assist;
 mod bootstrap;
+mod cart_assembly;
 mod chores;
 mod clinic;
 pub mod community;

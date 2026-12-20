@@ -88,6 +88,19 @@ impl Sim {
             {
                 return false;
             }
+            // A working cart stays in the crew's inventory while in use or
+            // parked beside a full cabinet.
+            if item.key == "hand-cart"
+                && let Some(room) = item.work_room
+                && self.things.index.keys().any(|&t| {
+                    self.thing_item(t) == Some(output)
+                        && self
+                            .thing(t)
+                            .is_some_and(|r| r.owner == Owner::Workplace(room))
+                })
+            {
+                return false;
+            }
             // A tool signed out for the far site is still the shelf's one.
             if self.signed_out(output) {
                 return false;
@@ -116,6 +129,10 @@ impl Sim {
     pub(super) fn recipe_ready(&self, recipe: &Recipe) -> bool {
         let output = recipe.output_item;
         let container = recipe.output_container;
+        // The commission fills the workshop's cart slot through assembly.
+        if self.s.cart_assembly.is_some() && self.s.data.items[output].key == "hand-cart" {
+            return false;
+        }
         let has_room = self.container_room_for(container, Some(output)) >= recipe.count;
         let output_available = self.output_vacant(container, output);
         has_room

@@ -211,7 +211,7 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
                 | "lapsed",
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
-            ("housing" | "freight", _) => Highlights,
+            ("housing" | "freight" | "cart-assembly", _) => Highlights,
             ("supply", "drive") => Highlights,
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
@@ -375,7 +375,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
         ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
-        ("sledge-refit" | "housing", _, _) => e.detail.clone(),
+        ("sledge-refit" | "housing" | "cart-assembly", _, _) => e.detail.clone(),
         ("freight", _, _) | ("supply", "drive", _) => format!("{a} {}.", e.detail),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {

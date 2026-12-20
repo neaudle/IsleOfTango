@@ -266,6 +266,14 @@ impl Piece {
         ))
     }
 
+    /// Local position of the clear front of a workbench.
+    pub fn worktop(self) -> Option<Vec3> {
+        matches!(self.item, Item::Bench | Item::RepairBench).then(|| {
+            let front_edge = self.at + self.front * 0.45;
+            Vec3::new(front_edge.x, crate::interior::FLOOR + 1.2, front_edge.y)
+        })
+    }
+
     /// Mount the authored vise on the iron foot with its screw toward the aisle.
     pub fn repair_vise_scene(self) -> Option<(&'static str, Transform)> {
         if self.item != Item::RepairBench {

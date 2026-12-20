@@ -216,11 +216,15 @@ fn main() {
     } else {
         requested_seed
     };
+    let cart_scene = arg_after(&given, "--cart-assembly");
+    let cart_shot = arg_after(&given, "--capture-cart-assembly");
     let mut args = std::env::args();
     let minute = if args.any(|s| s == "--minute") {
         args.next()
             .and_then(|s| s.parse::<u64>().ok())
             .expect("--minute requires a nonnegative integer")
+    } else if cart_scene.is_some() || cart_shot.is_some() {
+        475
     } else {
         3 * 1440 + 740
     };
@@ -270,6 +274,33 @@ fn main() {
         let sim = sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control");
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
+    } else if cart_scene.is_some() || cart_shot.is_some() {
+        let mut sim = sim_core::Sim::cart_assembly_scene(
+            seed,
+            cart_scene == Some("missing-wheelset") || cart_shot == Some("blocked"),
+        );
+        if let Some(stage) = cart_shot {
+            let mut found = false;
+            for at in minute..2880 {
+                sim.advance(at);
+                if cart_capture_ready(&sim, stage) {
+                    if stage == "carry"
+                        && let Some(carrier) = cart_carrier(&sim)
+                    {
+                        let walk = sim.get(carrier);
+                        sim.advance(walk.start + (walk.end - walk.start) / 2);
+                    }
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                eprintln!("No cart assembly stage {stage} before minute 2880");
+                std::process::exit(2);
+            }
+        }
+        let at = sim.state().clock.now.max(minute);
+        Feed::from_sim(seed, sim, at)
     } else if let Some(stage) = arg_after(&given, "--capture-transport") {
         let mut sim = sim_core::Sim::transport_scene(seed, stage != "control");
         let start = sim.state().clock.now;
@@ -448,11 +479,30 @@ fn main() {
         // take a while for late minutes, so only the drawing is timed.
         start_capture_watchdog(CAPTURE_LIMIT_SECS + CAPTURE_WATCHDOG_SLACK_SECS);
     }
+    let mut view = View {
+        quiet_ui: given.iter().any(|a| a == "--watch-mode"),
+        ..default()
+    };
+    if cart_scene.is_some()
+        && !capturing
+        && let Some(room) = feed
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-prep-room")
+    {
+        view.aim = center(&feed.data.rooms[room]);
+        view.focus = view.aim;
+        view.zoom = 22.;
+        view.span = view.zoom;
+        view.yaw = feed.data.yaw(room) as f32 + 0.5;
+        view.tilt = 0.55;
+        view.floor = 0;
+        view.room = Some(room);
+        view.inspect = true;
+    }
     app.insert_resource(feed)
-        .insert_resource(View {
-            quiet_ui: given.iter().any(|a| a == "--watch-mode"),
-            ..default()
-        })
+        .insert_resource(view)
         .init_resource::<feedback::Feedback>()
         .init_resource::<activity::Walking>()
         .init_resource::<smoke::Chimneys>()
@@ -588,6 +638,49 @@ const CAPTURE_WATCHDOG_SLACK_SECS: u64 = 60;
 fn capture_elapsed(now: std::time::Duration, began: std::time::Duration) -> std::time::Duration {
     now.saturating_sub(began)
 }
+fn cart_capture_ready(sim: &sim_core::Sim, stage: &str) -> bool {
+    use sim_core::Place;
+    let data = &sim.state().data;
+    let at_bench = |item_key, room_key| {
+        sim.things().iter().any(|r| {
+            r.item.is_some_and(|item| data.items[item].key == item_key)
+                && matches!(r.place, Place::Room(room) if data.rooms[room].key == room_key)
+        })
+    };
+    match stage {
+        "inspection" | "wheelset" => {
+            at_bench("cart-deck", "reach-prep-room")
+                && at_bench("cart-wheelset", "reach-repair-room")
+        }
+        "joining" => {
+            at_bench("cart-deck", "reach-repair-room")
+                && at_bench("cart-wheelset", "reach-repair-room")
+        }
+        "blocked" => {
+            sim.cart_assembly_shortage().is_some()
+                && data
+                    .rooms
+                    .iter()
+                    .position(|r| r.key == "reach-repair-room")
+                    .is_some_and(|bench| sim.occupants(bench).is_empty())
+        }
+        "carry" => cart_carrier(sim).is_some(),
+        _ => false,
+    }
+}
+
+fn cart_carrier(sim: &sim_core::Sim) -> Option<usize> {
+    let cart = sim.state().data.item_id("hand-cart")?;
+    sim.things().iter().find_map(|piece| match piece.place {
+        sim_core::Place::Carried(i)
+            if piece.item == Some(cart) && sim.get(i).act == sim_core::Act::Travel =>
+        {
+            Some(i)
+        }
+        _ => None,
+    })
+}
+
 /// True when any flag that makes the preview save images or print and exit is present.
 fn capture_run() -> bool {
     std::env::args()
@@ -1072,6 +1165,17 @@ fn capture(
         .or_else(|| arg_after(&args, "--capture-resident"))
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
+    let cart_shot = arg_after(&args, "--capture-cart-assembly");
+    if cart_shot == Some("carry") {
+        resident = feed
+            .view
+            .cart_workpieces
+            .iter()
+            .find_map(|r| match r.place {
+                sim_core::Place::Carried(i) => Some(i),
+                _ => None,
+            });
+    }
     if let Some(stage) = arg_after(&args, "--capture-freight") {
         resident = feed
             .view
@@ -1395,7 +1499,13 @@ fn capture(
     } else {
         None
     };
+    let cart_room = match cart_shot {
+        Some("inspection") => Some("reach-prep-room"),
+        Some("wheelset" | "joining" | "blocked") => Some("reach-repair-room"),
+        _ => None,
+    };
     let room = arg_after(&args, "--capture-room")
+        .or(cart_room)
         .and_then(|s| {
             s.parse::<usize>()
                 .ok()

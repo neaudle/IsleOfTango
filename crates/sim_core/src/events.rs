@@ -533,6 +533,10 @@ pub enum Payload {
     },
     Clinic,
     Transport,
+    CartAssembly {
+        parts: Vec<u32>,
+        cart: Option<u32>,
+    },
 }
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

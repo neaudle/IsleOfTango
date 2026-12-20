@@ -13,7 +13,14 @@ use crate::{
 };
 
 #[derive(Resource)]
-pub struct DrillModel(Vec<(Mesh3d, MeshMaterial3d<StandardMaterial>, Transform)>);
+pub struct RegistryModels {
+    drill: Vec<PropPart>,
+    deck: Vec<PropPart>,
+    wheelset: Vec<PropPart>,
+    cart: Vec<PropPart>,
+}
+
+type PropPart = (Mesh3d, MeshMaterial3d<StandardMaterial>, Transform);
 
 #[derive(Component)]
 pub struct RegistryProp(u32);
@@ -63,14 +70,50 @@ pub fn build(
             Transform::from_xyz(0., 0.14, 0.62).with_rotation(axial),
         ),
     ]);
-    commands.insert_resource(DrillModel(parts));
+    let mut box_part = |colour, at: [f32; 3], size: [f32; 3]| {
+        part(
+            block.clone(),
+            colour,
+            Transform::from_translation(at.into()).with_scale(size.into()),
+        )
+    };
+    let mut deck = Vec::new();
+    for x in [-0.42, -0.14, 0.14, 0.42] {
+        deck.push(box_part(0xc79154, [x, 0.33, 0.], [0.25, 0.14, 1.18]));
+    }
+    for z in [-0.4, 0.4] {
+        deck.push(box_part(0x72503a, [0., 0.22, z], [1.16, 0.1, 0.17]));
+    }
+    let mut wheelset = vec![box_part(0x80959f, [0., 0.29, 0.], [1.25, 0.10, 0.10])];
+    let rails = [-0.4, 0.4].map(|x| box_part(0x72503a, [x, 0.33, -0.78], [0.11, 0.12, 0.70]));
+    let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    let tyre = meshes.add(Cylinder::new(0.29, 0.14));
+    let hub = meshes.add(Cylinder::new(0.17, 0.17));
+    for x in [-0.63, 0.63] {
+        let at = Transform::from_xyz(x, 0.29, 0.).with_rotation(side);
+        wheelset.push(part(tyre.clone(), 0x26393a, at));
+        wheelset.push(part(hub.clone(), 0x468d87, at));
+    }
+    let mut cart = wheelset.clone();
+    cart.extend(deck.iter().cloned().map(|(mesh, material, mut at)| {
+        at.translation.y += 0.13;
+        (mesh, material, at)
+    }));
+    cart.extend(rails);
+
+    commands.insert_resource(RegistryModels {
+        drill: parts,
+        deck,
+        wheelset,
+        cart,
+    });
 }
 
 pub fn update(
     mut commands: Commands,
     feed: Res<Feed>,
     walking: Res<Walking>,
-    model: Res<DrillModel>,
+    models: Res<RegistryModels>,
     grips: Query<(Entity, &Grip)>,
     mut objects: Query<(
         Entity,
@@ -80,7 +123,12 @@ pub fn update(
         Option<&ChildOf>,
     )>,
 ) {
-    let records = &feed.view.workshop_drills;
+    let records: Vec<_> = feed
+        .view
+        .workshop_drills
+        .iter()
+        .chain(&feed.view.cart_workpieces)
+        .collect();
     let rendered: HashMap<_, _> = objects
         .iter()
         .map(|(entity, prop, _, _, _)| (prop.0, entity))
@@ -97,6 +145,13 @@ pub fn update(
     let now = feed.view.visual_time() as f32;
     let data = &feed.data;
     for (index, record) in records.iter().enumerate() {
+        let key = record.item.map(|item| data.items[item].key.as_str());
+        let model = match key {
+            Some("cart-deck") => &models.deck,
+            Some("cart-wheelset") => &models.wheelset,
+            Some("hand-cart") => &models.cart,
+            _ => &models.drill,
+        };
         let (parent, transform) = match record.place {
             Place::Carried(i) => {
                 let pose = &feed.view.poses[i];
@@ -127,7 +182,30 @@ pub fn update(
                 (None, transform)
             }
             Place::Room(room) => {
-                let at = center(&data.rooms[room]) + Vec3::Y * 0.38;
+                let r = &data.rooms[room];
+                let on_cart_bench =
+                    matches!(r.key.as_str(), "reach-prep-room" | "reach-repair-room")
+                        && key != Some("basalt-drill");
+                let local = if on_cart_bench {
+                    let size = Vec2::new(r.width as f32, r.depth as f32);
+                    let mut top =
+                        crate::furniture::layout(crate::furniture::kind(data, room), size)
+                            .into_iter()
+                            .find_map(|piece| piece.worktop())
+                            .unwrap_or_default();
+                    top.x += match key {
+                        Some("cart-deck") => -0.65,
+                        Some("cart-wheelset") => 0.65,
+                        _ => 0.,
+                    };
+                    if key == Some("cart-deck") {
+                        top.y -= 0.19;
+                    }
+                    top
+                } else {
+                    Vec3::Y * 0.38
+                };
+                let at = center(r) + facing(data, room) * local;
                 (
                     None,
                     Some(Transform::from_translation(at).with_rotation(facing(data, room))),
@@ -159,7 +237,7 @@ pub fn update(
                 entity.insert(ChildOf(parent));
             }
             entity.with_children(|tool| {
-                for (mesh, material, at) in &model.0 {
+                for (mesh, material, at) in model {
                     tool.spawn((mesh.clone(), material.clone(), *at));
                 }
             });

@@ -1,0 +1,7 @@
+key = "cart-deck"
+name = "wooden cart deck"
+category = "equipment"
+stack = 1
+hunger = 0
+uses = 220
+functions = ["cart-deck"]

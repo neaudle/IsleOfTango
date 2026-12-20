@@ -1749,6 +1749,9 @@ let room = match v.peek {
 };
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
+if r.key == "reach-repair-room" && let Some(shortage) = f.cart_shortage {
+    ui.colored_label(GOLD, shortage);
+}
 if let Some(clinic) = f.clinic.as_ref().filter(|clinic| clinic.room == j) {
     match clinic.available {
         Ok(()) => ui.colored_label(MINT, "Open for drop-ins"),
@@ -2026,12 +2029,13 @@ ui.collapsing("Diagnostics",|ui|{
     ui.label("Beliefs");ui.label(format!("{:?}",a.belief));
 });
 if crate::activity::grip_pose(d, &f.poses[i], false).is_some()
-    && let Some(drill) = f
+    && let Some(piece) = f
         .workshop_drills
         .iter()
-        .find(|drill| Some(drill.serial) == f.poses[i].hand_object)
+        .chain(&f.cart_workpieces)
+        .find(|piece| Some(piece.serial) == f.poses[i].hand_object)
 {
-    ui.label(format!("Holding the {}", drill.name));
+    ui.label(format!("Holding the {}", piece.name));
 }
 if let Some((action, j)) = social_partner(f, i) {
     ui.horizontal_wrapped(|ui| {
