@@ -55,8 +55,15 @@ Fill all three fields from the test itself, not from a template:
   `--exact`, a bare function name inside a module matches nothing, and
   "0 passed" is not proof.
 
-Before handing off, run that exact command once and check that it shows
-`1 passed`. A wrong crate fails the landed commit with "no bin target named …".
+To verify the resident life story against the CLI account, use this scenario:
+
+```text
+Validation: {"scenario":["sim_preview","bin:sim_preview","chronicle::stories::tests::resident_life_story_preview_matches_the_cli_follow_and_links_real_ids"]}
+```
+
+In the Game queue, use the named probe when local build artifacts are available.
+The probe or exact-commit Validation must show `1 passed`. If the probe exits
+75, hand off the same scenario as pending.
 
 In the handoff, name the check or scene and say whether it passed, failed,
 or is still pending.
