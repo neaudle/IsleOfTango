@@ -1248,13 +1248,17 @@ def tanny():
     f.bone("crest",hc+V((0,.136,-.125)),hc+V((0,.36,-.49)),"head")
     for x,dy,dz,length in ((-.101,.17,-.97,.47),(0,.53,-.85,.58),(.101,.28,-.95,.51)):
         b=hc+V((x,.145,-.145))
-        d=V((x*1.8,dy,dz)).normalized()*length
-        w=V((1,0,0))*.061
-        n=d.cross(w).normalized()*.026
+        # Each crown blade lies in a fore-aft plane: only the narrow
+        # thickness is visible head-on; the solar cells face out sideways.
+        d=V((0,dy,dz)).normalized()*length
+        w=V((0,-d.z,d.y)).normalized()*.061
+        n=V((-1 if x<0 else 1,0,0))*.014
         f.slab("head",[b-w,b+w,b+d*.74+w*.83,b+d+w*.26,b+d*.78-w*.67],
                n,violet,solar,mint,"crest")
         for u in (.34,.56,.76):
-            f.box("head",b+d*u+n*.55,w*.71,d*.013,n*.11,edge,solar,"crest")
+            p=b+d*u
+            for side in (-1,1):
+                f.box("head",p+n*.57*side,w*.70,d*.012,n*.11,edge,solar,"crest")
     return f
 
 
