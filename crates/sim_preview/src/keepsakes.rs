@@ -120,6 +120,7 @@ pub fn worn(
     person: usize,
     back: Vec3,
     side: Vec3,
+    figure_scale: f32,
 ) -> Option<impl Bundle> {
     let (path, tote) = bag_of(data, person)?;
     // The figure faces +Z; the bag's front (flap, pocket) faces away from
@@ -133,7 +134,7 @@ pub fn worn(
     };
     Some((
         SceneRoot(server.load(path)),
-        pose,
+        pose.with_scale(Vec3::splat(figure_scale.recip())),
         Visibility::Hidden,
         Bag {
             owner: person,
@@ -144,14 +145,13 @@ pub fn worn(
 
 /// A postcard held upright in the hand, address side out, to spawn under
 /// the resident's grip.
-pub fn held_card(server: &AssetServer, person: usize) -> impl Bundle {
+pub fn held_card(server: &AssetServer, person: usize, figure_scale: f32) -> impl Bundle {
     (
         SceneRoot(server.load(POSTCARD)),
-        // Stood on its long edge in front of the fist and drawn a little
-        // larger than true size so it reads at play zoom.
+        // Stood on its long edge in front of the fist.
         Transform::from_xyz(0., 0.05, 0.12)
             .with_rotation(Quat::from_rotation_x(FRAC_PI_2))
-            .with_scale(Vec3::splat(1.6)),
+            .with_scale(Vec3::splat(figure_scale.recip())),
         Visibility::Hidden,
         HeldCard(person),
     )
@@ -292,6 +292,72 @@ pub fn show(
     for (HeldCard(i), mut v) in &mut cards {
         v.set_if_neq(vis(poses[*i].postcard));
     }
+}
+
+pub fn capture_resident(data: &Content, shot: &str) -> Option<usize> {
+    let name = match shot {
+        "backpack" => "Eva Holt",
+        "tote" => "Finn Holt",
+        _ => return None,
+    };
+    data.people.iter().find(|p| p.name == name).map(|p| p.id)
+}
+
+pub fn capture_feed(seed: u64, shot: &str) -> Option<Feed> {
+    let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
+    let data = &sim.state().data;
+    let resident = capture_resident(data, shot);
+    if resident.is_none() && shot != "shelf" {
+        return None;
+    }
+    let shelf_owners: Vec<_> = homes(data)
+        .into_iter()
+        .flat_map(|(_, residents, _)| residents)
+        .collect();
+    let items: Vec<_> = TRINKETS
+        .iter()
+        .filter_map(|(key, _, _)| data.item_id(key))
+        .collect();
+    for minute in (0..=14 * 1440).step_by(5) {
+        sim.advance(minute);
+        if !(8 * 60..17 * 60).contains(&(minute % 1440)) {
+            continue;
+        }
+        let ready = if let Some(i) = resident {
+            let room = sim.get(i).room;
+            let data = &sim.state().data;
+            room != data.people[i].home && data.rooms[room].outdoor
+        } else {
+            shelf_owners.iter().any(|&i| {
+                items
+                    .iter()
+                    .any(|&item| sim.get(i).inventory[item].count > 0)
+            })
+        };
+        if ready {
+            return Some(Feed::from_sim(seed, sim, minute));
+        }
+    }
+    None
+}
+
+pub fn capture_home(feed: &Feed) -> Option<usize> {
+    let items: Vec<_> = TRINKETS
+        .iter()
+        .filter_map(|(key, _, _)| feed.data.item_id(key))
+        .collect();
+    homes(&feed.data)
+        .into_iter()
+        .find_map(|(room, residents, _)| {
+            residents
+                .iter()
+                .any(|&i| {
+                    items
+                        .iter()
+                        .any(|item| feed.view.poses[i].trinkets.contains(item))
+                })
+                .then_some(room)
+        })
 }
 
 #[test]

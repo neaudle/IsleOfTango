@@ -1593,6 +1593,7 @@ pub fn setup(
                 p.id,
                 Vec3::new(0., sy - 0.15, sz - 0.2),
                 Vec3::new(-sx - 0.18, sy, sz),
+                scale,
             ) {
                 let bag = commands.spawn(bag).id();
                 commands.entity(root).add_child(bag);
@@ -1606,7 +1607,7 @@ pub fn setup(
                 .id();
             commands.entity(arm).add_child(grip);
             let card = commands
-                .spawn(crate::keepsakes::held_card(&server, p.id))
+                .spawn(crate::keepsakes::held_card(&server, p.id, scale))
                 .id();
             commands.entity(grip).add_child(card);
             for (tool, parts) in crate::activity::implements() {
@@ -2038,6 +2039,7 @@ pub fn setup(
                     p.id,
                     Vec3::new(0., 1.25, -0.22),
                     Vec3::new(-0.5, 1.335, 0.),
+                    scale,
                 ) {
                     c.spawn(bag);
                 }
@@ -2131,7 +2133,7 @@ pub fn setup(
                                 Visibility::Inherited,
                             ))
                             .with_children(|grip| {
-                                grip.spawn(crate::keepsakes::held_card(&server, p.id));
+                                grip.spawn(crate::keepsakes::held_card(&server, p.id, scale));
                                 for (kind, parts) in crate::activity::implements() {
                                     grip.spawn((
                                         crate::activity::Tool(p.id, kind),

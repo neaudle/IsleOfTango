@@ -275,7 +275,12 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let feed = if let Some(scene) = boat_scene {
+    let feed = if let Some(shot) = arg_after(&given, "--capture-keepsakes") {
+        keepsakes::capture_feed(seed, shot).unwrap_or_else(|| {
+            eprintln!("Keepsakes scene {shot} was not reached");
+            std::process::exit(1);
+        })
+    } else if let Some(scene) = boat_scene {
         let sim = sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control");
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
@@ -1302,10 +1307,12 @@ fn capture(
 
     let capture_ferry = arg_after(&args, "--capture-ferry");
     let harbor_help = args.iter().any(|s| s == "--capture-harbor-help");
+    let keepsake_shot = arg_after(&args, "--capture-keepsakes");
     let mut resident = capture_ferry
         .or_else(|| arg_after(&args, "--capture-resident"))
         .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&i| i < feed.data.people.len());
+        .filter(|&i| i < feed.data.people.len())
+        .or_else(|| keepsakes::capture_resident(&feed.data, keepsake_shot?));
     let cart_shot = arg_after(&args, "--capture-cart-assembly");
     if cart_shot == Some("freight-road") {
         resident = feed.view.cart_freight.as_ref().and_then(|cart| {
@@ -1769,6 +1776,11 @@ fn capture(
                 .filter(|&i| i < feed.data.rooms.len())
                 .or_else(|| feed.data.rooms.iter().position(|room| room.key == s))
         })
+        .or_else(|| {
+            (keepsake_shot == Some("shelf"))
+                .then(|| keepsakes::capture_home(&feed))
+                .flatten()
+        })
         .or_else(|| bench_learner.map(|i| feed.view.poses[i].room))
         .or_else(|| {
             arg_after(&args, "--capture-clinic")?;
@@ -1945,6 +1957,18 @@ fn capture(
                     1.2 + std::f32::consts::PI
                 };
                 v.roofs = false;
+            }
+            if matches!(keepsake_shot, Some("backpack" | "tote")) {
+                let (_, heading, _) = sample_pose(&feed, i);
+                let face = heading.map_or(i as f32 * 1.71, |h| {
+                    (std::f64::consts::FRAC_PI_2 - h) as f32
+                });
+                v.yaw = face
+                    + if keepsake_shot == Some("backpack") {
+                        2.7
+                    } else {
+                        -1.3
+                    };
             }
             if capture_ferry.is_some() {
                 let Some((s, _)) = feed.fleet.passenger(i) else {
