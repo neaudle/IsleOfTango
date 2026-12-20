@@ -205,6 +205,17 @@ fn clock(minute: u64) -> String {
     format!("{:02}:{:02}", minute % 1440 / 60, minute % 60)
 }
 
+/// Use calendar days, not elapsed hours: at midnight 23:59 is yesterday.
+fn story_time(minute: u64, now: u64) -> String {
+    let time = clock(minute);
+    match (now / 1440).checked_sub(minute / 1440) {
+        Some(0) => time,
+        Some(1) => format!("yesterday at {time}"),
+        Some(days) => format!("{days} days ago at {time}"),
+        None => format!("day {}, {time}", minute / 1440 + 1),
+    }
+}
+
 /// A headline the viewer asked to see. `event` is kept, when the story came
 /// from the log, so liveness is read again from every new frame.
 #[derive(Clone)]
@@ -246,7 +257,7 @@ impl Shown {
     /// the live action (and whether it has moved away from where it began),
     /// or a resident's present activity, set apart from the story's time.
     fn lines(&self, d: &sim_core::Content, frame: &Frame) -> (String, Vec<String>) {
-        let at = clock(self.time);
+        let at = story_time(self.time, frame.minute);
         let room = |r: usize| d.rooms.get(r).map_or("an unrecorded place", |r| &r.name);
         let name = |i: usize| d.people.get(i).map_or("Someone", |p| &p.name);
         match self.angle {
@@ -258,7 +269,7 @@ impl Shown {
                     .map(|&i| name(i))
                     .collect();
                 (
-                    format!("Then · where it happened at {at}"),
+                    format!("Then · where it happened: {at}"),
                     vec![
                         format!(
                             "{} as it is now, {}. Nothing is replayed.",
@@ -292,17 +303,17 @@ impl Shown {
                         format!("Live · {doing}"),
                         vec![if away {
                             format!(
-                                "Showing the response, away from {origin} where it began at {at}."
+                                "Showing the response, away from {origin} where it began: {at}."
                             )
                         } else {
-                            format!("Still under way where it began at {at}.")
+                            format!("Still under way where it began: {at}.")
                         }],
                     )
                 } else {
                     (
                         format!("Now, {} · {doing}", clock(frame.minute)),
                         vec![format!(
-                            "Not the story itself: that happened at {at} at {origin}."
+                            "Not the story itself: that happened at {origin} ({at})."
                         )],
                     )
                 }
@@ -327,8 +338,8 @@ fn angle_buttons(
                 if ui
                     .small_button(format!("Then · {}", d.rooms[room].name))
                     .on_hover_text(format!(
-                        "Go to where this was recorded at {}. The place is shown as it is now; nothing is replayed.",
-                        clock(e.time)
+                        "Go to where this was recorded ({}). The place is shown as it is now; nothing is replayed.",
+                        story_time(e.time, frame.minute)
                     ))
                     .clicked()
                 {
@@ -559,7 +570,7 @@ pub fn ui(
                     {
                         ui.label(format!(
                             "{}   ·   {}",
-                            clock(moment.time),
+                            story_time(moment.time, f.minute),
                             d.rooms[moment.room].name
                         ));
                         ui.label(&moment.detail);
@@ -601,12 +612,15 @@ pub fn ui(
                         let place = news::place(e);
                         let headline = news::sentence(d, e);
                         let mut text = if section == Section::Arrivals {
-                            egui::RichText::new(format!("{}   {headline}", clock(e.time)))
+                            egui::RichText::new(format!(
+                                "{}   {headline}",
+                                story_time(e.time, f.minute)
+                            ))
                         } else {
                             ui.label(
                                 egui::RichText::new(format!(
                                     "{}   ·   {}",
-                                    clock(e.time),
+                                    story_time(e.time, f.minute),
                                     d.rooms[place].name
                                 ))
                                 .size(12.),
@@ -624,9 +638,9 @@ pub fn ui(
                             }
                         } else if let Some(who) = news::angles(d, f, e).now {
                             let hover = format!(
-                                "Follow {} as they are now; this was at {}",
+                                "Follow {} as they are now; this was recorded ({})",
                                 d.people[who].name,
-                                clock(e.time)
+                                story_time(e.time, f.minute)
                             );
                             if ui.link(text).on_hover_text(hover).clicked() {
                                 show(v, &feed, Angle::Now(who));
@@ -660,6 +674,14 @@ pub fn ui(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn news_dates_event_labels_at_the_calendar_boundary() {
+        assert_eq!(story_time(1439, 1439), "23:59");
+        assert_eq!(story_time(1439, 1440), "yesterday at 23:59");
+        assert_eq!(story_time(1439, 2880), "2 days ago at 23:59");
+        assert_eq!(story_time(1440, 1439), "day 2, 00:00");
+    }
 
     #[test]
     fn news_help_story_separates_then_from_now_and_tracks_the_live_helper() {
@@ -713,13 +735,16 @@ mod tests {
         let (title, lines) = now.lines(&d, &frame);
         println!("later minute {}: {title} / {lines:?}", frame.minute);
         assert!(title.starts_with(&format!("Now, {}", clock(frame.minute))));
-        assert!(lines[0].contains(&format!("happened at {}", clock(event.time))));
+        assert!(lines[0].contains(&story_time(event.time, frame.minute)));
         let place = Shown::of(&d, &frame, &event, Angle::Then(news::place(&event)));
         let (title, lines) = place.lines(&d, &frame);
         println!("later minute {}: {title} / {lines:?}", frame.minute);
         assert_eq!(
             title,
-            format!("Then · where it happened at {}", clock(event.time))
+            format!(
+                "Then · where it happened: {}",
+                story_time(event.time, frame.minute)
+            )
         );
         assert!(lines[0].starts_with(&d.rooms[news::place(&event)].name));
         assert!(lines[0].ends_with("Nothing is replayed."));
