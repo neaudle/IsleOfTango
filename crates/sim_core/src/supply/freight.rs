@@ -217,11 +217,11 @@ impl Sim {
         }
     }
 
-    fn freight_plan(&mut self, i: Id, to: Id) {
+    fn freight_plan(&mut self, i: Id, act: Act, to: Id) {
         self.run_activity_plan(
             i,
             Plan {
-                act: Act::Supply,
+                act,
                 to,
                 why: None,
                 peer: None,
@@ -264,20 +264,26 @@ impl Sim {
                     "parked at the Pier walk and is taking {units} bags of salt by trolley to the {}",
                     self.s.data.rooms[truck.market].name, units = truck.units,
                 ));
-                self.freight_plan(i, truck.market);
+                self.freight_plan(i, Act::Supply, truck.market);
             }
             FreightStage::AtPier => {
                 if self.s.orders[trip.order].filled.is_none() {
-                    self.freight_plan(i, truck.market);
+                    self.freight_plan(i, Act::Supply, truck.market);
                 } else if here != truck.pier {
-                    self.freight_plan(i, truck.pier);
+                    // Unloading filled the order. The driver can walk back to
+                    // the truck and drive it home without taking another one.
+                    self.freight_plan(i, Act::Wait, truck.pier);
                 } else if self.freight_leg_open(i, here, truck.depot) {
                     self.s.freight_trip.as_mut().unwrap().stage = FreightStage::Returning;
+                    self.freight_plan(i, Act::Wait, truck.depot);
+                    if self.get(i).act != Travel || self.get(i).target != truck.depot {
+                        self.s.freight_trip.as_mut().unwrap().stage = FreightStage::AtPier;
+                        return true;
+                    }
                     self.freight_news(i, "returning", format!(
                         "is driving the empty truck back to the depot after delivering to the {}",
                         self.s.data.rooms[truck.market].name
                     ));
-                    self.freight_plan(i, truck.depot);
                 } else {
                     self.start(i, Wait, here, RETRY_MINUTES);
                 }
