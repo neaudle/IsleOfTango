@@ -201,6 +201,8 @@ SCENES = {
     "bay-freight-loading": (42, 0, ["--capture-freight", "loading"], "resident.png"),
     "bay-freight-loaded": (42, 0, ["--capture-freight", "loaded"], "resident.png"),
     "bay-freight-delivered": (42, 0, ["--capture-freight", "delivered"], "resident.png"),
+    "bay-freight-stalled": (26, 0, ["--capture-freight", "stalled", "--capture-news"], "news.png"),
+    "bay-freight-roadside-help": (26, 0, ["--capture-freight", "roadside-help"], "resident.png"),
     "bay-freight-return": (42, 0, ["--capture-freight", "return"], "resident.png"),
     # Both Lantern Bay shops short of salt at once: a depot vehicle on one road
     # while the other shop is served too or still waits (studs and flag).

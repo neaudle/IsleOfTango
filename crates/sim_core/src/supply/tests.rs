@@ -1595,3 +1595,143 @@ fn freight_preview_reaches_both_legs_of_the_shared_load() {
     }
     panic!("the preview never reached the loaded truck on the shed road");
 }
+
+/// The same Market order survives a roadside stop and a save while its
+/// responder is walking. The healthy branch fills the order without a story.
+#[test]
+fn worn_depot_truck_keeps_its_load_until_roadside_repair() {
+    let (mut sim, market, shed, _) = two_shops_short();
+    let cutter = arrive_for_salt(&mut sim, &shed);
+    let clerk = arrive_for_salt(&mut sim, &market);
+    let helper = sim
+        .active_residents()
+        .map(|p| p.id)
+        .find(|&i| i != clerk && i != cutter && sim.s.data.people[i].machine.is_none())
+        .unwrap();
+    crate::tests::relocate(&mut sim, helper, market.depot);
+    let end = sim.get(helper).end;
+    sim.s.clock.queue.remove(&(end, helper));
+    sim.start(helper, Rest, market.depot, 120);
+
+    let truck = sim.freight_truck().unwrap();
+    let order = truck.order.unwrap();
+    let units = truck.units;
+    let (state, agents) = sim.snapshot();
+    let mut healthy = Sim::restore(state, agents).unwrap();
+    sim.s.truck_wear = Some(48);
+    let mut events = Vec::new();
+    let mut told = 0;
+    let mut restored = false;
+    let start = sim.s.clock.now;
+    for minute in start + 1..=start + 180 {
+        healthy.advance(minute);
+        sim.advance(minute);
+        freight_events(&sim, &mut told, &mut events);
+        let truck = sim.freight_truck().unwrap();
+        if !restored && truck.stage == Some(FreightStage::Stalled) {
+            assert_eq!(
+                (truck.order, truck.driver, truck.units),
+                (Some(order), Some(clerk), units)
+            );
+            assert!(
+                sim.freight_routes()
+                    .iter()
+                    .any(|r| r.order == Some(order) && r.waiting())
+            );
+            assert_eq!(sim.stock(market.shelf, market.part), 0);
+            let (state, agents) = sim.snapshot();
+            sim = Sim::restore(state, agents).expect("restore roadside stop");
+            restored = true;
+        }
+        if events.iter().any(|e| matches!(e.payload, Payload::Supply { order: n, stage: Supply::Delivered, .. } if n == order))
+            && healthy.s.orders[order as usize - 1].filled.is_some()
+        {
+            break;
+        }
+    }
+    assert!(restored);
+    for kind in ["breakdown", "roadside help", "roadside recovery"] {
+        let event = events.iter().find(|e| e.kind == kind).expect(kind);
+        println!(
+            "m{} {} {}",
+            event.time, sim.s.data.people[event.actor].name, event.detail
+        );
+    }
+    assert!(sim.s.orders[order as usize - 1].filled.is_some());
+    assert!(healthy.s.orders[order as usize - 1].filled.is_some());
+    assert!(!healthy.s.events.iter().any(|e| e.kind == "breakdown"));
+}
+
+#[test]
+fn default_island_roadside_recovery() {
+    let seed = 26;
+    let mut sim = Sim::new(seed, ISLAND);
+    let mut events = Vec::new();
+    let mut told = 0;
+    let mut control = None;
+    for minute in 1..=4 * 1440 {
+        sim.advance(minute);
+        freight_events(&sim, &mut told, &mut events);
+        if control.is_none()
+            && sim
+                .freight_truck()
+                .is_some_and(|t| t.stage == Some(FreightStage::Outbound))
+        {
+            let (state, agents) = sim.snapshot();
+            let mut healthy = Sim::restore(state, agents).unwrap();
+            healthy.s.truck_wear = Some(0);
+            control = Some(healthy);
+        }
+        let Some(Payload::Freight { order, to }) = events
+            .iter()
+            .find(|e| e.kind == "breakdown")
+            .map(|e| &e.payload)
+        else {
+            continue;
+        };
+        let belongs = |event: &Event| {
+            matches!(event.payload,
+            Payload::Freight { order: n, .. } | Payload::Supply { order: n, .. } if n == *order)
+        };
+        if !events
+            .iter()
+            .filter(|e| belongs(e))
+            .any(|e| e.kind == "deliver")
+        {
+            continue;
+        }
+        println!(
+            "seed {seed}, order {order}, destination {}",
+            sim.s.data.rooms[*to].name
+        );
+        for event in events.iter().filter(|e| belongs(e)) {
+            println!(
+                "m{} {} {}: {}",
+                event.time, sim.s.data.people[event.actor].name, event.kind, event.detail
+            );
+        }
+        assert!(
+            events
+                .iter()
+                .filter(|e| belongs(e))
+                .any(|e| e.kind == "roadside help")
+        );
+        let mut healthy = control.expect("control begins on the same loaded leg");
+        let mut control_tale = Vec::new();
+        let mut control_told = 0;
+        let start = healthy.s.clock.now;
+        for at in start + 1..=minute {
+            healthy.advance(at);
+            freight_events(&healthy, &mut control_told, &mut control_tale);
+        }
+        assert!(!control_tale.iter().any(|e| e.kind == "breakdown"));
+        let delivery = control_tale
+            .iter()
+            .filter(|e| belongs(e))
+            .find(|e| e.kind == "deliver")
+            .expect("healthy truck delivers the same order");
+        println!("healthy control m{}: {}", delivery.time, delivery.detail);
+        return;
+    }
+    panic!("Expected a recovered default-island truck within four days");
+}

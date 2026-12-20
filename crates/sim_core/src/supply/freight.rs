@@ -82,6 +82,22 @@ pub struct FreightDrop {
     pub units: usize,
 }
 
+/// A roadside stop on an existing freight leg. The order book still owns the load.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RoadRecovery {
+    pub driver: Id,
+    pub depot: Id,
+    pub stop: Id,
+    pub fraction: f64,
+    pub responder: Option<Id>,
+    pub walking: Minute,
+    pub arrived: bool,
+    pub returning: bool,
+    elapsed: Minute,
+    remaining: Minute,
+    event: u64,
+}
+
 /// One depot vehicle as the observer sees it: parked at the depot, or out on
 /// one shop's road with that shop's bags.
 #[derive(Clone, Copy, Debug)]
@@ -100,6 +116,7 @@ pub struct FreightTruck {
     pub units: usize,
     /// The other shop's bags aboard, delivered next by way of the depot.
     pub then: Option<FreightDrop>,
+    pub recovery: Option<RoadRecovery>,
 }
 
 /// One shop's road from the depot and who, if anyone, is serving it.
@@ -228,6 +245,18 @@ impl State {
                         && driver.act == Travel
                         && (driver.room, driver.target) == (order.depot, stop)
                 }
+                FreightStage::Stalled => {
+                    holds_order
+                        && loaded
+                        && trip.vehicle == Vehicle::Truck
+                        && driver.act == Wait
+                        && driver.room == order.depot
+                        && self.road_recovery.is_some_and(|r| {
+                            r.driver == trip.driver
+                                && !r.returning
+                                && (r.depot, r.stop) == (order.depot, stop)
+                        })
+                }
                 FreightStage::AtPier => {
                     (holds_order && loaded) || (order.filled.is_some() && !loaded)
                 }
@@ -242,6 +271,30 @@ impl State {
                 || order.batch + usize::from(order.reserved.is_some()) + aboard
                     > trip.vehicle.capacity()
             {
+                return Err(invalid());
+            }
+        }
+        if let Some(r) = self.road_recovery {
+            let valid = r.driver < agents.len()
+                && r.depot < d.rooms.len()
+                && r.stop < d.rooms.len()
+                && r.fraction > 0.
+                && r.fraction < 1.
+                && r.elapsed > 0
+                && r.remaining > 0
+                && (r.returning
+                    || self
+                        .freight_trips
+                        .iter()
+                        .any(|t| t.driver == r.driver && t.stage == FreightStage::Stalled))
+                && r.responder.is_none_or(|i| {
+                    i != r.driver
+                        && agents.get(i).is_some_and(|a| {
+                            a.act == Wait && (a.room == r.depot || a.room == r.stop)
+                        })
+                        && r.walking > 0
+                });
+            if !valid {
                 return Err(invalid());
             }
         }
@@ -470,6 +523,7 @@ impl Sim {
                         stage: None,
                         units: 0,
                         then: None,
+                        recovery: self.s.road_recovery.filter(|_| vehicle == Vehicle::Truck),
                     });
                 };
                 let order = self.s.orders[trip.order];
@@ -483,6 +537,7 @@ impl Sim {
                     stage: Some(trip.stage),
                     units: order.batch + usize::from(order.reserved.is_some()),
                     then: trip.then.map(aboard),
+                    recovery: self.s.road_recovery.filter(|_| vehicle == Vehicle::Truck),
                 })
             })
             .collect()
@@ -528,7 +583,11 @@ impl Sim {
                     shop: run.station,
                     order: open.map(|k| OrderId::at(k).number()),
                     serving: open
-                        .and_then(|k| trips.iter().find(|t| t.order == k))
+                        .and_then(|k| {
+                            trips
+                                .iter()
+                                .find(|t| t.order == k && t.stage != FreightStage::Stalled)
+                        })
                         .map(|t| t.vehicle),
                     next: open
                         .and_then(|k| trips.iter().find(|t| t.then == Some(k)))
@@ -885,6 +944,184 @@ impl Sim {
         }
     }
 
+    // The existing truck starts with seed-dependent wear. A roadside repair
+    // resets the service interval. Each completed loaded leg adds one unit.
+    const SERVICE_INTERVAL: u64 = 48;
+
+    fn truck_wear(&self) -> u64 {
+        self.s
+            .truck_wear
+            .unwrap_or_else(|| draw(self.s.seed, 0, 451) % (Self::SERVICE_INTERVAL + 1))
+    }
+
+    pub(crate) fn next_truck_stall(&self) -> Minute {
+        if self.s.road_recovery.is_some() || self.truck_wear() < Self::SERVICE_INTERVAL {
+            return Minute::MAX;
+        }
+        self.s
+            .freight_trips
+            .iter()
+            .find_map(|trip| {
+                let a = self.get(trip.driver);
+                (trip.vehicle == Vehicle::Truck
+                    && trip.stage == FreightStage::Outbound
+                    && a.act == Travel
+                    && a.end > a.start + 1)
+                    .then(|| a.start + (a.end - a.start) / 2)
+                    .filter(|&at| at > self.s.clock.now)
+            })
+            .unwrap_or(Minute::MAX)
+    }
+
+    pub(crate) fn stall_truck(&mut self) {
+        let trip = *self
+            .s
+            .freight_trips
+            .iter()
+            .find(|t| t.vehicle == Vehicle::Truck)
+            .unwrap();
+        let i = trip.driver;
+        let a = self.get(i);
+        let (depot, stop, end) = (a.room, a.target, a.end);
+        let elapsed = self.s.clock.now - a.start;
+        let remaining = end - self.s.clock.now;
+        self.s.clock.queue.remove(&(end, i));
+        self.reserved[stop] -= 1;
+        self.trip_mut(i).stage = FreightStage::Stalled;
+        let line = self.s.orders[trip.order];
+        let shop = &self.s.data.rooms[line.station].name;
+        let road = &self.s.data.rooms[stop].name;
+        let event = self.log(i, "freight", "breakdown", None,
+            format!("stopped the depot truck on the road to {road} when a worn belt slipped. The {shop} is waiting for {} bags of salt", line.batch),
+            Payload::Freight { order: OrderId::at(trip.order).number(), to: line.station }, vec![]);
+        self.s.road_recovery = Some(RoadRecovery {
+            driver: i,
+            depot,
+            stop,
+            fraction: elapsed as f64 / (elapsed + remaining) as f64,
+            responder: None,
+            walking: 0,
+            arrived: false,
+            returning: false,
+            elapsed,
+            remaining,
+            event,
+        });
+        self.continue_stalled_truck(i);
+    }
+
+    pub(crate) fn continue_road_responder(&mut self, i: Id) -> bool {
+        let Some(r) = self.s.road_recovery.filter(|r| r.responder == Some(i)) else {
+            return false;
+        };
+        if r.returning {
+            self.s.road_recovery = None;
+            return false;
+        }
+        // The driver advances the shared roadside activity once both turns
+        // are due. The responder cannot choose a new activity mid-repair.
+        true
+    }
+
+    fn continue_stalled_truck(&mut self, i: Id) -> bool {
+        let mut r = self.s.road_recovery.expect("stalled truck");
+        let now = self.s.clock.now;
+        let trip = self.trip_of(i).unwrap().1;
+        let line = self.s.orders[trip.order];
+        let payload = Payload::Freight {
+            order: OrderId::at(trip.order).number(),
+            to: line.station,
+        };
+        let mut delay = RETRY_MINUTES;
+        if let Some(helper) = r.responder {
+            let here = self.get(helper).room;
+            if !r.arrived {
+                r.arrived = true;
+                r.event = self.log(
+                    helper,
+                    "freight",
+                    "roadside help",
+                    Some(i),
+                    "reached the stalled depot truck and is reseating its drive belt".into(),
+                    payload,
+                    vec![r.event],
+                );
+            } else if self.freight_leg_open(i, r.depot, r.stop) {
+                self.log(
+                    i,
+                    "freight",
+                    "roadside recovery",
+                    Some(helper),
+                    format!(
+                        "got the depot truck moving again with {} bags still aboard for the {}",
+                        line.batch, self.s.data.rooms[line.station].name
+                    ),
+                    payload,
+                    vec![r.event],
+                );
+                r.returning = true;
+                self.s.road_recovery = Some(r);
+                self.s.truck_wear = Some(0);
+                self.start(helper, Wait, here, r.walking);
+                self.trip_mut(i).stage = FreightStage::Outbound;
+                self.reserved[r.stop] += 1;
+                self.start(i, Travel, r.stop, r.remaining);
+                // Preserve the fraction already driven for the vehicle pose.
+                self.edit(i).start = now - r.elapsed;
+                return true;
+            }
+            self.start(helper, Wait, here, delay);
+        } else if self.road_open() {
+            let helper = [r.depot, r.stop].into_iter().find_map(|here| {
+                self.present[here].iter().copied().find(|&j| {
+                    let a = self.get(j);
+                    j != i
+                        && self.active_resident(j).is_some()
+                        && self.s.data.people[j].machine.is_none()
+                        && matches!(a.act, Personal | Rest | Work | Wait)
+                        && a.end > now
+                        && a.order.is_none()
+                        && a.carried.is_none()
+                        && a.partner.is_none()
+                        && a.errand.is_none()
+                        && !self.hauling_freight(j)
+                        && !self.apron_leg_closed(j, r.depot, r.stop)
+                })
+            });
+            if let Some(helper) = helper {
+                let a = self.get(helper);
+                let (here, end) = (a.room, a.end);
+                let fraction = if here == r.depot {
+                    r.fraction
+                } else {
+                    1. - r.fraction
+                };
+                delay = self
+                    .paced_minutes(
+                        helper,
+                        (self.leg_minutes(r.depot, r.stop) as f64 * fraction).ceil() as Minute,
+                    )
+                    .max(1);
+                self.s.clock.queue.remove(&(end, helper));
+                self.start(helper, Wait, here, delay);
+                r.responder = Some(helper);
+                r.walking = delay;
+                r.event = self.log(
+                    helper,
+                    "freight",
+                    "roadside response",
+                    Some(i),
+                    "is walking out to help with the stalled depot truck".into(),
+                    payload,
+                    vec![r.event],
+                );
+            }
+        }
+        self.s.road_recovery = Some(r);
+        self.start(i, Wait, r.depot, delay);
+        true
+    }
+
     pub(crate) fn continue_freight(&mut self, i: Id) -> bool {
         let Some((_, trip)) = self.trip_of(i) else {
             return false;
@@ -934,7 +1171,11 @@ impl Sim {
                     return false;
                 }
             }
+            FreightStage::Stalled => return self.continue_stalled_truck(i),
             FreightStage::Outbound => {
+                if trip.vehicle == Vehicle::Truck {
+                    self.s.truck_wear = Some(self.truck_wear() + 1);
+                }
                 self.trip_mut(i).stage = FreightStage::AtPier;
                 let units = order.batch;
                 if order.reserved.is_some() {

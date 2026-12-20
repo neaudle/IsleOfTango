@@ -317,6 +317,7 @@ pub(crate) fn vehicle_pose(feed: &Feed, truck: &FreightTruck) -> (Vec3, f64) {
     let park = park(feed, truck.depot, truck.pier);
     let along = |t: f64| road_pose(feed, truck.depot, truck.pier, t.min(park));
     match (truck.stage, moving(feed, truck)) {
+        (Some(FreightStage::Stalled), _) => along(truck.recovery.unwrap().fraction),
         (Some(FreightStage::Outbound), Some(f)) => along(f),
         (Some(FreightStage::Returning), Some(f)) => {
             let (at, heading) = along(1. - f);
@@ -332,6 +333,48 @@ pub(crate) fn vehicle_pose(feed: &Feed, truck: &FreightTruck) -> (Vec3, f64) {
             (at, heading)
         }
     }
+}
+
+pub(crate) fn roadside_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bool)> {
+    let r = feed.view.freight.iter().find_map(|truck| truck.recovery)?;
+    let pose = &feed.view.poses[i];
+    let shoulder = |fraction: f64, offset: f32| {
+        let (mut at, heading) = road_pose(feed, r.depot, r.stop, fraction);
+        at += Vec3::new(-heading.sin() as f32, 0., heading.cos() as f32) * offset;
+        (at, heading)
+    };
+    if r.driver == i && !r.returning {
+        let (at, heading) = shoulder(r.fraction, 1.65);
+        return Some((at, Some(heading - std::f64::consts::FRAC_PI_2), false));
+    }
+    if r.responder != Some(i) {
+        return None;
+    }
+    let origin = if pose.room == r.depot {
+        0.
+    } else {
+        park(feed, r.depot, r.stop)
+    };
+    let walking = !r.arrived || r.returning;
+    let phase = progress(&feed.view, pose);
+    let toward = if r.returning {
+        1. - phase
+    } else if r.arrived {
+        1.
+    } else {
+        phase
+    };
+    let (at, heading) = shoulder(origin + (r.fraction - origin) * toward, -1.65);
+    let forward = (origin < r.fraction) != r.returning;
+    Some((
+        at,
+        Some(if forward {
+            heading
+        } else {
+            heading + std::f64::consts::PI
+        }),
+        walking,
+    ))
 }
 
 pub(crate) fn riding(feed: &Feed, i: Id) -> bool {
@@ -411,7 +454,9 @@ pub(crate) fn update(
             .is_some_and(|c| truck.order == Some(c.order));
         let own = match truck.stage {
             _ if commission => 0,
-            Some(FreightStage::Loading | FreightStage::Outbound) => truck.units,
+            Some(FreightStage::Loading | FreightStage::Outbound | FreightStage::Stalled) => {
+                truck.units
+            }
             Some(FreightStage::AtPier) if truck.pier == truck.market => truck.units,
             _ => 0,
         };
@@ -560,6 +605,16 @@ pub(crate) fn route_status(d: &sim_core::Content, frame: &Frame, route: &Freight
     let Some(order) = route.order else {
         return format!("Salt by road from the {depot} · nothing on order");
     };
+    if let Some(truck) = frame
+        .freight
+        .iter()
+        .find(|t| t.order == Some(order) && t.stage == Some(FreightStage::Stalled))
+    {
+        return format!(
+            "Salt order #{order} · waiting for {} bags on the stalled depot truck",
+            truck.units
+        );
+    }
     if let Some(vehicle) = route.serving {
         let truck = frame.freight.iter().find(|t| t.vehicle == vehicle);
         let units = truck.map_or(0, |t| t.units);
@@ -584,6 +639,24 @@ pub(crate) fn route_status(d: &sim_core::Content, frame: &Frame, route: &Freight
 }
 
 pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<(String, String)> {
+    if let Some(r) = frame
+        .freight
+        .iter()
+        .filter_map(|t| t.recovery)
+        .find(|r| r.responder == Some(i))
+    {
+        let action = if r.returning {
+            "walking back from the depot truck"
+        } else if r.arrived {
+            "helping repair the depot truck"
+        } else {
+            "walking to the stalled depot truck"
+        };
+        return Some((
+            action.into(),
+            format!("road to {}", data.rooms[r.stop].name),
+        ));
+    }
     let truck = frame.freight.iter().find(|t| t.driver == Some(i))?;
     let shop = &data.rooms[truck.market].name;
     let vehicle = truck.vehicle.name();
@@ -595,6 +668,7 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
     {
         let task = match truck.stage? {
             FreightStage::Loading => "loading the wheelset onto the utility cart",
+            FreightStage::Stalled => return None,
             FreightStage::Outbound => "driving the wheelset to Market walk",
             FreightStage::AtPier if truck.units > 0 => "taking the wheelset into the Workshop",
             FreightStage::AtPier => "walking back to the utility cart",
@@ -619,6 +693,10 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
                 truck.units
             ),
         },
+        FreightStage::Stalled => format!(
+            "waiting beside the stalled {vehicle} with {} bags for the {shop}",
+            truck.units
+        ),
         FreightStage::Outbound => match next {
             Some((n, other)) => format!(
                 "driving the {vehicle} with {} bags to the {shop}, then {n} to the {other}",
@@ -649,7 +727,12 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
             None => format!("driving the empty {vehicle} back after delivering to the {shop}"),
         },
     };
-    Some((task, data.rooms[pose.target].name.clone()))
+    let place = if truck.stage == Some(FreightStage::Stalled) {
+        format!("road to {}", data.rooms[truck.pier].name)
+    } else {
+        data.rooms[pose.target].name.clone()
+    };
+    Some((task, place))
 }
 
 pub(crate) fn capture_stage(truck: FreightTruck, scene: &str) -> bool {
@@ -657,6 +740,8 @@ pub(crate) fn capture_stage(truck: FreightTruck, scene: &str) -> bool {
         ("loaded", Some(FreightStage::Outbound))
         | ("loading", Some(FreightStage::Loading))
         | ("return", Some(FreightStage::Returning)) => true,
+        ("stalled", Some(FreightStage::Stalled)) => truck.recovery.is_some_and(|r| !r.arrived),
+        ("roadside-help", Some(FreightStage::Stalled)) => truck.recovery.is_some_and(|r| r.arrived),
         ("delivered", Some(FreightStage::AtPier)) => truck.units == 0,
         _ => false,
     }

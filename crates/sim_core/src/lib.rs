@@ -47,7 +47,9 @@ mod social;
 mod state;
 pub mod storms;
 mod supply;
-pub use supply::{FreightDrop, FreightRoute, FreightTruck, MissedFreight, SaltCounter};
+pub use supply::{
+    FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter,
+};
 mod surge;
 mod things;
 mod tides;
@@ -237,7 +239,11 @@ impl Sim {
             // it was cut into `advance` calls.
             let midnight = (previous_day + 1) * 1440;
             let surge_tick = self.next_surge_tick();
-            let batch = self.s.clock.next_batch(end.min(midnight).min(surge_tick));
+            let stall = self.next_truck_stall();
+            let batch = self
+                .s
+                .clock
+                .next_batch(end.min(midnight).min(surge_tick).min(stall));
             self.expire_lost_thanks();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
@@ -254,6 +260,9 @@ impl Sim {
             }
             if self.s.clock.now == surge_tick {
                 self.update_surge();
+            }
+            if self.s.clock.now == stall {
+                self.stall_truck();
             }
             if batch.is_empty() {
                 // Nobody was due: the clock stands at midnight or at `end`.
@@ -275,6 +284,7 @@ impl Sim {
             batch.retain(|&i| !self.continue_transport(i));
             // A later driver turn can reschedule riders already visited in this batch.
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
+            batch.retain(|&i| !self.continue_road_responder(i));
             batch.retain(|&i| !self.continue_freight(i));
             batch.retain(|&i| !self.continue_boat_assist(i));
             if self.s.potluck.gathering.is_some() {

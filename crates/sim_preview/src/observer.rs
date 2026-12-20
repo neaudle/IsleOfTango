@@ -642,6 +642,27 @@ pub fn ui(
                         }
                         ui.separator();
                     }
+                    if matches!(watch.news_filter, None | Some(Section::Highlights))
+                        && let Some(truck) = f.freight.iter().find(|t| t.stage == Some(sim_core::FreightStage::Stalled))
+                        && let Some(stop) = truck.recovery
+                    {
+                        ui.push_id(("road recovery", truck.order), |ui| {
+                            ui.strong("Depot truck breakdown");
+                            ui.label(format!("The {} is waiting for {} bags of salt on the road to {}.",
+                                d.rooms[truck.market].name, truck.units, d.rooms[stop.stop].name));
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.link(format!("Follow the truck with {}", d.people[stop.driver].name)).clicked() {
+                                    go(v, &feed, stop.driver);
+                                }
+                                if let Some(helper) = stop.responder
+                                    && ui.link(format!("Follow {}", d.people[helper].name)).clicked()
+                                {
+                                    go(v, &feed, helper);
+                                }
+                            });
+                        });
+                        ui.separator();
+                    }
                     let mut incident_shown = false;
                     if let Some(miss) = &f.missed_freight
                         && matches!(watch.news_filter, None | Some(Section::Highlights))

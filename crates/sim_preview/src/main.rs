@@ -1551,7 +1551,7 @@ fn capture(
         let max = args.iter().any(|s| s == "--news-max");
         if *frame == 1 {
             watch.news = true;
-            watch.auto = !max;
+            watch.auto = !max && arg_after(&args, "--capture-freight") != Some("stalled");
             if args.iter().any(|s| s == "--news-local") {
                 watch.show_local_news();
             }
@@ -1949,7 +1949,14 @@ fn capture(
             v.inspect = true;
             v.follow = true;
             v.selected = i;
-            v.zoom = 38.;
+            v.zoom = if matches!(
+                arg_after(&args, "--capture-freight"),
+                Some("stalled" | "roadside-help")
+            ) {
+                30.
+            } else {
+                38.
+            };
             // `--plain`: survey lighting, no name labels, no rain streaks.
             if args.iter().any(|a| a == "--plain") {
                 v.atmosphere = false;
@@ -2475,7 +2482,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
-    if let Some(pose) = props::salvage_pose(feed, i) {
+    if let Some(pose) = freight::roadside_pose(feed, i).or_else(|| props::salvage_pose(feed, i)) {
         return pose;
     }
     if let Some((pilot, ferry)) = f.bay_gangway_survey

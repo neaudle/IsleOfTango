@@ -92,6 +92,7 @@ pub struct Order {
 pub enum FreightStage {
     Loading,
     Outbound,
+    Stalled,
     AtPier,
     Returning,
 }
@@ -906,6 +907,10 @@ pub struct State {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub(super) freight_trips: Vec<FreightTrip>,
+    #[serde(default)]
+    pub(super) truck_wear: Option<u64>,
+    #[serde(default)]
+    pub(super) road_recovery: Option<crate::RoadRecovery>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missed_freight: Option<crate::MissedFreight>,
     /// Allows a replay of the same shop demand with no depot vehicle available.
