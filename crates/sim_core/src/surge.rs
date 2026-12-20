@@ -626,6 +626,7 @@ impl Sim {
             s.flooded = Some(flooded);
             s.wet.extend(wet.iter().copied());
             self.surge_hits_gangway(witness, spell, flooded);
+            self.storm_hits_ridge(spell, flooded);
             for serial in wet {
                 let name = self.thing(serial).unwrap().name;
                 self.surge_log(

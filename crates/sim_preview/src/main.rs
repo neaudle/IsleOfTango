@@ -270,6 +270,7 @@ fn main() {
     println!("Preview seed: {seed}, minute {minute}");
     let mut app = App::new();
     let capturing = capture_run();
+    let transport_capture = arg_after(&given, "--capture-transport").is_some();
     if capturing {
         // A hidden or covered window gets no redraw requests on macOS, so keep
         // drawing whether or not the window is focused.
@@ -426,8 +427,12 @@ fn main() {
                 "control" => {
                     now >= 9 * 60 + 21
                         && event("works_stood_down")
-                        && vehicles.iter().any(|v| {
-                            v.role == sim_core::ServiceRole::Shuttle && v.moving_to.is_some()
+                        && sim.transport_closure().is_some_and(|closure| {
+                            vehicles.iter().any(|v| {
+                                v.role == sim_core::ServiceRole::Shuttle
+                                    && v.at == closure.from
+                                    && v.moving_to.is_some_and(|to| to != closure.to)
+                            })
                         })
                 }
                 _ => false,
@@ -437,7 +442,10 @@ fn main() {
             }
         }
         if !found {
-            eprintln!("Transport scene {stage} was not reached");
+            eprintln!(
+                "Transport capture stage missing: {stage} by minute {}",
+                sim.state().clock.now
+            );
             std::process::exit(1);
         }
         let minute = sim.state().clock.now;
@@ -992,7 +1000,7 @@ fn main() {
                     .chain(),
                 pip::follow,
                 atmosphere,
-                capture,
+                (capture, services::capture.run_if(move || transport_capture)).chain(),
             )
                 .chain(),
         )
@@ -1650,17 +1658,6 @@ fn capture(
             .and_then(|truck| truck.driver);
         if resident.is_none() {
             eprintln!("No freight stage {stage} at minute {}", feed.view.minute);
-            exit.write(AppExit::error());
-            return;
-        }
-    }
-    if let Some(stage) = arg_after(&args, "--capture-transport") {
-        resident = services::capture_driver(&feed.view, stage);
-        if resident.is_none() {
-            eprintln!(
-                "No service vehicle view {stage} at minute {}",
-                feed.view.minute
-            );
             exit.write(AppExit::error());
             return;
         }

@@ -440,6 +440,16 @@ def main():
             im.resize((im.width // 2, im.height // 2), Image.LANCZOS).save(pathlib.Path(out) / f"{name}.png", optimize=True)
         if verdict == "ok":
             metadata = {"scene": name, "seed": seed, "minute": minute, "argv": extra}
+            if "--capture-transport" in extra:
+                prefix = "Transport capture saved "
+                saved = next((line[len(prefix):] for line in r.stdout.splitlines()
+                              if line.startswith(prefix)), None)
+                if saved is None:
+                    verdict = "FAIL (transport renderer exited without confirming the save)"
+                else:
+                    sample = json.loads(saved)
+                    metadata["minute"] = sample["minute"]
+                    metadata["transport"] = sample
             if sequence:
                 try:
                     metadata["samples"] = news_max_metadata(r.stdout, sequence)
@@ -456,7 +466,7 @@ def main():
             if verdict == "ok":
                 sidecar.write_text(json.dumps(metadata) + chr(10), encoding="utf-8")
         bad += verdict != "ok"
-        print(f"{name:10s} seed {seed} minute {minute}: {verdict}")
+        print(f"{name:10s} seed {seed} minute {metadata['minute'] if verdict == 'ok' else minute}: {verdict}")
     sys.exit(1 if bad else 0)
 
 if __name__ == "__main__":

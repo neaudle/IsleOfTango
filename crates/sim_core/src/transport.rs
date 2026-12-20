@@ -31,6 +31,8 @@ const VISIT_MINUTES: Minute = 40;
 /// How long the care van waits at the curb for its patient.
 const CURB_WAIT: Minute = 25;
 const NOTES_KEPT: usize = 12;
+const SERVICE_OPEN: Minute = 8 * 60;
+const SERVICE_CLOSE: Minute = 16 * 60;
 /// Care bookings one van will hold before a resident gives up for the day.
 const CARE_QUEUE: usize = 2;
 /// Fatigue above which a run-down resident will not walk to a visit alone.
@@ -120,6 +122,7 @@ pub(super) struct Line {
     radio: Id,
     yard: Id,
     infirmary: Id,
+    reach_harbor: Option<Id>,
     drivers: [Id; 3],
     fitter: Id,
 }
@@ -138,6 +141,7 @@ impl Line {
             radio: room(RADIO)?,
             yard: room(YARD)?,
             infirmary: room(INFIRMARY)?,
+            reach_harbor: room("reach-harbor"),
             drivers: [
                 person(ServiceRole::Shuttle.driver_name())?,
                 person(ServiceRole::Works.driver_name())?,
@@ -255,6 +259,18 @@ pub struct TransportNote {
     pub detail: String,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct PoleOrder {
+    ready: Minute,
+    collected: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct CareNeed {
+    retry: Minute,
+    until: Minute,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Transport {
     runs: Vec<Run>,
@@ -266,6 +282,14 @@ pub(super) struct Transport {
     shuttle_done: Vec<Minute>,
     last_departure: Option<Minute>,
     notes: VecDeque<TransportNote>,
+    #[serde(default)]
+    repair_after: Minute,
+    #[serde(default)]
+    damage_event: Option<u64>,
+    #[serde(default)]
+    pole_order: Option<PoleOrder>,
+    #[serde(default)]
+    care_needs: BTreeMap<Id, CareNeed>,
 }
 
 impl Transport {
@@ -277,6 +301,8 @@ impl Transport {
             && self.installed.is_empty()
             && self.shuttle_done.is_empty()
             && self.notes.is_empty()
+            && self.pole_order.is_none()
+            && self.care_needs.is_empty()
     }
 
     pub(super) fn stocked() -> Self {
@@ -307,6 +333,9 @@ impl Transport {
             if b.patient >= people || !seen.insert(b.patient) {
                 return invalid();
             }
+        }
+        if self.care_needs.keys().any(|&i| i >= people) {
+            return invalid();
         }
         for gear in [Gear::SparePole, Gear::Toolbox] {
             let count = self
@@ -397,8 +426,19 @@ impl Sim {
             .is_some_and(|c| (c.from, c.to) == (from, to) || (c.from, c.to) == (to, from))
     }
 
-    fn transport_log(&mut self, i: Id, k: Option<usize>, kind: &str, detail: String) {
-        let parent = k.and_then(|k| self.s.transport.runs[k].last_event);
+    fn transport_log(&mut self, i: Id, k: Option<usize>, kind: &str, detail: String) -> u64 {
+        let mut parents: Vec<_> = k
+            .and_then(|k| self.s.transport.runs[k].last_event)
+            .into_iter()
+            .collect();
+        if matches!(
+            kind,
+            "works_stood_down" | "pole_collected" | "pole_delivered" | "turned_back"
+        ) && let Some(event) = self.s.transport.damage_event
+            && !parents.contains(&event)
+        {
+            parents.push(event);
+        }
         let event = self.log(
             i,
             "transport",
@@ -406,14 +446,22 @@ impl Sim {
             None,
             detail,
             Payload::Transport,
-            parent.into_iter().collect(),
+            parents,
         );
         if let Some(k) = k {
             self.s.transport.runs[k].last_event = Some(event);
         }
+        event
     }
 
-    fn transport_note(&mut self, who: Id, role: ServiceRole, to: Id, kind: &str, detail: String) {
+    fn transport_note(
+        &mut self,
+        who: Id,
+        role: ServiceRole,
+        to: Id,
+        kind: &str,
+        detail: String,
+    ) -> u64 {
         let note = TransportNote {
             time: self.s.clock.now,
             who,
@@ -428,7 +476,7 @@ impl Sim {
             notes.pop_front();
         }
         let k = self.run_index(role);
-        self.transport_log(who, k, kind, detail);
+        self.transport_log(who, k, kind, detail)
     }
 
     fn plan_to(act: Act, to: Id) -> Plan {
@@ -593,7 +641,11 @@ impl Sim {
         let Some(line) = self.line() else {
             return false;
         };
-        if (here, next) != (line.pier, line.ridge) || self.run_of(i).is_some() {
+        if (here, next) != (line.pier, line.ridge)
+            || line.drivers.contains(&i)
+            || i == line.fitter
+            || self.run_of(i).is_some()
+        {
             return false;
         }
         let now = self.s.clock.now;
@@ -690,6 +742,98 @@ impl Sim {
         }
     }
 
+    pub(super) fn storm_hits_ridge(&mut self, spell: storms::Spell, flooded: u64) {
+        let Some(line) = self.line() else { return };
+        let d = &self.s.data;
+        if self.s.transport.closure.is_some()
+            || !d.approach(line.ridge, line.radio).iter().any(|&street| {
+                d.streets()[street].road && storms::storm_hits_street(self.s.seed, spell, street)
+            })
+        {
+            return;
+        }
+        self.s
+            .transport
+            .installed
+            .retain(|&gear| gear != Gear::SparePole);
+        self.s.transport.closure = Some(Closure {
+            from: line.ridge,
+            to: line.radio,
+            since: self.s.clock.now,
+            reason: "the storm brought a power line down across the road".into(),
+        });
+        self.s.transport.repair_after = spell.ends;
+        let driver = line.driver(ServiceRole::Works);
+        let event = self.log(
+            driver,
+            "transport",
+            "line_down",
+            None,
+            "The storm brings a line down between the Ridge and the Radio. Vehicles have to turn back at the Ridge until the works crew can put up a new pole.".into(),
+            Payload::Transport,
+            vec![flooded],
+        );
+        self.s.transport.damage_event = Some(event);
+    }
+
+    fn works_turn(&mut self, i: Id, line: Line) -> bool {
+        let now = self.s.clock.now;
+        if let Some(order) = &self.s.transport.pole_order
+            && i == line.fitter
+            && now >= order.ready
+            && let Some(reach) = line.reach_harbor
+            && !self.bay_gangway_closed()
+            && self.get(i).ill_until <= now
+            && self.get(i).hunger < 350
+            && self.get(i).fatigue < 950
+        {
+            let here = self.get(i).room;
+            let to = if order.collected { line.yard } else { reach };
+            if here != to {
+                // The normal travel action waits for wind, the gangway and ferry capacity.
+                self.run_plan(i, Self::plan_to(Wait, to));
+                return true;
+            }
+            let name = &self.s.data.people[i].name;
+            if order.collected {
+                self.s
+                    .transport
+                    .installed
+                    .retain(|&gear| gear != Gear::SparePole);
+                self.s.transport.depot_gear.push(Gear::SparePole);
+                self.s.transport.pole_order = None;
+                self.s.transport.damage_event = Some(self.transport_note(
+                    i, ServiceRole::Works, line.yard, "pole_delivered",
+                    format!("{name} brings the spare pole back from Reach on the ferry and leaves it in the works yard."),
+                ));
+            } else {
+                self.s.transport.damage_event = Some(self.transport_note(
+                    i,
+                    ServiceRole::Works,
+                    reach,
+                    "pole_collected",
+                    format!("{name} picks up the ordered line pole at Reach Harbor."),
+                ));
+                self.s.transport.pole_order.as_mut().unwrap().collected = true;
+            }
+        }
+        if i != line.driver(ServiceRole::Works)
+            || self.s.transport.closure.is_none()
+            || self.s.transport.pole_order.is_some()
+            || now < self.s.transport.repair_after
+            || !(SERVICE_OPEN..SERVICE_CLOSE).contains(&(now % DAY))
+            || !self.free_driver(i)
+            || !self.free_driver(line.fitter)
+        {
+            return false;
+        }
+        if !self.dispatch_works(now + 15) {
+            return false;
+        }
+        self.step_run(ServiceRole::Works);
+        self.get(i).end > now
+    }
+
     /// Send the works van with its crew and gear to the downed line. Without
     /// the spare pole it stays in, and the crew say what happens instead.
     pub(super) fn dispatch_works(&mut self, depart: Minute) -> bool {
@@ -699,18 +843,26 @@ impl Sim {
         let Some(closure) = self.s.transport.closure.clone() else {
             return false;
         };
+        if self.run_index(ServiceRole::Works).is_some() || self.s.transport.pole_order.is_some() {
+            return false;
+        }
         let driver = line.driver(ServiceRole::Works);
         if !self.s.transport.depot_gear.contains(&Gear::SparePole) {
-            self.transport_note(
+            let event = self.transport_note(
                 driver,
                 ServiceRole::Works,
                 closure.from,
                 "works_stood_down",
                 format!(
-                    "The works van stays in the yard: there is no spare line pole at the depot. {} has asked Reach for one on tomorrow's ferry, and the ridge road stays closed to vehicles until then.",
+                    "The works van stays in the yard: there is no spare line pole at the depot. {} orders one from Reach. The ridge road stays closed while the crew waits for it.",
                     self.s.data.people[driver].name
                 ),
             );
+            self.s.transport.damage_event = Some(event);
+            self.s.transport.pole_order = Some(PoleOrder {
+                ready: (self.s.clock.now / DAY + 1) * DAY + SERVICE_OPEN,
+                collected: false,
+            });
             return false;
         }
         let mut run = self.new_run(
@@ -720,6 +872,7 @@ impl Sim {
             vec![line.pier, closure.from],
         );
         run.crew = vec![line.fitter];
+        run.last_event = self.s.transport.damage_event;
         let store = &mut self.s.transport.depot_gear;
         for gear in [Gear::SparePole, Gear::Toolbox] {
             if let Some(n) = store.iter().position(|&g| g == gear) {
@@ -741,11 +894,67 @@ impl Sim {
         true
     }
 
+    fn consider_care(&mut self, i: Id, line: Line) -> bool {
+        let now = self.s.clock.now;
+        if self
+            .s
+            .transport
+            .care_needs
+            .get(&i)
+            .is_some_and(|need| need.until <= now)
+        {
+            self.s.transport.care_needs.remove(&i);
+        }
+        let person = &self.s.data.people[i];
+        if line.drivers.contains(&i)
+            || i == line.fitter
+            || self.s.data.district(person.home) != self.s.data.district(line.pier)
+        {
+            return false;
+        }
+        let morning = now / DAY * DAY + SERVICE_OPEN;
+        if !self.s.transport.care_needs.contains_key(&i) && self.run_down_after_work(i) {
+            self.s.transport.care_needs.insert(
+                i,
+                CareNeed {
+                    retry: now,
+                    until: morning + 2 * DAY,
+                },
+            );
+        }
+        let Some(need) = self.s.transport.care_needs.get(&i) else {
+            return false;
+        };
+        let a = self.get(i);
+        if now < need.retry
+            || !(morning..=morning + 195).contains(&now)
+            || a.hunger >= 350
+            || a.ill_until > now
+            || a.fatigue >= 1030
+        {
+            return false;
+        }
+        let booked = self.request_care(i);
+        self.s.transport.care_needs.get_mut(&i).unwrap().retry =
+            if booked { Minute::MAX } else { morning + DAY };
+        self.wait_for_care(i);
+        true
+    }
+
+    fn wait_for_care(&mut self, i: Id) {
+        let home = self.s.data.people[i].home;
+        if self.get(i).room == home {
+            self.reassign(i, Rest, 15);
+        } else {
+            self.run_plan(i, Self::plan_to(Rest, home));
+        }
+    }
+
     /// A run-down resident asks for the care van to the Infirmary. A busy van
     /// means waiting; a long queue means resting at home and trying tomorrow.
-    pub(super) fn request_care(&mut self, patient: Id) {
+    pub(super) fn request_care(&mut self, patient: Id) -> bool {
         let Some(line) = self.line() else {
-            return;
+            return false;
         };
         if self.run_of(patient).is_some()
             || self
@@ -755,21 +964,17 @@ impl Sim {
                 .iter()
                 .any(|b| b.patient == patient)
         {
-            return;
+            return false;
         }
         let now = self.s.clock.now;
-        let friend = self.s.data.people[patient].friend;
-        let escort = (friend != patient
-            && friend < self.agents.len()
-            && self.run_of(friend).is_none()
-            && self.get(friend).ill_until <= now
-            && self.s.data.district(self.get(friend).room) == self.s.data.district(line.pier))
-        .then_some(friend);
-        let booking = CareBooking { patient, escort };
+        let booking = CareBooking {
+            patient,
+            escort: None,
+        };
         let name = self.s.data.people[patient].name.clone();
         let Some(k) = self.run_index(ServiceRole::Care) else {
             self.start_care_run(booking, now + 5);
-            return;
+            return true;
         };
         let busy = self.s.transport.runs[k].booking.map(|b| b.patient);
         let with = busy.map_or(String::from("another trip"), |p| {
@@ -785,7 +990,7 @@ impl Sim {
                     "{name} cannot get the care van today, it is out with {with} and others are waiting, so they rest at home and will book again tomorrow."
                 ),
             );
-            return;
+            return false;
         }
         let tired = self.get(patient).fatigue >= TOO_TIRED_TO_WALK;
         let detail = if tired {
@@ -805,6 +1010,7 @@ impl Sim {
             "care_waiting",
             detail,
         );
+        true
     }
 
     fn start_care_run(&mut self, booking: CareBooking, depart: Minute) {
@@ -814,11 +1020,8 @@ impl Sim {
         self.s.transport.runs.push(run);
         let k = self.s.transport.runs.len() - 1;
         let d = &self.s.data;
-        let escort = booking
-            .escort
-            .map_or(String::new(), |e| format!(" with {}", d.people[e].name));
         let detail = format!(
-            "The care van is booked for {}{escort} to the Infirmary, leaving the yard at {}.",
+            "The care van is booked for {} to the Infirmary, leaving the yard at {}.",
             d.people[booking.patient].name,
             clock(depart)
         );
@@ -838,17 +1041,12 @@ impl Sim {
                 r.booking.is_some_and(|b| b.patient == i) && !r.riders.iter().any(|x| x.who == i)
             });
         if booked {
-            // Waiting at home for the van to come.
-            let home = self.s.data.people[i].home;
-            if self.get(i).room == home {
-                self.reassign(i, Rest, 15);
-            } else {
-                self.run_plan(i, Self::plan_to(Rest, home));
-            }
+            self.wait_for_care(i);
             return true;
         }
         let Some(k) = self.run_of(i) else {
-            return false;
+            let line = self.line().expect("service line");
+            return self.works_turn(i, line) || self.consider_care(i, line);
         };
         let role = self.s.transport.runs[k].role;
         self.step_run(role);
@@ -1142,7 +1340,7 @@ impl Sim {
                         .map_or("the crew", |&c| d.people[c].name.as_str()),
                     d.rooms[to].name
                 );
-                self.transport_log(run.driver, Some(k), "repair_started", detail);
+                self.transport_note(run.driver, ServiceRole::Works, to, "repair_started", detail);
             }
             ServiceRole::Care
                 if to == line.pier && run.riders.is_empty() && run.came.len() == 1 =>
@@ -1151,7 +1349,23 @@ impl Sim {
                     until: self.s.clock.now + CURB_WAIT,
                     why: Hold::Curb,
                 };
-                if let Some(b) = run.booking {
+                if let Some(mut b) = run.booking {
+                    let friend = self.s.data.people[b.patient].friend;
+                    b.escort = (friend != b.patient
+                        && friend < self.agents.len()
+                        && !line.drivers.contains(&friend)
+                        && friend != line.fitter
+                        && self.run_of(friend).is_none()
+                        && !self
+                            .s
+                            .transport
+                            .care_queue
+                            .iter()
+                            .any(|b| b.patient == friend)
+                        && self.get(friend).ill_until <= self.s.clock.now
+                        && self.s.data.district(self.get(friend).room)
+                            == self.s.data.district(line.pier))
+                    .then_some(friend);
                     let home = self.s.data.people[b.patient].home;
                     let run = &mut self.s.transport.runs[k];
                     for who in std::iter::once(b.patient).chain(b.escort) {
@@ -1259,6 +1473,7 @@ impl Sim {
                     .retain(|&g| g != Gear::SparePole);
                 self.s.transport.installed.push(Gear::SparePole);
                 let closure = self.s.transport.closure.take();
+                self.s.transport.damage_event = None;
                 let d = &self.s.data;
                 let detail = format!(
                     "{} and {} have the new pole up; the ridge road is open to vehicles again{}.",
@@ -1271,7 +1486,13 @@ impl Sim {
                         now - c.since
                     ))
                 );
-                self.transport_log(run.driver, Some(k), "line_restored", detail);
+                self.transport_note(
+                    run.driver,
+                    ServiceRole::Works,
+                    run.goal,
+                    "line_restored",
+                    detail,
+                );
                 self.s.transport.runs[k].stage = Stage::Moving { to: run.at };
                 self.head_back(k);
                 self.depart(k);
@@ -1289,7 +1510,13 @@ impl Sim {
                         "{} has been seen at the Infirmary and the care van is taking them home.",
                         self.s.data.people[b.patient].name
                     );
-                    self.transport_log(b.patient, Some(k), "care_seen", detail);
+                    self.transport_note(
+                        b.patient,
+                        ServiceRole::Care,
+                        run.goal,
+                        "care_seen",
+                        detail,
+                    );
                 }
                 let run = &mut self.s.transport.runs[k];
                 run.stage = Stage::Moving { to: run.at };
@@ -1321,6 +1548,9 @@ impl Sim {
     /// Back at the base: unload, release everyone, and take the next booking.
     fn end_run(&mut self, k: usize) {
         let run = self.s.transport.runs.remove(k);
+        if run.role == ServiceRole::Works && self.s.transport.closure.is_some() {
+            self.s.transport.repair_after = self.s.clock.now + 60;
+        }
         self.s.transport.depot_gear.extend(run.gear.iter().copied());
         let riders = run.riders.clone();
         for r in riders {
@@ -1356,8 +1586,11 @@ impl Sim {
                             "Parked at the stand · no more runs today".to_string(),
                             |t| format!("Parked at the stand · next run {}", clock(t)),
                         ),
+                        ServiceRole::Works if self.s.transport.pole_order.is_some() => {
+                            "In the yard · waiting for a spare pole from Reach".to_string()
+                        }
                         ServiceRole::Works if self.s.transport.closure.is_some() => {
-                            "In the yard · no spare pole to go out with".to_string()
+                            "In the yard · waiting to go out to the downed line".to_string()
                         }
                         _ => "In the yard · free".to_string(),
                     };
@@ -1542,6 +1775,75 @@ mod tests {
             .iter()
             .find(|e| e.system == "transport" && e.kind == kind && who.is_none_or(|w| e.actor == w))
             .map(|e| e.time)
+    }
+
+    #[test]
+    fn natural_gale_interrupts_the_shuttle_and_bay_care_has_a_queue() {
+        // Seed 988 forecasts a force-three gale on day one. Seed 42's first
+        // gale is force one. Neither run sets the weather or alters a resident.
+        let mut storm = Sim::new(988, VILLAGE);
+        let mut control = Sim::new(42, VILLAGE);
+        let mut observed = BTreeMap::new();
+        let mut last_event = 0;
+        let mut reopened_shuttle = false;
+        for minute in (60..=28 * DAY).step_by(60) {
+            storm.advance(minute);
+            for event in storm
+                .s
+                .events
+                .iter()
+                .rev()
+                .take_while(|e| e.id > last_event)
+            {
+                if event.system == "transport" {
+                    observed
+                        .entry(event.kind.clone())
+                        .and_modify(|first: &mut Minute| *first = (*first).min(event.time))
+                        .or_insert(event.time);
+                }
+            }
+            if let Some(&restored) = observed.get("line_restored") {
+                reopened_shuttle |= storm
+                    .s
+                    .events
+                    .iter()
+                    .rev()
+                    .take_while(|e| e.id > last_event)
+                    .any(|e| {
+                        e.system == "transport" && e.kind == "shuttle_through" && e.time > restored
+                    });
+            }
+            last_event = storm.s.stats.events;
+            if reopened_shuttle
+                && (observed.contains_key("care_waiting") || observed.contains_key("care_given_up"))
+            {
+                break;
+            }
+        }
+        control.advance(4 * DAY);
+        assert!(control.transport_closure().is_none());
+        assert_eq!(
+            control.service_gear().0,
+            vec![Gear::SparePole, Gear::Toolbox]
+        );
+        for kind in [
+            "line_down",
+            "turned_back",
+            "works_dispatched",
+            "line_restored",
+        ] {
+            assert!(observed.contains_key(kind), "missing {kind}: {observed:?}");
+        }
+        assert!(observed["line_down"] <= observed["turned_back"]);
+        assert!(observed["turned_back"] < observed["line_restored"]);
+        assert!(
+            reopened_shuttle,
+            "the shuttle did not resume its full route"
+        );
+        assert!(
+            observed.contains_key("care_waiting") || observed.contains_key("care_given_up"),
+            "no one had to wait for care: {observed:?}"
+        );
     }
 
     #[test]

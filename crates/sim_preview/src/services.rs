@@ -9,7 +9,11 @@ use super::{
     progress,
     scene::{center, color, world},
 };
-use bevy::prelude::*;
+use bevy::{
+    prelude::*,
+    render::view::screenshot::{Screenshot, ScreenshotCaptured},
+    scene::SceneInstance,
+};
 use sim_core::{Gear, Id, ServiceRole, ServiceVehicle};
 
 #[derive(Component)]
@@ -323,7 +327,8 @@ pub(crate) fn update(
             *visible = Visibility::Hidden;
             continue;
         };
-        let (at, heading) = leg_pose(&feed, c.from, c.to, 0.35);
+        let leg = feed.data.leg(c.from, c.to);
+        let (at, heading) = leg_pose(&feed, c.from, c.to, (12. / leg.length()).min(0.35));
         transform.translation = at;
         transform.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32)
             * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
@@ -392,6 +397,13 @@ pub(crate) fn room_lines(d: &sim_core::Content, f: &Frame, j: Id) -> Vec<String>
             continue;
         }
         let mut line = format!("{} · {} · {}", v.role.name(), v.role.dispatch(), v.status);
+        if let Some(driver) = v.driver {
+            let crew: Vec<_> = std::iter::once(driver)
+                .chain(v.crew.iter().copied())
+                .map(|i| d.people[i].name.as_str())
+                .collect();
+            line += &format!(" · crew: {}", crew.join(", "));
+        }
         let riders: Vec<_> = v
             .riders
             .iter()
@@ -432,14 +444,141 @@ pub(crate) fn notes_for<'a>(
         .filter(move |n| who.is_none_or(|w| n.who == w))
 }
 
-/// The vehicle to follow for a capture: its driver.
-pub(crate) fn capture_driver(f: &Frame, stage: &str) -> Option<Id> {
+const CAPTURE_SPAN: f32 = 38.;
+const CAPTURE_LIMIT: f64 = 25.;
+const CAPTURE_PATH: &str = "target/resident.png";
+
+#[derive(Default)]
+pub(crate) struct Capture {
+    began: Option<f64>,
+    requested: bool,
+}
+
+pub(crate) fn capture(
+    mut commands: Commands,
+    mut state: Local<Capture>,
+    time: Res<Time<Real>>,
+    feed: Res<Feed>,
+    mut view: ResMut<super::View>,
+    camera: Single<(&Camera, &GlobalTransform), With<super::pip::MainCam>>,
+    bodies: Query<(&Body, &Transform, &Visibility, &Children)>,
+    scenes: Query<&SceneInstance>,
+    spawner: Res<SceneSpawner>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let args: Vec<_> = std::env::args().collect();
+    let Some(stage) = super::arg_after(&args, "--capture-transport") else {
+        return;
+    };
     let role = match stage {
         "care-busy" => ServiceRole::Care,
         "works" => ServiceRole::Works,
         _ => ServiceRole::Shuttle,
     };
-    f.services.iter().find(|v| v.role == role)?.driver
+    let minute = feed.view.minute;
+    let Some(vehicle) = feed
+        .view
+        .services
+        .iter()
+        .find(|v| v.role == role && v.driver.is_some())
+    else {
+        eprintln!("Transport capture stage missing: {stage} at minute {minute}");
+        exit.write(AppExit::error());
+        return;
+    };
+    let now = time.elapsed_secs_f64();
+    let elapsed = now - *state.began.get_or_insert(now);
+    if state.requested {
+        if elapsed >= CAPTURE_LIMIT {
+            eprintln!("Transport renderer did not return an image: {stage} at minute {minute}");
+            exit.write(AppExit::error());
+        }
+        return;
+    }
+
+    let (at, _) = pose(&feed, vehicle);
+    let target = at + Vec3::Y;
+    view.follow = false;
+    view.ferry = None;
+    view.aim = target;
+    view.focus = target;
+    view.zoom = CAPTURE_SPAN;
+    view.span = CAPTURE_SPAN;
+    let driver = vehicle.driver.unwrap();
+    if view.selected != driver || !view.inspect {
+        view.selected = driver;
+        view.inspect = true;
+        let _ = feed.input.try_send(super::Cmd::Select(driver));
+    }
+
+    let (camera, transform) = camera.into_inner();
+    let framed = camera.logical_viewport_size().is_some_and(|size| {
+        camera
+            .world_to_viewport(transform, target)
+            .is_ok_and(|point| ((point - size * 0.5) / size).abs().max_element() < 0.05)
+    });
+    let model_ready = bodies
+        .iter()
+        .any(|(body, transform, visibility, children)| {
+            body.0 == role
+                && *visibility != Visibility::Hidden
+                && transform.translation.distance(at) < 0.1
+                && children.iter().any(|child| {
+                    scenes
+                        .get(child)
+                        .is_ok_and(|instance| spawner.instance_is_ready(**instance))
+                })
+        });
+    if elapsed >= CAPTURE_LIMIT {
+        let outcome = if framed {
+            "vehicle model did not load"
+        } else {
+            "camera miss"
+        };
+        eprintln!("Transport capture {outcome}: {stage} at minute {minute}");
+        exit.write(AppExit::error());
+        return;
+    }
+    if elapsed < 1. || !framed || !model_ready {
+        return;
+    }
+
+    // The role is the stable ID of each vehicle in the service fleet.
+    let sample = serde_json::json!({
+        "vehicle_id": role as usize,
+        "driver": driver,
+        "minute": minute,
+        "target": target.to_array(),
+        "span": CAPTURE_SPAN,
+    });
+    println!("Transport capture requested {sample}");
+    state.requested = true;
+    state.began = Some(now);
+    commands.spawn(Screenshot::primary_window()).observe(
+        move |shot: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
+            let saved = shot
+                .image
+                .clone()
+                .try_into_dynamic()
+                .map_err(|e| e.to_string())
+                .and_then(|image| {
+                    image
+                        .to_rgb8()
+                        .save(CAPTURE_PATH)
+                        .map_err(|e| e.to_string())
+                });
+            match saved {
+                Ok(()) => {
+                    println!("Transport capture saved {sample}");
+                    exit.write(AppExit::Success);
+                }
+                Err(error) => {
+                    eprintln!("Transport capture image save failed: {error}");
+                    exit.write(AppExit::error());
+                }
+            }
+        },
+    );
 }
 
 #[cfg(test)]

@@ -90,6 +90,17 @@ pub struct ClinicStatus {
 }
 
 impl Sim {
+    pub(super) fn run_down_after_work(&self, i: Id) -> bool {
+        let a = self.get(i);
+        let now = self.s.clock.now;
+        self.s.data.people[i].machine.is_none()
+            && a.act == Work
+            && a.strain >= 330
+            && a.fatigue >= 650
+            && a.ill_until <= now
+            && draw(self.s.seed, i, now / DAY + 81731) % 12 == 0
+    }
+
     pub(super) fn clinic_nurse(data: &Content) -> Option<Id> {
         data.active_residents()
             .find(|p| {
@@ -383,15 +394,8 @@ impl Sim {
         }
 
         if !self.s.clinic.cases.contains_key(&i) {
-            let person = &self.s.data.people[i];
-            let a = self.get(i);
-            if person.machine.is_some()
-                || a.act != Work
-                || a.strain < 330
-                || a.fatigue < 650
-                || a.ill_until > now
-                || self.s.data.district(person.home) != self.s.data.district(room)
-                || draw(self.s.seed, i, now / DAY + 81731) % 12 != 0
+            if !self.run_down_after_work(i)
+                || self.s.data.district(self.s.data.people[i].home) != self.s.data.district(room)
             {
                 return false;
             }

@@ -95,6 +95,10 @@ pub fn spell_ahead(seed: u64, now: Minute, ahead: Minute) -> Option<Spell> {
         .find(|s| s.starts > now && s.starts <= now + ahead)
 }
 
+pub(super) fn storm_hits_street(seed: u64, spell: Spell, street: usize) -> bool {
+    draw(seed, 8906 + street, spell.starts / 1440) % 100 < 25 + 20 * spell.severity as u64
+}
+
 impl Sim {
     /// The hard weather on now, for anyone drawing or reporting it.
     pub fn spell(&self) -> Option<Spell> {
@@ -258,7 +262,7 @@ impl Sim {
         let n = self.s.data.streets().len();
         for k in 0..n {
             let road = self.s.data.streets()[k].road;
-            let hit = draw(seed, 8906 + k, day) % 100 < 25 + 20 * sp.severity as u64;
+            let hit = storm_hits_street(seed, sp, k);
             let Some(s) = self.s.surfaces.get_mut(k) else {
                 continue;
             };
