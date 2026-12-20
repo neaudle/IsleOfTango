@@ -278,6 +278,23 @@ impl Sim {
             let t = std::time::Instant::now();
             for (i, (plan, trace, weighed, gave_way)) in batch.into_iter().zip(plans) {
                 self.edit(i).plan = None;
+                if let Some(skipped) = plan.why.as_ref().and_then(|why| why.passed_over_route)
+                    && self.bay_gangway_closed()
+                {
+                    let here = self.get(i).room;
+                    if self
+                        .s
+                        .data
+                        .route_for(i, here, skipped)
+                        .is_some_and(|path| self.gangway_blocks_route(here, &path))
+                    {
+                        let d = &self.s.data;
+                        self.note_gangway_detour(i, format!(
+                            "{} leaves the trip to {} for later and heads for {} because the ferry gangway is broken.",
+                            d.people[i].name, d.rooms[skipped].name, d.rooms[plan.to].name,
+                        ));
+                    }
+                }
                 if !trace.is_empty() {
                     self.s.stats.decisions += 1;
                     let now = self.s.clock.now;

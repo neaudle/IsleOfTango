@@ -709,7 +709,7 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
             }
         });
     };
-    let sections: [(&str, Vec<&sim_core::SurgeStep>, &str); 6] = [
+    let sections: [(&str, Vec<&sim_core::SurgeStep>, &str); 7] = [
         (
             "Warning",
             i.warning().into_iter().collect(),
@@ -743,6 +743,7 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
                 "The crew is preparing for the surge."
             },
         ),
+        ("Ferry gangway", i.gangway_steps().collect(), ""),
         (
             "Crates set back",
             i.returned().collect(),
@@ -750,6 +751,9 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
         ),
     ];
     for (title, steps, none) in sections {
+        if steps.is_empty() && none.is_empty() {
+            continue;
+        }
         ui.add_space(4.);
         ui.strong(title);
         if steps.is_empty() {

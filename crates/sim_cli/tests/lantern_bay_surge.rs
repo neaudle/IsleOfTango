@@ -133,8 +133,11 @@ fn lantern_bay_surge_cargo_is_conserved_with_and_without_the_crew() {
                         Place::Room(if delayed { apron } else { yard })
                     );
                 }
-                let (state, agents) = sim.snapshot();
+                let saved = serde_json::to_vec(&sim.snapshot()).unwrap();
+                let (state, agents) = serde_json::from_slice(&saved).unwrap();
                 sim = Sim::restore(state, agents).unwrap();
+                assert_eq!(sim.bay_gangway_closed(), delayed);
+                assert_eq!(sim.surge_incidents().count(), 1);
             }
             if let Some((worker, start)) = inspection.filter(|&(_, start)| minute == start) {
                 assert!(start >= EBB);

@@ -79,6 +79,8 @@ SCENES = {
         ["--capture-chronicle", "--chronicle-incident"],
         "chronicle.png",
     ),
+    "surge-gangway-closed": (988, 3250, ["--capture-gangway", "delayed"], "town.png"),
+    "surge-gangway-braced": (988, 3250, ["--capture-gangway", "staffed"], "town.png"),
     # The Reach hall yard (content/rooms, key reach-hall-yard, at 260, 430)
     # on day 3 at 13:00 and again at 15:30: hands working the beds with the
     # garden fork or pushing the wheel barrow, the tool changing with the duty

@@ -130,6 +130,8 @@ pub struct Frame {
     /// Actual named boats, not decorative hulls placed by the renderer.
     pub vessels: Vec<sim_core::ThingRecord>,
     pub bay_apron: sim_core::ApronStatus,
+    pub bay_gangway_sound: Option<bool>,
+    pub bay_gangway_worker: Option<Id>,
     pub bay_cargo: Vec<(u32, sim_core::Place, bool)>,
     /// Groceries, household supplies and equipment on hand in each
     /// container: (container, item, count), only the stacks that are not
@@ -576,6 +578,8 @@ impl Frame {
                 .collect(),
             resources: s.state().resources.clone(),
             bay_apron: s.bay_apron_status(),
+            bay_gangway_sound: s.bay_gangway_condition(),
+            bay_gangway_worker: s.bay_gangway_worker(),
             bay_cargo: s
                 .things()
                 .iter()

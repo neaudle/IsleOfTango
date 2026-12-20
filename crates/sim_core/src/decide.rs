@@ -1478,7 +1478,11 @@ impl Sim {
             let o = &options[chosen];
             if passed.contains(&chosen)
                 || o.to == here
-                || self.s.data.route_for(i, here, o.to).is_some()
+                || self
+                    .s
+                    .data
+                    .route_for(i, here, o.to)
+                    .is_some_and(|path| !self.gangway_blocks_route(here, &path))
             {
                 break;
             }

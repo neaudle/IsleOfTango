@@ -1,0 +1,4 @@
+key = "bay-ferry-gangway"
+name = "Lantern Bay ferry gangway"
+kind = "ferry-gangway"
+at = "bay-ferry"

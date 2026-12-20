@@ -269,6 +269,17 @@ fn main() {
         let sim = sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control");
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
+    } else if let Some(crew) = arg_after(&given, "--capture-gangway") {
+        let (state, mut agents) = sim_core::Sim::initial_state(seed, sim_core::VILLAGE);
+        if crew == "delayed" {
+            for (person, agent) in state.data.people.iter().zip(&mut agents) {
+                if state.data.rooms[person.job].key == "bay-ferry" {
+                    agent.ill_until = 3519;
+                }
+            }
+        }
+        let sim = sim_core::Sim::restore(state, agents).expect("opening gangway scenario");
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-market-salt") {
         let mut sim = sim_core::Sim::new(seed, sim_core::VILLAGE);
         let unavailable = stage != "on-time";
@@ -1296,6 +1307,11 @@ fn capture(
         .take(3)
         .filter_map(|s| s.parse().ok())
         .collect();
+    let gangway = arg_after(&args, "--capture-gangway").is_some();
+    if gangway && let Some(pier) = feed.fleet.piers.origin(20000.) {
+        let head = pier.head();
+        town = vec![head.x, head.z - 7., 42.];
+    }
     // `--capture-building KIND N SPAN` frames the Nth ground-floor room whose
     // building name contains KIND ("home" = a room with beds, "any" = all).
     let pick: Vec<String> = args
@@ -1343,7 +1359,7 @@ fn capture(
     }
     if let [x, z, span] = town[..] {
         if *frame == 1 {
-            v.atmosphere = true;
+            v.atmosphere = !gangway;
             v.options[8] = false;
             v.options[10] = false;
             v.aim = Vec3::new(x, 0., z);
@@ -1936,6 +1952,12 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
+    if f.bay_gangway_worker == Some(i)
+        && a.act == Act::Wait
+        && let Some(pier) = feed.fleet.piers.room(a.room)
+    {
+        return (pier.head() + Vec3::new(1.9, 0., 0.8), Some(0.), false);
+    }
     if a.act == Act::Travel {
         if let Some(ride) = freight::ride_pose(feed, i).or_else(|| feed.fleet.pose(d, i)) {
             return ride;

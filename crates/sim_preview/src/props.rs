@@ -309,6 +309,7 @@ pub enum ApronMarker {
     Warning,
     Closed,
     Water,
+    Gangway { sound: bool },
 }
 
 pub fn build_apron(
@@ -403,10 +404,11 @@ pub fn build_apron(
                 .to_f32_array(),
         );
     }
+    let barrier = meshes.add(barrier.mesh());
     commands.spawn((
         ApronMarker::Closed,
-        Mesh3d(meshes.add(barrier.mesh())),
-        MeshMaterial3d(dry),
+        Mesh3d(barrier.clone()),
+        MeshMaterial3d(dry.clone()),
         Transform::from_xyz(p.x, deck, p.z - 5.1),
         Visibility::Hidden,
     ));
@@ -429,6 +431,64 @@ pub fn build_apron(
         Transform::from_xyz(p.x, deck + 0.30, p.z),
         Visibility::Hidden,
     ));
+
+    if let Some(pier) = feed
+        .data
+        .rooms
+        .iter()
+        .position(|r| r.key == "bay-ferry")
+        .and_then(|room| feed.fleet.piers.room(room))
+    {
+        let head = pier.head();
+        let mut ramp = Soup::default();
+        let timber = color(0x846645).to_linear().to_f32_array();
+        let rail = color(0xc6a576).to_linear().to_f32_array();
+        ramp.boxed(
+            Vec3::ZERO,
+            Vec3::new(3., 0.13, 1.25),
+            Quat::IDENTITY,
+            timber,
+        );
+        for side in [-1., 1.] {
+            ramp.boxed(
+                Vec3::new(0., 0.75, side * 1.24),
+                Vec3::new(3., 0.07, 0.07),
+                Quat::IDENTITY,
+                rail,
+            );
+            for x in [-2.9, 0., 2.9] {
+                ramp.boxed(
+                    Vec3::new(x, 0.38, side * 1.24),
+                    Vec3::new(0.07, 0.38, 0.07),
+                    Quat::IDENTITY,
+                    rail,
+                );
+            }
+        }
+        let ramp = meshes.add(ramp.mesh());
+        for (sound, point, tilt) in [
+            (true, Vec3::new(5.9, 0.27, 0.), 0.05),
+            (false, Vec3::new(5.7, -0.65, 1.1), -0.42),
+        ] {
+            commands.spawn((
+                ApronMarker::Gangway { sound },
+                Mesh3d(ramp.clone()),
+                MeshMaterial3d(dry.clone()),
+                Transform::from_translation(head + point)
+                    .with_rotation(Quat::from_rotation_z(tilt)),
+                Visibility::Hidden,
+            ));
+        }
+        commands.spawn((
+            ApronMarker::Gangway { sound: false },
+            Mesh3d(barrier),
+            MeshMaterial3d(dry),
+            Transform::from_translation(head + Vec3::X * 2.8)
+                .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                .with_scale(Vec3::new(0.35, 1., 1.)),
+            Visibility::Hidden,
+        ));
+    }
 }
 
 pub fn update_apron(
@@ -452,6 +512,7 @@ pub fn update_apron(
                 ApronStatus::Flooded | ApronStatus::AwaitingInspection
             ),
             ApronMarker::Water => status == ApronStatus::Flooded,
+            ApronMarker::Gangway { sound } => feed.view.bay_gangway_sound == Some(*sound),
         };
         visibility.set_if_neq(if show {
             Visibility::Inherited

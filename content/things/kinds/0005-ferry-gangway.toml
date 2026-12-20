@@ -1,0 +1,4 @@
+key = "ferry-gangway"
+name = "Ferry gangway"
+class = "fixture"
+durability = 1

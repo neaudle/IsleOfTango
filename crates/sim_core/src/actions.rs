@@ -117,6 +117,7 @@ impl Sim {
         let a = self.get(i);
         let (act, old, to, d) = (a.act, a.room, a.target, (a.end - a.start) as i32);
         assert_eq!(a.end, self.s.clock.now);
+        self.finish_gangway_task(i);
         if act == Travel {
             self.traffic(old, to);
             self.reserved[to] -= 1;
@@ -613,6 +614,11 @@ impl Sim {
                 }
             }
             if let Some(ferry) = ferry {
+                if self.gangway_blocks_leg(here, next) {
+                    let name = &self.s.data.people[i].name;
+                    self.note_gangway_detour(i, format!("{name} turns back at the ferry because Lantern Bay’s gangway is broken."));
+                    return self.fail(i, "the Lantern Bay ferry gangway is broken");
+                }
                 if weather.wind_kmh > self.s.data.ferry_max_wind(ferry) {
                     let delay = 180 - self.s.clock.now % 180;
                     self.share_hardship(i, weather.wind_kmh);

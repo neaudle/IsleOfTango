@@ -4,6 +4,8 @@ use super::*;
 use crate::storms::Spell;
 
 const NOTICE: Minute = 1440;
+const BRACE_MINUTES: Minute = 15;
+const REPAIR_MINUTES: Minute = 45;
 /// Past surges the island keeps told whole.
 const INCIDENTS_KEPT: usize = 16;
 
@@ -72,6 +74,11 @@ impl SurgeIncident {
     pub fn reopened(&self) -> Option<&SurgeStep> {
         self.of_kind("apron_reopened").next()
     }
+    pub fn gangway_steps(&self) -> impl Iterator<Item = &SurgeStep> {
+        self.steps
+            .iter()
+            .filter(|step| step.kind.starts_with("gangway_"))
+    }
     /// Everyone who did something in it, in order of first part played.
     pub fn hands(&self) -> Vec<Id> {
         let mut hands = Vec::new();
@@ -79,6 +86,8 @@ impl SurgeIncident {
             if s.kind != "surge_warning"
                 && s.kind != "apron_flooded"
                 && s.kind != "cargo_wet"
+                && s.kind != "gangway_broken"
+                && s.kind != "gangway_held"
                 && !hands.contains(&s.actor)
             {
                 hands.push(s.actor);
@@ -104,7 +113,14 @@ impl SurgeIncident {
         } else {
             " · warning out"
         };
-        format!("Lantern Bay surge, day {day} · {fate}{state}")
+        let crossing = if self.of_kind("gangway_reopened").next().is_some() {
+            " · ferry gangway repaired"
+        } else if self.of_kind("gangway_broken").next().is_some() {
+            " · ferry suspended"
+        } else {
+            ""
+        };
+        format!("Lantern Bay surge, day {day} · {fate}{state}{crossing}")
     }
     /// Whether a search finds it: every word of the query in its places, its
     /// people, its crates or its steps' wording (case does not matter).
@@ -157,6 +173,20 @@ pub(super) struct Surge {
     flooded: Option<u64>,
     wet: BTreeSet<u32>,
     inspection: Option<(Id, Minute)>,
+    #[serde(default)]
+    bracing: Option<(Id, Minute)>,
+    #[serde(default)]
+    braced: Option<u64>,
+    #[serde(default)]
+    gangway_damage: Option<GangwayDamage>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct GangwayDamage {
+    spell: Spell,
+    event: u64,
+    repair: Option<(Id, Minute, u64)>,
+    turned_back: BTreeSet<Id>,
 }
 
 pub(super) struct SurgeSite {
@@ -164,6 +194,7 @@ pub(super) struct SurgeSite {
     yard: Id,
     ferry: Id,
     crate_kind: Id,
+    gangway: Option<u32>,
     crew: Vec<Id>,
 }
 
@@ -184,6 +215,11 @@ impl SurgeSite {
             apron: room("bay-working-apron")?,
             yard: room("bay-pier-walk")?,
             ferry,
+            gangway: data
+                .things
+                .iter()
+                .position(|p| p.key == "bay-ferry-gangway")
+                .map(|slot| slot as u32),
             crate_kind: data
                 .thing_kinds
                 .iter()
@@ -208,6 +244,74 @@ impl Sim {
             .surge
             .as_ref()
             .map_or(ApronStatus::Open, |s| s.status)
+    }
+
+    pub fn bay_gangway_closed(&self) -> bool {
+        self.bay_gangway_condition() == Some(false)
+    }
+
+    /// Whether the installed gangway is sound. Older saves have no fixture.
+    pub fn bay_gangway_condition(&self) -> Option<bool> {
+        self.bay_gangway().map(|(_, durability)| durability > 0)
+    }
+
+    /// The resident currently working at the shoreside end of the gangway.
+    pub fn bay_gangway_worker(&self) -> Option<Id> {
+        let surge = self.s.surge.as_ref()?;
+        surge
+            .bracing
+            .or_else(|| {
+                surge
+                    .gangway_damage
+                    .as_ref()?
+                    .repair
+                    .map(|(worker, due, _)| (worker, due))
+            })
+            .map(|(worker, _)| worker)
+    }
+
+    fn bay_gangway(&self) -> Option<(u32, i32)> {
+        let site = self.surge_site.as_ref()?;
+        let serial = site.gangway?;
+        let entity = *self.things.index.get(&serial)?;
+        let world = &self.things.world;
+        // Saves created before the fixture was authored keep their own content and objects.
+        if world.get::<things::Whereabouts>(entity)?.0 != Place::Room(site.ferry)
+            || self.kind_of(serial).key != "ferry-gangway"
+        {
+            return None;
+        }
+        Some((serial, world.get::<things::Durability>(entity)?.0))
+    }
+
+    pub(super) fn gangway_blocks_leg(&self, from: Id, to: Id) -> bool {
+        self.surge_site
+            .as_ref()
+            .is_some_and(|site| self.s.data.ferry_between(from, to) == Some(site.ferry))
+            && self.bay_gangway_closed()
+    }
+
+    pub(super) fn gangway_blocks_route(&self, here: Id, path: &[Id]) -> bool {
+        self.bay_gangway_closed()
+            && std::iter::once(here)
+                .chain(path.iter().copied())
+                .zip(path.iter().copied())
+                .any(|(from, to)| self.gangway_blocks_leg(from, to))
+    }
+
+    pub(super) fn note_gangway_detour(&mut self, i: Id, detail: String) {
+        let Some(damage) = self
+            .s
+            .surge
+            .as_mut()
+            .and_then(|s| s.gangway_damage.as_mut())
+        else {
+            return;
+        };
+        if damage.turned_back.insert(i) {
+            let (spell, parent) = (damage.spell, damage.event);
+            self.surge_log(i, "gangway_detour", None, spell, detail, vec![parent]);
+        }
     }
 
     pub fn cargo_is_wet(&self, serial: u32) -> bool {
@@ -274,7 +378,9 @@ impl Sim {
             };
             let warning =
                 self.surge_log(witness, "surge_warning", None, spell, detail.into(), vec![]);
-            let wet = self.s.surge.take().map_or_else(BTreeSet::new, |s| s.wet);
+            let previous = self.s.surge.take();
+            let (wet, gangway_damage) =
+                previous.map_or_else(Default::default, |s| (s.wet, s.gangway_damage));
             self.s.surge = Some(Surge {
                 spell,
                 status: ApronStatus::Warned,
@@ -282,6 +388,9 @@ impl Sim {
                 flooded: None,
                 wet,
                 inspection: None,
+                bracing: None,
+                braced: None,
+                gangway_damage,
             });
         }
         let Some(s) = &self.s.surge else { return };
@@ -307,6 +416,7 @@ impl Sim {
             s.status = ApronStatus::Flooded;
             s.flooded = Some(flooded);
             s.wet.extend(wet.iter().copied());
+            self.surge_hits_gangway(witness, spell, flooded);
             for serial in wet {
                 let name = self.thing(serial).unwrap().name;
                 self.surge_log(
@@ -321,6 +431,174 @@ impl Sim {
         } else if s.status == ApronStatus::Flooded && now >= spell.ends {
             self.s.surge.as_mut().unwrap().status = ApronStatus::AwaitingInspection;
         }
+    }
+
+    fn surge_hits_gangway(&mut self, witness: Id, spell: Spell, flooded: u64) {
+        let Some((serial, _)) = self.bay_gangway().filter(|&(_, durability)| durability > 0) else {
+            return;
+        };
+        if let Some(braced) = self.s.surge.as_ref().unwrap().braced {
+            self.surge_log(
+                witness,
+                "gangway_held",
+                None,
+                spell,
+                "The lashings hold Lantern Bay’s ferry gangway in place.".into(),
+                vec![flooded, braced],
+            );
+            return;
+        }
+        self.things.set::<things::Durability>(serial, |d| d.0 = 0);
+        let event = self.surge_log(
+            witness,
+            "gangway_broken",
+            None,
+            spell,
+            "The surge tears the ferry gangway off its hinge. Lantern Bay’s crossing is suspended."
+                .into(),
+            vec![flooded],
+        );
+        self.s.surge.as_mut().unwrap().gangway_damage = Some(GangwayDamage {
+            spell,
+            event,
+            repair: None,
+            turned_back: BTreeSet::new(),
+        });
+    }
+
+    pub(super) fn finish_gangway_task(&mut self, i: Id) {
+        let Some(surge) = &self.s.surge else { return };
+        let now = self.s.clock.now;
+        let at_gangway =
+            self.get(i).room == self.surge_site.as_ref().unwrap().ferry && self.get(i).act == Wait;
+        if let Some((worker, due)) = surge.bracing
+            && worker == i
+            && now >= due
+        {
+            let (spell, warning) = (surge.spell, surge.warning);
+            self.s.surge.as_mut().unwrap().bracing = None;
+            if at_gangway && now == due && now < spell.starts {
+                let name = &self.s.data.people[i].name;
+                let event = self.surge_log(
+                    i,
+                    "gangway_braced",
+                    None,
+                    spell,
+                    format!("{name} lashes the ferry gangway to the pier ahead of the surge."),
+                    vec![warning],
+                );
+                self.s.surge.as_mut().unwrap().braced = Some(event);
+            }
+        } else if let Some(damage) = &surge.gangway_damage
+            && let Some((worker, due, start)) = damage.repair
+            && worker == i
+            && now >= due
+        {
+            let spell = damage.spell;
+            self.s
+                .surge
+                .as_mut()
+                .unwrap()
+                .gangway_damage
+                .as_mut()
+                .unwrap()
+                .repair = None;
+            if at_gangway && now == due && !matches!(self.bay_apron_status(), ApronStatus::Flooded)
+            {
+                let Some((serial, _)) = self.bay_gangway() else {
+                    return;
+                };
+                let full = self.kind_of(serial).durability;
+                self.things
+                    .set::<things::Durability>(serial, |d| d.0 = full);
+                self.s.surge.as_mut().unwrap().gangway_damage = None;
+                let name = &self.s.data.people[i].name;
+                self.surge_log(i, "gangway_reopened", None, spell,
+                    format!("{name} seats the salvaged hinge pin and reopens Lantern Bay’s ferry crossing."),
+                    vec![start]);
+            }
+        }
+    }
+
+    fn work_gangway(&mut self, i: Id) -> bool {
+        let (Some(site), Some(surge)) = (&self.surge_site, &self.s.surge) else {
+            return false;
+        };
+        let (ferry, spell) = (site.ferry, surge.spell);
+        let crew = site.crew.contains(&i);
+        let now = self.s.clock.now;
+        let a = self.get(i);
+        let here = a.room;
+        if surge.inspection.is_some_and(|(worker, _)| worker == i)
+            || a.plan.is_some()
+            || a.workshop_task.is_some()
+            || a.ill_until > now
+            || !(360..1140).contains(&(now % 1440))
+        {
+            return false;
+        }
+
+        if surge.status == ApronStatus::Warned
+            && crew
+            && self.bay_gangway_condition() == Some(true)
+            && surge.braced.is_none()
+            && surge.bracing.is_none()
+            && self.s.data.district(here) == self.s.data.district(ferry)
+            && now + self.travel_minutes(i, here, ferry) + BRACE_MINUTES < spell.starts
+        {
+            if here != ferry {
+                self.walk_surge(i, ferry);
+                return true;
+            }
+            self.s.surge.as_mut().unwrap().bracing = Some((i, now + BRACE_MINUTES));
+            self.start(i, Wait, ferry, BRACE_MINUTES);
+            return true;
+        }
+
+        let Some(damage) = &surge.gangway_damage else {
+            return false;
+        };
+        let person = &self.s.data.people[i];
+        // The ferry crew own the job. A rested smith already on the quay can
+        // take it on too, if they have time before their own next commitment.
+        let smith = self.s.data.rooms[person.job].key == "bay-forge";
+        if damage.repair.is_some()
+            || now < damage.spell.ends
+            || surge.status == ApronStatus::Flooded
+            || self.s.data.district(here) != self.s.data.district(ferry)
+            || !(crew
+                || smith
+                    && (here == site.yard || here == ferry)
+                    && a.fatigue < 450
+                    && a.hunger < 450)
+        {
+            return false;
+        }
+        if here != ferry {
+            self.walk_surge(i, ferry);
+            return true;
+        }
+
+        let (spell, parent) = (damage.spell, damage.event);
+        let name = &self.s.data.people[i].name;
+        let start = self.surge_log(
+            i,
+            "gangway_repair",
+            None,
+            spell,
+            format!("{name} takes the gangway repair and works the hinge back onto its pin."),
+            vec![parent],
+        );
+        self.s
+            .surge
+            .as_mut()
+            .unwrap()
+            .gangway_damage
+            .as_mut()
+            .unwrap()
+            .repair = Some((i, now + REPAIR_MINUTES, start));
+        self.start(i, Wait, ferry, REPAIR_MINUTES);
+        true
     }
 
     fn surge_log(
@@ -383,6 +661,9 @@ impl Sim {
 
     /// Called for due residents in commit order, so two hands never claim the same crate.
     pub(super) fn work_surge(&mut self, i: Id) -> bool {
+        if self.work_gangway(i) {
+            return true;
+        }
         let (Some(site), Some(s)) = (&self.surge_site, &self.s.surge) else {
             return false;
         };
@@ -546,5 +827,133 @@ impl Sim {
         );
         // Recheck the apron and the cargo at every stop.
         self.edit(i).plan = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_braced_gangway_keeps_the_seeded_crossing_in_service() {
+        const SEED: u64 = 988;
+        const WARNING: Minute = 639;
+        const SURGE: Minute = 2079;
+        const EBB: Minute = 3159;
+        for prepared in [true, false] {
+            let (mut state, mut agents) = Sim::initial_state(SEED, VILLAGE);
+            let site = SurgeSite::new(&state.data).unwrap();
+            let ferry = site.ferry;
+            let landing = state.data.rooms[ferry].parent;
+            // Isolate the gangway gate from the ferry's independent wind gate.
+            state.data.rooms[ferry].ferry.as_mut().unwrap().max_wind_kmh = 200;
+            if !prepared {
+                for &i in &site.crew {
+                    agents[i].ill_until = SURGE + 1;
+                }
+            }
+            let mut sim = Sim::restore(state, agents).unwrap();
+            sim.advance(WARNING);
+            assert_eq!(
+                sim.surge_incidents()
+                    .next()
+                    .unwrap()
+                    .warning()
+                    .unwrap()
+                    .time,
+                WARNING
+            );
+            sim.advance(SURGE);
+            assert_eq!(sim.bay_gangway_closed(), !prepared);
+
+            let incident = sim.surge_incidents().next().unwrap();
+            let outcome = incident
+                .steps
+                .iter()
+                .find(|step| {
+                    step.kind
+                        == if prepared {
+                            "gangway_held"
+                        } else {
+                            "gangway_broken"
+                        }
+                })
+                .unwrap();
+            let outcome_id = outcome.event;
+            assert_eq!(outcome.time, SURGE);
+            assert_eq!(
+                incident.of_kind("gangway_braced").count(),
+                usize::from(prepared)
+            );
+            assert!(
+                sim.s
+                    .events
+                    .iter()
+                    .find(|e| e.id == outcome_id)
+                    .is_some_and(|e| e.parents.contains(&incident.flooded().unwrap().event))
+            );
+
+            let (state, agents) = sim.snapshot();
+            let mut sim = Sim::restore(state, agents).unwrap();
+            sim.advance(EBB);
+            assert_eq!(sim.bay_gangway_closed(), !prepared);
+            let rider = (0..sim.s.data.people.len())
+                .find(|&i| {
+                    let a = sim.get(i);
+                    a.act != Travel
+                        && a.boat.is_none()
+                        && a.end > EBB
+                        && !site.crew.contains(&i)
+                        && sim
+                            .surge_incidents()
+                            .next()
+                            .unwrap()
+                            .of_kind("gangway_detour")
+                            .all(|step| step.actor != i)
+                        && sim.s.data.route_for(i, landing, ferry).as_deref() == Some(&[ferry])
+                })
+                .unwrap();
+            crate::tests::relocate(&mut sim, rider, landing);
+            let trip = |to| Plan {
+                act: Wait,
+                to,
+                peer: None,
+                score: 0,
+                why: None,
+                packed: None,
+                errand: None,
+                chore: None,
+                visit: None,
+            };
+            sim.run_activity_plan(rider, trip(ferry));
+            assert_eq!(sim.get(rider).act == Travel, prepared);
+            if !prepared {
+                let event = sim
+                    .s
+                    .events
+                    .iter()
+                    .rev()
+                    .find(|e| e.kind == "gangway_detour" && e.actor == rider)
+                    .unwrap();
+                assert!(event.parents.contains(&outcome_id));
+                let pier_walk = sim.s.data.rooms[landing].parent;
+                assert!(!sim.gangway_blocks_leg(landing, pier_walk));
+                sim.run_activity_plan(rider, trip(pier_walk));
+                assert_eq!(sim.get(rider).act, Travel);
+                assert_eq!(sim.get(rider).target, pier_walk);
+            }
+            sim.advance(EBB + 1440);
+            assert!(!sim.bay_gangway_closed());
+            assert_eq!(sim.surge_incidents().count(), 1);
+            let incident = sim.surge_incidents().next().unwrap();
+            assert_eq!(
+                incident.of_kind("gangway_broken").count(),
+                usize::from(!prepared)
+            );
+            assert_eq!(
+                incident.of_kind("gangway_reopened").count(),
+                usize::from(!prepared)
+            );
+        }
     }
 }
