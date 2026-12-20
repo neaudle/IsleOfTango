@@ -7,6 +7,7 @@ mod cast;
 mod cast_data;
 mod cc0;
 mod chronicle;
+mod cookout;
 mod exterior;
 mod falls;
 mod feedback;
@@ -324,6 +325,7 @@ fn main() {
                     ferry::build,
                     build_roads.after(terrain::build),
                     smoke::build,
+                    cookout::build,
                     lights::build.after(interior::build),
                     storefront::build.after(interior::build),
                     ambient::build,
@@ -353,7 +355,7 @@ fn main() {
                 (animate, boat::update, ferry::update).chain(),
                 (activity::swing, hand_objects::update).chain(),
                 (activity::carry, props::update_apron).chain(),
-                smoke::rise,
+                (smoke::rise, cookout::burn),
                 lights::shine,
                 (
                     goods::stock,

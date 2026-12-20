@@ -1,8 +1,4 @@
-//! On a feast day of the island's calendar (`community::FESTIVALS`), a Kettle
-//! Reach host gathers a few households to cook out at the Hall yard with
-//! supper from their own larders or the co-op counter. When the forecast or
-//! bare stores rule the cookout out, the host moves the feast into the café,
-//! and the Reach keeps it there instead.
+//! Shared Hall yard suppers, from calendar feasts to invitations between neighbors.
 use super::*;
 
 const INVITE: Minute = 16 * 60 + 30;
@@ -10,10 +6,15 @@ const SUPPER: Minute = 18 * 60 + 10;
 const LAST_ARRIVAL: Minute = 19 * 60;
 const SHARE: usize = 2;
 const COHORT: usize = 6;
+const BONFIRE_INVITE: Minute = 17 * 60 + 30;
+const BONFIRE_GAP: Minute = 6;
+const BONFIRE_COHORT: usize = 4;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Potlucks {
     tried_day: Option<Minute>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_bonfire: Option<Minute>,
     /// The feast day whose cookout was called off: the Reach keeps that
     /// evening's feast in the café instead of the Hall yard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -35,6 +36,8 @@ pub(super) struct Favor {
     day: Minute,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     basket: Option<Basket>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    bonfire: bool,
 }
 
 /// Goods taken from the guest's own stores for the cook's chore.
@@ -59,12 +62,24 @@ pub(super) struct Gathering {
     served: Option<Minute>,
     closed: bool,
     guests: Vec<Guest>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    bonfire: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Guest {
     resident: Id,
     offer: Option<Offer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    empty_arrival: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    declined: bool,
+}
+
+impl Guest {
+    fn arrival(&self) -> Option<u64> {
+        self.offer.and_then(|o| o.arrival).or(self.empty_arrival)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -77,12 +92,16 @@ struct Offer {
 impl Potlucks {
     pub(super) fn is_empty(&self) -> bool {
         self.tried_day.is_none()
+            && self.last_bonfire.is_none()
             && self.moved_day.is_none()
             && self.gathering.is_none()
             && self.favors.is_empty()
     }
 
     pub(super) fn validate(&self, data: &Content, now: Minute) -> Result<(), String> {
+        if self.last_bonfire.is_some_and(|day| day > now / 1440) {
+            return Err("invalid bonfire day".into());
+        }
         if self.favors.iter().any(|f| {
             f.day > now / 1440
                 || f.guest == f.cook
@@ -109,7 +128,7 @@ impl Potlucks {
                     .get(g.venue)
                     .is_some_and(|r| r.key == "reach-hall-yard")
                 || g.guests.len() < 2
-                || g.guests.len() > COHORT
+                || g.guests.len() > if g.bonfire { BONFIRE_COHORT } else { COHORT }
                 || g.guests.first().map(|x| x.resident) != Some(g.organizer)
                 || g.guests.iter().enumerate().any(|(n, guest)| {
                     !data
@@ -151,7 +170,13 @@ impl Sim {
         }
         g.guests
             .iter()
-            .position(|x| x.resident == i && x.offer.is_some_and(|o| o.arrival.is_some()))
+            .position(|x| x.resident == i && x.arrival().is_some())
+    }
+
+    /// The fire only burns after the host and guests have started supper.
+    pub fn potluck_fire(&self) -> Option<Id> {
+        let g = self.s.potluck.gathering.as_ref()?;
+        (!g.closed && g.served.is_some()).then_some(g.venue)
     }
 
     /// Where a town keeps tonight's feast: its gathering room, unless the
@@ -219,24 +244,54 @@ impl Sim {
             }
             let (venue, organizer, invite, served) = (g.venue, g.organizer, g.invitation, g.served);
             let feast = self.feast_name(g.day);
-            if day != g.day || self.weather().precip || self.weather().wind_kmh >= 40 {
+            let weather = self.weather();
+            if g.bonfire && (day != g.day || weather.precip || weather.wind_kmh >= 35) {
+                self.close_potluck(
+                    "interrupted",
+                    "ended the evening bonfire when the weather turned",
+                );
+            } else if g.bonfire && self.bonfire_duty(organizer) {
+                self.close_potluck(
+                    "interrupted",
+                    "called off the evening bonfire when duty called",
+                );
+            } else if g.bonfire
+                && (g.guests[0].declined
+                    || served.is_some() && self.potluck_place(organizer).is_none())
+            {
+                self.close_potluck("interrupted", "ended the evening bonfire to head home");
+            } else if day != g.day || weather.precip || weather.wind_kmh >= 40 {
                 if served.is_some() || day != g.day {
-                    self.close_potluck(&format!(
-                        "ended the {feast} cookout early when the weather turned"
-                    ));
+                    self.close_potluck(
+                        "cleared",
+                        &format!("ended the {feast} cookout early when the weather turned"),
+                    );
                 } else {
                     // The guests carry their dishes home again; the feast goes on indoors.
                     self.s.potluck.gathering.as_mut().unwrap().closed = true;
                     self.move_feast(organizer, venue, vec![invite], "the weather turned");
                 }
-            } else if served.is_some_and(|start| now >= start + 25) {
-                self.close_potluck(&format!(
-                    "banked the fire and cleared up after the {feast} cookout"
-                ));
+            } else if g.bonfire && served.is_some_and(|start| now >= start + 35) {
+                self.close_potluck("banked", "banked the fire after the evening bonfire");
+            } else if !g.bonfire && served.is_some_and(|start| now >= start + 25) {
+                self.close_potluck(
+                    "cleared",
+                    &format!("banked the fire and cleared up after the {feast} cookout"),
+                );
             } else if served.is_none() && time >= LAST_ARRIVAL {
-                self.close_potluck(&format!(
-                    "called off the {feast} cookout when too few neighbors made it"
-                ));
+                let occasion = if g.bonfire {
+                    "evening bonfire".to_string()
+                } else {
+                    format!("{feast} cookout")
+                };
+                self.close_potluck(
+                    if g.bonfire {
+                        "interrupted"
+                    } else {
+                        "postponed"
+                    },
+                    &format!("called off the {occasion} when too few neighbors made it"),
+                );
             } else if served.is_none() && time >= SUPPER {
                 let at: Vec<_> = g
                     .guests
@@ -245,7 +300,12 @@ impl Sim {
                     .filter_map(|(index, guest)| {
                         let resident = guest.resident;
                         let a = self.get(resident);
-                        let arrival = guest.offer?.arrival?;
+                        let arrival = guest.arrival()?;
+                        if g.bonfire
+                            && (!matches!(a.act, Wait | Eat) || self.bonfire_duty(resident))
+                        {
+                            return None;
+                        }
                         (a.room == venue && !(a.act == Travel && a.end > now))
                             .then_some((index, resident, arrival))
                     })
@@ -259,10 +319,18 @@ impl Sim {
 
         // The cookout belongs to the island's own feast days; its notice goes
         // out on the afternoon of the feast.
-        let Some(which) = self.festival_on(day) else {
+        if self.festival_on(day).is_none() {
+            if (BONFIRE_INVITE..BONFIRE_INVITE + 30).contains(&time)
+                && self
+                    .s
+                    .potluck
+                    .last_bonfire
+                    .is_none_or(|last| day >= last + BONFIRE_GAP)
+            {
+                self.propose_bonfire(day);
+            }
             return;
-        };
-        let feast = community::FESTIVALS[which].1;
+        }
         if !(INVITE..INVITE + 30).contains(&time) || self.s.potluck.tried_day == Some(day) {
             return;
         }
@@ -349,7 +417,6 @@ impl Sim {
             );
             return;
         }
-        let name = &self.s.data.people[organizer].name;
         let forecast = self.forecast(180);
         if forecast.precip_chance_pct >= 30
             || forecast.wind_peak_kmh >= 40
@@ -366,42 +433,157 @@ impl Sim {
             return;
         }
 
-        let mut guests = vec![Guest {
-            resident: organizer,
-            offer: None,
-        }];
-        for resident in neighbors {
+        self.invite_potluck(day, venue, organizer, neighbors, false);
+    }
+
+    fn bonfire_duty(&self, i: Id) -> bool {
+        let a = self.get(i);
+        self.on_shift(i)
+            || a.task.is_some()
+            || a.workshop_task.is_some()
+            || a.order.is_some()
+            || a.plan
+                .as_ref()
+                .is_some_and(|p| matches!(p.act, Work | Assist | Fetch | Supply | MendBoat))
+            || self
+                .s
+                .boat_assists
+                .values()
+                .any(|call| call.responder.is_some_and(|(responder, _)| responder == i))
+            || self.s.boat_assists.contains_key(&i)
+    }
+
+    fn propose_bonfire(&mut self, day: Minute) {
+        let Some(venue) = self
+            .s
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-hall-yard")
+        else {
+            return;
+        };
+        let now = self.s.clock.now;
+        let place = &self.s.data.rooms[venue];
+        if self.present[venue].len() + self.reserved[venue] + BONFIRE_COHORT > place.capacity
+            || self.present[venue].iter().any(|&i| {
+                let a = self.get(i);
+                a.act == Work && a.end > now
+            })
+        {
+            return;
+        }
+        let forecast = self.forecast(110);
+        if self.weather().precip
+            || forecast.precip_chance_pct >= 35
+            || forecast.wind_peak_kmh >= 35
+            || forecast.celsius_low < 8
+        {
+            return;
+        }
+
+        let district = self.s.data.district(venue);
+        let mut locals: Vec<_> = (0..self.agents.len())
+            .filter(|&i| {
+                let p = &self.s.data.people[i];
+                let a = self.get(i);
+                p.machine.is_none()
+                    && self.s.data.district(p.home) == district
+                    && self.s.data.district(a.room) == district
+                    && a.ill_until <= now
+                    && a.hunger < 320
+                    && a.fatigue < 800
+                    && self
+                        .walk_estimate(i, a.room, venue)
+                        .is_some_and(|d| d <= 28)
+            })
+            .collect();
+        locals.sort_by_key(|&i| (std::cmp::Reverse(self.s.data.people[i].social), i));
+        for &host in &locals {
+            let a = self.get(host);
+            let home = self.s.data.people[host].home;
+            if self.bonfire_duty(host)
+                || !matches!(a.act, Wake | Wait | Talk | Personal | Rest)
+                || a.end > now + 15
+                || self.meals_ready(home) <= 1
+                || self
+                    .walk_estimate(host, a.room, home)
+                    .is_none_or(|d| d > 15)
+                || self.walk_estimate(host, home, venue).is_none_or(|d| d > 22)
+            {
+                continue;
+            }
+            let mut neighbors: Vec<_> = locals
+                .iter()
+                .copied()
+                .filter(|&i| {
+                    self.s.data.people[i].home != home
+                        && a.bonds.get(&i).is_some_and(|b| {
+                            b.trust >= 2 && b.familiar >= 2 && b.feud.is_none() && b.rift.is_none()
+                        })
+                        && self
+                            .get(i)
+                            .bonds
+                            .get(&host)
+                            .is_some_and(|b| b.trust >= 0 && b.feud.is_none() && b.rift.is_none())
+                })
+                .collect();
+            if !neighbors.iter().any(|&i| !self.bonfire_duty(i)) {
+                continue;
+            }
+            neighbors.sort_by_key(|i| (std::cmp::Reverse(a.bonds[i].trust), *i));
+            self.s.potluck.last_bonfire = Some(day);
+            self.invite_potluck(day, venue, host, neighbors, true);
+            return;
+        }
+    }
+
+    fn invite_potluck(
+        &mut self,
+        day: Minute,
+        venue: Id,
+        organizer: Id,
+        neighbors: Vec<Id>,
+        bonfire: bool,
+    ) {
+        let limit = if bonfire { BONFIRE_COHORT } else { COHORT };
+        let mut guests = vec![];
+        for resident in std::iter::once(organizer).chain(neighbors) {
             let home = self.s.data.people[resident].home;
             if guests
                 .iter()
-                .any(|guest| self.s.data.people[guest.resident].home == home)
+                .any(|guest: &Guest| self.s.data.people[guest.resident].home == home)
             {
                 continue;
             }
             guests.push(Guest {
                 resident,
                 offer: None,
+                empty_arrival: None,
+                declined: false,
             });
-            if guests.len() == COHORT {
+            if guests.len() == limit {
                 break;
             }
         }
-        let invitation = self.potluck_event(
-            organizer,
-            "invited",
-            None,
-            venue,
-            None,
-            vec![],
+        let name = &self.s.data.people[organizer].name;
+        let names = guests[1..]
+            .iter()
+            .map(|g| self.s.data.people[g.resident].name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let detail = if bonfire {
             format!(
-                "{name} is hosting the {feast} cookout at the Hall yard and asked {} to bring supper.",
-                guests[1..]
-                    .iter()
-                    .map(|g| self.s.data.people[g.resident].name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        );
+                "{name} invited {names} to an evening bonfire at the Hall yard around six, with food to share if they had some to spare."
+            )
+        } else {
+            let feast = self.feast_name(day);
+            format!(
+                "{name} is hosting the {feast} cookout at the Hall yard and asked {names} to bring supper."
+            )
+        };
+        let invitation =
+            self.potluck_event(organizer, "invited", None, venue, None, vec![], detail);
         self.s.potluck.gathering = Some(Gathering {
             day,
             venue,
@@ -410,6 +592,7 @@ impl Sim {
             served: None,
             closed: false,
             guests,
+            bonfire,
         });
     }
 
@@ -428,8 +611,43 @@ impl Sim {
         let larder = self.larder(home).expect("every household has a larder");
         let offer = g.guests[index].offer;
         let served = g.served.is_some();
-        let returning =
-            g.closed || (g.served.is_some() && offer.is_none_or(|o| o.arrival.is_none()));
+        let bonfire = g.bonfire;
+        let arrived = g.guests[index].arrival().is_some();
+        let too_late = now % 1440 >= LAST_ARRIVAL;
+        let closed = g.closed;
+        let mut declined = g.guests[index].declined;
+        if bonfire {
+            let a = self.get(i);
+            let worn_out = a.fatigue >= 850 || a.act == Sleep;
+            let unwell = a.ill_until > now;
+            let hungry = a.hunger >= 340;
+            if !closed && !declined && !arrived && (worn_out || unwell) {
+                declined = true;
+                self.potluck_guest(index).declined = true;
+                let reason = if unwell {
+                    "was feeling ill"
+                } else {
+                    "needed rest"
+                };
+                self.potluck_event(
+                    i,
+                    "declined",
+                    Some(organizer).filter(|&host| host != i),
+                    venue,
+                    None,
+                    vec![invite],
+                    format!("{name} skipped the evening bonfire and {reason}."),
+                );
+            }
+            if self.bonfire_duty(i)
+                || unwell
+                || worn_out
+                || (!closed && !declined && !too_late && hungry)
+            {
+                return false;
+            }
+        }
+        let returning = closed || declined || (!arrived && if bonfire { too_late } else { served });
         if returning {
             let Some(o) = offer.filter(|o| o.portions > 0) else {
                 return false;
@@ -462,15 +680,25 @@ impl Sim {
             return false;
         }
 
-        if g.served.is_some() && here != venue {
+        if here != venue && (served && !bonfire || arrived && bonfire) {
             return false;
         }
-        if offer.is_none() {
+        // For an informal bonfire only the host must bring supper. A guest
+        // can spare a dish from home if there is time to pick it up.
+        let pack_from_home =
+            self.meals_ready(home) > 1 && (!bonfire || here == home || i == organizer || !served);
+        let should_pack = !bonfire || pack_from_home;
+        let occasion = if bonfire {
+            "evening bonfire".into()
+        } else {
+            format!("{} cookout", self.feast_name(now / 1440))
+        };
+        if offer.is_none() && !arrived && should_pack {
             let a = self.get(i);
             if a.ill_until > now || a.hunger >= 380 || a.fatigue >= 900 {
                 return false;
             }
-            let (item, portions, source) = if self.meals_ready(home) > 1 {
+            let (item, portions, source) = if pack_from_home {
                 if here != home {
                     return self.potluck_walk(i, home);
                 }
@@ -513,31 +741,43 @@ impl Sim {
                 Some((item, portions)),
                 vec![invite],
                 format!(
-                    "{name} packed {portions} portions of {} from {source} for the {} cookout.",
-                    self.s.data.items[item].name,
-                    self.feast_name(now / 1440)
+                    "{name} packed {portions} portions of {} from {source} for the {occasion}.",
+                    self.s.data.items[item].name
                 ),
             );
+        }
+        let offer = self.potluck_guest(index).offer;
+        if bonfire && i == organizer && offer.is_none() {
+            return false;
         }
         if here != venue {
             return self.potluck_walk(i, venue);
         }
-        let o = self.potluck_guest(index).offer.unwrap();
-        if o.arrival.is_none() {
+        if !arrived {
+            let detail = match offer {
+                Some(o) => format!(
+                    "{name} brought {} to the {occasion} at the Hall yard.",
+                    self.s.data.items[o.item].name
+                ),
+                None => format!("{name} joined the {occasion} at the Hall yard."),
+            };
             let event = self.potluck_event(
                 i,
                 "arrived",
                 None,
                 venue,
-                Some((o.item, o.portions)),
+                offer.map(|o| (o.item, o.portions)),
                 vec![invite],
-                format!(
-                    "{name} brought {} to the {} cookout at the Hall yard.",
-                    self.s.data.items[o.item].name,
-                    self.feast_name(now / 1440)
-                ),
+                detail,
             );
-            self.potluck_guest(index).offer.as_mut().unwrap().arrival = Some(event);
+            if let Some(o) = self.potluck_guest(index).offer.as_mut() {
+                o.arrival = Some(event);
+            } else {
+                self.potluck_guest(index).empty_arrival = Some(event);
+            }
+            if bonfire && served && self.potluck_place(organizer).is_some() {
+                self.share_dish(index, i, organizer, venue, event, &occasion);
+            }
         }
         self.edit(i).plan = None;
         self.drop_ask(i);
@@ -579,17 +819,13 @@ impl Sim {
         &mut self.s.potluck.gathering.as_mut().unwrap().guests[index]
     }
 
-    fn close_potluck(&mut self, reason: &str) {
+    fn close_potluck(&mut self, kind: &str, reason: &str) {
         let g = self.s.potluck.gathering.as_mut().unwrap();
         g.closed = true;
-        let (organizer, venue, invite, served) = (g.organizer, g.venue, g.invitation, g.served);
+        let (organizer, venue, invite) = (g.organizer, g.venue, g.invitation);
         self.potluck_event(
             organizer,
-            if served.is_some() {
-                "cleared"
-            } else {
-                "postponed"
-            },
+            kind,
             None,
             venue,
             None,
@@ -601,7 +837,41 @@ impl Sim {
     fn share_potluck(&mut self, at: &[(usize, Id, u64)], venue: Id, organizer: Id, invite: u64) {
         let now = self.s.clock.now;
         self.s.potluck.gathering.as_mut().unwrap().served = Some(now);
-        let feast = self.feast_name(now / 1440);
+        let g = self.s.potluck.gathering.as_ref().unwrap();
+        let names = &self.s.data.people;
+        let host = &names[organizer].name;
+        let occasion = if g.bonfire {
+            "evening bonfire".into()
+        } else {
+            format!("{} cookout", self.feast_name(g.day))
+        };
+        let detail = if g.bonfire {
+            let guests = at[1..]
+                .iter()
+                .map(|&(_, i, _)| names[i].name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let dishes = at
+                .iter()
+                .filter_map(|&(index, i, _)| {
+                    let dish = g.guests[index].offer?;
+                    Some(format!(
+                        "{}'s {}",
+                        names[i].name, self.s.data.items[dish.item].name
+                    ))
+                })
+                .collect::<Vec<_>>()
+                .join(" and ");
+            format!(
+                "{host} lit the evening bonfire at the Hall yard. {guests} joined for {dishes}."
+            )
+        } else {
+            format!(
+                "{host} lit the cookout fire and served the {} supper for {} neighbors at the Hall yard.",
+                self.feast_name(g.day),
+                at.len()
+            )
+        };
         let meal = self.potluck_event(
             organizer,
             "served",
@@ -611,54 +881,68 @@ impl Sim {
             std::iter::once(invite)
                 .chain(at.iter().map(|x| x.2))
                 .collect(),
-            format!(
-                "{} lit the cookout fire and served the {feast} supper for {} neighbors at the Hall yard.",
-                self.s.data.people[organizer].name,
-                at.len()
-            ),
+            detail,
         );
-        // Pass each dish to the next neighbor. The second portion, when
-        // offered, stays with the household that brought it.
+        // Each household that brought a dish passes one portion to the
+        // previous seat. Guests without a dish can still share supper.
         for (n, &(_, diner, _)) in at.iter().enumerate() {
             let (index, cook, _) = at[(n + 1) % at.len()];
-            let offer = self.potluck_guest(index).offer.as_mut().unwrap();
-            offer.portions -= 1;
-            let item = offer.item;
-            let food = &self.s.data.items[item];
-            let relief = food.hunger;
-            let detail = format!(
-                "{} shared {} with {} at the {feast} cookout.",
-                self.s.data.people[cook].name, food.name, self.s.data.people[diner].name
-            );
-            self.edit(diner).hunger = (self.get(diner).hunger - relief).max(0);
-            self.s.stats.item_used += 1;
-            let event = self.potluck_event(
-                diner,
-                "ate",
-                Some(cook),
-                venue,
-                Some((item, 1)),
-                vec![meal],
-                detail,
-            );
-            self.remember(
-                diner,
-                event,
-                format!("Shared the {feast} cookout at the Hall yard"),
-            );
-            self.bond_over(diner, cook, 1);
-            self.edit(diner).bonds.get_mut(&cook).unwrap().cause = event;
-            self.edit(cook).bonds.get_mut(&diner).unwrap().cause = event;
-            if diner != cook {
-                self.owe_supper(diner, cook, item, event);
-            }
+            self.share_dish(index, cook, diner, venue, meal, &occasion);
         }
+    }
+
+    fn share_dish(
+        &mut self,
+        index: usize,
+        cook: Id,
+        diner: Id,
+        venue: Id,
+        meal: u64,
+        occasion: &str,
+    ) {
+        let Some(offer) = self
+            .potluck_guest(index)
+            .offer
+            .as_mut()
+            .filter(|o| o.portions > 0)
+        else {
+            return;
+        };
+        offer.portions -= 1;
+        let item = offer.item;
+        let food = &self.s.data.items[item];
+        let relief = food.hunger;
+        let detail = format!(
+            "{} shared {} with {} at the {occasion}.",
+            self.s.data.people[cook].name, food.name, self.s.data.people[diner].name
+        );
+        self.edit(diner).hunger = (self.get(diner).hunger - relief).max(0);
+        self.s.stats.item_used += 1;
+        let event = self.potluck_event(
+            diner,
+            "ate",
+            Some(cook),
+            venue,
+            Some((item, 1)),
+            vec![meal],
+            detail,
+        );
+        self.remember(
+            diner,
+            event,
+            format!("Shared the {occasion} at the Hall yard"),
+        );
+        self.bond_over(diner, cook, 1);
+        self.edit(diner).bonds.get_mut(&cook).unwrap().cause = event;
+        self.edit(cook).bonds.get_mut(&diner).unwrap().cause = event;
+        self.owe_supper(diner, cook, item, event);
     }
 
     /// The guest keeps the cook's dish in mind; an older debt to the same
     /// cook is replaced by the newer supper.
     fn owe_supper(&mut self, guest: Id, cook: Id, dish: Id, meal: u64) {
         let day = self.s.clock.now / 1440;
+        let bonfire = self.s.potluck.gathering.as_ref().is_some_and(|g| g.bonfire);
         let favors = &mut self.s.potluck.favors;
         favors.retain(|f| !(f.guest == guest && f.cook == cook && f.basket.is_none()));
         favors.push(Favor {
@@ -668,6 +952,7 @@ impl Sim {
             meal,
             day,
             basket: None,
+            bonfire,
         });
     }
 
@@ -710,8 +995,13 @@ impl Sim {
             })
             .collect::<Vec<_>>()
             .join(" and ");
+        let occasion = if f.bonfire {
+            "evening bonfire"
+        } else {
+            "Hall yard supper"
+        };
         let detail = format!(
-            "{guest} remembered {cook}'s {} at the Hall yard supper and packed {listed} for {cook}, who was short for {}.",
+            "{guest} remembered {cook}'s {} at the {occasion} and packed {listed} for {cook}, who was short for {}.",
             self.s.data.items[f.dish].name.to_lowercase(),
             self.s.data.chores[chore].verb,
         );
@@ -744,7 +1034,8 @@ impl Sim {
         let minute = now % 1440;
         let (home, their_home) = (data.people[i].home, data.people[f.cook].home);
         let doorstep = data.rooms[their_home].parent;
-        if a.ill_until > now
+        if (f.bonfire && f.day == now / 1440)
+            || a.ill_until > now
             || a.hunger >= 300
             || a.fatigue >= 800
             || a.task.is_some()
@@ -873,8 +1164,13 @@ impl Sim {
                 format!("{count} {}", self.s.data.items[item].name.to_lowercase())
             })
             .collect::<Vec<_>>();
+        let occasion = if f.bonfire {
+            "evening bonfire"
+        } else {
+            "Hall yard supper"
+        };
         let detail = format!(
-            "{guest} brought {}{taker} at {cook}'s door for {}, returning the favor of {cook}'s {} at the Hall yard supper.",
+            "{guest} brought {}{taker} at {cook}'s door for {}, returning the favor of {cook}'s {} at the {occasion}.",
             if listed.is_empty() {
                 "goods that would not fit in the larder".to_string()
             } else {
@@ -938,6 +1234,134 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neighbors_hold_a_bonfire_on_a_clear_evening_but_not_in_rain() {
+        let mut probe = Sim::new(42, VILLAGE);
+        let day = 180 * 1440;
+        let start = day + BONFIRE_INVITE - 1;
+        assert!(probe.festival_on(day / 1440).is_none());
+        let venue = crate::tests::room(&probe.s.data, "reach-hall-yard");
+        let reach = probe.s.data.district(venue);
+        let mut homes = BTreeSet::new();
+        let locals: Vec<_> = (0..probe.agents.len())
+            .filter(|&i| {
+                let p = &probe.s.data.people[i];
+                p.machine.is_none()
+                    && probe.s.data.district(p.home) == reach
+                    && probe
+                        .walk_estimate(i, p.home, venue)
+                        .is_some_and(|d| d <= 18)
+                    && homes.insert(p.home)
+            })
+            .take(3)
+            .collect();
+        let [host, guest, late] = locals[..] else {
+            panic!("three local households")
+        };
+        let (mut state, mut agents) = probe.snapshot();
+        state.clock.now = start;
+        let dish = state.data.item_id("fish-porridge").unwrap();
+        for (i, a) in agents.iter_mut().enumerate() {
+            a.start = start;
+            a.end = day + 23 * 60;
+            a.hunger = 400;
+            a.task = None;
+            if locals.contains(&i) {
+                let home = state.data.people[i].home;
+                a.room = home;
+                a.target = home;
+                a.act = Wake;
+                a.end = if i == late {
+                    day + SUPPER + 2
+                } else {
+                    start + 1
+                };
+                a.hunger = 50;
+                a.fatigue = 0;
+                a.bonds.clear();
+                let larder = probe.larder(home).unwrap();
+                for slot in &mut state.container_inventory[larder] {
+                    slot.count = 0;
+                }
+                if i == host {
+                    state.container_inventory[larder][dish].count = 3;
+                }
+            }
+        }
+        for i in [guest, late] {
+            for (a, b) in [(host, i), (i, host)] {
+                agents[a].bonds.insert(
+                    b,
+                    Bond {
+                        trust: 5,
+                        familiar: 4,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        let mut seed_for = |wet| {
+            (0..1000)
+                .find(|&seed| {
+                    probe.s.seed = seed;
+                    probe.s.clock.now = start + 1;
+                    if wet {
+                        (start + 1..day + BONFIRE_INVITE + 30).all(|t| probe.weather_at(t).precip)
+                    } else {
+                        let forecast = probe.forecast(110);
+                        forecast.precip_chance_pct < 35
+                            && forecast.wind_peak_kmh < 35
+                            && forecast.celsius_low >= 8
+                            && (start + 1..day + SUPPER + 34).all(|t| {
+                                let weather = probe.weather_at(t);
+                                !weather.precip && weather.wind_kmh < 35
+                            })
+                    }
+                })
+                .unwrap()
+        };
+        let clear = seed_for(false);
+        let wet = seed_for(true);
+        for seed in [clear, wet] {
+            state.seed = seed;
+            let mut sim = Sim::restore(state.clone(), agents.clone()).unwrap();
+            sim.advance(day + SUPPER + 29);
+            assert_eq!(sim.potluck_fire(), (seed == clear).then_some(venue));
+            let events = &sim.s.events;
+            if seed == wet {
+                assert!(!events.iter().any(|e| e.system == "potluck"));
+                continue;
+            }
+            let supper = events
+                .iter()
+                .find(|e| e.system == "potluck" && e.kind == "served")
+                .unwrap();
+            assert!(supper.detail.contains(&state.data.people[guest].name));
+            assert!(supper.detail.contains("evening bonfire"));
+            let late_arrival = events
+                .iter()
+                .find(|e| e.system == "potluck" && e.kind == "arrived" && e.actor == late)
+                .unwrap();
+            assert!(late_arrival.time > supper.time);
+            assert!(
+                sim.s
+                    .potluck
+                    .favors
+                    .iter()
+                    .any(|f| (f.guest, f.cook, f.dish) == (guest, host, dish))
+            );
+            let (saved, residents) = sim.snapshot();
+            let mut sim = Sim::restore(saved, residents).unwrap();
+            sim.advance(day + 19 * 60 + 20);
+            assert!(sim.potluck_fire().is_none());
+            assert_eq!(sim.potluck_portions(host), 0);
+            assert!(sim.s.events.iter().any(|e| e.actor == host
+                && e.system == "potluck"
+                && e.kind == "leftovers"
+                && matches!(e.payload, Payload::Potluck { item: Some(i), quantity: 1, .. } if i == dish)));
+        }
+    }
 
     #[test]
     fn feast_cookout_shares_real_dishes_and_wet_or_bare_moves_the_feast_indoors() {

@@ -17,6 +17,7 @@ pub enum Cmd {
 pub struct Pose {
     pub seat: Option<usize>,
     pub potluck_place: Option<usize>,
+    pub potluck_portions: usize,
     /// The boat outing, read once from the kernel. Hull, labels and News
     /// all take "afloat" from here.
     pub voyage: Option<sim_core::Voyage>,
@@ -95,6 +96,7 @@ pub struct Frame {
     pub decisions: u64,
     pub total: u64,
     pub poses: Vec<Pose>,
+    pub potluck_fire: Option<Id>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
     /// Item and place of each workplace-owned tool that `work_tools` draws.
     pub work_tools: Vec<(usize, sim_core::Place)>,
@@ -185,6 +187,24 @@ impl Frame {
     }
     pub(crate) fn read_cached(s: &Sim, selected: Id, circles: &mut CircleCache) -> Self {
         let mut events: Vec<_> = s.state().events.iter().rev().take(384).cloned().collect();
+        let recent = s.state().clock.now.saturating_sub(180);
+        events.extend(
+            s.state()
+                .events
+                .iter()
+                .rev()
+                .skip(384)
+                .take_while(|e| e.time >= recent)
+                .filter(|e| {
+                    e.system == "potluck"
+                        && matches!(
+                            e.kind.as_str(),
+                            "invited" | "served" | "postponed" | "interrupted" | "returned favor"
+                        )
+                })
+                .take(8)
+                .cloned(),
+        );
         // Keep the exact arrivals behind recent visit welcomes. At busy
         // population sizes the first arrival can fall out of the 384-row tail.
         // A returned welcome also keeps the invitation it answers and the
@@ -281,7 +301,9 @@ impl Frame {
                                     })
                         })
                 });
+                let potluck_portions = s.potluck_portions(p.id);
                 Pose {
+                    potluck_portions,
                     room: a.room,
                     seat: a.seat,
                     potluck_place: s.potluck_place(p.id),
@@ -298,7 +320,7 @@ impl Frame {
                     work_tool: None,
                     order,
                     tools: held(&s.state().data, &a.inventory, "tool"),
-                    meals: held(&s.state().data, &a.inventory, "meal") + s.potluck_portions(p.id),
+                    meals: held(&s.state().data, &a.inventory, "meal") + potluck_portions,
                     clothing: held(&s.state().data, &a.inventory, "clothing"),
                     trinkets: a
                         .inventory
@@ -433,6 +455,7 @@ impl Frame {
             decisions: s.state().stats.decisions,
             total: s.state().stats.events,
             poses,
+            potluck_fire: s.potluck_fire(),
             workshop_drills,
             work_tools,
             events,

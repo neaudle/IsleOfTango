@@ -84,6 +84,11 @@ impl Episode {
                     pose.act == Act::Eat && pose.start == event.time && pose.room == event.room;
                 (3, eating.then_some(Subject::Resident(*stranded)))
             }
+            Payload::Potluck { venue, .. } if event.kind == "served" => {
+                let gathering =
+                    frame.potluck_fire == Some(*venue) && frame.minute / 1440 == event.time / 1440;
+                (2, gathering.then_some(Subject::Site(*venue)))
+            }
             Payload::Exchange { aid: Some(aid), .. } => {
                 let pose = &frame.poses[aid.recipient];
                 let shared = pose.act == Act::Assist

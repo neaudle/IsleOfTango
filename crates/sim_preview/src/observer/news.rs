@@ -32,7 +32,7 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::BoatAssist { water, .. } if event.kind != "home" => water,
         // A feast cookout is told where it is kept: the Hall yard, or the
         // café it moved into.
-        Payload::Potluck { venue, .. } => venue,
+        Payload::Potluck { venue, .. } if event.kind != "returned favor" => venue,
         _ => event.room,
     }
 }
@@ -92,6 +92,12 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         let mut chars = caption.chars();
         let first = chars.next().map(|c| c.to_lowercase().collect::<String>());
         return format!("is {}{}", first.unwrap_or_default(), chars.as_str());
+    }
+    if pose.potluck_place.is_some() && frame.potluck_fire == Some(pose.room) {
+        return format!(
+            "is sharing supper by the fire at {}",
+            d.rooms[pose.room].name
+        );
     }
     let room = |r: usize| d.rooms.get(r).map_or("somewhere unrecorded", |r| &r.name);
     let partner = pose
@@ -161,14 +167,18 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
     let mut boat_incidents = HashSet::new();
     let mut cookouts = HashSet::new();
     for e in events {
-        // One evening's cookout is one entry that grows from notice to
-        // clearing up: only its newest step is listed. A favor returned on a
-        // later day is the aftermath, told on its own.
-        if e.system == "potluck"
-            && !matches!(e.kind.as_str(), "favor" | "returned favor")
-            && !cookouts.insert(e.time / 1440)
-        {
-            continue;
+        if e.system == "potluck" {
+            // A notice becomes the supper headline once it happens. An
+            // interruption and an actual favor repaid can each add one row.
+            let step = match e.kind.as_str() {
+                "invited" | "served" | "postponed" => 0,
+                "interrupted" => 1,
+                "returned favor" => 2,
+                _ => continue,
+            };
+            if !cookouts.insert((e.time / 1440, step)) {
+                continue;
+            }
         }
         if let Payload::BoatAssist { incident, .. } = e.payload
             && !boat_incidents.insert(incident)
