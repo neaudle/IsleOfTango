@@ -305,6 +305,9 @@ impl Sim {
                 if tool.key == "landing-net" && data.rooms[work].key == "reach-cooperative" {
                     record.left = record.left / 2 - 1;
                 }
+                if tool.key == "kelp-knife" && data.rooms[work].key == "bay-kelp-shed" {
+                    record.left = (record.left / 2 - 1).max(1);
+                }
                 things.push(record);
             }
         }

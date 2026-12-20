@@ -3,7 +3,7 @@
 //! pose). Open, its window shutters fold away, an "open" flag flies from a pole
 //! by the porch and its stall or sawhorses stand out front. Shut, the shutters
 //! cover every window, the flag comes down and the street front is bare.
-//! Nothing is kept between frames: the state is a pure function of the poses.
+//! Bay specialty shops use the kernel’s trade hours and staffing state.
 use crate::{bridge::*, exterior::Role, interior::Wall, scene::Part};
 use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::{Act, Content};
@@ -15,6 +15,19 @@ pub enum Sign {
     Shutter(usize),
     /// Stands out front while somebody does.
     Open(usize),
+    BakeryStock {
+        room: usize,
+        counter: usize,
+    },
+    MarketStock {
+        room: usize,
+        shelf: usize,
+        item: usize,
+    },
+    ForgeSteel {
+        room: usize,
+        resource: usize,
+    },
 }
 
 /// The cloth on the pole sways in the wind while the room is open.
@@ -35,23 +48,30 @@ fn trade(role: Role) -> bool {
 
 /// For every room: is it a shop or workshop with someone at work in its
 /// building right now?
-pub fn open(d: &Content, poses: &[Pose]) -> Vec<bool> {
-    let busy: HashSet<&str> = poses
+fn open(d: &Content, frame: &Frame) -> Vec<bool> {
+    let busy: HashSet<&str> = frame
+        .poses
         .iter()
         .filter(|a| matches!(a.act, Act::Work | Act::Assist))
         .filter_map(|a| d.rooms.get(a.room))
         .filter(|r| r.building != "outside" && !r.outdoor)
         .map(|r| r.building.as_str())
         .collect();
-    d.rooms
+    let mut open: Vec<_> = d
+        .rooms
         .iter()
         .map(|r| trade(Role::of(r)) && busy.contains(r.building.as_str()))
-        .collect()
+        .collect();
+    for &(room, serving) in &frame.specialty_shops {
+        open[room] = serving;
+    }
+    open
 }
 
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
+    server: Res<AssetServer>,
     walls: Query<(Entity, &Wall, &Part, &Transform)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -159,9 +179,14 @@ pub fn build(
             Visibility::Hidden,
             NotShadowCaster,
         ));
+        let specialty = d.specialty_proprietor(j).is_some();
         // What is set out in front while work goes on: a goods stall either
         // side of a shop door, sawhorses and fresh timber by a workshop.
-        let sides: &[f32] = if role == Role::Shop {
+        let sides: &[f32] = if room.key == "bay-forge" {
+            &[1.]
+        } else if specialty {
+            &[-1.]
+        } else if role == Role::Shop {
             &[-1., 1.]
         } else {
             &[1.]
@@ -172,50 +197,133 @@ pub fn build(
                 continue;
             }
             let base = at(x, porch_depth + 1.1);
-            let parts: Vec<(&Handle<StandardMaterial>, Vec3, Vec3)> = if role == Role::Shop {
-                let mut v = vec![(&wood, Vec3::new(0., 0.85, 0.), Vec3::new(2.4, 0.1, 0.9))];
-                for lx in [-1.05, 1.05] {
-                    for lz in [-0.35, 0.35] {
-                        v.push((&wood, Vec3::new(lx, 0.4, lz), Vec3::new(0.08, 0.8, 0.08)));
+            let parts: Vec<(&Handle<StandardMaterial>, Vec3, Vec3)> =
+                if specialty || role == Role::Shop {
+                    let mut v = vec![(&wood, Vec3::new(0., 0.85, 0.), Vec3::new(2.4, 0.1, 0.9))];
+                    for lx in [-1.05, 1.05] {
+                        for lz in [-0.35, 0.35] {
+                            v.push((&wood, Vec3::new(lx, 0.4, lz), Vec3::new(0.08, 0.8, 0.08)));
+                        }
+                    }
+                    for (k, goods) in produce.iter().enumerate().filter(|_| !specialty) {
+                        let cx = (k as f32 - 1.) * 0.78;
+                        v.push((
+                            &crate_wood,
+                            Vec3::new(cx, 1.05, 0.),
+                            Vec3::new(0.7, 0.3, 0.6),
+                        ));
+                        v.push((goods, Vec3::new(cx, 1.24, 0.), Vec3::new(0.62, 0.12, 0.52)));
+                    }
+                    // A chalk board on the street side.
+                    v.push((&board, Vec3::new(1.7, 0.55, 0.5), Vec3::new(0.7, 1.1, 0.06)));
+                    v.push((
+                        &chalk,
+                        Vec3::new(1.7, 0.72, 0.54),
+                        Vec3::new(0.5, 0.08, 0.02),
+                    ));
+                    v.push((
+                        &chalk,
+                        Vec3::new(1.7, 0.5, 0.54),
+                        Vec3::new(0.42, 0.08, 0.02),
+                    ));
+                    v
+                } else {
+                    let mut v = vec![];
+                    for hx in [-0.9, 0.9] {
+                        v.push((&wood, Vec3::new(hx, 0.38, 0.), Vec3::new(0.12, 0.76, 0.7)));
+                    }
+                    v.push((&fresh, Vec3::new(0., 0.82, 0.), Vec3::new(2.8, 0.1, 0.36)));
+                    for (k, y) in [0.12, 0.36, 0.6].into_iter().enumerate() {
+                        v.push((
+                            &fresh,
+                            Vec3::new(0.15 * k as f32, y, 1.0),
+                            Vec3::new(2.4, 0.22, 0.8 - 0.2 * k as f32),
+                        ));
+                    }
+                    v
+                };
+            let mut display = |path: &'static str, sign, x, y, scale| {
+                commands.spawn((
+                    SceneRoot(server.load(path)),
+                    base.mul_transform(
+                        Transform::from_xyz(x, y, 0.).with_scale(Vec3::splat(scale)),
+                    ),
+                    sign,
+                    Visibility::Hidden,
+                ));
+            };
+            match room.key.as_str() {
+                "bay-bakery" => {
+                    if let Some(counter) = d.objects.iter().position(|o| o.room == j) {
+                        let stock = Sign::BakeryStock { room: j, counter };
+                        display(
+                            "models/tango/food/meal_loaf.glb#Scene0",
+                            stock,
+                            -0.63,
+                            0.91,
+                            2.8,
+                        );
+                        display(
+                            "models/tango/food/meal_bake.glb#Scene0",
+                            stock,
+                            0.54,
+                            0.91,
+                            2.6,
+                        );
                     }
                 }
-                for (k, goods) in produce.iter().enumerate() {
-                    let cx = (k as f32 - 1.) * 0.78;
-                    v.push((
-                        &crate_wood,
-                        Vec3::new(cx, 1.05, 0.),
-                        Vec3::new(0.7, 0.3, 0.6),
-                    ));
-                    v.push((goods, Vec3::new(cx, 1.24, 0.), Vec3::new(0.62, 0.12, 0.52)));
+                "bay-market" => {
+                    if let Some(shelf) = d.containers.iter().position(|c| c.key == "bay-pantry") {
+                        for (key, path, x) in [
+                            ("rye-flour", "models/tango/food/rye_flour.glb#Scene0", -0.78),
+                            ("tool-oil", "models/tango/goods/tool_oil.glb#Scene0", 0.05),
+                            (
+                                "smoked-fish",
+                                "models/tango/food/smoked_fish.glb#Scene0",
+                                0.68,
+                            ),
+                        ] {
+                            if let Some(item) = d.item_id(key) {
+                                display(
+                                    path,
+                                    Sign::MarketStock {
+                                        room: j,
+                                        shelf,
+                                        item,
+                                    },
+                                    x,
+                                    0.91,
+                                    2.2,
+                                );
+                            }
+                        }
+                    }
                 }
-                // A chalk board on the street side.
-                v.push((&board, Vec3::new(1.7, 0.55, 0.5), Vec3::new(0.7, 1.1, 0.06)));
-                v.push((
-                    &chalk,
-                    Vec3::new(1.7, 0.72, 0.54),
-                    Vec3::new(0.5, 0.08, 0.02),
-                ));
-                v.push((
-                    &chalk,
-                    Vec3::new(1.7, 0.5, 0.54),
-                    Vec3::new(0.42, 0.08, 0.02),
-                ));
-                v
-            } else {
-                let mut v = vec![];
-                for hx in [-0.9, 0.9] {
-                    v.push((&wood, Vec3::new(hx, 0.38, 0.), Vec3::new(0.12, 0.76, 0.7)));
+                "bay-forge" => {
+                    display(
+                        "models/tango/workshop/bench_vise.glb#Scene0",
+                        Sign::Open(j),
+                        -0.48,
+                        0.91,
+                        1.6,
+                    );
+                    if let Some(resource) =
+                        d.resources.iter().position(|r| r.key == "reclaimed-steel")
+                    {
+                        commands.spawn((
+                            Mesh3d(cube.clone()),
+                            MeshMaterial3d(batten.clone()),
+                            base.mul_transform(
+                                Transform::from_xyz(0.64, 0.99, 0.)
+                                    .with_scale(Vec3::new(0.78, 0.16, 0.48)),
+                            ),
+                            Sign::ForgeSteel { room: j, resource },
+                            Visibility::Hidden,
+                        ));
+                    }
                 }
-                v.push((&fresh, Vec3::new(0., 0.82, 0.), Vec3::new(2.8, 0.1, 0.36)));
-                for (k, y) in [0.12, 0.36, 0.6].into_iter().enumerate() {
-                    v.push((
-                        &fresh,
-                        Vec3::new(0.15 * k as f32, y, 1.0),
-                        Vec3::new(2.4, 0.22, 0.8 - 0.2 * k as f32),
-                    ));
-                }
-                v
-            };
+                _ => {}
+            }
             commands
                 .spawn((Sign::Open(j), base, Visibility::Hidden))
                 .with_children(|set| {
@@ -237,7 +345,7 @@ pub fn show(
     mut signs: Query<(&Sign, &mut Visibility), Without<Flag>>,
     mut flags: Query<(&Flag, &mut Transform, &mut Visibility), Without<Sign>>,
 ) {
-    let open = open(&feed.data, &feed.view.poses);
+    let open = open(&feed.data, &feed.view);
     let is_open = |j: usize| open.get(j).copied().unwrap_or(false);
     let shown = |on: bool| {
         if on {
@@ -250,6 +358,20 @@ pub fn show(
         let on = match *sign {
             Sign::Shutter(j) => !is_open(j),
             Sign::Open(j) => is_open(j),
+            Sign::BakeryStock { room, counter } => is_open(room) && feed.view.stock[counter] > 0,
+            Sign::MarketStock { room, shelf, item } => {
+                is_open(room)
+                    && feed
+                        .view
+                        .stores
+                        .iter()
+                        .any(|&(c, k, n)| c == shelf && k == item && n > 0)
+            }
+            Sign::ForgeSteel { room, resource } => {
+                is_open(room)
+                    && feed.view.resources[resource].stored
+                        > feed.data.resources[resource].daily_use
+            }
         };
         vis.set_if_neq(shown(on));
     }
@@ -286,7 +408,7 @@ fn trades_open_by_day_and_shut_by_night() {
         sim.advance(minute);
         let frame = Frame::read(&sim, 0);
         let d = &sim.state().data;
-        let open = open(d, &frame.poses);
+        let open = open(d, &frame);
         for (j, r) in d.rooms.iter().enumerate() {
             if !trade(Role::of(r)) {
                 continue;

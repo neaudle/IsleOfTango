@@ -798,3 +798,133 @@ fn food_counter_ledger() {
     assert_eq!(sim.get(1).act, Wait);
     assert_eq!(sim.seats[k], 0);
 }
+
+#[test]
+fn lin_visits_the_bakery_only_when_staffed_and_stocked() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let counter = sim
+        .s
+        .data
+        .objects
+        .iter()
+        .position(|o| o.key == "bay-main")
+        .unwrap();
+    let bakery = sim.s.data.objects[counter].room;
+    let market = sim
+        .s
+        .data
+        .rooms
+        .iter()
+        .position(|r| r.key == "bay-market")
+        .unwrap();
+    let lin = sim.s.data.specialty_proprietor(market).unwrap();
+    let mona = sim.s.data.specialty_proprietor(bakery).unwrap();
+    let loaf = sim.s.data.item_id("berry-kelp-loaf").unwrap();
+    sim.s.clock.now = 540;
+    relocate(&mut sim, lin, market);
+    relocate(&mut sim, mona, bakery);
+    sim.edit(lin).inventory.fill(ItemStack::default());
+    sim.edit(lin).hunger = 430;
+    sim.edit(lin).fatigue = 0;
+    sim.edit(mona).act = Work;
+    sim.s.stock[counter] = 1;
+
+    let stocked = sim.choose(lin).0;
+    assert_eq!((stocked.act, stocked.to), (Eat, bakery));
+    assert_eq!(sim.counter_dish(lin, counter), Some(loaf));
+
+    sim.edit(mona).act = Rest;
+    let shut = sim.choose(lin).0;
+    assert_eq!((shut.act, shut.to), (Eat, market));
+    assert_eq!(
+        shut.why.unwrap().counter_fallback,
+        Some(CounterFallback::Shut(counter))
+    );
+
+    sim.edit(mona).act = Work;
+    sim.take_serving(counter);
+    let sold_out = sim.choose(lin).0;
+    assert_eq!((sold_out.act, sold_out.to), (Eat, market));
+    assert_eq!(
+        sold_out.why.unwrap().counter_fallback,
+        Some(CounterFallback::SoldOut(counter))
+    );
+    sim.refresh_supplies(1);
+    assert_eq!(sim.s.stock[counter], 0);
+
+    let berries = sim
+        .s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == "wild-berries")
+        .unwrap();
+    let meadow = sim.s.data.resources[berries].work;
+    let picker = sim
+        .s
+        .data
+        .people
+        .iter()
+        .position(|p| p.job == meadow)
+        .unwrap();
+    relocate(&mut sim, picker, meadow);
+    let before = sim.s.resources[berries].source;
+    sim.harvest(picker, meadow);
+    let landed = before - sim.s.resources[berries].source;
+    assert!(landed > 0);
+    assert_eq!(sim.s.stock[counter], landed);
+    assert_eq!(sim.choose(lin).0.to, bakery);
+}
+
+#[test]
+fn bay_specialty_shops_ordinary_week() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let lin = sim
+        .s
+        .data
+        .people
+        .iter()
+        .position(|p| p.name == "Lin Oka")
+        .unwrap();
+    let mut bakery_visit = None;
+    let mut market_sale = None;
+    let mut forge_repair = None;
+    for hour in 1..=7 * 24 {
+        sim.advance(hour * 60);
+        for event in &sim.s.events {
+            if bakery_visit.is_none()
+                && event.actor == lin
+                && event.detail == "Ate berry and kelp loaf at Bakery"
+            {
+                bakery_visit = Some(event.time);
+            }
+            if market_sale.is_none()
+                && event.kind == "bought"
+                && sim.s.data.rooms[event.room].key == "bay-market"
+            {
+                market_sale = Some((
+                    event.time,
+                    sim.s.data.people[event.actor].name.as_str().to_owned(),
+                ));
+            }
+            if forge_repair.is_none()
+                && event.kind == "mended"
+                && event.detail.contains("at the repair counter")
+            {
+                forge_repair = Some((
+                    event.time,
+                    sim.s.data.people[event.actor].name.as_str().to_owned(),
+                ));
+            }
+        }
+        if bakery_visit.is_some() && market_sale.is_some() && forge_repair.is_some() {
+            break;
+        }
+    }
+    eprintln!(
+        "Lin's bakery meal: {bakery_visit:?}, market sale: {market_sale:?}, forge repair: {forge_repair:?}"
+    );
+    assert!(bakery_visit.is_some());
+    assert!(market_sale.is_some());
+    assert!(forge_repair.is_some());
+}

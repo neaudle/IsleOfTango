@@ -1795,6 +1795,33 @@ if trail {
         }
     }
 }
+if let Some(owner) = d.specialty_proprietor(j)
+    && let Some((_, open)) = f.specialty_shops.iter().find(|&&(room, _)| room == j)
+{
+    ui.label(format!("Run by {}", d.people[owner].name));
+    ui.strong(if *open { "Open" } else { "Closed" });
+    match r.key.as_str() {
+        "bay-bakery" => {
+            if let Some((counter, service)) = d.objects.iter().enumerate().find(|(_, o)| o.room == j) {
+                ui.label(format!("{} portions ready", f.stock[counter]));
+                for &item in &service.resolved_meals {
+                    ui.label(&d.items[item].name);
+                }
+            }
+        }
+        "bay-market" => {
+            ui.label("Self-service till · 7 am to 7 pm");
+        }
+        "bay-forge" => {
+            ui.label("Sharpens worn kelp knives while the forge is staffed.");
+            if let Some(resource) = d.resources.iter().position(|r| r.key == "reclaimed-steel") {
+                let available = f.resources[resource].stored.saturating_sub(d.resources[resource].daily_use);
+                ui.label(format!("{available} kg of steel available for repairs"));
+            }
+        }
+        _ => {}
+    }
+}
 let moments = live_room_moments(f, j);
 let n = moments.iter().map(|(_, _, peer)| 1 + usize::from(peer.is_some())).sum::<usize>();
 ui.strong("Here now");
@@ -1889,7 +1916,7 @@ if let Some(event) = failure {
     ui.colored_label(GOLD, why::blocked_action(&event.detail));
 } else if let Some(peer) = f.poses[i].visit_peer {
     ui.colored_label(MINT, format!("Meeting {} at {}", d.people[peer].name, d.rooms[f.poses[i].dest].name));
-} else if supply.is_none() && let Some(reason) = why::decision_reason(d, a) {
+} else if supply.is_none() && let Some(reason) = why::decision_reason(d, i, a) {
     ui.colored_label(MINT, reason);
 } else if show_trip {
     ui.weak("No reason recorded for this trip.");

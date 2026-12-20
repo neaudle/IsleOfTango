@@ -1,7 +1,41 @@
 use super::*;
 
 // Provisional local accounting units. Public services remain communal.
+impl Content {
+    /// The proprietors of the Bay's three public counters.
+    pub fn specialty_proprietor(&self, room: Id) -> Option<Id> {
+        let name = match self.rooms[room].key.as_str() {
+            "bay-bakery" => "Mona Lim",
+            "bay-market" => "Lin Oka",
+            "bay-forge" => "Pia Vale",
+            _ => return None,
+        };
+        self.people
+            .iter()
+            .position(|p| p.job == room && p.name == name)
+    }
+}
+
 impl Sim {
+    /// The market has a self-service till. The bakery and forge take
+    /// customers only while a regular worker is at the counter.
+    pub fn specialty_shop_open(&self, room: Id) -> Option<bool> {
+        self.s.data.specialty_proprietor(room)?;
+        Some(if self.s.data.rooms[room].key == "bay-market" {
+            (420..1140).contains(&(self.s.clock.now % 1440))
+        } else {
+            self.present[room]
+                .iter()
+                .any(|&i| self.staffing_shop(i, room))
+        })
+    }
+
+    pub(super) fn staffing_shop(&self, i: Id, room: Id) -> bool {
+        let p = &self.s.data.people[i];
+        let a = self.get(i);
+        p.job == room && p.machine.is_none() && a.room == room && matches!(a.act, Work | Assist)
+    }
+
     pub(super) fn pay_work(&mut self, i: Id) {
         let amount = 1;
         if let Some(balance) = self.get(i).money.checked_add(amount) {

@@ -83,6 +83,12 @@ impl Sim {
         if menu.is_empty() {
             return None;
         }
+        if self.s.data.objects[counter].key == "bay-main"
+            && let Some(item) = self.favorite_meal(i)
+            && menu.contains(&item)
+        {
+            return Some(item);
+        }
         // A dish is cooked from the day's harvest, so a cook reaches for
         // it in proportion to how well stocked its scarcest ingredient is.
         // Pantry fare is always at hand (weight 2), and nothing is ever off the menu.

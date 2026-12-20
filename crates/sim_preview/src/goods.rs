@@ -228,7 +228,9 @@ pub fn build(
 pub fn stock(feed: Res<Feed>, mut dishes: Query<(&Dish, &mut Visibility)>) {
     for (dish, mut vis) in &mut dishes {
         let n = feed.view.stock.get(dish.service).copied().unwrap_or(0);
-        let shown = (n / PER_DISH).min(DISHES);
+        let low_stock_display =
+            usize::from(n > 0 && feed.data.objects[dish.service].key == "bay-main");
+        let shown = (n / PER_DISH).clamp(low_stock_display, DISHES);
         vis.set_if_neq(if dish.slot < shown {
             Visibility::Inherited
         } else {

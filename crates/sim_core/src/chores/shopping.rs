@@ -54,6 +54,33 @@ impl Sim {
         }
     }
 
+    pub(crate) fn market_has_wanted(&self, room: Id, list: &[Wanted]) -> bool {
+        let Some(shelf) = self.shelf(room) else {
+            return false;
+        };
+        list.iter().any(|wanted| match wanted {
+            Wanted::Item(k) => self.s.container_inventory[shelf][*k].count > 0,
+            Wanted::Function(f) => self
+                .things_at(Place::Stored(shelf))
+                .into_iter()
+                .any(|thing| self.can_do(thing, f)),
+        })
+    }
+
+    fn pay_shop(&mut self, i: Id, room: Id, price: u64) -> bool {
+        if let Some(owner) = self.s.data.specialty_proprietor(room) {
+            if i == owner {
+                return true;
+            }
+            let Some(balance) = self.get(owner).money.checked_add(price) else {
+                return false;
+            };
+            self.edit(owner).money = balance;
+        }
+        self.edit(i).money -= price;
+        true
+    }
+
     /// Buy what the household is short of from the shelf, as far as the
     /// purse and the hands allow.
     pub(super) fn shop(&mut self, i: Id, chore: &Chore) -> String {
@@ -61,6 +88,9 @@ impl Sim {
         let Some(shelf) = self.shelf(here) else {
             return "found the shop shut".into();
         };
+        if self.specialty_shop_open(here) == Some(false) {
+            return format!("found {} shut", self.s.data.rooms[here].name);
+        }
         let list = self.shopping_list(i);
         let mut bought = vec![];
         let mut missed = vec![];
@@ -79,12 +109,14 @@ impl Sim {
                         ));
                         continue;
                     }
-                    if self.personal_item_count(i) >= self.carried_capacity(i).max(4) {
+                    if self.personal_item_count(i) >= self.carried_capacity(i).max(4)
+                        || self.get(i).inventory[k].count >= self.s.data.items[k].stack
+                        || !self.pay_shop(i, here, price)
+                    {
                         break;
                     }
                     self.s.container_inventory[shelf][k].count -= 1;
                     self.edit(i).inventory[k].count += 1;
-                    self.edit(i).money -= price;
                     self.s.stats.bought += 1;
                     bought.push(self.s.data.items[k].name.to_lowercase());
                     let note = format!(
@@ -123,7 +155,7 @@ impl Sim {
                     }
                     let item = self.thing_item(t).unwrap();
                     let price = self.s.data.items[item].price.max(1);
-                    if self.get(i).money < price {
+                    if self.get(i).money < price || !self.pay_shop(i, here, price) {
                         missed.push("could not pay".to_string());
                         continue;
                     }
@@ -131,7 +163,6 @@ impl Sim {
                     self.set_owner(t, Owner::Household(home));
                     self.set_place(t, Place::Carried(i));
                     self.handle(t, i);
-                    self.edit(i).money -= price;
                     self.s.stats.bought += 1;
                     bought.push(self.things.name(t).to_lowercase());
                     self.edit(i).lacks = None;

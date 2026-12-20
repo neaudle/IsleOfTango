@@ -166,6 +166,12 @@ impl Sim {
                     };
                     let list = self.shopping_list(i);
                     let Some(first) = list.first() else { continue };
+                    if data.rooms[room].key == "bay-market"
+                        && (self.specialty_shop_open(room) == Some(false)
+                            || !self.market_has_wanted(room, &list))
+                    {
+                        continue;
+                    }
                     let price = self.price_of(first);
                     if a.money < price || (list.len() < 2 && a.lacks.is_none()) {
                         continue;

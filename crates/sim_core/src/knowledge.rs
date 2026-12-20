@@ -8,6 +8,9 @@ impl Sim {
         if self.s.stock[counter] == 0 {
             return Some("no stock".into());
         }
+        if self.specialty_shop_open(self.s.data.objects[counter].room) == Some(false) {
+            return Some("the baker is away".into());
+        }
         let now = self.s.clock.now;
         if let Some(spell) = storms::spell_at(self.s.seed, now)
             && spell.kind == storms::SpellKind::Gale

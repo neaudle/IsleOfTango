@@ -1149,7 +1149,18 @@ impl Sim {
         let avoid = a.belief.as_ref().is_some_and(|b| {
             b.district == local && b.day == now / 1440 && b.closed && b.confidence >= 40
         });
-        let preferred = if avoid || noise < 12 {
+        let primary = &self.s.data.objects[town.primary];
+        let bakery_available = primary.key != "bay-main"
+            || (self.s.stock[town.primary] > 0
+                && self.specialty_shop_open(primary.room) != Some(false));
+        let wants_bakery = primary.key == "bay-main"
+            && self.favorite_meal(i).is_some_and(|item| {
+                primary.resolved_meals.contains(&item)
+                    && !self.s.data.objects[town.backup]
+                        .resolved_meals
+                        .contains(&item)
+            });
+        let preferred = if !bakery_available || (!wants_bakery && (avoid || noise < 12)) {
             town.backup
         } else {
             town.primary
@@ -1163,8 +1174,17 @@ impl Sim {
         };
         // They can see a thin counter in front of them, not the exact
         // supplies at two distant establishments.
-        let mut fallback = avoid.then_some(CounterFallback::BelievedClosed(town.primary));
+        let mut fallback = if !bakery_available {
+            Some(if self.s.stock[town.primary] == 0 {
+                CounterFallback::SoldOut(town.primary)
+            } else {
+                CounterFallback::Shut(town.primary)
+            })
+        } else {
+            avoid.then_some(CounterFallback::BelievedClosed(town.primary))
+        };
         let service = if self.s.data.index.counters[a.room] == Some(preferred)
+            && (preferred != town.primary || !wants_bakery)
             && self.s.stock[preferred] <= self.s.data.index.diners[local] / 2
         {
             fallback = Some(CounterFallback::RunningLow(preferred));
@@ -1175,7 +1195,13 @@ impl Sim {
         let waiting = |k: Id| a.retry_meal.get(&k).is_some_and(|&until| now < until);
         let service = if waiting(service) {
             fallback = Some(CounterFallback::RecentlyUnavailable(service));
-            other(service)
+            if bakery_available {
+                other(service)
+            } else {
+                town.backup
+            }
+        } else if !bakery_available {
+            town.backup
         } else {
             service
         };
@@ -1217,7 +1243,9 @@ impl Sim {
                 let skipped = match reason {
                     CounterFallback::BelievedClosed(k)
                     | CounterFallback::RunningLow(k)
-                    | CounterFallback::RecentlyUnavailable(k) => *k,
+                    | CounterFallback::RecentlyUnavailable(k)
+                    | CounterFallback::SoldOut(k)
+                    | CounterFallback::Shut(k) => *k,
                 };
                 skipped != service
             }),

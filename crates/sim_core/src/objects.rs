@@ -293,9 +293,9 @@ impl Sim {
             }
         } else if self
             .item_of(serial)
-            .is_some_and(|item| item.key == "groundfish-net")
+            .is_some_and(|item| matches!(item.key.as_str(), "groundfish-net" | "kelp-knife"))
         {
-            self.seek_net_repair(who, serial);
+            self.seek_workplace_repair(who, serial);
         }
         left
     }
@@ -320,7 +320,7 @@ impl Sim {
             || a.repair_job.is_some_and(|job| job.thing == thing))
             && self
                 .item_of(thing)
-                .is_some_and(|item| item.key == "groundfish-net")
+                .is_some_and(|item| matches!(item.key.as_str(), "groundfish-net" | "kelp-knife"))
     }
 
     /// The best tool for a job at a room: in hand, or hanging in the room's

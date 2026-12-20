@@ -27,7 +27,8 @@ impl Sim {
             return self.harvest(i, job);
         }
         // A worn road in town comes before the bench: the patch is the shift.
-        if !self.maintain(i, work)
+        if !self.finish_forge_repair(i, work)
+            && !self.maintain(i, work)
             && !self.craft_at(i, work)
             && !self.tend_boats(i, work)
             && !self.haul(i, work)
@@ -51,6 +52,10 @@ impl Sim {
                 // only routed harvests replenish it. Discard two-dawn leftovers.
                 self.s.stock[k] = self.s.stock[k].saturating_sub(self.s.reach_aged);
                 self.s.reach_aged = self.s.stock[k];
+            } else if object.key == "bay-main" {
+                // Bay bakers use the harvest already delivered to this counter.
+                // Keep a day's worth of leftovers at most.
+                self.s.stock[k] = self.s.stock[k].min(object.supply * self.agents.len());
             } else {
                 self.s.stock[k] = object.supply * self.agents.len();
             }

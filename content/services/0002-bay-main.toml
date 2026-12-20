@@ -1,7 +1,7 @@
 key = "bay-main"
 name = "bakery"
 location = "bay-bakery"
-meals = ["kelp-bowl", "berry-bake", "pantry-bread", "smoked-kelp-ribbons", "spiced-seaweed-broth", "kelp-noodles", "kelp-broth", "kelp-berry-salad", "berry-kelp-loaf", "berry-porridge", "crisped-kelp", "sweet-kelp-pancakes", "berry-glazed-kelp"]
+meals = ["berry-kelp-loaf", "berry-bake", "pantry-bread"]
 supply = 1
 tables = [[-6.0, -4.0], [6.0, -4.0], [-6.0, 6.0]]
 slots = 12

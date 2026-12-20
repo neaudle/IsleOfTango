@@ -256,7 +256,7 @@ pub fn trip_destination(d: &Content, who: usize, a: &Agent) -> String {
 
 /// Only reasons attached to the active plan or already-started action belong
 /// here. Last decision scores can outlive the activity they were recorded for.
-pub fn decision_reason(d: &Content, a: &Agent) -> Option<String> {
+pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
     let reason = if a.act == Act::Travel {
         a.plan.as_ref()?.why.as_ref()?
     } else {
@@ -282,6 +282,8 @@ pub fn decision_reason(d: &Content, a: &Agent) -> Option<String> {
             CounterFallback::BelievedClosed(counter) => {
                 format!("They believed {} was closed.", name(counter))
             }
+            CounterFallback::SoldOut(counter) => format!("{} sold out.", name(counter)),
+            CounterFallback::Shut(counter) => format!("{} was unstaffed.", name(counter)),
             CounterFallback::RunningLow(counter) => {
                 format!("They saw that {} was running low on meals.", name(counter))
             }
@@ -289,6 +291,24 @@ pub fn decision_reason(d: &Content, a: &Agent) -> Option<String> {
                 format!("{} was unavailable when they last tried it.", name(counter))
             }
         });
+    }
+    let destination = if a.act == Act::Travel {
+        a.plan.as_ref().filter(|p| p.act == Act::Eat).map(|p| p.to)
+    } else {
+        (a.act == Act::Eat).then_some(a.room)
+    };
+    if let Some(room) = destination
+        && d.rooms[room].key == "bay-bakery"
+        && let Some(key) = d.people[who].favorite_meal.as_deref()
+        && let Some(item) = d.item_id(key)
+        && d.objects
+            .iter()
+            .any(|o| o.room == room && o.resolved_meals.contains(&item))
+    {
+        return Some(format!(
+            "The bakery serves their favorite, {}.",
+            d.items[item].name
+        ));
     }
     Some(
         match reason.need {
@@ -512,7 +532,7 @@ fn inspector_trip_keeps_destination_separate_from_the_leg() {
     assert_eq!(trip_destination(d, ren.id, a), "Going to Cafe to eat");
     assert!(progress_label(d, a, None, a.end - 5251).starts_with("Heading to Market walk"));
     assert_eq!(
-        decision_reason(d, a).as_deref(),
+        decision_reason(d, ren.id, a).as_deref(),
         Some("They needed a meal.")
     );
 
@@ -522,7 +542,7 @@ fn inspector_trip_keeps_destination_separate_from_the_leg() {
         trip_destination(d, ren.id, &unknown),
         "Destination unrecorded"
     );
-    assert_eq!(decision_reason(d, &unknown), None);
+    assert_eq!(decision_reason(d, ren.id, &unknown), None);
 }
 
 #[test]
@@ -534,13 +554,13 @@ fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
     let a = sim.get(ada.id);
     assert!(progress_label(d, a, None, a.end - 5589).starts_with("Eating at Co-op shop"));
     assert_eq!(
-        decision_reason(d, a).as_deref(),
+        decision_reason(d, ada.id, a).as_deref(),
         Some("They believed Cafe was closed.")
     );
 
     let mut waiting = a.clone();
     waiting.act = Act::Wait;
-    assert_eq!(decision_reason(d, &waiting), None);
+    assert_eq!(decision_reason(d, ada.id, &waiting), None);
     assert!(progress_label(d, &waiting, None, 2).starts_with("Waiting at Co-op shop"));
     assert_eq!(
         blocked_action("no permitted route"),

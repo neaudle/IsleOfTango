@@ -33,6 +33,9 @@ impl Sim {
     /// The workshop that can repair this kind of tool: the one with the two
     /// repair stations and either a matching recipe or a net patch job.
     pub(super) fn repair_shop(&self, item: Id) -> Option<Id> {
+        if self.s.data.items[item].key == "kelp-knife" {
+            return self.workshop_room("bay-forge");
+        }
         let shop = self.workshop_room("reach-workshop")?;
         self.workshop_room("reach-prep-room")?;
         self.workshop_room("reach-repair-room")?;
@@ -60,8 +63,17 @@ impl Sim {
         })
     }
 
-    pub(super) fn seek_net_repair(&mut self, i: Id, thing: u32) {
-        if self.get(i).repair_ask.is_some() || !self.torn_net(thing) {
+    fn dull_kelp_knife(&self, thing: u32) -> bool {
+        self.thing(thing).is_some_and(|r| {
+            self.item_of(thing)
+                .is_some_and(|item| item.key == "kelp-knife" && r.left * 2 < item.uses as i32)
+        })
+    }
+
+    pub(super) fn seek_workplace_repair(&mut self, i: Id, thing: u32) {
+        if self.get(i).repair_ask.is_some()
+            || !(self.torn_net(thing) || self.dull_kelp_knife(thing))
+        {
             return;
         }
         let r = self.thing(thing).unwrap();
@@ -176,6 +188,9 @@ impl Sim {
             RepairStage::Chosen => format!("{who} means to ask {whom} to repair {tool}"),
             RepairStage::Accepted => format!("{who} asked {whom} to repair {tool}: agreed"),
             RepairStage::Refused => format!("{who} asked {whom} to repair {tool}: refused"),
+            RepairStage::Busy if kind == "needs-steel" => {
+                format!("{who} must bring {tool} back another day. {whom} is out of repair steel.")
+            }
             RepairStage::Busy => format!("{who} asked {whom} to repair {tool}: no time yet"),
             RepairStage::GivenUp => format!("{who} gave up on having {tool} repaired"),
             RepairStage::Collected => format!("{who} has {tool} back, mended by {whom}"),
@@ -217,6 +232,9 @@ impl Sim {
         let here = self.get(i).room;
         let shop = self.s.data.people[j].job;
         let doorstep = self.s.data.rooms[shop].parent;
+        if self.s.data.rooms[shop].key == "bay-forge" {
+            return (here == doorstep || here == shop) && self.staffing_shop(j, shop);
+        }
         b.room == here || (here == doorstep && self.repair_inside(j))
     }
 
@@ -258,7 +276,11 @@ impl Sim {
         };
         let reachable = here != spot
             && d.district(spot) == d.district(here)
-            && self.on_shift(j)
+            && (if d.rooms[shop].key == "bay-forge" {
+                self.staffing_shop(j, shop)
+            } else {
+                self.on_shift(j)
+            })
             && d.route_for(i, here, spot).is_some();
         reachable.then_some((Personal, spot, j))
     }
@@ -334,7 +356,13 @@ impl Sim {
             self.defer_repair(i, now + REPAIR_RETRY);
             return self.start(i, Wait, here, 5);
         }
-        if !self.grants_repair(i, j) {
+        let forge = self.s.data.rooms[self.s.data.people[j].job].key == "bay-forge";
+        if forge && self.forge_steel().is_none() {
+            self.log_repair(i, j, thing, item, RepairStage::Busy, "needs-steel");
+            self.defer_repair(i, now + REPAIR_RETRY);
+            return self.start(i, Wait, here, 5);
+        }
+        if !forge && !self.grants_repair(i, j) {
             self.log_repair(i, j, thing, item, RepairStage::Refused, "refused");
             self.snub(i, j);
             self.edit(i).emotion = -3;
@@ -440,6 +468,7 @@ impl Sim {
         let on_the_bench = task.is_some_and(|t| t.thing == thing);
         if record.left <= 0
             || self.torn_net(thing)
+            || self.dull_kelp_knife(thing)
             || on_the_bench
             || !at_hand
             || !self.can_hold(i, thing)
@@ -616,7 +645,74 @@ impl Sim {
         );
     }
 
+    fn forge_steel(&self) -> Option<Id> {
+        self.s
+            .data
+            .resources
+            .iter()
+            .enumerate()
+            .find_map(|(id, r)| {
+                (r.key == "reclaimed-steel" && self.s.resources[id].stored > r.daily_use)
+                    .then_some(id)
+            })
+    }
+
+    /// The forge sharpens the knife entrusted to it during a completed shift.
+    pub(super) fn finish_forge_repair(&mut self, i: Id, work: Id) -> bool {
+        if self.s.data.rooms[work].key != "bay-forge" || self.s.data.people[i].job != work {
+            return false;
+        }
+        let Some(job) = self.get(i).repair_job else {
+            return false;
+        };
+        let Some(steel) = self.forge_steel() else {
+            return false;
+        };
+        if !self.dull_kelp_knife(job.thing)
+            || self
+                .thing(job.thing)
+                .is_none_or(|r| r.place != Place::Carried(i))
+        {
+            return false;
+        }
+        let uses = self.item_of(job.thing).unwrap().uses as i32;
+        self.s.resources[steel].stored -= 1;
+        let left = self.mend_thing(job.thing, uses);
+        self.s.stats.mended += 1;
+        let name = &self.s.data.people[i].name;
+        let tool = self.things.name(job.thing);
+        self.log(
+            i,
+            "workshop",
+            "mended",
+            Some(job.asker),
+            format!("{name} restored {tool} at the repair counter using 1 kg of reclaimed steel ({left} uses left)"),
+            Payload::Workshop {
+                thing: job.thing,
+                stage: WorkshopStage::Repairing,
+                peer: Some(job.asker),
+            },
+            vec![job.request],
+        );
+        true
+    }
+
     pub(super) fn begin_workshop_repair(&mut self, i: Id, work: Id) {
+        if self.s.data.rooms[work].key == "bay-kelp-shed" && self.s.data.people[i].job == work {
+            let knife = self
+                .carried_things(i)
+                .into_iter()
+                .chain(
+                    self.cabinets(work)
+                        .into_iter()
+                        .flat_map(|c| self.things_at(Place::Stored(c))),
+                )
+                .find(|&t| self.dull_kelp_knife(t) && !self.spoken_for(t));
+            if let Some(knife) = knife {
+                self.seek_workplace_repair(i, knife);
+            }
+            return;
+        }
         if self.get(i).workshop_task.is_some()
             || self.workshop_room("reach-workshop") != Some(work)
             || self.s.data.people[i].job != work
@@ -944,6 +1040,65 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bay_repair_counter_uses_steel_and_returns_the_same_knife() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let i = sim
+            .s
+            .data
+            .people
+            .iter()
+            .position(|p| p.name == "Wes Cho")
+            .unwrap();
+        let shed = sim.s.data.people[i].job;
+        let cabinet = sim.cabinets(shed)[0];
+        let knife = sim
+            .things_at(Place::Stored(cabinet))
+            .into_iter()
+            .find(|&t| sim.dull_kelp_knife(t))
+            .unwrap();
+        crate::tests::relocate(&mut sim, i, shed);
+        sim.seek_workplace_repair(i, knife);
+        let ask = sim.get(i).repair_ask.clone().unwrap();
+        let j = ask.repairer;
+        let forge = sim.s.data.people[j].job;
+        assert_eq!(sim.s.data.rooms[forge].key, "bay-forge");
+        let doorstep = sim.s.data.rooms[forge].parent;
+        crate::tests::relocate(&mut sim, j, forge);
+        assert!(sim.repair_errand(i).is_none());
+
+        sim.edit(j).act = Work;
+        assert_eq!(sim.repair_errand(i), Some((Personal, doorstep, j)));
+        crate::tests::relocate(&mut sim, i, doorstep);
+        assert_eq!(sim.repair_errand(i), Some((Talk, doorstep, j)));
+        sim.request_repair(i, &ask);
+        assert_eq!(sim.thing(knife).unwrap().place, Place::Carried(i));
+        assert!(sim.get(j).repair_job.is_none());
+
+        let steel = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.key == "reclaimed-steel")
+            .unwrap();
+        let reserve = sim.s.data.resources[steel].daily_use;
+        sim.s.resources[steel].stored = reserve + 1;
+        sim.s.clock.now = sim.get(i).repair_ask.as_ref().unwrap().next;
+        sim.request_repair(i, &ask);
+        assert_eq!(sim.thing(knife).unwrap().place, Place::Carried(j));
+        assert!(sim.finish_forge_repair(j, forge));
+        assert_eq!(sim.s.resources[steel].stored, reserve);
+        assert!(!sim.finish_forge_repair(j, forge));
+        let accepted = sim.get(i).repair_ask.clone().unwrap();
+        sim.s.clock.now = accepted.next;
+        sim.collect_repair(i, &accepted);
+        let returned = sim.thing(knife).unwrap();
+        assert_eq!(returned.place, Place::Carried(i));
+        assert_eq!(returned.owner, Owner::Workplace(shed));
+        assert_eq!(returned.left, sim.s.data.items[ask.item].uses as i32);
+    }
 
     #[test]
     fn net_component_repair() {

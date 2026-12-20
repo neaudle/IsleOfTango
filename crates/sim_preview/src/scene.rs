@@ -1179,6 +1179,7 @@ pub fn setup(
             let tilt = Quat::from_rotation_x(0.17);
             for i in 0..stripes {
                 let c = match role {
+                    Role::Shop if i % 2 == 0 && r.key == "bay-bakery" => 0x9c4a35,
                     Role::Shop if i % 2 == 0 => 0x28716d,
                     Role::Shop => trim,
                     Role::Workshop => 0xc78c38,

@@ -1,5 +1,5 @@
 key = "bay-forge"
-name = "Forge"
+name = "Forge & Repair Counter"
 town = "bay"
 building = "east-5"
 parent = "bay-pier-walk"

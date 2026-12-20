@@ -180,6 +180,10 @@ SCENES = {
     "reach-cafe-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "reach-cafe"], "room.png"),
     "light-mess-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "light-mess"], "room.png"),
     "bay-bakery-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "bay-bakery"], "room.png"),
+    # Seed 42 transactions from the Bay specialty shops scenario.
+    "bay-specialty-bakery": (42, 417, ["--capture-room", "bay-bakery"], "room.png"),
+    "bay-specialty-market": (42, 6895, ["--capture-room", "bay-market"], "room.png"),
+    "bay-specialty-forge": (42, 2299, ["--capture-room", "bay-forge"], "room.png"),
     "bench-lesson": (42, 3410, ["--capture-bench-lesson"], "room.png"),
     # Tao Li handling registry drill #21 at the Workshop bench. The cabinet
     # holds the same drill at minute 2245 and again at minute 2366.

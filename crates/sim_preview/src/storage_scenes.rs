@@ -101,7 +101,22 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
         if path != PANTRY {
             continue;
         }
-        for &(key, model, [x, z]) in GROCERIES {
+        let market_goods = [
+            (
+                "tool-oil",
+                "models/tango/goods/tool_oil.glb#Scene0",
+                [1.0, 1.26],
+            ),
+            (
+                "cooking-pot",
+                "models/tango/goods/cooking_pot.glb#Scene0",
+                [-1.2, 1.3],
+            ),
+        ];
+        let extras = market_goods
+            .iter()
+            .filter(|_| data.containers[container].key == "bay-pantry");
+        for &(key, model, [x, z]) in GROCERIES.iter().chain(extras) {
             let Some(item) = data.items.iter().position(|i| i.key == key) else {
                 continue;
             };

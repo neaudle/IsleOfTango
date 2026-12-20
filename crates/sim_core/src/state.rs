@@ -296,6 +296,8 @@ pub enum CounterFallback {
     BelievedClosed(Id),
     RunningLow(Id),
     RecentlyUnavailable(Id),
+    SoldOut(Id),
+    Shut(Id),
 }
 
 /// The structured reason behind one option: who offered it, the need it
