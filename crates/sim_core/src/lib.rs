@@ -62,7 +62,7 @@ pub use conditions::{Precip, Visibility};
 pub use content::*;
 pub use events::{Aid, ChoreStage, Event, Outcome, Over, Payload, RepairStage, Supply};
 pub use forecast::Forecast;
-pub use history::{History, Mark, Moment, PlaceMemory};
+pub use history::{DayRecord, History, Mark, Moment, PlaceMemory};
 pub use invariants::{Invariant, Violation};
 pub use inventory::ItemStack;
 use layout::Index;

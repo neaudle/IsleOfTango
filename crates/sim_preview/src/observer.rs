@@ -8,6 +8,8 @@ use bevy_egui::{EguiContexts, egui};
 use sim_core::Act;
 use std::collections::BTreeMap;
 
+pub(crate) mod browse;
+pub(crate) mod chronicle;
 mod director;
 mod news;
 mod shot;
@@ -25,6 +27,8 @@ pub(crate) fn news_lines(d: &sim_core::Content, events: &[sim_core::Event]) -> V
 #[derive(Resource, Default)]
 pub struct Watch {
     pub news: bool,
+    /// The island chronicle window, beside News.
+    pub(crate) chronicle: chronicle::Chronicle,
     pub marks: Vec<usize>,
     pub rooms: Vec<usize>,
     pub auto: bool,
@@ -430,6 +434,7 @@ pub fn ui(
         return Ok(());
     }
     watchlist::window(ctx, &feed, v, &mut watch);
+    watch.chronicle.window(ctx, &feed, v);
     let mut open = watch.news;
     egui::Window::new("Village news")
         .open(&mut open)

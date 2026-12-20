@@ -103,7 +103,9 @@ pub struct Frame {
     /// The wind the current bulletin gives for now, in km/h.
     pub bulletin_kmh: Option<u64>,
     pub feuds: Vec<Id>,
-    pub chronicle: Vec<String>,
+    /// The island chronicle, grouped by season, week and day. Shared, and
+    /// rebuilt on the sim thread only when the history moves (see `BookCache`).
+    pub chronicle: Arc<crate::chronicle::Book>,
     pub place: String,
     pub circle: Vec<Id>,
     pub reserved: Vec<usize>,
@@ -169,7 +171,9 @@ impl Frame {
         voyage.caption(d, name)
     }
     pub(crate) fn read(s: &Sim, selected: Id) -> Self {
-        Self::read_cached(s, selected, &mut CircleCache::default())
+        let mut f = Self::read_cached(s, selected, &mut CircleCache::default());
+        f.chronicle = Arc::new(crate::chronicle::Book::read(s));
+        f
     }
     pub(crate) fn read_cached(s: &Sim, selected: Id, circles: &mut CircleCache) -> Self {
         let mut events: Vec<_> = s.state().events.iter().rev().take(384).cloned().collect();
@@ -416,14 +420,7 @@ impl Frame {
                     })
             },
             feuds: s.feuds(selected),
-            chronicle: s
-                .history()
-                .chronicle
-                .iter()
-                .rev()
-                .take(10)
-                .map(|m| m.what.clone())
-                .collect(),
+            chronicle: Default::default(),
             place: {
                 let room = s.get(selected).room;
                 let name = s.storied_name(room);
@@ -531,7 +528,10 @@ impl Feed {
         crate::terrain::detail_ports(&data);
         let network = sim.roads().clone();
         let mut circles = CircleCache::default();
-        let view = Arc::new(Frame::read_cached(&sim, 0, &mut circles));
+        let mut books = crate::chronicle::BookCache::default();
+        let mut first = Frame::read_cached(&sim, 0, &mut circles);
+        first.chronicle = books.get(&sim, false);
+        let view = Arc::new(first);
         let latest = Arc::new(Mutex::new((view.clone(), data.clone())));
         let mut live_data = data.clone();
         let output = latest.clone();
@@ -598,6 +598,7 @@ impl Feed {
                 if retry || dirty || speed != 0 && published.elapsed() >= Duration::from_millis(65)
                 {
                     let mut f = Frame::read_cached(&sim, selected, &mut circles);
+                    f.chronicle = books.get(&sim, speed != 0);
                     f.speed = speed;
                     f.fraction = fraction;
                     f.achieved = if speed == 0 { 0. } else { achieved };

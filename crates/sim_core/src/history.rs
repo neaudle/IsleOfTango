@@ -148,6 +148,27 @@ impl Mark {
             },
         })
     }
+    /// A plain plural word for this kind of moment, for summaries.
+    pub fn word(self) -> &'static str {
+        match self {
+            Mark::First => "firsts",
+            Mark::Quarrel => "quarrels",
+            Mark::Mended => "reconciliations",
+            Mark::Friendship => "new friendships",
+            Mark::Gift => "gifts",
+            Mark::Festival => "festivals",
+            Mark::Birthday => "birthdays",
+            Mark::Stranded => "strandings",
+            Mark::Storm => "weather setbacks",
+            Mark::Breakdown => "breakdowns",
+            Mark::Mishap => "mishaps",
+            Mark::Refusal => "refusals",
+            Mark::Voyage => "voyages",
+            Mark::Find => "finds",
+            Mark::Tale => "tales",
+            Mark::Kindness => "kindnesses",
+        }
+    }
     /// What a season is called when this is what filled it.
     fn era(self) -> &'static str {
         match self {
@@ -382,6 +403,86 @@ pub struct Naming {
     pub now: Option<String>,
 }
 
+/// Days of summaries the ledger keeps: one island year of four seasons.
+pub const DAYS_KEEP: usize = 4 * (SEASON / 1440) as usize;
+/// The busiest residents and places a closed day keeps.
+const DAY_TOP: usize = 3;
+
+/// One island day, counted from every logged event as it is noted, so the
+/// summary survives after the events themselves leave the bounded log.
+/// Nothing here is estimated: each figure is a count of recorded events.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DayRecord {
+    pub day: u64,
+    /// The minutes of the first and last event counted this day.
+    pub first: Minute,
+    pub last: Minute,
+    /// Whether the ledger saw this day from its start. False for the day a
+    /// ledger began on (an older save resumed part way through).
+    #[serde(default)]
+    pub whole: bool,
+    pub events: u32,
+    /// Events that ended refused, hindered or failed.
+    #[serde(default)]
+    pub setbacks: u32,
+    /// Completed activities, by `Act` name.
+    #[serde(default)]
+    pub acts: BTreeMap<String, u32>,
+    /// Kilograms harvested.
+    #[serde(default)]
+    pub kg: u32,
+    /// Moments the chronicle recorded this day, by mark.
+    #[serde(default)]
+    pub marks: BTreeMap<Mark, u32>,
+    /// Events per resident, as actor; trimmed to the busiest few once the day ends.
+    #[serde(default)]
+    pub people: BTreeMap<Id, u32>,
+    /// Moments per place; trimmed to the busiest few once the day ends.
+    #[serde(default)]
+    pub places: BTreeMap<Id, u32>,
+    /// The day has ended and been trimmed.
+    #[serde(default)]
+    pub closed: bool,
+}
+impl DayRecord {
+    pub fn moments(&self) -> u32 {
+        self.marks.values().sum()
+    }
+    /// Add another day's counts to this one (for a week or season).
+    pub fn fold(&mut self, o: &DayRecord) {
+        self.events += o.events;
+        self.setbacks += o.setbacks;
+        self.kg += o.kg;
+        for (k, n) in &o.acts {
+            *self.acts.entry(k.clone()).or_default() += n;
+        }
+        for (k, n) in &o.marks {
+            *self.marks.entry(*k).or_default() += n;
+        }
+        for (k, n) in &o.people {
+            *self.people.entry(*k).or_default() += n;
+        }
+        for (k, n) in &o.places {
+            *self.places.entry(*k).or_default() += n;
+        }
+    }
+    /// The `n` largest entries of a count map, largest first, ties to the lower id.
+    pub fn top(map: &BTreeMap<Id, u32>, n: usize) -> Vec<(Id, u32)> {
+        let mut v: Vec<(Id, u32)> = map.iter().map(|(k, c)| (*k, *c)).collect();
+        v.sort_by_key(|&(k, c)| (std::cmp::Reverse(c), k));
+        v.truncate(n);
+        v
+    }
+    fn close(&mut self) {
+        if self.closed {
+            return;
+        }
+        self.closed = true;
+        self.people = Self::top(&self.people, DAY_TOP).into_iter().collect();
+        self.places = Self::top(&self.places, DAY_TOP).into_iter().collect();
+    }
+}
+
 /// The island's memory: the chronicle, and what each place, person and object has seen.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct History {
@@ -412,6 +513,9 @@ pub struct History {
     /// Moments ever recorded, including those the cap has dropped.
     #[serde(default)]
     pub total: u64,
+    /// Daily summaries, oldest first, the latest [`DAYS_KEEP`] days.
+    #[serde(default)]
+    pub days: VecDeque<DayRecord>,
 }
 
 fn keep(q: &mut VecDeque<Moment>, m: Moment) {
@@ -429,6 +533,7 @@ impl History {
     pub fn note(&mut self, e: &Event) {
         let what = format!("{}/{}", e.system, e.kind);
         self.close_seasons(e.time);
+        self.count_day(e);
         if let Payload::Postcard { thing, .. }
         | Payload::Workshop { thing, .. }
         | Payload::SledgeRefit { thing, .. } = &e.payload
@@ -525,10 +630,84 @@ impl History {
                 .or_default() += 1;
         }
         self.total += 1;
+        if let Some(day) = self.days.back_mut() {
+            *day.marks.entry(mark).or_default() += 1;
+            *day.places.entry(e.room).or_default() += 1;
+        }
         self.chronicle.push_back(m);
         if self.chronicle.len() > CHRONICLE_CAP {
             self.chronicle.pop_front();
         }
+    }
+    /// Count one event into its day's summary, opening (and closing) days as
+    /// the clock passes them. Quiet days with no events still get a record.
+    fn count_day(&mut self, e: &Event) {
+        let day = e.time / 1440;
+        match self.days.back().map(|d| d.day) {
+            None => {
+                // A ledger that starts with the island sees its first day whole;
+                // one that starts on a resumed older save does not.
+                let whole = self.total == 0 && self.chronicle.is_empty();
+                self.days.push_back(DayRecord {
+                    day,
+                    first: e.time,
+                    last: e.time,
+                    whole,
+                    ..Default::default()
+                });
+            }
+            Some(last) if last < day => {
+                if let Some(d) = self.days.back_mut() {
+                    d.close();
+                }
+                // Skip straight past days older than the ledger would keep.
+                let from = (last + 1).max(day.saturating_sub(DAYS_KEEP as u64 - 1));
+                for quiet in from..day {
+                    self.days.push_back(DayRecord {
+                        day: quiet,
+                        first: quiet * 1440,
+                        last: quiet * 1440,
+                        whole: true,
+                        closed: true,
+                        ..Default::default()
+                    });
+                }
+                self.days.push_back(DayRecord {
+                    day,
+                    first: e.time,
+                    last: e.time,
+                    whole: true,
+                    ..Default::default()
+                });
+                while self.days.len() > DAYS_KEEP {
+                    self.days.pop_front();
+                }
+            }
+            _ => {}
+        }
+        let Some(d) = self.days.back_mut().filter(|d| d.day == day) else {
+            return;
+        };
+        d.last = d.last.max(e.time);
+        d.events += 1;
+        if e.outcome != Outcome::Fine {
+            d.setbacks += 1;
+        }
+        *d.people.entry(e.actor).or_default() += 1;
+        match (e.system.as_str(), e.kind.as_str(), &e.payload) {
+            ("activity", "complete", Payload::Activity { act, .. }) => {
+                *d.acts.entry(format!("{act:?}")).or_default() += 1
+            }
+            ("resources", "harvest", Payload::Harvest { kg, .. }) => d.kg += *kg as u32,
+            _ => {}
+        }
+    }
+    /// The day ledger's record of one island day, if it is still kept.
+    pub fn day(&self, day: u64) -> Option<&DayRecord> {
+        let first = self.days.front()?.day;
+        self.days
+            .get(day.checked_sub(first)? as usize)
+            .filter(|d| d.day == day)
     }
     /// Hold a place's nickname up against its current character. A name stands
     /// while its own trait is still alive here and is not outweighed two to one
@@ -734,6 +913,28 @@ impl Sim {
             None => plain.to_string(),
         }
     }
+    /// One moment as a plain sentence, without its time: "Eva Holt and Ari
+    /// Sand became friends at the Harbor Inn".
+    pub fn sentence(&self, m: &Moment) -> String {
+        let who = |i: Id| {
+            self.s
+                .data
+                .people
+                .get(i)
+                .map_or("someone", |p| p.name.as_str())
+                .to_string()
+        };
+        let b = m.peer.map_or("a neighbour".to_string(), who);
+        let line = m
+            .mark
+            .phrase()
+            .replace("{a}", &who(m.actor))
+            .replace("{b}", &b)
+            .replace("{at}", &self.storied_name(m.room));
+        let mut c = line.chars();
+        c.next()
+            .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+    }
     /// One moment in the chronicle's own words.
     pub fn tell(&self, m: &Moment) -> String {
         let who = |i: Id| {
@@ -876,6 +1077,44 @@ mod tests {
                 h.note(&ev(*id, d * DAY + 600, room, system, kind));
             }
         }
+    }
+
+    #[test]
+    fn island_chronicle_day_ledger_counts_every_event_and_stays_bounded() {
+        let mut h = History::default();
+        let mut id = 0;
+        let mut log = |h: &mut History, t: Minute, actor: Id, system: &str, kind: &str| {
+            id += 1;
+            let mut e = ev(id, t, 7, system, kind);
+            e.actor = actor;
+            h.note(&e);
+        };
+        for actor in 0..6 {
+            for _ in 0..=actor {
+                log(&mut h, 600, actor, "work", "shift");
+            }
+        }
+        log(&mut h, 700, 1, "social", "friends");
+        log(&mut h, DAY + 60, 2, "social", "quarrel");
+        // Day 2 passes with nothing logged; day 3 has one event.
+        log(&mut h, 3 * DAY + 5, 0, "work", "shift");
+        let days: Vec<u64> = h.days.iter().map(|d| d.day).collect();
+        assert_eq!(days, [0, 1, 2, 3]);
+        let d0 = h.day(0).unwrap();
+        assert!(d0.whole && d0.closed);
+        assert_eq!(d0.events, 22);
+        assert_eq!(d0.marks.get(&Mark::Friendship), Some(&1));
+        // Closed days keep only the busiest few, busiest first.
+        assert_eq!(DayRecord::top(&d0.people, 9), [(5, 6), (4, 5), (3, 4)]);
+        assert_eq!(h.day(1).unwrap().moments(), 1);
+        assert_eq!(h.day(2).unwrap().events, 0);
+        assert!(!h.day(3).unwrap().closed, "today is still open");
+        // A long run keeps only the latest year of days.
+        log(&mut h, 500 * DAY, 0, "work", "shift");
+        assert_eq!(h.days.len(), DAYS_KEEP);
+        assert_eq!(h.days.back().unwrap().day, 500);
+        assert_eq!(h.days.front().unwrap().day, 500 + 1 - DAYS_KEEP as u64);
+        assert!(h.day(3).is_none());
     }
 
     #[test]

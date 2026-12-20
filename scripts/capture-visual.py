@@ -59,6 +59,12 @@ SCENES = {
     # Seed 42's first shared favor (about 08:01): live, then after it ends.
     "news-now": (42, 490, ["--capture-news", "--news-show", "now"], "news.png"),
     "news-then": (42, 520, ["--capture-news", "--news-show", "then"], "news.png"),
+    # The island chronicle after eight days: a finished week, the week under
+    # way and its notable moments; the latest finished day; and the overview
+    # while the island runs at Max (crates/sim_preview/src/observer/chronicle.rs).
+    "chronicle": (42, 12000, ["--capture-chronicle"], "chronicle.png"),
+    "chronicle-day": (42, 12000, ["--capture-chronicle", "--chronicle-day"], "chronicle.png"),
+    "chronicle-max": (42, 12000, ["--capture-chronicle", "--chronicle-max"], "chronicle.png"),
     "house": (42, 5100, ["--capture-building", "home", "3", "110", "0.7"], "town.png"),
     # The same home as `house`, close enough (span under 45) that the preview
     # hides the roof, so the furniture inside shows.

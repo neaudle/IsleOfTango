@@ -6,6 +6,7 @@ mod bridge;
 mod cast;
 mod cast_data;
 mod cc0;
+mod chronicle;
 mod exterior;
 mod feedback;
 mod ferry;
@@ -1064,6 +1065,46 @@ fn capture(
             if *frame == 80 {
                 exit.write(AppExit::Success);
             }
+        }
+    }
+    // `--capture-chronicle` opens the island chronicle and shoots it, on its
+    // overview or (with `--chronicle-day`) the latest whole day, paused or
+    // (with `--chronicle-max`) while the island runs at Max.
+    if args.iter().any(|s| s == "--capture-chronicle") {
+        if *frame == 1 {
+            watch.news = false;
+            v.inspect = false;
+            let book = &feed.view.chronicle;
+            if args.iter().any(|s| s == "--chronicle-day") {
+                let today = feed.view.minute / chronicle::DAY;
+                match (0..today).rev().find(|d| book.day(*d).is_some()) {
+                    Some(day) => watch.chronicle.open_page(chronicle::Page::Day(day)),
+                    None => {
+                        eprintln!("--chronicle-day found no finished day to show");
+                        exit.write(AppExit::error());
+                        return;
+                    }
+                }
+            } else {
+                watch.chronicle.open = true;
+            }
+            println!(
+                "Chronicle at minute {}: {} moments, {} seasons",
+                feed.view.minute,
+                book.total,
+                book.seasons.len()
+            );
+            if args.iter().any(|s| s == "--chronicle-max") {
+                let _ = feed.input.try_send(Cmd::Rate(u32::MAX));
+            }
+        }
+        if *frame == 60 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/chronicle.png"));
+        }
+        if *frame == 90 {
+            exit.write(AppExit::Success);
         }
     }
     if *frame == 1 && args.iter().any(|s| s == "--pip") {

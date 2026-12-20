@@ -950,7 +950,10 @@ pub fn panel(
                 }
                 {
                     let on = &mut watch.news;
-                    ui.toggle_value(on, "News");
+                    ui.toggle_value(on, "News")
+                        .on_hover_text("What is happening on the island now");
+                    ui.toggle_value(&mut watch.chronicle.open, "Chronicle")
+                        .on_hover_text("The island's history by season, week and day");
                     ui.toggle_value(&mut watch.pip, "Follow view");
                 }
                 ui.toggle_value(&mut v.atmosphere, "World light")
@@ -1952,7 +1955,18 @@ ui.collapsing("Carried meals", |ui| {
 });
 if !f.feuds.is_empty(){ui.colored_label(GOLD,format!("Feuding with {}",f.feuds.iter().filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
 if f.circle.len()>1{ui.label(format!("Circle of {}: {}",f.circle.len(),f.circle.iter().filter(|&&k|k!=i).take(6).filter_map(|&k|d.people.get(k)).map(|q|q.name.as_str()).collect::<Vec<_>>().join(", ")));}
-ui.collapsing("Island chronicle",|ui|{if f.chronicle.is_empty(){ui.weak("Nothing storied yet");}for line in &f.chronicle{ui.label(line);}});
+{
+    // The island's history lives in the Chronicle window; link to this resident's part of it.
+    let moments = f.chronicle.of_person(i).len();
+    let label = match moments {
+        0 => format!("Chronicle: nothing about {} yet", p.name),
+        1 => format!("Chronicle: 1 moment with {}", p.name),
+        n => format!("Chronicle: {n} moments with {}", p.name),
+    };
+    if ui.link(label).on_hover_text("Open the island chronicle at this resident").clicked() {
+        watch.chronicle.open_person(i);
+    }
+}
 ui.collapsing("Memories",|ui|{for (id,note) in a.memories.iter().rev(){ui.label(format!("#{id} {note}"));}});
 ui.collapsing("Relationships",|ui|{for (&j,b) in &a.bonds{if ui.link(format!("{}   trust {:+}   met {}",d.people[j].name,b.trust,b.familiar)).clicked(){select(v,feed,j)}}});
 ui.collapsing("Recent events", |ui| {
