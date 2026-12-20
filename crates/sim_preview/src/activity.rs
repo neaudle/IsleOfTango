@@ -227,6 +227,20 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
             return Some((at, heading, false));
         }
     }
+    if let Some(chore) = a.chore
+        && d.chores[chore].kind == "straighten"
+        && crate::interior::home_door(d, a.room)
+    {
+        // Straightening the cupboard is done standing at its open shelves.
+        let room = &d.rooms[a.room];
+        let size = Vec2::new(room.width as f32, room.depth as f32);
+        let (shelf, front) = crate::furniture::home_shelf(size);
+        let q = crate::scene::facing(d, a.room);
+        let at = center(room) + q * Vec3::new(shelf.x + front.x, 0., shelf.y + front.y);
+        let toward = q * Vec3::new(-front.x, 0., -front.y);
+        let heading = f64::from(std::f32::consts::FRAC_PI_2 - toward.x.atan2(toward.z));
+        return Some((at, heading, false));
+    }
     if !at_station(d, a) {
         return None;
     }
@@ -488,6 +502,8 @@ fn seated_pastime(d: &Content, a: &Pose) -> bool {
     !r.beds.is_empty()
         && match a.act {
             Act::Eat => true,
+            // A keepsake is shown sitting down at the table.
+            Act::Personal if a.chore.is_some_and(|k| d.chores[k].kind == "keepsake") => true,
             Act::Personal => a.hobby.is_some_and(|h| {
                 let h = d.hobby(h);
                 h.indoor && matches!(h.domain.as_str(), "mind" | "craft")
@@ -632,4 +648,26 @@ fn sunbeam_watch_and_stride_keep_tools_and_footfall_consistent() {
         let toe_y = 1.16 * (1.0 - angle.cos()) - 0.40 * angle.sin();
         assert!(toe_y + sunbeam_step_lift(angle) >= -1e-6);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn seed_42_eva_straightens_the_cupboard_standing_at_its_shelf() {
+    // Day 3, 12:20: Eva Holt's idle hour at home is the dusty cupboard
+    // (`chores/pottering.rs`), the `resident-pottering` capture scene.
+    let feed = Feed::at(42, 5060);
+    let d = &feed.data;
+    let eva = d.people.iter().position(|p| p.name == "Eva Holt").unwrap();
+    let a = &feed.view.poses[eva];
+    let chore = a.chore.expect("a chore in hand");
+    assert_eq!(d.chores[chore].kind, "straighten");
+    assert_eq!(a.room, d.people[eva].home);
+    let (at, _, walking) = station(&feed, eva).expect("stood at the shelf");
+    assert!(!walking);
+    let room = &d.rooms[a.room];
+    let size = Vec2::new(room.width as f32, room.depth as f32);
+    let (shelf, front) = crate::furniture::home_shelf(size);
+    let q = crate::scene::facing(d, a.room);
+    let expected = center(room) + q * Vec3::new(shelf.x + front.x, 0., shelf.y + front.y);
+    assert!((at - expected).length() < 0.01, "{at} vs {expected}");
 }

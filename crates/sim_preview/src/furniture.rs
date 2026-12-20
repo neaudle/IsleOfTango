@@ -60,6 +60,13 @@ pub fn home_table(size: Vec2) -> Vec2 {
     Vec2::new(-size.x * 0.12, size.y / 2. - 5.)
 }
 
+/// The household cupboard shelf on a home's right-hand wall: where it
+/// stands and the way its open front faces. Straightening the cupboard is
+/// done standing at it (`activity::station`).
+pub fn home_shelf(size: Vec2) -> (Vec2, Vec2) {
+    (Vec2::new(size.x / 2. - 1.05, 1.5), Vec2::NEG_X)
+}
+
 pub struct HomeFixture {
     pub model: &'static str,
     pub pose: Transform,
@@ -103,7 +110,8 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 put(Bed, Vec2::new(bx as f32, bz as f32), Vec2::Y);
             }
             put(Stove, Vec2::new(x - 1.55, -z + 1.38), Vec2::Y);
-            put(Shelf, Vec2::new(x - 1.05, 1.5), Vec2::NEG_X);
+            let (shelf, front) = home_shelf(size);
+            put(Shelf, shelf, front);
             let table = home_table(size);
             put(Table(3.2), table, Vec2::Y);
             for (dx, dz) in STOOLS {

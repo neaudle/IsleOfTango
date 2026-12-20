@@ -436,10 +436,10 @@ impl Provider for Leisure {
                 .max(0) as i32;
             out.add(Need::Play, Personal, room, idle + appeal, None);
             if room != gather {
-                out.add(need(gather), Personal, gather, idle, None);
+                hour_at(sim, cx, out, need(gather), gather, idle);
             }
         } else {
-            out.add(need(gather), Personal, gather, idle, None);
+            hour_at(sim, cx, out, need(gather), gather, idle);
         }
         // A gale blowing at dusk makes people want company.
         if sim.weather().wind_kmh >= 45
@@ -457,6 +457,21 @@ impl Provider for Leisure {
                 None,
             );
         }
+    }
+}
+
+/// An hour at the gathering room, or at home. At home the resident picks
+/// something of the household to potter at (`chores/pottering.rs`), when
+/// anything is worth it. It fills the hour the plain idle hour would have,
+/// so it changes what the hour is, not whether it is chosen.
+fn hour_at(sim: &Sim, cx: &Ctx, out: &mut Offers, need: Need, room: Id, score: i32) {
+    let potter = (room == cx.p.home)
+        .then(|| sim.potter_choice(cx.i))
+        .flatten();
+    let o = out.add(need, Personal, room, score, None);
+    if let Some(pt) = potter {
+        o.chore = Some(pt.chore);
+        o.peer = pt.peer;
     }
 }
 

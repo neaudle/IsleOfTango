@@ -1,0 +1,12 @@
+key = "straighten-cupboard"
+name = "Straighten the cupboard"
+verb = "straightening the cupboard"
+line = "straightened the cupboard"
+kind = "straighten"
+venue = "home"
+minutes = 20
+domain = "craft"
+wear = 0
+dirt = -6
+mood = 0
+from = 420

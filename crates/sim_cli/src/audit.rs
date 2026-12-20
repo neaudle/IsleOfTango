@@ -5,8 +5,10 @@ use std::collections::BTreeMap;
 
 // The kernel ring retains the last 4,096 events, so a consumer that reads every
 // event has to advance in a chunk that stays inside that window at any roster size.
+// Six hours fit the 89 authored residents; the default roster is three times
+// that, so it advances two hours at a time.
 pub(super) fn audit_chunk(people: usize) -> u64 {
-    (360 * VILLAGE as u64 / people.max(1) as u64).clamp(1, 360)
+    (120 * VILLAGE as u64 / people.max(1) as u64).clamp(1, 360)
 }
 fn pairs(counts: &BTreeMap<String, u64>) -> String {
     let text: Vec<_> = counts

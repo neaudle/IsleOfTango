@@ -39,7 +39,10 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
             if let Some(e) = o.errand.and_then(|k| d.errands.get(k)) {
                 format!("{} {at}", e.name)
             } else if let Some(c) = o.chore.and_then(|k| d.chores.get(k)) {
-                format!("{} {at}", c.name)
+                match (c.kind.as_str(), peer) {
+                    ("keepsake", Some(n)) => format!("show {n} a keepsake {at}"),
+                    _ => format!("{} {at}", c.name),
+                }
             } else if let Some(n) = peer {
                 format!("go back to {room} to see {n}")
             } else if o.to == p.home {
@@ -175,19 +178,30 @@ pub fn act_word(act: Act) -> &'static str {
 }
 
 /// Name the activity actually in progress, not the resident's next plan.
-fn live_activity<'a>(d: &'a Content, a: &Agent) -> &'a str {
+fn live_activity(d: &Content, a: &Agent) -> String {
     if a.act == Act::Personal {
         if let Some(chore) = a.chore_run.and_then(|k| d.chores.get(k)) {
-            return &chore.verb;
+            // A keepsake is shown to someone: say who.
+            if chore.kind == "keepsake"
+                && let Some(j) = a.task.as_ref().and_then(|t| t.with)
+                && let Some(q) = d.people.get(j)
+            {
+                return format!("Showing {} a keepsake", q.name);
+            }
+            let mut verb = chore.verb.chars();
+            return verb
+                .next()
+                .map(|c| c.to_uppercase().chain(verb).collect())
+                .unwrap_or_default();
         }
         if let Some(errand) = a.errand.and_then(|k| d.errands.get(k)) {
-            return &errand.name;
+            return errand.name.clone();
         }
         if let Some(hobby) = a.session.and_then(|k| d.hobby_list.get(k)) {
-            return &hobby.name;
+            return hobby.name.clone();
         }
     }
-    act_word(a.act)
+    act_word(a.act).into()
 }
 
 /// The progress bar times this leg or activity, not the whole outing. A
@@ -350,6 +364,28 @@ fn inspector_at_home_personal_is_potter_not_rest() {
 }
 
 #[test]
+fn inspector_home_pottering_names_the_household_thing_and_the_housemate() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let d = &sim.state().data;
+    let home = d.people[0].home;
+    let chore = |kind: &str| d.chores.iter().position(|c| c.kind == kind);
+    let straighten = Plan {
+        chore: chore("straighten"),
+        ..plan(Act::Personal, home)
+    };
+    assert_eq!(phrase(d, 0, &straighten), "Straighten the cupboard at home");
+    let show = Plan {
+        chore: chore("keepsake"),
+        peer: Some(1),
+        ..plan(Act::Personal, home)
+    };
+    assert_eq!(
+        phrase(d, 0, &show),
+        format!("show {} a keepsake at home", d.people[1].name)
+    );
+}
+
+#[test]
 fn favorite_meal_caption_names_the_taken_dish_not_an_unavailable_favorite() {
     let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let d = &sim.state().data;
@@ -407,7 +443,28 @@ fn inspector_progress_names_ongoing_work_at_its_location() {
     assert!(progress_label(d, &a, None, 12).starts_with(&d.errands[0].name));
     a.errand = None;
     a.chore_run = Some(0);
-    assert!(progress_label(d, &a, None, 12).starts_with(&d.chores[0].verb));
+    assert!(
+        progress_label(d, &a, None, 12)
+            .to_lowercase()
+            .starts_with(&d.chores[0].verb)
+    );
+    let keepsake = d.chores.iter().position(|c| c.kind == "keepsake").unwrap();
+    a.chore_run = Some(keepsake);
+    a.task = Some(sim_core::Task {
+        chore: keepsake,
+        room: a.room,
+        done: 0,
+        started: 0,
+        tools: vec![],
+        with: Some(1),
+        broken: 0,
+        cause: 0,
+    });
+    assert!(
+        progress_label(d, &a, None, 12)
+            .starts_with(&format!("Showing {} a keepsake", d.people[1].name))
+    );
+    a.task = None;
     a.chore_run = None;
     a.session = Some(0);
     assert!(progress_label(d, &a, None, 12).starts_with(&d.hobby_list[0].name));

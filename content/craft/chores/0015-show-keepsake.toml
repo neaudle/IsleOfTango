@@ -1,0 +1,11 @@
+key = "show-keepsake"
+name = "Show a keepsake"
+verb = "showing a keepsake"
+line = "showed a keepsake"
+kind = "keepsake"
+venue = "home"
+minutes = 15
+domain = "social"
+wear = 0
+mood = 0
+from = 420

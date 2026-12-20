@@ -231,7 +231,20 @@ impl Follow {
             ("utility", "choose", Payload::Decision(plan)) => {
                 day.decisions += 1;
                 let peer = plan.peer.map(|p| Self::name(sim, p));
-                let head = deed(plan.act, &Self::place(sim, plan.to), peer.as_deref());
+                let place = Self::place(sim, plan.to);
+                // Pottering at home names what they set about.
+                let potter = plan
+                    .chore
+                    .filter(|&k| sim.is_potter(k))
+                    .map(|k| &sim.s.data.chores[k]);
+                let head = match potter {
+                    Some(c) if c.kind == "keepsake" => format!(
+                        "pottered at {place}: set about showing {} a keepsake",
+                        peer.as_deref().unwrap_or("a housemate")
+                    ),
+                    Some(c) => format!("pottered at {place}: set about {}", c.verb),
+                    None => deed(plan.act, &place, peer.as_deref()),
+                };
                 let why = plan.why.as_ref().map(reasoning).unwrap_or_default();
                 if let Some(r) = &plan.why {
                     *day.needs
@@ -436,6 +449,23 @@ impl Follow {
                 deed(g.act, &Self::place(sim, g.to), None),
                 hm(g.since),
                 g.steps
+            ));
+        }
+        if a.act == Act::Personal
+            && let Some(k) = a.chore_run
+        {
+            let c = &sim.state().data.chores[k];
+            let to = a
+                .task
+                .as_ref()
+                .and_then(|t| t.with)
+                .filter(|_| c.kind == "keepsake")
+                .map(|j| format!(" to {}", Self::name(sim, j)))
+                .unwrap_or_default();
+            out.push_str(&format!(
+                "Doing now: {}{to}, {} min left.\n",
+                c.verb,
+                a.end.saturating_sub(sim.state().clock.now)
             ));
         }
         if !a.agenda.is_empty() {

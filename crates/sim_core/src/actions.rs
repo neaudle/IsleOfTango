@@ -67,6 +67,13 @@ impl Sim {
         a.activity_reason = None;
         a.target = target;
     }
+    /// How long an hour of their own in a room runs: the pastime's minutes
+    /// when the pastime is here, else an hour and five.
+    pub(super) fn idle_hour_minutes(&self, i: Id, to: Id) -> u64 {
+        self.leisure_offer(i)
+            .filter(|(_, room, _, _)| *room == to)
+            .map_or(65, |(_, _, minutes, _)| minutes.clamp(45, 240) as u64)
+    }
     pub(super) fn counter_dish(&self, i: Id, counter: Id) -> Option<Id> {
         let menu = &self.s.data.objects[counter].resolved_meals;
         if menu.is_empty() {
@@ -784,10 +791,7 @@ impl Sim {
                 self.share_packed_serving(i);
                 self.s.data.errands[k].minutes
             }
-            Personal => self
-                .leisure_offer(i)
-                .filter(|(_, room, _, _)| *room == to)
-                .map_or(65, |(_, _, minutes, _)| minutes.clamp(45, 240) as u64),
+            Personal => self.idle_hour_minutes(i, to),
             Eat => {
                 if plan.packed.is_some() || self.s.data.index.counters[here].is_none() {
                     // Legacy v3 plans for home meals have no item ID.

@@ -25,6 +25,7 @@
 use super::*;
 
 mod lending;
+mod pottering;
 mod shopping;
 
 /// Minutes after which an unfinished task is given up.
@@ -241,8 +242,7 @@ impl Sim {
                     self.s.data.people[i].name, chore.verb, left
                 ),
             );
-            self.edit(i).chore_run = Some(k);
-            return self.start(i, Personal, here, left);
+            return self.run_chore(i, k, here, left);
         }
         if self.get(i).task.is_some() {
             return self.fail_chore(i, k, "another chore is unfinished", None);
@@ -266,6 +266,15 @@ impl Sim {
                 }
             }
         }
+        // A keepsake is shown to the housemate the resident came home for.
+        let shown_to = if chore.kind == "keepsake" {
+            match self.begin_keepsake(i, k, plan.peer) {
+                Some(j) => Some(j),
+                None => return,
+            }
+        } else {
+            None
+        };
         // The equipment it needs, one for each function.
         let mut tools = vec![];
         for f in &chore.needs {
@@ -315,8 +324,14 @@ impl Sim {
             .iter()
             .map(|&t| self.things.name(t))
             .collect::<Vec<_>>();
-        let mut minutes = chore.minutes;
-        let mut helper = None;
+        // Pottering fills the idle hour it was chosen for, as long as the
+        // plain hour at home would have run.
+        let mut minutes = if self.is_potter(k) {
+            self.idle_hour_minutes(i, here).max(chore.minutes)
+        } else {
+            chore.minutes
+        };
+        let mut helper = shown_to;
         if chore.crew {
             helper = self.find_helper(i, here);
             if let Some(j) = helper {
@@ -325,9 +340,15 @@ impl Sim {
             }
         }
         let detail = format!(
-            "{} is {}{}{}",
+            "{} is {}{}{}{}",
             self.s.data.people[i].name,
             chore.verb,
+            // Pottering says what moved them to it.
+            if self.is_potter(k) {
+                self.potter_motive(i, k, shown_to)
+            } else {
+                String::new()
+            },
             if with.is_empty() {
                 String::new()
             } else {
@@ -350,8 +371,20 @@ impl Sim {
             broken: 0,
             cause,
         });
-        self.edit(i).chore_run = Some(k);
-        self.start(i, Personal, here, minutes.max(1));
+        self.run_chore(i, k, here, minutes.max(1));
+    }
+
+    /// The chore's minutes begin now, in place of whatever was running: a
+    /// chore already under way is broken off first, never the new one.
+    fn run_chore(&mut self, i: Id, k: Id, here: Id, minutes: u64) {
+        let now = self.s.clock.now;
+        if self.get(i).chore_run.is_some() && self.get(i).end > now {
+            self.break_off(i);
+        }
+        let a = self.edit(i);
+        a.end = a.end.min(now);
+        a.chore_run = Some(k);
+        self.start(i, Personal, here, minutes);
     }
 
     fn log_chore(
@@ -466,11 +499,24 @@ impl Sim {
             with = t.with;
         }
         self.s.stats.chores_broken += 1;
+        // Pottering is a pastime: broken off, it is simply let go. Nothing
+        // was moved yet, and there is nothing left to take up.
+        let potter = self.is_potter(k);
+        if potter {
+            self.edit(i).task = None;
+        }
         let c = &self.s.data.chores[k];
-        let note = format!(
-            "{} broke off {} after {done} of {} minutes",
-            self.s.data.people[i].name, c.verb, c.minutes
-        );
+        let note = if potter {
+            format!(
+                "{} broke off {} after {done} minutes and let it go",
+                self.s.data.people[i].name, c.verb
+            )
+        } else {
+            format!(
+                "{} broke off {} after {done} of {} minutes",
+                self.s.data.people[i].name, c.verb, c.minutes
+            )
+        };
         self.log_chore(i, k, ChoreStage::Broken, done, with, note);
     }
 
@@ -545,6 +591,8 @@ impl Sim {
             "shop" => result = self.shop(i, &chore),
             "mend" => result = self.mend_worn(i, &chore, &task),
             "maintain" => result = self.maintain_worn(i, &chore, &task),
+            "straighten" => result = self.settle_straighten(i),
+            "keepsake" => result = self.settle_keepsake(i, task.with),
             "retrieve" => {
                 let mut got = vec![];
                 for (t, room) in self.strays(i) {
@@ -584,7 +632,7 @@ impl Sim {
         self.s.stats.chores_done += 1;
         self.s.stats.completed += 0;
         let with = task.with;
-        let told = match with {
+        let told = match with.filter(|_| chore.kind != "keepsake") {
             Some(j) => format!("{who} and {} {result}", self.s.data.people[j].name),
             None => format!("{who} {result}"),
         };
