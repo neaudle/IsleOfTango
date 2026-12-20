@@ -6,7 +6,7 @@ use sim_core::{Act, Event, Payload};
 
 type StoryLink<'a> = ((u8, u64), &'a Event, Target, usize);
 
-pub(super) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
+pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
     let (d, frame) = (&feed.data, &feed.view);
     let mut next = None;
     let mut rooms = Vec::new();

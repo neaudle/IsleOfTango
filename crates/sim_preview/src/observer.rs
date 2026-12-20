@@ -21,7 +21,7 @@ pub(crate) mod power_story;
 mod road_story;
 mod salt_story;
 mod shot;
-mod watch_now;
+pub(crate) mod watch_now;
 mod watchlist;
 
 /// The news feed's headlines for these events, as the panel words them.

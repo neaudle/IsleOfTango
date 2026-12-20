@@ -815,7 +815,12 @@ fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
                 }
             });
             if let Some(holder) = holder {
-                ui.label(format!("Held by {}", d.people[holder].name));
+                let status = if matches!(thing.place, Place::Stored(_)) {
+                    "Stowed with"
+                } else {
+                    "Carried by"
+                };
+                ui.label(format!("{status} {}", d.people[holder].name));
             }
             let location = match thing.place {
                 Place::Room(room) => d.rooms[room].name.clone(),

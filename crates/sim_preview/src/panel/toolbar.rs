@@ -69,6 +69,21 @@ fn speed_menu(ui: &mut egui::Ui, feed: &Feed) {
     .on_hover_text("Simulation speed (keys 1 to 9)");
 }
 
+fn watch_now_menu(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    ui.menu_button("Watch now", |ui| {
+        if let Some(target) = observer::watch_now::links(ui, feed) {
+            crate::navigation::go(
+                v,
+                feed,
+                watch,
+                finder::destination(target, finder::Action::Follow),
+                crate::navigation::Source::WatchActivity,
+            );
+            ui.close();
+        }
+    });
+}
+
 /// The compact Watch layout: one row that still reaches Find, the chart and
 /// Island life without switching layouts.
 pub(super) fn watch_bar(
@@ -91,6 +106,7 @@ pub(super) fn watch_bar(
         finder::button(ui, v);
         chart_button(ui, v);
         group(ui, "WATCH");
+        watch_now_menu(ui, v, feed, watch);
         watch.island_life_button(ui);
     });
 }
@@ -128,6 +144,7 @@ pub(super) fn inspect_bar(
         chart_button(ui, v);
 
         group(ui, "WATCH");
+        watch_now_menu(ui, v, feed, watch);
         busiest_menu(ui, v, feed);
         watch.island_life_button(ui);
         ui.toggle_value(&mut watch.news, "News")

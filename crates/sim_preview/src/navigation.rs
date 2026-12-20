@@ -149,7 +149,12 @@ pub(crate) fn go(
         if watching {
             v.inspect = false;
             v.atlas = false;
-            v.floor = usize::from(v.aim.y > 1.);
+            let aim = if v.follow {
+                crate::location(feed, v.selected)
+            } else {
+                v.aim
+            };
+            v.floor = usize::from(aim.y > 1.);
         }
     });
 }

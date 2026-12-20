@@ -55,6 +55,15 @@ enum ResultTarget {
     Object(u32),
 }
 
+fn object_target(feed: &Feed, thing: &sim_core::ThingRecord) -> Option<Target> {
+    use crate::chronicle::{Target as StoryTarget, storied::current_target};
+    match current_target(&feed.data, thing.place, None)? {
+        StoryTarget::Resident(id) => Some(Target::Resident(id)),
+        StoryTarget::Place(id) => Some(Target::Place(id)),
+        _ => None,
+    }
+}
+
 const MAX_RESULTS: usize = 64;
 
 struct Match<'a> {
@@ -182,11 +191,18 @@ fn matches<'a>(feed: &'a Feed, query: &str) -> Vec<Match<'a>> {
         );
     }
     for thing in feed.view.storied_objects.iter().chain(&feed.view.vessels) {
-        use crate::chronicle::{Target as StoryTarget, storied::current_target};
-        let location = match current_target(d, thing.place, thing.user) {
-            Some(StoryTarget::Resident(id)) => format!("With {}", d.people[id].name),
-            Some(StoryTarget::Place(id)) => format!("At {}", d.rooms[id].name),
-            _ => "See whereabouts".into(),
+        let location = match object_target(feed, thing) {
+            Some(Target::Resident(id)) => match thing.place {
+                sim_core::Place::Stored(container) => {
+                    format!(
+                        "Stowed in {} · with {}",
+                        d.containers[container].name, d.people[id].name
+                    )
+                }
+                _ => format!("With {}", d.people[id].name),
+            },
+            Some(Target::Place(id)) => format!("At {}", d.rooms[id].name),
+            None => "Current location unavailable".into(),
         };
         let class = &d.thing_kinds[thing.kind].class;
         let item = thing.item.map_or("", |id| d.items[id].name.as_str());
@@ -276,9 +292,7 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
                     state.row = state.row.saturating_sub(1);
                 }
                 if !state.query.trim().is_empty() {
-                    history = ui
-                        .button("Find recorded occurrences in Chronicle")
-                        .clicked();
+                    history = ui.button("Search past events").clicked();
                 }
                 if results.is_empty() {
                     ui.weak(if state.query.trim().is_empty() {
@@ -311,7 +325,7 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
                 ui.horizontal_wrapped(|ui| {
                     let inspect = match target {
                         ResultTarget::Live(_) => "Inspect",
-                        ResultTarget::Object(_) => "Open object in Chronicle",
+                        ResultTarget::Object(_) => "Object history",
                     };
                     if ui
                         .button(inspect)
@@ -321,7 +335,18 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
                     {
                         chosen = Some((target, Action::Inspect));
                     }
-                    if matches!(target, ResultTarget::Live(_)) && ui.button("Locate").clicked() {
+                    let can_locate = match target {
+                        ResultTarget::Live(_) => true,
+                        ResultTarget::Object(serial) => feed
+                            .view
+                            .story_object(serial)
+                            .and_then(|thing| object_target(feed, thing))
+                            .is_some(),
+                    };
+                    if ui
+                        .add_enabled(can_locate, egui::Button::new("Locate"))
+                        .clicked()
+                    {
                         chosen = Some((target, Action::Locate));
                     }
                     if matches!(target, ResultTarget::Live(Target::Resident(_)))
@@ -339,11 +364,16 @@ pub(crate) fn show(ctx: &Context, v: &mut View, feed: &Feed, watch: &mut Watch) 
     let destination = if history {
         Some(Destination::ChronicleSearch(state.query.trim().to_owned()))
     } else {
-        chosen.map(|(target, action)| match target {
-            ResultTarget::Live(target) => destination(target, action),
-            ResultTarget::Object(serial) => {
-                Destination::Chronicle(crate::chronicle::Page::Object(serial))
-            }
+        chosen.and_then(|(target, action)| match target {
+            ResultTarget::Live(target) => Some(destination(target, action)),
+            ResultTarget::Object(serial) if matches!(action, Action::Locate) => feed
+                .view
+                .story_object(serial)
+                .and_then(|thing| object_target(feed, thing))
+                .map(|target| destination(target, action)),
+            ResultTarget::Object(serial) => Some(Destination::Chronicle(
+                crate::chronicle::Page::Object(serial),
+            )),
         })
     };
     if let Some(destination) = destination {
