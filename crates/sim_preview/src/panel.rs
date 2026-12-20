@@ -2156,6 +2156,25 @@ fn object_history_link(
     }
 }
 
+/// Pins or unpins the inspected subject without opening News.
+fn watch_toggle(ui: &mut egui::Ui, watch: &mut observer::Watch, pin: finder::Target) {
+    let (list, id) = match pin {
+        finder::Target::Resident(i) => (&mut watch.marks, i),
+        finder::Target::Place(j) => (&mut watch.rooms, j),
+    };
+    let on = list.contains(&id);
+    if ui
+        .small_button(if on { "★ Unwatch" } else { "★ Watch" })
+        .clicked()
+    {
+        if on {
+            list.retain(|&m| m != id)
+        } else {
+            list.push(id)
+        }
+    }
+}
+
 fn inspect(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
     let d = &feed.data;
     let f = &feed.view;
@@ -2178,6 +2197,7 @@ let room = match v.peek {
 };
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
+watch_toggle(ui, watch, finder::Target::Place(j));
 place_service(ui, feed, j);
 place_account(ui, feed, j, v.selected);
 observer::island_life::inspector(ui, watch, feed, v, finder::Target::Place(j));
@@ -2376,6 +2396,7 @@ return}
 let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
 ui.heading(&p.name);
+watch_toggle(ui, watch, finder::Target::Resident(i));
 resident_family(ui, v, feed, i);
 if !p.is_active() {
     ui.label("Inactive resident");
