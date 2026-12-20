@@ -1,9 +1,8 @@
 //! Food on the counter: each eating house's counter shows a row of dishes,
 //! one for every twelve meals the kernel holds in that service's stock, up to
-//! eight. A bare counter means the shelf really is empty, so shortages can be
-//! read from across the room.
+//! eight. As stock falls below twelve portions, the counter clears.
 use crate::{bridge::*, scene::center};
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::prelude::*;
 
 const DISHES: usize = 8;
 const PER_DISH: usize = 12;
@@ -145,54 +144,31 @@ pub struct Dish {
     slot: usize,
 }
 
-pub fn build(
-    mut commands: Commands,
-    feed: Res<Feed>,
-    server: Res<AssetServer>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
+pub fn build(mut commands: Commands, feed: Res<Feed>, server: Res<AssetServer>) {
     let d = &feed.data;
-    let bowl = meshes.add(Cylinder::new(0.5, 0.5));
-    let shades: Vec<_> = [0xd9cfb5, 0xc89a5a, 0xb95740, 0x66849b]
-        .into_iter()
-        .map(|c| {
-            materials.add(StandardMaterial {
-                base_color: crate::scene::color(c),
-                perceptual_roughness: 0.9,
-                ..default()
-            })
-        })
-        .collect();
     for (k, o) in d.objects.iter().enumerate() {
-        let r = &d.rooms[o.room];
-        let q = Quat::from_rotation_y(d.yaw(o.room) as f32);
         let menu_models: Vec<(Handle<Scene>, f32)> = MEAL_MODELS
             .iter()
             .filter(|m| o.meals.iter().any(|key| m.meals.contains(&key.as_str())))
             .map(|m| (server.load(m.path), m.scale()))
             .collect();
-        for slot in 0..DISHES {
+        if menu_models.is_empty() {
+            continue;
+        }
+
+        let r = &d.rooms[o.room];
+        let q = Quat::from_rotation_y(d.yaw(o.room) as f32);
+        for (slot, (model, scale)) in menu_models.iter().cycle().take(DISHES).enumerate() {
             let counter = crate::furniture::COUNTER;
             let local = Vec3::new(counter.x - 3.85 + slot as f32 * 1.1, COUNTER_TOP, counter.y);
-            let transform = Transform::from_translation(center(r) + q * local).with_rotation(q);
-            let mut dish = commands.spawn((Dish { service: k, slot }, Visibility::Hidden));
-            if menu_models.is_empty() {
-                dish.insert((
-                    Mesh3d(bowl.clone()),
-                    MeshMaterial3d(shades[(k + slot) % shades.len()].clone()),
-                    transform
-                        .with_translation(transform.translation + Vec3::Y * 0.275)
-                        .with_scale(Vec3::new(0.7, 0.34, 0.7)),
-                    NotShadowCaster,
-                ));
-            } else {
-                let (model, scale) = &menu_models[slot % menu_models.len()];
-                dish.insert((
-                    SceneRoot(model.clone()),
-                    transform.with_scale(Vec3::splat(*scale)),
-                ));
-            }
+            commands.spawn((
+                Dish { service: k, slot },
+                Visibility::Hidden,
+                SceneRoot(model.clone()),
+                Transform::from_translation(center(r) + q * local)
+                    .with_rotation(q)
+                    .with_scale(Vec3::splat(*scale)),
+            ));
         }
     }
 }
