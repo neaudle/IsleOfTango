@@ -18,7 +18,7 @@ one above it. Start with the check that can actually catch your mistake.
 | What you need | Command | What it checks |
 | --- | --- | --- |
 | Does it format and compile? | `python scripts/verify.py check` | Formatting and compilation of crates that run without a window. Add `--graphics` for Preview and Inspector. |
-| Does this one behavior work? | `python scripts/verify.py unit -p CRATE NAME` | Tests whose names match `NAME` in one crate. Without a crate or name, it checks the changed crates. |
+| Does this one behavior work? | `python scripts/verify.py unit -p CRATE NAME` | Tests whose names match `NAME` in one crate. Leave out `-p CRATE` to check changed crates, or leave out `NAME` to run all unit tests in the selected crates. |
 | Do the basic tests still pass together? | `python scripts/verify.py smoke` | Unit tests for the crates that run without a window. |
 | Does combined main hold up? | `python scripts/verify.py integration` | Smoke, integration tests, doc tests and the graphics crates. Run this in Validation, not after every edit. |
 | Do the slower checks still hold? | `python scripts/verify.py full --background` | Integration, ignored long tests, a release build and a replay check. |

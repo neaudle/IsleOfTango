@@ -10,7 +10,15 @@ The arguments are the seed, days, and an optional resident count. The report inc
 
 ## Where things go
 
-A broom or a boat has its own identity, location, owner, and condition. It can be in a room, in a resident’s hands or work kit, or in a container. A loan records the borrower and due time and leaves ownership with the lender. Meals, groceries, and supplies are counted in stacks. Homes have a larder and cupboard, shops have shelves or a pantry, and workplaces have tool cabinets. Residents can reach storage in rooms they can enter. They can carry two household objects in their hands and three workplace tools in their work kit.
+A broom or a boat keeps its own record as it moves. The record says where it
+is, who owns it, how worn it is, and whether someone borrowed it. The lender
+still owns it while it's on loan. Meals, groceries, and other goods that don't
+need their own records are counted instead.
+
+Both kinds take up space in the same container. A resident must be able to
+reach the storage and have room to carry what they take. Moving an object
+does not, by itself, sell it or return a loan. A return only counts after the
+object reaches its destination.
 
 ## Follow a chore
 
@@ -18,7 +26,7 @@ A broom or a boat has its own identity, location, owner, and condition. It can b
 - A conversation can interrupt a chore. The resident can pick up where they left off in the same room, or abandon the unfinished chore after eight hours. Some chores go faster when another household member joins.
 - Finished chores can put goods away, produce a meal, or make a room cleaner. Dirt and dirty dishes build up, and a dirty home makes rest less effective. Tools wear with use, and a spent tool can break. Shops can run out between restocks.
 
-Watch for `lend`, `return`, and `broke` in the object events, and `broken`, `resumed`, and `abandoned` in the chore events. The first shopper to reach the last item gets it. A separate contest event is currently outside the model.
+Watch for `lend`, `return`, and `broke` in the object events, and `broken`, `resumed`, and `abandoned` in the chore events. The first shopper to reach the last item gets it. There's no separate event for the two shoppers competing for it.
 
 ## Source and tests
 

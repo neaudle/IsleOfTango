@@ -1,8 +1,8 @@
 use super::*;
 
-/// One stackable item kind in one holder: meals, groceries, supplies. Things
-/// that exist one by one (tools, equipment, boats) live in `objects.rs`, never
-/// here, so no physical object has two records.
+/// The count of one kind of good in one place, such as meals on a shelf.
+/// Keep a particular tool or boat in `objects.rs` instead. Don't count it here
+/// too: it would take up space twice and could be moved as two separate things.
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemStack {
     pub count: usize,
@@ -29,6 +29,8 @@ impl State {
         if self.container_inventory.len() != self.data.containers.len() {
             return Err("wrong container count".into());
         }
+        // A container has one space limit, even though stacks and individually
+        // tracked objects are saved in different lists.
         let mut remaining: Vec<_> = self.data.containers.iter().map(|c| c.capacity).collect();
         for thing in &self.things {
             if let Place::Stored(id) = thing.place {

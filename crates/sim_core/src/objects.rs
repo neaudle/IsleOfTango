@@ -1,11 +1,9 @@
 //! Individual physical objects: tools and household equipment.
 //!
-//! One registry (`things.rs`) holds every object that exists one by one. Each
-//! has an identity (serial), a kind of item, an owner, a place (a room, a
-//! resident's hands, a container), wear, and possibly a loan. Stackable goods
-//! (meals, groceries, supplies) stay counted in `inventory.rs`; nothing is in
-//! both. This module moves, lends, wears and finds objects and says so in
-//! typed events.
+//! A particular broom or boat has one record in `things.rs`. That record tracks
+//! its serial number, owner, location, wear, and any loan. Meals and groceries
+//! that don't need individual records are counted in `inventory.rs` instead.
+//! Moving or lending an object updates its one record and records what happened.
 
 use super::*;
 use crate::things::{Handled, Instance, Lent, Owned, Whereabouts};
@@ -280,12 +278,13 @@ impl Sim {
     pub(super) fn set_place(&mut self, serial: u32, place: Place) {
         self.things.set::<Whereabouts>(serial, |w| w.0 = place);
     }
-    /// Move the same serial from its expected location. Callers authorize access,
-    /// including any workflow-specific reservations, before attempting the move.
-    /// Capacity counts direct contents once, using the same budget as stacks.
-    /// A future nested destination must also reject containment cycles and
-    /// resolve its holder through its parent. Moving never assigns ownership
-    /// or settles a loan.
+    /// Move an existing object without changing its owner or loan.
+    /// The caller must first check who can reach it and who reserved it.
+    /// If the object isn't where expected, is in use, or won't fit, leave it
+    /// where it is. Count individual objects and stacked goods against the
+    /// same space in a container.
+    /// If containers ever nest, reject putting a container inside itself
+    /// (even through another container) and find its holder through the parent.
     pub(super) fn transfer_thing(
         &mut self,
         serial: u32,
@@ -314,6 +313,8 @@ impl Sim {
         if !fits {
             return false;
         }
+        // Only change the object after all checks pass. A failed move must not
+        // leave it missing from the old location or mark the handler as changed.
         self.set_place(serial, to);
         self.handle(serial, handler);
         true
