@@ -50,6 +50,7 @@ impl Sim {
             return Err("invalid grow beds or assignments".into());
         }
         s.transport.validate(agents.len())?;
+        s.validate_object_identities()?;
         s.validate_inventories(&agents)?;
         Self::validate_cart_assembly(&s)?;
         s.validate_freight(&agents)?;

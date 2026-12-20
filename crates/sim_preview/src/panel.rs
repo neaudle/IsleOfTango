@@ -2291,11 +2291,11 @@ let objects = f.storied_objects.iter().filter(|thing| match thing.place {
 });
 let mut objects = objects.peekable();
 if objects.peek().is_some() {
-    ui.collapsing("Objects with a history", |ui| {
+    ui.collapsing("Individual objects", |ui| {
         for thing in objects {
             let label = match thing.place {
-                sim_core::Place::Stored(container) => format!("{} · {}", thing.name, d.containers[container].name),
-                _ => thing.name.clone(),
+                sim_core::Place::Stored(container) => format!("{} #{} · {}", thing.name, thing.serial, d.containers[container].name),
+                _ => format!("{} #{}", thing.name, thing.serial),
             };
             object_history_link(ui, watch, thing.serial, label);
         }
@@ -2526,12 +2526,12 @@ if let Some((hobby, source, visits, root)) = hobby_trial(d, a) {
         }
     });
 }
-for thing in f.storied_objects.iter().filter(|thing| match thing.place {
-    sim_core::Place::Carried(who) => who == i,
-    sim_core::Place::Stored(container) => d.containers.get(container).is_some_and(|c| c.room.is_none() && c.owner == Some(i)),
-    sim_core::Place::Room(_) => false,
-}) {
-    object_history_link(ui, watch, thing.serial, format!("{} history", thing.name));
+for thing in f.storied_objects.iter().filter(|thing| thing.place.holder(d) == Some(i)) {
+    let location = match thing.place {
+        sim_core::Place::Stored(container) => d.containers[container].name.as_str(),
+        _ => "on their person",
+    };
+    object_history_link(ui, watch, thing.serial, format!("{} #{} · {location}", thing.name, thing.serial));
 }
 if let Some((voyage, boat)) = f.poses[i].voyage.and_then(|v| Some((v, f.vessels.iter().find(|boat| boat.serial == v.boat)?))) {
     object_history_link(ui, watch, boat.serial, format!("Aboard {} · {}", boat.name, vessel_condition(d, boat)));

@@ -786,6 +786,56 @@ fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
     let mut go = None;
     if let Some(thing) = f.story_object(serial) {
         ui.heading(format!("{} · #{}", thing.name, thing.serial));
+        if d.thing_kinds[thing.kind].class != "vessel" {
+            use sim_core::{Owner, Place};
+            let owner = match thing.owner {
+                Owner::Nobody => "Unowned".into(),
+                Owner::Person(who) => format!("Owned by {}", d.people[who].name),
+                Owner::Household(home) => format!("Owned by the {} household", d.rooms[home].name),
+                Owner::Workplace(work) => format!("Owned by {}", d.rooms[work].name),
+            };
+            ui.label(owner);
+            let holder = thing.place.holder(d);
+            let holder_location = holder.map(|who| {
+                let pose = &f.poses[who];
+                if pose.act == sim_core::Act::Travel {
+                    format!(
+                        "from {} to {}",
+                        d.rooms[pose.room].name, d.rooms[pose.target].name
+                    )
+                } else {
+                    d.rooms[pose.room].name.clone()
+                }
+            });
+            if let Some(holder) = holder {
+                ui.label(format!("Held by {}", d.people[holder].name));
+            }
+            let location = match thing.place {
+                Place::Room(room) => d.rooms[room].name.clone(),
+                Place::Carried(_) => format!(
+                    "On their person · {}",
+                    holder_location.as_deref().unwrap_or_default()
+                ),
+                Place::Stored(id) => {
+                    let container = &d.containers[id];
+                    let room = container
+                        .room
+                        .map(|room| d.rooms[room].name.as_str())
+                        .or(holder_location.as_deref());
+                    match room {
+                        Some(room) => format!("{} · {room}", container.name),
+                        None => container.name.clone(),
+                    }
+                }
+            };
+            ui.label(format!("Whereabouts · {location}"));
+            if let Some(loan) = thing.loan {
+                ui.label(format!("On loan to {}", d.people[loan.to].name));
+            }
+            if f.reserved_objects.contains(&serial) {
+                ui.label("Reserved for an order or commission");
+            }
+        }
         if current_target(d, thing.place, thing.user).is_some() && ui.link("Find it now").clicked()
         {
             go = Some(Go::LocateObject(serial));

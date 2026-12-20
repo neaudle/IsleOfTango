@@ -4548,6 +4548,7 @@ dependencies = [
  "bevy_ecs",
  "rayon",
  "serde",
+ "serde_json",
  "toml",
 ]
 

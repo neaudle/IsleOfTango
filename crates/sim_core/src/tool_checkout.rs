@@ -228,9 +228,9 @@ impl Sim {
             // A full cabinet leaves it on the floor, still the room's tool.
             None => Place::Room(work),
         };
-        self.set_place(t, to);
-        self.set_loan(t, None);
-        self.handle(t, i);
+        if !self.return_thing_to(t, i, to, i) {
+            return false;
+        }
         self.s.stats.item_taken += 1;
         let carried = if trip.cut > 0 {
             let room = self.s.data.resources[resource]

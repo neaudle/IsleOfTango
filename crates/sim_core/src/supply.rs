@@ -292,7 +292,7 @@ impl Sim {
             .collect()
     }
     /// Whether a station order or workshop commission has reserved this object.
-    pub(super) fn spoken_for(&self, serial: u32) -> bool {
+    pub fn spoken_for(&self, serial: u32) -> bool {
         self.s.orders.iter().any(|o| o.reserved == Some(serial))
             || self
                 .things

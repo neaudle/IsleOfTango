@@ -29,16 +29,27 @@ impl State {
         if self.container_inventory.len() != self.data.containers.len() {
             return Err("wrong container count".into());
         }
+        let mut remaining: Vec<_> = self.data.containers.iter().map(|c| c.capacity).collect();
+        for thing in &self.things {
+            if let Place::Stored(id) = thing.place {
+                let room = remaining
+                    .get_mut(id)
+                    .ok_or_else(|| format!("object #{} has no container {id}", thing.serial))?;
+                *room = room
+                    .checked_sub(1)
+                    .ok_or_else(|| format!("container {id} exceeds capacity"))?;
+            }
+        }
         for (id, stock) in self.container_inventory.iter().enumerate() {
             if !valid(stock, false)
-                || stock.iter().map(|s| s.count).sum::<usize>() > self.data.containers[id].capacity
+                || stock
+                    .iter()
+                    .try_fold(remaining[id], |room, slot| room.checked_sub(slot.count))
+                    .is_none()
             {
-                let c = &self.data.containers[id];
                 return Err(format!(
-                    "invalid inventory in container {id} ({}, capacity {}, holds {})",
-                    c.key,
-                    c.capacity,
-                    stock.iter().map(|s| s.count).sum::<usize>()
+                    "invalid inventory in container {id} ({})",
+                    self.data.containers[id].key
                 ));
             }
         }
@@ -118,9 +129,12 @@ impl Sim {
         }
         // A household's own larder is opened for a meal without a bag; a
         // shop or pantry shelf only gives what the buyer can carry.
-        let own_larder = self.s.data.containers[container].key.ends_with("-larder");
+        let Some(storage) = self.s.data.containers.get(container) else {
+            return false;
+        };
+        let own_larder = storage.key.ends_with("-larder");
         if !self.can_reach_container(i, container)
-            || (self.s.data.containers[container].category == "storage"
+            || (storage.category == "storage"
                 && !own_larder
                 && self.personal_item_count(i) >= self.carried_capacity(i))
             || self.get(i).inventory[item].count >= self.s.data.items[item].stack

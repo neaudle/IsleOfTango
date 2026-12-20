@@ -110,21 +110,15 @@ impl Accounts {
 }
 
 pub(crate) fn current_target(data: &Content, place: Place, user: Option<Id>) -> Option<Target> {
-    if let Some(who) = user {
+    if let Some(who) = user.or_else(|| place.holder(data)) {
         return data.people.get(who).map(|_| Target::Resident(who));
     }
     match place {
-        Place::Carried(who) => data.people.get(who).map(|_| Target::Resident(who)),
+        Place::Carried(_) => None,
         Place::Room(room) => data.rooms.get(room).map(|_| Target::Place(room)),
         Place::Stored(container) => {
-            let container = data.containers.get(container)?;
-            if let Some(room) = container.room {
-                data.rooms.get(room).map(|_| Target::Place(room))
-            } else {
-                container
-                    .owner
-                    .and_then(|who| data.people.get(who).map(|_| Target::Resident(who)))
-            }
+            let room = data.containers.get(container)?.room?;
+            data.rooms.get(room).map(|_| Target::Place(room))
         }
     }
 }

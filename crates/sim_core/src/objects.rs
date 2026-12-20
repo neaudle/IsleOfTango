@@ -33,6 +33,45 @@ pub enum ObjectAct {
     Lost,
 }
 
+impl State {
+    /// Validate the save records before inserting them into the serial index.
+    pub(super) fn validate_object_identities(&self) -> Result<(), String> {
+        let d = &self.data;
+        let mut serials = BTreeSet::new();
+        for record in &self.things {
+            if record.serial == u32::MAX || !serials.insert(record.serial) {
+                return Err(format!(
+                    "invalid or duplicate object serial #{}",
+                    record.serial
+                ));
+            }
+            let place_exists = match record.place {
+                Place::Room(room) => room < d.rooms.len(),
+                Place::Stored(container) => container < d.containers.len(),
+                Place::Carried(who) => who < d.people.len(),
+            };
+            let owner_exists = match record.owner {
+                Owner::Nobody => true,
+                Owner::Person(who) => who < d.people.len(),
+                Owner::Workplace(room) | Owner::Household(room) => room < d.rooms.len(),
+            };
+            if !place_exists
+                || !owner_exists
+                || record.loan.is_some_and(|loan| loan.to >= d.people.len())
+                || record
+                    .item
+                    .is_some_and(|item| !d.items.get(item).is_some_and(|item| item.is_individual()))
+            {
+                return Err(format!(
+                    "invalid custody or item for object #{}",
+                    record.serial
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Sim {
     pub fn thing(&self, serial: u32) -> Option<ThingRecord> {
         self.things.record(serial)
@@ -90,7 +129,11 @@ impl Sim {
     }
 
     pub fn container_has_room(&self, c: Id) -> bool {
-        self.container_load(c) < self.s.data.containers[c].capacity
+        self.s
+            .data
+            .containers
+            .get(c)
+            .is_some_and(|container| self.container_load(c) < container.capacity)
     }
 
     /// Free slots for this item after protecting space for the market's salt order.
@@ -115,13 +158,12 @@ impl Sim {
     /// Whether a resident may open this container where they stand: a shelf
     /// in the room they are in and are allowed into, or their own bag.
     pub(super) fn can_reach_container(&self, i: Id, container: Id) -> bool {
-        let Some(c) = self.s.data.containers.get(container) else {
+        let (Some(c), Some(agent)) = (self.s.data.containers.get(container), self.agents.get(i))
+        else {
             return false;
         };
         match c.category.as_str() {
-            "storage" => {
-                c.room == Some(self.get(i).room) && self.s.data.can_enter(i, self.get(i).room)
-            }
+            "storage" => c.room == Some(agent.room) && self.s.data.can_enter(i, agent.room),
             "backpack" | "bag" => c.owner == Some(i),
             _ => false,
         }
@@ -238,6 +280,66 @@ impl Sim {
     pub(super) fn set_place(&mut self, serial: u32, place: Place) {
         self.things.set::<Whereabouts>(serial, |w| w.0 = place);
     }
+    /// Move the same serial from its expected location. Callers authorize access,
+    /// including any workflow-specific reservations, before attempting the move.
+    /// Capacity counts direct contents once, using the same budget as stacks.
+    /// A future nested destination must also reject containment cycles and
+    /// resolve its holder through its parent. Moving never assigns ownership
+    /// or settles a loan.
+    pub(super) fn transfer_thing(
+        &mut self,
+        serial: u32,
+        from: Place,
+        to: Place,
+        handler: Id,
+    ) -> bool {
+        let Some(record) = self.thing(serial) else {
+            return false;
+        };
+        if record.place != from
+            || from == to
+            || record.user.is_some()
+            || handler >= self.agents.len()
+        {
+            return false;
+        }
+        let fits = match to {
+            Place::Room(room) => room < self.s.data.rooms.len(),
+            Place::Carried(who) => who < self.agents.len() && self.can_hold(who, serial),
+            Place::Stored(container) => {
+                self.s.data.containers.get(container).is_some()
+                    && self.container_room_for(container, record.item) > 0
+            }
+        };
+        if !fits {
+            return false;
+        }
+        self.set_place(serial, to);
+        self.handle(serial, handler);
+        true
+    }
+
+    /// Settle a loan only after the object reaches its return destination.
+    /// The receiving handler may be someone other than the borrower.
+    pub(super) fn return_thing_to(
+        &mut self,
+        serial: u32,
+        borrower: Id,
+        to: Place,
+        handler: Id,
+    ) -> bool {
+        if self
+            .thing(serial)
+            .and_then(|thing| thing.loan)
+            .is_some_and(|loan| loan.to != borrower)
+            || !self.transfer_thing(serial, Place::Carried(borrower), to, handler)
+        {
+            return false;
+        }
+        self.set_loan(serial, None);
+        true
+    }
+
     pub(super) fn set_owner(&mut self, serial: u32, owner: Owner) {
         self.things.set::<Owned>(serial, |o| o.0 = owner);
     }
@@ -366,14 +468,11 @@ impl Sim {
         let Some(r) = self.things.record(serial) else {
             return false;
         };
-        if r.place != Place::Stored(container)
-            || !self.can_reach_container(i, container)
-            || !self.can_hold(i, serial)
+        if !self.can_reach_container(i, container)
+            || !self.transfer_thing(serial, Place::Stored(container), Place::Carried(i), i)
         {
             return false;
         }
-        self.set_place(serial, Place::Carried(i));
-        self.handle(serial, i);
         self.s.stats.item_taken += 1;
         let note = format!(
             "{} took {} from {}",
@@ -390,14 +489,11 @@ impl Sim {
         let Some(r) = self.things.record(serial) else {
             return false;
         };
-        if r.place != Place::Carried(i)
-            || !self.can_stow_in(i, container)
-            || self.container_room_for(container, r.item) == 0
+        if !self.can_stow_in(i, container)
+            || !self.transfer_thing(serial, Place::Carried(i), Place::Stored(container), i)
         {
             return false;
         }
-        self.set_place(serial, Place::Stored(container));
-        self.handle(serial, i);
         self.s.stats.item_taken += 1;
         let note = format!(
             "{} put {} in {}",
@@ -414,12 +510,13 @@ impl Sim {
         let Some(r) = self.things.record(serial) else {
             return false;
         };
-        if r.place != Place::Carried(i) {
+        let Some(agent) = self.agents.get(i) else {
+            return false;
+        };
+        let room = agent.room;
+        if !self.transfer_thing(serial, Place::Carried(i), Place::Room(room), i) {
             return false;
         }
-        let room = self.get(i).room;
-        self.set_place(serial, Place::Room(room));
-        self.handle(serial, i);
         let note = format!(
             "{} left {} lying in the {}",
             self.s.data.people[i].name,
@@ -435,16 +532,17 @@ impl Sim {
         let Some(r) = self.things.record(serial) else {
             return false;
         };
-        if r.place != Place::Room(self.get(i).room)
-            || self.kind_of(serial).class == "fixture"
+        let Some(agent) = self.agents.get(i) else {
+            return false;
+        };
+        let room = agent.room;
+        if self.kind_of(serial).class == "fixture"
             || self.cargo_is_wet(serial)
-            || self.flood_blocks_entry(self.get(i).room, self.s.clock.now)
-            || !self.can_hold(i, serial)
+            || self.flood_blocks_entry(room, self.s.clock.now)
+            || !self.transfer_thing(serial, Place::Room(room), Place::Carried(i), i)
         {
             return false;
         }
-        self.set_place(serial, Place::Carried(i));
-        self.handle(serial, i);
         let note = format!(
             "{} picked up {} in the {}",
             self.s.data.people[i].name,
@@ -468,10 +566,18 @@ impl Sim {
         let Some(r) = self.things.record(serial) else {
             return false;
         };
-        if r.place != Place::Carried(from)
+        let (Some(lender), Some(borrower)) = (self.agents.get(from), self.agents.get(to)) else {
+            return false;
+        };
+        if lender.room != borrower.room
+            || matches!(r.owner, Owner::Person(owner) if owner != from)
+            || r.owner == Owner::Person(to)
+            || self.spoken_for(serial)
             || self.held_for_repair(from, serial)
-            || self.get(from).room != self.get(to).room
-            || !self.can_hold(to, serial)
+            || r.loan.is_some_and(|loan| {
+                loan.trip.is_some() || loan.to != from || !matches!(r.owner, Owner::Workplace(_))
+            })
+            || !self.transfer_thing(serial, Place::Carried(from), Place::Carried(to), to)
         {
             return false;
         }
@@ -482,7 +588,6 @@ impl Sim {
             r.owner
         };
         self.set_owner(serial, owner);
-        self.set_place(serial, Place::Carried(to));
         self.set_loan(
             serial,
             Some(Loan {
@@ -645,10 +750,10 @@ impl Sim {
             .cabinets(room)
             .into_iter()
             .find(|&c| self.container_room_for(c, r.item) > 0);
-        if let Some(c) = cabinet {
-            self.set_place(t, Place::Stored(c));
+        if let Some(c) = cabinet
+            && self.return_thing_to(t, i, Place::Stored(c), i)
+        {
             let was_loan = r.loan.is_some();
-            self.set_loan(t, None);
             let note = format!(
                 "{} put {} back in {}",
                 self.s.data.people[i].name,
@@ -663,5 +768,109 @@ impl Sim {
             self.log_object(i, None, "place", t, r.place, act, note);
             self.s.stats.item_taken += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{relocate, room};
+
+    #[test]
+    fn borrowed_tool_keeps_one_serial_through_bag_and_save() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let bag = sim
+            .s
+            .data
+            .containers
+            .iter()
+            .position(|c| c.key == "eva-backpack")
+            .unwrap();
+        let borrower = sim.s.data.containers[bag].owner.unwrap();
+        let shop = room(&sim.s.data, "reach-co-op-shop");
+        let lender = (0..sim.agents.len())
+            .find(|&i| {
+                i != borrower
+                    && sim.s.data.people[i].machine.is_none()
+                    && sim.s.data.can_enter(i, shop)
+            })
+            .unwrap();
+        for who in [lender, borrower] {
+            if sim.get(who).room != shop {
+                relocate(&mut sim, who, shop);
+            }
+        }
+        let item = |key| {
+            sim.s
+                .data
+                .items
+                .iter()
+                .position(|item| item.key == key)
+                .unwrap()
+        };
+        let bread = item("pantry-bread");
+        let tool = item("field-kit");
+        let owner = Owner::Person(lender);
+        let serial = sim.spawn_object(tool, owner, Place::Carried(lender));
+        assert!(sim.lend_thing(lender, borrower, serial, 2, "lend"));
+        assert!(!sim.lend_thing(borrower, lender, serial, 2, "lend"));
+        let loan = sim.thing(serial).unwrap().loan;
+        assert_eq!(loan.unwrap().to, borrower);
+        let capacity = sim.s.data.containers[bag].capacity;
+        sim.s.container_inventory[bag][bread].count = capacity;
+        assert!(!sim.put_thing(borrower, serial, bag));
+        assert_eq!(
+            sim.carried_things(borrower)
+                .iter()
+                .filter(|&&t| t == serial)
+                .count(),
+            1
+        );
+        sim.s.container_inventory[bag][bread].count -= 1;
+        assert!(sim.put_thing(borrower, serial, bag));
+        assert!(!sim.put_thing(borrower, serial, bag));
+        assert_eq!(sim.container_load(bag), capacity);
+        assert_eq!(sim.container_item_count(bag, tool), Some(0));
+        assert_eq!(Place::Stored(bag).holder(&sim.s.data), Some(borrower));
+
+        let (saved, agents) = sim.snapshot();
+        let mut duplicate = saved.clone();
+        let mut other_owner = sim.thing(serial).unwrap();
+        other_owner.owner = Owner::Person(borrower);
+        duplicate.things.push(other_owner);
+        assert!(
+            matches!(Sim::restore(duplicate, agents.clone()), Err(err) if err.contains("duplicate object serial"))
+        );
+        let mut overfull = saved.clone();
+        overfull.container_inventory[bag][bread].count += 1;
+        assert!(Sim::restore(overfull, agents.clone()).is_err());
+
+        let bytes = serde_json::to_vec(&(saved, agents)).unwrap();
+        let (saved, agents) = serde_json::from_slice(&bytes).unwrap();
+        let mut restored = Sim::restore(saved, agents).unwrap();
+        let stored = restored.thing(serial).unwrap();
+        assert_eq!(stored.owner, owner);
+        assert_eq!(stored.loan, loan);
+        assert_eq!(stored.place, Place::Stored(bag));
+        assert!(!restored.take_thing(lender, serial, bag));
+        assert!(!restored.take_thing(borrower, u32::MAX, bag));
+        assert!(restored.take_thing(borrower, serial, bag));
+        assert!(restored.return_thing_to(serial, borrower, Place::Carried(lender), lender));
+        let (saved, agents) = restored.snapshot();
+        let returned = Sim::restore(saved, agents).unwrap().thing(serial).unwrap();
+        assert_eq!(
+            (
+                returned.serial,
+                returned.place,
+                returned.owner,
+                returned.loan
+            ),
+            (serial, Place::Carried(lender), owner, None)
+        );
+        assert_eq!(returned.left, stored.left);
+        assert_eq!(
+            restored.container_item_count(bag, bread),
+            Some(capacity - 1)
+        );
     }
 }

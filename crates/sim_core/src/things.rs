@@ -72,6 +72,22 @@ pub enum Place {
     Stored(Id),
 }
 
+impl Place {
+    /// The resident physically carrying this location, including a personal bag.
+    /// A fixed container has no holder even if someone owns it.
+    pub fn holder(self, data: &Content) -> Option<Id> {
+        match self {
+            Self::Carried(who) => Some(who),
+            Self::Stored(id) => data
+                .containers
+                .get(id)
+                .filter(|container| container.room.is_none())
+                .and_then(|container| container.owner),
+            Self::Room(_) => None,
+        }
+    }
+}
+
 /// Who a thing belongs to. Ownership is separate from where the thing is:
 /// a borrowed tool is carried by the borrower and still belongs to its owner.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

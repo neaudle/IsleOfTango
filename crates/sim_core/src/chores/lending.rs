@@ -101,7 +101,8 @@ impl Sim {
             };
             let lender = self.cupboard(their_home).and_then(|c| {
                 self.things_at(Place::Stored(c)).into_iter().find(|&t| {
-                    self.can_do(t, &f)
+                    !self.spoken_for(t)
+                        && self.can_do(t, &f)
                         && self.thing(t).is_some_and(|r| {
                             r.owner == Owner::Household(their_home) && r.loan.is_none()
                         })
@@ -146,11 +147,12 @@ impl Sim {
                 .filter(|&u| self.thing(u).map(|r| r.item) == kind)
                 .count()
                 > 1;
+            if !self.transfer_thing(t, Place::Stored(c), Place::Carried(i), i) {
+                return self.fail_chore(i, k, "the tool could not be taken", None);
+            }
             if spare && trust >= 6 {
                 let my_home = self.s.data.people[i].home;
-                self.set_place(t, Place::Carried(i));
                 self.set_owner(t, Owner::Household(my_home));
-                self.handle(t, i);
                 self.edit(i).lacks = None;
                 let note = format!(
                     "{} had two {} and gave one to {}",
@@ -180,8 +182,6 @@ impl Sim {
                 self.bond_over(i, m, 3);
                 return self.start(i, Wait, here, 5);
             }
-            self.set_place(t, Place::Carried(i));
-            self.handle(t, i);
             self.set_loan(
                 t,
                 Some(Loan {
@@ -193,7 +193,6 @@ impl Sim {
                 }),
             );
             self.s.stats.lent += 1;
-            let _ = c;
             self.edit(i).lacks = None;
             let note = format!(
                 "{} lent {} to {} for a couple of days",
@@ -232,10 +231,7 @@ impl Sim {
             let name = self.things.name(t);
             let late = now > r.loan.map_or(now, |l| l.due);
             match c {
-                Some(c) => {
-                    self.set_place(t, Place::Stored(c));
-                    self.set_loan(t, None);
-                    self.handle(t, m);
+                Some(c) if self.return_thing_to(t, i, Place::Stored(c), m) => {
                     self.s.stats.returned += 1;
                     let note = if late {
                         format!(
@@ -268,8 +264,13 @@ impl Sim {
                     self.remember(m, id, note);
                     self.bond_over(i, m, if late { 0 } else { 2 });
                 }
-                None => {
-                    return self.fail_chore(i, k, "their cupboard is full", None);
+                _ => {
+                    return self.fail_chore(
+                        i,
+                        k,
+                        "the tool could not be returned to their cupboard",
+                        None,
+                    );
                 }
             }
         }

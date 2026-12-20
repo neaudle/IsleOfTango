@@ -1,6 +1,7 @@
 use bevy::prelude::Resource;
 use sim_core::{Act, Agent, Content, Event, Id, Sim, VILLAGE};
 use std::{
+    collections::BTreeSet,
     sync::{
         Arc, Mutex,
         mpsc::{self, SyncSender},
@@ -177,8 +178,9 @@ pub struct Frame {
     pub resources: Vec<sim_core::ResourceStock>,
     /// Actual named boats, not decorative hulls placed by the renderer.
     pub vessels: Vec<sim_core::ThingRecord>,
-    /// Current whereabouts of individual objects whose histories can be opened.
+    /// Current whereabouts of portable objects and other objects with histories.
     pub(crate) storied_objects: Vec<sim_core::ThingRecord>,
+    pub(crate) reserved_objects: BTreeSet<u32>,
     pub bay_apron: sim_core::ApronStatus,
     pub bay_gangway_sound: Option<bool>,
     pub bay_gangway_worker: Option<Id>,
@@ -850,9 +852,16 @@ impl Frame {
                 .iter()
                 .filter(|thing| {
                     s.state().data.thing_kinds[thing.kind].class != "vessel"
-                        && s.history().of_object(thing.serial).next().is_some()
+                        && (thing.item.is_some()
+                            || s.history().of_object(thing.serial).next().is_some())
                 })
                 .cloned()
+                .collect(),
+            reserved_objects: s
+                .things()
+                .iter()
+                .filter(|thing| s.spoken_for(thing.serial))
+                .map(|thing| thing.serial)
                 .collect(),
             vessels: s
                 .things()
