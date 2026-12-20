@@ -14,9 +14,7 @@ pub(super) fn filter_stories(
     events: &[Event],
     filter: Option<Section>,
 ) -> impl Iterator<Item = (Section, &Event)> {
-    stories(events)
-        .into_iter()
-        .filter(move |(section, _)| filter.is_none_or(|wanted| wanted == *section))
+    stories_for(events, filter).into_iter()
 }
 
 fn intent(e: &Event) -> &str {
@@ -141,6 +139,10 @@ pub(super) fn repeat(a: &Event, b: &Event) -> bool {
 }
 
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
+    stories_for(events, None)
+}
+
+fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Event)> {
     use Section::*;
     let mut rows = Vec::new();
     let mut pairs = HashSet::new();
@@ -206,6 +208,9 @@ pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
             ("resources", _) | ("items", "crafted") | (_, "repair" | "Repair") => Local,
             _ => continue,
         };
+        if filter.is_some_and(|wanted| wanted != section) {
+            continue;
+        }
         if section == Highlights && rows.iter().any(|&(_, prior)| repeat(e, prior)) {
             continue;
         }
@@ -500,15 +505,23 @@ mod tests {
     #[test]
     fn news_shows_the_named_cafe_welcome_and_both_arrivals() {
         let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        sim.advance(1121);
+        // The same pair meets a little later with the full population.
+        sim.advance(1140);
         let frame = crate::bridge::Frame::read(&sim, 0);
-        let headline = filter_stories(&frame.events, Some(Section::Highlights))
-            .find(|(_, event)| event.system == "visit" && event.kind == "welcomed")
-            .map(|(_, event)| sentence(&sim.state().data, event))
-            .unwrap();
-        assert!(headline.contains("Ana Li welcomed Pia Vale at the Cafe in Kettle Reach"));
+        let welcome = filter_stories(&frame.events, Some(Section::Highlights))
+            .map(|(_, event)| event)
+            .find(|event| {
+                event.system == "visit" && event.kind == "welcomed"
+                    && sentence(&sim.state().data, event)
+                        .contains("Ana Li welcomed Pia Vale at the Cafe in Kettle Reach")
+            })
+            .expect("the real welcome appears in Highlights");
+        assert_eq!(welcome.parents.len(), 2);
         let arrivals = filter_stories(&frame.events, Some(Section::Arrivals))
-            .filter(|(_, event)| event.system == "visit" && event.kind == "arrived")
+            .filter(|(_, event)| {
+                event.system == "visit" && event.kind == "arrived"
+                    && welcome.parents.contains(&event.id)
+            })
             .count();
         assert_eq!(arrivals, 2);
     }

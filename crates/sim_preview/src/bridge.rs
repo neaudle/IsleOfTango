@@ -146,6 +146,26 @@ impl Frame {
     }
     pub(crate) fn read_cached(s: &Sim, selected: Id, circles: &mut CircleCache) -> Self {
         let mut events: Vec<_> = s.state().events.iter().rev().take(384).cloned().collect();
+        // Keep the exact arrivals behind recent visit welcomes. At busy
+        // population sizes the first arrival can fall out of the 384-row tail.
+        let mut visit_parents = Vec::new();
+        for event in events.iter().filter(|e| e.system == "visit" && e.kind == "welcomed").take(4) {
+            visit_parents.extend(event.parents.iter().copied());
+        }
+        visit_parents.retain(|id| !events.iter().any(|event| event.id == *id));
+        if !visit_parents.is_empty() {
+            for event in s.state().events.iter().rev().skip(384) {
+                if let Some(index) = visit_parents.iter().position(|id| *id == event.id) {
+                    visit_parents.swap_remove(index);
+                    if event.system == "visit" && event.kind == "arrived" {
+                        events.push(event.clone());
+                    }
+                    if visit_parents.is_empty() {
+                        break;
+                    }
+                }
+            }
+        }
         for call in s.state().boat_assists.values() {
             if !events.iter().any(|event| event.id == call.latest.id) {
                 events.push(call.latest.clone());
