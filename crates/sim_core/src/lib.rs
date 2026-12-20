@@ -43,6 +43,7 @@ mod social;
 mod state;
 pub mod storms;
 mod supply;
+pub use supply::FreightTruck;
 mod surge;
 mod things;
 mod tides;
@@ -255,6 +256,7 @@ impl Sim {
             self.update_visits();
             self.update_potluck();
             let mut batch = batch;
+            batch.retain(|&i| !self.continue_freight(i));
             batch.retain(|&i| !self.continue_boat_assist(i));
             if self.s.potluck.gathering.is_some() {
                 batch.retain(|&i| !self.keep_potluck(i));

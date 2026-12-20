@@ -78,6 +78,7 @@ pub struct Frame {
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
+    pub freight: Option<sim_core::FreightTruck>,
     /// Whether Storm Cape Light's own shelf holds a signal lamp, so the tower
     /// is kept lit and ferries lose half the fog delay.
     pub light_lit: bool,
@@ -447,6 +448,7 @@ impl Frame {
                 .map(|j| s.sea(j))
                 .collect(),
             weather: s.weather(),
+            freight: s.freight_truck(),
             light_lit: s.lighthouse_lit(),
             light_station: s.light_station(),
             ferry_fog: {

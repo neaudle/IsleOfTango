@@ -29,7 +29,7 @@ impl Sim {
             self.break_off(i);
         }
         // A body that moves slowly is simply further from everywhere.
-        let d = if act == Travel {
+        let d = if act == Travel && !self.driving_freight(i, self.get(i).room, target) {
             let own = self.paced_minutes(i, d);
             match &self.get(i).plan {
                 Some(p) if p.errand.is_some() => {
@@ -663,6 +663,9 @@ impl Sim {
                     let metres = self.s.data.leg(here, next).length();
                     self.sail_minutes(b, metres)
                 }
+                None if self.driving_freight(i, here, next) => {
+                    (self.s.data.leg(here, next).length() / 135.).ceil().max(1.) as u64
+                }
                 None => self.leg_minutes(here, next),
             };
             if let Some(b) = boat
@@ -725,11 +728,15 @@ impl Sim {
             // taken in hand, as far as it has given it up. Arrived where the
             // part was asked for, with it in hand: the same walk walked back,
             // and the station's own shelf is filled.
+            if self.get(i).order.is_none() && self.order_offer(i).is_some_and(|run| run.depot == to)
+            {
+                self.reserve_for_order(i);
+            }
             let carried = self.get(i).order;
             if carried.is_some_and(|line| line.from == to) {
                 // A depot with nothing to give sends the keeper away empty
                 // handed: they stand a moment and go back on the clock.
-                if !self.lift_order(i) {
+                if !self.begin_freight_loading(i) && !self.lift_order(i) {
                     self.start(i, Wait, to, FAIL_PAUSE);
                 }
             } else if carried.is_some_and(|line| line.to == to) {

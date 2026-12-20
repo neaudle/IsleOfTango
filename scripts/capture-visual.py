@@ -156,6 +156,10 @@ SCENES = {
     "storm": (42, 39600, ["--capture-town", "600", "400", "1800"], "town.png"),
     # Ash Dunn shaping a basalt blank while Tao Li watches in Reach.
     "harbor-help": (42, 0, ["--capture-harbor-help"], "harbor-help.png"),
+    "bay-freight-loading": (42, 0, ["--capture-freight", "loading"], "resident.png"),
+    "bay-freight-loaded": (42, 0, ["--capture-freight", "loaded"], "resident.png"),
+    "bay-freight-delivered": (42, 0, ["--capture-freight", "delivered"], "resident.png"),
+    "bay-freight-return": (42, 0, ["--capture-freight", "return"], "resident.png"),
     "reach-repair-room": (42, 3410, ["--capture-room", "reach-repair-room"], "room.png"),
     # Counter dishes: each eating house shows its own menu's dish models.
     "reach-cafe-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "reach-cafe"], "room.png"),

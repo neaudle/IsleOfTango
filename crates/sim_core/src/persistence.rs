@@ -28,6 +28,7 @@ impl Sim {
             return Err("incompatible state".into());
         }
         s.validate_inventories(&agents)?;
+        s.validate_freight(&agents)?;
         s.potluck.validate(&s.data, s.clock.now)?;
         s.validate_visits(&agents)?;
         s.validate_room_claim(&agents)?;

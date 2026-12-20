@@ -35,6 +35,7 @@ impl Outcome {
             | ("social", "stranded")
             | ("resources", "rough_seas")
             | ("boat-assist", "waiting")
+            | ("freight", "delayed")
             | ("work", "dark")
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")
@@ -65,6 +66,10 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    Freight {
+        order: u64,
+        to: Id,
+    },
     HarborHelp {
         stranded: Id,
         item: Id,

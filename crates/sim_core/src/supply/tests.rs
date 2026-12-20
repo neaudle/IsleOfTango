@@ -840,8 +840,8 @@ fn depot_shop_restock_walks_salt_from_the_depot_to_the_market() {
     );
     // The shelf is low before the first midnight count.
     set_units(&mut sim, run.shelf, run.part, 1);
-    let store0 = sim.stock(run.cabinet, run.part);
-    assert!(store0 >= SHOP_BATCH, "the depot opens with salt to give");
+    let store0 = SHOP_BATCH;
+    set_units(&mut sim, run.cabinet, run.part, store0);
     let mut tale: Vec<Event> = vec![];
     let mut told = 0u64;
     // (minute, shelf, store), sampled every minute.
@@ -1026,4 +1026,90 @@ fn depot_shop_restock_from_an_empty_depot_brings_nothing_and_says_why() {
         "the ask stands open for a later walk, holding nothing"
     );
     assert_eq!(sim.get(carrier).order, None);
+}
+
+#[test]
+fn bay_truck_delivers_the_depot_load_and_returns_empty() {
+    for unavailable in [false, true] {
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.s.freight_truck_unavailable = unavailable;
+        let run = sim.shop_run().unwrap();
+        set_units(&mut sim, run.shelf, run.part, 0);
+        let opening = sim.stock(run.cabinet, run.part);
+        assert_eq!(opening, freight::TRUCK_BATCH);
+        if !unavailable {
+            assert!(
+                sim.freight_truck().is_some(),
+                "the depot and pier share a road"
+            );
+        }
+        let mut stages = Vec::new();
+        let mut delivered = false;
+        let mut driver = None;
+        for minute in 1..=4 * 1440 {
+            sim.advance(minute);
+            if let Some(truck) = sim.freight_truck()
+                && let Some(stage) = truck.stage
+                && stages.last() != Some(&stage)
+            {
+                stages.push(stage);
+                let i = truck.driver.unwrap();
+                assert_eq!(*driver.get_or_insert(i), i);
+                assert_eq!(sim.s.data.people[i].job, run.station);
+                if stage == FreightStage::Outbound {
+                    assert_eq!(sim.stock(run.cabinet, run.part), 0);
+                    assert_eq!(truck.units, opening);
+                    assert_eq!(sim.stock(run.shelf, run.part), 0);
+                    assert_eq!(
+                        (sim.get(i).room, sim.get(i).target),
+                        (truck.depot, truck.pier)
+                    );
+                    // Resume during the drive with all the same goods in the same order.
+                    let (state, agents) = sim.snapshot();
+                    sim = Sim::restore(state, agents).unwrap();
+                    assert_eq!(sim.freight_truck().unwrap().units, opening);
+                }
+                if stage == FreightStage::Returning {
+                    assert_eq!(truck.units, 0);
+                    assert_eq!(
+                        (sim.get(i).room, sim.get(i).target),
+                        (truck.pier, truck.depot)
+                    );
+                }
+            }
+            if !delivered
+                && sim
+                    .s
+                    .orders
+                    .iter()
+                    .any(|o| o.part == run.part && o.filled.is_some())
+            {
+                delivered = true;
+                let expected = if unavailable { SHOP_BATCH } else { opening };
+                assert_eq!(sim.s.stats.restocked, expected as u64);
+                assert_eq!(sim.stock(run.cabinet, run.part) + expected, opening);
+                assert!(sim.stock(run.shelf, run.part) > 0);
+            }
+            if delivered && sim.s.freight_trip.is_none() {
+                break;
+            }
+        }
+        assert!(delivered, "seed 42 reaches the market shelf");
+        assert!(sim.s.freight_trip.is_none(), "truck is back at the depot");
+        if unavailable {
+            assert!(stages.is_empty());
+        } else {
+            assert_eq!(
+                stages,
+                [
+                    FreightStage::Loading,
+                    FreightStage::Outbound,
+                    FreightStage::AtPier,
+                    FreightStage::Returning
+                ]
+            );
+            assert_eq!(sim.get(driver.unwrap()).room, run.depot);
+        }
+        sim.check();
+    }
 }

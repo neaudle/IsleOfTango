@@ -14,6 +14,7 @@ mod feedback;
 mod ferry;
 mod figure;
 mod finder;
+mod freight;
 mod furniture;
 mod gait;
 mod goods;
@@ -268,6 +269,24 @@ fn main() {
         let sim = sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control");
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
+    } else if let Some(stage) = arg_after(&given, "--capture-freight") {
+        let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
+        sim.advance(1440);
+        for minute in 1441..=4 * 1440 {
+            sim.advance(minute);
+            let Some(truck) = sim.freight_truck() else {
+                break;
+            };
+            if freight::capture_stage(truck, stage) {
+                if stage == "loaded" || stage == "return" {
+                    let driver = sim.get(truck.driver.expect("moving truck"));
+                    sim.advance(driver.start + (driver.end - driver.start) / 2);
+                }
+                break;
+            }
+        }
+        let minute = sim.state().clock.now;
+        Feed::from_sim(seed, sim, minute)
     } else if given.iter().any(|s| s == "--capture-harbor-help") {
         let (sim, handoff) = sim_core::Sim::harbor_help_scene(seed, true);
         Feed::from_sim(seed, sim, handoff)
@@ -304,6 +323,7 @@ fn main() {
         .add_systems(
             Startup,
             (
+                freight::build,
                 hand_objects::build,
                 household_goods::build,
                 keepsakes::build,
@@ -352,7 +372,7 @@ fn main() {
                 refresh_roads,
                 terrain::narrow_roads,
                 terrain::repaint,
-                (animate, boat::update, ferry::update).chain(),
+                (animate, boat::update, ferry::update, freight::update).chain(),
                 (activity::swing, hand_objects::update).chain(),
                 (activity::carry, props::update_apron).chain(),
                 (smoke::rise, cookout::burn),
@@ -880,6 +900,18 @@ fn capture(
         .or_else(|| arg_after(&args, "--capture-resident"))
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len());
+    if let Some(stage) = arg_after(&args, "--capture-freight") {
+        resident = feed
+            .view
+            .freight
+            .filter(|truck| freight::capture_stage(*truck, stage))
+            .and_then(|truck| truck.driver);
+        if resident.is_none() {
+            eprintln!("No freight stage {stage} at minute {}", feed.view.minute);
+            exit.write(AppExit::error());
+            return;
+        }
+    }
     if harbor_help {
         resident = feed
             .view
@@ -1821,7 +1853,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let a = &f.poses[i];
     let d = &feed.data;
     if a.act == Act::Travel {
-        if let Some(ride) = feed.fleet.pose(d, i) {
+        if let Some(ride) = freight::ride_pose(feed, i).or_else(|| feed.fleet.pose(d, i)) {
             return ride;
         }
         let (point, h) = d.leg(a.room, a.target).sample(progress(f, a));
@@ -2019,7 +2051,7 @@ fn animate(
         let i = *i;
         let a = &feed.view.poses[i];
         let (p, heading, walking) = poses[i];
-        *vis = if p.y > 3.9 && v.floor == 0 {
+        *vis = if freight::riding(&feed, i) || p.y > 3.9 && v.floor == 0 {
             Visibility::Hidden
         } else {
             Visibility::Inherited

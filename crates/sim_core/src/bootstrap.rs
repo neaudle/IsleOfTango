@@ -357,7 +357,7 @@ impl Sim {
             // The market's starting reserve is held at the on-island depot.
             if data.containers[container].key == "bay-ferry-stores" {
                 if let Some(item) = data.item_id("coarse-salt") {
-                    stock[item].count = 8;
+                    stock[item].count = 12;
                 }
             }
         }
@@ -416,6 +416,8 @@ impl Sim {
                 things,
                 upkeep: BTreeMap::new(),
                 orders: vec![],
+                freight_trip: None,
+                freight_truck_unavailable: false,
                 history: History::default(),
                 ecology: Default::default(),
                 potluck: Default::default(),

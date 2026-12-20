@@ -30,11 +30,13 @@
 //! depot. Counted goods are not registry things, so nothing is set aside when
 //! the walk starts. The depot's store gives up one batch on the minute the
 //! carrier lifts it. That is the only time the depot's stock falls for the
-//! order. The order holds the batch while it is walked. The shelf rises only
-//! when the carrier walks in with it. A depot with nothing to give is not
-//! walked to, and a carrier who finds it empty comes away with nothing. Each
-//! case is written in the island's log with the reason.
+//! order. The order holds the batch until it reaches the market shelf. A
+//! larger load goes by truck along the quay road and by trolley into the
+//! market. One hand batch can still go on foot when the truck cannot go.
+//! A depot with nothing to give is not walked to. Each step is logged.
 use super::*;
+mod freight;
+pub use freight::FreightTruck;
 
 /// The shore depot the island's freight comes ashore at, in Lantern Bay. This
 /// is the on-island depot and the only one asked: nothing here is ordered from
@@ -168,7 +170,12 @@ impl Sim {
         else {
             return 0;
         };
-        (run.low - 1 + run.batch).saturating_sub(self.stock(container, run.part))
+        let wanted = if self.freight_truck().is_some() {
+            freight::TRUCK_BATCH
+        } else {
+            run.batch
+        };
+        (run.low - 1 + wanted).saturating_sub(self.stock(container, run.part))
     }
 
     /// Every run the order book keeps: the light's lamp, then the market's salt.
@@ -499,6 +506,7 @@ impl Sim {
         // A counted good comes off the depot's store now, once: one batch of
         // what the store holds, or the batch the order already keeps.
         let counted = self.counted(carried.part);
+        let trucking = self.is_freight_loading(i);
         let taken = if !counted {
             usize::from(line.reserved.is_some())
         } else if line.batch > 0 {
@@ -509,7 +517,11 @@ impl Sim {
                 .into_iter()
                 .find(|run| run.part == carried.part && run.station == carried.to)
                 .map_or(1, |run| run.batch.max(1));
-            let n = wanted.min(self.stock(carried.cabinet, carried.part));
+            let n = if trucking {
+                self.freight_load(self.shop_run().expect("truck serves the market"))
+            } else {
+                wanted.min(self.stock(carried.cabinet, carried.part))
+            };
             self.s.container_inventory[carried.cabinet][carried.part].count -= n;
             self.line_mut(order).batch = n;
             n
@@ -550,12 +562,17 @@ impl Sim {
             lifted: self.s.clock.now,
             ..carried
         });
+        if trucking {
+            self.s.freight_trip.as_mut().unwrap().stage = FreightStage::Outbound;
+        }
         self.log(
             i,
             "supply",
-            "carry",
+            if trucking { "drive" } else { "carry" },
             None,
-            if counted {
+            if trucking {
+                format!("drove out from the {at} with {taken} bags of salt for the {to}")
+            } else if counted {
                 format!(
                     "{taken} {}: lifted from the {at}'s store to carry to the {to}",
                     part.to_lowercase()
@@ -742,6 +759,10 @@ impl Sim {
         );
         let counted = self.counted(carried.part);
         let units = line.batch;
+        let trucking = self
+            .s
+            .freight_trip
+            .is_some_and(|trip| trip.order == order.0);
         let landed = if counted {
             // The shelf takes what it has room for. What it has no room for
             // stays with the order, in the carrier's hands.
@@ -802,9 +823,11 @@ impl Sim {
             "supply",
             "deliver",
             None,
-            if counted {
+            if trucking {
+                format!("put {units} bags of salt from the truck onto the {to}'s shelf. The {shelf} now holds {stock}")
+            } else if counted {
                 format!(
-                    "{units} {}: carried from the {at} to the {to}, {stock} on the {shelf}",
+                    "delivered {units} {} from the {at} to the {to}. The {shelf} now holds {stock}",
                     part.to_lowercase()
                 )
             } else {

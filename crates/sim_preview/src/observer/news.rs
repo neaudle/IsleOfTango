@@ -28,7 +28,9 @@ fn intent(e: &Event) -> &str {
 
 pub(super) fn place(event: &Event) -> usize {
     match event.payload {
-        Payload::Deliver { to, .. } | Payload::Supply { to, .. } => to,
+        Payload::Deliver { to, .. } | Payload::Supply { to, .. } | Payload::Freight { to, .. } => {
+            to
+        }
         Payload::BoatAssist { water, .. } if event.kind != "home" => water,
         // A feast cookout is told where it is kept: the Hall yard, or the
         // café it moved into.
@@ -86,6 +88,9 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     let Some(pose) = frame.poses.get(who) else {
         return "is not on the island".into();
     };
+    if let Some((task, _)) = crate::freight::caption(d, frame, who) {
+        return format!("is {task}");
+    }
     // Out in a boat, News says what the hull and its caption show.
     if let Some(voyage) = pose.voyage {
         let caption = frame.voyage_caption(d, &voyage);
@@ -206,7 +211,8 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
                 | "lapsed",
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
-            ("housing", _) => Highlights,
+            ("housing" | "freight", _) => Highlights,
+            ("supply", "drive") => Highlights,
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
@@ -370,11 +376,17 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
         ("sledge-refit" | "housing", _, _) => e.detail.clone(),
+        ("freight", _, _) | ("supply", "drive", _) => format!("{a} {}.", e.detail),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
             Payload::Activity {
                 act: Act::Travel, ..
             } if e.kind == "complete" => format!("{a} arrived at {}.", d.rooms[e.room].name),
+            Payload::Supply { part, .. }
+                if e.kind == "deliver" && d.items[part].key == "coarse-salt" =>
+            {
+                format!("{a} {}.", e.detail)
+            }
             Payload::Supply { part, to, .. } if e.kind == "deliver" => {
                 format!(
                     "{a} delivered the {} to {} at {}.",

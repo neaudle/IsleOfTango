@@ -64,6 +64,15 @@ impl Episode {
                     }),
                 )
             }
+            Payload::Freight { order, .. } | Payload::Supply { order, .. }
+                if event.system == "freight" || event.kind == "drive" =>
+            {
+                let driver = frame
+                    .freight
+                    .filter(|truck| truck.order == Some(*order))
+                    .and_then(|truck| truck.driver);
+                (3, driver.map(Subject::Resident))
+            }
             Payload::Fault { thing, fault, .. } if event.system == "vessel" => {
                 let mooring = frame.vessels.iter().find_map(|boat| {
                     if boat.serial == *thing

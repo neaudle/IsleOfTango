@@ -88,6 +88,22 @@ pub struct Order {
     pub batch: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FreightStage {
+    Loading,
+    Outbound,
+    AtPier,
+    Returning,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct FreightTrip {
+    pub driver: Id,
+    /// Index in the existing order book, which owns all cargo.
+    pub order: usize,
+    pub stage: FreightStage,
+}
+
 /// One craft a resident has asked the very hands that taught them the last to
 /// show them next: `teacher` is the pair of hands asked, `specialty` the one
 /// craft asked for, `lesson` the `skills/learned` telling the ask grew out of,
@@ -826,6 +842,11 @@ pub struct State {
     /// after it is filled; see `Sim::write_orders`.
     #[serde(default)]
     pub orders: Vec<Order>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) freight_trip: Option<FreightTrip>,
+    /// Allows a replay of the same shop demand with the truck unavailable.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub freight_truck_unavailable: bool,
     /// The island's memory of its own notable moments; see `history`.
     #[serde(default, skip_serializing_if = "History::is_empty")]
     pub history: History,

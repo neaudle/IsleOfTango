@@ -40,6 +40,9 @@ fn supply_caption(
     i: usize,
 ) -> Option<(String, String)> {
     let a = &f.poses[i];
+    if let Some((task, place)) = freight::caption(d, f, i) {
+        return Some((format!("{} · {task}", d.people[i].name), place));
+    }
     let trip = a.order?;
     let item = &d.items[trip.part].name;
     let depot = &d.containers[trip.cabinet].name;
@@ -1268,7 +1271,8 @@ pub fn panel(
                     && !v.inspect
                     && v.span > 120.
                     && supply.is_none()
-                    && a.order.is_some_and(|trip| trip.lifted != u64::MAX)));
+                    && (f.freight.is_some_and(|truck| truck.driver == Some(i))
+                        || a.order.is_some_and(|trip| trip.lifted != u64::MAX))));
         let on_trade_shift = f.second_trades.iter().any(|frame| {
             let t = &frame.trade;
             t.worker == i
