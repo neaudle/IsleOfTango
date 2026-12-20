@@ -1,0 +1,7 @@
+key = "alder-stack-blocks"
+room = "alder-grader-shed"
+name = "Stacking wheel blocks"
+line = "carried the wheel blocks back to their rack"
+stance = "carry"
+minutes = 100
+effort = 100

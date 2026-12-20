@@ -1,0 +1,7 @@
+key = "alder-walkaround"
+room = "alder-grader-shed"
+name = "Inspecting the grader"
+line = "checked the wheels and blade mounts for damage"
+stance = "rounds"
+minutes = 100
+effort = 100

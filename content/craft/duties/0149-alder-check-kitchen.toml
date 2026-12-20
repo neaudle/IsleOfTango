@@ -1,0 +1,7 @@
+key = "alder-check-kitchen"
+room = "alder-kitchen"
+name = "Checking the kitchen"
+line = "checked the stove and wiped down the worktops"
+stance = "rounds"
+minutes = 100
+effort = 100

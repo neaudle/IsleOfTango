@@ -1,0 +1,7 @@
+key = "alder-bring-trays"
+room = "alder-kitchen"
+name = "Clearing the crew table"
+line = "carried the used trays back to the kitchen"
+stance = "carry"
+minutes = 100
+effort = 100

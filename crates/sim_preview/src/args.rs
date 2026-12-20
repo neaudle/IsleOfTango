@@ -97,6 +97,8 @@ Capture flags (save a PNG under target/ and exit):
   --capture-room N           inside room N (target/room.png)
   --capture-harbor-help     meal shared after a ferry cancellation (target/harbor-help.png)
   --capture-freight STAGE    depot truck at loading, loaded, return, or delivered
+  --capture-freight-routes STAGE
+                             Bay freight routes at both-routes, detour, or shed-road
   --capture-market-salt STAGE
                              market salt delivery at on-time, waiting, or reopened
   --capture-gangway CREW     frame the Bay landing (staffed, delayed, recovery, missing-part, seed 988)
