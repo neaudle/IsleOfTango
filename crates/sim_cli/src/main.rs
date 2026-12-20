@@ -455,7 +455,7 @@ fn main() -> Result<()> {
         storage::check_save_path(path)?;
     }
     if bench && !list_residents {
-        for n in [15, VILLAGE, 100, 500, 1000] {
+        for n in [15, VILLAGE, 100, ISLAND, 500, 1000] {
             for w in [1, workers] {
                 run(
                     Sim::new(seed, n),
@@ -473,7 +473,7 @@ fn main() -> Result<()> {
     let sim = if let Some(path) = load {
         storage::load_file(path)?
     } else {
-        Sim::new(seed, if original { 15 } else { VILLAGE })
+        Sim::new(seed, if original { 15 } else { ISLAND })
     };
     if list_residents {
         print!("{}", follow::list(&sim));

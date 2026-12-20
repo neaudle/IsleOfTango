@@ -519,6 +519,8 @@ impl Feed {
         }
         self.fleet.refresh(&self.data, &self.view);
     }
+    /// The curated village at `minute`: the fixture preview tests pin to.
+    /// The app itself opens on the full `sim_core::ISLAND` roster.
     pub fn at(seed: u64, minute: u64) -> Self {
         Self::from_sim(seed, Sim::new(seed, VILLAGE), minute)
     }

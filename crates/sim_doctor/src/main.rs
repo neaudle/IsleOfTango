@@ -1,6 +1,6 @@
 //! Command line for the behavioural evaluation harness.
 
-use sim_core::VILLAGE;
+use sim_core::ISLAND;
 use sim_doctor::{Config, Error, HungerBounds, Report, Scenario, evaluate};
 use std::process::ExitCode;
 
@@ -116,7 +116,7 @@ fn run(args: &[String]) -> sim_doctor::Result<ExitCode> {
     let watch = value(args, "--watch", "");
     let mut config = Config {
         seed: number("--seed", 42)?,
-        people: number("--people", VILLAGE as u64)? as usize,
+        people: number("--people", ISLAND as u64)? as usize,
         minutes: number("--minutes", days.saturating_mul(1440))?,
         chunk: number("--chunk", 15)?,
         workers: number("--workers", 1)? as usize,

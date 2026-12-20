@@ -34,11 +34,11 @@ const LIKES: [&str; 9] = [
 
 impl Content {
     pub(super) fn add_civilian_households(&mut self, seed: u64, ground: &Ground) {
-        assert_eq!(self.people.len(), AUTHORED_VILLAGE);
+        assert_eq!(self.people.len(), VILLAGE);
         let mut family = 0;
         for town in 0..self.settlements.len() {
             let center = self.center(town);
-            let templates: Vec<_> = self.people[..AUTHORED_VILLAGE]
+            let templates: Vec<_> = self.people[..VILLAGE]
                 .iter()
                 .filter(|p| self.district(p.home) == town)
                 .collect();
@@ -93,7 +93,7 @@ impl Content {
                 }
             }
         }
-        assert_eq!(self.people.len(), VILLAGE);
+        assert_eq!(self.people.len(), ISLAND);
     }
 
     fn civilian_home(
@@ -179,8 +179,8 @@ mod tests {
 
     #[test]
     fn default_roster_triples_population_without_more_icons() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let original = Sim::new(42, AUTHORED_VILLAGE);
+        let mut sim = Sim::new(42, ISLAND);
+        let original = Sim::new(42, VILLAGE);
         let data = &sim.s.data;
         assert_eq!(data.people.len(), 267);
         assert_eq!(
@@ -200,7 +200,7 @@ mod tests {
         let mut beds = BTreeSet::new();
         for p in &data.people {
             assert!(names.insert(&p.name), "duplicate name: {}", p.name);
-            if p.id >= AUTHORED_VILLAGE {
+            if p.id >= VILLAGE {
                 assert_eq!(data.district(p.home), data.district(p.job));
                 assert!(
                     data.rooms[p.job].capacity
@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn civilian_expansion_allows_a_partial_household() {
-        let sim = Sim::new(42, AUTHORED_VILLAGE + 1);
+        let sim = Sim::new(42, VILLAGE + 1);
         assert_eq!(sim.s.data.people.len(), 90);
         assert!(sim.s.data.people[89].friend < 90);
     }

@@ -1761,8 +1761,10 @@ mod tests {
     fn every_option_explains_itself_and_an_intention_is_carried_on_or_dropped() {
         let mut sim = Sim::new(42, VILLAGE);
         sim.advance(9 * 60);
+        // Someone weighing the shift afresh: a resident already walking a
+        // queued step towards it carries a standing order, not a choice.
         let i = (0..sim.agents.len())
-            .find(|&i| sim.choose(i).0.act == Work)
+            .find(|&i| sim.get(i).plan.is_none() && sim.choose(i).0.act == Work)
             .expect("someone works at nine");
         let (plan, _, weighed, _) = sim.choose(i);
         let why = plan.why.clone().unwrap();

@@ -654,8 +654,9 @@ fn sunbeam_watch_and_stride_keep_tools_and_footfall_consistent() {
 #[test]
 fn seed_42_eva_straightens_the_cupboard_standing_at_its_shelf() {
     // Day 3, 12:20: Eva Holt's idle hour at home is the dusty cupboard
-    // (`chores/pottering.rs`), the `resident-pottering` capture scene.
-    let feed = Feed::at(42, 5060);
+    // (`chores/pottering.rs`), the `resident-pottering` capture scene, which
+    // the app opens on the full island roster.
+    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 5060);
     let d = &feed.data;
     let eva = d.people.iter().position(|p| p.name == "Eva Holt").unwrap();
     let a = &feed.view.poses[eva];

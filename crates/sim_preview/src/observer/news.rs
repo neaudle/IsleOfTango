@@ -509,8 +509,9 @@ mod tests {
 
     #[test]
     fn news_shows_the_named_cafe_welcome_and_both_arrivals() {
-        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        // The same pair meets a little later with the full population.
+        // The full island: at this population the first arrival behind the
+        // welcome falls out of the 384-row tail the frame reads.
+        let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
         sim.advance(1140);
         let frame = crate::bridge::Frame::read(&sim, 0);
         let welcome = filter_stories(&frame.events, Some(Section::Highlights))

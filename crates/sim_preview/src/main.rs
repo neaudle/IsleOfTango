@@ -264,7 +264,7 @@ fn main() {
         let (sim, handoff) = sim_core::Sim::harbor_help_scene(seed, true);
         Feed::from_sim(seed, sim, handoff)
     } else {
-        Feed::at(seed, minute)
+        Feed::from_sim(seed, sim_core::Sim::new(seed, sim_core::ISLAND), minute)
     };
     if capturing {
         // Started once the world has been simulated up to `minute`, which can

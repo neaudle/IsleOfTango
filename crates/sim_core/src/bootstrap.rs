@@ -20,7 +20,7 @@ impl Sim {
         data.add_sea_rooms(&ground);
         data.add_households();
         assert!(n >= 15);
-        if n > AUTHORED_VILLAGE {
+        if n > VILLAGE {
             data.add_civilian_households(seed, &ground);
             // Resolve the complete playable roster before truncating test
             // scenarios; names and friend IDs stay stable across roster sizes.
@@ -28,10 +28,10 @@ impl Sim {
         }
         data.resolve().unwrap();
         data.people.truncate(n);
-        if (AUTHORED_VILLAGE + 1..VILLAGE).contains(&n) {
+        if (VILLAGE + 1..ISLAND).contains(&n) {
             data.containers
                 .retain(|container| container.owner.is_none_or(|owner| owner < n));
-            let (original, added) = data.people.split_at_mut(AUTHORED_VILLAGE);
+            let (original, added) = data.people.split_at_mut(VILLAGE);
             for p in added {
                 if p.friend >= n {
                     p.friend = original
@@ -43,20 +43,20 @@ impl Sim {
             }
             data.resolve().unwrap();
         }
-        if n >= AUTHORED_VILLAGE {
+        if n >= VILLAGE {
             for i in 0..data.objects.len() {
                 let town = data.district(data.objects[i].room);
                 data.objects[i].slots = data.settlements[town].full_slots;
             }
         }
-        for id in VILLAGE..n {
+        for id in ISLAND..n {
             let mut p = data.people[id % 15].clone();
             p.id = id;
             p.name = format!("Resident {id}");
             p.friend = id - 15;
             data.people.push(p)
         }
-        if n > VILLAGE {
+        if n > ISLAND {
             for r in &mut data.rooms {
                 r.capacity = n
             }
@@ -77,7 +77,7 @@ impl Sim {
             for q in &data.people {
                 if q.id != i
                     && (q.id == p.friend
-                        || ((q.job == p.job || q.home == p.home) && q.id / VILLAGE == i / VILLAGE))
+                        || ((q.job == p.job || q.home == p.home) && q.id / ISLAND == i / ISLAND))
                 {
                     bonds.insert(
                         q.id,

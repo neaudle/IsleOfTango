@@ -86,10 +86,13 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-/// Curated residents, including the only four Icons in the starting roster.
-const AUTHORED_VILLAGE: usize = 89;
-/// The default playable roster, including the seeded civilian households.
-pub const VILLAGE: usize = AUTHORED_VILLAGE * 3;
+/// The curated village: every authored resident, including the only four
+/// Icons in the starting roster. Tests and fixtures pin behaviour to this
+/// roster; their resident indices, minutes and run times were written for it.
+pub const VILLAGE: usize = 89;
+/// The default playable roster: the curated village plus two seeded civilians
+/// per curated resident. The CLI, doctor, inspector and preview app start here.
+pub const ISLAND: usize = VILLAGE * 3;
 /// Smallest batch of due residents whose scoring `Sim::advance` fans out to
 /// rayon when `Sim::parallel` is set; smaller batches are scored on the
 /// calling thread, because tiny batches often cost more to dispatch than to

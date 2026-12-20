@@ -124,7 +124,7 @@ for (&id,b) in &a.bonds{if ui.link(format!("{}   trust {:+}   familiarity {}   #
     }
 }
 fn main() -> eframe::Result {
-    let mut sim = Sim::new(42, VILLAGE);
+    let mut sim = Sim::new(42, ISLAND);
     sim.advance(3 * 1440 + 740);
     eframe::run_native(
         "Terminal Tango | Kettle Reach",

@@ -232,7 +232,7 @@ impl Content {
             let slot = next[p.home];
             next[p.home] += 1;
             let Some(&[x, y]) = r.beds.get(slot) else {
-                if p.id >= VILLAGE && self.people.len() > VILLAGE {
+                if p.id >= ISLAND && self.people.len() > ISLAND {
                     continue;
                 }
                 return Err(format!("missing bed for {} in {}", p.name, r.key));

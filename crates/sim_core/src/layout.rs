@@ -208,7 +208,7 @@ impl Content {
             }
             let room = &self.rooms[o.room];
             if o.tables.is_empty()
-                || (self.people.len() <= VILLAGE && o.slots > o.tables.len() * 6)
+                || (self.people.len() <= ISLAND && o.slots > o.tables.len() * 6)
                 || self.settlements[index.districts[o.room]].full_slots > o.tables.len() * 6
                 || o.tables.iter().enumerate().any(|(i, &[x, y])| {
                     !x.is_finite()

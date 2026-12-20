@@ -8,6 +8,8 @@ const ROW_HOME_HUNGER: i32 = 400;
 const ROW_HOME_WAIT: Minute = 240;
 /// Rowing a crippled boat takes this many times the sailing time.
 const ROW_SLOWDOWN: Minute = 2;
+/// A harbor hand readying a boat for a rescue works on it this long at a go.
+const READY_SPELL: Minute = 40;
 
 impl Sim {
     pub(super) fn stop_offshore(
@@ -243,6 +245,30 @@ impl Sim {
             && record.defects.iter().all(|&(fault, at)| {
                 (fault, at) == (call.fault, call.stopped) || !kind.faults[fault].disables
             });
+        // With nothing seaworthy at the slip, the hand who has the signal in
+        // sight stays on to put a boat right rather than walk off: each spell
+        // at the slip ends with one more fault or some wear made good.
+        if repairable
+            && self.ready_boat_for(room, false).is_none()
+            && self.get(i).hunger < ROW_HOME_HUNGER
+        {
+            if self.get(i).act == Wait && self.get(i).room == room {
+                self.tend_boats(i, room);
+            }
+            if self.ready_boat_for(room, false).is_none() && self.boats_need_tending(room) {
+                if self.s.boat_assists[&owner].latest.kind != "waiting" {
+                    self.boat_update(
+                        owner,
+                        owner,
+                        "waiting",
+                        "is waiting for a boat that can reach them",
+                    );
+                }
+                self.edit(i).plan = None;
+                self.start(i, Wait, room, READY_SPELL);
+                return true;
+            }
+        }
         let ready = self.ready_boat_for(room, false);
         if !repairable
             || ready.is_none()
@@ -321,6 +347,17 @@ impl Sim {
                     sim.things.set::<crate::things::Durability>(serial, |d| {
                         d.0 = i32::from(r.user.is_some())
                     });
+                    // An idle boat is due for more than one shift's care: a
+                    // hand finishing a shift at the slip cannot make it ready
+                    // in the same minute that shore notices Tess.
+                    if r.user.is_none()
+                        && let Some(disabling) =
+                            sim.kind_of(serial).faults.iter().position(|f| f.disables)
+                    {
+                        let now = sim.s.clock.now;
+                        sim.things
+                            .set::<crate::things::Defects>(serial, |d| d.0.push((disabling, now)));
+                    }
                 }
             }
         }
