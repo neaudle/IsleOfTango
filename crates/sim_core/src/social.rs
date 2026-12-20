@@ -167,12 +167,19 @@ impl Sim {
                 parents.push(id);
             }
         }
+        // An ordinary favor is not work on the resident's authored job.
+        // Concrete help (e.g. a workshop repair) comes from its own event.
+        let detail = if helping {
+            intent.to_owned()
+        } else {
+            format!("{intent} about {}", self.s.data.people[recipient].task)
+        };
         let event = self.log(
             i,
             "social",
             "accepted",
             Some(j),
-            format!("{intent} about {}", self.s.data.people[recipient].task),
+            detail,
             Payload::Exchange {
                 intent: intent.into(),
                 aid,

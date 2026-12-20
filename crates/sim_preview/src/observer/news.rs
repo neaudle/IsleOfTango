@@ -242,19 +242,14 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty());
     let topic = |prefix: &str| task.map(|t| format!("{prefix}{t}")).unwrap_or_default();
-    // Ordinary social help records the recipient's personal task label, not
-    // a description of the activity interrupted by the conversation.
-    let personal_task = matches!(&e.payload, Payload::Exchange { aid: Some(_), .. })
-        && !(action == "request help" && task.is_some_and(|t| t.starts_with("repairing ")));
+    // Old saves can still contain a roster task attached to a generic
+    // offer. Only a system that recorded a concrete action may name it.
+    let ordinary_favor = matches!(&e.payload, Payload::Exchange { aid: Some(aid), .. }
+        if aid.relief != 0 || matches!(action, "offer help")
+            || !task.is_some_and(|t| t.starts_with("repairing ")));
     match action {
-        "request help" if personal_task => match task {
-            Some(t) => format!("{b} agreed to help {a} with their task: {t}."),
-            None => format!("{b} agreed to help {a}."),
-        },
-        "offer help" if personal_task => match task {
-            Some(t) => format!("{b} accepted {a}’s offer to help with their task: {t}."),
-            None => format!("{b} accepted {a}’s offer to help."),
-        },
+        "request help" if ordinary_favor => format!("{b} agreed to help {a}."),
+        "offer help" if ordinary_favor => format!("{b} accepted {a}’s offer to help."),
         "request help" => match task {
             Some(t) => {
                 if let Some(tool) = t.strip_prefix("repairing ") {
@@ -404,16 +399,16 @@ mod tests {
         for (topic, expected) in [
             (
                 "try rye",
-                "May accepted Ana’s offer to help with their task: try rye.",
+                "May accepted Ana’s offer to help.",
             ),
             (
                 "check grounding",
-                "May accepted Ana’s offer to help with their task: check grounding.",
+                "May accepted Ana’s offer to help.",
             ),
             ("   ", "May accepted Ana’s offer to help."),
             (
                 "inspect May’s Relay",
-                "May accepted Ana’s offer to help with their task: inspect May’s Relay.",
+                "May accepted Ana’s offer to help.",
             ),
         ] {
             let mut offer = social("offer help", true);
