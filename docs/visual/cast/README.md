@@ -31,7 +31,7 @@ designs.
 | `wolf` | the 11 residents with the `engineered-wolf` body | 2.22 m with ears, as modelled | 904 |
 | `fox` | the 11 with `engineered-fox` | 1.82 m | 840 |
 | `lynx` | the 10 with `engineered-lynx` | 1.92 m | 820 |
-| `tanny` | Tanny (the Sunbeam platform) | 10 m to the crest tip, as the block figure was | 1026 |
+| `tanny` | Tanny (the Sunbeam platform) | 10 m to the crest tip | See generated cast table |
 | dragon | Organic dragon base, not currently assigned | 2.45 m | 1774 |
 | spindle | Spindle, the dragon-shaped salvage mech | 9 m | See generated cast table |
 | jetty | Jetty, the canine rapid-response Icon | 9 m | See generated cast table |
@@ -146,14 +146,11 @@ two legs at the ends of the game's walk swing, then the seated pose.
 
 ![Tanny sheet](sheet-tanny.png)
 
-- Matches: a small hooked-beak head on a long neck; three flat crest
-  blades swept up and back (tanny-03); lappets hanging to the collar; a
-  long dark coat with a pale front edge; panel fans behind shoulders and
-  hips (r308); slab toes on bent legs.
-- Gaps: tanny-03 is built from heavy plates: forearms that widen to big
-  clawed hands at knee height, broad thigh and hip plates, a long flat
-  foot. The model is thin by comparison, above all in the legs, forearms
-  and coat. In r308 the coat is as wide as two of the other figures.
+- Refined from tanny-03, tanny-04 and r308: hooked beak with separate jaw,
+  swept photovoltaic blades, a dark optic with coloured markings, green-edged
+  open armor, wider forearm gauntlets and unequal violet talons.
+- The sheet above predates the refit. The current full model can be rendered
+  with `scripts/blender-cast.py --only tanny --renders DIR`.
 
 ## At play zoom
 
@@ -167,7 +164,7 @@ The Icons are drawn about four times this size in the game.
 
 ## How the game moves them
 
-Nothing in the simulation or the animation systems changed. A design is
+The simulation is unchanged. A design is
 seven rigid parts, each a mesh whose origin is its joint:
 
 | Part | Hangs on | Motion today |
@@ -184,8 +181,9 @@ columns of each sheet show the result: the walk extremes and the seated
 pose, drawn with the game's own angles.
 
 Feet are modelled on y = 0 like the block figures' feet, so the existing
-lift above the ground applies unchanged. Scale grows with camera distance
-exactly as before.
+lift above the ground applies unchanged. Small residents retain the existing distance aid; Icons keep their authored
+world size on land. Tanny uses a short synchronized stride, and their head
+turns at the neck while keeping watch instead of bobbing independently.
 
 ## Rig conventions
 

@@ -142,6 +142,12 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
     if a.hand_object.is_some() {
         return None;
     }
+    if matches!(a.act, Act::Work | Act::Assist)
+        && a.duty
+            .is_some_and(|i| d.duties[i].key == "reach-lookout-watch")
+    {
+        return None;
+    }
     match a.act {
         Act::Eat if at_table(d, a) => Some(Kind::Cup),
         // A duty names how the hands are placed before the room's trade does.
@@ -297,6 +303,34 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     Some((at, std::f64::consts::FRAC_PI_2 - facing as f64, moving))
 }
 
+/// Short, deliberate Sunbeam stride. Both limbs and arms use the same
+/// phase; this also bounds the toe's downward travel during footfall.
+pub(crate) fn sunbeam_step(now: f32, id: usize) -> f32 {
+    (now * 7.4 + id as f32 * 0.31).sin()
+}
+
+/// The modeled heel/toe plane, relative to its 1.16 m hip in authoring
+/// units. Lift just enough to plant the lower foot instead of bobbing.
+pub(crate) fn sunbeam_step_lift(angle: f32) -> f32 {
+    let (sin, cos) = angle.abs().sin_cos();
+    (0.40 * sin - 1.16 * (1.0 - cos)).max(0.0)
+}
+
+pub(crate) fn sunbeam_watch(d: &Content, a: &Pose, id: usize) -> bool {
+    a.hand_object.is_none()
+        && a.order.is_none()
+        && a.chisel_lesson.is_none()
+        && crate::cast::is_sunbeam(&d.people[id])
+        && d.rooms[a.room].key == "reach-lookout"
+        && matches!(a.act, Act::Work | Act::Assist)
+        && a.duty.is_none_or(|i| {
+            matches!(
+                d.duties[i].key.as_str(),
+                "reach-lookout-watch" | "reach-lookout-perimeter"
+            )
+        })
+}
+
 /// Shoulder angle for one arm. Negative raises the hand forward.
 pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) -> f32 {
     if side > 0.
@@ -306,7 +340,13 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
     }
     let phase = now + i as f32 * 0.37;
     if walking {
+        if crate::cast::is_sunbeam(&d.people[i]) {
+            return -side * sunbeam_step(now, i) * 0.22;
+        }
         return -side * (now * 11.).sin() * 0.62;
+    }
+    if sunbeam_watch(d, a, i) {
+        return 0.;
     }
     let right = side > 0.;
     let tool = held(d, a);
@@ -530,4 +570,48 @@ fn jetty_airstrip_watch_hangs_arms_but_keeps_motion_and_tools() {
     a.duty = Some(data.duties.iter().position(|d| d.stance == "desk").unwrap());
     assert_eq!(held(data, a), Some(Kind::Book));
     assert!(arm(data, a, id, 1., false, 1.) < -0.5);
+}
+
+#[cfg(test)]
+#[test]
+fn sunbeam_watch_and_stride_keep_tools_and_footfall_consistent() {
+    let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let data = &sim.state().data;
+    let id = data.people.iter().position(|p| p.name == "Tanny").unwrap();
+    let mut frame = crate::bridge::Frame::read(&sim, id);
+    let a = &mut frame.poses[id];
+    a.room = data
+        .rooms
+        .iter()
+        .position(|r| r.key == "reach-lookout")
+        .unwrap();
+    a.act = Act::Work;
+    a.hand_object = None;
+    a.chisel_lesson = None;
+    a.order = None;
+    a.duty = data
+        .duties
+        .iter()
+        .position(|d| d.key == "reach-lookout-watch");
+    assert!(a.duty.is_some());
+    assert!(sunbeam_watch(data, a, id));
+    assert_eq!(held(data, a), None);
+    assert_eq!(arm(data, a, id, 1.0, false, 1.0), 0.0);
+    a.duty = data
+        .duties
+        .iter()
+        .position(|d| d.key == "reach-lookout-report");
+    assert!(!sunbeam_watch(data, a, id));
+    assert_eq!(held(data, a), Some(Kind::Book));
+    assert!(arm(data, a, id, 1.0, false, 1.0) < -0.5);
+    assert_eq!(sunbeam_step_lift(0.0), 0.0);
+    for k in 0..64 {
+        let now = k as f32 / 16.0;
+        let step = sunbeam_step(now, id);
+        let arm = arm(data, a, id, 1.0, true, now);
+        assert!((arm + step * 0.22).abs() < 1e-5);
+        let angle = (step * 0.30).abs();
+        let toe_y = 1.16 * (1.0 - angle.cos()) - 0.40 * angle.sin();
+        assert!(toe_y + sunbeam_step_lift(angle) >= -1e-6);
+    }
 }

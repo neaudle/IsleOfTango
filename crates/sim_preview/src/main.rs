@@ -1847,8 +1847,17 @@ fn animate(
             i as f32 * 1.71 + (now * 0.35 + i as f32 * 2.3).sin() * 0.55
         };
         let wave = (now * 11. + i as f32).sin();
+        let p_ = &d.people[i];
+        let modelled = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten());
+        let sunbeam = modelled.is_some() && cast::is_sunbeam(p_);
         let (pitch, h) = match a.act {
+            _ if walking && sunbeam => (
+                0.0,
+                activity::sunbeam_step_lift(activity::sunbeam_step(now, i) * 0.30)
+                    * modelled.unwrap_or(1.0),
+            ),
             _ if walking => (0.05, wave.abs() * 0.07),
+            _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
             Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),
@@ -1863,11 +1872,8 @@ fn animate(
             // Breathing.
             _ => (0., (now * 1.8 + i as f32).sin() * 0.012),
         };
-        // Seen from afar a resident would shrink to nothing, so grow them with
-        // the camera until they stay readable as a person-shaped mark.
-        let p_ = &d.people[i];
-        let base = if let Some(modelled) = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten())
-        {
+        // Small resident silhouettes retain their distance aid, not Icons.
+        let base = if let Some(modelled) = modelled {
             modelled
         } else if p_.machine.is_some() {
             4.
@@ -1880,7 +1886,7 @@ fn animate(
         tr.scale = if boat::on_sea_leg(d, a) || ferry {
             Vec3::ONE
         } else {
-            Vec3::splat(base * (v.span / 90.).max(1.).powf(0.75).min(7.))
+            Vec3::splat(cast::ground_scale(base, v.span, p_.machine.is_some()))
         };
         tr.translation = p + Vec3::Y * (if ferry { 0. } else { 0.19 } + h);
         tr.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
@@ -1888,6 +1894,9 @@ fn animate(
     for (l, mut tr) in &mut limbs {
         let a = &feed.view.poses[l.0];
         let angle = match a.act {
+            _ if poses[l.0].2 && cast::is_sunbeam(&d.people[l.0]) => {
+                l.1 * activity::sunbeam_step(now, l.0) * 0.30
+            }
             _ if poses[l.0].2 => l.1 * (now * 11.).sin() * 0.62,
             Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat | Act::Rest => -1.32,

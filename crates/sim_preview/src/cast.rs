@@ -103,6 +103,22 @@ pub(crate) fn design_for(
     Some((design, scale))
 }
 
+/// Icons keep their authored scale on land, even at island-chart zoom.
+pub(crate) fn ground_scale(base: f32, span: f32, icon: bool) -> f32 {
+    if icon {
+        base
+    } else {
+        base * (span / 90.).max(1.).powf(0.75).min(7.)
+    }
+}
+
+pub(crate) fn is_sunbeam(person: &sim_core::Person) -> bool {
+    person
+        .machine
+        .as_ref()
+        .is_some_and(|m| m.platform.contains("Sunbeam"))
+}
+
 fn path(key: &str) -> String {
     format!("models/tango/cast/{key}.glb")
 }
@@ -220,7 +236,7 @@ pub(crate) fn spawn(
                         } else {
                             [0., 0.008]
                         };
-                        c.spawn((
+                        let mut moving = c.spawn((
                             Sway {
                                 id,
                                 amp,
@@ -228,8 +244,11 @@ pub(crate) fn spawn(
                             },
                             Transform::from_translation(pivot),
                             Visibility::default(),
-                        ))
-                        .with_children(|part| meshes(part, Vec3::ZERO));
+                        ));
+                        if design.key == "tanny" && piece.role == Role::Head {
+                            moving.insert(crate::scene::SunbeamHead);
+                        }
+                        moving.with_children(|part| meshes(part, Vec3::ZERO));
                     }
                     Role::Leg(side) => {
                         c.spawn((
@@ -435,6 +454,17 @@ mod tests {
         assert!((-0.83..-0.58).contains(&wing_span[0]));
         assert!((0.58..0.83).contains(&wing_span[1]));
         assert!((wing_span[0] + wing_span[1]).abs() < 0.01);
+    }
+
+    #[test]
+    fn cast_icons_keep_world_size_at_every_zoom() {
+        for base in [1.0, 3.72, 4.0, 4.32] {
+            for span in [18.0, 89.0, 90.0, 91.0, 720.0, 6000.0] {
+                assert_eq!(ground_scale(base, span, true), base);
+            }
+        }
+        assert!(ground_scale(1.0, 720.0, false) > 1.0);
+        assert_eq!(ground_scale(1.0, 6000.0, false), 7.0);
     }
 
     /// The identity colour stays on cloth: no beast design paints head,

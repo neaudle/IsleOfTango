@@ -978,7 +978,8 @@ def tanny():
     oversized clawed hands, panel fans behind the shoulders and
     digitigrade machine legs on slab toes."""
     shell, frame, mint, jade = "hex:102426", "hex:293a43", "hex:9beac0", "hex:279e80"
-    coral, violet, solar, coat = "hex:e0886c", "hex:48428f", "hex:252254", "hex:16302b"
+    coral, violet, solar, coat = "hex:e07161", "hex:494498", "hex:252254", "hex:203734"
+    grey, edge = "hex:828e88", "hex:637ab1"
     f = Figure("tanny", {"ink": 0x191619})
     hip, lean = 1.16, 0.07
     j = torso(f, [
@@ -993,60 +994,108 @@ def tanny():
         (1.98, 0.055, 0.055, shell, "neck", 0.04),
         (2.16, 0.05, 0.05, None, None, 0.10),
     ], lean=lean, hip=hip)
-    # The long coat: shoulders to an open flared hem at the knee, with one
-    # light line down each front edge.
+    # Open coat-shaped armor, leaving the hips and legs free.
     zc = lambda y: lean_z(y, lean, hip)
-    f.loft("body", [
-        ((0, 1.90, zc(1.90) + 0.01), 0.20, 0.13, coat, "chest"),
-        ((0, 1.80, zc(1.80) + 0.01), 0.265, 0.165, None, None),
-        ((0, 1.50, zc(1.50) - 0.01), 0.245, 0.17, None, "spine"),
-        ((0, 1.10, -0.03), 0.27, 0.19, None, "pelvis"),
-        ((0, 0.74, -0.05), 0.31, 0.23, None, None),
-    ], parent="chest")
-    for s in (-1, 1):
-        f.slab("body", [(s * 0.05, 1.88, zc(1.88) + 0.145), (s * 0.085, 1.88, zc(1.88) + 0.14),
-                        (s * 0.12, 0.74, 0.175), (s * 0.075, 0.74, 0.185)], (0, 0, 0.03), mint, bone="spine")
-        leg_digi(f, s, (0.13, hip, 0.), (0.72, 0.12), (0.36, -0.10), (0.07, 0.03),
-                 ((0.10, 0.11), 0.08, 0.055, 0.055), (0.30, 0.085, 0.10), (shell, frame, mint), claws=shell)
-        arm(f, s, (0.30, 1.80, zc(1.80)), (0.03, -0.40, -0.04), (0.02, -0.74, 0.07),
-            (0.085, 0.07, 0.085), (0.20, 0.075), (coat, violet), claws=(0.13, violet))
-        # Panel fan behind the shoulder and hip.
-        for (y, out, length, tilt) in [(1.62, 0.36, 0.20, 0.55), (1.32, 0.40, 0.21, 0.15), (1.02, 0.38, 0.20, -0.25)]:
-            c = V((s * (out + 0.10), y, -0.22))
-            l = V((s * math.cos(tilt), math.sin(tilt), -0.25)).normalized() * length
-            w = V((-s * math.sin(tilt), math.cos(tilt), 0)).normalized() * 0.085
-            f.box("body", c, l, w, (0, 0, 0.02), solar, mint, bone="chest")
+    f.loft("body", [((0,1.56,zc(1.56)-.02),.136,.116,frame,"spine"),
+                    ((0,1.74,zc(1.74)+.026),.224,.158,coat,"chest"),
+                    ((0,1.85,zc(1.85)+.018),.203,.130,None,None),
+                    ((0,1.91,zc(1.91)+.042),.116,.103,jade,None)],n=8,parent="spine")
+    f.slab("body",[(-.115,1.79,.202),(.115,1.79,.202),(.092,1.60,.167),
+                   (0,1.53,.171),(-.092,1.60,.167)],(0,0,.035),frame,coat,grey,"chest")
+    f.ball("body",(0,1.731,.234),(.055,.052,.020),coral,"chest",n=10)
+    for k in range(5):
+        f.box("body",(0,1.31+.038*k,.144),(.041,0,0),(0,.013,0),(0,0,.019),
+              mint if k<4 else jade,frame,"spine")
+    for s in (-1,1):
+        suf = ".R" if s>0 else ".L"
+        ap,leg = ("arm_p","leg_p") if s>0 else ("arm_n","leg_n")
+        pt=lambda x,y,z:(s*x,y,z)
+        f.slab("body",[pt(.15,1.66,.182),pt(.241,1.60,.050),pt(.262,1.25,-.107),
+                       pt(.311,.73,-.187),pt(.239,.78,-.247),pt(.185,1.24,-.204),
+                       pt(.127,1.49,.124)],(s*.036,0,0),coat,shell,frame,"spine")
+        f.slab("body",[pt(.085,1.911,.166),pt(.194,1.899,.150),pt(.188,1.753,.227),
+                       pt(.110,1.672,.201)],(0,0,.017),jade,frame,mint,"chest")
+        f.slab("body",[pt(.146,1.701,.192),pt(.157,1.686,.197),pt(.224,1.30,-.025),
+                       pt(.205,1.327,-.027)],(s*.017,0,.011),mint,edge,coat,"spine")
+        leg_digi(f,s,(.13,hip,0.),(.72,.12),(.36,-.10),(.07,.03),
+                 ((.10,.11),.08,.055,.055),(.30,.085,.10),(shell,frame,coat),claws=shell)
+        f.slab(leg,[pt(.197,1.086,.061),pt(.210,1.004,.144),pt(.195,.749,.165),
+                    pt(.178,.735,.087),pt(.154,.959,.029)],(s*.040,0,0),coat,frame,grey,"thigh"+suf)
+        for toe,z in ((-.050,.278),(.008,.318),(.062,.289)):
+            f.box(leg,(s*(.13+toe),.047,z),(.024,0,0),(0,.029,0),(0,0,.055),frame,grey,"foot"+suf)
+        arm(f,s,(.30,1.80,zc(1.80)),(.033,-.40,-.04),(.032,-.74,.07),
+            (.079,.061,.073),(.128,.069),(coat,violet))
+        elbow=f.bones["forearm"+suf][0]
+        wrist=f.bones["hand"+suf][0]
+        f.slab(ap,[elbow+V((s*.046,.040,.043)),elbow+V((s*.062,.031,-.086)),
+                   wrist+V((s*.079,-.035,-.032)),wrist+V((s*.056,-.042,.047))],
+               (s*.055,0,0),coat,shell,mint,"forearm"+suf)
+        for k,reach in ((-.055,.169),(0,.217),(.054,.185),(.080,.120)):
+            c=wrist+V((s*k,-.112,.025))
+            f.ball(ap,c,(.033,.045,.024),violet,"hand"+suf)
+            f.slab(ap,[c+V((-.023,.005,.014)),c+V((.023,.006,.014)),
+                       c+V((.009,-reach*.70,.064)),c+V((-.011,-reach,.037))],
+                   (0,0,.029),violet,solar,edge,"hand"+suf)
+        # Segmented photovoltaic-feather fans attach to dorsal rails.
+        f.box("body",(s*.167,1.44,-.153),(s*.06,0,0),(0,.332,0),(0,0,.084),frame,coat,"chest")
+        for y,span,tip_y in ((1.65,.57,1.90),(1.45,.69,1.59),(1.25,.65,1.26)):
+            pts=[pt(.179,y,-.191),pt(.345,y+.056,-.236),pt(span,tip_y,-.441),
+                 pt(span-.008,tip_y-.132,-.472),pt(.351,y-.069,-.277)]
+            f.slab("body",pts,(0,0,.042),solar,violet,mint,"chest")
+            for u in (.46,.69,.87):
+                low=V(pts[1]).lerp(V(pts[2]),u)
+                high=V(pts[4]).lerp(V(pts[3]),u)
+                f.box("body",(low+high)/2+V((0,0,.023)),(high-low)*.48,
+                      (s*.007,0,0),(0,0,.005),edge,solar,"chest")
     top = j["top"]
     hc = V((0, top.y + 0.10, top.z + 0.03))
     head_part(f, top)
-    f.loft("head", [
-        (hc + V((0, 0.0, -0.13)), 0.075, 0.085, shell, "head", FWD),
-        (hc + V((0, 0.01, -0.02)), 0.105, 0.115, None, None, FWD),
-        (hc + V((0, 0.0, 0.10)), 0.085, 0.10, None, None, FWD),
-        (hc + V((0, -0.015, 0.22)), 0.055, 0.075, frame, None, FWD),
-        (hc + V((0, -0.05, 0.31)), 0.032, 0.05, None, None, (0, -0.6, 1)),
-        (hc + V((0, -0.12, 0.335)), 0, 0, None, None, (0, -1, 0.1)),
-    ], n=6, parent="neck")
-    # Brow band and cap.
-    f.box("head", hc + V((0, 0.115, -0.02)), (0, 0, 0.13), (0.10, 0, 0), (0, 0.022, 0), coral, mint, bone="head")
-    for s in (-1, 1):
-        # Eye: a bright ring patch with a warm centre at the beak root.
-        e = hc + V((s * 0.088, 0.02, 0.10))
-        f.box("head", e, (0, 0, 0.045), (0, 0.03, 0), (s * 0.012, 0, 0), jade, jade, bone="head")
-        f.box("head", e + V((s * 0.008, 0, 0.005)), (0, 0, 0.022), (0, 0.014, 0), (s * 0.012, 0, 0), coral, coral,
-              bone="head")
-        # Lappets hanging behind the face line to the collar.
-        for k in (0, 1):
-            c = hc + V((s * (0.105 + 0.03 * k), -0.16 - 0.03 * k, -0.07 - 0.07 * k))
-            f.box("head", c, (0, 0.19, 0.03), (0, 0, 0.045), (s * 0.02, 0, 0), violet, mint, bone="head")
-    # Crest fan: three long flat blades swept up and back from the crown.
-    for (x, up, length) in [(-0.085, 0.30, 0.50), (0., 0.80, 0.56), (0.085, 0.52, 0.52)]:
-        d = V((x * 1.6, math.sin(up), -math.cos(up))).normalized()
-        base = hc + V((x, 0.12, -0.06))
-        w = V((1, 0, 0)) * 0.058
-        n = d.cross(w).normalized() * 0.022
-        f.bone("crest", hc + V((0, 0.12, -0.06)), hc + V((0, 0.4, -0.4)), "head")
-        f.box("head", base + d * length / 2, d * length / 2, w, n, violet, mint, bone="crest")
+    # A hooked upper beak and a separate jaw, under a graphite brow.
+    f.loft("head",[(hc+V((0,.012,-.162)),.087,.086,shell,"head",FWD),
+                   (hc+V((0,.032,-.073)),.128,.123,None,None,FWD),
+                   (hc+V((0,.018,.060)),.111,.102,None,None,FWD),
+                   (hc+V((0,-.010,.198)),.076,.078,None,None,FWD),
+                   (hc+V((0,-.048,.298)),.057,.052,frame,None,FWD),
+                   (hc+V((0,-.088,.359)),.040,.040,None,None,FWD),
+                   (hc+V((0,-.145,.358)),.013,.020,grey,None,(0,-1,0)),
+                   (hc+V((0,-.171,.344)),0,0,None,None,(0,-1,0))],n=8,parent="neck")
+    f.loft("head",[(hc+V((0,-.075,-.011)),.094,.051,frame,"head",FWD),
+                   (hc+V((0,-.107,.131)),.083,.035,shell,None,FWD),
+                   (hc+V((0,-.124,.211)),.056,.027,None,None,FWD),
+                   (hc+V((0,-.117,.257)),.025,.011,mint,None,FWD)],n=8,parent="neck")
+    f.slab("head",[hc+V(v) for v in [(-.109,.138,-.112),(.109,.138,-.112),
+                                      (.126,.114,.030),(.070,.079,.170),
+                                      (-.070,.079,.170),(-.126,.114,.030)]],
+           (0,.032,0),solar,violet,mint,"head")
+    for s in (-1,1):
+        e=hc+V((s*.099,.017,.092))
+        along=V((s*-.28,0,.96)); norm=V((s*.96,0,.28))
+        for off,material,shape in (
+            (0,jade,[(-.064,.012),(-.029,.043),(.040,.035),(.085,.006),(.043,-.023),(-.030,-.015)]),
+            (.013,shell,[(-.045,.007),(-.018,.027),(.028,.026),(.060,.007),(.029,-.011),(-.023,-.008)]),
+            (.020,coral,[(-.020,.018),(-.009,.017),(-.005,.004),(.011,.002),(.018,.013),
+                        (.028,.014),(.023,-.003),(.004,-.010),(-.013,-.004)])):
+            f.slab("head",[e+norm*off+along*u+UP*v for u,v in shape],
+                   norm*.010,material,shell,material,"head")
+        for k,(z,spread,drop) in enumerate(((-.097,.132,.37),(-.179,.156,.48),(-.248,.174,.35))):
+            c=hc+V((s*spread,.073-.026*k,z))
+            f.slab("head",[c+V((-s*.040,0,.035)),c+V((s*.031,.018,-.024)),
+                        c+V((s*.045,-drop*.64,-.073)),c+V((s*.001,-drop,-.047)),
+                        c+V((-s*.027,-drop*.66,.031))],(s*.028,0,0),
+                   violet,solar,mint,"head")
+            for u in (.36,.60,.78):
+                f.box("head",c+V((s*(.031*u+.014),-drop*u,-.018)),
+                      (0,0,.029),(0,.005,0),(s*.006,0,0),edge,solar,"head")
+    f.bone("crest",hc+V((0,.116,-.109)),hc+V((0,.37,-.48)),"head")
+    for x,dy,dz,length in ((-.112,.18,-.93,.53),(0,.80,-.62,.59),(.114,.51,-.84,.58)):
+        b=hc+V((x,.126,-.127))
+        d=V((x*1.8,dy,dz)).normalized()*length
+        w=V((1,0,0))*.061
+        n=d.cross(w).normalized()*.026
+        f.slab("head",[b-w,b+w,b+d*.74+w*.83,b+d+w*.26,b+d*.78-w*.67],
+               n,violet,solar,mint,"crest")
+        for u in (.34,.56,.76):
+            f.box("head",b+d*u+n*.55,w*.71,d*.013,n*.11,edge,solar,"crest")
     return f
 
 

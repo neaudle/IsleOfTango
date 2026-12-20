@@ -64,6 +64,10 @@ pub struct Sway {
     pub amp: [f32; 2],
     pub home: Vec3,
 }
+/// The Sunbeam head rotates at the neck rather than bobbing on its mount.
+#[derive(Component)]
+pub struct SunbeamHead;
+
 /// The idle clock beast-folk sway on. It is driven by the preview's visual
 /// clock: it only advances while the sim runs (or a paused step moves the
 /// visual time), at a steady real-time pace so high speeds do not jitter.
@@ -86,11 +90,19 @@ pub fn sway(
     time: Res<Time>,
     feed: Res<Feed>,
     mut clock: Local<SwayClock>,
-    mut parts: Query<(&Sway, &mut Transform)>,
+    mut parts: Query<(&Sway, &mut Transform, Has<SunbeamHead>)>,
 ) {
     let now = clock.tick(feed.view.visual_time(), feed.view.speed, time.delta_secs());
-    for (s, mut tr) in &mut parts {
+    for (s, mut tr, sunbeam) in &mut parts {
         let phase = s.id as f32 * 1.37;
+        if sunbeam {
+            tr.translation = s.home;
+            let scan = crate::activity::sunbeam_watch(&feed.data, &feed.view.poses[s.id], s.id);
+            tr.rotation =
+                Quat::from_rotation_y((now * 0.87 + phase).sin() * if scan { 0.20 } else { 0.07 })
+                    * Quat::from_rotation_x((now * 1.12 + phase).sin() * 0.027);
+            continue;
+        }
         tr.translation = s.home
             + Vec3::new(
                 (now * 2.1 + phase).sin() * s.amp[0],
