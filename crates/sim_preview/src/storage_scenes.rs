@@ -10,6 +10,46 @@ use crate::{
 const PANTRY: &str = "models/tango/home/pantry_cupboard.glb#Scene0";
 const CABINET: &str = "models/tango/home/storage_cabinet.glb#Scene0";
 
+/// Groceries set out in front of a shop pantry, one model per kind, shown
+/// only while the pantry really holds some. Pantry-local positions: the
+/// cupboard is 1.6 m wide and its front is at z = 0.35. The tall sack, crock
+/// and jar stand against it; the flat fish and kelp bundles lie in front.
+/// Scaled like the counter dishes in `goods.rs` so they read at play zoom.
+const GROCERY_SCALE: f32 = 2.0;
+const GROCERIES: &[(&str, &str, [f32; 2])] = &[
+    (
+        "rye-flour",
+        "models/tango/food/rye_flour.glb#Scene0",
+        [-0.45, 0.75],
+    ),
+    (
+        "coarse-salt",
+        "models/tango/food/coarse_salt.glb#Scene0",
+        [0.3, 0.65],
+    ),
+    (
+        "berry-preserve",
+        "models/tango/food/berry_preserve.glb#Scene0",
+        [0.72, 0.55],
+    ),
+    (
+        "smoked-fish",
+        "models/tango/food/smoked_fish.glb#Scene0",
+        [-0.52, 1.38],
+    ),
+    (
+        "dried-kelp",
+        "models/tango/food/dried_kelp.glb#Scene0",
+        [0.52, 1.38],
+    ),
+];
+
+#[derive(Component)]
+pub struct Grocery {
+    container: usize,
+    item: usize,
+}
+
 fn placements(
     data: &Content,
 ) -> impl Iterator<Item = (usize, usize, &'static str, Transform)> + '_ {
@@ -45,17 +85,52 @@ pub fn cabinet_top(data: &Content, id: usize) -> Option<Transform> {
 }
 
 pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
-    for (_, room, path, transform) in placements(&feed.data) {
+    let data = &feed.data;
+    for (container, room, path, transform) in placements(data) {
+        let part = || Part {
+            room,
+            roof: false,
+            wall: false,
+        };
         commands.spawn((
             SceneRoot(server.load(path)),
             transform,
             Visibility::Inherited,
-            Part {
-                room,
-                roof: false,
-                wall: false,
-            },
+            part(),
         ));
+        if path != PANTRY {
+            continue;
+        }
+        for &(key, model, [x, z]) in GROCERIES {
+            let Some(item) = data.items.iter().position(|i| i.key == key) else {
+                continue;
+            };
+            let local = Transform::from_xyz(x, 0., z).with_scale(Vec3::splat(GROCERY_SCALE));
+            commands.spawn((
+                SceneRoot(server.load(model)),
+                transform * local,
+                Visibility::Hidden,
+                Grocery { container, item },
+                part(),
+            ));
+        }
+    }
+}
+
+/// A pantry's groceries come and go with its real stock, so an empty shelf
+/// reads from across the room.
+pub fn groceries(feed: Res<Feed>, mut shown: Query<(&Grocery, &mut Visibility)>) {
+    for (grocery, mut vis) in &mut shown {
+        let stocked = feed
+            .view
+            .groceries
+            .iter()
+            .any(|&(c, i, n)| c == grocery.container && i == grocery.item && n > 0);
+        vis.set_if_neq(if stocked {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 
@@ -81,4 +156,20 @@ fn authored_storage_follows_real_indoor_container_locations() {
             ("reach-workshop", CABINET)
         ]
     );
+}
+
+#[test]
+fn every_shop_pantry_grocery_has_a_model() {
+    let feed = Feed::at(42, 0);
+    let data = &feed.data;
+    for (key, _, _) in GROCERIES {
+        assert!(data.items.iter().any(|i| i.key == *key), "{key} missing");
+    }
+    for item in data.items.iter().filter(|i| i.category == "grocery") {
+        assert!(
+            GROCERIES.iter().any(|(key, _, _)| *key == item.key),
+            "{} has no pantry model",
+            item.key
+        );
+    }
 }

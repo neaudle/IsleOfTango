@@ -102,10 +102,14 @@ Second row, five meal dishes: bowl, loaf, pie, flatbread, skillet. Third
 row, four more: cakes, roll, greens, bake. Fourth row: noodles, pancakes,
 platter, strips. Front row: frittata, pickled roots, pilaf.
 
-Groceries and meals exist as items, but the preview draws every dish on a
-counter as a plain cylinder (`crates/sim_preview/src/goods.rs`). Each grocery
-has its own model; each meal dish is one shape shared by the meals listed
-next to it. Same rules as batch 1 (one mesh, origin at the floor centre of the
+Each grocery has its own model; each meal dish is one shape shared by the
+meals listed next to it. In the preview, every eating-house counter shows its
+menu's dish shapes while the kernel holds stock for it
+(`MEAL_MODELS` in `crates/sim_preview/src/goods.rs`; a counter with no
+matching shape falls back to a plain cylinder). The five groceries stand in
+front of the Reach co-op shop and Bay market pantry cupboards, each one shown
+only while that pantry holds some (`GROCERIES` in
+`crates/sim_preview/src/storage_scenes.rs`), both at 2x scale. Same rules as batch 1 (one mesh, origin at the floor centre of the
 bounding box, front on +Z, metallic 0, roughness 0.9), with a tighter budget
 of 150 triangles. The round pieces (jar, sack, crock, bowl, pie dish, skillet,
 plates, the roll, the noodle bowl, the pancakes, the oval platter, the

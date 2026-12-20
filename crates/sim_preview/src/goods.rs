@@ -54,6 +54,54 @@ const MEAL_MODELS: &[(&str, &[&str])] = &[
         "models/tango/food/meal_roll.glb#Scene0",
         &["smoked-groundfish-roll", "urchin-kelp-roll"],
     ),
+    (
+        "models/tango/food/meal_bowl.glb#Scene0",
+        &[
+            "groundfish-chowder",
+            "kelp-bowl",
+            "shellfish-stew",
+            "shellfish-beet-broth",
+            "kelp-broth",
+            "berry-porridge",
+            "mussel-congee",
+            "spiced-seaweed-broth",
+            "harbor-hotpot",
+            "fish-porridge",
+            "kelp-pottage",
+        ],
+    ),
+    (
+        "models/tango/food/meal_loaf.glb#Scene0",
+        &["pantry-bread", "berry-kelp-loaf"],
+    ),
+    (
+        "models/tango/food/meal_pie.glb#Scene0",
+        &["groundfish-beet-pie", "aurora-fish-pie"],
+    ),
+    (
+        "models/tango/food/meal_flatbread.glb#Scene0",
+        &["berry-flatbread", "beet-flatbread", "sunfall-flatbread"],
+    ),
+    (
+        "models/tango/food/meal_skillet.glb#Scene0",
+        &[
+            "fisherman-skillet",
+            "pan-fried-groundfish",
+            "groundfish-beet-hash",
+        ],
+    ),
+    (
+        "models/tango/food/meal_frittata.glb#Scene0",
+        &["beet-green-frittata"],
+    ),
+    (
+        "models/tango/food/meal_pickles.glb#Scene0",
+        &["brine-pickled-roots"],
+    ),
+    (
+        "models/tango/food/meal_pilaf.glb#Scene0",
+        &["beet-shellfish-pilaf"],
+    ),
 ];
 
 #[derive(Component)]
@@ -123,4 +171,21 @@ pub fn stock(feed: Res<Feed>, mut dishes: Query<(&Dish, &mut Visibility)>) {
             Visibility::Hidden
         });
     }
+}
+
+#[test]
+fn every_meal_has_a_counter_model() {
+    let feed = Feed::at(42, 0);
+    let unshaped: Vec<_> = feed
+        .data
+        .items
+        .iter()
+        .filter(|item| item.category == "meal")
+        .map(|item| item.key.as_str())
+        .filter(|key| !MEAL_MODELS.iter().any(|(_, keys)| keys.contains(key)))
+        .collect();
+    assert!(
+        unshaped.is_empty(),
+        "meals without a dish model: {unshaped:?}"
+    );
 }

@@ -324,7 +324,7 @@ fn main() {
                 (activity::carry, props::update_apron).chain(),
                 smoke::rise,
                 lights::shine,
-                (goods::stock, wild::fruit_stock).chain(),
+                (goods::stock, storage_scenes::groceries, wild::fruit_stock).chain(),
                 ambient::fly,
                 ambient::rain,
                 ambient::sway,

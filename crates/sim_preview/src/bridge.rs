@@ -97,6 +97,9 @@ pub struct Frame {
     pub vessels: Vec<sim_core::ThingRecord>,
     pub bay_apron: sim_core::ApronStatus,
     pub bay_cargo: Vec<(u32, sim_core::Place, bool)>,
+    /// Groceries on hand in each container: (container, item, count), only
+    /// the stacks that are not empty.
+    pub groceries: Vec<(usize, usize, usize)>,
     /// A forager's off-season trade, and the host tool worn past half now:
     /// (name, uses left, uses new).
     pub second_trade: Option<sim_core::SecondTrade>,
@@ -349,6 +352,23 @@ impl Frame {
                 .iter()
                 .filter(|r| s.state().data.thing_kinds[r.kind].key == "dock-crate")
                 .map(|r| (r.serial, r.place, s.cargo_is_wet(r.serial)))
+                .collect(),
+            groceries: s
+                .state()
+                .container_inventory
+                .iter()
+                .enumerate()
+                .flat_map(|(container, stock)| {
+                    let items = &s.state().data.items;
+                    stock
+                        .iter()
+                        .enumerate()
+                        .filter(move |&(item, stack)| {
+                            stack.count > 0
+                                && items.get(item).is_some_and(|i| i.category == "grocery")
+                        })
+                        .map(move |(item, stack)| (container, item, stack.count))
+                })
                 .collect(),
             vessels: s
                 .things()
