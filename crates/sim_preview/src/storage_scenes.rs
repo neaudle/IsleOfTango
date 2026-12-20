@@ -16,39 +16,53 @@ const CABINET: &str = "models/tango/home/storage_cabinet.glb#Scene0";
 /// and jar stand against it; the flat fish and kelp bundles lie in front.
 /// Scaled like the counter dishes in `goods.rs` so they read at play zoom.
 const GROCERY_SCALE: f32 = 2.0;
-const GROCERIES: &[(&str, &str, [f32; 2])] = &[
+#[derive(Clone, Copy)]
+enum GroceryModel {
+    Scene(&'static str),
+    Tomatoes,
+}
+
+use GroceryModel::{Scene, Tomatoes};
+
+const GROCERIES: &[(&str, GroceryModel, [f32; 2])] = &[
     (
         "rye-flour",
-        "models/tango/food/rye_flour.glb#Scene0",
+        Scene("models/tango/food/rye_flour.glb#Scene0"),
         [-0.45, 0.75],
     ),
     (
         "coarse-salt",
-        "models/tango/food/coarse_salt.glb#Scene0",
+        Scene("models/tango/food/coarse_salt.glb#Scene0"),
         [0.3, 0.65],
     ),
     (
         "berry-preserve",
-        "models/tango/food/berry_preserve.glb#Scene0",
+        Scene("models/tango/food/berry_preserve.glb#Scene0"),
         [0.72, 0.55],
     ),
     (
         "smoked-fish",
-        "models/tango/food/smoked_fish.glb#Scene0",
+        Scene("models/tango/food/smoked_fish.glb#Scene0"),
         [-0.52, 1.38],
     ),
     (
         "dried-kelp",
-        "models/tango/food/dried_kelp.glb#Scene0",
+        Scene("models/tango/food/dried_kelp.glb#Scene0"),
         [0.52, 1.38],
     ),
     // The hydroponic bed's greens, heaped on a plate against the wall
     // beside the cupboard, clear of the front row and the market's tool oil.
     (
         "salad-greens",
-        "models/tango/food/meal_greens.glb#Scene0",
+        Scene("models/tango/food/meal_greens.glb#Scene0"),
         [1.2, 0.62],
     ),
+    (
+        "fresh-basil",
+        Scene("models/tango/food/meal_greens.glb#Scene0"),
+        [-1.18, 0.62],
+    ),
+    ("ripe-tomatoes", Tomatoes, [0.0, 1.48]),
 ];
 
 #[derive(Component)]
@@ -91,7 +105,15 @@ pub fn cabinet_top(data: &Content, id: usize) -> Option<Transform> {
     Some(transform)
 }
 
-pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
+pub fn build(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    feed: Res<Feed>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let tomato = meshes.add(Sphere::new(0.10));
+    let tomato_skin = materials.add(Color::srgb(0.75, 0.10, 0.06));
     let data = &feed.data;
     for (container, room, path, transform) in placements(data) {
         let part = || Part {
@@ -111,12 +133,12 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
         let market_goods = [
             (
                 "tool-oil",
-                "models/tango/goods/tool_oil.glb#Scene0",
+                Scene("models/tango/goods/tool_oil.glb#Scene0"),
                 [1.0, 1.26],
             ),
             (
                 "cooking-pot",
-                "models/tango/goods/cooking_pot.glb#Scene0",
+                Scene("models/tango/goods/cooking_pot.glb#Scene0"),
                 [-1.2, 1.3],
             ),
         ];
@@ -128,13 +150,30 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
                 continue;
             };
             let local = Transform::from_xyz(x, 0., z).with_scale(Vec3::splat(GROCERY_SCALE));
-            commands.spawn((
-                SceneRoot(server.load(model)),
+            let mut display = commands.spawn((
                 transform * local,
                 Visibility::Hidden,
                 Grocery { container, item },
                 part(),
             ));
+            match model {
+                Scene(path) => {
+                    display.insert(SceneRoot(server.load(path)));
+                }
+                Tomatoes => {
+                    display.with_children(|pile| {
+                        for (x, z) in [(-0.10, 0.0), (0.10, 0.02), (0.0, -0.16)] {
+                            pile.spawn((
+                                Mesh3d(tomato.clone()),
+                                MeshMaterial3d(tomato_skin.clone()),
+                                Transform::from_xyz(x, 0.085, z)
+                                    .with_scale(Vec3::new(1.0, 0.85, 1.0)),
+                                part(),
+                            ));
+                        }
+                    });
+                }
+            }
         }
     }
 }
