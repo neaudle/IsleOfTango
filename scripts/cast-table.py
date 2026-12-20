@@ -14,7 +14,7 @@ import json, struct, sys, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CAST = ROOT / "crates/sim_preview/assets/models/tango/cast"
-ORDER = ["wolf", "fox", "lynx", "dragon", "spindle", "tanny"]
+ORDER = ["wolf", "fox", "lynx", "dragon", "spindle", "tanny", "jetty"]
 ROLE = {"body": "Body", "head": "Head", "tail": "Tail", "leg_n": "Leg(-1.)", "leg_p": "Leg(1.)",
         "arm_n": "Arm(-1.)", "arm_p": "Arm(1.)"}
 

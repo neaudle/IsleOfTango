@@ -66,7 +66,7 @@ pub(crate) use crate::cast_data::DESIGNS;
 #[derive(Resource, Default)]
 pub struct Scales(pub Vec<Option<f32>>);
 
-/// How tall the two machine designs stand in the world, crest tip included.
+/// How tall the named machine designs stand in the world, crest tip included.
 /// These match the block figures they replace (drawn at scale 4 on builds
 /// about 2.45 m and 2.25 m tall), so the Icons stay the giants they were.
 const SUNBEAM_HEIGHT: f32 = 10.;
@@ -78,6 +78,7 @@ const FRAME_HEIGHT: f32 = 9.;
 /// height, so they are drawn as built. The Icons are named designs: Tanny's
 /// own references give the raven-like Sunbeam. Spindle is the armored
 /// dragon-shaped amphibious salvage frame, separate from the organic base.
+/// Jetty is the winged canine rapid-response airframe.
 pub(crate) fn design_for(
     person: &sim_core::Person,
     kind: FigureKind,
@@ -86,6 +87,7 @@ pub(crate) fn design_for(
     let key = match (platform, kind) {
         (Some(p), _) if p.contains("Sunbeam") => "tanny",
         (Some(p), _) if p.contains("amphibious") => "spindle",
+        (Some("doglike interceptor"), _) => "jetty",
         (Some(_), _) => return None,
         (None, FigureKind::Wolf) => "wolf",
         (None, FigureKind::Fox) => "fox",
@@ -95,7 +97,7 @@ pub(crate) fn design_for(
     let design = DESIGNS.iter().find(|d| d.key == key)?;
     let scale = match key {
         "tanny" => SUNBEAM_HEIGHT / design.top,
-        "spindle" => FRAME_HEIGHT / design.top,
+        "spindle" | "jetty" => FRAME_HEIGHT / design.top,
         _ => 1.,
     };
     Some((design, scale))
@@ -338,7 +340,7 @@ mod tests {
     }
 
     /// Who wears what: beast-folk by body kind at their modelled size, the
-    /// two named Icons at the height of the figures they replace, and
+    /// named Icons at the height of the figures they replace, and
     /// everyone else no design at all.
     #[test]
     fn cast_residents() {
@@ -369,6 +371,7 @@ mod tests {
         }
         assert_eq!(worn.get("tanny"), Some(&1));
         assert_eq!(worn.get("spindle"), Some(&1));
+        assert_eq!(worn.get("jetty"), Some(&1));
         assert!(!worn.contains_key("dragon"));
         for key in ["wolf", "fox", "lynx"] {
             assert!(worn.get(key).copied().unwrap_or(0) >= 10, "{key}: {worn:?}");
@@ -400,6 +403,31 @@ mod tests {
         let head = mech.parts.iter().find(|p| p.role == Role::Head).unwrap();
         assert!(head.paint.contains(&Paint::Hex(0x8ee8ce)));
         assert!(!head.paint.contains(&Paint::Hex(0x73c9ba)));
+    }
+
+    #[test]
+    fn cast_jetty_has_wide_white_wings_and_distinct_engine_pods() {
+        let d = DESIGNS.iter().find(|d| d.key == "jetty").unwrap();
+        let body = d.parts.iter().find(|p| p.role == Role::Body).unwrap();
+        let head = d.parts.iter().find(|p| p.role == Role::Head).unwrap();
+        assert!(body.paint.contains(&Paint::Hex(0xedece4)));
+        assert!(body.paint.contains(&Paint::Hex(0xd25329)));
+        assert!(head.paint.contains(&Paint::Hex(0x8de3ef)));
+        assert!((2.3..2.6).contains(&d.top));
+        assert!(d.triangles < 4500);
+
+        let data = include_bytes!("../assets/models/tango/cast/jetty.glb");
+        let len = u32::from_le_bytes(data[12..16].try_into().unwrap()) as usize;
+        let doc: serde_json::Value = serde_json::from_slice(&data[20..20 + len]).unwrap();
+        let mut wing_span = [0.0_f64; 2];
+        for p in doc["meshes"][body.mesh]["primitives"].as_array().unwrap() {
+            let acc = p["attributes"]["POSITION"].as_u64().unwrap() as usize;
+            let a = &doc["accessors"][acc];
+            wing_span[0] = wing_span[0].min(a["min"][0].as_f64().unwrap());
+            wing_span[1] = wing_span[1].max(a["max"][0].as_f64().unwrap());
+        }
+        assert!(wing_span[0] < -1.55 && wing_span[1] > 1.55);
+        assert!((wing_span[0] + wing_span[1]).abs() < 0.01);
     }
 
     /// The identity colour stays on cloth: no beast design paints head,

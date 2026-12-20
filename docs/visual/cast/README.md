@@ -34,12 +34,20 @@ designs.
 | `tanny` | Tanny (the Sunbeam platform) | 10 m to the crest tip, as the block figure was | 1026 |
 | dragon | Organic dragon base, not currently assigned | 2.45 m | 1774 |
 | spindle | Spindle, the dragon-shaped salvage mech | 9 m | See generated cast table |
+| jetty | Jetty, the canine rapid-response Icon | 9 m | See generated cast table |
 
 Everyone else keeps the block figure from `figure.rs`: humans, otters,
-seals, bears, and the Icons Jetty and Mica. So does any resident whose
+seals, bears, and the Icon Mica. So does any resident whose
 file is missing on disk, and everyone under `--no-cast`.
 
 **The organic dragon has no resident assigned.** Spindle is a separate 9 m salvage chassis, using the same part pivots with a tool anchor centered between the clamp jaws. Its paired clamp grippers, pupil-free optics, stowed jib and winch, traction toes, rubber dock bumper, donor panels and festival ribbon are original geometry. The preview does not yet articulate the individual jaws or deploy the crane.
+
+**Jetty** wears a separate white airframe with orange rescue markings, two
+recessed jet pods and swept rigid wings. Tall ears, a blunt canine muzzle,
+raised hocks, paw-shaped feet and a curved tail borrow silhouette ideas from
+r14, r27 and r308 without using reference textures. Cyan optical windows
+replace biological eyes. This model uses the normal ground poses; the jets
+and wings do not add flight mechanics to the simulation.
 
 The beast designs take the resident's own colours the way the block figures
 do: natural tone on fur, the lightest tone on muzzle, feet and tail tip,
@@ -238,8 +246,7 @@ slower, taller stride than the beast-folk.
   pose test (see above).
 - **The models were not revised in this pass.** The gaps listed for each
   design are open. The ears, Tanny's bulk and the lynx body come first.
-- **Not modelled:** human, otter, seal, bear, and the Icons Jetty and
-  Mica. Matcha has references but no resident.
+- **Not modelled:** human, otter, seal, bear, and the Icon Mica. Matcha has references but no resident.
 - **The live-Blender route is unproven.** A version of the generator that
   built in a scene of its own inside the operator's running Blender 5.3.1
   crashed it on its first call, before any file was written. The cause was

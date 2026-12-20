@@ -765,6 +765,156 @@ def spindle_armor(f, head, lean, hip, rings):
     box("tail",tip+V((0,0,.027)),(.085,.059,.091),dark,"tail.04",steel)
 
 
+def jetty():
+    """Upright canine air-rescue Icon with a white airframe and twin jet pods."""
+    white, grey, frame = "hex:edece4", "hex:c6d0d1", "hex:37444e"
+    black, orange, ice = "hex:222d37", "hex:d25329", "hex:8de3ef"
+    alloy, blue = "hex:848f94", "hex:497282"
+    f = Figure("jetty", {})
+    hip, lean = .99, .085
+    j = torso(f, [
+        (.88,.145,.128,white,"pelvis"), (1.01,.215,.163,None,None),
+        (1.125,.185,.138,grey,"spine"), (1.26,.154,.129,frame,None),
+        (1.40,.20,.155,white,"chest",.012),(1.57,.249,.177,None,None,.018),
+        (1.67,.234,.143,None,None,.022),(1.72,.114,.105,grey,None,.032),
+        (1.74,.083,.084,frame,"neck",.037),(1.88,.071,.075,None,None,.061),
+        (1.94,.079,.074,grey,None,.079),
+    ], lean, hip)
+    front = lean_z(1.56,lean,hip)+.176
+    f.slab("body",[(-.168,1.635,front),(.168,1.635,front),(.149,1.528,front+.022),
+                  (.105,1.425,front),(-.105,1.425,front),(-.149,1.528,front+.022)],
+           (0,0,.034),white,grey,grey,"chest")
+    f.slab("body",[(-.104,1.593,front+.026),(0,1.543,front+.046),(.104,1.593,front+.026),
+                   (.104,1.563,front+.029),(0,1.513,front+.046),(-.104,1.563,front+.029)],
+           (0,0,.008),orange,bone="chest")
+    f.box("body",(0,1.488,front+.026),(.029,0,0),(0,.015,0),(0,0,.011),blue,frame,"chest")
+    f.box("body",(0,1.51,-.197),(.213,0,0),(0,.141,0),(0,0,.118),grey,frame,"chest")
+    for s in (-1,1):
+        side = ".R" if s>0 else ".L"
+        arm_piece = "arm_p" if s>0 else "arm_n"
+        leg = "leg_p" if s>0 else "leg_n"
+        leg_digi(f,s,(.135,hip,0),(.59,.112),(.28,-.116),(.068,.030),
+                 ((.122,.137),.082,.054,.043),(.253,.088,.105),(white,grey,frame))
+        for xoff,l in ((-.054,.101),(0,.129),(.054,.105)):
+            x=s*.135+xoff
+            f.box(leg,(x,.038,.167),(.026,0,0),(0,.033,0),(0,0,l),white,grey,"foot"+side)
+            f.box(leg,(x,.028,.161+l),(.023,0,0),(0,.020,0),(0,0,.018),frame,black,"foot"+side)
+        f.loft(leg,[((s*.135,.33,-.139),.049,.046,frame,"shin"+side,UP),
+                     ((s*.135,.55,.071),.066,.060,orange,None,UP)],n=6,parent="thigh"+side)
+
+        z = lean_z(1.61,lean,hip)+.027
+        arm(f,s,(.252,1.61,z),(.053,-.278,-.015),(.024,-.512,.075),
+            (.084,.064,.056),(.11,.057),(white,grey))
+        p=f.parts[arm_piece]["pivot"]
+        f.ball(arm_piece,p+V((s*.043,-.023,.002)),(.088,.104,.105),white,"upper_arm"+side)
+        wrist=f.bones["hand"+side][0]
+        for dx,dy in ((-.039,-.095),(0,-.112),(.039,-.088)):
+            c=wrist+V((s*dx,dy,.041))
+            f.box(arm_piece,c,(.016,0,0),(0,.042,-.014),(0,.006,.020),
+                  grey,frame,"hand"+side)
+
+        # Broad swept hard wings: recognizable airfoils, not feathers or
+        # membranes. Outer panels rise and sweep far behind the elbows.
+        def pt(x,y,z):
+            return (x*s,y,z)
+        inner=[pt(.188,1.635,-.195),pt(.447,1.692,-.196),pt(.764,1.752,-.365),
+               pt(.701,1.621,-.755),pt(.338,1.461,-.734),pt(.205,1.476,-.561)]
+        outer=[pt(.700,1.738,-.367),pt(1.12,1.82,-.520),pt(1.61,1.91,-.742),
+               pt(1.55,1.807,-1.04),pt(1.16,1.685,-.999),pt(.688,1.624,-.755)]
+        wing="wing"+side
+        hinge=pt(.23,1.56,-.261)
+        f.bone(wing,hinge,pt(1.6,1.9,-.8),"chest")
+        f.slab("body",inner,(0,.071,0),white,grey,grey,wing)
+        f.slab("body",outer,(0,.053,0),white,grey,alloy,wing)
+        f.slab("body",[pt(.786,1.672,-.714),pt(1.499,1.841,-.944),
+                       pt(1.55,1.807,-1.037),pt(.776,1.629,-.794)],
+               (0,.028,0),grey,frame,frame,wing)
+        f.slab("body",[pt(1.344,1.874,-.617),pt(1.61,1.911,-.741),
+                       pt(1.55,1.808,-1.041),pt(1.302,1.758,-1.009)],
+               (0,.061,0),orange,orange,orange,wing)
+        f.slab("body",[pt(1.499,1.885,-.799),pt(1.603,1.924,-.740),
+                       pt(1.574,2.049,-.867),pt(1.528,2.029,-1.0),pt(1.552,1.827,-1.046)],
+               (.041,0,0),white,grey,alloy,wing)
+        f.ball("body",pt(1.573,1.86,-.83),(.028,.028,.042),
+               "hex:e74d42" if s<0 else "hex:64c7a5",wing)
+
+        # Big paired side jets, separate silhouette and open dark intakes.
+        pod="pod"+side
+        center=pt(.642,1.47,-.65)
+        f.bone(pod,center,pt(.642,1.47,-1.12),wing)
+        f.box("body",pt(.635,1.646,-.515),(.079,0,0),(0,.096,0),(0,0,.129),grey,frame,wing)
+        def nacelle(rings):
+            f.loft("body",[(pt(.640,y,z),rx,ry,c,pod,FWD) for y,z,rx,ry,c in rings],
+                   n=12,parent=wing,caps=(False,False))
+        nacelle([(1.481,-1.174,.124,.123,frame),(1.482,-1.112,.163,.145,alloy),
+                 (1.485,-.978,.172,.171,grey),(1.483,-.820,.205,.197,white),
+                 (1.474,-.425,.198,.183,white),(1.468,-.292,.179,.163,orange),
+                 (1.467,-.236,.159,.146,grey),(1.467,-.227,.129,.115,frame),
+                 (1.467,-.293,.125,.111,black)])
+        nacelle([(1.481,-1.178,.126,.124,alloy),(1.481,-1.183,.106,.105,frame),
+                 (1.481,-1.091,.098,.097,black)])
+        # The lip surrounds an actual recess; no flames or running engine
+        # effect is implied while Jetty is on foot.
+        f.ball("body",pt(.640,1.467,-.338),(.124,.112,.032),black,pod,n=12)
+        f.ball("body",pt(.640,1.467,-.314),(.041,.038,.018),alloy,pod,n=8)
+        for k in range(9):
+            a=k*math.tau/9
+            x,y = math.cos(a),math.sin(a)
+            c=V(pt(.640,1.467,-.307))+V((x*.074,y*.066,0))
+            f.box("body",c,(x*.042,y*.039,0),(-y*.017,x*.018,0),(0,0,.007),alloy,frame,pod)
+        f.ball("body",pt(.640,1.481,-1.079),(.100,.099,.013),black,pod,n=12)
+
+    # Canine balance and outline: a narrower hock, an S-drop behind the
+    # hips, and a lifted tail tip. The tail is a sealed control boom.
+    tail(f,[((0,1.008,-.128),.090,.083,grey),((0,.897,-.318),.108,.092,white),
+            ((.021,.700,-.486),.094,.078,white),((.059,.510,-.621),.081,.068,grey),
+            ((.140,.453,-.819),.066,.056,white),((.262,.507,-.987),.045,.038,white),
+            ((.343,.641,-1.088),.028,.025,orange),((.359,.724,-1.091),0,0,orange)])
+    top=j["top"]
+    head_part(f,top)
+    h=top+V((0,.094,.017))
+    # Long dog muzzle with a noticeable brow stop and blunt black nose.
+    # The colour divisions read as fitted panels, not fur or skin.
+    f.loft("head",[(h+V((0,.020,-.159)),.088,.090,grey,"head",FWD),
+                    (h+V((0,.041,-.102)),.133,.126,white,None,FWD),
+                    (h+V((0,.044,.026)),.139,.134,None,None,FWD),
+                    (h+V((0,.018,.108)),.115,.100,None,None,FWD),
+                    (h+V((0,-.026,.168)),.083,.060,white,None,FWD),
+                    (h+V((0,-.029,.261)),.062,.051,None,None,FWD),
+                    (h+V((0,-.024,.298)),.047,.042,black,None,FWD)],
+           n=10,parent="neck")
+    f.loft("head",[(h+V((0,-.067,.021)),.114,.043,grey,"head",FWD),
+                    (h+V((0,-.072,.142)),.081,.038,white,None,FWD),
+                    (h+V((0,-.072,.254)),.057,.020,None,None,FWD)],
+           n=8,parent="neck")
+    # A dark blunt radome keeps the canine nose readable head-on,
+    # while the cheeks and lower jaw stay ivory ceramic.
+    f.slab("head",[h+V((-.043,.008,.300)),h+V((.043,.008,.300)),
+                   h+V((.035,-.039,.302)),h+V((0,-.052,.303)),
+                   h+V((-.035,-.039,.302))],(0,0,.024),black,frame,alloy,"head")
+    for s in (-1,1):
+        b=h+V((s*.089,.137,-.051))
+        earbone="ear.R" if s>0 else "ear.L"
+        tip=b+V((s*.084,.279,-.128))
+        f.bone(earbone,b,tip,"head")
+        f.slab("head",[b+V((-s*.049,-.020,.029)),b+V((s*.074,-.013,-.004)),
+                       b+V((s*.088,.089,-.029)),tip,b+V((s*.024,.166,-.063))],
+               (0,.013,.047),white,grey,alloy,earbone)
+        f.slab("head",[b+V((s*.003,.017,.034)),b+V((s*.058,.012,.014)),
+                       b+V((s*.070,.090,-.010)),tip+V((-s*.013,-.055,.032))],
+               (0,0,.009),blue,frame,frame,earbone)
+        # Hard-sealed, pupil-free side optics under the brow.
+        eye=h+V((s*.116,.032,.103))
+        u=V((s*.56,0,-.83)); normal=V((s*.83,0,.56))
+        for off,wide,high,color in ((.010,.085,.036,frame),(.019,.062,.018,ice)):
+            c=eye+normal*off
+            f.slab("head",[c-u*wide-UP*high*.24,c-u*wide*.72+UP*high*.55,
+                           c+u*wide+UP*high,c+u*wide*.86-UP*high*.65,c-u*wide*.6-UP*high*.55],
+                   normal*.008,color,bone="head")
+        f.ball("head",h+V((s*.131,-.023,-.064)),(.026,.063,.066),grey,"head")
+    return f
+
+
 def tanny():
     """The tallest resident, from its own references: a small hooked-beak
     head on a long neck, a fan of flat crest blades, a long dark coat,
@@ -843,7 +993,7 @@ def tanny():
     return f
 
 
-BUILDERS = {"wolf": wolf, "fox": fox, "lynx": lynx, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny}
+BUILDERS = {"wolf": wolf, "fox": fox, "lynx": lynx, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny, "jetty": jetty}
 
 # ------------------------------------------------------------- Blender
 
