@@ -10,6 +10,7 @@ New here? [Run the demo](../README.md) or [read about the island](WORLD.md).
 | How the island looks | [Visual guide](VISUAL.md), [art assets](ASSETS.md) |
 | The kind of stories we want residents to make | [Design sketches](sketches/README.md) |
 | How to build, test, or measure speed | [Testing guide](TESTING.md), [build commands](BUILD.md), [performance notes](PERFORMANCE.md), [simulation diagnostics](DOCTOR.md) |
+| Which file to open for a code task, and which check to run | [Code map](MAP.md) |
 | How the code fits together | [Architecture](ARCHITECTURE.md), [design decisions](decisions/) |
 | Where to pick up work | [Handoff](../HANDOFF.md), [contributor instructions](../AGENTS.md) |
 | How to write commit messages and docs | [Guidelines](../AGENTS.md#guidelines) |

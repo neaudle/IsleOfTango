@@ -47,8 +47,9 @@ Fill all three fields from the test itself, not from a template:
 - **CRATE** is the package that owns the test file. A test under
   `crates/sim_preview/src/` is `sim_preview`, not `sim_cli`.
 - **TARGET** is `lib` for tests in a library, `bin:NAME` for tests compiled
-  into a binary (`sim_preview` has only `src/main.rs`, so its unit tests are
-  `bin:sim_preview`), or the file stem of an integration test under `tests/`.
+  into a binary, or the file stem of an integration test under `tests/`.
+  In `sim_preview`, tests under `src/incidents/` are `lib`; all its other
+  unit tests are `bin:sim_preview`.
 - **TEST** is the full path that cargo prints, including modules, such as
   `terrain::tests::catchment_reach_burn_valley_and_spur_read_apart`. With
   `--exact`, a bare function name inside a module matches nothing, and
