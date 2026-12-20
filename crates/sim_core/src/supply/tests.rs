@@ -67,10 +67,17 @@ fn a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not() {
     // hour to the first fog the light is still lit in.
     let mut lit = Sim::new(42, VILLAGE);
     let run = lit.supply_run().unwrap();
-    while lit.s.orders.first().is_none_or(|o| o.filled.is_none()) && lit.s.clock.now < deadline {
+    // The depot's parcel round shares the order book and can post before the
+    // light asks, so the lamp's line is found by its part, not by position.
+    let lamp_line = |sim: &Sim| sim.s.orders.iter().position(|o| o.part == run.part);
+    while lamp_line(&lit).is_none_or(|k| lit.s.orders[k].filled.is_none())
+        && lit.s.clock.now < deadline
+    {
         lit.advance(lit.s.clock.now + 1);
     }
-    let order = lit.s.orders[0];
+    let k = lamp_line(&lit).expect("the light asks for a lamp");
+    let number = OrderId::at(k).number();
+    let order = lit.s.orders[k];
     let filled = order.filled.expect("the lamp lands");
     // A filled line lets its carrier go; the delivery itself names them.
     let carrier = lit
@@ -82,10 +89,10 @@ fn a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not() {
             matches!(
                 e.payload,
                 Payload::Supply {
-                    order: 1,
+                    order,
                     stage: Supply::Delivered,
                     ..
-                }
+                } if order == number
             )
         })
         .expect("the delivery is told")

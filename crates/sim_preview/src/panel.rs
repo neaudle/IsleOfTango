@@ -3145,28 +3145,38 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let fleet = ferry::Fleet::default();
     sim.advance(1440);
-    let request = sim.state().orders[0];
+    // The depot's parcel round shares the order book and can post first, so
+    // the lamp's line is found by its part rather than by position.
+    let lamp_part = sim.state().data.item_id("signal-lamp").unwrap();
+    let line = sim
+        .state()
+        .orders
+        .iter()
+        .position(|o| o.part == lamp_part)
+        .expect("the light asks for a lamp");
+    let number = line as u64 + 1;
+    let request = sim.state().orders[line];
     let mut story_view = View {
-        story_order: Some(1),
+        story_order: Some(number),
         ..default()
     };
     remember_supply_story(&mut story_view, &bridge::Frame::read(&sim, 0).events);
     assert!(story_view.story_events.iter().any(|e| matches!(
         e.payload,
         sim_core::Payload::Supply {
-            order: 1,
+            order,
             stage: sim_core::Supply::Asked,
             ..
-        }
+        } if order == number
     )));
     assert_eq!(request.asked, 1440);
     assert_eq!(request.carrier, None);
 
     let deadline = 3 * 1440;
-    while sim.state().orders[0].carrier.is_none() && sim.state().clock.now < deadline {
+    while sim.state().orders[line].carrier.is_none() && sim.state().clock.now < deadline {
         sim.advance(sim.state().clock.now + 1);
     }
-    let order = sim.state().orders[0];
+    let order = sim.state().orders[line];
     let carrier = order.carrier.unwrap();
     let lamp = order.reserved.unwrap();
     let d = &sim.state().data;
@@ -3188,10 +3198,10 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     assert!(story_view.story_events.iter().any(|e| matches!(
         e.payload,
         sim_core::Payload::Supply {
-            order: 1,
+            order,
             stage: sim_core::Supply::Lifted,
             ..
-        }
+        } if order == number
     )));
     assert!(!story_view.story_events.iter().any(|e| matches!(
         e.payload,
@@ -3243,20 +3253,20 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
         Some((load, format!("Walking to {}", d.rooms[pose.target].name)))
     );
 
-    while sim.state().orders[0].filled.is_none() && sim.state().clock.now < deadline {
+    while sim.state().orders[line].filled.is_none() && sim.state().clock.now < deadline {
         sim.advance(sim.state().clock.now + 1);
     }
-    assert_eq!(sim.state().orders[0].filled, Some(sim.state().clock.now));
+    assert_eq!(sim.state().orders[line].filled, Some(sim.state().clock.now));
     assert_eq!(sim.thing(lamp).unwrap().place, Place::Stored(trip.shelf));
     let handoff = bridge::Frame::read(&sim, carrier);
     remember_supply_story(&mut story_view, &handoff.events);
     assert!(story_view.story_events.iter().any(|e| matches!(
         e.payload,
         sim_core::Payload::Supply {
-            order: 1,
+            order,
             stage: sim_core::Supply::Delivered,
             ..
-        }
+        } if order == number
     )));
     assert_eq!(
         supply_caption(&sim.state().data, &handoff, &fleet, carrier),
