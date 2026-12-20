@@ -77,6 +77,8 @@ pub struct Room {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Body {
+    #[serde(default)]
+    pub key: String,
     pub name: String,
     pub ideal: i32,
     pub sleep: u64,
@@ -367,6 +369,25 @@ impl Chore {
     ];
 }
 
+/// Links use the same append-only resident IDs as the rest of the saved world.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Family {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parents: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caregivers: Vec<Id>,
+}
+
+impl Family {
+    fn is_empty(&self) -> bool {
+        self.parents.is_empty() && self.caregivers.is_empty()
+    }
+}
+
+fn unspecified_body() -> Id {
+    Id::MAX
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub machine: Option<Machine>,
@@ -386,7 +407,14 @@ pub struct Person {
     pub goal: String,
     pub history: String,
     pub memory: String,
+    /// Authored for founders and Icons, resolved from family for descendants.
+    #[serde(default = "unspecified_body")]
     pub body: Id,
+    #[serde(default, skip_serializing_if = "Family::is_empty")]
+    pub family: Family,
+    /// Derived from the parents on load. Selects a natural tone within the body plan.
+    #[serde(skip)]
+    pub(crate) inherited_from: Option<(Id, Id)>,
     pub social: i32,
     pub duty: i32,
     pub community: i32,
@@ -401,6 +429,18 @@ pub struct Person {
     /// away for. A resident with no authored day works the island's plain one.
     #[serde(default, skip_serializing_if = "no_hours")]
     pub hours: [usize; 3],
+}
+
+impl Person {
+    /// The immediate parent whose body plan passed down to this resident.
+    pub fn body_parent(&self) -> Option<Id> {
+        self.inherited_from.map(|(parent, _)| parent)
+    }
+
+    /// The founder whose natural tone variant passed down that same line.
+    pub fn body_tone_source(&self) -> Id {
+        self.inherited_from.map_or(self.id, |(_, founder)| founder)
+    }
 }
 
 fn no_hours(hours: &[usize; 3]) -> bool {

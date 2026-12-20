@@ -120,6 +120,61 @@ mod tests {
         serde_json::to_vec(&s.save_view()).unwrap()
     }
     #[test]
+    fn family_body_plans_survive_save_and_resume() {
+        let sim = Sim::new(42, VILLAGE);
+        let data = &sim.state().data;
+        let resident = |name: &str| data.people.iter().find(|p| p.name == name).unwrap().id;
+        let lio = resident("Lio Park");
+        let kit = resident("Kit Snow");
+        let may = resident("May Rook");
+        let teddy = resident("Teddy Quill");
+        let marit = resident("Marit Quill");
+        let wynn = resident("Wynn Quill");
+
+        let restored = load(&bytes(&sim)).unwrap();
+        assert_eq!(bytes(&sim), bytes(&restored));
+        let data = &restored.state().data;
+        let lio_record = &data.people[lio];
+        assert_eq!(lio_record.family.parents, [kit, may]);
+        assert_ne!(data.people[kit].body, data.people[may].body);
+        assert_eq!(lio_record.body, data.people[kit].body);
+        assert_eq!(lio_record.body_parent(), Some(kit));
+        assert_eq!(lio_record.body_tone_source(), kit);
+        assert_eq!(data.bodies[lio_record.body].key, "engineered-otter");
+        assert_eq!(data.people[teddy].family.caregivers, [marit]);
+        assert_eq!(data.bodies[data.people[teddy].body].key, "engineered-wolf");
+        assert_eq!(data.people[teddy].body_parent(), None);
+        assert_eq!(data.people[teddy].body_tone_source(), teddy);
+        assert_eq!(data.people[wynn].home, data.people[teddy].home);
+        assert!(data.people[wynn].family.caregivers.is_empty());
+
+        let (mut state, agents) = restored.snapshot();
+        state.data.people[lio].family.parents.reverse();
+        let reordered = Sim::restore(state.clone(), agents.clone()).unwrap();
+        assert_eq!(reordered.state().data.people[lio].body_parent(), Some(kit));
+        state.data.people[may].body = data.people[kit].body;
+        let same_species = Sim::restore(state.clone(), agents.clone()).unwrap();
+        assert_eq!(same_species.state().data.people[lio].body, lio_record.body);
+        state.data.people[lio].family.parents = vec![resident("Tanny")];
+        assert!(Sim::restore(state, agents).is_err());
+
+        let mut legacy: serde_json::Value = serde_json::from_slice(&bytes(&sim)).unwrap();
+        let saved_data = &mut legacy[0]["data"];
+        for person in saved_data["people"].as_array_mut().unwrap() {
+            person.as_object_mut().unwrap().remove("family");
+        }
+        for body in saved_data["bodies"].as_array_mut().unwrap() {
+            body.as_object_mut().unwrap().remove("key");
+        }
+        let legacy = load(&serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let legacy_data = &legacy.state().data;
+        assert_eq!(legacy_data.people[lio].body, lio_record.body);
+        assert_eq!(legacy_data.bodies[lio_record.body].key, "engineered-otter");
+        assert_eq!(legacy_data.people[lio].body_parent(), None);
+        assert_eq!(legacy_data.people[lio].body_tone_source(), lio);
+    }
+
+    #[test]
     fn active_snapshot_rebuilds_occupancy_and_schedule() {
         let mut sim = Sim::new(42, VILLAGE);
         for minute in 1..=1440 {

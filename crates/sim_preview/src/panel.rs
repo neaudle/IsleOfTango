@@ -288,6 +288,39 @@ pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
     v.inspect = true;
     let _ = feed.input.try_send(Cmd::Select(i));
 }
+fn resident_family(ui: &mut egui::Ui, v: &mut View, feed: &Feed, id: usize) {
+    let data = &feed.data;
+    let person = &data.people[id];
+    ui.weak(&data.bodies[person.body].name);
+    let mut link = |label: &str, relative: usize| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(label);
+            if ui.link(&data.people[relative].name).clicked() {
+                select(v, feed, relative);
+            }
+        });
+    };
+    for &parent in &person.family.parents {
+        let label = if person.body_parent() == Some(parent) {
+            "Parent · body plan inherited from"
+        } else {
+            "Parent"
+        };
+        link(label, parent);
+    }
+    for &caregiver in &person.family.caregivers {
+        link("Raised by", caregiver);
+    }
+    for relative in &data.people {
+        if relative.family.parents.contains(&id) {
+            link("Child", relative.id);
+        }
+        if relative.family.caregivers.contains(&id) {
+            link("Raised", relative.id);
+        }
+    }
+}
+
 /// Only link to someone who is actually sharing this action in the live frame.
 fn social_partner(frame: &bridge::Frame, resident: usize) -> Option<(&'static str, usize)> {
     let pose = frame.poses.get(resident)?;
@@ -2119,6 +2152,7 @@ return}
 let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
 ui.heading(&p.name);
+resident_family(ui, v, feed, i);
 if let Some(outing) = crate::wildlife::outing(d, f, i) {
     ui.label(outing);
     if f.poses[i].hunt.is_some()
@@ -2258,7 +2292,7 @@ ui.collapsing("Diagnostics",|ui|{
     }
     if let Some(slot)=d.bed(i){ui.label(format!("Home bed {}",slot+1));}
     if let Some(slot)=a.seat{ui.label(format!("Table {} / seat {}",slot/6+1,slot%6+1));}
-    ui.label(format!("#{} · {} years · {}\n{} / home {}", i, p.age, d.bodies[p.body].name, p.role, d.rooms[p.home].name));
+    ui.label(format!("#{} · {} years\n{} / home {}", i, p.age, p.role, d.rooms[p.home].name));
     if let Some(m) = &p.machine { ui.label(&m.platform); }
     ui.label(format!("Task: {}\nGoal: {}", p.task, p.goal));
     ui.label(format!("Place: {}", f.place));

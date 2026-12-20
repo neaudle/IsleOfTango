@@ -1535,11 +1535,7 @@ pub fn setup(
     for p in &d.people {
         // A modelled design, where this resident has one and its file is
         // there; otherwise the block figures below.
-        let kind = if p.machine.is_some() {
-            crate::figure::FigureKind::Machine
-        } else {
-            crate::figure::body_kind(p.body)
-        };
+        let kind = crate::figure::resident_kind(d, p);
         if let Some((design, scale)) = crate::cast::design_for(p, kind)
             .filter(|(design, _)| use_cast && crate::cast::on_disk(design.key))
         {
@@ -1547,7 +1543,7 @@ pub fn setup(
             let dress = crate::cast::Dress {
                 coat: mat(crate::style::COATS[p.id % crate::style::COATS.len()]),
                 cloth: mat(crate::figure::CLOTH),
-                body: mat(tones.body_tone(p.id)),
+                body: mat(tones.body_tone(p.body_tone_source())),
                 pale: mat(tones.pale),
                 ink: mat(0x191619),
             };
@@ -1911,25 +1907,20 @@ pub fn setup(
             });
             continue;
         }
+        use crate::figure::{Feature, FigureKind, Part, Shape, Slot, model};
         let scale = if p.machine.is_some() {
             4.
-        } else if p.body == 0 {
+        } else if kind == FigureKind::Human {
             1.
         } else {
             1.24
         };
         let coat = mat(crate::style::COATS[p.id % crate::style::COATS.len()]);
         let dark = mat(SLATE);
-        use crate::figure::{Feature, FigureKind, Part, Shape, Slot, body_kind, model};
-        let kind = if p.machine.is_some() {
-            FigureKind::Machine
-        } else {
-            body_kind(p.body)
-        };
         let organic = kind != FigureKind::Machine;
         let design = model(kind);
         let skin = mat(if organic {
-            design.body_tone(p.id)
+            design.body_tone(p.body_tone_source())
         } else {
             [0xcaa273, 0x987054, 0x564846][p.id % 3]
         });
@@ -2060,7 +2051,7 @@ pub fn setup(
                                 .with_scale(Vec3::new(0.19, 0.42, 1.4)),
                         ));
                     }
-                    if p.body != 0 && !organic {
+                    if kind != FigureKind::Human && !organic {
                         c.spawn((
                             Mesh3d(pine.clone()),
                             MeshMaterial3d(skin.clone()),

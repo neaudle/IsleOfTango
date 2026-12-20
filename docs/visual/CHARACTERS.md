@@ -1,7 +1,7 @@
 # Resident character design sheet
 
-Follow the resident's authored `body` key. Never choose a figure from the
-resident ID. For character design, species changes appearance only. It
+Follow the body key resolved by the simulation from a resident's authored
+body or biological family. For character design, species changes appearance only. It
 never implies personality, job or social role. Any resident can wear any
 of the clothing cuts below. See [the brief, §1.3](../BRIEF.md) and
 [style direction](STYLE-DIRECTION.md).
@@ -45,7 +45,8 @@ Small noses use ovals or inverted cones without sculpted dips. The seal
 has no ear marks. Tail lengths are approximate where overlapping ovals
 form bends or enter the coat. Each resident's body and head take one
 natural tone from their kind's list below (`figure.rs::palette`, chosen
-by resident ID), with the lightest listed tone on muzzle and cheeks.
+by the founder ID on the inherited line, or their own ID for a founder),
+with the lightest listed tone on muzzle and cheeks.
 Bodies are smooth flat-shaded shapes with no fur geometry or texture.
 The identity colour (`style.rs::COATS`) sits only on cloth: the coat or
 smock over the torso and sleeves, or the seal's scarf. Trousers are

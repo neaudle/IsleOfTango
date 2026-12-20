@@ -29,3 +29,6 @@ friend = "lena-pask"
 
 [craft]
 skill = "pricing"
+
+[family]
+caregivers = ["marit-quill"]

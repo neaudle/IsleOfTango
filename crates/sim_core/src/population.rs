@@ -64,6 +64,7 @@ impl Content {
                     let mut p = jobs[recruits % jobs.len()].clone();
                     recruits += 1;
                     p.id = first + member;
+                    p.family = Family::default();
                     p.name = format!(
                         "{} {surname}",
                         GIVEN_NAMES[(first + member) % GIVEN_NAMES.len()]

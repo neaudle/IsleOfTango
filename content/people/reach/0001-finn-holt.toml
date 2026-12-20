@@ -30,3 +30,6 @@ friend = "eva-holt"
 [craft]
 hours = ["tide", "tide", "off"]
 skill = "quality control"
+
+[family]
+caregivers = ["eva-holt"]

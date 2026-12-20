@@ -2886,7 +2886,7 @@ fn animate(
             let p = &d.people[i];
             if p.machine.is_some() {
                 4.
-            } else if p.body == 0 {
+            } else if figure::resident_kind(d, p) == figure::FigureKind::Human {
                 1.
             } else {
                 1.24
@@ -2967,7 +2967,7 @@ fn animate(
             modelled
         } else if p_.machine.is_some() {
             4.
-        } else if p_.body == 0 {
+        } else if figure::resident_kind(d, p_) == figure::FigureKind::Human {
             1.
         } else {
             1.24

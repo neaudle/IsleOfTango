@@ -30,6 +30,13 @@ impl Sim {
         data.survey_crossings(seed, &ground);
         data.resolve().unwrap();
         data.people.truncate(n);
+        for p in &mut data.people {
+            // Reduced test rosters can omit relatives from the playable cast.
+            if p.family.parents.iter().any(|&parent| parent >= n) {
+                p.family.parents.clear();
+            }
+            p.family.caregivers.retain(|&caregiver| caregiver < n);
+        }
         if (VILLAGE + 1..ISLAND).contains(&n) {
             data.containers
                 .retain(|container| container.owner.is_none_or(|owner| owner < n));
@@ -54,6 +61,7 @@ impl Sim {
         for id in ISLAND..n {
             let mut p = data.people[id % 15].clone();
             p.id = id;
+            p.family = Family::default();
             p.name = format!("Resident {id}");
             p.friend = id - 15;
             data.people.push(p)

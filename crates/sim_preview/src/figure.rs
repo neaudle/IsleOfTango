@@ -25,20 +25,12 @@ pub(crate) fn figure_kind(body_key: &str) -> FigureKind {
     }
 }
 
-// Body indices follow the numbered content/bodies files. The loaded Body
-// retains its display name but drops the authored key.
-pub(crate) fn body_kind(index: usize) -> FigureKind {
-    let keys = [
-        "human",
-        "engineered-otter",
-        "engineered-wolf",
-        "engineered-fox",
-        "engineered-seal",
-        "engineered-bear",
-        "engineered-lynx",
-        "icon",
-    ];
-    figure_kind(keys.get(index).copied().unwrap_or(""))
+pub(crate) fn resident_kind(data: &sim_core::Content, person: &sim_core::Person) -> FigureKind {
+    if person.machine.is_some() {
+        FigureKind::Machine
+    } else {
+        figure_kind(&data.bodies[person.body].key)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,7 +96,7 @@ pub(crate) struct Model {
 }
 
 impl Model {
-    /// One natural body tone per resident, fixed by their ID. The ID is
+    /// One natural body tone per founder, shared by descendants along that line. The ID is
     /// mixed first so body tone and coat colour (`id % COATS.len()`) do not
     /// move in step.
     pub(crate) fn body_tone(&self, id: usize) -> u32 {

@@ -62,6 +62,7 @@ impl Content {
         if self.version != 2 || self.settlements.is_empty() {
             return Err("expected v2 settlements".into());
         }
+        self.resolve_family()?;
         let towns = keys(self.settlements.iter().map(|t| &t.key))?;
         let rooms = keys(self.rooms.iter().map(|r| &r.key))?;
         keys(self.containers.iter().map(|c| &c.key))?;

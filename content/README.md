@@ -25,14 +25,24 @@ A resident file groups what is about them, so personality can be read or retuned
 
 ```toml
 key = "eva-holt"
-[identity]     # name, age, body (body key), role
+[identity]     # name, age, role, body (body key for founders and Icons)
 [place]        # home, job (room keys)
 [personality]  # social, duty, community, trust, likes, dislikes
 [story]        # task, goal, history, memory
 [relations]    # friend (resident key)
 [craft]        # skill, specialties (keys), hours (hour keys)
+[family]       # optional: parents and caregivers (arrays of resident keys)
 [machine]      # optional: an Icon's platform
 ```
+
+A resident with no known biological parents has an authored body. With one
+known parent, the resident inherits that parent's body plan and natural tone.
+With two, even resident IDs follow the lower parent ID and odd IDs follow the
+higher one. This keeps a single body plan in mixed-species families and passes
+down a compatible tone from the same line. Biological parents must be older
+than their child. Icons and caregivers contribute no inherited traits.
+Earlier saves keep the bodies they recorded, with empty links where the save
+has no family records.
 
 ## References and order
 

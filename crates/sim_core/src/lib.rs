@@ -18,6 +18,7 @@ mod economy;
 mod errands;
 mod events;
 mod fabric;
+mod family;
 mod forecast;
 pub mod geography;
 pub mod greenhouse;

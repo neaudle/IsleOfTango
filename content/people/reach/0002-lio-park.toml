@@ -3,7 +3,6 @@ key = "lio-park"
 [identity]
 name = "Lio Park"
 age = 28
-body = "engineered-otter"
 role = "Cook"
 
 [place]
@@ -30,3 +29,6 @@ friend = "bo-vale"
 [craft]
 hours = ["tide", "tide", "off"]
 skill = "baking"
+
+[family]
+parents = ["kit-snow", "may-rook"]

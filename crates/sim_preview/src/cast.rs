@@ -405,11 +405,7 @@ mod tests {
         let content = &sim.state().data;
         let mut worn = std::collections::BTreeMap::new();
         for p in &content.people {
-            let kind = if p.machine.is_some() {
-                FigureKind::Machine
-            } else {
-                crate::figure::body_kind(p.body)
-            };
+            let kind = crate::figure::resident_kind(content, p);
             match design_for(p, kind) {
                 Some((d, scale)) => {
                     *worn.entry(d.key).or_insert(0) += 1;

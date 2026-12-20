@@ -163,6 +163,20 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
         ] {
             link(person, field, map).map_err(|e| format!("{who}: {e}"))?;
         }
+        if let Some(Value::Table(family)) = person.get_mut("family") {
+            for field in ["parents", "caregivers"] {
+                if let Some(Value::Array(relatives)) = family.get_mut(field) {
+                    for relative in relatives {
+                        if let Value::String(key) = relative {
+                            let id = people.get(key.as_str()).ok_or_else(|| {
+                                format!("{who}: {field} names unknown resident {key:?}")
+                            })?;
+                            *relative = Value::Integer(*id);
+                        }
+                    }
+                }
+            }
+        }
         if let Some(Value::Array(hours)) = person.get_mut("hours") {
             for hour in hours {
                 if let Value::String(key) = hour {
@@ -175,7 +189,7 @@ pub(super) fn assemble(files: &[(&str, &str)]) -> Result<Table, String> {
         }
         person.insert("id".into(), Value::Integer(i as i64));
     }
-    for array in ["people", "landmarks", "bodies"] {
+    for array in ["people", "landmarks"] {
         for t in kinds.entry(array).or_default() {
             t.remove("key");
         }
