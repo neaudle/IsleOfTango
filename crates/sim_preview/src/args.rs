@@ -116,6 +116,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-news             the news feed with the auto-camera (target/news.png)
   --news-max                 with --capture-news, record the auto-camera at Max speed
     --news-local             show the Around town section in that news capture
+    --watchlist              pin two residents and a room and open the watchlist
     --news-show then|now     show the top help story from where it happened or its resident now
 
 Diagnostic flags (print text and exit):

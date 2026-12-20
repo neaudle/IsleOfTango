@@ -438,6 +438,7 @@ impl NewsSequence {
         now: f64,
         feed: &Feed,
         watch: &observer::Watch,
+        v: &View,
         commands: &mut Commands,
         exit: &mut MessageWriter<AppExit>,
     ) {
@@ -474,6 +475,9 @@ impl NewsSequence {
             }
             let phase = if live { "live" } else { "earlier" };
             println!("News Max minute {minute}, event {event} ({phase})");
+            for line in watch.describe(feed, v) {
+                println!("  watchlist: {line}");
+            }
             self.last_minute = minute;
             self.index += 1;
             let mut shot = commands.spawn(Screenshot::primary_window());
@@ -1008,6 +1012,13 @@ fn capture(
             if args.iter().any(|s| s == "--news-local") {
                 watch.show_local_news();
             }
+            // `--watchlist` pins two residents and a busy room and opens the
+            // watchlist, to show it beside News without taking the camera.
+            if args.iter().any(|s| s == "--watchlist") && !watch.pin_sample(&feed) {
+                eprintln!("--watchlist found nothing to pin");
+                exit.write(AppExit::error());
+                return;
+            }
             v.options[8] = false;
         }
         // `--news-show then|now` picks the top help story's place or resident.
@@ -1027,6 +1038,7 @@ fn capture(
                 real.elapsed_secs_f64(),
                 &feed,
                 &watch,
+                &v,
                 &mut commands,
                 &mut exit,
             );

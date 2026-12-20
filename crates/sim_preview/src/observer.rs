@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 mod director;
 mod news;
 mod shot;
+mod watchlist;
 
 /// The news feed's headlines for these events, as the panel words them.
 #[cfg(test)]
@@ -42,6 +43,10 @@ pub struct Watch {
     /// The bookmarks as last read or written, so the file is saved only when
     /// they change.
     saved: (Vec<usize>, Vec<usize>),
+    /// The watchlist is expanded. Collapsed by default.
+    list_open: bool,
+    /// How each bookmark looked when the viewer last saw it (this run only).
+    seen: std::collections::HashMap<crate::finder::Target, watchlist::Seen>,
 }
 
 impl Watch {
@@ -413,6 +418,7 @@ pub fn ui(
     if v.quiet_ui {
         return Ok(());
     }
+    watchlist::window(ctx, &feed, v, &mut watch);
     let mut open = watch.news;
     egui::Window::new("Village news")
         .open(&mut open)
@@ -492,7 +498,8 @@ pub fn ui(
             let mut drop_room = None;
             ui.horizontal_wrapped(|ui| {
                 for &i in &watch.marks {
-                    if ui.button(format!("★ {}", d.people[i].name)).clicked() {
+                    let name = d.people.get(i).map_or("Unknown resident", |p| &p.name);
+                    if ui.button(format!("★ {name}")).clicked() && i < d.people.len() {
                         go(v, &feed, i);
                     }
                     if ui
@@ -504,7 +511,8 @@ pub fn ui(
                     }
                 }
                 for &j in &watch.rooms {
-                    if ui.button(format!("★ {}", d.rooms[j].name)).clicked() {
+                    let name = d.rooms.get(j).map_or("Unknown place", |r| &r.name);
+                    if ui.button(format!("★ {name}")).clicked() {
                         crate::panel::open_room(v, &feed, j, Some(40.));
                     }
                     if ui.small_button("x").clicked() {

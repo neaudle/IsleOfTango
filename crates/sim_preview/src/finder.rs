@@ -6,7 +6,7 @@ use crate::{
     observer::Watch,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Target {
     Resident(usize),
     Place(usize),

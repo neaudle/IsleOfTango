@@ -54,6 +54,8 @@ SCENES = {
     "boat-assist-control": (42, 5100, ["--boat-assist-control", "--capture-news"], "news.png"),
     "boat-assist-home": (42, 5203, ["--boat-assist", "--capture-news"], "news.png"),
     "news-follow-max": (42, 5100, ["--capture-news", "--news-max"], "news.png"),
+    # News at Max with two residents and a room pinned in the open watchlist.
+    "news-watchlist-max": (42, 5100, ["--capture-news", "--news-max", "--watchlist"], "news.png"),
     # Seed 42's first shared favor (about 08:01): live, then after it ends.
     "news-now": (42, 490, ["--capture-news", "--news-show", "now"], "news.png"),
     "news-then": (42, 520, ["--capture-news", "--news-show", "then"], "news.png"),
@@ -197,7 +199,7 @@ def main():
         else: names.append(a)
     if custom and names:
         raise SystemExit("--camera cannot be combined with named scenes")
-    names = ["custom"] if custom else names or [name for name in SCENES if name != "news-follow-max"]
+    names = ["custom"] if custom else names or [name for name in SCENES if "-max" not in name]
     Image = load_image()
     pathlib.Path(out).mkdir(parents=True, exist_ok=True)
     bad = 0
