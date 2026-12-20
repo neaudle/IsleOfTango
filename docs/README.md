@@ -1,66 +1,39 @@
 # Isle of Tango docs
 
-New here? [Run the demo](../README.md) or [read about the island](WORLD.md).
+[Start the game](../README.md#take-the-island-for-a-spin) if you want to watch the island. If you want to know why it looks or behaves the way it does, start here.
 
-| What are you looking for? | Start here |
-| --- | --- |
-| What already works, and what we want next | [Features](FEATURES.md) and [planning and Programs](../ROADMAP.md) |
-| How residents make choices | [Simulation rules](SIMULATION.md), [social life](SOCIAL.md), [objects and chores](OBJECTS.md) |
-| How the island is laid out | [Map and movement](SPATIAL_MODEL.md), [world data](../content/README.md) |
-| How the island looks | [Visual guide](VISUAL.md), [art assets](ASSETS.md) |
-| The kind of stories we want residents to make | [Design sketches](sketches/README.md) |
-| How to build, test, or measure speed | [Testing guide](TESTING.md), [build commands](BUILD.md), [performance notes](PERFORMANCE.md), [simulation diagnostics](DOCTOR.md) |
-| Which file to open for a code task, and which check to run | [Code map](MAP.md) |
-| How the code fits together | [Architecture](ARCHITECTURE.md), [design decisions](decisions/) |
-| Where to pick up work | [Handoff](../HANDOFF.md), [contributor instructions](../AGENTS.md) |
-| How to write commit messages and docs | [Guidelines](../AGENTS.md#guidelines) |
+## Explore the island
 
-The [original brief](BRIEF.md) is historical, not a checklist. For old test runs and investigations, start with [progress notes](../PROGRESS.md). If a guide disagrees with the code or tests, check the implementation before relying on it.
+- [What you can see in the game](FEATURES.md) and [what's planned](../ROADMAP.md)
+- [The island and its history](WORLD.md), [the map and how people move](SPATIAL_MODEL.md), and [where the map data lives](../content/README.md)
+- [How residents spend their day](SIMULATION.md), [how they get along](SOCIAL.md), and [how they use and share things](OBJECTS.md)
+- [How the island looks](VISUAL.md) and [where its art comes from](ASSETS.md)
+- [Short stories from Tango](story-references/README.md) and [older design sketches](sketches/README.md)
+
+## Work on the game
+
+- [Read the contributor guide](../AGENTS.md) before making a change. Use the [code map](MAP.md) to find the first file to open and a small check to run.
+- [See how the code fits together](ARCHITECTURE.md) or read [why particular choices were made](decisions/).
+- [See what still needs attention](../HANDOFF.md). Use [the roadmap](../ROADMAP.md) for the bigger picture.
 
 ## Everyday commands
 
-Run these from the repository root.
-
 ### Watch
 
-See [preview controls](../README.md#take-the-island-for-a-spin) and the [visual guide](VISUAL.md).
-
-- Preview seed 42 with `cargo run --release -p sim_preview -- 42` (change 42 to try another island).
-- Pause or resume with **Space**, step one minute with **Right arrow**, or set speed with **1–6**.
-- Click a resident and press **F** to follow them. Press **Esc** to stop.
-- Save a screenshot to `target/` with **F12**.
-- Capture a tour with `cargo run --release -p sim_preview -- 42 --capture`.
-- Capture the road map with `cargo run --release -p sim_preview -- 42 --capture-roads`.
-- Capture a close-up of resident 0 with `cargo run --release -p sim_preview -- 42 --capture-resident 0`.
+The [main README has the controls and launch command](../README.md#take-the-island-for-a-spin). For capture options and screenshots, see the [visual guide](VISUAL.md). To send a private note with a marked screenshot, use [Preview feedback](FEEDBACK.md).
 
 ### Read
 
-See [Tango in the terminal](../README.md#tango-in-the-terminal). These examples use the default seed 42.
-
-- Read a week of village stories with `cargo run -p sim_cli -- --days 7 --stories`.
-- Read about voyages and harbor news with `cargo run -p sim_cli -- --days 30 --logbook`.
-- Review friendships and disputes with `cargo run -p sim_cli -- --days 30 --social`.
-- Find residents by name, index and home settlement with `cargo run -p sim_cli -- --list-residents`.
-- Follow Ada for two days with `cargo run -p sim_cli -- --days 2 --follow "Ada Cho"`.
-- Find weather events with `cargo run -p sim_cli -- --days 7 --search weather`.
-- Trace the causes of event 1 with `cargo run -p sim_cli -- --days 7 --trace 1`.
-- Stop at noon on day 2 with `cargo run -p sim_cli -- --until 2:12:00` (format `D:HH:MM`).
+[Read island stories and harbor activity in the terminal](../README.md#tango-in-the-terminal) if you don't need the game window.
 
 ### Check
 
-See [Diagnose a simulation run](DOCTOR.md).
-
-- Check a week for problems with `cargo run -p sim_doctor -- --seed 42 --days 7 --check`.
-- Inspect one resident by name with `cargo run -p sim_doctor -- --seed 42 --days 7 --resident "Ada Cho"`.
-- Save a baseline with `cargo run -p sim_doctor -- --seed 42 --days 7 --json > earlier.json`.
-- Compare a later build with `cargo run -p sim_doctor -- --seed 42 --days 7 --against earlier.json`.
+[Diagnose a simulation run](DOCTOR.md) to find out what happened to a resident or compare two runs. Use the [performance guide](PERFORMANCE.md) if the game is slow.
 
 ### Verify
 
-See the [build and test guide](BUILD.md#verification-tiers).
+[Build the game and find the right check](BUILD.md). The [testing guide](TESTING.md) explains what to check now and what to send to Validation after the change is pushed.
 
-- Check formatting and compilation with `python3 scripts/verify.py check`.
-- Run unit tests for changed crates with `python3 scripts/verify.py unit`.
-- View progress and recent results with `python3 scripts/verify.py status`.
+## Older notes
 
-- [Preview feedback](FEEDBACK.md): send a private in-game note with a marked screenshot.
+The [original brief](BRIEF.md) describes where the project started, not what still needs building. [Progress notes](../PROGRESS.md) point to older investigations and test runs.
