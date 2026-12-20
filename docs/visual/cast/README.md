@@ -32,17 +32,14 @@ designs.
 | `fox` | the 11 with `engineered-fox` | 1.82 m | 840 |
 | `lynx` | the 10 with `engineered-lynx` | 1.92 m | 820 |
 | `tanny` | Tanny (the Sunbeam platform) | 10 m to the crest tip, as the block figure was | 1026 |
-| `dragon` | Spindle (the amphibious salvage frame) | 9 m, as the block figure was | 1774 |
+| dragon | Organic dragon base, not currently assigned | 2.45 m | 1774 |
+| spindle | Spindle, the dragon-shaped salvage mech | 9 m | See generated cast table |
 
 Everyone else keeps the block figure from `figure.rs`: humans, otters,
 seals, bears, and the Icons Jetty and Mica. So does any resident whose
 file is missing on disk, and everyone under `--no-cast`.
 
-**The dragon has no resident of its own.** No body kind in `content/` is a
-dragon, and this job may not edit the simulation. Spindle wears it because
-Spindle is the one Icon whose content names no animal. That is a
-presentation choice the operator should confirm or change; it is one line
-in `design_for`.
+**The organic dragon has no resident assigned.** Spindle uses a separate mechanical variant built on its silhouette. The variant keeps the existing 9 m scale, stance, part pivots and hand anchor. It adds overlapping ceramic chest panels, shoulder housings, forearm and leg plates, cheek vents and a plated tail with a visible dark core. The original organic dragon can be reused later without making an Icon biological.
 
 The beast designs take the resident's own colours the way the block figures
 do: natural tone on fur, the lightest tone on muzzle, feet and tail tip,

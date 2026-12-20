@@ -448,12 +448,12 @@ def lynx():
     return f
 
 
-def dragon():
+def dragon(mech=False):
     """Tall digitigrade dragon: pear-shaped trunk leaning from a wide pelvis,
     long neck, wedge head with swept horns and cheek fins, folded wings and
     a tail longer than the body lying on the ground."""
     teal, cream, rust, dusk = "hex:2f5d62", "hex:d9d2b8", "hex:c8643c", "hex:23434a"
-    f = Figure("dragon", {"coat": 0xb0503c, "ink": 0x191619})
+    f = Figure("spindle" if mech else "dragon", {"coat": 0xb0503c, "ink": 0x191619})
     hip, lean = 0.84, 0.24
     trunk = [
         (0.70, 0.24, 0.20, teal, "pelvis"),
@@ -589,7 +589,64 @@ def dragon():
         f.ball("head", eye + normal * 0.032 - across * 0.003, (0.009, 0.017, 0.009), "ink", "head")
         f.ball("head", eye + normal * 0.040 + UP * 0.008, (0.005, 0.005, 0.005), cream, "head")
         f.ball("head", hc + V((s * 0.052, 0.001, 0.355)), (0.009, 0.006, 0.009), "ink", "head")
+    if mech:
+        spindle_armor(f, j, hc, lean, hip)
     return f
+
+
+def spindle_armor(f, joints, head, lean, hip):
+    """A salvage frame, built onto the dragon pivots rather than replacing them."""
+    metal, dark, copper = "hex:4b7478", "hex:1c272d", "hex:c87b4d"
+    enamel, glass = "hex:c8c5aa", "hex:81d6c1"
+    z = lean_z(1.33, lean, hip)
+    # Two overlapping chest plates and a recessed, single luminous status eye.
+    for index, (y, w) in enumerate(((1.32, 0.153), (1.19, 0.160))):
+        cz = z + 0.168 - index * 0.021
+        outline = [(-w, y + 0.032, cz), (-w * 0.72, y + 0.069, cz),
+                   (w * 0.72, y + 0.069, cz), (w, y + 0.032, cz),
+                   (w * 0.73, y - 0.034, cz), (0, y - 0.073, cz + 0.018),
+                   (-w * 0.73, y - 0.034, cz)]
+        f.slab("body", outline, (0, 0, 0.032), enamel, dark, dark, "chest")
+    f.ball("body", (0, 1.346, z + 0.197), (0.047, 0.043, 0.016), dark, "chest", n=8)
+    f.ball("body", (0, 1.346, z + 0.209), (0.026, 0.025, 0.012), glass, "chest", n=8)
+    for s in (-1, 1):
+        suffix = ".R" if s > 0 else ".L"
+        arm_part = "arm_p" if s > 0 else "arm_n"
+        leg_part = "leg_p" if s > 0 else "leg_n"
+        upper = "upper_arm" + suffix
+        forearm = "forearm" + suffix
+        # Joint caps follow their parts in the shipped walk and work poses.
+        sh = f.parts[arm_part]["pivot"]
+        f.loft(arm_part, [
+            (sh + V((s * 0.025, -0.018, 0)), 0.064, 0.079, dark, upper, (s, 0, 0)),
+            (sh + V((s * 0.065, -0.018, 0)), 0.074, 0.090, metal, None, (s, 0, 0)),
+            (sh + V((s * 0.087, -0.018, 0)), 0.059, 0.071, copper, None, (s, 0, 0)),
+        ], n=8, parent="chest")
+        cuff = f.bones[forearm][0].lerp(f.bones["hand" + suffix][0], 0.62)
+        f.box(arm_part, cuff + V((s * 0.032, 0, 0.011)),
+              (0, 0.083, 0.012), (0, 0, 0.046), (s * 0.037, 0, 0),
+              metal, dark, forearm)
+        thigh = "thigh" + suffix
+        f.box(leg_part, (s * 0.244, 0.636, 0.077),
+              (0, 0.093, -0.022), (s * 0.083, 0, 0), (0, 0, 0.037), metal, dark, thigh)
+        f.ball(leg_part, (s * 0.268, 0.625, 0.122), (0.033, 0.040, 0.017), copper, thigh)
+        # Flush cheek grille leaves the muzzle and eye outline intact.
+        for band in range(2):
+            node = head + V((s * (0.135 - 0.009 * band), -0.014 - 0.020 * band, 0.083 + 0.025 * band))
+            f.box("head", node, (0, 0.006, 0), (s * -0.011, 0.002, 0.032),
+                  (s * 0.009, 0, 0.004), dark, copper, "head")
+
+    # Plates follow the taper over the narrow center of the tail. Gaps between
+    # them make it read as a segmented machine while keeping the original outline.
+    for i, (x, y, z, w) in enumerate(((0., .77, -.365, .19), (0., .53, -.63, .18),
+                                     (.012, .355, -.88, .166), (.032, .254, -1.15, .138),
+                                     (.072, .254, -1.47, .104), (.137, .218, -1.70, .081))):
+        bone = f"tail.{min(4, 1 + i // 2):02d}"
+        ridge = [(x - w, y, z + 0.055), (x, y + 0.061, z + 0.077), (x + w, y, z + 0.055),
+                 (x + w * 0.76, y - 0.032, z - 0.112), (x, y + 0.040, z - 0.132),
+                 (x - w * 0.76, y - 0.032, z - 0.112)]
+        f.slab("tail", ridge, (0, 0.032, 0), metal if i % 2 else copper,
+               dark, dark, bone)
 
 
 def tanny():
@@ -670,7 +727,7 @@ def tanny():
     return f
 
 
-BUILDERS = {"wolf": wolf, "fox": fox, "lynx": lynx, "dragon": dragon, "tanny": tanny}
+BUILDERS = {"wolf": wolf, "fox": fox, "lynx": lynx, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny}
 
 # ------------------------------------------------------------- Blender
 

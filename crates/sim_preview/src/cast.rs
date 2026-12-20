@@ -76,8 +76,8 @@ const FRAME_HEIGHT: f32 = 9.;
 ///
 /// Beast-folk follow their authored body kind, and are modelled at their own
 /// height, so they are drawn as built. The Icons are named designs: Tanny's
-/// own references give the raven-like Sunbeam, and the dragon stands in for
-/// the amphibious salvage frame, the one Icon whose content names no animal.
+/// own references give the raven-like Sunbeam. Spindle is the armored
+/// dragon-shaped amphibious salvage frame, separate from the organic base.
 pub(crate) fn design_for(
     person: &sim_core::Person,
     kind: FigureKind,
@@ -85,7 +85,7 @@ pub(crate) fn design_for(
     let platform = person.machine.as_ref().map(|m| m.platform.as_str());
     let key = match (platform, kind) {
         (Some(p), _) if p.contains("Sunbeam") => "tanny",
-        (Some(p), _) if p.contains("amphibious") => "dragon",
+        (Some(p), _) if p.contains("amphibious") => "spindle",
         (Some(_), _) => return None,
         (None, FigureKind::Wolf) => "wolf",
         (None, FigureKind::Fox) => "fox",
@@ -95,7 +95,7 @@ pub(crate) fn design_for(
     let design = DESIGNS.iter().find(|d| d.key == key)?;
     let scale = match key {
         "tanny" => SUNBEAM_HEIGHT / design.top,
-        "dragon" => FRAME_HEIGHT / design.top,
+        "spindle" => FRAME_HEIGHT / design.top,
         _ => 1.,
     };
     Some((design, scale))
@@ -368,10 +368,27 @@ mod tests {
             }
         }
         assert_eq!(worn.get("tanny"), Some(&1));
-        assert_eq!(worn.get("dragon"), Some(&1));
+        assert_eq!(worn.get("spindle"), Some(&1));
+        assert!(!worn.contains_key("dragon"));
         for key in ["wolf", "fox", "lynx"] {
             assert!(worn.get(key).copied().unwrap_or(0) >= 10, "{key}: {worn:?}");
         }
+    }
+
+    #[test]
+    fn cast_spindle_keeps_dragon_anatomy_but_has_its_own_armor() {
+        let named = |name| DESIGNS.iter().find(|d| d.key == name).unwrap();
+        let dragon = named("dragon");
+        let mech = named("spindle");
+        assert_eq!(dragon.top, mech.top);
+        assert_eq!(dragon.hand, mech.hand);
+        assert_eq!(dragon.parts.len(), mech.parts.len());
+        assert!(mech.triangles > dragon.triangles && mech.triangles < 3000);
+        for (a, b) in dragon.parts.iter().zip(mech.parts) {
+            assert_eq!(a.role, b.role);
+            assert_eq!(a.pivot, b.pivot);
+        }
+        assert_ne!(dragon.parts[0].paint, mech.parts[0].paint);
     }
 
     /// The identity colour stays on cloth: no beast design paints head,
