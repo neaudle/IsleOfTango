@@ -1094,14 +1094,24 @@ fn capture(
         }
     }
     // `--capture-chronicle` opens the island chronicle and shoots it, on its
-    // overview or (with `--chronicle-day`) the latest whole day, paused or
+    // overview, the latest incident (with `--chronicle-incident`) or (with
+    // `--chronicle-day`) the latest whole day, paused or
     // (with `--chronicle-max`) while the island runs at Max.
     if args.iter().any(|s| s == "--capture-chronicle") {
         if *frame == 1 {
             watch.news = false;
             v.inspect = false;
             let book = &feed.view.chronicle;
-            if args.iter().any(|s| s == "--chronicle-day") {
+            if args.iter().any(|s| s == "--chronicle-incident") {
+                match book.incidents.last() {
+                    Some(i) => watch.chronicle.open_page(chronicle::Page::Incident(i.id)),
+                    None => {
+                        eprintln!("--chronicle-incident found no incident to show");
+                        exit.write(AppExit::error());
+                        return;
+                    }
+                }
+            } else if args.iter().any(|s| s == "--chronicle-day") {
                 let today = feed.view.minute / chronicle::DAY;
                 match (0..today).rev().find(|d| book.day(*d).is_some()) {
                     Some(day) => watch.chronicle.open_page(chronicle::Page::Day(day)),

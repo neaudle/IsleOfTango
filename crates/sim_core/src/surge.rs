@@ -4,6 +4,142 @@ use super::*;
 use crate::storms::Spell;
 
 const NOTICE: Minute = 1440;
+/// Past surges the island keeps told whole.
+const INCIDENTS_KEPT: usize = 16;
+
+/// One Lantern Bay surge as the island remembers it: the warning, each named
+/// crate carried to the dry yard or back, what the water caught, the
+/// inspection and who reopened the apron. Built from the surge's own events as
+/// they are logged and kept after those events leave the rolling log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SurgeIncident {
+    /// The warning event, which also keys the incident.
+    pub id: u64,
+    pub starts: Minute,
+    pub ends: Minute,
+    pub apron: Id,
+    /// The dry yard the crew clears cargo to.
+    pub yard: Id,
+    /// The ferry crew answerable for the apron.
+    pub crew: Vec<Id>,
+    pub steps: Vec<SurgeStep>,
+}
+
+/// One logged part of a surge incident.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SurgeStep {
+    pub event: u64,
+    pub time: Minute,
+    /// The event kind: `surge_warning`, `cargo_secured`, `apron_flooded`,
+    /// `cargo_wet`, `apron_inspection`, `cargo_recovered`, `apron_reopened`
+    /// or `cargo_returned`.
+    pub kind: String,
+    pub actor: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cargo: Option<(u32, String)>,
+    pub detail: String,
+}
+
+impl SurgeIncident {
+    fn of_kind<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a SurgeStep> + 'a {
+        self.steps.iter().filter(move |s| s.kind == kind)
+    }
+    pub fn warning(&self) -> Option<&SurgeStep> {
+        self.of_kind("surge_warning").next()
+    }
+    /// Crates carried off the apron before the water: (carrier, crate).
+    pub fn secured(&self) -> impl Iterator<Item = &SurgeStep> {
+        self.of_kind("cargo_secured")
+    }
+    /// Crates set back on the apron once it reopened.
+    pub fn returned(&self) -> impl Iterator<Item = &SurgeStep> {
+        self.of_kind("cargo_returned")
+    }
+    pub fn flooded(&self) -> Option<&SurgeStep> {
+        self.of_kind("apron_flooded").next()
+    }
+    /// Crates the water caught on the apron.
+    pub fn wet(&self) -> impl Iterator<Item = &SurgeStep> {
+        self.of_kind("cargo_wet")
+    }
+    pub fn inspection(&self) -> Option<&SurgeStep> {
+        self.of_kind("apron_inspection").next()
+    }
+    pub fn recovered(&self) -> impl Iterator<Item = &SurgeStep> {
+        self.of_kind("cargo_recovered")
+    }
+    /// Who returned the apron to service, and when.
+    pub fn reopened(&self) -> Option<&SurgeStep> {
+        self.of_kind("apron_reopened").next()
+    }
+    /// Everyone who did something in it, in order of first part played.
+    pub fn hands(&self) -> Vec<Id> {
+        let mut hands = Vec::new();
+        for s in &self.steps {
+            if s.kind != "surge_warning"
+                && s.kind != "apron_flooded"
+                && s.kind != "cargo_wet"
+                && !hands.contains(&s.actor)
+            {
+                hands.push(s.actor);
+            }
+        }
+        hands
+    }
+    /// A one-line plain heading: "Lantern Bay surge, day 2 · 3 crates kept dry".
+    pub fn headline(&self) -> String {
+        let day = self.starts / 1440 + 1;
+        let (dry, wet) = (self.secured().count(), self.wet().count());
+        let fate = match (dry, wet) {
+            (0, 0) if self.flooded().is_none() => "clearance pending".to_string(),
+            (0, 0) => "no crates caught".to_string(),
+            (d, 0) => format!("{d} crate{} kept dry", plural(d)),
+            (0, w) => format!("{w} crate{} caught wet", plural(w)),
+            (d, w) => format!("{d} kept dry, {w} caught wet"),
+        };
+        let state = if self.reopened().is_some() {
+            ""
+        } else if self.flooded().is_some() {
+            " · apron still closed"
+        } else {
+            " · warning out"
+        };
+        format!("Lantern Bay surge, day {day} · {fate}{state}")
+    }
+    /// Whether a search finds it: every word of the query in its places, its
+    /// people, its crates or its steps' wording (case does not matter).
+    pub fn matches(&self, data: &Content, query: &str) -> bool {
+        let mut text = self.headline();
+        for &room in [self.apron, self.yard].iter() {
+            if let Some(r) = data.rooms.get(room) {
+                text.push(' ');
+                text.push_str(&r.name);
+            }
+        }
+        for &who in self.crew.iter().chain(self.steps.iter().map(|s| &s.actor)) {
+            if let Some(p) = data.people.get(who) {
+                text.push(' ');
+                text.push_str(&p.name);
+            }
+        }
+        for s in &self.steps {
+            text.push(' ');
+            text.push_str(&s.detail);
+            if let Some((_, name)) = &s.cargo {
+                text.push(' ');
+                text.push_str(name);
+            }
+        }
+        let text = text.to_lowercase();
+        query
+            .split_whitespace()
+            .all(|word| text.contains(&word.to_lowercase()))
+    }
+}
+
+fn plural(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ApronStatus {
@@ -58,6 +194,15 @@ impl SurgeSite {
 }
 
 impl Sim {
+    /// Lantern Bay surges kept told whole, oldest first.
+    pub fn surge_incidents(&self) -> impl DoubleEndedIterator<Item = &SurgeIncident> {
+        self.s.surge_incidents.iter()
+    }
+
+    pub fn surge_incident(&self, id: u64) -> Option<&SurgeIncident> {
+        self.s.surge_incidents.iter().find(|i| i.id == id)
+    }
+
     pub fn bay_apron_status(&self) -> ApronStatus {
         self.s
             .surge
@@ -187,13 +332,14 @@ impl Sim {
         detail: String,
         parents: Vec<u64>,
     ) -> u64 {
-        let apron = self.surge_site.as_ref().unwrap().apron;
-        self.log(
+        let site = self.surge_site.as_ref().unwrap();
+        let apron = site.apron;
+        let event = self.log(
             who,
             "weather",
             kind,
             None,
-            detail,
+            detail.clone(),
             Payload::Surge {
                 apron,
                 starts: spell.starts,
@@ -201,7 +347,38 @@ impl Sim {
                 cargo,
             },
             parents,
-        )
+        );
+        let step = SurgeStep {
+            event,
+            time: self.s.clock.now,
+            kind: kind.to_string(),
+            actor: who,
+            cargo: cargo.and_then(|serial| Some((serial, self.thing(serial)?.name))),
+            detail,
+        };
+        let incidents = &mut self.s.surge_incidents;
+        if kind == "surge_warning" {
+            let site = self.surge_site.as_ref().unwrap();
+            incidents.push_back(SurgeIncident {
+                id: event,
+                starts: spell.starts,
+                ends: spell.ends,
+                apron,
+                yard: site.yard,
+                crew: site.crew.clone(),
+                steps: vec![step],
+            });
+            if incidents.len() > INCIDENTS_KEPT {
+                incidents.pop_front();
+            }
+        } else if let Some(incident) = incidents
+            .iter_mut()
+            .rev()
+            .find(|i| i.starts == spell.starts && i.ends == spell.ends)
+        {
+            incident.steps.push(step);
+        }
+        event
     }
 
     /// Called for due residents in commit order, so two hands never claim the same crate.

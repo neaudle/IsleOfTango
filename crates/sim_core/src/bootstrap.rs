@@ -421,6 +421,7 @@ impl Sim {
                 room_move_decided: Default::default(),
                 room_claim: None,
                 surge: None,
+                surge_incidents: Default::default(),
                 seasonal: Default::default(),
                 lost: Default::default(),
                 boat_assists: Default::default(),

@@ -706,6 +706,19 @@ pub fn ui(
                         } else {
                             ui.label(text);
                         }
+                        if let sim_core::Payload::Surge { starts, ends, .. } = e.payload
+                            && let Some(incident) = f
+                                .chronicle
+                                .incidents
+                                .iter()
+                                .rev()
+                                .find(|i| (i.starts, i.ends) == (starts, ends))
+                            && ui.small_button("Whole incident").clicked()
+                        {
+                            watch
+                                .chronicle
+                                .open_page(crate::chronicle::Page::Incident(incident.id));
+                        }
                         ui.add_space(3.);
                     }
                     if previous.is_none() {

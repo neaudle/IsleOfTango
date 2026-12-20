@@ -74,7 +74,7 @@ pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;
 pub use sky::{Daylight, Light, MoonPhase};
 pub use state::*;
-pub use surge::ApronStatus;
+pub use surge::{ApronStatus, SurgeIncident, SurgeStep};
 pub use things::{
     FaultKind, FieldTrip, Loan, Owner, Place, Placed, SledgeRefit, ThingKind, ThingRecord,
 };

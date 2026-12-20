@@ -848,6 +848,9 @@ pub struct State {
     pub(super) room_claim: Option<room_move::RoomClaim>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) surge: Option<surge::Surge>,
+    /// Each Lantern Bay surge told whole, kept after its events leave the log.
+    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
+    pub(super) surge_incidents: VecDeque<surge::SurgeIncident>,
     #[serde(default, skip_serializing_if = "second_trade::Seasonal::is_empty")]
     pub(super) seasonal: second_trade::Seasonal,
     #[serde(default, skip_serializing_if = "lost_found::LostAndFound::is_empty")]

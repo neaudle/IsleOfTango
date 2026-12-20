@@ -65,6 +65,15 @@ SCENES = {
     "chronicle": (42, 12000, ["--capture-chronicle"], "chronicle.png"),
     "chronicle-day": (42, 12000, ["--capture-chronicle", "--chronicle-day"], "chronicle.png"),
     "chronicle-max": (42, 12000, ["--capture-chronicle", "--chronicle-max"], "chronicle.png"),
+    # Seed 988's Lantern Bay surge told whole a day after the apron reopened,
+    # long after its news has gone: who moved which crates, the flood, the
+    # inspection and who reopened the apron.
+    "chronicle-surge-incident": (
+        988,
+        4600,
+        ["--capture-chronicle", "--chronicle-incident"],
+        "chronicle.png",
+    ),
     "house": (42, 5100, ["--capture-building", "home", "3", "110", "0.7"], "town.png"),
     # The same home as `house`, close enough (span under 45) that the preview
     # hides the roof, so the furniture inside shows.

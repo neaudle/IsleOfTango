@@ -124,6 +124,10 @@ pub enum Page {
     Person(Id),
     /// Places and their names.
     Places,
+    /// Incidents told whole (Lantern Bay surges), with a search.
+    Incidents,
+    /// One incident, by its first event's id.
+    Incident(u64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -189,6 +193,8 @@ pub struct Book {
     pub seasons: Vec<SeasonPage>,
     pub places: Vec<PlaceLine>,
     pub namings: Vec<NamingLine>,
+    /// Incidents told whole, oldest first; kept by the kernel past the log.
+    pub incidents: Vec<sim_core::SurgeIncident>,
 }
 
 fn fold<'a>(records: impl Iterator<Item = &'a DayRecord>) -> DayRecord {
@@ -328,10 +334,14 @@ impl Book {
                     now: n.now.clone(),
                 })
                 .collect(),
+            incidents: sim.surge_incidents().cloned().collect(),
         }
     }
     pub fn is_empty(&self) -> bool {
-        self.seasons.is_empty() && self.total == 0
+        self.seasons.is_empty() && self.total == 0 && self.incidents.is_empty()
+    }
+    pub fn incident(&self, id: u64) -> Option<&sim_core::SurgeIncident> {
+        self.incidents.iter().find(|i| i.id == id)
     }
     pub fn season(&self, s: u64) -> Option<&SeasonPage> {
         self.seasons.iter().find(|p| p.index == s)
@@ -386,6 +396,11 @@ impl Book {
                 .flat_map(|w| &w.days)
                 .map(|d| Page::Day(d.index))
                 .collect(),
+            Page::Incident(_) => self
+                .incidents
+                .iter()
+                .map(|i| Page::Incident(i.id))
+                .collect(),
             _ => return (None, None),
         };
         match list.iter().position(|p| *p == page) {
@@ -397,7 +412,10 @@ impl Book {
     pub fn parent(page: Page) -> Option<Page> {
         match page {
             Page::Overview => None,
-            Page::Season(_) | Page::Places | Page::Person(_) => Some(Page::Overview),
+            Page::Season(_) | Page::Places | Page::Person(_) | Page::Incidents => {
+                Some(Page::Overview)
+            }
+            Page::Incident(_) => Some(Page::Incidents),
             Page::Week(w) => Some(Page::Season(w / SEASON_WEEKS)),
             Page::Day(d) => Some(Page::Week(d / WEEK_DAYS)),
             Page::Moment { day, .. } => Some(Page::Day(day)),
@@ -434,6 +452,11 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
         },
         Page::Person(p) => name(p),
         Page::Places => "Places".into(),
+        Page::Incidents => "Incidents".into(),
+        Page::Incident(id) => match book.incident(id) {
+            Some(i) => format!("Lantern Bay surge · day {}", i.starts / DAY + 1),
+            None => "Incident".into(),
+        },
     }
 }
 
@@ -507,7 +530,7 @@ pub fn facts(r: &DayRecord) -> Vec<String> {
 /// wall time; a paused island always gets the latest.
 #[derive(Default)]
 pub(crate) struct BookCache {
-    key: Option<(u64, u64)>,
+    key: Option<(u64, u64, u64)>,
     at: Option<std::time::Instant>,
     book: Arc<Book>,
     pub(crate) built: usize,
@@ -515,7 +538,16 @@ pub(crate) struct BookCache {
 impl BookCache {
     pub(crate) const PACE: std::time::Duration = std::time::Duration::from_millis(500);
     pub(crate) fn get(&mut self, s: &Sim, running: bool) -> Arc<Book> {
-        let key = (s.state().clock.now / 60, s.history().total);
+        let last_incident_event = s
+            .surge_incidents()
+            .next_back()
+            .and_then(|incident| incident.steps.last())
+            .map_or(0, |step| step.event);
+        let key = (
+            s.state().clock.now / 60,
+            s.history().total,
+            last_incident_event,
+        );
         let due = !running || self.at.is_none_or(|t| t.elapsed() >= Self::PACE);
         if self.key != Some(key) && due {
             self.book = Arc::new(Book::read(s));

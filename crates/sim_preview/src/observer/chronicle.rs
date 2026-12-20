@@ -25,6 +25,8 @@ impl Pages for Page {
 pub(crate) struct Chronicle {
     pub(crate) open: bool,
     trail: Trail<Page>,
+    /// What the incident search is looking for.
+    query: String,
 }
 
 /// What a click in the chronicle asks for, handled after drawing.
@@ -95,6 +97,8 @@ impl Chronicle {
                             Page::Moment { day, event } => moment(ui, d, feed, b, day, event),
                             Page::Person(who) => person(ui, d, b, who),
                             Page::Places => places(ui, d, b),
+                            Page::Incidents => incidents(ui, d, b, &mut self.query),
+                            Page::Incident(id) => incident(ui, d, feed, b, id),
                         };
                     });
             });
@@ -224,6 +228,18 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book) -> Option<Go> {
             }
         }
     });
+    if !b.incidents.is_empty() {
+        ui.add_space(6.);
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Incidents");
+            if ui.small_button("Search incidents").clicked() {
+                go = Some(Go::Page(Page::Incidents));
+            }
+        });
+        for i in b.incidents.iter().rev().take(3) {
+            incident_line(ui, i, &mut go);
+        }
+    }
     if let Some(w) = b.latest_notable() {
         ui.add_space(4.);
         ui.strong(format!(
@@ -471,7 +487,7 @@ fn moment(
                     if room < d.rooms.len()
                         && ui
                             .button(format!("Go to {}", room_name(d, room)))
-                            .on_hover_text("The place as it is now; nothing is replayed")
+                            .on_hover_text("Visit this place now")
                             .clicked()
                     {
                         go = Some(Go::Place(room));
@@ -568,6 +584,179 @@ fn places(ui: &mut egui::Ui, d: &Content, b: &Book) -> Option<Go> {
                 }
                 ui.label(said);
             });
+        }
+    }
+    go
+}
+
+fn incident_line(ui: &mut egui::Ui, i: &sim_core::SurgeIncident, go: &mut Option<Go>) {
+    let colour = if i.reopened().is_some() {
+        GOLD
+    } else {
+        TROUBLE
+    };
+    if ui
+        .link(RichText::new(i.headline()).color(colour))
+        .on_hover_text("Who moved which crates, what got wet and who reopened the apron")
+        .clicked()
+    {
+        *go = Some(Go::Page(Page::Incident(i.id)));
+    }
+}
+
+/// Every kept incident, newest first, narrowed by a search over its places,
+/// people, crates and wording.
+fn incidents(ui: &mut egui::Ui, d: &Content, b: &Book, query: &mut String) -> Option<Go> {
+    let mut go = None;
+    ui.horizontal(|ui| {
+        ui.label("Search");
+        ui.add(
+            egui::TextEdit::singleline(query)
+                .hint_text("a resident, crate or place")
+                .desired_width(220.),
+        );
+        if !query.is_empty() && ui.small_button("Clear").clicked() {
+            query.clear();
+        }
+    });
+    let found: Vec<_> = b
+        .incidents
+        .iter()
+        .rev()
+        .filter(|i| i.matches(d, query.as_str()))
+        .collect();
+    if b.incidents.is_empty() {
+        ui.weak("No incidents yet. A Lantern Bay surge is kept here whole once it is warned.");
+    } else if found.is_empty() {
+        ui.weak("No incident mentions that.");
+    }
+    for i in found {
+        incident_line(ui, i, &mut go);
+        let hands: Vec<_> = i
+            .hands()
+            .into_iter()
+            .filter_map(|who| d.people.get(who).map(|p| p.name.as_str()))
+            .collect();
+        if !hands.is_empty() {
+            ui.weak(format!("{}: {}", book::clock(i.starts), hands.join(", ")));
+        }
+    }
+    go
+}
+
+/// One incident told in order: the warning, the crates the crew moved, the
+/// flood and what it caught, the inspection and the reopening, each linked to
+/// the people and places in it.
+fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> Option<Go> {
+    let mut go = None;
+    let Some(i) = b.incident(id) else {
+        ui.weak("This incident is no longer kept.");
+        return go;
+    };
+    let colour = if i.reopened().is_some() {
+        GOLD
+    } else {
+        TROUBLE
+    };
+    ui.label(RichText::new(i.headline()).size(16.).color(colour));
+    ui.weak(format!(
+        "Gale from {} to {}",
+        book::clock(i.starts),
+        book::clock(i.ends)
+    ));
+    ui.horizontal_wrapped(|ui| {
+        for (label, room) in [("Apron", i.apron), ("Dry yard", i.yard)] {
+            if room < d.rooms.len()
+                && ui
+                    .button(format!("{label}: {}", room_name(d, room)))
+                    .on_hover_text("Visit this place now")
+                    .clicked()
+            {
+                go = Some(Go::Place(room));
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.weak("Ferry crew:");
+        for &who in &i.crew {
+            if let Some(p) = d.people.get(who)
+                && ui
+                    .link(&p.name)
+                    .on_hover_text("Follow them as they are now")
+                    .clicked()
+            {
+                go = Some(Go::Resident(who));
+            }
+        }
+    });
+    let mut step = |ui: &mut egui::Ui, s: &sim_core::SurgeStep| {
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(book::clock(s.time));
+            if let Some(p) = d.people.get(s.actor)
+                && ui.link(&p.name).clicked()
+            {
+                go = Some(Go::Resident(s.actor));
+            }
+            ui.label(&s.detail);
+            if feed.view.events.iter().any(|row| row.id == s.event) {
+                if ui
+                    .small_button("Event")
+                    .on_hover_text("Its causes and effects in the event log")
+                    .clicked()
+                {
+                    go = Some(Go::Event(s.event));
+                }
+            }
+        });
+    };
+    let sections: [(&str, Vec<&sim_core::SurgeStep>, &str); 6] = [
+        (
+            "Warning",
+            i.warning().into_iter().collect(),
+            "No warning kept.",
+        ),
+        (
+            "Moved to the dry yard",
+            i.secured().collect(),
+            if i.flooded().is_some() {
+                "Nobody moved a crate before the water came."
+            } else {
+                "No crates moved yet."
+            },
+        ),
+        (
+            "Flooding",
+            i.flooded().into_iter().chain(i.wet()).collect(),
+            "The water has not reached the apron yet.",
+        ),
+        (
+            "Inspection",
+            i.inspection().into_iter().chain(i.recovered()).collect(),
+            "Nobody has inspected the apron yet.",
+        ),
+        (
+            "Back in service",
+            i.reopened().into_iter().collect(),
+            if i.flooded().is_some() {
+                "The apron is still closed."
+            } else {
+                "The crew is preparing for the surge."
+            },
+        ),
+        (
+            "Crates set back",
+            i.returned().collect(),
+            "No crate has gone back to the apron yet.",
+        ),
+    ];
+    for (title, steps, none) in sections {
+        ui.add_space(4.);
+        ui.strong(title);
+        if steps.is_empty() {
+            ui.weak(none);
+        }
+        for s in steps {
+            step(ui, s);
         }
     }
     go

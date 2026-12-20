@@ -179,6 +179,58 @@ fn lantern_bay_surge_cargo_is_conserved_with_and_without_the_crew() {
             })
             .collect();
         assert_eq!(final_cargo, serials);
+
+        // Simulate the rolling log aging out this story before reopening it.
+        let (mut state, agents) = sim.snapshot();
+        state
+            .events
+            .retain(|e| !matches!(e.payload, Payload::Surge { .. }));
+        let sim = Sim::restore(state, agents).unwrap();
+        let data = &sim.state().data;
+        let incidents: Vec<_> = sim.surge_incidents().collect();
+        assert_eq!(incidents.len(), 1);
+        let incident = incidents[0];
+        assert_eq!((incident.apron, incident.yard), (apron, yard));
+        assert_eq!(incident.starts, SURGE);
+        assert_eq!(incident.warning().unwrap().time, WARNING);
+        assert_eq!(incident.flooded().unwrap().time, SURGE);
+        assert_eq!(sim.surge_incident(incident.id), Some(incident));
+        let cargo = |steps: Vec<&sim_core::SurgeStep>| -> BTreeSet<u32> {
+            steps.iter().map(|s| s.cargo.as_ref().unwrap().0).collect()
+        };
+        let secured: Vec<_> = incident.secured().collect();
+        let returned: Vec<_> = incident.returned().collect();
+        if delayed {
+            assert!(secured.is_empty());
+            assert_eq!(cargo(incident.wet().collect()), serials);
+            assert_eq!(cargo(incident.recovered().collect()), serials);
+            for step in incident.wet().chain(incident.recovered()) {
+                let crate_name = &step.cargo.as_ref().unwrap().1;
+                assert!(step.detail.contains(crate_name.as_str()));
+                assert!(incident.matches(data, crate_name));
+            }
+        } else {
+            assert_eq!(cargo(secured.clone()), serials);
+            assert_eq!(cargo(returned.clone()), serials);
+            assert_eq!(incident.wet().count(), 0);
+            for step in secured.iter().chain(&returned) {
+                assert!(incident.crew.contains(&step.actor));
+                let crate_name = &step.cargo.as_ref().unwrap().1;
+                assert!(step.detail.contains(crate_name.as_str()));
+                assert!(incident.matches(data, crate_name));
+            }
+        }
+        let reopened_at = reopened;
+        let reopened = incident.reopened().unwrap();
+        assert_eq!(Some(reopened.time), reopened_at);
+        assert_eq!(reopened.actor, inspection.unwrap().0);
+        assert_eq!(incident.inspection().unwrap().actor, reopened.actor);
+        assert!(incident.hands().contains(&reopened.actor));
+        assert!(incident.matches(data, &data.people[reopened.actor].name));
+        assert!(incident.matches(data, "pier walk"));
+        assert!(incident.matches(data, "working APRON"));
+        assert!(!incident.matches(data, "festival"));
+        assert!(!incident.headline().contains("closed"));
         sim.check();
     }
 
