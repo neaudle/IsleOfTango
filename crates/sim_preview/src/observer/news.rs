@@ -194,6 +194,13 @@ fn stories_for(events: &[Event], filter: Option<Section>) -> Vec<(Section, &Even
             | ("sledge-refit", "handoff" | "resume" | "fit" | "deliver")
             | ("tool-checkout", "checkout" | "return")
             | ("postcard" | "supply", "deliver") => Highlights,
+            // A told grounding and the repair that answered it.
+            ("social", "harbor account") => Highlights,
+            ("vessel", "mend")
+                if matches!(e.payload, Payload::Mend { .. }) && !e.parents.is_empty() =>
+            {
+                Highlights
+            }
             ("resources", "rough_seas") => {
                 if !rough_seas.insert(e.room) {
                     continue;
@@ -331,6 +338,9 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         ("social", "stranded", Some(b)) => format!("High winds turned {a} and {b} back."),
         ("health", "ill", _) => format!("{a} came down with a cold."),
         ("vessel", "fault", _) => format!("{a} had boat trouble."),
+        ("social", "harbor account", _) | ("vessel", "mend", _) if !e.parents.is_empty() => {
+            format!("{}.", e.detail)
+        }
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
         ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),

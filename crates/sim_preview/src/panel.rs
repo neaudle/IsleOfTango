@@ -2054,6 +2054,9 @@ fn event_residents(
 }
 
 fn remember_supply_story(v: &mut View, events: &[sim_core::Event]) {
+    if let Some(report) = v.story_report {
+        crate::harbor_story::remember(&mut v.story_events, events, report);
+    }
     let Some(order) = v.story_order else { return };
     for event in events {
         if matches!(event.payload, sim_core::Payload::Supply { order: id, .. } if id == order)
@@ -2063,6 +2066,71 @@ fn remember_supply_story(v: &mut View, events: &[sim_core::Event]) {
         }
     }
     v.story_events.sort_by_key(|event| event.id);
+}
+
+/// Open the Log on one harbor account and keep its story from now on.
+pub(crate) fn open_harbor_story(v: &mut View, f: &bridge::Frame, report: u64) {
+    v.history = true;
+    v.story_order = None;
+    v.story_report = Some(report);
+    v.story_events.clear();
+    remember_supply_story(v, &f.events);
+    v.visit_event(report);
+}
+
+/// The grounded-skiff story, step by step, from the fault the witness saw to
+/// the listener's repair. Each step opens its own recorded event in the Log.
+fn harbor_story_view(ui: &mut egui::Ui, v: &mut View, feed: &Feed, report: u64) {
+    use crate::harbor_story::{Step, find, line};
+    let d = &feed.data;
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.strong("Harbor story");
+        ui.weak("what was seen, who was told, and what they chose to do");
+        if ui.button("Close story").clicked() {
+            v.story_report = None;
+        }
+    });
+    let story = v.story_events.clone();
+    for step in Step::ALL {
+        let e = find(&story, report, step);
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(format!("{:<7}", step.label()));
+            let text = line(d, &story, report, step);
+            match e {
+                Some(_) => ui.label(text),
+                None => ui.weak(text),
+            };
+            let Some(e) = e else { return };
+            if ui
+                .link(format!("Inspect #{}", e.id))
+                .on_hover_text(format!(
+                    "Open this {} in the Log: {}",
+                    step.label().to_lowercase(),
+                    event_time(e.time, feed.view.minute)
+                ))
+                .clicked()
+            {
+                v.visit_event(e.id);
+            }
+            if ui
+                .link(format!("Follow {}", d.people[e.actor].name))
+                .clicked()
+            {
+                select(v, feed, e.actor);
+                v.follow = true;
+                v.zoom = 45.;
+            }
+            let place = match &e.payload {
+                sim_core::Payload::Decision(plan) => plan.to,
+                sim_core::Payload::HarborAccount { harbor, .. } => *harbor,
+                _ => e.room,
+            };
+            if ui.link(format!("Go to {}", d.rooms[place].name)).clicked() {
+                open_room(v, feed, place, Some(70.));
+            }
+        });
+    }
 }
 
 fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
@@ -2099,7 +2167,9 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 v.event = v.event_back.pop();
             }
             if let Some(id) = v.event {
-                if let Some(e) = f.events.iter().find(|e| e.id == id) {
+                // A followed story keeps its own events after the log rolls over.
+                let kept = v.story_events.clone();
+                if let Some(e) = f.events.iter().chain(&kept).find(|e| e.id == id) {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Go to room").clicked() {
                             open_room(v, feed, e.room, Some(70.));
@@ -2126,13 +2196,20 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                             remember_supply_story(v, &f.events);
                         }
                     }
+                    let known: Vec<_> = f.events.iter().chain(&kept).cloned().collect();
+                    if let Some(report) = crate::harbor_story::report_of(e, &known)
+                        && v.story_report != Some(report)
+                        && ui.button("Follow this harbor story").clicked()
+                    {
+                        open_harbor_story(v, f, report);
+                    }
                     ui.horizontal_wrapped(|ui| {
                         ui.label("Causes:");
                         if e.parents.is_empty() {
                             ui.weak("none recorded");
                         }
                         for &p in &e.parents {
-                            if f.events.iter().any(|row| row.id == p) {
+                            if known.iter().any(|row| row.id == p) {
                                 event_link(ui, v, p);
                             } else {
                                 ui.weak(format!("#{p} (older than this view)"));
@@ -2141,17 +2218,18 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                     });
                     ui.horizontal_wrapped(|ui| {
                         ui.label("Effects in view:");
-                        let mut effects = f
-                            .events
+                        let mut effects: Vec<u64> = known
                             .iter()
-                            .rev()
                             .filter(|row| row.parents.contains(&id))
-                            .peekable();
-                        if effects.peek().is_none() {
+                            .map(|row| row.id)
+                            .collect();
+                        effects.sort_unstable();
+                        effects.dedup();
+                        if effects.is_empty() {
                             ui.weak("none in the recent log");
                         }
                         for row in effects {
-                            event_link(ui, v, row.id);
+                            event_link(ui, v, row);
                         }
                     });
                 } else {
@@ -2187,6 +2265,9 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 if story.iter().any(|e| matches!(e.payload, sim_core::Payload::Supply { stage: sim_core::Supply::Delivered, to, .. } if Some(to) == f.light_station)) {
                     ui.label(RichText::new(light_effect(d, f)).color(GOLD));
                 }
+            }
+            if let Some(report) = v.story_report {
+                harbor_story_view(ui, v, feed, report);
             }
             egui::ScrollArea::vertical().show(ui, |ui| {
                 let matches = |s: &str, q: &str| s.to_lowercase().contains(&q.to_lowercase());

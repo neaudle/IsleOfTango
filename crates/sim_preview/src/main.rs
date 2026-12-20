@@ -17,6 +17,7 @@ mod furniture;
 mod gait;
 mod goods;
 mod hand_objects;
+mod harbor_story;
 mod household_goods;
 mod infra;
 mod interior;
@@ -83,6 +84,8 @@ struct View {
     navigation: std::collections::VecDeque<navigation::Stop>,
     story_room: Option<usize>,
     story_order: Option<u64>,
+    /// The harbor account whose story the Log is following, by report event ID.
+    story_report: Option<u64>,
     story_events: Vec<sim_core::Event>,
     history: bool,
     kind: String,
@@ -125,6 +128,7 @@ impl Default for View {
             navigation: Default::default(),
             story_room: None,
             story_order: None,
+            story_report: None,
             story_events: Vec::new(),
             history: false,
             kind: String::new(),
@@ -1646,6 +1650,7 @@ mod tests {
             navigation: Default::default(),
             story_room: None,
             story_order: None,
+            story_report: None,
             story_events: Vec::new(),
             kind: "work".into(),
             person: "3".into(),

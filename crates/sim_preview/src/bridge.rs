@@ -191,6 +191,15 @@ impl Frame {
         {
             visit_parents.extend(event.parents.iter().copied());
         }
+        // Keep the fault and conversation behind a recent harbor account, so
+        // the story view can open the original fault from the report.
+        for event in events
+            .iter()
+            .filter(|e| matches!(e.payload, sim_core::Payload::HarborAccount { .. }))
+            .take(2)
+        {
+            visit_parents.extend(event.parents.iter().copied());
+        }
         visit_parents.retain(|id| !events.iter().any(|event| event.id == *id));
         if !visit_parents.is_empty() {
             for event in s.state().events.iter().rev().skip(384) {
@@ -203,6 +212,11 @@ impl Frame {
                             // Older still: the welcome it returns.
                             visit_parents.extend(event.parents.iter().copied());
                         }
+                        events.push(event.clone());
+                    } else if matches!(
+                        event.payload,
+                        sim_core::Payload::Fault { .. } | sim_core::Payload::Exchange { .. }
+                    ) {
                         events.push(event.clone());
                     }
                     if visit_parents.is_empty() {

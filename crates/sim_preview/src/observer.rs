@@ -683,6 +683,16 @@ pub fn ui(
                                 show(v, &feed, angle);
                                 watch.shown = Some(Shown::of(d, f, linked, angle));
                             }
+                            if let Some(report) = crate::harbor_story::report_of(e, &f.events)
+                                && ui
+                                    .small_button("Harbor story · fault to repair")
+                                    .on_hover_text(
+                                        "Open the Log on this report: the fault that was seen, who was told, and the repair it led to.",
+                                    )
+                                    .clicked()
+                            {
+                                crate::panel::open_harbor_story(v, f, report);
+                            }
                         } else if let Some(who) = news::angles(d, f, e).now {
                             let hover = format!(
                                 "Follow {} as they are now; this was recorded ({})",
