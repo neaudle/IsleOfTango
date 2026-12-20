@@ -38,5 +38,24 @@ Game main after six published landings or two hours with changes waiting.
   commit. See [verification tiers](BUILD.md#verification-tiers) and
   [integration batching](BUILD.md#integration-batching).
 
+## Naming a Validation scenario
+
+A `Validation: {"scenario":[CRATE, TARGET, TEST]}` line becomes exactly
+`cargo test -p CRATE <TARGET selector> TEST -- --exact` on the pushed commit.
+Fill all three fields from the test itself, not from a template:
+
+- **CRATE** is the package that owns the test file. A test under
+  `crates/sim_preview/src/` is `sim_preview`, not `sim_cli`.
+- **TARGET** is `lib` for tests in a library, `bin:NAME` for tests compiled
+  into a binary (`sim_preview` has only `src/main.rs`, so its unit tests are
+  `bin:sim_preview`), or the file stem of an integration test under `tests/`.
+- **TEST** is the full path that cargo prints, including modules, such as
+  `terrain::tests::catchment_reach_burn_valley_and_spur_read_apart`. With
+  `--exact`, a bare function name inside a module matches nothing, and
+  "0 passed" is not proof.
+
+Before handing off, run that exact command once and check that it shows
+`1 passed`. A wrong crate fails the landed commit with "no bin target named …".
+
 In the handoff, name the check or scene and say whether it passed, failed,
 or is still pending.
