@@ -49,6 +49,14 @@ def load_image():
 
 
 SCENES = {
+    "hydroponics-sown": (42, 0, ["--capture-hydroponics", "sown"], "room.png"),
+    "hydroponics-seedlings": (42, 0, ["--capture-hydroponics", "seedlings"], "room.png"),
+    "hydroponics-leafing": (42, 0, ["--capture-hydroponics", "leafing"], "room.png"),
+    "hydroponics-mature": (42, 0, ["--capture-hydroponics", "mature"], "room.png"),
+    "hydroponics-ready": (42, 0, ["--capture-hydroponics", "ready"], "room.png"),
+    "hydroponics-low-oxygen": (42, 0, ["--capture-hydroponics", "low-oxygen"], "room.png"),
+    "hydroponics-cut": (42, 0, ["--capture-hydroponics", "cut"], "room.png"),
+    "hydroponics-salad": (42, 0, ["--capture-hydroponics", "salad"], "room.png"),
     "keepsakes-backpack": (42, 0, ["--capture-keepsakes", "backpack"], "resident.png"),
     "keepsakes-tote": (42, 0, ["--capture-keepsakes", "tote"], "resident.png"),
     "keepsakes-shelf": (42, 0, ["--capture-keepsakes", "shelf"], "room.png"),

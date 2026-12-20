@@ -35,18 +35,14 @@ impl Sim {
             return Err("invalid wash house".into());
         }
         let d = &s.data;
-        if s.beds.iter().any(|b| {
-            b.room >= d.rooms.len()
-                || b.keeper >= d.people.len()
-                || b.nutrient >= d.items.len()
-                || b.crop >= d.items.len()
-                || b.seed_back >= b.crop_count
-        }) || s.assigned.iter().any(|(&i, p)| {
-            i >= agents.len()
-                || p.to >= d.rooms.len()
-                || p.chore.is_some_and(|k| k >= d.chores.len())
-                || p.packed.is_some_and(|k| k >= d.items.len())
-        }) {
+        if s.beds.iter().any(|b| !b.valid(d, s.clock.now))
+            || s.assigned.iter().any(|(&i, p)| {
+                i >= agents.len()
+                    || p.to >= d.rooms.len()
+                    || p.chore.is_some_and(|k| k >= d.chores.len())
+                    || p.packed.is_some_and(|k| k >= d.items.len())
+            })
+        {
             return Err("invalid grow beds or assignments".into());
         }
         s.transport.validate(agents.len())?;

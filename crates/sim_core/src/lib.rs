@@ -286,16 +286,21 @@ impl Sim {
             let midnight = (previous_day + 1) * 1440;
             let surge_tick = self.next_surge_tick();
             let stall = self.next_truck_stall();
+            let crop_tick = self.crop_deadline();
             let deadline = end
                 .min(midnight)
                 .min(surge_tick)
                 .min(stall)
-                .min(self.power_deadline());
+                .min(self.power_deadline())
+                .min(crop_tick);
             let batch = self.s.clock.next_batch(
                 deadline
                     .min(self.table_deadline())
                     .min(self.field_deadline()),
             );
+            if self.s.clock.now == crop_tick {
+                self.update_crops();
+            }
             self.update_table_game();
             self.update_field_game();
             self.expire_lost_thanks();

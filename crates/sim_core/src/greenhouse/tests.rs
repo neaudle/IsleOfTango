@@ -60,7 +60,7 @@ fn chore_event(sim: &Sim, e: &Event, key: &str, stage: ChoreStage) -> bool {
 /// cannot be made from them. The default world beside it has no bed.
 #[test]
 fn hydroponic_bed_to_meal() {
-    let mut sim = Sim::new(42, VILLAGE);
+    let sim = Sim::new(42, VILLAGE);
     // The untouched default world: no bed, nobody assigned, no greens.
     assert!(sim.s.beds.is_empty() && sim.s.assigned.is_empty());
     let id = |sim: &Sim, k| sim.s.data.item_id(k).unwrap();
@@ -70,42 +70,53 @@ fn hydroponic_bed_to_meal() {
         id(&sim, "green-salad"),
     );
     assert_eq!((held(&sim, greens), held(&sim, salad)), (0, 0));
-    let grower = (0..sim.s.data.people.len())
-        .find(|&i| {
-            let home = sim.s.data.people[i].home;
-            sim.s.data.people[i].machine.is_none()
-                && sim.larder(home).is_some()
-                && sim.stores_of(home, kelp) >= 2
-        })
-        .expect("a household with kelp in store");
+    let mut sim = Sim::hydroponic_scene(42, false).expect("sown in Preview");
+    let mut poor = Sim::hydroponic_scene(42, true).expect("matched sowing");
+    let b = 0;
+    let grower = sim.s.beds[b].keeper;
     let name = sim.s.data.people[grower].name.clone();
     let home = sim.s.data.people[grower].home;
     let larder = sim.larder(home).unwrap();
-    // A quick crop so the whole cycle fits in a short window.
-    let mut bed = sim.salad_bed(grower).unwrap();
-    bed.grow_minutes = 120;
-    bed.dose_minutes = 180;
-    let b = sim.install_grow_bed(bed);
     let mut trace = vec![];
-
-    // Sow.
-    let kelp_before = sim.stores_of(home, kelp);
-    assert!(sim.assign_chore(grower, "tend-the-grow-bed"));
-    let sown = until(&mut sim, grower, 30, &mut trace, |_, e| {
-        e.system == "greenhouse" && e.kind == "sown"
-    });
-    assert_eq!(sown.room, home);
-    assert!(sim.s.beds[b].sown && sim.s.beds[b].seeds == 1);
-    assert!(
-        sim.stores_of(home, kelp) < kelp_before,
-        "the dose came from home"
+    let sown_at = sim.s.beds[b].since;
+    assert_eq!(poor.s.beds[b].since, sown_at);
+    assert_eq!(poor.s.beds[b].keeper, grower);
+    assert_eq!(sim.s.beds[b].seeds, 1);
+    assert_eq!(
+        sim.s.events.iter().filter(|e| e.system == "greenhouse" && e.kind == "sown"
+            && matches!(e.payload, Payload::Item {item, quantity: 1, used: true, ..} if item == kelp))
+            .count(), 1
     );
-    let sown_at = sim.s.clock.now;
     assert_eq!(held(&sim, greens), 0, "nothing to cut yet");
 
-    // Let it grow on its dose, then cut it.
-    sim.advance(sown_at + 120);
-    assert_eq!(sim.bed_act(b, home), Some(BedAct::Harvest));
+    for (after, stage) in [
+        (30, CropStage::Germinating),
+        (180, CropStage::Seedling),
+        (450, CropStage::Leafing),
+        (660, CropStage::Mature),
+    ] {
+        sim.advance(sown_at + after);
+        assert_eq!(sim.s.beds[b].stage(), stage);
+    }
+    // Save between growth steps, then compare the resumed lot and resources
+    // with the uninterrupted run at the same observation minute.
+    sim.advance(sown_at + 667);
+    let mut resumed = round_trip(&sim);
+    let compare_at = sown_at + COMPARE_AFTER_SOWING;
+    sim.advance(compare_at);
+    resumed.advance(compare_at);
+    poor.advance(compare_at);
+    assert_eq!(sim.s.beds, resumed.s.beds);
+    assert_eq!(sim.s.container_inventory, resumed.s.container_inventory);
+    assert_eq!(sim.s.beds[b].stage(), CropStage::Harvestable);
+    assert_eq!(poor.s.beds[b].stage(), CropStage::Seedling);
+    assert_ne!(poor.bed_act(b, home), Some(BedAct::Harvest));
+    assert_eq!(held(&poor, greens), 0);
+    poor.advance(sown_at + 3 * 1440);
+    assert_eq!(poor.s.beds[b].stage(), CropStage::Senescent);
+    assert_eq!(poor.bed_act(b, home), Some(BedAct::Clear));
+
+    let mut sim = resumed;
     assert!(sim.assign_chore(grower, "tend-the-grow-bed"));
     let cut = until(&mut sim, grower, 30, &mut trace, |_, e| {
         e.system == "greenhouse" && e.kind == "harvested"
@@ -122,7 +133,8 @@ fn hydroponic_bed_to_meal() {
     assert_eq!((item, quantity, container), (greens, 2, Some(larder)));
     assert_eq!(held(&sim, greens), 2);
     assert_eq!(sim.s.container_inventory[larder][greens].count, 2);
-    assert_eq!((sim.s.beds[b].harvests, sim.s.beds[b].seeds), (1, 2));
+    assert_eq!((sim.s.beds[b].harvests, sim.s.beds[b].seeds), (1, 1));
+    let mut sim = round_trip(&sim);
     assert!(sim.bed_act(b, home) != Some(BedAct::Harvest));
 
     // Tending again does not cut the same crop twice.
@@ -168,4 +180,10 @@ fn hydroponic_bed_to_meal() {
     assert!(trace.contains("green salad"), "{trace}");
     eprintln!("{trace}");
     sim.check();
+}
+
+fn round_trip(sim: &Sim) -> Sim {
+    let bytes = serde_json::to_vec(&sim.save_view()).unwrap();
+    let (state, agents) = serde_json::from_slice(&bytes).unwrap();
+    Sim::restore(state, agents).unwrap()
 }

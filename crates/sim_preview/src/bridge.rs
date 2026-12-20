@@ -100,6 +100,7 @@ pub struct BayCargo {
 }
 
 pub struct Frame {
+    pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
     pub(crate) island_life: island_life::IslandLife,
     pub reach_power: sim_core::power::Grid,
     pub field_game: Option<sim_core::field_game::FieldGame>,
@@ -665,6 +666,7 @@ impl Frame {
             }
         }
         Self {
+            beds: crate::hydroponics::BedFrame::read(s),
             island_life,
             service_availability,
             reach_power: s.state().power.clone(),

@@ -3,26 +3,20 @@
 //! Opt-in. The default world has no bed: a scenario installs one
 //! (`Sim::install_grow_bed`, `State::beds`) and assigns a resident to work it
 //! (`Sim::assign_chore`, `State::assigned`). The `tend` chore (`chores.rs`)
-//! is how a member of the keeper's household works it, at the bed's room:
+//! is how a member of the keeper's household works it in the bed's room.
 //!
-//! * **Sow** a seed lot from the bed's tin, with one dose of nutrient taken
-//!   from the household's own stores.
-//! * **Feed** a growing crop another dose. Growth only runs while a dose pays
-//!   for it (`GrowBed::fed_until`); an unfed bed does not advance, and a crop
-//!   left unfed past `wilt_after` is lost.
-//! * **Harvest** a ripe crop: part of it goes back in the tin as seed, the
-//!   rest into the tender's larder. A ripe crop waits in the bed until the
-//!   stores have room for all of it, so nothing is cut to be thrown away.
-//! * **Clear** a wilted crop so the bed can be sown again.
-//!
-//! From the larder the greens are ordinary stock: the `toss-a-green-salad`
-//! cook chore takes them out and leaves portions of green salad, eaten like
-//! any other home meal. Nothing here creates food: every unit cut follows a
-//! sowing that spent a seed lot and a dose of the household's own nutrient.
-//! There is no ledger of its own: the larder, the chore log and the meal log
-//! are the accounts.
+//! Whole lots advance on the simulation clock. Harvest goes through the
+//! ordinary household stores and the salad uses the existing cook chore.
+//! For the distinctions between leafy crops, fruiting crops, light,
+//! nutrients and oxygen at the roots, see University of Minnesota Extension:
+//! https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/small-scale-hydroponics
 
 use super::*;
+
+mod crop;
+mod scene;
+pub use crop::{BedConditions, BedLight, Cohort, Crop, CropStage};
+pub use scene::COMPARE_AFTER_SOWING;
 
 /// One grow bed and the crop in it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,18 +33,18 @@ pub struct GrowBed {
     pub crop_count: usize,
     /// Of those, units kept back as seed for the next sowing.
     pub seed_back: usize,
-    /// Minutes of fed growth from sowing to ripe.
+    /// Favorable growth minutes from sowing to the first cut.
     pub grow_minutes: u64,
     /// Minutes of growth one dose of nutrient pays for.
     pub dose_minutes: u64,
-    /// Minutes unfed after which an unripe crop wilts.
+    /// Minutes of accumulated severe stress the crop can survive.
     pub wilt_after: u64,
     /// Seed lots in the bed's tin.
     pub seeds: usize,
     /// A crop is in the bed.
     #[serde(default)]
     pub sown: bool,
-    /// Fed minutes of growth counted up to `since`.
+    /// Fed minutes carried by a legacy crop before its current dose.
     #[serde(default)]
     pub grown: Minute,
     #[serde(default)]
@@ -62,6 +56,13 @@ pub struct GrowBed {
     pub harvests: u32,
     #[serde(default)]
     pub wilted: u32,
+    #[serde(default)]
+    pub profile: Crop,
+    #[serde(default)]
+    pub conditions: BedConditions,
+    /// Absent for an empty bed or a crop already sown in an older save.
+    #[serde(default)]
+    pub cohort: Option<Cohort>,
 }
 
 /// What a bed asks of whoever tends it next.
@@ -75,8 +76,7 @@ pub enum BedAct {
 
 impl Sim {
     /// A bed of salad greens fed on dried kelp, in the keeper's own home:
-    /// two seed lots, three bunches a cut with one kept back as seed, five
-    /// days of fed growth. The scenario that installs it may set other times.
+    /// two seed lots and two bunches a cut after roughly five favorable days. The scenario that installs it may set other times.
     pub fn salad_bed(&self, keeper: Id) -> Option<GrowBed> {
         let d = &self.s.data;
         Some(GrowBed {
@@ -85,9 +85,9 @@ impl Sim {
             keeper,
             nutrient: d.item_id("dried-kelp")?,
             crop: d.item_id("salad-greens")?,
-            crop_count: 3,
-            seed_back: 1,
-            grow_minutes: 5 * 1440,
+            crop_count: 2,
+            seed_back: 0,
+            grow_minutes: Crop::Lettuce.maturity(),
             dose_minutes: 3 * 1440,
             wilt_after: 2 * 1440,
             seeds: 2,
@@ -97,22 +97,16 @@ impl Sim {
             fed_until: 0,
             harvests: 0,
             wilted: 0,
+            profile: Crop::Lettuce,
+            conditions: BedConditions::default(),
+            cohort: None,
         })
     }
 
     /// Put a bed on the island. Returns its index in `State::beds`.
     pub fn install_grow_bed(&mut self, bed: GrowBed) -> usize {
-        let d = &self.s.data;
         assert!(
-            bed.room < d.rooms.len()
-                && bed.keeper < d.people.len()
-                && d.people[bed.keeper].machine.is_none()
-                && d.items[bed.nutrient].category == "grocery"
-                && d.items[bed.crop].category == "grocery"
-                && bed.crop != bed.nutrient
-                && bed.seed_back < bed.crop_count
-                && bed.grow_minutes > 0
-                && bed.dose_minutes > 0,
+            bed.valid(&self.s.data, self.s.clock.now),
             "invalid grow bed {}",
             bed.name
         );
@@ -162,6 +156,9 @@ impl Sim {
         if !st.sown {
             return 0;
         }
+        if let Some(crop) = &st.cohort {
+            return crop.growth / 100;
+        }
         st.grown + self.s.clock.now.min(st.fed_until).saturating_sub(st.since)
     }
 
@@ -194,12 +191,22 @@ impl Sim {
         if !st.sown {
             return (st.seeds > 0 && dosed).then_some(BedAct::Sow);
         }
+        if st.cohort.is_some() {
+            return match st.stage() {
+                CropStage::Senescent => Some(BedAct::Clear),
+                CropStage::Harvestable => (self.stores_room(home) >= st.crop_count - st.seed_back)
+                    .then_some(BedAct::Harvest),
+                _ => (dosed && st.fed_until.saturating_sub(now) < st.dose_minutes.div_ceil(2))
+                    .then_some(BedAct::Feed),
+            };
+        }
+        // Let already-sown lots from old saves finish under their original rules.
         let grown = self.bed_grown(b);
         if grown >= st.grow_minutes {
             let kept = st.crop_count - st.seed_back;
             return (self.stores_room(home) >= kept).then_some(BedAct::Harvest);
         }
-        if now > st.fed_until + st.wilt_after {
+        if now > st.fed_until.saturating_add(st.wilt_after) {
             return Some(BedAct::Clear);
         }
         let paid = grown + st.fed_until.saturating_sub(now);
@@ -247,11 +254,17 @@ impl Sim {
                 if act == BedAct::Sow {
                     st.seeds -= 1;
                     st.sown = true;
+                    st.grown = 0;
                     st.fed_until = now;
+                    st.cohort = Some(Cohort::sown(self.s.seed, b, now));
                 }
-                st.grown = grown;
-                st.since = now;
-                st.fed_until = st.fed_until.max(now) + g.dose_minutes;
+                if st.cohort.is_none() {
+                    st.grown = grown;
+                    st.since = now;
+                } else if st.fed_until <= now {
+                    st.since = now;
+                }
+                st.fed_until = st.fed_until.max(now).saturating_add(g.dose_minutes);
                 let left = st.seeds;
                 let (kind, told) = if act == BedAct::Sow {
                     (
@@ -288,9 +301,19 @@ impl Sim {
                 );
                 let to_larder = in_larder(self) - before;
                 let st = &mut self.s.beds[b];
-                st.sown = false;
-                st.grown = 0;
-                st.seeds += g.seed_back;
+                let regrowth = st
+                    .cohort
+                    .as_ref()
+                    .and_then(|crop| st.profile.regrowth(crop.cuts));
+                if let Some(percent) = regrowth {
+                    let growth = st.target() * percent / 100;
+                    st.cohort.as_mut().unwrap().after_cut(growth, now);
+                } else {
+                    st.sown = false;
+                    st.grown = 0;
+                    st.cohort = None;
+                    st.seeds += g.seed_back;
+                }
                 st.harvests += 1;
                 // Groceries go to the larder first and the cupboard after.
                 let into = if to_larder > 0 {
@@ -309,9 +332,16 @@ impl Sim {
                 } else {
                     name(into)
                 };
+                let result = if regrowth.is_some() {
+                    ", leaving the plants to regrow".to_owned()
+                } else if g.seed_back > 0 {
+                    format!(", {} saved as seed", g.seed_back)
+                } else {
+                    String::new()
+                };
                 let told = format!(
-                    "harvested {kept} {crop} from the {} at {at} into the {place}, {} saved as seed",
-                    g.name, g.seed_back
+                    "harvested {kept} {crop} from the {} at {at} into the {place}{result}",
+                    g.name
                 );
                 let payload = Payload::Item {
                     item: g.crop,
@@ -325,11 +355,9 @@ impl Sim {
                 let st = &mut self.s.beds[b];
                 st.sown = false;
                 st.grown = 0;
+                st.cohort = None;
                 st.wilted += 1;
-                let told = format!(
-                    "pulled a crop that wilted unfed out of the {} at {at}",
-                    g.name
-                );
+                let told = format!("cleared the spent crop from the {} at {at}", g.name);
                 ("wilted", told, Payload::Failure)
             }
         };

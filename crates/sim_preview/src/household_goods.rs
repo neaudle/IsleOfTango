@@ -19,7 +19,7 @@ use crate::{
 };
 
 /// Item key and model for each good. Equipment first, then supplies.
-const GOODS: [(&str, &str); 9] = [
+const GOODS: [(&str, &str); 11] = [
     ("cooking-pot", "models/tango/goods/cooking_pot.glb#Scene0"),
     ("straw-broom", "models/tango/goods/straw_broom.glb#Scene0"),
     ("wash-basin", "models/tango/goods/wash_basin.glb#Scene0"),
@@ -29,6 +29,8 @@ const GOODS: [(&str, &str); 9] = [
     ("lye-soap", "models/tango/goods/lye_soap.glb#Scene0"),
     ("tarred-twine", "models/tango/goods/tarred_twine.glb#Scene0"),
     ("tool-oil", "models/tango/goods/tool_oil.glb#Scene0"),
+    ("salad-greens", "models/tango/food/meal_greens.glb#Scene0"),
+    ("green-salad", "models/tango/food/meal_greens.glb#Scene0"),
 ];
 
 /// Top of the home shelf's highest board, which `furniture::Piece::blocks`
@@ -48,7 +50,7 @@ pub struct HouseholdGood {
 /// floor (`interior::FLOOR` is added when spawned). Mirrors the stove, shelf,
 /// table, wash stand and door positions of `furniture::layout` and
 /// `furniture::home_fixtures`.
-fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; 9] {
+fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; GOODS.len()] {
     let (x, z) = (size.x / 2., size.y / 2.);
     let at = |px: f32, py: f32, pz: f32, yaw: f32| {
         Transform::from_xyz(px, py, pz).with_rotation(Quat::from_rotation_y(yaw))
@@ -87,11 +89,13 @@ fn spots(size: Vec2, door_x: f32, beds: &[[f64; 2]]) -> [Transform; 9] {
         wash_stand * at(-0.4, 1.0, 0., FRAC_PI_2),
         at(shelf.x, SHELF_TOP, shelf.y, -FRAC_PI_2),
         at(shelf.x, SHELF_TOP, shelf.y + 0.9, -FRAC_PI_2),
+        at(table.x - 0.65, TABLE_TOP, table.y, 0.).with_scale(Vec3::splat(1.5)),
+        at(table.x + 0.2, TABLE_TOP, table.y, 0.).with_scale(Vec3::splat(1.5)),
     ]
 }
 
 /// Every home with a larder or cupboard, and the pose of each good in it.
-fn placements(data: &Content) -> Vec<(usize, [Option<usize>; 2], [Transform; 9])> {
+fn placements(data: &Content) -> Vec<(usize, [Option<usize>; 2], [Transform; GOODS.len()])> {
     let store = |key: String| data.containers.iter().position(|c| c.key == key);
     data.rooms
         .iter()
@@ -136,7 +140,8 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
                     Transform::from_translation(
                         center(room) + q * (local.translation + FLOOR * Vec3::Y),
                     )
-                    .with_rotation(q * local.rotation),
+                    .with_rotation(q * local.rotation)
+                    .with_scale(local.scale),
                     Visibility::Inherited,
                     Part {
                         room: j,

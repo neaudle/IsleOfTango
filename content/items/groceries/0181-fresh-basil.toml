@@ -1,0 +1,6 @@
+key = "fresh-basil"
+name = "Fresh basil"
+category = "grocery"
+stack = 4
+hunger = 0
+price = 2

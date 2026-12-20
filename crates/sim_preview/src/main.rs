@@ -22,6 +22,7 @@ mod goods;
 mod hand_objects;
 mod harbor_story;
 mod household_goods;
+mod hydroponics;
 mod infra;
 mod interior;
 mod keepsakes;
@@ -282,7 +283,14 @@ fn main() {
         // renders on the main thread instead.
         plugins = plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let feed = if let Some(shot) = arg_after(&given, "--capture-workbench") {
+    let feed = if let Some(shot) =
+        arg_after(&given, "--capture-hydroponics").or_else(|| arg_after(&given, "--hydroponics"))
+    {
+        hydroponics::feed(seed, shot).unwrap_or_else(|| {
+            eprintln!("Hydroponics scene {shot} was not reached");
+            std::process::exit(1);
+        })
+    } else if let Some(shot) = arg_after(&given, "--capture-workbench") {
         workbenches::capture_feed(seed, shot).unwrap_or_else(|| {
             eprintln!("Workbench scene {shot} was not reached");
             std::process::exit(1);
@@ -840,6 +848,7 @@ fn main() {
                 wind_grass::build,
                 work_tools::build,
                 workbenches::build,
+                hydroponics::build,
                 power::build,
                 (table_game::build, field_game::build),
             ),
@@ -899,6 +908,7 @@ fn main() {
                 (activity::carry, props::update_apron).chain(),
                 (smoke::rise, cookout::burn),
                 lights::shine,
+                hydroponics::show,
                 (
                     goods::stock,
                     storage_scenes::groceries,
@@ -947,7 +957,7 @@ fn main() {
         )
         .add_systems(
             EguiPrimaryContextPass,
-            (panel::panel, observer::ui, feedback::ui).chain(),
+            (panel::panel, observer::ui, hydroponics::ui, feedback::ui).chain(),
         )
         .run();
 }
@@ -2094,6 +2104,10 @@ fn capture(
     }
     let field_shot = arg_after(&args, "--capture-field-game").is_some();
     let table_shot = arg_after(&args, "--capture-table-game").is_some();
+    let hydro_capture = arg_after(&args, "--capture-hydroponics").is_some();
+    let hydro_room = (hydro_capture || arg_after(&args, "--hydroponics").is_some())
+        .then(|| feed.view.beds.first())
+        .flatten();
     let room = arg_after(&args, "--capture-room")
         .or(cart_room)
         .and_then(|s| {
@@ -2107,6 +2121,7 @@ fn capture(
                 .then(|| keepsakes::capture_home(&feed))
                 .flatten()
         })
+        .or_else(|| hydro_room.map(|bed| bed.room))
         .or_else(|| bench_learner.map(|i| feed.view.poses[i].room))
         .or_else(|| {
             field_shot
@@ -2234,6 +2249,11 @@ fn capture(
             v.aim = bench_learner
                 .and_then(|i| activity::station(&feed, i).map(|(at, _, _)| at))
                 .unwrap_or_else(|| center(&feed.data.rooms[j]));
+            if let Some(bed) = hydro_room {
+                v.selected = bed.keeper;
+                let _ = feed.input.try_send(Cmd::Select(bed.keeper));
+                v.aim = hydroponics::position(&feed, bed).lerp(center(&feed.data.rooms[j]), 0.5);
+            }
             if field_shot {
                 v.aim = field_game::pitch(&feed.data, j);
             }
@@ -2254,13 +2274,15 @@ fn capture(
             v.floor = 0;
             v.options[0] = false;
         }
-        if *frame == 35 {
-            commands
-                .spawn(Screenshot::primary_window())
-                .observe(save_to_disk("target/room.png"));
-        }
-        if *frame == 65 {
-            exit.write(AppExit::Success);
+        if hydro_room.is_none() || hydro_capture {
+            if *frame == 35 {
+                commands
+                    .spawn(Screenshot::primary_window())
+                    .observe(save_to_disk("target/room.png"));
+            }
+            if *frame == 65 {
+                exit.write(AppExit::Success);
+            }
         }
     }
     let harbor = args.iter().any(|s| s == "--capture-harbor");

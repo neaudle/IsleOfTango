@@ -1,0 +1,274 @@
+//! Draw the cohort in its keeper's room and read the real household stores.
+
+use bevy::prelude::*;
+use bevy_egui::{EguiContexts, egui};
+use sim_core::{
+    Sim,
+    greenhouse::{COMPARE_AFTER_SOWING, Crop, CropStage},
+};
+
+use crate::{Feed, View, scene};
+
+pub fn feed(seed: u64, shot: &str) -> Option<Feed> {
+    let mut sim = Sim::hydroponic_scene(seed, shot == "low-oxygen")?;
+    let after = match shot {
+        "sown" => 30,
+        "seedlings" => 180,
+        "leafing" => 450,
+        "mature" => 660,
+        "ready" | "low-oxygen" | "cut" | "salad" => COMPARE_AFTER_SOWING,
+        _ => return None,
+    };
+    let sown_at = sim.state().beds.first()?.since;
+    sim.advance(sown_at + after);
+    if matches!(shot, "cut" | "salad") && !sim.hydroponic_demo_harvest(shot == "salad") {
+        return None;
+    }
+    let state = sim.state();
+    let bed = &state.beds[0];
+    let minute = state.clock.now;
+    println!(
+        "Hydroponics {shot}: {} at {}, seed {seed}, sown minute {sown_at}, viewed minute {minute}, {}, {} cuts",
+        state.data.people[bed.keeper].name,
+        state.data.rooms[bed.room].name,
+        bed.stage().label(bed.profile),
+        bed.harvests
+    );
+    Some(Feed::from_sim(seed, sim, minute))
+}
+
+pub struct BedFrame {
+    pub room: usize,
+    pub keeper: usize,
+    name: String,
+    crop: Crop,
+    stage: CropStage,
+    seeds: usize,
+    nutrient: usize,
+    yield_item: usize,
+    portions: usize,
+    low_oxygen: bool,
+    last_tending: Option<String>,
+}
+
+impl BedFrame {
+    pub fn read(sim: &Sim) -> Vec<Self> {
+        let state = sim.state();
+        state
+            .beds
+            .iter()
+            .map(|bed| {
+                let home = state.data.people[bed.keeper].home;
+                Self {
+                    room: bed.room,
+                    keeper: bed.keeper,
+                    name: bed.name.clone(),
+                    crop: bed.profile,
+                    stage: bed.stage(),
+                    seeds: bed.seeds,
+                    nutrient: sim.stores_of(home, bed.nutrient),
+                    yield_item: sim.stores_of(home, bed.crop),
+                    portions: state
+                        .data
+                        .item_id("green-salad")
+                        .map_or(0, |item| sim.stores_of(home, item)),
+                    low_oxygen: bed.conditions.oxygen < 25,
+                    last_tending: state
+                        .events
+                        .iter()
+                        .rev()
+                        .find(|event| {
+                            event.system == "greenhouse"
+                                && event.room == bed.room
+                                && event.detail.contains(&bed.name)
+                        })
+                        .map(|event| event.detail.clone()),
+                }
+            })
+            .collect()
+    }
+}
+
+pub fn position(feed: &Feed, bed: &BedFrame) -> Vec3 {
+    let room = &feed.data.rooms[bed.room];
+    scene::center(room)
+        + scene::facing(&feed.data, bed.room)
+            * Vec3::new(0.0, 0.18, -(room.depth as f32 * 0.5 - 1.15).max(0.))
+}
+
+#[derive(Component)]
+pub struct Foliage {
+    bed: usize,
+    leaf: usize,
+}
+
+#[derive(Resource)]
+pub struct Materials {
+    healthy: Handle<StandardMaterial>,
+    stressed: Handle<StandardMaterial>,
+    spent: Handle<StandardMaterial>,
+}
+
+pub fn build(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if feed.view.beds.is_empty() {
+        return;
+    }
+    let unit = meshes.add(Cuboid::from_size(Vec3::ONE));
+    let leaf = meshes.add(Sphere::new(1.));
+    let frame = materials.add(Color::srgb(0.20, 0.31, 0.29));
+    let lid = materials.add(Color::srgb(0.67, 0.72, 0.66));
+    let plug = materials.add(Color::srgb(0.23, 0.16, 0.11));
+    let inks = Materials {
+        healthy: materials.add(Color::srgb(0.29, 0.66, 0.24)),
+        stressed: materials.add(Color::srgb(0.48, 0.53, 0.16)),
+        spent: materials.add(Color::srgb(0.46, 0.30, 0.14)),
+    };
+    for (index, bed) in feed.view.beds.iter().enumerate() {
+        commands
+            .spawn((
+                Transform::from_translation(position(&feed, bed))
+                    .with_rotation(scene::facing(&feed.data, bed.room)),
+                Visibility::Inherited,
+                scene::Part {
+                    room: bed.room,
+                    roof: false,
+                    wall: false,
+                },
+            ))
+            .with_children(|parent| {
+                let mut part = |at: Vec3, size: Vec3, material: &Handle<StandardMaterial>| {
+                    parent.spawn((
+                        Mesh3d(unit.clone()),
+                        MeshMaterial3d(material.clone()),
+                        Transform::from_translation(at).with_scale(size),
+                    ));
+                };
+                part(Vec3::new(0., 0.50, 0.), Vec3::new(2.50, 0.92, 0.96), &frame);
+                part(Vec3::new(0., 0.99, 0.), Vec3::new(2.60, 0.10, 1.03), &lid);
+                for x in [-0.87, -0.29, 0.29, 0.87] {
+                    part(Vec3::new(x, 1.06, 0.), Vec3::new(0.22, 0.08, 0.27), &plug);
+                }
+                for x in [-0.87, -0.29, 0.29, 0.87] {
+                    parent
+                        .spawn((Transform::from_xyz(x, 1.09, 0.), Visibility::Inherited))
+                        .with_children(|plant| {
+                            for n in 0..5 {
+                                plant.spawn((
+                                    Mesh3d(leaf.clone()),
+                                    MeshMaterial3d(inks.healthy.clone()),
+                                    Transform::default(),
+                                    Visibility::Hidden,
+                                    Foliage {
+                                        bed: index,
+                                        leaf: n,
+                                    },
+                                ));
+                            }
+                        });
+                }
+            });
+    }
+    commands.insert_resource(inks);
+}
+
+pub fn show(
+    feed: Res<Feed>,
+    inks: Option<Res<Materials>>,
+    mut leaves: Query<(
+        &Foliage,
+        &mut Visibility,
+        &mut Transform,
+        &mut MeshMaterial3d<StandardMaterial>,
+    )>,
+) {
+    let Some(inks) = inks else { return };
+    for (leaf, mut visibility, mut transform, mut material) in &mut leaves {
+        let Some(bed) = feed.view.beds.get(leaf.bed) else {
+            continue;
+        };
+        let (size, count) = match bed.stage {
+            CropStage::Empty | CropStage::Germinating => (0., 0),
+            CropStage::Seedling => (0.10, 2),
+            CropStage::Leafing => (0.19, 3),
+            CropStage::Mature => (0.24, 4),
+            CropStage::Harvestable => (0.28, 5),
+            CropStage::Regrowing => (0.16, 3),
+            CropStage::Senescent => (0.22, 3),
+        };
+        if leaf.leaf >= count {
+            *visibility = Visibility::Hidden;
+            continue;
+        }
+        *visibility = Visibility::Inherited;
+        let angle = leaf.leaf as f32 * 2.4;
+        let reach = size * (0.45 + leaf.leaf as f32 * 0.14);
+        transform.translation = Vec3::new(angle.cos() * reach, size * 0.62, angle.sin() * reach);
+        transform.rotation = Quat::from_rotation_y(-angle) * Quat::from_rotation_z(0.36);
+        transform.scale = Vec3::new(size, size * 0.28, size * 0.54);
+        material.0 = if bed.stage == CropStage::Senescent {
+            &inks.spent
+        } else if bed.low_oxygen {
+            &inks.stressed
+        } else {
+            &inks.healthy
+        }
+        .clone();
+    }
+}
+
+pub fn ui(mut contexts: EguiContexts, feed: Res<Feed>, view: Res<View>) -> Result {
+    let Some(room) = view.room.filter(|_| view.inspect) else {
+        return Ok(());
+    };
+    let ctx = contexts.ctx_mut()?;
+    for (index, bed) in feed
+        .view
+        .beds
+        .iter()
+        .enumerate()
+        .filter(|(_, bed)| bed.room == room)
+    {
+        let keeper = &feed.data.people[bed.keeper].name;
+        egui::Window::new(format!("{keeper}’s {}", bed.name))
+            .id(egui::Id::new(("grow-bed", index)))
+            .anchor(
+                egui::Align2::RIGHT_TOP,
+                egui::vec2(-18., 78. + 155. * index as f32),
+            )
+            .resizable(false)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                ui.set_max_width(300.);
+                ui.strong(format!(
+                    "{} · {}",
+                    bed.crop.name(),
+                    bed.stage.label(bed.crop)
+                ));
+                if bed.low_oxygen {
+                    ui.label("Low oxygen at the roots");
+                }
+                ui.label(format!(
+                    "{} seed lots in the tin · {} nutrient doses in store",
+                    bed.seeds, bed.nutrient
+                ));
+                let item = match bed.crop {
+                    Crop::Lettuce => "salad greens",
+                    Crop::Basil => "fresh basil",
+                    Crop::Tomato => "ripe tomatoes",
+                };
+                ui.label(format!(
+                    "{} {item} in store · {} salad portions",
+                    bed.yield_item, bed.portions
+                ));
+                if let Some(line) = &bed.last_tending {
+                    ui.label(line);
+                }
+            });
+    }
+    Ok(())
+}

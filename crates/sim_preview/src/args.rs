@@ -88,6 +88,8 @@ General flags:
     --roster-control         use the original village roster for comparison
   --cart-assembly STOCK      Reach cart order (ready, missing-wheelset, freight,
                              freight-missing-wheelset, freight-cancelled, habit, or habit-control)
+  --hydroponics STAGE       Visit the salad bed (sown, seedlings, leafing, mature, ready, low-oxygen, cut, salad)
+  --capture-hydroponics STAGE   Capture the same view (target/room.png)
   --reach-power BRANCH       Reach shifts (supplied, outage, with-part, without-part)
   --service-availability STAGE  compare the bakery and ferry (control, interrupted)
   --movement-crowd PLACE     start at the crowded Reach doorway or landing (cafe, ferry)
