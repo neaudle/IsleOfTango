@@ -239,6 +239,22 @@ fn lantern_bay_surge_cargo_is_conserved_with_and_without_the_crew() {
 
     // The preview advances straight to the requested minute for a capture.
     let mut preview = Sim::new(SEED, VILLAGE);
+    let data = &preview.state().data;
+    let mut expected: Vec<_> = preview
+        .things()
+        .iter()
+        .filter(|thing| data.thing_kinds[thing.kind].key == "dock-crate")
+        .map(|thing| thing.serial)
+        .collect();
+    assert_eq!(expected.len(), 3);
+    // The spare hinge pin is staged in the dry yard before the storm.
+    let spare = data
+        .things
+        .iter()
+        .position(|thing| thing.key == "bay-gangway-spare")
+        .unwrap();
+    expected.push(spare as u32);
+    expected.sort_unstable();
     preview.advance(2130);
     let yard = preview
         .state()
@@ -248,7 +264,7 @@ fn lantern_bay_surge_cargo_is_conserved_with_and_without_the_crew() {
         .position(|r| r.key == "bay-pier-walk")
         .unwrap();
     assert_eq!(preview.bay_apron_status(), ApronStatus::Flooded);
-    assert_eq!(preview.things_at(Place::Room(yard)).len(), 3);
+    assert_eq!(preview.things_at(Place::Room(yard)), expected);
 
     if let Some(path) = trace_path {
         let path = Path::new(&path);

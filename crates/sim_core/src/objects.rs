@@ -6,7 +6,7 @@
 //! Moving or lending an object updates its one record and records what happened.
 
 use super::*;
-use crate::things::{Handled, Instance, Lent, Owned, Whereabouts};
+use crate::things::{Handled, Instance, Lent, Owned};
 
 /// Household and personal objects a resident can hold at once.
 pub const HANDS: usize = 2;
@@ -77,17 +77,7 @@ impl Sim {
 
     /// Everything at a place, in serial order.
     pub fn things_at(&self, place: Place) -> Vec<u32> {
-        self.things
-            .index
-            .iter()
-            .filter(|(_, e)| {
-                self.things
-                    .world
-                    .get::<Whereabouts>(**e)
-                    .is_some_and(|w| w.0 == place)
-            })
-            .map(|(&s, _)| s)
-            .collect()
+        self.things.at(place).collect()
     }
 
     /// What a resident holds in their hands.
@@ -123,7 +113,7 @@ impl Sim {
             .iter()
             .map(|slot| slot.count)
             .sum::<usize>()
-            + self.things_at(Place::Stored(c)).len()
+            + self.things.at(Place::Stored(c)).count()
     }
 
     pub fn container_has_room(&self, c: Id) -> bool {
@@ -276,7 +266,7 @@ impl Sim {
     }
 
     pub(super) fn set_place(&mut self, serial: u32, place: Place) {
-        self.things.set::<Whereabouts>(serial, |w| w.0 = place);
+        self.things.move_to(serial, place);
     }
     /// Move an existing object without changing its owner or loan.
     /// The caller must first check who can reach it and who reserved it.

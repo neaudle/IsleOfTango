@@ -315,14 +315,23 @@ impl Frame {
         f
     }
     pub(crate) fn read_cached(s: &Sim, selected: Id, circles: &mut CircleCache) -> Self {
-        let mut events: Vec<_> = s.state().events.iter().rev().take(384).cloned().collect();
+        const EVENT_LIMIT: usize = 384;
+        let mut events: Vec<_> = s
+            .state()
+            .events
+            .iter()
+            .rev()
+            .take(EVENT_LIMIT)
+            .cloned()
+            .collect();
+        let tail_len = events.len();
         let recent = s.state().clock.now.saturating_sub(180);
         events.extend(
             s.state()
                 .events
                 .iter()
                 .rev()
-                .skip(384)
+                .skip(EVENT_LIMIT)
                 .take_while(|e| e.time >= recent)
                 .filter(|e| {
                     e.system == "potluck"
@@ -339,7 +348,7 @@ impl Frame {
                 .events
                 .iter()
                 .rev()
-                .skip(384)
+                .skip(EVENT_LIMIT)
                 .take_while(|e| e.time >= recent)
                 .filter(|e| e.system == "nature" && e.kind == "observed")
                 .take(8)
@@ -352,7 +361,7 @@ impl Frame {
                 .events
                 .iter()
                 .rev()
-                .skip(384)
+                .skip(EVENT_LIMIT)
                 .take_while(|e| e.time >= recent)
                 .filter(|e| e.system == "visit")
                 .take(12)
@@ -367,7 +376,8 @@ impl Frame {
             .events
             .iter()
             .rev()
-            .find(|e| e.system == "parcel" && e.kind == "round" && e.time >= recent)
+            .take_while(|e| e.time >= recent)
+            .find(|e| e.system == "parcel" && e.kind == "round")
             && !events.iter().any(|e| e.id == round.id)
         {
             events.push(round.clone());
@@ -391,7 +401,7 @@ impl Frame {
         }
         visit_parents.retain(|id| !events.iter().any(|event| event.id == *id));
         if !visit_parents.is_empty() {
-            for event in s.state().events.iter().rev().skip(384) {
+            for event in s.state().events.iter().rev().skip(EVENT_LIMIT) {
                 if let Some(index) = visit_parents.iter().position(|id| *id == event.id) {
                     visit_parents.swap_remove(index);
                     if event.system == "visit"
@@ -486,7 +496,15 @@ impl Frame {
                 events.push(event.clone());
             }
         }
+        // Keep the story context within the same frame budget as the recent tail.
+        // The oldest ordinary rows give up their slots first.
+        let excess = events.len().saturating_sub(EVENT_LIMIT);
+        if excess > 0 {
+            let from_tail = excess.min(tail_len);
+            events.drain(tail_len - from_tail..tail_len);
+        }
         events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
+        events.truncate(EVENT_LIMIT);
         let mut poses: Vec<Pose> = s
             .state()
             .data
@@ -626,7 +644,7 @@ impl Frame {
                     .is_some_and(|item| s.state().data.items[item].key == "basalt-drill")
                     && matches!(thing.owner, sim_core::Owner::Workplace(_))
             })
-            .cloned()
+            .filter_map(|thing| s.thing(thing.serial))
             .collect();
         let cart_freight = s.cart_freight();
         let cart_workpieces: Vec<_> = s

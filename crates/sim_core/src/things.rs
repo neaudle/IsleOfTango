@@ -62,7 +62,7 @@ pub struct Placed {
     pub at: Id,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Place {
     /// Lying in a room: set down, left out, moored.
     Room(Id),
@@ -191,6 +191,8 @@ pub(super) struct Handled(pub(super) Option<Id>);
 pub(super) struct Things {
     pub(super) world: World,
     pub(super) index: BTreeMap<u32, Entity>,
+    // Derived from Whereabouts. Keep serial order for deterministic choices.
+    by_place: BTreeMap<Place, BTreeSet<u32>>,
     /// The next serial to hand out. Serials are never reused.
     pub(super) next: u32,
     #[cfg(test)]
@@ -227,6 +229,7 @@ impl Things {
             self.world.entity_mut(e).insert(refit);
         }
         self.index.insert(r.serial, e);
+        self.by_place.entry(r.place).or_default().insert(r.serial);
         self.next = self.next.max(r.serial + 1);
     }
     /// A new thing: it takes the next serial.
@@ -237,9 +240,36 @@ impl Things {
     }
     pub(super) fn remove(&mut self, serial: u32) {
         if let Some(e) = self.index.remove(&serial) {
+            let place = self.world.get::<Whereabouts>(e).unwrap().0;
+            self.remove_from_place(serial, place);
             self.world.despawn(e);
         }
     }
+    fn remove_from_place(&mut self, serial: u32, place: Place) {
+        let serials = self.by_place.get_mut(&place).expect("indexed place");
+        serials.remove(&serial);
+        if serials.is_empty() {
+            self.by_place.remove(&place);
+        }
+    }
+
+    pub(super) fn at(&self, place: Place) -> impl Iterator<Item = u32> + '_ {
+        self.by_place.get(&place).into_iter().flatten().copied()
+    }
+
+    pub(super) fn move_to(&mut self, serial: u32, place: Place) {
+        let old = self
+            .world
+            .get::<Whereabouts>(self.index[&serial])
+            .unwrap()
+            .0;
+        if old != place {
+            self.remove_from_place(serial, old);
+            self.by_place.entry(place).or_default().insert(serial);
+            self.set::<Whereabouts>(serial, |w| w.0 = place);
+        }
+    }
+
     pub(super) fn records(&self) -> Vec<ThingRecord> {
         self.index.keys().filter_map(|&s| self.record(s)).collect()
     }
@@ -323,34 +353,29 @@ impl Sim {
         let kind = &self.s.data.thing_kinds[r.kind];
         r.left > 0 && !r.defects.iter().any(|&(k, _)| kind.faults[k].disables)
     }
-    /// Boats lying ready at a mooring, best first for this use.
-    fn ready_boats(&self, room: Id, leisure: bool) -> Vec<u32> {
-        let mut boats: Vec<_> = self
-            .things
-            .serials()
-            .into_iter()
-            .filter(|&s| {
-                let r = self.things.record(s).unwrap();
-                self.kind_of(s).class == "vessel"
-                    && r.place == Place::Room(room)
-                    && r.user.is_none()
-                    && self.usable(s)
-            })
-            .map(|s| {
-                let kind_leisure = self.kind_of(s).traits.iter().any(|t| t == "pleasure");
-                (kind_leisure != leisure, -self.ability(s, "speed"), s)
-            })
-            .collect();
-        boats.sort();
-        boats.into_iter().map(|(_, _, s)| s).collect()
+    fn ready_boats(&self, room: Id) -> impl Iterator<Item = u32> + '_ {
+        self.things.at(Place::Room(room)).filter(|&serial| {
+            self.kind_of(serial).class == "vessel"
+                && self
+                    .things
+                    .world
+                    .get::<User>(self.things.index[&serial])
+                    .unwrap()
+                    .0
+                    .is_none()
+                && self.usable(serial)
+        })
     }
     /// The boat a resident setting out from this mooring would be given.
     pub(super) fn ready_boat_for(&self, harbor: Id, leisure: bool) -> Option<u32> {
-        self.ready_boats(harbor, leisure).first().copied()
+        self.ready_boats(harbor).min_by_key(|&serial| {
+            let pleasure = self.kind_of(serial).traits.iter().any(|t| t == "pleasure");
+            (pleasure != leisure, -self.ability(serial, "speed"), serial)
+        })
     }
     /// Whether a boat is lying ready at this mooring.
     pub(super) fn boat_free_at(&self, harbor: Id) -> bool {
-        !self.ready_boats(harbor, false).is_empty()
+        self.ready_boats(harbor).next().is_some()
     }
     /// Speed of the fastest boat, for estimates made before anyone boards.
     pub(super) fn nominal_boat_speed(&self) -> f64 {
@@ -369,7 +394,7 @@ impl Sim {
     }
     /// Take a boat at the mooring for this resident, if one is ready.
     pub(super) fn board(&mut self, i: Id, harbor: Id, leisure: bool) -> Option<u32> {
-        let boat = *self.ready_boats(harbor, leisure).first()?;
+        let boat = self.ready_boat_for(harbor, leisure)?;
         self.things.set::<User>(boat, |u| u.0 = Some(i));
         self.edit(i).boat = Some(boat);
         Some(boat)
@@ -386,8 +411,7 @@ impl Sim {
             return;
         };
         let docked = !matches!(self.s.data.rooms[to].portal, Portal::Sea);
-        self.things
-            .set::<Whereabouts>(boat, |w| w.0 = Place::Room(to));
+        self.set_place(boat, Place::Room(to));
         let wind = self.weather().wind_kmh as i32;
         let kind = self.kind_of(boat).clone();
         let wear = (minutes as i32 * WEAR_PER_MIN * (100 + wind * 4)) / 100;
@@ -476,12 +500,13 @@ impl Sim {
     /// already mending on a friend's word is theirs to finish: the crew does
     /// not take the fault out from under them.
     fn needing_care(&self, room: Id) -> Option<u32> {
-        self.things.serials().into_iter().find(|&s| {
-            let r = self.things.record(s).unwrap();
+        self.things.at(Place::Room(room)).find(|&s| {
             let kind = self.kind_of(s);
-            kind.class == "vessel"
-                && r.place == Place::Room(room)
-                && r.user.is_none()
+            if kind.class != "vessel" {
+                return false;
+            }
+            let r = self.things.record(s).unwrap();
+            r.user.is_none()
                 && (!r.defects.is_empty() || r.left * 10 < kind.durability * 7)
                 && !self
                     .agents
