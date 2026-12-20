@@ -31,6 +31,9 @@ pub struct Watch {
     news_filter: Option<news::Section>,
     director: director::Director,
     last_headline: Option<(u64, String)>,
+    /// The headline the viewer last chose to see, and from which side, so the
+    /// panel can say whether the camera shows then or now.
+    shown: Option<Shown>,
     /// Whether bookmarks are read from and saved to `BOOKMARKS_FILE`. Off for
     /// capture runs, so a capture never depends on or changes the file.
     persist: bool,
@@ -79,6 +82,40 @@ impl Watch {
             self.last_headline = Some((newest, headline));
         }
         (self.last_headline.as_ref().unwrap().1.clone(), None)
+    }
+
+    /// Capture aid: choose the newest top story about shared help (or else the
+    /// newest top story) and show it from its recorded place or its resident
+    /// now, as the News buttons do. Returns whether there was a story to show.
+    pub fn show_story(&mut self, feed: &Feed, view: &mut View, now: bool) -> bool {
+        let (d, f) = (&feed.data, &feed.view);
+        let tops: Vec<_> = news::stories(&f.events)
+            .into_iter()
+            .filter(|(section, _)| *section == news::Section::Highlights)
+            .map(|(_, e)| e)
+            .collect();
+        let Some(e) = tops
+            .iter()
+            .find(|e| matches!(e.payload, sim_core::Payload::Exchange { aid: Some(_), .. }))
+            .or(tops.first())
+        else {
+            return false;
+        };
+        let a = news::angles(d, f, e);
+        let Some(angle) = (if now {
+            a.now.map(Angle::Now)
+        } else {
+            a.then.map(Angle::Then)
+        }) else {
+            return false;
+        };
+        println!(
+            "News shows event {} from minute {} as {angle:?} at minute {}",
+            e.id, e.time, f.minute
+        );
+        show(view, feed, angle);
+        self.shown = Some(Shown::of(d, f, e, angle));
+        true
     }
 
     pub fn show_local_news(&mut self) {
@@ -161,6 +198,183 @@ fn write_bookmarks(
 
 fn clock(minute: u64) -> String {
     format!("{:02}:{:02}", minute % 1440 / 60, minute % 60)
+}
+
+/// A headline the viewer asked to see. `event` is kept, when the story came
+/// from the log, so liveness is read again from every new frame.
+#[derive(Clone)]
+struct Shown {
+    event: Option<sim_core::Event>,
+    time: u64,
+    then: Option<usize>,
+    people: Vec<usize>,
+    angle: Angle,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Angle {
+    Then(usize),
+    Now(usize),
+}
+
+impl Shown {
+    fn of(d: &sim_core::Content, frame: &Frame, e: &sim_core::Event, angle: Angle) -> Self {
+        let a = news::angles(d, frame, e);
+        Self {
+            event: Some(e.clone()),
+            time: e.time,
+            then: a.then,
+            people: [a.now, a.other].into_iter().flatten().collect(),
+            angle,
+        }
+    }
+
+    /// Whether the camera is still where this choice put it.
+    fn holds(&self, v: &View) -> bool {
+        match self.angle {
+            Angle::Then(room) => v.room == Some(room) && !v.follow,
+            Angle::Now(who) => v.follow && v.ferry.is_none() && v.selected == who,
+        }
+    }
+
+    /// What the camera shows, in plain words: the recorded place as it is now,
+    /// the live action (and whether it has moved away from where it began),
+    /// or a resident's present activity, set apart from the story's time.
+    fn lines(&self, d: &sim_core::Content, frame: &Frame) -> (String, Vec<String>) {
+        let at = clock(self.time);
+        let room = |r: usize| d.rooms.get(r).map_or("an unrecorded place", |r| &r.name);
+        let name = |i: usize| d.people.get(i).map_or("Someone", |p| &p.name);
+        match self.angle {
+            Angle::Then(place) => {
+                let here: Vec<&str> = self
+                    .people
+                    .iter()
+                    .filter(|&&i| frame.poses.get(i).is_some_and(|p| p.room == place))
+                    .map(|&i| name(i))
+                    .collect();
+                (
+                    format!("Then · where it happened at {at}"),
+                    vec![
+                        format!(
+                            "{} as it is now, {}. Nothing is replayed.",
+                            room(place),
+                            clock(frame.minute)
+                        ),
+                        if here.is_empty() {
+                            "No one from this story is here now.".into()
+                        } else {
+                            format!("Still here from the story: {}.", here.join(", "))
+                        },
+                    ],
+                )
+            }
+            Angle::Now(who) => {
+                let live = self
+                    .event
+                    .as_ref()
+                    .map(|e| news::angles(d, frame, e))
+                    .is_some_and(|a| a.live && a.now == Some(who));
+                let doing = format!("{} {}", name(who), news::doing(d, frame, who));
+                let origin = self
+                    .then
+                    .map_or("an unrecorded place".into(), |r| room(r).to_string());
+                if live {
+                    let away = frame
+                        .poses
+                        .get(who)
+                        .is_some_and(|p| Some(p.room) != self.then);
+                    (
+                        format!("Live · {doing}"),
+                        vec![if away {
+                            format!(
+                                "Showing the response, away from {origin} where it began at {at}."
+                            )
+                        } else {
+                            format!("Still under way where it began at {at}.")
+                        }],
+                    )
+                } else {
+                    (
+                        format!("Now, {} · {doing}", clock(frame.minute)),
+                        vec![format!(
+                            "Not the story itself: that happened at {at} at {origin}."
+                        )],
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// The two viewing choices under a headline: where it happened, and who to
+/// follow now. Missing places or people show as disabled, never as a guess.
+fn angle_buttons(
+    ui: &mut egui::Ui,
+    d: &sim_core::Content,
+    frame: &Frame,
+    e: &sim_core::Event,
+) -> Option<Angle> {
+    let a = news::angles(d, frame, e);
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        match a.then {
+            Some(room) => {
+                if ui
+                    .small_button(format!("Then · {}", d.rooms[room].name))
+                    .on_hover_text(format!(
+                        "Go to where this was recorded at {}. The place is shown as it is now; nothing is replayed.",
+                        clock(e.time)
+                    ))
+                    .clicked()
+                {
+                    picked = Some(Angle::Then(room));
+                }
+            }
+            None => {
+                ui.add_enabled(false, egui::Button::new("Place not recorded").small());
+            }
+        }
+        match a.now {
+            Some(who) => {
+                let name = &d.people[who].name;
+                let label = if a.live {
+                    format!("Live · follow {name}")
+                } else {
+                    format!("Now · follow {name}")
+                };
+                if ui
+                    .small_button(label)
+                    .on_hover_text(format!("{name} {}", news::doing(d, frame, who)))
+                    .clicked()
+                {
+                    picked = Some(Angle::Now(who));
+                }
+                if let Some(other) = a.other
+                    && ui
+                        .small_button(format!("or {}", d.people[other].name))
+                        .on_hover_text(format!(
+                            "{} {}",
+                            d.people[other].name,
+                            news::doing(d, frame, other)
+                        ))
+                        .clicked()
+                {
+                    picked = Some(Angle::Now(other));
+                }
+            }
+            None => {
+                ui.add_enabled(false, egui::Button::new("No one from this story to follow").small());
+            }
+        }
+    });
+    picked
+}
+
+fn show(v: &mut View, feed: &Feed, angle: Angle) {
+    match angle {
+        Angle::Then(room) => crate::panel::open_room(v, feed, room, Some(70.)),
+        Angle::Now(who) => go(v, feed, who),
+    }
 }
 
 fn go(v: &mut View, feed: &Feed, who: usize) {
@@ -263,6 +477,17 @@ pub fn ui(
             } else {
                 ui.weak("Free camera");
             }
+            // Forget the choice once the viewer moves the camera elsewhere.
+            if watch.shown.as_ref().is_some_and(|shown| !shown.holds(v)) {
+                watch.shown = None;
+            }
+            if let Some(shown) = &watch.shown {
+                let (title, lines) = shown.lines(d, f);
+                ui.colored_label(egui::Color32::from_rgb(255, 208, 114), title);
+                for line in lines {
+                    ui.weak(line);
+                }
+            }
             let mut drop_person = None;
             let mut drop_room = None;
             ui.horizontal_wrapped(|ui| {
@@ -329,8 +554,24 @@ pub fn ui(
                             clock(moment.time),
                             d.rooms[moment.room].name
                         ));
-                        if ui.link(&moment.detail).clicked() {
-                            go(v, &feed, moment.actor);
+                        ui.label(&moment.detail);
+                        // An older delivery, kept after the log rolled over.
+                        let older = sim_core::Event {
+                            actor: moment.actor,
+                            peer: moment.peer,
+                            room: moment.room,
+                            time: moment.time,
+                            id: moment.event,
+                            parents: vec![],
+                            system: String::new(),
+                            kind: String::new(),
+                            outcome: sim_core::Outcome::Fine,
+                            detail: String::new(),
+                            payload: sim_core::Payload::Failure,
+                        };
+                        if let Some(angle) = angle_buttons(ui, d, f, &older) {
+                            show(v, &feed, angle);
+                            watch.shown = Some(Shown::of(d, f, &older, angle));
                         }
                         ui.separator();
                     }
@@ -367,16 +608,24 @@ pub fn ui(
                         if section == Section::Highlights {
                             text = text.size(15.).color(egui::Color32::from_rgb(255, 208, 114));
                         }
-                        let subject = match e.payload {
-                            sim_core::Payload::BoatAssist { occupant, .. } => occupant,
-                            _ => e.actor,
-                        };
-                        if ui
-                            .link(text)
-                            .on_hover_text(format!("Follow {}", d.people[subject].name))
-                            .clicked()
-                        {
-                            go(v, &feed, subject);
+                        if section == Section::Highlights {
+                            ui.label(text);
+                            if let Some(angle) = angle_buttons(ui, d, f, e) {
+                                show(v, &feed, angle);
+                                watch.shown = Some(Shown::of(d, f, e, angle));
+                            }
+                        } else if let Some(who) = news::angles(d, f, e).now {
+                            let hover = format!(
+                                "Follow {} as they are now; this was at {}",
+                                d.people[who].name,
+                                clock(e.time)
+                            );
+                            if ui.link(text).on_hover_text(hover).clicked() {
+                                show(v, &feed, Angle::Now(who));
+                                watch.shown = Some(Shown::of(d, f, e, Angle::Now(who)));
+                            }
+                        } else {
+                            ui.label(text);
                         }
                         ui.add_space(3.);
                     }
@@ -403,6 +652,103 @@ pub fn ui(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn news_help_story_separates_then_from_now_and_tracks_the_live_helper() {
+        let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let mut found = None;
+        for minute in (360..3 * 1440).step_by(3) {
+            sim.advance(minute);
+            let frame = Frame::read(&sim, 0);
+            let d = &sim.state().data;
+            found = news::stories(&frame.events)
+                .into_iter()
+                .filter(|(section, _)| *section == news::Section::Highlights)
+                .map(|(_, e)| e)
+                .find(|e| {
+                    matches!(e.payload, sim_core::Payload::Exchange { aid: Some(_), .. })
+                        && news::angles(d, &frame, e).live
+                })
+                .cloned();
+            if found.is_some() {
+                break;
+            }
+        }
+        let event = found.expect("a live shared favor in the first days at seed 42");
+        let sim_core::Payload::Exchange { aid: Some(aid), .. } = &event.payload else {
+            unreachable!()
+        };
+        let d = sim.state().data.clone();
+        let frame = Frame::read(&sim, 0);
+        let live = news::angles(&d, &frame, &event);
+        assert_eq!(live.now, Some(aid.recipient));
+        assert_eq!(live.then, Some(news::place(&event)));
+        let now = Shown::of(&d, &frame, &event, Angle::Now(aid.recipient));
+        let (title, _) = now.lines(&d, &frame);
+        assert!(title.starts_with("Live · "), "{title}");
+        println!("live minute {}: {title}", frame.minute);
+
+        // The help ends; the same choice now says it shows the present.
+        let mut minute = frame.minute;
+        let (frame, after) = loop {
+            minute += 3;
+            assert!(minute < event.time + 1440, "the favor never ended");
+            sim.advance(minute);
+            let frame = Frame::read(&sim, 0);
+            let after = news::angles(&d, &frame, &event);
+            if !after.live {
+                break (frame, after);
+            }
+        };
+        assert_eq!(after.now, Some(aid.recipient));
+        assert_eq!(after.other, Some(aid.helper));
+        let (title, lines) = now.lines(&d, &frame);
+        println!("later minute {}: {title} / {lines:?}", frame.minute);
+        assert!(title.starts_with(&format!("Now, {}", clock(frame.minute))));
+        assert!(lines[0].contains(&format!("happened at {}", clock(event.time))));
+        let place = Shown::of(&d, &frame, &event, Angle::Then(news::place(&event)));
+        let (title, lines) = place.lines(&d, &frame);
+        println!("later minute {}: {title} / {lines:?}", frame.minute);
+        assert_eq!(
+            title,
+            format!("Then · where it happened at {}", clock(event.time))
+        );
+        assert!(lines[0].starts_with(&d.rooms[news::place(&event)].name));
+        assert!(lines[0].ends_with("Nothing is replayed."));
+    }
+
+    #[test]
+    fn news_story_without_a_surviving_person_or_place_offers_nothing_to_show() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let frame = Frame::read(&sim, 0);
+        let d = &sim.state().data;
+        let gone = sim_core::Event {
+            actor: d.people.len() + 3,
+            peer: Some(d.people.len() + 4),
+            room: d.rooms.len() + 7,
+            time: 400,
+            id: 1,
+            parents: vec![],
+            system: "work".into(),
+            kind: "dark".into(),
+            outcome: sim_core::Outcome::Fine,
+            detail: String::new(),
+            payload: sim_core::Payload::Failure,
+        };
+        assert_eq!(
+            news::angles(d, &frame, &gone),
+            news::Angles {
+                then: None,
+                now: None,
+                other: None,
+                live: false
+            }
+        );
+        let shown = Shown::of(d, &frame, &gone, Angle::Now(gone.actor));
+        let (title, lines) = shown.lines(d, &frame);
+        assert!(title.ends_with("Someone is not on the island"), "{title}");
+        assert!(lines[0].contains("an unrecorded place"));
+    }
 
     const NAMES: [&str; 3] = ["Eva Holt", "Mona Lim", "Ari Sand"];
     const KEYS: [&str; 2] = ["bakery", "harbor_inn"];

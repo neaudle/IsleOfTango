@@ -54,6 +54,9 @@ SCENES = {
     "boat-assist-control": (42, 5100, ["--boat-assist-control", "--capture-news"], "news.png"),
     "boat-assist-home": (42, 5203, ["--boat-assist", "--capture-news"], "news.png"),
     "news-follow-max": (42, 5100, ["--capture-news", "--news-max"], "news.png"),
+    # Seed 42's first shared favor (about 08:01): live, then after it ends.
+    "news-now": (42, 490, ["--capture-news", "--news-show", "now"], "news.png"),
+    "news-then": (42, 520, ["--capture-news", "--news-show", "then"], "news.png"),
     "house": (42, 5100, ["--capture-building", "home", "3", "110", "0.7"], "town.png"),
     # The same home as `house`, close enough (span under 45) that the preview
     # hides the roof, so the furniture inside shows.

@@ -978,6 +978,13 @@ fn capture(
             }
             v.options[8] = false;
         }
+        // `--news-show then|now` picks the top help story's place or resident.
+        if *frame == 30
+            && let Some(at) = args.iter().position(|s| s == "--news-show")
+            && !watch.show_story(&feed, &mut v, args.get(at + 1).is_some_and(|s| s == "now"))
+        {
+            eprintln!("--news-show found no top story to show");
+        }
         if max {
             // Let the world and UI load before timing the first shot.
             if *frame == 48 {

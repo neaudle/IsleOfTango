@@ -104,6 +104,15 @@ impl Episode {
     }
 }
 
+/// The resident still carrying out this story's own action in the frame, if
+/// any: the same test the auto camera uses to call a story live.
+pub(super) fn live_resident(frame: &Frame, event: &Event) -> Option<usize> {
+    match Episode::read(frame, event) {
+        (Cue { live: true, .. }, Subject::Resident(i)) => Some(i),
+        _ => None,
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Director {
     episode: Option<Episode>,

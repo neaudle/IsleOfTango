@@ -36,6 +36,85 @@ pub(super) fn place(event: &Event) -> usize {
     }
 }
 
+/// The two honest ways to show a headline: the place it was recorded, as that
+/// place looks now, and a resident from the story, as they are now. Neither is
+/// a replay. `live` names the resident only while the story's own action is
+/// still under way (the help being shared, the boat call being answered).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Angles {
+    pub then: Option<usize>,
+    pub now: Option<usize>,
+    pub other: Option<usize>,
+    pub live: bool,
+}
+
+/// The resident a story is about: the one helped, rescued or stranded, rather
+/// than whoever happened to start the exchange.
+fn story_subject(e: &Event) -> usize {
+    match &e.payload {
+        Payload::BoatAssist { occupant, .. } => *occupant,
+        Payload::Exchange { aid: Some(aid), .. } => aid.recipient,
+        Payload::HarborHelp { stranded, .. } => *stranded,
+        _ => e.actor,
+    }
+}
+
+pub(super) fn angles(d: &Content, frame: &crate::bridge::Frame, e: &Event) -> Angles {
+    let present = |i: &usize| *i < d.people.len() && *i < frame.poses.len();
+    let then = Some(place(e)).filter(|&room| room < d.rooms.len());
+    let named = [Some(story_subject(e)), Some(e.actor), e.peer];
+    // Live detection reads the payload's residents, so it needs them all.
+    let live = if named.iter().flatten().all(present) {
+        super::director::live_resident(frame, e).filter(present)
+    } else {
+        None
+    };
+    let mut people = live.into_iter().chain(named.into_iter().flatten());
+    let now = people.by_ref().find(present);
+    let other = people.find(|i| present(i) && Some(*i) != now);
+    Angles {
+        then,
+        now,
+        other,
+        live: live.is_some(),
+    }
+}
+
+/// What a resident is doing in this frame, as a short phrase after their name.
+pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> String {
+    let Some(pose) = frame.poses.get(who) else {
+        return "is not on the island".into();
+    };
+    let room = |r: usize| d.rooms.get(r).map_or("somewhere unrecorded", |r| &r.name);
+    let partner = pose
+        .partner
+        .filter(|&p| p != who)
+        .and_then(|p| d.people.get(p))
+        .map(|p| p.name.as_str());
+    let what = match (pose.act, partner) {
+        (Act::Travel, _) => return format!("is on the way to {}", room(pose.dest)),
+        (Act::Assist, Some(p)) => format!("is helping {p}"),
+        (Act::Talk, Some(p)) => format!("is talking with {p}"),
+        (act, _) => match act {
+            Act::Sleep => "is asleep",
+            Act::Wake => "is waking up",
+            Act::Work => "is working",
+            Act::Assist => "is helping out",
+            Act::Eat => "is eating",
+            Act::Talk => "is talking",
+            Act::Personal => "is at a pastime",
+            Act::Rest => "is resting",
+            Act::Wait => "is waiting",
+            Act::Service => "is recharging",
+            Act::MendBoat => "is mending a skiff",
+            Act::Fetch | Act::Supply => "is on an errand",
+            Act::Travel => "is travelling",
+        }
+        .to_string(),
+    };
+    format!("{what} at {}", room(pose.room))
+}
+
 /// Collapse retries and alternate wordings of the same help within a scene.
 /// The newest event still carries its original ID and links in the Log.
 pub(super) fn repeat(a: &Event, b: &Event) -> bool {
