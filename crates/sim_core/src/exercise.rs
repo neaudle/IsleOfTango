@@ -352,6 +352,12 @@ mod tests {
         // Keep the rest of the village out of the decision fixture.
         sim.s.clock.queue.clear();
         sim.s.clock.now = now;
+        // The fixture is a free day, whose daytime also opens each resident's
+        // own pastime (`free_daytime`). Both have already had today's share,
+        // so the run competes with the rest of the day, not the pastime.
+        for who in [lou, neve] {
+            sim.edit(who).pastime_today = (now / 1440, crate::skills::FREE_PASTIME_MINUTES);
+        }
         let a = sim.edit(lou);
         a.hunger = 0;
         a.fatigue = 890;
