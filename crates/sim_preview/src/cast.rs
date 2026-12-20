@@ -461,6 +461,7 @@ mod tests {
         let d = DESIGNS.iter().find(|d| d.key == "tanny").unwrap();
         let body = d.parts.iter().find(|p| p.role == Role::Body).unwrap();
         let head = d.parts.iter().find(|p| p.role == Role::Head).unwrap();
+        assert!(head.paint.contains(&Paint::Hex(0x20565b)));
         assert!(!head.paint.contains(&Paint::Hex(0xe07161)));
         assert!(body.paint.contains(&Paint::Hex(0xe07161)));
         let robe = body
@@ -478,7 +479,7 @@ mod tests {
         assert!(bounds["max"][0].as_f64().unwrap() > 0.60);
         assert!(bounds["min"][0].as_f64().unwrap() < -0.60);
         assert!(bounds["min"][1].as_f64().unwrap() < 0.56);
-        assert!(d.triangles < 4500);
+        assert!(d.triangles < 5100);
     }
 
     #[test]
