@@ -96,6 +96,9 @@ Capture flags (save a PNG under target/ and exit):
                              SPAN metres across (target/town.png)
   --capture-room N           inside room N (target/room.png)
   --capture-harbor-help     meal shared after a ferry cancellation (target/harbor-help.png)
+  --capture-freight STAGE    depot truck at loading, loaded, return, or delivered
+  --capture-market-salt STAGE
+                             market salt delivery at on-time, waiting, or reopened
   --capture-bench-lesson     active chisel lesson at the requested minute (target/room.png)
   --capture-building KIND N SPAN [YAW]
                              the Nth ground-floor room whose building matches KIND
