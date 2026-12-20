@@ -1,5 +1,7 @@
 """Run with python -m unittest scripts/test_capture_visual.py."""
 
+import contextlib
+import io
 import json
 import os
 import runpy
@@ -86,6 +88,29 @@ class CaptureTests(unittest.TestCase):
                         [samples[0], dict(samples[1], rate="500×"), samples[2]]):
             with self.assertRaises(ValueError):
                 parse(invalid)
+
+    def test_failed_preview_preserves_the_last_stderr_reason(self):
+        reason = "Market salt scene reopened was not reached"
+        with tempfile.TemporaryDirectory() as root:
+            previous = os.getcwd()
+            os.chdir(root)
+            try:
+                err, out = io.StringIO(), io.StringIO()
+                result = mock.Mock(returncode=1, stdout="unrelated stdout",
+                                   stderr="old detail\n" + "noise\n" * 5 + reason + "\n")
+                with mock.patch("sys.argv", ["capture-visual.py", "bay-salt-reopened"]), \
+                        mock.patch("subprocess.run", return_value=result), \
+                        contextlib.redirect_stderr(err), contextlib.redirect_stdout(out), \
+                        self.assertRaises(SystemExit) as failure:
+                    capture["main"]()
+                self.assertEqual(failure.exception.code, 1)
+                self.assertIn("FAIL (preview exit 1)", out.getvalue())
+                self.assertIn("bay-salt-reopened: " + reason, err.getvalue())
+                self.assertNotIn("old detail", err.getvalue())
+                self.assertNotIn("unrelated stdout", err.getvalue())
+                self.assertEqual(len(err.getvalue().splitlines()), 4)
+            finally:
+                os.chdir(previous)
 
     def test_custom_view_passes_exact_coordinates_and_records_them(self):
         with tempfile.TemporaryDirectory() as root:

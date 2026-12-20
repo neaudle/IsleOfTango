@@ -301,7 +301,13 @@ def main():
         log = r.stdout + r.stderr
         verdict = "ok"
         if "panicked" in log or r.returncode != 0:
-            verdict = "FAIL (panic or nonzero exit)"
+            verdict = f"FAIL (preview exit {r.returncode})" if r.returncode else "FAIL (preview panic)"
+            # Preserve a bounded reason in Validation's stderr log, not the full renderer output.
+            lines = [line.strip() for line in r.stderr.splitlines() if line.strip()]
+            if not lines:
+                lines = [line.strip() for line in r.stdout.splitlines() if "panicked" in line]
+            for line in lines[-4:]:
+                print(f"{name}: {line[:240]}", file=sys.stderr)
         elif not src.exists():
             verdict = "FAIL (no screenshot)"
         elif any(not frame.exists() for frame in sequence):
