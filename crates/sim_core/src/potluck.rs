@@ -1263,12 +1263,13 @@ mod tests {
         state.clock.now = start;
         let dish = state.data.item_id("fish-porridge").unwrap();
         for (i, a) in agents.iter_mut().enumerate() {
+            let p = &state.data.people[i];
             a.start = start;
             a.end = day + 23 * 60;
-            a.hunger = 400;
+            a.hunger = if p.machine.is_some() { 0 } else { 400 };
             a.task = None;
             if locals.contains(&i) {
-                let home = state.data.people[i].home;
+                let home = p.home;
                 a.room = home;
                 a.target = home;
                 a.act = Wake;
