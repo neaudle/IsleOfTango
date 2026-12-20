@@ -84,6 +84,7 @@ General flags:
   --no-cast                  draw every resident as a block figure, not a modelled design
   --pip                      open the picture-in-picture view at start
   --watch-mode               start with the compact observer interface
+  --print-falls              list waterfall and cascade sites with their indices
   --window-size W H          set the window size for matched captures (default 1440 900)
 
 Capture flags (save a PNG under target/ and exit):
@@ -91,6 +92,8 @@ Capture flags (save a PNG under target/ and exit):
   --capture-town X Z SPAN    town view centred on X,Z, SPAN metres across (target/town.png)
   --capture-settlement KEY [wide]
                              settlement toolbar view, optionally wide (target/town.png)
+  --capture-falls N SPAN     look upstream at site N, or use cascade for the largest cascade
+                             SPAN metres across (target/town.png)
   --capture-room N           inside room N (target/room.png)
   --capture-harbor-help     meal shared after a ferry cancellation (target/harbor-help.png)
   --capture-bench-lesson     active chisel lesson at the requested minute (target/room.png)
@@ -208,6 +211,7 @@ mod tests {
             include_str!("panel.rs"),
             include_str!("bridge.rs"),
             include_str!("water.rs"),
+            include_str!("streams.rs"),
         ];
         let mut flags = Vec::new();
         for src in sources {
