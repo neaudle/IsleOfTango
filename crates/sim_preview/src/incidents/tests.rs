@@ -103,3 +103,89 @@ fn freight_incident_targets() {
     assert_eq!(restocked.story.status, Status::Resolved);
     assert_eq!(restocked.story.target, Some(Target::Place(9)));
 }
+
+/// The seeded Relay Yard fault, run by the kernel: News follows the same
+/// typed links the Log traces, keeps history apart from the live grid, and
+/// tells the same story after a save and restore.
+#[test]
+fn feeder_outage_story_follows_typed_links_and_survives_restore() {
+    use sim_core::{Lookup, Sim, power};
+    let mut sim = Sim::reach_repair_scene(42, true);
+    let fault = sim.state().clock.now + 1;
+    sim.advance(fault + 11);
+    let events: Vec<Event> = sim.state().events.iter().cloned().collect();
+    let grid = &sim.state().power;
+    let worker = (0..sim.state().data.people.len()).find(|&i| grid.repair_activity(i).is_some());
+    let live = power_story(
+        &events,
+        grid.room_powered(power::WORKSHOP),
+        worker,
+        sim.state().clock.now,
+    )
+    .expect("the seeded fault is a story");
+    assert!(!live.powered_now, "the Workshop is dark during the repair");
+    assert_eq!(live.outage().kind, "outage");
+    assert_eq!(live.story.status, Status::Live);
+    assert_eq!(live.story.target, worker.map(Target::Resident));
+    let outage = live.story.id;
+
+    let (state, agents) = sim.snapshot();
+    let mut resumed = Sim::restore(state, agents).unwrap();
+    sim.advance(power::REPAIR_SCENE_MINUTE);
+    resumed.advance(power::REPAIR_SCENE_MINUTE);
+    let tell = |sim: &Sim| {
+        let events: Vec<Event> = sim.state().events.iter().cloned().collect();
+        let grid = &sim.state().power;
+        let s = power_story(
+            &events,
+            grid.room_powered(power::WORKSHOP),
+            None,
+            sim.state().clock.now,
+        )
+        .unwrap();
+        let steps: Vec<(u64, String)> = s.steps.iter().map(|e| (e.id, e.kind.clone())).collect();
+        let shifts: Vec<u64> = s.shifts.iter().map(|e| e.id).collect();
+        (
+            s.story.id,
+            s.story.status,
+            s.story.target,
+            steps,
+            shifts,
+            s.workshop,
+        )
+    };
+    let (id, status, target, steps, shifts, workshop) = tell(&sim);
+    assert_eq!(tell(&resumed), tell(&sim), "the story survives restore");
+    assert_eq!(id, outage, "the same outage, not a later guess");
+    assert_eq!(status, Status::Resolved);
+    assert_eq!(target, Some(Target::Place(workshop)));
+    let kinds: Vec<&str> = steps.iter().map(|(_, k)| k.as_str()).collect();
+    assert!(
+        kinds.starts_with(&[
+            "outage",
+            "diagnosed",
+            "part collected",
+            "part installed",
+            "restored"
+        ]),
+        "{kinds:?}"
+    );
+    assert!(!shifts.is_empty(), "the outage moved a shift");
+    // News and the Log agree: the Log's trace back from the last stage and
+    // from every moved shift reaches this outage.
+    let last = steps.last().unwrap().0;
+    let (chain, _) = Lookup::chain(&sim, last);
+    for (stage, _) in &steps {
+        assert!(
+            chain.contains(stage),
+            "the Log trace includes stage #{stage}"
+        );
+    }
+    for shift in &shifts {
+        assert!(Lookup::chain(&sim, *shift).0.contains(&outage));
+    }
+    // Two days after the last stage, the finished story leaves the front page.
+    let gone = sim.state().clock.now + RESOLVED_FOR + 1;
+    let events: Vec<Event> = sim.state().events.iter().cloned().collect();
+    assert!(power_story(&events, true, None, gone).is_none());
+}

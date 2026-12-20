@@ -455,6 +455,29 @@ impl Frame {
                 events.push(event.clone());
             }
         }
+        // The feeder outage and every power event after it, for as long as
+        // the kernel's ring keeps them: the recent window loses the outage
+        // within hours, but News tells the chain from it. The News producer
+        // keeps only what the typed links connect.
+        let feeder = |e: &Event| matches!(e.payload, sim_core::Payload::FeederRepair { .. });
+        if let Some(outage) = s
+            .state()
+            .events
+            .iter()
+            .rev()
+            .find(|e| feeder(e) && e.kind == "outage")
+        {
+            for event in s
+                .state()
+                .events
+                .iter()
+                .filter(|e| e.id >= outage.id && feeder(e))
+            {
+                if !events.iter().any(|shown| shown.id == event.id) {
+                    events.push(event.clone());
+                }
+            }
+        }
         let island_life = island_life::IslandLife::read(s);
         for id in island_life.accounts().collect::<BTreeSet<_>>() {
             if !events.iter().any(|event| event.id == id)

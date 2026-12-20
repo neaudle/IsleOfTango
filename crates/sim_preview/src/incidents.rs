@@ -1,8 +1,11 @@
 //! News and the camera share these IDs and targets. Freight interpretation
-//! lives in the two producers below.
+//! lives in the road and salt producers; the Relay Yard feeder outage in
+//! `power`, which reads the kernel's typed cause links.
+mod power;
 mod road;
 mod salt;
 
+pub use power::{PowerStory, RESOLVED_FOR, power_story};
 pub use road::road_story;
 pub use salt::{salt_owns_event, salt_pickup, salt_story};
 

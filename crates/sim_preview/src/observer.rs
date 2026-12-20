@@ -17,6 +17,7 @@ pub(crate) mod chronicle;
 mod director;
 pub(crate) mod island_life;
 mod news;
+pub(crate) mod power_story;
 mod road_story;
 mod salt_story;
 mod shot;
@@ -756,6 +757,7 @@ pub fn ui(
                     let mut incident_shown = false;
                     if matches!(watch.news_filter, None | Some(Section::Highlights)) {
                         incident_shown |= road_story::show(ui, &feed, v, &mut watch);
+                        incident_shown |= power_story::show(ui, &feed, v, &mut watch);
                         if let Some(miss) = &f.missed_freight {
                             salt_story::show(ui, &feed, v, &mut watch, miss);
                             ui.separator();
@@ -763,7 +765,13 @@ pub fn ui(
                         }
                     }
                     let mut previous = None;
-                    for (section, e) in news::filter_stories(&f.events, watch.news_filter, |event| sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)) {
+                    // Rows the outage card already tells, under its own steps.
+                    let power = power_story::read(&feed)
+                        .filter(|_| matches!(watch.news_filter, None | Some(Section::Highlights)));
+                    for (section, e) in news::filter_stories(&f.events, watch.news_filter, |event| {
+                        sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
+                            || power.as_ref().is_some_and(|p| p.owns(event))
+                    }) {
                         if previous != Some(section) {
                             if previous.is_some() {
                                 ui.separator();

@@ -1918,6 +1918,56 @@ fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
     }
 }
 
+/// Relay Yard and the Workshop as the feeder record left them. The live grid
+/// says what is true now; the recorded outage says what happened, and its link
+/// opens the Log's cause chain through navigation, so Back returns here.
+fn feeder_record(
+    ui: &mut egui::Ui,
+    v: &mut View,
+    feed: &Feed,
+    watch: &mut observer::Watch,
+    room: usize,
+) {
+    use crate::chronicle::clock;
+    let Some(story) = observer::power_story::read(feed) else {
+        return;
+    };
+    if room != story.site && room != story.workshop {
+        return;
+    }
+    let workshop = &feed.data.rooms[story.workshop].name;
+    if story.powered_now {
+        ui.colored_label(MINT, format!("Now: the {workshop} feeder is live"));
+    } else {
+        ui.colored_label(GOLD, format!("Now: the {workshop} feeder is out"));
+    }
+    let outage = story.outage();
+    let latest = story.latest();
+    ui.weak(format!(
+        "Then, {}: the feeder failed. Recorded since: {} step{}, latest {} ({}). {} shift{} changed because of it.",
+        clock(outage.time),
+        story.steps.len(),
+        if story.steps.len() == 1 { "" } else { "s" },
+        latest.kind,
+        clock(latest.time),
+        story.shifts.len(),
+        if story.shifts.len() == 1 { "" } else { "s" },
+    ));
+    if ui
+        .link("Trace the outage in the Log")
+        .on_hover_text("Open the latest step with what led to it, back to the outage.")
+        .clicked()
+    {
+        crate::navigation::go(
+            v,
+            feed,
+            watch,
+            crate::navigation::Destination::Chronicle(crate::chronicle::Page::Event(latest.id)),
+            crate::navigation::Source::Scene,
+        );
+    }
+}
+
 fn place_account(ui: &mut egui::Ui, feed: &Feed, room: usize, selected: usize) {
     use crate::chronicle::clock;
     let accounts = &feed.view.chronicle.accounts;
@@ -2015,6 +2065,7 @@ if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
 watch_toggle(ui, watch, finder::Target::Place(j));
 place_service(ui, feed, j);
+feeder_record(ui, v, feed, watch, j);
 place_account(ui, feed, j, v.selected);
 observer::island_life::inspector(ui, watch, feed, v, finder::Target::Place(j));
 if let Some(order) = f.cart_freight.as_ref().filter(|c|
