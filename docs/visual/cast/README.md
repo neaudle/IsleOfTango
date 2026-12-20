@@ -25,6 +25,7 @@ designs.
 
 | Design | Residents (seed 42 content) | Drawn height | Triangles |
 | --- | --- | --- | --- |
+| `human` | residents with the human body | 1.82 m | See generated cast table |
 | `wolf` | the 11 residents with the `engineered-wolf` body | 2.22 m with ears, as modelled | 904 |
 | `fox` | the 11 with `engineered-fox` | 1.82 m | 840 |
 | `lynx` | the 10 with `engineered-lynx` | 1.92 m | 820 |
@@ -34,8 +35,7 @@ designs.
 | jetty | Jetty, the canine rapid-response Icon | 9 m | See generated cast table |
 | mica | Mica, the four-legged relay and delivery crawler | 4.5 m to the dish | See generated cast table |
 
-Everyone else keeps the block figure from `figure.rs`: humans, otters,
-seals, and bears. So does any resident whose
+Everyone else keeps the block figure from `figure.rs`: otters, seals, and bears. So does any resident whose
 file is missing on disk, and everyone under `--no-cast`.
 
 **The organic dragon has no resident assigned.** Spindle is a separate 9 m salvage chassis, using the same part pivots with a tool anchor centered between the clamp jaws. Its paired clamp grippers, pupil-free optics, stowed jib and winch, traction toes, rubber dock bumper, donor panels and festival ribbon are original geometry. The preview does not yet articulate the individual jaws or deploy the crane.
@@ -80,7 +80,7 @@ own proportions:
 
 | Axis | Variant | Shown by |
 | --- | --- | --- |
-| Leg | plantigrade, heel down | wolf, lynx |
+| Leg | plantigrade, heel down | human, wolf, lynx |
 | Leg | digitigrade, raised hock | fox, dragon, Tanny |
 | Tail and lean | big tail, trunk leaning from the pelvis | fox (0.20 rad), dragon (0.24 rad) |
 | Tail and lean | heavy hanging tail, upright | wolf |
@@ -252,7 +252,7 @@ slower, taller stride than the beast-folk.
   pose test (see above).
 - **The models were not revised in this pass.** The gaps listed for each
   design are open. The ears, Tanny's bulk and the lynx body come first.
-- **Not modelled:** human, otter, seal, and bear. Matcha has references but no resident.
+- **Not modelled:** otter, seal, and bear. Matcha has references but no resident.
 - **The live-Blender route is unproven.** A version of the generator that
   built in a scene of its own inside the operator's running Blender 5.3.1
   crashed it on its first call, before any file was written. The cause was

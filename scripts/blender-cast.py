@@ -299,6 +299,68 @@ def head_part(f, neck_top):
 
 # ------------------------------------------------------------ characters
 
+def human():
+    """Ordinary islander assembled from the same body/leg/arm modules."""
+    f=Figure("human",{"body":0xae7351,"pale":0xe2b18b,"coat":0x3b6d77,
+                      "cloth":0x4a443d,"ink":0x191619})
+    hip=.91
+    boot, welt, wool = "hex:303441", "hex:8a7460", "hex:515759"
+    j=torso(f,[
+        (.81,.138,.099,"cloth","pelvis"),
+        (.91,.156,.111,None,None),
+        (.94,.184,.128,"coat","spine"),
+        (1.10,.170,.119,None,None),
+        (1.30,.191,.131,None,"chest"),
+        (1.425,.200,.115,None,None),
+        (1.478,.087,.089,wool,None),
+        (1.511,.058,.057,"body","neck",.007),
+        (1.565,.050,.053,None,None,.009),
+    ],hip=hip)
+    # Jacket zipper, standing collar and angled slash pockets.
+    f.box("body",(0,1.201,.126),(.009,0,0),(0,.212,0),(0,0,.011),
+          "ink",wool,"chest")
+    f.box("body",(0,1.36,.143),(.012,0,0),(0,.022,0),(0,0,.005),
+          welt,wool,"chest")
+    for side in (-1,1):
+        f.box("body",(side*.103,1.070,.107),(side*.049,.033,0),
+              (-side*.009,.010,0),(0,0,.009),wool,"ink","spine")
+        leg_planti(f,side,(.085,hip,0),.482,(.079,.066,.050),
+                   (.190,.058,.089),("cloth","cloth",boot))
+        leg="leg_n" if side<0 else "leg_p"
+        toe="foot.L" if side<0 else "foot.R"
+        outline=[(side*.085+x,.019,z) for x,z in
+                 ((-.044,-.078),(.042,-.078),(.061,.024),(.060,.142),
+                  (.037,.193),(-.034,.193),(-.063,.145),(-.062,.03))]
+        f.slab(leg,outline,(0,.038,0),boot,boot,welt,toe)
+        arm(f,side,(.198,1.396,0),(.046,-.245,-.006),(.038,-.462,.047),
+            (.063,.052,.041),(.119,.039),("coat","body"),rounded=True)
+
+    head_part(f,j["top"])
+    f.loft("head",[
+        ((0,1.552,.019),.032,.047,"body","head",UP),
+        ((0,1.584,.031),.067,.071,None,None,UP),
+        ((0,1.638,.015),.090,.090,None,None,UP),
+        ((0,1.706,.010),.094,.094,None,None,UP),
+        ((0,1.752,.001),.077,.077,None,None,UP),
+        ((0,1.779,-.002),.041,.045,None,None,UP),
+    ],n=10,parent="neck")
+    # A close-knit cap keeps the face readable at ordinary preview zoom.
+    f.loft("head",[
+        ((0,1.720,-.004),.102,.099,wool,"head",UP),
+        ((0,1.746,-.004),.105,.102,None,None,UP),
+        ((0,1.782,-.009),.087,.085,"coat",None,UP),
+        ((0,1.808,-.012),.048,.046,None,None,UP),
+        ((0,1.816,-.015),.018,.017,None,None,UP),
+    ],n=10,parent="neck")
+    f.ball("head",(0,1.652,.098),(.021,.035,.033),"body","head",n=7)
+    for side in (-1,1):
+        f.ball("head",(side*.082,1.650,.014),(.025,.035,.023),
+               "body","head",n=6)
+        f.ball("head",(side*.037,1.677,.094),(.013,.006,.004),
+               "ink","head",n=6)
+    return f
+
+
 def wolf():
     """Tall, slim, plantigrade canine with a heavy hanging tail."""
     f = Figure("wolf", {"body": 0x89877f, "pale": 0xcdc5b5, "coat": 0x2f5d62, "cloth": 0x4a443d, "ink": 0x191619})
@@ -1432,7 +1494,7 @@ def mica():
     return f
 
 
-BUILDERS = {"wolf": wolf, "fox": fox, "lynx": lynx, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny, "jetty": jetty, "mica": mica}
+BUILDERS = {"human": human, "wolf": wolf, "fox": fox, "lynx": lynx, "dragon": dragon, "spindle": lambda: dragon(mech=True), "tanny": tanny, "jetty": jetty, "mica": mica}
 
 # ------------------------------------------------------------- Blender
 

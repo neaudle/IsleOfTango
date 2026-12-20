@@ -91,6 +91,7 @@ pub(crate) fn design_for(
         (Some("doglike interceptor"), _) => "jetty",
         (Some("relay crawler"), _) => "mica",
         (Some(_), _) => return None,
+        (None, FigureKind::Human) => "human",
         (None, FigureKind::Wolf) => "wolf",
         (None, FigureKind::Fox) => "fox",
         (None, FigureKind::Lynx) => "lynx",
@@ -440,7 +441,7 @@ mod tests {
                 }
                 None => assert!(!matches!(
                     kind,
-                    FigureKind::Wolf | FigureKind::Fox | FigureKind::Lynx
+                    FigureKind::Human | FigureKind::Wolf | FigureKind::Fox | FigureKind::Lynx
                 )),
             }
         }
@@ -449,8 +450,35 @@ mod tests {
         assert_eq!(worn.get("jetty"), Some(&1));
         assert_eq!(worn.get("mica"), Some(&1));
         assert!(!worn.contains_key("dragon"));
+        assert!(worn.get("human").copied().unwrap_or(0) > 0);
         for key in ["wolf", "fox", "lynx"] {
             assert!(worn.get(key).copied().unwrap_or(0) >= 10, "{key}: {worn:?}");
+        }
+    }
+
+    #[test]
+    fn cast_human_keeps_boots_on_the_ground_and_uses_resident_colors() {
+        let h = DESIGNS.iter().find(|d| d.key == "human").unwrap();
+        assert!((1.76..1.86).contains(&h.top));
+        let head = h.parts.iter().find(|p| p.role == Role::Head).unwrap();
+        assert!(head.paint.contains(&Paint::Slot(Slot::Body)));
+        let data = include_bytes!("../assets/models/tango/cast/human.glb");
+        let len = u32::from_le_bytes(data[12..16].try_into().unwrap()) as usize;
+        let doc: serde_json::Value = serde_json::from_slice(&data[20..20 + len]).unwrap();
+        for leg in h.parts.iter().filter(|p| matches!(p.role, Role::Leg(_))) {
+            assert!(leg.paint.contains(&Paint::Slot(Slot::Cloth)));
+            let boot = leg
+                .paint
+                .iter()
+                .position(|p| *p == Paint::Hex(0x303441))
+                .unwrap();
+            let mesh = &doc["meshes"][leg.mesh]["primitives"][boot];
+            let i = mesh["attributes"]["POSITION"].as_u64().unwrap() as usize;
+            let bounds = &doc["accessors"][i];
+            assert!((bounds["min"][1].as_f64().unwrap() + leg.pivot[1] as f64).abs() < 0.002);
+            let heel = bounds["min"][2].as_f64().unwrap();
+            let toe = bounds["max"][2].as_f64().unwrap();
+            assert!(heel < -0.06 && toe > 0.17);
         }
     }
 

@@ -5,6 +5,20 @@ use crate::figure::Slot as S;
 #[rustfmt::skip]
 pub(crate) const DESIGNS: &[Design] = &[
     Design {
+        key: "human",
+        triangles: 1132,
+        top: 1.816,
+        hand: [0.000, -0.582, 0.060],
+        parts: &[
+            Piece { role: Body, mesh: 2, pivot: [0.000, 0.000, 0.000], paint: &[Slot(S::Body), Slot(S::Cloth), Slot(S::Coat), Slot(S::Ink), Hex(0x515759), Hex(0x8a7460)] },
+            Piece { role: Head, mesh: 3, pivot: [0.000, 1.565, 0.009], paint: &[Slot(S::Body), Slot(S::Coat), Slot(S::Ink), Hex(0x515759)] },
+            Piece { role: Leg(-1.), mesh: 4, pivot: [-0.085, 0.910, 0.000], paint: &[Slot(S::Cloth), Hex(0x303441), Hex(0x8a7460)] },
+            Piece { role: Leg(1.), mesh: 5, pivot: [0.085, 0.910, 0.000], paint: &[Slot(S::Cloth), Hex(0x303441), Hex(0x8a7460)] },
+            Piece { role: Arm(-1.), mesh: 0, pivot: [-0.198, 1.396, 0.000], paint: &[Slot(S::Body), Slot(S::Coat)] },
+            Piece { role: Arm(1.), mesh: 1, pivot: [0.198, 1.396, 0.000], paint: &[Slot(S::Body), Slot(S::Coat)] },
+        ],
+    },
+    Design {
         key: "wolf",
         triangles: 904,
         top: 2.220,
