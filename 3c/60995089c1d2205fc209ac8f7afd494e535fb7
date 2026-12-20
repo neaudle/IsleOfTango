@@ -19,9 +19,9 @@
     "Worker": 477.6
   },
   "post_push_verification": {
-    "exit_code": null,
-    "seconds": null,
-    "status": "pending"
+    "exit_code": 0,
+    "seconds": 84.31654977798462,
+    "status": "passed"
   },
   "review_wait_s": 0.3,
   "size": "large",
