@@ -218,10 +218,19 @@ fn ferry_capacity_is_shared_restored_and_released() {
     );
     assert_eq!(sim.get(1).act, Wait);
     assert_eq!(sim.s.events.back().unwrap().detail, "ferry at capacity");
+    let wait = sim.get(1).crowd_wait.unwrap();
+    assert_eq!(wait.next, harbor);
+    assert_eq!(sim.get(1).end, arrival.min(wait.until));
 
     let (state, mut agents) = sim.snapshot();
     let restored = Sim::restore(state.clone(), agents.clone()).unwrap();
     assert_eq!(restored.ferry_reserved[ferry], 1);
+    let restored_wait = restored.get(1).crowd_wait.unwrap();
+    assert_eq!(
+        (restored_wait.next, restored_wait.until),
+        (wait.next, wait.until)
+    );
+    agents[1].crowd_wait = None;
     agents[1].act = Travel;
     agents[1].target = harbor;
     assert!(
@@ -238,6 +247,8 @@ fn ferry_capacity_is_shared_restored_and_released() {
         let agent = sim.edit(1);
         agent.start = 0;
         agent.end = arrival + 1;
+        agent.crowd_wait = None;
+        agent.plan = None;
         agent.target = ferry;
     }
     sim.advance(arrival);

@@ -386,6 +386,7 @@ mod tests {
             sim.reserved[target] -= 1;
         }
         sim.edit(i).plan = None;
+        sim.edit(i).crowd_wait = None;
         sim.run_activity_plan(
             i,
             Plan {
@@ -400,6 +401,9 @@ mod tests {
                 why: None,
             },
         );
+        while sim.get(i).crowd_wait.is_some() {
+            sim.advance(sim.get(i).end);
+        }
         sim.edit(i).plan = None;
     }
 

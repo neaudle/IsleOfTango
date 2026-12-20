@@ -35,6 +35,8 @@ fn tao_shows_ash_the_chisel_bench() {
         a.room = room;
         a.target = room;
         a.plan = None;
+        a.crossing = None;
+        a.crowd_wait = None;
         a.start = 500;
         a.end = end;
         a.hunger = 0;
@@ -58,6 +60,10 @@ fn tao_shows_ash_the_chisel_bench() {
                             .any(|input| input.resource_id == basalt || input.resource_id == cable)
                 }))
         {
+            // A suspended producer no longer has a scheduled passage retry.
+            if a.crowd_wait.take().is_some() {
+                a.plan = None;
+            }
             a.end = a.end.max(901);
         }
     }
