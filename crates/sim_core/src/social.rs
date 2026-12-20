@@ -437,3 +437,115 @@ fn help_counts_strain_from_the_interrupted_shift() {
     }
     assert!(helped_during_work > 0);
 }
+
+#[test]
+fn favor_contrast_changes_the_residents_choice() {
+    use crate::tests::relocate;
+
+    let mut sim = Sim::new(7, VILLAGE);
+    let resident = |name| {
+        sim.s
+            .data
+            .people
+            .iter()
+            .position(|p| p.name == name)
+            .unwrap()
+    };
+    let debtor = resident("Hal Rice");
+    let creditor = resident("Yuri Li");
+    let home = sim.s.data.people[debtor].home;
+    let creditor_home = sim.s.data.people[creditor].home;
+    let venue = sim.s.data.people[debtor].job;
+    assert_eq!(sim.s.data.rooms[venue].rule(), Entry::Public);
+
+    // Pick a deterministic afternoon when Yuri accepts a request for help.
+    let help_at = (14 * 60..15 * 60)
+        .find(|&minute| {
+            let roll = draw(7, creditor, minute + 2) % 100;
+            roll >= 60 && roll % 6 == 0
+        })
+        .unwrap();
+    sim.advance(help_at);
+    for (person, peer) in [(debtor, creditor), (creditor, debtor)] {
+        if sim.get(person).room != venue {
+            relocate(&mut sim, person, venue);
+        }
+        let end = sim.get(person).end;
+        assert!(sim.s.clock.queue.remove(&(end, person)));
+        sim.start(person, Rest, venue, 60);
+        let agent = sim.edit(person);
+        agent.start = help_at - 10;
+        agent.last_chat = 0;
+        agent.bonds.remove(&peer);
+    }
+    sim.edit(debtor).strain = 150;
+    sim.edit(creditor).mood = 0;
+    sim.talk(debtor, creditor);
+    let bond = &sim.get(debtor).bonds[&creditor];
+    let favor = bond.favor_event.unwrap();
+    assert_eq!(bond.revisit, Some((venue, help_at)));
+
+    // Keep the pair apart until the next afternoon, so the fixture preserves
+    // the debt without relying on how a day of incidental encounters unfolds.
+    let minute = help_at + 1440;
+    for (person, room) in [(debtor, home), (creditor, creditor_home)] {
+        relocate(&mut sim, person, room);
+        let end = sim.get(person).end;
+        assert!(sim.s.clock.queue.remove(&(end, person)));
+        sim.start(person, Wait, room, minute + 1 - help_at);
+    }
+    sim.advance(minute - 1);
+    let end = sim.get(debtor).end;
+    assert!(sim.s.clock.queue.remove(&(end, debtor)));
+    sim.start(debtor, Wait, home, 1);
+    let agent = sim.edit(debtor);
+    agent.hunger = 150;
+    agent.fatigue = 100;
+    agent.mood = 0;
+    agent.intention = None;
+    agent.plan = None;
+
+    let (state, agents) = sim.snapshot();
+    let mut control = Sim::restore(state.clone(), agents.clone()).unwrap();
+    let mut with_memory = Sim::restore(state, agents).unwrap();
+    let resident = control.edit(debtor);
+    resident.memories.retain(|(event, _)| *event != favor);
+    let debt = resident.bonds.get_mut(&creditor).unwrap();
+    debt.owed = 0;
+    debt.owed_at = 0;
+    debt.favor_event = None;
+    debt.revisit = None;
+
+    fn decision(sim: &mut Sim, debtor: Id, minute: Minute) -> (&Plan, &[u64]) {
+        sim.advance(minute);
+        sim.s
+            .events
+            .iter()
+            .rev()
+            .find_map(|event| {
+                if event.actor == debtor
+                    && event.time == minute
+                    && let Payload::Decision(plan) = &event.payload
+                {
+                    return Some((plan, event.parents.as_slice()));
+                }
+                None
+            })
+            .expect("Hal makes a scored decision at the checkpoint minute")
+    }
+
+    let (with_favor, with_parents) = decision(&mut with_memory, debtor, minute);
+    let (without_favor, without_parents) = decision(&mut control, debtor, minute);
+    let choice = |plan: &Plan| (plan.act, plan.to, plan.peer);
+    eprintln!(
+        "Hal Rice at minute {minute}, favor #{favor}: with favor {:?} score {}; without favor {:?} score {}",
+        choice(with_favor),
+        with_favor.score,
+        choice(without_favor),
+        without_favor.score,
+    );
+    assert_eq!(choice(with_favor), (Personal, venue, Some(creditor)));
+    assert!(with_parents.contains(&favor));
+    assert_ne!(choice(without_favor), choice(with_favor));
+    assert!(!without_parents.contains(&favor));
+}
