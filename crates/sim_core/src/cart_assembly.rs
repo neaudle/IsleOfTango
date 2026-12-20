@@ -97,11 +97,13 @@ impl Sim {
     pub fn cart_assembly_scene(seed: u64, missing_wheels: bool) -> Self {
         let (mut state, mut agents) = Self::initial_state(seed, VILLAGE);
         let stations = Stations::find(&state.data).expect("Reach workshop stations");
-        let mut crew = state
-            .data
-            .active_residents()
-            .filter(|p| p.job == stations.shop && p.machine.is_none());
-        let workers = [crew.next().unwrap().id, crew.next().unwrap().id];
+        let workers = {
+            let mut crew = state
+                .data
+                .active_residents()
+                .filter(|p| p.job == stations.shop && p.machine.is_none());
+            [crew.next().unwrap().id, crew.next().unwrap().id]
+        };
         state.cart_assembly = Some(workers);
         let cart = state.data.item_id(CART).unwrap();
         state.things.retain(|r| r.item != Some(cart));
