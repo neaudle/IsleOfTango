@@ -14,6 +14,13 @@ pub(crate) struct Trolley;
 #[derive(Component)]
 pub(crate) struct CrateLoad(usize);
 
+/// Top of the authored truck's bed floor, where the cargo crates rest.
+const BED_FLOOR: f32 = 1.06;
+/// One cargo crate: width, height and length in metres.
+const CRATE: Vec3 = Vec3::new(0.8, 0.63, 0.75);
+/// Crate centres (x, z) on the bed: two behind the headboard, one behind them.
+const CRATE_SLOTS: [(f32, f32); 3] = [(-0.47, -0.48), (0.47, -0.48), (0., -1.42)];
+
 pub(crate) fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -33,15 +40,12 @@ pub(crate) fn build(
         .spawn((Truck, Transform::default(), Visibility::Hidden))
         .with_children(|truck| {
             truck.spawn((SceneRoot(model), Transform::default()));
-            for (slot, (x, z)) in [(-0.47, -0.48), (0.47, -0.48), (0., -1.42)]
-                .into_iter()
-                .enumerate()
-            {
+            for (slot, (x, z)) in CRATE_SLOTS.into_iter().enumerate() {
                 truck.spawn((
                     CrateLoad(slot),
                     Mesh3d(block.clone()),
                     MeshMaterial3d(wood.clone()),
-                    Transform::from_xyz(x, 1.39, z).with_scale(Vec3::new(0.8, 0.63, 0.75)),
+                    Transform::from_xyz(x, BED_FLOOR + CRATE.y / 2., z).with_scale(CRATE),
                     Visibility::Hidden,
                 ));
             }
@@ -208,5 +212,31 @@ pub(crate) fn capture_stage(truck: FreightTruck, scene: &str) -> bool {
         | ("return", Some(FreightStage::Returning)) => true,
         ("delivered", Some(FreightStage::AtPier)) => truck.units == 0,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The crates stand on the 1.06 m bed floor (see `build`), clear of each
+    /// other and inside the bed's empty interior (|x| < 0.95, -2.10 < z < -0.03, scripts/blender-depot-truck.py).
+    #[test]
+    fn crates_sit_on_the_depot_truck_bed() {
+        for (x, z) in CRATE_SLOTS {
+            // The lids show over the 1.46 m rail cappings at play zoom.
+            assert!(BED_FLOOR + CRATE.y > 1.46 + 0.2);
+            assert!(
+                x.abs() + CRATE.x / 2. < 0.95,
+                "crate at x {x} pokes through a rail"
+            );
+            assert!(z - CRATE.z / 2. > -2.10 && z + CRATE.z / 2. < -0.03);
+        }
+        for (i, a) in CRATE_SLOTS.iter().enumerate() {
+            for b in &CRATE_SLOTS[i + 1..] {
+                let apart = (a.0 - b.0).abs() >= CRATE.x || (a.1 - b.1).abs() >= CRATE.z;
+                assert!(apart, "crates {a:?} and {b:?} overlap");
+            }
+        }
     }
 }

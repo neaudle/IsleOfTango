@@ -51,6 +51,7 @@ solid materials, no textures, in metres with the origin at the floor centre.
 The Blender source of `stove.glb` and `range.glb` (both objects and their materials) is `assets/blend/stove.blend` at the repository root.
 The Blender source of `shelf.glb` (the object, its materials and a `shelf` scene to open it in) is `assets/blend/shelf.blend`.
 The Blender source of `harbor/depot_truck.glb` (the object, its nine materials and a `depot_truck` scene with camera, sun and road plane) is `assets/blend/depot_truck.blend` (saved uncompressed), rebuilt by `scripts/blender-depot-truck.py`.
+`assets/blend/depot_truck_road_check.blend` (scene `depot_truck_road_check`) places that GLB with the preview's crates on a road strip at the seed 42 loaded pose under the play-zoom camera; it is original review staging, made in Blender for this project with nothing imported except the truck itself.
 The Blender source of `skiff.glb` (the object, its three materials and a `skiff` scene to open it in) is `assets/blend/skiff.blend`.
 The Blender source of `workshop/bench_vise.glb` (scene `TangoWorkshop`) is `assets/blend/workshop.blend`; see docs/visual/blender-props/README.md.
 
