@@ -48,6 +48,7 @@ pub(crate) struct Fact {
     pub(crate) other_room: Option<Id>,
     pub(crate) people: Vec<Id>,
     pub(crate) event: Option<u64>,
+    pub(crate) road_wear: Option<u8>,
 }
 
 impl Fact {
@@ -419,6 +420,7 @@ impl IslandLife {
                     ),
                 );
                 fact.event = s.state().event(surface.worn).map(|event| event.id);
+                fact.road_wear = Some(surface.wear);
                 self.work.push(fact);
             }
         }

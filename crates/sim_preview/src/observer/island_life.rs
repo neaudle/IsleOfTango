@@ -122,6 +122,17 @@ fn groups<'a>(
     groups
 }
 
+fn road_summary(facts: &[&Fact]) -> Option<String> {
+    if facts.len() < 2 {
+        return None;
+    }
+    let max_wear = facts.iter().filter_map(|fact| fact.road_wear).max()?;
+    Some(format!(
+        "{} road sections need repair · up to {max_wear}% wear",
+        facts.len()
+    ))
+}
+
 fn visit(watch: &mut Watch, v: &mut View, feed: &Feed, destination: Destination) {
     watch.island_life.returning |= watch.island_life.open;
     watch.island_life.open = false;
@@ -204,7 +215,22 @@ pub(super) fn window(ctx: &egui::Context, feed: &Feed, v: &mut View, watch: &mut
                         if let Some(site) = town.and_then(|id| d.town_sites().get(id)) {
                             ui.heading(&site.name);
                         }
-                        for fact in facts {
+                        let (roads, other): (Vec<_>, Vec<_>) =
+                            facts.into_iter().partition(|fact| fact.road_wear.is_some());
+                        for fact in other {
+                            go = draw_fact(ui, fact, d, overview.subject).or(go);
+                            ui.add_space(5.);
+                        }
+                        if let Some(summary) = road_summary(&roads) {
+                            egui::CollapsingHeader::new(summary)
+                                .id_salt(("island life road repairs", town))
+                                .show(ui, |ui| {
+                                    for fact in roads {
+                                        go = draw_fact(ui, fact, d, overview.subject).or(go);
+                                        ui.add_space(5.);
+                                    }
+                                });
+                        } else if let Some(fact) = roads.first() {
                             go = draw_fact(ui, fact, d, overview.subject).or(go);
                             ui.add_space(5.);
                         }
@@ -274,6 +300,26 @@ mod tests {
     use sim_core::{Sim, Upkeep, VILLAGE};
 
     #[test]
+    fn road_repairs_summarize_without_hiding_the_worst_wear() {
+        let minor = Fact {
+            road_wear: Some(40),
+            event: Some(1),
+            ..Fact::default()
+        };
+        let major = Fact {
+            road_wear: Some(72),
+            event: Some(2),
+            ..Fact::default()
+        };
+        assert_eq!(road_summary(&[]), None);
+        assert_eq!(road_summary(&[&minor]), None);
+        assert_eq!(
+            road_summary(&[&minor, &major]).as_deref(),
+            Some("2 road sections need repair · up to 72% wear"),
+        );
+    }
+
+    #[test]
     fn island_life_overview() {
         let (mut state, agents) = Sim::initial_state(42, VILLAGE);
         let (counter, service) = state
@@ -333,7 +379,7 @@ mod tests {
         assert!(
             life.facts(Section::Work)
                 .iter()
-                .any(|f| f.text.contains("60% wear"))
+                .any(|f| f.road_wear == Some(60) && f.text.contains("60% wear"))
         );
         let home_facts = groups(
             d,
