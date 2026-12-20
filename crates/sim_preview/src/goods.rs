@@ -8,55 +8,83 @@ use bevy::{light::NotShadowCaster, prelude::*};
 const DISHES: usize = 8;
 const PER_DISH: usize = 12;
 const COUNTER_TOP: f32 = 1.25;
-const DISH_SCALE: f32 = 2.0;
+// Each dish is scaled up uniformly until its wider side spans DISH_SPAN, so a
+// plate of strips reads as clearly as a skillet at play zoom and neighbours
+// (1.1 m apart) never touch. Tall pieces stop at DISH_HEIGHT instead.
+const DISH_SPAN: f32 = 0.85;
+const DISH_HEIGHT: f32 = 0.45;
+
+/// One shared dish shape and the meals it stands for. `size` is the model's
+/// real bounding box (width, height, depth) in metres, from
+/// docs/visual/blender-props/README.md.
+struct MealModel {
+    path: &'static str,
+    size: Vec3,
+    meals: &'static [&'static str],
+}
+
+impl MealModel {
+    fn scale(&self) -> f32 {
+        (DISH_SPAN / self.size.x.max(self.size.z)).min(DISH_HEIGHT / self.size.y)
+    }
+}
 
 // Counter stock is counted in portions. The models represent the house's menu.
-const MEAL_MODELS: &[(&str, &[&str])] = &[
-    (
-        "models/tango/food/meal_noodles.glb#Scene0",
-        &["kelp-noodles"],
-    ),
-    (
-        "models/tango/food/meal_pancakes.glb#Scene0",
-        &["sweet-kelp-pancakes"],
-    ),
-    (
-        "models/tango/food/meal_platter.glb#Scene0",
-        &["surf-and-turf-platter", "steamed-shellfish"],
-    ),
-    (
-        "models/tango/food/meal_strips.glb#Scene0",
-        &[
+const MEAL_MODELS: &[MealModel] = &[
+    MealModel {
+        path: "models/tango/food/meal_noodles.glb#Scene0",
+        size: Vec3::new(0.34, 0.13, 0.24),
+        meals: &["kelp-noodles"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_pancakes.glb#Scene0",
+        size: Vec3::new(0.28, 0.1, 0.28),
+        meals: &["sweet-kelp-pancakes"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_platter.glb#Scene0",
+        size: Vec3::new(0.42, 0.06, 0.26),
+        meals: &["surf-and-turf-platter", "steamed-shellfish"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_strips.glb#Scene0",
+        size: Vec3::new(0.24, 0.05, 0.24),
+        meals: &[
             "berry-compote-toast",
             "crisped-kelp",
             "smoked-kelp-ribbons",
             "berry-glazed-kelp",
             "kelp-berry-leather",
         ],
-    ),
-    (
-        "models/tango/food/meal_bake.glb#Scene0",
-        &["berry-bake", "shellfish-kelp-bake"],
-    ),
-    (
-        "models/tango/food/meal_cakes.glb#Scene0",
-        &[
+    },
+    MealModel {
+        path: "models/tango/food/meal_bake.glb#Scene0",
+        size: Vec3::new(0.43, 0.08, 0.23),
+        meals: &["berry-bake", "shellfish-kelp-bake"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_cakes.glb#Scene0",
+        size: Vec3::new(0.3, 0.08, 0.3),
+        meals: &[
             "groundfish-cakes",
             "shellfish-fritters",
             "tidepool-fritters",
         ],
-    ),
-    (
-        "models/tango/food/meal_greens.glb#Scene0",
-        &["wilted-beet-greens", "kelp-berry-salad"],
-    ),
-    (
-        "models/tango/food/meal_roll.glb#Scene0",
-        &["smoked-groundfish-roll", "urchin-kelp-roll"],
-    ),
-    (
-        "models/tango/food/meal_bowl.glb#Scene0",
-        &[
+    },
+    MealModel {
+        path: "models/tango/food/meal_greens.glb#Scene0",
+        size: Vec3::new(0.3, 0.09, 0.3),
+        meals: &["wilted-beet-greens", "kelp-berry-salad"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_roll.glb#Scene0",
+        size: Vec3::new(0.36, 0.1, 0.16),
+        meals: &["smoked-groundfish-roll", "urchin-kelp-roll"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_bowl.glb#Scene0",
+        size: Vec3::new(0.3, 0.12, 0.3),
+        meals: &[
             "groundfish-chowder",
             "kelp-bowl",
             "shellfish-stew",
@@ -69,39 +97,46 @@ const MEAL_MODELS: &[(&str, &[&str])] = &[
             "fish-porridge",
             "kelp-pottage",
         ],
-    ),
-    (
-        "models/tango/food/meal_loaf.glb#Scene0",
-        &["pantry-bread", "berry-kelp-loaf"],
-    ),
-    (
-        "models/tango/food/meal_pie.glb#Scene0",
-        &["groundfish-beet-pie", "aurora-fish-pie"],
-    ),
-    (
-        "models/tango/food/meal_flatbread.glb#Scene0",
-        &["berry-flatbread", "beet-flatbread", "sunfall-flatbread"],
-    ),
-    (
-        "models/tango/food/meal_skillet.glb#Scene0",
-        &[
+    },
+    MealModel {
+        path: "models/tango/food/meal_loaf.glb#Scene0",
+        size: Vec3::new(0.35, 0.18, 0.2),
+        meals: &["pantry-bread", "berry-kelp-loaf"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_pie.glb#Scene0",
+        size: Vec3::new(0.35, 0.08, 0.35),
+        meals: &["groundfish-beet-pie", "aurora-fish-pie"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_flatbread.glb#Scene0",
+        size: Vec3::new(0.45, 0.06, 0.3),
+        meals: &["berry-flatbread", "beet-flatbread", "sunfall-flatbread"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_skillet.glb#Scene0",
+        size: Vec3::new(0.5, 0.1, 0.3),
+        meals: &[
             "fisherman-skillet",
             "pan-fried-groundfish",
             "groundfish-beet-hash",
         ],
-    ),
-    (
-        "models/tango/food/meal_frittata.glb#Scene0",
-        &["beet-green-frittata"],
-    ),
-    (
-        "models/tango/food/meal_pickles.glb#Scene0",
-        &["brine-pickled-roots"],
-    ),
-    (
-        "models/tango/food/meal_pilaf.glb#Scene0",
-        &["beet-shellfish-pilaf"],
-    ),
+    },
+    MealModel {
+        path: "models/tango/food/meal_frittata.glb#Scene0",
+        size: Vec3::new(0.41, 0.08, 0.22),
+        meals: &["beet-green-frittata"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_pickles.glb#Scene0",
+        size: Vec3::new(0.31, 0.24, 0.19),
+        meals: &["brine-pickled-roots"],
+    },
+    MealModel {
+        path: "models/tango/food/meal_pilaf.glb#Scene0",
+        size: Vec3::new(0.28, 0.13, 0.28),
+        meals: &["beet-shellfish-pilaf"],
+    },
 ];
 
 #[derive(Component)]
@@ -132,10 +167,10 @@ pub fn build(
     for (k, o) in d.objects.iter().enumerate() {
         let r = &d.rooms[o.room];
         let q = Quat::from_rotation_y(d.yaw(o.room) as f32);
-        let menu_models: Vec<Handle<Scene>> = MEAL_MODELS
+        let menu_models: Vec<(Handle<Scene>, f32)> = MEAL_MODELS
             .iter()
-            .filter(|(_, keys)| o.meals.iter().any(|key| keys.contains(&key.as_str())))
-            .map(|(path, _)| server.load(*path))
+            .filter(|m| o.meals.iter().any(|key| m.meals.contains(&key.as_str())))
+            .map(|m| (server.load(m.path), m.scale()))
             .collect();
         for slot in 0..DISHES {
             let counter = crate::furniture::COUNTER;
@@ -152,9 +187,10 @@ pub fn build(
                     NotShadowCaster,
                 ));
             } else {
+                let (model, scale) = &menu_models[slot % menu_models.len()];
                 dish.insert((
-                    SceneRoot(menu_models[slot % menu_models.len()].clone()),
-                    transform.with_scale(Vec3::splat(DISH_SCALE)),
+                    SceneRoot(model.clone()),
+                    transform.with_scale(Vec3::splat(*scale)),
                 ));
             }
         }
@@ -182,10 +218,23 @@ fn every_meal_has_a_counter_model() {
         .iter()
         .filter(|item| item.category == "meal")
         .map(|item| item.key.as_str())
-        .filter(|key| !MEAL_MODELS.iter().any(|(_, keys)| keys.contains(key)))
+        .filter(|key| !MEAL_MODELS.iter().any(|m| m.meals.contains(key)))
         .collect();
     assert!(
         unshaped.is_empty(),
         "meals without a dish model: {unshaped:?}"
     );
+}
+
+#[test]
+fn counter_dishes_read_without_touching() {
+    for m in MEAL_MODELS {
+        let s = m.scale() * m.size;
+        let wide = s.x.max(s.z);
+        assert!(
+            (0.5..=1.0).contains(&wide) && s.y <= DISH_HEIGHT + 1e-4,
+            "{} scales to {s:?}",
+            m.path
+        );
+    }
 }

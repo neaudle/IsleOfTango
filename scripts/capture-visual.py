@@ -157,6 +157,10 @@ SCENES = {
     # Ash Dunn shaping a basalt blank while Tao Li watches in Reach.
     "harbor-help": (42, 0, ["--capture-harbor-help"], "harbor-help.png"),
     "reach-repair-room": (42, 3410, ["--capture-room", "reach-repair-room"], "room.png"),
+    # Counter dishes: each eating house shows its own menu's dish models.
+    "reach-cafe-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "reach-cafe"], "room.png"),
+    "light-mess-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "light-mess"], "room.png"),
+    "bay-bakery-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "bay-bakery"], "room.png"),
     "bench-lesson": (42, 3410, ["--capture-bench-lesson"], "room.png"),
     # Tao Li handling registry drill #21 at the Workshop bench. The cabinet
     # holds the same drill at minute 2245 and again at minute 2366.

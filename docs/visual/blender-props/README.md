@@ -106,7 +106,10 @@ Each grocery has its own model; each meal dish is one shape shared by the
 meals listed next to it. In the preview, every eating-house counter shows its
 menu's dish shapes while the kernel holds stock for it
 (`MEAL_MODELS` in `crates/sim_preview/src/goods.rs`; a counter with no
-matching shape falls back to a plain cylinder). The five groceries stand in
+matching shape falls back to a plain cylinder). Each dish is scaled up
+uniformly from the size in the table below until its wider side spans
+0.85 m, or until it stands 0.45 m tall, whichever comes first. If you
+re-export a dish at a new size, update its `size` in `MEAL_MODELS` too. The five groceries stand in
 front of the Reach co-op shop and Bay market pantry cupboards, each one shown
 only while that pantry holds some (`GROCERIES` in
 `crates/sim_preview/src/storage_scenes.rs`), both at 2x scale. Same rules as batch 1 (one mesh, origin at the floor centre of the
