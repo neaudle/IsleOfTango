@@ -25,15 +25,8 @@ Some mechanics only run when particular residents, places or conditions line up.
 
 For planned work, see the [requested features](requested-features/README.md). The Runner's **Programs** tab has the current priorities and completion evidence; this page is not a job list.
 
-## Details and limits
+## Read more
 
-These notes preserve the original examples, measurements and limits. Dated results describe the build they were recorded on, not a fresh playtest of main.
-
-| Topic | Details |
-| --- | --- |
-| How the simulation works | [Resident decisions, weather, supplies and checks](FEATURE-SIMULATION.md) |
-| Places and movement | [Settlements, rooms, paths and travel](FEATURE-WORLD.md) |
-| Work and community life | [Relationships, meals, chores, trades and fishing](FEATURE-DAILY-LIFE.md) |
-| What the game shows and records | [Preview, visuals and event history](FEATURE-PREVIEW.md) |
-
-You can also [read a run in the terminal](../README.md#tango-in-the-terminal) or see the [older run notes](../PROGRESS.md).
+- [How residents decide what to do](SIMULATION.md) and [how relationships change](SOCIAL.md)
+- [Where people go and how they get there](SPATIAL_MODEL.md) and [what they carry and use](OBJECTS.md)
+- [What Preview draws](VISUAL.md), [how to read a run in the terminal](../README.md#tango-in-the-terminal), and [how to check what happened](DOCTOR.md)
