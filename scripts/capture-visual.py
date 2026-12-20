@@ -100,6 +100,12 @@ SCENES = {
     # Hill path above Kettle Reach at street distance, minute 5100. (600, 250)
     # is content/rooms/reach/0011-reach-hill-path.toml.
     "hillside": (42, 5100, ["--capture-town", "600", "250", "140"], "town.png"),
+    # The Kettle Reach burn at approach distance: its whole valley from the
+    # western fell to the sea beside the village, with the spur east of it.
+    # The catchment is `terrain::REACH_BURN` in crates/sim_preview/src/terrain.rs;
+    # `village` shows the same stream's lower reach closer in, and `bay` is the
+    # unshaded control.
+    "reach-valley": (42, 5100, ["--capture-town", "-300", "-500", "3600"], "town.png"),
     # Kettle Reach cafe at breakfast: 07:30 on day 3 (day = minute // 1440,
     # time of day = minute % 1440), so minute 3 * 1440 + 450 = 4770.
     "breakfast": (42, 3 * 1440 + 7 * 60 + 30, ["--capture-building", "cafe", "0", "26", "1.2"], "town.png"),

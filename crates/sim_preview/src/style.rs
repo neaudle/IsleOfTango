@@ -64,6 +64,13 @@ pub const PEAT: u32 = 0x45402f;
 pub const ROCK: u32 = 0x67655f;
 /// Pale weathered shingle along the shore.
 pub const SHINGLE: u32 = 0x8b877c;
+/// Landform tints inside a shaded catchment (`terrain::tint`): damp moss in
+/// the gullies, dry pale grass on the ridges, rushes along the stream.
+pub const GULLY: u32 = 0x3f4630;
+pub const RIDGE: u32 = 0xa69c78;
+pub const STREAM_BANK: u32 = 0x35452f;
+/// The washed gravel a burn runs over, showing pale either side of the water.
+pub const STREAM_BED: u32 = 0xa7a395;
 /// Heath through the year as (day of year, colour): brown-olive in January,
 /// olive-green in July, russet in October. All well below lawn-green chroma.
 pub const HEATH: [(u32, u32); 5] = [

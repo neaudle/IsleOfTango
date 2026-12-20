@@ -436,6 +436,214 @@ impl Wetness {
     }
 }
 
+impl Wetness {
+    /// Dry the lattice where `mask` is set, so a catchment that paints its own
+    /// stream banks does not also wear the 200 m peat blobs.
+    fn dry(&mut self, mask: &[f32]) {
+        for (v, m) in self.v.iter_mut().zip(mask) {
+            *v *= 1. - m;
+        }
+    }
+}
+
+/// The stream whose catchment wears the landform shading: the burn that
+/// leaves the western fell and meets the sea beside Kettle Reach. This is the
+/// last land cell of its channel on the kernel's drainage lattice.
+pub const REACH_BURN: (f64, f64) = (0., 0.);
+
+/// How strongly a vertex shows each landform, all 0..1. Read from the
+/// kernel's own height field and stream network, never invented.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Form {
+    /// Stands above its surroundings: a spur, shoulder or divide.
+    pub ridge: f32,
+    /// Lies below its surroundings: a gully or the foot of a slope.
+    pub gully: f32,
+    /// Beside the stream itself.
+    pub bank: f32,
+    /// Steep ground.
+    pub steep: f32,
+}
+
+/// Radii of the two rings a point's height is compared against: the near one
+/// finds gully lines and crests, the far one whole valleys and spurs.
+const RING_NEAR: f64 = 80.;
+const RING_FAR: f64 = 240.;
+
+/// One stream's catchment: where it lies and where its water runs. Inside it
+/// the ground is tinted by landform so the valley and the ridges beside it
+/// read from the observer camera. Heights are never changed.
+pub struct Catchment {
+    /// 1 inside the catchment and one drainage cell beyond its divide, on the
+    /// wetness lattice; bilinear sampling fades it out over the next cell.
+    mask: Wetness,
+    /// The drawn stream as short segments, following `streams::course`.
+    course: Vec<[(f64, f64); 2]>,
+    /// Upstream ends of the drainage channels that make up that stream.
+    reaches: Vec<(f64, f64)>,
+}
+
+impl Catchment {
+    /// The catchment of the stream leaving through the drainage cell nearest
+    /// `outlet`. Empty (and so painting nothing) if that cell is sea.
+    pub fn new(d: &sim_core::geography::Drainage, outlet: (f64, f64)) -> Self {
+        let nx = ((X1 - X0) / WET_STEP) as usize + 1;
+        let ny = ((Y1 - Y0) / WET_STEP) as usize + 1;
+        let index = |x: f64, z: f64| {
+            let (i, j) = (((x - X0) / WET_STEP).round(), ((z - Y0) / WET_STEP).round());
+            (i >= 0. && j >= 0. && (i as usize) < nx && (j as usize) < ny)
+                .then(|| j as usize * nx + i as usize)
+        };
+        let mut inside = vec![false; nx * ny];
+        for (x, z) in d.catchment(outlet.0, outlet.1) {
+            if let Some(k) = index(x, z) {
+                inside[k] = true;
+            }
+        }
+        // Reach one cell past the divide so the bounding ridges are painted too.
+        let mut v = vec![0f32; nx * ny];
+        for j in 0..ny {
+            for i in 0..nx {
+                let near = (j.saturating_sub(1)..=(j + 1).min(ny - 1)).any(|b| {
+                    (i.saturating_sub(1)..=(i + 1).min(nx - 1)).any(|a| inside[b * nx + a])
+                });
+                v[j * nx + i] = f32::from(near);
+            }
+        }
+        let (mut course, mut reaches) = (vec![], vec![]);
+        for ((x, z), (u, w), cells) in d.channels() {
+            if cells < crate::streams::MIN_CELLS || !index(x, z).is_some_and(|k| inside[k]) {
+                continue;
+            }
+            const STEPS: usize = 8;
+            let at = |k: usize| crate::streams::course((x, z), (u, w), k as f64 / STEPS as f64);
+            course.extend((0..STEPS).map(|k| [at(k), at(k + 1)]));
+            reaches.push((x, z));
+        }
+        Self {
+            mask: Wetness { nx, ny, v },
+            course,
+            reaches,
+        }
+    }
+
+    /// Whether the drainage channel starting at `(x, z)` is a reach of this
+    /// catchment's drawn stream.
+    pub fn carries(&self, x: f64, z: f64) -> bool {
+        self.reaches.contains(&(x, z))
+    }
+
+    /// Metres from a point to the drawn stream.
+    fn stream_distance(&self, x: f64, z: f64) -> f64 {
+        let mut best = f64::INFINITY;
+        for [(ax, az), (bx, bz)] in &self.course {
+            let (vx, vz) = (bx - ax, bz - az);
+            let t = (((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz).max(1e-9)).clamp(0., 1.);
+            best = best.min((x - ax - vx * t).hypot(z - az - vz * t));
+        }
+        best
+    }
+
+    /// The landform at a point, from the kernel's height field. Nothing below
+    /// 3 m (the shore keeps its own colours), nothing outside the catchment,
+    /// and only the stream bank on ground people have levelled.
+    pub fn form(&self, g: &sim_core::geography::ground::Ground, x: f64, z: f64) -> Form {
+        let m = self.mask.at(x, z);
+        if m <= 0. {
+            return Form::default();
+        }
+        let h = g.height(x, z);
+        if h < 3. {
+            return Form::default();
+        }
+        let ring = |r: f64| {
+            let d = r * std::f64::consts::FRAC_1_SQRT_2;
+            [
+                (r, 0.),
+                (d, d),
+                (0., r),
+                (-d, d),
+                (-r, 0.),
+                (-d, -d),
+                (0., -r),
+                (d, -d),
+            ]
+            .map(|(a, b)| g.height(x + a, z + b))
+        };
+        let (near, far) = (ring(RING_NEAR), ring(RING_FAR));
+        let mean = |r: &[f64; 8]| r.iter().sum::<f64>() / 8.;
+        // Metres above (+) or below (-) the surroundings, the fine scale
+        // weighted up because its differences are smaller.
+        let stand = (h - mean(&far)) / 6. + (h - mean(&near)) / 2.;
+        let slope = (near[0] - near[4]).hypot(near[2] - near[6]) / (2. * RING_NEAR);
+        let gap = g.gap(x, z);
+        let open = smooth(30., 150., gap) * m;
+        Form {
+            ridge: (smooth(0.4, 3., stand) * open) as f32,
+            gully: (smooth(0.4, 3., -stand) * open) as f32,
+            bank: ((1. - smooth(15., 75., self.stream_distance(x, z))) * smooth(0., 30., gap) * m)
+                as f32,
+            steep: (smooth(0.14, 0.45, slope) * open) as f32,
+        }
+    }
+
+    /// The form of every land vertex of the coarse mesh that has one, as
+    /// (vertex index, form). Only the catchment's own rows and columns are
+    /// visited, so the rest of the island costs nothing.
+    fn forms(
+        &self,
+        g: &sim_core::geography::ground::Ground,
+        nx: usize,
+        land: &[bool],
+    ) -> Vec<(u32, Form)> {
+        let ny = land.len() / nx;
+        let (mut lo, mut hi) = ((usize::MAX, usize::MAX), (0, 0));
+        for (k, v) in self.mask.v.iter().enumerate() {
+            if *v > 0. {
+                let (i, j) = (k % self.mask.nx, k / self.mask.nx);
+                lo = (lo.0.min(i), lo.1.min(j));
+                hi = (hi.0.max(i), hi.1.max(j));
+            }
+        }
+        if lo.0 == usize::MAX {
+            return vec![];
+        }
+        // One wetness cell of margin for the bilinear fade, in mesh cells.
+        let per = (WET_STEP / CELL) as usize;
+        let span =
+            |a: usize, b: usize, n: usize| (a.saturating_sub(1) * per, ((b + 1) * per).min(n - 1));
+        let (i0, i1) = span(lo.0, hi.0, nx);
+        let (j0, j1) = span(lo.1, hi.1, ny);
+        (j0..=j1)
+            .into_par_iter()
+            .flat_map_iter(|j| {
+                (i0..=i1).filter_map(move |i| {
+                    let k = j * nx + i;
+                    if !land[k] {
+                        return None;
+                    }
+                    let f = self.form(g, X0 + i as f64 * CELL, Y0 + j as f64 * CELL);
+                    (f != Form::default()).then_some((k as u32, f))
+                })
+            })
+            .collect()
+    }
+}
+
+/// Tint one ground colour (linear RGB) by its landform: steep ground a little
+/// darker, gullies toward damp moss, ridges toward dry pale grass, and the
+/// stream's banks darkest and greenest so the water's line carries uphill.
+fn tint(c: [f32; 3], f: &Form) -> [f32; 3] {
+    let to = |c: [f32; 3], target: u32, t: f32| {
+        let k = rgb(color(target).to_linear());
+        [0, 1, 2].map(|i| c[i] + (k[i] - c[i]) * t)
+    };
+    let c = c.map(|v| v * (1. - 0.22 * f.steep));
+    let c = to(c, crate::style::GULLY, 0.5 * f.gully);
+    let c = to(c, crate::style::RIDGE, 0.55 * f.ridge);
+    to(c, crate::style::STREAM_BANK, 0.85 * f.bank)
+}
+
 /// A vertex's colour split so the season can repaint it: `rest` is all of it
 /// except the heath, `heath` the weight the heath colour of the day adds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -533,6 +741,8 @@ struct Layer {
     tone: Vec<Tone>,
     near: Vec<f32>,
     land: Vec<bool>,
+    /// Landform tints of the vertices that have one, by vertex index.
+    forms: Vec<(u32, Form)>,
 }
 
 impl GroundPaint {
@@ -564,24 +774,31 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
     let sheet = [w.red, w.green, w.blue];
     // Only the heath follows the season; peat, rock, shingle, snow and sea
     // are in each vertex's fixed `rest`.
-    let tint = rgb(heath(p.day));
+    let heath_now = rgb(heath(p.day));
     for layer in &p.layers {
+        let pixel = |i: usize, form: Option<&Form>| {
+            let (f, n) = (layer.tone[i].on(heath_now), layer.near[i]);
+            let a = if layer.land[i] { w.alpha } else { 0. };
+            // Beside a settlement the ground meets the plate's grass.
+            let mut v = [0, 1, 2].map(|k| f[k] + (want[k] - f[k]) * n);
+            if let Some(form) = form {
+                v = tint(v, form);
+            }
+            let mut c = [0.; 4];
+            for k in 0..3 {
+                c[k] = v[k] * (1. - a) + sheet[k] * a;
+            }
+            c[3] = 1.;
+            c
+        };
         // Every vertex is independent; `collect` keeps index order.
-        let col: Vec<[f32; 4]> = (0..layer.tone.len())
+        let mut col: Vec<[f32; 4]> = (0..layer.tone.len())
             .into_par_iter()
-            .map(|i| {
-                let (f, n) = (layer.tone[i].on(tint), layer.near[i]);
-                let a = if layer.land[i] { w.alpha } else { 0. };
-                let mut c = [0.; 4];
-                for k in 0..3 {
-                    // Beside a settlement the ground meets the plate's grass.
-                    let v = f[k] + (want[k] - f[k]) * n;
-                    c[k] = v * (1. - a) + sheet[k] * a;
-                }
-                c[3] = 1.;
-                c
-            })
+            .map(|i| pixel(i, None))
             .collect();
+        for (i, form) in &layer.forms {
+            col[*i as usize] = pixel(*i as usize, Some(form));
+        }
         if let Some(m) = meshes.get_mut(&layer.mesh) {
             m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
         }
@@ -880,6 +1097,43 @@ mod tests {
         }
     }
 
+    #[test]
+    fn catchment_reach_burn_valley_and_spur_read_apart() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let ground = sim_core::geography::ground::Ground::new(42, &sim.state().data);
+        let burn = Catchment::new(sim.drainage(), REACH_BURN);
+        // The stream is drawn from the fell to the last land cell.
+        assert!(burn.carries(-1000., -1200.) && burn.carries(0., 0.));
+        // North of the village the kernel's valley floor lies near x = -40
+        // and the spur east of it near x = 160 (both at z = -240).
+        let (floor, spur) = (
+            burn.form(&ground, -40., -240.),
+            burn.form(&ground, 160., -240.),
+        );
+        assert!(floor.gully > 0.6 && floor.ridge == 0., "{floor:?}");
+        assert!(spur.ridge > 0.6 && spur.gully == 0., "{spur:?}");
+        assert!(ground.height(-40., -240.) < ground.height(160., -240.));
+        // On the same heath the two end up clearly apart in lightness.
+        let heath = rgb(heath(JANUARY));
+        let light = |f: &Form| {
+            let [r, g, b] = tint(heath, f);
+            Oklcha::from(Color::linear_rgb(r, g, b)).lightness
+        };
+        assert!(light(&spur) - light(&floor) > 0.12, "{floor:?} {spur:?}");
+        // The banks follow the drawn stream and nothing else.
+        let (mx, mz) = crate::streams::course((0., -400.), (0., -200.), 0.5);
+        assert!(burn.form(&ground, mx, mz).bank > 0.9);
+        assert_eq!(burn.form(&ground, mx + 200., mz).bank, 0.);
+        // Shore, levelled village ground and Lantern Bay are left alone.
+        assert_eq!(burn.form(&ground, 0., 240.), Form::default());
+        let street = burn.form(&ground, 280., 80.);
+        assert_eq!((street.ridge, street.gully, street.steep), (0., 0., 0.));
+        assert_eq!(burn.form(&ground, 20260., -400.), Form::default());
+        // Shading is colour only: the surface everything stands on is the
+        // same function as before, so nothing here can move it.
+        assert_eq!(tint(heath, &Form::default()), heath);
+    }
+
     const JULY: u32 = 196;
     const OCTOBER: u32 = 288;
     const JANUARY: u32 = 15;
@@ -1049,7 +1303,9 @@ pub fn build(
     let cuts = patches_with_edges(ground, |i, j| heights[j * nx + i]);
     let holes: Vec<(usize, usize, usize, usize)> =
         cuts.iter().map(|p| (p.i0, p.i1, p.j0, p.j1)).collect();
-    let wetness = Wetness::from_drainage(&feed.view.drainage);
+    let catchment = Catchment::new(&feed.view.drainage, REACH_BURN);
+    let mut wetness = Wetness::from_drainage(&feed.view.drainage);
+    wetness.dry(&catchment.mask.v);
     let Painted {
         pos,
         tone,
@@ -1101,11 +1357,13 @@ pub fn build(
         perceptual_roughness: 0.92,
         ..default()
     });
+    let forms = catchment.forms(ground, nx, &land);
     let mut layers = vec![Layer {
         mesh: handle.clone(),
         tone,
         near,
         land,
+        forms,
     }];
     for p in &cuts {
         let (w, d) = (p.na + 1, p.nb + 1);
@@ -1171,6 +1429,7 @@ pub fn build(
             tone,
             near,
             land,
+            forms: vec![],
         });
     }
     commands.insert_resource(HillsideGround {
@@ -1202,6 +1461,25 @@ pub struct HillsideGround {
 }
 
 impl HillsideGround {
+    /// Height of the drawn coarse mesh at a point: the plane of the terrain
+    /// triangle over it, which between vertices differs from `surface`.
+    pub fn height(&self, x: f64, z: f64) -> f64 {
+        let rows = self.heights.len() / self.columns;
+        let (fx, fz) = (
+            ((x - X0) / CELL).clamp(0., (self.columns - 1) as f64 - 1e-9),
+            ((z - Y0) / CELL).clamp(0., (rows - 1) as f64 - 1e-9),
+        );
+        let (i, j) = (fx as usize, fz as usize);
+        let (x, z) = (fx - i as f64, fz - j as f64);
+        let [ha, hb, hc, hd] = [0, 1, self.columns, self.columns + 1]
+            .map(|offset| self.heights[j * self.columns + i + offset]);
+        if x + z > 1. {
+            hd + (hc - hd) * (1. - x) + (hb - hd) * (1. - z)
+        } else {
+            ha + (hb - ha) * x + (hc - ha) * z
+        }
+    }
+
     /// Cut the polygon at the terrain triangle boundaries before projecting
     /// it. Sampling only the centre or edges can bridge a dip or clip a crest.
     pub fn pave(&self, polygon: &[DVec2], lift: f32, positions: &mut Vec<[f32; 3]>) {

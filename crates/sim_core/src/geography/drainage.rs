@@ -100,6 +100,38 @@ impl Drainage {
             .filter_map(|(i, &d)| (d >= 150).then(|| point(i)))
     }
 
+    /// Centres of the land cells whose water leaves through the cell nearest
+    /// `(x, y)`, that cell included: one stream's whole catchment on the
+    /// drainage lattice. Empty when the point is off the map or in the sea.
+    pub fn catchment(&self, x: f64, y: f64) -> Vec<(f64, f64)> {
+        let (cx, cy) = (((x + 11000.) / STEP).round(), ((y + 13000.) / STEP).round());
+        if cx < 0. || cy < 0. || cx >= W as f64 || cy >= H as f64 {
+            return vec![];
+        }
+        let outlet = cy as usize * W + cx as usize;
+        if self.downstream[outlet] == outlet {
+            return vec![];
+        }
+        (0..W * H)
+            .filter(|&start| {
+                let mut i = start;
+                // Every land cell reaches the sea in fewer steps than there are cells.
+                for _ in 0..W * H {
+                    if i == outlet {
+                        return true;
+                    }
+                    let next = self.downstream[i];
+                    if next == i || next == usize::MAX {
+                        return false;
+                    }
+                    i = next;
+                }
+                false
+            })
+            .map(point)
+            .collect()
+    }
+
     // Snap to the strongest local drainage within two cells of the surveyed spring.
     pub fn catchment_ha(&self, site: &Landmark) -> u32 {
         let x = ((site.x + 11000.) / STEP).round() as usize;

@@ -307,7 +307,7 @@ fn main() {
                 landmark::build,
                 props::build,
                 props::build_apron,
-                streams::build,
+                streams::build.after(terrain::build),
                 water::build,
                 terrain::build_roads.after(build_roads),
                 wild::build,
