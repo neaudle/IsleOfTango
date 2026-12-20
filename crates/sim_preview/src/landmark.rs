@@ -464,7 +464,8 @@ pub fn build(
         let foot = p.with_y(crate::terrain::surface(ground, p.x as f64, p.z as f64).max(0.) as f32);
         let part = || Part {
             room: j,
-            roof: true,
+            // The mast stands outside: opening a nearby roof must not hide it.
+            roof: false,
             wall: false,
         };
         let mast = 13.;
