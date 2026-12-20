@@ -93,4 +93,4 @@ Only the heath changes with the season. Its colour moves between the keyframes i
 
 - Terrain colour and ground detail live in `terrain.rs`. Water and surf use `water.rs` and `water.wgsl`, with wind from simulation weather.
 - `scene.rs` builds the exterior kit and pictogram signs. `props.rs` places quay equipment such as bollards, crates, nets, and floats. `infra.rs` adds utility poles and street lighting.
-- The [feature inventory](FEATURES.md) lists implemented preview behavior. The [handoff](../HANDOFF.md) tracks current visual issues. The original visual audit, requirements ledger, and debug timings are preserved in `git show 3e55142:docs/VISUAL.md`.
+- The [feature inventory](FEATURES.md) lists implemented preview behavior. For open visual issues and their checks, follow the [handoff](../HANDOFF.md) to the Runner. The original visual audit, requirements ledger, and debug timings are preserved in `git show 3e55142:docs/VISUAL.md`.
