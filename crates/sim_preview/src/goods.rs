@@ -154,15 +154,26 @@ enum DishShape {
     Plain,
 }
 
-/// The dish shapes for a menu, in menu order with repeats removed. Meals that
+// Display specialties first so they are visible on partially stocked counters.
+const COUNTER_SPECIALTIES: &[&str] = &[
+    "beet-green-frittata",
+    "beet-shellfish-pilaf",
+    "brine-pickled-roots",
+];
+
+/// The unique dish shapes for a menu, with specialties ahead of other dishes. Meals that
 /// share a model show it once; a meal with no model, or a menu with no meals
 /// at all, falls back to the plain cylinder so stock still shows.
 fn menu_shapes(meals: &[String]) -> Vec<DishShape> {
     let mut shapes = Vec::new();
-    for key in meals {
+    let specialties = COUNTER_SPECIALTIES
+        .iter()
+        .filter(|key| meals.iter().any(|meal| meal == **key))
+        .copied();
+    for key in specialties.chain(meals.iter().map(String::as_str)) {
         let shape = MEAL_MODELS
             .iter()
-            .position(|m| m.meals.contains(&key.as_str()))
+            .position(|m| m.meals.contains(&key))
             .map_or(DishShape::Plain, DishShape::Model);
         if !shapes.contains(&shape) {
             shapes.push(shape);
@@ -292,4 +303,33 @@ fn counter_shapes_follow_the_menu_and_fall_back_to_plain() {
             == vec![at("meal_pie"), DishShape::Plain]
     );
     assert!(menu_shapes(&[]) == vec![DishShape::Plain]);
+}
+
+#[test]
+fn counter_specialties_are_visible_before_the_counter_fills() {
+    let feed = Feed::at(42, 0);
+    for (service, expected) in [
+        ("reach-main", &["meal_frittata.glb", "meal_pilaf.glb"][..]),
+        ("light-main", &["meal_pickles.glb"][..]),
+    ] {
+        let menu = &feed
+            .data
+            .objects
+            .iter()
+            .find(|o| o.key == service)
+            .unwrap()
+            .meals;
+        let shapes = menu_shapes(menu);
+        for (shape, file) in shapes.iter().zip(expected) {
+            let DishShape::Model(index) = shape else {
+                panic!("{service} should display {file}");
+            };
+            assert!(
+                MEAL_MODELS[*index]
+                    .path
+                    .ends_with(&format!("{file}#Scene0"))
+            );
+        }
+        assert!(shapes.len() >= expected.len());
+    }
 }
