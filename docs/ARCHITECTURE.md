@@ -205,28 +205,28 @@ Individual objects and household chores have their own modules. Details: [OBJECT
 
 ## How residents decide (decision core)
 
-All choice goes through `crates/sim_core/src/decide.rs`; nothing else scores options.
+Start in [decide.rs](../crates/sim_core/src/decide.rs). Think of the choice
+as four steps:
 
-1. `Sim::choose(i)` builds a `Ctx` (body, hour, `Needs`, the counter they would eat at).
-   A workshop job in hand or a queued `agent.plan` is a standing order and is returned unweighed.
-2. Every `Provider` in `PROVIDERS` offers options through `Offers::add(need, act, to, score, peer)`:
-   `Body`, `Shift`, `Haulage`, `Repose`, `Leisure`, `Festival`, `Company`, `Errands`, `Chores`.
-   Chores, errands and talk put forward up to three options each.
-3. Every `Bias` in `BIASES` returns a nudge per option, written on the option's `Reason` by name:
-   `Urgency` (needs), `Temperament` (personality), `Bonds` (relationships), `Memory`,
-   `Commitment` (the held `Intention`), `Agenda` (the next `Step` of the small plan).
-4. Illness and the wind bulletin are constraints with the last word; they sign their changes too.
-5. The best option is taken. `Plan.why: Reason` rides on the `utility/choose` event;
-   `Sim::intend` updates `agent.intention`, `agent.agenda` and `agent.interruptions`.
+1. **Finish what already has a claim on the resident.** A valid queued step
+   or ongoing job can take priority without being scored again. A worker
+   with a workshop job in hand is one example.
+2. **Offer things they could do now.** A `Provider` adds an option and its
+   starting score through `Offers::add`. The chooser also asks specific
+   systems, such as lost-and-found, whether they have something to do.
+3. **Adjust the scores.** A `Bias` changes how appealing an option is.
+   Hunger, personality, friendship and an existing plan can all matter.
+   Named adjustments are recorded in the option's `Reason`.
+4. **Choose, then check again before starting.** The weather can change
+   which plan wins. When the simulation starts the action, it checks that
+   the person can still go there or use the thing they need. Two people can
+   choose the same empty seat, but they can't both reserve it.
 
-Scoring lives with its provider: talk partners in `decide.rs` (`talk_partners`), errands in
-`decide/outings.rs`, chores in `decide/housework.rs`, the feast in the `Festival` provider.
-Friendship and rifts are weighed only by the `Bonds` bias, never by a provider.
-Still outside the core: `leisure_offer`/`leisure_appeal` (skills.rs), `order_offer` (supply.rs),
-`material_request` (production.rs); Food, Sleep and Purpose do not use the `Needs` curves yet.
-
-To add behaviour, add a `Provider` or a `Bias` and list it in the registry. Read a choice back with
-`Sim::why(i)`, `Sim::needs(i)`, or `Reason::explain()` on the event's plan.
+To change an activity, look for the code that offers it. To change a factor
+that makes several activities more or less appealing, look at `BIASES`.
+Don't add a second place that guesses why someone chose something. Use
+`Sim::why(i)` or the `utility/choose` event to read the reason the simulation
+recorded.
 
 ## Social fabric (sim_core/src/fabric.rs)
 
