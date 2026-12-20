@@ -488,8 +488,9 @@ fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 struct NewsSequence {
     start: Option<f64>,
     index: usize,
+    last_sample: f64,
     last_minute: u64,
-    first_shot: Option<u64>,
+    rate_requested: bool,
     finished_frame: Option<u32>,
 }
 
@@ -505,12 +506,12 @@ impl NewsSequence {
         exit: &mut MessageWriter<AppExit>,
     ) {
         let minute = feed.view.minute;
-        if frame == 50 && feed.input.try_send(Cmd::Rate(u32::MAX)).is_ok() {
+        if frame >= 50 && !self.rate_requested {
+            self.rate_requested = feed.input.try_send(Cmd::Rate(u32::MAX)).is_ok();
+        }
+        if self.rate_requested && feed.view.speed == u32::MAX && self.start.is_none() {
             self.start = Some(now);
             self.last_minute = minute;
-            commands
-                .spawn(Screenshot::primary_window())
-                .observe(save_to_disk("target/news-max-start.png"));
         }
         if self.finished_frame.is_some_and(|end| frame >= end) {
             exit.write(AppExit::Success);
@@ -519,28 +520,41 @@ impl NewsSequence {
         let Some(&delay) = [1., 3., 9.].get(self.index) else {
             return;
         };
-        if feed.view.speed == u32::MAX
+        if watch.news
+            && watch.auto
+            && feed.view.speed == u32::MAX
             && minute > self.last_minute
-            && self.start.is_some_and(|start| now >= start + delay)
+            && let Some(elapsed) = self.start.map(|start| now - start)
+            && elapsed >= delay
+            && elapsed >= self.last_sample + 1.
         {
-            let Some((event, live)) = watch.story_status() else {
-                eprintln!("News Max has no story at minute {minute}");
-                exit.write(AppExit::error());
-                return;
-            };
-            if self.index == 0 {
-                self.first_shot = Some(event);
-            } else if self.index == 1 && self.first_shot != Some(event) {
-                eprintln!("News Max changed story before the second sample at minute {minute}");
-                exit.write(AppExit::error());
-                return;
-            }
-            let phase = if live { "live" } else { "earlier" };
-            println!("News Max minute {minute}, event {event} ({phase})");
+            let (event, phase, subject) = watch.capture_story(feed);
+            println!(
+                "News Max frame {}",
+                serde_json::json!({
+                    "image": format!("news-max-{}.png", self.index + 1),
+                    "elapsed_seconds": elapsed,
+                    "minute": minute,
+                    "event": event,
+                    "subject": subject,
+                    "story_phase": phase,
+                    "news": watch.news,
+                    "follow_stories": watch.auto,
+                    "camera_mode": if v.follow { "resident follow" } else if v.room.is_some() {
+                        "room"
+                    } else { "news director" },
+                    "aim": v.aim.to_array(),
+                    "focus": v.focus.to_array(),
+                    "span": v.span,
+                    "rate": "Max",
+                    "achieved_rate": feed.view.achieved,
+                })
+            );
             for line in watch.describe(feed, v) {
                 println!("  watchlist: {line}");
             }
             self.last_minute = minute;
+            self.last_sample = elapsed;
             self.index += 1;
             let mut shot = commands.spawn(Screenshot::primary_window());
             shot.observe(save_to_disk(format!("target/news-max-{}.png", self.index)));

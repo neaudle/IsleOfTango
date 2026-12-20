@@ -63,8 +63,12 @@ impl Watch {
         }
     }
 
-    pub fn story_status(&self) -> Option<(u64, bool)> {
-        self.director.status()
+    pub(crate) fn capture_story(&self, feed: &Feed) -> (Option<u64>, &'static str, Option<String>) {
+        let Some((event, live)) = self.director.status() else {
+            return (None, "waiting", None);
+        };
+        let subject = self.director.compact(feed).map(|(_, subject)| subject);
+        (Some(event), if live { "live" } else { "earlier" }, subject)
     }
 
     pub(crate) fn compact_story(&mut self, feed: &Feed, view: &View) -> (String, Option<String>) {

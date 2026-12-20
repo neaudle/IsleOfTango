@@ -8,8 +8,13 @@ own --capture-* flags. Output is a half-size PNG per scene plus a verdict line:
 a missing file, a panic in the log, or an almost uniform viewport is
 reported as FAIL and the script exits non-zero. Appearance is still judged by
 looking at the images; this only catches missing assets and rendering failures.
+
+Run with the news-follow-max scene to sample seed 42 from minute 5100 in one
+live window, starting the clock when Max is observed. The three full-size
+frames and the .camera.json sidecar record the samples at or after 1, 3 and
+9 wall-clock seconds. Use those same outputs to review the News camera.
 """
-import json, subprocess, sys, os, pathlib
+import json, math, subprocess, sys, os, pathlib
 
 MAC_PYTHONS = ("/opt/homebrew/bin/python3", "/usr/local/bin/python3")
 
@@ -215,6 +220,23 @@ def camera_scene(fields):
     return seed, minute, ["--capture-town", str(x), str(z), str(span)], "town.png"
 
 
+def news_max_metadata(stdout, sequence):
+    prefix = "News Max frame "
+    samples = [json.loads(line[len(prefix):]) for line in stdout.splitlines()
+               if line.startswith(prefix)]
+    if [sample["image"] for sample in samples] != [frame.name for frame in sequence]:
+        raise ValueError("incomplete or misordered News Max metadata")
+    minute, elapsed = -1, 0
+    for sample, offset in zip(samples, (1, 3, 9)):
+        if (not math.isfinite(sample["elapsed_seconds"]) or sample["minute"] <= minute
+                or sample["elapsed_seconds"] < max(offset, elapsed + 1)
+                or sample["rate"] != "Max" or sample["news"] is not True
+                or sample["follow_stories"] is not True or sample["camera_mode"] != "news director"):
+            raise ValueError("invalid News Max sampling state")
+        minute, elapsed = sample["minute"], sample["elapsed_seconds"]
+    return samples
+
+
 def main():
     args = sys.argv[1:]
     if "-h" in args or "--help" in args:
@@ -250,7 +272,7 @@ def main():
         src = pathlib.Path("target") / produced
         src.unlink(missing_ok=True)
         sequence = (
-            [pathlib.Path("target") / f"news-max-{frame}.png" for frame in ("start", 1, 2, 3)]
+            [pathlib.Path("target") / f"news-max-{frame}.png" for frame in (1, 2, 3)]
             if "--news-max" in extra else []
         )
         for frame in sequence:
@@ -275,16 +297,22 @@ def main():
             verdict = scene_verdict(im)
             im.resize((im.width // 2, im.height // 2), Image.LANCZOS).save(pathlib.Path(out) / f"{name}.png", optimize=True)
         if verdict == "ok":
-            for frame in sequence:
-                with Image.open(frame) as image:
-                    image.resize((image.width // 2, image.height // 2), Image.LANCZOS).save(
-                        pathlib.Path(out) / frame.name, optimize=True
-                    )
-            for line in r.stdout.splitlines():
-                if line.startswith("News Max minute "):
-                    print(line)
-            sidecar.write_text(json.dumps({"scene": name, "seed": seed, "minute": minute, "argv": extra}) + chr(10),
-                               encoding="utf-8")
+            metadata = {"scene": name, "seed": seed, "minute": minute, "argv": extra}
+            if sequence:
+                try:
+                    metadata["samples"] = news_max_metadata(r.stdout, sequence)
+                    metadata["sample_directory"] = name
+                    sample_dir = pathlib.Path(out) / name
+                    sample_dir.mkdir(exist_ok=True)
+                    for frame in sequence:
+                        with Image.open(frame) as image:
+                            if scene_verdict(image.convert("RGB")) != "ok":
+                                raise ValueError(f"blank viewport in {frame.name}")
+                            image.save(sample_dir / frame.name)
+                except (ValueError, KeyError, OSError) as error:
+                    verdict = f"FAIL ({error})"
+            if verdict == "ok":
+                sidecar.write_text(json.dumps(metadata) + chr(10), encoding="utf-8")
         bad += verdict != "ok"
         print(f"{name:10s} seed {seed} minute {minute}: {verdict}")
     sys.exit(1 if bad else 0)

@@ -64,6 +64,29 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(cape[2][3:], bay[2][3:])
         self.assertIn("--force-wind", cape[2])
 
+    def test_news_max_sequence_requires_bounded_ordered_live_samples(self):
+        sequence = [Path(f"news-max-{index}.png") for index in (1, 2, 3)]
+        samples = [
+            {"image": frame.name, "minute": minute, "elapsed_seconds": elapsed,
+             "event": event, "subject": "Harbor", "story_phase": "earlier",
+             "news": True, "follow_stories": True, "camera_mode": "news director",
+             "rate": "Max"}
+            for frame, minute, elapsed, event in zip(sequence, (5200, 5260, 5500),
+                                                      (1.1, 3.2, 9.4), (42, 42, 57))
+        ]
+
+        def parse(frames):
+            log = "\n".join("News Max frame " + json.dumps(frame) for frame in frames)
+            return capture["news_max_metadata"](log, sequence)
+
+        self.assertEqual(parse(samples), samples)
+        for invalid in (samples[:2], samples + samples[:1],
+                        [samples[0], dict(samples[1], minute=5200), samples[2]],
+                        [samples[0], dict(samples[1], elapsed_seconds=2), samples[2]],
+                        [samples[0], dict(samples[1], rate="500×"), samples[2]]):
+            with self.assertRaises(ValueError):
+                parse(invalid)
+
     def test_custom_view_passes_exact_coordinates_and_records_them(self):
         with tempfile.TemporaryDirectory() as root:
             previous = os.getcwd()
