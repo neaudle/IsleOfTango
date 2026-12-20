@@ -124,6 +124,13 @@ SCENES = {
     # `village` shows the same stream's lower reach closer in, and `bay` is the
     # unshaded control.
     "reach-valley": (42, 5100, ["--capture-town", "-300", "-500", "3600"], "town.png"),
+    # The island's biggest waterfall (`falls::sites`, crates/sim_preview/src/falls.rs)
+    # from downstream: close up, then at normal play zoom. `--print-falls`
+    # lists every falls and cascade with its position; `--capture-falls N SPAN`
+    # frames the Nth (or the biggest cascade step for `cascade`).
+    "falls-close": (42, 5100, ["--capture-falls", "0", "60"], "town.png"),
+    "falls": (42, 5100, ["--capture-falls", "0", "600"], "town.png"),
+    "cascade-close": (42, 5100, ["--capture-falls", "cascade", "40"], "town.png"),
     # Kettle Reach cafe at breakfast: 07:30 on day 3 (day = minute // 1440,
     # time of day = minute % 1440), so minute 3 * 1440 + 450 = 4770.
     "breakfast": (42, 3 * 1440 + 7 * 60 + 30, ["--capture-building", "cafe", "0", "26", "1.2"], "town.png"),

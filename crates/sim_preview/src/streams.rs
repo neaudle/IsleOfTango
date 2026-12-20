@@ -4,12 +4,16 @@
 //! the shared `terrain::surface`, wander a little so the 200 m lattice steps do
 //! not show, and the colour is the sea's shallow teal.
 //!
+//! Steep stretches carry waterfalls and stepped cascades (`falls`): those
+//! channels are laid in spans that stop at each lip and resume in each pool.
+//!
 //! The Kettle Reach burn (`terrain::REACH_BURN`) is drawn broader, on a pale
 //! gravel bed, so it can be followed from the fell to the sea at village
 //! distance; `terrain::Catchment` shades the valley it runs in.
 use crate::Feed;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
+use bevy::math::DVec2;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 
@@ -52,25 +56,52 @@ impl Strip {
         width: f64,
         lift: f64,
     ) {
-        let (dx, dz) = (b.0 - a.0, b.1 - a.1);
-        let len = dx.hypot(dz).max(1.);
-        let (nx, nz) = (-dz / len, dx / len);
+        let len = (b.0 - a.0).hypot(b.1 - a.1).max(1.);
         let steps = (len / 8.).ceil() as usize;
-        let base = self.pos.len() as u32;
-        let mut count: usize = 0;
-        for k in 0..=steps {
-            let (cx, cz) = course(a, b, k as f64 / steps as f64);
-            if ground(cx, cz) < 0.2 {
-                continue;
-            }
-            for s in [-1., 1.] {
-                let (px, pz) = (cx + nx * width * 0.5 * s, cz + nz * width * 0.5 * s);
-                let ph = ground(px, pz).max(0.1);
-                self.pos.push([px as f32, (ph + lift) as f32, pz as f32]);
-            }
-            count += 1;
+        let rows: Vec<_> = (0..=steps)
+            .filter_map(|k| {
+                crate::falls::row(ground, a, b, width, lift, k as f64 / steps as f64, None)
+            })
+            .collect();
+        self.join(&rows);
+    }
+
+    /// Lay a channel that carries falls or cascades: the ribbon runs to each
+    /// lip and resumes inside each pool (`falls::Reach::spans`).
+    fn lay_reach(
+        &mut self,
+        ground: &dyn Fn(f64, f64) -> f64,
+        reach: &crate::falls::Reach,
+        lift: f64,
+    ) {
+        for span in reach.spans() {
+            let rows: Vec<_> = span
+                .iter()
+                .filter_map(|&t| {
+                    crate::falls::row(
+                        ground,
+                        reach.a,
+                        reach.b,
+                        reach.width,
+                        lift,
+                        t,
+                        reach.shape(t),
+                    )
+                })
+                .collect();
+            self.join(&rows);
         }
-        for k in 0..count.saturating_sub(1) {
+    }
+
+    /// One continuous run of ribbon through `rows` (left and right edges).
+    fn join(&mut self, rows: &[[[f64; 3]; 2]]) {
+        let base = self.pos.len() as u32;
+        for r in rows {
+            for e in r {
+                self.pos.push(e.map(|v| v as f32));
+            }
+        }
+        for k in 0..rows.len().saturating_sub(1) {
             let i = base + 2 * k as u32;
             self.idx.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
         }
@@ -93,20 +124,69 @@ impl Strip {
     }
 }
 
+/// Water width of a channel gathering `cells` drainage cells (metres).
+pub fn width(cells: u32) -> f64 {
+    1.6 + (cells as f64 / 60.).sqrt().min(6.)
+}
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     feed: Res<Feed>,
     drawn: Res<crate::terrain::HillsideGround>,
 ) {
     let g = &feed.ground;
     let surface = |x: f64, z: f64| crate::terrain::surface(g, x, z);
-    // The broad stream is wide enough to cross whole terrain triangles, so it
-    // rests on whichever is higher: the true surface or the drawn mesh.
+    // Streams rest on whichever is higher: the true surface or the drawn mesh,
+    // so a ribbon never sinks under a terrain triangle and every channel, plain
+    // or falling, meets its neighbours at the same height.
     let resting = |x: f64, z: f64| surface(x, z).max(drawn.height(x, z));
     let burn = crate::terrain::Catchment::new(&feed.view.drainage, crate::terrain::REACH_BURN);
     let (mut water, mut bed) = (Strip::default(), Strip::default());
+    // Falls and cascades: found on the drawn ground along each channel that
+    // is not the broad burn, kept off roads and away from buildings.
+    let segments: Vec<crate::falls::Segment> = feed
+        .view
+        .drainage
+        .channels()
+        .filter(|&((x, y), (u, w), cells)| {
+            cells >= MIN_CELLS && !burn.carries(x, y) && !(surface(x, y) < 1. && surface(u, w) < 1.)
+        })
+        .map(|(a, b, cells)| crate::falls::Segment {
+            a,
+            b,
+            cells,
+            width: width(cells),
+        })
+        .collect();
+    let roads: Vec<(DVec2, DVec2)> = feed
+        .network
+        .routes
+        .iter()
+        .flat_map(|r| {
+            r.points
+                .windows(2)
+                .map(|w| (DVec2::new(w[0][0], w[0][1]), DVec2::new(w[1][0], w[1][1])))
+        })
+        .collect();
+    let rooms: Vec<DVec2> = feed
+        .data
+        .rooms
+        .iter()
+        .map(|r| DVec2::new(r.x, r.y))
+        .collect();
+    let clear = |p: DVec2, r: f64| {
+        rooms.iter().all(|q| q.distance(p) > r + 60.)
+            && roads.iter().all(|&(a, b)| {
+                let ab = b - a;
+                let t = ((p - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0., 1.);
+                (a + ab * t).distance(p) > r + 12.
+            })
+    };
+    let plan = crate::falls::plan(&segments, &resting, &clear);
+    let low = |x: f64, z: f64| surface(x, z).min(drawn.height(x, z));
     for ((x, y), (u, w), cells) in feed.view.drainage.channels() {
         if cells < MIN_CELLS {
             continue;
@@ -115,15 +195,36 @@ pub fn build(
         if surface(x, y) < 1. && surface(u, w) < 1. {
             continue;
         }
-        let width = 1.6 + (cells as f64 / 60.).sqrt().min(6.);
+        let width = width(cells);
         if burn.carries(x, y) {
             let width = width + BROAD_WATER;
             bed.lay(&resting, (x, y), (u, w), width + BROAD_BED, 0.3);
             water.lay(&resting, (x, y), (u, w), width, 0.6);
+        } else if let Some(reach) = plan.iter().find(|r| r.a == (x, y)) {
+            water.lay_reach(&resting, reach, crate::falls::LIFT);
         } else {
-            water.lay(&surface, (x, y), (u, w), width, 0.55);
+            water.lay(&resting, (x, y), (u, w), width, 0.55);
         }
     }
+    crate::falls::spawn(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &mut images,
+        &plan,
+        &resting,
+        &low,
+    );
+    let sites = crate::falls::sites(&plan);
+    if std::env::args().any(|a| a == "--print-falls") {
+        for (i, s) in sites.iter().enumerate() {
+            println!(
+                "falls {i}: {:?}, {:.1} m drop, pool at x {:.0} z {:.0} (height {:.0} m)",
+                s.kind, s.drop, s.pool.x, s.pool.z, s.pool.y
+            );
+        }
+    }
+    commands.insert_resource(crate::falls::Sites(sites));
     // Ponds: a flat octagon at the pool's ground height.
     for (n, (x, y)) in feed.view.drainage.pools().enumerate() {
         if n % 3 != 0 {

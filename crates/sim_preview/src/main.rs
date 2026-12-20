@@ -8,6 +8,7 @@ mod cast_data;
 mod cc0;
 mod chronicle;
 mod exterior;
+mod falls;
 mod feedback;
 mod ferry;
 mod figure;
@@ -377,6 +378,7 @@ fn main() {
             Update,
             (
                 water::update,
+                falls::flow,
                 props::move_floats,
                 wind_grass::blow,
                 infra::glow,
@@ -432,6 +434,22 @@ fn screenshot_name(seed: u64, minute: u64, taken: impl Fn(&str) -> bool) -> Stri
         .map(|n| format!("target/tango-s{seed}-m{minute}-{n}.png"))
         .find(|p| !taken(p))
         .expect("some numbered name is free")
+}
+
+/// Camera aim, span and yaw for `--capture-falls N SPAN` (N a number or
+/// `cascade`): looking up at the Nth falls site from downstream and a little to one side.
+fn falls_shot(args: &[String], sites: Option<&falls::Sites>) -> Option<(Vec3, f32, f32)> {
+    let i = args.iter().position(|a| a == "--capture-falls")?;
+    let sites = &sites?.0;
+    // `cascade` picks the biggest cascade step rather than a number.
+    let n = match args.get(i + 1)?.as_str() {
+        "cascade" => sites.iter().position(|s| s.kind == falls::Kind::Cascade)?,
+        n => n.parse().ok()?,
+    };
+    let span: f32 = args.get(i + 2)?.parse().ok()?;
+    let site = sites.get(n)?;
+    let aim = site.pool.lerp(site.face, 0.4);
+    Some((aim, span, site.dir.x.atan2(site.dir.y) + 0.55))
 }
 
 fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
@@ -531,6 +549,7 @@ fn capture(
     mut exit: MessageWriter<AppExit>,
     feed: Res<Feed>,
     socks: Query<&Transform, With<landmark::Windsock>>,
+    falls_sites: Option<Res<falls::Sites>>,
 ) {
     let args: Vec<String> = std::env::args().collect();
     *frame += 1;
@@ -1183,6 +1202,12 @@ fn capture(
     if let Some(shot) = arrival {
         town = vec![shot.aim.x, shot.aim.z, shot.span];
     }
+    // `--capture-falls N SPAN` looks up the Nth waterfall or cascade
+    // (`--print-falls` prints them, biggest falls first) from downstream.
+    let falls_shot = falls_shot(&args, falls_sites.as_deref());
+    if let Some((aim, span, _)) = falls_shot {
+        town = vec![aim.x, aim.z, span];
+    }
     if let [x, z, span] = town[..] {
         if *frame == 1 {
             v.atmosphere = true;
@@ -1201,6 +1226,16 @@ fn capture(
                 shot.apply(&mut v);
                 v.focus = v.aim;
                 v.span = shot.span;
+            }
+            if let Some((aim, span, yaw)) = falls_shot {
+                v.aim = aim;
+                v.focus = aim;
+                v.yaw = yaw;
+                v.tilt = if span < 150. { 0.42 } else { 0.7 };
+                println!(
+                    "Falls shot at x {:.0} z {:.0}, height {:.0} m, span {span}",
+                    aim.x, aim.z, aim.y
+                );
             }
         }
         if *frame == 35 {
