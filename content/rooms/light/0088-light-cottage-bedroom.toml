@@ -1,0 +1,16 @@
+key = "light-cottage-bedroom"
+name = "Assistants cottage bedroom"
+town = "light"
+building = "light-cottage"
+parent = "light-cottage"
+outdoor = false
+width = 8.0
+depth = 7.0
+portal = "door"
+door_x = 0.0
+private = true
+x = 27766.0
+y = -4240.0
+z = 0.0
+capacity = 2
+temperature = 19
