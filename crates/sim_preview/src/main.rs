@@ -25,6 +25,7 @@ mod navigation;
 mod observer;
 mod panel;
 mod pip;
+mod ports;
 mod props;
 mod roof_cutaway;
 mod room_cutaway;
@@ -1699,13 +1700,24 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             // The preview's sea slab has its surface at y = -2.7.
             at.y = -2.7;
             let progress = progress(f, a) as f32;
-            let offshore = if matches!(d.rooms[a.room].portal, sim_core::Portal::Sea) {
-                1. - progress
+            let from_sea = matches!(d.rooms[a.room].portal, sim_core::Portal::Sea);
+            let offshore = if from_sea { 1. - progress } else { progress };
+            let (port_room, sea_room) = if from_sea {
+                (a.target, a.room)
             } else {
-                progress
+                (a.room, a.target)
+            };
+            let heading = if let Some(pier) = feed.fleet.piers.room(port_room) {
+                let head = (pier.head() - Vec3::X * 7.).with_y(-2.7);
+                let end = world(d.anchor(sea_room)).with_y(-2.7);
+                let delta = if from_sea { head - end } else { end - head };
+                at = head.lerp(end, offshore);
+                delta.z.atan2(delta.x) as f64
+            } else {
+                h
             };
             at += boat::offshore_offset(a.boat.unwrap()) * offshore.powi(8);
-            return (at, Some(h), false);
+            return (at, Some(heading), false);
         }
         // Walk abreast on a shared leg, even when passengers leaving the
         // same landing have different final destinations.

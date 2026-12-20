@@ -178,7 +178,7 @@ fn seed_42_tracks_only_actual_sea_transit_in_both_directions() {
 }
 
 #[test]
-fn seed_42_pose_matches_leg_and_has_no_skiff_before_departure() {
+fn seed_42_pose_uses_wet_berth_and_has_no_skiff_before_departure() {
     use crate::bridge::Frame;
     use sim_core::{Sim, VILLAGE};
     // Find, rather than assume, a crossing: the first two residents seen on a
@@ -210,12 +210,35 @@ fn seed_42_pose_matches_leg_and_has_no_skiff_before_departure() {
         let pose = &feed.view.poses[person];
         assert_eq!(display(&feed.data, pose), (true, true));
         let t = (minute - pose.start) as f64 / (pose.end - pose.start) as f64;
-        let (expected, heading) = feed.data.leg(pose.room, pose.target).sample(t);
         let (actual, actual_heading, walking) = sample_pose(&feed, person);
-        assert!((actual.x as f64 - expected[0]).abs() < 0.01);
-        assert!((actual.z as f64 - expected[1]).abs() < 0.01);
+        let from_sea = matches!(feed.data.rooms[pose.room].portal, Portal::Sea);
+        let (land, sea) = if from_sea {
+            (pose.target, pose.room)
+        } else {
+            (pose.room, pose.target)
+        };
+        if let Some(pier) = feed.fleet.piers.room(land) {
+            let dock = pier.head() - Vec3::X * 7.;
+            let offshore = crate::world(feed.data.anchor(sea));
+            assert!(actual_heading.is_some());
+            if t == 0. && !from_sea {
+                assert!(actual.xz().distance(dock.xz()) < 0.001);
+            }
+            for i in 0..=80 {
+                let pos = dock.lerp(offshore, i as f32 / 80.);
+                let g = crate::terrain::surface(&feed.ground, pos.x as f64, pos.z as f64);
+                assert!(
+                    g < crate::water::LEVEL as f64,
+                    "skiff grounds at {pos:?}, depth {g}"
+                );
+            }
+        } else {
+            let (expected, heading) = feed.data.leg(pose.room, pose.target).sample(t);
+            assert!((actual.x as f64 - expected[0]).abs() < 0.01);
+            assert!((actual.z as f64 - expected[1]).abs() < 0.01);
+            assert_eq!(actual_heading, Some(heading));
+        }
         assert_eq!(actual.y, -2.7);
-        assert_eq!(actual_heading, Some(heading));
         assert!(!walking);
     }
 }

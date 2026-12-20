@@ -436,7 +436,7 @@ impl Feed {
     pub fn from_sim(seed: u64, mut sim: Sim, minute: u64) -> Self {
         sim.advance(minute);
         let data = Arc::new(sim.state().data.clone());
-        crate::terrain::dig_harbours(&data);
+        crate::terrain::detail_ports(&data);
         let network = sim.roads().clone();
         let mut circles = CircleCache::default();
         let view = Arc::new(Frame::read_cached(&sim, 0, &mut circles));
@@ -533,7 +533,7 @@ impl Feed {
             }
         });
         let ground = Arc::new(sim_core::geography::ground::Ground::new(seed, &data));
-        let mut fleet = crate::ferry::Fleet::default();
+        let mut fleet = crate::ferry::Fleet::new(crate::ports::Piers::new(&data, &ground));
         fleet.refresh(&data, &view);
         Self {
             fleet,

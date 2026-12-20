@@ -36,18 +36,20 @@ pub struct HarborFloat {
 /// Keep the old alternating mooring rows; move a marker seaward if explicit
 /// terrain or newer shoreline work put its original position on the beach.
 pub(crate) fn float_anchor(feed: &Feed, origin_x: f32, slot: usize) -> Option<Vec3> {
-    let x = origin_x - 130. + slot as f32 * 15.;
+    let port = feed.fleet.piers.origin(origin_x)?;
+    let x = origin_x - (if port.reach { 82. } else { 106. }) + slot as f32 * 11.;
     let side = if slot.is_multiple_of(2) { -1. } else { 1. };
     let level = crate::water::LEVEL;
     (0..=9).find_map(|offset| {
-        let z = 370. + side * (32. + 3. * offset as f32);
+        let z = 370. + side * (19. + 2.0 * offset as f32);
+        let at = port.at(Vec3::new(x, level, z));
         let wet = [(0., 0.), (1.4, 0.), (-1.4, 0.), (0., 1.4), (0., -1.4)]
             .iter()
             .all(|(dx, dz)| {
-                crate::terrain::surface(&feed.ground, f64::from(x) + dx, f64::from(z) + dz)
+                crate::terrain::surface(&feed.ground, f64::from(at.x) + dx, f64::from(at.z) + dz)
                     < f64::from(level) - 0.60
             });
-        wet.then_some(Vec3::new(x, level, z))
+        wet.then_some(at)
     })
 }
 
@@ -109,7 +111,11 @@ pub fn build(
     server: Res<AssetServer>,
 ) {
     let rgb = |c| color(c).to_linear().to_f32_array();
-    let mut s = Soup::default();
+    let decor = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.9,
+        ..default()
+    });
     for (t, town) in feed
         .data
         .settlements
@@ -118,6 +124,10 @@ pub fn build(
         .enumerate()
     {
         let ox = town.origin_x as f32;
+        let Some(port) = feed.fleet.piers.origin(ox) else {
+            continue;
+        };
+        let mut s = Soup::default();
         let deck = prop_height(town.key == "reach");
         if town.key == "reach" {
             // Keep the handles between two rails, behind the walking lane.
@@ -141,14 +151,14 @@ pub fn build(
         // Bollards and life rings along both pier edges.
         for k in 0..11 {
             for side in [-1., 1.] {
-                let p = Vec3::new(ox - 105. + k as f32 * 14., deck, 370. + side * (edge - 0.5));
+                let p = Vec3::new(ox - 88. + k as f32 * 12., deck, 370. + side * (edge - 0.5));
                 s.drum(p, 0.28, 0.65, rgb(0x2b2f35));
                 s.drum(p + Vec3::Y * 0.65, 0.36, 0.12, rgb(0x2b2f35));
             }
         }
         for k in [2usize, 6, 9] {
             let p = Vec3::new(
-                ox - 105. + k as f32 * 14. + 5.,
+                ox - 88. + k as f32 * 12. + 5.,
                 deck + 0.9,
                 370. + edge - 0.3,
             );
@@ -274,18 +284,14 @@ pub fn build(
                 ));
             }
         }
+        commands.spawn((
+            Mesh3d(meshes.add(s.mesh())),
+            MeshMaterial3d(decor.clone()),
+            Transform::from_translation(port.at(Vec3::ZERO)).with_rotation(port.rotation()),
+            NotShadowCaster,
+            NotShadowReceiver,
+        ));
     }
-    commands.spawn((
-        Mesh3d(meshes.add(s.mesh())),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            perceptual_roughness: 0.9,
-            ..default()
-        })),
-        Transform::default(),
-        NotShadowCaster,
-        NotShadowReceiver,
-    ));
 }
 
 const YARD_RACK_TOP: f32 = 0.72;

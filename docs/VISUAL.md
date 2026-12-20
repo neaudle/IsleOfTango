@@ -38,14 +38,15 @@ The `storm` scene may also take up to 1200 seconds.
 
 ### Kettle Reach and Lantern Bay harbors
 
-The old isolated rectangular cuts are now turning pockets with open
-approaches to the natural sea. Lantern Bay has a larger ferry approach;
-Kettle Reach keeps a smaller landing. Existing ferry berths, piers and
-working routes stay in place; the preview ground and water share the
-same cut. The docks use short, staggered finger floats, loosely informed by
+The working harbors are straight piers projecting from the natural shore,
+not inland basins. Kettle Reach retains a shorter work pier; Lantern Bay
+has a longer ferry pier. The same shore frame places ferry berths,
+boardwalks, lights, boats and float props. The natural ground is not cut.
+Short finger floats are loosely informed by
 [False Pass](https://commons.wikimedia.org/wiki/File:Falsepass_ak_dock-beringpacificsfds-north2009.JPG)
 and [Seldovia](https://commons.wikimedia.org/wiki/File:Harbor_at_Seldovia.jpg).
 No reference photographs are included in the game assets.
+
 
 ### Fog and camera pans
 

@@ -4,6 +4,7 @@
 //! departures while existing crossings continue.
 use crate::{
     bridge::{Feed, Frame, Pose},
+    ports::Piers,
     scene, water,
 };
 use bevy::{gltf::GltfAssetLabel, prelude::*};
@@ -40,7 +41,10 @@ const DECK: f32 = 1.85;
 const BEAM: f32 = 5.2;
 const OFFSET: f32 = 8.5;
 
-fn pier_head(d: &Content, room: usize) -> Vec3 {
+fn pier_head(d: &Content, piers: &Piers, room: usize) -> Vec3 {
+    if let Some(pier) = piers.room(room) {
+        return pier.head();
+    }
     let anchor = crate::world(d.anchor(room));
     let length = match d.rooms[room].key.as_str() {
         "bay-isle-pier" => 260.,
@@ -50,32 +54,34 @@ fn pier_head(d: &Content, room: usize) -> Vec3 {
     (anchor - Vec3::X * length).with_y(scene::deck_top())
 }
 
-// At Lantern Bay the boarding walk extends over the seaward side of
-// the basin, alongside the approach opened by terrain::basin.
-fn pier(d: &Content, room: usize) -> Vec3 {
-    let head = pier_head(d, room);
-    if d.rooms[room].key == "bay-ferry" {
-        head + Vec3::Z * 120.
+fn dock_side(piers: &Piers, room: usize) -> Vec3 {
+    if piers.room(room).is_some() {
+        Vec3::X
     } else {
-        head
+        Vec3::Z
     }
 }
 
-fn berth(d: &Content, room: usize) -> Vec3 {
-    (pier(d, room) + Vec3::Z * OFFSET).with_y(water::LEVEL)
+fn berth(d: &Content, piers: &Piers, room: usize) -> Vec3 {
+    (pier_head(d, piers, room) + dock_side(piers, room) * OFFSET).with_y(water::LEVEL)
 }
 
 // The kernel leg is a straight line through the hills. Follow the southern
 // passage cut by geography::base_relief, entering both slips from open water.
-fn lane(d: &Content, service: usize) -> Leg {
-    let a = berth(d, d.rooms[service].parent);
-    let b = berth(d, service);
-    let mut points = vec![a, a - Vec3::X * 6.];
-    if d.rooms[service].key == "bay-ferry" {
-        points.extend([
-            Vec3::new(a.x - 23., 0., 430.),
-            Vec3::new(a.x - 23., 0., 680.),
-        ]);
+fn lane(d: &Content, piers: &Piers, service: usize) -> Leg {
+    let a = berth(d, piers, d.rooms[service].parent);
+    let b = berth(d, piers, service);
+    let main_line = d.rooms[service].key == "bay-ferry";
+    let mut points = vec![
+        a,
+        a + if main_line {
+            Vec3::Z * 12.
+        } else {
+            -Vec3::X * 6.
+        },
+    ];
+    if main_line {
+        points.push(Vec3::new(a.x, 0., 850.));
         for i in 0..=40 {
             let t = i as f32 / 40.;
             points.push(Vec3::new(
@@ -84,17 +90,15 @@ fn lane(d: &Content, service: usize) -> Leg {
                 1100. + 7400. * (t * std::f32::consts::PI).sin(),
             ));
         }
-        points.extend([
-            Vec3::new(b.x - 23., 0., 680.),
-            Vec3::new(b.x - 30., 0., b.z + 28.),
-        ]);
+        points.extend([Vec3::new(b.x, 0., 850.), b + Vec3::Z * 12.]);
     } else {
         points.extend([
             Vec3::new(a.x - 120., 0., a.z + 360.),
             Vec3::new(b.x - 100., 0., b.z - 480.),
+            b - Vec3::X * 6.,
         ]);
     }
-    points.extend([b - Vec3::X * 6., b]);
+    points.push(b);
     Leg::new(
         points
             .into_iter()
@@ -111,10 +115,11 @@ pub struct Sailing {
     // Distance through the boarding walk, reversed at the receiving dock.
     aboard: f32,
     approaching: bool,
+    dock_side: Vec3,
 }
 
 impl Sailing {
-    fn new(id: Crossing, lane: &Leg, now: f64) -> Self {
+    fn new(id: Crossing, lane: &Leg, now: f64, piers: &Piers) -> Self {
         let duration = (id.end - id.start) as f64;
         let elapsed = now - id.start as f64;
         let dwell = 1_f64.min(duration / 3.);
@@ -137,6 +142,7 @@ impl Sailing {
             hull: Transform::from_translation(crate::world(point))
                 .with_rotation(Quat::from_rotation_y(yaw)),
             approaching: false,
+            dock_side: dock_side(piers, if progress == 1. { id.to } else { id.from }),
             aboard: (elapsed.min(duration - elapsed) / dwell).clamp(0., 1.) as f32,
         }
     }
@@ -168,13 +174,13 @@ impl Sailing {
     }
 
     fn ramp(&self) -> (Vec3, Vec3) {
-        let outer = self.deck() - Vec3::Z * (BEAM / 2.);
-        let inner =
-            (self.deck() - Vec3::Z * (OFFSET - scene::PIER_WIDTH / 2.)).with_y(scene::deck_top());
+        let outer = self.deck() - self.dock_side * (BEAM / 2.);
+        let inner = (self.deck() - self.dock_side * (OFFSET - scene::PIER_WIDTH / 2.))
+            .with_y(scene::deck_top());
         (inner, outer)
     }
 
-    fn rider(&self, d: &Content, rank: usize) -> (Vec3, Option<f64>, bool) {
+    fn rider(&self, d: &Content, piers: &Piers, rank: usize) -> (Vec3, Option<f64>, bool) {
         let row = rank / 4;
         let width = (self.riders.len() - row * 4).min(4);
         let side = (rank % 4) as f32 - (width - 1) as f32 * 0.5;
@@ -192,11 +198,11 @@ impl Sailing {
             } else {
                 (rank % 2) as f32 - 0.5
             };
-            let lane = Vec3::Z * column;
-            let gate = Vec3::X * column * 0.85;
+            let lane = self.dock_side * column;
+            let gate = self.dock_side.cross(Vec3::Y) * column * 0.85;
             let start = crate::world(d.anchor(room)).with_y(scene::deck_top());
-            let head = pier_head(d, room);
-            let foot = pier(d, room);
+            let head = pier_head(d, piers, room);
+            let foot = head;
             let delay = (rank / 2) as f32 * 0.018;
             let t = ((self.aboard - delay) / (1. - delay)).max(0.);
             let (a, b, u) = if t < 0.8 {
@@ -231,11 +237,19 @@ impl Sailing {
 
 #[derive(Default)]
 pub struct Fleet {
+    pub(crate) piers: Piers,
     lanes: BTreeMap<usize, Leg>,
     pub live: BTreeMap<Crossing, Sailing>,
 }
 
 impl Fleet {
+    pub(crate) fn new(piers: Piers) -> Self {
+        Self {
+            piers,
+            ..Self::default()
+        }
+    }
+
     // Sample once per render frame. At high simulation speeds sampling the clock
     // again per figure would put even adjacent riders metres behind the deck.
     pub fn refresh(&mut self, d: &Content, f: &Frame) {
@@ -246,10 +260,10 @@ impl Fleet {
                 let lane = self
                     .lanes
                     .entry(id.service)
-                    .or_insert_with(|| lane(d, id.service));
+                    .or_insert_with(|| lane(d, &self.piers, id.service));
                 self.live
                     .entry(id)
-                    .or_insert_with(|| Sailing::new(id, lane, now))
+                    .or_insert_with(|| Sailing::new(id, lane, now, &self.piers))
                     .riders
                     .push(i);
             }
@@ -287,7 +301,8 @@ impl Fleet {
     }
 
     pub fn pose(&self, d: &Content, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
-        self.passenger(i).map(|(s, rank)| s.rider(d, rank))
+        self.passenger(i)
+            .map(|(s, rank)| s.rider(d, &self.piers, rank))
     }
 }
 
@@ -397,15 +412,11 @@ pub fn build(
         ));
     }
 
-    // Timber walkways reach from the authored landing rooms (or existing
-    // pier head at Lantern Bay) across the shallows to the working berth.
+    // The separate island service has its own timber landing.
+    // The two main port decks are already built by scene::setup.
     for (j, room) in feed.data.rooms.iter().enumerate() {
-        let end = pier(&feed.data, j);
+        let end = pier_head(&feed.data, &feed.fleet.piers, j);
         let (start, direction) = match room.key.as_str() {
-            "bay-ferry" => (
-                pier_head(&feed.data, j) + Vec3::Z * scene::PIER_WIDTH / 2.,
-                Vec3::Z,
-            ),
             "bay-isle-pier" | "kitt-ferry" => (
                 crate::world(feed.data.anchor(j)).with_y(scene::deck_top()),
                 Vec3::NEG_X,
@@ -515,9 +526,15 @@ mod tests {
             .enumerate()
             .filter(|(_, r)| matches!(r.portal, sim_core::Portal::Ferry))
         {
-            let path = lane(d, i);
-            assert_eq!(crate::world(path.sample(0.).0), berth(d, room.parent));
-            assert_eq!(crate::world(path.sample(1.).0), berth(d, i));
+            let path = lane(d, &feed.fleet.piers, i);
+            assert_eq!(
+                crate::world(path.sample(0.).0),
+                berth(d, &feed.fleet.piers, room.parent)
+            );
+            assert_eq!(
+                crate::world(path.sample(1.).0),
+                berth(d, &feed.fleet.piers, i)
+            );
             let steps = (path.length() / 3.).ceil() as usize;
             for j in 0..=steps {
                 let ([x, z, y], _) = path.sample(j as f64 / steps as f64);
@@ -617,7 +634,10 @@ mod tests {
         let id = s.id;
         assert_eq!(s.riders, [9, 31]);
         assert_eq!(s.dock(), Some(id.from));
-        assert_eq!(s.hull.translation, berth(&feed.data, id.from));
+        assert_eq!(
+            s.hull.translation,
+            berth(&feed.data, &feed.fleet.piers, id.from)
+        );
         let mut view = crate::View::default();
         crate::panel::follow_ferry(&mut view, feed, s);
         assert!(view.inspect && view.follow && view.ferry == Some(id));
@@ -650,8 +670,10 @@ mod tests {
                 assert_eq!(s.progress, 0.5);
                 let (state, agents) = sim.snapshot();
                 sim = Sim::restore(state, agents).unwrap();
-                let mut restored = Fleet::default();
-                restored.refresh(&sim.state().data, &Frame::read(&sim, 9));
+                let state = sim.state();
+                let ground = sim_core::geography::ground::Ground::new(state.seed, &state.data);
+                let mut restored = Fleet::new(Piers::new(&state.data, &ground));
+                restored.refresh(&state.data, &Frame::read(&sim, 9));
                 assert_eq!(restored.live[&id].hull, s.hull);
                 assert_eq!(restored.live[&id].riders, s.riders);
             }
@@ -660,7 +682,10 @@ mod tests {
         let feed = app.world().resource::<Feed>();
         let s = &feed.fleet.live[&id];
         assert_eq!(s.dock(), Some(id.to));
-        assert_eq!(s.hull.translation, berth(&feed.data, id.to));
+        assert_eq!(
+            s.hull.translation,
+            berth(&feed.data, &feed.fleet.piers, id.to)
+        );
         for i in [9, 31] {
             let (p, _, walking) = crate::sample_pose(feed, i);
             assert!(walking && p.y > s.deck().y && p.y < scene::deck_top());

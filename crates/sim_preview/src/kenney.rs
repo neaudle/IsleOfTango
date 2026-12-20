@@ -150,22 +150,37 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
         .enumerate()
     {
         let ox = town.origin_x as f32;
+        let Some(port) = feed.fleet.piers.origin(ox) else {
+            continue;
+        };
         let reach = town.key == "reach";
         let deck = crate::props::prop_height(reach);
         if reach && let Some(room) = feed.data.rooms.iter().position(|r| r.key == "reach-harbor") {
-            loading_rack(&mut commands, &server, room, crate::props::rack_base(ox));
+            loading_rack(
+                &mut commands,
+                &server,
+                room,
+                crate::props::rack_base(ox),
+                port,
+            );
         }
         for k in 0..10 {
-            let x = ox - 98. + k as f32 * 14.;
+            let x = ox - if reach { 82. } else { 98. } + k as f32 * 12.;
             let n = k + t * 31;
             // A row boat tied up on alternating sides of the pier.
             if n % 3 != 2 {
                 let side = if n % 2 == 0 { 1. } else { -1. };
                 commands.spawn((
                     SceneRoot(scene(&server, pick(&BOATS, n, 1))),
-                    Transform::from_xyz(x, sea - 0.12, 370. + side * 8.6)
-                        .with_rotation(Quat::from_rotation_y(1.45 + (n % 5) as f32 * 0.07))
-                        .with_scale(Vec3::splat(1.7)),
+                    Transform::from_translation(port.at(Vec3::new(
+                        x,
+                        sea - 0.12,
+                        370. + side * 8.6,
+                    )))
+                    .with_rotation(
+                        port.rotation() * Quat::from_rotation_y(1.45 + (n % 5) as f32 * 0.07),
+                    )
+                    .with_scale(Vec3::splat(1.7)),
                 ));
             }
             // A couple of cargo pieces on the deck, clear of the centre line.
@@ -177,12 +192,12 @@ fn harbour(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) {
                 let m = n * 2 + j;
                 commands.spawn((
                     SceneRoot(scene(&server, pick(&CARGO, m, 2))),
-                    Transform::from_xyz(
+                    Transform::from_translation(port.at(Vec3::new(
                         x + 3.5 + j as f32 * 1.3,
                         deck,
                         370. + if m % 2 == 0 { 1.9 } else { -1.9 },
-                    )
-                    .with_rotation(Quat::from_rotation_y(m as f32 * 0.9))
+                    )))
+                    .with_rotation(port.rotation() * Quat::from_rotation_y(m as f32 * 0.9))
                     .with_scale(Vec3::splat(0.75)),
                 ));
             }
@@ -198,7 +213,13 @@ struct Paddle {
     slot: usize,
 }
 
-fn loading_rack(commands: &mut Commands, server: &AssetServer, room: usize, base: Vec3) {
+fn loading_rack(
+    commands: &mut Commands,
+    server: &AssetServer,
+    room: usize,
+    base: Vec3,
+    port: crate::ports::Pier,
+) {
     for slot in 0..7 {
         let shovel = slot == 6;
         let model = if shovel {
@@ -208,7 +229,7 @@ fn loading_rack(commands: &mut Commands, server: &AssetServer, room: usize, base
         };
         let mut tool = commands.spawn((
             SceneRoot(scene(server, model)),
-            Transform::from_translation(base + Vec3::X * (slot as f32 - 3.) * 0.8)
+            Transform::from_translation(port.at(base + Vec3::X * (slot as f32 - 3.) * 0.8))
                 .with_scale(Vec3::splat(if shovel { 0.8 } else { 1. })),
         ));
         if !shovel {

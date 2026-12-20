@@ -175,113 +175,17 @@ fn detail(x: f64, z: f64, h: f64, gap: f64) -> f64 {
     (rolling * 9. + (ridged - 0.45) * 55. * hills * hills) * land * away
 }
 
-#[derive(Clone, Copy)]
-struct Harbour {
-    origin: f64,
-    ferry: bool,
-}
+static HARBOURS: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
 
-static HARBOURS: std::sync::OnceLock<Vec<Harbour>> = std::sync::OnceLock::new();
-
-/// Only the hand-placed working ports need a carved inner harbor. The
-/// terminal at Lantern Bay needs a wider approach than the Reach landing.
-pub fn dig_harbours(data: &sim_core::Content) {
+/// Refine the mesh around working waterfronts without cutting the ground.
+pub fn detail_ports(data: &sim_core::Content) {
     let _ = HARBOURS.get_or_init(|| {
         data.settlements
             .iter()
             .filter(|t| matches!(t.key.as_str(), "reach" | "bay"))
-            .map(|t| Harbour {
-                origin: t.origin_x,
-                ferry: t.key == "bay",
-            })
+            .map(|t| t.origin_x)
             .collect()
     });
-}
-
-impl Harbour {
-    /// A shore-side turning pocket open into a fairway. The fairway
-    /// follows the already-authored ferry approach and flares into the
-    /// natural sea instead of leaving a strip of grass across the mouth.
-    fn channel(self, z: f64) -> (f64, f64) {
-        if self.ferry {
-            let turn = smooth(385., 510., z);
-            (
-                -103. - 33. * turn + 6. * smooth(540., 710., z),
-                27. + 16. * smooth(400., 500., z) + 20. * smooth(560., 705., z),
-            )
-        } else {
-            let turn = smooth(373., 439., z);
-            (-104. - 28. * turn, 23. + 10. * smooth(480., 605., z))
-        }
-    }
-
-    fn cut(self, x: f64, z: f64) -> f64 {
-        let x = x - self.origin;
-        if !(-240. ..=32.).contains(&x) || !(314. ..=810.).contains(&z) {
-            return 0.;
-        }
-        // The cut tapers at the quay, but the seaward corner opens out
-        // across the entire fairway. A round shoulder is not a retaining dam.
-        let along_quay = smooth(-119., -28., x);
-        let (lo, hi, north, south) = if self.ferry {
-            (-129., -15., 343. + 7. * along_quay, 411. - 8. * along_quay)
-        } else {
-            (-119., -15., 344. + 8. * along_quay, 400. - 9. * along_quay)
-        };
-        let xp = (lo - x).max(x - hi).max(0.);
-        let zp = (north - z).max(z - south).max(0.);
-        let pocket = 1. - smooth(0., 13., xp.hypot(zp));
-        let (center, half) = self.channel(z);
-        let side = ((x - center).abs() - half).max(0.);
-        let ends = (373. - z).max(z - 790.).max(0.);
-        let fairway = 1. - smooth(0., 14., side.hypot(ends));
-        pocket.max(fairway)
-    }
-}
-
-/// Shared by ground and water; depth-weight 1 represents a fully dug berth
-/// or approach, falling to 0 across the shaped banks.
-pub fn basin(x: f64, z: f64) -> f64 {
-    HARBOURS.get().map_or(0., |harbours| {
-        harbours.iter().map(|h| h.cut(x, z)).fold(0., f64::max)
-    })
-}
-
-#[test]
-fn harbor_approaches_connect_both_basins_to_natural_water() {
-    for seed in [42, 7] {
-        let sim = sim_core::Sim::new(seed, sim_core::VILLAGE);
-        let data = &sim.state().data;
-        dig_harbours(data);
-        let ground = sim_core::geography::ground::Ground::new(seed, data);
-        for harbor in HARBOURS.get().unwrap() {
-            let level = crate::water::LEVEL as f64;
-            let (mouth, _) = harbor.channel(750.);
-            assert!(ground.height(harbor.origin + mouth, 750.) < level);
-            for z in (375..=750).step_by(5) {
-                let (x, _) = harbor.channel(z as f64);
-                for side in [-14., 0., 14.] {
-                    assert!(surface(&ground, harbor.origin + x + side, z as f64) < level - 1.);
-                }
-            }
-            // A dredge cut can lower ground, never lift the natural seabed.
-            for z in [630., 690., 750.] {
-                let (mouth, _) = harbor.channel(z);
-                let x = harbor.origin + mouth;
-                let natural = ground.height(x, z);
-                if natural < -7. {
-                    assert_eq!(surface(&ground, x, z), natural);
-                }
-            }
-            // The loading road on the quay must not become part of the inlet.
-            assert_eq!(basin(harbor.origin + 28., 370.), 0.);
-            if harbor.ferry {
-                for (x, z) in [(-107., 498.5), (-137., 526.5), (-130., 680.)] {
-                    assert!(surface(&ground, harbor.origin + x, z) < level - 1.);
-                }
-            }
-        }
-    }
 }
 
 /// A finely meshed window of ground (2.5 m cells) cut into the 40 m island
@@ -317,8 +221,7 @@ fn patches_with_edges(
     };
     origins
         .iter()
-        .map(|harbour| {
-            let ox = harbour.origin;
+        .map(|&ox| {
             let i0 = ((ox - 246. - X0) / CELL).floor() as usize;
             let i1 = ((ox + 36. - X0) / CELL).ceil() as usize;
             let j0 = ((300. - Y0) / CELL).floor() as usize;
@@ -363,11 +266,9 @@ fn patches_with_edges(
 }
 
 /// The one surface everything on the island stands on: the kernel's ground
-/// plus the preview's fine relief and the pier slips.
+/// plus the preview's fine relief. The piers build over it, not through it.
 pub fn surface(g: &sim_core::geography::ground::Ground, x: f64, z: f64) -> f64 {
     let h = g.height(x, z);
-    let b = basin(x, z);
-    let h = h + (h.min(-7.) - h) * b;
     if h < 3. {
         return h;
     }
