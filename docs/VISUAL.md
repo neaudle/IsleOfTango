@@ -36,14 +36,14 @@ The `storm` scene may also take up to 1200 seconds.
 
 `cape-surf` and `bay-surf` are a matched pair for the sea's exposure (`surf.rs`). Each rock off Storm Cape gets an exposure from how many 2 km rays from it stay over water, and the surf on it grows with that exposure, the wind speed and how directly the wind blows onshore. Breakers gather on the rocks and the shore foam between them is held back, so the gaps stay dark. Lantern Bay's enclosed bank scores less than half the cape's exposure and keeps its short broken wash.
 
-### Fog at island scale
+### Fog and camera pans
 
-At street and town zoom, distance haze still softens the far terrain. It
-fades out across the jump to island survey, where the same simulated weather
-still changes the sky, lighting, and water without dragging a bank over the
-map as the camera pans. To check: seed 42, minute 720 (fog), use
-`--capture-town 10000 -1500 34000` and `--capture-town 16000 -6800 34000`.
-Use `--capture-town 560 330 140` for a close control. Minute 900 has no fog.
+Fog still changes the sky, daylight, shadows and water. The orthographic
+camera does not apply depth haze: its distance from the ground depends
+on zoom and pan, which used to draw a grey band across the top of the
+view. To check the old failure range in the same fog: seed 42, minute 720,
+`--capture-town 560 180 1450` and `--capture-town 840 450 1450`.
+Minute 900 at the same view is a clear-weather control.
 
 ## Style guide (short)
 
@@ -58,7 +58,7 @@ the preview at different stages of development.
 - **[Materials](visual/style/shading.md)** — Use matte fur, skin and cloth (roughness 0.95, reflectance 0.25), walls, roofs and props (0.87–0.90, 0.35) and ground (0.92, 0.25). Roads and plants can reach 1.0 roughness. Use 0.35 roughness for a small eye glint. Water and lamp glass can shine. Give ground a faint procedural grain with short strokes. Avoid photographic textures. Let light and colour define edges without drawn outlines.
 - **[Model complexity](visual/style/kit-models.md)** — Build low-poly props in code or model them for the island. Recolour any kit shapes that fit. Use one to three identifying details. Budget up to 250 triangles for a typical prop, 200 for a rowing boat, 150 for a barrel and 100 for a boulder. Follow the [room budgets](visual/style/interiors.md) for furniture.
 - **Scale** — A [1.70 m adult](visual/style/proportions.md) stands 5.5 heads tall without ears. Aim for [homes](visual/style/houses.md) of 12 × 8 m with 3.2 m walls, 35° gables and 1.2 × 2.1 m doors. On existing 20 × 14 m footprints keep 3.8 m walls. Give [roads](visual/style/roads.md) 4 m of gravel plus two 0.6 m verges. Keep the [pier](visual/style/harbour.md) 4 m wide. The terrain mesh uses 40 m cells (2.5 m near harbours).
-- **[Light](visual/style/daylight-and-seasons.md)** — Start with 7,000 lux of sun and ambient brightness 520 at full day. Pair warm winter noon `#ffb47e` with blue fill `#afc6f6` and summer noon `#fff4e2` with `#b4c8f6`. Let long shadows shorten in summer. Keep the shaded side of a form at 65–75% of its lit lightness. Shift from cool dawn fill to violet at dusk. In daytime fog, bring sky and haze together at `#cdd3db` and suppress shadows. At [night](visual/style/night.md), keep the heath near 40% of noon lightness and light windows amber where someone is awake and staying put.
+- **[Light](visual/style/daylight-and-seasons.md)** — Start with 7,000 lux of sun and ambient brightness 520 at full day. Pair warm winter noon `#ffb47e` with blue fill `#afc6f6` and summer noon `#fff4e2` with `#b4c8f6`. Let long shadows shorten in summer. Keep the shaded side of a form at 65–75% of its lit lightness. Shift from cool dawn fill to violet at dusk. In daytime fog, bring the sky toward `#cdd3db`, cool the ambient light, and suppress shadows. At [night](visual/style/night.md), keep the heath near 40% of noon lightness and light windows amber where someone is awake and staying put.
 - **Naming and organisation** — Keep `*.wgsl` shaders beside their Rust modules. Record the source, licence and modifications of third-party assets in [ASSETS.md](ASSETS.md).
 
 ## Ground cover

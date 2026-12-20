@@ -3,7 +3,6 @@ use bevy::{
     asset::RenderAssetUsages,
     math::DVec2,
     mesh::{Indices, PrimitiveTopology},
-    pbr::{DistanceFog, FogFalloff},
 };
 use std::collections::{HashMap, HashSet};
 #[derive(Component)]
@@ -354,52 +353,34 @@ pub fn day_amount(minute: u64) -> f32 {
     fade(-0.13, 0.22, solar_elevation(minute))
 }
 
-/// Distance fog in a street view provides depth, but an island-wide
-/// orthographic camera turns it into a screen-relative band. At survey
-/// scale the sky, light, and water tint already communicate the weather.
-fn distance_haze_weight(span: f32) -> f32 {
-    1. - crate::style::fade(2400., 12_000., span)
-}
-
-#[test]
-fn distance_haze_fades_between_a_town_and_an_island_survey() {
-    assert_eq!(distance_haze_weight(140.), 1.);
-    assert_eq!(distance_haze_weight(2400.), 1.);
-    assert!(distance_haze_weight(6000.) < distance_haze_weight(4000.));
-    assert!(distance_haze_weight(6000.) > 0.);
-    assert_eq!(distance_haze_weight(12_000.), 0.);
-    assert_eq!(distance_haze_weight(34_000.), 0.);
-}
-
 pub fn atmosphere(
     feed: Res<Feed>,
     view: Res<View>,
     mut sun: Single<(&mut DirectionalLight, &mut Transform), With<IslandSun>>,
-    mut haze: Single<&mut DistanceFog, With<crate::pip::MainCam>>,
     mut pier_lights: Query<&mut PointLight, With<PierLight>>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut clear: ResMut<ClearColor>,
-    mut seen: Local<Option<(u64, bool, bool, u32)>>,
+    mut seen: Local<Option<(u64, bool, bool, bool, u64)>>,
 ) {
     let minute = if view.atmosphere {
         feed.view.minute
     } else {
         172 * 1440 + 660
     };
-    let foggy = view.atmosphere && feed.view.weather.fog;
-    let span = view.span.round() as u32;
+    let weather = view.atmosphere.then_some(&feed.view.weather);
     let key = (
         minute,
-        foggy,
-        view.atmosphere && feed.view.weather.precip,
-        span,
+        view.atmosphere,
+        weather.is_some_and(|w| w.fog),
+        weather.is_some_and(|w| w.precip),
+        weather.map_or(0, |w| w.wind_kmh),
     );
     if *seen == Some(key) {
         return;
     }
     *seen = Some(key);
     let elevation = solar_elevation(minute);
-    let m = crate::style::mood(elevation, view.atmosphere.then_some(&feed.view.weather));
+    let m = crate::style::mood(elevation, weather);
     let az = (minute % 1440) as f32 / 1440. * std::f32::consts::TAU;
     let direction = Vec3::new(az.sin(), elevation.max(0.025).tan(), -az.cos()).normalize();
     let (light, transform) = &mut *sun;
@@ -412,17 +393,8 @@ pub fn atmosphere(
     for mut pier in &mut pier_lights {
         pier.intensity = (1. - m.day) * 35_000.;
     }
-    // Match the moving orthographic camera boom: the subject stays clear and
-    // everything behind it steps back into the haze in layers.
-    let camera_boom = span as f32 * 0.95 + 20.;
-    let depth_haze = distance_haze_weight(span as f32);
-    haze.color = m.haze.with_alpha(depth_haze);
-    haze.directional_light_color = m.glow.with_alpha(0.5 * m.day * (1. - m.murk) * depth_haze);
-    haze.directional_light_exponent = 12.;
-    haze.falloff = FogFalloff::Linear {
-        start: camera_boom + (260. + span as f32 * 0.45) * m.reach,
-        end: camera_boom + (2600. + span as f32 * 1.3) * m.reach + 300.,
-    };
+    // Weather changes the island lighting, not the camera's depth layers.
+    // Camera-distance fog painted a band across any orthographic pan.
     clear.0 = m.sky;
 }
 
@@ -489,7 +461,6 @@ pub fn setup(
         crate::pip::MainCam,
         bevy::core_pipeline::prepass::DepthPrepass,
         bevy_egui::PrimaryEguiContext,
-        DistanceFog::default(),
         main_projection(),
         Transform::from_xyz(500., 750., 850.).looking_at(Vec3::ZERO, Vec3::Y),
     ));

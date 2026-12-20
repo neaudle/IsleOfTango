@@ -1,5 +1,5 @@
 //! The island's art direction in one place: the palette grade every flat
-//! colour passes through, and the `Mood` (sky, haze, sun, fill light, sea)
+//! colour passes through, and the `Mood` (sky, sun, fill light, sea)
 //! that the hour and the kernel's weather produce. Renderers ask here instead
 //! of mixing their own colours, so a change of direction is a change to this
 //! file.
@@ -120,13 +120,8 @@ pub fn fade(lo: f32, hi: f32, x: f32) -> f32 {
 pub struct Mood {
     /// 0 at night, 1 in full daylight.
     pub day: f32,
-    /// 0 clear, 1 fully closed in by fog or rain.
-    pub murk: f32,
+    /// Sky color after time of day and weather are applied.
     pub sky: Color,
-    /// Distance haze; paler than the sky so far land steps back in layers.
-    pub haze: Color,
-    /// Glow in the haze toward the sun.
-    pub glow: Color,
     pub sun: Color,
     pub sun_lux: f32,
     pub shadows: bool,
@@ -136,8 +131,6 @@ pub struct Mood {
     pub sea_tint: Color,
     /// How strongly the sea mirrors the sky, 0..1.
     pub sea_mirror: f32,
-    /// Scale on how far one sees before haze takes over.
-    pub reach: f32,
 }
 
 pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
@@ -163,9 +156,6 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     let mut sky = raw(0x121a34)
         .mix(&raw(0x6fb4dc), day)
         .mix(&raw(0xf0a070), low * 0.55);
-    let mut haze = raw(0x1c2748)
-        .mix(&raw(0xc4dfe8), day)
-        .mix(&raw(0xf6c39a), low * 0.7);
     let mut sun = raw(0xff9a5c).mix(&raw(0xfff4e2), high);
     let mut sun_lux = day * 8600.;
     let mut fill = raw(0x7488be)
@@ -186,7 +176,6 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         };
         let lid = raw(0x1a2030).mix(&lid, day);
         sky = sky.mix(&lid, murk * 0.9);
-        haze = haze.mix(&lid, murk);
         sun = sun.mix(&raw(0xdde6ee), murk);
         sun_lux *= 1. - 0.68 * murk;
         // Keep the overcast sky from adding noon-coloured light after dusk.
@@ -201,10 +190,7 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
     }
     Mood {
         day,
-        murk,
         sky,
-        haze,
-        glow: sun.mix(&haze, 0.35),
         sun,
         sun_lux,
         shadows: day > 0.18 && !fog,
@@ -212,13 +198,6 @@ pub fn mood(elevation: f32, w: Option<&Weather>) -> Mood {
         fill_brightness,
         sea_tint,
         sea_mirror,
-        reach: if fog {
-            0.28
-        } else if rain {
-            0.55
-        } else {
-            1.
-        },
     }
 }
 
@@ -263,7 +242,7 @@ fn weather_and_hour_move_the_light() {
     let night = mood(-0.6, None);
     let rain = mood(0.9, Some(&wet));
     assert!(noon.sun_lux > 8000. && night.sun_lux == 0.);
-    assert!(rain.sun_lux < noon.sun_lux * 0.6 && rain.reach < noon.reach);
+    assert!(rain.sun_lux < noon.sun_lux * 0.6);
     assert!(noon.sky.to_linear().blue > night.sky.to_linear().blue);
 }
 
