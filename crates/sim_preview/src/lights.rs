@@ -13,7 +13,8 @@ use sim_core::Act;
 #[derive(Component, Clone, Copy)]
 pub enum Glow {
     Occupied(usize),
-    PublicEntry,
+    /// A public step lit after dark. A grid-fed room's step needs its feeder.
+    PublicEntry(Option<usize>),
     GridPilot(Option<usize>),
 }
 
@@ -68,14 +69,12 @@ pub fn build(
                     .get(room.parent)
                     .is_none_or(|parent| parent.building != room.building)
         });
-        // A public step remains findable even when the room itself is dark.
-        let porch = if sim_core::power::dependent_room(&room.key)
-            || room.private
-            || d.people.iter().any(|p| p.home == part.room)
-        {
+        // A public step remains findable even when the room itself is dark,
+        // as long as its feeder (if any) is live; an outage darkens it too.
+        let porch = if room.private || d.people.iter().any(|p| p.home == part.room) {
             occupied
         } else {
-            Glow::PublicEntry
+            Glow::PublicEntry(sim_core::power::dependent_room(&room.key).then_some(part.room))
         };
         if let Some(x) = canopy {
             fixture(porch, Vec3::new(x, 3.07, 1.1), Vec3::new(0.56, 0.20, 0.46));
@@ -223,7 +222,9 @@ pub fn shine(
                 || f.reach_power.supply() > 0,
                 |j| f.reach_power.room_powered(&feed.data.rooms[j].key),
             ),
-            Glow::PublicEntry => dark,
+            Glow::PublicEntry(room) => {
+                dark && room.is_none_or(|j| f.reach_power.room_powered(&feed.data.rooms[j].key))
+            }
         };
         let mut visible = on;
         if inward && let Some(mut light) = light {
@@ -281,7 +282,8 @@ fn night_capture_has_working_lights_near_town_centre() {
         }
         if let Some(parent) = parent {
             let wall = world.get::<Transform>(parent.parent()).unwrap();
-            if near(wall.transform_point(at.translation)) && matches!(glow, Some(Glow::PublicEntry))
+            if near(wall.transform_point(at.translation))
+                && matches!(glow, Some(Glow::PublicEntry(_)))
             {
                 steps += 1;
             }
