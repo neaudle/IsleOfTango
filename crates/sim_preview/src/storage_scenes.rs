@@ -121,12 +121,14 @@ pub fn build(
             roof: false,
             wall: false,
         };
-        commands.spawn((
-            SceneRoot(server.load(path)),
-            transform,
-            Visibility::Inherited,
-            part(),
-        ));
+        let parent = commands
+            .spawn((
+                SceneRoot(server.load(path)),
+                transform,
+                Visibility::Inherited,
+                part(),
+            ))
+            .id();
         if path != PANTRY {
             continue;
         }
@@ -150,11 +152,13 @@ pub fn build(
                 continue;
             };
             let local = Transform::from_xyz(x, 0., z).with_scale(Vec3::splat(GROCERY_SCALE));
+            // The cutaway rewrites the Visibility of every `Part`, so stock
+            // drives a child of the Part rather than the Part itself.
             let mut display = commands.spawn((
-                transform * local,
+                local,
                 Visibility::Hidden,
                 Grocery { container, item },
-                part(),
+                ChildOf(parent),
             ));
             match model {
                 Scene(path) => {
@@ -168,7 +172,6 @@ pub fn build(
                                 MeshMaterial3d(tomato_skin.clone()),
                                 Transform::from_xyz(x, 0.085, z)
                                     .with_scale(Vec3::new(1.0, 0.85, 1.0)),
-                                part(),
                             ));
                         }
                     });
@@ -232,5 +235,46 @@ fn every_shop_pantry_grocery_has_a_model() {
             "{} has no pantry model",
             item.key
         );
+    }
+}
+
+#[test]
+fn empty_pantry_groceries_stay_hidden_with_room_framed_or_not() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Scene>()
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .insert_resource(Feed::at(42, 0))
+        .insert_resource(crate::activity::Walking::default())
+        .insert_resource(crate::View::default())
+        .add_systems(Startup, build)
+        .add_systems(Update, (crate::animate, groceries).chain());
+    app.update();
+    for inspect in [false, true, false] {
+        app.world_mut().resource_mut::<crate::View>().inspect = inspect;
+        app.update();
+        app.update();
+        let feed = app.world().resource::<Feed>();
+        let mut hidden = 0;
+        let mut query = app.world_mut().query::<(&Grocery, &Visibility)>();
+        for (grocery, vis) in query.iter(app.world()) {
+            let stocked = feed
+                .view
+                .stores
+                .iter()
+                .any(|&(c, i, n)| c == grocery.container && i == grocery.item && n > 0);
+            assert_eq!(
+                *vis,
+                if stocked {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                },
+                "inspect {inspect}"
+            );
+            hidden += usize::from(!stocked);
+        }
+        assert!(hidden > 0, "seed 42 should have an empty grocery");
     }
 }
