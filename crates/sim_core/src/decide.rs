@@ -1476,13 +1476,15 @@ impl Sim {
         let mut passed = vec![];
         for _ in 0..ROUTE_CHECKS {
             let o = &options[chosen];
+            let shift_closed = o.act == Work && self.gangway_blocks_shift(i, o.to);
             if passed.contains(&chosen)
-                || o.to == here
-                || self
-                    .s
-                    .data
-                    .route_for(i, here, o.to)
-                    .is_some_and(|path| !self.gangway_blocks_route(here, &path))
+                || !shift_closed
+                    && (o.to == here
+                        || self
+                            .s
+                            .data
+                            .route_for(i, here, o.to)
+                            .is_some_and(|path| !self.gangway_blocks_route(here, &path)))
             {
                 break;
             }

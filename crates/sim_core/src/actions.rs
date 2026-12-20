@@ -123,6 +123,7 @@ impl Sim {
             self.reserved[to] -= 1;
             if let Some(ferry) = self.s.data.ferry_between(old, to) {
                 self.ferry_reserved[ferry] -= 1;
+                self.note_restored_ferry_use(i, ferry, to, false);
             }
             assert!(self.present[old].remove(&i) && self.present[to].insert(i));
             if matches!(self.s.data.rooms[to].portal, Portal::Sea)
@@ -575,6 +576,12 @@ impl Sim {
         self.s.clock.queue.remove(&(current_end, i));
         let here = self.get(i).room;
         let to = plan.to;
+        if plan.act == Work && self.gangway_blocks_shift(i, to) {
+            return self.fail(
+                i,
+                "the ferry shift is suspended while the gangway is broken",
+            );
+        }
         if here != to {
             let Some(path) = self.s.data.route_for(i, here, to) else {
                 return self.fail(i, "no permitted route");
@@ -901,6 +908,9 @@ impl Sim {
             _ => unreachable!(),
         };
         self.start(i, plan.act, to, d);
+        if plan.act == Work {
+            self.note_restored_ferry_use(i, to, to, true);
+        }
         let a = self.edit(i);
         a.activity_reason = plan.why.map(|reason| ActivityReason {
             act: a.act,

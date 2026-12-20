@@ -440,6 +440,8 @@ pub fn swing(
             } else {
                 0.0
             }
+        } else if !w && a.act == Act::Wait && feed.view.bay_gangway_worker == Some(*i) {
+            -0.95 + 0.18 * (now * 3. + *side as f32).sin()
         } else if w && (*side < 0. || grip_pose(d, a, w).is_none()) {
             walking.1.get(*i).map_or(0., |phase| phase.arm(*side))
         } else {

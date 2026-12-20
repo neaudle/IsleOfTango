@@ -1,0 +1,4 @@
+key = "bay-gangway-spare"
+name = "Crate with a salvaged hinge pin"
+kind = "gangway-spare"
+at = "bay-pier-walk"

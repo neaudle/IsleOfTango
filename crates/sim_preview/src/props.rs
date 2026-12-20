@@ -341,10 +341,12 @@ pub fn build_apron(
     let mesh = meshes.add(wood.mesh());
     let dry = materials.add(StandardMaterial::from(Color::WHITE));
     let wet = materials.add(StandardMaterial::from(color(0x758f9e)));
-    for (slot, &(serial, _, _)) in feed.view.bay_cargo.iter().enumerate() {
+    let spare = materials.add(StandardMaterial::from(color(0x86c6eb)));
+    for (slot, cargo) in feed.view.bay_cargo.iter().enumerate() {
+        let dry = if cargo.spare { &spare } else { &dry };
         commands.spawn((
             DockCrate {
-                serial,
+                serial: cargo.serial,
                 slot,
                 dry: dry.clone(),
                 wet: wet.clone(),
@@ -525,9 +527,14 @@ pub fn update_apron(
             .view
             .bay_cargo
             .iter()
-            .find(|&&(serial, _, _)| serial == crate_.serial);
-        let at = match place {
-            Some(&(_, Place::Room(room), _)) => {
+            .find(|cargo| cargo.serial == crate_.serial);
+        let at = match place.map(|cargo| cargo.place) {
+            Some(Place::Room(room)) if feed.data.rooms[room].key == "bay-ferry" => feed
+                .fleet
+                .piers
+                .room(room)
+                .map(|pier| pier.head() + Vec3::new(0.0, 0.64, 1.6)),
+            Some(Place::Room(room)) => {
                 let r = &feed.data.rooms[room];
                 let x = r.x + (crate_.slot as f64 - 1.) * 2.5;
                 let z = r.y;
@@ -538,7 +545,7 @@ pub fn update_apron(
                 };
                 Some(Vec3::new(x as f32, y + 0.64, z as f32))
             }
-            Some(&(_, Place::Carried(who), _)) => figures
+            Some(Place::Carried(who)) => figures
                 .iter()
                 .find(|(person, _)| person.0 == who)
                 .map(|(_, tr)| tr.transform_point(Vec3::new(0., 1.35, 0.85))),
@@ -551,7 +558,7 @@ pub fn update_apron(
         });
         if let Some(at) = at {
             transform.translation = at;
-            material.0 = if place.is_some_and(|&(_, _, wet)| wet) {
+            material.0 = if place.is_some_and(|cargo| cargo.wet) {
                 crate_.wet.clone()
             } else {
                 crate_.dry.clone()

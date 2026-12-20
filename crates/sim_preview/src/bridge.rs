@@ -73,6 +73,13 @@ impl ChiselLesson {
     }
 }
 
+pub struct BayCargo {
+    pub serial: u32,
+    pub place: sim_core::Place,
+    pub wet: bool,
+    pub spare: bool,
+}
+
 pub struct Frame {
     pub drainage: Arc<sim_core::geography::Drainage>,
     pub surfaces: Vec<sim_core::Surface>,
@@ -132,7 +139,7 @@ pub struct Frame {
     pub bay_apron: sim_core::ApronStatus,
     pub bay_gangway_sound: Option<bool>,
     pub bay_gangway_worker: Option<Id>,
-    pub bay_cargo: Vec<(u32, sim_core::Place, bool)>,
+    pub bay_cargo: Vec<BayCargo>,
     /// Groceries, household supplies and equipment on hand in each
     /// container: (container, item, count), only the stacks that are not
     /// empty, plus one entry per stored item thing.
@@ -583,8 +590,19 @@ impl Frame {
             bay_cargo: s
                 .things()
                 .iter()
-                .filter(|r| s.state().data.thing_kinds[r.kind].key == "dock-crate")
-                .map(|r| (r.serial, r.place, s.cargo_is_wet(r.serial)))
+                .filter_map(|r| {
+                    let spare = match s.state().data.thing_kinds[r.kind].key.as_str() {
+                        "dock-crate" => false,
+                        "gangway-spare" => true,
+                        _ => return None,
+                    };
+                    Some(BayCargo {
+                        serial: r.serial,
+                        place: r.place,
+                        wet: s.cargo_is_wet(r.serial),
+                        spare,
+                    })
+                })
                 .collect(),
             stores: s
                 .state()

@@ -270,11 +270,17 @@ fn main() {
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
     } else if let Some(crew) = arg_after(&given, "--capture-gangway") {
-        let (state, mut agents) = sim_core::Sim::initial_state(seed, sim_core::VILLAGE);
-        if crew == "delayed" {
+        let (mut state, mut agents) = sim_core::Sim::initial_state(seed, sim_core::VILLAGE);
+        if crew == "missing-part" {
+            let kinds = &state.data.thing_kinds;
+            state
+                .things
+                .retain(|part| kinds[part.kind].key != "gangway-spare");
+        }
+        if matches!(crew, "delayed" | "recovery" | "missing-part") {
             for (person, agent) in state.data.people.iter().zip(&mut agents) {
                 if state.data.rooms[person.job].key == "bay-ferry" {
-                    agent.ill_until = 3519;
+                    agent.ill_until = if crew == "delayed" { 3519 } else { 2080 };
                 }
             }
         }

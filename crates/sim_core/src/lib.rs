@@ -282,7 +282,9 @@ impl Sim {
                     && self.bay_gangway_closed()
                 {
                     let here = self.get(i).room;
-                    if self
+                    if self.gangway_blocks_shift(i, skipped) {
+                        self.note_delayed_ferry_work(i, plan.to);
+                    } else if self
                         .s
                         .data
                         .route_for(i, here, skipped)

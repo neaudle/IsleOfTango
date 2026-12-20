@@ -99,7 +99,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-freight STAGE    depot truck at loading, loaded, return, or delivered
   --capture-market-salt STAGE
                              market salt delivery at on-time, waiting, or reopened
-  --capture-gangway CREW     frame the Bay landing with staffed or delayed crew (seed 988)
+  --capture-gangway CREW     frame the Bay landing (staffed, delayed, recovery, missing-part, seed 988)
   --capture-bench-lesson     active chisel lesson at the requested minute (target/room.png)
   --capture-building KIND N SPAN [YAW]
                              the Nth ground-floor room whose building matches KIND
