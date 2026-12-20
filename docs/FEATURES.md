@@ -23,6 +23,7 @@ affect choices. They do not force attendance or interrupt a duty in progress.
   the card until they arrive at the station store with the named keeper present and
   awake. The delivery event identifies the sender, carrier, keeper and card serial.
 - Weather changes with the seasons. The game can tell you the temperature, wind, fog and rain at any time.
+- In Preview, foggy and wet hours bring world-space cloud: a cap on Needle Peak that leans downwind and a broken deck over the island, both drifting with the wind. Winter's cold air lowers the cloud base so the cap hides most of the mountain, while in summer only the summit is hidden. Clear hours have no cloud. `--clouds off|low|high` sets the quality (`sim_preview/src/clouds.rs`).
 - Sunrise, sunset, twilight and the phase of the moon follow the island's latitude (`sky.rs`).
 - The tide rises and falls twice a day. It swings wider at new and full moon (spring tides) and narrower between (neap tides). The game says when the flats are bare, and gives wave height and sea state from the wind (`tides.rs`).
 - The game tells rain from snow, and gives snow depth, ground frost, humidity and how far you can see, all depending on height above the sea (`conditions.rs`).

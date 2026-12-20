@@ -1,0 +1,180 @@
+// World-space clouds (clouds.rs): a broken island deck and an orographic cap
+// on Needle Peak, from one density field that drifts downwind. The quad only
+// starts the ray: each pixel walks its own view ray through the cloud slab,
+// from the real camera position to the scene depth, so every pose sees the
+// same clouds in the same places. Presentation only.
+#import bevy_pbr::{
+    forward_io::VertexOutput,
+    mesh_view_bindings::view,
+    view_transformations::{frag_coord_to_ndc, position_ndc_to_world},
+}
+#ifdef DEPTH_PREPASS
+#import bevy_pbr::prepass_utils::prepass_depth
+#endif
+
+// Keep field order and types in sync with clouds.rs's CloudMaterial.
+struct Clouds {
+    // x base, y top (metres above the sea), z cover 0..1, w density per metre
+    shape: vec4<f32>,
+    // xyz Needle Peak's summit, w cap strength 0..1
+    peak: vec4<f32>,
+    // xy drift offset (wrapped to PERIOD), zw downwind unit vector
+    drift: vec4<f32>,
+    // rgb sunlit colour, w ray steps
+    lit: vec4<f32>,
+    // rgb shaded colour, w noise octaves
+    shade: vec4<f32>,
+    // xyz toward the sun, w 1 to sample light toward it
+    sun: vec4<f32>,
+    // min x, min z, max x, max z of the field
+    bounds: vec4<f32>,
+}
+@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> clouds: Clouds;
+
+// Noise period in metres (clouds.rs PERIOD); every octave tiles on it.
+const PERIOD: f32 = 16384.0;
+const MAX_STEPS: i32 = 48;
+// Fades the field out this far inside its footprint.
+const EDGE: f32 = 3500.0;
+// The cap's reach round the summit, metres.
+const CAP_RADIUS: f32 = 1700.0;
+
+fn hash(c: vec3<i32>) -> f32 {
+    // WGSL needs the brackets: bitwise and arithmetic operators do not mix.
+    var h = ((bitcast<u32>(c.x) * 0x8da6b343u) ^ (bitcast<u32>(c.y) * 0xd8163841u))
+        ^ (bitcast<u32>(c.z) * 0xcb1ab31fu);
+    h = (h ^ (h >> 16u)) * 0x7feb352du;
+    h = (h ^ (h >> 15u)) * 0x846ca68bu;
+    h = h ^ (h >> 16u);
+    return f32(h & 0xffffffu) / 16777215.0;
+}
+
+fn wrap(i: i32, n: i32) -> i32 {
+    return ((i % n) + n) % n;
+}
+
+// Value noise on a lattice of `n` cells per PERIOD across x and z.
+fn noise(p: vec3<f32>, n: i32) -> f32 {
+    let cell = PERIOD / f32(n);
+    let q = p / cell;
+    let i = vec3<i32>(floor(q));
+    let f = q - floor(q);
+    let u = f * f * (3.0 - 2.0 * f);
+    let x0 = wrap(i.x, n);
+    let x1 = wrap(i.x + 1, n);
+    let z0 = wrap(i.z, n);
+    let z1 = wrap(i.z + 1, n);
+    let y0 = i.y;
+    let y1 = i.y + 1;
+    let a = mix(hash(vec3(x0, y0, z0)), hash(vec3(x1, y0, z0)), u.x);
+    let b = mix(hash(vec3(x0, y0, z1)), hash(vec3(x1, y0, z1)), u.x);
+    let c = mix(hash(vec3(x0, y1, z0)), hash(vec3(x1, y1, z0)), u.x);
+    let d = mix(hash(vec3(x0, y1, z1)), hash(vec3(x1, y1, z1)), u.x);
+    return mix(mix(a, b, u.z), mix(c, d, u.z), u.y);
+}
+
+fn fbm(p: vec3<f32>) -> f32 {
+    let octaves = i32(clouds.shade.w);
+    var sum = 0.55 * noise(p, 12);
+    var weight = 0.55;
+    if octaves >= 2 {
+        sum += 0.3 * noise(p, 29);
+        weight += 0.3;
+    }
+    if octaves >= 3 {
+        sum += 0.15 * noise(p, 67);
+        weight += 0.15;
+    }
+    return sum / weight;
+}
+
+// Cloud density 0..1 at a world point.
+fn density(p: vec3<f32>) -> f32 {
+    let base = clouds.shape.x;
+    let top = clouds.shape.y;
+    let cover = clouds.shape.z;
+    // The field moves downwind: sample it where this air came from.
+    let q = vec3<f32>(p.x - clouds.drift.x, p.y, p.z - clouds.drift.y);
+    let n = fbm(q);
+    // Flat bases, heaped tops.
+    let h = (p.y - base) / max(top - base, 1.0) + (n - 0.5) * 0.35;
+    let profile = smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(0.4, 1.0, h));
+    let b = clouds.bounds;
+    let inside = min(min(p.x - b.x, b.z - p.x), min(p.z - b.y, b.w - p.z));
+    let edge = smoothstep(0.0, EDGE, inside);
+    let layer = clamp((n - (1.0 - cover)) * 3.0, 0.0, 1.0) * profile * edge;
+    // The cap: sits on the summit, leans downwind, and comes down to the
+    // cloud base, which winter's cold air brings low.
+    let lee = clouds.peak.xz + clouds.drift.zw * (350.0 + 300.0 * clouds.peak.w);
+    let r = length(p.xz - lee) / CAP_RADIUS;
+    let floor_y = base - 60.0;
+    let roof = clouds.peak.y + 320.0;
+    let tall = smoothstep(floor_y, floor_y + 160.0, p.y) * (1.0 - smoothstep(roof - 300.0, roof, p.y));
+    let reach = 1.0 - smoothstep(0.3 + 0.3 * n, 1.0, r);
+    let cap = clouds.peak.w * reach * tall * (0.45 + 0.8 * n);
+    return clamp(max(layer, cap), 0.0, 1.0);
+}
+
+@fragment
+fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
+    let ndc = frag_coord_to_ndc(in.position);
+    // Reverse depth: 1 is the near plane. Works for both projections.
+    let origin = position_ndc_to_world(vec3<f32>(ndc.xy, 1.0));
+    let ahead = position_ndc_to_world(vec3<f32>(ndc.xy, 0.5));
+    let dir = normalize(ahead - origin);
+    // Only what lies in front of the camera itself; an orthographic near
+    // plane reaches far behind it.
+    let t_camera = max(dot(view.world_position - origin, dir), 0.0);
+    var t_scene = 1.0e9;
+#ifdef DEPTH_PREPASS
+    let z = prepass_depth(in.position, 0u);
+    if z > 0.0 {
+        let hit = position_ndc_to_world(vec3<f32>(ndc.xy, z));
+        t_scene = dot(hit - origin, dir);
+    }
+#endif
+    let low = min(clouds.shape.x, clouds.shape.x - 60.0) - 20.0;
+    let high = select(clouds.shape.y, max(clouds.shape.y, clouds.peak.y + 340.0), clouds.peak.w > 0.0);
+    if abs(dir.y) < 1.0e-4 {
+        discard;
+    }
+    let ta = (low - origin.y) / dir.y;
+    let tb = (high - origin.y) / dir.y;
+    let t0 = max(min(ta, tb), t_camera);
+    let t1 = min(min(max(ta, tb), t_scene), t0 + 9000.0);
+    if t1 <= t0 {
+        discard;
+    }
+    let steps = clamp(i32(clouds.lit.w), 1, MAX_STEPS);
+    let dt = (t1 - t0) / f32(steps);
+    // Interleaved gradient noise hides the step bands.
+    let jitter = fract(52.9829189 * fract(dot(in.position.xy, vec2<f32>(0.06711056, 0.00583715))));
+    let k = clouds.shape.w;
+    var transmit = 1.0;
+    var colour = vec3<f32>(0.0);
+    for (var i = 0; i < MAX_STEPS; i++) {
+        if i >= steps || transmit < 0.02 {
+            break;
+        }
+        let t = t0 + (f32(i) + jitter) * dt;
+        let p = origin + dir * t;
+        // Soften cloud the camera itself stands in, rather than a wall.
+        let d = density(p) * smoothstep(0.0, 300.0, t - t_camera);
+        if d > 0.003 {
+            let a = 1.0 - exp(-d * k * dt);
+            let rise = clamp((p.y - low) / max(high - low, 1.0), 0.0, 1.0);
+            var c = mix(clouds.shade.rgb, clouds.lit.rgb, sqrt(rise));
+            if clouds.sun.w > 0.5 {
+                let toward = density(p + clouds.sun.xyz * 180.0);
+                c = mix(clouds.shade.rgb, c, exp(-toward * k * 220.0));
+            }
+            colour += transmit * a * c;
+            transmit *= 1.0 - a;
+        }
+    }
+    let alpha = 1.0 - transmit;
+    if alpha < 0.004 {
+        discard;
+    }
+    return vec4<f32>(colour / alpha, alpha);
+}

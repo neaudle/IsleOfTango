@@ -7,6 +7,7 @@ mod cast;
 mod cast_data;
 mod cc0;
 mod chronicle;
+mod clouds;
 mod construction;
 mod cookout;
 mod exterior;
@@ -854,6 +855,7 @@ fn main() {
         .add_plugins(plugins)
         .add_plugins(water::WaterPlugin)
         .add_plugins(wind_grass::WindGrassPlugin)
+        .add_plugins(clouds::CloudsPlugin)
         .add_plugins(cc0::Cc0Plugin)
         .add_plugins(kenney::KenneyPlugin)
         .add_plugins(EguiPlugin::default())
@@ -896,6 +898,7 @@ fn main() {
                     lights::build.after(interior::build),
                     storefront::build.after(interior::build),
                     ambient::build,
+                    clouds::build,
                     wildlife::build,
                 ),
                 (
@@ -953,7 +956,6 @@ fn main() {
                     ambient::sway,
                     ambient::surge,
                     ambient::dampen,
-                    ambient::drift_clouds,
                     ambient::tint,
                 )
                     .chain(),
@@ -975,6 +977,7 @@ fn main() {
             Update,
             (
                 water::update,
+                clouds::drift,
                 falls::flow,
                 props::move_floats,
                 wind_grass::blow,

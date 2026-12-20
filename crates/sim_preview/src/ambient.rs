@@ -16,14 +16,9 @@ use bevy::{
 };
 
 const DROPS: usize = 700;
-const CLOUDS: usize = 9;
-/// Half-width of the world square the cloud shadows drift across.
-const CLOUD_WORLD: f32 = 1400.;
 
 #[derive(Component)]
 pub struct Drop(usize);
-#[derive(Component)]
-pub struct CloudShadow(usize);
 #[derive(Resource)]
 pub struct Damp {
     sheet: Handle<StandardMaterial>,
@@ -70,23 +65,6 @@ pub fn build(
         level: 0.,
         snow: 0.,
     });
-    // Cloud shadows drifting across the land.
-    let shade = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.02, 0.04, 0.08, 0.2),
-        unlit: true,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
-    let blob = meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap());
-    for k in 0..CLOUDS {
-        commands.spawn((
-            CloudShadow(k),
-            Mesh3d(blob.clone()),
-            MeshMaterial3d(shade.clone()),
-            Transform::from_xyz(0., 0.25, 0.).with_scale(Vec3::ZERO),
-            NotShadowCaster,
-        ));
-    }
     for k in 0..DROPS {
         commands.spawn((
             Drop(k),
@@ -374,37 +352,6 @@ fn night_rain_is_dim() {
             "night rain alpha {night} should be at most 40% of day {noon}"
         );
         assert!(night > 0.1, "night rain still shows: {night}");
-    }
-}
-
-/// Shadows of clouds that slide downwind across the island, quicker in more
-/// wind and more of them in fog or rain. Positions are fixed in world space.
-pub fn drift_clouds(
-    feed: Res<Feed>,
-    time: Res<Time>,
-    view: Res<crate::View>,
-    mut clouds: Query<(&CloudShadow, &mut Transform)>,
-) {
-    let f = &feed.view;
-    let wind = f.weather.wind_kmh as f32;
-    let heavy = f.weather.fog || f.weather.precip;
-    let shown = if heavy { CLOUDS } else { CLOUDS / 2 };
-    let reach = (view.span * 1.6).clamp(120., 1200.);
-    let secs = time.elapsed_secs();
-    for (CloudShadow(k), mut tr) in &mut clouds {
-        if *k >= shown || view.span < 25. || view.span > 2500. {
-            tr.scale = Vec3::ZERO;
-            continue;
-        }
-        // Clouds live on a fixed world lattice and drift downwind, so panning
-        // the camera moves across them rather than carrying them along.
-        let lane = 2. * CLOUD_WORLD;
-        let travel = secs * (1.5 + wind * 0.25) + *k as f32 * 97.;
-        let along = (travel % lane) - CLOUD_WORLD;
-        let across = (unit(*k, 4.) - 0.5) * lane;
-        tr.translation = Vec3::new(along, 0.25, across);
-        let size = reach * (0.35 + unit(*k, 5.) * 0.3);
-        tr.scale = Vec3::new(size, 0.05, size * 0.6);
     }
 }
 
