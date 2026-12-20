@@ -7,7 +7,8 @@ scripts/blender-cast.py prints the same table when it exports; this reads it
 back from the files, so the table can be refreshed without Blender. Parts are
 found by node name (NAME-body, NAME-leg_p ...), their pivot is the node's
 translation, and each primitive is painted by its material name: a slot
-(NAME/slot:coat) or a fixed colour (hex:2f5d62).
+(NAME/slot:coat) or a fixed colour (hex:2f5d62). An authored tool_grip
+anchor on the right arm overrides the default lowest-vertex hand anchor.
 """
 import json, struct, sys, pathlib
 
@@ -57,6 +58,8 @@ for name in ORDER:
                 low = min(pts, key=lambda p: p[1])
                 if low[1] < hand[1] or hand == (0.0, -0.62, 0.1):
                     hand = (0.0, low[1], low[2])
+        if part == "arm_p" and "tool_grip" in node.get("extras", {}):
+            hand = tuple(node["extras"]["tool_grip"])
         rows.append((part, node["mesh"], pivot, paint))
     rows.sort(key=lambda r: list(ROLE).index(r[0]))
     print("    Design {")

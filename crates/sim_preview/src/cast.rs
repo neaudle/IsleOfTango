@@ -380,15 +380,26 @@ mod tests {
         let named = |name| DESIGNS.iter().find(|d| d.key == name).unwrap();
         let dragon = named("dragon");
         let mech = named("spindle");
-        assert_eq!(dragon.top, mech.top);
-        assert_eq!(dragon.hand, mech.hand);
+        assert!((1.9..2.3).contains(&mech.top));
+        assert_eq!(mech.hand[0], 0.0);
+        assert!((dragon.hand[1] - mech.hand[1]).abs() < 0.08);
+        assert!((dragon.hand[2] - mech.hand[2]).abs() < 0.08);
         assert_eq!(dragon.parts.len(), mech.parts.len());
-        assert!(mech.triangles > dragon.triangles && mech.triangles < 3000);
+        assert!(mech.triangles > dragon.triangles && mech.triangles < 3800);
         for (a, b) in dragon.parts.iter().zip(mech.parts) {
             assert_eq!(a.role, b.role);
             assert_eq!(a.pivot, b.pivot);
         }
         assert_ne!(dragon.parts[0].paint, mech.parts[0].paint);
+        // Both hands have jaw shells and rubber grips; the head uses
+        // instrument glass rather than pupils or the organic eye palette.
+        for p in mech.parts.iter().filter(|p| matches!(p.role, Role::Arm(_))) {
+            assert!(p.paint.contains(&Paint::Hex(0xc2bba1)));
+            assert!(p.paint.contains(&Paint::Hex(0x23282b)));
+        }
+        let head = mech.parts.iter().find(|p| p.role == Role::Head).unwrap();
+        assert!(head.paint.contains(&Paint::Hex(0x8ee8ce)));
+        assert!(!head.paint.contains(&Paint::Hex(0x73c9ba)));
     }
 
     /// The identity colour stays on cloth: no beast design paints head,

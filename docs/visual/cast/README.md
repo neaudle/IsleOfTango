@@ -39,7 +39,7 @@ Everyone else keeps the block figure from `figure.rs`: humans, otters,
 seals, bears, and the Icons Jetty and Mica. So does any resident whose
 file is missing on disk, and everyone under `--no-cast`.
 
-**The organic dragon has no resident assigned.** Spindle uses a separate mechanical variant built on its silhouette. The variant keeps the existing 9 m scale, stance, part pivots and hand anchor. It adds overlapping ceramic chest panels, shoulder housings, forearm and leg plates, cheek vents and a plated tail with a visible dark core. The original organic dragon can be reused later without making an Icon biological.
+**The organic dragon has no resident assigned.** Spindle is a separate 9 m salvage chassis, using the same part pivots with a tool anchor centered between the clamp jaws. Its paired clamp grippers, pupil-free optics, stowed jib and winch, traction toes, rubber dock bumper, donor panels and festival ribbon are original geometry. The preview does not yet articulate the individual jaws or deploy the crane.
 
 The beast designs take the resident's own colours the way the block figures
 do: natural tone on fur, the lightest tone on muzzle, feet and tail tip,
@@ -128,7 +128,7 @@ two legs at the ends of the game's walk swing, then the seated pose.
   (r25); a pale belly plate from throat to groin (r25); a wide pelvis and
   heavy thighs on digitigrade legs (r308); a tail longer than the body
   lying along the ground (r308, r200); wings folded behind the shoulder.
-- The Spindle revision keeps the 9 m salvage-frame scale and the same part pivots and hand anchor. It gives the muzzle a readable blunt tip, shapes the forehead and eyes as one face, and rounds out the cheeks into layered fins. The horns hook inward at their tips, the wings have a wrist and two rib lines, and the tail carries more weight through the middle and curls upward slightly at the end.
+- Spindle keeps a moderate forward lean but reads as machinery: a squared survey head, ribbed neck, compact antenna housings, a stowed crane instead of wings, and an armored counterweight tail with a dock bumper.
 - Use the Preview cast capture for the updated model. The older Blender sheet above documents the original shape, not this revision.
 
 ### Tanny (tanny-03 side view, the tallest figure in r308)

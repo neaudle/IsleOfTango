@@ -601,64 +601,168 @@ def dragon(mech=False):
 
 
 def spindle_armor(f, head, lean, hip, rings):
-    """A salvage frame, built onto the dragon pivots rather than replacing them."""
-    metal, dark, copper = "hex:4b7478", "hex:1c272d", "hex:c87b4d"
-    enamel, glass = "hex:c8c5aa", "hex:81d6c1"
-    z = lean_z(1.33, lean, hip)
-    # Two overlapping chest plates and a recessed, single luminous status eye.
-    for index, (y, w) in enumerate(((1.32, 0.153), (1.19, 0.160))):
-        cz = z + 0.168 - index * 0.021
-        outline = [(-w, y + 0.032, cz), (-w * 0.72, y + 0.069, cz),
-                   (w * 0.72, y + 0.069, cz), (w, y + 0.032, cz),
-                   (w * 0.73, y - 0.034, cz), (0, y - 0.073, cz + 0.018),
-                   (-w * 0.73, y - 0.034, cz)]
-        f.slab("body", outline, (0, 0, 0.032), enamel, dark, dark, "chest")
-    f.ball("body", (0, 1.346, z + 0.197), (0.047, 0.043, 0.016), dark, "chest", n=8)
-    f.ball("body", (0, 1.346, z + 0.209), (0.026, 0.025, 0.012), glass, "chest", n=8)
+    """Century-old salvage machine. Keep the motion rig, not the organic mesh."""
+    teal, dark, steel = "hex:34545a", "hex:23282b", "hex:777c77"
+    ivory, primer, amber = "hex:c2bba1", "hex:824e46", "hex:e4a130"
+    mint, glass, ribbon = "hex:87a592", "hex:8ee8ce", "hex:577eaa"
+    right = V((1, 0, 0))
+    for p in f.parts.values():
+        p["v"], p["f"], p["g"] = [], [], {}
+
+    def box(part, c, ext, color, bone, edge=None):
+        x, y, z = ext
+        f.box(part, c, (x, 0, 0), (0, y, 0), (0, 0, z), color, edge, bone)
+
+    def rod(part, a, b, radius, color, bone, end_radius=None):
+        a, b = V(a), V(b)
+        tangent = b - a
+        tip = radius if end_radius is None else end_radius
+        f.loft(part, [(a, radius, radius, color, bone, tangent),
+                      (b, tip, tip, color, bone, tangent)], n=8)
+
+    def axle(part, c, half, radius, color, bone):
+        c = V(c)
+        rod(part, c - right * half, c + right * half, radius, color, bone)
+
+    def shell(part, a, b, width, depth, material, bone):
+        a, b = V(a), V(b)
+        t = b - a
+        f.loft(part, [(a, width * .76, depth * .76, material, bone, t),
+                      (a.lerp(b, .18), width, depth, None, None, t),
+                      (a.lerp(b, .79), width * .91, depth * .92, None, None, t),
+                      (b, width * .74, depth * .76, None, None, t)], n=8)
+
+    # Keep the shoulders modest, hips loaded and tail low. The ceramic shell
+    # wraps a continuous sprung chassis rather than clothing an organic torso.
+    torso(f, [(0.72, .245, .205, teal, "pelvis", -.025),
+              (.84, .325, .245, None, None, -.045),
+              (1.02, .264, .205, None, "spine"),
+              (1.20, .205, .190, None, "chest"),
+              (1.41, .198, .178, None, None, .036),
+              (1.48, .116, .108, primer, None, .055)], lean, hip)
+    # Neck bellows rise out of a braced shoulder rather than a raptor crouch.
+    rod("body", (0,1.45,.178), (0,1.865,.335), .077, dark, "neck", .056)
+    for i in range(6):
+        y = 1.49 + .058 * i
+        z = lean_z(y, lean, hip) + .063
+        box("body", (0, y, z), (.115 - i * .005, .021, .090), dark, "neck")
+        box("body", (0, y, z + .086), (.082 - i * .003, .021, .015), ivory, "neck", steel)
+    chest = lean_z(1.30, lean, hip) + .17
+    box("body", (0, 1.33, chest), (.125, .106, .045), ivory, "chest", steel)
+    box("body", (0, 1.37, chest + .048), (.043, .019, .005), amber, "chest", dark)
+    # Working-deck equipment: two folded guide panels and a stowed jib.
+    for side in (-1, 1):
+        # Behind the shoulder, a triangular load path seats the winch against
+        # the actual chassis rather than suspending it in empty space.
+        x = side * .126
+        f.slab("body", [(x,1.48,.012),(x,1.48,-.290),(x,1.276,-.276),
+                        (x,1.195,-.192),(x,1.280,.044)], (.061,0,0),
+               teal, steel, primer, "chest")
+    axle("body", (0, 1.348, -.22), .205, .102, amber, "chest")
+    axle("body", (0, 1.348, -.22), .153, .081, steel, "chest")
+    for y in (1.34, 1.365):
+        axle("body", (0, y, -.255), .135, .077, dark, "chest")
+    for side in (-1, 1):
+        box("body", (side * .166, 1.516, -.172), (.035, .060, .163),
+            ivory if side < 0 else primer, "chest", dark)
+    box("body", (.094, 1.476, -.361), (.058, .037, .226), amber, "chest", steel)
+    hook = V((.094, 1.43, -.574))
+    for a, b in zip(((0,0,0), (0,-.082,0), (0,-.103,-.049), (0,-.058,-.079)),
+                    ((0,-.082,0), (0,-.103,-.049), (0,-.058,-.079), (0,-.027,-.058))):
+        rod("body", hook + V(a), hook + V(b), .018, amber, "chest")
+    # A formerly damaged flank has local repairs, not uniform rust noise.
+    f.slab("body", [(.281,.933,-.198),(.271,.894,-.049),(.239,1.016,-.024),
+                    (.239,1.043,-.188)], (.019,0,0), steel, dark, primer, "spine")
+    for y, z in ((.967,-.16),(.936,-.087),(.993,-.059)):
+        axle("body", (.270,y,z), .021, .011, dark, "spine")
+    # Knot and twin ribbon ends hang from a bolt on the crane cradle.
+    tie = V((.171,1.297,-.191))
+    axle("body", tie, .019, .023, ribbon, "chest")
+    for dz, length in ((-.017,.111),(.014,.085)):
+        c = tie + V((.012,0,dz))
+        f.slab("body", [c + V((0,.008,-.013)), c + V((0,.008,.013)),
+                        c + V((.014,-length,.018)), c + V((.009,-length+.016,-.010))],
+               (.005,0,0), ribbon, bone="chest")
+
     for s in (-1, 1):
         suffix = ".R" if s > 0 else ".L"
-        arm_part = "arm_p" if s > 0 else "arm_n"
-        leg_part = "leg_p" if s > 0 else "leg_n"
-        upper = "upper_arm" + suffix
-        forearm = "forearm" + suffix
-        # Joint caps follow their parts in the shipped walk and work poses.
+        arm_part, leg = ("arm_p", "leg_p") if s > 0 else ("arm_n", "leg_n")
+        upper, fore, hand = ("upper_arm"+suffix, "forearm"+suffix, "hand"+suffix)
         sh = f.parts[arm_part]["pivot"]
-        f.loft(arm_part, [
-            (sh + V((s * 0.025, -0.018, 0)), 0.064, 0.079, dark, upper, (s, 0, 0)),
-            (sh + V((s * 0.065, -0.018, 0)), 0.074, 0.090, metal, None, (s, 0, 0)),
-            (sh + V((s * 0.087, -0.018, 0)), 0.059, 0.071, copper, None, (s, 0, 0)),
-        ], n=8, parent="chest")
-        cuff = f.bones[forearm][0].lerp(f.bones["hand" + suffix][0], 0.62)
-        f.box(arm_part, cuff + V((s * 0.032, 0, 0.011)),
-              (0, 0.083, 0.012), (0, 0, 0.046), (s * 0.037, 0, 0),
-              metal, dark, forearm)
-        thigh = "thigh" + suffix
-        f.box(leg_part, (s * 0.244, 0.636, 0.077),
-              (0, 0.093, -0.022), (s * 0.083, 0, 0), (0, 0, 0.037), metal, dark, thigh)
-        f.ball(leg_part, (s * 0.268, 0.625, 0.122), (0.033, 0.040, 0.017), copper, thigh)
-        # Flush cheek grille leaves the muzzle and eye outline intact.
-        for band in range(2):
-            node = head + V((s * (0.135 - 0.009 * band), -0.014 - 0.020 * band, 0.083 + 0.025 * band))
-            f.box("head", node, (0, 0.006, 0), (s * -0.011, 0.002, 0.032),
-                  (s * 0.009, 0, 0.004), dark, copper, "head")
+        elbow, wrist = f.bones[fore][0], f.bones[hand][0]
+        d = (wrist - elbow).normalized()
+        across = V((1,0,0))
+        palm = wrist + .047 * d
+        if s > 0:
+            grip = palm + .121 * d - sh
+            f.parts[arm_part]["tool_grip"] = [0., round(grip.y, 3), round(grip.z, 3)]
+        axle(arm_part, sh + V((s*.013,0,0)), .103, .115, teal, upper)
+        axle(arm_part, sh + V((s*.087,0,0)), .031, .067, steel, upper)
+        if s < 0:
+            # One old scrape through to primer, and a bolted repair ear.
+            c = sh + V((s*.107,-.036,-.022))
+            f.slab(arm_part,[c,c+V((0,.027,.062)),c+V((0,.038,.052)),
+                             c+V((0,.014,-.028))], (s*.009,0,0), primer, bone=upper)
+            box(arm_part,sh+V((s*.095,-.068,-.063)),(.024,.024,.039),ivory,upper,steel)
+        shell(arm_part, sh, elbow, .070, .075, teal, upper)
+        axle(arm_part, elbow, .070, .062, steel, fore)
+        shell(arm_part, elbow, wrist, .067, .065, ivory if s < 0 else teal, fore)
+        shell(arm_part, wrist, palm + d * .048, .073, .055, steel, hand)
+        # Two opposing articulated-looking clamp jaws, with open negative
+        # space, pivot ears, and broad rubber contact pads on BOTH hands.
+        for side in (-1,1):
+            a = palm + across * (.052*side) + d*.014
+            b = palm + across * (.087*side) + d*.079
+            c = palm + across * (.061*side) + d*.145
+            e = palm + across * (.028*side) + d*.162
+            axle(arm_part, a, .023, .031, dark, hand)
+            rod(arm_part, a,b,.023,ivory,hand)
+            rod(arm_part, b,c,.023,ivory,hand)
+            rod(arm_part, c,e,.022,dark,hand,.013)
+        thigh, shin, hock, foot = (k + suffix for k in ("thigh","shin","hock","foot"))
+        h = f.parts[leg]["pivot"]
+        k, a, b = V((h.x,.47,h.z+.16)), V((h.x,.25,h.z-.15)), V((h.x,.06,h.z+.02))
+        shell(leg, h, k, .14, .148, teal, thigh)
+        axle(leg, k, .109, .079, steel, thigh)
+        shell(leg,k,a,.082,.067,amber if s > 0 else primer,shin)
+        axle(leg,a,.070,.054,steel,hock)
+        shell(leg,a,b,.065,.051,teal,hock)
+        rod(leg,a+V((s*.067,.028,.011)),b+V((s*.067,.006,.007)),.016,ivory,hock)
+        box(leg, (h.x,.064,b.z+.050),(.089,.058,.105),teal,foot,steel)
+        for i,l in ((-1,.121),(0,.143),(1,.117)):
+            x = h.x + i*.059
+            box(leg,(x,.042,b.z+.14),(.027,.035,l),ivory,foot,steel)
+            box(leg,(x,.032,b.z+.14+l*.76),(.028,.032,l*.27),dark,foot)
 
-    # Put the plates directly on the same swept shaft as the tail. Each
-    # jacket follows the local bend and leaves an exposed rubber gap.
-    for i, (start, end) in enumerate(zip(rings, rings[1:])):
-        if i == len(rings) - 2:  # keep the little terminal fluke bare
-            break
-        a, b = V(start[0]), V(end[0])
-        tangent = (b - a).normalized()
-        bone = f"tail.{min(4, 1 + i // 2):02d}"
-        sections = []
-        for at, lip, shade in ((0.10, 1.014, dark),
-                                (0.19, 1.094, copper if i in (0, 3, 5) else metal),
-                                (0.70, 1.074, dark),
-                                (0.78, 1.019, dark)):
-            rx = (start[1] * (1 - at) + end[1] * at) * lip
-            ry = (start[2] * (1 - at) + end[2] * at) * lip
-            sections.append((a.lerp(b, at), rx, ry, shade, bone, tangent))
-        f.loft("tail", sections, n=8, parent="pelvis", caps=(False, False))
+    # A forward-facing instrument head, no irises, pupils, teeth or fins.
+    head = head + V((0,-.045,.12))
+    shell("head", head-FWD*.13,head+FWD*.21,.153,.115,teal,"head")
+    box("head", head+V((0,-.043,.152)),(.129,.042,.162),ivory,"head",steel)
+    box("head", head+V((0,-.041,.323)),(.082,.051,.048),steel,"head",dark)
+    box("head", head+V((0,-.041,.374)),(.062,.038,.005),dark,"head")
+    rod("head", head+V((0,-.04,.380)),head+V((0,-.04,.395)),.030,glass,"head")
+    for s in (-1,1):
+        # A simple horizontal sensor aperture on each side, not an eye.
+        c = head+V((s*.144,.032,.102))
+        f.box("head",c,(0,0,.094),(0,.029,0),(s*.015,0,0),dark,steel,"head")
+        f.box("head",c+V((s*.018,0,.009)),(0,0,.064),(0,.011,0),(s*.004,0,0),glass,dark,"head")
+        f.box("head",c+V((-s*.013,.051,.010)),(0,0,.117),(0,.021,.020),(s*.026,0,0),
+              teal,steel,"head")
+        axle("head",head+V((s*.111,.003,-.039)),.032,.069,steel,"head")
+        # Twin short swept antenna housings echo the horns from a distance.
+        f.box("head",head+V((s*.080,.141,-.063)),(0,.036,-.104),(s*.035,0,0),
+              (0,.022,.007),primer,steel,"head")
+
+    # Segmented counterweight spine, with a mint donor panel and dock bumper.
+    centers = [V(p[0])+V((0, .039*i,0)) for i,p in enumerate(rings)]
+    for i,(a,b) in enumerate(zip(centers,centers[1:])):
+        bone = f"tail.{min(4,1+i//2):02d}"
+        w,h = rings[i][1:3]
+        shell("tail",a,b,w*.96,h*.95,dark,bone)
+        shell("tail",a.lerp(b,.12),b,w*1.045,h, mint if i==4 else (primer if i==3 else teal),bone)
+    tip = centers[-1]
+    rod("tail", centers[-2], tip, .057, steel, "tail.04")
+    box("tail",tip+V((0,0,.027)),(.085,.059,.091),dark,"tail.04",steel)
 
 
 def tanny():
@@ -802,6 +906,8 @@ def realise(fig, offset=0.):
         ob = bpy.data.objects.new(fig.name + "-" + name, mesh)
         ob.location = to_blender(p["pivot"]) + V((offset, 0, 0))
         ob["paint"] = json.dumps(mats)
+        if "tool_grip" in p:
+            ob["tool_grip"] = p["tool_grip"]
         coll.objects.link(ob)
         for bone, idx in p["g"].items():
             if bone:
@@ -871,7 +977,7 @@ def export(fig, objs):
     path = f"{OUT}/{fig.name}.glb"
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
                               export_apply=False, export_animations=False, export_skins=False,
-                              export_extras=False, export_cameras=False, export_lights=False,
+                              export_extras=fig.name == "spindle", export_cameras=False, export_lights=False,
                               export_texcoords=False, export_vertex_color="NONE")
     doc = read_glb(path)
     rows, tris, top = [], 0, 0.
@@ -889,7 +995,7 @@ def rust(fig, rows, tris, top):
     role = {"body": "Body", "head": "Head", "tail": "Tail", "leg_n": "Leg(-1.)", "leg_p": "Leg(1.)",
             "arm_n": "Arm(-1.)", "arm_p": "Arm(1.)"}
     out = [f"    Design {{", f'        key: "{fig.name}",', f"        triangles: {tris},", f"        top: {top:.3f},",
-           "        hand: [%s]," % ", ".join(f"{v:.3f}" for v in fig.attach.get("hand", (0, -0.62, 0.1))),
+           "        hand: [%s]," % ", ".join(f"{v:.3f}" for v in fig.parts.get("arm_p", {}).get("tool_grip", fig.attach.get("hand", (0, -0.62, 0.1)))),
            "        parts: &["]
     for name, mesh, pivot, paint in rows:
         p = ", ".join(f"{v:.3f}" for v in pivot)
