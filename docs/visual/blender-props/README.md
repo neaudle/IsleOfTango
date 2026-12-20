@@ -241,35 +241,18 @@ most like the rest:
 
 ![The bench vise](workshop.png)
 
-`workshop.png` is a Blender (Eevee) render of the model. It was requested by
-[the Reach vise request](../../asset-requests/repair-bench-vise.md) to replace
-the box-built vise on the Reach repair bench (`Item::RepairBench` in
-`crates/sim_preview/src/furniture.rs`). No earlier project model was a vise, so
-this is new. The Game job owns wiring it in; nothing loads `models/tango/workshop/`
-yet. Same rules as batch 1 (one mesh, origin at the floor centre of the
-bounding box, metallic 0, roughness 0.9, at most 250 triangles); all flat-shaded.
+The authored vise is mounted on the Reach repair bench by `repair_vise_scene`
+in `furniture.rs`. The Bay forge also uses it as a storefront prop.
+The Blender render above shows the model, not its placement in Preview.
 
-| File | Size | Triangles | Materials | Represents | Content or code |
-| --- | --- | ---: | ---: | --- | --- |
-| `workshop/bench_vise.glb` | 0.60 x 0.69 x 0.46 | 240 | 3 | A cast-iron swivel bench vise in worn red-oxide paint: bolted foot and turned swivel ring, rear jaw with anvil, sliding front jaw on a bare slide, steel jaw plates with a 0.14 m gap, bare-iron chips on the front jaw, and the screw, hub and a short T-handle slid to one side and hanging tilted | The vise blocks under `RepairBench` in `furniture.rs` |
+| File | Size (m) | Triangles | Materials |
+| --- | --- | ---: | ---: |
+| `workshop/bench_vise.glb` | 0.60 × 0.69 × 0.46 | 240 | 3 |
 
-### Notes for whoever places it
-
-- **Orientation.** The screw and handle are the front: +Z in Bevy (-Y in
-  Blender). The jaws open along Z, so the jaw gap is a slot running along X,
-  like the old blocks (jaw blocks at z = ±0.15, handle bar at z = 0.54). With
-  the bench's `front` toward the aisle, the handle faces the aisle.
-- **Scale and placement.** True size, metres; don't scale it. The old block
-  vise spanned 0.68 x 0.52 x 0.79 m and stood on top of the bench's iron foot
-  (`block(iron, 0.7, 1.3, 0., ...)`, top at y = 1.4). Put the origin at
-  (0.7, 1.4, 0) in the piece's frame and keep the iron foot and worktop.
-- **Jaw gap.** The gap is 0.14 m, from z = -0.076 to z = 0.064 (centre
-  z = -0.006, from the 0.006 m bounding-box shift), with the jaw tops at
-  y = 0.46. The paddle blade the bench holds is 0.14 m thick at z = 0 with
-  its foot at y = 1.62, 0.22 m above the vise base, so it stays clamped in
-  the jaws without moving.
-- **Off-centre parts.** The handle is slid toward -X and tilted, which
-  doesn't move the origin: the 0.6 m jaws set the width.
+The screw and handle face +Z in Bevy (−Y in Blender). The origin is at the
+bottom centre. The mount in `furniture.rs` keeps it on the iron foot at
+height 1.4 m with the handle toward the aisle. Keep the 0.14 m jaw gap if
+replacing the mesh so the paddle blade still fits.
 
 ### Colours
 
@@ -465,12 +448,11 @@ trinkets and `BATCH = "tools"` for the work tools. It rebuilds the `TangoHome` s
 `bpy.ops.export_scene.gltf(export_format="GLB", export_yup=True)`, renders
 `home.png` and writes the scene to `assets/blend/home.blend`.
 
-## All 50 models
+## Model groups
 
-The five batches of things the game had but did not show, as a starting
-point for wiring jobs. Paths are under `crates/sim_preview/assets/models/tango/`.
-The bench vise (`workshop/bench_vise.glb`) was a separate one-off request and
-is not counted.
+Paths are under `crates/sim_preview/assets/models/tango/`. The last column
+describes where to look for each group. Check the current code for which models
+are in use.
 
 | Batch | Folder | Models | Count | Where they belong |
 | --- | --- | --- | ---: | --- |
@@ -479,4 +461,4 @@ is not counted.
 | 3 Household goods | `goods/` | `cooking_pot`, `straw_broom`, `wash_basin`, `mending_kit`, `whetstone`, `stove_wood`, `lye_soap`, `tarred_twine`, `tool_oil` | 9 | Home and workshop shelves, hearths |
 | 5 Keepsakes and bags | `keepsakes/` | `backpack`, `tote`, `postcard`, `glass_float`, `driftwood_burl`, `urchin_test`, `chiton_plate`, `ptarmigan_feather`, `agate_pebble`, `whale_vertebra` | 10 | Carried by residents, kept on shelves |
 | 6 Work tools | `tools/` | `groundfish_net`, `fish_basket`, `gaff_pole`, `kelp_knife`, `drying_rack`, `clam_rake`, `shell_bucket`, `wheel_barrow`, `garden_fork`, `anvil_stand`, `bellows`, `signal_lamp` | 12 | Reach co-op, Bay kelp shed, Reach harbour, Reach hall yard, Bay forge, Bay ferry |
-| | | | **50** | |
+| 4 Workshop | `workshop/` | `bench_vise` | 1 | Reach repair bench and Bay forge storefront |
