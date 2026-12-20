@@ -1588,49 +1588,91 @@ fn capture(
     };
     if let Some(stage) = arg_after(&args, "--capture-wildlife") {
         if *frame == 1 {
-            let fauna = wildlife::capture_fauna(stage);
-            let Some(&(site, visibility)) = feed
-                .view
-                .wildlife
-                .iter()
-                .find(|(site, _)| site.fauna == fauna)
-            else {
-                eprintln!("Missing {} habitat", fauna.name());
-                exit.write(AppExit::error());
-                return;
-            };
-            let expected_visible = stage != "spring";
-            if matches!(visibility, sim_core::ecology::Visibility::Visible(_)) != expected_visible {
-                eprintln!("Unexpected visibility for {}: {visibility:?}", fauna.name());
-                exit.write(AppExit::error());
-                return;
-            }
-            if matches!(stage, "outbound" | "sighting") {
-                let act = if stage == "outbound" {
-                    Act::Travel
-                } else {
-                    Act::Personal
+            if stage.starts_with("hunt-") {
+                use sim_core::ecology::HuntStage;
+                let resident = match stage {
+                    "hunt-outbound" => feed
+                        .view
+                        .poses
+                        .iter()
+                        .position(|p| p.hunt == Some(HuntStage::Outbound)),
+                    "hunt-cargo" => feed
+                        .view
+                        .poses
+                        .iter()
+                        .position(|p| p.hunt == Some(HuntStage::CarryingHome)),
+                    "hunt-delivery" => feed
+                        .view
+                        .events
+                        .iter()
+                        .find(|e| e.system == "hunting" && e.kind == "delivery")
+                        .map(|e| e.actor),
+                    _ => None,
                 };
-                let Some(i) = feed
+                if let Some(i) = resident {
+                    v.selected = i;
+                    v.follow = true;
+                    v.inspect = true;
+                    v.aim = location(&feed, i);
+                    v.zoom = 32.;
+                    watch.news = stage == "hunt-delivery";
+                    let _ = feed.input.try_send(Cmd::Select(i));
+                } else if matches!(stage, "hunt-closed" | "hunt-sparse")
+                    && let Some((room, _, _)) = feed.view.meadow_hunt
+                {
+                    panel::open_room(&mut v, &feed, room, Some(32.));
+                } else {
+                    eprintln!("Meadow hunt did not reach {stage}");
+                    exit.write(AppExit::error());
+                    return;
+                }
+            } else {
+                let fauna = wildlife::capture_fauna(stage);
+                let Some(&(site, visibility)) = feed
                     .view
-                    .poses
+                    .wildlife
                     .iter()
-                    .position(|pose| pose.act == act && pose.wildwatch == Some(site.room))
+                    .find(|(site, _)| site.fauna == fauna)
                 else {
-                    eprintln!("No wildlife watcher at stage {stage}");
+                    eprintln!("Missing {} habitat", fauna.name());
                     exit.write(AppExit::error());
                     return;
                 };
-                v.selected = i;
-                v.follow = true;
-                v.inspect = true;
-                v.aim = location(&feed, i);
-                v.zoom = 32.;
-                watch.news = stage == "sighting";
-                let _ = feed.input.try_send(Cmd::Select(i));
-            } else {
-                panel::open_room(&mut v, &feed, site.room, Some(32.));
-                v.aim = wildlife::center(site);
+                let expected_visible = stage != "spring";
+                if matches!(visibility, sim_core::ecology::Visibility::Visible(_))
+                    != expected_visible
+                {
+                    eprintln!("Unexpected visibility for {}: {visibility:?}", fauna.name());
+                    exit.write(AppExit::error());
+                    return;
+                }
+                if matches!(stage, "outbound" | "sighting") {
+                    let act = if stage == "outbound" {
+                        Act::Travel
+                    } else {
+                        Act::Personal
+                    };
+                    let Some(i) = feed
+                        .view
+                        .poses
+                        .iter()
+                        .position(|pose| pose.act == act && pose.wildwatch == Some(site.room))
+                    else {
+                        eprintln!("No wildlife watcher at stage {stage}");
+                        exit.write(AppExit::error());
+                        return;
+                    };
+                    v.selected = i;
+                    v.follow = true;
+                    v.inspect = true;
+                    v.aim = location(&feed, i);
+                    v.zoom = 32.;
+                    watch.news = stage == "sighting";
+                    let _ = feed.input.try_send(Cmd::Select(i));
+                } else {
+                    panel::open_room(&mut v, &feed, site.room, Some(32.));
+                    v.aim = wildlife::center(site);
+                }
             }
             v.focus = v.aim;
             v.span = v.zoom;

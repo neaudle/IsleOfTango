@@ -585,6 +585,11 @@ pub struct Agent {
     /// Last day the resident reached a wildlife lookout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wildwatch_day: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hunt_attempt_day: Option<u64>,
+    /// The successful harvest event for the undelivered cargo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hunt_cargo: Option<u64>,
     pub plan: Option<Plan>,
     /// The goal held across decisions; see [`Intention`].
     #[serde(default, skip_serializing_if = "Option::is_none")]

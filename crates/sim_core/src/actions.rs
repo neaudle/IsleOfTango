@@ -407,6 +407,17 @@ impl Sim {
             self.track_in(i, act, d, act == Travel);
             self.settle_home(i, act, to, old);
         }
+        if act == Personal
+            && self.get(i).activity_reason.as_ref().is_some_and(|active| {
+                active.start == self.get(i).start
+                    && active.reason.provider == ecology::hunting::HUNT
+            })
+        {
+            self.finish_hunt(i);
+        }
+        if act == Travel {
+            self.deliver_hunt(i);
+        }
         self.pick_up_bulletin(i, to, act == Travel && old != to);
         if act == Travel && old != to && self.get(i).postcard.is_some() {
             self.deliver_postcard(i, to);
@@ -579,6 +590,10 @@ impl Sim {
         self.s.clock.queue.remove(&(current_end, i));
         let here = self.get(i).room;
         let to = plan.to;
+        let hunt = ecology::hunting::is_hunt(&plan);
+        if hunt && !self.check_hunt_leg(i, to) {
+            return;
+        }
         if plan.act == Work && self.gangway_blocks_shift(i, to) {
             return self.fail(
                 i,
@@ -663,6 +678,9 @@ impl Sim {
                 }
             }
             if self.present[next].len() + self.reserved[next] >= capacity {
+                if hunt {
+                    self.hunt_empty(i, "the next stop on the walk is full");
+                }
                 return self.fail(i, "full room");
             }
             if plan.act == Fetch && self.get(i).carried.is_none() {
@@ -725,6 +743,18 @@ impl Sim {
             }
             self.edit(i).plan = Some(plan);
             self.start(i, Travel, next, d);
+            return;
+        }
+        if hunt {
+            return self.begin_hunt(i, plan);
+        }
+        if plan
+            .why
+            .as_ref()
+            .is_some_and(|why| why.provider == ecology::hunting::RETURN)
+        {
+            self.deliver_hunt(i);
+            self.start(i, Personal, here, 10);
             return;
         }
         if plan.act == Personal

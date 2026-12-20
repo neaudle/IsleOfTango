@@ -43,6 +43,11 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
             format!("look for wildlife {at}")
         }
         Act::Personal => {
+            match o.why.as_ref().map(|why| why.provider.as_str()) {
+                Some(sim_core::ecology::HUNT) => return format!("take the licensed hunt {at}"),
+                Some(sim_core::ecology::RETURN) => return "bring the hare home for supper".into(),
+                _ => {}
+            }
             if let Some(e) = o.errand.and_then(|k| d.errands.get(k)) {
                 format!("{} {at}", e.name)
             } else if let Some(c) = o.chore.and_then(|k| d.chores.get(k)) {

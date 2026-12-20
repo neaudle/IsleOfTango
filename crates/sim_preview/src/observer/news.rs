@@ -226,7 +226,9 @@ fn stories_for(
                 | "lapsed",
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
-            ("housing" | "freight" | "cart-assembly", _) | ("nature", "observed") => Highlights,
+            ("housing" | "freight" | "cart-assembly" | "hunting", _) | ("nature", "observed") => {
+                Highlights
+            }
             ("supply", "drive") => Highlights,
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
@@ -376,9 +378,8 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         );
     }
     match (e.system.as_str(), e.kind.as_str(), peer) {
-        ("potluck" | "visit" | "harbor-help" | "boat-assist", _, _) | ("nature", "observed", _) => {
-            e.detail.clone()
-        }
+        ("potluck" | "visit" | "harbor-help" | "boat-assist" | "hunting", _, _)
+        | ("nature", "observed", _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),

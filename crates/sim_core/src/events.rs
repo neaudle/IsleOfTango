@@ -40,6 +40,7 @@ impl Outcome {
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")
             | ("nature", "scarce")
+            | ("hunting", "turned back")
             | ("roads", "worn") => Outcome::Hindered,
             _ => Outcome::Fine,
         }
@@ -120,6 +121,10 @@ pub enum Payload {
         quantity: usize,
     },
     /// A wildlife count worth telling: which of `ecology::SPECIES`, and how many.
+    MeadowHarvest {
+        before: u32,
+        after: u32,
+    },
     Wildlife {
         species: u8,
         count: u32,

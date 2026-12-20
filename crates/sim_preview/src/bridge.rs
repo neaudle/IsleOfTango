@@ -17,6 +17,7 @@ pub enum Cmd {
 pub struct Pose {
     pub clinic: Option<sim_core::ClinicRole>,
     pub wildwatch: Option<usize>,
+    pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
     pub potluck_place: Option<usize>,
     pub potluck_portions: usize,
@@ -88,6 +89,7 @@ pub struct Frame {
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
+    pub meadow_hunt: Option<(Id, u32, &'static str)>,
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
     pub freight: Vec<sim_core::FreightTruck>,
@@ -388,6 +390,7 @@ impl Frame {
                 let potluck_portions = s.potluck_portions(p.id);
                 Pose {
                     clinic: s.clinic_role(p.id),
+                    hunt: s.hunt_stage(p.id),
                     wildwatch: match a.act {
                         Act::Travel => a
                             .plan
@@ -578,6 +581,7 @@ impl Frame {
                     })
                     .collect()
             },
+            meadow_hunt: s.meadow_hunt_status(),
             wildlife: s
                 .wildlife_habitats()
                 .iter()

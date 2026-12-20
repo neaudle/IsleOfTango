@@ -7,7 +7,7 @@ use crate::{
 use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::{
     Act,
-    ecology::{Fauna, Habitat, Visibility as Sighting},
+    ecology::{Fauna, Habitat, HuntStage, Visibility as Sighting},
 };
 
 #[derive(Component)]
@@ -45,6 +45,16 @@ pub fn observed(frame: &Frame, resident: usize) -> Option<(Habitat, Sighting)> {
 
 pub fn outing(data: &sim_core::Content, frame: &Frame, who: usize) -> Option<String> {
     let pose = frame.poses.get(who)?;
+    if let Some(stage) = pose.hunt {
+        return Some(
+            match stage {
+                HuntStage::Outbound => "walking to Upper Meadow on the Bay's weekly hunting permit",
+                HuntStage::InMeadow => "out on a licensed hunt at Upper Meadow",
+                HuntStage::CarryingHome => "carrying a meadow hare home for supper",
+            }
+            .into(),
+        );
+    }
     let room = pose.wildwatch?;
     let (site, view) = frame.wildlife.iter().find(|(site, _)| site.room == room)?;
     let fauna = site.fauna.name();
@@ -68,6 +78,39 @@ pub fn capture_fauna(stage: &str) -> Fauna {
 }
 
 pub fn capture_scene(seed: u64, stage: &str) -> sim_core::Sim {
+    if stage.starts_with("hunt-") {
+        let (mut sim, resident) =
+            sim_core::Sim::meadow_hunt_scene(seed, stage == "hunt-closed", stage == "hunt-sparse");
+        let start = sim.state().clock.now;
+        if stage == "hunt-outbound" {
+            sim.advance(start + 1);
+        } else if matches!(stage, "hunt-cargo" | "hunt-delivery") {
+            for minute in start + 1..=start + 170 {
+                sim.advance(minute);
+                let ready = if stage == "hunt-cargo" {
+                    sim.hunt_stage(resident) == Some(HuntStage::CarryingHome)
+                } else {
+                    sim.state()
+                        .events
+                        .iter()
+                        .rev()
+                        .take_while(|e| e.time == minute)
+                        .any(|e| e.system == "hunting" && e.kind == "delivery")
+                };
+                if ready {
+                    break;
+                }
+            }
+        }
+        let outing = sim.get(resident);
+        if matches!(stage, "hunt-outbound" | "hunt-cargo") && outing.act == Act::Travel {
+            let midpoint = (outing.start + outing.end) / 2;
+            if midpoint > sim.state().clock.now {
+                sim.advance(midpoint);
+            }
+        }
+        return sim;
+    }
     let mut sim = sim_core::Sim::wildlife_scene(seed, capture_fauna(stage), stage != "spring");
     let start = sim.state().clock.now;
     if stage == "outbound" {

@@ -494,6 +494,7 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
         let outside = d.rooms[a.room].outdoor || d.rooms[a.room].building == "outside";
         let n = match kind {
             0 => a.tools,
+            1 if a.hunt == Some(sim_core::ecology::HuntStage::CarryingHome) => 1,
             1 if a.potluck_place.is_some() && feed.view.potluck_fire == Some(a.room) => {
                 a.meals - a.potluck_portions
             }
@@ -510,6 +511,9 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
         let fill = (n as f32 / 3.).min(1.);
         // A tool roll across the back; a lunch pail on the hip; a cape over the shoulders.
         tr.scale = match kind {
+            1 if a.hunt == Some(sim_core::ecology::HuntStage::CarryingHome) => {
+                Vec3::new(0.38, 0.34, 0.38)
+            }
             1 if a.potluck_portions > 0 && a.potluck_place.is_none() => Vec3::new(0.38, 0.34, 0.38),
             1 => Vec3::new(0.22, 0.2 + fill * 0.12, 0.22),
             0 => Vec3::new(0.46, 0.2 + fill * 0.2, 0.16 + fill * 0.12),

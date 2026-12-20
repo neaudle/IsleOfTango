@@ -166,6 +166,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Chores,
     &Stormwatch,
     &Wildwatch,
+    &MeadowHunt,
     &Mending,
 ];
 
@@ -790,6 +791,27 @@ impl Provider for Wildwatch {
     }
 }
 
+struct MeadowHunt;
+impl Provider for MeadowHunt {
+    fn name(&self) -> &'static str {
+        ecology::hunting::HUNT
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((room, walk)) = sim.hunt_offer(cx.i) {
+            out.add_walked(
+                Need::Purpose,
+                Personal,
+                room,
+                132,
+                None,
+                WALK,
+                walk as i32 / 3,
+            );
+        }
+    }
+}
+
 /// A broken tool of their own: the word with the one resident they chose to
 /// ask to repair it, or the walk to that resident's workshop, and later the
 /// walk back to collect it (`workshop.rs`). Worth leaving an ordinary shift
@@ -1308,6 +1330,9 @@ impl Sim {
             });
             (plan, String::new(), vec![], None)
         };
+        if let Some(plan) = self.hunt_return(i) {
+            return standing(ecology::hunting::RETURN, plan);
+        }
         if let Some(plan) = self.workshop_plan(i) {
             return standing("workshop", plan);
         }

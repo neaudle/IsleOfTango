@@ -7,6 +7,9 @@
 
 use super::*;
 
+pub(crate) mod hunting;
+pub use hunting::{HUNT, HuntStage, MeadowHares, RETURN};
+
 pub const SPECIES: [&str; 4] = ["seabirds", "seals", "fish shoals", "shellfish"];
 
 /// The sea and shore harvests that live on a wild stock, by resource key and
@@ -27,6 +30,8 @@ pub struct Ecology {
     /// Kilograms residents harvested from the sea and shore since the last day.
     #[serde(default)]
     pub taken: u32,
+    #[serde(default)]
+    pub meadow_hares: MeadowHares,
     /// The species worth going out to see, and the day it was noted.
     #[serde(default)]
     pub notable: Option<(u8, u64)>,
@@ -433,6 +438,7 @@ impl Sim {
     pub(crate) fn ecology_day(&mut self, day: u64) {
         let seed = self.s.seed;
         let doy = day % 365;
+        self.s.ecology.meadow_hares.renew(doy);
         let noon = day * 1440 + 720;
         let gale = storms::spell_at(seed, noon).filter(|s| s.kind == storms::SpellKind::Gale);
         let cold = storms::spell_at(seed, noon).filter(|s| s.kind == storms::SpellKind::ColdSnap);

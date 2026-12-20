@@ -4,6 +4,7 @@ use super::*;
 
 impl Sim {
     pub fn restore(mut s: State, mut agents: Vec<Agent>) -> Result<Self, String> {
+        Self::restore_hunt_item(&mut s, &mut agents);
         s.data.resolve()?;
         if s.surfaces.is_empty() {
             s.surfaces

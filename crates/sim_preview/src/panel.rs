@@ -1903,6 +1903,11 @@ if let Some(owner) = d.specialty_proprietor(j)
         _ => {}
     }
 }
+if let Some((room, count, status)) = f.meadow_hunt
+    && room == j
+{
+    ui.label(format!("{count} meadow hares · {status}"));
+}
 for &(site, visibility) in &f.wildlife {
     if site.room == j {
         ui.horizontal_wrapped(|ui| {
@@ -1967,6 +1972,14 @@ let p = &d.people[i];
 ui.heading(&p.name);
 if let Some(outing) = crate::wildlife::outing(d, f, i) {
     ui.label(outing);
+    if f.poses[i].hunt.is_some()
+        && let Some((room, count, status)) = f.meadow_hunt
+    {
+        ui.label(format!("{count} meadow hares · {status}"));
+        if ui.link("Open Upper Meadow").clicked() {
+            open_room(v, feed, room, Some(38.));
+        }
+    }
     if let Some(room) = f.poses[i].wildwatch
         && ui.link("Open wildlife lookout").clicked()
     {
