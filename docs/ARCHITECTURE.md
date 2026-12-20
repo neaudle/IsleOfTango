@@ -4,9 +4,16 @@ One core library runs the whole simulation. Everything else only reports on it o
 
 ## One owner
 
-At the start, the world is built from a ready-made starting state, [initial_state](../crates/sim_core/src/bootstrap.rs), through `Sim::new`. A scenario can edit that detached copy of the state and the list of residents before the simulation takes it over with `Sim::restore`. Restoring looks up the authored content and rebuilds everything that can be worked out from the state: the schedule, who is in which room, reservations, seats, drainage and roads. The doctor uses this same path for its five scenarios.
+`Sim::new` builds the island from [its starting state](../crates/sim_core/src/bootstrap.rs).
+A test can edit a separate copy of that state before handing it back to
+`Sim::restore`. Restore rebuilds what it can from the saved facts, such as
+who is using each room and when their activity ends.
 
-A running simulation has exactly one writer. To look at it without changing it, read `state()` for world records and `get(id)` for one resident. Use `occupants(room)`, `inbound()` or `occupied_seats()` for views worked out from the state. The residents are kept in a list in the order the content files give them. Residents, rooms, counters and items are identified by their position in the content catalog. Where a settlement and a landmark could both be meant, `SiteId` tells their positions apart. Preserve [content order](../content/README.md).
+Only the simulation writes world state. Read `state()` for world records or
+`get(id)` for a resident. Use `occupants(room)`, `inbound()`, or
+`occupied_seats()` for room and travel information. Don't build a second
+version of that state in Preview. Residents, rooms, and items use IDs tied
+to the [order of the content files](../content/README.md#what-the-number-prefix-means).
 
 ## One timeline
 
@@ -123,7 +130,7 @@ Use `active_residents()` and `active_resident(id)` when choosing a new participa
 
 Every scheduled resident follows the same rules wherever they are and however far the camera is zoomed. Each site reports what is actually present there. A landmark within 1,500 metres of a town centre uses the nearest town as the end point of its regional road. Geographic X points east, Y south and Z up, in metres. The preview maps these to Bevy X, Z and Y.
 
-Regional walking times are estimates. Residents move on the room graph, which now reaches far landmarks over trails. Resource sites can supply work without a simulated expedition. The standard village fixture (`VILLAGE`) schedules the 89 curated residents. The default playable roster (`ISLAND`) adds two seeded civilians per curated resident, for 267. The wider population is setting background. No camera-driven simulation tiers exist.
+Regional walking times are estimates. Residents move on the room graph, which now reaches far landmarks over trails. Resource sites can supply work without a simulated expedition. The `VILLAGE` test fixture uses the curated roster. The default Preview roster, `ISLAND`, is three times that size. It fills the extra places with civilians, not Icons. The wider population is setting background. No camera-driven simulation tiers exist.
 
 The preview also draws a quay and dry apron at the landward end of each hand-placed harbor slip. These are rendered geometry only; the shared ground and routes are unchanged.
 
