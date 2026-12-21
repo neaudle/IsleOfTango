@@ -644,7 +644,8 @@ impl Sim {
     }
 
     /// Take the room's tool from its cabinet into the hands, if the resident
-    /// has none of its kind and a hand free. A shift whose duty names its
+    /// has none of its kind and a hand free, and it is not a far-site tool
+    /// kept for the checkout walk. A shift whose duty names its
     /// tool has already fetched that one (`take_duty_tool`) and takes no other.
     pub(super) fn borrow_tool(&mut self, i: Id, room: Id) {
         if self.duty_tool(i, room).is_some() {
@@ -655,7 +656,11 @@ impl Sim {
                 let Some(item) = self.thing_item(t) else {
                     continue;
                 };
+                // A far-site tool leaves only on a signed checkout
+                // (`tool_checkout.rs`); ordinary work at the bench uses it
+                // where it hangs, so the cut never finds it gone.
                 if self.s.data.items[item].work_room != Some(room)
+                    || self.goes_to_the_field(t)
                     || self.spoken_for(t)
                     || self
                         .carried_things(i)
