@@ -3647,7 +3647,6 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
     let uses = d.items[tool.item.unwrap()].uses;
     let mut captions = vec![];
     let mut walking = None;
-    let mut worn = None;
     let deadline = began + 4 * 1440;
     for minute in (sim.state().clock.now..deadline).step_by(5) {
         sim.advance(minute);
@@ -3670,7 +3669,6 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
                 )
             );
             assert_eq!(leg, "Mending gear at the Kelp shed");
-            worn = Some(left);
             captions.push(format!("{minute} {}\n{load}\n{leg}", d.people[leo].name));
             break;
         }
@@ -3680,6 +3678,7 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         "the caption follows the walk to the shed"
     );
     assert!(captions.len() == 2, "{captions:?}");
+    let mut worn = sim.thing(gear).unwrap().left;
     while sim
         .second_trade()
         .is_none_or(|trade| trade.mended.is_empty())
@@ -3691,6 +3690,8 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
             d.people[leo].name,
             tool.name
         );
+        // The host crew can still wear the tool between arrival and repair.
+        worn = sim.thing(gear).unwrap().left;
         sim.advance(now + 1);
     }
     let f = bridge::Frame::read(&sim, leo);
@@ -3716,11 +3717,11 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
             && matches!(e.payload, sim_core::Payload::RepairAppreciated { regard_delta } if regard_delta > 0)
     }));
     let news: Vec<_> = crate::observer::news_lines(&d, &f.events);
-    let mended = format!(
-        "mends the {} from {} to {uses} uses",
-        tool.name,
-        worn.unwrap()
-    );
+    let sim_core::Payload::SecondTrade { left, .. } = &shift.payload else {
+        unreachable!("the shift was selected by its trade payload");
+    };
+    assert!(*left > worn, "the shift restores tool uses");
+    let mended = format!("mends the {} from {worn} to {left} uses", tool.name);
     assert!(news.iter().any(|l| l.contains(&mended)), "{news:?}");
     if let Some(path) = std::env::var_os("ISLE_TRADE_CAPTIONS") {
         std::fs::write(path, captions.join("\n\n") + "\n\n" + &news.join("\n")).unwrap();
@@ -4101,6 +4102,8 @@ mod tests {
             ("ArrowRight", "Right arrow"),
             ("speed_for_key", "1 to 9"),
             ("KeyF", "F"),
+            ("KeyM", "M"),
+            ("Backspace", "Backspace"),
             ("Escape", "Escape"),
             ("KeyR", "R"),
             ("F12", "F12"),
@@ -4133,7 +4136,8 @@ mod tests {
                 || (word.starts_with('F') && word.len() <= 3 && word[1..].parse::<u8>().is_ok())
                 || word.starts_with("Digit")
                 || word == "Space"
-                || word == "Escape";
+                || word == "Escape"
+                || word == "Backspace";
             assert!(
                 !is_key || known.contains(&word),
                 "{word} has no SHORTCUTS row"
