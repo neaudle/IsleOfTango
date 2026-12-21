@@ -54,14 +54,19 @@ impl Sim {
 
     /// Days a resident needs before they will make it up: a forgiving,
     /// community-minded person needs fewer, and anyone who feels wronged
-    /// waits two days longer than one who knows they were at fault.
+    /// starts with two extra days. Without a mediator, the wait is at least
+    /// two days.
     fn cooling(&self, x: Id, r: &Rift) -> Minute {
         let p = self.person(x);
         let reluctance = (75 - p.community).clamp(0, 75) as Minute;
         let base = 1 + if p.trust < 0 { 2 } else { 0 };
         let pride = if r.blame == x { 0 } else { 2 };
-        let eased = if r.mediator.is_some() { 2 } else { 0 };
-        ((base + pride) * DAY + reluctance * DAY / 10).saturating_sub(eased * DAY)
+        let wait = (base + pride) * DAY + reluctance * DAY / 10;
+        if r.mediator.is_some() {
+            wait.saturating_sub(2 * DAY)
+        } else {
+            wait.max(2 * DAY)
+        }
     }
 
     /// Whether `x` is now willing to make it up with `y`.
