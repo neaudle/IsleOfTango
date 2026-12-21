@@ -550,9 +550,7 @@ fn basalt_is_cut_at_the_cut() {
         .field
         .expect("Basalt Cut is an outpost");
     let (mut shifts, mut minutes) = (0, 0u64);
-    // Bench lessons and bench stock keep the crew home most days; on seed 42
-    // the first walk out to the Cut comes in the third week.
-    for t in (60..=1440 * 21).step_by(10) {
+    for t in (60..=1440 * 14).step_by(10) {
         s.advance(t);
         for i in 0..VILLAGE {
             let a = s.get(i);
@@ -565,6 +563,33 @@ fn basalt_is_cut_at_the_cut() {
     let harvested = s.s.stats.harvested[basalt];
     println!("basalt: {shifts} samples at the cut ({minutes} min), {harvested} kg harvested");
     assert!(shifts > 0 && harvested > 0);
+}
+
+#[test]
+fn basalt_cut_is_worked_most_weeks() {
+    // The trip to the Cut is part of the workshop week, not a one-off: in a
+    // month on seed 42 someone works there in most of the four full weeks.
+    let mut s = Sim::new(42, VILLAGE);
+    let basalt =
+        s.s.data
+            .resources
+            .iter()
+            .position(|r| r.key == "basalt")
+            .unwrap();
+    let field = s.s.data.resources[basalt].field.unwrap();
+    let mut weeks = [0u32; 5];
+    for t in (60..=1440 * 30).step_by(10) {
+        s.advance(t);
+        if (0..VILLAGE).any(|i| {
+            let a = s.get(i);
+            a.room == field && a.act == Act::Work
+        }) {
+            weeks[(t / (1440 * 7)) as usize] += 1;
+        }
+    }
+    println!("samples at the Basalt Cut by week: {weeks:?}");
+    let worked = weeks[..4].iter().filter(|&&w| w > 0).count();
+    assert!(worked >= 3, "the Cut was worked in {worked} of 4 weeks");
 }
 
 #[test]

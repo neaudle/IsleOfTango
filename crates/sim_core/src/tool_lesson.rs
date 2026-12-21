@@ -86,15 +86,25 @@ impl Sim {
         let Some((_, specialty, resource)) = self.tool_operation(room) else {
             return false;
         };
+        // Keep the pupil at the bench (instead of the Cut or a haul) only for a
+        // block `begin_tool_lesson` will really start. After the practice
+        // block, the apprentice still earns minutes on any shift beside the
+        // mentor (`continue_tool_training`). That tail runs to the full
+        // `teach_minutes`, so holding the pupil through it kept the Reach crew
+        // off the Basalt Cut for weeks.
         let a = self.get(pupil);
-        self.s.data.people[pupil].machine.is_none()
+        a.tool_lesson.practiced.is_none()
+            && self.s.data.people[pupil].machine.is_none()
             && !self.has_specialty(pupil, specialty)
-            && (a.tool_lesson.practiced.is_some()
-                || a.tool_lesson.blank
+            && self.second_shift_host(pupil) != Some(room)
+            && (a.tool_lesson.blank
                 || self.s.resources[resource].stored
                     >= SAMPLE_KG + self.s.data.resources[resource].daily_use)
+            && !self.present[room]
+                .iter()
+                .any(|&other| other != pupil && self.get(other).tool_lesson.active.is_some())
             && self
-                .tool_mentor(pupil, room, specialty, self.s.clock.now + 1)
+                .tool_mentor(pupil, room, specialty, self.s.clock.now + SAMPLE_MINUTES)
                 .is_some()
     }
 
