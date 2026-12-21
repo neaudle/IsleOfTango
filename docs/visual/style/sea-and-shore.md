@@ -33,6 +33,26 @@ These are inferred starting values for the preview. Colours are sRGB before ligh
 
 At harbour distance, follow a ripple past the pier head into the bay. Its brightness and direction should carry across the edge of the fine mesh. Only the built quay should have a straight rim. At island distance the surf should disappear before it draws an outline around the island.
 
+## Framing the waterfalls
+
+Use seed 42 at minute 5100 to match the baseline views from `add47bf`.
+Add `--print-falls` to the Preview command to list pool coordinates. Site
+indices depend on the seed and terrain. The tuned coordinates need to be
+confirmed in Validation.
+
+| Location | Play view | Detail view |
+| --- | --- | --- |
+| Highest waterfall | `--capture-falls 0 600` | `--capture-falls 0 60` |
+| Second-highest waterfall | `--capture-falls 1 600` | `--capture-falls 1 60` |
+| Third-highest waterfall | `--capture-falls 2 600` | `--capture-falls 2 60` |
+| Highest cascade step | | `--capture-falls cascade 40` |
+
+The detail camera looks upstream from one side. Keep the lip below the
+toolbar and leave room downstream of the foamy pool to see the outlet
+rejoin the stream. Compare `falls`, `falls-close`, and `cascade-close` with
+the baseline at the same spans. Resume time to check that streaks move down
+the sheet and through the outlet, then pause to check that they hold still.
+
 ## Open questions for the operator
 
 1. Should clear summer coves ever approach the turquoise of r119, or should even the sunniest shallows stay close to the silver-blue of r72?

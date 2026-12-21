@@ -1235,8 +1235,12 @@ fn falls_shot(args: &[String], sites: Option<&falls::Sites>) -> Option<(Vec3, f3
     };
     let span: f32 = args.get(i + 2)?.parse().ok()?;
     let site = sites.get(n)?;
-    let aim = site.pool.lerp(site.face, 0.4);
-    Some((aim, span, site.dir.x.atan2(site.dir.y) + 0.55))
+    // Centre the drop in the usable part of the viewport below the toolbar.
+    let mut aim = site.pool.lerp(site.face, 0.5);
+    if span < 150. {
+        aim.y += span * 0.07;
+    }
+    Some((aim, span, site.dir.x.atan2(site.dir.y) + 0.75))
 }
 
 fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {

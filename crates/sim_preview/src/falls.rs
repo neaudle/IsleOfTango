@@ -31,7 +31,7 @@ pub const LIFT: f64 = 0.55;
 /// surface, so the pool covers it.
 const SINK: f64 = 0.08;
 /// Fall of the water spilling over a pool's rim, metres per metre.
-const CHUTE: f64 = 1.1;
+const CHUTE: f64 = 0.65;
 /// Ground may rise this much inside a shelf or pool before the step is refused.
 const HUMP: f64 = 0.3;
 /// Most waterfalls and most cascade sites drawn on one island.
@@ -73,23 +73,23 @@ impl Spec {
         match kind {
             Kind::Falls => Spec {
                 kind,
-                min_drop: 7.,
+                min_drop: 8.,
                 ledge_min: 10.,
-                ledge_max: 44.,
-                radius: (0.8 * width + 4.).clamp(5., 10.),
+                ledge_max: 32.,
+                radius: (0.65 * width + 3.5).clamp(5., 8.5),
                 tail: 12.,
-                max_sill: 6.,
+                max_sill: 3.,
                 max_steps: 1,
                 gap: 0.,
             },
             Kind::Cascade => Spec {
                 kind,
-                min_drop: 2.2,
+                min_drop: 2.4,
                 ledge_min: 4.,
-                ledge_max: 16.,
-                radius: (0.5 * width + 2.5).clamp(3., 6.),
+                ledge_max: 12.,
+                radius: (0.45 * width + 2.3).clamp(3., 5.),
                 tail: 6.,
-                max_sill: 2.5,
+                max_sill: 1.6,
                 max_steps: 3,
                 gap: 4.,
             },
@@ -425,7 +425,7 @@ pub fn place(
             floor = floor.max(ground(p.x, p.y));
         }
     }
-    let pool_y = floor + 0.35 + if falls { 0.15 } else { 0. };
+    let pool_y = floor + if falls { 0.35 } else { 0.22 };
     if lip_y - pool_y < spec.min_drop * 0.75 {
         return None;
     }
@@ -433,7 +433,7 @@ pub fn place(
     let open_t = exit_t - 0.35 * r / len;
     let exit = at(exit_t);
     let sill = pool_y - ground(exit.x, exit.y);
-    if sill > spec.max_sill + 1.5 {
+    if sill > spec.max_sill + LIFT {
         return None;
     }
     let tail_end = t(cut.exit) + spec.tail / len;
@@ -641,8 +641,8 @@ fn linear(c: u32, shade: f64) -> [f32; 4] {
 }
 
 /// Basalt colours: dry above, darkened by spray near the water.
-const DRY_ROCK: u32 = crate::style::ROCK;
-const WET_ROCK: u32 = 0x45443f;
+const DRY_ROCK: u32 = 0x67655f;
+const WET_ROCK: u32 = 0x454b4b;
 
 /// The falling water as a sheet of `rows` x `cols` quads, from the lip row
 /// `top` (the ribbon's last row, shared exactly) out over the face and down
@@ -792,7 +792,17 @@ fn rock_run(
         };
         for (k, s) in [-1., -1., -0.95, 0.95, 1., 1.].into_iter().enumerate() {
             let outer = k == 0 || k == 1 || k == 4 || k == 5;
-            let w = if outer { hw + bank } else { hw };
+            // Spread the toe into the hillside so the exposed support reads as
+            // sloping rock under a narrow ledge.
+            let toe = k == 0 || k == 5;
+            let rise = (water - low(c.x, c.y)).max(0.);
+            let w = if toe {
+                hw + bank + 0.65 * rise
+            } else if outer {
+                hw + bank
+            } else {
+                hw
+            };
             let mut p = c + across * (w * s);
             if outer {
                 p += across * (s * 0.6 * jag(p, 1));
@@ -803,7 +813,7 @@ fn rock_run(
                     (low(p.x, p.y) - 2., linear(DRY_ROCK, 0.8 + 0.15 * jag(p, 2)))
                 }
                 1 | 4 => (
-                    inner + 1.1 + 0.6 * jag(p, 3).abs(),
+                    inner + 0.55 + 0.35 * jag(p, 3).abs(),
                     linear(DRY_ROCK, 1. + 0.12 * jag(p, 4)),
                 ),
                 _ => (inner, linear(WET_ROCK, 1.)),
@@ -850,11 +860,11 @@ fn rim(g: &mut Geo, step: &Step, low: &dyn Fn(f64, f64) -> f64) {
         let out = (e - step.centre).normalize_or_zero();
         let o = e + out * (thick * (1. + 0.3 * jag(e, 5)));
         // The outlet sector faces downstream (angle 0).
-        let outlet = a.min(TAU - a) < 0.42;
+        let outlet = a.cos() > 0. && (a.sin() * step.radii.1).abs() < step.width * 0.7;
         let top = if outlet {
             step.pool_y - 0.25
         } else {
-            step.pool_y + 0.45 + 0.5 * jag(e, 6).abs()
+            step.pool_y + 0.15 + 0.3 * jag(e, 6).abs()
         };
         g.vert(
             [e.x, step.pool_y - 1.5, e.y],
@@ -863,7 +873,7 @@ fn rim(g: &mut Geo, step: &Step, low: &dyn Fn(f64, f64) -> f64) {
         );
         g.vert([e.x, top, e.y], [0., 0.], linear(WET_ROCK, 1.05));
         g.vert(
-            [o.x, top + 0.2 * jag(o, 7), o.y],
+            [o.x, (top - 0.55).min(low(o.x, o.y) + 0.25), o.y],
             [0., 0.],
             linear(DRY_ROCK, 0.95 + 0.1 * jag(o, 8)),
         );
@@ -1118,9 +1128,9 @@ fn sheet_texture() -> Image {
     texture(128, |u, v| {
         let rope = wave(u, 0.2);
         let pulse = 0.5 + 0.5 * (TAU * (2. * v + 1.7 * wave(u, 0.9))).sin();
-        let b = (0.3 + 0.55 * rope * (0.55 + 0.45 * pulse)).clamp(0., 1.);
+        let b = (0.58 + 0.39 * rope * (0.55 + 0.45 * pulse)).clamp(0., 1.);
         let c = [0, 1, 2].map(|k| water[k] + (foam[k] - water[k]) * b);
-        [c[0], c[1], c[2], 0.72 + 0.26 * b]
+        [c[0], c[1], c[2], 0.9 + 0.1 * b]
     })
 }
 
@@ -1185,7 +1195,10 @@ pub fn spawn(
         cull_mode: None,
         ..default()
     };
-    let sheet_mat = materials.add(see_through(Some(images.add(sheet_texture())), 0.3));
+    let sheet_mat = materials.add(StandardMaterial {
+        unlit: true,
+        ..see_through(Some(images.add(sheet_texture())), 0.3)
+    });
     let streak_mat = materials.add(see_through(Some(images.add(streak_texture())), 0.5));
     let foam_mat = materials.add(see_through(Some(images.add(foam_texture())), 0.9));
     // Plunge pools are deeper than the stream: its teal sinking toward the sea's slate.
@@ -1305,7 +1318,7 @@ pub fn spawn(
                         out: out * (0.6 + 1.6 * h) + side * spread * 0.3,
                         rise: if falls { 2.5 + 0.22 * drop } else { 1.2 },
                         size: if falls {
-                            1.1 + 0.06 * drop + 0.12 * step.width as f32
+                            0.85 + 0.025 * drop + 0.12 * step.width as f32
                         } else {
                             0.6
                         },
@@ -1327,7 +1340,7 @@ pub fn spawn(
                     + step.dir * (a.cos() * (step.radii.0 + 1.5))
                     + DVec2::new(flank.x as f64, flank.y as f64) * (a.sin() * (step.radii.1 + 1.5));
                 let size = (if falls { 1.2 } else { 0.7 }) * (0.7 + 0.8 * hash(k, 7) as f32);
-                let y = low(e.x, e.y).max(step.pool_y - 0.5) as f32 + size * 0.3;
+                let y = ground(e.x, e.y) as f32 + size * 0.15;
                 commands.spawn((
                     Mesh3d(boulder.clone()),
                     MeshMaterial3d(boulder_mat.clone()),
@@ -1372,7 +1385,7 @@ pub fn flow(
     *drawn = Some(now);
     for (handle, v, u) in [
         (&looks.sheet, 0.85, 0.),
-        (&looks.streak, 1.7, 0.03),
+        (&looks.streak, 2.15, 0.03),
         (&looks.foam, 0.1, 0.02),
     ] {
         if let Some(m) = materials.get_mut(handle) {
