@@ -1050,6 +1050,14 @@ impl Sim {
         };
         let role = self.s.transport.runs[k].role;
         self.step_run(role);
+        // The run may already have been stepped this minute by someone else
+        // on it, which skips keeping this member busy. Without this they would
+        // choose freely, walk off, and be carried from the wrong place later.
+        if self.get(i).end <= self.s.clock.now
+            && let Some(k) = self.run_of(i)
+        {
+            self.keep_busy(k);
+        }
         self.get(i).end > self.s.clock.now
     }
 
@@ -1151,6 +1159,21 @@ impl Sim {
                 r.aboard = true;
             }
         }
+        // Crew and riders who are not standing at the vehicle (they walked
+        // off, or something else took them over) stay behind rather than
+        // being carried from somewhere else.
+        let stray: Vec<Id> = {
+            let run = &self.s.transport.runs[k];
+            run.aboard()
+                .filter(|&j| j != run.driver)
+                .filter(|&j| self.get(j).room != run.at || self.walking(j))
+                .collect()
+        };
+        if !stray.is_empty() {
+            let run = &mut self.s.transport.runs[k];
+            run.crew.retain(|c| !stray.contains(c));
+            run.riders.retain(|r| !stray.contains(&r.who));
+        }
         let run = self.s.transport.runs[k].clone();
         let d = (self.s.data.leg(run.at, next).length() / run.role.speed())
             .ceil()
@@ -1158,9 +1181,17 @@ impl Sim {
         self.s.transport.runs[k].stage = Stage::Moving { to: next };
         let aboard: Vec<Id> = run.aboard().collect();
         for j in aboard {
-            let end = self.get(j).end;
+            let a = self.get(j);
+            let (act, end, room, target) = (a.act, a.end, a.room, a.target);
             if end > now {
                 self.s.clock.queue.remove(&(end, j));
+                // A leg already under way gives back the place it held.
+                if act == Travel {
+                    self.reserved[target] -= 1;
+                    if let Some(ferry) = self.s.data.ferry_between(room, target) {
+                        self.ferry_reserved[ferry] -= 1;
+                    }
+                }
             }
             self.reserved[next] += 1;
             self.start(j, Travel, next, d);
