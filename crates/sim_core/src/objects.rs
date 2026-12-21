@@ -772,15 +772,18 @@ impl Sim {
             .cabinets(room)
             .into_iter()
             .find(|&c| self.container_room_for(c, r.item) > 0);
-        if let Some(c) = cabinet
-            && self.return_thing_to(t, i, Place::Stored(c), i)
-        {
+        let to = cabinet.map_or(Place::Room(room), Place::Stored);
+        if self.return_thing_to(t, i, to, i) {
             let was_loan = r.loan.is_some();
+            let destination = match cabinet {
+                Some(c) => format!("back in {}", self.s.data.containers[c].name),
+                None => format!("down in {}", self.s.data.rooms[room].name),
+            };
             let note = format!(
-                "{} put {} back in {}",
+                "{} put {} {}",
                 self.s.data.people[i].name,
                 self.describe(t),
-                self.s.data.containers[c].name
+                destination
             );
             let act = if was_loan {
                 ObjectAct::Returned
