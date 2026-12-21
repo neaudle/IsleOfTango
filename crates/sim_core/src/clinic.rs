@@ -98,7 +98,6 @@ impl Sim {
             && a.strain >= 330
             && a.fatigue >= 650
             && a.ill_until <= now
-            && draw(self.s.seed, i, now / DAY + 81731) % 12 == 0
     }
 
     pub(super) fn clinic_nurse(data: &Content) -> Option<Id> {
@@ -395,6 +394,7 @@ impl Sim {
 
         if !self.s.clinic.cases.contains_key(&i) {
             if !self.run_down_after_work(i)
+                || draw(self.s.seed, i, now / DAY + 81731) % 12 != 0
                 || self.s.data.district(self.s.data.people[i].home) != self.s.data.district(room)
             {
                 return false;
