@@ -615,6 +615,8 @@ mod tests {
         sim.complete_work(worker, water);
         assert_eq!(sim.thing(serial).unwrap().left, 179);
         ledger.observe(&sim);
+        // The scripted actions bypass the end-of-advance save record update.
+        sim.sync_things();
         ledger.check(&sim, true);
     }
 
