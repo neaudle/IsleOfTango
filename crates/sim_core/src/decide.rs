@@ -728,10 +728,8 @@ impl Sim {
                 || !shift_closed
                     && (o.to == here
                         || self
-                            .s
-                            .data
-                            .route_for(i, here, o.to)
-                            .is_some_and(|path| !self.gangway_blocks_route(here, &path)))
+                            .decision_route(i, here, o)
+                            .is_ok_and(|path| !self.gangway_blocks_route(here, &path)))
             {
                 break;
             }
@@ -836,7 +834,7 @@ impl Sim {
     /// the wind that ferry will not sail in, and the boarding room.
     fn ferry_leg(&self, i: Id, from: Id, to: Id) -> Option<(Minute, u64, Id)> {
         let (mut at, mut t) = (from, self.s.clock.now);
-        for next in self.s.data.route_for(i, from, to)? {
+        for next in self.resident_route(i, from, to, None).ok()? {
             if let Some(ferry) = self.s.data.ferry_between(at, next) {
                 return Some((t, self.s.data.ferry_max_wind(ferry), at));
             }

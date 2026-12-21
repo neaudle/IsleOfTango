@@ -1100,6 +1100,7 @@ fn main() {
                     ambient::dampen,
                     ambient::tint,
                     storm_damage::show,
+                    storm_damage::show_bedrolls,
                     terrain::repaint,
                 )
                     .chain(),
@@ -3357,7 +3358,12 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     {
         return (at, Some(h), false);
     }
-    let bed = if d.people[i].born_at.is_some() {
+    let bed = if let Some(bed) = a
+        .storm_lodging
+        .filter(|bed| a.act == Act::Sleep && bed.room == a.room)
+    {
+        d.storm_bed_pose(bed, t, (a.end - a.start) as f64)
+    } else if d.people[i].born_at.is_some() {
         d.bed_pose(i, Act::Sleep, 0.5, 360.)
     } else {
         d.bed_pose(i, a.act, t, (a.end - a.start) as f64)
@@ -3521,7 +3527,11 @@ fn animate(
         } else {
             Visibility::Inherited
         };
-        let yaw = if !walking && matches!(a.act, Act::Wake | Act::Sleep) && d.bed(i).is_some() {
+        let guest_asleep =
+            a.act == Act::Sleep && a.storm_lodging.is_some_and(|bed| bed.room == a.room);
+        let yaw = if !walking
+            && (guest_asleep || matches!(a.act, Act::Wake | Act::Sleep) && d.bed(i).is_some())
+        {
             d.yaw(a.room) as f32
         } else if let Some(child) = a.family_care {
             let dir = poses[child].0 - p;
@@ -3559,6 +3569,7 @@ fn animate(
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
             _ if p_.born_at.is_some() => (-std::f32::consts::FRAC_PI_2, 0.72),
             _ if a.family_care.is_some() => (0.2, 0.),
+            Act::Sleep if guest_asleep => (-std::f32::consts::FRAC_PI_2, 0.26),
             Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),

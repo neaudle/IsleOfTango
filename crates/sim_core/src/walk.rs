@@ -266,10 +266,45 @@ impl Content {
             return None;
         }
         let (_, leg) = self.index.beds.get(person)?.as_ref()?;
+        Some(Self::sample_bed(leg, act, t, minutes))
+    }
+
+    /// A bedroll along the front wall, clear of permanent beds and the door.
+    pub fn storm_bedroll(&self, room: Id, slot: Id) -> Option<Waypoint> {
+        let r = self.rooms.get(room)?;
+        if r.outdoor || r.depth < 5. || slot >= r.capacity {
+            return None;
+        }
+        let x = (0..)
+            .map(|n| -r.width / 2. + 1.35 + f64::from(n) * 1.8)
+            .take_while(|x| *x <= r.width / 2. - 1.35)
+            .filter(|x| (*x - r.door_x).abs() >= 2.)
+            .nth(slot)?;
+        Some(r.local(self.yaw(room), x, r.depth / 2. - 1.5))
+    }
+
+    pub fn storm_bed_pose(
+        &self,
+        lodging: StormLodging,
+        t: f64,
+        minutes: f64,
+    ) -> Option<(Waypoint, f64, bool)> {
+        let room = lodging.room;
+        let center = self.storm_bedroll(room, lodging.slot)?;
+        let r = &self.rooms[room];
+        let yaw = self.yaw(room);
+        let (s, c) = yaw.sin_cos();
+        let aisle = [center[0] - 2.4 * s, center[1] - 2.4 * c, r.z];
+        let foot = [center[0] - 0.85 * s, center[1] - 0.85 * c, r.z];
+        let leg = Leg::new(vec![self.anchor(room), aisle, foot]);
+        Some(Self::sample_bed(&leg, Act::Sleep, t, minutes))
+    }
+
+    fn sample_bed(leg: &Leg, act: Act, t: f64, minutes: f64) -> (Waypoint, f64, bool) {
         let leaving = t > 0.5 || act == Act::Wake;
         let phase = if leaving { 1. - t } else { t } * (minutes * 4.).max(4.);
         let (point, heading) = leg.sample(phase);
-        Some((
+        (
             point,
             heading
                 + if leaving && phase < 1. {
@@ -278,7 +313,7 @@ impl Content {
                     0.
                 },
             phase < 1.,
-        ))
+        )
     }
     pub fn anchor(&self, id: Id) -> Waypoint {
         self.index.walks[id].anchor
@@ -474,7 +509,12 @@ impl Sim {
             .and_then(|patch| patch.pose(data, a.room, t))
         {
             (xyz, h)
-        } else if let Some((xyz, h, _)) = data.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
+        } else if let Some((xyz, h, _)) = a
+            .storm_lodging
+            .filter(|bed| a.act == Act::Sleep && a.room == bed.room)
+            .and_then(|bed| data.storm_bed_pose(bed, t, (a.end - a.start) as f64))
+            .or_else(|| data.bed_pose(i, a.act, t, (a.end - a.start) as f64))
+        {
             (xyz, h)
         } else if a.act == Travel {
             data.travel_leg(a.room, a.target, a.crossing).sample(t)

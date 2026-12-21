@@ -297,6 +297,11 @@ impl Sim {
         };
         {
             let a = self.edit(i);
+            if a.storm_lodging
+                .is_some_and(|bed| bed.room == old && old != to)
+            {
+                a.storm_lodging = None;
+            }
             a.room = to;
             *a.counts.entry(act).or_default() += 1;
             if act != Wake {
@@ -586,7 +591,7 @@ impl Sim {
     /// their pace and in the weather of the moment, or `None` when the rules
     /// of entry leave them no route. Read-only: the doctor buckets homes by it.
     pub fn walk_estimate(&self, i: Id, from: Id, to: Id) -> Option<Minute> {
-        self.s.data.route_for(i, from, to)?;
+        self.resident_route(i, from, to, None).ok()?;
         Some(self.travel_minutes(i, from, to))
     }
 
@@ -683,6 +688,15 @@ impl Sim {
     }
 
     pub(super) fn run_activity_plan(&mut self, i: Id, mut plan: Plan) {
+        if plan.act == Sleep {
+            self.prepare_storm_sleep(i, &mut plan);
+        } else if self
+            .get(i)
+            .storm_lodging
+            .is_some_and(|bed| bed.room != self.get(i).room)
+        {
+            self.edit(i).storm_lodging = None;
+        }
         self.turn_back_capped_outing(i, &mut plan);
         self.reroute_at_home_door(i, &mut plan);
         if !self.wastewater_room_open(plan.to) {
@@ -1222,6 +1236,9 @@ impl Sim {
         self.start(i, plan.act, to, d);
         self.note_table_break(i, &plan);
         self.note_snow_company(i, &plan);
+        if plan.act == Sleep {
+            self.note_storm_sleep(i);
+        }
         if plan.act == Work {
             self.note_restored_ferry_use(i, to, to, true);
         }

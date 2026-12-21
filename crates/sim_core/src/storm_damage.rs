@@ -9,7 +9,8 @@
 //!
 //! A stripped house loses its front room: nobody cooks, rests or does chores
 //! there, and the household spends its at-home hours at the town's gathering
-//! room instead. They still sleep in the back room. Once the wind drops, a
+//! room instead. They sleep under another roof when lodging is available.
+//! Once the wind drops, a
 //! trades hand climbs up from the street with tarred twine from their own
 //! stores and lifts the thrown-down boards back (`reroof`). That ends it.
 //!
@@ -158,7 +159,7 @@ impl Sim {
                 "roof_stripped",
                 None,
                 format!(
-                    "The storm's gusts tore the boards off the front-room roof at {place} and threw them into the yard. {} will spend their days at {refuge} until a crew re-roofs it; they sleep in the back room.{spared}",
+                    "The storm's gusts tore the boards off the front-room roof at {place} and threw them into the yard. {} will spend their days at {refuge} and look for a place to sleep until a crew re-roofs it.{spared}",
                     names.join(" and ")
                 ),
                 what.clone(),

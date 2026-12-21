@@ -63,6 +63,7 @@ mod social;
 mod state;
 pub mod stories;
 mod storm_damage;
+mod storm_lodging;
 pub mod storms;
 mod supply;
 pub use supply::{

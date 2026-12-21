@@ -31,13 +31,20 @@ impl Provider for Body {
             return;
         }
         let bedtime = cx.bedtime;
-        out.add(
+        let bed = sim.storm_lodging_offer(cx.i);
+        let sleep_room = bed.map_or(p.home, |bed| bed.room);
+        let sleep = out.add(
             Need::Sleep,
             Sleep,
-            p.home,
+            sleep_room,
             if bedtime { 350 } else { a.fatigue / 12 },
             None,
         );
+        if let Some(bed) = bed
+            && let Some(why) = &mut sleep.why
+        {
+            why.room_choice = Some(sim.storm_sleep_reason(bed));
+        }
         if let Some(item) = cx.packed {
             // Prefer a full portion, but don't buy a second meal just
             // because the one in hand is a little larger than needed.
@@ -66,7 +73,7 @@ impl Provider for Body {
             let home = (a.room != p.home
                 && !sim.door_stuck(p.home)
                 && !sim.front_room_lost(p.home)
-                && sim.s.data.route_for(cx.i, a.room, p.home).is_some())
+                && sim.resident_route(cx.i, a.room, p.home, Some(Eat)).is_ok())
             .then(|| sim.larder_meal_for(cx.i, p.home))
             .flatten()
             .map(|item| {
@@ -92,8 +99,11 @@ impl Provider for Body {
             };
             let mut overnight = body.sleep / 3 + meal_minutes;
             if bedtime {
-                overnight += sim.travel_minutes(cx.i, a.room, p.home)
-                    + sim.travel_minutes(cx.i, p.home, meal_room);
+                let sleep_door = bed
+                    .filter(|bed| bed.host.is_some())
+                    .map_or(sleep_room, |bed| sim.s.data.rooms[bed.room].parent);
+                overnight += sim.travel_minutes(cx.i, a.room, sleep_door)
+                    + sim.travel_minutes(cx.i, sleep_door, meal_room);
             }
             let due = i64::from(a.hunger) + overnight as i64 > 430;
             let base = a.hunger / 2

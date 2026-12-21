@@ -146,7 +146,7 @@ impl Sim {
         if from != to && !self.wastewater_room_open(to) {
             return Err(Blocked::WastewaterClosed { room: to });
         }
-        let path = self.s.data.route_answer(i, from, to)?;
+        let path = self.resident_route(i, from, to, act)?;
         let load = self.load_reason(i, act);
         let open = (!path.is_empty())
             .then(|| self.open_ground(i, from, &path, load))

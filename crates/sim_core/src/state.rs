@@ -668,8 +668,17 @@ impl CounterWait {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StormLodging {
+    pub room: Id,
+    pub slot: Id,
+    pub host: Option<Id>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storm_lodging: Option<StormLodging>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swim: Option<crate::swimming::Swim>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

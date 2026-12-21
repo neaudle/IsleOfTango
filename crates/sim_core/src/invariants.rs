@@ -710,6 +710,7 @@ impl Sim {
         let mut seats = vec![0; d.objects.len()];
         let mut counter_queues = vec![0; d.objects.len()];
         let mut taken = BTreeSet::new();
+        let mut bedrolls = BTreeSet::new();
         for (i, agent) in self.agents.iter().enumerate() {
             let who = format!("resident {i} ({})", d.people[i].name);
             let p = &d.people[i];
@@ -729,17 +730,12 @@ impl Sim {
                 &who,
                 || format!("is listed in {listed} rooms, and is in room {}", agent.room),
             );
-            a.need(
-                d.can_enter(i, agent.room) && d.can_enter(i, agent.target),
-                Occupancy,
-                &who,
-                || {
-                    format!(
-                        "is in {} bound for {}, and may not enter both",
-                        d.rooms[agent.room].name, d.rooms[agent.target].name
-                    )
-                },
-            );
+            a.need(d.lodging_location_ok(i, agent), Occupancy, &who, || {
+                format!(
+                    "is in {} bound for {}, and may not enter both",
+                    d.rooms[agent.room].name, d.rooms[agent.target].name
+                )
+            });
             a.need(
                 agent.start <= now
                     && agent.end > now
@@ -753,6 +749,11 @@ impl Sim {
                     )
                 },
             );
+            if let Some(bed) = agent.storm_lodging {
+                a.need(bedrolls.insert((bed.room, bed.slot)), Claim, &who, || {
+                    format!("shares storm bedroll {} in room {}", bed.slot, bed.room)
+                });
+            }
             match agent.act {
                 Travel => {
                     reserved[agent.target] += 1;
@@ -784,9 +785,6 @@ impl Sim {
                         )
                     },
                 ),
-                Sleep => a.need(agent.room == p.home, Occupancy, &who, || {
-                    format!("sleeps in {}, which is not home", d.rooms[agent.room].name)
-                }),
                 _ => {}
             }
             match agent.seat {

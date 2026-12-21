@@ -9,7 +9,7 @@ use crate::{
     interior,
     roof_cutaway::roof_hidden,
     room_cutaway::framed_room,
-    scene::{center, facing},
+    scene::{center, facing, world},
 };
 use bevy::prelude::*;
 
@@ -26,8 +26,15 @@ pub struct StormPiece {
     k: usize,
 }
 
+#[derive(Component)]
+pub struct StormBedroll {
+    guest: usize,
+    pillow: bool,
+}
+
 pub fn build(
     mut commands: Commands,
+    feed: Res<Feed>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -35,6 +42,22 @@ pub fn build(
     let gap = materials.add(Color::srgb(0.08, 0.07, 0.06));
     let rafter = materials.add(Color::srgb(0.74, 0.60, 0.42));
     let board = materials.add(Color::srgb(0.40, 0.34, 0.30));
+    let blanket = materials.add(Color::srgb(0.25, 0.38, 0.52));
+    let pillow = materials.add(Color::srgb(0.76, 0.73, 0.62));
+    for guest in 0..feed.data.people.len() {
+        for (is_pillow, material) in [(false, &blanket), (true, &pillow)] {
+            commands.spawn((
+                StormBedroll {
+                    guest,
+                    pillow: is_pillow,
+                },
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::default(),
+                Visibility::Hidden,
+            ));
+        }
+    }
     for house in 0..HOUSES {
         for k in 0..PER_HOUSE {
             commands.spawn((
@@ -111,6 +134,35 @@ pub fn show(
         let q = facing(d, room);
         tr.translation = center(r) + q * at;
         tr.rotation = q * rot;
+        tr.scale = size;
+        vis.set_if_neq(Visibility::Inherited);
+    }
+}
+
+pub fn show_bedrolls(
+    feed: Res<Feed>,
+    mut bedrolls: Query<(&StormBedroll, &mut Transform, &mut Visibility)>,
+) {
+    for (piece, mut tr, mut vis) in &mut bedrolls {
+        let Some(bed) = feed.view.poses.get(piece.guest).and_then(|p| {
+            p.storm_lodging
+                .filter(|bed| p.act == sim_core::Act::Sleep && p.room == bed.room)
+        }) else {
+            vis.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        let Some(at) = feed.data.storm_bedroll(bed.room, bed.slot) else {
+            vis.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        let facing = facing(&feed.data, bed.room);
+        let (size, offset) = if piece.pillow {
+            (Vec3::new(0.7, 0.13, 0.43), Vec3::new(0., 0.19, 0.86))
+        } else {
+            (Vec3::new(1.08, 0.15, 2.45), Vec3::Y * 0.09)
+        };
+        tr.translation = world(at) + facing * offset;
+        tr.rotation = facing;
         tr.scale = size;
         vis.set_if_neq(Visibility::Inherited);
     }
