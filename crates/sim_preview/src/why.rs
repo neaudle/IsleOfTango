@@ -616,7 +616,7 @@ fn inspector_trip_keeps_destination_separate_from_the_leg() {
 
 #[test]
 fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
-    // Seat each resident in turn, hungry, at the Reach co-op shop believing
+    // Place each resident in turn, hungry, at the Reach co-op shop believing
     // its cafe is closed, and follow the first whom the sim sends to eat at
     // the counter there. Who that is moves with the roster, so it is found
     // rather than named; the inspector's wording is what this test checks.
@@ -663,12 +663,18 @@ fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
                     Some(CounterFallback::BelievedClosed(_))
                 )
             });
-            (a.act == Act::Eat && a.room == shop && fell_back).then_some((ada, sim))
+            (a.act == Act::Eat && a.room == shop && a.seat.is_some() && fell_back)
+                .then_some((ada, sim))
         })
         .expect("a hungry resident who believes the cafe is closed eats at the co-op shop");
     let d = &sim.state().data;
     let a = sim.get(ada);
-    assert!(progress_label(d, a, None, a.end - 1).starts_with("Eating at Co-op shop"));
+    let shop_name = &d.rooms[shop].name;
+    let minutes_left = a.end - sim.state().clock.now;
+    assert_eq!(
+        progress_label(d, a, None, minutes_left),
+        format!("Eating at {shop_name} · {minutes_left} min left")
+    );
     assert_eq!(
         decision_reason(d, ada, a).as_deref(),
         Some("They believed Cafe was closed.")
@@ -677,7 +683,10 @@ fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
     let mut waiting = a.clone();
     waiting.act = Act::Wait;
     assert_eq!(decision_reason(d, ada, &waiting), None);
-    assert!(progress_label(d, &waiting, None, 2).starts_with("Waiting at Co-op shop"));
+    assert_eq!(
+        progress_label(d, &waiting, None, 2),
+        format!("Waiting at {shop_name} · 2 min left")
+    );
     assert_eq!(
         blocked_action("no permitted route"),
         "There was no permitted route."

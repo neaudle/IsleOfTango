@@ -348,9 +348,16 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
         });
     }
     state.thing_next += 2;
+    let bench_duty = state
+        .data
+        .duties
+        .iter()
+        .position(|duty| duty.room == workshop && duty.stance == "bench")
+        .expect("the workshop has a bench duty");
     residents[holder].room = workshop;
     residents[holder].target = workshop;
     residents[holder].act = sim_core::Act::Work;
+    residents[holder].duty = Some(bench_duty);
     let mut sim = Sim::restore(state, residents).unwrap();
     let (state, residents) = sim.snapshot();
     let feed = Feed::from_sim(42, Sim::restore(state, residents).unwrap(), 0);
@@ -390,7 +397,11 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
                     ),
                     Some(crate::activity::GripPose::Bench)
                 ),
-                "holder {holder} should grip drill {serial} at the bench at step {step}"
+                "holder {holder} should grip drill {serial} at the bench at step {step}: \
+                 act {:?}, duty {:?}, hand object {:?}",
+                frame.poses[holder].act,
+                frame.poses[holder].duty,
+                frame.poses[holder].hand_object,
             );
             Some(holder_grip)
         } else {

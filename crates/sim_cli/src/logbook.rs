@@ -344,11 +344,42 @@ fn the_logbook_follows_real_boats_and_limits_each_section() {
         }),
         "{recorded_catches}"
     );
-    assert!(followed.contains("## Alongside for repairs"));
     assert!(
         followed
             .lines()
             .filter(|line| line.starts_with("- "))
             .all(|line| line.contains("Fulmar"))
+    );
+
+    // Follow a real breakdown from the staged Shoals voyage. Which vessel
+    // needs repairs in the ordinary run can change with the fleet's usage.
+    let scene = Sim::boat_assist_scene(false);
+    let fault = scene
+        .state()
+        .events
+        .iter()
+        .find_map(|event| match event.payload {
+            Payload::Fault { thing, .. } => Some(thing),
+            _ => None,
+        })
+        .expect("the outbound skiff developed a fault");
+    let boat = scene
+        .things()
+        .iter()
+        .find(|boat| boat.serial == fault)
+        .unwrap();
+    let mut repairs = Logbook::new(Some(&boat.name.to_uppercase()), 30);
+    for event in &scene.state().events {
+        repairs.observe(&scene, event);
+    }
+    let followed = repairs.render();
+    assert!(followed.contains(&format!("put out in {}", boat.name)));
+    assert!(followed.contains("## Alongside for repairs"));
+    assert!(followed.contains(&format!("{} developed a fault", boat.name)));
+    assert!(
+        followed
+            .lines()
+            .filter(|line| line.starts_with("- "))
+            .all(|line| line.contains(&boat.name))
     );
 }
