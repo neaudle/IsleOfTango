@@ -149,6 +149,32 @@ Traced but not fixed:
 | `lights::night_capture_has_working_lights_near_town_centre` | 4 street lights and 1 public porch were in frame. | Check which porches the camera sees and which feeders power them. |
 | `panel::seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff` | Mabel Sorn carried the lamp instead of Rafe Oyelaran. | Trace carrier availability at the reservation minute before changing the caption test. |
 
+Later result: the night lights, the lamp caption and roadside recovery
+have all passed in both full integration batches since then (`cc84971`
+and `72ce51f`). Each was fixed by a different commit:
+
+- **Night lights** (`55085ca`). The capture camera was fixed at
+  (640, 380). After the layout moves, that point no longer looked at the
+  town centre, so only one public porch was in frame. The camera now
+  centres on the `reach-market-walk` room. The counts and the noon
+  shutoff assertion are unchanged. The porches and their feeders were
+  fine. The camera was aimed at the wrong place.
+- **Lamp carrier** (`fc53b25`). The Cape lamp run (`Sim::supply_run` in
+  `supply.rs`) has `crew: None`. `offered_run` therefore offers it to
+  anyone whose job is in the Storm Cape Light district, not only to the
+  storekeeper. Mabel Sorn, the Light's cook, is posted there and is
+  often free first. That is legitimate dispatch, not a bug. The test
+  still follows the assigned carrier through reservation, pickup with
+  that carrier as the actor, travel and handoff. It no longer requires
+  that carrier to be Rafe. To make Rafe the only carrier, give the run
+  `crew: Some(station)`. That would be a design change for the
+  simulation supply owner, not a repair.
+- **Roadside recovery** (`91b33b6`). Since `4fe339b` the truck takes
+  every Market order, so the utility-cart choice no longer applies.
+  The test was still failing only because seed 26's Market salt ran out
+  at the last minute of the test. The fixture now starts with that shelf
+  empty, and the 4-day deadline is unchanged.
+
 ## Batch `4a34048ecc31`
 
 Validation finished with 17 failures. The run stayed red after that, and later
