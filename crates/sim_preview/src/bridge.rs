@@ -236,6 +236,10 @@ pub struct Frame {
     pub bay_gangway_lift: Option<(Id, Id)>,
     pub bay_gangway_on_blocks: bool,
     pub bay_gangway_jacking: Option<(Id, u64)>,
+    /// Lantern Bay's repair meeting, while the gangway it was about is down.
+    pub bay_repair_meeting: Option<sim_core::RepairMeetingView>,
+    /// The people called who are standing in it while it is still talking.
+    pub bay_repair_meeting_present: Vec<Id>,
     pub bay_cargo: Vec<BayCargo>,
     /// Groceries, household supplies and equipment on hand in each
     /// container: (container, item, count), only the stacks that are not
@@ -316,6 +320,17 @@ impl Frame {
             Some("raising the ramp with the shore jack before fitting the pin")
         } else if self.bay_gangway_measuring == Some(who) {
             Some("measuring the broken hinge from shore before fitting the pin")
+        } else if self.bay_repair_meeting_present.contains(&who) {
+            let m = self.bay_repair_meeting.as_ref()?;
+            Some(if who == m.ferry_voice {
+                "arguing at the Pier walk meeting for the ferry gangway to be fixed first"
+            } else if who == m.line_voice {
+                "arguing at the Pier walk meeting for the ridge line to be fixed first"
+            } else if who == m.chair {
+                "chairing the Pier walk meeting on which repair the toolbox goes to first"
+            } else {
+                "at the Pier walk meeting, waiting to hear which repair the crew does first"
+            })
         } else {
             None
         }
@@ -1155,6 +1170,8 @@ impl Frame {
             bay_gangway_lift: s.bay_gangway_lift(),
             bay_gangway_on_blocks: s.bay_gangway_on_blocks(),
             bay_gangway_jacking: s.bay_gangway_jacking(),
+            bay_repair_meeting: s.bay_repair_meeting(),
+            bay_repair_meeting_present: s.bay_repair_meeting_present(),
             bay_cargo: s
                 .things()
                 .iter()

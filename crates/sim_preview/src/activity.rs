@@ -670,6 +670,19 @@ pub fn swing(
             } else {
                 -1.15 + 0.2 * (now * 1.5).sin()
             }
+        } else if !w
+            && let Some(m) = feed.view.bay_repair_meeting.as_ref()
+            && (m.ferry_voice == *i || m.line_voice == *i)
+            && feed.view.bay_repair_meeting_present.contains(i)
+        {
+            // The two voices take turns: the speaker's right hand makes the
+            // case while the other listens.
+            let ferry_turn = (now / 2.).floor() as u64 % 2 == 0;
+            if *side > 0. && ferry_turn == (m.ferry_voice == *i) {
+                -0.55 - 0.65 * (now * 3.2).sin().max(0.)
+            } else {
+                -0.12
+            }
         } else if !w && a.act == Act::Wait && feed.view.bay_gangway_worker == Some(*i) {
             -0.95 + 0.18 * (now * 3. + *side as f32).sin()
         } else if !w

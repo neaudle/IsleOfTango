@@ -126,6 +126,8 @@ Capture flags (save a PNG under target/ and exit):
   --capture-jetty-survey STAGE  frame Jetty’s flight, the open ferry, or the shore crew (flight, open, shore)
   --capture-spindle-salvage STAGE  frame the amphibious lift, shore jack, or open ferry (lift, jack, open)
   --capture-gangway CREW     frame the Bay landing (staffed, delayed, recovery, missing-part, seed 988)
+  --capture-repair-meeting STAGE
+                             Pier walk repair meeting (gather, decided, control: no spare pin)
   --capture-transport STAGE  Bay service vehicles (shuttle, works, care-busy, control)
   --capture-exercise STAGE   follow a resident on a run or during a workout (run, workout)
   --capture-wash-water STAGE  Kittiwake water service (shortage, carrying, restored)

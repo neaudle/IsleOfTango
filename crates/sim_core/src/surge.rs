@@ -3,6 +3,9 @@
 use super::*;
 use crate::storms::Spell;
 
+mod meeting;
+pub use meeting::{RepairChoice, RepairMeetingView};
+
 const NOTICE: Minute = 1440;
 const BRACE_MINUTES: Minute = 15;
 const REPAIR_MINUTES: Minute = 45;
@@ -198,6 +201,9 @@ struct GangwayDamage {
     survey: Option<GangwaySurvey>,
     #[serde(default)]
     lift: Option<GangwayLift>,
+    /// The repair meeting held when the ridge line is down too.
+    #[serde(default)]
+    meeting: Option<meeting::RepairMeeting>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -676,6 +682,7 @@ impl Sim {
             request: None,
             survey: None,
             lift: None,
+            meeting: None,
         });
     }
 
@@ -917,6 +924,14 @@ impl Sim {
                     return false;
                 };
                 if !fitter || courier == i {
+                    return false;
+                }
+                // The yard's one toolbox may have gone with the works van, or
+                // the repair meeting is still deciding where it goes.
+                if self.meeting_holds_gangway() {
+                    if here == ferry {
+                        self.note_gangway_waits(i);
+                    }
                     return false;
                 }
                 if here != ferry {
@@ -1272,6 +1287,9 @@ impl Sim {
 
     /// Called for due residents in commit order, so two hands never claim the same crate.
     pub(super) fn work_surge(&mut self, i: Id) -> bool {
+        if self.attend_repair_meeting(i) {
+            return true;
+        }
         if self.work_gangway(i) {
             return true;
         }

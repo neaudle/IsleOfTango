@@ -827,11 +827,81 @@ impl Sim {
         {
             return false;
         }
+        // A repair meeting that kept the toolbox for the ferry gangway, or is
+        // still talking, keeps the van in the yard.
+        if self.meeting_holds_works(i) {
+            return false;
+        }
         if !self.dispatch_works(now + 15) {
             return false;
         }
         self.step_run(ServiceRole::Works);
         self.get(i).end > now
+    }
+
+    /// The works crew: the van's driver and the fitter who rides with them.
+    pub(super) fn works_crew(&self) -> Option<[Id; 2]> {
+        let line = self.line()?;
+        Some([line.driver(ServiceRole::Works), line.fitter])
+    }
+
+    /// The Radio, the stop a downed ridge line cuts off from vehicles.
+    pub(super) fn ridge_radio(&self) -> Option<Id> {
+        self.line().map(|line| line.radio)
+    }
+
+    /// Whether the works van could go to the downed line as soon as its crew
+    /// is free: the line is down, the pole and the toolbox are in the depot,
+    /// and no van is out and no pole on order.
+    pub(super) fn line_repair_ready(&self) -> bool {
+        let t = &self.s.transport;
+        t.closure.is_some()
+            && t.pole_order.is_none()
+            && self.run_index(ServiceRole::Works).is_none()
+            && t.depot_gear.contains(&Gear::SparePole)
+            && t.depot_gear.contains(&Gear::Toolbox)
+            && self.s.clock.now >= t.repair_after
+    }
+
+    /// Whether the yard's one toolbox is back in the depot.
+    pub(super) fn yard_toolbox_home(&self) -> bool {
+        self.s.transport.depot_gear.contains(&Gear::Toolbox)
+    }
+
+    /// The event that brought the ridge line down, while it is still down.
+    pub(super) fn line_damage_event(&self) -> Option<u64> {
+        self.s
+            .transport
+            .closure
+            .as_ref()
+            .and(self.s.transport.damage_event)
+    }
+
+    /// Scenario fixture: the gale also brought the ridge line down, as
+    /// `storm_hits_ridge` does when the storm crosses that stretch.
+    pub fn bring_ridge_line_down(&mut self) {
+        let Some(line) = self.line() else { return };
+        if self.s.transport.closure.is_some() {
+            return;
+        }
+        self.s.transport.closure = Some(Closure {
+            from: line.ridge,
+            to: line.radio,
+            since: self.s.clock.now,
+            reason: "the storm brought a power line down across the road".into(),
+        });
+        self.s.transport.repair_after = self.s.clock.now;
+        let driver = line.driver(ServiceRole::Works);
+        let event = self.log(
+            driver,
+            "transport",
+            "line_down",
+            None,
+            "The storm brings a line down between the Ridge and the Radio. Vehicles have to turn back at the Ridge until the works crew can put up a new pole.".into(),
+            Payload::Transport,
+            vec![],
+        );
+        self.s.transport.damage_event = Some(event);
     }
 
     /// Send the works van with its crew and gear to the downed line. Without

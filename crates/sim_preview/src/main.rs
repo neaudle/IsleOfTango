@@ -663,6 +663,36 @@ fn main() {
             })
             .expect("Spindle salvage scene reached its capture point");
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = arg_after(&given, "--capture-repair-meeting") {
+        // `gather`: the meeting in session; `decided`: the chosen repair under
+        // way; `control`: no spare pin, so the works van goes to the line.
+        let mut sim = sim_core::Sim::repair_meeting_scene(stage != "control");
+        let start = sim.state().clock.now;
+        let reached = (start + 1..start + 1440).find(|&minute| {
+            sim.advance(minute);
+            let Some(m) = sim.bay_repair_meeting() else {
+                return false;
+            };
+            match stage {
+                "gather" => {
+                    m.choice.is_none()
+                        && minute + 5 >= m.ends
+                        && sim.bay_repair_meeting_present().len() >= 3
+                }
+                _ => {
+                    m.choice.is_some()
+                        && (sim.bay_gangway_worker().is_some()
+                            || sim.service_vehicles().iter().any(|v| {
+                                v.role == sim_core::ServiceRole::Works && v.moving_to.is_some()
+                            }))
+                }
+            }
+        });
+        let Some(minute) = reached else {
+            eprintln!("Repair meeting stage {stage} was not reached");
+            std::process::exit(1);
+        };
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(crew) = arg_after(&given, "--capture-gangway") {
         let (mut state, mut agents) = sim_core::Sim::initial_state(seed, sim_core::VILLAGE);
         if crew == "missing-part" {
@@ -2437,6 +2467,15 @@ fn capture(
     {
         let head = pier.head();
         town = vec![head.x, head.z - 7., 42.];
+    }
+    // The repair meeting stands on the Pier walk, between the broken
+    // gangway and the works yard; frame the walk wide enough to show both.
+    if arg_after(&args, "--capture-repair-meeting").is_some()
+        && !chart
+        && let Some(walk) = feed.data.rooms.iter().find(|r| r.key == "bay-pier-walk")
+    {
+        let c = center(walk);
+        town = vec![c.x, c.z, 70.];
     }
     // `--capture-building KIND N SPAN` frames the Nth ground-floor room whose
     // building name contains KIND ("home" = household halls, "any" = all).

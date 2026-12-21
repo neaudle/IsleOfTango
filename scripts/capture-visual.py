@@ -157,6 +157,9 @@ SCENES = {
     "surge-gangway-recovery": (988, 3430, ["--capture-gangway", "recovery"], "town.png"),
     "surge-gangway-missing-part": (988, 3430, ["--capture-gangway", "missing-part"], "town.png"),
     "surge-gangway-braced": (988, 3250, ["--capture-gangway", "staffed"], "town.png"),
+    "repair-meeting-gather": (988, 0, ["--capture-repair-meeting", "gather"], "town.png"),
+    "repair-meeting-decided": (988, 0, ["--capture-repair-meeting", "decided"], "town.png"),
+    "repair-meeting-control": (988, 0, ["--capture-repair-meeting", "control"], "town.png"),
     # The last two cameras use the same minute, when the surveyed gangway reopens.
     "jetty-gangway-flight": (988, 0, ["--capture-jetty-survey", "flight"], "town.png"),
     "jetty-gangway-open": (988, 0, ["--capture-jetty-survey", "open"], "town.png"),
