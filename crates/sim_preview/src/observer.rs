@@ -961,6 +961,18 @@ pub fn ui(
                                 Source::Scene,
                             );
                         }
+                        if e.system == "potluck"
+                            && e.kind == "returned favor"
+                            && ui.small_button("Trace the supper in the Log").clicked()
+                        {
+                            navigation::go(
+                                v,
+                                &feed,
+                                &mut watch,
+                                Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
+                                Source::Scene,
+                            );
+                        }
                     if thread::can_open(e)
                         && ui
                             .small_button("Read the thread")
