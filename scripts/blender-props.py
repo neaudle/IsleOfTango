@@ -9,7 +9,7 @@ the Python console or the Blender MCP:
 Everything is built from boxes, extruded outlines and lathed rings made in
 this file: no imported, generated or textured parts. Each batch gets its own
 scene (`TangoHome`, `TangoFood`, `TangoHousehold`, `TangoWorkshop`,
-`TangoKeepsakes`, `TangoTools`), is exported to
+`TangoKeepsakes`, `TangoTools`, `TangoSmokehouse`), is exported to
 crates/sim_preview/assets/models/tango/<folder>/<name>.glb (FOLDERS names
 the folder when it is not the batch), rendered to
 docs/visual/blender-props/<batch>.png and saved, scene only, to
@@ -1397,6 +1397,95 @@ def signal_lamp():
     return m
 
 
+# Batch 7, the Kittiwake smokehouse smoker. Blender coordinates (front -Y);
+# the anchors in docs/visual/blender-props/README.md are these numbers after
+# `finish` moves the origin to the floor centre of the bounding box.
+SMOKER_HINGE = (-0.6, -0.545)
+SMOKER_DOOR_OPEN = 100  # degrees the loading door stands open from shut
+SMOKER_RACKS = (0.94, 1.28, 1.62)  # rack rod heights over the floor
+
+
+def smoking_cabinet():
+    # content/rooms/kittiwake/0080-kitt-smokehouse.toml and the duties
+    # 0122-kitt-smokehouse-smoke to 0125-kitt-smokehouse-racks: a weathered
+    # plank smoking cabinet on a stone firebox, its loading door standing open
+    # on three rack levels (two hung with fish, the lowest free to load), a
+    # louvred smoke vent on the ridge and the stoke hole glowing below.
+    m = Model("smoking_cabinet")
+    # Stone firebox, with the stoke hole, embers and its iron door swung open.
+    m.box("rock", (0, 0, 0.25), (1.4, 1.1, 0.5), taper=(0.97, 0.97))
+    m.box("tar", (0, -0.545, 0.23), (0.44, 0.02, 0.28))
+    m.box("red", (0, -0.55, 0.14), (0.34, 0.02, 0.08))
+    for x in (-0.24, 0.24):
+        m.box("iron", (x, -0.56, 0.23), (0.05, 0.03, 0.34))
+    m.box("iron", (0, -0.56, 0.4), (0.53, 0.03, 0.05))
+    m.box("iron", (0.255, -0.69, 0.23), (0.025, 0.24, 0.27))
+    # Cabinet walls: weathered vertical boards outside, sooted liners inside.
+    for s in (-1, 1):
+        for k in range(4):
+            y = -0.375 + k * 0.25
+            m.box(("driftwood", "timber")[(k + (s > 0)) % 2], (s * 0.62, y, 1.2), (0.06, 0.25, 1.4))
+        m.box("tar", (s * 0.58, 0, 1.2), (0.02, 0.98, 1.36))
+    m.box("timber", (0, 0.475, 1.2), (1.3, 0.05, 1.4))
+    m.box("tar", (0, 0.44, 1.2), (1.16, 0.02, 1.36))
+    for z in (0.62, 1.78):
+        m.box("oak", (0, 0.5, z), (1.36, 0.04, 0.1))
+    # Drip slats over the firebox and the front frame round the opening.
+    for k in range(3):
+        m.box("oak", (0, -0.3 + k * 0.3, 0.53), (1.16, 0.14, 0.04))
+    for x in (-0.6, 0.6):
+        m.box("oak", (x, -0.5, 1.2), (0.12, 0.1, 1.4))
+    m.box("oak", (0, -0.5, 1.83), (1.32, 0.1, 0.14))
+    m.box("oak", (0, -0.5, 0.56), (1.32, 0.1, 0.08))
+    m.box("tar", (0, -0.556, 1.86), (1.1, 0.012, 0.1), taper=(0.7, 1))
+    # Racks: cleats on the side liners carrying two iron rods a level.
+    for z in SMOKER_RACKS:
+        for s in (-1, 1):
+            m.box("oak", (s * 0.545, 0, z - 0.04), (0.05, 0.9, 0.05))
+        for y in (-0.22, 0.18):
+            m.box("iron", (0, y, z), (1.08, 0.03, 0.03))
+    # Split fish hung tail-up from the front rods of the top two levels.
+    for z in SMOKER_RACKS[1:]:
+        for k in range(4):
+            x = -0.36 + k * 0.24
+            m.box("smoked", (x, -0.22, z - 0.165), (0.13, 0.03, 0.28), taper=(0.3, 1))
+    # A 25 degree roof of tarred boards with plank gables and a soot-stained ridge.
+    rise = 0.62 * math.tan(math.radians(25))
+    for s in (-1, 1):
+        m.box("slate", (0, s * 0.31, 1.9 + rise / 2 + 0.03), (1.52, 0.7, 0.06), rot=(-s * 25, 0, 0))
+    m.outline("timber", [(-0.55, 1.9), (0.55, 1.9), (0.0, 1.9 + rise * 0.55 / 0.62)], -0.62, 0.62)
+    # Louvred vent on the ridge: plank box, dark slats, a pitched iron cap.
+    m.box("tar", (0, 0, 2.16), (0.46, 0.46, 0.08))
+    m.box("timber", (0, 0, 2.31), (0.34, 0.34, 0.3))
+    for z in (2.26, 2.37):
+        for s in (-1, 1):
+            m.box("tar", (0, s * 0.172, z), (0.26, 0.012, 0.05))
+            m.box("tar", (s * 0.172, 0, z), (0.012, 0.26, 0.05))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m.box("iron", (sx * 0.14, sy * 0.14, 2.5), (0.04, 0.04, 0.08))
+    m.box("iron", (0, 0, 2.56), (0.52, 0.52, 0.06), taper=(0.25, 0.25))
+    # The loading door: three boards, two ledges inside, strap hinges and a
+    # latch, built shut across the opening and swung open on its hinge.
+    before = set(m.bm.verts)
+    hx, hy = SMOKER_HINGE
+    for k in range(3):
+        m.box(("wood", "driftwood", "timber")[k], (hx + 0.19 + k * 0.38, hy - 0.03, 1.19), (0.38, 0.05, 1.24))
+    for z in (0.78, 1.6):
+        m.box("oak", (hx + 0.57, hy + 0.01, z), (1.04, 0.04, 0.12))
+        m.box("iron", (hx + 0.25, hy - 0.06, z), (0.5, 0.012, 0.07))
+    m.box("iron", (hx + 1.08, hy - 0.07, 1.19), (0.05, 0.04, 0.16))
+    door = [v for v in m.bm.verts if v not in before]
+    bmesh.ops.rotate(
+        m.bm,
+        verts=door,
+        cent=(hx, hy, 0),
+        matrix=Matrix.Rotation(math.radians(-SMOKER_DOOR_OPEN), 3, "Z"),
+    )
+    m.box("iron", (0.62, -0.565, 1.19), (0.05, 0.03, 0.08))
+    return m
+
+
 # name -> (builder, place in the batch scene)
 BATCHES = {
     "home": [
@@ -1473,6 +1562,9 @@ BATCHES = {
         (signal_lamp, (2.2, -0.1, 0)),
         (kelp_knife, (0.2, -0.65, 0)),
     ],
+    "smokehouse": [
+        (smoking_cabinet, (0, 0, 0)),
+    ],
 }
 
 # batch -> (camera ortho scale, point the camera looks at)
@@ -1483,6 +1575,7 @@ STAGES = {
     "workshop": (1.7, (0.0, 0.0, 0.2)),
     "keepsakes": (2.3, (0.08, 0.3, 0.15)),
     "tools": (5.7, (0.1, 0.45, 0.75)),
+    "smokehouse": (5.6, (0.0, 0.0, 1.25)),
 }
 
 # batch -> GLB folder, where it differs from the batch name

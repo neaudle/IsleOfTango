@@ -396,6 +396,58 @@ Only earlier colours (`kelp`, `sacking`, `ochre`, `lead`, `oak`, `tar`,
 `red`); nothing new. The lit lamp glass is `cream`, the honed knife edge
 `salt`.
 
+## Batch 7: Kittiwake smokehouse smoker
+
+![The smoking cabinet with its loading door open](smokehouse.png)
+
+`smokehouse.png` is a Blender (Eevee) render of `smokehouse/smoking_cabinet.glb`:
+a compact smoking cabinet for the Kittiwake smokehouse
+(`content/rooms/kittiwake/0080-kitt-smokehouse.toml`, duties
+`0122-kitt-smokehouse-smoke` to `0125-kitt-smokehouse-racks`). It is the
+smoker itself, to stand beside the existing `tools/drying_rack` and
+`food/smoked_fish` rather than replace them. Weathered driftwood and timber
+boards with sooted liners sit on a stone firebox. The stoke hole has a red
+ember strip and its iron door swung open. Above, three rack levels of iron rods
+stand on oak cleats. Split fish hang from the top two levels, and the lowest is
+left clear for loading. The plank loading door stands open 100 degrees on
+strap hinges, under a 25 degree tarred roof with a louvred vent and iron cap
+on the ridge.
+
+| File | Size (W x H x D) | Triangles | Materials |
+| --- | --- | ---: | ---: |
+| `smokehouse/smoking_cabinet.glb` | 1.641 x 2.590 x 2.307 | 908 | 10 |
+
+Unlike the hand-sized props, this is a piece of room furniture, so its check
+(`tango_models_smokehouse`) allows 1000 triangles. Like the other props it is
+one mesh with its origin at the floor centre of its bounding box, Y up, front
+(the loading door and stoke hole) facing +Z, matte. The open door makes the
+bounding box deeper than the cabinet, so **the cabinet body is not centred on
+the origin**: use the anchors below.
+
+### Anchors (Bevy axes, metres, from the GLB origin)
+
+| Anchor | Point | Notes |
+| --- | --- | --- |
+| Cabinet body footprint | centre (0.06, 0, -0.513), 1.30 x 1.00 boards on a 1.40 x 1.10 stone base | Back face of the base at z = -1.063, roof eaves to z = -1.15. Put this against a wall. |
+| Loading door opening | centre (0.06, 1.19, 0.037) in the front frame plane | Clear opening 1.08 wide x 1.16 high, sill top y = 0.60, lintel underside y = 1.76 |
+| Loading stand | (0.16, 0, 0.64) | Where a resident stands to hang fish or lift racks. It is clear of the open door, which reaches x = -0.82, z = 1.15. |
+| Door hinge axis | vertical line at (-0.54, y, 0.032), y 0.57 to 1.81 | The 1.14 m leaf is modelled open 100 degrees, swung toward -X and +Z |
+| Rack rods | heights y = 0.94, 1.28, 1.62; front rod z = -0.293, back rod z = -0.693; x from -0.48 to 0.60 | 0.34 m between levels. The hung fish are 0.28 m long. |
+| Load slot (empty) | (0.06, 0.94, -0.293) | The lowest front rod. Hang carried fish here, and the levels above already hold four fish each. |
+| Stoke hole and fire | opening centre (0.06, 0.23, 0.042), embers at y = 0.14 | 0.44 x 0.28 hole. Its iron door stands open to +X and reaches z = 0.30. |
+| Stoker stand | (0.06, 0, 0.85) | In front of the stoke hole |
+| Smoke | (0.06, 2.42, -0.513) | Inside the louvred vent, under the cap (cap underside y = 2.53, cap top y = 2.59). Start smoke here, as `smoke.rs` does at the home chimney cap. |
+
+At normal play zoom (about a 20 m vertical span) a standing adult is about
+1.7 m and the smoker 2.6 m. The roof, vent and open door give it a different outline from
+the drying rack and the shelves. If it reads small in the 32 x 22 m room,
+scale it uniformly (up to 1.5x) and multiply the anchors by the same factor.
+
+### Colours
+
+Only earlier colours (`rock`, `tar`, `red`, `iron`, `driftwood`, `timber`,
+`oak`, `smoked`, `slate`, `wood`). The ember strip is the one `red` accent.
+
 ## Checking
 
 ```sh
@@ -444,7 +496,7 @@ exec(open(ROOT + "/scripts/blender-props.py").read())
 Use `BATCH = "food"` for the food batch and `BATCH = "household"` for the
 household goods, which export to `goods/` (see `FOLDERS` in the script), and
 `BATCH = "workshop"` for the vise, `BATCH = "keepsakes"` for the bags and
-trinkets and `BATCH = "tools"` for the work tools. It rebuilds the `TangoHome` scene, exports the nine GLB files with
+trinkets, `BATCH = "tools"` for the work tools and `BATCH = "smokehouse"` for the smoking cabinet. It rebuilds the `TangoHome` scene, exports the nine GLB files with
 `bpy.ops.export_scene.gltf(export_format="GLB", export_yup=True)`, renders
 `home.png` and writes the scene to `assets/blend/home.blend`.
 
@@ -462,3 +514,4 @@ are in use.
 | 5 Keepsakes and bags | `keepsakes/` | `backpack`, `tote`, `postcard`, `glass_float`, `driftwood_burl`, `urchin_test`, `chiton_plate`, `ptarmigan_feather`, `agate_pebble`, `whale_vertebra` | 10 | Carried by residents, kept on shelves |
 | 6 Work tools | `tools/` | `groundfish_net`, `fish_basket`, `gaff_pole`, `kelp_knife`, `drying_rack`, `clam_rake`, `shell_bucket`, `wheel_barrow`, `garden_fork`, `anvil_stand`, `bellows`, `signal_lamp` | 12 | Reach co-op, Bay kelp shed, Reach harbour, Reach hall yard, Bay forge, Bay ferry |
 | 4 Workshop | `workshop/` | `bench_vise` | 1 | Reach repair bench and Bay forge storefront |
+| 7 Smokehouse | `smokehouse/` | `smoking_cabinet` | 1 | Kittiwake smokehouse smoker bay |

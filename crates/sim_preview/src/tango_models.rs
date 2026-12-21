@@ -242,3 +242,14 @@ fn tango_models_service_vehicles() {
         1000,
     );
 }
+
+/// Batch 7, docs/visual/blender-props/README.md: the Kittiwake smokehouse
+/// smoking cabinet with its loading door standing open, width x height x
+/// depth, under 1000 triangles. Its anchors are measured from this origin.
+#[test]
+fn tango_models_smokehouse() {
+    check_within(
+        &[("smokehouse/smoking_cabinet.glb", [1.641, 2.59, 2.307])],
+        1000,
+    );
+}
