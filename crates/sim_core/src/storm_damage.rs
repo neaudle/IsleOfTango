@@ -297,6 +297,14 @@ mod tests {
         assert!(sim.stripped_houses().is_empty());
         assert_eq!(sim.storm_strike_deadline(), peak(sp));
         sim.s.clock.now = peak(sp);
+        // Keep the opening activities valid for the save round-trip after the clock jump.
+        sim.s.clock.queue.clear();
+        for person in sim.s.data.active_residents() {
+            let agent = &mut sim.agents[person.id];
+            agent.start += sim.s.clock.now;
+            agent.end += sim.s.clock.now;
+            sim.s.clock.schedule(agent.end, person.id);
+        }
         sim.storm_strike();
         assert_eq!(sim.stripped_houses(), {
             let mut h = hit.clone();
