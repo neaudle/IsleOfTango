@@ -7,6 +7,11 @@
 //! of high ground come through untouched and are the control. The damage is
 //! saved on the house (`Upkeep::storm`) and is never random per minute.
 //!
+//! The house that takes the full force, the most exposed one, loses its
+//! rafters too. Boards and twine can't mend that: the crew rebuilds the
+//! frame in stages first (`storm_rebuild.rs`), while the less exposed house
+//! is a one-visit re-roof. Both end with the same `reroof` chore.
+//!
 //! A stripped house loses its front room: nobody cooks, rests or does chores
 //! there, and the household spends its at-home hours at the town's gathering
 //! room instead. They sleep under another roof when lodging is available.
@@ -136,6 +141,9 @@ impl Sim {
             if self.front_room_lost(house) {
                 continue;
             }
+            // The most exposed house takes the full force of the gusts: they
+            // snap its rafters as well as lifting the boards.
+            let frame = n == 0;
             let folk = self.household(house);
             let Some(&witness) = folk.first() else {
                 continue;
@@ -151,19 +159,31 @@ impl Sim {
                 .filter(|_| n == 0)
                 .map(|c| format!(" {} in the lee came through untouched.", d.rooms[c].name))
                 .unwrap_or_default();
+            let (snapped, mend) = if frame {
+                (
+                    " and snapped the rafters under them",
+                    "a crew rebuilds the frame and re-roofs it",
+                )
+            } else {
+                ("", "a crew re-roofs it")
+            };
             let event = self.log(
                 witness,
                 "weather",
                 "roof_stripped",
                 None,
                 format!(
-                    "The storm's gusts tore the boards off the front-room roof at {place} and threw them into the yard. {} will spend their days at {refuge} and look for a place to sleep until a crew re-roofs it.{spared}",
+                    "The storm's gusts tore the boards off the front-room roof at {place}{snapped} and threw them into the yard. {} will spend their days at {refuge} and look for a place to sleep until {mend}.{spared}",
                     names.join(" and ")
                 ),
                 what.clone(),
                 vec![],
             );
-            let f = &mut self.s.upkeep.entry(house).or_default().storm;
+            let up = self.s.upkeep.entry(house).or_default();
+            if frame {
+                up.rebuild = Some(Rebuild::default());
+            }
+            let f = &mut up.storm;
             f.failed = Some(now);
             f.report = Some(event);
             f.failures = f.failures.saturating_add(1);
@@ -179,16 +199,16 @@ impl Sim {
         }
     }
 
-    /// The next stripped house a crew can work on now, in room order: the
-    /// storm must be over and the wind low enough for a ladder.
+    /// The storm is over and the wind is low enough for a ladder.
+    pub(crate) fn storm_work_weather(&self) -> bool {
+        self.spell().is_none() && self.weather().wind_kmh < LADDER_WIND_KMH
+    }
+
+    /// The next stripped house with a sound frame that a crew can re-roof
+    /// now, in room order. A house whose rafters snapped waits here until
+    /// its new frame is up.
     pub(crate) fn reroof_house(&self) -> Option<Id> {
-        let house = self
-            .s
-            .upkeep
-            .iter()
-            .find(|(_, u)| u.storm.broken() && u.storm.report.is_some())
-            .map(|(&room, _)| room)?;
-        (self.spell().is_none() && self.weather().wind_kmh < LADDER_WIND_KMH).then_some(house)
+        self.storm_job(REROOF)
     }
 
     /// Whether this resident is the kind of hand who re-roofs this house: a
@@ -210,11 +230,18 @@ impl Sim {
 
     /// Put the roof back on the house the crew was working on.
     pub(crate) fn settle_reroof(&mut self) -> String {
-        let Some(house) = self.reroof_house() else {
+        // Whatever the wind has done since the crew started, the work they
+        // finished stands.
+        let Some(house) = self.storm_house(REROOF) else {
             return String::new();
         };
         let now = self.s.clock.now;
-        let f = &mut self.s.upkeep.entry(house).or_default().storm;
+        let up = self.s.upkeep.entry(house).or_default();
+        let rebuilt = up.rebuild.take().is_some();
+        if rebuilt {
+            up.rebuilds = up.rebuilds.saturating_add(1);
+        }
+        let f = &mut up.storm;
         *f = Fixture {
             tended: Some(now),
             saves: f.saves,
@@ -222,9 +249,15 @@ impl Sim {
             ..Fixture::default()
         };
         let place = self.s.data.rooms[house].name.clone();
-        format!(
-            "re-roofed the front room at {place}: lifted the thrown-down boards back and lashed them with tarred twine, so the household can use the room again"
-        )
+        if rebuilt {
+            format!(
+                "boarded over the new rafters at {place} and lashed them with tarred twine: the rebuilt front room is open and the household can come home"
+            )
+        } else {
+            format!(
+                "re-roofed the front room at {place}: lifted the thrown-down boards back and lashed them with tarred twine, so the household can use the room again"
+            )
+        }
     }
 
     /// A plain line for the house's panel while its front room is lost.
@@ -235,6 +268,9 @@ impl Sim {
                 .storm_refuge(room)
                 .map(|g| self.s.data.rooms[g].name.clone())
                 .unwrap_or_else(|| "the neighbours".into());
+            if let Some(work) = self.storm_rebuild(room) {
+                return self.rebuild_line(work, &refuge);
+            }
             format!(
                 "Front room: roof stripped by the storm; the household spends its days at {refuge} until a crew re-roofs it"
             )
@@ -245,6 +281,7 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storm_rebuild::{FETCH, FRAME, SHORE};
     use crate::storms::{remnant, spell_in};
 
     /// The first storm remnant dealt to a seed in its first two years.
@@ -279,9 +316,11 @@ mod tests {
     }
 
     /// The storm strips the most exposed houses and spares the sheltered
-    /// one. The household then gives up its front room for the hall, a
-    /// trades hand is wanted once the wind drops, and the re-roof restores
-    /// the room. A save round-trip keeps the damage.
+    /// one. The household then gives up its front room for the hall. Once
+    /// the wind drops, a house whose rafters held is re-roofed in one visit,
+    /// while the one whose rafters snapped is shored, waits on driftwood
+    /// the store can't spare, gets one load of it, is reframed and is then
+    /// re-roofed. Save round-trips keep the damage and the stage.
     #[test]
     fn a_storm_remnant_strips_exposed_roofs_until_a_crew_reroofs_them() {
         let mut sim = Sim::new(42, ISLAND);
@@ -330,20 +369,103 @@ mod tests {
         let crew = (0..sim.s.data.people.len())
             .find(|&p| sim.s.data.people[p].is_active() && sim.reroof_crew(p, house))
             .expect("a trades hand");
-        // Once the storm has passed and the wind is down, the house is work.
+        // The most exposed house lost its rafters too: a rebuild. Any second
+        // house kept its frame and is a one-visit re-roof.
+        assert_eq!(sim.storm_rebuild(house), Some(Rebuild::default()));
+        if let Some(&other) = hit.get(1) {
+            assert!(sim.storm_rebuild(other).is_none());
+        }
         let calm = (sp.ends..sp.ends + 4 * 1440)
             .step_by(60)
             .find(|&t| {
                 sim.s.clock.now = t;
-                sim.reroof_house().is_some()
+                sim.storm_work_weather()
             })
             .expect("a calm hour after the storm");
         sim.s.clock.now = calm;
-        let first = sim.reroof_house().unwrap();
+        let street = sim.s.data.rooms[house].parent;
+        // The wrecked house is not simply re-roofed: the crew shores it first.
+        assert_ne!(sim.reroof_house(), Some(house));
+        assert!(sim.care_wanted(crew, SHORE));
+        assert_eq!(sim.care_site(SHORE), Some(street));
+        // Meanwhile the house whose rafters held is mended in one visit.
+        if let Some(&other) = hit.get(1) {
+            assert_eq!(sim.reroof_house(), Some(other));
+            let hand = (0..sim.s.data.people.len())
+                .find(|&p| sim.s.data.people[p].is_active() && sim.reroof_crew(p, other))
+                .expect("a trades hand for the second house");
+            assert!(sim.care_wanted(hand, REROOF));
+            assert!(!sim.settle_care(hand, REROOF).is_empty());
+            assert!(!sim.front_room_lost(other));
+            assert_eq!(sim.upkeep(other).rebuilds, 0);
+        }
+        // With the driftwood store empty, shoring finds the project held.
+        let wood = (0..sim.s.data.resources.len())
+            .find(|&r| sim.s.data.resources[r].key == "driftwood")
+            .expect("driftwood");
+        let stock = sim.s.resources[wood].stored;
+        assert!(stock >= RAFTER_KG + sim.s.data.resources[wood].daily_use);
+        sim.s.resources[wood].stored = 0;
+        assert!(!sim.settle_care(crew, SHORE).is_empty());
+        let work = sim.storm_rebuild(house).unwrap();
+        assert_eq!(work.stage, RoofWork::Fetch);
+        let waiting = work.waiting.expect("the shortage is logged");
+        let report = sim.upkeep(house).storm.report;
+        assert!(
+            sim.s
+                .events
+                .iter()
+                .any(|e| e.id == waiting && e.parents.iter().copied().eq(report))
+        );
+        assert!(!sim.care_wanted(crew, FETCH));
+        assert!(
+            sim.storm_line(house)
+                .unwrap()
+                .contains("waiting on driftwood")
+        );
+        assert!(sim.front_room_lost(house), "the household stays out");
+        // The haul comes in, and one builder collects one load from the store.
+        sim.s.resources[wood].stored = stock;
+        assert!(sim.care_wanted(crew, FETCH));
+        assert_eq!(
+            sim.care_site(FETCH),
+            sim.s.data.resources[wood].destination_room
+        );
+        assert!(!sim.settle_care(crew, FETCH).is_empty());
+        assert_eq!(sim.s.resources[wood].stored, stock - RAFTER_KG);
+        // The house record survives a save: the stage and timber, once.
+        let saved = serde_json::to_string(&sim.s.upkeep).unwrap();
+        sim.s.upkeep = serde_json::from_str(&saved).unwrap();
+        let work = sim.storm_rebuild(house).unwrap();
+        assert_eq!(
+            (work.stage, work.carrier, usize::from(work.timber_kg)),
+            (RoofWork::Frame, Some(crew), RAFTER_KG)
+        );
+        assert!(!sim.care_wanted(crew, FETCH), "no second draw");
+        assert!(sim.care_wanted(crew, FRAME));
+        assert_eq!(sim.care_site(FRAME), Some(street));
+        if let Some(other) = (0..sim.s.data.people.len())
+            .find(|&p| p != crew && sim.s.data.people[p].is_active() && sim.reroof_crew(p, house))
+        {
+            assert!(!sim.care_wanted(other, FRAME), "the timber is with {crew}");
+        }
+        assert!(!sim.settle_care(crew, FRAME).is_empty());
+        assert_eq!(sim.storm_rebuild(house).unwrap().stage, RoofWork::Board);
+        assert!(sim.front_room_lost(house));
+        // The boards go back on with the ordinary re-roof, and the room opens.
+        assert_eq!(sim.reroof_house(), Some(house));
         assert!(sim.care_wanted(crew, REROOF));
-        assert_eq!(sim.care_site(REROOF), Some(sim.s.data.rooms[first].parent));
-        assert!(!sim.settle_care(REROOF).is_empty());
-        assert!(!sim.front_room_lost(first));
-        assert_eq!(sim.upkeep(first).storm.failures, 1);
+        assert!(sim.settle_care(crew, REROOF).contains("rebuilt"));
+        assert!(!sim.front_room_lost(house));
+        assert!(sim.storm_rebuild(house).is_none());
+        assert_eq!(sim.upkeep(house).rebuilds, 1);
+        assert_eq!(sim.upkeep(house).storm.failures, 1);
+        assert_eq!(sim.s.resources[wood].stored, stock - RAFTER_KG);
+        assert!(sim.storm_mended_recently(house));
+        assert!(sim.storm_history_line(house).unwrap().contains("rebuilt 1"));
+        assert!(sim.storm_history_line(control).is_none());
+        // A save from before rebuilds existed reads as a plain house.
+        let old: Upkeep = serde_json::from_str(r#"{"dirt":0,"dishes":0}"#).unwrap();
+        assert!(old.rebuild.is_none() && old.rebuilds == 0);
     }
 }

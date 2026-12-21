@@ -31,7 +31,7 @@ pub const ROOF_LEAK: u16 = 4;
 const CARE_KINDS: [&str; 3] = ["ease-door", "tar-roof", "patch-roof"];
 
 pub(crate) fn is_care(kind: &str) -> bool {
-    CARE_KINDS.contains(&kind) || kind == crate::storm_damage::REROOF
+    CARE_KINDS.contains(&kind) || crate::storm_rebuild::is_storm_work(kind)
 }
 
 impl Fixture {
@@ -60,8 +60,8 @@ impl Sim {
     /// Where a resident goes to do a care chore: the house itself, or the
     /// street outside it for a tradesperson working on the roof.
     pub(crate) fn care_site(&self, kind: &str) -> Option<Id> {
-        if kind == crate::storm_damage::REROOF {
-            return self.reroof_house().map(|h| self.s.data.rooms[h].parent);
+        if crate::storm_rebuild::is_storm_work(kind) {
+            return self.storm_site(kind);
         }
         let room = self.care_room()?;
         Some(if kind == "patch-roof" {
@@ -192,8 +192,8 @@ impl Sim {
     /// is already at it.
     pub(crate) fn care_wanted(&self, i: Id, kind: &str) -> bool {
         let p = &self.s.data.people[i];
-        let wanted = if kind == crate::storm_damage::REROOF {
-            self.reroof_house().is_some_and(|h| self.reroof_crew(i, h))
+        let wanted = if crate::storm_rebuild::is_storm_work(kind) {
+            self.storm_wanted(i, kind)
         } else {
             let Some(room) = self.care_room() else {
                 return false;
@@ -223,8 +223,9 @@ impl Sim {
     /// How much a care chore is worth to the planner: a fault already in the
     /// way of daily life comes before routine care.
     pub(crate) fn care_need(&self, kind: &str) -> i32 {
-        // A household shut out of its own front room comes first of all.
-        if kind == crate::storm_damage::REROOF {
+        // A household shut out of its own front room comes first of all,
+        // at every stage of putting it right.
+        if crate::storm_rebuild::is_storm_work(kind) {
             return 320;
         }
         let Some(room) = self.care_room() else {
@@ -242,8 +243,8 @@ impl Sim {
 
     /// The report a care chore answers, to link the work to its cause.
     pub(crate) fn care_report(&self, kind: &str) -> Option<u64> {
-        if kind == crate::storm_damage::REROOF {
-            return self.upkeep(self.reroof_house()?).storm.report;
+        if crate::storm_rebuild::is_storm_work(kind) {
+            return self.upkeep(self.storm_house(kind)?).storm.report;
         }
         let up = self.upkeep(self.care_room()?);
         match kind {
@@ -254,9 +255,9 @@ impl Sim {
     }
 
     /// Settle finished care work and say what it changed.
-    pub(crate) fn settle_care(&mut self, kind: &str) -> String {
-        if kind == crate::storm_damage::REROOF {
-            return self.settle_reroof();
+    pub(crate) fn settle_care(&mut self, i: Id, kind: &str) -> String {
+        if crate::storm_rebuild::is_storm_work(kind) {
+            return self.settle_storm_work(i, kind);
         }
         let Some(room) = self.care_room() else {
             return String::new();
@@ -426,7 +427,7 @@ mod tests {
             cared.weather_fixtures(day);
             neglected.weather_fixtures(day);
             if cared.upkeep(room).roof.roof_loose() {
-                cared.settle_care("tar-roof");
+                cared.settle_care(0, "tar-roof");
             }
             if n == 0 {
                 assert!(
@@ -452,7 +453,7 @@ mod tests {
             neglected.care_site("patch-roof"),
             Some(neglected.s.data.rooms[room].parent)
         );
-        neglected.settle_care("patch-roof");
+        neglected.settle_care(hand, "patch-roof");
         assert!(!neglected.upkeep(room).roof.broken());
         assert!(!neglected.care_wanted(hand, "patch-roof"));
     }
@@ -471,7 +472,7 @@ mod tests {
         assert!(sim.upkeep(room).door.door_drags());
         assert!(sim.care_wanted(resident, "ease-door"));
         let mut neglected = copy(&sim);
-        sim.settle_care("ease-door");
+        sim.settle_care(resident, "ease-door");
         assert_eq!(sim.upkeep(room).door.wear, 0);
         assert_eq!(sim.upkeep(room).door.saves, 1);
         assert!(!sim.care_wanted(resident, "ease-door"));
@@ -492,7 +493,7 @@ mod tests {
                 == 1
         );
         assert_eq!(neglected.care_site("ease-door"), Some(room));
-        neglected.settle_care("ease-door");
+        neglected.settle_care(resident, "ease-door");
         assert!(!neglected.door_stuck(room));
         assert_eq!(neglected.upkeep(room).door.failures, 1);
     }

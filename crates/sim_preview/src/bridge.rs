@@ -140,8 +140,12 @@ pub struct Frame {
     /// The followed house's door and roof in words, for its room panel.
     pub care: Option<(usize, Vec<(bool, String)>)>,
     /// Houses whose front-room roof a storm remnant stripped, with the
-    /// house panel's line, until a crew re-roofs them.
-    pub stripped: Vec<(usize, String)>,
+    /// house panel's line and the rebuild under way if the rafters snapped
+    /// too, until a crew re-roofs them.
+    pub stripped: Vec<(usize, String, Option<sim_core::Rebuild>)>,
+    /// Houses a crew has put right after storm damage: the panel's history
+    /// line, and whether the new boards still look fresh from the street.
+    pub storm_mended: Vec<(usize, String, bool)>,
     pub meadow_hunt: Option<(Id, u32, &'static str)>,
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
@@ -964,7 +968,18 @@ impl Frame {
             stripped: s
                 .stripped_houses()
                 .into_iter()
-                .filter_map(|room| Some((room, s.storm_line(room)?)))
+                .filter_map(|room| Some((room, s.storm_line(room)?, s.storm_rebuild(room))))
+                .collect(),
+            storm_mended: s
+                .storm_mended_houses()
+                .into_iter()
+                .filter_map(|room| {
+                    Some((
+                        room,
+                        s.storm_history_line(room)?,
+                        s.storm_mended_recently(room),
+                    ))
+                })
                 .collect(),
             freight: s.freight_fleet(),
             air_service: s.air_service(),

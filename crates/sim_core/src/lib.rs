@@ -67,6 +67,8 @@ mod social;
 mod state;
 pub mod stories;
 mod storm_damage;
+mod storm_rebuild;
+pub use storm_rebuild::{RAFTER_KG, storm_chore};
 mod storm_lodging;
 pub mod storms;
 mod supply;

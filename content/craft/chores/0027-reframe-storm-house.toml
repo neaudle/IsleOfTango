@@ -1,0 +1,12 @@
+# The builder who brought the driftwood raises new rafters over a
+# storm-wrecked front room (`storm_rebuild.rs`). The boards go back on
+# afterwards with the ordinary re-roof.
+key = "reframe-storm-house"
+name = "Raise new rafters on a storm-wrecked house"
+verb = "up a ladder raising new driftwood rafters over a wrecked front room"
+line = "raised new rafters on a storm-wrecked house"
+kind = "reframe-storm-house"
+venue = "home"
+minutes = 120
+domain = "craft"
+mood = 8

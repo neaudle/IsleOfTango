@@ -139,7 +139,13 @@ impl Sim {
                     }
                     (home, None, if up.gutter.damp_entry() { 310 } else { 210 })
                 }
-                "ease-door" | "tar-roof" | "patch-roof" | "reroof" => {
+                "ease-door"
+                | "tar-roof"
+                | "patch-roof"
+                | "reroof"
+                | "shore-storm-house"
+                | "fetch-storm-timber"
+                | "reframe-storm-house" => {
                     let Some(site) = self.care_site(&c.kind) else {
                         continue;
                     };

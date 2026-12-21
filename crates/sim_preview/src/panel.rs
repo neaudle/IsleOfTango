@@ -2701,8 +2701,11 @@ if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
         }
     }
 }
-for (_, line) in f.stripped.iter().filter(|(room, _)| *room == j) {
+for (_, line, _) in f.stripped.iter().filter(|(room, ..)| *room == j) {
     ui.colored_label(GOLD, line);
+}
+for (_, line, _) in f.storm_mended.iter().filter(|(room, ..)| *room == j) {
+    ui.colored_label(MINT, line);
 }
 if let Some((_, lines)) = f.care.as_ref().filter(|(room, _)| *room == j) {
     for (fault, line) in lines {

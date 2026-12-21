@@ -234,6 +234,15 @@ pub struct Upkeep {
     /// trades crew re-roofs it.
     #[serde(default)]
     pub storm: Fixture,
+    /// Set when the storm also snapped the rafters under the stripped roof:
+    /// the house needs a staged rebuild, not a one-visit re-roof
+    /// (`storm_rebuild.rs`). Cleared when the boards go back on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rebuild: Option<Rebuild>,
+    /// Times a storm-wrecked frame here has been rebuilt, kept for the
+    /// house's history after it reopens.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub rebuilds: u16,
     /// The day after the last evening the household lit its fire with a
     /// stick of stove wood (`economy.rs`); 0 before the first one.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
@@ -253,6 +262,38 @@ pub struct Fixture {
     /// Times care caught it before it gave out, and times it gave out.
     pub saves: u16,
     pub failures: u16,
+}
+
+/// The stages of rebuilding a storm-wrecked roof frame, in order. A house
+/// whose rafters held skips straight to the re-roof.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoofWork {
+    /// A crew has yet to look: the snapped rafters still hang in the gap.
+    #[default]
+    Shore,
+    /// Propped and cleared; new rafters need driftwood from the store.
+    Fetch,
+    /// A builder has the driftwood and brings it to raise the new frame.
+    Frame,
+    /// New rafters are up; the boards and twine go back on (`reroof`).
+    Board,
+}
+
+/// A storm-wrecked roof frame being rebuilt stage by stage. Everything the
+/// crew has moved is saved here, so a reload neither repeats a stage nor
+/// takes the driftwood from the store twice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rebuild {
+    pub stage: RoofWork,
+    /// Driftwood taken from the store for the new rafters, held by
+    /// `carrier` until the frame stage builds it in.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub timber_kg: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrier: Option<Id>,
+    /// The event in which the crew found the store short of driftwood.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1188,6 +1229,9 @@ pub struct State {
 }
 
 fn is_zero_u64(x: &u64) -> bool {
+    *x == 0
+}
+fn is_zero_u16(x: &u16) -> bool {
     *x == 0
 }
 fn is_zero(x: &i32) -> bool {

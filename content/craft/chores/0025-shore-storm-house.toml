@@ -1,0 +1,13 @@
+# The first visit to a house whose rafters the storm snapped
+# (`storm_rebuild.rs`). From the street the trades hand sees it is more than a
+# re-roof, props the front wall and clears the broken rafters, then sets
+# driftwood aside at the store for new ones.
+key = "shore-storm-house"
+name = "Shore up a storm-wrecked roof"
+verb = "propping a storm-wrecked front wall and clearing snapped rafters"
+line = "shored up a house whose rafters the storm had snapped"
+kind = "shore-storm-house"
+venue = "home"
+minutes = 60
+domain = "craft"
+mood = 4
