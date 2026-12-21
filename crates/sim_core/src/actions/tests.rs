@@ -95,13 +95,15 @@ fn crowded_counter_seats_the_line_in_order_and_releases_waiters() {
     let mut sim = Sim::new(42, VILLAGE);
     let cafe = room(&sim.s.data, "reach-cafe");
     let counter = sim.s.data.counter(cafe);
+    let slots = sim.s.data.objects[counter].slots;
+    let diners_needed = slots + COUNTER_QUEUE_PLACES;
     let diners: Vec<_> = sim
         .active_residents()
         .filter(|p| p.machine.is_none() && sim.s.data.can_enter(p.id, cafe))
-        .take(18)
+        .take(diners_needed)
         .map(|p| p.id)
         .collect();
-    assert_eq!(diners.len(), 18);
+    assert_eq!(diners.len(), diners_needed);
     let others: Vec<_> = sim.active_residents().map(|p| p.id).collect();
     for i in others {
         let here = sim.get(i).room;
@@ -118,7 +120,6 @@ fn crowded_counter_seats_the_line_in_order_and_releases_waiters() {
         chore: None,
         visit: None,
     };
-    let slots = sim.s.data.objects[counter].slots;
     let stock = sim.s.stock[counter];
     for &i in &diners {
         if sim.get(i).room != cafe {
@@ -128,7 +129,7 @@ fn crowded_counter_seats_the_line_in_order_and_releases_waiters() {
     }
     assert_eq!(sim.seats[counter], slots);
     assert_eq!(sim.s.stock[counter], stock - slots);
-    let waiting = &diners[slots..slots + COUNTER_QUEUE_PLACES];
+    let waiting = &diners[slots..];
     for &i in waiting {
         assert!(sim.get(i).counter_wait.is_some());
     }
