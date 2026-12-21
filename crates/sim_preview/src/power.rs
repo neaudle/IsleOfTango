@@ -41,6 +41,11 @@ pub fn build(
         unlit: true,
         ..default()
     });
+    let outage = materials.add(StandardMaterial {
+        base_color: raw(0xff7547),
+        unlit: true,
+        ..default()
+    });
     let mut block = |at: Vec3, scale, material: &Handle<StandardMaterial>| {
         commands.spawn((
             Mesh3d(cube.clone()),
@@ -106,8 +111,8 @@ pub fn build(
             cables.push((last, top));
             last = top;
         }
-        block(edge + Vec3::Y, Vec3::new(1.5, 2., 1.), &enamel);
-        indicators.push((edge + Vec3::Y * 2.13, Some(j)));
+        block(edge + Vec3::Y * 1.4, Vec3::new(2.2, 2.8, 1.5), &enamel);
+        indicators.push((edge + Vec3::Y * 3.15, Some(j)));
     }
     for (from, to) in cables {
         let midpoint = from.lerp(to, 0.5) - Vec3::Y * 1.35;
@@ -133,11 +138,23 @@ pub fn build(
         ));
     }
     for (at, room) in indicators {
+        let size = if room.is_some() { 1.7 } else { 0.85 };
+        let transform = Transform::from_translation(at).with_scale(Vec3::new(size, 0.75, size));
+        if let Some(room) = room {
+            commands.spawn((
+                Glow::FeederOut(room),
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(outage.clone()),
+                transform,
+                Visibility::Hidden,
+                NotShadowCaster,
+            ));
+        }
         commands.spawn((
             Glow::GridPilot(room),
             Mesh3d(cube.clone()),
             MeshMaterial3d(pilot.clone()),
-            Transform::from_translation(at).with_scale(Vec3::splat(0.85)),
+            transform,
             Visibility::Hidden,
             NotShadowCaster,
         ));

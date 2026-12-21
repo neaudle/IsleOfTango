@@ -158,13 +158,19 @@ impl IslandLife {
                 continue;
             };
             let store = resource.destination_room.unwrap_or(resource.work);
-            life.supplies.push(Fact::at(
+            let mut fact = Fact::at(
                 store,
                 format!(
-                    "{} · {} kg ready in store. {} kg gathered and awaiting use or transfer.",
-                    resource.name, stock.stored, stock.gathered
+                    "{} · {} kg in store at {}. {} kg gathered at {} and awaiting use or transfer.",
+                    resource.name,
+                    stock.stored,
+                    d.rooms[store].name,
+                    stock.gathered,
+                    d.rooms[resource.work].name
                 ),
-            ));
+            );
+            fact.other_room = (resource.work != store).then_some(resource.work);
+            life.supplies.push(fact);
             if resource.origin != sim_core::ResourceOrigin::Natural {
                 continue;
             }

@@ -42,6 +42,7 @@ pub(super) fn window(
                 ui.checkbox(&mut layers.trails, "Land trails");
                 ui.checkbox(&mut layers.transit, "Ferry & air");
                 ui.checkbox(&mut layers.ecology, "Ecology & weather");
+                ui.checkbox(&mut layers.power, "Reach power");
             });
             let screen = ctx.content_rect();
             let width = 820_f32
@@ -107,6 +108,27 @@ pub(super) fn window(
                         room.trail.iter().map(|&[x, y, _]| xy(x, y)).collect(),
                         egui::Stroke::new(1.5_f32, TRAIL),
                     );
+                }
+            }
+            let feeders = reach_feeders(d, &feed.view);
+            if layers.power
+                && let Some(yard) = d
+                    .rooms
+                    .iter()
+                    .find(|room| room.key == sim_core::power::SITE)
+            {
+                for &(id, tint) in &feeders {
+                    let room = &d.rooms[id];
+                    let at = xy(room.x, room.y);
+                    route(
+                        id,
+                        vec![xy(yard.x, yard.y), at],
+                        egui::Stroke::new(2.5, tint),
+                    );
+                    p.circle_stroke(at, 5., (2., tint));
+                    if map.hover_pos().is_some_and(|pt| pt.distance(at) < 8.) {
+                        label(&p, at - egui::vec2(0., 13.), &room.name, tint);
+                    }
                 }
             }
             let ferries: Vec<_> = d
@@ -358,6 +380,34 @@ pub(super) fn window(
                     ui.weak("Salt counter stock unknown");
                 }
             }
+            if layers.power {
+                for (id, tint) in feeders {
+                    let room = &d.rooms[id];
+                    let service = if tint == CLOSED {
+                        "power out"
+                    } else {
+                        "powered"
+                    };
+                    let reading = if room.key == sim_core::power::CAFE {
+                        let (supply, cold) = feed.view.reach_power.cold_store(true);
+                        let temperature = if cold { "cold" } else { "warm" };
+                        format!(
+                            "{} · {service} · cold store {temperature} · {supply}",
+                            room.name
+                        )
+                    } else {
+                        format!("{} · {service}", room.name)
+                    };
+                    if ui.link(egui::RichText::new(reading).color(tint)).clicked() {
+                        landing_jump = Some(id);
+                    }
+                }
+                if let Some(story) = observer::power_story::read(feed)
+                    && ui.link("Trace the Workshop outage and repair").clicked()
+                {
+                    story_jump = Some(crate::chronicle::Page::Event(story.latest().id));
+                }
+            }
             if layers.ecology {
                 landing_jump = ecology(ui, feed).or(landing_jump);
             }
@@ -459,6 +509,7 @@ struct Layers {
     trails: bool,
     transit: bool,
     ecology: bool,
+    power: bool,
 }
 
 impl Default for Layers {
@@ -468,8 +519,25 @@ impl Default for Layers {
             trails: true,
             transit: true,
             ecology: false,
+            power: false,
         }
     }
+}
+
+fn reach_feeders(d: &sim_core::Content, f: &bridge::Frame) -> Vec<(usize, C)> {
+    d.rooms
+        .iter()
+        .enumerate()
+        .filter(|(_, room)| sim_core::power::dependent_room(&room.key))
+        .map(|(id, room)| {
+            let tint = if f.reach_power.room_powered(&room.key) {
+                MINT
+            } else {
+                CLOSED
+            };
+            (id, tint)
+        })
+        .collect()
 }
 
 fn departure_status(d: &sim_core::Content, f: &bridge::Frame, id: usize) -> (C, String) {
@@ -634,6 +702,33 @@ fn ecology(ui: &mut egui::Ui, feed: &Feed) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_workshop_fault_leaves_cafe_cold() {
+        use sim_core::power::{CAFE, WORKSHOP};
+
+        let before = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 839);
+        let after = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 840);
+        assert!(observer::power_story::read(&before).is_none());
+        let control = reach_feeders(&before.data, &before.view);
+        assert_eq!(control.len(), 2);
+        assert!(control.iter().all(|&(_, tint)| tint == MINT));
+
+        let story = observer::power_story::read(&after).unwrap();
+        assert_eq!(after.data.rooms[story.workshop].key, WORKSHOP);
+        assert!(!story.powered_now);
+        let feeders = reach_feeders(&after.data, &after.view);
+        assert!(feeders.contains(&(story.workshop, CLOSED)));
+        assert!(
+            feeders
+                .iter()
+                .any(|&(id, tint)| after.data.rooms[id].key == CAFE && tint == MINT)
+        );
+        assert_eq!(
+            after.view.reach_power.cold_store(true),
+            ("priority generator circuit", true)
+        );
+    }
 
     #[test]
     fn bay_ferry_chart_reports_a_real_break_and_recovery() {
