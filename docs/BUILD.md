@@ -3,7 +3,7 @@
 From a worktree root, run the smallest check that covers your change. For a named regression test, use a filter from the test’s name:
 
 ```sh
-python scripts/verify.py unit -p sim_core monthly_tool_transfers_and_wear_reconcile
+python scripts/verify.py unit -p sim_core a_workplace_tool_handover_return_and_wear_reconcile
 python scripts/verify.py check
 python scripts/verify.py status
 ```
@@ -58,12 +58,14 @@ A long proof with a reliable short counterpart can be marked `#[ignore = "milest
 | --- | --- | --- |
 | `errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry` (two seeds, errands on and off, 90 days each) | ~80 s | `python scripts/verify.py unit -p sim_core errand_boundary` (~4 s) |
 | `invariants::tests::three_seeds_for_a_fortnight_break_no_invariant` (daily audits across 14 days for each seed) | Pending isolated Validation | `invariants::tests::three_seeds_cross_the_first_midnight_without_breaking_invariants` |
+| `inventory::tests::monthly_tool_transfers_and_wear_reconcile` (30 days for each of three seeds) | Pending isolated Validation | `inventory::tests::a_workplace_tool_handover_return_and_wear_reconcile` |
 
 To run one by itself, with a 900 s limit:
 
 ```
 perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry -- --ignored --exact
 perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib invariants::tests::three_seeds_for_a_fortnight_break_no_invariant -- --ignored --exact
+perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib inventory::tests::monthly_tool_transfers_and_wear_reconcile -- --ignored --exact
 ```
 
 For a warm `sim_core` library timing audit, build the test executable once

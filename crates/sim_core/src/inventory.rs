@@ -292,7 +292,7 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::{hang, relocate, room, stored_count, stored_uses, things_of};
+    use crate::tests::{hang, relocate, room, stored_uses, things_of};
 
     fn item(sim: &Sim, key: &str) -> Id {
         sim.s.data.items.iter().position(|t| t.key == key).unwrap()
@@ -437,104 +437,203 @@ mod tests {
             .sum()
     }
 
-    #[test]
-    fn monthly_tool_transfers_and_wear_reconcile() {
-        for seed in [42, 5, 777] {
-            let mut sim = Sim::new(seed, VILLAGE);
-            let tools: Vec<_> = sim
+    struct ToolLedger {
+        tools: Vec<Id>,
+        budget: Vec<i32>,
+        last_event: u64,
+        initial_help_items: u64,
+        takes: usize,
+        workplace_takes: usize,
+        returns: usize,
+        hands: u64,
+        assisted: usize,
+    }
+
+    impl ToolLedger {
+        fn new(sim: &Sim) -> Self {
+            Self {
+                tools: sim
+                    .s
+                    .data
+                    .items
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, item)| item.category == "tool" && item.work_room.is_some())
+                    .map(|(id, _)| id)
+                    .collect(),
+                budget: (0..sim.s.data.items.len())
+                    .map(|i| total_uses(sim, i))
+                    .collect(),
+                last_event: sim.s.stats.events,
+                initial_help_items: sim.s.stats.help_items,
+                takes: 0,
+                workplace_takes: 0,
+                returns: 0,
+                hands: 0,
+                assisted: 0,
+            }
+        }
+
+        fn observe(&mut self, sim: &Sim) {
+            for event in sim
                 .s
-                .data
-                .items
+                .events
                 .iter()
-                .enumerate()
-                .filter(|(_, t)| t.category == "tool" && t.work_room.is_some())
-                .map(|(id, _)| id)
-                .collect();
-            let mut budget: Vec<_> = (0..sim.s.data.items.len())
-                .map(|i| total_uses(&sim, i) as usize)
-                .collect();
-            let (mut takes, mut returns, mut hands, mut assisted) = (0, 0, 0, 0);
-            let mut workplace_takes = 0;
-            // Inspect each batch before the bounded event ring evicts any of it.
-            while sim.s.clock.now < 30 * 1440 {
-                let last = sim.s.stats.events;
-                let next = sim.s.clock.queue.first().unwrap().0;
-                sim.advance(next.min(30 * 1440));
-                for e in sim.s.events.iter().rev().take_while(|e| e.id > last) {
-                    match &e.payload {
-                        Payload::Craft { item, .. } if sim.s.data.items[*item].is_individual() => {
-                            budget[*item] += sim.s.data.items[*item].uses
-                        }
-                        Payload::Harvest { tool: Some(_), .. } => assisted += 1,
-                        Payload::Object {
-                            item: Some(item),
-                            from,
-                            to,
-                            act,
-                            ..
-                        } if tools.contains(item) => {
-                            let a = sim.get(e.actor);
-                            match (e.kind.as_str(), act) {
-                                ("take", _) => {
-                                    assert_eq!(a.room, e.room);
-                                    match from {
-                                        Place::Room(room) => assert_eq!(*room, e.room),
-                                        Place::Stored(container) => {
-                                            let source = &sim.s.data.containers[*container];
-                                            if source.category == "storage" {
-                                                assert_eq!(source.room, Some(e.room));
-                                                workplace_takes += usize::from(
-                                                    source.room
-                                                        == sim.s.data.items[*item].work_room,
-                                                );
-                                            } else {
-                                                assert!(matches!(
-                                                    source.category.as_str(),
-                                                    "bag" | "backpack"
-                                                ));
-                                                assert_eq!(source.owner, Some(e.actor));
-                                            }
-                                        }
-                                        Place::Carried(_) => {
-                                            panic!("take must have a physical source")
+                .rev()
+                .take_while(|e| e.id > self.last_event)
+            {
+                match &event.payload {
+                    Payload::Craft { item, .. } if sim.s.data.items[*item].is_individual() => {
+                        self.budget[*item] += sim.s.data.items[*item].uses as i32;
+                    }
+                    Payload::Harvest { tool: Some(_), .. } => self.assisted += 1,
+                    Payload::Object {
+                        item: Some(item),
+                        from,
+                        to,
+                        ..
+                    } if self.tools.contains(item) => {
+                        let actor = sim.get(event.actor);
+                        match event.kind.as_str() {
+                            "take" => {
+                                assert_eq!(actor.room, event.room);
+                                match from {
+                                    Place::Room(room) => assert_eq!(*room, event.room),
+                                    Place::Stored(container) => {
+                                        let source = &sim.s.data.containers[*container];
+                                        if source.category == "storage" {
+                                            assert_eq!(source.room, Some(event.room));
+                                            self.workplace_takes += usize::from(
+                                                source.room == sim.s.data.items[*item].work_room,
+                                            );
+                                        } else {
+                                            assert!(matches!(
+                                                source.category.as_str(),
+                                                "bag" | "backpack"
+                                            ));
+                                            assert_eq!(source.owner, Some(event.actor));
                                         }
                                     }
-                                    assert_eq!(*to, Place::Carried(e.actor));
-                                    takes += 1
+                                    Place::Carried(_) => panic!("take must have a physical source"),
                                 }
-                                ("place", _) => {
-                                    assert_eq!(a.room, e.room);
-                                    returns += 1
-                                }
-                                ("lend", _) | ("handover", _) => {
-                                    let giver = sim.get(e.peer.unwrap());
-                                    assert_eq!((a.room, giver.room), (e.room, e.room));
-                                    hands += 1;
-                                }
-                                _ => {}
+                                assert_eq!(*to, Place::Carried(event.actor));
+                                self.takes += 1;
                             }
+                            "place" => {
+                                assert_eq!(actor.room, event.room);
+                                self.returns += 1;
+                            }
+                            "lend" | "handover" => {
+                                let giver = sim.get(event.peer.unwrap());
+                                assert_eq!((actor.room, giver.room), (event.room, event.room));
+                                self.hands += 1;
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
+                    _ => {}
                 }
             }
-            assert!(takes > 0 && workplace_takes > 0 && returns > 0 && assisted > 0);
-            assert_eq!(hands as u64, sim.s.stats.help_items);
-            if seed == 42 {
-                assert!(hands > 0);
+            self.last_event = sim.s.stats.events;
+        }
+
+        fn check(&self, sim: &Sim, expect_handover: bool) {
+            assert!(
+                self.takes > 0 && self.workplace_takes > 0 && self.returns > 0 && self.assisted > 0
+            );
+            assert_eq!(self.hands, sim.s.stats.help_items - self.initial_help_items);
+            if expect_handover {
+                assert!(self.hands > 0);
             }
             let mut spent = 0;
-            for &item in &tools {
+            for &item in &self.tools {
                 let available =
-                    budget[item] as i32 + sim.things.uses_restored.get(&item).copied().unwrap_or(0);
-                let remaining = total_uses(&sim, item);
+                    self.budget[item] + sim.things.uses_restored.get(&item).copied().unwrap_or(0);
+                let remaining = total_uses(sim, item);
                 assert!(remaining <= available, "unaccounted uses for item {item}");
                 spent += available - remaining;
             }
             assert!(spent > 0);
-            // Every tool is somewhere real and loans have their borrower.
             sim.check();
-            let _ = (stored_count(&sim, 0, tools[0]),);
+        }
+    }
+
+    #[test]
+    fn a_workplace_tool_handover_return_and_wear_reconcile() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let resident = |name| {
+            sim.s
+                .data
+                .people
+                .iter()
+                .position(|p| p.name == name)
+                .unwrap()
+        };
+        let giver = resident("Ari Fox");
+        let worker = resident("Finn Holt");
+        let work = sim.s.data.people[worker].job;
+        let cabinet = container(&sim, "reach-fishery-cabinet");
+        let net = item(&sim, "groundfish-net");
+        let fish = sim
+            .s
+            .data
+            .resources
+            .iter()
+            .find(|r| r.key == "groundfish")
+            .unwrap();
+        let field = fish.field.unwrap();
+
+        // Choose a morning when Finn accepts Ari's offer. Both can stay at
+        // the cabinet until the exchange has been recorded.
+        let minute = (120..240)
+            .find(|&minute| {
+                let roll = draw(42, worker, minute + 2) % 100;
+                roll >= 60 && roll % 12 == 0
+            })
+            .unwrap();
+        sim.advance(minute);
+        for person in [giver, worker] {
+            if sim.get(person).room != work {
+                relocate(&mut sim, person, work);
+            }
+            sim.start(person, Rest, work, 60);
+        }
+        sim.edit(giver).strain = 0;
+        let recipient = sim.edit(worker);
+        recipient.start = minute - 10;
+        recipient.last_chat = 0;
+        recipient.hunger = 0;
+        recipient.bonds.remove(&giver);
+
+        let serial = hang(&mut sim, cabinet, net, 180);
+        let mut ledger = ToolLedger::new(&sim);
+        assert!(sim.take_thing(giver, serial, cabinet));
+        sim.talk(giver, worker);
+        assert_eq!(sim.thing(serial).unwrap().place, Place::Carried(worker));
+        sim.return_tools(worker, work);
+        assert_eq!(sim.thing(serial).unwrap().place, Place::Stored(cabinet));
+        ledger.observe(&sim);
+
+        sim.complete_work(worker, field);
+        assert_eq!(sim.thing(serial).unwrap().left, 179);
+        ledger.observe(&sim);
+        ledger.check(&sim, true);
+    }
+
+    #[test]
+    #[ignore = "milestone proof: audits three months of tool transfers; see docs/BUILD.md"]
+    fn monthly_tool_transfers_and_wear_reconcile() {
+        for seed in [42, 5, 777] {
+            let mut sim = Sim::new(seed, VILLAGE);
+            let mut ledger = ToolLedger::new(&sim);
+            let end = 30 * 1440;
+            // Inspect each batch before residents move or the event ring evicts it.
+            while sim.s.clock.now < end {
+                let next = sim.s.clock.queue.first().unwrap().0;
+                sim.advance(next.min(end));
+                ledger.observe(&sim);
+            }
+            ledger.check(&sim, seed == 42);
         }
     }
 }
