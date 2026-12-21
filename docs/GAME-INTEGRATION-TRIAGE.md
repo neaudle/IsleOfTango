@@ -1,5 +1,28 @@
 # Game integration triage
 
+## Batch `d4f0e59a5b75`
+
+Validation finished with 693 passed and 13 failed. The sledge refit, quarry
+trip and return passed in `refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet`.
+The later focused check at `dc41500e96fa` passed `homes_line_streets` after
+Tern Lane moved onto the harbor branch. The batch had reported Buoy at
+43.9 m from the road. The two month tests still need a run with that layout.
+
+| Test | First failure at `d4f0e59a5b75` | Where to continue |
+| --- | --- | --- |
+| `friends_share_an_errand` | The two friends had different travel targets immediately after agreeing on the outing. | Validate the shared door departure. Ferry boarding, opposing traffic and capacity still use the usual passage checks. |
+| `makers_chisel_cuts_basalt_and_returns_with_wear` | Checkout selected serial 29 instead of the newly made 317. | Validate the fixture with the older chisels removed from both floor and cabinets. Keep the same made, cut and return assertions. |
+| `hydroponic_bed_to_meal` | One salad portion remained after the second cook attempt, where the test expected two. | Validate the second cook's missing-greens failure and count any portions eaten by the household. |
+| `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` | Reach peak hunger hit 676, with 580 unmet meals. | Retest after the harbor route change. If red, trace actual stock and meal offers for the most hungry Reach residents. |
+| `tests::month` | Resident 3 finished hungry at 106. | Trace that resident's meals on the same seed and compare with the Reach measurements. |
+| `residents_choose_runs_and_workouts_in_an_ordinary_week` | The week showed a workout but no ridge run. | Trace the offer, route and winning choice for the regular runners. |
+| `bay_specialty_shops_ordinary_week` | The bakery meal and market sale happened, but no forge repair finished. | Trace wear, repair offers and counter access for tools due for repair. |
+| `a_witness_names_the_owner_and_only_the_owner_gets_the_spectacles_back` | No witnessed story closed by day 40. | Follow the find, identification and return events to the first missing step. |
+| `night_capture_has_working_lights_near_town_centre` | The frame held four street lights and one lit public porch. | Check which porches the camera sees and which feeders power them at the capture minute. |
+| `seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff` | The request existed, but its carrier was still absent at minute 4320. | Trace availability and carrier shifts before changing any caption code. |
+| `missed_market_load_changes_a_shift_and_reopens_from_the_same_order` | The order filled without a missed-load event. | Trace dispatch, arrival and the downstream shift's intake window. |
+| `default_island_roadside_recovery` | A utility cart delivered the salt, and no truck recovery happened within five days. | Check freight vehicle selection against the intended truck incident. |
+
 ## Batch `627b7932ff98` (main after the b7e349 repairs)
 
 The batch built and every executable finished: 688 passed, 18 failed.

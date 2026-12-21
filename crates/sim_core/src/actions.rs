@@ -786,9 +786,15 @@ impl Sim {
                 }
                 return self.fail(i, "full room");
             }
+            let companion = plan.peer.filter(|&peer| {
+                plan.errand.is_some()
+                    && self.get(peer).plan.as_ref().is_some_and(|other| {
+                        other.peer == Some(i) && other.errand == plan.errand && other.to == to
+                    })
+            });
             if access.mode == Mode::Foot
                 && crossing.is_none()
-                && let Some(retry) = self.passage_clear_at(here, next, ferry.is_some())
+                && let Some(retry) = self.passage_clear_at(here, next, ferry.is_some(), companion)
             {
                 if self.yield_for_crowd(i, &plan, next, retry, "letting others through") {
                     return;

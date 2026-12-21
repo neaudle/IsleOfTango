@@ -367,10 +367,9 @@ mod tests {
         let field = sim.s.data.resources[resource].field.unwrap();
         sim.edit(maker).room = work;
         sim.edit(worker).room = work;
-        for serial in sim.things_at(Place::Stored(cabinet)) {
-            if sim.thing_item(serial) == Some(item) {
-                sim.set_place(serial, Place::Room(work));
-            }
+        // The checkout searches the workshop floor as well as its cabinets.
+        for serial in crate::tests::things_of(&sim, item) {
+            sim.set_place(serial, Place::Room(sim.s.data.people[worker].home));
         }
         for input in &definition.inputs {
             sim.s.resources[input.resource_id].stored = input.kg;

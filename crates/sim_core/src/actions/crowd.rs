@@ -50,20 +50,26 @@ impl Sim {
     pub(crate) fn ferry_space_at(&self, here: Id, next: Id) -> Option<Minute> {
         self.in_flight(here, next)
             .chain(self.in_flight(next, here))
-            .map(|a| a.end)
+            .map(|i| self.get(i).end)
             .min()
     }
 
-    fn in_flight(&self, from: Id, to: Id) -> impl Iterator<Item = &Agent> {
-        self.present[from]
-            .iter()
-            .map(|&i| self.get(i))
-            .filter(move |a| a.act == Travel && a.target == to && a.end > self.s.clock.now)
+    fn in_flight(&self, from: Id, to: Id) -> impl Iterator<Item = Id> {
+        self.present[from].iter().copied().filter(move |&i| {
+            let a = self.get(i);
+            a.act == Travel && a.target == to && a.end > self.s.clock.now
+        })
     }
 
     /// Same-side departures take separate minutes. Opposing foot traffic
     /// clears the door first. Ferry terminals have separate boarding sides.
-    pub(super) fn passage_clear_at(&self, here: Id, next: Id, ferry: bool) -> Option<Minute> {
+    pub(super) fn passage_clear_at(
+        &self,
+        here: Id,
+        next: Id,
+        ferry: bool,
+        companion: Option<Id>,
+    ) -> Option<Minute> {
         let d = &self.s.data;
         let door = d.adjacent(here, next) && {
             let child = if d.rooms[here].parent == next {
@@ -77,9 +83,12 @@ impl Sim {
             return None;
         }
         let now = self.s.clock.now;
-        let same_side = self.in_flight(here, next).any(|a| a.start == now);
+        // Friends leaving on a shared walk use one departure slot at a door.
+        let same_side = self
+            .in_flight(here, next)
+            .any(|i| self.get(i).start == now && (ferry || companion != Some(i)));
         let opposite = if door && !ferry {
-            self.in_flight(next, here).map(|a| a.end).max()
+            self.in_flight(next, here).map(|i| self.get(i).end).max()
         } else {
             None
         };

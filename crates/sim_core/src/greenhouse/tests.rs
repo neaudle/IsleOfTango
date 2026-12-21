@@ -147,19 +147,50 @@ fn hydroponic_bed_to_meal() {
 
     // The greens go into a salad through the ordinary cook chore.
     assert!(sim.assign_chore(grower, "toss-a-green-salad"));
-    until(&mut sim, grower, 30, &mut trace, |sim, e| {
+    let cooked = until(&mut sim, grower, 30, &mut trace, |sim, e| {
         chore_event(sim, e, "toss-a-green-salad", ChoreStage::Done)
     });
     assert_eq!(held(&sim, greens), 0, "the salad used the greens up");
     assert_eq!(held(&sim, salad), 2);
 
+    // Other household members can eat from the larder between checkpoints.
+    let portions_eaten = |sim: &Sim| {
+        sim.s
+            .events
+            .iter()
+            .filter(|e| e.id > cooked.id && e.system == "items" && e.kind == "use")
+            .filter_map(|e| match e.payload {
+                Payload::Item {
+                    item,
+                    quantity,
+                    used: true,
+                    ..
+                } if item == salad => Some(quantity),
+                _ => None,
+            })
+            .sum::<usize>()
+    };
+
     // A second salad cannot be made from the same greens.
     assert!(sim.assign_chore(grower, "toss-a-green-salad"));
-    until(&mut sim, grower, 30, &mut trace, |sim, e| {
+    let second = until(&mut sim, grower, 30, &mut trace, |sim, e| {
         chore_event(sim, e, "toss-a-green-salad", ChoreStage::Failed)
             || chore_event(sim, e, "toss-a-green-salad", ChoreStage::Done)
     });
-    assert_eq!((held(&sim, greens), held(&sim, salad)), (0, 2));
+    assert!(chore_event(
+        &sim,
+        &second,
+        "toss-a-green-salad",
+        ChoreStage::Failed
+    ));
+    assert_eq!(
+        sim.get(grower).lacks,
+        Some((Lack::Item(greens), second.time))
+    );
+    assert_eq!(
+        (held(&sim, greens), held(&sim, salad) + portions_eaten(&sim)),
+        (0, 2)
+    );
 
     // And the grower sits down to it at home.
     sim.assign_home_meal(grower, salad);
@@ -168,7 +199,7 @@ fn hydroponic_bed_to_meal() {
             && e.kind == "use"
             && matches!(e.payload, Payload::Item { item, .. } if item == salad)
     });
-    assert_eq!(held(&sim, salad), 1);
+    assert_eq!(held(&sim, salad) + portions_eaten(&sim), 2);
 
     let trace = trace.join("\n");
     let larder_name = &sim.s.data.containers[larder].name;
