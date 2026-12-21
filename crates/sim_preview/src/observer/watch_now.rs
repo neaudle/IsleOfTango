@@ -47,7 +47,7 @@ pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
             Target::Resident(who) => {
                 format!("{} {}", d.people[who].name, news::doing(d, frame, who))
             }
-            Target::Place(_) => news::sentence(d, event),
+            Target::Place(_) => news::sentence(d, event, &frame.vessels),
         };
         if ui.link(format!("Live · {caption}")).clicked() {
             next = Some(target);
@@ -116,7 +116,7 @@ pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
     if let Some((_, event, target, room)) =
         recent_story.filter(|(_, _, _, room)| !rooms.contains(room))
     {
-        let caption = news::sentence(d, event);
+        let caption = news::sentence(d, event, &frame.vessels);
         if ui
             .link(format!("Recent · {caption}"))
             .on_hover_text(format!("See {} as it looks now", d.rooms[room].name))

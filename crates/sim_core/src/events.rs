@@ -220,6 +220,9 @@ pub enum Payload {
         uses_remaining: Option<usize>,
         #[serde(default)]
         tool_container: Option<Id>,
+        /// The vessel that made this offshore haul.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        boat: Option<u32>,
     },
     Haul {
         resource: Id,

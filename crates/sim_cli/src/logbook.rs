@@ -1,4 +1,5 @@
 //! The island logbook follows physical events through the existing chronicle reader.
+use sim_core::Catch;
 use sim_core::{Act, Event, Minute, Payload, Sim};
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write;
@@ -76,34 +77,36 @@ impl Logbook {
                     ),
                 )
             }
-            Payload::Harvest {
-                resource: Some(resource),
-                kg,
-                ..
-            } => {
-                let Some(voyage) = self.voyages.get(&event.actor) else {
+            Payload::Harvest { .. } => {
+                let Some(catch) = Catch::of(data, event) else {
                     return;
                 };
-                let Payload::Voyage {
-                    thing, from, to, ..
-                } = &voyage.payload
-                else {
+                let trip = self
+                    .voyages
+                    .get(&catch.crew)
+                    .and_then(|voyage| match voyage.payload {
+                        Payload::Voyage {
+                            thing, from, to, ..
+                        } if to == catch.water => Some((voyage.id, thing, from)),
+                        _ => None,
+                    });
+                let Some(serial) = catch.boat.or_else(|| trip.map(|(_, thing, _)| thing)) else {
                     return;
                 };
-                if event.room != *to {
-                    return;
-                }
-                origin = Some(voyage.id);
-                let boat = vessel(*thing).map_or("a skiff", |boat| boat.name.as_str());
-                (
-                    Section::Sea,
+                let boat = vessel(serial).map_or("a skiff", |boat| boat.name.as_str());
+                let water = place(catch.water);
+                let resource = &data.resources[catch.resource].name;
+                let kg = catch.kg;
+                let text = if let Some((id, _, from)) = trip {
+                    origin = Some(id);
                     format!(
-                        "{who} took {boat} out from {} and harvested {kg} kg of {} at {}.",
-                        place(*from),
-                        data.resources[*resource].name,
-                        place(*to),
-                    ),
-                )
+                        "{who} took {boat} out from {} and harvested {kg} kg of {resource} at {water}.",
+                        place(from)
+                    )
+                } else {
+                    format!("{who} caught {kg} kg of {resource} aboard {boat} at {water}.")
+                };
+                (Section::Sea, text)
             }
             Payload::Fault { thing, fault, .. } => {
                 self.faults.insert((*thing, *fault), event.clone());

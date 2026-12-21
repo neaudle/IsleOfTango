@@ -871,6 +871,7 @@ impl Sim {
                     tool: None,
                     uses_remaining: None,
                     tool_container: None,
+                    boat: None,
                 },
                 vec![load.event],
             );
@@ -1025,6 +1026,7 @@ impl Sim {
                 tool: tool_item,
                 uses_remaining,
                 tool_container,
+                boat: offshore.and(self.get(i).boat),
             },
             vec![],
         );

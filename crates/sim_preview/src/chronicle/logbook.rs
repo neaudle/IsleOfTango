@@ -233,14 +233,15 @@ impl Reader {
                 let trip = self
                     .voyages
                     .get(&e.actor)
-                    .filter(|trip| trip.arrived && trip.to == catch.water)?;
-                row.story = Some(Story::Voyage(trip.event));
-                row.boat = Some(trip.boat);
+                    .filter(|trip| trip.arrived && trip.to == catch.water);
+                let boat = catch.boat.or_else(|| trip.map(|trip| trip.boat))?;
+                row.story = trip.map(|trip| Story::Voyage(trip.event));
+                row.boat = Some(boat);
                 row.text = format!(
                     "{who} harvested {} kg of {} from {} at {}.",
                     catch.kg,
                     d.resources[catch.resource].name,
-                    boat_name(trip.boat),
+                    boat_name(boat),
                     room(catch.water)
                 );
                 Category::Sea

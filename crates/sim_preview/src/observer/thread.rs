@@ -109,14 +109,14 @@ pub(super) fn phase(event: &Event) -> &'static str {
     }
 }
 
-pub(super) fn sentence(data: &Content, event: &Event) -> String {
+pub(super) fn sentence(data: &Content, event: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     if let Some(plan) = thanks_outing(event) {
         return format!(
             "{} decided to visit {} to thank the finder.",
             data.people[event.actor].name, data.rooms[plan.to].name
         );
     }
-    news::sentence(data, event)
+    news::sentence(data, event, vessels)
 }
 
 #[cfg(test)]

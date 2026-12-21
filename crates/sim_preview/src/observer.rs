@@ -30,7 +30,7 @@ mod watchlist;
 pub(crate) fn news_lines(d: &sim_core::Content, events: &[sim_core::Event]) -> Vec<String> {
     news::stories(events)
         .into_iter()
-        .map(|(_, e)| news::sentence(d, e))
+        .map(|(_, e)| news::sentence(d, e, &[]))
         .collect()
 }
 
@@ -94,7 +94,7 @@ impl Watch {
                 .chain(feed.view.events.iter())
                 .find(|e| e.id == id)
         {
-            return (news::sentence(&feed.data, event), None);
+            return (news::sentence(&feed.data, event, &feed.view.vessels), None);
         }
         if let Some((headline, subject)) = self.director.compact(feed) {
             return (headline, Some(subject));
@@ -105,7 +105,7 @@ impl Watch {
         if self.last_headline.as_ref().map(|(id, _)| *id) != Some(newest) {
             let headline = news::stories(&feed.view.events)
                 .first()
-                .map(|(_, event)| news::sentence(&feed.data, event))
+                .map(|(_, event)| news::sentence(&feed.data, event, &feed.view.vessels))
                 .unwrap_or_else(|| "No headlines yet".into());
             self.last_headline = Some((newest, headline));
         }
@@ -460,7 +460,7 @@ fn visit_link_buttons<'a>(
             ui.weak(format!(
                 "{label} ({}): {}",
                 story_time(linked.time, frame.minute),
-                news::sentence(d, linked)
+                news::sentence(d, linked, &frame.vessels)
             ));
             let room = news::place(linked);
             let button = if linked.kind == "welcomed" && cause.is_some_and(|c| c.id == linked.id) {
@@ -805,7 +805,7 @@ pub fn ui(
                             clock(e.time),
                             thread::phase(e)
                         ));
-                        ui.label(thread::sentence(d, e));
+                        ui.label(thread::sentence(d, e, &f.vessels));
                         ui.horizontal_wrapped(|ui| {
                             if ui
                                 .link(format!("Follow {}", d.people[e.actor].name))
@@ -894,7 +894,7 @@ pub fn ui(
                             previous = Some(section);
                         }
                         let place = news::place(e);
-                        let headline = news::sentence(d, e);
+                        let headline = news::sentence(d, e, &f.vessels);
                         let mut text = if section == Section::Arrivals {
                             egui::RichText::new(format!(
                                 "{}   {headline}",

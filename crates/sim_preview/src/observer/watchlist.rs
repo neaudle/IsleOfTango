@@ -203,7 +203,13 @@ fn story_since(d: &Content, f: &Frame, pin: Target, seen: &Seen) -> Option<Strin
             Target::Resident(i) => e.actor == i || e.peer == Some(i),
             Target::Place(j) => news::place(e) == j,
         })
-        .map(|(_, e)| format!("News {}: {}", clock(e.time), news::sentence(d, e)))
+        .map(|(_, e)| {
+            format!(
+                "News {}: {}",
+                clock(e.time),
+                news::sentence(d, e, &f.vessels)
+            )
+        })
 }
 
 /// The one change worth reading, from the old look to the new.

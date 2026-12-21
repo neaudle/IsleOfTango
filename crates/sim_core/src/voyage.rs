@@ -121,6 +121,7 @@ pub struct Catch {
     pub water: Id,
     pub resource: Id,
     pub kg: usize,
+    pub boat: Option<u32>,
 }
 
 impl Catch {
@@ -128,6 +129,7 @@ impl Catch {
         let Payload::Harvest {
             resource: Some(resource),
             kg,
+            boat,
             ..
         } = e.payload
         else {
@@ -145,6 +147,7 @@ impl Catch {
             water: e.room,
             resource,
             kg,
+            boat,
         })
     }
 }

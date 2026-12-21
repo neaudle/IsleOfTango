@@ -433,14 +433,21 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
     }
 }
 
-pub(super) fn sentence(d: &Content, e: &Event) -> String {
+pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
     let a = &d.people[e.actor].name;
     let peer = e.peer.map(|p| d.people[p].name.as_str());
     // A haul made out on the water, as the kernel recorded it.
     if let Some(catch) = Catch::of(d, e) {
+        let location = catch
+            .boat
+            .and_then(|serial| vessels.iter().find(|boat| boat.serial == serial))
+            .map_or_else(
+                || format!("at {}", d.rooms[catch.water].name),
+                |boat| format!("aboard {}", boat.name),
+            );
         return format!(
-            "{a} caught {} kg of {} at {}.",
-            catch.kg, d.resources[catch.resource].name, d.rooms[catch.water].name
+            "{a} caught {} kg of {} {location}.",
+            catch.kg, d.resources[catch.resource].name
         );
     }
     match (e.system.as_str(), e.kind.as_str(), peer) {
@@ -640,7 +647,7 @@ mod tests {
         let mut e = social("unfamiliar", false);
         e.kind = "unknown".into();
         assert_eq!(
-            sentence(d, &e),
+            sentence(d, &e, &[]),
             format!(
                 "The log mentions {} and {}.",
                 d.people[0].name, d.people[1].name
@@ -675,7 +682,7 @@ mod tests {
         let (_, handoff) = filter_stories(&frame.events, Some(Section::Highlights), |_| false)
             .find(|(_, story)| story.id == event.id)
             .expect("the new handoff appears in Highlights");
-        let headline = sentence(&sim.state().data, handoff);
+        let headline = sentence(&sim.state().data, handoff, &[]);
         assert!(headline.contains(&sim.state().data.people[handoff.actor].name));
         assert!(headline.contains("inspection station"));
 
@@ -772,7 +779,7 @@ mod tests {
             .find(|event| {
                 event.system == "visit"
                     && event.kind == "welcomed"
-                    && sentence(&sim.state().data, event)
+                    && sentence(&sim.state().data, event, &[])
                         .contains("Ana Li welcomed Pia Vale at the Cafe in Kettle Reach")
             })
             .expect("the real welcome appears in Highlights");
@@ -857,7 +864,7 @@ mod tests {
         assert!(none.is_none());
         assert_eq!(invite.kind, "invited");
         assert!(highlights.iter().any(|e| e.id == invite.id));
-        assert!(sentence(d, invite).contains(" invited "));
+        assert!(sentence(d, invite, &[]).contains(" invited "));
         // The invitation points back to the first welcome and on to the
         // real return visit, whose room the camera link opens.
         let (first, answer) = visit_links(&frame.events, invite);
@@ -993,14 +1000,8 @@ mod tests {
                     .iter()
                     .find(|e| e.id == c.event)
                     .expect("the catch reaches the preview frame");
-                let headline = sentence(d, event);
-                assert_eq!(
-                    headline,
-                    format!(
-                        "{} caught {} kg of {} at {}.",
-                        d.people[i].name, c.kg, d.resources[c.resource].name, d.rooms[c.water].name
-                    )
-                );
+                let headline = sentence(d, event, &frame.vessels);
+                assert_eq!(c.boat, voyage.map(|v| v.boat));
                 assert!(stories(&frame.events).iter().any(|(_, e)| e.id == c.event));
                 let angles = angles(d, &frame, event);
                 assert_eq!((angles.then, angles.now), (Some(c.water), Some(i)));
@@ -1016,6 +1017,60 @@ mod tests {
         assert!(stages.contains(&Some(Stage::Working)));
         assert!(stages.contains(&Some(Stage::Returning)));
         assert_eq!(stages.last(), Some(&None), "the trip ends ashore");
+        assert_eq!(sim.get(catch.crew).boat, None);
+        let frame = crate::bridge::Frame::read(&sim, catch.crew);
+        let boat = sim
+            .thing(catch.boat.expect("the catch records its boat"))
+            .unwrap();
+        let event = sim
+            .state()
+            .events
+            .iter()
+            .find(|e| e.id == catch.event)
+            .unwrap();
+        let headline = format!(
+            "{} caught {} kg of {} aboard {}.",
+            d.people[catch.crew].name, catch.kg, d.resources[catch.resource].name, boat.name
+        );
+        assert_eq!(sentence(d, event, &frame.vessels), headline);
+
+        let (_, row) = crate::chronicle::logbook::Reader::default()
+            .entry(&sim, event)
+            .expect("the catch can be read without the voyage's earlier events");
+        assert_eq!(row.boat, catch.boat);
+        assert!(row.text.contains(&boat.name));
+
+        // Recreate the previous save schema by omitting the new field.
+        let bytes = serde_json::to_vec(&sim.save_view()).unwrap();
+        let mut legacy: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        for event in legacy[0]["events"].as_array_mut().unwrap() {
+            if let Some(harvest) = event["payload"]
+                .get_mut("Harvest")
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                harvest.remove("boat");
+            }
+        }
+        let (state, agents) = serde_json::from_value(legacy).unwrap();
+        let restored = sim_core::Sim::restore(state, agents).unwrap();
+        let old = restored
+            .state()
+            .events
+            .iter()
+            .find(|e| e.id == catch.event)
+            .unwrap();
+        assert_eq!(Catch::of(d, old).unwrap().boat, None);
+        assert_eq!(
+            sentence(d, old, &frame.vessels),
+            format!(
+                "{} caught {} kg of {} at {}.",
+                d.people[catch.crew].name,
+                catch.kg,
+                d.resources[catch.resource].name,
+                d.rooms[catch.water].name
+            )
+        );
+
         let mut cancelled = sim
             .state()
             .events
@@ -1025,9 +1080,9 @@ mod tests {
             .clone();
         cancelled.kind = "rough_seas".into();
         cancelled.payload = Payload::Failure;
-        let told = sentence(d, &cancelled);
+        let told = sentence(d, &cancelled, &[]);
         assert!(told.starts_with("Rough seas stopped") && !told.contains("caught"));
         let land = land_harvest.expect("a harvest on land in ten days");
-        assert!(sentence(d, &land).contains(" gathered "));
+        assert!(sentence(d, &land, &[]).contains(" gathered "));
     }
 }
