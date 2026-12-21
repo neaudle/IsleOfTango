@@ -1,0 +1,5 @@
+key = "beer-hall-stew"
+name = "a bowl of kelp and root stew with a mug of beer"
+category = "meal"
+stack = 1
+hunger = 200

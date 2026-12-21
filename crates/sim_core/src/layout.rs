@@ -582,9 +582,14 @@ impl Content {
             }
         }
         // Residents cook at home, so a settlement plans its meals for the people
-        // who live there. Icons serve frames instead of eating.
+        // who live there. Icons serve frames instead of eating, and a visitor
+        // staying at the inn is no household's mouth to feed: they land after
+        // the plan is made, so a restored save must not count them either.
         let mut diners = vec![0; towns.len()];
-        for p in self.active_residents().filter(|p| p.machine.is_none()) {
+        for p in self
+            .active_residents()
+            .filter(|p| p.machine.is_none() && !p.is_tourist())
+        {
             diners[index.districts[p.home]] += 1;
         }
         index.diners = diners;

@@ -1,7 +1,7 @@
 key = "reach-beer-hall"
 name = "supper and beer"
 location = "reach-beer-hall"
-meals = ["beer-hall-supper"]
+meals = ["beer-hall-supper", "beer-hall-stew"]
 supply = 0
 tables = [[-6.0, -3.0], [5.0, 2.0]]
 slots = 12

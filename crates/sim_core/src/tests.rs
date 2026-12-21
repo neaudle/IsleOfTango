@@ -274,7 +274,10 @@ fn island_roster() {
         s.advance(day * 1440);
         s.check();
     }
-    for p in &s.s.data.people {
+    // Visitors from the mainland come and go on the boat without a trade or
+    // a home here; the roster is the island's own people.
+    let residents = || s.s.data.people.iter().filter(|p| !p.is_tourist());
+    for p in residents() {
         let a = s.get(p.id);
         assert!(a.counts[&Work] > 0 && a.counts[&Talk] > 0);
         if p.machine.is_some() {
@@ -293,9 +296,7 @@ fn island_roster() {
     assert!(s.s.stats.crafted > 0);
     assert!(s.s.stats.harvested.iter().all(|v| *v > 0));
     assert_eq!(
-        s.s.data
-            .people
-            .iter()
+        residents()
             .filter(|p| s.s.data.district(p.home) == 1)
             .count(),
         28

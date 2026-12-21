@@ -564,7 +564,14 @@ impl Sim {
             hours: [0; 3],
         };
         let inventory = vec![ItemStack::default(); self.s.data.items.len()];
-        self.s.data.people.push(person);
+        let data = &mut self.s.data;
+        data.people.push(person);
+        // Keep the bed table the shape a restore rebuilds, so a save taken
+        // while a visitor is here resumes exactly (the visitor gets no home
+        // bed; their inn bed is held by the stay).
+        data.index.beds = data
+            .build_beds(&data.index.walks)
+            .expect("a visitor leaves home beds as they were");
         self.land_visitor(id, harbor, n, inventory);
         if let Some(j) = companion {
             let bond = Bond {

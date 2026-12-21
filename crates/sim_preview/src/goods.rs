@@ -108,6 +108,7 @@ const MEAL_MODELS: &[MealModel] = &[
             "harbor-hotpot",
             "fish-porridge",
             "kelp-pottage",
+            "beer-hall-stew",
         ],
     },
     MealModel {

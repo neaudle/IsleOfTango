@@ -182,7 +182,15 @@ fn blocked_gutter_reports_once_and_clears_after_resuming_work() {
 fn deep_snow_defers_the_ordinary_kelp_gutter_chore() {
     let mut sim = Sim::new(26, ISLAND);
     let room = sim.gutter_room().unwrap();
-    let resident = sim.household(room)[0];
+    // The chore window is an ordinary weekday evening, so the household
+    // member who clears the gutter is one whose shift is over by then (the
+    // beer hall keeper works evenings and has no chore hour at seven).
+    sim.s.clock.now = 1440 + 19 * 60;
+    let resident = sim
+        .household(room)
+        .into_iter()
+        .find(|&i| sim.leisure_hour(i).is_some_and(|h| h <= 19 * 60))
+        .expect("someone at home has the evening free");
     sim.edit(resident).room = room;
     sim.edit(resident).hunger = 0;
     sim.edit(resident).fatigue = 0;
