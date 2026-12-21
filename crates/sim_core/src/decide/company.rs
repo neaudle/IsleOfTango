@@ -88,6 +88,35 @@ impl Provider for Company {
     }
 }
 
+/// A personal invitation competes with the resident's ordinary free-time choices.
+pub(super) struct RomanceCompany;
+
+impl Provider for RomanceCompany {
+    fn name(&self) -> &'static str {
+        crate::romance::PROVIDER
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if cx.bedtime || !sim.free_for_romance(cx.i) {
+            return;
+        }
+        for &peer in cx.a.bonds.keys() {
+            let Some((room, walk, mutual)) = sim.romance_opportunity(cx.i, peer) else {
+                continue;
+            };
+            out.add_walked(
+                Need::Company,
+                Talk,
+                room,
+                if mutual { 115 } else { 97 } + cx.p.social / 2 + cx.a.mood,
+                Some(peer),
+                "walk to the common room",
+                walk as i32,
+            );
+        }
+    }
+}
+
 /// A cooled quarrel can send someone across town to make it right.
 pub(super) struct VisitToMakeAmends;
 impl Provider for VisitToMakeAmends {

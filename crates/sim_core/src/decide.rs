@@ -185,6 +185,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &ExerciseBreak,
     &Festival,
     &Company,
+    &company::RomanceCompany,
     &VisitToMakeAmends,
     &Errands,
     &Chores,

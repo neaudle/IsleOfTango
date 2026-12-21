@@ -20,6 +20,20 @@ impl Sim {
             && now > a.last_chat + 105
             && now >= a.start + 10
     }
+    pub(super) fn account_for_interrupted_chat(&mut self, i: Id, now: Minute) {
+        let organic = self.s.data.people[i].machine.is_none();
+        let a = self.edit(i);
+        let elapsed = (now - a.start) as i32;
+        if organic {
+            a.hunger += elapsed;
+        }
+        a.fatigue = Self::fatigue_after(a.fatigue, a.act, elapsed);
+        if a.act == Work {
+            a.strain += elapsed;
+        }
+        a.last_chat = now;
+    }
+
     pub(super) fn talk(&mut self, i: Id, j: Id) {
         let now = self.s.clock.now;
         let room = self.get(i).room;
@@ -29,7 +43,6 @@ impl Sim {
         let b = self.get(j);
         let q = &self.s.data.people[j];
         let trust = b.bonds.get(&i).map_or(0, |x| x.trust);
-        let organic = q.machine.is_none();
         let resistance = if b.act == Work { q.duty / 2 } else { 0 } + b.hunger / 12;
         let roll = (draw(self.s.seed, j, now + 2) % 100) as i32;
         // A quarrel not yet put down colors everything: the one ready to make
@@ -50,7 +63,6 @@ impl Sim {
         let old_trust = self.get(i).bonds.get(&j).map_or(0, |x| x.trust);
         let prior = b.cause;
         let until = b.end;
-        let elapsed = (now - b.start) as i32;
         let owes = |x, y| self.get(x).bonds.get(&y).is_some_and(|bond| bond.owed > 0);
         let returning = owes(i, j);
         let friends = self.friends(i, j);
@@ -140,18 +152,7 @@ impl Sim {
             let new = (old + feeling.signum() * 2 - old / 18).clamp(-40, 40);
             (x, y, feeling, old, new)
         });
-        // Account for the interrupted activity up to the moment of agreement.
-        {
-            let a = self.edit(j);
-            if organic {
-                a.hunger += elapsed;
-            }
-            a.fatigue = Self::fatigue_after(a.fatigue, a.act, elapsed);
-            if a.act == Work {
-                a.strain += elapsed
-            }
-            a.last_chat = now;
-        }
+        self.account_for_interrupted_chat(j, now);
         // Splitting the load relieves accumulated strain. Both still spend
         // the full half hour on Assist and incur its normal exertion.
         let aid = helping.then(|| {

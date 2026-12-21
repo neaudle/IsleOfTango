@@ -2609,11 +2609,19 @@ if crate::activity::grip_pose(d, &f.poses[i], false).is_some()
 }
 if let Some((action, j)) = social_partner(f, i) {
     ui.horizontal_wrapped(|ui| {
-        ui.label(action);
+        let evening = a.act == Act::Talk
+            && a.bonds.get(&j).and_then(|b| b.romance)
+                .is_some_and(|r| r.evening == Some(a.start));
+        ui.label(if evening { "Spending the evening with" } else { action });
         if ui.link(&d.people[j].name).clicked() {
             select(v, feed, j);
         }
     });
+}
+if let Some(event) = f.events.iter().find(|e| {
+    e.system == "romance" && (e.actor == i || e.peer == Some(i))
+}) {
+    ui.label(&event.detail);
 }
 if let Some((verb, item, direction, peer, event)) = last_exchange(f, i)
     && let (Some(item), Some(person)) = (d.items.get(item), d.people.get(peer))
@@ -2724,6 +2732,9 @@ ui.collapsing("Relationships", |ui| {
         ui.horizontal_wrapped(|ui| {
             if ui.link(&d.people[j].name).clicked() {
                 select(v, feed, j);
+            }
+            if let Some(romance) = b.romance {
+                ui.label(if romance.mutual { "Mutual romantic interest" } else { "Chose to stay friends" });
             }
             ui.weak(format!("trust {:+} · met {}", b.trust, b.familiar));
             if ui.link("Shared history").clicked() {

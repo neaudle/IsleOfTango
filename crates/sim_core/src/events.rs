@@ -626,6 +626,7 @@ pub enum Payload {
     AirService {
         room: Id,
     },
+    Romance,
 }
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

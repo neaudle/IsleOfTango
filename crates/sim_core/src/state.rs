@@ -518,8 +518,17 @@ pub struct Tiding {
     pub told: u8,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Romance {
+    pub invited: Minute,
+    pub mutual: bool,
+    pub evening: Option<Minute>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Bond {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub romance: Option<Romance>,
     pub trust: i32,
     /// What this side thinks of the other, much of it hearsay. -40..40.
     #[serde(default, skip_serializing_if = "is_zero")]
