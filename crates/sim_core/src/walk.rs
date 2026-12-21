@@ -242,18 +242,29 @@ impl Content {
     pub(super) fn build_beds(&self, links: &[Link]) -> Result<Vec<Option<(Id, Id, Leg)>>, String> {
         for r in &self.rooms {
             for (slot, &[x, y]) in r.beds.iter().enumerate() {
-                if (r.rule() != Entry::Household && !inn::is_guest_room(r))
-                    || !x.is_finite()
-                    || !y.is_finite()
-                    || x.abs() + 1. > r.width / 2.
-                    || y.abs() + 1.75 > r.depth / 2.
-                    || y + 1.75 > if r.z > 0. { -5. } else { 0. }
-                    || r.beds[..slot]
-                        .iter()
-                        .any(|[other, _]| (x - other).abs() < 2.)
+                // The bed's foot must stay behind the door approach line.
+                let approach = if r.z > 0. { -5. } else { 0. };
+                let reason = if r.rule() != Entry::Household && !inn::is_guest_room(r) {
+                    "room is neither a household nor a guest room".to_string()
+                } else if !x.is_finite() || !y.is_finite() {
+                    "position is not finite".to_string()
+                } else if x.abs() + 1. > r.width / 2. {
+                    format!("x {x} crosses a side wall of width {}", r.width)
+                } else if y.abs() + 1.75 > r.depth / 2. {
+                    format!("y {y} crosses the back or front wall of depth {}", r.depth)
+                } else if y + 1.75 > approach {
+                    format!(
+                        "y {y} reaches the door approach; foot must stay at or behind {approach}"
+                    )
+                } else if let Some(other) = r.beds[..slot]
+                    .iter()
+                    .position(|[other, _]| (x - other).abs() < 2.)
                 {
-                    return Err(format!("invalid bed {} in {}", slot, r.key));
-                }
+                    format!("overlaps bed {other}")
+                } else {
+                    continue;
+                };
+                return Err(format!("invalid bed {} in {}: {}", slot, r.key, reason));
             }
         }
         let mut next = vec![0; self.rooms.len()];
@@ -522,11 +533,24 @@ mod tests {
     fn reject_missing_or_overlapping_beds() {
         let mut d = Sim::new(42, VILLAGE).s.data;
         let home = d.people[0].home;
-        d.rooms[home].beds.pop();
+        let last = d.rooms[home].beds.pop().unwrap();
         assert!(d.resolve().unwrap_err().contains("missing bed"));
         let first = d.rooms[home].beds[0];
         d.rooms[home].beds.push(first);
-        assert!(d.resolve().unwrap_err().contains("invalid bed"));
+        let err = d.resolve().unwrap_err();
+        assert!(
+            err.contains("invalid bed") && err.contains("overlaps bed 0"),
+            "{err}"
+        );
+        d.rooms[home].beds.pop();
+        d.rooms[home].beds.push(last);
+        // A bed whose foot reaches the door approach names that rule.
+        d.rooms[home].beds[0][1] = 0.;
+        let err = d.resolve().unwrap_err();
+        assert!(
+            err.contains("invalid bed 0") && err.contains("door approach"),
+            "{err}"
+        );
     }
     #[test]
     fn reject_invalid_walks() {
