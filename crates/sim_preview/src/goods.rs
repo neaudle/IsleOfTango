@@ -324,8 +324,8 @@ pub struct HomePlate {
 const HOME_PLATES: [(f32, f32, f32); 4] = [
     (-1.2, 0.95, 0.),
     (1.3, 0.95, 0.),
-    (0., 0.98, -0.48),
-    (0., 0.98, 0.48),
+    (0., 0.98, -0.46),
+    (0., 0.98, 0.46),
 ];
 /// Home dishes are true-size models scaled up until their wider side spans
 /// this much, so a bowl reads at room zoom without crowding the 1.44 m table.
