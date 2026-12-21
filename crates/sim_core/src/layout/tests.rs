@@ -399,3 +399,34 @@ fn third_town_with_interleaved_rooms_and_shuffled_counters() {
     assert_eq!(restored.seats, sim.seats);
     assert_eq!(restored.s.stock, sim.s.stock);
 }
+
+/// The beer hall is an evening out, not anyone's default supper, so it is the
+/// one counter no settlement claims. Every other counter is one settlement's
+/// main or reserve, claimed once: content that hands the beer hall to a
+/// settlement, or leaves an ordinary counter unclaimed, must not resolve.
+#[test]
+fn beer_hall_is_the_only_unclaimed_service() {
+    let data = Sim::new(42, VILLAGE).s.data;
+    let claimed = 2 * data.settlements.len();
+    assert_eq!(data.objects.len(), claimed + 1);
+    assert_eq!(
+        data.objects
+            .iter()
+            .filter(|object| object.key == BEER_HALL)
+            .count(),
+        1
+    );
+    let reach = data
+        .settlements
+        .iter()
+        .position(|town| town.key == "reach")
+        .unwrap();
+    let mut at_the_hall = data.clone();
+    at_the_hall.settlements[reach].backup = BEER_HALL.into();
+    assert_eq!(
+        at_the_hall.resolve().unwrap_err(),
+        "unassigned meal service"
+    );
+    let mut shipped = data.clone();
+    shipped.resolve().unwrap();
+}
