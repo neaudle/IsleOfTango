@@ -1100,7 +1100,7 @@ impl Sim {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -1482,7 +1482,7 @@ mod tests {
     /// be repaired, and the tool; the repairer holds that tool and a job for
     /// it; and the asker owes the repairer.
     #[test]
-    fn broken_tool_asks_a_repairer() {
+    pub(crate) fn broken_tool_asks_a_repairer() {
         let (state, mut agents) = Sim::initial_state(42, VILLAGE);
         let shop = state
             .data

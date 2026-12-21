@@ -559,7 +559,7 @@ impl Sim {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     struct Cast {
@@ -657,7 +657,7 @@ mod tests {
     }
 
     #[test]
-    fn an_occupied_bench_or_mended_gear_gets_no_second_hand() {
+    pub(crate) fn an_occupied_bench_or_mended_gear_gets_no_second_hand() {
         let (mut sim, c) = after_the_season();
         let left = sim.thing(c.grapnel).unwrap().left;
         sim.wear_tool(c.june, c.grapnel, left - 40);

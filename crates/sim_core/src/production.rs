@@ -1126,7 +1126,7 @@ impl Sim {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[test]
 fn weather_window_lost_mid_shift() {

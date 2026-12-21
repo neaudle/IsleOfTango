@@ -137,7 +137,7 @@ fn a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not() {
 }
 
 #[test]
-fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
+pub(crate) fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
     let mut sim = Sim::new(42, VILLAGE);
     let run = sim.supply_run().expect("the authored depot and shelf");
     assert_eq!(sim.s.data.rooms[run.depot].key, DEPOT);
@@ -649,7 +649,7 @@ fn a_station_shelf_that_is_full_keeps_the_lamp_in_hand() {
 /// own shifts, and the island is asked again - with the filled order still
 /// standing in the book exactly as it was written.
 #[test]
-fn a_light_that_runs_out_again_is_asked_for_again() {
+pub(crate) fn a_light_that_runs_out_again_is_asked_for_again() {
     let mut sim = Sim::new(42, VILLAGE);
     let run = sim.supply_run().expect("the authored depot and shelf");
     let mut asked = 0;
@@ -1181,7 +1181,7 @@ fn bay_truck_delivers_the_depot_load_and_returns_empty() {
 }
 
 #[test]
-fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
+pub(crate) fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
     let mut delayed = fixed_salt_depot();
     let run = delayed.shop_run().unwrap();
     // Both runs begin with a sold-out counter so the midnight count requests

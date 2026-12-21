@@ -51,15 +51,41 @@ or work counts changed:
 - `controls::home_sleep_arm_names_its_first_divergent_step`
 - `controls::no_tourists_arm_names_its_first_divergent_step`
 
-`with_arm(arm, test)` wraps any original test without changing its
-assertions. For the roster, a week of invariants and the visitor test,
-the wrapped versions are listed as ignored, because they take as long as
-the tests they wrap. Run them with
-`cargo test -p sim_core --lib controls:: -- --ignored --nocapture`.
-Still pending: record each printed first divergence here. Then wrap
-whichever original failures the arm changes (supply, bench shortage,
-second trade, broken tool, surge, quarrel) and repair the first
-divergent step, not the score.
+### First divergence evidence
+
+At `2e70a40`, the retained named Validation log reports the Oli café
+test passed. The command used `--exact` and captured the successful
+test's output. There are no retained named runs for the other two arms
+at that commit.
+
+| Arm | First divergence |
+| --- | --- |
+| Oli café | Pending. Validation retained the pass without the event trace. |
+| Home room sleep | Pending. No retained run at `2e70a40`. |
+| No scheduled tourists | Pending. No retained run at `2e70a40`. |
+
+The named `sim_core / lib / controls::three_arms_report_first_divergences`
+scenario writes all three traces directly to stdout so Validation saves
+the events even when the test succeeds. Record the minute, actor, room,
+and event on each side from that exact-commit log.
+
+### Compare the original assertions
+
+The ignored wrappers cover the roster, weekly invariants, visitors,
+three supply failures, bench shortage, second trade, broken tool, both
+surge failures, and both affairs failures from `929beaf`. The quarrel and
+temperament tests cache their month separately for each arm.
+The visitor test runs only with the two arms that still book visitors.
+
+In Validation, run the unchanged core batch and then
+`cargo test -p sim_core --lib controls:: -- --ignored --nocapture`
+at the same commit. Retain the per-test results and panic text. Compare
+each arm with its original assertion in the core batch. The first event
+in the seed 42 trace shows when an arm changes the island. A flipped
+assertion needs its own fixture traced to the first order, shift, repair
+or crossing that changes the outcome before editing production behavior.
+Keep `controls.rs` until the comparisons agree and the original core
+batch passes.
 
 ## Behavioural results at `929beaf`
 

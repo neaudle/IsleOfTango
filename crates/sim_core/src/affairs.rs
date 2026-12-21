@@ -630,8 +630,9 @@ impl Sim {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::controls::Arm;
     use std::sync::OnceLock;
 
     /// One ordinary month of the island, kept as the kernel wrote it.
@@ -643,8 +644,18 @@ mod tests {
     }
 
     fn month() -> &'static Month {
-        static MONTH: OnceLock<Month> = OnceLock::new();
-        MONTH.get_or_init(|| {
+        static BASELINE: OnceLock<Month> = OnceLock::new();
+        static OLI_CAFE: OnceLock<Month> = OnceLock::new();
+        static HOME_SLEEP: OnceLock<Month> = OnceLock::new();
+        static NO_TOURISTS: OnceLock<Month> = OnceLock::new();
+        // An original test and its controls can run in the same process.
+        let month = match Arm::current() {
+            Arm::Baseline => &BASELINE,
+            Arm::OliCafe => &OLI_CAFE,
+            Arm::HomeSleep => &HOME_SLEEP,
+            Arm::NoTourists => &NO_TOURISTS,
+        };
+        month.get_or_init(|| {
             let mut sim = Sim::new(42, VILLAGE);
             let (mut events, mut reach, mut last) = (vec![], BTreeMap::<u64, usize>::new(), 0);
             // Read often enough that the bounded event ring never drops a minute
@@ -683,7 +694,7 @@ mod tests {
     /// of the island passes on news far more often than the quietest, and
     /// those who hold out longest (low community) take longer to make it up.
     #[test]
-    fn temperament_shapes_who_tells_and_who_forgives() {
+    pub(crate) fn temperament_shapes_who_tells_and_who_forgives() {
         let m = month();
         let people = &Sim::new(42, VILLAGE).s.data.people.clone();
         let mut order: Vec<Id> = (0..VILLAGE).collect();
@@ -733,7 +744,7 @@ mod tests {
     /// would normally carry, and when it is made up the trust is higher than
     /// the quarrel left it.
     #[test]
-    fn a_quarrel_keeps_two_apart_until_it_is_made_up() {
+    pub(crate) fn a_quarrel_keeps_two_apart_until_it_is_made_up() {
         let m = month();
         let mut checked = 0;
         for q in quarrels(m) {

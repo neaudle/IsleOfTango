@@ -1442,11 +1442,11 @@ impl Sim {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
-    fn jetty_surveys_the_hinge_and_the_crew_reopens_the_crossing_sooner() {
+    pub(crate) fn jetty_surveys_the_hinge_and_the_crew_reopens_the_crossing_sooner() {
         let mut reopenings = Vec::new();
         for available in [true, false] {
             let mut sim = Sim::gangway_survey_scene(available);
@@ -1490,7 +1490,7 @@ mod tests {
     }
 
     #[test]
-    fn spindle_lifts_the_ramp_or_the_fitter_uses_the_shore_jack() {
+    pub(crate) fn spindle_lifts_the_ramp_or_the_fitter_uses_the_shore_jack() {
         let mut reopenings = Vec::new();
         for available in [true, false] {
             let mut sim = Sim::gangway_icons_scene(true, available);

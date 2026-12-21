@@ -246,6 +246,23 @@ fn no_tourists_arm_names_its_first_divergent_step() {
     assert!(found.day <= 12);
 }
 
+#[test]
+fn three_arms_report_first_divergences() {
+    use std::io::{self, Write};
+
+    for (arm, days) in [
+        (Arm::OliCafe, 2),
+        (Arm::HomeSleep, 2),
+        (Arm::NoTourists, 12),
+    ] {
+        let (_, _, found) = first_divergence(arm, days);
+        let found =
+            found.unwrap_or_else(|| panic!("{arm:?} matched the unchanged run for {days} days"));
+        // Named Validation scenarios use --exact with libtest capture on.
+        writeln!(io::stdout().lock(), "{}", found.lines.join("\n")).unwrap();
+    }
+}
+
 /// The original assertions under each arm. They are as long as the tests they
 /// wrap, so they run on request:
 /// `cargo test -p sim_core --lib controls:: -- --ignored --nocapture`.
@@ -268,4 +285,39 @@ under_arms! {
     invariants_without_tourists: Arm::NoTourists => crate::invariants::tests::a_week_of_the_island_breaks_no_invariant;
     visitors_with_oli_at_the_cafe: Arm::OliCafe => crate::tourists::tests::residents_notice_visitors_in_an_ordinary_run;
     visitors_with_home_room_sleep: Arm::HomeSleep => crate::tourists::tests::residents_notice_visitors_in_an_ordinary_run;
+}
+
+macro_rules! compare_originals {
+    ($($test:path => $cafe:ident, $sleep:ident, $tourists:ident;)*) => {
+        under_arms! {
+            $(
+                $cafe: Arm::OliCafe => $test;
+                $sleep: Arm::HomeSleep => $test;
+                $tourists: Arm::NoTourists => $test;
+            )*
+        }
+    };
+}
+
+compare_originals! {
+    crate::supply::tests::a_light_that_runs_out_again_is_asked_for_again =>
+        repeat_lamp_with_oli_at_the_cafe, repeat_lamp_with_home_room_sleep, repeat_lamp_without_tourists;
+    crate::supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order =>
+        missed_load_with_oli_at_the_cafe, missed_load_with_home_room_sleep, missed_load_without_tourists;
+    crate::supply::tests::the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape =>
+        cape_lamp_with_oli_at_the_cafe, cape_lamp_with_home_room_sleep, cape_lamp_without_tourists;
+    crate::production::tests::a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand =>
+        bench_shortage_with_oli_at_the_cafe, bench_shortage_with_home_room_sleep, bench_shortage_without_tourists;
+    crate::second_trade::tests::an_occupied_bench_or_mended_gear_gets_no_second_hand =>
+        second_trade_with_oli_at_the_cafe, second_trade_with_home_room_sleep, second_trade_without_tourists;
+    crate::workshop::tests::broken_tool_asks_a_repairer =>
+        broken_tool_with_oli_at_the_cafe, broken_tool_with_home_room_sleep, broken_tool_without_tourists;
+    crate::surge::tests::jetty_surveys_the_hinge_and_the_crew_reopens_the_crossing_sooner =>
+        surge_survey_with_oli_at_the_cafe, surge_survey_with_home_room_sleep, surge_survey_without_tourists;
+    crate::surge::tests::spindle_lifts_the_ramp_or_the_fitter_uses_the_shore_jack =>
+        surge_lift_with_oli_at_the_cafe, surge_lift_with_home_room_sleep, surge_lift_without_tourists;
+    crate::affairs::tests::a_quarrel_keeps_two_apart_until_it_is_made_up =>
+        quarrel_with_oli_at_the_cafe, quarrel_with_home_room_sleep, quarrel_without_tourists;
+    crate::affairs::tests::temperament_shapes_who_tells_and_who_forgives =>
+        temperament_with_oli_at_the_cafe, temperament_with_home_room_sleep, temperament_without_tourists;
 }

@@ -607,7 +607,7 @@ fn the_tongs(sim: &Sim) -> (Id, Id, Id) {
 /// the market. Only the forge's own store differs, and only the shortage sends
 /// anybody walking.
 #[test]
-fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
+pub(crate) fn a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand() {
     let (mut sim, smith, [forge, market, steel]) = forge(0, 8, true);
     let (seen, brought) = (sim.state().stats.events, sim.state().stats.fetched);
     // The bench is short by exactly what the tongs and the day's use need, and
