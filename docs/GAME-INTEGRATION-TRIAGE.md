@@ -257,6 +257,11 @@ move were in place. Salt and the forge were still red. The later
 again. A pass on one commit therefore cannot settle the cause of the
 original regression.
 
+The latest completed integration batch reviewed here, `1604a20d28da`,
+passed six of the seven. Nessa's errand failed earlier in the chain than
+it did at `55085ca`, at the missing Market purchase. That batch alone
+does not identify which decision prevented the purchase.
+
 | Crate | Target | Exact test | First failure at `55085ca` and evidence since |
 | --- | --- | --- | --- |
 | sim_core | lib | `affairs::tests::temperament_shapes_who_tells_and_who_forgives` | Storytelling passed. The mean was 7.6 days for community-minded pairs and 6.1 for the other pairs. The listener could accept before cooling down. Requiring both residents to be ready repaired that rule, but the mean failed again at `45a7706`. Compare cooling deadlines with the first meeting after both were ready. |
@@ -272,7 +277,19 @@ original regression.
 The named no-ride salt probe and the named old-Tern temperament probe
 each stopped during compilation at the 30-second limit. Neither reached
 an assertion. Both temporary edits were restored. No missing cached
-crate was reported.
+crate was reported. The exact-commit post-land check on `a856e2f` passed
+compilation only. It ran neither the seven tests nor the control arms.
+
+The next exact salt run prints its half-hour samples on failure. Read the
+Market stock and trip eligibility beside the chore offers and active
+plan. If an offer disappears between two samples, trace the next replay
+at Nessa's actual decision minutes. If the purchase completes, follow
+the carried salt and the Store offer through to Sill House. Keep the
+seven-day deadline and the purchase, delivery and closing-hour assertions.
+The Game probe first hit a compile error in the new ferry detour
+(`Portal` has no equality implementation). After the predicate was changed
+to a pattern match, the retry reached the 30-second compile limit.
+The salt result is pending exact-commit Validation.
 
 Run the seven exact tests in the table on the pushed commit with its
 unmodified code and content. For historical attribution, use separate

@@ -75,7 +75,7 @@ impl Content {
         // approaches that can actually be walked from a local public room.
         let approach = |town: Id, end: Waypoint| {
             let local_paths = self.rooms.iter().enumerate().filter_map(|(i, room)| {
-                (self.district(i) == town && room.outdoor && room.portal == Portal::Path)
+                (self.district(i) == town && room.outdoor && matches!(room.portal, Portal::Path))
                     .then_some(i)
             });
             [self.center(town), self.index.towns[town].trail]

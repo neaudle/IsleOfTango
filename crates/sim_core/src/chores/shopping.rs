@@ -339,6 +339,7 @@ mod tests {
         let market = room("bay-market");
         let salt = data.item_id("coarse-salt").unwrap();
         let shelf = sim.shelf(market).unwrap();
+        let shop = data.chores.iter().position(|c| c.kind == "shop").unwrap();
 
         let route = data.route_for(nessa, home, market).unwrap();
         assert!(route.contains(&yard));
@@ -350,6 +351,7 @@ mod tests {
         assert!(!sim.market_has_wanted(pantry, &[Wanted::Item(salt)]));
 
         let mut bought = false;
+        let mut trace = Vec::new();
         for now in (30..=7 * 1440).step_by(30) {
             sim.advance(now);
             bought |= sim.s.events.iter().any(|e| {
@@ -362,6 +364,43 @@ mod tests {
             if bought && sim.stores_of(home, salt) > 0 {
                 break;
             }
+            let a = sim.get(nessa);
+            let data = &sim.s.data;
+            let shop = &data.chores[shop];
+            let local_shop = shop.venue_room.get(data.district(a.room)).copied();
+            let salt_trip =
+                local_shop.and_then(|room| sim.alder_salt_shop(nessa, room, shop.minutes));
+            let offers: Vec<_> = sim
+                .chore_offers(nessa)
+                .into_iter()
+                .filter(|offer| offer.room == market || data.chores[offer.chore].kind == "store")
+                .map(|offer| (&data.chores[offer.chore].kind, offer.room, offer.score))
+                .collect();
+            trace.push(format!(
+                "m{now} {} {:?} plan={:?} task={:?} hunger={} fatigue={} money={} load={}/{} salt(shelf/carried/home)={}/{}/{} local={:?} market_open={} walk={:?}/{:?} workday={:?} leisure={:?} free_day={} salt_trip={salt_trip:?} chores={offers:?}",
+                data.rooms[a.room].key,
+                a.act,
+                a.plan.as_ref().map(|p| (p.act, p.to, p.chore)),
+                a.task.as_ref().map(|task| task.chore),
+                a.hunger,
+                a.fatigue,
+                a.money,
+                sim.personal_item_count(nessa),
+                sim.carried_capacity(nessa).max(4),
+                sim.s.container_inventory[shelf][salt].count,
+                sim.carried_count(nessa, salt),
+                sim.stores_of(home, salt),
+                local_shop.map(|room| &data.rooms[room].key),
+                sim.specialty_shop_open(market) == Some(true),
+                sim.walk_estimate(nessa, a.room, market),
+                sim.walk_estimate(nessa, market, home),
+                sim.workday(nessa),
+                sim.leisure_hour(nessa),
+                sim.free_day(),
+            ));
+        }
+        if !bought || sim.stores_of(home, salt) == 0 {
+            eprintln!("{}", trace.join("\n"));
         }
         assert!(bought, "Nessa never bought salt at Lantern Bay Market");
         assert!(
