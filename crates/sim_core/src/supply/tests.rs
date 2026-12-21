@@ -840,6 +840,16 @@ fn fixed_salt_depot() -> Sim {
         }
     }
     set_units(&mut sim, fish.cabinet, fish.part, 0);
+    // This depot has no parcel packaging. The stock ledger for these cases
+    // measures shop deliveries, separately from doorstep deliveries.
+    let wrapper = sim
+        .s
+        .data
+        .thing_kinds
+        .iter_mut()
+        .find(|kind| kind.key == "delivery-parcel")
+        .expect("the authored parcel wrapper");
+    wrapper.key = "unused-test-parcel-wrapper".into();
     sim
 }
 
@@ -1116,7 +1126,7 @@ fn bay_truck_delivers_the_depot_load_and_returns_empty() {
                     .s
                     .orders
                     .iter()
-                    .any(|o| o.part == run.part && o.filled.is_some())
+                    .any(|o| o.part == run.part && o.station == run.station && o.filled.is_some())
             {
                 delivered = true;
                 let expected = if unavailable { SHOP_BATCH } else { opening };
@@ -1151,10 +1161,13 @@ fn bay_truck_delivers_the_depot_load_and_returns_empty() {
 #[test]
 fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
     let mut delayed = fixed_salt_depot();
+    let run = delayed.shop_run().unwrap();
+    // Both runs begin with a sold-out counter so the midnight count requests
+    // the same load. The residents still choose when to collect and serve it.
+    set_units(&mut delayed, run.shelf, run.part, 0);
     let (state, agents) = delayed.snapshot();
     let mut on_time = Sim::restore(state, agents).unwrap();
     delayed.s.freight_truck_unavailable = true;
-    let run = delayed.shop_run().unwrap();
     let opening = delayed.stock(run.cabinet, run.part);
 
     let mut saw_shift = false;
@@ -1232,7 +1245,7 @@ fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
             assert_eq!(
                 delayed.stock(run.shelf, run.part),
                 0,
-                "the final bag has sold before the counter shift is lost"
+                "the counter stays empty until the retry delivers"
             );
         }
         assert!(delayed.s.orders[line].filled.is_none());
