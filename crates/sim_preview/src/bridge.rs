@@ -124,6 +124,7 @@ pub struct Frame {
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
+    pub(crate) snow: [f32; SNOW_LEVELS],
     pub(crate) air: [sim_core::AirConditions; sim_core::AIR_HEIGHTS.len()],
     pub gutter: Option<(usize, sim_core::Gutter)>,
     /// The followed house's door and roof in words, for its room panel.
@@ -240,16 +241,29 @@ fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
         .map(|(_, n)| n.count)
         .sum()
 }
-/// The selected resident's social circle, kept between frame reads.
-/// `Sim::circles` walks every bond, so it is recomputed only when the sim
-/// day or the selection changes.
+pub(crate) const SNOW_LEVELS: usize = 16;
+pub(crate) const SNOW_HEIGHT_STEP: f32 = 100.;
+
+/// Slow-changing values reused across published frames.
 #[derive(Default)]
-pub(crate) struct CircleCache {
+pub(crate) struct FrameCache {
     key: Option<(u64, Id)>,
     circle: Vec<Id>,
     pub(crate) computed: usize,
+    snow_slot: Option<u64>,
+    snow: [f32; SNOW_LEVELS],
 }
-impl CircleCache {
+impl FrameCache {
+    fn snow(&mut self, s: &Sim) -> [f32; SNOW_LEVELS] {
+        let slot = s.state().clock.now / sim_core::SNOW_SAMPLE_MINUTES;
+        if self.snow_slot != Some(slot) {
+            self.snow =
+                std::array::from_fn(|i| s.snow_cm(f64::from(i as f32 * SNOW_HEIGHT_STEP)) as f32);
+            self.snow_slot = Some(slot);
+        }
+        self.snow
+    }
+
     pub(crate) fn get(&mut self, s: &Sim, selected: Id) -> Vec<Id> {
         let key = (s.state().clock.now / 1440, selected);
         if self.key != Some(key) {
@@ -323,7 +337,7 @@ impl Frame {
         voyage.caption(d, name)
     }
     pub(crate) fn read(s: &Sim, selected: Id) -> Self {
-        let mut f = Self::read_cached(s, selected, &mut CircleCache::default());
+        let mut f = Self::read_cached(s, selected, &mut FrameCache::default());
         crate::occupancy::Claims::default().assign(&s.state().data, &mut f.poses);
         f.chronicle = Arc::new(crate::chronicle::Book::read(s));
         let mut tales = crate::chronicle::stories::TaleCache::new(s);
@@ -331,7 +345,7 @@ impl Frame {
         f.tales = tales.get(s, false);
         f
     }
-    pub(crate) fn read_cached(s: &Sim, selected: Id, circles: &mut CircleCache) -> Self {
+    pub(crate) fn read_cached(s: &Sim, selected: Id, cache: &mut FrameCache) -> Self {
         const EVENT_LIMIT: usize = 384;
         let mut events: Vec<_> = s
             .state()
@@ -775,6 +789,7 @@ impl Frame {
                 .collect(),
             weather: s.weather(),
             air: s.air_column(),
+            snow: cache.snow(s),
             gutter: s.gutter_room().map(|room| (room, s.upkeep(room).gutter)),
             care: s.care_room().map(|room| (room, s.care_lines(room))),
             freight: s.freight_fleet(),
@@ -956,7 +971,7 @@ impl Frame {
                     None => name,
                 }
             },
-            circle: circles.get(s, selected),
+            circle: cache.get(s, selected),
             reserved: s.inbound().to_vec(),
             seats: s.occupied_seats().to_vec(),
             stock: s.state().stock.clone(),
@@ -1185,10 +1200,10 @@ impl Feed {
         let data = Arc::new(sim.state().data.clone());
         crate::terrain::detail_ports(&data);
         let network = sim.roads().clone();
-        let mut circles = CircleCache::default();
+        let mut cache = FrameCache::default();
         let mut books = crate::chronicle::BookCache::default();
         let mut claims = crate::occupancy::Claims::default();
-        let mut first = Frame::read_cached(&sim, 0, &mut circles);
+        let mut first = Frame::read_cached(&sim, 0, &mut cache);
         claims.assign(&sim.state().data, &mut first.poses);
         first.chronicle = books.get(&sim, false);
         first.tales = tales.get(&sim, false);
@@ -1267,7 +1282,7 @@ impl Feed {
                 if retry || dirty || speed != 0 && published.elapsed() >= Duration::from_millis(65)
                 {
                     let built = Instant::now();
-                    let mut f = Frame::read_cached(&sim, selected, &mut circles);
+                    let mut f = Frame::read_cached(&sim, selected, &mut cache);
                     claims.assign(&sim.state().data, &mut f.poses);
                     f.chronicle = books.get(&sim, speed != 0);
                     f.tales = tales.get(&sim, speed != 0);
@@ -1341,7 +1356,7 @@ fn presentation_is_read_only() {
 fn circles_cached_per_day_and_selection() {
     let mut s = Sim::new(42, VILLAGE);
     s.advance(3 * 1440 + 600);
-    let mut c = CircleCache::default();
+    let mut c = FrameCache::default();
     let first = Frame::read_cached(&s, 2, &mut c).circle;
     for _ in 0..5 {
         assert_eq!(Frame::read_cached(&s, 2, &mut c).circle, first);

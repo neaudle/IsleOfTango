@@ -981,7 +981,6 @@ fn main() {
                 control,
                 refresh_roads,
                 terrain::narrow_roads,
-                terrain::repaint,
                 (
                     animate,
                     boat::update,
@@ -1017,6 +1016,7 @@ fn main() {
                     ambient::surge,
                     ambient::dampen,
                     ambient::tint,
+                    terrain::repaint,
                 )
                     .chain(),
                 pip::follow,

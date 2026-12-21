@@ -92,7 +92,9 @@ pub use access::{Access, Blocked, Entry, Mode, RouteStats};
 pub use availability::{Availability, ServiceReason};
 pub use birthday::BirthdayTable;
 pub use clinic::{CLINIC_WAITING_PLACES, ClinicRole, ClinicStatus};
-pub use conditions::{AIR_HEIGHTS, AirConditions, Precip, Visibility, cloud_base};
+pub use conditions::{
+    AIR_HEIGHTS, AirConditions, Precip, SNOW_SAMPLE_MINUTES, Visibility, cloud_base,
+};
 pub use content::*;
 pub use events::{Aid, ChoreStage, Event, Outcome, Over, Payload, RepairStage, Supply};
 pub use forecast::Forecast;

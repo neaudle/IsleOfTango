@@ -179,12 +179,12 @@ fn harbor_news_scene_runs_from_the_report_to_the_repair_and_back_to_the_fault() 
     let (mut sim, report) = sim_core::Sim::harbor_news_scene();
     let mut kept = vec![];
     let deadline = sim.state().clock.now + 1440;
-    let mut circles = crate::bridge::CircleCache::default();
+    let mut cache = crate::bridge::FrameCache::default();
     let mut mended = false;
     while sim.state().clock.now < deadline {
         // Read the frame as the preview does, so the fault must reach the
         // story through the frame's own events.
-        let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut circles);
+        let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut cache);
         remember(&mut kept, &frame.events, report);
         if find(&kept, report, Step::Mended).is_some() {
             mended = true;

@@ -11,6 +11,8 @@ const LAPSE: f64 = 0.0065;
 const SNOW_CELSIUS: f64 = -0.5;
 /// Samples are taken every four hours over this many days.
 const MEMORY_DAYS: u64 = 30;
+/// Interval between changes to the historical snow depth.
+pub const SNOW_SAMPLE_MINUTES: Minute = 240;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Precip {
@@ -129,7 +131,8 @@ impl Sim {
     pub fn snow_cm(&self, elevation_m: f64) -> f64 {
         let now = self.s.clock.now;
         let mut depth = 0.0f64;
-        let start = now.saturating_sub(MEMORY_DAYS * 1440) / 240 * 240;
+        let start =
+            now.saturating_sub(MEMORY_DAYS * 1440) / SNOW_SAMPLE_MINUTES * SNOW_SAMPLE_MINUTES;
         let mut t = start;
         while t <= now {
             let c = self.celsius_at(t, elevation_m);
@@ -140,7 +143,7 @@ impl Sim {
                 depth -= 0.25 * c;
             }
             depth = depth.max(0.0);
-            t += 240;
+            t += SNOW_SAMPLE_MINUTES;
         }
         depth
     }
@@ -239,4 +242,24 @@ fn frost_and_air_are_sane() {
     assert_eq!(shore.visibility.metres(), sim.visibility_m());
     assert!(summit.humidity_pct >= shore.humidity_pct);
     assert!(summit.visibility.metres() <= shore.visibility.metres());
+}
+
+#[test]
+fn snow_survives_a_clear_cold_spell_and_thins_in_the_thaw() {
+    let mut sim = Sim::new(42, 15);
+    let mut snow_at = |minute| {
+        sim.s.clock.now = minute;
+        (sim.weather(), sim.snow_cm(600.), sim.snow_cm(0.))
+    };
+    let (_, before, _) = snow_at(7680);
+    let (storm, first, _) = snow_at(8160);
+    let (_, built, coast) = snow_at(8400);
+    let (clear, held, _) = snow_at(8640);
+    let (warm, thinning, _) = snow_at(9600);
+    let (_, melted, _) = snow_at(10800);
+    assert!(storm.precip && before < first && first < built);
+    assert!(built > coast);
+    assert!(!clear.precip && clear.celsius < 0 && held == built);
+    assert!(!warm.precip && warm.celsius > 0 && thinning > 0.);
+    assert!(thinning < held && melted == 0.);
 }

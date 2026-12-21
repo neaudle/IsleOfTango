@@ -735,6 +735,8 @@ fn tint(c: [f32; 3], f: &Form) -> [f32; 3] {
 struct Tone {
     rest: [f32; 4],
     heath: f32,
+    elevation: f32,
+    snow_threshold: f32,
 }
 
 impl Tone {
@@ -755,8 +757,7 @@ fn rgb(c: LinearRgba) -> [f32; 3] {
 
 /// Ground colour of one vertex: the cover `ground_cover` picks, with
 /// broad noise bending its inputs so the covers lie in patches that follow
-/// the land, a little brightness mottling within each patch, and snow on the
-/// summits. Returns the tone and the settlement blend weight.
+/// the land. Returns the tone and the settlement blend weight.
 fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Tone, f32) {
     let lin = |c| color(c).to_linear();
     let mix = |a: LinearRgba, b: LinearRgba, t: f64| a.mix(&b, t.clamp(0., 1.) as f32);
@@ -772,6 +773,8 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
                 )
                 .to_f32_array(),
                 heath: 0.,
+                elevation: 0.,
+                snow_threshold: 0.,
             },
             0.,
         );
@@ -786,26 +789,26 @@ fn paint(x: f64, z: f64, h: f64, slope: f64, gap: f64, wet: Option<f64>) -> (Ton
     let wc = wet.map(|w| (w + (patch - 0.5) * 0.5 + (broad - 0.5) * 0.3).clamp(0., 1.));
     let (cover, base) = ground_cover(hc, sc, wc, MIDSUMMER);
     let shade = (0.88 + 0.24 * patch) as f32;
-    // Snow on the high ground, deeper in the hollows.
-    let snow = smooth(760., 980., h + (patch - 0.5) * 120. - slope * 160.) as f32;
-    // Everything gets a faint wash of local mottling.
     let m = (0.92 + 0.16 * vnoise(x / 3.3, z / 3.3)) as f32;
-    let snowc = rgb(lin(0xe4edf0));
-    let fixed = if cover == Cover::Heath {
-        [0.; 3]
+    let (rest, heath) = if cover == Cover::Heath {
+        ([0., 0., 0., 1.], shade * m)
     } else {
-        rgb(base)
+        let [r, g, b] = rgb(base).map(|v| v * shade * m);
+        ([r, g, b, 1.], 0.)
     };
-    let mut rest = [0., 0., 0., 1.];
-    for k in 0..3 {
-        rest[k] = (fixed[k] * shade * (1. - snow) + snowc[k] * snow) * m;
-    }
-    let heath = if cover == Cover::Heath {
-        shade * (1. - snow) * m
-    } else {
-        0.
-    };
-    (Tone { rest, heath }, 1. - smooth(0., 500., gap) as f32)
+    // Shingle and steep exposed slopes need more snow before they turn white.
+    let elevation = (h - 2.7).max(0.) as f32;
+    let snow_threshold =
+        (2. * (1. - smooth(3., 45., h)) + slope.clamp(0., 1.) * 3. + patch * 2.) as f32;
+    (
+        Tone {
+            rest,
+            heath,
+            elevation,
+            snow_threshold,
+        },
+        1. - smooth(0., 500., gap) as f32,
+    )
 }
 
 /// Per-vertex inputs kept so the ground can be repainted when the season or
@@ -817,7 +820,8 @@ pub struct GroundPaint {
     grass: LinearRgba,
     /// Day of the year the heath is painted for.
     day: u32,
-    wet: LinearRgba,
+    wet: f32,
+    snow: [f32; crate::bridge::SNOW_LEVELS],
     dirty: bool,
 }
 
@@ -838,10 +842,10 @@ impl GroundPaint {
         self.day = day % 365;
         self.dirty = true;
     }
-    /// The wet or snow sheet's colour with its opacity in alpha.
-    pub fn weather(&mut self, wet: LinearRgba) {
-        if (wet.alpha - self.wet.alpha).abs() > 1e-4 || wet.red != self.wet.red {
+    pub fn weather(&mut self, wet: f32, snow: [f32; crate::bridge::SNOW_LEVELS]) {
+        if wet != self.wet || snow != self.snow {
             self.wet = wet;
+            self.snow = snow;
             self.dirty = true;
         }
     }
@@ -856,14 +860,24 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
     p.dirty = false;
     let (g, w) = (p.grass, p.wet);
     let want = [g.red, g.green, g.blue];
-    let sheet = [w.red, w.green, w.blue];
-    // Only the heath follows the season; peat, rock, shingle, snow and sea
-    // are in each vertex's fixed `rest`.
+    let wet = rgb(color(0x121a29).to_linear());
+    let snow = rgb(color(0xe4edf0).to_linear());
     let heath_now = rgb(heath(p.day));
     for layer in &p.layers {
         let pixel = |i: usize, form: Option<&Form>| {
             let (f, n) = (layer.tone[i].on(heath_now), layer.near[i]);
-            let a = if layer.land[i] { w.alpha } else { 0. };
+            let (wet_alpha, snow_alpha) = if layer.land[i] {
+                let tone = &layer.tone[i];
+                let level = (tone.elevation / crate::bridge::SNOW_HEIGHT_STEP)
+                    .min((p.snow.len() - 1) as f32);
+                let lower = level as usize;
+                let upper = (lower + 1).min(p.snow.len() - 1);
+                let depth = p.snow[lower] + (p.snow[upper] - p.snow[lower]) * level.fract();
+                let cover = ((depth - tone.snow_threshold) / 8.).clamp(0., 1.);
+                (w, cover)
+            } else {
+                (0., 0.)
+            };
             // Beside a settlement the ground meets the plate's grass.
             let mut v = [0, 1, 2].map(|k| f[k] + (want[k] - f[k]) * n);
             if let Some(form) = form {
@@ -871,7 +885,8 @@ pub fn repaint(paint: Option<ResMut<GroundPaint>>, mut meshes: ResMut<Assets<Mes
             }
             let mut c = [0.; 4];
             for k in 0..3 {
-                c[k] = v[k] * (1. - a) + sheet[k] * a;
+                let damp = v[k] + (wet[k] - v[k]) * wet_alpha;
+                c[k] = damp + (snow[k] - damp) * snow_alpha;
             }
             c[3] = 1.;
             c
@@ -1594,7 +1609,8 @@ pub fn build(
         layers,
         grass: color(0x728769).to_linear(),
         day: MIDSUMMER,
-        wet: LinearRgba::new(0., 0., 0., 0.),
+        wet: 0.,
+        snow: [0.; crate::bridge::SNOW_LEVELS],
         dirty: true,
     });
     commands.spawn((

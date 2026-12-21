@@ -22,11 +22,8 @@ const GUTTER_DROPS: usize = 12;
 pub struct Drop(usize);
 #[derive(Resource)]
 pub struct Damp {
-    sheet: Handle<StandardMaterial>,
     drop: Handle<StandardMaterial>,
     level: f32,
-    /// How much snow lies on the ground, from nothing to a full cover.
-    snow: f32,
 }
 #[derive(Component)]
 pub struct Surf {
@@ -52,19 +49,9 @@ pub fn build(
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
-    // Wet ground: the ground mesh itself darkens (`terrain::repaint`); this
-    // material only carries how wet the day has been.
-    let wet = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.07, 0.1, 0.16, 0.0),
-        unlit: true,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
     commands.insert_resource(Damp {
-        sheet: wet,
         drop: rain.clone(),
         level: 0.,
-        snow: 0.,
     });
     for k in 0..=DROPS + GUTTER_DROPS {
         commands.spawn((
@@ -324,34 +311,10 @@ pub fn dampen(
     }
     let step = time.delta_secs() * 0.25;
     damp.level += (target - damp.level).clamp(-step, step);
-    // Snow settles while it falls in the cold and melts once it is above freezing.
     let cold = freezing(f);
-    let melt = if cold { 0. } else { time.delta_secs() * 0.02 };
-    let settle = if cold && raining(f) {
-        time.delta_secs() * 0.015
-    } else {
-        0.
-    };
-    if time.elapsed_secs() < 0.3 && cold {
-        damp.snow = if raining(f) { 0.8 } else { 0.4 };
-    }
-    damp.snow = (damp.snow + settle - melt).clamp(0., 1.);
-    let (level, snow, cold) = (damp.level, damp.snow, cold);
-    if let Some(m) = materials.get_mut(&damp.sheet) {
-        let t = snow;
-        m.base_color = Color::srgba(
-            0.07 + 0.85 * t,
-            0.1 + 0.85 * t,
-            0.16 + 0.8 * t,
-            (level * 0.3).max(snow * 0.75),
-        );
-        // The island's ground wears the same sheet (quantised so the regional
-        // mesh is repainted only when the look has visibly changed).
-        if let Some(mut p) = paint_map {
-            let mut c = m.base_color.to_linear();
-            c.alpha = (c.alpha * 40.).round() / 40.;
-            p.weather(c);
-        }
+    if let Some(mut p) = paint_map {
+        let wet = (damp.level * 12.).round() / 40.;
+        p.weather(wet, f.snow);
     }
     // Drops only show the light there is to catch: dim them at night so the
     // rain never outshines the lamps.
