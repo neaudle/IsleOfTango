@@ -239,32 +239,35 @@ impl Content {
         }
         Ok(links)
     }
+    /// Why an authored bed cannot be used, or `None` when it fits its room.
+    pub(super) fn bed_problem(r: &Room, slot: usize) -> Option<String> {
+        let [x, y] = r.beds[slot];
+        // The bed's foot must stay behind the door approach line.
+        let approach = if r.z > 0. { -5. } else { 0. };
+        let reason = if r.rule() != Entry::Household && !inn::is_guest_room(r) {
+            "room is neither a household nor a guest room".to_string()
+        } else if !x.is_finite() || !y.is_finite() {
+            "position is not finite".to_string()
+        } else if x.abs() + 1. > r.width / 2. {
+            format!("x {x} crosses a side wall of width {}", r.width)
+        } else if y.abs() + 1.75 > r.depth / 2. {
+            format!("y {y} crosses the back or front wall of depth {}", r.depth)
+        } else if y + 1.75 > approach {
+            format!("y {y} reaches the door approach; foot must stay at or behind {approach}")
+        } else if let Some(other) = r.beds[..slot]
+            .iter()
+            .position(|[other, _]| (x - other).abs() < 2.)
+        {
+            format!("overlaps bed {other}")
+        } else {
+            return None;
+        };
+        Some(format!("invalid bed {} in {}: {}", slot, r.key, reason))
+    }
     pub(super) fn build_beds(&self, links: &[Link]) -> Result<Vec<Option<(Id, Id, Leg)>>, String> {
         for r in &self.rooms {
-            for (slot, &[x, y]) in r.beds.iter().enumerate() {
-                // The bed's foot must stay behind the door approach line.
-                let approach = if r.z > 0. { -5. } else { 0. };
-                let reason = if r.rule() != Entry::Household && !inn::is_guest_room(r) {
-                    "room is neither a household nor a guest room".to_string()
-                } else if !x.is_finite() || !y.is_finite() {
-                    "position is not finite".to_string()
-                } else if x.abs() + 1. > r.width / 2. {
-                    format!("x {x} crosses a side wall of width {}", r.width)
-                } else if y.abs() + 1.75 > r.depth / 2. {
-                    format!("y {y} crosses the back or front wall of depth {}", r.depth)
-                } else if y + 1.75 > approach {
-                    format!(
-                        "y {y} reaches the door approach; foot must stay at or behind {approach}"
-                    )
-                } else if let Some(other) = r.beds[..slot]
-                    .iter()
-                    .position(|[other, _]| (x - other).abs() < 2.)
-                {
-                    format!("overlaps bed {other}")
-                } else {
-                    continue;
-                };
-                return Err(format!("invalid bed {} in {}: {}", slot, r.key, reason));
+            if let Some(problem) = (0..r.beds.len()).find_map(|slot| Self::bed_problem(r, slot)) {
+                return Err(problem);
             }
         }
         let mut next = vec![0; self.rooms.len()];
@@ -551,6 +554,20 @@ mod tests {
             err.contains("invalid bed 0") && err.contains("door approach"),
             "{err}"
         );
+    }
+    /// Every authored bed fits its room. Reads the raw content so one bad bed
+    /// cannot hide the next, and lists them all instead of failing at boot.
+    #[test]
+    fn authored_beds_fit_their_rooms() {
+        let raw: Content = toml::from_str(layout::village_toml()).unwrap();
+        let mut beds = 0;
+        let mut problems = Vec::new();
+        for r in &raw.rooms {
+            beds += r.beds.len();
+            problems.extend((0..r.beds.len()).filter_map(|slot| Content::bed_problem(r, slot)));
+        }
+        assert!(beds > 0, "no authored beds were read");
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
     #[test]
     fn reject_invalid_walks() {
