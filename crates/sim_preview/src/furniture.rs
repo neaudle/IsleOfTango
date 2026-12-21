@@ -26,6 +26,9 @@ pub enum Kind<'a> {
     Clinic,
     /// Kittiwake's wash house: the copper, two tubs and the waiting bench.
     WashHouse,
+    /// Kittiwake's smokehouse: the work benches, shelf and crates of a public
+    /// workroom, plus the smoking cabinet against its left wall.
+    Smokehouse,
 }
 
 pub fn kind(d: &Content, j: usize) -> Kind<'_> {
@@ -47,6 +50,8 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::Clinic
     } else if r.key == "kitt-wash-house" {
         Kind::WashHouse
+    } else if r.key == SMOKEHOUSE {
+        Kind::Smokehouse
     } else {
         Kind::Public
     }
@@ -68,6 +73,7 @@ enum Item {
     Copper,
     Tub,
     Settle,
+    Smoker,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -141,6 +147,24 @@ pub fn wash_tubs(size: Vec2) -> [Vec2; 2] {
         Vec2::new(-size.x * 0.22, -size.y * 0.12),
         Vec2::new(size.x * 0.06, -size.y * 0.12),
     ]
+}
+
+/// The room whose smoking cabinet is drawn.
+pub const SMOKEHOUSE: &str = "kitt-smokehouse";
+/// The smoking cabinet model (docs/visual/blender-props, batch 7). Its origin
+/// is the floor centre of its bounding box, front (loading door and stoke
+/// hole) toward +Z; the open door makes the box deeper than the cabinet.
+pub const SMOKER_MODEL: &str = "models/tango/smokehouse/smoking_cabinet.glb#Scene0";
+/// Uniform scale so the 2.6 m cabinet reads against residents at play zoom
+/// in the 32 x 22 m room (the props page allows up to 1.5x).
+pub const SMOKER_SCALE: f32 = 1.25;
+/// The cabinet's back eaves, metres behind its origin at true size.
+const SMOKER_BACK: f32 = 1.15;
+
+/// Where the smoking cabinet stands: its roof eaves just off the left wall,
+/// facing into the room, midway between the benches and the door.
+pub fn smoker_spot(size: Vec2) -> Vec2 {
+    Vec2::new(-size.x / 2. + 0.32 + SMOKER_BACK * SMOKER_SCALE, -1.5)
 }
 
 /// The waiting bench by the wash-house door.
@@ -272,7 +296,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             put(Settle, wash_bench(size), Vec2::NEG_Y);
             put(Shelf, Vec2::new(x - 1.05, z * 0.35), Vec2::NEG_X);
         }
-        Kind::Public | Kind::Repair => {
+        Kind::Public | Kind::Repair | Kind::Smokehouse => {
             // Small inspection rooms only have space for a single bench.
             if x < 10. {
                 let bench = if matches!(kind, Kind::Repair) {
@@ -289,6 +313,9 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 for i in 0..4 {
                     put(Crate, Vec2::new(x - 1.3, 0.5 + i as f32 * 1.65), Vec2::Y);
                 }
+            }
+            if matches!(kind, Kind::Smokehouse) {
+                put(Smoker, smoker_spot(size), Vec2::X);
             }
         }
     }
@@ -324,6 +351,19 @@ impl Piece {
             Transform::from_xyz(self.at.x, 0., self.at.y)
                 .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y))),
         ))
+    }
+
+    /// The authored smoking cabinet, scaled, its door and stoke hole facing
+    /// the piece's front. `blocks` keeps a stand-in of the same footprint.
+    pub fn smoker_scene(self) -> Option<(&'static str, Transform)> {
+        (self.item == Item::Smoker).then(|| {
+            (
+                SMOKER_MODEL,
+                Transform::from_xyz(self.at.x, 0., self.at.y)
+                    .with_rotation(Quat::from_rotation_y(self.front.x.atan2(self.front.y)))
+                    .with_scale(Vec3::splat(SMOKER_SCALE)),
+            )
+        })
     }
 
     /// Local position of the clear front of a workbench.
@@ -519,6 +559,18 @@ impl Piece {
                 block(oak, 0., 0.95, -0.36, 3.4, 0.9, 0.1);
                 block(CREAM, -1.0, 0.56, 0.05, 0.7, 0.1, 0.5);
             }
+            Smoker => {
+                // Stand-in for the model, measured from its anchors: stone
+                // base, boarded body, tarred roof and the door swung open.
+                let s = SMOKER_SCALE;
+                let mut part = |c, x: f32, y: f32, z: f32, w: f32, h: f32, l: f32| {
+                    block(c, x * s, y * s, z * s, w * s, h * s, l * s);
+                };
+                part(0x77736b, 0.06, 0.15, -0.513, 1.4, 0.3, 1.1);
+                part(0x8a7a66, 0.06, 1.3, -0.513, 1.3, 2.0, 1.0);
+                part(0x2f2a26, 0.06, 2.4, -0.513, 1.5, 0.2, 1.27);
+                part(oak, -0.68, 1.19, 0.59, 0.28, 1.24, 1.12);
+            }
             Crate => {
                 block(WOOD, 0., 0.55, 0., 1.15, 1.1, 1.15);
                 block(oak, 0., 1.1, 0., 1.19, 0.1, 1.19);
@@ -583,6 +635,40 @@ mod tests {
         );
         assert_eq!(mount.rotation, Quat::IDENTITY);
         assert_eq!(mount.scale, Vec3::ONE);
+    }
+
+    #[test]
+    fn smokehouse_stands_authored_smoker_against_left_wall() {
+        let d = village();
+        let j = d.rooms.iter().position(|r| r.key == SMOKEHOUSE).unwrap();
+        assert!(matches!(kind(d, j), Kind::Smokehouse));
+        let r = &d.rooms[j];
+        let size = Vec2::new(r.width as f32, r.depth as f32);
+        let pieces = layout(kind(d, j), size);
+        assert_eq!(pieces.iter().filter(|p| p.item == Smoker).count(), 1);
+        assert!(pieces.iter().any(|p| p.item == Bench));
+        let smoker = pieces.into_iter().find(|p| p.item == Smoker).unwrap();
+        let (path, pose) = smoker.smoker_scene().unwrap();
+        assert_eq!(path, SMOKER_MODEL);
+        // The loading door and stoke hole face into the room (+X).
+        assert!((pose.rotation * Vec3::Z).abs_diff_eq(Vec3::X, 1e-4));
+        // The real model, posed, stays inside the walls and clear of the door.
+        let glb = crate::tango_models::read("smokehouse/smoking_cabinet.glb");
+        assert_eq!(glb.min[1], 0.);
+        let mut min = Vec3::splat(f32::INFINITY);
+        let mut max = Vec3::splat(f32::NEG_INFINITY);
+        for x in [glb.min[0], glb.max[0]] {
+            for z in [glb.min[2], glb.max[2]] {
+                let p = pose.transform_point(Vec3::new(x, glb.max[1], z));
+                min = min.min(p);
+                max = max.max(p);
+            }
+        }
+        let half = size / 2. - 0.27;
+        assert!(min.x > -half.x && max.x < half.x, "{min} {max}");
+        assert!(min.z > -half.y && max.z < half.y - 3., "{min} {max}");
+        // Within the props page's 1.5x allowance, and taller than a resident.
+        assert!(SMOKER_SCALE <= 1.5 && max.y > 2.6);
     }
 
     #[test]

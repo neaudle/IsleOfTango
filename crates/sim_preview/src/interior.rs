@@ -319,6 +319,7 @@ pub fn build(
                 && let Some((path, local)) = piece
                     .shop_shelf_scene(&r.key)
                     .or_else(|| piece.appliance_scene())
+                    .or_else(|| piece.smoker_scene())
             {
                 models.push((server.load(path), local));
                 continue;
@@ -366,7 +367,8 @@ pub fn build(
             commands.spawn((
                 SceneRoot(scene),
                 Transform::from_translation(center(r) + q * (local.translation + FLOOR * Vec3::Y))
-                    .with_rotation(q * local.rotation),
+                    .with_rotation(q * local.rotation)
+                    .with_scale(local.scale),
                 Visibility::Inherited,
                 Part {
                     room: j,

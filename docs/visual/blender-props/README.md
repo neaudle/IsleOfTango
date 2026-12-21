@@ -442,6 +442,8 @@ At normal play zoom (about a 20 m vertical span) a standing adult is about
 1.7 m and the smoker 2.6 m. The roof, vent and open door give it a different outline from
 the drying rack and the shelves. If it reads small in the 32 x 22 m room,
 scale it uniformly (up to 1.5x) and multiply the anchors by the same factor.
+The preview draws it at 1.25x (`furniture::SMOKER_SCALE`), against the
+smokehouse's left wall with its door facing +X into the room.
 
 ### Colours
 
