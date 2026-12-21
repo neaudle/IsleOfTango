@@ -82,7 +82,8 @@ impl Sim {
             interruptions: 0,
             agenda: vec![],
             agenda_since: 0,
-            money: data.opening_purse(p),
+            // Wages build the opening purse while households use their initial stores.
+            money: 0,
             pay_accrued: 0,
             neighbourly_call: None,
             practice,

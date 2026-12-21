@@ -56,15 +56,6 @@ impl Content {
         }
     }
 
-    /// The purse a resident starts with: about a day's pay at their post,
-    /// so the island does not open with every household cash-tight.
-    pub(super) fn opening_purse(&self, p: &Person) -> u64 {
-        if p.machine.is_some() {
-            return 0;
-        }
-        self.wage_rate(p.job) * 420 / UNIT
-    }
-
     /// The proprietors of the Bay's three public counters.
     pub fn specialty_proprietor(&self, room: Id) -> Option<Id> {
         let name = match self.rooms[room].key.as_str() {
