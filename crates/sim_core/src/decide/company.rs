@@ -110,7 +110,11 @@ impl Provider for RomanceCompany {
                 room,
                 if mutual { 115 } else { 97 } + cx.p.social / 2 + cx.a.mood,
                 Some(peer),
-                "walk to the common room",
+                if room == cx.p.home {
+                    "walk to the common room"
+                } else {
+                    "walk over to meet them"
+                },
                 walk as i32,
             );
         }

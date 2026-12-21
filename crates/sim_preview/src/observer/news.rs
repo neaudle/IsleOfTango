@@ -285,7 +285,10 @@ fn stories_for(
                 }
             },
             ("potluck", _)
-            | ("family", "birth")
+            | ("family", "birth" | "made plans")
+            // A courtship is news when it starts and when the two first meet
+            // for an evening. Later evenings and refusals stay in the Log.
+            | ("romance", "mutual interest" | "first evening")
             | ("birthday", "invited" | "held" | "missed" | "called off" | "remembered")
             | (
                 "visit",
@@ -473,6 +476,11 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             _,
         ) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
+        ("romance", "mutual interest", Some(b)) => format!(
+            "{a} asked {b} to be more than friends at {}, and {b} said yes.",
+            d.rooms[e.room].name
+        ),
+        ("romance", "first evening", _) => e.detail.clone(),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),
         ("social", "care", Some(b)) => format!("{a} left something for {b}, who is ill."),
@@ -883,6 +891,46 @@ mod tests {
         );
         assert_eq!(answer.map(|e| e.id), Some(back.id));
         assert_ne!(d.district(place(back)), d.district(place(first)));
+    }
+
+    #[test]
+    fn news_tells_a_courtship_once_it_starts_and_skips_routine_evenings() {
+        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+        let d = &sim.state().data;
+        let romance = |id: u64, system: &str, kind: &str| {
+            let mut e = social("chat", true);
+            e.id = id;
+            e.system = system.into();
+            e.kind = kind.into();
+            e.payload = Payload::Romance;
+            e.detail = format!("{kind} detail");
+            e
+        };
+        let events = vec![
+            romance(5, "romance", "evening together"),
+            romance(4, "romance", "declined"),
+            romance(3, "family", "made plans"),
+            romance(2, "romance", "first evening"),
+            romance(1, "romance", "mutual interest"),
+        ];
+        let kinds: Vec<_> = stories(&events)
+            .into_iter()
+            .map(|(section, e)| (section, e.kind.as_str()))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (Section::Highlights, "made plans"),
+                (Section::Highlights, "first evening"),
+                (Section::Highlights, "mutual interest"),
+            ]
+        );
+        let (a, b, room) = (&d.people[0].name, &d.people[1].name, &d.rooms[2].name);
+        assert_eq!(
+            sentence(d, &events[4], &[]),
+            format!("{a} asked {b} to be more than friends at {room}, and {b} said yes.")
+        );
+        assert_eq!(sentence(d, &events[3], &[]), "first evening detail");
     }
 
     #[test]

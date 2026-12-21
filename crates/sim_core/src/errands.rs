@@ -326,12 +326,18 @@ impl Sim {
     /// `giver` hands `receiver` a keepsake the receiver lacks, if they hold
     /// one: the gift names the exchange or occasion it came out of and the
     /// walk that first found it. Both bonds warm and both remember it.
-    pub(super) fn give_keepsake(&mut self, giver: Id, receiver: Id, exchange: u64) -> bool {
-        let item = self.get(giver).keepsakes.keys().copied().find(|&item| {
+    /// The keepsake `giver` would hand `receiver`: one they still hold and
+    /// the receiver lacks. `give_keepsake` gives exactly this item, so a
+    /// caller can name it in a sentence before the gift is logged.
+    pub(super) fn keepsake_to_give(&self, giver: Id, receiver: Id) -> Option<Id> {
+        self.get(giver).keepsakes.keys().copied().find(|&item| {
             self.get(giver).inventory[item].count > 0
                 && self.get(receiver).inventory[item].count == 0
-        });
-        let Some(item) = item else {
+        })
+    }
+
+    pub(super) fn give_keepsake(&mut self, giver: Id, receiver: Id, exchange: u64) -> bool {
+        let Some(item) = self.keepsake_to_give(giver, receiver) else {
             return false;
         };
         let found = self.get(giver).keepsakes.get(&item).copied();
@@ -378,7 +384,7 @@ impl Sim {
     }
 }
 
-fn with_article(name: &str) -> String {
+pub(super) fn with_article(name: &str) -> String {
     let an = name.starts_with(['a', 'e', 'i', 'o', 'u']);
     format!("{} {name}", if an { "an" } else { "a" })
 }
