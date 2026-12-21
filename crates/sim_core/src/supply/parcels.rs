@@ -266,6 +266,7 @@ impl Sim {
                     loan: None,
                     handler: None,
                     refit: None,
+                    garment_mended: false,
                 });
                 self.s.container_inventory[cabinet][part].count -= 1;
                 self.s.orders.push(Order {

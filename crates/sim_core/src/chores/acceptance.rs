@@ -76,3 +76,77 @@ fn a_village_lives_on_its_objects() {
     assert_eq!(format!("{:?}", a.upkeep), format!("{:?}", b.upkeep));
     assert_eq!(a.stats.chores_done, b.stats.chores_done, "from minute {at}");
 }
+
+#[test]
+fn a_mended_coat_can_wear_out_and_be_replaced_from_stock() {
+    let mut sim = Sim::new(42, ISLAND);
+    let joy = sim
+        .s
+        .data
+        .people
+        .iter()
+        .find(|p| p.name == "Joy Lim")
+        .unwrap()
+        .id;
+    let home = sim.s.data.people[joy].home;
+    let coat = sim.s.data.item_id(RAINCOAT).unwrap();
+    let serial = sim
+        .things_at(Place::Room(home))
+        .into_iter()
+        .find(|&t| {
+            sim.thing_item(t) == Some(coat) && sim.thing(t).unwrap().owner == Owner::Person(joy)
+        })
+        .unwrap();
+    let set_spent = |sim: &mut Sim| {
+        sim.things
+            .set::<things::Durability>(serial, |wear| wear.0 = 0)
+    };
+    set_spent(&mut sim);
+    sim.mend_worn(joy);
+    let patched = sim.thing(serial).unwrap();
+    assert!(patched.garment_mended);
+    assert!(!garment_worn(patched.left, sim.s.data.items[coat].uses));
+    assert!(!sim.replacement_outerwear(joy, RAINCOAT));
+
+    set_spent(&mut sim);
+    assert_eq!(sim.garment_to_mend(joy), None);
+    let room = sim
+        .s
+        .data
+        .rooms
+        .iter()
+        .position(|room| room.key == "bay-market")
+        .unwrap();
+    let shelf = sim.shelf(room).unwrap();
+    let stock = sim
+        .things_at(Place::Stored(shelf))
+        .into_iter()
+        .find(|&t| sim.thing_item(t) == Some(coat))
+        .unwrap();
+    let shop = sim
+        .s
+        .data
+        .chores
+        .iter()
+        .find(|chore| chore.kind == "shop")
+        .unwrap()
+        .clone();
+    let price = sim.s.data.items[coat].price;
+    crate::tests::relocate(&mut sim, joy, room);
+    sim.s.clock.now = economy::BAY_MARKET_HOURS.start;
+    sim.edit(joy).money = price;
+    // Exact cash and a free hand make the coat the only purchase.
+    for held in sim.carried_things(joy) {
+        sim.set_place(held, Place::Room(home));
+    }
+    sim.shop(joy, &shop);
+    assert_eq!(sim.get(joy).money, 0);
+    let new = sim.thing(stock).unwrap();
+    assert_eq!(new.owner, Owner::Person(joy));
+    assert_eq!(new.place, Place::Carried(joy));
+    assert!(!new.garment_mended);
+    sim.hang_outerwear(joy, home);
+    assert_eq!(sim.thing(stock).unwrap().place, Place::Room(home));
+    assert_eq!(sim.thing(serial).unwrap().left, 0);
+    assert!(!sim.replacement_outerwear(joy, RAINCOAT));
+}

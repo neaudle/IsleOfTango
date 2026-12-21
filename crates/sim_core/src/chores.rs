@@ -185,7 +185,12 @@ impl Sim {
         for t in self.things.serials() {
             let Some(r) = self.thing(t) else { continue };
             let Place::Room(room) = r.place else { continue };
-            if r.item.is_none() || !self.is_ours(i, &r) {
+            if r.item.is_none()
+                || !self.is_ours(i, &r)
+                || self
+                    .item_of(t)
+                    .is_some_and(|item| item.category == "outerwear")
+            {
                 continue;
             }
             if room == home || r.handler == Some(i) {
@@ -689,7 +694,7 @@ impl Sim {
             "shop" => result = self.shop(i, &chore),
             "discard" => result = self.discard_spoiled(i),
             "tend" => result = self.tend_bed(i),
-            "mend" => result = self.mend_worn(i, &chore, &task),
+            "mend" => result = self.mend_worn(i),
             "maintain" => result = self.maintain_worn(i, &chore, &task),
             "straighten" => result = self.settle_straighten(i),
             "keepsake" => result = self.settle_keepsake(i, task.with),
@@ -830,18 +835,26 @@ impl Sim {
 
     /// A minor repair: the most worn household object is put right with the
     /// kit and the twine.
-    fn mend_worn(&mut self, i: Id, chore: &Chore, _task: &Task) -> String {
+    fn mend_worn(&mut self, i: Id) -> String {
         let mut worn = self.worn_things(i, 50);
         worn.sort_by_key(|&t| (self.thing(t).map_or(0, |r| r.left), t));
         // The mending kit is not mended with itself.
-        let Some(&t) = worn
-            .iter()
-            .find(|&&t| !self.can_do(t, "mend") || worn.len() == 1)
-        else {
+        let garment = self.garment_to_mend(i);
+        let Some(t) = garment.or_else(|| {
+            worn.iter()
+                .copied()
+                .find(|&t| !self.can_do(t, "mend") || worn.len() == 1)
+        }) else {
             return "found nothing worth mending".into();
         };
         let item = self.thing_item(t).unwrap();
-        let gain = (self.s.data.items[item].uses as i32 * 4 / 10).max(1);
+        let uses = self.s.data.items[item].uses as i32;
+        let gain = if garment.is_some() {
+            self.things.mark_garment_mended(t);
+            (uses * 2 / 3).max(1)
+        } else {
+            (uses * 4 / 10).max(1)
+        };
         let name = self.things.name(t);
         let left = self.mend_thing(t, gain);
         self.s.stats.mended += 1;
@@ -866,7 +879,6 @@ impl Sim {
             },
             vec![],
         );
-        let _ = chore;
         format!("mended {name}")
     }
 
@@ -975,6 +987,7 @@ impl Sim {
 pub(super) enum Wanted {
     Item(Id),
     Function(String),
+    Garment(Id),
 }
 
 #[cfg(test)]

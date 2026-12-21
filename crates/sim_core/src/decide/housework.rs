@@ -184,13 +184,14 @@ impl Sim {
                     (home, None, if carrying_salt_home { 280 } else { 120 })
                 }
                 "mend" => {
-                    if self.worn_things(i, 50).is_empty()
+                    let garment = self.garment_to_mend(i).is_some();
+                    if (!garment && self.worn_things(i, 50).is_empty())
                         || !has_gear(self)
                         || !self.can_supply(home, c)
                     {
                         continue;
                     }
-                    (home, None, 35)
+                    (home, None, if garment { 105 } else { 35 })
                 }
                 "maintain" => {
                     if self.worn_things(i, 70).is_empty()
@@ -239,7 +240,12 @@ impl Sim {
                         (room, None, 190 - walk as i32 / 2)
                     } else {
                         let list = self.shopping_list(i);
-                        let Some(first) = list.first() else { continue };
+                        let Some(first) = list.iter().find(|wanted| {
+                            !matches!(wanted, Wanted::Garment(_))
+                                || self.market_can_buy(i, room, std::slice::from_ref(*wanted))
+                        }) else {
+                            continue;
+                        };
                         if matches!(data.rooms[room].key.as_str(), "bay-market" | "alder-pantry")
                             && (self.specialty_shop_open(room) == Some(false)
                                 || !self.market_has_wanted(room, &list))
@@ -253,6 +259,10 @@ impl Sim {
                         };
                         // Parts for a repair the household or crew is wanted
                         // for are worth a trip on their own.
+                        let replacement = list.iter().any(|wanted| {
+                            matches!(wanted, Wanted::Garment(_))
+                                && self.market_can_buy(i, room, std::slice::from_ref(wanted))
+                        });
                         let repair_parts = !self.care_shortfall(i).is_empty();
                         // A kitchen with nothing it can cook (staples used up
                         // or gone off) is worth a trip for one good.
@@ -261,7 +271,11 @@ impl Sim {
                                 matches!(w, Wanted::Item(k) if data.items[*k].category == "grocery")
                             });
                         if !affordable
-                            || (list.len() < 2 && a.lacks.is_none() && !repair_parts && !restock)
+                            || (list.len() < 2
+                                && a.lacks.is_none()
+                                && !repair_parts
+                                && !restock
+                                && !replacement)
                         {
                             continue;
                         }
@@ -278,6 +292,7 @@ impl Sim {
                             None,
                             25 + 10 * list.len().min(5) as i32
                                 + if repair_parts { 150 } else { 0 }
+                                + if replacement { 70 } else { 0 }
                                 + if restock { 90 } else { 0 },
                         )
                     }

@@ -345,6 +345,7 @@ fn the_same_drill_moves_between_cabinet_and_its_holders_grip() {
             loan: None,
             handler: None,
             refit: None,
+            garment_mended: false,
         });
     }
     state.thing_next += 2;

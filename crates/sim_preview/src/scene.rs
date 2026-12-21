@@ -1693,6 +1693,7 @@ pub fn spawn_residents(
     let use_cast = crate::cast::enabled();
     let outerwear = mat(0xca7135);
     let binding = mat(0x603624);
+    let patch = mat(0xe6bd80);
     let oilskin_trim = mat(0xe4b93b);
     let canopy_cloth = mat(0x267e83);
     let shaft = mat(0x293239);
@@ -1739,6 +1740,7 @@ pub fn spawn_residents(
                     &cube,
                     &outerwear,
                     &binding,
+                    &patch,
                     "windbreak-poncho",
                 ));
                 children.spawn(parka(
@@ -1748,6 +1750,7 @@ pub fn spawn_residents(
                     &cube,
                     &coat,
                     &oilskin_trim,
+                    &patch,
                     sim_core::RAINCOAT,
                 ));
             });
@@ -2177,6 +2180,7 @@ pub fn spawn_residents(
                             &cube,
                             &outerwear,
                             &binding,
+                            &patch,
                             "windbreak-poncho",
                         ));
                         c.spawn(parka(
@@ -2186,6 +2190,7 @@ pub fn spawn_residents(
                             &cube,
                             &coat,
                             &oilskin_trim,
+                            &patch,
                             sim_core::RAINCOAT,
                         ));
                     }
@@ -2888,6 +2893,15 @@ pub(crate) fn refresh_roads(
 #[derive(Component)]
 pub struct RainGear(sim_core::Place, &'static str);
 
+#[derive(Component)]
+pub struct CoatDetail(RainGear, CoatMark);
+
+#[derive(Clone, Copy)]
+enum CoatMark {
+    Frayed,
+    Patch,
+}
+
 fn parka(
     id: usize,
     at: Vec3,
@@ -2895,13 +2909,16 @@ fn parka(
     mesh: &Handle<Mesh>,
     cloth: &Handle<StandardMaterial>,
     binding: &Handle<StandardMaterial>,
+    patch: &Handle<StandardMaterial>,
     key: &'static str,
 ) -> impl Bundle {
     let mesh = mesh.clone();
     let cloth = cloth.clone();
     let binding = binding.clone();
+    let patch = patch.clone();
+    let gear = || RainGear(sim_core::Place::Worn(id), key);
     (
-        RainGear(sim_core::Place::Worn(id), key),
+        gear(),
         Transform::from_translation(at),
         Visibility::Hidden,
         children![
@@ -2915,13 +2932,31 @@ fn parka(
                 )),
             ),
             (
-                Mesh3d(mesh),
+                Mesh3d(mesh.clone()),
                 MeshMaterial3d(binding),
                 Transform::from_xyz(0., width * 0.39, -width * 0.14).with_scale(Vec3::new(
                     width * 0.66,
                     width * 0.17,
                     width * 0.69
                 )),
+            ),
+            (
+                CoatDetail(gear(), CoatMark::Frayed),
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(patch.clone()),
+                Visibility::Hidden,
+                Transform::from_xyz(-width * 0.28, -width * 0.43, width * 0.08)
+                    .with_rotation(Quat::from_rotation_z(0.25))
+                    .with_scale(Vec3::new(width * 0.34, width * 0.08, width * 0.2)),
+            ),
+            (
+                CoatDetail(gear(), CoatMark::Patch),
+                Mesh3d(mesh),
+                MeshMaterial3d(patch),
+                Visibility::Hidden,
+                Transform::from_xyz(width * 0.27, -width * 0.20, width * 0.16)
+                    .with_rotation(Quat::from_rotation_z(-0.18))
+                    .with_scale(Vec3::new(width * 0.28, width * 0.24, width * 0.04)),
             ),
         ],
     )
@@ -2955,25 +2990,43 @@ fn umbrella(
     )
 }
 
-pub fn show_rain_gear(feed: Res<Feed>, mut models: Query<(&RainGear, &mut Visibility)>) {
-    let places: std::collections::BTreeSet<_> = feed
-        .view
-        .storied_objects
-        .iter()
-        .filter_map(|thing| thing.item.map(|item| (item, thing.place)))
-        .collect();
-    for (model, mut visibility) in &mut models {
-        let equipped = match model.0 {
-            sim_core::Place::Carried(i) => feed.view.poses[i].umbrella_open,
-            place => feed
-                .data
-                .item_id(model.1)
-                .is_some_and(|item| places.contains(&(item, place))),
-        };
-        visibility.set_if_neq(if equipped {
+pub fn show_rain_gear(
+    feed: Res<Feed>,
+    mut models: Query<(&RainGear, &mut Visibility), Without<CoatDetail>>,
+    mut details: Query<(&CoatDetail, &mut Visibility), Without<RainGear>>,
+) {
+    let mut coats = std::collections::BTreeMap::new();
+    for thing in &feed.view.storied_objects {
+        if let Some(item) = thing.item {
+            let entry = coats.entry((item, thing.place)).or_insert(thing);
+            if thing.left > entry.left {
+                *entry = thing;
+            }
+        }
+    }
+    let at = |model: &RainGear| {
+        let item = feed.data.item_id(model.1)?;
+        coats.get(&(item, model.0)).map(|&coat| (item, coat))
+    };
+    let visibility_for = |shown| {
+        if shown {
             Visibility::Inherited
         } else {
             Visibility::Hidden
+        }
+    };
+    for (model, mut visibility) in &mut models {
+        let equipped = match model.0 {
+            sim_core::Place::Carried(i) => feed.view.poses[i].umbrella_open,
+            _ => at(model).is_some(),
+        };
+        visibility.set_if_neq(visibility_for(equipped));
+    }
+    for (detail, mut visibility) in &mut details {
+        let shown = at(&detail.0).is_some_and(|(item, coat)| match detail.1 {
+            CoatMark::Frayed => sim_core::garment_worn(coat.left, feed.data.items[item].uses),
+            CoatMark::Patch => coat.garment_mended,
         });
+        visibility.set_if_neq(visibility_for(shown));
     }
 }

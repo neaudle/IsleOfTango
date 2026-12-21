@@ -1,6 +1,12 @@
 use super::*;
 
 pub const RAINCOAT: &str = "fogbank-oilskin";
+pub(super) const PARKA: &str = "windbreak-poncho";
+
+pub fn garment_worn(left: i32, uses: usize) -> bool {
+    left <= uses as i32 / 3
+}
+
 pub const UMBRELLA: &str = "folding-umbrella";
 
 impl Sim {
@@ -69,10 +75,7 @@ impl Sim {
                 .carried_things(i)
                 .into_iter()
                 .any(|serial| !self.item_of(serial).is_some_and(|item| item.pocket))
-            || self.worn_outerwear(i).is_some_and(|serial| {
-                self.item_of(serial)
-                    .is_some_and(|item| item.key == RAINCOAT)
-            })
+            || self.wearing_raincoat(i)
         {
             return;
         }
@@ -145,13 +148,121 @@ impl Sim {
 
     pub(super) fn wearing_raincoat(&self, i: Id) -> bool {
         self.worn_outerwear(i).is_some_and(|serial| {
-            self.item_of(serial)
-                .is_some_and(|item| item.key == RAINCOAT)
+            self.item_of(serial).is_some_and(|item| {
+                item.key == RAINCOAT && !garment_worn(self.thing(serial).unwrap().left, item.uses)
+            })
         })
     }
 
     pub(super) fn worn_outerwear(&self, resident: Id) -> Option<u32> {
         self.things.at(Place::Worn(resident)).next()
+    }
+
+    pub(super) fn warm_outerwear(&self, i: Id) -> bool {
+        self.worn_outerwear(i).is_some_and(|serial| {
+            let coat = self.thing(serial).unwrap();
+            self.item_of(serial)
+                .is_some_and(|item| !garment_worn(coat.left, item.uses))
+        })
+    }
+
+    pub(super) fn weather_outerwear(&mut self, i: Id, start: Minute, rain: bool, work: bool) {
+        let Some(serial) = self.worn_outerwear(i) else {
+            return;
+        };
+        let now = self.s.clock.now;
+        let wear = if rain {
+            now / 30 - start / 30
+        } else if work {
+            now / 60 - start / 60
+        } else {
+            0
+        };
+        if wear > 0 {
+            self.wear_outerwear(i, serial, wear as i32);
+        }
+    }
+
+    fn wear_outerwear(&mut self, i: Id, serial: u32, wear: i32) {
+        let coat = self.thing(serial).unwrap();
+        let uses = self.item_of(serial).unwrap().uses;
+        let left = coat.left.saturating_sub(wear).max(0);
+        self.things
+            .set::<things::Durability>(serial, |value| value.0 = left);
+        if coat.left > 0 && left == 0 {
+            self.log_object(
+                i,
+                None,
+                "wore out",
+                serial,
+                coat.place,
+                ObjectAct::Broke,
+                format!(
+                    "{} wore out their {}.",
+                    self.s.data.people[i].name, coat.name
+                ),
+            );
+        } else if !garment_worn(coat.left, uses) && garment_worn(left, uses) {
+            self.log_object(
+                i,
+                None,
+                "worn thin",
+                serial,
+                coat.place,
+                ObjectAct::Hung,
+                format!(
+                    "{}'s {} wore thin and gives less shelter.",
+                    self.s.data.people[i].name, coat.name
+                ),
+            );
+        }
+    }
+
+    fn wardrobe_at_home(&self, i: Id) -> impl Iterator<Item = u32> + '_ {
+        let home = self.s.data.people[i].home;
+        [
+            Some(Place::Room(home)),
+            self.cupboard(home).map(Place::Stored),
+        ]
+        .into_iter()
+        .flatten()
+        .flat_map(|place| self.things.at(place))
+        .filter(move |&serial| {
+            self.thing(serial).is_some_and(|thing| {
+                thing.owner == Owner::Person(i) && thing.user.is_none() && thing.loan.is_none()
+            }) && !self.spoken_for(serial)
+        })
+    }
+
+    pub(super) fn garment_to_mend(&self, i: Id) -> Option<u32> {
+        self.wardrobe_at_home(i)
+            .filter_map(|serial| {
+                let item = self.item_of(serial)?;
+                let coat = self.thing(serial)?;
+                (item.category == "outerwear"
+                    && !coat.garment_mended
+                    && garment_worn(coat.left, item.uses))
+                .then_some((coat.left, serial))
+            })
+            .min()
+            .map(|(_, serial)| serial)
+    }
+
+    pub(super) fn replacement_outerwear(&self, i: Id, key: &str) -> bool {
+        let mut spent = false;
+        for serial in self
+            .wardrobe_at_home(i)
+            .chain(self.things.at(Place::Worn(i)))
+            .chain(self.things.at(Place::Carried(i)))
+        {
+            if self.item_of(serial).is_some_and(|item| item.key == key) {
+                if self.thing(serial).unwrap().left > 0 {
+                    return false;
+                }
+                spent = true;
+            }
+        }
+        spent
     }
 
     pub(super) fn dress_for_departure(&mut self, resident: Id) {
@@ -169,11 +280,10 @@ impl Sim {
             if key != RAINCOAT && weather.celsius > 6 {
                 return None;
             }
-            self.things.at(Place::Room(home)).find_map(|serial| {
-                (self.owns_usable_gear(resident, serial)
-                    && self.item_of(serial).is_some_and(|item| item.key == key))
-                .then(|| self.thing(serial).unwrap())
-            })
+            self.wardrobe_at_home(resident)
+                .filter(|&serial| self.item_of(serial).is_some_and(|item| item.key == key))
+                .filter_map(|serial| self.thing(serial).filter(|coat| coat.left > 0))
+                .max_by_key(|coat| (coat.left, std::cmp::Reverse(coat.serial)))
         });
         let Some(coat) = coat else { return };
         self.set_place(coat.serial, Place::Worn(resident));
@@ -192,32 +302,35 @@ impl Sim {
     }
 
     pub(super) fn hang_outerwear(&mut self, resident: Id, home: Id) {
-        let Some(serial) = self.worn_outerwear(resident) else {
-            return;
-        };
-        let coat = self.thing(serial).unwrap();
-        let left = (coat.left - 1).max(0);
-        self.things
-            .set::<things::Durability>(serial, |wear| wear.0 = left);
-        self.set_place(serial, Place::Room(home));
-        let name = &self.s.data.people[resident].name;
-        let room = &self.s.data.rooms[home].name;
-        self.log_object(
-            resident,
-            None,
-            "hung up",
-            serial,
-            coat.place,
-            if left == 0 {
-                ObjectAct::Broke
-            } else {
-                ObjectAct::Hung
-            },
-            format!(
-                "{name} hung up their {} at {room} ({left} outings left).",
-                coat.name
-            ),
-        );
+        if let Some(serial) = self.worn_outerwear(resident) {
+            let coat = self.thing(serial).unwrap();
+            self.wear_outerwear(resident, serial, 1);
+            let left = self.thing(serial).unwrap().left;
+            self.set_place(serial, Place::Room(home));
+            let name = &self.s.data.people[resident].name;
+            let room = &self.s.data.rooms[home].name;
+            self.log_object(
+                resident,
+                None,
+                "hung up",
+                serial,
+                coat.place,
+                ObjectAct::Hung,
+                format!(
+                    "{name} hung up their {} at {room} ({left} uses left).",
+                    coat.name
+                ),
+            );
+        }
+        for serial in self.carried_things(resident) {
+            if self
+                .item_of(serial)
+                .is_some_and(|item| item.category == "outerwear")
+                && self.owns_usable_gear(resident, serial)
+            {
+                self.set_place(serial, Place::Room(home));
+            }
+        }
     }
 }
 

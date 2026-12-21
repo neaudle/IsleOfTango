@@ -163,6 +163,8 @@ pub struct ThingRecord {
     pub handler: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refit: Option<SledgeRefit>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub garment_mended: bool,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -173,6 +175,8 @@ pub(super) struct Of(pub(super) Id);
 pub(super) struct Called(pub(super) String);
 #[derive(Component, Clone, Copy)]
 pub(super) struct Durability(pub(super) i32);
+#[derive(Component)]
+pub(super) struct GarmentMended;
 #[derive(Component, Clone)]
 pub(super) struct Defects(pub(super) Vec<(usize, Minute)>);
 #[derive(Component, Clone, Copy)]
@@ -227,6 +231,9 @@ impl Things {
                 Handled(r.handler),
             ))
             .id();
+        if r.garment_mended {
+            self.world.entity_mut(e).insert(GarmentMended);
+        }
         if let Some(refit) = r.refit {
             self.world.entity_mut(e).insert(refit);
         }
@@ -291,8 +298,15 @@ impl Things {
             loan: w.get::<Lent>(e)?.0,
             handler: w.get::<Handled>(e)?.0,
             refit: w.get::<SledgeRefit>(e).copied(),
+            garment_mended: w.get::<GarmentMended>(e).is_some(),
         })
     }
+    pub(super) fn mark_garment_mended(&mut self, serial: u32) {
+        self.world
+            .entity_mut(self.index[&serial])
+            .insert(GarmentMended);
+    }
+
     pub(super) fn name(&self, serial: u32) -> String {
         self.record(serial).map_or_else(String::new, |r| r.name)
     }

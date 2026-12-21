@@ -194,6 +194,7 @@ impl Sim {
                 loan: None,
                 handler: None,
                 refit: None,
+                garment_mended: false,
             });
         };
         for home in homes {
@@ -229,6 +230,11 @@ impl Sim {
             }
             for key in STORES {
                 stacks[shelf][id(key)].count += 2;
+            }
+            for key in [RAINCOAT, wardrobe::PARKA] {
+                if let Some(item) = data.item_id(key) {
+                    spawn(things, item, Owner::Workplace(room), shelf);
+                }
             }
             for (key, _) in EQUIPMENT {
                 spawn(

@@ -77,6 +77,13 @@ impl Sim {
     pub(crate) fn shopping_list(&self, i: Id) -> Vec<Wanted> {
         let home = self.s.data.people[i].home;
         let mut list = vec![];
+        for key in [RAINCOAT, wardrobe::PARKA] {
+            if self.replacement_outerwear(i, key)
+                && let Some(item) = self.s.data.item_id(key)
+            {
+                list.push(Wanted::Garment(item));
+            }
+        }
         if let Some((lack, since)) = &self.get(i).lacks
             && self.s.clock.now < since + 3 * 1440
         {
@@ -143,7 +150,7 @@ impl Sim {
 
     pub(crate) fn price_of(&self, w: &Wanted) -> u64 {
         match w {
-            Wanted::Item(k) => self.s.data.items[*k].price.max(1),
+            Wanted::Item(k) | Wanted::Garment(k) => self.s.data.items[*k].price.max(1),
             Wanted::Function(f) => self
                 .s
                 .data
@@ -162,6 +169,7 @@ impl Sim {
         };
         list.iter().any(|wanted| match wanted {
             Wanted::Item(k) => self.s.container_inventory[shelf][*k].count > 0,
+            Wanted::Garment(item) => self.garment_stock(shelf, *item).next().is_some(),
             Wanted::Function(f) => self
                 .things_at(Place::Stored(shelf))
                 .into_iter()
@@ -186,6 +194,12 @@ impl Sim {
                     && self.get(i).inventory[*k].count < self.s.data.items[*k].stack
                     && can_pay(self.shelf_price(room, shelf, *k))
             }
+            Wanted::Garment(item) => {
+                can_pay(self.price_of(wanted))
+                    && self
+                        .garment_stock(shelf, *item)
+                        .any(|thing| self.can_hold(i, thing))
+            }
             Wanted::Function(f) => self
                 .things_at(Place::Stored(shelf))
                 .into_iter()
@@ -194,6 +208,20 @@ impl Sim {
                         && self.can_hold(i, thing)
                         && can_pay(self.price_of(&Wanted::Item(self.thing_item(thing).unwrap())))
                 }),
+        })
+    }
+
+    fn garment_stock(&self, shelf: Id, item: Id) -> impl Iterator<Item = u32> + '_ {
+        self.things.at(Place::Stored(shelf)).filter(move |&serial| {
+            self.thing(serial).is_some_and(|coat| {
+                coat.item == Some(item)
+                    && coat.left > 0
+                    && coat.loan.is_none()
+                    && coat.user.is_none()
+                    && self.s.data.containers[shelf]
+                        .room
+                        .is_some_and(|room| coat.owner == Owner::Workplace(room))
+            }) && !self.spoken_for(serial)
         })
     }
 
@@ -232,7 +260,10 @@ impl Sim {
         let mut missed = vec![];
         let bay_market = self.s.data.rooms[here].key == "bay-market";
         for w in list {
-            if !bay_market && self.get(i).money < self.price_of(&w) {
+            if !bay_market
+                && !matches!(w, Wanted::Garment(_))
+                && self.get(i).money < self.price_of(&w)
+            {
                 missed.push("could not pay".to_string());
                 break;
             }
@@ -312,6 +343,38 @@ impl Sim {
                             vec![stock_event],
                         );
                     }
+                }
+                Wanted::Garment(item) => {
+                    let stock = self
+                        .garment_stock(shelf, item)
+                        .find(|&t| self.can_hold(i, t));
+                    let price = self.price_of(&Wanted::Garment(item));
+                    let Some(t) = stock.filter(|_| self.get(i).money >= price) else {
+                        continue;
+                    };
+                    if !self.pay_shop(i, here, price) {
+                        continue;
+                    }
+                    self.set_owner(t, Owner::Person(i));
+                    self.set_place(t, Place::Carried(i));
+                    self.handle(t, i);
+                    self.s.stats.bought += 1;
+                    let name = self.things.name(t);
+                    bought.push(name.clone());
+                    let note = format!(
+                        "{} bought a replacement {name} for {price} at {}.",
+                        self.s.data.people[i].name, self.s.data.rooms[here].name
+                    );
+                    let event = self.log_object(
+                        i,
+                        None,
+                        "bought",
+                        t,
+                        Place::Stored(shelf),
+                        ObjectAct::Bought,
+                        note.clone(),
+                    );
+                    self.remember(i, event, note);
                 }
                 Wanted::Function(f) => {
                     let found = self

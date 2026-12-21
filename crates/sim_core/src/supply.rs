@@ -850,6 +850,7 @@ impl Sim {
             loan: None,
             handler: None,
             refit: None,
+            garment_mended: false,
         });
         self.handle(thing, carrier);
         let accepted = self.log(

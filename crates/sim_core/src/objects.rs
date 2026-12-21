@@ -268,6 +268,7 @@ impl Sim {
             loan: None,
             handler: None,
             refit: None,
+            garment_mended: false,
         };
         self.things.add(record)
     }

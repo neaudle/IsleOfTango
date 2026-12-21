@@ -164,10 +164,8 @@ impl Sim {
         assert_eq!(a.end, self.s.clock.now);
         let parked = self.release_road_ride(i, Some(to));
         let exposed = self.rain_exposed(to) || (act == Travel && self.rain_exposed(old));
-        let wet = exposed
-            && (self.weather().precip || self.weather_at(start).precip)
-            && !self.wearing_raincoat(i)
-            && self.open_umbrella(i).is_none();
+        let rain = exposed && (self.weather().precip || self.weather_at(start).precip);
+        let wet = rain && !self.wearing_raincoat(i) && self.open_umbrella(i).is_none();
         self.stow_umbrella(i, to);
         self.finish_gangway_task(i);
         if act == Travel {
@@ -216,7 +214,7 @@ impl Sim {
         let temp = self.temperature(to);
         let protected = (self.s.data.rooms[to].outdoor
             || (act == Travel && self.s.data.rooms[old].outdoor))
-            && self.worn_outerwear(i).is_some();
+            && self.warm_outerwear(i);
         let ideal = self.s.data.bodies[p.body].ideal;
         if act != Wake {
             self.s.stats.completed += 1;
@@ -338,6 +336,9 @@ impl Sim {
                 a.mood = (a.mood * 9 + a.emotion * 3) / 10;
                 a.emotion /= 2;
             }
+        }
+        if exposed && matches!(act, Travel | Work) {
+            self.weather_outerwear(i, start, rain, act == Work);
         }
         if act == Travel && to != old && to == self.s.data.people[i].home {
             self.hang_outerwear(i, to);

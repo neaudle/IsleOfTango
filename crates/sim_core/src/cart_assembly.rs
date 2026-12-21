@@ -128,6 +128,7 @@ impl Sim {
                 loan: None,
                 handler: None,
                 refit: None,
+                garment_mended: false,
             });
         }
         for (offset, i) in workers.into_iter().enumerate() {
@@ -242,6 +243,7 @@ impl Sim {
                 loan: None,
                 handler: None,
                 refit: None,
+                garment_mended: false,
             });
         }
         let supplier_order = state.orders.len();
