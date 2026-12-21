@@ -77,7 +77,7 @@ mod tool_checkout;
 mod tool_lesson;
 mod transport;
 mod visits;
-pub use air_service::AirService;
+pub use air_service::{AirDisruption, AirService};
 mod voyage;
 mod walk;
 mod wardrobe;
@@ -401,6 +401,7 @@ impl Sim {
                 batch.retain(|&i| !self.return_potluck_favor(i));
             }
             batch.retain(|&i| !self.work_surge(i));
+            batch.retain(|&i| !self.continue_air_response(i));
             batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.continue_power_repair(i));
             batch.retain(|&i| !self.continue_wastewater_repair(i));

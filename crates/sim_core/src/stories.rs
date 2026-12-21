@@ -392,6 +392,9 @@ impl Stories {
             }
             // Two people sent back from the same quay by the same wind.
             Payload::Stranded { .. } => e.id,
+            Payload::AirService { .. } if matches!(e.kind.as_str(), "incident" | "response") => {
+                e.id
+            }
             Payload::Learned { specialty } => {
                 if let Some(&lesson) = self.taught.get(&(e.peer.unwrap(), *specialty)) {
                     let prior = self.threads[&lesson].last().unwrap().clone();

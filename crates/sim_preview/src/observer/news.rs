@@ -30,7 +30,7 @@ fn intent(e: &Event) -> &str {
 pub(super) fn place(event: &Event) -> usize {
     match event.payload {
         Payload::GridPower { site, .. } => site,
-        Payload::Wastewater { room } => room,
+        Payload::Wastewater { room } | Payload::AirService { room } => room,
         Payload::FeederRepair { workshop, .. }
             if matches!(
                 event.kind.as_str(),
@@ -294,6 +294,7 @@ fn stories_for(
                 Highlights
             }
             ("weather", _) if matches!(e.payload, Payload::Surge { .. }) => Highlights,
+            ("air service", _) => Highlights,
             ("weather", "ferry outlook") => Local,
             ("wash house", _) => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
@@ -459,7 +460,7 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             _,
             _,
         )
-        | (sim_core::swimming::OFFER | "clinic", _, _)
+        | (sim_core::swimming::OFFER | "clinic" | "air service", _, _)
         | ("resources", "landed catch" | "could not launch", _)
         | ("nature", "observed" | "missed sighting", _)
         | ("weather", "ferry outlook", _)

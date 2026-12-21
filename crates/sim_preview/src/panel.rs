@@ -1966,7 +1966,7 @@ pub(crate) fn finder_activity(act: Act) -> &'static str {
 }
 
 fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
-    use sim_core::{Availability, CounterFallback, Payload, ServiceReason};
+    use sim_core::{AirDisruption, Availability, CounterFallback, Payload, ServiceReason};
     let d = &feed.data;
     let f = &feed.view;
     if d.rooms[room].key == "outpost-old-airstrip"
@@ -1976,10 +1976,26 @@ fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
         ui.label(format!("Rye flour at the pickup shelf · {stock} sacks"));
         if let Some(start) = flight.dispatched {
             let elapsed = f.minute.saturating_sub(start);
-            let status = if flight.held {
-                "The flight stayed at the mainland depot because of fog or wind".into()
-            } else {
-                match elapsed {
+            let status = match flight.disruption() {
+                AirDisruption::Delayed
+                    if f.minute / 1440 == start / 1440
+                        && f.minute % 1440 < sim_core::AirService::RETRY_MINUTE =>
+                {
+                    "Delayed · waiting at the mainland depot until 14:59".into()
+                }
+                AirDisruption::Delayed => {
+                    "Delayed · the flour stayed at the mainland depot today".into()
+                }
+                AirDisruption::Diverted => {
+                    "Diverted · the shuttle turned back with the flour".into()
+                }
+                AirDisruption::Incident if flight.responding() => {
+                    "Accident · the strip crew reached the runway".into()
+                }
+                AirDisruption::Incident => {
+                    "Accident · runway closed and the strip crew called".into()
+                }
+                AirDisruption::None => match elapsed {
                     0..=9 => "The freight plane is arriving".into(),
                     10..=11 => "The freight plane is parked for unloading".into(),
                     12..=24 => format!("Unloaded {} sacks of rye flour", flight.unloaded),
@@ -1991,7 +2007,7 @@ fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
                         "The return flight reached the mainland depot with {} sacks",
                         flight.returned
                     ),
-                }
+                },
             };
             ui.label(status);
         }
