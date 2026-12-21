@@ -357,16 +357,16 @@ impl Sim {
 mod tests {
     use super::*;
 
-    /// Run `days` days of seed 42 and gather every event of the given kinds,
-    /// reading the log often enough that its ring never loses one.
-    fn gather(days: u64, kinds: &[&str]) -> (Sim, Vec<Event>) {
-        let mut sim = Sim::new(42, VILLAGE);
-        let mut found = vec![];
-        let mut last = 0;
-        for step in 1..=days * 8 {
+    /// Read the log often enough that its ring never loses an event.
+    fn gather(sim: &mut Sim, days: u64, kinds: &[&str], found: &mut Vec<Event>) {
+        let first_step = sim.s.clock.now / 180;
+        let mut seen = if first_step == 0 {
+            0
+        } else {
+            sim.s.stats.events
+        };
+        for step in first_step + 1..=days * 8 {
             sim.advance(step * 180);
-            let seen = last;
-            last = sim.s.stats.events;
             found.extend(
                 sim.s
                     .events
@@ -374,13 +374,32 @@ mod tests {
                     .filter(|e| e.id > seen && kinds.contains(&e.kind.as_str()))
                     .cloned(),
             );
+            seen = sim.s.stats.events;
         }
-        (sim, found)
     }
 
     #[test]
-    fn birthdays_are_kept_by_friends_and_a_keepsake_may_change_hands() {
-        let (sim, found) = gather(120, &["birthday", "gift"]);
+    fn village_life_through_midsummer() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut events = Vec::new();
+        gather(
+            &mut sim,
+            120,
+            &["birthday", "gift", "ill", "care", "well", "tale"],
+            &mut events,
+        );
+        birthdays_are_kept_by_friends_and_a_keepsake_may_change_hands(&sim, &events);
+        colds_keep_people_in_and_neighbours_bring_meals(&sim, &events);
+
+        gather(&mut sim, 150, &["tale"], &mut events);
+        a_told_find_stirs_interest(&sim, &events);
+
+        events.clear();
+        gather(&mut sim, FESTIVALS[0].0 + 1, &["festival"], &mut events);
+        feast_evenings_gather_the_island_and_make_acquaintances(&sim, &events);
+    }
+
+    fn birthdays_are_kept_by_friends_and_a_keepsake_may_change_hands(sim: &Sim, found: &[Event]) {
         let birthdays: Vec<_> = found.iter().filter(|e| e.kind == "birthday").collect();
         assert!(
             birthdays.len() > 10,
@@ -398,9 +417,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn feast_evenings_gather_the_island_and_make_acquaintances() {
-        let (sim, found) = gather(180, &["festival"]);
+    fn feast_evenings_gather_the_island_and_make_acquaintances(sim: &Sim, found: &[Event]) {
         let day = FESTIVALS[0].0;
         let at: Vec<_> = found.iter().filter(|e| e.time / 1440 == day).collect();
         assert!(at.len() >= 20, "{} went to the Midsummer feast", at.len());
@@ -419,9 +436,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn colds_keep_people_in_and_neighbours_bring_meals() {
-        let (sim, found) = gather(120, &["ill", "care", "gift", "well"]);
+    fn colds_keep_people_in_and_neighbours_bring_meals(sim: &Sim, found: &[Event]) {
         let ill: Vec<_> = found.iter().filter(|e| e.kind == "ill").collect();
         assert!(ill.len() >= 5, "{} colds in 120 days", ill.len());
         assert!(ill.len() < 400, "{} colds is an epidemic", ill.len());
@@ -548,9 +563,7 @@ mod tests {
         assert!(up && down, "up {up} down {down}");
     }
 
-    #[test]
-    fn a_told_find_stirs_interest_and_a_keepsake_cheers_a_rest_at_home() {
-        let (sim, found) = gather(150, &["tale"]);
+    fn a_told_find_stirs_interest(sim: &Sim, found: &[Event]) {
         let tale = found
             .iter()
             .find(|e| matches!(e.payload, Payload::Tale { .. }))
@@ -567,7 +580,10 @@ mod tests {
                 || sim.get(hearer).memories.len() >= 29,
             "the hearer remembers it"
         );
-        // Resting at home with a keepsake lifts the mood more than without.
+    }
+
+    #[test]
+    fn a_keepsake_cheers_a_rest_at_home() {
         let mut sim = Sim::new(42, VILLAGE);
         let (a, b) = (3, 4);
         let item = sim
