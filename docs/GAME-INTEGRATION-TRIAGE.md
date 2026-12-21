@@ -144,6 +144,13 @@ unmet meals. The `55085ca` integration batch independently reported the
 same pair and found 144 hungry activity completions for resident 3 in
 the 15-resident month.
 
+The focused road check at `dc41500e96fa` passed with Tern Lane connected
+to the harbor branch. The lane was still present. The later doctor
+month at `e0d6cb6c73b1`, with the lane removed, measured Reach peak
+hunger **820**, **205** Reach unmet meals and **278** island-wide unmet
+meals before failing save/resume parity. Both checks predate this
+comparison.
+
 ### Validation comparison
 
 Use `1d019a1`, the first known failing integration batch, with the two
@@ -164,12 +171,12 @@ Measure that control, then start each of the following three runs with
 the same control files and apply only the listed patch. Each patch was
 checked against the historical control without compiling.
 
-| Variant | Reverse diff to pipe to `git apply` | Reach peak hunger | Reach unmet meals |
-| --- | --- | --- | --- |
-| Historical control | None | Pending | Pending |
-| Without queued-turn replacement | `git diff 248ea1c '248ea1c^' -- crates/sim_core/src/actions.rs crates/sim_core/src/chores.rs` | Pending | Pending |
-| Without the sea-room channel | `git diff 248ea1c '248ea1c^' -- crates/sim_core/src/outposts.rs` | Pending | Pending |
-| Without the harbor listener activity filter | `git diff 248ea1c '248ea1c^' -- crates/sim_core/src/harbor_news.rs` | Pending | Pending |
+| Variant | Reverse diff to pipe to `git apply` | Reach peak hunger | Reach unmet meals | Island unmet meals | Month result | Road result |
+| --- | --- | --- | --- | --- | --- | --- |
+| Historical control | None | 489 | 53 | 86 | Passed | Passed |
+| Without queued-turn replacement | `git diff 248ea1c '248ea1c^' -- crates/sim_core/src/actions.rs crates/sim_core/src/chores.rs` | 489 | 53 | 86 | Passed | Passed |
+| Without the sea-room channel | `git diff 248ea1c '248ea1c^' -- crates/sim_core/src/outposts.rs` | 543 | 93 | 103 | Failed (Reach unmet meals) | Passed |
+| Without the harbor listener activity filter | `git diff 248ea1c '248ea1c^' -- crates/sim_core/src/harbor_news.rs` | 489 | 53 | 86 | Passed | Passed |
 
 Use the original doctor month on every arm with `--exact --nocapture`.
 In each disposable checkout add `eprintln!("{:?}", report.needs);` after
@@ -180,14 +187,35 @@ total, and any failed assertion or runtime error. Run
 that homes remain within 25 m of a road and that the other layout
 assertions hold.
 
-The harbor filter is inside `stage_harbor_account`, which is called only
-by the staged scene and its tests at `1d019a1`. The ordinary month has
-no call to it, so expect that arm to match the control. The fixture was
-replaced in `4173d44`. If the queued-turn or sea-room change explains
-the failure, reproduce the improvement on current code with the lane
-still removed before choosing a production repair. If neither arm
-accounts for it, keep the individual results and trace the first
-divergent hungry resident against the last green month at `5df7e68`.
+Use these commands in each disposable arm and retain the two logs
+independently, so a month failure still leaves a road result.
+
+```sh
+cargo test --locked -p sim_doctor --test evaluation \
+  a_month_of_autonomous_simulation_stays_inside_its_measured_bounds -- --exact --nocapture
+cargo test --locked -p sim_core --lib layout::tests::homes_line_streets -- --exact
+```
+
+### What the comparison found
+
+The original Validation batch on `1d019a1` had Tern Lane in place. Both
+checks failed and the doctor measured 553 peak hunger and 98 unmet
+meals in Reach. Changing only the two Tern content files brought Reach
+to 489 and 53 and cleared both checks. This isolates the original failure
+to the Tern layout. Removing queued-turn replacement or the harbor
+listener filter reproduced the control's full needs report. Removing
+the sea-room channel raised Reach to 93 unmet meals and failed the
+80-meal settlement bound. The road test passed in all four arms.
+The individual month and road logs are in the job evidence.
+
+The exact integration batch for `1604a20d28da86bbd8c6c93724cb72d69b26b0f3`
+used the same lane-removed content and measured 820 peak hunger and 205
+unmet meals in Reach, with 278 island-wide. The doctor stopped at
+save/resume parity after reporting the needs. None of the three
+historical reversals improved the lane-removed control, so there is
+no improving reversal to reproduce on current code. Trace the later
+hunger regression with the lane removed, starting from the measured
+historical control and the failing doctor month at `74f8b88`.
 
 Verify any repair on its exact pushed commit with the three tests
 above. The unchanged doctor bounds require positive peak hunger at
