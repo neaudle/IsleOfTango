@@ -159,9 +159,12 @@ pub fn stance<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
 
 pub fn cafe_server(d: &Content, a: &Pose) -> bool {
     a.act == Act::Work
-        && d.rooms[a.room].key == sim_core::table_game::VENUE
-        && a.duty
-            .is_some_and(|duty| d.duties[duty].key == "reach-cafe-counter")
+        && a.duty.is_some_and(|duty| {
+            matches!(
+                d.duties[duty].key.as_str(),
+                "reach-cafe-counter" | "reach-beer-hall-counter"
+            )
+        })
 }
 
 const TRAY_ARM_PITCH: f32 = -1.38;

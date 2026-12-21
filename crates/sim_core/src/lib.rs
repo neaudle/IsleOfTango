@@ -102,7 +102,7 @@ mod workshop;
 mod tests;
 
 pub use access::{Access, Blocked, Entry, Mode, RouteStats};
-pub use availability::{Availability, ServiceReason};
+pub use availability::{Availability, BEER_HALL, ServiceReason};
 pub use birthday::BirthdayTable;
 pub use clinic::{CLINIC_WAITING_PLACES, ClinicRole, ClinicStatus};
 pub use conditions::{

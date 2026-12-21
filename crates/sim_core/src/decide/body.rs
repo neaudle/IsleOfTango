@@ -97,6 +97,37 @@ impl Provider for Body {
                 });
                 (item, walk(p.home), if family { FAMILY } else { 0 })
             });
+            // A social supper is a local evening choice alongside the usual meal.
+            if !bedtime
+                && p.age >= 18
+                && p.social >= 45
+                && a.hunger >= 145
+                && (17..21).contains(&cx.hour)
+                && !sim.snowed_in(cx.i)
+                && let Some(hall) = sim.s.data.objects.iter().find(|o| o.key == BEER_HALL)
+                && p.job != hall.room
+                && sim.s.data.district(hall.room) == cx.local
+                && sim.meal_counter_availability(hall.room) == Availability::Available
+                && sim
+                    .resident_route(cx.i, a.room, hall.room, Some(Eat))
+                    .is_ok()
+            {
+                let company = sim.present[hall.room]
+                    .iter()
+                    .any(|&j| sim.get(j).seat.is_some() && sim.friends(cx.i, j));
+                // A friend already at supper can tip a night the resident would skip.
+                if company || draw(sim.s.seed, cx.i, cx.now / 1440 + 741) % 100 < 35 {
+                    out.add_walked(
+                        Need::Company,
+                        Eat,
+                        hall.room,
+                        a.hunger / 2 + 265 + p.social / 3 + if company { 25 } else { 0 },
+                        None,
+                        WALK,
+                        walk(hall.room),
+                    );
+                }
+            }
             if cx.service_out && home.is_none() {
                 return;
             }

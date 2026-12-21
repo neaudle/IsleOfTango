@@ -391,3 +391,52 @@ fn fog_delay_is_fixed_when_a_ferry_trip_starts() {
     let restored = Sim::restore(state, agents).unwrap();
     assert_eq!(restored.get(0).end - restored.get(0).start, 53);
 }
+
+#[test]
+fn beer_hall_requires_staff_and_spends_stock_on_shared_supper() {
+    let mut sim = Sim::new(42, VILLAGE);
+    sim.s.clock.now = 18 * 60;
+    let hall = room(&sim.s.data, BEER_HALL);
+    let counter = sim.s.data.counter(hall);
+    let keeper = sim.s.data.people.iter().find(|p| p.job == hall).unwrap().id;
+    let diners: Vec<_> = sim
+        .active_residents()
+        .filter(|p| p.age >= 18 && p.machine.is_none() && p.id != keeper)
+        .take(2)
+        .map(|p| p.id)
+        .collect();
+    let [first, second] = diners[..] else {
+        panic!("two adult diners")
+    };
+
+    sim.complete_work(keeper, hall);
+    let stocked = sim.s.stock[counter];
+    assert_eq!(stocked, 6);
+    for i in [first, second, keeper] {
+        relocate(&mut sim, i, hall);
+    }
+    let supper = Plan {
+        why: None,
+        packed: None,
+        errand: None,
+        chore: None,
+        visit: None,
+        act: Eat,
+        to: hall,
+        peer: None,
+        score: 1,
+    };
+    sim.run_plan(first, supper.clone());
+    assert_eq!(sim.get(first).seat, None);
+    assert_eq!(sim.s.stock[counter], stocked);
+
+    sim.start(keeper, Work, hall, 70);
+    sim.run_plan(first, supper.clone());
+    sim.run_plan(second, supper);
+    assert_eq!(sim.get(first).seat, Some(0));
+    assert_eq!(sim.get(second).seat, Some(1));
+    assert_eq!(sim.s.stock[counter], stocked - 2);
+    assert!(sim.s.events.iter().any(|e| {
+        e.actor == second && e.peer == Some(first) && e.room == hall && e.kind == "shared supper"
+    }));
+}

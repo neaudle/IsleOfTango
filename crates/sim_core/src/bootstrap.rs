@@ -283,6 +283,9 @@ impl Sim {
         }
         if n >= VILLAGE {
             for i in 0..data.objects.len() {
+                if data.objects[i].key == BEER_HALL {
+                    continue;
+                }
                 let town = data.district(data.objects[i].room);
                 data.objects[i].slots = data.settlements[town].full_slots;
             }
@@ -300,7 +303,9 @@ impl Sim {
                 r.capacity = n
             }
             for o in &mut data.objects {
-                o.slots = n
+                if o.key != BEER_HALL {
+                    o.slots = n;
+                }
             }
         }
         let mut agents = vec![];

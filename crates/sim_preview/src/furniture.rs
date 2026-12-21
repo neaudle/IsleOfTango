@@ -18,6 +18,7 @@ pub enum Kind<'a> {
     Cafe {
         tables: &'a [[f64; 2]],
         game_table: bool,
+        beer_hall: bool,
         capacity: usize,
     },
     Public,
@@ -33,6 +34,7 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         Kind::Cafe {
             tables: &service.tables,
             game_table: r.key == sim_core::table_game::VENUE,
+            beer_hall: r.key == sim_core::BEER_HALL,
             capacity: r.capacity,
         }
     } else if r.private && d.household_room(j) != j {
@@ -176,6 +178,7 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             tables,
             capacity,
             game_table,
+            beer_hall,
         } => {
             if game_table {
                 put(GameTable, GAME_TABLE, Vec2::Y);
@@ -188,7 +191,9 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                 }
             }
             put(Counter, COUNTER, Vec2::Y);
-            put(Range, Vec2::new(COUNTER.x, z - 1.35), Vec2::NEG_Y);
+            if !beer_hall {
+                put(Range, Vec2::new(COUNTER.x, z - 1.35), Vec2::NEG_Y);
+            }
             put(Shelf, Vec2::new(COUNTER.x + 4.65, z - 1.), Vec2::NEG_Y);
             put(Shelf, Vec2::new(-x * 0.55, z - 1.), Vec2::NEG_Y);
 
@@ -196,12 +201,19 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             // splits into a table for four and a separate table for two.
             for &table in tables {
                 let [x, z] = table.map(|coordinate| coordinate as f32);
-                put(Table(2.92), Vec2::new(x - 0.85, z), Vec2::Y);
-                put(Table(1.38), Vec2::new(x + 1.7, z), Vec2::Y);
+                if beer_hall {
+                    put(Table(5.1), Vec2::new(x, z), Vec2::Y);
+                } else {
+                    put(Table(2.92), Vec2::new(x - 0.85, z), Vec2::Y);
+                    put(Table(1.38), Vec2::new(x + 1.7, z), Vec2::Y);
+                }
                 for slot in 0..6 {
                     let ([x, z], back) = Object::chair_at(table, slot);
                     put(Chair, Vec2::new(x as f32, z as f32), Vec2::Y * back as f32);
                 }
+            }
+            if beer_hall {
+                return pieces;
             }
             let mut group = |p: Vec2, six: bool, facing: Vec2| {
                 let across = Vec2::new(facing.y, -facing.x);
@@ -741,6 +753,7 @@ fn authored_appliances_keep_the_existing_kitchen_anchors() {
             tables: &[],
             capacity: 24,
             game_table: false,
+            beer_hall: false,
         },
         Vec2::new(32., 20.),
     );

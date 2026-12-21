@@ -1,0 +1,9 @@
+key = "reach-beer-hall-counter"
+room = "reach-beer-hall"
+name = "Serving beer and supper"
+line = "served beer and supper"
+stance = "counter"
+minutes = 70
+effort = 80
+from = 900
+until = 1320

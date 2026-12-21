@@ -254,7 +254,8 @@ impl Sim {
                         && now <= open
                         && open - now <= 180
                         && self.s.clock.now / 1440 % 7 < 5;
-                    if self.s.stock[k] > reserve
+                    if self.s.data.objects[k].key != BEER_HALL
+                        && self.s.stock[k] > reserve
                         && self.packs_today(i)
                         && self.carried_meal(i).is_none()
                         && self.get(i).inventory[item].count < food.stack
@@ -1175,6 +1176,10 @@ impl Sim {
                     let k = self.s.data.counter(here);
                     let obj = &self.s.data.objects[k];
                     assert_eq!(obj.room, here);
+                    let beer_hall = obj.key == BEER_HALL;
+                    if beer_hall && self.s.data.people[i].age < 18 {
+                        return self.fail(i, "beer hall service is for adults");
+                    }
                     let availability = self.meal_counter_availability(here);
                     if let Availability::Unavailable(reason) = availability
                         && reason != ServiceReason::NoSeats
@@ -1210,6 +1215,36 @@ impl Sim {
                     self.edit(i).seat = Some(slot);
                     self.take_serving(k);
                     self.seats[k] += 1;
+                    if beer_hall
+                        && let Some(peer) = self.present[here].iter().copied().find(|&j| {
+                            i != j && self.get(j).seat.is_some_and(|s| s / 6 == slot / 6)
+                        })
+                    {
+                        let detail = format!(
+                            "{} joined {} for supper and beer at the Lantern Beer Hall",
+                            self.s.data.people[i].name, self.s.data.people[peer].name
+                        );
+                        self.log(
+                            i,
+                            "social",
+                            "shared supper",
+                            Some(peer),
+                            detail,
+                            Payload::Exchange {
+                                intent: "share supper".into(),
+                                aid: None,
+                                trust_delta: [0, 0],
+                            },
+                            vec![],
+                        );
+                        for (diner, companion) in [(i, peer), (peer, i)] {
+                            self.edit(diner)
+                                .bonds
+                                .entry(companion)
+                                .or_default()
+                                .familiar += 1;
+                        }
+                    }
                     self.maybe_set_down(i, here);
                     minutes
                 }

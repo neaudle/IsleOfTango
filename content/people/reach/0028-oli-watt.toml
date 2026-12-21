@@ -4,11 +4,11 @@ key = "oli-watt"
 name = "Oli Watt"
 age = 51
 body = "engineered-fox"
-role = "cook"
+role = "beer hall keeper"
 
 [place]
 home = "reach-kelp"
-job = "reach-cafe"
+job = "reach-beer-hall"
 
 [personality]
 social = 47
@@ -19,7 +19,7 @@ likes = "scrabble"
 dislikes = "crowds"
 
 [story]
-task = "prepare broth"
+task = "set out supper and tap a keg"
 goal = "collect recipes"
 history = "Grew up inland, now working as a cook"
 memory = "Noor brought a map"
@@ -28,5 +28,5 @@ memory = "Noor brought a map"
 friend = "noor-aras"
 
 [craft]
-hours = ["day", "day", "off"]
+hours = ["evening", "evening", "off"]
 skill = "broth"

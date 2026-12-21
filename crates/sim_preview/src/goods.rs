@@ -123,7 +123,12 @@ const MEAL_MODELS: &[MealModel] = &[
     MealModel {
         path: "models/tango/food/meal_flatbread.glb#Scene0",
         size: Vec3::new(0.45, 0.06, 0.3),
-        meals: &["berry-flatbread", "beet-flatbread", "sunfall-flatbread"],
+        meals: &[
+            "berry-flatbread",
+            "beet-flatbread",
+            "sunfall-flatbread",
+            "beer-hall-supper",
+        ],
     },
     MealModel {
         path: "models/tango/food/meal_skillet.glb#Scene0",
@@ -216,14 +221,23 @@ pub fn build(
             })
         })
         .collect();
+    let mug = meshes.add(Cylinder::new(0.16, 0.32));
     for (k, o) in d.objects.iter().enumerate() {
         let r = &d.rooms[o.room];
         let q = Quat::from_rotation_y(d.yaw(o.room) as f32);
         let shapes = menu_shapes(&o.meals);
-        if r.key == sim_core::table_game::VENUE {
+        if matches!(
+            r.key.as_str(),
+            sim_core::table_game::VENUE | sim_core::BEER_HALL
+        ) {
+            let serving = if r.key == sim_core::BEER_HALL {
+                "beer-hall-supper"
+            } else {
+                "groundfish-chowder"
+            };
             let bowl = MEAL_MODELS
                 .iter()
-                .find(|m| m.meals.contains(&"groundfish-chowder"))
+                .find(|m| m.meals.contains(&serving))
                 .unwrap();
             let scene = server.load(bowl.path);
             for seat in 0..o.slots {
@@ -244,6 +258,17 @@ pub fn build(
                         .with_scale(Vec3::splat(bowl.scale())),
                     Visibility::Hidden,
                 ));
+                if r.key == sim_core::BEER_HALL {
+                    commands.spawn((
+                        TableServing { room: o.room, seat },
+                        Mesh3d(mug.clone()),
+                        MeshMaterial3d(shades[1].clone()),
+                        Transform::from_translation(
+                            center(r) + q * (local + Vec3::new(0.48, 0.16, 0.0)),
+                        ),
+                        Visibility::Hidden,
+                    ));
+                }
             }
         }
         for (slot, shape) in shapes.iter().cycle().take(DISHES).enumerate() {
@@ -301,7 +326,9 @@ pub fn stock(
         let n = feed.view.stock.get(dish.service).copied().unwrap_or(0);
         let service = &feed.data.objects[dish.service];
         let cafe = feed.data.rooms[service.room].key == sim_core::table_game::VENUE;
-        let low_stock_display = usize::from(n > 0 && (cafe || service.key == "bay-main"));
+        let low_stock_display = usize::from(
+            n > 0 && (cafe || matches!(service.key.as_str(), "bay-main" | sim_core::BEER_HALL)),
+        );
         let shown = (n / PER_DISH).clamp(low_stock_display, DISHES);
         vis.set_if_neq(if dish.slot < shown {
             Visibility::Inherited

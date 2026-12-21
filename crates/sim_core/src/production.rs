@@ -21,6 +21,29 @@ const FETCH_MINUTES_PER_KG: u64 = 40;
 
 impl Sim {
     pub(super) fn complete_work(&mut self, i: Id, work: Id) {
+        if self.s.data.rooms[work].key == BEER_HALL
+            && let Some(k) = self.s.data.index.counters[work]
+        {
+            let batch = 6.min(self.s.data.objects[k].slots.saturating_sub(self.s.stock[k]));
+            if batch > 0 {
+                self.s.stock[k] += batch;
+                self.log(
+                    i,
+                    "items",
+                    "stocked",
+                    None,
+                    format!("Set out {batch} suppers with beer at the Lantern Beer Hall"),
+                    Payload::Item {
+                        item: self.s.data.objects[k].resolved_meals[0],
+                        container: None,
+                        quantity: batch,
+                        used: false,
+                    },
+                    vec![],
+                );
+            }
+            return;
+        }
         // At a far harvest site only the harvest is done; the workplace keeps
         // its crafting, repairs and hauling for the days spent at its bench.
         let job = self.s.data.people[i].job;
@@ -54,6 +77,9 @@ impl Sim {
                 self.s.stock[k] = self.s.stock[k].saturating_sub(self.s.reach_aged);
                 self.s.reach_aged = self.s.stock[k];
                 self.s.power.cafe_warm_age = 0;
+            } else if object.key == BEER_HALL {
+                // The keeper sets out batches during the evening shift.
+                self.s.stock[k] = 0;
             } else if object.key == "bay-main" {
                 // Bay bakers use the harvest already delivered to this counter.
                 // Keep a day's worth of leftovers at most.

@@ -1,0 +1,5 @@
+key = "beer-hall-supper"
+name = "smoked fish, bread and a mug of beer"
+category = "meal"
+stack = 1
+hunger = 220

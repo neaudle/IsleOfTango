@@ -330,6 +330,7 @@ fn stories_for(
             | ("postcard" | "supply", "deliver") => Highlights,
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,
+            ("social", "shared supper") => Local,
             ("vessel", "mend")
                 if matches!(e.payload, Payload::Mend { .. }) && !e.parents.is_empty() =>
             {
@@ -480,7 +481,7 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             "{a} asked {b} to be more than friends at {}, and {b} said yes.",
             d.rooms[e.room].name
         ),
-        ("romance", "first evening", _) => e.detail.clone(),
+        ("romance", "first evening", _) | ("social", "shared supper", _) => e.detail.clone(),
         ("social", "quarrel", Some(b)) => format!("{a} and {b} fell out."),
         ("social", "feud", Some(b)) => format!("{a} won’t sit with {b}."),
         ("social", "care", Some(b)) => format!("{a} left something for {b}, who is ill."),

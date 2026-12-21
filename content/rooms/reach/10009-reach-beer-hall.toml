@@ -1,0 +1,15 @@
+key = "reach-beer-hall"
+name = "Lantern Beer Hall"
+town = "reach"
+building = "lantern-beer-hall"
+parent = "reach-market-walk"
+outdoor = false
+width = 28.0
+depth = 22.0
+portal = "door"
+private = false
+x = 305.0
+y = 164.0
+z = 0.0
+capacity = 16
+temperature = 20

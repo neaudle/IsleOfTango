@@ -4,6 +4,8 @@
 
 use super::*;
 
+pub const BEER_HALL: &str = "reach-beer-hall";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Availability {
     Available,
@@ -46,6 +48,16 @@ impl Sim {
         let Some(counter) = self.s.data.index.counters.get(room).copied().flatten() else {
             return Availability::Unknown;
         };
+        if self.s.data.rooms[room].key == BEER_HALL
+            && (!(17..22).contains(&(self.s.clock.now % 1440 / 60))
+                || !self.present[room].iter().any(|&i| {
+                    self.s.data.people[i].job == room
+                        && self.get(i).act == Work
+                        && self.get(i).ill_until <= self.s.clock.now
+                }))
+        {
+            return Availability::Unavailable(ServiceReason::NoStaff);
+        }
         if self.s.data.primary(room)
             && let Some(reason) = self.primary_counter_closure(counter)
         {
