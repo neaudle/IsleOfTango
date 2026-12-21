@@ -837,7 +837,10 @@ mod tests {
         let loan = sim.thing(serial).unwrap().loan;
         assert_eq!(loan.unwrap().to, borrower);
         let capacity = sim.s.data.containers[bag].capacity;
-        sim.s.container_inventory[bag][bread].count = capacity;
+        // Fill the bag around what Eva already packs (her umbrella) so it
+        // is exactly full, then free one slot below.
+        let packed = sim.container_load(bag) - sim.s.container_inventory[bag][bread].count;
+        sim.s.container_inventory[bag][bread].count = capacity - packed;
         assert!(!sim.put_thing(borrower, serial, bag));
         assert_eq!(
             sim.carried_things(borrower)

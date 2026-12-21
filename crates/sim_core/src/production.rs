@@ -380,7 +380,25 @@ impl Sim {
         if stock.gathered < r.take * HAUL_AT && stock.source > reserve {
             return 0;
         }
-        stock.gathered.min(self.resource_store_room(resource))
+        stock
+            .gathered
+            .saturating_sub(self.cut_awaiting_its_cutter(resource))
+            .min(self.resource_store_room(resource))
+    }
+
+    /// Kilograms at the far site that a resident with a signed-out tool will
+    /// carry back by hand when they return it (`check_in`). A cart that came
+    /// first used to take the whole pile, so the cutter came home empty-handed.
+    fn cut_awaiting_its_cutter(&self, resource: Id) -> usize {
+        let Some(field) = self.s.data.resources[resource].field else {
+            return 0;
+        };
+        (0..self.agents.len())
+            .filter_map(|i| self.checked_out(i))
+            .filter_map(|t| self.thing(t)?.loan?.trip)
+            .filter(|trip| trip.field == field)
+            .map(|trip| (trip.cut as usize).min(HAND_KG))
+            .sum()
     }
 
     fn resource_store_room(&self, resource: Id) -> usize {

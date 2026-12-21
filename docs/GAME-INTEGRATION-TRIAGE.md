@@ -1,5 +1,40 @@
 # Game integration triage
 
+## Batch `1e70e05371a5` (exact-commit rerun after the 59bc8ba repairs)
+
+702 passed and 13 failed. `room_move` and `lost_and_found` passed again.
+The first of these failed at `59bc8ba` because Joy Lim's new poncho became
+the first belonging both the test and the move pick. The rerun shows it
+passes with the raincoat seeding, so it was left alone.
+
+Fixed in this pass (still pending a run on the pushed commit):
+
+- `refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet` failed on
+  `carried > 0`. Ash cut 6 kg at Basalt Cut, then a hand-cart haul took the
+  whole gathered pile (14 kg, "0 kg still at the source") before Ash came
+  back, so the return carried nothing. It passes or fails depending on
+  whether a cart run happens first, which is why some earlier batches passed.
+  `haul_available` now leaves each open checkout's own cut (up to `HAND_KG`)
+  at the site for the resident who carries it back in `check_in`.
+- `objects::tests::borrowed_tool_keeps_one_serial_through_bag_and_save`
+  failed because Eva's backpack now holds her umbrella (`c61ec83`), and
+  `container_load` counts stored things. The fixture fills the bag to its
+  capacity around what is already packed. The assertions are unchanged.
+
+Traced but not fixed:
+
+| Test | What the evidence shows | Next step |
+| --- | --- | --- |
+| `swimming::tests::reach_harbor_swim_has_a_dry_exit` | `swimming::venue` returns `None`, so no ordinary swim can start. It needs Uma Bell at Reach Clinic and a dry bank 24–40 m east of the Reach Harbor centre with water within 400 m south. The ground comes from rooms and streets, which the layout repairs moved. | Print the height profile along the three x offsets at the current layout, then pick the site from the real shore. Don't loosen the depth or slope checks. |
+| `inventory::tests::a_workplace_tool_handover_return_and_wear_reconcile` | The net stays at 180. `harvest` uses the net only when the bonus actually raises the catch (`kg > base_kg`). An ecology clamp, full storage, a sea closure, or a lower-serial net that `best_tool` prefers would each leave it unworn. | Print the harvest event at `complete_work`. It names the tool used, or shows that no catch was taken. |
+| `supply::tests::the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape` | The Bay cabinet fell from 3 to 1 in the reservation hour. A second lamp left the same hour. | Find the other event that took a lamp from the cabinet between m3360 and m3420. |
+| `supply::tests::default_island_roadside_recovery` | Seed 26's salt went by utility cart, and no truck ran within 5 days. | Check freight vehicle choice for the intended truck order. |
+| `tests::month`, `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` | The Reach peak hunger was 738, with 516 unmet meals. Owned by job `follow-bf63e274661e-trace-the-15-resident-month`. | Use the hunger diagnostic `42 30 15`. |
+| `harbor_news::hearing_about_the_grounded_skiff_changes_the_listeners_choice`, `harbor_story::harbor_news_scene_runs_from_the_report_to_the_repair_and_back_to_the_fault` | Both cover the same skiff repair choice, which never wins. | Trace the listener's offers at the decision minute. |
+| `social::favor_contrast_changes_the_residents_choice` | With and without the favor, Hal Rice scores Talk at 137. The favor no longer changes the result. | Compare the Personal offer's score with the favor applied. |
+| `lights::night_capture_has_working_lights_near_town_centre` | 4 street lights and 1 public porch were in frame. | Check which porches the camera sees and which feeders power them. |
+| `panel::seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff` | Mabel Sorn carried the lamp instead of Rafe Oyelaran. | Trace carrier availability at the reservation minute before changing the caption test. |
+
 ## Batch `4a34048ecc31`
 
 Validation finished with 17 failures. The run stayed red after that, and later
