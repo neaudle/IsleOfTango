@@ -170,52 +170,82 @@ pub(crate) fn report_of(e: &Event, events: &[Event]) -> Option<u64> {
         .map(|r| r.id)
 }
 
+/// Run the staged report through the listener's normal choices and repair.
+pub(crate) fn mended_scene() -> Option<(sim_core::Sim, u64)> {
+    let (mut sim, report) = sim_core::Sim::harbor_news_scene();
+    let deadline = sim.state().clock.now + 1440;
+    while sim.state().clock.now < deadline {
+        let now = sim.state().clock.now;
+        sim.advance(now + 1);
+        if sim
+            .state()
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.time >= now)
+            .any(|e| e.system == "vessel" && e.kind == "mend" && e.parents.contains(&report))
+        {
+            return Some((sim, report));
+        }
+    }
+    None
+}
+
+/// Keep the report and exact steps behind the latest mend in the frame.
+pub(crate) fn keep_recent_mend(events: &mut Vec<Event>, log: &std::collections::VecDeque<Event>) {
+    let Some(report) = events
+        .iter()
+        .filter(|e| e.system == "vessel" && e.kind == "mend" && !e.parents.is_empty())
+        .flat_map(|e| &e.parents)
+        .find_map(|id| log.iter().rev().find(|e| e.id == *id && links(e).is_some()))
+    else {
+        return;
+    };
+    let Some((fault, talk)) = links(report) else {
+        return;
+    };
+    let first = fault.min(talk).min(report.id);
+    for e in log.iter().rev().take_while(|e| e.id >= first) {
+        if belongs(e, report.id, Some(report)) && !events.iter().any(|old| old.id == e.id) {
+            events.push(e.clone());
+        }
+    }
+}
+
 #[test]
 fn harbor_news_scene_runs_from_the_report_to_the_repair_and_back_to_the_fault() {
-    // The grounded-skiff report the kernel test tells (harbor_news.rs). Boat
-    // assists and harbor crews clear most breakdowns before anyone tells a
-    // friend, so start from the constructed scene, then keep following the
-    // same IDs until the listener mends the skiff.
-    let (mut sim, report) = sim_core::Sim::harbor_news_scene();
-    let mut kept = vec![];
-    let deadline = sim.state().clock.now + 1440;
-    let mut cache = crate::bridge::FrameCache::default();
-    let mut mended = false;
-    while sim.state().clock.now < deadline {
-        // Read the frame as the preview does, so the fault must reach the
-        // story through the frame's own events.
-        let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut cache);
-        remember(&mut kept, &frame.events, report);
-        if find(&kept, report, Step::Mended).is_some() {
-            mended = true;
-            break;
-        }
-        let now = sim.state().clock.now;
-        sim.advance(now + 15);
-    }
-    assert!(mended, "the told report was not mended within a day");
+    let (sim, report) = mended_scene().expect("the told report was not mended within a day");
+    let frame =
+        crate::bridge::Frame::read_cached(&sim, 0, &mut crate::bridge::FrameCache::default());
+    let mut view = crate::View::default();
+    let inspected = crate::observer::open_mended_harbor_news(&mut view, &frame).unwrap();
+    assert_eq!(view.event, Some(report));
+    view.visit_event(inspected);
+    let kept = &view.story_events;
     let d = &sim.state().data;
-    let told = find(&kept, report, Step::Report).unwrap();
+    let told = find(kept, report, Step::Report).unwrap();
     let (fault, talk) = links(told).unwrap();
+    assert_eq!(view.event, Some(fault));
+    assert_eq!(view.event_back.last(), Some(&report));
     // Every step is the exact recorded event, joined by ID.
-    assert_eq!(find(&kept, report, Step::Fault).unwrap().id, fault);
-    assert_eq!(find(&kept, report, Step::Talk).unwrap().id, talk);
-    let choice = find(&kept, report, Step::Choice).unwrap();
+    assert_eq!(find(kept, report, Step::Fault).unwrap().id, fault);
+    assert_eq!(find(kept, report, Step::Talk).unwrap().id, talk);
+    let choice = find(kept, report, Step::Choice).unwrap();
     assert_eq!(Some(choice.actor), told.peer);
     for step in [Step::Choice, Step::Begun, Step::Mended] {
-        assert!(find(&kept, report, step).unwrap().parents.contains(&report));
+        assert!(find(kept, report, step).unwrap().parents.contains(&report));
     }
     // From any step, the story leads back to the same report.
     for step in Step::ALL {
         assert_eq!(
-            report_of(find(&kept, report, step).unwrap(), &kept),
+            report_of(find(kept, report, step).unwrap(), kept),
             Some(report),
             "{step:?}"
         );
     }
     let lines: Vec<_> = Step::ALL
         .iter()
-        .map(|&s| format!("{}: {}", s.label(), line(d, &kept, report, s)))
+        .map(|&s| format!("{}: {}", s.label(), line(d, kept, report, s)))
         .collect();
     let witness = &d.people[told.actor].name;
     let listener = &d.people[told.peer.unwrap()].name;

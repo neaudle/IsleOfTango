@@ -158,6 +158,7 @@ Capture flags (save a PNG under target/ and exit):
   --capture-table-game STAGE  table game turn or winner (target/room.png)
   --boat-assist              start from Tess’s seed-42 breakdown at South Shoals
   --boat-assist-control      use the same breakdown with no ready boats at the slip
+  --capture-harbor-story log|fault  Capture the mended skiff story or its original fault
   --harbor-news              Tess rows her broken skiff home and tells Ira at the Harbor
   --capture-news             the news feed with the auto-camera (target/news.png)
   --capture-return-visit news|venue

@@ -25,6 +25,23 @@ mod thread;
 pub(crate) mod watch_now;
 mod watchlist;
 
+/// Open the same News action used by the Harbor story button.
+pub(crate) fn open_mended_harbor_news(v: &mut View, f: &Frame) -> Option<u64> {
+    use crate::harbor_story::{Step, find};
+    let report = news::stories(&f.events)
+        .into_iter()
+        .find_map(|(section, e)| {
+            (section == news::Section::Highlights
+                && e.kind == "harbor account"
+                && Step::ALL
+                    .iter()
+                    .all(|&step| find(&f.events, e.id, step).is_some()))
+            .then_some(e.id)
+        })?;
+    crate::panel::open_harbor_story(v, f, report);
+    find(&v.story_events, report, Step::Fault).map(|e| e.id)
+}
+
 /// The news feed's headlines for these events, as the panel words them.
 #[cfg(test)]
 pub(crate) fn news_lines(d: &sim_core::Content, events: &[sim_core::Event]) -> Vec<String> {

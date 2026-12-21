@@ -2965,7 +2965,6 @@ fn harbor_story_view(ui: &mut egui::Ui, v: &mut View, feed: &Feed, report: u64) 
     ui.separator();
     ui.horizontal(|ui| {
         ui.strong("Harbor story");
-        ui.weak("what was seen, who was told, and what they chose to do");
         if ui.button("Close story").clicked() {
             v.story_report = None;
         }
@@ -3017,7 +3016,7 @@ fn events(ctx: &egui::Context, v: &mut View, feed: &Feed) {
     let f = &feed.view;
     egui::TopBottomPanel::bottom("events")
         .resizable(true)
-        .default_height(202.)
+        .default_height(if v.story_report.is_some() { 340. } else { 202. })
         .show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.strong(format!(

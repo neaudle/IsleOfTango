@@ -213,6 +213,7 @@ impl View {
 fn main() {
     frame_bench::mark_launch();
     let given: Vec<String> = std::env::args().skip(1).collect();
+    let harbor_story_capture = arg_after(&given, "--capture-harbor-story");
     let boat_scene = given.iter().find(|s| {
         matches!(
             s.as_str(),
@@ -252,7 +253,11 @@ fn main() {
     let availability_scene = arg_after(&given, "--service-availability");
     let seed = if let Some(launch) = &scenario_launch {
         launch.seed
-    } else if boat_scene.is_some() || crowd_scene.is_some() || availability_scene.is_some() {
+    } else if harbor_story_capture.is_some()
+        || boat_scene.is_some()
+        || crowd_scene.is_some()
+        || availability_scene.is_some()
+    {
         42
     } else if jetty_scene.is_some() || spindle_scene.is_some() {
         988
@@ -373,6 +378,13 @@ fn main() {
                 break;
             }
         }
+        Feed::from_ready(seed, sim, tales)
+    } else if harbor_story_capture.is_some() {
+        let (sim, _) = harbor_story::mended_scene().unwrap_or_else(|| {
+            eprintln!("The told skiff was not mended within a day");
+            std::process::exit(2);
+        });
+        let tales = chronicle::stories::TaleCache::new(&sim);
         Feed::from_ready(seed, sim, tales)
     } else if let Some(scene) = boat_scene {
         let sim = if scene == "--harbor-news" {
@@ -1928,6 +1940,37 @@ fn capture(
             println!("event {system}/{kind} x{n}");
         }
         exit.write(AppExit::Success);
+    }
+    if let Some(stage) = arg_after(&args, "--capture-harbor-story") {
+        if *frame == 1 {
+            v.harbor();
+            watch.news = true;
+        }
+        if *frame == 30 {
+            let Some(fault) = observer::open_mended_harbor_news(&mut v, &feed.view) else {
+                eprintln!("Village News has no complete Harbor story");
+                exit.write(AppExit::error());
+                return;
+            };
+            watch.news = false;
+            match stage {
+                "log" => {}
+                "fault" => v.visit_event(fault),
+                _ => {
+                    eprintln!("Unknown Harbor story capture: {stage}");
+                    exit.write(AppExit::error());
+                    return;
+                }
+            }
+        }
+        if *frame == 60 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/harbor-story.png"));
+        }
+        if *frame == 90 {
+            exit.write(AppExit::Success);
+        }
     }
     // `--capture-news` opens the news feed with the auto-camera on and shoots it.
     if args.iter().any(|s| s == "--capture-news") {

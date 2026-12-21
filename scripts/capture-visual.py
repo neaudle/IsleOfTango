@@ -109,6 +109,8 @@ SCENES = {
     "return-visit-news": (42, 0, ["--capture-return-visit", "news", "--capture-news"], "news.png"),
     "return-visit-venue": (42, 0, ["--capture-return-visit", "venue", "--capture-news"], "news.png"),
     "harbor-news": (42, 5100, ["--harbor-news", "--capture-news"], "news.png"),
+    "harbor-story-log": (42, 0, ["--capture-harbor-story", "log"], "harbor-story.png"),
+    "harbor-story-fault": (42, 0, ["--capture-harbor-story", "fault"], "harbor-story.png"),
     "news-follow-max": (42, 5100, ["--capture-news", "--news-max"], "news.png"),
     # News at Max with two residents and a room pinned in the open watchlist.
     "news-watchlist-max": (42, 5100, ["--capture-news", "--news-max", "--watchlist"], "news.png"),

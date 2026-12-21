@@ -463,6 +463,7 @@ impl Frame {
                 }
             }
         }
+        crate::harbor_story::keep_recent_mend(&mut events, &s.state().events);
         // An invitation and the first welcome behind it are usually days
         // older than the return visit, beyond the whole event log; the sim
         // pins them while the exchange is open or recent.
