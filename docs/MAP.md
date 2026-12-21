@@ -12,7 +12,7 @@ Pick the kind of change you're making. Open the first file listed, then run the 
 ## 1. A resident's choice or the simulation state
 
 - **Start:** open the one file under `sim_core/src/decide/` for the kind of choice. Providers offer things the resident could do; biases make an option more or less appealing. Change an existing one if it fits.
-  - [`decide/company.rs`](../crates/sim_core/src/decide/company.rs): people. Favours returned, calling on a friend, who to talk to (a favour owed raises a partner's worth), and the `Bonds` and `Standing` biases.
+  - [`decide/company.rs`](../crates/sim_core/src/decide/company.rs): people. Favours returned, calling on a friend, who to talk to (a favour owed raises a partner's worth), and the `Bonds` and `Standing` biases. `NeighbourlyCall` sends a free Icon to the door of a household that is going without, to introduce a neighbour with a spare ([`neighbourly.rs`](../crates/sim_core/src/neighbourly.rs)).
   - [`decide/body.rs`](../crates/sim_core/src/decide/body.rs): sleep, meals at home or the counter, rest. [`decide/work.rs`](../crates/sim_core/src/decide/work.rs): shifts, hauling, mending a tool.
   - [`decide/leisure.rs`](../crates/sim_core/src/decide/leisure.rs): the hall, pastimes, games, the feast. [`decide/outings.rs`](../crates/sim_core/src/decide/outings.rs): errands. [`decide/housework.rs`](../crates/sim_core/src/decide/housework.rs): chores.
   - [`decide/weather.rs`](../crates/sim_core/src/decide/weather.rs), [`decide/wildlife.rs`](../crates/sim_core/src/decide/wildlife.rs), [`decide/wash.rs`](../crates/sim_core/src/decide/wash.rs): storms, wild stocks, the wash house.

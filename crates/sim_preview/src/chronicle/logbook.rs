@@ -563,6 +563,29 @@ impl Reader {
                 row.peer = Some(*second);
                 Category::Goods
             }
+            Payload::NeighbourlyCall {
+                member,
+                neighbour: Some(n),
+                take: Some(take),
+                accepted,
+                ..
+            } => {
+                row.text = format!(
+                    "At {}, {} told {} that {} had {} spare{}.",
+                    room(e.room),
+                    d.people[e.actor].name,
+                    d.people[*member].name,
+                    d.people[*n].name,
+                    d.items[*take].name.to_lowercase(),
+                    if *accepted {
+                        " and put them in touch"
+                    } else {
+                        "; they said they would manage"
+                    }
+                );
+                row.peer = Some(*member);
+                Category::Goods
+            }
             Payload::Item { item, .. } if e.kind == "handover" => {
                 let giver = e.peer?;
                 row.text = format!(

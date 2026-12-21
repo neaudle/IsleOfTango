@@ -54,6 +54,12 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
                 }
                 Some(sim_core::ecology::HUNT) => return format!("take the licensed hunt {at}"),
                 Some(sim_core::ecology::RETURN) => return "bring the hare home for supper".into(),
+                Some(sim_core::NEIGHBOURLY_CALL) => {
+                    return match peer {
+                        Some(n) => format!("call at {n}'s door with a neighbour's name"),
+                        None => format!("call at a door {at}"),
+                    };
+                }
                 _ => {}
             }
             if let Some(e) = o.errand.and_then(|k| d.errands.get(k)) {

@@ -31,6 +31,8 @@ mod lending;
 mod pottering;
 mod shopping;
 
+pub(crate) use shopping::KEPT_STORES;
+
 /// Minutes after which an unfinished task is given up.
 pub(crate) const STALE: u64 = 480;
 /// Latest minute of the day a chore can end.

@@ -201,6 +201,17 @@ pub enum Payload {
         first_item: Id,
         second_item: Id,
     },
+    /// An Icon at a household's door offering to put `member` in touch with
+    /// `neighbour`, who has `take` spare and could use `give`
+    /// (`neighbourly.rs`). No neighbour when nobody was in or the need had
+    /// passed; `accepted` is false when the member declined.
+    NeighbourlyCall {
+        member: Id,
+        neighbour: Option<Id>,
+        give: Option<Id>,
+        take: Option<Id>,
+        accepted: bool,
+    },
     Wage {
         amount: u64,
     },

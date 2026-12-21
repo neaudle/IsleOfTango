@@ -32,7 +32,7 @@ mod wildlife;
 mod work;
 
 use body::{Body, Repose};
-use company::{Bonds, Company, Standing, VisitToMakeAmends};
+use company::{Bonds, Company, NeighbourlyCall, Standing, VisitToMakeAmends};
 use housework::Chores;
 use leanings::{Agenda, Commitment, Lore, Memory, Temperament, Urgency, carries_on, is_step};
 use leisure::{
@@ -188,6 +188,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Festival,
     &Sightseeing,
     &Company,
+    &NeighbourlyCall,
     &company::RomanceCompany,
     &VisitToMakeAmends,
     &Errands,

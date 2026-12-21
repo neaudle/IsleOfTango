@@ -88,6 +88,36 @@ impl Provider for Company {
     }
 }
 
+/// An Icon on a free turn walks to the door of a household it has heard
+/// is going without and offers to introduce a neighbour with a spare
+/// (`neighbourly.rs`). On duty turns the shift's worth wins; between them
+/// it outweighs idling or a passing chat for an Icon with a sense of
+/// community.
+pub(super) struct NeighbourlyCall;
+impl Provider for NeighbourlyCall {
+    fn name(&self) -> &'static str {
+        crate::neighbourly::NEIGHBOURLY_CALL
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if cx.p.machine.is_none() || !(9..19).contains(&cx.hour) {
+            return;
+        }
+        let Some((intro, walk)) = sim.neighbourly_call_for(cx.i) else {
+            return;
+        };
+        out.add_walked(
+            Need::Company,
+            Personal,
+            intro.doorstep,
+            100 + cx.p.community / 3,
+            Some(intro.member),
+            "walk to their door",
+            (walk / 4) as i32,
+        );
+    }
+}
+
 /// A personal invitation competes with the resident's ordinary free-time choices.
 pub(super) struct RomanceCompany;
 

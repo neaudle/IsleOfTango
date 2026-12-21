@@ -84,6 +84,7 @@ impl Sim {
             agenda_since: 0,
             money: data.opening_purse(p),
             pay_accrued: 0,
+            neighbourly_call: None,
             practice,
             efficacy,
             interest,

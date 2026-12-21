@@ -49,7 +49,7 @@ impl Sim {
 
     /// The swap this resident's household could make with one neighbouring
     /// household, if both sides want what the other has spare.
-    fn swap_with(&self, i: Id, their_home: Id, cash_tight: bool) -> Option<(Id, Id)> {
+    pub(crate) fn swap_with(&self, i: Id, their_home: Id, cash_tight: bool) -> Option<(Id, Id)> {
         let home = self.s.data.people[i].home;
         if their_home == home {
             return None;
@@ -114,7 +114,7 @@ impl Sim {
 
     /// At the neighbour's door with a spare from home: if someone is in and
     /// the swap still suits both kitchens, the goods change hands.
-    pub(super) fn swap_at_door(&mut self, i: Id, k: Id, peer: Option<Id>) {
+    pub(crate) fn swap_at_door(&mut self, i: Id, k: Id, peer: Option<Id>) {
         let here = self.get(i).room;
         let now = self.s.clock.now;
         let me = self.s.data.people[i].name.clone();
@@ -176,10 +176,21 @@ impl Sim {
         } else {
             format!("with {money} in hand, clearing a surplus")
         };
-        let note = format!(
+        // An Icon's introduction to this household is the swap's cause
+        // (`neighbourly.rs`); the resident remembers it.
+        let introduced = self.get(i).memories.iter().rev().find_map(|&(id, _)| {
+            let e = self.s.event(id)?;
+            matches!(e.payload, Payload::NeighbourlyCall { neighbour: Some(n), accepted: true, .. }
+                if self.s.data.people[n].home == their_home)
+            .then_some((id, e.actor))
+        });
+        let mut note = format!(
             "{me}, {why}, swapped a spare {gave} for {}'s {got} at {}",
             self.s.data.people[m].name, self.s.data.rooms[their_home].name
         );
+        if let Some((_, icon)) = introduced {
+            note += &format!(", as {} had suggested", self.s.data.people[icon].name);
+        }
         let id = self.log(
             i,
             "economy",
@@ -192,7 +203,7 @@ impl Sim {
                 first_item: give,
                 second_item: take,
             },
-            vec![],
+            introduced.map(|(id, _)| id).into_iter().collect(),
         );
         self.remember(i, id, note.clone());
         self.remember(m, id, note);
