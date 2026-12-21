@@ -360,6 +360,12 @@ impl Folder {
         }
         for event in sim.state().events.iter().filter(|e| e.id >= next) {
             let i = event.actor;
+            // Tourists are appended after the resident roster. Their events
+            // still advance the cursor but do not enter resident diagnostics.
+            let residents = self.home.len();
+            if i >= residents {
+                continue;
+            }
             let focused = self.focus == Some(i);
             if event.kind == "failed" {
                 if focused {
@@ -385,6 +391,7 @@ impl Folder {
                 if let Payload::Chore {
                     with: Some(peer), ..
                 } = event.payload
+                    && peer < residents
                 {
                     self.partners[i].insert(peer);
                     self.partners[peer].insert(i);
@@ -392,7 +399,7 @@ impl Folder {
                 match event.kind.as_str() {
                     "accepted" => {
                         self.social.interrupted += 1;
-                        if let Some(peer) = event.peer {
+                        if let Some(peer) = event.peer.filter(|&peer| peer < residents) {
                             self.partners[i].insert(peer);
                             self.partners[peer].insert(i);
                         }
