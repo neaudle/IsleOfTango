@@ -168,12 +168,10 @@ SCENES = {
     "work-tools-hall-yard": (42, 0, ["--capture-room", "reach-hall-yard"], "room.png"),
     "work-tools-reach-harbour": (42, 0, ["--capture-room", "reach-harbor"], "room.png"),
     "work-tools-bay-ferry": (42, 0, ["--capture-room", "bay-ferry"], "room.png"),
-    # The Reach hall yard (content/rooms, key reach-hall-yard, at 260, 430)
-    # on day 3 at 13:00 and again at 15:30: hands working the beds with the
-    # garden fork or pushing the wheel barrow, the tool changing with the duty
-    # (crates/sim_preview/src/work_tools.rs `hold`).
-    "hall-yard-tools": (42, 5100, ["--capture-town", "260", "430", "60"], "town.png"),
-    "hall-yard-tools-later": (42, 5250, ["--capture-town", "260", "430", "60"], "town.png"),
+    # Find ordinary yard duties in the seed, then frame the same fork worker
+    # after they switch to the barrow.
+    "hall-yard-tools": (42, 0, ["--capture-hall-yard-tools", "pair"], "resident.png"),
+    "hall-yard-tools-later": (42, 0, ["--capture-hall-yard-tools", "later"], "resident.png"),
     "house": (42, 5100, ["--capture-building", "home", "3", "110", "0.7"], "town.png"),
     # The same home as `house`, close enough (span under 45) that the preview
     # hides the roof, so the furniture inside shows.
@@ -489,6 +487,14 @@ def main():
                                if line.startswith(prefix)), None)
                 if sample is None:
                     verdict = "FAIL (missing lamp fog capture metadata)"
+                else:
+                    metadata.update(json.loads(sample))
+            if "--capture-hall-yard-tools" in extra:
+                prefix = "Hall yard capture "
+                sample = next((line[len(prefix):] for line in r.stdout.splitlines()
+                               if line.startswith(prefix)), None)
+                if sample is None:
+                    verdict = "FAIL (missing hall yard capture metadata)"
                 else:
                     metadata.update(json.loads(sample))
             if sequence:

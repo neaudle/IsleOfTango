@@ -146,6 +146,7 @@ Capture flags (save a PNG under target/ and exit):
     --behind                 with --close, look from behind the resident
     --sequence               save a frame every 12 (target/seq-NNN.png)
     --sequence-speed N       use N× speed for that capture (default 20)
+  --capture-hall-yard-tools pair|later  find active yard duties in the seed (target/resident.png)
   --capture-harbor           the harbour (target/harbor.png)
   --capture-roads            top-down road map (target/roads.png)
   --capture-chart            the island chart (target/chart.png)

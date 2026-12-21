@@ -858,6 +858,14 @@ fn main() {
             serde_json::json!({"minute": minute, "arm": arm, "ferry_delay": delay})
         );
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(stage) = arg_after(&given, "--capture-hall-yard-tools") {
+        let Some((sim, shot)) = work_tools::hall_yard_capture(seed, stage) else {
+            eprintln!("No hall yard tool capture for {stage} in the first 14 days of seed {seed}");
+            std::process::exit(1);
+        };
+        let minute = sim.state().clock.now;
+        app.insert_resource(shot);
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-wash-water") {
         let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
         let minute = (1..=14 * 1440).find(|&minute| {
@@ -1391,8 +1399,12 @@ fn capture(
     mut exit: MessageWriter<AppExit>,
     feed: Res<Feed>,
     socks: Query<&Transform, With<landmark::Windsock>>,
-    falls_sites: Option<Res<falls::Sites>>,
+    sites: (
+        Option<Res<falls::Sites>>,
+        Option<Res<work_tools::HallYardShot>>,
+    ),
 ) {
+    let (falls_sites, yard_shot) = sites;
     let args: Vec<String> = std::env::args().collect();
     *frame += 1;
     // The world is already at the requested minute when the app starts (`Feed::at`
@@ -1704,6 +1716,52 @@ fn capture(
                 "Cast proof: {} at minute {}, pose {:?}",
                 feed.data.people[id].name, feed.view.minute, feed.view.poses[id].act
             );
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
+
+    if let Some(shot) = yard_shot {
+        if *frame == 1 {
+            let mut positions = Vec::new();
+            let mut workers = Vec::new();
+            for &(i, item) in &shot.workers {
+                let (position, _, walking) = sample_pose(&feed, i);
+                let pose = &feed.view.poses[i];
+                if pose.work_tool != Some(item) || pose.bench.is_some() || walking {
+                    eprintln!(
+                        "Hall yard capture lost the tool or work pose for {}",
+                        feed.data.people[i].name
+                    );
+                    exit.write(AppExit::error());
+                    return;
+                }
+                workers.push(serde_json::json!({
+                    "resident": feed.data.people[i].name,
+                    "item": feed.data.items[item].key,
+                }));
+                positions.push(position);
+            }
+            println!(
+                "Hall yard capture {}",
+                serde_json::json!({"minute": feed.view.minute, "workers": workers})
+            );
+            let first = positions[0];
+            let last = positions[positions.len() - 1];
+            v.aim = first.lerp(last, 0.5) + Vec3::Y * 0.8;
+            v.focus = v.aim;
+            v.span = (first.distance(last) * 1.8 + 5.).max(7.);
+            v.zoom = v.span;
+            v.tilt = 0.42;
+            v.floor = usize::from(first.y > 1.);
+            v.roofs = false;
+        }
+        if *frame == 35 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/resident.png"));
+        }
+        if *frame == 65 {
             exit.write(AppExit::Success);
         }
         return;
