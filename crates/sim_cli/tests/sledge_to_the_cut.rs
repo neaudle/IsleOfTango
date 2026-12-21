@@ -1,4 +1,4 @@
-use sim_core::{Event, Payload, Place, Sim, SledgeRefit, VILLAGE};
+use sim_core::{Event, Owner, Payload, Place, Sim, SledgeRefit, VILLAGE};
 
 /// The refitted hand sledge goes back to work: a Reach hand signs it out of
 /// the workshop tool cabinet, cuts basalt with it at the Cut, and hangs it
@@ -155,9 +155,11 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
         recent_work(trace.iter(), returned.id)
     );
     assert_eq!(returned.room, sim.state().data.people[worker].job);
-    // It went back into the workshop's own tool stock: the cabinet, or the
-    // workshop floor beside it when the cabinet was full.
-    let work = sim.state().data.people[worker].job;
+    assert!(
+        returned
+            .detail
+            .contains("back in the Workshop tool cabinet")
+    );
     let Payload::ToolCheckout { thing, .. } = returned.payload else {
         unreachable!()
     };
@@ -170,10 +172,8 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
                 | Payload::ToolCheckout { thing, .. } if thing == serial)
     });
     assert!(
-        later
-            || matches!(home.place, Place::Stored(c) if c == cabinet)
-            || home.place == Place::Room(work),
-        "the sledge is back in the workshop: {:?}",
+        later || matches!(home.place, Place::Stored(c) if c == cabinet),
+        "the sledge is back in the cabinet: {:?}",
         home.place
     );
     if !later {
@@ -193,4 +193,60 @@ fn recent_work<'a>(
         .collect();
     recent.reverse();
     recent
+}
+
+#[test]
+fn workshop_tools_return_to_the_cabinet_over_ten_days() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let (cabinet, storage) = sim
+        .state()
+        .data
+        .containers
+        .iter()
+        .enumerate()
+        .find(|(_, storage)| storage.key == "reach-tool-cabinet")
+        .unwrap();
+    let workshop = storage.room.unwrap();
+    let mut seen = 0;
+    let mut returns = 0;
+    while sim.state().clock.now < 10 * 1440 {
+        sim.advance(sim.state().clock.now + 10);
+        for event in sim
+            .state()
+            .events
+            .iter()
+            .skip_while(|event| event.id <= seen)
+        {
+            match event.payload {
+                Payload::Object {
+                    item: Some(item),
+                    from: Place::Carried(_),
+                    to,
+                    owner: Owner::Workplace(room),
+                    ..
+                } if room == workshop
+                    && sim.state().data.items[item].work_room == Some(workshop) =>
+                {
+                    assert_ne!(to, Place::Room(workshop), "{}", event.detail);
+                    returns += usize::from(to == Place::Stored(cabinet));
+                }
+                Payload::ToolCheckout { .. }
+                    if event.kind == "return" && event.room == workshop =>
+                {
+                    assert!(
+                        event.detail.contains("back in the Workshop tool cabinet"),
+                        "{}",
+                        event.detail
+                    );
+                    returns += 1;
+                }
+                _ => {}
+            }
+        }
+        seen = sim.state().stats.events;
+    }
+    assert!(
+        returns > 0,
+        "the ordinary run must exercise workshop tool returns"
+    );
 }

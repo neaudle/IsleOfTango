@@ -1,5 +1,5 @@
 key = "reach-tool-cabinet"
 name = "Workshop tool cabinet"
 category = "storage"
-capacity = 12
+capacity = 20
 location = "reach-workshop"
