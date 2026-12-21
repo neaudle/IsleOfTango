@@ -1,17 +1,13 @@
 use super::*;
-use crate::tests::{hang, relocate, remove_tools, room, stored_count, stored_uses};
+use crate::tests::{
+    hang, relocate, remove_tools, room, sail_to_fishing_ground, stored_count, stored_uses,
+};
 fn clear_stored_tools(sim: &mut Sim) {
     remove_tools(sim);
 }
 
 fn fish_offshore(sim: &mut Sim, crew: Id, resource: Id) -> Id {
-    let water = sim.s.data.resources[resource].field.unwrap();
-    let harbor = sim.s.data.rooms[water].parent;
-    relocate(sim, crew, harbor);
-    sim.board(crew, harbor, false)
-        .expect("a ready fishing boat");
-    relocate(sim, crew, water);
-    sim.arrive_by_boat(crew, water, 1);
+    let (_, harbor) = sail_to_fishing_ground(sim, crew, resource);
     sim.harvest(crew, sim.s.data.resources[resource].work);
     harbor
 }
@@ -401,11 +397,8 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
     let expected_harvest = sim.s.data.resources[fish]
         .take
         .saturating_add(sim.s.data.items[item].harvest_bonus);
-    sim.harvest(worker, workplace);
-    assert_eq!(
-        sim.s.stock[service],
-        stock_before_harvest + expected_harvest
-    );
+    let harbor = fish_offshore(&mut sim, worker, fish);
+    assert_eq!(sim.s.stock[service], stock_before_harvest);
     assert_eq!(stored_count(&sim, container, item), 0);
     assert_eq!(stored_uses(&sim, container, item), 0);
     assert!(matches!(
@@ -416,6 +409,11 @@ fn workplace_recipe_consumes_materials_and_stores_a_durable_tool() {
             ..
         } if *used_item == item
     ));
+    dock_with_catch(&mut sim, worker, harbor);
+    assert_eq!(
+        sim.s.stock[service],
+        stock_before_harvest + expected_harvest
+    );
     assert!(sim.recipe_ready(&recipe));
     assert!(sim.craft_at(worker, workplace));
     assert_eq!(sim.s.stats.crafted, 2);

@@ -581,9 +581,8 @@ mod tests {
             .data
             .resources
             .iter()
-            .find(|r| r.key == "groundfish")
+            .position(|r| r.key == "groundfish")
             .unwrap();
-        let field = fish.field.unwrap();
 
         // Choose a morning when Finn accepts Ari's offer. Both can stay at
         // the cabinet until the exchange has been recorded.
@@ -616,7 +615,8 @@ mod tests {
         assert_eq!(sim.thing(serial).unwrap().place, Place::Stored(cabinet));
         ledger.observe(&sim);
 
-        sim.complete_work(worker, field);
+        let (water, _) = crate::tests::sail_to_fishing_ground(&mut sim, worker, fish);
+        sim.complete_work(worker, water);
         assert_eq!(sim.thing(serial).unwrap().left, 179);
         ledger.observe(&sim);
         ledger.check(&sim, true);

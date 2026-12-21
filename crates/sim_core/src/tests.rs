@@ -599,3 +599,14 @@ fn hub_residents_visit_the_small_settlements() {
         "Bay residents should visit both small settlements"
     );
 }
+
+pub(super) fn sail_to_fishing_ground(sim: &mut Sim, crew: Id, resource: Id) -> (Id, Id) {
+    let water = sim.s.data.resources[resource].field.unwrap();
+    let harbor = sim.s.data.rooms[water].parent;
+    relocate(sim, crew, harbor);
+    sim.board(crew, harbor, false)
+        .expect("a ready fishing boat");
+    relocate(sim, crew, water);
+    sim.arrive_by_boat(crew, water, 1);
+    (water, harbor)
+}
