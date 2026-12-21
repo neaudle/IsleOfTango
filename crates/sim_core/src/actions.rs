@@ -1008,6 +1008,14 @@ impl Sim {
             }
             return;
         }
+        if plan.act == Personal
+            && plan
+                .why
+                .as_ref()
+                .is_some_and(|why| why.provider == swimming::OFFER)
+        {
+            return self.start_swim(i, here);
+        }
         if self.finish_lost_thanks(i, &plan) {
             return;
         }

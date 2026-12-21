@@ -1497,6 +1497,7 @@ pub fn panel(
                 })
             })
         });
+        let swim_caption = a.swim.map(|swim| swim.phase.caption());
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
         let water_caption = f.wash_house.and_then(|wash| {
             let water = wash.water.filter(|w| w.keeper == Some(i))?;
@@ -1508,9 +1509,14 @@ pub fn panel(
                 None
             }
         });
-        if let Some(status) = assist.as_deref().or(clinic_caption).or(water_caption)
+        if let Some(status) = assist
+            .as_deref()
+            .or(swim_caption)
+            .or(clinic_caption)
+            .or(water_caption)
             && !overlays[2]
-            && (v.span < 120. || (water_caption.is_some() && v.span <= 220.))
+            && (v.span < 120.
+                || ((water_caption.is_some() || swim_caption.is_some()) && v.span <= 220.))
             && painter.clip_rect().contains(c)
         {
             label(

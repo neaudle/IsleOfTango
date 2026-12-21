@@ -24,6 +24,7 @@ pub enum Cmd {
     Life(Id),
 }
 pub struct Pose {
+    pub swim: Option<sim_core::swimming::Swim>,
     pub road_patch: Option<sim_core::RoadPatchView>,
     pub clinic: Option<sim_core::ClinicRole>,
     pub wildwatch: Option<usize>,
@@ -549,6 +550,7 @@ impl Frame {
                 let potluck_portions = s.potluck_portions(p.id);
                 let road_patch = s.road_patch_view(p.id);
                 Pose {
+                    swim: a.swim,
                     road_patch,
                     clinic: s.clinic_role(p.id),
                     hunt: s.hunt_stage(p.id),

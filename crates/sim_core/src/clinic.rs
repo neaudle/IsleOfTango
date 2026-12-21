@@ -245,6 +245,21 @@ impl Sim {
         );
     }
 
+    pub(super) fn clinic_after_swim(&mut self, i: Id, rescue: u64) {
+        let now = self.s.clock.now;
+        self.open_clinic_case(i, now);
+        self.s.clinic.cases.get_mut(&i).unwrap().last_event = Some(rescue);
+        self.clinic_note(
+            i,
+            "shore transfer",
+            None,
+            "needs a visit to Reach Clinic after getting back ashore.".into(),
+        );
+        if !(OPEN..=CLOSE - CONSULT).contains(&(now % DAY)) {
+            self.defer_clinic_case(i, "the clinic cannot take another patient now");
+        }
+    }
+
     fn clinic_walk(&mut self, i: Id, to: Id, act: Act) {
         self.run_plan(
             i,

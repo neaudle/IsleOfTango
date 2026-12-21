@@ -333,6 +333,7 @@ impl Sim {
             wildlife_habitats: Default::default(),
             fetch,
             clinic_nurse: Self::clinic_nurse(&s.data),
+            swim_venue: swimming::venue(s.seed, &s.data, Self::clinic_nurse(&s.data)),
             service_line: transport::Line::new(&s.data),
             surge_site: surge::SurgeSite::new(&s.data),
             field_venue: field_game::venue(&s.data),

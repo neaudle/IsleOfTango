@@ -8,6 +8,7 @@ mod boat_assist;
 mod bootstrap;
 mod cart_assembly;
 mod construction;
+pub mod swimming;
 pub use construction::{BuildStage, CONSTRUCTION_START, ConstructionView};
 pub mod causes;
 pub use cart_assembly::{COMMISSION_NAME, CartFreight};
@@ -181,6 +182,7 @@ pub struct Sim {
     /// Regional roads derived from relief; rebuilt on restore, never saved.
     network: std::sync::Arc<geography::network::RoadNetwork>,
     clinic_nurse: Option<Id>,
+    swim_venue: Option<(Id, swimming::SwimSpot)>,
     service_line: Option<transport::Line>,
     surge_site: Option<surge::SurgeSite>,
     table_venue: Option<Id>,
@@ -360,6 +362,7 @@ impl Sim {
             self.settle_power(previous);
             self.settle_wastewater();
             let mut batch = batch;
+            batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_swim(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
             for &i in &batch {
                 if self.get(i).started_talk {

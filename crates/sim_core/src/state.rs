@@ -649,6 +649,10 @@ impl CounterWait {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swim: Option<crate::swimming::Swim>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_swim_day: Option<Minute>,
     /// The umbrella opened for the current walk, if it is still in hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) open_umbrella: Option<u32>,

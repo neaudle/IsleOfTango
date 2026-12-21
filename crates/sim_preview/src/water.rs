@@ -11,7 +11,7 @@ use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 
 /// Sea level just under the datum, as in `terrain::build`.
-pub const LEVEL: f32 = -3.2;
+pub const LEVEL: f32 = sim_core::geography::ground::SEA_LEVEL as f32;
 const CELL: f64 = 40.;
 /// Only quads with land (or shallows) near them get their own vertices; open
 /// water uses the slab.

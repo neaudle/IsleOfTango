@@ -298,6 +298,8 @@ fn stories_for(
             ("wash house", _) => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
+            (sim_core::swimming::OFFER, "entered") => Local,
+            (sim_core::swimming::OFFER, _) | ("clinic", "shore transfer") => Highlights,
             ("lost" | "harbor-help" | "boat-assist", _)
             | ("resources", "landed catch" | "could not launch") => Highlights,
             ("social", "quarrel" | "feud" | "care" | "stranded")
@@ -457,6 +459,7 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
             _,
             _,
         )
+        | (sim_core::swimming::OFFER | "clinic", _, _)
         | ("resources", "landed catch" | "could not launch", _)
         | ("nature", "observed" | "missed sighting", _)
         | ("weather", "ferry outlook", _)

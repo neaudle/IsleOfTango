@@ -2975,6 +2975,29 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
+    if let Some(swim) = a.swim {
+        use sim_core::swimming::SwimPhase;
+        let exit = world(swim.spot.exit);
+        let water = world(swim.spot.water);
+        let t = progress(f, a) as f32;
+        let (fraction, south, separation) = match swim.phase {
+            SwimPhase::Out => (t, true, 0.),
+            SwimPhase::Back | SwimPhase::Recover => (1. - t, false, 0.),
+            SwimPhase::Distress => (1., false, 0.),
+            SwimPhase::Rescue => ((2. - 2. * t).min(1.), false, 0.),
+            SwimPhase::Helping => (1. - (2. * t - 1.).abs(), t < 0.5, 1.3),
+        };
+        let mut at = exit.lerp(water, fraction) + Vec3::X * separation;
+        let ground = terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32;
+        let bob = (f.visual_time() as f32 * 3.).sin() * 0.13;
+        at.y = ground.max(water.y - 0.55 + bob);
+        let heading = if south {
+            std::f64::consts::FRAC_PI_2
+        } else {
+            -std::f64::consts::FRAC_PI_2
+        };
+        return (at, Some(heading), ground > water.y);
+    }
     if let Some((point, heading, walking)) = a
         .road_patch
         .and_then(|patch| patch.pose(d, a.room, progress(f, a)))
@@ -3318,6 +3341,7 @@ fn animate(
             .map(|_| 1.)
             .or_else(|| dining_settle(&feed, a));
         let (pitch, h) = match a.act {
+            _ if a.swim.is_some() && !walking => (1.1, 0.45),
             _ if walk.1[i].running => (0.26, walk.1[i].flight()),
             _ if a.exercise.is_some() => {
                 let bend = activity::squat(now, a.start);
@@ -3394,6 +3418,7 @@ fn animate(
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
+            _ if a.swim.is_some() => (now * 3. + l.1 * std::f32::consts::PI).sin() * 0.3,
             _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,
             _ => 0.,

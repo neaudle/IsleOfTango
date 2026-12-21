@@ -70,6 +70,7 @@ pub enum ChoreStage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Payload {
+    ShoreSwim,
     GridPower {
         site: Id,
         serving: bool,

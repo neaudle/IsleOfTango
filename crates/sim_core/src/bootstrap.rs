@@ -61,6 +61,8 @@ impl Sim {
             interest[domain] += 500;
         }
         Agent {
+            swim: None,
+            last_swim_day: None,
             open_umbrella: None,
             road_patch: None,
             crowd_wait: None,

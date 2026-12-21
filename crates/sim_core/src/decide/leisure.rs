@@ -97,6 +97,20 @@ impl Provider for Leisure {
     }
 }
 
+pub(super) struct Swim;
+
+impl Provider for Swim {
+    fn name(&self) -> &'static str {
+        swimming::OFFER
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some(room) = sim.swim_offer(cx.i) {
+            out.add(Need::Play, Personal, room, 115 + cx.noise + cx.a.mood, None);
+        }
+    }
+}
+
 pub(super) struct ExerciseBreak;
 impl Provider for ExerciseBreak {
     fn name(&self) -> &'static str {

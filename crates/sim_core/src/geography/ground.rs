@@ -12,6 +12,8 @@ use std::collections::BTreeMap;
 
 /// Distance over which the relief rises from a foundation to its natural height.
 pub const BLEND: f64 = 300.;
+/// Mean water plane used by the coast and its rendered shoreline.
+pub const SEA_LEVEL: f64 = -3.2;
 /// Beyond this distance from any foundation the ground is wholly natural.
 pub const REACH: f64 = 600.;
 const BUCKET: f64 = REACH;
