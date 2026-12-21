@@ -16,7 +16,7 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use bevy::prelude::*;
-use sim_core::{Act, Content, Id, Payload, Sim};
+use sim_core::{Act, Content, Id, Leg, Payload, Sim};
 
 use crate::{
     Feed,
@@ -39,8 +39,6 @@ struct Spec {
     room: &'static str,
     /// The duty that puts a resident at the station.
     duty: &'static str,
-    /// A second duty in the same room whose hands carry the staged material.
-    carry: Option<&'static str>,
     input: &'static str,
 }
 
@@ -49,14 +47,12 @@ const SPECS: [Spec; 2] = [
         trade: Trade::CableStand,
         room: "reach-relay-yard",
         duty: "reach-relay-yard-splice",
-        carry: Some("reach-relay-yard-drums"),
         input: "salvaged-cable",
     },
     Spec {
         trade: Trade::NetLoft,
         room: "reach-cooperative",
         duty: "reach-cooperative-nets",
-        carry: None,
         input: "salvaged-cable",
     },
 ];
@@ -70,6 +66,8 @@ const STAND: Vec2 = Vec2::new(4.5, 1.3);
 const STAGE: Vec2 = Vec2::new(7.6, 0.2);
 /// How many coils or drums can stand on a staging spot.
 const STAGED: usize = 4;
+/// One delivery adds up to a drum-sized coil to the visible stack.
+const COIL_KG: usize = 12;
 /// How long a haul from the yard stays news at both stations, minutes.
 const HAUL_NEWS: u64 = 360;
 
@@ -132,7 +130,7 @@ pub fn read(s: &Sim) -> Vec<Bench> {
                 // What the yard has salvaged and not yet hauled; the yard
                 // stops gathering at ten harvests' worth (`FIELD_FULL`).
                 Trade::CableStand => (stock.gathered, resource.take * 10),
-                Trade::NetLoft => (stock.stored, resource.storage_capacity.unwrap_or(900)),
+                Trade::NetLoft => (stock.stored, COIL_KG * STAGED),
             };
             // A shift's duty is picked without looking at the store
             // (`Sim::pick_duty`), so a net maker can be on the nets duty with
@@ -189,35 +187,39 @@ pub fn read(s: &Sim) -> Vec<Bench> {
         .collect()
 }
 
-/// Mark the station workers and put the staged material in the hands that
-/// are carrying it: a lifted fetch, or a drum from the yard's pile while the
-/// pile is there to carry from.
-pub fn dress(d: &Content, benches: &[Bench], poses: &mut [Pose]) {
+/// Mark the workers using the fixtures. Lifted material is read in the bridge.
+pub fn dress(benches: &[Bench], poses: &mut [Pose]) {
     for bench in benches {
         if let Some(i) = bench.worker {
             poses[i].bench = Some(bench.trade);
         }
-        let Some(spec) = SPECS.iter().find(|spec| spec.trade == bench.trade) else {
-            continue;
-        };
-        let Some(carry) = spec
-            .carry
-            .and_then(|key| d.duties.iter().position(|x| x.key == key))
-        else {
-            continue;
-        };
-        if bench.stock_kg == 0 {
-            continue;
-        }
-        for pose in poses.iter_mut() {
-            if pose.act == Act::Work
-                && pose.room == bench.room
-                && pose.duty == Some(carry)
-                && pose.load.is_none()
-            {
-                pose.load = Some(bench.input);
-            }
-        }
+    }
+}
+
+/// Connect the outdoor footpath to the props at each end of a drum haul.
+pub fn haul_leg(d: &Content, pose: &Pose, leg: &Leg) -> Option<Leg> {
+    let (yard, loft) = pose.cable_haul?;
+    let local = |room, x, z, height| {
+        let at = center(&d.rooms[room]) + facing(d, room) * Vec3::new(x, height, z);
+        [at.x as f64, at.z as f64, at.y as f64]
+    };
+    if pose.room == yard {
+        let mut points = vec![
+            local(yard, STAGE.x, STAGE.y + 1.6, 0.),
+            local(yard, STAGE.x, 3., 0.),
+            local(yard, 0., 3., 0.),
+        ];
+        points.extend_from_slice(leg.points());
+        Some(Leg::new(points))
+    } else if pose.target == loft {
+        let mut points = leg.points().to_vec();
+        // Turn off the door approach before it reaches the middle of the room.
+        points.pop();
+        points.push(local(loft, STAGE.x, 7., FLOOR));
+        points.push(local(loft, STAGE.x, STAGE.y + 1.25, FLOOR));
+        Some(Leg::new(points))
+    } else {
+        None
     }
 }
 
@@ -605,8 +607,8 @@ pub fn carry_loads(
         let key = feed.data.resources[resource].key.as_str();
         let (mesh, c, rotation) = match key {
             "salvaged-cable" => (
-                meshes.add(Cylinder::new(0.3, 0.3)),
-                DRUM,
+                meshes.add(Cylinder::new(0.26, 0.43)),
+                CABLE,
                 Quat::from_rotation_z(FRAC_PI_2),
             ),
             "basalt" => (
@@ -634,6 +636,18 @@ pub fn carry_loads(
             ))
             .id();
         commands.entity(root).add_child(load);
+        if key == "salvaged-cable" {
+            let rim = meshes.add(Cylinder::new(0.34, 0.065));
+            let wood = paint(&mut materials, DRUM);
+            for y in [-0.24, 0.24] {
+                commands.spawn((
+                    Mesh3d(rim.clone()),
+                    MeshMaterial3d(wood.clone()),
+                    Transform::from_xyz(0., y, 0.),
+                    ChildOf(load),
+                ));
+            }
+        }
     }
 }
 
@@ -688,10 +702,8 @@ fn both_stations_and_their_duties_exist_in_content() {
     let d = &feed.data;
     for spec in &SPECS {
         let room = d.rooms.iter().position(|r| r.key == spec.room).unwrap();
-        for key in std::iter::once(spec.duty).chain(spec.carry) {
-            let duty = d.duties.iter().find(|x| x.key == key).unwrap();
-            assert_eq!(duty.room, room, "{key}");
-        }
+        let duty = d.duties.iter().find(|x| x.key == spec.duty).unwrap();
+        assert_eq!(duty.room, room, "{}", spec.duty);
         assert!(d.resources.iter().any(|r| r.key == spec.input));
     }
     assert_eq!(feed.view.workbenches.len(), SPECS.len());

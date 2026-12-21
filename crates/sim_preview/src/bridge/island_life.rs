@@ -319,7 +319,12 @@ impl IslandLife {
             }
             if let Some(load) = a.carried {
                 let resource = &d.resources[load.resource];
-                let text = if load.lifted == u64::MAX {
+                let text = if load.recipe.is_none() {
+                    format!(
+                        "{} is carrying a cable drum from the {} to the {}.",
+                        person.name, d.rooms[load.from].name, d.rooms[load.to].name
+                    )
+                } else if load.lifted == u64::MAX {
                     format!(
                         "{} is going to collect {} for the waiting bench.",
                         person.name, resource.name

@@ -11,6 +11,7 @@ pub(crate) const HAND_KG: usize = 12;
 const HAUL_SHIFT: u64 = 100;
 /// A shift is spent hauling once this many shifts' harvest lies at the source.
 const HAUL_AT: usize = 4;
+const CABLE: &str = "salvaged-cable";
 /// Harvesting stops when this many shifts' harvest lies at the source.
 const FIELD_FULL: usize = 10;
 /// Minutes of walking one fetched kilogram has to be worth. A walk for a pinch
@@ -372,6 +373,103 @@ impl Sim {
         }
     }
 
+    fn haul_available(&self, resource: Id) -> usize {
+        let r = &self.s.data.resources[resource];
+        let stock = &self.s.resources[resource];
+        let reserve = if r.edible { r.limit / 4 } else { 0 };
+        if stock.gathered < r.take * HAUL_AT && stock.source > reserve {
+            return 0;
+        }
+        stock.gathered.min(self.resource_store_room(resource))
+    }
+
+    fn resource_store_room(&self, resource: Id) -> usize {
+        self.s.data.resources[resource]
+            .storage_capacity
+            .map_or(usize::MAX, |c| {
+                c.saturating_sub(self.s.resources[resource].stored)
+            })
+    }
+
+    /// A yard shift can be spent bringing one drum to the cooperative.
+    pub(super) fn start_cable_haul(&mut self, i: Id, work: Id) -> bool {
+        let Some((resource, cable)) = self
+            .s
+            .data
+            .resources
+            .iter()
+            .enumerate()
+            .find(|(_, r)| r.work == work && r.key == CABLE && r.service.is_none())
+        else {
+            return false;
+        };
+        let Some(to) = cable.destination_room.filter(|&to| to != work) else {
+            return false;
+        };
+        let incoming: usize = self
+            .s
+            .data
+            .people
+            .iter()
+            .filter_map(|p| self.get(p.id).carried)
+            .filter(|load| load.resource == resource && load.recipe.is_none())
+            .map(|load| load.kg)
+            .sum();
+        let kg = HAND_KG
+            .min(self.haul_available(resource))
+            .min(self.resource_store_room(resource).saturating_sub(incoming));
+        if kg == 0
+            || self.s.data.people[i].job != work
+            || self.get(i).carried.is_some()
+            || self.tool_lesson_at_bench(i, work)
+            || self.road_work(work).is_some()
+            || self.craft_ready(Some(i), work)
+        {
+            return false;
+        }
+        self.s.resources[resource].gathered -= kg;
+        self.edit(i).carried = Some(Carried {
+            resource,
+            kg,
+            from: work,
+            to,
+            request: self.get(i).cause,
+            recipe: None,
+            lifted: self.s.clock.now,
+        });
+        self.run_plan(
+            i,
+            Plan {
+                act: Fetch,
+                to,
+                why: Some(Reason {
+                    provider: "cable haul".into(),
+                    need: Need::Purpose,
+                    committed: true,
+                    ..Reason::default()
+                }),
+                packed: None,
+                errand: None,
+                chore: None,
+                visit: None,
+                peer: None,
+                score: 1,
+            },
+        );
+        true
+    }
+
+    pub(super) fn cancel_cable_haul(&mut self, i: Id) {
+        if self
+            .get(i)
+            .carried
+            .is_some_and(|load| load.recipe.is_none())
+        {
+            self.drop_ask(i);
+            self.edit(i).plan = None;
+        }
+    }
+
     /// A shift spent carrying what the last shifts gathered to the room that
     /// needs it. A body carries `HAND_KG` a trip; a vehicle carries its own
     /// load and goes at its own pace, so what a shift moves is the trips the
@@ -382,32 +480,17 @@ impl Sim {
             .data
             .resources
             .iter()
-            .position(|r| r.work == work && r.service.is_none())
+            .position(|r| r.work == work && r.service.is_none() && r.key != CABLE)
         else {
             return false;
         };
-        let (take, kg_here, destination, room, name) = {
-            let r = &self.s.data.resources[j];
-            let room = r
-                .storage_capacity
-                .map_or(usize::MAX, |c| c.saturating_sub(self.s.resources[j].stored));
-            (
-                r.take,
-                self.s.resources[j].gathered,
-                r.destination_room.unwrap_or(work),
-                room,
-                r.name.clone(),
-            )
-        };
-        let drained = self.s.resources[j].source
-            <= if self.s.data.resources[j].edible {
-                self.s.data.resources[j].limit / 4
-            } else {
-                0
-            };
-        if kg_here == 0 || room == 0 || (kg_here < take * HAUL_AT && !drained) {
+        let available = self.haul_available(j);
+        if available == 0 {
             return false;
         }
+        let r = &self.s.data.resources[j];
+        let destination = r.destination_room.unwrap_or(work);
+        let name = r.name.clone();
         let vehicle = self.best_tool(i, work, ItemAbilityKind::Carry);
         let (load, pace) = vehicle.map_or((HAND_KG, 100), |t| {
             let v = self.item_of(t).expect("vehicle is an item");
@@ -423,8 +506,8 @@ impl Sim {
             self.walk_minutes(work, destination).unwrap_or(5)
         };
         let round = (2 * one_way * 100 * 100 / (pace as u64 * body as u64)).max(2);
-        let trips = ((HAUL_SHIFT / round).max(1) as usize).min(kg_here.div_ceil(load));
-        let kg = kg_here.min(trips * load).min(room);
+        let trips = ((HAUL_SHIFT / round).max(1) as usize).min(available.div_ceil(load));
+        let kg = available.min(trips * load);
         if kg == 0 {
             return false;
         }
@@ -574,7 +657,7 @@ impl Sim {
             from: source,
             to: self.s.data.people[i].job,
             request: 0,
-            recipe,
+            recipe: Some(recipe),
             lifted: Minute::MAX,
         })
     }
@@ -582,6 +665,7 @@ impl Sim {
     /// send them back the way they came, load in hand. A source that came empty
     /// while they were walking is a trip spent, and the island says so.
     pub(super) fn lift(&mut self, i: Id, asked: Carried) {
+        let recipe = asked.recipe.expect("a fetch names the recipe it unblocks");
         let here = self.get(i).room;
         let name = self.s.data.resources[asked.resource].name.clone();
         let kg = asked.kg.min(self.s.resources[asked.resource].gathered);
@@ -611,14 +695,14 @@ impl Sim {
                 "{name}: {kg} kg lifted at the {}, {} kg left where it lay, for the {} to be worked",
                 self.s.data.rooms[here].name,
                 self.s.resources[asked.resource].gathered,
-                self.s.data.recipes[asked.recipe].key
+                self.s.data.recipes[recipe].key
             ),
             Payload::Fetch {
                 resource: asked.resource,
                 kg,
                 from: here,
                 to: asked.to,
-                recipe: asked.recipe,
+                recipe,
                 request: asked.request,
             },
             vec![asked.request],
@@ -652,13 +736,36 @@ impl Sim {
         }
         let resource = carried.resource;
         let name = self.s.data.resources[resource].name.clone();
-        let room = self.s.data.resources[resource]
-            .storage_capacity
-            .map_or(usize::MAX, |capacity| {
-                capacity.saturating_sub(self.s.resources[resource].stored)
-            });
-        let kg = carried.kg.min(room);
+        let kg = carried.kg.min(self.resource_store_room(resource));
         self.s.resources[resource].stored += kg;
+        let Some(recipe) = carried.recipe else {
+            // A competing delivery may have filled the store during the walk.
+            self.s.resources[resource].gathered += carried.kg - kg;
+            self.edit(i).plan = None;
+            if kg > 0 {
+                self.s.stats.hauled += kg as u64;
+                self.log(
+                    i,
+                    "resources",
+                    "haul",
+                    None,
+                    format!(
+                        "{name}: carried a {kg} kg drum to the {}",
+                        self.s.data.rooms[carried.to].name
+                    ),
+                    Payload::Haul {
+                        resource,
+                        kg,
+                        trips: 1,
+                        destination: carried.to,
+                        vehicle: None,
+                    },
+                    vec![carried.request],
+                );
+                self.pay_work(i);
+            }
+            return;
+        };
         self.s.stats.fetched += kg as u64;
         self.log(
             i,
@@ -671,7 +778,7 @@ impl Sim {
                 self.s.data.rooms[carried.from].name,
                 self.s.data.rooms[carried.to].name,
                 self.s.resources[resource].stored,
-                self.s.data.recipes[carried.recipe].key
+                self.s.data.recipes[recipe].key
             ),
             // The room is the one the load was promised to, read from the ask
             // itself: a walk that ended in a ferry arrival is finished before
@@ -681,7 +788,7 @@ impl Sim {
                 kg,
                 from: carried.from,
                 to: carried.to,
-                recipe: carried.recipe,
+                recipe,
                 request: carried.request,
             },
             vec![carried.request],
@@ -700,6 +807,9 @@ impl Sim {
             return;
         };
         self.s.resources[load.resource].gathered += load.kg;
+        let Some(recipe) = load.recipe else {
+            return;
+        };
         let (name, room) = (
             self.s.data.resources[load.resource].name.clone(),
             self.s.data.rooms[load.from].name.clone(),
@@ -711,14 +821,14 @@ impl Sim {
             None,
             format!(
                 "{name}: {} kg left where they lie at the {}, the {} still waiting",
-                load.kg, room, self.s.data.recipes[load.recipe].key
+                load.kg, room, self.s.data.recipes[recipe].key
             ),
             Payload::Fetch {
                 resource: load.resource,
                 kg: 0,
                 from: load.from,
                 to: load.to,
-                recipe: load.recipe,
+                recipe,
                 request: load.request,
             },
             vec![load.request],

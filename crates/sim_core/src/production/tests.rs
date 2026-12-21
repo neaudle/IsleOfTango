@@ -952,3 +952,74 @@ fn bay_pantry_rejects_a_batch_that_overshoots_its_stock_limit() {
     assert!(sim.container_room_for(container, Some(item)) >= recipe.count);
     assert!(!sim.output_vacant(&recipe));
 }
+
+#[test]
+fn relay_yard_drum_is_in_hand_until_it_reaches_the_cooperative() {
+    let mut sim = Sim::new(42, ISLAND);
+    let resource = sim
+        .s
+        .data
+        .resources
+        .iter()
+        .position(|r| r.key == CABLE)
+        .unwrap();
+    let yard = sim.s.data.resources[resource].work;
+    let loft = sim.s.data.resources[resource].destination_room.unwrap();
+    let staff: Vec<_> = sim
+        .s
+        .data
+        .people
+        .iter()
+        .filter(|p| p.job == yard)
+        .map(|p| p.id)
+        .collect();
+
+    let mut lifted = None;
+    while sim.s.clock.now < 6 * 1440 {
+        let before = sim.s.resources[resource].clone();
+        let now = sim.s.clock.now + 1;
+        sim.advance(now);
+        if let Some((i, load)) = lifted {
+            if sim.get(i).carried.is_none() {
+                let delivered = sim
+                    .s
+                    .events
+                    .iter()
+                    .rev()
+                    .take_while(|e| e.time == now)
+                    .any(|e| {
+                        e.actor == i
+                            && matches!(e.payload, Payload::Haul {
+                        resource: r, kg, trips: 1, destination, vehicle: None,
+                    } if r == resource && kg == load && destination == loft)
+                    });
+                if delivered {
+                    assert_eq!(sim.get(i).room, loft);
+                    assert!(sim.s.resources[resource].stored > before.stored);
+                    eprintln!(
+                        "seed 42: {} delivered at minute {now}",
+                        sim.s.data.people[i].name
+                    );
+                    return;
+                }
+                lifted = None;
+            }
+        } else if let Some((i, load)) = staff.iter().find_map(|&i| {
+            let load = sim.get(i).carried?;
+            (load.recipe.is_none()
+                && load.lifted == now
+                && sim.get(i).act == Travel
+                && sim.s.resources[resource].gathered < before.gathered
+                && sim.s.resources[resource].stored <= before.stored)
+                .then_some((i, load.kg))
+        }) {
+            assert_eq!(sim.get(i).room, yard);
+            eprintln!(
+                "seed 42: {} departed at minute {now}",
+                sim.s.data.people[i].name
+            );
+            lifted = Some((i, load));
+        }
+    }
+    panic!("no complete drum delivery in the first six days");
+}

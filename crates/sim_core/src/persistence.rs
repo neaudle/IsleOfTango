@@ -180,6 +180,10 @@ impl Sim {
                     || asked.resource >= s.data.resources.len()
                     || asked.from >= s.data.rooms.len()
                     || asked.to >= s.data.rooms.len()
+                    || asked
+                        .recipe
+                        .is_some_and(|recipe| recipe >= s.data.recipes.len())
+                    || (asked.recipe.is_none() && asked.lifted == Minute::MAX)
                     || (asked.lifted != Minute::MAX && asked.lifted > s.clock.now)
             }) {
                 return Err(format!("invalid carried material for resident {id}"));

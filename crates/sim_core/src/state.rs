@@ -157,9 +157,7 @@ pub struct Request {
     pub asked: Minute,
 }
 
-/// One material one pair of hands is carrying for one deferred job. It is
-/// written when the resident sets out, filled in when the load is lifted, and
-/// spent when it is put into the store of the room that asked for it.
+/// Material promised to a bench or carried from a workplace to its store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Carried {
     /// The material, as a resource ordinal.
@@ -172,9 +170,9 @@ pub struct Carried {
     pub to: Id,
     /// The choice that asked for it, as an event ordinal.
     pub request: u64,
-    /// The deferred job it is meant to unblock, as a recipe ordinal.
-    pub recipe: Id,
-    /// The minute the load was lifted, or `usize::MAX` while this is only the
+    /// The deferred recipe this fetch unblocks. A workplace haul has no recipe.
+    pub recipe: Option<Id>,
+    /// The minute the load was lifted, or `Minute::MAX` while this is only the
     /// ask: the material is in the hands from that minute, not before.
     pub lifted: Minute,
 }

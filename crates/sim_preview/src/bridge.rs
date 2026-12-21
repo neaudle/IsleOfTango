@@ -54,9 +54,10 @@ pub struct Pose {
     pub order: Option<sim_core::CarriedPart>,
     /// The work station this resident is working at (`workbenches`).
     pub bench: Option<crate::workbenches::Trade>,
-    /// Material in both arms, as a resource ordinal: a lifted fetch, or a
-    /// drum from the station's own pile (`workbenches::dress`).
+    /// Material lifted into both arms, as a resource ordinal.
     pub load: Option<Id>,
+    /// Staging rooms at either end of a drum delivery.
+    pub cable_haul: Option<(Id, Id)>,
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
     pub tools: usize,
     pub meals: usize,
@@ -577,6 +578,10 @@ impl Frame {
                         .as_ref()
                         .filter(|c| c.lifted != u64::MAX)
                         .map(|c| c.resource),
+                    cable_haul: a
+                        .carried
+                        .filter(|c| c.recipe.is_none())
+                        .map(|c| (c.from, c.to)),
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal") + potluck_portions,
                     clothing: held(&s.state().data, &a.inventory, "clothing"),
@@ -697,7 +702,7 @@ impl Frame {
             }
         }
         let workbenches = crate::workbenches::read(s);
-        crate::workbenches::dress(&s.state().data, &workbenches, &mut poses);
+        crate::workbenches::dress(&workbenches, &mut poses);
         for thing in &workshop_drills {
             if let (sim_core::Place::Carried(i), sim_core::Owner::Workplace(workshop)) =
                 (thing.place, thing.owner)

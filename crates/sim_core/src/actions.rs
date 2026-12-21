@@ -951,7 +951,7 @@ impl Sim {
             self.start(i, Personal, here, 30);
             return;
         }
-        if plan.act == Work && self.take_parcel_round(i, here) {
+        if plan.act == Work && (self.take_parcel_round(i, here) || self.start_cable_haul(i, here)) {
             return;
         }
         let p = &self.s.data.people[i];
@@ -1087,6 +1087,7 @@ impl Sim {
     /// Fail a departure the access answer refused, logging the same detail
     /// as ever with the typed reason and destination for observers.
     pub(super) fn fail_access(&mut self, i: Id, from: Id, to: Id, blocked: Blocked) {
+        self.cancel_cable_haul(i);
         if let Blocked::GangwayBroken { .. } = blocked {
             let name = &self.s.data.people[i].name;
             self.note_gangway_detour(
@@ -1111,6 +1112,7 @@ impl Sim {
         self.fail_after(i, reason, FAIL_PAUSE)
     }
     fn fail_after(&mut self, i: Id, reason: &str, delay: u64) {
+        self.cancel_cable_haul(i);
         self.s.stats.failed += 1;
         self.log(
             i,
