@@ -82,6 +82,13 @@ fn a_witness_names_the_owner_and_only_the_owner_gets_the_spectacles_back() {
             break;
         }
     }
+    if story.is_none() {
+        // The event ring can drop the find or the first question before the
+        // deadline. Report the retained stages so controls can be compared.
+        for event in events.values().filter(|event| event.system == "lost") {
+            eprintln!("minute {} [{}] {}", event.time, event.kind, event.detail);
+        }
+    }
     let f = story.expect("a witnessed lost-and-found story closes by day 40");
     let (owner, finder, witness) = (f.owner, f.finder.unwrap(), f.named_by.unwrap());
     println!(

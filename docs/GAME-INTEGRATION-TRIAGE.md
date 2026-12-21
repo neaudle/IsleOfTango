@@ -189,17 +189,47 @@ on the pushed commit):
   sections, which never tread. Both tests now use the first home whose
   approach is all trail.
 
-Not traced yet. Each of these is a seeded story that changed in the same
-window: `affairs::tests::temperament_shapes_who_tells_and_who_forgives`
-(calm mean not below stubborn), `nessa_walks_to_bay_for_salt` (bought, but
-none at Sill House), both lost-and-found stories (the witness never
-identifies the owner), `bay_specialty_shops_ordinary_week` (no forge
-repair), `tests::basalt_is_cut_at_the_cut` (no shift or harvest by day 21)
-and `default_island_roadside_recovery` (the ferry was asked on day 4 and no
-truck ran). Alder Road Yard parks an ATV, and Nessa starts from there. To
-split the window, run these tests once with `choose_road_ride` returning
-`None` and once with the Tern files from `0976ace` reverted. Keep the
-existing assertions.
+### Seven seeded checks
+
+All seven passed at `4fe339b` and failed at `55085ca`. The completed
+`4d93c3e` test executables cleared five while both the ATVs and the Tern
+move were in place. Salt and the forge were still red. The later
+`45a7706` log records failures for temperament and both spectacles tests
+again. A pass on one commit therefore cannot settle the cause of the
+original regression.
+
+| Crate | Target | Exact test | First failure at `55085ca` and evidence since |
+| --- | --- | --- | --- |
+| sim_core | lib | `affairs::tests::temperament_shapes_who_tells_and_who_forgives` | Storytelling passed. The mean was 7.6 days for community-minded pairs and 6.1 for the other pairs. The listener could accept before cooling down. Requiring both residents to be ready repaired that rule, but the mean failed again at `45a7706`. Compare cooling deadlines with the first meeting after both were ready. |
+| sim_core | lib | `chores::shopping::tests::nessa_walks_to_bay_for_salt` | Nessa bought salt and none reached Sill House by day seven. Salt goes into her item inventory on purchase and needs a separate Store chore at home. Check the Store offer and where the return plan ends. Alder Road Yard has an ATV, but the missing delivery alone does not show that a ride caused it. |
+| sim_core | lib | `tests::basalt_is_cut_at_the_cut` | Zero shift samples at the Cut despite 644 kg harvested. The bench fallback harvested a resource with a separate field without requiring a worker at that field. The field requirement added in `d630a1b` was in place when the test passed at `4d93c3e`. |
+| sim_core | lib | `production::tests::bay_specialty_shops_ordinary_week` | Lin ate at the bakery and the Market recorded a sale, but there was no forge repair. `6c31f02` removed a restriction on which worker could accept a request. The week still failed at `4d93c3e`. Trace whether a worn tool prompted a request, who accepted it and whether it came back. |
+| sim_core | lib | `supply::tests::default_island_roadside_recovery` | The Market asked for salt at minute 5760, exactly at the deadline. The empty-shelf fixture starts that order at the first count. The test subsequently passed at `72ce51f` and `4d93c3e`. |
+| sim_cli | lost_and_found | `a_witness_names_the_owner_and_only_the_owner_gets_the_spectacles_back` | No witnessed return closed by day 40. On timeout the test now prints the lost-and-found stages it observed, so a missing find, identification or return can be distinguished. |
+| sim_preview | bin:sim_preview | `panel::seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner` | A witness never named the owner to the finder, so the caption assertion was never reached. Compare the finder and witness's first opportunities to talk with the CLI stage trace. |
+
+### Validation comparison
+
+The named no-ride salt probe and the named old-Tern temperament probe
+each stopped during compilation at the 30-second limit. Neither reached
+an assertion. Both temporary edits were restored. No missing cached
+crate was reported.
+
+Run the seven exact tests in the table on the pushed commit with its
+unmodified code and content. For historical attribution, use separate
+disposable Validation checkouts of `55085ca`, with one change in each:
+
+1. Return `None` from `choose_road_ride` in
+   `crates/sim_core/src/road_rides.rs`. Keep the fleet and Tern layout.
+2. Restore only `content/rooms/reach/0013-reach-tern.toml` and
+   `content/rooms/reach/10007-reach-tern-lane.toml` from `0976ace^`. Keep
+   rides enabled.
+
+Run all seven exact tests on each arm with the same seeds, deadlines and
+assertions. Record the first missing step as well as the result. If
+neither arm restores a test, check the repairs between `4fe339b` and
+`55085ca` before concluding that the two changes interact. Use the
+pushed results to choose which failures still need a production repair.
 
 Freight follow-up: in this batch the Cape lamp test and the missed Market
 load test pass. Only `default_island_roadside_recovery` is red. Seed 26's
