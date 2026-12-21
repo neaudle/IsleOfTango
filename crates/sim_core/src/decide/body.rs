@@ -3,6 +3,8 @@
 
 use super::*;
 
+const BEDTIME_SLEEP_SCORE: i32 = 350;
+
 /// The cost of eating at a counter at this hour: a meal near work is the
 /// habit of a workday midday, breakfast and supper are eaten at home.
 fn eating_out(hour: u64, workday: bool) -> i32 {
@@ -37,7 +39,11 @@ impl Provider for Body {
             Need::Sleep,
             Sleep,
             sleep_room,
-            if bedtime { 350 } else { a.fatigue / 12 },
+            if bedtime {
+                BEDTIME_SLEEP_SCORE
+            } else {
+                a.fatigue / 12
+            },
             None,
         );
         if let Some(bed) = bed
@@ -48,13 +54,19 @@ impl Provider for Body {
         if let Some(item) = cx.packed {
             // Prefer a full portion, but don't buy a second meal just
             // because the one in hand is a little larger than needed.
-            let due = a.hunger >= sim.s.data.items[item].hunger
-                || (bedtime && a.hunger + sim.s.data.bodies[p.body].sleep as i32 / 3 + 25 > 430);
+            let due_before_sleep =
+                bedtime && a.hunger + sim.s.data.bodies[p.body].sleep as i32 / 3 + 25 > 430;
+            let due = a.hunger >= sim.s.data.items[item].hunger || due_before_sleep;
+            let score = a.hunger / 2 + if due { 270 } else { 0 };
             out.add(
                 Need::Food,
                 Eat,
                 a.room,
-                a.hunger / 2 + if due { 270 } else { 0 },
+                if due_before_sleep {
+                    score.max(BEDTIME_SLEEP_SCORE + 1)
+                } else {
+                    score
+                },
                 None,
             );
         } else {
@@ -112,7 +124,12 @@ impl Provider for Body {
                 } else {
                     0
                 };
-            let alone = base - if a.room == meal_room { 0 } else { 6 };
+            let mut alone = base - if a.room == meal_room { 0 } else { 6 };
+            if bedtime && due {
+                // A long walk after waking can make supper due even when
+                // present hunger alone would score below bedtime.
+                alone = alone.max(BEDTIME_SLEEP_SCORE + 1);
+            }
             let out_cost = eating_out(cx.hour, cx.workday);
             let to_counter = (!cx.service_out).then(|| walk(counter.room));
             let best = to_counter

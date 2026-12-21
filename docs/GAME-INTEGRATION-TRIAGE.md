@@ -1,5 +1,41 @@
 # Game integration triage
 
+## Remaining checks after `4d93c3e83c17`
+
+The completed integration batch at `4d93c3e83c17` cleared night porch
+lighting, net wear, the ridge run, the favor contrast and both sledge
+tests. The month still found 179 unmet meals in Reach at peak hunger
+578. In the 15-resident run, resident 2 finished 146 activities above the
+hunger threshold.
+
+The bedtime meal forecast already includes the walk to bed and the next
+morning's walk to a counter. A long walk can make the meal due while the
+resident's current hunger is still too low for the meal to outscore sleep.
+The candidate raises the best meal's base priority above bedtime sleep
+when the forecast crosses the existing hunger threshold. A portion already
+in hand gets the same priority when sleeping through would make it due.
+Weather, access and counter availability still apply. This corrects the
+scoring mismatch. Its contribution to the month totals still needs measuring.
+
+Use the scheduled integration batch on the pushed candidate for these
+exact checks. The assertions and deadlines are unchanged.
+
+| Crate | Target | Exact test |
+| --- | --- | --- |
+| sim_doctor | evaluation | `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` |
+| sim_core | lib | `tests::month` |
+| sim_preview | bin:sim_preview | `lights::night_capture_has_working_lights_near_town_centre` |
+| sim_core | lib | `inventory::tests::a_workplace_tool_handover_return_and_wear_reconcile` |
+| sim_core | lib | `exercise::tests::residents_choose_runs_and_workouts_in_an_ordinary_week` |
+| sim_core | lib | `social::favor_contrast_changes_the_residents_choice` |
+| sim_cli | sledge_to_the_cut | `refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet` |
+
+If either month stays red, run the existing `sim_cli` hunger example on
+that exact commit with the failing test's roster. Compare which activity
+first opens each long episode, which meal was offered afterward and which
+stock or route prevented it. Use the historical comparison below if the
+trace points back to the road or sea-room change.
+
 ## Batch `8e3ec3f82dff` (11 failures, all present at `72ce51f`)
 
 Seven tests passed at `cc84971` and failed in every batch from `72ce51f`

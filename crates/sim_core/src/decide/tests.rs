@@ -842,6 +842,14 @@ fn a_counter_meal_can_win_against_sleep_to_cover_a_long_morning_walk() {
 
     sim.edit(resident).hunger = 0;
     assert_eq!(sim.choose(resident).0.act, Sleep);
+
+    // A longer sleep can make supper due at a lower current hunger.
+    // The meal must beat bedtime when waiting would leave them hungry.
+    let body = sim.s.data.people[resident].body;
+    sim.s.data.bodies[body].sleep += 90;
+    sim.edit(resident).hunger = 145;
+    let (plan, trace, _, _) = sim.choose(resident);
+    assert_eq!((plan.act, plan.to), (Eat, room), "{trace}");
 }
 
 #[test]
