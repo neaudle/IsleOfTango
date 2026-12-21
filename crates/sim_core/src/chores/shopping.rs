@@ -131,6 +131,22 @@ impl Sim {
                 list.push(Wanted::Item(k));
             }
         }
+        if self.s.data.rooms[home].town == "reach"
+            && let Some(basil) = self.s.data.item_id("fresh-basil")
+            && self.stores_of(home, basil) + self.carried_count(i, basil) == 0
+            && self
+                .s
+                .data
+                .containers
+                .iter()
+                .enumerate()
+                .any(|(c, container)| {
+                    container.key == "reach-pantry"
+                        && self.s.container_inventory[c][basil].count > 0
+                })
+        {
+            list.push(Wanted::Item(basil));
+        }
         // Parts for building care this resident is wanted for and can't yet
         // supply, such as twine for a storm re-roof, even when some is left.
         for k in self.care_shortfall(i) {

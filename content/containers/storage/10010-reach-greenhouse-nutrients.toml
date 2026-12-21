@@ -1,0 +1,5 @@
+key = "reach-greenhouse-nutrients"
+name = "Greenhouse nutrient locker"
+category = "storage"
+capacity = 24
+location = "reach-greenhouse"

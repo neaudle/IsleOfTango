@@ -1,19 +1,11 @@
-//! A hydroponic grow bed: a crop that takes real time and real supplies.
-//!
-//! Opt-in. The default world has no bed: a scenario installs one
-//! (`Sim::install_grow_bed`, `State::beds`) and assigns a resident to work it
-//! (`Sim::assign_chore`, `State::assigned`). The `tend` chore (`chores.rs`)
-//! is how a member of the keeper's household works it in the bed's room.
-//!
-//! Whole lots advance on the simulation clock. Harvest goes through the
-//! ordinary household stores and the salad uses the existing cook chore.
-//! For the distinctions between leafy crops, fruiting crops, light,
-//! nutrients and oxygen at the roots, see University of Minnesota Extension:
-//! https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/small-scale-hydroponics
+//! Household and paid greenhouse growing on the shared crop clock.
 
 use super::*;
 
+mod coop;
 mod crop;
+pub(crate) use coop::COOP_DISPATCH;
+pub use coop::COOP_GREENHOUSE;
 mod scene;
 pub use crop::{BedConditions, BedLight, Cohort, Crop, CropStage};
 pub use scene::COMPARE_AFTER_SOWING;
@@ -166,7 +158,9 @@ impl Sim {
     pub(super) fn bed_tender(&self, i: Id, b: usize) -> bool {
         let people = &self.s.data.people;
         let keeper = self.s.beds[b].keeper;
-        people[i].machine.is_none() && (i == keeper || people[i].home == people[keeper].home)
+        self.s.data.rooms[self.s.beds[b].room].key != COOP_GREENHOUSE
+            && people[i].machine.is_none()
+            && (i == keeper || people[i].home == people[keeper].home)
     }
 
     /// Units of free room in a home's larder and cupboard.

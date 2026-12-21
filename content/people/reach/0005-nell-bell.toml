@@ -4,11 +4,11 @@ key = "nell-bell"
 name = "Nell Bell"
 age = 61
 body = "human"
-role = "Buyer"
+role = "Greenhouse grower"
 
 [place]
 home = "reach-reed"
-job = "reach-co-op-shop"
+job = "reach-greenhouse"
 
 [personality]
 social = 27
@@ -19,8 +19,8 @@ likes = "knitting"
 dislikes = "gossip"
 
 [story]
-task = "rotate stock"
-goal = "build a greenhouse"
+task = "raise crops for the co-op"
+goal = "keep the co-op supplied with fresh herbs"
 history = "Married Uma at sea"
 memory = "Uma covered the rent"
 

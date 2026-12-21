@@ -60,31 +60,67 @@ pub struct BedFrame {
     yield_item: usize,
     portions: usize,
     low_oxygen: bool,
+    coop: bool,
+    offset: f32,
+    packed: usize,
     trail: Vec<(u64, String)>,
 }
 
 impl BedFrame {
     pub fn read(sim: &Sim) -> Vec<Self> {
         let state = sim.state();
+        let count = |key: &str, item| {
+            state
+                .data
+                .containers
+                .iter()
+                .position(|c| c.key == key)
+                .and_then(|c| sim.container_item_count(c, item))
+                .unwrap_or(0)
+        };
         state
             .beds
             .iter()
             .map(|bed| {
                 let home = state.data.people[bed.keeper].home;
+                let coop = state.data.rooms[bed.room].key == sim_core::greenhouse::COOP_GREENHOUSE;
+                let mains = bed.conditions.light == sim_core::greenhouse::BedLight::Daylight;
                 Self {
+                    coop,
+                    offset: if !coop {
+                        0.
+                    } else if mains {
+                        2.
+                    } else {
+                        -2.
+                    },
+                    packed: if coop {
+                        count("reach-greenhouse-dispatch", bed.crop)
+                    } else {
+                        0
+                    },
                     room: bed.room,
                     keeper: bed.keeper,
                     name: bed.name.clone(),
                     crop: bed.profile,
                     stage: bed.stage(),
                     seeds: bed.seeds,
-                    nutrient: sim.stores_of(home, bed.nutrient),
-                    yield_item: sim.stores_of(home, bed.crop),
+                    nutrient: if coop {
+                        count("reach-greenhouse-nutrients", bed.nutrient)
+                    } else {
+                        sim.stores_of(home, bed.nutrient)
+                    },
+                    yield_item: if coop {
+                        count("reach-pantry", bed.crop)
+                    } else {
+                        sim.stores_of(home, bed.crop)
+                    },
                     portions: state
                         .data
                         .item_id("green-salad")
                         .map_or(0, |item| sim.stores_of(home, item)),
-                    low_oxygen: bed.conditions.oxygen < 25,
+                    low_oxygen: bed.conditions.oxygen < 25
+                        || (coop && mains && state.power.supply() == 0),
                     trail: {
                         let salad = state.data.item_id("green-salad");
                         let mut cut = false;
@@ -173,13 +209,19 @@ pub fn position(feed: &Feed, bed: &BedFrame) -> Vec3 {
     let room = &feed.data.rooms[bed.room];
     scene::center(room)
         + scene::facing(&feed.data, bed.room)
-            * Vec3::new(0.0, 0.18, -(room.depth as f32 * 0.5 - 1.15).max(0.))
+            * Vec3::new(bed.offset, 0.18, -(room.depth as f32 * 0.5 - 1.15).max(0.))
 }
 
 #[derive(Component)]
 pub struct Foliage {
     bed: usize,
     leaf: usize,
+}
+
+#[derive(Component)]
+pub struct HarvestCrate {
+    bed: usize,
+    first_bunch: usize,
 }
 
 #[derive(Resource)]
@@ -202,6 +244,7 @@ pub fn build(
     let leaf = meshes.add(Sphere::new(1.));
     let frame = materials.add(Color::srgb(0.20, 0.31, 0.29));
     let lid = materials.add(Color::srgb(0.67, 0.72, 0.66));
+    let wood = materials.add(Color::srgb(0.53, 0.33, 0.16));
     let plug = materials.add(Color::srgb(0.23, 0.16, 0.11));
     let inks = Materials {
         healthy: materials.add(Color::srgb(0.29, 0.66, 0.24)),
@@ -228,10 +271,32 @@ pub fn build(
                         Transform::from_translation(at).with_scale(size),
                     ));
                 };
+                if bed.coop {
+                    part(Vec3::new(0., 0.48, 2.1), Vec3::new(2.1, 0.85, 0.9), &wood);
+                    if bed.offset < 0. {
+                        part(Vec3::new(0., 2.0, 0.), Vec3::new(2.50, 0.14, 0.65), &lid);
+                        part(Vec3::new(0., 0.97, 2.1), Vec3::new(1.20, 0.12, 0.55), &plug);
+                    }
+                }
                 part(Vec3::new(0., 0.50, 0.), Vec3::new(2.50, 0.92, 0.96), &frame);
                 part(Vec3::new(0., 0.99, 0.), Vec3::new(2.60, 0.10, 1.03), &lid);
                 for x in [-0.87, -0.29, 0.29, 0.87] {
                     part(Vec3::new(x, 1.06, 0.), Vec3::new(0.22, 0.08, 0.27), &plug);
+                }
+                if bed.coop && bed.offset > 0. {
+                    for slot in 0..3 {
+                        parent.spawn((
+                            Mesh3d(unit.clone()),
+                            MeshMaterial3d(wood.clone()),
+                            Transform::from_xyz((slot as f32 - 1.) * 0.63, 1.03, 2.1)
+                                .with_scale(Vec3::new(0.57, 0.30, 0.68)),
+                            Visibility::Hidden,
+                            HarvestCrate {
+                                bed: index,
+                                first_bunch: slot * 4,
+                            },
+                        ));
+                    }
                 }
                 for x in [-0.87, -0.29, 0.29, 0.87] {
                     parent
@@ -265,8 +330,21 @@ pub fn show(
         &mut Transform,
         &mut MeshMaterial3d<StandardMaterial>,
     )>,
+    mut crates: Query<(&HarvestCrate, &mut Visibility), Without<Foliage>>,
 ) {
     let Some(inks) = inks else { return };
+    for (crate_, mut visibility) in &mut crates {
+        *visibility = if feed
+            .view
+            .beds
+            .get(crate_.bed)
+            .is_some_and(|bed| bed.packed > crate_.first_bunch)
+        {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
     for (leaf, mut visibility, mut transform, mut material) in &mut leaves {
         let Some(bed) = feed.view.beds.get(leaf.bed) else {
             continue;
@@ -315,15 +393,33 @@ pub fn ui(
         .view
         .beds
         .iter()
+        .filter(|bed| bed.room == room)
         .enumerate()
-        .filter(|(_, bed)| bed.room == room)
     {
         let keeper = &feed.data.people[bed.keeper].name;
         let (cam, transform) = *camera;
         let kitchen = table_position(&feed, room);
         let mut open_trail = false;
         for (label, point, visible) in [
-            ("Grow bed", position(&feed, bed) + Vec3::Y * 1.25, true),
+            (
+                if bed.coop {
+                    bed.name.as_str()
+                } else {
+                    "Grow bed"
+                },
+                position(&feed, bed) + Vec3::Y * 1.25,
+                true,
+            ),
+            (
+                "Propagation bench",
+                position(&feed, bed) + scene::facing(&feed.data, room) * Vec3::new(0., 1.1, 2.1),
+                bed.coop && bed.offset < 0.,
+            ),
+            (
+                "Harvest bench",
+                position(&feed, bed) + scene::facing(&feed.data, room) * Vec3::new(0., 1.1, 2.1),
+                bed.coop && bed.offset > 0.,
+            ),
             (
                 "Salad greens",
                 kitchen - scene::facing(&feed.data, room) * Vec3::X * 0.65,
@@ -377,23 +473,34 @@ pub fn ui(
                     Crop::Basil => "fresh basil",
                     Crop::Tomato => "ripe tomatoes",
                 };
-                ui.label(format!(
-                    "{} {item} in store · {} salad portions",
-                    bed.yield_item, bed.portions
-                ));
-                egui::CollapsingHeader::new("Bed to dinner")
-                    .default_open(true)
-                    .open(open_trail.then_some(true))
-                    .show(ui, |ui| {
-                        for (minute, line) in &bed.trail {
-                            ui.label(format!(
-                                "Day {} · {:02}:{:02} · {line}",
-                                minute / 1440 + 1,
-                                minute / 60 % 24,
-                                minute % 60
-                            ));
-                        }
-                    });
+                if bed.coop {
+                    ui.label(format!(
+                        "{} bunches packed · {} at the co-op shop",
+                        bed.packed, bed.yield_item
+                    ));
+                } else {
+                    ui.label(format!(
+                        "{} {item} in store · {} salad portions",
+                        bed.yield_item, bed.portions
+                    ));
+                }
+                egui::CollapsingHeader::new(if bed.coop {
+                    "Greenhouse shifts"
+                } else {
+                    "Bed to dinner"
+                })
+                .default_open(true)
+                .open(open_trail.then_some(true))
+                .show(ui, |ui| {
+                    for (minute, line) in &bed.trail {
+                        ui.label(format!(
+                            "Day {} · {:02}:{:02} · {line}",
+                            minute / 1440 + 1,
+                            minute / 60 % 24,
+                            minute % 60
+                        ));
+                    }
+                });
             });
     }
     Ok(())

@@ -5,7 +5,9 @@ use super::*;
 impl Sim {
     pub fn new(seed: u64, n: usize) -> Self {
         let (state, agents) = Self::initial_state(seed, n);
-        Self::restore(state, agents).expect("valid scenario")
+        let mut sim = Self::restore(state, agents).expect("valid scenario");
+        sim.open_coop_greenhouse();
+        sim
     }
 
     pub(super) fn opening_agent(

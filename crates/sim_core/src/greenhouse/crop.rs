@@ -118,6 +118,8 @@ pub struct Cohort {
     pub(super) growth: u64,
     stress: Minute,
     vigor: u64,
+    #[serde(default)]
+    root_deficit: u64,
     ready_since: Option<Minute>,
     dead: bool,
     pub(super) cuts: u8,
@@ -129,6 +131,7 @@ impl Cohort {
             next: now.saturating_add(STEP),
             growth: 0,
             stress: 0,
+            root_deficit: 0,
             vigor: 92 + draw(seed, bed, now) % 9,
             ready_since: None,
             dead: false,
@@ -138,6 +141,7 @@ impl Cohort {
 
     pub(super) fn after_cut(&mut self, growth: u64, now: Minute) {
         self.cuts += 1;
+        self.root_deficit = 0;
         self.growth = growth;
         self.ready_since = None;
         self.next = now.saturating_add(STEP);
@@ -183,6 +187,9 @@ impl Cohort {
         if self.dead || self.ready_since.is_some() {
             return;
         }
+        self.root_deficit = self
+            .root_deficit
+            .saturating_add(STEP * 85_u64.saturating_sub(root));
         self.growth = (self.growth + STEP * resources * self.vigor / 100).min(target);
         if self.growth == target {
             self.ready_since = Some(now);
@@ -203,6 +210,18 @@ struct Sample {
 impl GrowBed {
     pub(super) fn target(&self) -> u64 {
         self.grow_minutes * 100
+    }
+
+    pub(super) fn coop_yield(&self) -> usize {
+        if self
+            .cohort
+            .as_ref()
+            .is_some_and(|crop| crop.root_deficit > self.grow_minutes * 5)
+        {
+            self.crop_count.div_ceil(2)
+        } else {
+            self.crop_count
+        }
     }
 
     pub fn stage(&self) -> CropStage {
@@ -310,11 +329,18 @@ impl Sim {
                 .fed_until
                 .min(now)
                 .saturating_sub(bed.since.max(now - STEP));
+            let mains_out = room.key == COOP_GREENHOUSE
+                && bed.conditions.light == BedLight::Daylight
+                && self.s.power.supply() == 0;
             let sample = Sample {
                 light,
                 thermal: (100 - (temperature_gap - 3).max(0) * 8).clamp(0, 100) as u64,
                 water: bed.conditions.water.into(),
-                oxygen: bed.conditions.oxygen.into(),
+                oxygen: if mains_out {
+                    18
+                } else {
+                    bed.conditions.oxygen.into()
+                },
                 nutrient: fed_minutes * 100 / STEP,
                 wilt_after: bed.wilt_after,
                 harvest_window: bed.profile.harvest_window(bed.grow_minutes),

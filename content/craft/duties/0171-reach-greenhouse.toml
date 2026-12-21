@@ -1,0 +1,7 @@
+key = "reach-greenhouse-shift"
+room = "reach-greenhouse"
+name = "Growing for the co-op"
+line = "worked a greenhouse shift"
+stance = "rounds"
+minutes = 95
+effort = 105

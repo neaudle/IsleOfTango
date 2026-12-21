@@ -1,0 +1,15 @@
+key = "reach-greenhouse"
+name = "Co-op greenhouse"
+town = "reach"
+building = "reach-greenhouse"
+parent = "reach-market-walk"
+outdoor = false
+width = 12.0
+depth = 9.0
+portal = "door"
+private = false
+x = 280.125
+y = 117.0
+z = 0.0
+capacity = 6
+temperature = 23

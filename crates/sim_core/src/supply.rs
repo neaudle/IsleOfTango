@@ -309,12 +309,36 @@ impl Sim {
         self.supply_run()
             .into_iter()
             .chain(self.shop_runs())
+            .chain(self.greenhouse_run())
             .chain(
                 self.cart_runs()
                     .into_iter()
                     .filter(|run| self.order_line(run).is_some()),
             )
             .collect()
+    }
+    fn greenhouse_run(&self) -> Option<Run> {
+        let data = &self.s.data;
+        let cabinet = data
+            .containers
+            .iter()
+            .position(|c| c.key == greenhouse::COOP_DISPATCH)?;
+        let shelf = data
+            .containers
+            .iter()
+            .position(|c| c.key == "reach-pantry")?;
+        let depot = data.containers[cabinet].room?;
+        let station = data.containers[shelf].room?;
+        Some(Run {
+            part: data.item_id("fresh-basil")?,
+            depot,
+            cabinet,
+            station,
+            shelf,
+            crew: Some(station),
+            batch: 4,
+            low: 4,
+        })
     }
     /// How many of a part lie in one of the island's own containers: things in
     /// the registry for a part that is one thing, the counted stack otherwise.
@@ -511,6 +535,9 @@ impl Sim {
             self.s.data.rooms[run.depot].name.clone(),
             self.s.data.rooms[run.station].name.clone(),
         );
+        if self.s.data.rooms[run.depot].key == greenhouse::COOP_GREENHOUSE && on_shelf == 0 {
+            return;
+        }
         let now = self.s.clock.now;
         self.s.orders.push(Order {
             part: run.part,

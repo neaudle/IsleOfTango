@@ -57,12 +57,11 @@ fn chore_event(sim: &Sim, e: &Event, key: &str, stage: ChoreStage) -> bool {
 /// to tend it, sows it from the tin with their own household's kelp, cuts
 /// the ripe greens into their larder, tosses them into a salad and eats it.
 /// The greens are credited once, the salad uses them up, and a second salad
-/// cannot be made from them. The default world beside it has no bed.
+/// cannot be made from them. The co-op beds in the ordinary world start unsown.
 #[test]
 fn hydroponic_bed_to_meal() {
     let sim = Sim::new(42, VILLAGE);
-    // The untouched default world: no bed, nobody assigned, no greens.
-    assert!(sim.s.beds.is_empty() && sim.s.assigned.is_empty());
+    assert!(sim.s.beds.iter().all(|bed| !bed.sown) && sim.s.assigned.is_empty());
     let id = |sim: &Sim, k| sim.s.data.item_id(k).unwrap();
     let (kelp, greens, salad) = (
         id(&sim, "dried-kelp"),
@@ -217,4 +216,30 @@ fn round_trip(sim: &Sim) -> Sim {
     let bytes = serde_json::to_vec(&sim.save_view()).unwrap();
     let (state, agents) = serde_json::from_slice(&bytes).unwrap();
     Sim::restore(state, agents).unwrap()
+}
+
+#[test]
+fn paid_greenhouse_delivers_after_restore() {
+    let mut sim = Sim::new(42, ISLAND);
+    let keeper = sim.s.beds[0].keeper;
+    assert_eq!(sim.s.data.people[keeper].name, "Nell Bell");
+    assert_eq!(sim.s.beds.len(), 2);
+    assert!(sim.s.assigned.is_empty());
+    sim.advance(4 * 1440);
+    assert!(sim.s.beds[0].cohort.is_some());
+    assert_ne!(sim.s.beds[0].since, sim.s.beds[1].since);
+    assert!(sim.get(keeper).money > 0);
+
+    let (state, agents) = sim.save_view();
+    let mut resumed = Sim::restore(state.clone(), agents.to_vec()).expect("resume greenhouse");
+    let end = 12 * 1440;
+    sim.advance(end);
+    resumed.advance(end);
+    assert_eq!(sim.s.beds, resumed.s.beds);
+    assert_eq!(sim.s.container_inventory, resumed.s.container_inventory);
+    let backed = &resumed.s.beds[0];
+    assert!(backed.harvests > resumed.s.beds[1].harvests);
+    assert!(resumed.s.orders.iter().any(|order| {
+        order.part == backed.crop && order.depot == backed.room && order.filled.is_some()
+    }));
 }

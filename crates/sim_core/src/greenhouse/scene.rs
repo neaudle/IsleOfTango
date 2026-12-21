@@ -7,6 +7,7 @@ pub const COMPARE_AFTER_SOWING: Minute = 840;
 impl Sim {
     pub fn hydroponic_scene(seed: u64, low_oxygen: bool) -> Option<Self> {
         let mut sim = Self::new(seed, VILLAGE);
+        sim.s.beds.clear();
         let keeper = sim
             .active_residents()
             .find(|p| {

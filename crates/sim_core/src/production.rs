@@ -21,6 +21,9 @@ const FETCH_MINUTES_PER_KG: u64 = 40;
 
 impl Sim {
     pub(super) fn complete_work(&mut self, i: Id, work: Id) {
+        if self.work_coop_greenhouse(i, work) {
+            return;
+        }
         if self.s.data.rooms[work].key == BEER_HALL
             && let Some(k) = self.s.data.index.counters[work]
         {
