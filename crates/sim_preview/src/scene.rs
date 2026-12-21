@@ -1712,7 +1712,7 @@ pub fn spawn_residents(
                 pale: mat(tones.pale),
                 ink: mat(0x191619),
             };
-            let (root, arm) = crate::cast::spawn(
+            let (root, arm, left_arm) = crate::cast::spawn(
                 &mut commands,
                 &server,
                 &mut mat,
@@ -1768,16 +1768,32 @@ pub fn spawn_residents(
                     .id();
                 commands.entity(root).add_child(pack);
             }
+            // The raincoat's box (`parka`, width 3 x sx) stands 0.48 of its
+            // width behind the shoulders.
             if let Some(bag) = crate::keepsakes::worn(
                 &server,
                 d,
                 p.id,
-                Vec3::new(0., sy - 0.15, sz - 0.2),
-                Vec3::new(-sx - 0.18, sy, sz),
+                Vec3::new(0., sy, design.back()),
+                sz - 1.44 * sx,
                 scale,
             ) {
                 let bag = commands.spawn(bag).id();
                 commands.entity(root).add_child(bag);
+            }
+            // The left fist, mirrored from the right hand's grip.
+            let [_, hy, hz] = design.hand;
+            if let Some(left) = left_arm
+                && let Some(bag) = crate::keepsakes::hung(
+                    &server,
+                    d,
+                    p.id,
+                    Vec3::new(-0.03, hy + 0.056, hz),
+                    scale,
+                )
+            {
+                let bag = commands.spawn(bag).id();
+                commands.entity(left).add_child(bag);
             }
             let grip = commands
                 .spawn((
@@ -2227,12 +2243,25 @@ pub fn spawn_residents(
                     Transform::from_xyz(-0.42, 0.78, 0.),
                     Visibility::Hidden,
                 ));
+                // On the chest oval's back (depth 3/4 of its width) and,
+                // in the rain, on the back of the raincoat's box, 0.48 of
+                // its width (1.41 x the waist oval's) behind the body.
+                let (back, coat_back) = if organic {
+                    let waist = design
+                        .parts
+                        .iter()
+                        .find(|p| p.slot == Slot::Coat)
+                        .map_or(0.4, |torso| torso.size[0]);
+                    (-design.shoulder * 0.75, -0.68 * waist)
+                } else {
+                    (-0.22, -0.32)
+                };
                 if let Some(bag) = crate::keepsakes::worn(
                     &server,
                     d,
                     p.id,
-                    Vec3::new(0., 1.25, -0.22),
-                    Vec3::new(-0.5, 1.335, 0.),
+                    Vec3::new(0., 1.4, back),
+                    coat_back,
                     scale,
                 ) {
                     c.spawn(bag);
@@ -2319,6 +2348,19 @@ pub fn spawn_residents(
                         ));
                         for part in design.parts.iter().filter(|p| p.feature == Feature::Paw) {
                             arm.spawn(render(part));
+                        }
+                        // A shopping bag hangs from the left paw (at -0.6), a
+                        // little outboard so it clears the belly.
+                        if f < 0.
+                            && let Some(bag) = crate::keepsakes::hung(
+                                &server,
+                                d,
+                                p.id,
+                                Vec3::new(-0.05, -0.6, 0.02),
+                                scale,
+                            )
+                        {
+                            arm.spawn(bag);
                         }
                         if f > 0. {
                             arm.spawn((

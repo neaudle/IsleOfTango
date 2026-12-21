@@ -999,7 +999,7 @@ fn main() {
                     services::update,
                 )
                     .chain(),
-                (activity::swing, hand_objects::update).chain(),
+                (activity::swing, hand_objects::update, keepsakes::hang).chain(),
                 (activity::carry, props::update_apron).chain(),
                 parcels::update.after(animate),
                 (smoke::rise, cookout::burn),
@@ -1646,7 +1646,7 @@ fn capture(
         .or_else(|| arg_after(&args, "--capture-resident"))
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&i| i < feed.data.people.len())
-        .or_else(|| keepsakes::capture_resident(&feed.data, keepsake_shot?));
+        .or_else(|| keepsakes::capture_resident(&feed, keepsake_shot?));
     if let Some(stage) = arg_after(&args, "--capture-exercise") {
         use sim_core::exercise::Exercise;
         let kind = if stage == "run" {
@@ -2448,16 +2448,18 @@ fn capture(
                 };
                 v.roofs = false;
             }
-            if matches!(keepsake_shot, Some("backpack" | "tote")) {
+            if let Some(shot @ ("backpack" | "tote" | "postcard")) = keepsake_shot {
                 let (_, heading, _) = sample_pose(&feed, i);
                 let face = heading.map_or(i as f32 * 1.71, |h| {
                     (std::f64::consts::FRAC_PI_2 - h) as f32
                 });
+                // Behind for the pack, the bag's side, and in front on the
+                // card hand's side for the postcard.
                 v.yaw = face
-                    + if keepsake_shot == Some("backpack") {
-                        2.7
-                    } else {
-                        -1.3
+                    + match shot {
+                        "backpack" => 2.7,
+                        "tote" => -1.3,
+                        _ => 0.6,
                     };
             }
             if capture_ferry.is_some() {

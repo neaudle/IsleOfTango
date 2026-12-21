@@ -66,6 +66,13 @@ SCENES = {
     "keepsakes-backpack": (42, 0, ["--capture-keepsakes", "backpack"], "resident.png"),
     "keepsakes-tote": (42, 0, ["--capture-keepsakes", "tote"], "resident.png"),
     "keepsakes-shelf": (42, 0, ["--capture-keepsakes", "shelf"], "room.png"),
+    # Three-quarter close-ups with survey light and no labels or rain, so the
+    # pack on Eva's back, the bag in Finn's left fist and a carried postcard
+    # (seed 42's first card, carried on day 1) can be judged.
+    "keepsakes-backpack-close": (42, 0, ["--capture-keepsakes", "backpack", "--close", "--plain"], "resident.png"),
+    "keepsakes-tote-close": (42, 0, ["--capture-keepsakes", "tote", "--close", "--plain"], "resident.png"),
+    "keepsakes-postcard": (42, 0, ["--capture-keepsakes", "postcard"], "resident.png"),
+    "keepsakes-postcard-close": (42, 0, ["--capture-keepsakes", "postcard", "--close", "--plain"], "resident.png"),
     "workbench-net-loft": (42, 0, ["--capture-workbench", "net-loft", "--capture-room", "reach-cooperative"], "room.png"),
     "workbench-net-waiting": (42, 0, ["--capture-workbench", "net-waiting", "--capture-room", "reach-cooperative"], "room.png"),
     "workbench-cable-stand": (42, 0, ["--capture-workbench", "cable-stand", "--capture-room", "reach-relay-yard"], "room.png"),

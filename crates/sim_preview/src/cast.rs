@@ -56,6 +56,20 @@ impl Design {
             .find(|p| p.role == Role::Arm(1.))
             .map_or([0.25, 1.4, 0.], |p| p.pivot)
     }
+
+    /// How far back the body's coat reaches behind the shoulders, at pack
+    /// height: the backmost point of the body mesh in each GLB (read from
+    /// its bounds), so a backpack rests on the cloth instead of floating
+    /// off a slim back or sinking into a deep one.
+    pub(crate) fn back(&self) -> f32 {
+        match self.key {
+            "human" => -0.121,
+            "wolf" => -0.233,
+            "fox" => -0.19,
+            "lynx" => -0.157,
+            _ => self.shoulder()[2] - 0.2,
+        }
+    }
 }
 
 pub(crate) use crate::cast_data::DESIGNS;
@@ -172,8 +186,9 @@ pub(crate) struct Dress {
 const LIMB_HIP: f32 = 0.7;
 const LIMB_REACH: f32 = 0.35;
 
-/// Spawn resident `id` as `design`. Returns the entity of the right arm, to
-/// which the caller attaches the tools.
+/// Spawn resident `id` as `design`. Returns the root, the right arm, to
+/// which the caller attaches the tools, and the left arm, if the design has
+/// one, from which a shopping bag hangs.
 pub(crate) fn spawn(
     commands: &mut Commands,
     server: &AssetServer,
@@ -183,8 +198,9 @@ pub(crate) fn spawn(
     design: &'static Design,
     scale: f32,
     dress: &Dress,
-) -> (Entity, Entity) {
+) -> (Entity, Entity, Option<Entity>) {
     let mut right_arm = Entity::PLACEHOLDER;
+    let mut left_arm = None;
     let file = path(design.key);
     let mut paint = |p: &Paint| match p {
         Paint::Slot(Slot::Coat) => dress.coat.clone(),
@@ -295,13 +311,15 @@ pub(crate) fn spawn(
                         arm.with_children(|arm| meshes(arm, Vec3::ZERO));
                         if side > 0. {
                             right_arm = arm.id();
+                        } else {
+                            left_arm = Some(arm.id());
                         }
                     }
                 }
             }
         })
         .id();
-    (root, right_arm)
+    (root, right_arm, left_arm)
 }
 
 #[cfg(test)]

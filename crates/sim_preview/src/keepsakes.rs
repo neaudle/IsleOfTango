@@ -91,7 +91,30 @@ pub struct ShelfKeepsake {
 pub struct Bag {
     owner: usize,
     worn: bool,
+    /// For a worn backpack, where it sits on the bare back and where it sits
+    /// over a raincoat or poncho, whose box stands well proud of the back.
+    over_coat: Option<(Vec3, Vec3)>,
 }
+
+/// A shopping bag hung from the fist of the arm it is a child of. `fist`
+/// is the middle of the fist in the arm's frame; `hang` keeps the bag
+/// upright below it however the arm swings.
+#[derive(Component)]
+pub struct Hang {
+    fist: Vec3,
+}
+
+/// The tote's handles reach 0.5 m above its base; the fist closes a little
+/// below their top.
+const HANDLE_GRIP: f32 = 0.47;
+
+/// Depth of the backpack model, front to back, halved: the pack's centre
+/// sits this far behind the surface it rests on, less a centimetre pressed
+/// into the cloth so no gap shows from the side.
+const PACK_HALF_DEPTH: f32 = 0.14;
+
+/// The backpack's height; its top meets the shoulders.
+const PACK_DROP: f32 = 0.57;
 
 /// A postcard in a carrier's hand.
 #[derive(Component)]
@@ -110,37 +133,84 @@ pub fn bag_of(data: &Content, person: usize) -> Option<(&'static str, bool)> {
         })
 }
 
-/// The worn bag, to spawn as a figure child: on the back for a backpack,
-/// slung at the left side for a shopping bag. `back` is the middle of the
-/// figure's back at shoulder-blade height and `side` just outside its left
-/// shoulder, both in figure space.
+/// The worn backpack, to spawn as a figure child. `back` is the middle of
+/// the figure's back surface at shoulder height and `coat_back` how far back
+/// a worn raincoat reaches, both in figure space. A shopping bag is not worn
+/// on the body; see `hung`.
 pub fn worn(
     server: &AssetServer,
     data: &Content,
     person: usize,
     back: Vec3,
-    side: Vec3,
+    coat_back: f32,
     figure_scale: f32,
 ) -> Option<impl Bundle> {
     let (path, tote) = bag_of(data, person)?;
-    // The figure faces +Z; the bag's front (flap, pocket) faces away from
-    // the body. The tote turns edge-on so its broad side runs fore and aft.
-    let pose = if tote {
-        Transform::from_translation(side - Vec3::Y * 0.75)
-            .with_rotation(Quat::from_rotation_y(-FRAC_PI_2))
-    } else {
-        Transform::from_translation(back + Vec3::new(0., -0.42, -0.12))
-            .with_rotation(Quat::from_rotation_y(PI))
-    };
+    if tote {
+        return None;
+    }
+    // The figure faces +Z; the flap and pocket face away from the body.
+    let bare = back + Vec3::new(0., -PACK_DROP, -PACK_HALF_DEPTH);
+    let coated = Vec3::new(bare.x, bare.y, coat_back - PACK_HALF_DEPTH);
     Some((
         SceneRoot(server.load(path)),
-        pose.with_scale(Vec3::splat(figure_scale.recip())),
+        Transform::from_translation(bare)
+            .with_rotation(Quat::from_rotation_y(PI))
+            .with_scale(Vec3::splat(figure_scale.recip())),
         Visibility::Hidden,
         Bag {
             owner: person,
             worn: true,
+            over_coat: Some((bare, coated)),
         },
     ))
+}
+
+/// The shopping bag carried by its handles in the left fist, to spawn as a
+/// child of the left arm. `fist` is the middle of that fist in the arm's
+/// frame. Backpacks are worn instead; see `worn`.
+pub fn hung(
+    server: &AssetServer,
+    data: &Content,
+    person: usize,
+    fist: Vec3,
+    figure_scale: f32,
+) -> Option<impl Bundle> {
+    let (path, tote) = bag_of(data, person)?;
+    if !tote {
+        return None;
+    }
+    Some((
+        SceneRoot(server.load(path)),
+        // Posed by `hang` each frame; this is the arm at rest.
+        Transform::from_translation(fist - Vec3::Y * HANDLE_GRIP)
+            .with_rotation(Quat::from_rotation_y(-FRAC_PI_2))
+            .with_scale(Vec3::splat(figure_scale.recip())),
+        Visibility::Hidden,
+        Bag {
+            owner: person,
+            worn: true,
+            over_coat: None,
+        },
+        Hang { fist },
+    ))
+}
+
+/// Keep each hung bag plumb below its fist: undo the arm's swing about the
+/// shoulder so the bag turns about the handles instead, its broad side
+/// running fore and aft along the leg. Runs after the arms are posed.
+pub fn hang(
+    arms: Query<&Transform, Without<Hang>>,
+    mut bags: Query<(&Hang, &ChildOf, &mut Transform)>,
+) {
+    for (bag, parent, mut tr) in &mut bags {
+        let Ok(arm) = arms.get(parent.parent()) else {
+            continue;
+        };
+        let undo = arm.rotation.inverse();
+        tr.rotation = undo * Quat::from_rotation_y(-FRAC_PI_2);
+        tr.translation = bag.fist + undo * (-Vec3::Y * HANDLE_GRIP);
+    }
 }
 
 /// A postcard held upright in the hand, address side out, to spawn under
@@ -148,8 +218,10 @@ pub fn worn(
 pub fn held_card(server: &AssetServer, person: usize, figure_scale: f32) -> impl Bundle {
     (
         SceneRoot(server.load(POSTCARD)),
-        // Stood on its long edge in front of the fist.
-        Transform::from_xyz(0., 0.05, 0.12)
+        // Stood on its long edge, its lower outer corner pinched in the
+        // fist and the address side facing forward: the card rises just
+        // in front of the knuckles, so the fist still shows below it.
+        Transform::from_xyz(0.06, 0.1, 0.035)
             .with_rotation(Quat::from_rotation_x(FRAC_PI_2))
             .with_scale(Vec3::splat(figure_scale.recip())),
         Visibility::Hidden,
@@ -256,7 +328,14 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
             put(
                 Transform::from_xyz(x, 0., 0.05),
                 server.load(path),
-                (None, Some(Bag { owner, worn: false })),
+                (
+                    None,
+                    Some(Bag {
+                        owner,
+                        worn: false,
+                        over_coat: None,
+                    }),
+                ),
             );
         }
     }
@@ -266,7 +345,10 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
 pub fn show(
     feed: Res<Feed>,
     mut shelf: Query<(&ShelfKeepsake, &mut Visibility), (Without<Bag>, Without<HeldCard>)>,
-    mut bags: Query<(&Bag, &mut Visibility), (Without<ShelfKeepsake>, Without<HeldCard>)>,
+    mut bags: Query<
+        (&Bag, &mut Visibility, &mut Transform),
+        (Without<ShelfKeepsake>, Without<HeldCard>),
+    >,
     mut cards: Query<(&HeldCard, &mut Visibility), (Without<ShelfKeepsake>, Without<Bag>)>,
 ) {
     let poses = &feed.view.poses;
@@ -285,29 +367,67 @@ pub fn show(
         });
         v.set_if_neq(vis(owned));
     }
-    for (bag, mut v) in &mut bags {
+    // Who has a raincoat or poncho on, so a backpack sits over it rather
+    // than inside its box.
+    let coats: Vec<usize> = [sim_core::RAINCOAT, "windbreak-poncho"]
+        .iter()
+        .filter_map(|key| data.item_id(key))
+        .collect();
+    let coated: std::collections::BTreeSet<usize> = feed
+        .view
+        .storied_objects
+        .iter()
+        .filter(|thing| thing.item.is_some_and(|item| coats.contains(&item)))
+        .filter_map(|thing| match thing.place {
+            sim_core::Place::Worn(i) => Some(i),
+            _ => None,
+        })
+        .collect();
+    for (bag, mut v, mut tr) in &mut bags {
         let at_home = poses[bag.owner].room == data.people[bag.owner].home;
         v.set_if_neq(vis(at_home != bag.worn));
+        if let Some((bare, over)) = bag.over_coat {
+            let at = if coated.contains(&bag.owner) {
+                over
+            } else {
+                bare
+            };
+            if tr.translation != at {
+                tr.translation = at;
+            }
+        }
     }
     for (HeldCard(i), mut v) in &mut cards {
         v.set_if_neq(vis(poses[*i].postcard));
     }
 }
 
-pub fn capture_resident(data: &Content, shot: &str) -> Option<usize> {
+/// Who `--capture-keepsakes` follows: the backpack and tote owners by name,
+/// and for `postcard` whoever is carrying someone's postcard at the feed's
+/// minute.
+pub fn capture_resident(feed: &Feed, shot: &str) -> Option<usize> {
     let name = match shot {
         "backpack" => "Eva Holt",
         "tote" => "Finn Holt",
+        "postcard" => return feed.view.poses.iter().position(|a| a.postcard),
         _ => return None,
     };
-    data.people.iter().find(|p| p.name == name).map(|p| p.id)
+    feed.data
+        .people
+        .iter()
+        .find(|p| p.name == name)
+        .map(|p| p.id)
 }
 
 pub fn capture_feed(seed: u64, shot: &str) -> Option<Feed> {
     let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
     let data = &sim.state().data;
-    let resident = capture_resident(data, shot);
-    if resident.is_none() && shot != "shelf" {
+    let resident = match shot {
+        "backpack" => data.people.iter().position(|p| p.name == "Eva Holt"),
+        "tote" => data.people.iter().position(|p| p.name == "Finn Holt"),
+        _ => None,
+    };
+    if resident.is_none() && !matches!(shot, "shelf" | "postcard") {
         return None;
     }
     let shelf_owners: Vec<_> = homes(data)
@@ -323,10 +443,30 @@ pub fn capture_feed(seed: u64, shot: &str) -> Option<Feed> {
         if !(8 * 60..17 * 60).contains(&(minute % 1440)) {
             continue;
         }
-        let ready = if let Some(i) = resident {
+        let outdoors = |i: usize| {
             let room = sim.get(i).room;
             let data = &sim.state().data;
             room != data.people[i].home && data.rooms[room].outdoor
+        };
+        let ready = if shot == "postcard" {
+            // A carrier out on the path with the card in hand, so it shows
+            // against open ground rather than inside a cutaway.
+            let carrier = (0..sim.state().data.people.len())
+                .find(|&i| sim.get(i).postcard.is_some() && outdoors(i));
+            if let Some(i) = carrier {
+                let card = sim.get(i).postcard.expect("carrier has a card");
+                let people = &sim.state().data.people;
+                println!(
+                    "Postcard capture: resident {i} {} carries postcard thing {} from {} to {} at minute {minute}",
+                    people[i].name,
+                    card.thing,
+                    people[card.sender].name,
+                    people[card.recipient].name,
+                );
+            }
+            carrier.is_some()
+        } else if let Some(i) = resident {
+            outdoors(i)
         } else {
             shelf_owners.iter().any(|&i| {
                 items
@@ -335,6 +475,12 @@ pub fn capture_feed(seed: u64, shot: &str) -> Option<Feed> {
             })
         };
         if ready {
+            if let Some(i) = resident {
+                let name = &sim.state().data.people[i].name;
+                println!(
+                    "Keepsakes capture: resident {i} {name} wears the {shot} at minute {minute}"
+                );
+            }
             return Some(Feed::from_sim(seed, sim, minute));
         }
     }

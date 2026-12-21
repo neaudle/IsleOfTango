@@ -109,7 +109,8 @@ Capture flags (save a PNG under target/ and exit):
                              settlement toolbar view, optionally wide (target/town.png)
   --capture-falls N SPAN     look upstream at site N, or use cascade for the largest cascade
                              SPAN metres across (target/town.png)
-  --capture-keepsakes VIEW   backpack, tote, or shelf
+  --capture-keepsakes VIEW   backpack, tote, postcard (a carrier in hand), or shelf;
+                             add --close --plain for a clean close-up
   --capture-workbench VIEW   net-loft, net-waiting or cable-stand; pair with --capture-room
   --capture-room N           inside room N (target/room.png)
   --capture-close vise       with --capture-room, frame the repair-bench vise up close
