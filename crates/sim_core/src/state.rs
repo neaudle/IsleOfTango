@@ -1051,6 +1051,11 @@ pub struct State {
     /// Older saves keep their full opening stock as fresh.
     #[serde(default)]
     pub reach_aged: usize,
+    /// When each batch of perishable food in a home larder came in, keyed by
+    /// larder container (`freshness.rs`). The counts stay in
+    /// `container_inventory`; older saves start every batch fresh.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub larder_lots: BTreeMap<Id, Vec<crate::freshness::Lot>>,
     /// The made objects as saved; see `Sim::things`.
     #[serde(default)]
     pub things: Vec<ThingRecord>,

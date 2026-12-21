@@ -378,7 +378,31 @@ impl IslandLife {
                 } else {
                     groceries.join(", ")
                 };
-                format!("{} portions ready at home · {larder}", s.meals_ready(home))
+                // Freshness and restock in one clause: what has gone off,
+                // else what is being eaten first, then an empty kitchen.
+                let f = s.larder_freshness(home);
+                let fresh = if f.spoiled > 0 {
+                    format!(" · {} gone off, waiting to be thrown out", f.spoiled)
+                } else if f.use_first > 0
+                    && let Some((item, age)) = f.oldest
+                {
+                    format!(
+                        " · eat first: {} from {}h ago",
+                        d.items[item].name.to_lowercase(),
+                        age / 60
+                    )
+                } else {
+                    String::new()
+                };
+                let restock = if s.kitchen_short(home) {
+                    " · nothing left to cook: needs a shop run"
+                } else {
+                    ""
+                };
+                format!(
+                    "{} portions ready at home{fresh} · {larder}{restock}",
+                    s.meals_ready(home)
+                )
             } else {
                 "No recorded larder stock".into()
             };

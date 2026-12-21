@@ -295,7 +295,8 @@ pub struct Chore {
     /// How it reads when done, after the resident's name.
     pub line: String,
     /// What the planner and the settling code do with it: `cook`, `sweep`,
-    /// `wash`, `mend`, `maintain`, `shop`, `store`, `tidy`, `retrieve`, the
+    /// `wash`, `mend`, `maintain`, `shop`, `store`, `tidy`, `retrieve`, `discard` (spoiled
+    /// food out of the larder, `freshness.rs`), the
     /// pottering kinds `straighten` and `keepsake` (`chores/pottering.rs`),
     /// and `tend` (a grow bed, `greenhouse.rs`).
     pub kind: String,
@@ -351,7 +352,7 @@ impl Chore {
     fn late() -> u64 {
         1320
     }
-    pub const KINDS: [&'static str; 19] = [
+    pub const KINDS: [&'static str; 20] = [
         "cook",
         "sweep",
         "wash",
@@ -371,6 +372,7 @@ impl Chore {
         "tar-roof",
         "patch-roof",
         "reroof",
+        "discard",
     ];
 }
 

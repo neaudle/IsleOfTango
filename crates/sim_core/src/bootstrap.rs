@@ -606,6 +606,7 @@ impl Sim {
                 clock: Clock::default(),
                 stock: data.supplies(n),
                 reach_aged: 0,
+                larder_lots: BTreeMap::new(),
                 data,
                 stats: Stats::default(),
                 thing_next: things.len() as u32,

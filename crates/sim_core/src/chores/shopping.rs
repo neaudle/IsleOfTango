@@ -86,6 +86,10 @@ impl Sim {
                 Lack::Item(k) => Wanted::Item(*k),
             });
         }
+        // A larger household keeps two of each cooking staple in reserve, so
+        // a pot cooked tonight does not leave tomorrow's kitchen bare.
+        // Spoiled fish does not count (`freshness.rs`).
+        let members = self.household(home).len();
         for key in [
             "smoked-fish",
             "dried-kelp",
@@ -97,9 +101,12 @@ impl Sim {
             "tool-oil",
             "coarse-salt",
         ] {
+            let reserve = match key {
+                "smoked-fish" | "dried-kelp" | "berry-preserve" | "rye-flour" if members >= 3 => 2,
+                _ => 1,
+            };
             if let Some(k) = self.s.data.item_id(key)
-                && self.stores_of(home, k) == 0
-                && self.carried_count(i, k) == 0
+                && self.stores_of(home, k) + self.carried_count(i, k) < reserve
             {
                 list.push(Wanted::Item(k));
             }

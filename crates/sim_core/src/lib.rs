@@ -30,6 +30,8 @@ mod events;
 mod fabric;
 mod family;
 mod forecast;
+mod freshness;
+pub use freshness::{LarderFreshness, Lot};
 pub mod geography;
 pub mod greenhouse;
 mod harbor_help;
@@ -360,6 +362,7 @@ impl Sim {
                 self.second_trade_day(day + 1);
                 self.daily_ns += t.elapsed().as_nanos();
             }
+            self.age_larders(previous);
             if self.s.clock.now == surge_tick {
                 self.update_surge();
             }

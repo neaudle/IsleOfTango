@@ -129,12 +129,21 @@ impl Sim {
         } else {
             [self.larder(home), self.cupboard(home)]
         };
+        // Settle the larder's batches before and after, so what goes in now
+        // is dated now and ages on its own (`freshness.rs`).
+        let now = self.s.clock.now;
+        if let Some(l) = self.larder(home) {
+            self.sync_lots(l, now);
+        }
         let mut left = count;
         for c in order.into_iter().flatten() {
             while left > 0 && self.container_has_room(c) {
                 self.s.container_inventory[c][item].count += 1;
                 left -= 1;
             }
+        }
+        if let Some(l) = self.larder(home) {
+            self.sync_lots(l, now);
         }
         left
     }
@@ -677,6 +686,7 @@ impl Sim {
                 result = self.settle_care(&chore.kind)
             }
             "shop" => result = self.shop(i, &chore),
+            "discard" => result = self.discard_spoiled(i),
             "tend" => result = self.tend_bed(i),
             "mend" => result = self.mend_worn(i, &chore, &task),
             "maintain" => result = self.maintain_worn(i, &chore, &task),

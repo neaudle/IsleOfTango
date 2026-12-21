@@ -1,0 +1,10 @@
+key = "clear-spoiled-food"
+name = "Clear out spoiled food"
+verb = "clearing spoiled food out of the larder"
+line = "cleared out the larder"
+kind = "discard"
+venue = "home"
+minutes = 10
+domain = "craft"
+dirt = 1
+mood = -2

@@ -177,6 +177,7 @@ impl Sim {
         );
         cmp("object stock", s.stock == c.stock);
         cmp("Reach aged servings", s.reach_aged == c.reach_aged);
+        cmp("larder lots", s.larder_lots == c.larder_lots);
         cmp(
             "things",
             s.things == c.things && s.thing_next == c.thing_next,

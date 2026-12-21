@@ -109,11 +109,12 @@ impl Sim {
         u.dishes = (u.dishes + dishes).clamp(0, 30);
     }
     /// Units of a stackable good in a home's larder and cupboard.
+    /// Food gone off in the larder is not stock (`freshness.rs`).
     pub fn stores_of(&self, home: Id, item: Id) -> usize {
         [self.larder(home), self.cupboard(home)]
             .into_iter()
             .flatten()
-            .map(|c| self.s.container_inventory[c][item].count)
+            .map(|c| self.fresh_in(c, item))
             .sum()
     }
     /// Portions of cooked food a home has ready.
@@ -124,8 +125,9 @@ impl Sim {
         self.s.container_inventory[l]
             .iter()
             .zip(&self.s.data.items)
-            .filter(|(_, item)| item.category == "meal")
-            .map(|(slot, _)| slot.count)
+            .enumerate()
+            .filter(|(_, (slot, item))| item.category == "meal" && slot.count > 0)
+            .map(|(k, _)| self.fresh_in(l, k))
             .sum()
     }
     /// A neutral choice for jobs like packing a potluck: fullest serving first.
@@ -143,16 +145,25 @@ impl Sim {
         self.larder_choice(home, self.favorite_meal(i))
     }
 
-    /// Never substitutes a preference for a portion that is not actually in stock.
+    /// Never substitutes a preference for a portion that is not actually in
+    /// stock, and never offers one that has gone off. A dish that has sat a
+    /// day is eaten up before a favourite (`freshness.rs`).
     fn larder_choice(&self, home: Id, preferred: Option<Id>) -> Option<Id> {
         let l = self.larder(home)?;
         self.s.container_inventory[l]
             .iter()
             .zip(&self.s.data.items)
             .enumerate()
-            .filter(|(_, (slot, item))| slot.count > 0 && item.category == "meal")
+            .filter(|(k, (slot, item))| {
+                slot.count > 0 && item.category == "meal" && self.fresh_in(l, *k) > 0
+            })
             .max_by_key(|(k, (_, item))| {
-                (Some(*k) == preferred, item.hunger, std::cmp::Reverse(*k))
+                (
+                    self.eat_first(l, *k),
+                    Some(*k) == preferred,
+                    item.hunger,
+                    std::cmp::Reverse(*k),
+                )
             })
             .map(|(k, _)| k)
     }

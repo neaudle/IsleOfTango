@@ -1149,7 +1149,7 @@ impl Sim {
                     if self.get(i).inventory[item].count == 0
                         && here == my_home
                         && let Some(l) = self.larder(here)
-                        && self.s.container_inventory[l][item].count == 0
+                        && self.fresh_in(l, item) == 0
                         && let Some(other) = self.larder_meal_for(i, here)
                     {
                         item = other;
@@ -1157,8 +1157,12 @@ impl Sim {
                     if self.get(i).inventory[item].count == 0
                         && here == my_home
                         && let Some(l) = self.larder(here)
+                        && self.fresh_in(l, item) > 0
                     {
-                        self.take_item_from_container(i, item, l);
+                        let older = self.eat_first(l, item);
+                        if self.take_item_from_container(i, item, l) && older {
+                            self.note_older_portion(i, item, l);
+                        }
                     }
                     if self.s.data.items[item].category != "meal"
                         || self.get(i).inventory[item].count == 0

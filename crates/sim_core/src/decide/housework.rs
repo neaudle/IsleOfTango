@@ -157,6 +157,15 @@ impl Sim {
                     }
                     (home, None, up.dishes * 9)
                 }
+                "discard" => {
+                    // Food gone off in the larder is cleared before it is
+                    // forgotten; the more of it, the sooner.
+                    let spoiled = self.larder_freshness(home).spoiled;
+                    if spoiled == 0 {
+                        continue;
+                    }
+                    (home, None, 70 + 15 * spoiled.min(6) as i32)
+                }
                 "tidy" => {
                     let lying = self.strays(i).iter().filter(|(_, r)| *r == home).count();
                     if lying == 0 || self.cupboard(home).is_none() {
@@ -242,7 +251,14 @@ impl Sim {
                         // Parts for a repair the household or crew is wanted
                         // for are worth a trip on their own.
                         let repair_parts = !self.care_shortfall(i).is_empty();
-                        if a.money < price || (list.len() < 2 && a.lacks.is_none() && !repair_parts)
+                        // A kitchen with nothing it can cook (staples used up
+                        // or gone off) is worth a trip for one good.
+                        let restock = self.kitchen_short(home)
+                            && list.iter().any(|w| {
+                                matches!(w, Wanted::Item(k) if data.items[*k].category == "grocery")
+                            });
+                        if a.money < price
+                            || (list.len() < 2 && a.lacks.is_none() && !repair_parts && !restock)
                         {
                             continue;
                         }
@@ -257,7 +273,9 @@ impl Sim {
                         (
                             room,
                             None,
-                            25 + 10 * list.len().min(5) as i32 + if repair_parts { 150 } else { 0 },
+                            25 + 10 * list.len().min(5) as i32
+                                + if repair_parts { 150 } else { 0 }
+                                + if restock { 90 } else { 0 },
                         )
                     }
                 }
