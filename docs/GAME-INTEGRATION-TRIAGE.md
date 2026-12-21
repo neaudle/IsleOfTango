@@ -74,6 +74,12 @@ and event on each side from that exact-commit log.
 
 ### Compare the original assertions
 
+The published Driftbank repair is `7a4a561e5b7846e67222e18e85b44bbf06b4c28e`.
+As of this pass, its complete core log, 38 ignored-control results, and
+three-arm trace were all missing from retained Validation evidence.
+The previous handoff named the trace test alone. The integration batch
+at `90b5c9a` uses a later commit.
+
 The ignored wrappers cover the roster, weekly invariants, visitors,
 three supply failures, bench shortage, second trade, broken tool, both
 surge failures, and both affairs failures from `929beaf`. The quarrel and
@@ -96,7 +102,11 @@ The core batch should report a result for every original test in the
 table. The ignored command selects 38 wrappers. The named command
 selects one test and should print three traces. Keep the full logs with
 the commit and exit statuses in Validation's retained evidence. The
-named scenario alone only supplies the three traces.
+standard scenario handoff runs one `--exact` test on the newly landed
+commit. It can collect the trace on that commit. The full library batch
+and ignored wrappers need a Validation run that executes the commands
+above on the pinned Driftbank commit. Run the ignored wrappers even if
+the core batch reports assertion failures.
 
 For a changed assertion, record the original test and arm, the first
 changed decision in that fixture, and the resulting assertion on each
