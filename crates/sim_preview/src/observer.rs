@@ -214,10 +214,9 @@ impl Watch {
     }
 
     fn broadcast_caption(&self, ctx: &egui::Context, feed: &Feed) {
-        let Some((_, live)) = self.director.status() else {
+        let Some(phase) = self.director.phase() else {
             return;
         };
-        let phase = if live { "LIVE" } else { "Earlier" };
         let bottom = if self.broadcast_pip {
             let height = ctx.content_rect().height();
             (height / 3.).max(150. / ctx.pixels_per_point()) + 18.

@@ -1,5 +1,8 @@
 //! Wall-clock timing keeps shots readable even when the island runs at Max.
 const SHOT_SECONDS: f64 = 8.;
+/// How long an ended story keeps its last view and caption. At Max a wall
+/// second is hundreds of island minutes, so holding longer shows unrelated
+/// activity under an old headline; after this the director lets the story go.
 const AFTERMATH_SECONDS: f64 = 3.;
 
 #[derive(Clone, Copy)]
@@ -23,7 +26,9 @@ impl Shot {
 
     pub fn permits_cut(&mut self, now: f64, live: bool) -> bool {
         if self.was_live && !live {
-            self.until = self.until.max(now + AFTERMATH_SECONDS);
+            // The aftermath replaces the rest of the live shot: the action is
+            // over, so only the time to read what happened remains.
+            self.until = now + AFTERMATH_SECONDS;
         }
         self.was_live = live;
         now >= self.until
@@ -44,5 +49,15 @@ mod tests {
         assert!(!shot.permits_cut(9., false));
         assert!(!shot.permits_cut(11.9, false));
         assert!(shot.permits_cut(12., false));
+    }
+
+    #[test]
+    fn a_story_that_ends_early_holds_only_its_aftermath() {
+        let mut shot = Shot::default();
+        shot.start(0.);
+        assert!(!shot.permits_cut(1., false));
+        assert!(!shot.permits_cut(3.9, false));
+        // Not the 8 s live minimum: the ended story may be dropped at 4 s.
+        assert!(shot.permits_cut(4., false));
     }
 }

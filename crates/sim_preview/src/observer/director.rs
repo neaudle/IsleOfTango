@@ -318,6 +318,17 @@ impl Director {
             })
             .max_by_key(|(varied, cue, _)| (*varied, rank(*cue)));
 
+        if best.is_none() && cut && current.is_some_and(|cue| !cue.live) {
+            // The ended story has had its aftermath. Keeping it would leave an
+            // "Earlier" headline over whatever wanders into the old frame, so
+            // drop it: the caption clears and News says the island is quiet
+            // until a live story is found.
+            self.episode = None;
+            self.aim = None;
+            self.pending_jump = None;
+            self.frame_note.clear();
+        }
+
         if let Some((_, _, event)) = best {
             self.episode = Some(Episode::new(
                 frame,
@@ -416,6 +427,18 @@ impl Director {
         self.episode
             .as_ref()
             .map(|episode| (episode.event.id, episode.cue.live))
+    }
+
+    /// The caption's first line. An ended story names when it happened, so
+    /// its headline is not read as the activity now on screen.
+    pub(super) fn phase(&self) -> Option<String> {
+        let episode = self.episode.as_ref()?;
+        Some(if episode.cue.live {
+            "LIVE".into()
+        } else {
+            let time = episode.event.time;
+            format!("Earlier · day {} {}", time / 1440 + 1, super::clock(time))
+        })
     }
 
     pub(super) fn compact(&self, feed: &Feed) -> Option<(String, String)> {
