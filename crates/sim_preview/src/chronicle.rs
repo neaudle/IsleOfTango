@@ -40,7 +40,9 @@ impl Coverage {
     pub fn note(self) -> Option<String> {
         match self {
             Coverage::Whole => None,
-            Coverage::Ongoing => Some("Still under way: these figures are so far.".into()),
+            Coverage::Ongoing => {
+                Some("This period is still in progress. Totals are provisional.".into())
+            }
             Coverage::BeganMidway(t) => Some(format!(
                 "Recorded only from {}: the earlier hours were not kept.",
                 clock(t)
@@ -48,9 +50,9 @@ impl Coverage {
             Coverage::Partial { recorded, of } => Some(format!(
                 "Only {recorded} of {of} days are in the record; the totals cover those."
             )),
-            Coverage::Unrecorded => {
-                Some("No daily summary was kept for this time; only its moments remain.".into())
-            }
+            Coverage::Unrecorded => Some(
+                "Daily totals are unavailable. Any surviving moments are listed separately.".into(),
+            ),
         }
     }
 }
@@ -489,9 +491,14 @@ impl Book {
     }
 }
 
-/// "day 9, 14:05": the same 1-based day News uses.
+/// The displayed day number for a zero-based day key.
+pub(crate) fn day_number(day: u64) -> u64 {
+    day + 1
+}
+
+/// "day 9, 14:05": the same day numbering as the HUD.
 pub fn clock(t: Minute) -> String {
-    format!("day {}, {:02}:{:02}", t / DAY + 1, t % DAY / 60, t % 60)
+    format!("day {}, {}", day_number(t / DAY), short(t))
 }
 
 /// "14:05" within a day.
@@ -508,10 +515,10 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
             None => format!("Season {}", s + 1),
         },
         Page::Week(w) => {
-            let first = w * WEEK_DAYS + 1;
+            let first = day_number(w * WEEK_DAYS);
             format!("Week {} · days {first}–{}", w + 1, first + WEEK_DAYS - 1)
         }
-        Page::Day(d) => format!("Day {}", d + 1),
+        Page::Day(d) => format!("Day {}", day_number(d)),
         Page::Moment { event, .. } => match book.moment(event) {
             Some(e) => format!("Moment at {}", short(e.time)),
             None => "Moment".into(),
@@ -525,7 +532,7 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
         Page::Object(_) => "Object history".into(),
         Page::Incidents => "Incidents".into(),
         Page::Incident(id) => match book.incident(id) {
-            Some(i) => format!("Lantern Bay surge · day {}", i.starts / DAY + 1),
+            Some(i) => format!("Lantern Bay surge · day {}", day_number(i.starts / DAY)),
             None => "Incident".into(),
         },
         Page::Search => "Search".into(),
@@ -534,7 +541,7 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
         Page::Stories(None) => "Stories".into(),
         Page::Stories(Some(who)) => format!("Stories with {}", name(who)),
         Page::Life { who, day: None } => format!("{}'s days", name(who)),
-        Page::Life { who, day: Some(d) } => format!("{} · day {}", name(who), d + 1),
+        Page::Life { who, day: Some(d) } => format!("{} · day {}", name(who), day_number(d)),
         Page::Event(id) => match book
             .logged(id)
             .map(|l| l.time)
@@ -663,6 +670,29 @@ mod tests {
         let mut s = Sim::new(42, VILLAGE);
         s.advance(days * DAY + 600);
         s
+    }
+
+    #[test]
+    fn island_chronicle_labels_day_and_incident_across_midnight() {
+        let mut book = Book::default();
+        book.incidents.push(sim_core::SurgeIncident {
+            id: 7,
+            starts: DAY,
+            ends: DAY + 60,
+            apron: 0,
+            yard: 0,
+            crew: vec![],
+            steps: vec![],
+        });
+        let label = |page| title(&book, page, |_| String::new());
+        assert_eq!(label(Page::Day(0)), "Day 1");
+        assert_eq!(label(Page::Day(1)), "Day 2");
+        assert_eq!(label(Page::Incident(7)), "Lantern Bay surge · day 2");
+        for (minute, expected) in [(DAY - 1, "day 1, 23:59"), (DAY, "day 2, 00:00")] {
+            assert_eq!(clock(minute), expected);
+            let (day, _) = expected.split_once(',').unwrap();
+            assert!(crate::panel::calendar(minute).contains(&format!(" · {day} · ")));
+        }
     }
 
     #[test]

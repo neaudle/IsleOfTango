@@ -1981,14 +1981,13 @@ fn capture(
         return;
     }
     // `--capture-chronicle` opens the island chronicle and shoots it, on its
-    // overview, the latest incident (with `--chronicle-incident`) or (with
-    // `--chronicle-day`) the latest whole day, paused or
+    // overview, current week, latest incident or latest whole day, paused or
     // (with `--chronicle-max`) while the island runs at Max. `--chronicle-search
     // WORDS` opens the history search, and `--chronicle-trace` with it opens
     // the newest match with a kept cause.
     if args.iter().any(|s| s == "--capture-chronicle") {
         if *frame == 1 {
-            watch.news = false;
+            watch.news = args.iter().any(|s| s == "--chronicle-with-news");
             v.inspect = false;
             let book = &feed.view.chronicle;
             if args.iter().any(|s| s == "--chronicle-logbook") {
@@ -2004,6 +2003,9 @@ fn capture(
                         return;
                     }
                 }
+            } else if args.iter().any(|s| s == "--chronicle-week") {
+                let week = feed.view.minute / chronicle::DAY / chronicle::WEEK_DAYS;
+                watch.chronicle.open_page(chronicle::Page::Week(week));
             } else if args.iter().any(|s| s == "--chronicle-day") {
                 let today = feed.view.minute / chronicle::DAY;
                 match (0..today).rev().find(|d| book.day(*d).is_some()) {

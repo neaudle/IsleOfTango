@@ -168,6 +168,8 @@ Capture flags (save a PNG under target/ and exit):
     --chronicle-logbook      show the island logbook
     --chronicle-people VIEW  show the social ledger (village, pair, or news)
     --chronicle-places       show storied places by settlement
+    --chronicle-week         open the current week instead
+    --chronicle-with-news    leave News open beside the Chronicle
     --chronicle-day          open the latest finished day instead
     --chronicle-incident     open the latest incident (a Lantern Bay surge) instead
     --chronicle-max          run the island at Max speed while it is shown

@@ -155,9 +155,10 @@ impl Chronicle {
         }
         egui::Window::new("Island chronicle")
             .open(&mut open)
-            .default_pos([420., 80.])
+            .default_pos([ctx.content_rect().right() - 480., 124.])
             .default_width(430.)
-            .max_height((ctx.content_rect().height() - 32.).max(160.))
+            .constrain_to(ctx.available_rect())
+            .max_height((ctx.available_rect().height() * 0.75).max(120.))
             .show(ctx, |ui| {
                 ui.weak(format!(
                     "{} moments remembered{} · now {}",
@@ -378,7 +379,7 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<G
                 b.week(week).is_some(),
             ),
             (
-                format!("Today, day {}", today + 1),
+                format!("Today, day {}", book::day_number(today)),
                 Page::Day(today),
                 b.day(today).is_some(),
             ),
@@ -537,7 +538,10 @@ fn week(ui: &mut egui::Ui, d: &Content, b: &Book, w: u64) -> Option<Go> {
     ui.strong("Days");
     for day in &page.days {
         ui.horizontal_wrapped(|ui| {
-            if ui.link(format!("Day {}", day.index + 1)).clicked() {
+            if ui
+                .link(format!("Day {}", book::day_number(day.index)))
+                .clicked()
+            {
                 go = Some(Go::Page(Page::Day(day.index)));
             }
             ui.weak(match &day.record {
@@ -565,9 +569,10 @@ fn day(ui: &mut egui::Ui, d: &Content, b: &Book, n: u64) -> Option<Go> {
             facts(ui, r);
             busiest(ui, d, r, &mut go);
         }
-        None => {
-            ui.weak("No summary was kept for this day.");
+        None if page.coverage != Coverage::Unrecorded => {
+            ui.weak("Daily totals are unavailable.");
         }
+        None => {}
     }
     ui.add_space(4.);
     ui.strong("Moments");
@@ -586,8 +591,19 @@ fn day(ui: &mut egui::Ui, d: &Content, b: &Book, n: u64) -> Option<Go> {
     if page.entries.is_empty() {
         ui.weak("No notable moments.");
     }
-    for e in &page.entries {
+    const VISIBLE_MOMENTS: usize = 12;
+    let (first, more) = page
+        .entries
+        .split_at(page.entries.len().min(VISIBLE_MOMENTS));
+    for e in first {
         entry(ui, e, false, &mut go);
+    }
+    if !more.is_empty() {
+        ui.collapsing(format!("Show {} more moments", more.len()), |ui| {
+            for e in more {
+                entry(ui, e, false, &mut go);
+            }
+        });
     }
     go
 }
@@ -603,7 +619,7 @@ fn moment(
     let mut go = None;
     let Some(e) = b.moment(event) else {
         ui.weak("This moment is no longer kept in the chronicle.");
-        if ui.link(format!("Day {}", day + 1)).clicked() {
+        if ui.link(format!("Day {}", book::day_number(day))).clicked() {
             go = Some(Go::Page(Page::Day(day)));
         }
         return go;
@@ -741,7 +757,7 @@ fn person(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales, who: Id) -> O
         let day = e.time / book::DAY;
         if last != Some(day) {
             if ui
-                .link(RichText::new(format!("Day {}", day + 1)).strong())
+                .link(RichText::new(format!("Day {}", book::day_number(day))).strong())
                 .clicked()
             {
                 go = Some(Go::Page(Page::Day(day)));
@@ -927,10 +943,10 @@ fn dates(ui: &mut egui::Ui, query: &mut Query, today: u64) {
                 *v = on.then_some(default);
             }
             if let Some(n) = v {
-                let mut shown = *n + 1;
+                let mut shown = book::day_number(*n);
                 ui.add(
                     egui::DragValue::new(&mut shown)
-                        .range(1..=today + 1)
+                        .range(1..=book::day_number(today))
                         .prefix("day "),
                 );
                 *n = shown - 1;
@@ -1486,7 +1502,7 @@ fn incident(ui: &mut egui::Ui, d: &Content, feed: &Feed, b: &Book, id: u64) -> O
 /// One story: its day and kind, the sentence, and links to the residents,
 /// places and recorded events it stands on.
 fn told(ui: &mut egui::Ui, d: &Content, t: &Told, go: &mut Option<Go>) {
-    ui.weak(format!("Day {} · {}", t.day + 1, t.category));
+    ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
     ui.label(RichText::new(one_based(&t.story)).color(GOLD));
     ui.horizontal_wrapped(|ui| {
         for &who in &t.people {
@@ -1743,9 +1759,9 @@ fn life(
         ui.weak("Days kept:");
         for x in &life.days {
             let label = if x.index == today {
-                format!("Today, day {}", x.index + 1)
+                format!("Today, day {}", book::day_number(x.index))
             } else {
-                format!("Day {}", x.index + 1)
+                format!("Day {}", book::day_number(x.index))
             };
             if ui.selectable_label(x.index == shown.index, label).clicked() {
                 go = Some(Go::Page(Page::Life {

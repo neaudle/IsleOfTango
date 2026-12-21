@@ -712,10 +712,10 @@ fn time_of_day(minute: u64) -> String {
     format!("{:02}:{:02}", minute / 60 % 24, minute % 60)
 }
 
-fn calendar(minute: u64) -> String {
+pub(crate) fn calendar(minute: u64) -> String {
     let mut year = 2410;
-    let mut day = minute / 1440;
-    let sim_day = day + 1;
+    let mut day = minute / crate::chronicle::DAY;
+    let sim_day = crate::chronicle::day_number(day);
     loop {
         let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
         let days = 365 + u64::from(leap);
