@@ -313,7 +313,21 @@ impl Content {
                 visit: lookup(&towns, &t.visit)?,
             });
         }
-        if services.len() != 2 * towns.len() {
+        // Every settlement counter is somebody's main or reserve service, each
+        // claimed once. The beer hall is the one service no settlement eats at
+        // by default: residents choose it for a night out, so it stands apart.
+        let assigned: BTreeSet<Id> = index
+            .towns
+            .iter()
+            .flat_map(|t| [t.primary, t.backup])
+            .collect();
+        let standalone: BTreeSet<Id> = (0..self.objects.len())
+            .filter(|&o| self.objects[o].key == BEER_HALL)
+            .collect();
+        if assigned.len() != 2 * towns.len()
+            || !assigned.is_disjoint(&standalone)
+            || assigned.len() + standalone.len() != services.len()
+        {
             return Err("unassigned meal service".into());
         }
         // What the island's trades are trades *for*, and where its people take
