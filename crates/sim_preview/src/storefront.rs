@@ -3,10 +3,10 @@
 //! pose). Open, its window shutters fold away, an "open" flag flies from a pole
 //! by the porch and its stall or sawhorses stand out front. Shut, the shutters
 //! cover every window, the flag comes down and the street front is bare.
-//! Bay specialty shops use the kernel’s trade hours and staffing state.
+//! Bay specialty shops and the Reach café use the kernel’s service state.
 use crate::{bridge::*, exterior::Role, interior::Wall, scene::Part};
 use bevy::{light::NotShadowCaster, prelude::*};
-use sim_core::{Act, Content};
+use sim_core::{Act, Availability, Content, ServiceReason};
 use std::collections::HashSet;
 
 #[derive(Component, Clone, Copy)]
@@ -65,6 +65,14 @@ fn open(d: &Content, frame: &Frame) -> Vec<bool> {
         .collect();
     for &(room, serving) in &frame.specialty_shops {
         open[room] = serving;
+    }
+    for &(room, status) in &frame.service_availability {
+        if d.rooms[room].key == sim_core::table_game::VENUE {
+            open[room] = matches!(
+                status,
+                Availability::Available | Availability::Unavailable(ServiceReason::NoSeats)
+            );
+        }
     }
     open
 }

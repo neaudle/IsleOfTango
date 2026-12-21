@@ -3,8 +3,15 @@
 //! eight. As stock falls below twelve portions, the counter clears. Each dish
 //! is the model for a meal on that house's menu (bowl, loaf, pie, flatbread,
 //! skillet and the rest), or a plain cylinder for a meal with no shape yet.
+//! In Reach, a served bowl also marks a diner who has reached their chair.
 use crate::{bridge::*, scene::center};
 use bevy::{light::NotShadowCaster, prelude::*};
+
+#[derive(Component)]
+pub struct TableServing {
+    room: usize,
+    seat: usize,
+}
 
 const DISHES: usize = 8;
 const PER_DISH: usize = 12;
@@ -213,6 +220,32 @@ pub fn build(
         let r = &d.rooms[o.room];
         let q = Quat::from_rotation_y(d.yaw(o.room) as f32);
         let shapes = menu_shapes(&o.meals);
+        if r.key == sim_core::table_game::VENUE {
+            let bowl = MEAL_MODELS
+                .iter()
+                .find(|m| m.meals.contains(&"groundfish-chowder"))
+                .unwrap();
+            let scene = server.load(bowl.path);
+            for seat in 0..o.slots {
+                let Some([x, z]) = o.chair(seat) else {
+                    continue;
+                };
+                let toward_table = if seat % 6 < 3 { 1. } else { -1. };
+                let local = Vec3::new(
+                    x as f32,
+                    crate::furniture::DINING_TOP,
+                    z as f32 + toward_table * 0.85,
+                );
+                commands.spawn((
+                    TableServing { room: o.room, seat },
+                    SceneRoot(scene.clone()),
+                    Transform::from_translation(center(r) + q * local)
+                        .with_rotation(q)
+                        .with_scale(Vec3::splat(bowl.scale())),
+                    Visibility::Hidden,
+                ));
+            }
+        }
         for (slot, shape) in shapes.iter().cycle().take(DISHES).enumerate() {
             let counter = crate::furniture::COUNTER;
             let local = Vec3::new(counter.x - 3.85 + slot as f32 * 1.1, COUNTER_TOP, counter.y);
@@ -240,11 +273,29 @@ pub fn build(
     }
 }
 
-pub fn stock(feed: Res<Feed>, mut dishes: Query<(&Dish, &mut Visibility)>) {
+pub fn stock(
+    feed: Res<Feed>,
+    mut dishes: Query<(&Dish, &mut Visibility), Without<TableServing>>,
+    mut servings: Query<(&TableServing, &mut Visibility), Without<Dish>>,
+) {
+    for (serving, mut vis) in &mut servings {
+        let seated = feed.view.poses.iter().any(|a| {
+            a.room == serving.room
+                && a.act == sim_core::Act::Eat
+                && a.seat == Some(serving.seat)
+                && crate::dining_settle(&feed, a).is_some_and(|settle| settle > 0.)
+        });
+        vis.set_if_neq(if seated {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
     for (dish, mut vis) in &mut dishes {
         let n = feed.view.stock.get(dish.service).copied().unwrap_or(0);
-        let low_stock_display =
-            usize::from(n > 0 && feed.data.objects[dish.service].key == "bay-main");
+        let service = &feed.data.objects[dish.service];
+        let cafe = feed.data.rooms[service.room].key == sim_core::table_game::VENUE;
+        let low_stock_display = usize::from(n > 0 && (cafe || service.key == "bay-main"));
         let shown = (n / PER_DISH).clamp(low_stock_display, DISHES);
         vis.set_if_neq(if dish.slot < shown {
             Visibility::Inherited

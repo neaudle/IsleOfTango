@@ -3191,6 +3191,11 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             .filter(|_| f.poses[k].room == a.room)
             .map_or_else(|| world(d.anchor(a.room)), |(_, at)| at)
     };
+    // Café conversations keep both claimed spots, clear of seats and the line.
+    // The figure turns to the partner's drawn position below.
+    if a.act == Act::Talk && d.rooms[a.room].key == sim_core::table_game::VENUE {
+        return (spot(i), None, false);
+    }
     // Two residents who are talking to each other stand a short pace apart,
     // face to face, at the spot the lower-numbered of them holds. Spots are
     // about 1.4 m apart, so the partner stays clear of the neighbours.
@@ -3359,6 +3364,7 @@ fn animate(
             Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),
+            Act::Work if activity::cafe_server(d, a) => (0., 0.),
             Act::Work | Act::Assist | Act::MendBoat => {
                 (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.)
             }

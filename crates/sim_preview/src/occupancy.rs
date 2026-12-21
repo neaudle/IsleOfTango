@@ -8,7 +8,7 @@
 //! Clear spots avoid walls, doors, and some furniture. A crowded room has
 //! a tighter fallback. These spots don't decide where residents can go.
 use crate::bridge::Pose;
-use bevy::prelude::Vec3;
+use bevy::prelude::{Vec2, Vec3};
 use sim_core::{Act, COUNTER_QUEUE_PLACES, Content, Id};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -127,7 +127,7 @@ impl Claims {
 fn counter_spot(rank: usize) -> (f64, f64) {
     let counter = crate::furniture::COUNTER;
     (
-        f64::from(counter.x) + 2.,
+        f64::from(crate::furniture::COUNTER_QUEUE_X),
         f64::from(counter.y) - 2.3 - 1.6 * rank as f64,
     )
 }
@@ -210,9 +210,25 @@ fn clear(d: &Content, room: Id, x: f64, y: f64) -> bool {
 
 /// The first `want` clear spiral points of a room, as world positions.
 fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
+    let r = &d.rooms[room];
+    let mut furniture = Vec::new();
+    if r.key == sim_core::table_game::VENUE {
+        let size = Vec2::new(r.width as f32, r.depth as f32);
+        for piece in crate::furniture::layout(crate::furniture::kind(d, room), size) {
+            piece.blocks(|_, at, size| {
+                furniture.push((Vec2::new(at.x, at.z), Vec2::new(size.x, size.z) / 2.));
+            });
+        }
+    }
     (0..SEARCH * 4)
         .map(|n| spiral(d, room, n))
-        .filter(|&(x, y)| clear(d, room, x, y))
+        .filter(|&(x, y)| {
+            clear(d, room, x, y)
+                && !furniture.iter().any(|&(at, half)| {
+                    let delta = (at - Vec2::new(x as f32, y as f32)).abs();
+                    (delta - half).max(Vec2::ZERO).length_squared() < 0.55_f32.powi(2)
+                })
+        })
         .take(want)
         .map(|(x, y)| to_world(d, room, x, y))
         .collect()
@@ -223,16 +239,19 @@ mod tests {
     use super::*;
     use sim_core::{Sim, VILLAGE};
 
-    /// Crowd the café: every resident is moved into it doing something that
-    /// has no seat. No two of them share a spot, each spot is a body apart,
-    /// all are inside the walls, and someone leaving frees their spot for the
-    /// next arrival without moving anybody else.
+    /// A full queue shares the café with a standing crowd. Clear someone's
+    /// spot for an arrival without moving either the crowd or the queue.
     #[test]
     fn a_crowded_cafe_gives_everyone_their_own_spot_and_frees_it_on_leaving() {
         let sim = Sim::new(42, VILLAGE);
         let d = sim.state().data.clone();
         let cafe = d.rooms.iter().position(|r| r.key == "reach-cafe").unwrap();
         let mut frame = crate::bridge::Frame::read(&sim, 0);
+        assert!(
+            frame
+                .service_availability
+                .contains(&(cafe, sim.meal_counter_availability(cafe)))
+        );
         let n = (frame.poses.len() - 1).min(40);
         for a in frame.poses.iter_mut().take(n) {
             a.room = cafe;
@@ -241,8 +260,18 @@ mod tests {
             a.potluck_place = None;
             a.voyage = None;
         }
+        for rank in 0..COUNTER_QUEUE_PLACES {
+            let a = &mut frame.poses[n - COUNTER_QUEUE_PLACES + rank];
+            a.counter_joined = Some((COUNTER_QUEUE_PLACES - rank) as u64);
+            a.act = Act::Wait;
+        }
         let mut claims = Claims::default();
         claims.assign(&d, &mut frame.poses);
+        for rank in 0..COUNTER_QUEUE_PLACES {
+            let i = n - 1 - rank;
+            let (x, y) = counter_spot(rank);
+            assert_eq!(frame.poses[i].spot, Some((rank, to_world(&d, cafe, x, y))));
+        }
         let spots: Vec<(usize, Vec3)> = frame.poses[..n].iter().map(|a| a.spot.unwrap()).collect();
         let r = &d.rooms[cafe];
         for (x, &(k, at)) in spots.iter().enumerate() {
@@ -252,7 +281,6 @@ mod tests {
                 "spot {k} outside"
             );
             for &(j, other) in &spots[..x] {
-                assert_ne!(k, j);
                 assert!(at.distance(other) > 1.0, "spots {k} and {j} overlap");
             }
         }

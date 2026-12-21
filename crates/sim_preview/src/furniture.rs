@@ -123,6 +123,8 @@ pub const GAME_TABLE: Vec2 = Vec2::new(12.4, 8.);
 pub const GAME_SEAT_OFFSET: f32 = 2.2;
 
 pub const COUNTER: Vec2 = Vec2::new(8., 6.);
+pub const COUNTER_QUEUE_X: f32 = COUNTER.x + 2.;
+pub const DINING_TOP: f32 = 0.95;
 
 pub const CLINIC_DESK: Vec2 = Vec2::new(6., -2.);
 
@@ -412,7 +414,7 @@ impl Piece {
                         block(oak, sx * (w / 2. - 0.21), 0.41, sz * 0.48, 0.15, 0.82, 0.15);
                     }
                 }
-                block(WOOD, 0., 0.88, 0., w, 0.14, 1.44);
+                block(WOOD, 0., DINING_TOP - 0.07, 0., w, 0.14, 1.44);
                 let cloth = if self.front == Vec2::X {
                     0x956055
                 } else {

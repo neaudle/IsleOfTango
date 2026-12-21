@@ -67,6 +67,7 @@ pub enum Kind {
     Rod,
     Book,
     Cup,
+    ServingTray,
 }
 
 /// Benches along a workroom's back wall, and the width each gives a worker.
@@ -77,7 +78,7 @@ pub fn bench_x(k: usize) -> f32 {
 
 type Part = (u32, Vec3, Vec3);
 /// The meshes of each hand-held implement, in the hand's local frame.
-pub fn implements() -> [(Kind, Vec<Part>); 4] {
+pub fn implements() -> [(Kind, Vec<Part>); 5] {
     [
         (
             Kind::Hammer,
@@ -122,7 +123,27 @@ pub fn implements() -> [(Kind, Vec<Part>); 4] {
         ),
         (
             Kind::Cup,
-            vec![(0xd9cfb5, Vec3::new(0., 0., 0.), Vec3::new(0.12, 0.16, 0.12))],
+            vec![(0xd9cfb5, Vec3::ZERO, Vec3::new(0.18, 0.21, 0.18))],
+        ),
+        (
+            Kind::ServingTray,
+            vec![
+                (
+                    0x204e50,
+                    Vec3::new(-0.33, 0.09, 0.13),
+                    Vec3::new(0.96, 0.09, 0.64),
+                ),
+                (
+                    0xf2dec0,
+                    Vec3::new(-0.52, 0.19, 0.13),
+                    Vec3::new(0.25, 0.14, 0.25),
+                ),
+                (
+                    0xf2dec0,
+                    Vec3::new(-0.15, 0.19, 0.13),
+                    Vec3::new(0.25, 0.14, 0.25),
+                ),
+            ],
         ),
     ]
 }
@@ -135,6 +156,15 @@ fn hobby_domain<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
 pub fn stance<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
     Some(d.duties[a.duty?].stance.as_str())
 }
+
+pub fn cafe_server(d: &Content, a: &Pose) -> bool {
+    a.act == Act::Work
+        && d.rooms[a.room].key == sim_core::table_game::VENUE
+        && a.duty
+            .is_some_and(|duty| d.duties[duty].key == "reach-cafe-counter")
+}
+
+const TRAY_ARM_PITCH: f32 = -1.38;
 
 /// The implement a resident holds right now, if any.
 pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
@@ -159,6 +189,7 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
     }
     match a.act {
         Act::Eat if at_table(d, a) => Some(Kind::Cup),
+        Act::Work if cafe_server(d, a) && !a.umbrella_open => Some(Kind::ServingTray),
         // A duty names how the hands are placed before the room's trade does.
         Act::Work if matches!(stance(d, a), Some("desk")) => Some(Kind::Book),
         Act::Work if matches!(stance(d, a), Some("counter" | "rounds" | "carry")) => None,
@@ -312,6 +343,11 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     }
     let kind_of = |b: &Pose| {
         if b.act == Act::Work {
+            if b.duty
+                .is_some_and(|j| d.duties[j].key == "reach-cafe-range")
+            {
+                return Some("range");
+            }
             stance(d, b)
         } else {
             None
@@ -328,6 +364,7 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     let r = &d.rooms[a.room];
     let (w, l) = (r.width as f32, r.depth as f32);
     let counter = d.objects.iter().any(|o| o.room == a.room);
+    let cafe = r.key == sim_core::table_game::VENUE;
     let row = (rank / BENCHES) as f32;
     let phase =
         (feed.view.visual_time() as f32 / 14. + rank as f32 * 0.31 + i as f32 * 0.07).fract();
@@ -371,6 +408,49 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
                 let x0 = -w * 0.3 + (rank % 8) as f32 * 1.6;
                 route(&[(x0, -l * 0.3), (x0, l * 0.22)], phase)
             }
+            Some("counter") if cafe => {
+                let counter = crate::furniture::COUNTER;
+                let x = counter.x + 0.5 - rank as f32 * 1.55;
+                let z = counter.y + 1.55;
+                // A real meal taken at this counter gives the server a reason
+                // to move the tray. Keep the aisle clear on a shared shift.
+                let serving = (rank == 0
+                    && !poses[i + 1..]
+                        .iter()
+                        .any(|b| b.room == a.room && cafe_server(d, b)))
+                .then(|| {
+                    poses
+                        .iter()
+                        .filter(|b| b.room == a.room && b.act == Act::Eat && b.seat.is_some())
+                        .map(|b| b.start)
+                        .max()
+                })
+                .flatten();
+                let elapsed = serving.map_or(2., |start| feed.view.visual_time() - start as f64);
+                if (0. ..1.).contains(&elapsed) {
+                    ((x - 1.45 * elapsed as f32, z), (-1., 0.), true)
+                } else if (1. ..2.).contains(&elapsed) {
+                    ((x - 1.45 * (2. - elapsed) as f32, z), (1., 0.), true)
+                } else {
+                    ((x, z), (0., -1.), false)
+                }
+            }
+            Some("range") if cafe => (
+                (
+                    crate::furniture::COUNTER.x - 2.65,
+                    l / 2. - 1.35 - rank as f32 * 1.45,
+                ),
+                (1., 0.),
+                false,
+            ),
+            _ if cafe && counter => (
+                (
+                    crate::furniture::COUNTER.x - 3.6 - rank as f32 * 1.5,
+                    crate::furniture::COUNTER.y + 1.55,
+                ),
+                (0., -1.),
+                false,
+            ),
             _ if counter => (
                 (
                     crate::furniture::COUNTER.x + ((rank % 4) as f32 - 1.5) * 1.5,
@@ -489,8 +569,24 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
             (None, Some("land")) => 0.3 * side * (phase * 2.).sin(),
             _ => -0.4,
         },
+        Act::Eat
+            if a.seat.is_some() && d.rooms[a.room].key == sim_core::table_game::VENUE && right =>
+        {
+            -1.02 - 1.12 * (phase * 1.45).sin().max(0.).powi(2)
+        }
         Act::Eat | Act::Rest if at_table(d, a) && right => -1.05 + 0.45 * (phase * 1.7).sin(),
         Act::Eat if at_table(d, a) => -0.5,
+        Act::Talk if d.rooms[a.room].key == sim_core::table_game::VENUE => {
+            let Some(peer) = a.partner else {
+                return 0.;
+            };
+            let turn = ((now - a.start as f32) / 2.).floor() as u64 % 2 == 0;
+            if right && turn == (i < peer) {
+                -0.55 - 0.65 * (phase * 3.2).sin().max(0.)
+            } else {
+                -0.12
+            }
+        }
         Act::Talk => {
             if right {
                 -0.5 + 0.5 * (phase * 2.6).sin().max(-0.2)
@@ -504,8 +600,8 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
 
 pub fn swing(
     feed: Res<Feed>,
-    mut arms: Query<(&Arm, &mut Transform, Has<RelayArm>)>,
-    mut tools: Query<(&Tool, &mut Visibility)>,
+    mut arms: Query<(&Arm, &mut Transform, Has<RelayArm>), Without<Tool>>,
+    mut tools: Query<(&Tool, &mut Visibility, &mut Transform), Without<Arm>>,
     walking: Res<Walking>,
 ) {
     let d = &feed.data;
@@ -587,6 +683,8 @@ pub fn swing(
             -0.75
         } else if a.exercise == Some(sim_core::exercise::Exercise::Workout) {
             -1.35 * squat(now, a.start)
+        } else if cafe_server(d, a) && held(d, a) == Some(Kind::ServingTray) {
+            TRAY_ARM_PITCH
         } else if w && (*side < 0. || grip_pose(d, a, w).is_none()) {
             walking.1.get(*i).map_or(0., |phase| phase.arm(*side))
         } else {
@@ -594,9 +692,13 @@ pub fn swing(
         };
         tr.rotation = Quat::from_rotation_x(angle);
     }
-    for (Tool(i, kind), mut vis) in &mut tools {
+    for (Tool(i, kind), mut vis, mut tr) in &mut tools {
         let a = &feed.view.poses[*i];
-        let show = held(d, a) == Some(*kind) && !walking.0.get(*i).copied().unwrap_or(false);
+        let show = held(d, a) == Some(*kind)
+            && (*kind == Kind::ServingTray || !walking.0.get(*i).copied().unwrap_or(false));
+        if show && *kind == Kind::ServingTray {
+            tr.rotation = Quat::from_rotation_x(-TRAY_ARM_PITCH);
+        }
         vis.set_if_neq(if show {
             Visibility::Inherited
         } else {

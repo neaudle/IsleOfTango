@@ -768,7 +768,10 @@ impl Frame {
         }
         let mut service_availability = Vec::new();
         for (id, room) in s.state().data.rooms.iter().enumerate() {
-            if room.key == "bay-bakery" {
+            if matches!(
+                room.key.as_str(),
+                "bay-bakery" | sim_core::table_game::VENUE
+            ) {
                 service_availability.push((id, s.meal_counter_availability(id)));
             }
             if matches!(room.portal, sim_core::Portal::Ferry) {
