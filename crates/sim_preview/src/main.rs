@@ -2830,6 +2830,11 @@ fn control(
         if keys.just_pressed(ArrowRight) {
             let _ = feed.input.try_send(Cmd::Step);
         }
+        if keys.any_pressed([KeyQ, KeyE, ArrowUp, ArrowDown])
+            || (mouse.pressed(MouseButton::Middle) && !v.pointer)
+        {
+            watch.defer_broadcast(real.elapsed_secs_f64());
+        }
         v.yaw += (held(KeyQ) - held(KeyE)) * dt * 1.7;
         v.tilt = (v.tilt + dt * (held(ArrowUp) - held(ArrowDown))).clamp(0.2, 1.57);
         let mut pan = Vec3::new(held(KeyD) - held(KeyA), 0., held(KeyS) - held(KeyW)) * dt;
@@ -2837,20 +2842,21 @@ fn control(
             pan -= Vec3::new(motion.delta.x, 0., motion.delta.y / v.tilt.sin()) / 800.;
         }
         if pan != Vec3::ZERO {
-            watch.auto = false;
+            watch.defer_broadcast(real.elapsed_secs_f64());
             v.follow = false;
             let span = v.span;
             v.aim += rot * pan * span
         }
     }
-    if !v.pointer {
+    if !v.pointer && scroll.delta.y != 0. {
+        watch.defer_broadcast(real.elapsed_secs_f64());
         v.zoom = (v.zoom * (-scroll.delta.y.clamp(-6., 6.) * 0.16).exp()).clamp(7., 45000.)
     }
-    watch.direct(real.elapsed_secs_f64(), &feed, &mut v);
+    let alpha = 1. - (-12. * dt).exp();
+    watch.direct(real.elapsed_secs_f64(), alpha, &feed, &mut v);
     // The boat selection expires with this exact sailing. Following then
     // continues ashore with the selected passenger.
     v.ferry = v.ferry.filter(|id| feed.fleet.live.contains_key(id));
-    let alpha = 1. - (-12. * dt).exp();
     let mut span = v.zoom;
     if v.follow {
         if let Some(id) = v.ferry {

@@ -16,6 +16,8 @@ use sim_core::{Act, FreightRoute, FreightStage, FreightTruck, Id, Vehicle};
 #[derive(Component)]
 pub(crate) struct Truck(Vehicle);
 #[derive(Component)]
+pub(crate) struct StallLamp;
+#[derive(Component)]
 pub(crate) struct Trolley;
 /// The load for a missed market delivery when it comes by hand.
 #[derive(Component)]
@@ -101,6 +103,12 @@ pub(crate) fn build(
     // origin on the road and the cab facing +Z; its open bed floor is at
     // 1.06 m, under the cargo crates below.
     let model = server.load("models/tango/harbor/depot_truck.glb#Scene0");
+    let amber = Color::srgb(1., 0.52, 0.12);
+    let stall_lamp = materials.add(StandardMaterial {
+        base_color: amber,
+        emissive: amber.to_linear() * 3.,
+        ..default()
+    });
     let crates = |parent: &mut ChildSpawnerCommands, vehicle: Vehicle| {
         for (slot, (x, z)) in slots(vehicle).iter().copied().enumerate() {
             for (route, wood) in crate_wood.iter().enumerate() {
@@ -122,6 +130,15 @@ pub(crate) fn build(
         ))
         .with_children(|truck| {
             truck.spawn((SceneRoot(model), Transform::default()));
+            // Steady amber marks the truck stopped in the road, including in daylight.
+            truck.spawn((
+                StallLamp,
+                Mesh3d(block.clone()),
+                MeshMaterial3d(stall_lamp),
+                // Fit over the lantern on the authored cab roof.
+                Transform::from_xyz(0., 2.035, 1.8).with_scale(Vec3::new(0.28, 0.13, 0.23)),
+                Visibility::Hidden,
+            ));
             crates(truck, Vehicle::Truck);
         });
     // The utility cart: a low flat bed on four small wheels, a bench seat and
@@ -410,6 +427,17 @@ pub(crate) fn update(
         (With<Trolley>, Without<Truck>, Without<CrateLoad>),
     >,
     mut crates: CrateQuery,
+    mut stall_lamp: Query<
+        &mut Visibility,
+        (
+            With<StallLamp>,
+            Without<Truck>,
+            Without<Trolley>,
+            Without<CrateLoad>,
+            Without<RouteStud>,
+            Without<RouteFlag>,
+        ),
+    >,
     mut studs: Query<
         (
             &RouteStud,
@@ -434,6 +462,17 @@ pub(crate) fn update(
     >,
 ) {
     let frame = &feed.view;
+    let stalled = frame
+        .freight
+        .iter()
+        .any(|truck| truck.vehicle == Vehicle::Truck && truck.stage == Some(FreightStage::Stalled));
+    for mut lamp in &mut stall_lamp {
+        *lamp = if stalled {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
     for (kind, children, mut transform, mut visible) in &mut trucks {
         let Some(truck) = frame.freight.iter().find(|t| t.vehicle == kind.0) else {
             *visible = Visibility::Hidden;

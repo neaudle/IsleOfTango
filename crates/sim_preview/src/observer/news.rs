@@ -15,7 +15,7 @@ pub(super) fn filter_stories(
     filter: Option<Section>,
     hidden: impl Fn(&Event) -> bool,
 ) -> impl Iterator<Item = (Section, &Event)> {
-    stories_for(events, filter, hidden).into_iter()
+    stories_for(events, filter, hidden, usize::MAX).into_iter()
 }
 
 fn intent(e: &Event) -> &str {
@@ -208,6 +208,11 @@ pub(super) fn repeat(a: &Event, b: &Event) -> bool {
     if a.id == b.id {
         return true;
     }
+    if matches!((&a.payload, &b.payload),
+        (Payload::BoatAssist { incident: a, .. }, Payload::BoatAssist { incident: b, .. }) if a == b)
+    {
+        return true;
+    }
     if a.room != b.room || a.time.abs_diff(b.time) > 45 {
         return false;
     }
@@ -228,13 +233,14 @@ pub(super) fn repeat(a: &Event, b: &Event) -> bool {
 }
 
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
-    stories_for(events, None, |_| false)
+    stories_for(events, None, |_| false, 40)
 }
 
 fn stories_for(
     events: &[Event],
     filter: Option<Section>,
     hidden: impl Fn(&Event) -> bool,
+    limit: usize,
 ) -> Vec<(Section, &Event)> {
     use Section::*;
     let mut rows = Vec::new();
@@ -330,6 +336,7 @@ fn stories_for(
             | ("work", "dark")
             | ("sledge-refit", "handoff" | "resume" | "fit" | "deliver")
             | ("postcard" | "supply", "deliver") => Highlights,
+            ("parcel", "round") if matches!(e.payload, Payload::Freight { .. }) => Highlights,
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,
             ("social", "shared supper") => Local,
@@ -360,7 +367,7 @@ fn stories_for(
             event.system == "ferry" && matches!(event.kind.as_str(), "out of service" | "restored");
         (*section, event.system != "boat-assist", !ferry_status)
     });
-    rows.truncate(40);
+    rows.truncate(limit);
     rows
 }
 
@@ -447,8 +454,11 @@ fn exchange(e: &Event, a: &str, b: &str) -> String {
 }
 
 pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
-    let a = &d.people[e.actor].name;
-    let peer = e.peer.map(|p| d.people[p].name.as_str());
+    let a = d.people.get(e.actor).map_or("Someone", |p| p.name.as_str());
+    let peer = e
+        .peer
+        .and_then(|p| d.people.get(p))
+        .map(|p| p.name.as_str());
     // A haul made out on the water, as the kernel recorded it.
     if let Some(catch) = Catch::of(d, e) {
         let location = catch

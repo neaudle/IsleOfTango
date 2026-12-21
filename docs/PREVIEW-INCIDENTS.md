@@ -76,3 +76,35 @@ the resolved view finds the recorded delivery or unloading location. Use normal
 play zoom and record what is visible there. Also check that the missed salt
 story still leads to the carrier during the run and the salt counter after
 restock, with its Log links available.
+
+## Island broadcast and incident log
+
+In ordinary Preview, open News. Choose Main camera or Picture-in-picture to
+start the broadcast, and use Incident log and Captions to choose what to read.
+A headline opens its recorded event and causal links in the Chronicle.
+Browse past incidents opens the existing episode list. Back view (Backspace)
+returns to the prior camera and resident. A resident pin takes priority and
+manual camera movement gives the viewer four seconds before Auto resumes.
+
+For exact-commit Validation, start the ordinary island at seed 42 and
+minute 5100, the starting point for `news-follow-max`. Run at Max using the
+normal controls. Record two distinct live subjects and the corresponding
+camera views. Open a missed headline, walk its recorded cause and outcome,
+then use Back. Verify pinning, manual navigation, Watch mode, PIP with an
+unchanged main camera, captions off, and the earlier label on a held shot.
+If the preset sequence misses one of the live views, continue the same
+ordinary run.
+
+With News and the inspector closed, watch a naturally stalled road truck
+and another ordinary story, such as a parcel round or the Workshop outage.
+Use normal zoom. Record what was visible first, what happened afterward, and
+which News or Chronicle record confirmed it. Compare the truck lantern while
+the truck is moving or after recovery and the Workshop indicator against the
+café where useful.
+
+For a matched render measurement, use the release Preview with
+`42 --minute MINUTE --frame-bench --frame-bench-news` and choose an ordinary
+minute at which the playtest found a live shot. Use the same resolution and
+present mode for all rows. The benchmark pauses the same scene and writes
+`news-log`, `news-main` and `news-pip` rows to its usual JSON report.
+Compare frame interval p50 and p95 with the log-only row.

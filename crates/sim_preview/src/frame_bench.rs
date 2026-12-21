@@ -80,6 +80,9 @@ pub enum Shot {
     Interior,
     Island,
     FollowNews,
+    NewsLog,
+    NewsMain,
+    NewsPip,
 }
 impl Shot {
     fn name(self) -> &'static str {
@@ -88,17 +91,22 @@ impl Shot {
             Shot::Interior => "crowded-interior",
             Shot::Island => "whole-island",
             Shot::FollowNews => "follow-news",
+            Shot::NewsLog => "news-log",
+            Shot::NewsMain => "news-main",
+            Shot::NewsPip => "news-pip",
         }
     }
     /// Puts the camera on a fixed pose for this view. Follow+News hands the
     /// camera to the news director, as an observer would.
-    fn apply(self, v: &mut View, watch: &mut observer::Watch, feed: &Feed) {
+    fn apply(self, v: &mut View, watch: &mut observer::Watch, feed: &Feed, now: f64) -> bool {
         *v = View {
             quiet_ui: v.quiet_ui,
             ..default()
         };
         watch.news = false;
         watch.auto = false;
+        watch.broadcast_pip = false;
+        let mut ready = true;
         match self {
             Shot::Harbor => v.harbor(),
             Shot::Island => v.island(),
@@ -117,9 +125,20 @@ impl Shot {
                 watch.auto = true;
                 v.options[8] = false;
             }
+            Shot::NewsLog | Shot::NewsMain | Shot::NewsPip => {
+                v.options[8] = false;
+                ready = watch.frame_bench_news(
+                    now,
+                    feed,
+                    v,
+                    matches!(self, Shot::NewsMain),
+                    matches!(self, Shot::NewsPip),
+                );
+            }
         }
         v.focus = v.aim;
         v.span = v.zoom;
+        ready
     }
 }
 
@@ -178,20 +197,30 @@ pub struct FrameBench {
 impl FrameBench {
     pub fn new(args: &[String], roster: usize) -> Self {
         let matrix = args.iter().any(|a| a == "--frame-bench-matrix");
-        let shots: Vec<Shot> = if matrix {
+        let news = args.iter().any(|a| a == "--frame-bench-news");
+        let shots: Vec<Shot> = if news {
+            vec![Shot::NewsLog, Shot::NewsMain, Shot::NewsPip]
+        } else if matrix {
             vec![Shot::Harbor, Shot::Interior, Shot::Island, Shot::FollowNews]
         } else {
             vec![Shot::Harbor]
         };
+        let speeds: &[u32] = if news { &[0] } else { &[0, 20, u32::MAX] };
         let plan = shots
             .iter()
-            .flat_map(|&shot| [0, 20, u32::MAX].map(|speed| Section { shot, speed }))
+            .flat_map(|&shot| speeds.iter().map(move |&speed| Section { shot, speed }))
             .collect();
         Self {
             plan,
             warm_secs: if matrix { 4. } else { 6. },
-            settle_secs: if matrix { 3. } else { 2. },
-            measure_secs: if matrix { 10. } else { 6. },
+            settle_secs: if matrix && !news { 3. } else { 2. },
+            measure_secs: if news {
+                5.
+            } else if matrix {
+                10.
+            } else {
+                6.
+            },
             warm_shots: shots,
             phase: Phase::Warm(0),
             phase_start: Instant::now(),
@@ -255,6 +284,7 @@ pub fn drive(
     mut v: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
     feed: Res<Feed>,
+    real: Res<Time<Real>>,
     meshes: Query<&ViewVisibility, With<Mesh3d>>,
     entities: Query<Entity>,
     window: Query<&Window, With<PrimaryWindow>>,
@@ -268,7 +298,15 @@ pub fn drive(
         // so a slow start-up never eats into warm-up or settling.
         Phase::Warm(i) => {
             if !bench.rate_sent {
-                bench.warm_shots[i].apply(&mut v, &mut watch, &feed);
+                if !bench.warm_shots[i].apply(&mut v, &mut watch, &feed, real.elapsed_secs_f64()) {
+                    eprintln!(
+                        "No live News story at minute {}. Choose an ordinary minute with a live incident.",
+                        feed.view.minute
+                    );
+                    exit.write(AppExit::error());
+                    bench.phase = Phase::Finished;
+                    return;
+                }
                 bench.rate_sent = feed.input.try_send(Cmd::Rate(0)).is_ok();
                 bench.phase_start = Instant::now();
             } else if elapsed >= bench.warm_secs {
@@ -283,7 +321,18 @@ pub fn drive(
         Phase::Settle(i) => {
             let section = bench.plan[i];
             if !bench.rate_sent {
-                section.shot.apply(&mut v, &mut watch, &feed);
+                if !section
+                    .shot
+                    .apply(&mut v, &mut watch, &feed, real.elapsed_secs_f64())
+                {
+                    eprintln!(
+                        "The matched News story is no longer live at minute {}.",
+                        feed.view.minute
+                    );
+                    exit.write(AppExit::error());
+                    bench.phase = Phase::Finished;
+                    return;
+                }
                 bench.rate_sent = feed.input.try_send(Cmd::Rate(section.speed)).is_ok();
                 bench.phase_start = Instant::now();
             } else if elapsed >= bench.settle_secs && feed.view.speed == section.speed {

@@ -1,4 +1,4 @@
-//! Wall-clock rules for cuts. Event IDs order events in the simulation log.
+//! Wall-clock timing keeps shots readable even when the island runs at Max.
 const SHOT_SECONDS: f64 = 8.;
 const AFTERMATH_SECONDS: f64 = 3.;
 
@@ -16,19 +16,17 @@ pub(super) struct Shot {
 }
 
 impl Shot {
-    pub fn start(&mut self, now: f64, cue: Cue) {
+    pub fn start(&mut self, now: f64) {
         self.until = now + SHOT_SECONDS;
-        self.was_live = cue.live;
+        self.was_live = true;
     }
 
-    pub fn permits_cut(&mut self, now: f64, current: Cue, next: Cue) -> bool {
-        if self.was_live && !current.live {
+    pub fn permits_cut(&mut self, now: f64, live: bool) -> bool {
+        if self.was_live && !live {
             self.until = self.until.max(now + AFTERMATH_SECONDS);
         }
-        self.was_live = current.live;
+        self.was_live = live;
         now >= self.until
-            && next.event > current.event
-            && (!current.live || (next.live && next.priority > current.priority))
     }
 }
 
@@ -37,30 +35,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn holds_live_episode_and_gives_its_resolution_time_to_read() {
-        let live = Cue {
-            event: 1,
-            priority: 2,
-            live: true,
-        };
-        let finished = Cue {
-            live: false,
-            ..live
-        };
-        let repeat = Cue { event: 2, ..live };
-        let better = Cue {
-            event: 3,
-            priority: 3,
-            ..live
-        };
+    fn holds_each_shot_and_gives_the_aftermath_time_to_read() {
         let mut shot = Shot::default();
-        shot.start(0., live);
-        assert!(!shot.permits_cut(7.9, live, better));
-        assert!(!shot.permits_cut(20., live, repeat));
-        assert!(shot.permits_cut(20., live, better));
-        assert!(!shot.permits_cut(21., finished, repeat));
-        assert!(!shot.permits_cut(23.9, finished, repeat));
-        assert!(shot.permits_cut(24., finished, repeat));
-        assert!(!shot.permits_cut(25., finished, live));
+        assert!(shot.permits_cut(0., false));
+        shot.start(0.);
+        assert!(!shot.permits_cut(7.9, true));
+        assert!(shot.permits_cut(8., true));
+        assert!(!shot.permits_cut(9., false));
+        assert!(!shot.permits_cut(11.9, false));
+        assert!(shot.permits_cut(12., false));
     }
 }

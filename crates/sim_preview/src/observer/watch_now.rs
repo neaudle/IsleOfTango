@@ -4,7 +4,7 @@ use crate::{activity, bridge::Feed, finder::Target};
 use bevy_egui::egui;
 use sim_core::{Act, Event, Payload};
 
-type StoryLink<'a> = ((u8, u64), &'a Event, Target, usize);
+type StoryLink<'a> = ((bool, u8, u64), &'a Event, Target, usize);
 
 pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
     let (d, frame) = (&feed.data, &feed.view);
@@ -13,7 +13,7 @@ pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
     let mut live_story: Option<StoryLink<'_>> = None;
     let mut recent_story: Option<StoryLink<'_>> = None;
     for event in director::story_candidates(frame) {
-        let (cue, subject) = director::story_subject(frame, event);
+        let (cue, subject) = director::story_subject(feed, event);
         let live = cue.live
             && !(event.kind == "home" && matches!(event.payload, Payload::BoatAssist { .. }));
         let target = match (live, subject) {
@@ -28,10 +28,14 @@ pub(crate) fn links(ui: &mut egui::Ui, feed: &Feed) -> Option<Target> {
         let Some(room) = room.filter(|room| *room < d.rooms.len()) else {
             continue;
         };
-        let rank = (cue.priority, cue.event);
+        let rank = director::rank(cue);
         let slot = if live {
             &mut live_story
-        } else if frame.minute.saturating_sub(event.time) <= 90 {
+        } else if frame
+            .minute
+            .checked_sub(event.time)
+            .is_some_and(|age| age <= 90)
+        {
             &mut recent_story
         } else {
             continue;

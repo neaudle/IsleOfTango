@@ -61,6 +61,11 @@ pub struct Watch {
     pub rooms: Vec<usize>,
     pub auto: bool,
     pub pip: bool,
+    pub(crate) broadcast_pip: bool,
+    hide_log: bool,
+    hide_captions: bool,
+    pip_view: View,
+    manual_until: f64,
     news_filter: Option<news::Section>,
     pub(crate) capture_visit: bool,
     story_thread: Option<thread::StoryThread>,
@@ -118,13 +123,120 @@ impl Watch {
         true
     }
 
-    pub fn direct(&mut self, now: f64, feed: &Feed, view: &mut View) {
+    pub(crate) fn defer_broadcast(&mut self, now: f64) {
+        self.manual_until = now + 4.;
+    }
+
+    pub fn direct(&mut self, now: f64, alpha: f32, feed: &Feed, view: &mut View) {
         view.story_room = None;
-        if self.auto && !view.follow && view.room.is_none() {
-            self.director.frame(now, feed, view);
+        let blocked = view.quiet_ui
+            || view.follow
+            || (self.auto && view.room.is_some())
+            || view.atlas
+            || view.finder.open
+            || view.keyboard
+            || (view.history && view.event.is_some())
+            || (self.news && self.story_thread.is_some())
+            || self.chronicle.open;
+        if (!self.auto && !self.broadcast_pip) || blocked || now < self.manual_until {
+            self.director = director::Director::default();
+        } else if self.broadcast_pip {
+            let first = self.director.status().is_none();
+            self.director.frame(now, feed, &mut self.pip_view);
+            if first {
+                self.pip_view.focus = self.pip_view.aim;
+                self.pip_view.span = self.pip_view.zoom;
+            } else {
+                self.pip_view.focus = self.pip_view.focus.lerp(self.pip_view.aim, alpha);
+                self.pip_view.span += (self.pip_view.zoom - self.pip_view.span) * alpha;
+            }
         } else {
+            self.director.frame(now, feed, view);
+        }
+    }
+
+    pub(crate) fn frame_bench_news(
+        &mut self,
+        now: f64,
+        feed: &Feed,
+        view: &mut View,
+        main: bool,
+        pip: bool,
+    ) -> bool {
+        self.news = true;
+        self.director = director::Director::default();
+        self.director.frame(now, feed, view);
+        self.auto = main;
+        self.broadcast_pip = pip;
+        if pip {
+            self.pip_view.floor = view.floor;
+            self.pip_view.aim = view.aim;
+            self.pip_view.focus = view.aim;
+            self.pip_view.zoom = view.zoom;
+            self.pip_view.span = view.zoom;
+        }
+        self.director.status().is_some_and(|(_, live)| live)
+    }
+
+    pub(crate) fn broadcast_view(&self) -> Option<&View> {
+        (self.broadcast_pip && self.director.status().is_some()).then_some(&self.pip_view)
+    }
+
+    fn broadcast_controls(&mut self, ui: &mut egui::Ui, view: &mut View) {
+        let mode = if self.broadcast_pip {
+            2
+        } else {
+            u8::from(self.auto)
+        };
+        let mut next = mode;
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut next, 0, "Broadcast off");
+            ui.selectable_value(&mut next, 1, "Main camera");
+            ui.selectable_value(&mut next, 2, "Picture-in-picture");
+        });
+        if next != mode {
+            if next == 1 {
+                navigation::remember(view);
+            }
+            self.auto = next == 1;
+            self.broadcast_pip = next == 2;
             self.director = director::Director::default();
         }
+        ui.horizontal(|ui| {
+            let mut log = !self.hide_log;
+            ui.checkbox(&mut log, "Incident log");
+            self.hide_log = !log;
+            let mut captions = !self.hide_captions;
+            ui.checkbox(&mut captions, "Captions");
+            self.hide_captions = !captions;
+        });
+    }
+
+    fn broadcast_caption(&self, ctx: &egui::Context, feed: &Feed) {
+        let Some((_, live)) = self.director.status() else {
+            return;
+        };
+        let phase = if live { "LIVE" } else { "Earlier" };
+        let bottom = if self.broadcast_pip {
+            let height = ctx.content_rect().height();
+            (height / 3.).max(150. / ctx.pixels_per_point()) + 18.
+        } else {
+            14.
+        };
+        egui::Area::new(egui::Id::new("island-broadcast-caption"))
+            .anchor(egui::Align2::RIGHT_BOTTOM, [-12., -bottom])
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_max_width(280.);
+                    ui.strong(phase);
+                    if !self.hide_captions
+                        && let Some((headline, _)) = self.director.compact(feed)
+                    {
+                        ui.label(headline);
+                    }
+                });
+            });
     }
 
     pub(crate) fn capture_story(&self, feed: &Feed) -> (Option<u64>, &'static str, Option<String>) {
@@ -693,6 +805,7 @@ pub fn ui(
         }
     }
 
+    watch.broadcast_caption(ctx, &feed);
     let mut open = watch.news;
     egui::Window::new("Village news")
         .open(&mut open)
@@ -725,11 +838,8 @@ pub fn ui(
                 .collect();
             ui.label(format!("{}  {}", clock(f.minute), line.join(" · ")));
             ui.separator();
+            watch.broadcast_controls(ui, v);
             ui.horizontal(|ui| {
-                ui.checkbox(&mut watch.auto, "Follow stories")
-                    .on_hover_text(
-                        "Hold each story long enough to read it. Resident follow takes priority.",
-                    );
                 if ui.button("★ Bookmark selected").clicked() && !watch.marks.contains(&v.selected)
                 {
                     watch.marks.push(v.selected);
@@ -751,13 +861,19 @@ pub fn ui(
                     v.follow = false;
                     v.ferry = None;
                 }
-            } else if let Some(room) = v.room {
+            } else if let Some(room) = v.room.filter(|_| !watch.broadcast_pip) {
                 ui.strong(format!("Camera at {}", d.rooms[room].name));
-                if watch.auto && ui.small_button("Resume following stories").clicked() {
+                if (watch.auto || watch.broadcast_pip) && ui.small_button("Release place lock").clicked() {
                     v.room = None;
                 }
-            } else if watch.auto {
-                watch.director.news(ui, &feed);
+            } else if watch.auto || watch.broadcast_pip {
+                watch.director.news(ui, &feed, !watch.hide_captions);
+                if let Some((id, _)) = watch.director.status()
+                    && ui.small_button("Read this incident").clicked()
+                {
+                    navigation::go(v, &feed, &mut watch,
+                        Destination::Chronicle(crate::chronicle::Page::Event(id)), Source::Scene);
+                }
             } else {
                 ui.weak("Free camera");
             }
@@ -805,6 +921,13 @@ pub fn ui(
                 watch.rooms.retain(|&m| m != j);
             }
             ui.separator();
+            if watch.hide_log {
+                return;
+            }
+            if ui.small_button("Browse past incidents").clicked() {
+                navigation::go(v, &feed, &mut watch,
+                    Destination::Chronicle(crate::chronicle::Page::Logbook), Source::Scene);
+            }
             use news::Section;
             let views = [
                 (None, "All"),
@@ -922,15 +1045,6 @@ pub fn ui(
                         }
                         ui.separator();
                     }
-                    if ui.link("Recent island episodes").clicked() {
-                        navigation::go(
-                            v,
-                            &feed,
-                            &mut watch,
-                            Destination::Chronicle(crate::chronicle::Page::Logbook),
-                            Source::Scene,
-                        );
-                    }
                     let mut incident_shown = false;
                     if !watch.capture_visit && matches!(watch.news_filter, None | Some(Section::Highlights)) {
                         incident_shown |= road_story::show(ui, &feed, v, &mut watch);
@@ -953,6 +1067,10 @@ pub fn ui(
                                     moment.what == "tool-checkout/return" && moment.event == event.id
                                 }))
                     }).collect();
+                    stories.sort_by_cached_key(|(section, event)| {
+                        let (cue, _) = director::story_subject(&feed, event);
+                        (*section, std::cmp::Reverse(director::rank(cue)))
+                    });
                     if watch.capture_visit
                         && let Some(welcome) = f.events.iter().find(|e| pia_return_welcome(d, e))
                     {
@@ -967,7 +1085,7 @@ pub fn ui(
                             }
                         });
                     }
-                    for (section, e) in stories {
+                    for (section, e) in stories.into_iter().take(40) {
                         if previous != Some(section) {
                             if previous.is_some() {
                                 ui.separator();
@@ -1003,7 +1121,11 @@ pub fn ui(
                             text = text.size(15.).color(egui::Color32::from_rgb(255, 208, 114));
                         }
                         if section == Section::Highlights {
-                            ui.label(text);
+                            if ui.link(text).clicked() {
+                                navigation::go(v, &feed, &mut watch,
+                                    Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
+                                    Source::Scene);
+                            }
                             if let Some(angle) = angle_buttons(ui, d, f, e) {
                                 show_news_story(v, &feed, &mut watch, e, angle);
                             }
@@ -1020,17 +1142,10 @@ pub fn ui(
                             {
                                 crate::panel::open_harbor_story(v, f, report);
                             }
-                        } else if let Some(who) = news::angles(d, f, e).now {
-                            let hover = format!(
-                                "Follow {} as they are now; this was recorded ({})",
-                                d.people[who].name,
-                                story_time(e.time, f.minute)
-                            );
-                            if ui.link(text).on_hover_text(hover).clicked() {
-                                show_news_story(v, &feed, &mut watch, e, Angle::Now(who));
-                            }
-                        } else {
-                            ui.label(text);
+                        } else if ui.link(text).clicked() {
+                            navigation::go(v, &feed, &mut watch,
+                                Destination::Chronicle(crate::chronicle::Page::Event(e.id)),
+                                Source::Scene);
                         }
                         if let sim_core::Payload::Surge { starts, ends, .. } = e.payload
                             && let Some(incident) = f

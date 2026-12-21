@@ -1144,7 +1144,7 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
         ui.label(RichText::new(rec.status(id).explain(since)).italics());
         return go;
     };
-    ui.weak(book::clock(h.time));
+    ui.weak(format!("Recorded · {}", book::clock(h.time)));
     ui.label(
         RichText::new(&h.text)
             .size(16.)

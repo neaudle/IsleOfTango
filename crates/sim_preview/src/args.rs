@@ -187,6 +187,7 @@ Capture flags (save a PNG under target/ and exit):
 Benchmark flags (measure, save target/frame-bench-rN.json and exit; use a release build):
   --frame-bench              warm the harbour, then time frames paused, at 20x and at Max
     --frame-bench-matrix     also the crowded cafe, the whole island and Follow+News
+    --frame-bench-news       compare log, main live view and PIP on one paused live incident
     --frame-bench-roster R   village, island (default) or a resident count
     --frame-bench-no-vsync   present without VSync to show headroom
 
