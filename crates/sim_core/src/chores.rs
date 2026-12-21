@@ -3,7 +3,8 @@
 //! The island authors chores (`content/craft/chores/`): cooking, sweeping,
 //! washing up, tidying, mending, oiling a tool, buying groceries, putting them
 //! away, fetching back what was left lying, borrowing a pot from a neighbour
-//! and taking it home, and (only when a scenario assigns it) tending a
+//! and taking it home, swapping a spare from the stores at a neighbour's door
+//! (`chores/barter.rs`), and (only when a scenario assigns it) tending a
 //! hydroponic grow bed (`greenhouse.rs`). Every one runs the same way:
 //!
 //! 1. **Offer.** `chore_offer` weighs what the home, the larder, the
@@ -25,6 +26,7 @@
 
 use super::*;
 
+mod barter;
 mod lending;
 mod pottering;
 mod shopping;
@@ -295,6 +297,7 @@ impl Sim {
         match chore.kind.as_str() {
             "borrow" => return self.visit_neighbour(i, k, plan.peer, true),
             "return" => return self.visit_neighbour(i, k, plan.peer, false),
+            "swap" => return self.swap_at_door(i, k, plan.peer),
             "tend" if !self.tend_possible(i) => {
                 return self.fail_chore(i, k, "the bed wanted nothing just now", None);
             }

@@ -310,6 +310,21 @@ impl Sim {
                     };
                     (doorstep, Some(j), 62)
                 }
+                "swap" => {
+                    // Short of cash, a swap is the only way the kitchen gets
+                    // what it lacks, so it weighs like a restocking trip the
+                    // purse can't make (at 90 it never beat the evening's
+                    // other plans in a seed-42 run). With cash in hand it
+                    // only clears a surplus, worth less than a shop trip.
+                    let Some(swap) = self.swap_for(i) else {
+                        continue;
+                    };
+                    (
+                        swap.doorstep,
+                        Some(swap.neighbour),
+                        if swap.cash_tight { 150 } else { 30 },
+                    )
+                }
                 "return" => {
                     let Some((t, j, doorstep, overdue)) = self.loan_to_return(i) else {
                         continue;

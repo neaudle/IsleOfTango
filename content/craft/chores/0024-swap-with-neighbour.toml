@@ -1,0 +1,10 @@
+key = "swap-with-neighbour"
+name = "Swap stores with a neighbour"
+verb = "taking a spare from the stores to swap at a neighbour's door"
+line = "swapped a spare for something the household was short of"
+kind = "swap"
+venue = "neighbour"
+minutes = 10
+domain = "social"
+wear = 0
+mood = 4

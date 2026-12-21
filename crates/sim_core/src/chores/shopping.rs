@@ -3,7 +3,35 @@
 
 use super::*;
 
+/// The stackable goods every household keeps a reserve of, buys when short
+/// and can swap when it has more than the reserve (`barter.rs`).
+pub(crate) const KEPT_STORES: [&str; 9] = [
+    "smoked-fish",
+    "dried-kelp",
+    "berry-preserve",
+    "rye-flour",
+    "stove-wood",
+    "lye-soap",
+    "tarred-twine",
+    "tool-oil",
+    "coarse-salt",
+];
+
 impl Sim {
+    /// How many of a kept good the household wants in hand. A larger
+    /// household keeps two of each cooking staple, so a pot cooked tonight
+    /// does not leave tomorrow's kitchen bare.
+    pub(crate) fn reserve_of(&self, home: Id, key: &str) -> usize {
+        match key {
+            "smoked-fish" | "dried-kelp" | "berry-preserve" | "rye-flour"
+                if self.household(home).len() >= 3 =>
+            {
+                2
+            }
+            _ => 1,
+        }
+    }
+
     /// Alder's regular pantry does not carry the coarse salt used in pottage.
     pub(crate) fn alder_salt_needed(&self, i: Id) -> Option<Id> {
         let home = self.s.data.people[i].home;
@@ -92,27 +120,10 @@ impl Sim {
                 Lack::Item(k) => Wanted::Item(*k),
             });
         }
-        // A larger household keeps two of each cooking staple in reserve, so
-        // a pot cooked tonight does not leave tomorrow's kitchen bare.
         // Spoiled fish does not count (`freshness.rs`).
-        let members = self.household(home).len();
-        for key in [
-            "smoked-fish",
-            "dried-kelp",
-            "berry-preserve",
-            "rye-flour",
-            "stove-wood",
-            "lye-soap",
-            "tarred-twine",
-            "tool-oil",
-            "coarse-salt",
-        ] {
-            let reserve = match key {
-                "smoked-fish" | "dried-kelp" | "berry-preserve" | "rye-flour" if members >= 3 => 2,
-                _ => 1,
-            };
+        for key in KEPT_STORES {
             if let Some(k) = self.s.data.item_id(key)
-                && self.stores_of(home, k) + self.carried_count(i, k) < reserve
+                && self.stores_of(home, k) + self.carried_count(i, k) < self.reserve_of(home, key)
             {
                 list.push(Wanted::Item(k));
             }
