@@ -212,9 +212,6 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
                     put(Chair, Vec2::new(x as f32, z as f32), Vec2::Y * back as f32);
                 }
             }
-            if beer_hall {
-                return pieces;
-            }
             let mut group = |p: Vec2, six: bool, facing: Vec2| {
                 let across = Vec2::new(facing.y, -facing.x);
                 let four = if six { p - across * 0.85 } else { p };
@@ -638,6 +635,7 @@ mod tests {
         let d = village();
         let mut homes = 0;
         let mut annexes = 0;
+        let mut guest_rooms = 0;
         for (j, kind, size) in rooms() {
             let r = &d.rooms[j];
             if r.beds.is_empty() && !r.private {
@@ -659,6 +657,11 @@ mod tests {
                     .collect::<Vec<_>>()
             );
             let has_table = pieces.iter().any(|p| matches!(p.item, Table(_)));
+            if sim_core::inn::is_guest_room(r) {
+                guest_rooms += 1;
+                assert!(!has(Stove) && !has_table && !has(Chair), "{}", r.key);
+                continue;
+            }
             if r.private && d.household_room(j) != j {
                 annexes += 1;
                 assert!(!has(Stove) && !has_table && !has(Chair), "{}", r.key);
@@ -676,7 +679,7 @@ mod tests {
                 );
             }
         }
-        assert!(homes > 0 && annexes > 0);
+        assert!(homes > 0 && annexes > 0 && guest_rooms > 0);
     }
 
     #[test]
@@ -688,7 +691,12 @@ mod tests {
             let r = &d.rooms[j];
             let pieces = layout(kind(d, j), Vec2::new(r.width as f32, r.depth as f32));
             let find = |item| pieces.iter().find(|p| p.item == item).unwrap().at;
-            assert!(find(Range).y > find(Counter).y);
+            let counter = find(Counter);
+            if r.key == sim_core::BEER_HALL {
+                assert!(!pieces.iter().any(|p| p.item == Range));
+            } else {
+                assert!(find(Range).y > counter.y);
+            }
             assert!(pieces.iter().any(|p| p.item == Shelf));
             let seats: Vec<_> = pieces.iter().filter(|p| p.item == Chair).collect();
             assert!(
