@@ -123,6 +123,7 @@ pub const GAME_TABLE: Vec2 = Vec2::new(12.4, 8.);
 pub const GAME_SEAT_OFFSET: f32 = 2.2;
 
 pub const COUNTER: Vec2 = Vec2::new(8., 6.);
+pub const COUNTER_TOP: f32 = 1.25;
 pub const COUNTER_QUEUE_X: f32 = COUNTER.x + 2.;
 pub const DINING_TOP: f32 = 0.95;
 
@@ -441,7 +442,16 @@ impl Piece {
                 for i in -2..=2 {
                     block(teal, i as f32 * 1.72, 0.61, -0.69, 1.59, 0.85, 0.07);
                 }
-                block(0xc19467, 0., 1.18, 0., 9., 0.14, 1.52);
+                let top_thickness = 0.14;
+                block(
+                    0xc19467,
+                    0.,
+                    COUNTER_TOP - top_thickness / 2.,
+                    0.,
+                    9.,
+                    top_thickness,
+                    1.52,
+                );
             }
             Bench | RepairBench => {
                 block(oak, 0., 0.5, 0., 2.6, 1., 1.4);

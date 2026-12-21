@@ -15,7 +15,7 @@ pub struct TableServing {
 
 const DISHES: usize = 8;
 const PER_DISH: usize = 12;
-const COUNTER_TOP: f32 = 1.25;
+const PLAIN_DISH_HEIGHT: f32 = 0.17;
 // Each dish is scaled up uniformly until its wider side spans DISH_SPAN, so a
 // plate of strips reads as clearly as a skillet at play zoom and neighbours
 // (1.1 m apart) never touch. Tall pieces stop at DISH_HEIGHT instead.
@@ -248,7 +248,11 @@ pub fn build(
         }
         for (slot, shape) in shapes.iter().cycle().take(DISHES).enumerate() {
             let counter = crate::furniture::COUNTER;
-            let local = Vec3::new(counter.x - 3.85 + slot as f32 * 1.1, COUNTER_TOP, counter.y);
+            let local = Vec3::new(
+                counter.x - 3.85 + slot as f32 * 1.1,
+                crate::interior::FLOOR + crate::furniture::COUNTER_TOP,
+                counter.y,
+            );
             let transform = Transform::from_translation(center(r) + q * local).with_rotation(q);
             let mut dish = commands.spawn((Dish { service: k, slot }, Visibility::Hidden));
             match *shape {
@@ -263,8 +267,10 @@ pub fn build(
                         Mesh3d(bowl.clone()),
                         MeshMaterial3d(shades[(k + slot) % shades.len()].clone()),
                         transform
-                            .with_translation(transform.translation + Vec3::Y * 0.275)
-                            .with_scale(Vec3::new(0.7, 0.34, 0.7)),
+                            .with_translation(
+                                transform.translation + Vec3::Y * (PLAIN_DISH_HEIGHT / 2.),
+                            )
+                            .with_scale(Vec3::new(0.7, PLAIN_DISH_HEIGHT / 0.5, 0.7)),
                         NotShadowCaster,
                     ));
                 }
