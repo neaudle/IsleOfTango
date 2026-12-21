@@ -2465,6 +2465,8 @@ let voyage_caption = || f.poses[i].voyage.map(|voyage| f.voyage_caption(d, &voya
 let activity = if let Some((load, leg)) = &supply {
     ui.colored_label(GOLD, load);
     format!("{leg} · {left} min left")
+} else if let Some(ride) = f.road_rides.iter().find(|ride| ride.rider == Some(i)) {
+    format!("Taking the shared {} to {} · faster than walking", ride.kind.name(), d.rooms[a.target].name)
 } else if let Some(task) = f.gangway_activity(i) {
     format!("Is {task} · {left} min left")
 } else if let Some(role) = f.poses[i].clinic {

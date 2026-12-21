@@ -140,6 +140,7 @@ pub struct Frame {
     pub parcels: Vec<sim_core::ParcelView>,
     pub roadside_outcome: Option<Event>,
     /// Each shop's road from the depot and who is serving it.
+    pub road_rides: Vec<sim_core::RoadRide>,
     pub freight_routes: Vec<sim_core::FreightRoute>,
     pub salt_counter: Option<sim_core::SaltCounter>,
     pub missed_freight: Option<sim_core::MissedFreight>,
@@ -809,6 +810,7 @@ impl Frame {
             air_service: s.air_service(),
             parcels: s.parcels().collect(),
             roadside_outcome: s.state().roadside_outcome.clone(),
+            road_rides: s.road_rides().to_vec(),
             freight_routes: s.freight_routes(),
             salt_counter: s.salt_counter(),
             missed_freight: s.state().missed_freight.clone(),

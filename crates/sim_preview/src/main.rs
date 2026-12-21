@@ -42,6 +42,7 @@ mod pip;
 mod ports;
 mod power;
 mod props;
+mod road_rides;
 mod roof_cutaway;
 mod room_cutaway;
 mod ruins;
@@ -929,6 +930,7 @@ fn main() {
             Startup,
             (
                 freight::build,
+                road_rides::build,
                 services::build,
                 hand_objects::build,
                 household_goods::build,
@@ -991,6 +993,7 @@ fn main() {
                     boat::update,
                     ferry::update,
                     freight::update,
+                    road_rides::update,
                     freight::show_salt_hand_load,
                     services::update,
                 )
@@ -3071,6 +3074,9 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (spot, Some(angle as f64), false);
     }
     if a.act == Act::Travel {
+        if let Some((at, heading, seated)) = road_rides::rider(feed, i) {
+            return (at, Some(heading), seated == 0.);
+        }
         if let Some(ride) = freight::ride_pose(feed, i).or_else(|| feed.fleet.pose(d, i)) {
             return ride;
         }
@@ -3351,6 +3357,7 @@ fn animate(
         let settle = table_game::seated(&feed, i)
             .map(|_| 1.)
             .or_else(|| dining_settle(&feed, a));
+        let riding = road_rides::rider(&feed, i).map(|(_, _, seated)| seated);
         let (pitch, h) = match a.act {
             _ if a.swim.is_some() && !walking => (1.1, 0.45),
             _ if walk.1[i].running => (0.26, walk.1[i].flight()),
@@ -3403,6 +3410,10 @@ fn animate(
             let seated_lift = furniture::CHAIR_CUSHION - hip * tr.scale.y;
             lift += (seated_lift - lift) * settle;
         }
+        if let Some(seated) = riding {
+            let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
+            lift += (0.95 - hip * tr.scale.y - lift) * seated;
+        }
         tr.translation = p + Vec3::Y * lift;
         let bank = if surveying && (0.3..=0.7).contains(&progress(&feed.view, a)) {
             -0.3
@@ -3427,6 +3438,7 @@ fn animate(
             {
                 0.
             }
+            Act::Travel => road_rides::rider(&feed, l.0).map_or(0., |(_, _, seated)| -1.1 * seated),
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Eat if a.potluck_place.is_some() => 0.,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),

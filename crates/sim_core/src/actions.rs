@@ -19,9 +19,14 @@ impl Sim {
         }
     }
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
+        self.start_action(i, act, target, d, false);
+    }
+
+    fn start_action(&mut self, i: Id, act: Act, target: Id, d: u64, riding: bool) {
         let now = self.s.clock.now;
         self.stow_umbrella(i, self.get(i).room);
         if self.get(i).end > now {
+            self.release_road_ride(i, None);
             self.cancel_road_patch(i);
         }
         self.interrupt_construction_shift(i);
@@ -41,6 +46,7 @@ impl Sim {
         let d = if act == Travel
             && !self.driving_freight(i, self.get(i).room, target)
             && !self.riding_service(i)
+            && !riding
         {
             let own = self.paced_minutes(i, d);
             match &self.get(i).plan {
@@ -150,6 +156,7 @@ impl Sim {
         let a = self.get(i);
         let (act, old, to, d) = (a.act, a.room, a.target, (a.end - a.start) as i32);
         assert_eq!(a.end, self.s.clock.now);
+        let parked = self.release_road_ride(i, Some(to));
         let exposed = self.rain_exposed(to) || (act == Travel && self.rain_exposed(old));
         let wet = exposed
             && (self.weather().precip || self.weather_at(a.start).precip)
@@ -444,7 +451,16 @@ impl Sim {
             "activity",
             "complete",
             None,
-            format!("{act:?}"),
+            parked.map_or_else(
+                || format!("{act:?}"),
+                |kind| {
+                    format!(
+                        "parked the shared {} at {}",
+                        kind.name(),
+                        self.s.data.rooms[to].name
+                    )
+                },
+            ),
             Payload::Activity {
                 act,
                 object: service,
@@ -864,6 +880,11 @@ impl Sim {
             if sea_destination {
                 boat = self.board(i, here, plan.act == Personal);
             }
+            let ride = if crossing.is_none() {
+                self.choose_road_ride(i, here, next, &plan, &access)
+            } else {
+                None
+            };
             let d = match boat {
                 Some(b) => {
                     let metres = self.s.data.leg(here, next).length();
@@ -907,7 +928,17 @@ impl Sim {
                 self.ferry_reserved[ferry] += 1;
             }
             self.edit(i).plan = Some(plan);
-            self.start(i, Travel, next, d);
+            self.start_action(
+                i,
+                Travel,
+                next,
+                ride.map_or(d, |(_, minutes, _)| minutes),
+                ride.is_some(),
+            );
+            if let Some((slot, _, loaded)) = ride {
+                self.s.road_rides[slot].rider = Some(i);
+                self.s.road_rides[slot].loaded = loaded;
+            }
             self.edit(i).crossing = crossing;
             if let Some(o) = open {
                 self.note_open_ground(i, here, o);

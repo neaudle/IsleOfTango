@@ -1005,6 +1005,8 @@ pub struct State {
     #[serde(default, skip_serializing_if = "transport::Transport::is_empty")]
     pub(super) transport: transport::Transport,
     pub surfaces: Vec<Surface>,
+    #[serde(default)]
+    pub(super) road_rides: Vec<RoadRide>,
     pub resources: Vec<ResourceStock>,
     #[serde(default)]
     pub container_inventory: Vec<Vec<ItemStack>>,

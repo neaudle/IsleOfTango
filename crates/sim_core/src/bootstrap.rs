@@ -576,6 +576,7 @@ impl Sim {
                 clinic: Default::default(),
                 transport: transport::Transport::stocked(),
                 surfaces: vec![],
+                road_rides: RoadRide::opening(&data),
                 cart_assembly: None,
                 construction: (n == ISLAND)
                     .then(|| construction::Project::hall_yard(&data))
