@@ -270,6 +270,7 @@ impl Sim {
                         dispatched: now,
                         returning: false,
                     }),
+                    spoils: None,
                 });
                 self.s.orders.len() - 1
             };

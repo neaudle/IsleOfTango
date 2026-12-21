@@ -673,13 +673,16 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
                 truck.units
             ),
             None => format!(
-                "loading {} bags of salt onto the {vehicle} for the {shop}",
-                truck.units
+                "loading {} {} onto the {vehicle} for the {shop}",
+                truck.units, truck.cargo
             ),
         },
+        FreightStage::Stalled if truck.units == 0 => {
+            format!("reseating the belt on the empty {vehicle}")
+        }
         FreightStage::Stalled => format!(
-            "waiting beside the stalled {vehicle} with {} bags for the {shop}",
-            truck.units
+            "waiting beside the stalled {vehicle} with {} {} for the {shop}",
+            truck.units, truck.cargo
         ),
         FreightStage::Outbound => match next {
             Some((n, other)) => format!(
@@ -687,8 +690,8 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
                 truck.units
             ),
             None => format!(
-                "driving the {vehicle} with {} bags of salt to the {shop}",
-                truck.units
+                "driving the {vehicle} with {} {} to the {shop}",
+                truck.units, truck.cargo
             ),
         },
         FreightStage::AtPier if truck.units > 0 && truck.pier == truck.market => {
@@ -696,8 +699,8 @@ pub(crate) fn caption(data: &sim_core::Content, frame: &Frame, i: Id) -> Option<
         }
         FreightStage::AtPier if truck.units > 0 => {
             format!(
-                "taking {} bags of salt by trolley to the {shop}",
-                truck.units
+                "taking {} {} by trolley to the {shop}",
+                truck.units, truck.cargo
             )
         }
         FreightStage::AtPier if pose.act == Act::Wait && pose.room == truck.pier => {

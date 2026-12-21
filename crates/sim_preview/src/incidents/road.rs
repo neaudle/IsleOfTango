@@ -14,6 +14,7 @@ pub fn road_story<'a>(
 ) -> Option<RoadStory<'a>> {
     if let Some(truck) = fleet.iter().find(|truck| truck.vehicle == Vehicle::Truck)
         && truck.stage == Some(FreightStage::Stalled)
+        && truck.units > 0
         && let Some(stop) = truck.recovery
     {
         return Some(RoadStory {

@@ -19,8 +19,8 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut 
         {
             ui.strong("Depot truck breakdown");
             ui.label(format!(
-                "The {} is waiting for {} bags of salt on the road to {}.",
-                data.rooms[truck.market].name, truck.units, data.rooms[stop.stop].name
+                "The {} is waiting for {} {} on the road to {}.",
+                data.rooms[truck.market].name, truck.units, truck.cargo, data.rooms[stop.stop].name
             ));
             ui.horizontal_wrapped(|ui| {
                 if let Some(target) = road.story.target
@@ -51,6 +51,10 @@ pub(super) fn show(ui: &mut egui::Ui, feed: &Feed, view: &mut View, watch: &mut 
                     }
                 ) {
                     "Stranded delivery reached the shop"
+                } else if outcome.kind == "transfer" {
+                    "Crates moved to the utility cart"
+                } else if outcome.kind == "spoiled" {
+                    "Stranded lot spoiled on the road"
                 } else {
                     "Depot truck recovered"
                 },

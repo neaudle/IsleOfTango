@@ -1,7 +1,7 @@
 key = "smoked-fish-bay"
-workplace = "bay-market"
+workplace = "bay-ferry"
 inputs = [{ resource = "groundfish", kg = 3 }]
 output = "smoked-fish"
-container = "bay-pantry"
-stock_limit = 4
+container = "bay-ferry-stores"
+stock_limit = 8
 count = 4

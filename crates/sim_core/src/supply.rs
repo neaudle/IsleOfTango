@@ -81,6 +81,15 @@ const SHED_BIN: &str = "bay-kelp-salt-bin";
 const SHED_LOW: usize = 2;
 /// Units one pair of hands carries from the depot to the shop in one walk.
 const SHOP_BATCH: usize = 4;
+/// The market's perishable order: the depot smokes the morning catch, packs
+/// it on ice in crates and the market asks for a lot once its pantry holds
+/// fewer than `FISH_LOW`. It is the only smoked fish the market sells.
+const FISH_GOOD: &str = "smoked-fish";
+const FISH_LOW: usize = 2;
+/// How long the ice keeps a lot once it is off the depot store. A normal run
+/// to the market takes well under an hour, so only a lot stranded on the road
+/// with nobody coming runs past it.
+pub(super) const FRESH_MINUTES: Minute = 3 * 60;
 
 /// Where a part is asked at and where it is wanted: the depot and its own
 /// cabinet, the station and its own shelf, every id read from content.
@@ -194,9 +203,43 @@ impl Sim {
             low: SHED_LOW,
         })
     }
-    /// The shops the depot's vehicles serve, the market first.
+    /// The market's iced smoked fish: the same depot store, the market and
+    /// its pantry, walked or driven by the market's own hands.
+    pub(super) fn fish_run(&self) -> Option<Run> {
+        let d = &self.s.data;
+        let part = d.items.iter().position(|item| item.key == FISH_GOOD)?;
+        Some(Run {
+            part,
+            batch: SHOP_BATCH,
+            low: FISH_LOW,
+            ..self.shop_run()?
+        })
+        .filter(|run| !d.items[run.part].is_individual())
+    }
+    /// The shops the depot's vehicles serve: the market's salt first, the
+    /// shed's salt, then the market's fish, so older trips keep their order.
     pub(super) fn shop_runs(&self) -> Vec<Run> {
-        self.shop_run().into_iter().chain(self.shed_run()).collect()
+        self.shop_run()
+            .into_iter()
+            .chain(self.shed_run())
+            .chain(self.fish_run())
+            .collect()
+    }
+    /// Whether a lot of this good spoils once it is off the depot store.
+    pub(super) fn perishable(&self, part: Id) -> bool {
+        self.s.data.items[part].key == FISH_GOOD
+    }
+    /// What a counted load is carried in, as the island names it.
+    pub(super) fn cargo_label(&self, part: Id) -> &'static str {
+        if self.perishable(part) {
+            "crates of smoked fish"
+        } else {
+            "bags of salt"
+        }
+    }
+    /// A counted load with its number: `4 bags of salt`, `8 crates of smoked fish`.
+    pub(super) fn cargo_words(&self, part: Id, units: usize) -> String {
+        format!("{units} {}", self.cargo_label(part))
     }
 
     pub(super) fn cart_runs(&self) -> Vec<Run> {
@@ -479,6 +522,7 @@ impl Sim {
             reserved: None,
             batch: 0,
             parcel: None,
+            spoils: None,
         });
         let order = self.s.orders.len() as u64;
         let detail = if run.batch > 0 {
@@ -655,6 +699,9 @@ impl Sim {
             let n = wanted.min(self.stock(carried.cabinet, carried.part));
             self.s.container_inventory[carried.cabinet][carried.part].count -= n;
             self.line_mut(order).batch = n;
+            if n > 0 && self.perishable(carried.part) {
+                self.line_mut(order).spoils = Some(self.s.clock.now + FRESH_MINUTES);
+            }
             n
         };
         if taken == 0 {
@@ -709,7 +756,8 @@ impl Sim {
                 format!("drove the {vehicle} from the {at} with the {part} for the {to}")
             } else if trucking {
                 format!(
-                    "drove the {vehicle} out from the {at} with {taken} bags of salt for the {to}"
+                    "drove the {vehicle} out from the {at} with {} for the {to}",
+                    self.cargo_words(carried.part, taken)
                 )
             } else if counted {
                 format!(
@@ -1018,7 +1066,10 @@ impl Sim {
             if trucking && !counted {
                 format!("unloaded the {part} from the {vehicle} into the {shelf} at the {to}")
             } else if trucking {
-                format!("put {units} bags of salt from the {vehicle} into the {to}. The {shelf} now holds {stock}")
+                format!(
+                    "put {} from the {vehicle} into the {to}. The {shelf} now holds {stock}",
+                    self.cargo_words(carried.part, units)
+                )
             } else if counted {
                 format!(
                     "delivered {units} {} from the {at} to the {to}. The {shelf} now holds {stock}",

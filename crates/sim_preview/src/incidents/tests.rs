@@ -38,6 +38,7 @@ fn freight_incident_targets() {
             }))
             .unwrap(),
         ),
+        cargo: "bags of salt",
     }];
     let live = road_story(&fleet, &[], None).unwrap();
     assert_eq!(live.story.status, Status::Live);

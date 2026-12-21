@@ -88,6 +88,11 @@ pub struct Order {
     /// A household shipment uses both the counted load and a physical wrapper.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) parcel: Option<crate::supply::Parcel>,
+    /// The minute a perishable lot that has left the depot store is past
+    /// saving. It is set when the lot comes off the store and cleared if the
+    /// lot goes back in, so a save taken on the road keeps the same deadline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoils: Option<Minute>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

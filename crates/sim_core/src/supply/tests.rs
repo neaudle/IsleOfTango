@@ -1345,6 +1345,9 @@ fn two_shops_short() -> (Sim, Run, Run, usize) {
     let store = sim.s.data.containers[market.cabinet].capacity - sim.container_load(market.cabinet);
     assert!(store >= 13, "the depot store holds {store} bags at most");
     set_units(&mut sim, market.cabinet, market.part, store);
+    if let Some(fish) = sim.fish_run() {
+        set_units(&mut sim, fish.shelf, fish.part, fish.low + 4);
+    }
     sim.write_orders();
     let routes = sim.freight_routes();
     assert_eq!(
@@ -1703,6 +1706,162 @@ fn worn_depot_truck_keeps_its_load_until_roadside_repair() {
     assert!(sim.s.orders[order as usize - 1].filled.is_some());
     assert!(healthy.s.orders[order as usize - 1].filled.is_some());
     assert!(!healthy.s.events.iter().any(|e| e.kind == "breakdown"));
+}
+
+/// One iced lot of the market's smoked fish leaves the depot on the truck.
+/// When the worn truck stalls, a free hand at the depot drives the utility
+/// cart out, the driver and that hand lift the same crates across, and the
+/// cart puts them in the market pantry. When help could only come after the
+/// ice runs out, nothing is rescued: the lot is written off on the road and
+/// the order stays open. Saves taken mid-transfer resume with the same crates,
+/// and a healthy truck delivers the same lot with no roadside story.
+#[test]
+fn a_stalled_fish_lot_goes_on_by_cart_or_spoils_on_the_road() {
+    for late in [false, true] {
+        let mut sim = Sim::new(42, VILLAGE);
+        // Count what leaves the depot: it makes no more fish during the test.
+        sim.s
+            .data
+            .recipes
+            .iter_mut()
+            .find(|recipe| recipe.key == "smoked-fish-bay")
+            .expect("the depot smokes the market's fish")
+            .stock_limit = Some(0);
+        let fish = sim
+            .fish_run()
+            .expect("the market's fish comes from the depot");
+        assert!(sim.perishable(fish.part));
+        set_units(&mut sim, fish.shelf, fish.part, 0);
+        set_units(&mut sim, fish.cabinet, fish.part, 8);
+        sim.write_order(fish);
+        let clerk = arrive_for_salt(&mut sim, &fish);
+        let helper = sim
+            .active_residents()
+            .map(|p| p.id)
+            .find(|&i| i != clerk && sim.s.data.people[i].machine.is_none())
+            .unwrap();
+        crate::tests::relocate(&mut sim, helper, fish.depot);
+        let end = sim.get(helper).end;
+        sim.s.clock.queue.remove(&(end, helper));
+        sim.start(helper, Rest, fish.depot, 240);
+
+        let truck = sim.freight_truck().expect("the iced lot takes the truck");
+        let order = truck.order.unwrap();
+        let k = order as usize - 1;
+        assert_eq!((truck.units, truck.cargo), (8, "crates of smoked fish"));
+        assert_eq!(sim.stock(fish.cabinet, fish.part), 0);
+        let spoils = sim.s.orders[k].spoils.expect("the lot has an ice deadline");
+        assert_eq!(spoils, sim.s.clock.now + FRESH_MINUTES);
+        let (state, agents) = sim.snapshot();
+        let mut healthy = Sim::restore(state, agents).unwrap();
+        healthy.s.truck_wear = Some(0);
+        sim.s.truck_wear = Some(48);
+        if late {
+            // The ice is all but gone: no help can reach the road in time.
+            sim.s.orders[k].spoils = Some(sim.s.clock.now + 2);
+        }
+        let mut events = Vec::new();
+        let mut told = 0;
+        let mut saves = 0;
+        let start = sim.s.clock.now;
+        for minute in start + 1..=start + 300 {
+            healthy.advance(minute);
+            sim.advance(minute);
+            freight_events(&sim, &mut told, &mut events);
+            let line = sim.s.orders[k];
+            // The same crates are always in exactly one place.
+            let aboard = line.batch;
+            let shelved = if line.filled.is_some() { 8 } else { 0 };
+            let lost = if events.iter().any(|e| e.kind == "spoiled") {
+                8
+            } else {
+                0
+            };
+            assert_eq!(sim.stock(fish.cabinet, fish.part), 0);
+            assert_eq!(aboard + shelved + lost, 8, "minute {minute}");
+            let at = |kind: &str| events.iter().any(|e| e.kind == kind);
+            if saves == 0 && (at("roadside transfer") || at("spoiled")) {
+                let (state, agents) = sim.snapshot();
+                sim = Sim::restore(state, agents).expect("restore during the transfer");
+                saves += 1;
+            }
+            if saves == 1 && at("transfer") {
+                let cart = sim
+                    .freight_fleet()
+                    .into_iter()
+                    .find(|t| t.vehicle == Vehicle::Cart)
+                    .unwrap();
+                assert_eq!((cart.order, cart.units), (Some(order), 8));
+                let stranded = sim.freight_truck().unwrap();
+                assert_eq!(
+                    (stranded.stage, stranded.units),
+                    (Some(FreightStage::Stalled), 0)
+                );
+                let (state, agents) = sim.snapshot();
+                sim = Sim::restore(state, agents).expect("restore after the handoff");
+                saves += 1;
+            }
+            if sim.s.road_recovery.is_none() && (line.filled.is_some() || at("spoiled")) {
+                break;
+            }
+        }
+        for event in &events {
+            println!(
+                "late={late} m{} {} {}: {}",
+                event.time, sim.s.data.people[event.actor].name, event.kind, event.detail
+            );
+        }
+        let kinds: Vec<&str> = events.iter().map(|e| e.kind.as_str()).collect();
+        assert!(kinds.contains(&"breakdown"));
+        assert!(
+            kinds.contains(&"truck recovered"),
+            "the empty truck comes back"
+        );
+        assert!(sim.s.road_recovery.is_none());
+        let line = sim.s.orders[k];
+        if late {
+            assert!(!kinds.contains(&"roadside transfer"));
+            assert!(!kinds.contains(&"transfer"));
+            assert!(line.filled.is_none() && line.carrier.is_none());
+            assert_eq!((line.batch, line.spoils), (0, None));
+            assert_eq!(
+                sim.stock(fish.shelf, fish.part),
+                0,
+                "the market stays short"
+            );
+            let outcome = sim.s.roadside_outcome.as_ref().unwrap();
+            assert_eq!(outcome.kind, "spoiled");
+        } else {
+            let response = events
+                .iter()
+                .find(|e| e.kind == "roadside response")
+                .unwrap();
+            let handoff = events.iter().find(|e| e.kind == "transfer").unwrap();
+            assert_eq!(handoff.actor, response.actor);
+            assert_ne!(handoff.actor, clerk);
+            assert!(line.filled.is_some());
+            let delivery = events
+                .iter()
+                .find(|e| matches!(e.payload, Payload::Supply { order: n, stage: Supply::Delivered, .. } if n == order))
+                .unwrap();
+            assert_eq!(delivery.actor, handoff.actor);
+            assert!(delivery.parents.contains(&handoff.id));
+            assert!(delivery.detail.contains("8 crates of smoked fish"));
+            assert_eq!(saves, 2);
+        }
+        assert!(
+            healthy.s.orders[k].filled.is_some(),
+            "a healthy truck delivers"
+        );
+        assert!(
+            !healthy
+                .s
+                .events
+                .iter()
+                .any(|e| e.kind == "breakdown" || e.kind == "transfer")
+        );
+        sim.check();
+    }
 }
 
 #[test]

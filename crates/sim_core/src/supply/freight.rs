@@ -10,6 +10,14 @@
 //! by way of the depot. The order book owns every bag throughout: a vehicle's
 //! load leaves the depot store when loading starts and is in no container
 //! until it is put on the shop's shelf, or back in the store.
+//!
+//! The market's smoked fish is the one perishable load. It leaves the store
+//! on ice with a deadline kept on its order line, and takes the truck when the
+//! truck is free. If the truck stalls with it, a free hand at the depot drives
+//! the cart out, the two of them lift the same crates across and the cart goes
+//! on to the market while the empty truck waits for its driver to fix it. If
+//! nobody can reach the road before the ice runs out, the lot is written off
+//! there and the order stays open for a fresh one.
 
 use super::*;
 
@@ -24,6 +32,11 @@ const RETRY_MINUTES: Minute = 8;
 // The next depot pickup is in the afternoon, after the market's morning shift.
 const COLLECTION_MINUTE: Minute = 14 * 60;
 pub(crate) const SALT_COUNTER: &str = "bay-market-stall";
+
+/// A minute of the island clock as a reader says it, such as `17:20`.
+fn clock_words(t: Minute) -> String {
+    format!("{:02}:{:02}", t / 60 % 24, t % 60)
+}
 
 impl Vehicle {
     /// The depot's shared fleet, biggest first.
@@ -98,6 +111,17 @@ pub struct RoadRecovery {
     elapsed: Minute,
     remaining: Minute,
     event: u64,
+    /// The stalled order, one-based, so a later step can still name it.
+    #[serde(default)]
+    pub order: u64,
+    /// The responder is bringing the utility cart out to take a perishable
+    /// lot off the truck, rather than walking out to fix the belt.
+    #[serde(default)]
+    pub replacement: bool,
+    /// The truck is empty on the road and its driver is fixing it alone:
+    /// the lot went on by cart or was written off. Nobody can book the truck.
+    #[serde(default)]
+    pub stranded: bool,
 }
 
 /// One depot vehicle as the observer sees it: parked at the depot, or out on
@@ -119,6 +143,9 @@ pub struct FreightTruck {
     /// The other shop's bags aboard, delivered next by way of the depot.
     pub then: Option<FreightDrop>,
     pub recovery: Option<RoadRecovery>,
+    /// What `units` count, as the observer reads them: "bags of salt" or
+    /// "crates of smoked fish".
+    pub cargo: &'static str,
 }
 
 /// One shop's road from the depot and who, if anyone, is serving it.
@@ -181,7 +208,7 @@ impl State {
                     .is_some_and(|r| r.key == SHOP_ROOM || r.key == SHED_ROOM)
                 && d.items
                     .get(o.part)
-                    .is_some_and(|item| item.key == SHOP_GOOD)
+                    .is_some_and(|item| item.key == SHOP_GOOD || item.key == FISH_GOOD)
         };
         for (n, trip) in self.freight_trips.iter().enumerate() {
             let earlier = &self.freight_trips[..n];
@@ -256,6 +283,7 @@ impl State {
                         && self.road_recovery.is_some_and(|r| {
                             r.driver == trip.driver
                                 && !r.returning
+                                && !r.stranded
                                 && (r.depot, r.stop) == (order.depot, stop)
                         })
                 }
@@ -284,13 +312,20 @@ impl State {
                 && r.fraction < 1.
                 && r.elapsed > 0
                 && r.remaining > 0
-                && (r.returning
-                    || self
+                && (r.returning || r.stranded)
+                    != self
                         .freight_trips
                         .iter()
-                        .any(|t| t.driver == r.driver && t.stage == FreightStage::Stalled))
+                        .any(|t| t.driver == r.driver && t.stage == FreightStage::Stalled)
+                && !(r.stranded && (r.returning || r.replacement))
+                && !(r.replacement
+                    && (r.responder.is_none()
+                        || self
+                            .freight_trips
+                            .iter()
+                            .any(|t| t.vehicle == Vehicle::Cart)))
                 && r.responder.is_none_or(|i| {
-                    i != r.driver
+                    (i == r.driver) == r.stranded
                         && agents.get(i).is_some_and(|a| {
                             a.act == Wait && (a.room == r.depot || a.room == r.stop)
                         })
@@ -466,11 +501,23 @@ impl Sim {
     }
 
     fn vehicle_free(&self, vehicle: Vehicle) -> bool {
-        !self.s.freight_truck_unavailable && self.vehicle_holder(vehicle).is_none()
+        !self.s.freight_truck_unavailable
+            && self.vehicle_holder(vehicle).is_none()
+            && !self.held_roadside(vehicle)
+    }
+
+    /// A vehicle the roadside needs: the truck left empty on the road, or the
+    /// cart on its way out to take a lot off it.
+    fn held_roadside(&self, vehicle: Vehicle) -> bool {
+        self.s.road_recovery.is_some_and(|r| match vehicle {
+            Vehicle::Truck => r.stranded,
+            Vehicle::Cart => r.replacement,
+        })
     }
 
     fn reserve_vehicle(&mut self, trip: FreightTrip) -> bool {
         if self.s.freight_truck_unavailable
+            || self.held_roadside(trip.vehicle)
             || self.trip_of(trip.driver).is_some()
             || reservation::reserve(self.vehicle_holder(trip.vehicle), trip.driver).is_none()
         {
@@ -536,11 +583,37 @@ impl Sim {
                     if self.s.freight_truck_unavailable {
                         return None;
                     }
+                    // Left empty on the road, the truck still stands where it
+                    // stalled while its driver works on it.
+                    if let Some(r) = self
+                        .s
+                        .road_recovery
+                        .filter(|r| r.stranded && vehicle == Vehicle::Truck)
+                    {
+                        return Some(FreightTruck {
+                            vehicle,
+                            depot: r.depot,
+                            pier: r.stop,
+                            market: first.0.station,
+                            driver: Some(r.driver),
+                            order: None,
+                            stage: Some(FreightStage::Stalled),
+                            units: 0,
+                            then: None,
+                            recovery: Some(r),
+                            cargo: self.cargo_label(first.0.part),
+                        });
+                    }
                     // The truck usually serves the market, the cart the shed.
                     let (run, stop) = if vehicle == Vehicle::Truck {
                         first
                     } else {
-                        *routes.last().unwrap()
+                        routes
+                            .iter()
+                            .rev()
+                            .find(|(run, _)| !self.perishable(run.part))
+                            .copied()
+                            .unwrap_or(first)
                     };
                     return Some(FreightTruck {
                         vehicle,
@@ -553,6 +626,7 @@ impl Sim {
                         units: 0,
                         then: None,
                         recovery: self.s.road_recovery.filter(|_| vehicle == Vehicle::Truck),
+                        cargo: self.cargo_label(run.part),
                     });
                 };
                 let order = self.s.orders[trip.order];
@@ -567,6 +641,7 @@ impl Sim {
                     units: order.batch + usize::from(order.reserved.is_some()),
                     then: trip.then.map(aboard),
                     recovery: self.s.road_recovery.filter(|_| vehicle == Vehicle::Truck),
+                    cargo: self.cargo_label(order.part),
                 })
             })
             .collect()
@@ -577,7 +652,11 @@ impl Sim {
     /// own hands then decide who takes which vehicle.
     pub fn freight_routes_scene(seed: u64) -> Self {
         let mut sim = Self::new(seed, VILLAGE);
-        let runs = sim.shop_runs();
+        let runs: Vec<Run> = sim
+            .shop_runs()
+            .into_iter()
+            .filter(|run| !sim.perishable(run.part))
+            .collect();
         for run in &runs {
             sim.s.container_inventory[run.shelf][run.part].count = 0;
         }
@@ -665,10 +744,13 @@ impl Sim {
             .find(|truck| truck.vehicle == Vehicle::Truck)
     }
 
-    /// Each shop's road, its open order, and which vehicle serves it.
+    /// Each shop's road, its open order, and which vehicle serves it. The
+    /// market's fish travels the market's own road, so it adds no second road:
+    /// its trips show in the fleet instead.
     pub fn freight_routes(&self) -> Vec<FreightRoute> {
         self.freight_route_stops()
             .into_iter()
+            .filter(|(run, _)| !self.perishable(run.part))
             .map(|(run, stop)| {
                 let open = self.order_line(&run).map(|(id, _)| id.0);
                 let trips = &self.s.freight_trips;
@@ -746,6 +828,9 @@ impl Sim {
         self.s.container_inventory[run.cabinet][run.part].count += returned;
         // A full depot leaves the rest in the open order for the next pickup.
         self.s.orders[k].batch -= returned;
+        if self.s.orders[k].batch == 0 {
+            self.s.orders[k].spoils = None;
+        }
     }
 
     fn freight_log(&mut self, i: Id, k: usize, kind: &str, detail: String) {
@@ -842,12 +927,20 @@ impl Sim {
                 self.vehicle_free(v) && (v != Vehicle::Cart || self.s.cart_freight.is_none())
             })
             .collect();
-        // The smallest free vehicle that takes it all, else the biggest free one.
+        // The smallest free vehicle that takes it all, else the biggest free
+        // one. An iced lot takes the faster truck when it is free, so the
+        // slower cart stays at the depot as the lot's spare.
+        let perishable = self.perishable(run.part);
         let pick = free
             .iter()
             .copied()
-            .filter(|v| v.capacity() >= want)
-            .min_by_key(|v| v.capacity())
+            .find(|&v| perishable && v == Vehicle::Truck)
+            .or_else(|| {
+                free.iter()
+                    .copied()
+                    .filter(|v| v.capacity() >= want)
+                    .min_by_key(|v| v.capacity())
+            })
             .or_else(|| free.iter().copied().max_by_key(|v| v.capacity()))
             .filter(|v| want.min(v.capacity()) > SHOP_BATCH);
         let Some(vehicle) = pick else {
@@ -865,6 +958,8 @@ impl Sim {
         let load = want.min(vehicle.capacity());
         self.s.container_inventory[run.cabinet][run.part].count -= load;
         self.line_mut(id).batch = load;
+        let spoils = perishable.then(|| self.s.clock.now + super::FRESH_MINUTES);
+        self.line_mut(id).spoils = spoils;
         let then = self.share_load(i, &run, vehicle.capacity() - load);
         self.trip_mut(i).then = then;
         let left = if vehicle != Vehicle::Truck && want > load {
@@ -875,11 +970,18 @@ impl Sim {
         } else {
             String::new()
         };
+        let ice = spoils.map_or(String::new(), |t| {
+            format!(
+                " They are packed on ice that lasts until {}",
+                clock_words(t)
+            )
+        });
         self.freight_news(
             i,
             "loading",
             format!(
-                "is loading {load} bags of salt onto the {} for the {shop}.{left}",
+                "is loading {} onto the {} for the {shop}.{left}{ice}",
+                self.cargo_words(run.part, load),
                 vehicle.name()
             ),
         );
@@ -1094,7 +1196,7 @@ impl Sim {
         let shop = &self.s.data.rooms[line.station].name;
         let road = &self.s.data.rooms[stop].name;
         let event = self.log(i, "freight", "breakdown", None,
-            format!("stopped the depot truck on the road to {road} when a worn belt slipped. The {shop} is waiting for {} bags of salt", line.batch),
+            format!("stopped the depot truck on the road to {road} when a worn belt slipped. The {shop} is waiting for {}", self.cargo_words(line.part, line.batch)),
             Payload::Freight { order: OrderId::at(trip.order).number(), to: line.station }, vec![]);
         self.s.roadside_outcome = None;
         self.s.road_recovery = Some(RoadRecovery {
@@ -1109,6 +1211,9 @@ impl Sim {
             elapsed,
             remaining,
             event,
+            order: OrderId::at(trip.order).number(),
+            replacement: false,
+            stranded: false,
         });
         self.continue_stalled_truck(i);
     }
@@ -1121,9 +1226,51 @@ impl Sim {
             self.s.road_recovery = None;
             return false;
         }
+        if r.stranded {
+            // Alone with an empty truck, the driver reseats the belt and
+            // brings it back, which frees it for the next booking.
+            self.s.road_recovery = None;
+            self.s.truck_wear = Some(0);
+            let to = (r.order as usize)
+                .checked_sub(1)
+                .and_then(|k| self.s.orders.get(k))
+                .map_or(r.depot, |line| line.station);
+            self.log(
+                i,
+                "freight",
+                "truck recovered",
+                None,
+                "reseated the empty depot truck's belt alone and drove it back to the depot".into(),
+                Payload::Freight { order: r.order, to },
+                vec![r.event],
+            );
+            return false;
+        }
         // The driver advances the shared roadside activity once both turns
         // are due. The responder cannot choose a new activity mid-repair.
         true
+    }
+
+    /// A resident standing in one of these rooms who can drop what they are
+    /// doing to help at the stalled truck.
+    fn roadside_helper(&self, i: Id, r: &RoadRecovery, rooms: &[Id]) -> Option<Id> {
+        let now = self.s.clock.now;
+        rooms.iter().find_map(|&here| {
+            self.present[here].iter().copied().find(|&j| {
+                let a = self.get(j);
+                j != i
+                    && self.active_resident(j).is_some()
+                    && self.s.data.people[j].machine.is_none()
+                    && matches!(a.act, Personal | Rest | Work | Wait)
+                    && a.end > now
+                    && a.order.is_none()
+                    && a.carried.is_none()
+                    && a.partner.is_none()
+                    && a.errand.is_none()
+                    && !self.hauling_freight(j)
+                    && !self.apron_leg_closed(j, r.depot, r.stop)
+            })
+        })
     }
 
     fn continue_stalled_truck(&mut self, i: Id) -> bool {
@@ -1135,9 +1282,41 @@ impl Sim {
             order: OrderId::at(trip.order).number(),
             to: line.station,
         };
+        // Only an iced lot has a deadline; salt waits on the road for as long
+        // as it takes.
+        let spoils = line.spoils.filter(|_| self.perishable(line.part));
+        if r.responder.is_none() && spoils.is_some_and(|t| now >= t) {
+            return self.spoil_on_road(i, trip, r);
+        }
         let mut delay = RETRY_MINUTES;
         if let Some(helper) = r.responder {
             let here = self.get(helper).room;
+            if r.replacement {
+                if r.arrived {
+                    return self.hand_over_to_cart(i, helper, trip, r);
+                }
+                r.arrived = true;
+                let (driver, crew) = (
+                    self.s.data.people[i].name.clone(),
+                    self.s.data.people[helper].name.clone(),
+                );
+                r.event = self.log(
+                    helper,
+                    "freight",
+                    "roadside transfer",
+                    Some(i),
+                    format!(
+                        "pulled the utility cart up beside the stalled depot truck. {crew} and {driver} are lifting the {} across",
+                        self.cargo_words(line.part, line.batch)
+                    ),
+                    payload,
+                    vec![r.event],
+                );
+                self.s.road_recovery = Some(r);
+                self.start(helper, Wait, here, LOADING_MINUTES);
+                self.start(i, Wait, r.depot, LOADING_MINUTES);
+                return true;
+            }
             if !r.arrived {
                 r.arrived = true;
                 r.event = self.log(
@@ -1156,8 +1335,9 @@ impl Sim {
                     "roadside recovery",
                     Some(helper),
                     format!(
-                        "got the depot truck moving again with {} bags still aboard for the {}",
-                        line.batch, self.s.data.rooms[line.station].name
+                        "got the depot truck moving again with {} still aboard for the {}",
+                        self.cargo_words(line.part, line.batch),
+                        self.s.data.rooms[line.station].name
                     ),
                     payload,
                     vec![r.event],
@@ -1176,23 +1356,43 @@ impl Sim {
             }
             self.start(helper, Wait, here, delay);
         } else if self.road_open() {
-            let helper = [r.depot, r.stop].into_iter().find_map(|here| {
-                self.present[here].iter().copied().find(|&j| {
-                    let a = self.get(j);
-                    j != i
-                        && self.active_resident(j).is_some()
-                        && self.s.data.people[j].machine.is_none()
-                        && matches!(a.act, Personal | Rest | Work | Wait)
-                        && a.end > now
-                        && a.order.is_none()
-                        && a.carried.is_none()
-                        && a.partner.is_none()
-                        && a.errand.is_none()
-                        && !self.hauling_freight(j)
-                        && !self.apron_leg_closed(j, r.depot, r.stop)
-                })
-            });
-            if let Some(helper) = helper {
+            // An iced lot goes on in the depot's free utility cart when someone
+            // at the depot can drive it out and load it before the ice runs out.
+            let cart_ready = spoils.is_some()
+                && trip.then.is_none()
+                && line.batch <= Vehicle::Cart.capacity()
+                && self.s.cart_freight.is_none()
+                && self.vehicle_free(Vehicle::Cart);
+            let drive = ((self.s.data.leg(r.depot, r.stop).length() * r.fraction)
+                / Vehicle::Cart.speed())
+            .ceil()
+            .max(1.) as Minute;
+            let cart_helper = self
+                .roadside_helper(i, &r, &[r.depot])
+                .filter(|_| cart_ready)
+                .filter(|_| spoils.is_some_and(|t| now + drive + LOADING_MINUTES < t));
+            if let Some(helper) = cart_helper {
+                let end = self.get(helper).end;
+                self.s.clock.queue.remove(&(end, helper));
+                self.start(helper, Wait, r.depot, drive);
+                r.responder = Some(helper);
+                r.walking = drive;
+                r.replacement = true;
+                delay = drive;
+                let ice = spoils.map_or(String::new(), clock_words);
+                r.event = self.log(
+                    helper,
+                    "freight",
+                    "roadside response",
+                    Some(i),
+                    format!(
+                        "took the utility cart out to the stalled depot truck: the {} aboard are on ice only until {ice}",
+                        self.cargo_words(line.part, line.batch)
+                    ),
+                    payload,
+                    vec![r.event],
+                );
+            } else if let Some(helper) = self.roadside_helper(i, &r, &[r.depot, r.stop]) {
                 let a = self.get(helper);
                 let (here, end) = (a.room, a.end);
                 let fraction = if here == r.depot {
@@ -1200,31 +1400,155 @@ impl Sim {
                 } else {
                     1. - r.fraction
                 };
-                delay = self
+                let walk = self
                     .paced_minutes(
                         helper,
                         (self.leg_minutes(r.depot, r.stop) as f64 * fraction).ceil() as Minute,
                     )
                     .max(1);
-                self.s.clock.queue.remove(&(end, helper));
-                self.start(helper, Wait, here, delay);
-                r.responder = Some(helper);
-                r.walking = delay;
-                r.event = self.log(
-                    helper,
-                    "freight",
-                    "roadside response",
-                    Some(i),
-                    "is walking out to help with the stalled depot truck".into(),
-                    payload,
-                    vec![r.event],
-                );
+                // A belt fixed after the ice has gone saves nothing.
+                if spoils.is_none_or(|t| now + walk < t) {
+                    delay = walk;
+                    self.s.clock.queue.remove(&(end, helper));
+                    self.start(helper, Wait, here, delay);
+                    r.responder = Some(helper);
+                    r.walking = delay;
+                    r.event = self.log(
+                        helper,
+                        "freight",
+                        "roadside response",
+                        Some(i),
+                        "is walking out to help with the stalled depot truck".into(),
+                        payload,
+                        vec![r.event],
+                    );
+                }
             }
+        }
+        if let Some(t) = spoils.filter(|_| r.responder.is_none()) {
+            // Come back to the lot no later than the minute it spoils.
+            delay = delay.min(t.saturating_sub(now).max(1));
         }
         self.s.road_recovery = Some(r);
         self.start(i, Wait, r.depot, delay);
         true
     }
+
+    /// The cart is loaded at the roadside. In one step the truck's trip ends,
+    /// the cart's trip takes the same order line and the same counted crates,
+    /// and the cart drives on from where the truck stopped. The truck stays on
+    /// the road with its driver until the belt is reseated.
+    fn hand_over_to_cart(
+        &mut self,
+        i: Id,
+        helper: Id,
+        trip: FreightTrip,
+        mut r: RoadRecovery,
+    ) -> bool {
+        let now = self.s.clock.now;
+        let k = trip.order;
+        let line = self.s.orders[k];
+        let carried = self.get(i).order;
+        if carried.is_none() || !self.freight_leg_open(helper, r.depot, r.stop) {
+            // The road ahead filled on the minute: both wait by the vehicles.
+            self.start(helper, Wait, r.depot, RETRY_MINUTES);
+            self.s.road_recovery = Some(r);
+            self.start(i, Wait, r.depot, RETRY_MINUTES);
+            return true;
+        }
+        self.release_vehicle(i);
+        self.s.freight_trips.push(FreightTrip {
+            driver: helper,
+            order: k,
+            stage: FreightStage::Outbound,
+            vehicle: Vehicle::Cart,
+            then: None,
+        });
+        self.edit(i).order = None;
+        self.edit(helper).order = carried;
+        self.line_mut(OrderId::at(k)).carrier = Some(helper);
+        // The cart is slower, so the same stretch of road takes it longer.
+        let slower = |m: Minute| {
+            ((m as f64 * Vehicle::Truck.speed() / Vehicle::Cart.speed()).ceil() as Minute).max(1)
+        };
+        let (elapsed, remaining) = (slower(r.elapsed), slower(r.remaining));
+        self.reserved[r.stop] += 1;
+        self.start(helper, Travel, r.stop, remaining);
+        // The cart's pose starts where the truck stopped.
+        self.edit(helper).start = now.saturating_sub(elapsed);
+        let (driver, shop) = (
+            self.s.data.people[i].name.clone(),
+            self.s.data.rooms[line.station].name.clone(),
+        );
+        r.event = self.log(
+            helper,
+            "freight",
+            "transfer",
+            Some(i),
+            format!(
+                "drove the utility cart on toward the {shop} with the {} {driver} handed over from the stalled depot truck",
+                self.cargo_words(line.part, line.batch)
+            ),
+            Payload::Freight {
+                order: OrderId::at(k).number(),
+                to: line.station,
+            },
+            vec![r.event],
+        );
+        self.s.roadside_outcome = self.s.events.back().cloned();
+        self.strand_truck(i, r);
+        true
+    }
+
+    /// Nobody could reach the iced lot before it spoiled. It is written off
+    /// on the road: the crates go back into no container, the order stays
+    /// open for a fresh lot, and the shop stays short until one comes.
+    fn spoil_on_road(&mut self, i: Id, trip: FreightTrip, mut r: RoadRecovery) -> bool {
+        let k = trip.order;
+        let line = self.s.orders[k];
+        let lost = self.cargo_words(line.part, line.batch);
+        let at = line.spoils.map_or(String::new(), clock_words);
+        self.end_trip(i);
+        self.edit(i).order = None;
+        {
+            let line = self.line_mut(OrderId::at(k));
+            line.batch = 0;
+            line.spoils = None;
+            line.carrier = None;
+        }
+        let shop = self.s.data.rooms[line.station].name.clone();
+        r.event = self.log(
+            i,
+            "freight",
+            "spoiled",
+            None,
+            format!(
+                "wrote off {lost} on the stalled depot truck: the ice ran out at {at} before any help could reach the road. The {shop} stays short"
+            ),
+            Payload::Freight {
+                order: OrderId::at(k).number(),
+                to: line.station,
+            },
+            vec![r.event],
+        );
+        self.s.roadside_outcome = self.s.events.back().cloned();
+        self.strand_truck(i, r);
+        true
+    }
+
+    /// The empty truck stays on the road while its own driver works on it.
+    fn strand_truck(&mut self, i: Id, mut r: RoadRecovery) {
+        r.responder = Some(i);
+        r.replacement = false;
+        r.stranded = true;
+        r.arrived = false;
+        r.walking = Self::BELT_MINUTES;
+        self.s.road_recovery = Some(r);
+        self.start(i, Wait, r.depot, Self::BELT_MINUTES);
+    }
+
+    /// How long one pair of hands takes to reseat the belt alone.
+    const BELT_MINUTES: Minute = 40;
 
     pub(crate) fn continue_freight(&mut self, i: Id) -> bool {
         let Some((_, trip)) = self.trip_of(i) else {
@@ -1295,7 +1619,10 @@ impl Sim {
                     self.freight_news(
                         i,
                         "unloading",
-                        format!("parked the {vehicle} at the {shop} door and is unloading {units} bags of salt"),
+                        format!(
+                            "parked the {vehicle} at the {shop} door and is unloading {}",
+                            self.cargo_words(order.part, units)
+                        ),
                     );
                     self.fill_order(i);
                     self.start(i, Wait, here, 2);
@@ -1304,7 +1631,7 @@ impl Sim {
                     self.freight_news(
                         i,
                         "unloading",
-                        format!("parked the {vehicle} at the {pier} and is taking {units} bags of salt by trolley to the {shop}"),
+                        format!("parked the {vehicle} at the {pier} and is taking {} by trolley to the {shop}", self.cargo_words(order.part, units)),
                     );
                     self.freight_plan(i, Act::Supply, order.station);
                 }
