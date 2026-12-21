@@ -163,6 +163,18 @@ impl Sim {
             .map_or(0, |o| o.portions)
     }
 
+    /// The dish a guest brought and still has portions of, so Preview can
+    /// set that meal on the supper table.
+    pub fn potluck_dish(&self, i: Id) -> Option<Id> {
+        self.s
+            .potluck
+            .gathering
+            .as_ref()
+            .and_then(|g| g.guests.iter().find(|x| x.resident == i)?.offer)
+            .filter(|o| o.portions > 0)
+            .map(|o| o.item)
+    }
+
     /// Places around the shared supper spot, in invitation order.
     pub fn potluck_place(&self, i: Id) -> Option<usize> {
         let g = self.s.potluck.gathering.as_ref()?;

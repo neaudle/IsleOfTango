@@ -1171,6 +1171,7 @@ fn main() {
                 panel::panel,
                 observer::ui,
                 hydroponics::ui,
+                cookout::label,
                 construction::ui,
                 feedback::ui,
             )

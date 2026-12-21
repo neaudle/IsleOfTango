@@ -27,9 +27,9 @@ const DISH_HEIGHT: f32 = 0.45;
 /// One shared dish shape and the meals it stands for. `size` is the model's
 /// real bounding box (width, height, depth) in metres, from
 /// docs/visual/blender-props/README.md.
-struct MealModel {
-    path: &'static str,
-    size: Vec3,
+pub(crate) struct MealModel {
+    pub(crate) path: &'static str,
+    pub(crate) size: Vec3,
     meals: &'static [&'static str],
 }
 
@@ -40,7 +40,7 @@ impl MealModel {
 }
 
 // Counter stock is counted in portions. The models represent the house's menu.
-const MEAL_MODELS: &[MealModel] = &[
+pub(crate) const MEAL_MODELS: &[MealModel] = &[
     MealModel {
         path: "models/tango/food/meal_noodles.glb#Scene0",
         size: Vec3::new(0.34, 0.13, 0.24),
@@ -332,7 +332,7 @@ const HOME_PLATES: [(f32, f32, f32); 4] = [
 const HOME_DISH_SPAN: f32 = 0.5;
 
 /// The dish model for a meal item key, if it has one.
-fn meal_model(key: &str) -> Option<usize> {
+pub(crate) fn meal_model(key: &str) -> Option<usize> {
     MEAL_MODELS.iter().position(|m| m.meals.contains(&key))
 }
 

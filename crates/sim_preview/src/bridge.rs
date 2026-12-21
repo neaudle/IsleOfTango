@@ -189,6 +189,12 @@ pub struct Frame {
     pub total: u64,
     pub poses: Vec<Pose>,
     pub potluck_fire: Option<Id>,
+    /// The meal each place round the cookout brought, while portions remain.
+    pub potluck_dishes: [Option<Id>; 6],
+    /// Tonight's Reach feast, from 17:00 to 22:00 on a feast day: its name,
+    /// the Hall yard, and where the feast is actually kept (the café when the
+    /// cookout was called off).
+    pub feast: Option<FeastEvening>,
     /// Today's birthday supper: whose it is, its table, who came and who missed it.
     pub birthday: Option<sim_core::BirthdayTable>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
@@ -274,6 +280,29 @@ fn held(d: &Content, bag: &[sim_core::ItemStack], category: &str) -> usize {
 }
 pub(crate) const SNOW_LEVELS: usize = 16;
 pub(crate) const SNOW_HEIGHT_STEP: f32 = 100.;
+
+/// A Reach feast evening as Preview shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FeastEvening {
+    pub name: &'static str,
+    pub yard: Id,
+    pub venue: Id,
+}
+
+fn feast_evening(s: &sim_core::Sim) -> Option<FeastEvening> {
+    let now = s.state().clock.now;
+    let which = s.festival_on(now / 1440)?;
+    if !(17..22).contains(&(now % 1440 / 60)) {
+        return None;
+    }
+    let d = &s.state().data;
+    let yard = d.rooms.iter().position(|r| r.key == "reach-hall-yard")?;
+    Some(FeastEvening {
+        name: sim_core::community::FESTIVALS[which].1,
+        yard,
+        venue: s.feast_venue(d.district(yard)),
+    })
+}
 
 /// Slow-changing values reused across published frames.
 #[derive(Default)]
@@ -900,6 +929,12 @@ impl Frame {
                 service_availability.extend([(id, answer), (room.parent, answer)]);
             }
         }
+        let mut potluck_dishes = [None; 6];
+        for (i, pose) in poses.iter().enumerate() {
+            if let Some(place) = pose.potluck_place.filter(|&p| p < potluck_dishes.len()) {
+                potluck_dishes[place] = s.potluck_dish(i);
+            }
+        }
         Self {
             inn_beds: (0..s.state().data.people.len())
                 .map(|i| s.inn_bed(i))
@@ -1032,6 +1067,8 @@ impl Frame {
             total: s.state().stats.events,
             poses,
             potluck_fire: s.potluck_fire(),
+            potluck_dishes,
+            feast: feast_evening(s),
             birthday: s.birthday_table(),
             workshop_drills,
             carried_sledges,
