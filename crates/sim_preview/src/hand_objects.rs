@@ -203,6 +203,7 @@ pub fn update(
                     None => (None, None),
                 }
             }
+            (Place::Worn(_), None) => (None, None),
             (Place::Stored(cabinet), None) => {
                 let slot = records[..index]
                     .iter()

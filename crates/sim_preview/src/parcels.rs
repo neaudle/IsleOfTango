@@ -79,7 +79,7 @@ pub fn update(
                 let y = crate::terrain::surface(&feed.ground, p.x.into(), p.z.into());
                 p.with_y(y as f32 + 0.24)
             }
-            Place::Stored(_) => return None,
+            Place::Stored(_) | Place::Worn(_) => return None,
         };
         Some(Transform::from_translation(position).with_rotation(rotation))
     };

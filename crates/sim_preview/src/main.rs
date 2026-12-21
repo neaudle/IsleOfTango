@@ -1002,6 +1002,7 @@ fn main() {
                     storage_scenes::groceries,
                     household_goods::stock,
                     keepsakes::show,
+                    scene::show_parkas,
                     wild::fruit_stock,
                     work_tools::show,
                     work_tools::hold,

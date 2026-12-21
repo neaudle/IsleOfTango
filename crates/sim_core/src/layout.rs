@@ -105,6 +105,13 @@ impl Content {
                         && (item.ability(ItemAbilityKind::Harvest, item.uses) > 0
                             || item.ability(ItemAbilityKind::Carry, item.uses) > 0
                             || !item.functions.is_empty()) => {}
+                "outerwear"
+                    if item.stack == 1
+                        && item.uses > 0
+                        && item.workplace.is_none()
+                        && item.hunger == 0
+                        && item.harvest_bonus == 0
+                        && item.functions.is_empty() => {}
                 "equipment" if item.stack == 1 && item.uses > 0 && !item.functions.is_empty() => {}
                 _ => return Err(format!("invalid item definition for {}", item.name)),
             }

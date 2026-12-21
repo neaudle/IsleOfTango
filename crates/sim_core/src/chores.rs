@@ -322,6 +322,7 @@ impl Sim {
                 continue;
             }
             match self.thing(t).unwrap().place {
+                Place::Worn(_) => return self.fail_chore(i, k, "tool unavailable", None),
                 Place::Carried(_) => {}
                 Place::Room(_) => {
                     if !self.pick_up(i, t) {

@@ -314,6 +314,12 @@ impl Sim {
                 Place::Room(room) => a.need(room < d.rooms.len(), Reference, &who, || {
                     format!("lies in room {room}, which does not exist")
                 }),
+                Place::Worn(i) => a.need(
+                    i < n && r.owner == Owner::Person(i),
+                    Reference,
+                    &who,
+                    || format!("is worn by resident {i} without valid ownership"),
+                ),
                 Place::Carried(i) => {
                     a.need(i < n, Reference, &who, || {
                         format!("is carried by resident {i}, who does not exist")

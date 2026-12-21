@@ -2318,7 +2318,7 @@ if !moored.is_empty() {
 let objects = f.storied_objects.iter().filter(|thing| match thing.place {
     sim_core::Place::Room(room) => room == j,
     sim_core::Place::Stored(container) => d.containers.get(container).is_some_and(|c| c.room == Some(j)),
-    sim_core::Place::Carried(_) => false,
+    sim_core::Place::Carried(_) | sim_core::Place::Worn(_) => false,
 });
 let mut objects = objects.peekable();
 if objects.peek().is_some() {
@@ -2564,8 +2564,13 @@ if let Some((hobby, source, visits, root)) = hobby_trial(d, a) {
         }
     });
 }
-for thing in f.storied_objects.iter().filter(|thing| thing.place.holder(d) == Some(i)) {
+for thing in f.storied_objects.iter().filter(|thing| {
+    thing.place.holder(d) == Some(i) || (thing.owner == sim_core::Owner::Person(i)
+        && thing.item.is_some_and(|item| d.items[item].category == "outerwear"))
+}) {
     let location = match thing.place {
+        sim_core::Place::Worn(_) => "wearing it",
+        sim_core::Place::Room(room) => d.rooms[room].name.as_str(),
         sim_core::Place::Stored(container) => d.containers[container].name.as_str(),
         _ => "on their person",
     };

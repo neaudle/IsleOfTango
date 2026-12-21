@@ -76,6 +76,7 @@ mod transport;
 mod visits;
 mod voyage;
 mod walk;
+mod wardrobe;
 pub mod wash_house;
 pub mod wastewater;
 mod weather;

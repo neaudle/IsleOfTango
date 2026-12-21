@@ -1593,6 +1593,45 @@ pub fn setup(
     let use_cast = crate::cast::enabled();
     // Keep activity visible without putting each resident on a solid platform.
     let marker = meshes.add(Annulus::new(0.49, 0.62));
+    let outerwear = mat(0xca7135);
+    let binding = mat(0x603624);
+    for j in 0..d.rooms.len() {
+        if !crate::interior::home_door(d, j) {
+            continue;
+        }
+        let room = &d.rooms[j];
+        let rail = crate::furniture::home_fixtures(
+            Vec2::new(room.width as f32, room.depth as f32),
+            room.door_x as f32,
+        )[2]
+        .pose;
+        let local = rail.transform_point(Vec3::new(0.98, 1.28, 0.02));
+        let q = facing(d, j);
+        let coat = commands
+            .spawn((
+                Parka(sim_core::Place::Room(j)),
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(outerwear.clone()),
+                Transform::from_translation(
+                    center(room) + q * (local + Vec3::Y * crate::interior::FLOOR),
+                )
+                .with_rotation(q * rail.rotation)
+                .with_scale(Vec3::new(0.58, 0.88, 0.16)),
+                Visibility::Hidden,
+            ))
+            .id();
+        commands
+            .spawn((
+                Part {
+                    room: j,
+                    roof: false,
+                    wall: false,
+                },
+                Transform::default(),
+                Visibility::Inherited,
+            ))
+            .add_child(coat);
+    }
     for p in d.active_residents() {
         let coat = mat(crate::style::COATS[p.id % crate::style::COATS.len()]);
         // A modelled design, where this resident has one and its file is
@@ -1628,6 +1667,17 @@ pub fn setup(
             // What the resident carries, placed against this design's back
             // and hip, and the tools in its right hand.
             let [sx, sy, sz] = design.shoulder();
+            commands.entity(root).with_children(|children| {
+                children.spawn(parka(
+                    p.id,
+                    Vec3::new(0., sy - 0.24, sz),
+                    sx * 2.9,
+                    &cube,
+                    &outerwear,
+                    &binding,
+                ));
+            });
+
             let packs = [
                 (0, 0x8a6a44, Vec3::new(0., sy - 0.2, sz - 0.33)),
                 (2, 0xe4b93b, Vec3::new(0., sy - 0.4, sz - 0.28)),
@@ -2025,6 +2075,19 @@ pub fn setup(
                 Visibility::default(),
             ))
             .with_children(|c| {
+                if organic {
+                    let shoulder = design.parts.iter().find(|p| p.slot == Slot::Coat);
+                    if let Some(torso) = shoulder {
+                        c.spawn(parka(
+                            p.id,
+                            Vec3::from_array(torso.at),
+                            torso.size[0] * 1.35,
+                            &cube,
+                            &outerwear,
+                            &binding,
+                        ));
+                    }
+                }
                 for part in design.parts.iter().filter(|p| p.feature != Feature::Paw) {
                     let mut entity = c.spawn(render(part));
                     if part.amp != [0.; 2] {
@@ -2648,5 +2711,66 @@ pub(crate) fn refresh_roads(
         {
             m.base_color = tint;
         }
+    }
+}
+
+#[derive(Component)]
+pub struct Parka(sim_core::Place);
+
+fn parka(
+    id: usize,
+    at: Vec3,
+    width: f32,
+    mesh: &Handle<Mesh>,
+    cloth: &Handle<StandardMaterial>,
+    binding: &Handle<StandardMaterial>,
+) -> impl Bundle {
+    let mesh = mesh.clone();
+    let cloth = cloth.clone();
+    let binding = binding.clone();
+    (
+        Parka(sim_core::Place::Worn(id)),
+        Transform::from_translation(at),
+        Visibility::Hidden,
+        children![
+            (
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(cloth),
+                Transform::from_xyz(0., -0.05, -width * 0.16).with_scale(Vec3::new(
+                    width,
+                    width * 0.93,
+                    width * 0.64
+                )),
+            ),
+            (
+                Mesh3d(mesh),
+                MeshMaterial3d(binding),
+                Transform::from_xyz(0., width * 0.39, -width * 0.14).with_scale(Vec3::new(
+                    width * 0.66,
+                    width * 0.17,
+                    width * 0.69
+                )),
+            ),
+        ],
+    )
+}
+
+pub fn show_parkas(feed: Res<Feed>, mut models: Query<(&Parka, &mut Visibility)>) {
+    let Some(item) = feed.data.item_id("windbreak-poncho") else {
+        return;
+    };
+    let places: std::collections::BTreeSet<_> = feed
+        .view
+        .storied_objects
+        .iter()
+        .filter(|coat| coat.item == Some(item))
+        .map(|coat| coat.place)
+        .collect();
+    for (model, mut visibility) in &mut models {
+        visibility.set_if_neq(if places.contains(&model.0) {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }

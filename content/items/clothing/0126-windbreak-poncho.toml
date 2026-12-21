@@ -1,5 +1,6 @@
 key = "windbreak-poncho"
 name = "ridge windbreak parka"
-category = "clothing"
+category = "outerwear"
+uses = 24
 stack = 1
 hunger = 0

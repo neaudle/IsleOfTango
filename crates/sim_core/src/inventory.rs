@@ -514,7 +514,9 @@ mod tests {
                                             assert_eq!(source.owner, Some(event.actor));
                                         }
                                     }
-                                    Place::Carried(_) => panic!("take must have a physical source"),
+                                    Place::Carried(_) | Place::Worn(_) => {
+                                        panic!("take must have a physical source")
+                                    }
                                 }
                                 assert_eq!(*to, Place::Carried(event.actor));
                                 self.takes += 1;

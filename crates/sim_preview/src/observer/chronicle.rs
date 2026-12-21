@@ -824,6 +824,9 @@ fn object(ui: &mut egui::Ui, feed: &Feed, serial: u32) -> Option<Go> {
             }
             let location = match thing.place {
                 Place::Room(room) => d.rooms[room].name.clone(),
+                Place::Worn(_) => {
+                    format!("Worn · {}", holder_location.as_deref().unwrap_or_default())
+                }
                 Place::Carried(_) => format!(
                     "On their person · {}",
                     holder_location.as_deref().unwrap_or_default()

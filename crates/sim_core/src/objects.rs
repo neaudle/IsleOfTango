@@ -29,6 +29,8 @@ pub enum ObjectAct {
     Made,
     Mended,
     Lost,
+    Dressed,
+    Hung,
 }
 
 impl State {
@@ -36,6 +38,7 @@ impl State {
     pub(super) fn validate_object_identities(&self) -> Result<(), String> {
         let d = &self.data;
         let mut serials = BTreeSet::new();
+        let mut worn = BTreeSet::new();
         for record in &self.things {
             if record.serial == u32::MAX || !serials.insert(record.serial) {
                 return Err(format!(
@@ -47,6 +50,16 @@ impl State {
                 Place::Room(room) => room < d.rooms.len(),
                 Place::Stored(container) => container < d.containers.len(),
                 Place::Carried(who) => who < d.people.len(),
+                Place::Worn(who) => {
+                    who < d.people.len()
+                        && record.owner == Owner::Person(who)
+                        && record.loan.is_none()
+                        && record
+                            .item
+                            .and_then(|item| d.items.get(item))
+                            .is_some_and(|item| item.category == "outerwear")
+                        && worn.insert(who)
+                }
             };
             let owner_exists = match record.owner {
                 Owner::Nobody => true,
@@ -222,6 +235,7 @@ impl Sim {
     pub fn place_name(&self, place: Place) -> String {
         match place {
             Place::Room(r) => self.s.data.rooms[r].name.clone(),
+            Place::Worn(i) => format!("worn by {}", self.s.data.people[i].name),
             Place::Carried(i) => format!("{}'s hands", self.s.data.people[i].name),
             Place::Stored(c) => self.s.data.containers[c].name.clone(),
         }
@@ -295,6 +309,7 @@ impl Sim {
             return false;
         }
         let fits = match to {
+            Place::Worn(_) => false,
             Place::Room(room) => room < self.s.data.rooms.len(),
             Place::Carried(who) => who < self.agents.len() && self.can_hold(who, serial),
             Place::Stored(container) => {

@@ -490,6 +490,7 @@ impl Sim {
         let inside = self.repair_inside(j);
         let at_hand = match record.place {
             Place::Carried(k) => k == j,
+            Place::Worn(_) => false,
             Place::Stored(c) => inside && self.s.data.containers[c].room == Some(shop),
             Place::Room(room) => inside && room == shop,
         };

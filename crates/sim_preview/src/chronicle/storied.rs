@@ -114,7 +114,7 @@ pub(crate) fn current_target(data: &Content, place: Place, user: Option<Id>) -> 
         return data.people.get(who).map(|_| Target::Resident(who));
     }
     match place {
-        Place::Carried(_) => None,
+        Place::Carried(_) | Place::Worn(_) => None,
         Place::Room(room) => data.rooms.get(room).map(|_| Target::Place(room)),
         Place::Stored(container) => {
             let room = data.containers.get(container)?.room?;

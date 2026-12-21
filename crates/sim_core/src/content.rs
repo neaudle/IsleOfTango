@@ -553,7 +553,7 @@ impl Item {
     /// Things that exist one by one: tools and household equipment. Everything
     /// else is a stack of interchangeable units.
     pub fn is_individual(&self) -> bool {
-        matches!(self.category.as_str(), "tool" | "equipment")
+        matches!(self.category.as_str(), "tool" | "equipment" | "outerwear")
     }
     pub fn can(&self, function: &str) -> bool {
         self.functions.iter().any(|f| f == function)

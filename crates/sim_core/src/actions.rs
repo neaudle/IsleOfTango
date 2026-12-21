@@ -52,6 +52,7 @@ impl Sim {
             d
         };
         if act == Travel && self.get(i).room != target {
+            self.dress_for_departure(i);
             self.return_tools(i, self.get(i).room);
             self.leaving_table(i, self.get(i).room);
         }
@@ -189,6 +190,9 @@ impl Sim {
         let p = &self.s.data.people[i];
         let machine = p.machine.is_some();
         let temp = self.temperature(to);
+        let protected = (self.s.data.rooms[to].outdoor
+            || (act == Travel && self.s.data.rooms[old].outdoor))
+            && self.worn_outerwear(i).is_some();
         let ideal = self.s.data.bodies[p.body].ideal;
         if act != Wake {
             self.s.stats.completed += 1;
@@ -278,7 +282,12 @@ impl Sim {
                 }
                 // A break eases fatigue without replacing a night of sleep.
                 a.fatigue = Self::fatigue_after(a.fatigue, exertion, d);
-                a.cold = (temp - ideal).abs();
+                a.cold = (temp - ideal).abs()
+                    - if protected {
+                        (ideal - temp).clamp(0, 4)
+                    } else {
+                        0
+                    };
                 a.strain = (a.strain
                     + match exertion {
                         Work => d * effort / 100,
@@ -299,6 +308,9 @@ impl Sim {
                 a.mood = (a.mood * 9 + a.emotion * 3) / 10;
                 a.emotion /= 2;
             }
+        }
+        if act == Travel && to != old && to == self.s.data.people[i].home {
+            self.hang_outerwear(i, to);
         }
         if act == Travel
             && matches!(self.s.data.rooms[old].portal, Portal::Sea)

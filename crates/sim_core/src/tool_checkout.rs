@@ -156,7 +156,7 @@ impl Sim {
         let picked_up = match place {
             Place::Stored(cabinet) => self.take_thing(i, t, cabinet),
             Place::Room(_) => self.pick_up(i, t),
-            Place::Carried(_) => false,
+            Place::Carried(_) | Place::Worn(_) => false,
         };
         if !picked_up {
             return false;

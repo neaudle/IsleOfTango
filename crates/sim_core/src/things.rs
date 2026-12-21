@@ -70,6 +70,8 @@ pub enum Place {
     Carried(Id),
     /// In a container (cabinet, cupboard, shelf, crate, bag), by container ordinal.
     Stored(Id),
+    /// In the resident’s outerwear slot.
+    Worn(Id),
 }
 
 impl Place {
@@ -77,7 +79,7 @@ impl Place {
     /// A fixed container has no holder even if someone owns it.
     pub fn holder(self, data: &Content) -> Option<Id> {
         match self {
-            Self::Carried(who) => Some(who),
+            Self::Carried(who) | Self::Worn(who) => Some(who),
             Self::Stored(id) => data
                 .containers
                 .get(id)

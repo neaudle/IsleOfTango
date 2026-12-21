@@ -417,6 +417,21 @@ impl Sim {
             );
             things.push(record);
         }
+        if let Some(item) = data.item_id("windbreak-poncho") {
+            for p in data
+                .people
+                .iter()
+                .filter(|p| matches!(p.name.as_str(), "Ada Cho" | "Joy Lim"))
+            {
+                things.push(made(
+                    &data,
+                    item,
+                    Owner::Person(p.id),
+                    Place::Room(p.home),
+                    things.len(),
+                ));
+            }
+        }
         Self::stock_households(&data, seed, &mut container_inventory, &mut things);
         // Older residents keep reading spectacles of their own in a pocket:
         // the ordinary personal thing that can be left on a cafe table.
