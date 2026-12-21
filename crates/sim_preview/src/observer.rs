@@ -45,6 +45,7 @@ pub struct Watch {
     pub auto: bool,
     pub pip: bool,
     news_filter: Option<news::Section>,
+    pub(crate) capture_visit: bool,
     story_thread: Option<thread::StoryThread>,
     show_thread_top: bool,
     thread_seen: u64,
@@ -68,7 +69,38 @@ pub struct Watch {
     saved_seen: LastSeen,
 }
 
+pub(crate) fn pia_return_welcome(d: &sim_core::Content, e: &sim_core::Event) -> bool {
+    e.system == "visit"
+        && e.kind == "welcomed"
+        && e.detail.contains("returning the welcome")
+        && d.people[e.actor].name == "Pia Vale"
+        && e.peer.is_some_and(|peer| d.people[peer].name == "Ana Li")
+}
+
 impl Watch {
+    pub(crate) fn show_return_visit(&mut self, feed: &Feed, view: &mut View) -> bool {
+        let events = &feed.view.events;
+        let Some((welcome, invite)) = events.iter().find_map(|welcome| {
+            if !pia_return_welcome(&feed.data, welcome) {
+                return None;
+            }
+            let (invite, _) = news::visit_links(events, welcome);
+            Some((welcome, invite?))
+        }) else {
+            return false;
+        };
+        let (_, answer) = news::visit_links(events, invite);
+        let room = news::place(welcome);
+        if answer.map(|event| event.id) != Some(welcome.id)
+            || feed.view.poses[welcome.actor].room != room
+            || feed.view.poses[welcome.peer.unwrap()].room != room
+        {
+            return false;
+        }
+        show_news_story(view, feed, self, welcome, Angle::Then(room));
+        true
+    }
+
     pub fn direct(&mut self, now: f64, feed: &Feed, view: &mut View) {
         view.story_room = None;
         if self.auto && !view.follow && view.room.is_none() {
@@ -832,7 +864,8 @@ pub fn ui(
                     }
                     ui.separator();
                 }
-                    if let Some(moment) = &f.workshop_news
+                    if !watch.capture_visit
+                        && let Some(moment) = &f.workshop_news
                         && matches!(watch.news_filter, None | Some(Section::Highlights))
                         && (moment.what == "tool-checkout/return"
                             || !f.events.iter().any(|e| e.id == moment.event))
@@ -869,7 +902,7 @@ pub fn ui(
                         ui.separator();
                     }
                     let mut incident_shown = false;
-                    if matches!(watch.news_filter, None | Some(Section::Highlights)) {
+                    if !watch.capture_visit && matches!(watch.news_filter, None | Some(Section::Highlights)) {
                         incident_shown |= road_story::show(ui, &feed, v, &mut watch);
                         incident_shown |= power_story::show(ui, &feed, v, &mut watch);
                         if let Some(miss) = &f.missed_freight {
@@ -882,14 +915,29 @@ pub fn ui(
                     // Rows the outage card already tells, under its own steps.
                     let power = power_story::read(&feed)
                         .filter(|_| matches!(watch.news_filter, None | Some(Section::Highlights)));
-                    for (section, e) in news::filter_stories(&f.events, watch.news_filter, |event| {
+                    let mut stories: Vec<_> = news::filter_stories(&f.events, watch.news_filter, |event| {
                         sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
                             || power.as_ref().is_some_and(|p| p.owns(event))
                             || (matches!(watch.news_filter, None | Some(Section::Highlights))
                                 && f.workshop_news.as_ref().is_some_and(|moment| {
                                     moment.what == "tool-checkout/return" && moment.event == event.id
                                 }))
-                    }) {
+                    }).collect();
+                    if watch.capture_visit
+                        && let Some(welcome) = f.events.iter().find(|e| pia_return_welcome(d, e))
+                    {
+                        let (invite, _) = news::visit_links(&f.events, welcome);
+                        stories.sort_by_key(|(_, event)| {
+                            if event.id == welcome.id {
+                                0
+                            } else if invite.is_some_and(|invite| event.id == invite.id) {
+                                1
+                            } else {
+                                2
+                            }
+                        });
+                    }
+                    for (section, e) in stories {
                         if previous != Some(section) {
                             if previous.is_some() {
                                 ui.separator();

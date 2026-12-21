@@ -349,6 +349,31 @@ fn main() {
             eprintln!("Keepsakes scene {shot} was not reached");
             std::process::exit(1);
         })
+    } else if arg_after(&given, "--capture-return-visit").is_some() {
+        let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
+        let mut tales = chronicle::stories::TaleCache::new(&sim);
+        loop {
+            let now = sim.state().clock.now;
+            if now >= 14 * 1440 {
+                eprintln!("Pia Vale did not welcome Ana Li back within two weeks (seed {seed})");
+                std::process::exit(2);
+            }
+            sim.advance(now + 1);
+            let welcome = sim
+                .state()
+                .events
+                .iter()
+                .rev()
+                .take_while(|event| event.time >= now)
+                .any(|event| observer::pia_return_welcome(&sim.state().data, event));
+            if welcome || (now + 1) % 60 == 0 {
+                tales.absorb(&sim);
+            }
+            if welcome {
+                break;
+            }
+        }
+        Feed::from_ready(seed, sim, tales)
     } else if let Some(scene) = boat_scene {
         let sim = if scene == "--harbor-news" {
             sim_core::Sim::harbor_news_scene().0
@@ -1909,7 +1934,10 @@ fn capture(
         let max = args.iter().any(|s| s == "--news-max");
         if *frame == 1 {
             watch.news = true;
-            watch.auto = !max && arg_after(&args, "--capture-freight") != Some("stalled");
+            watch.capture_visit = arg_after(&args, "--capture-return-visit").is_some();
+            watch.auto = !max
+                && !watch.capture_visit
+                && arg_after(&args, "--capture-freight") != Some("stalled");
             if args.iter().any(|s| s == "--news-local") {
                 watch.show_local_news();
             }
@@ -1921,6 +1949,14 @@ fn capture(
                 return;
             }
             v.options[8] = false;
+        }
+        if *frame == 30
+            && arg_after(&args, "--capture-return-visit") == Some("venue")
+            && !watch.show_return_visit(&feed, &mut v)
+        {
+            eprintln!("The return visit camera link is missing or the guests have left");
+            exit.write(AppExit::error());
+            return;
         }
         // `--news-show then|now` picks the top help story's place or resident.
         if *frame == 30
