@@ -260,7 +260,7 @@ fn finite() {
     s.check()
 }
 #[test]
-fn island_roster() {
+pub(crate) fn island_roster() {
     let mut s = Sim::new(42, VILLAGE);
     assert_eq!(
         s.s.data

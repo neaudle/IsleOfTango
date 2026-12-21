@@ -102,6 +102,8 @@ mod wind;
 mod workshop;
 
 #[cfg(test)]
+mod controls;
+#[cfg(test)]
 mod tests;
 
 pub use access::{Access, Blocked, Entry, Mode, RouteStats};
@@ -221,6 +223,9 @@ pub struct Sim {
     violations: Vec<Violation>,
     #[cfg(test)]
     event_capture: Option<events::EventCapture>,
+    /// The matched control this sim runs in (`controls.rs`); tests only.
+    #[cfg(test)]
+    control: controls::Arm,
     pub parallel: bool,
     /// Whether a decision passes over a place the resident has no permitted
     /// route to (see `Sim::choose`). Always on; not saved. Only the test that
@@ -375,7 +380,13 @@ impl Sim {
                 self.community_day(day + 1);
                 self.ecology_day(day + 1);
                 self.second_trade_day(day + 1);
-                self.plan_tourists(day + 1);
+                #[cfg(test)]
+                let book = self.control != controls::Arm::NoTourists;
+                #[cfg(not(test))]
+                let book = true;
+                if book {
+                    self.plan_tourists(day + 1);
+                }
                 self.daily_ns += t.elapsed().as_nanos();
             }
             if self.s.clock.now == larder_tick {

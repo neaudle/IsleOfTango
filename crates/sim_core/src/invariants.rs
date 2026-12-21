@@ -1006,7 +1006,7 @@ impl Sim {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn lines(found: &[Violation]) -> String {
@@ -1020,7 +1020,7 @@ mod tests {
     /// A week of the island, audited every day, breaks no invariant, and a
     /// restored copy continues exactly as the original does.
     #[test]
-    fn a_week_of_the_island_breaks_no_invariant() {
+    pub(crate) fn a_week_of_the_island_breaks_no_invariant() {
         let mut sim = Sim::new(42, VILLAGE);
         let found = sim.audit();
         assert!(found.is_empty(), "at the start:\n{}", lines(&found));

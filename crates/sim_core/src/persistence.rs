@@ -394,6 +394,8 @@ impl Sim {
             parallel: false,
             #[cfg(test)]
             event_capture: None,
+            #[cfg(test)]
+            control: controls::Arm::current(),
             skip_unroutable: true,
             eval_ns: 0,
             commit_ns: 0,

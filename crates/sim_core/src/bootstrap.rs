@@ -229,6 +229,8 @@ impl Sim {
     /// Scenario authors edit these records before restore builds runtime indices.
     pub fn initial_state(seed: u64, n: usize) -> (State, Vec<Agent>) {
         let mut data = Content::parse(layout::village_toml()).unwrap();
+        #[cfg(test)]
+        controls::Arm::current().patch_content(&mut data);
         // Both are pure functions of the seed and the parsed content.
         let (network, ground) = rayon::join(
             || geography::network::RoadNetwork::new(seed, &data.road_sites()),

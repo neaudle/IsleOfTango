@@ -1,5 +1,43 @@
 # Game integration triage
 
+## Matched controls are built in (after `96ef5b4`)
+
+The newest full Validation batch is still `929beaf`: 356 core passes and
+21 failures. Exact-commit checks since then cover only the air-service
+test (passes at `2efc429`) and Nessa's salt errand (passes at `96ef5b4`).
+No full core batch has run since the triage below. Most failure messages
+were cut off in the retained summary, so that batch alone can't tell
+where each failure starts.
+
+The three controls in the table below are now switches in the test build,
+so they can run without temporary source edits.
+`crates/sim_core/src/controls.rs` has an `Arm`, which is read once when a
+sim is built:
+
+- `OliCafe` puts Oli back on the café's day shifts as a cook. The edit
+  happens right after parsing, before opening bonds are drawn.
+- `HomeSleep` makes `home_sleep_room` return the home room.
+- `NoTourists` skips only the midnight `plan_tourists` call.
+
+Three quick tests run the unchanged sim and one arm side by side with
+seed 42. Each one prints the first event where the two runs differ, the
+four events after it on each side, and every resident whose eat, sleep
+or work counts changed:
+
+- `controls::oli_cafe_arm_names_its_first_divergent_step`
+- `controls::home_sleep_arm_names_its_first_divergent_step`
+- `controls::no_tourists_arm_names_its_first_divergent_step`
+
+`with_arm(arm, test)` wraps any original test without changing its
+assertions. For the roster, a week of invariants and the visitor test,
+the wrapped versions are listed as ignored, because they take as long as
+the tests they wrap. Run them with
+`cargo test -p sim_core --lib controls:: -- --ignored --nocapture`.
+Still pending: record each printed first divergence here. Then wrap
+whichever original failures the arm changes (supply, bench shortage,
+second trade, broken tool, surge, quarrel) and repair the first
+divergent step, not the score.
+
 ## Behavioural results at `929beaf`
 
 The completed batch reported 356 core passes, 21 failures and 7 ignored.

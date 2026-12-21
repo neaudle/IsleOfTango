@@ -1067,7 +1067,7 @@ impl Sim {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn landing(sim: &mut Sim) -> Id {
@@ -1246,7 +1246,7 @@ mod tests {
     /// resident remembers a named visitor for more than the goodbye. The
     /// memories are bounded, so each day is checked as it ends.
     #[test]
-    fn residents_notice_visitors_in_an_ordinary_run() {
+    pub(crate) fn residents_notice_visitors_in_an_ordinary_run() {
         let mut sim = Sim::new(42, VILLAGE);
         sim.event_capture = Some(crate::events::EventCapture {
             filter: |event| event.system == "tourist",

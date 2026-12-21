@@ -136,6 +136,10 @@ impl Sim {
 
     pub(super) fn home_sleep_room(&self, i: Id) -> Id {
         let d = &self.s.data;
+        #[cfg(test)]
+        if self.control == crate::controls::Arm::HomeSleep {
+            return d.people[i].home;
+        }
         d.bed_location(i).map_or(d.people[i].home, |(room, _)| room)
     }
 
