@@ -1464,14 +1464,21 @@ pub fn panel(
             && painter.clip_rect().contains(c)
             && ((selected && (v.follow || v.inspect))
                 || (!v.follow && !v.inspect && v.span > 120. && supply.is_none()));
-        let assist = f.boat_assists.iter().find_map(|call| {
-            if matches!(call.latest.payload, sim_core::Payload::BoatAssist { occupant, .. } if occupant == i) {
-                Some(if call.repaired { "Heading back to harbor" } else { "Stopped offshore" })
-            } else if call.responder.is_some_and(|(helper, craft)| helper == i && a.voyage.is_some_and(|v| v.boat == craft)) {
-                Some(if call.repaired { "Returning to harbor" } else if a.act == Act::Travel { "On the way to help" } else { "Mending the stopped boat" })
-            } else {
-                None
-            }
+        let assist = a.voyage.and_then(|voyage| {
+            f.boat_assists.iter().find_map(|call| {
+                let status = if matches!(call.latest.payload, sim_core::Payload::BoatAssist { occupant, .. } if occupant == i) {
+                    (!call.repaired).then_some("Stopped offshore")
+                } else if call.responder == Some((i, voyage.boat)) {
+                    (!call.repaired && !voyage.underway()).then_some("Mending the stopped boat")
+                } else {
+                    return None;
+                };
+                let caption = f.voyage_caption(d, &voyage);
+                Some(match status {
+                    Some(status) => format!("{caption} · {status}"),
+                    None => caption,
+                })
+            })
         });
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
         let water_caption = f.wash_house.and_then(|wash| {
@@ -1484,7 +1491,7 @@ pub fn panel(
                 None
             }
         });
-        if let Some(status) = assist.or(clinic_caption).or(water_caption)
+        if let Some(status) = assist.as_deref().or(clinic_caption).or(water_caption)
             && !overlays[2]
             && (v.span < 120. || (water_caption.is_some() && v.span <= 220.))
             && painter.clip_rect().contains(c)
@@ -2382,6 +2389,7 @@ let failure = if a.act == Act::Wait {
     None
 };
 let supply = supply_caption(d, f, &feed.fleet, i);
+let voyage_caption = || f.poses[i].voyage.map(|voyage| f.voyage_caption(d, &voyage));
 let activity = if let Some((load, leg)) = &supply {
     ui.colored_label(GOLD, load);
     format!("{leg} · {left} min left")
@@ -2389,11 +2397,11 @@ let activity = if let Some((load, leg)) = &supply {
     format!("Is {task} · {left} min left")
 } else if let Some(role) = f.poses[i].clinic {
     ui.colored_label(MINT, role.caption());
-    why::progress_label(d, a, f.poses[i].voyage, left)
+    why::progress_label(d, a, voyage_caption(), left)
 } else if let Some(lesson) = f.poses[i].chisel_lesson {
     format!("{} · {left} min left", lesson.caption(d))
 } else {
-    why::progress_label(d, a, f.poses[i].voyage, left)
+    why::progress_label(d, a, voyage_caption(), left)
 };
 for note in services::notes_for(f, Some(i)).take(2) {
     ui.colored_label(
@@ -2577,7 +2585,7 @@ for thing in f.storied_objects.iter().filter(|thing| {
     object_history_link(ui, watch, thing.serial, format!("{} #{} · {location}", thing.name, thing.serial));
 }
 if let Some((voyage, boat)) = f.poses[i].voyage.and_then(|v| Some((v, f.vessels.iter().find(|boat| boat.serial == v.boat)?))) {
-    object_history_link(ui, watch, boat.serial, format!("Aboard {} · {}", boat.name, vessel_condition(d, boat)));
+    object_history_link(ui, watch, boat.serial, format!("{} · {}", f.voyage_caption(d, &voyage), vessel_condition(d, boat)));
     let mooring = voyage.harbor;
     if ui.link(format!("Go to {}", d.rooms[mooring].name)).clicked() {
         open_room(v, feed, mooring, Some(64.));

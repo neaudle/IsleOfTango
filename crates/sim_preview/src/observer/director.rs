@@ -190,7 +190,7 @@ pub(super) struct Director {
     shot: Shot,
     aim: Option<Vec3>,
     pending_jump: Option<(f64, Vec3)>,
-    frame_note: &'static str,
+    frame_note: String,
     scanned: Option<u64>,
     shot_started_after: u64,
     candidates: Vec<Event>,
@@ -282,26 +282,37 @@ impl Director {
                         "Fault still present at the mooring"
                     } else {
                         "At the story location"
-                    },
+                    }
+                    .into(),
                 )
             }
             Subject::Resident(i) => {
                 let pose = &frame.poses[i];
                 if let Some((sailing, _)) = feed.fleet.passenger(i) {
-                    (sailing.deck() + Vec3::Y, 58., pose.room, "Aboard the ferry")
+                    (
+                        sailing.deck() + Vec3::Y,
+                        58.,
+                        pose.room,
+                        "Aboard the ferry".into(),
+                    )
                 } else {
                     let at = location(feed, i);
-                    if pose.voyage.is_some() {
-                        (at + Vec3::Y, 58., pose.room, "Aboard a boat")
+                    if let Some(voyage) = pose.voyage {
+                        (
+                            at + Vec3::Y,
+                            58.,
+                            pose.room,
+                            frame.voyage_caption(&feed.data, &voyage),
+                        )
                     } else if at.y > 1. {
                         (
                             center(&feed.data.rooms[pose.room]),
                             38.,
                             pose.room,
-                            "Framing the upper floor",
+                            "Framing the upper floor".into(),
                         )
                     } else {
-                        (at + Vec3::Y, 34., pose.room, "With the residents")
+                        (at + Vec3::Y, 34., pose.room, "With the residents".into())
                     }
                 }
             }
@@ -321,7 +332,7 @@ impl Director {
                 floor = view.floor;
                 span = view.zoom;
                 room = episode.last_room;
-                note = "Holding the last clear view";
+                note = "Holding the last clear view".into();
             } else {
                 self.pending_jump = None;
                 if target.distance(aim) > span * 3. {

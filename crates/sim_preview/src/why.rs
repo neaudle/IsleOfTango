@@ -229,15 +229,10 @@ fn live_activity(d: &Content, a: &Agent) -> String {
 
 /// The progress bar times this leg or activity, not the whole outing. A
 /// boat leg is the kernel's voyage, never guessed from the resident alone.
-pub fn progress_label(
-    d: &Content,
-    a: &Agent,
-    voyage: Option<sim_core::Voyage>,
-    left: u64,
-) -> String {
+pub fn progress_label(d: &Content, a: &Agent, voyage_caption: Option<String>, left: u64) -> String {
     let here = &d.rooms[a.room].name;
-    if let Some(v) = voyage.filter(|v| v.underway()) {
-        format!("{} · {left} min left", v.caption(d, None))
+    if let Some(caption) = voyage_caption {
+        format!("{caption} · {left} min left")
     } else if a.act == Act::Travel && a.target != a.room {
         let there = &d.rooms[a.target].name;
         if d.ferry_between(a.room, a.target).is_some() {
@@ -558,10 +553,13 @@ fn inspector_progress_names_the_leg_now_in_progress() {
     a.room = d.rooms[water].parent;
     a.target = water;
     a.boat = Some(0);
-    let voyage = sim_core::Voyage::of(d, 0, &a);
+    let caption = sim_core::Voyage::of(d, 0, &a).map(|v| v.caption(d, Some("Plover")));
     assert_eq!(
-        progress_label(d, &a, voyage, 5),
-        format!("Sailing to {} · 5 min left", d.rooms[water].name)
+        progress_label(d, &a, caption, 5),
+        format!(
+            "Sailing aboard Plover to {} · 5 min left",
+            d.rooms[water].name
+        )
     );
     assert_eq!(wind_label(12, Some(50)), "12 km/h (bulletin 50 km/h)");
 }
