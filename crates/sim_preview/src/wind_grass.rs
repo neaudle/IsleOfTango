@@ -237,7 +237,7 @@ pub(crate) fn tufts(feed: &Feed) -> BTreeMap<String, Vec<Tuft>> {
                 if feed.ground.kernel.gap(x, z) > 12. {
                     continue;
                 }
-                let y = feed.ground.kernel.height(x, z) as f32;
+                let y = crate::terrain::surface(&feed.ground, x, z) as f32;
                 if y < -0.5 {
                     continue;
                 }

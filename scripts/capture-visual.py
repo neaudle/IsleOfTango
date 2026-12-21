@@ -198,6 +198,8 @@ SCENES = {
     # lee; `--force-wind 0` is the same place in still air (crates/sim_preview/src/wind_grass.rs).
     "wind-workshop": (42, 9480, ["--capture-resident", "39"], "resident.png"),
     "wind-workshop-calm": (42, 9480, ["--capture-resident", "39", "--force-wind", "0"], "resident.png"),
+    "wind-workshop-sequence": (42, 9480, ["--capture-resident", "39", "--sequence"], "seq-024.png"),
+    "wind-workshop-calm-sequence": (42, 9480, ["--capture-resident", "39", "--sequence", "--force-wind", "0"], "seq-024.png"),
     # Matched windy shoreline pair: same seed, minute, span and a forced
     # 60 km/h wind (`--force-wind` changes only the drawn sea). At Storm Cape
     # the breakers gather on the projecting rocks east of the Cape rocks room
@@ -411,10 +413,11 @@ def main():
         sidecar.unlink(missing_ok=True)
         src = pathlib.Path("target") / produced
         src.unlink(missing_ok=True)
-        sequence = (
-            [pathlib.Path("target") / f"news-max-{frame}.png" for frame in (1, 2, 3)]
-            if "--news-max" in extra else []
-        )
+        sequence = []
+        if "--news-max" in extra:
+            sequence = [pathlib.Path("target") / f"news-max-{frame}.png" for frame in (1, 2, 3)]
+        elif "--sequence" in extra:
+            sequence = [pathlib.Path("target") / f"seq-{frame:03}.png" for frame in range(24, 121, 12)]
         for frame in sequence:
             frame.unlink(missing_ok=True)
         try:
@@ -437,7 +440,7 @@ def main():
         elif not src.exists():
             verdict = "FAIL (no screenshot)"
         elif any(not frame.exists() for frame in sequence):
-            verdict = "FAIL (incomplete News Max sequence)"
+            verdict = "FAIL (incomplete capture sequence)"
         else:
             im = Image.open(src).convert("RGB")
             verdict = scene_verdict(im)
@@ -456,7 +459,8 @@ def main():
                     metadata["transport"] = sample
             if sequence:
                 try:
-                    metadata["samples"] = news_max_metadata(r.stdout, sequence)
+                    if "--news-max" in extra:
+                        metadata["samples"] = news_max_metadata(r.stdout, sequence)
                     metadata["sample_directory"] = name
                     sample_dir = pathlib.Path(out) / name
                     sample_dir.mkdir(exist_ok=True)
