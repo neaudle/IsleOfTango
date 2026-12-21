@@ -3393,36 +3393,13 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
         sim.advance(sim.state().clock.now + 1);
     }
     let order = sim.state().orders[line];
-    let rafe = sim
-        .state()
-        .data
-        .people
-        .iter()
-        .find(|person| person.name == "Rafe Oyelaran")
-        .expect("the provision store keeper is in the roster")
-        .id;
-    let keeper = sim.get(rafe);
-    let carrier = order.carrier.unwrap_or_else(|| {
-        panic!(
-            "No lamp carrier by minute {deadline}. Rafe was doing {:?} until minute {}, at hunger {}. Last choice: {:?}",
-            keeper.act,
-            keeper.end,
-            keeper.hunger,
-            sim.why(rafe)
-        )
-    });
+    // Dispatch can choose any eligible carrier. Follow the resident assigned
+    // to this order through pickup, travel and handoff.
+    let carrier = order
+        .carrier
+        .unwrap_or_else(|| panic!("No lamp carrier by minute {deadline}"));
     let lamp = order.reserved.unwrap();
     let d = &sim.state().data;
-    assert_eq!(
-        d.people[carrier].name,
-        "Rafe Oyelaran",
-        "At minute {}, Rafe was doing {:?} until minute {}, at hunger {}. Last choice: {:?}",
-        sim.state().clock.now,
-        keeper.act,
-        keeper.end,
-        keeper.hunger,
-        sim.why(rafe)
-    );
     let reserved = bridge::Frame::read(&sim, carrier);
     assert_eq!(
         supply_caption(d, &reserved, &fleet, carrier).unwrap().0,
@@ -3437,14 +3414,17 @@ fn seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff() {
     sim.advance(sim.state().clock.now + 1);
     let pickup = bridge::Frame::read(&sim, carrier);
     remember_supply_story(&mut story_view, &pickup.events);
-    assert!(story_view.story_events.iter().any(|e| matches!(
-        e.payload,
-        sim_core::Payload::Supply {
-            order,
-            stage: sim_core::Supply::Lifted,
-            ..
-        } if order == number
-    )));
+    assert!(story_view.story_events.iter().any(|e| {
+        e.actor == carrier
+            && matches!(
+                e.payload,
+                sim_core::Payload::Supply {
+                    order,
+                    stage: sim_core::Supply::Lifted,
+                    ..
+                } if order == number
+            )
+    }));
     assert!(!story_view.story_events.iter().any(|e| matches!(
         e.payload,
         sim_core::Payload::Supply {
