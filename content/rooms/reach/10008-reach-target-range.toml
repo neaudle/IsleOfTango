@@ -1,0 +1,15 @@
+key = "reach-target-range"
+name = "Target range"
+town = "reach"
+building = "outside"
+parent = "reach-hill-path"
+outdoor = true
+width = 24.0
+depth = 18.0
+portal = "path"
+private = false
+x = 641.0
+y = 221.0
+z = 0.0
+capacity = 12
+temperature = 11

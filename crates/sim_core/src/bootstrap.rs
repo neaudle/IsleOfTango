@@ -498,6 +498,7 @@ impl Sim {
             State {
                 power: Default::default(),
                 table_games: Default::default(),
+                target_range: Default::default(),
                 field_games: Default::default(),
                 clinic: Default::default(),
                 transport: transport::Transport::stocked(),

@@ -655,6 +655,14 @@ impl Sim {
         if Self::field_plan(&plan) && self.take_field_plan(i, &plan) {
             return;
         }
+        if plan
+            .why
+            .as_ref()
+            .is_some_and(|why| why.provider == target_range::OFFER)
+            && self.take_range_plan(i, &plan)
+        {
+            return;
+        }
         if here != to {
             // One access answer: the permitted route, open ground weighed
             // against it for the first step, and any closure on that step.

@@ -921,6 +921,8 @@ pub struct State {
     pub(super) table_games: table_game::TableGames,
     #[serde(default)]
     pub(super) field_games: field_game::FieldGames,
+    #[serde(default)]
+    pub(super) target_range: target_range::RangeState,
     #[serde(default, skip_serializing_if = "clinic::Clinic::is_empty")]
     pub(super) clinic: clinic::Clinic,
     #[serde(default, skip_serializing_if = "transport::Transport::is_empty")]

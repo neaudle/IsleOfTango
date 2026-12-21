@@ -29,6 +29,7 @@ impl Sim {
             return Err("incompatible state".into());
         }
         s.field_games.validate(&s.data, &agents, s.clock.now)?;
+        s.target_range.validate(&s.data, &agents, s.clock.now)?;
         s.table_games.validate(&s.data, &agents, s.clock.now)?;
         s.clinic.validate(agents.len())?;
         if !s.wash_house.valid(agents.len()) {
@@ -331,6 +332,9 @@ impl Sim {
             service_line: transport::Line::new(&s.data),
             surge_site: surge::SurgeSite::new(&s.data),
             field_venue: field_game::venue(&s.data),
+            range_venue: s.data.rooms.iter().position(|r| {
+                r.key == target_range::VENUE && r.outdoor && !r.private && r.rule() == Entry::Public
+            }),
             table_venue: s.data.rooms.iter().position(|r| {
                 r.key == table_game::VENUE && !r.private && r.rule() == Entry::Public
             }),

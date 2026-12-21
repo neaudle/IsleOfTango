@@ -56,6 +56,7 @@ mod surf;
 mod table_game;
 #[cfg(test)]
 mod tango_models;
+mod target_range;
 mod terrain;
 mod water;
 mod why;
@@ -914,7 +915,7 @@ fn main() {
                 workbenches::build,
                 hydroponics::build,
                 power::build,
-                (table_game::build, field_game::build),
+                (table_game::build, field_game::build, target_range::build),
             ),
         )
         .add_systems(
@@ -3072,6 +3073,9 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     if let Some((at, heading, walking)) = field_game::pose(feed, i) {
         return (at, Some(heading), walking);
+    }
+    if let Some(at) = target_range::pose(feed, i) {
+        return (at, Some(0.), false);
     }
     if let Some((at, heading)) = table_game::seat(feed, i) {
         return (at, Some(heading), false);

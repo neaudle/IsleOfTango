@@ -45,6 +45,9 @@ pub fn phrase(d: &Content, who: usize, o: &Plan) -> String {
         Act::Personal => {
             match o.why.as_ref().map(|why| why.provider.as_str()) {
                 Some(sim_core::exercise::OFFER) => return format!("exercise {at}"),
+                Some(sim_core::target_range::OFFER) => {
+                    return format!("visit the target range {at}");
+                }
                 Some(sim_core::field_game::OFFER) => return format!("play football {at}"),
                 Some(sim_core::table_game::OFFER) => {
                     return format!("play noughts and crosses {at}");

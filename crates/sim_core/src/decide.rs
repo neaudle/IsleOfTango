@@ -35,7 +35,7 @@ use body::{Body, Repose};
 use company::{Bonds, Company, Standing, talk_partners};
 use housework::Chores;
 use leanings::{Agenda, Commitment, Lore, Memory, Temperament, Urgency, carries_on, is_step};
-use leisure::{ExerciseBreak, Festival, FieldFootball, Leisure, TableGame};
+use leisure::{ExerciseBreak, Festival, FieldFootball, Leisure, TableGame, TargetRange};
 use outings::Errands;
 use wash::{Bathhouse, Copper, WashWater};
 use weather::{Foreboding, Stormwatch};
@@ -179,6 +179,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &WashWater(wash_house::water::DELIVER),
     &Leisure,
     &TableGame,
+    &TargetRange,
     &FieldFootball,
     &ExerciseBreak,
     &Festival,

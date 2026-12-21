@@ -65,6 +65,7 @@ pub mod exercise;
 pub mod field_game;
 mod surge;
 pub mod table_game;
+pub mod target_range;
 mod things;
 mod tides;
 mod tool_checkout;
@@ -178,6 +179,7 @@ pub struct Sim {
     surge_site: Option<surge::SurgeSite>,
     table_venue: Option<Id>,
     field_venue: Option<Id>,
+    range_venue: Option<Id>,
     trade_sites: Vec<second_trade::TradeSite>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
     fetch: Vec<Option<[u32; 8]>>,
@@ -301,13 +303,15 @@ impl Sim {
             let batch = self.s.clock.next_batch(
                 deadline
                     .min(self.table_deadline())
-                    .min(self.field_deadline()),
+                    .min(self.field_deadline())
+                    .min(self.range_deadline()),
             );
             if self.s.clock.now == crop_tick {
                 self.update_crops();
             }
             self.update_table_game();
             self.update_field_game();
+            self.update_range();
             self.expire_lost_thanks();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();

@@ -1043,6 +1043,15 @@ pub fn panel(
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
         label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
     }
+    if !v.quiet_ui
+        && v.span < 125.
+        && let Some(game) = f.range_visit
+        && let Some(at) = project(crate::target_range::point(d, game.room) + Vec3::Y * 3.4)
+    {
+        let (summary, detail) = crate::target_range::caption(d, game);
+        label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
+        label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
+    }
     if let Some(game) = f.table_game
         && v.span < 90.
         && crate::room_cutaway::framed_room(d, v, f.poses[v.selected].room) == Some(game.room)
