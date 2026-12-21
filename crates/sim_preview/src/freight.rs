@@ -207,6 +207,18 @@ pub(crate) fn build(
                 MeshMaterial3d(paint.clone()),
                 Transform::from_xyz(0., 0.22, 0.).with_scale(Vec3::new(0.94, 0.2, 1.15)),
             ));
+            // The driver walks behind the load, with the grip at hand height.
+            for (at, size) in [
+                (Vec3::new(-0.38, 0.70, -0.53), Vec3::new(0.07, 0.88, 0.07)),
+                (Vec3::new(0.38, 0.70, -0.53), Vec3::new(0.07, 0.88, 0.07)),
+                (Vec3::new(0., 1.14, -0.66), Vec3::new(0.83, 0.08, 0.33)),
+            ] {
+                cart.spawn((
+                    Mesh3d(block.clone()),
+                    MeshMaterial3d(paint.clone()),
+                    Transform::from_translation(at).with_scale(size),
+                ));
+            }
             for x in [-0.49, 0.49] {
                 cart.spawn((
                     Mesh3d(wheel.clone()),
