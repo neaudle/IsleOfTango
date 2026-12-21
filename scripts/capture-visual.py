@@ -182,6 +182,9 @@ SCENES = {
     # hides the roof, so the furniture inside shows.
     "home-interior": (42, 5100, ["--capture-building", "home", "3", "30", "0.7"], "town.png"),
     "north-cottage-bedrooms": (42, 1560, ["--capture-room", "kitt-cottage-north"], "room.png"),
+    # Companion News view at the same seed and minute; Validation must locate
+    # the actual shift-end room choices before treating this as their evidence.
+    "north-cottage-news": (42, 1560, ["--capture-room", "kitt-cottage-north", "--capture-news"], "news.png"),
     "shopfront": (42, 5100, ["--capture-building", "cafe", "0", "26", "1.2"], "town.png"),
     "resident": (42, 5100, ["--capture-resident", "0", "--close"], "resident.png"),
     "resident-trip": (42, 5251, ["--capture-resident", "26"], "resident.png"),
