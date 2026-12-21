@@ -48,15 +48,21 @@ impl Provider for Leisure {
         // The pastime first, so it keeps the hour when nothing else tips it;
         // the hall or the hearth stays on the table beside it, and a lonely
         // body may leave the hobby for the company.
-        if let Some((_, room, _, appeal)) = sim.leisure_offer(i) {
+        if let Some((hobby, room, _, appeal)) = sim.leisure_offer(i) {
             // A pastime is worth the hour it takes and no more: it never
             // outranks a meal that is due or the night's sleep. A free day's
             // daytime pastime is held to what the earliest evening allows.
             let appeal = appeal
                 .min(((1260i64.saturating_sub((now % 1440) as i64)) / 2).clamp(0, 120))
                 .max(0) as i32;
-            out.add(Need::Play, Personal, room, idle + appeal, None);
-            if room != gather {
+            let capped = sim.s.data.hobby(hobby).key == "hiking" && sim.needle_peak_capped();
+            if !capped {
+                out.add(Need::Play, Personal, room, idle + appeal, None);
+            } else if a.room != p.home && room != p.home {
+                let plan = out.add(Need::Play, Personal, p.home, idle + appeal, None);
+                plan.why.as_mut().unwrap().capped_outing = Some(room);
+            }
+            if capped || room != gather {
                 hour_at(sim, cx, out, need(gather), gather, idle);
             }
         } else {

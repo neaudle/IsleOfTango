@@ -60,6 +60,7 @@ impl Sim {
                 self.leisure_offer(i)
                     .filter(|(h, room, ..)| {
                         *room == target
+                            && (self.s.data.hobby(*h).key != "hiking" || !self.needle_peak_capped())
                             && (self.s.data.hobby(*h).key != "fishing"
                                 || matches!(self.s.data.rooms[*room].portal, Portal::Sea))
                     })
@@ -631,7 +632,8 @@ impl Sim {
         }
     }
 
-    pub(super) fn run_activity_plan(&mut self, i: Id, plan: Plan) {
+    pub(super) fn run_activity_plan(&mut self, i: Id, mut plan: Plan) {
+        self.turn_back_capped_outing(i, &mut plan);
         if !self.wastewater_room_open(plan.to) {
             if plan
                 .why

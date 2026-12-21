@@ -47,7 +47,68 @@ impl Visibility {
     }
 }
 
+/// Sample elevations for the air column used by the island cloud layer.
+pub const AIR_HEIGHTS: [f32; 7] = [0., 250., 500., 750., 1000., 1250., 1500.];
+
+/// The height where the air column first gets humid enough to condense.
+fn condensation_height(air: &[AirConditions; AIR_HEIGHTS.len()]) -> Option<f32> {
+    const CLOUD_HUMIDITY: f32 = 94.;
+    let mut previous = air[0].humidity_pct;
+    if previous >= CLOUD_HUMIDITY {
+        return Some(AIR_HEIGHTS[0]);
+    }
+    for (i, sample) in air.iter().enumerate().skip(1) {
+        if sample.humidity_pct >= CLOUD_HUMIDITY {
+            let fraction = (CLOUD_HUMIDITY - previous) / (sample.humidity_pct - previous);
+            return Some(AIR_HEIGHTS[i - 1] + fraction * (AIR_HEIGHTS[i] - AIR_HEIGHTS[i - 1]));
+        }
+        previous = sample.humidity_pct;
+    }
+    None
+}
+
+/// Height of the cloud layer above the sea. Preview's forced rain supplies
+/// a saturated column even if the island's weather is dry.
+pub fn cloud_base(
+    air: &[AirConditions; AIR_HEIGHTS.len()],
+    wet: bool,
+    forced_rain: bool,
+) -> Option<f32> {
+    let visibility = air[0].visibility.metres();
+    let visibility = if wet {
+        visibility.min(4_000)
+    } else {
+        visibility
+    };
+    let floor: f32 = match visibility {
+        0..=300 => 200.,
+        301..=800 => 280.,
+        801..=4_000 => 420.,
+        _ => 900.,
+    };
+    let condensation = if forced_rain {
+        0.
+    } else {
+        condensation_height(air)?
+    };
+    Some(floor.max(condensation))
+}
+
 impl Sim {
+    pub fn needle_peak_capped(&self) -> bool {
+        let weather = self.weather();
+        (weather.fog || weather.precip)
+            && self.s.data.landmarks.iter().any(|peak| {
+                peak.name == "Needle Peak"
+                    && cloud_base(&self.air_column(), weather.precip, false)
+                        .is_some_and(|base| f64::from(base) < peak.z)
+            })
+    }
+
+    pub fn air_column(&self) -> [AirConditions; AIR_HEIGHTS.len()] {
+        AIR_HEIGHTS.map(|height| self.air_at(f64::from(height)))
+    }
+
     /// Air temperature at the given elevation in metres above sea level.
     pub fn celsius_at(&self, t: Minute, elevation_m: f64) -> f64 {
         self.weather_at(t).celsius as f64 - LAPSE * elevation_m

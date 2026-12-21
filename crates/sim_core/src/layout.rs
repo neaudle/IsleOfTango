@@ -281,7 +281,7 @@ impl Content {
                     let far = |r: Id| (self.rooms[r].x - from.x).hypot(self.rooms[r].y - from.y);
                     far(a).total_cmp(&far(b))
                 })
-                .unwrap_or(center);
+                .unwrap_or(trail);
             let offshore = (0..self.rooms.len())
                 .filter(|&r| {
                     matches!(self.rooms[r].portal, Portal::Sea)

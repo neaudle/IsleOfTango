@@ -559,6 +559,21 @@ impl Reader {
                 );
                 Category::Errands
             }
+            Payload::CappedOuting { destination, home } => {
+                for &place in [destination, home] {
+                    if !row.rooms.contains(&place) {
+                        row.rooms.push(place);
+                    }
+                }
+                row.story = Some(Story::Errand(
+                    self.errands
+                        .remove(&e.actor)
+                        .map_or(e.id, |plan| plan.choice),
+                ));
+                row.setback = true;
+                row.closes = true;
+                Category::Errands
+            }
             Payload::Find { errand, .. } => {
                 let &(result, k, root) = self.finds.get(&e.actor)?;
                 if k != *errand || !e.parents.contains(&result) {

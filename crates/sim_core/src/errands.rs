@@ -21,6 +21,60 @@ pub(crate) const ERRAND_WIND: u64 = 40;
 pub(crate) const ERRAND_END: u64 = 1290;
 
 impl Sim {
+    pub(super) fn turn_back_capped_outing(&mut self, i: Id, plan: &mut Plan) {
+        // A chosen detour is reported once. A walk already underway checks
+        // again at each leg, before starting the next leg or the outing itself.
+        let redirected = plan.why.as_mut().and_then(|why| why.capped_outing.take());
+        let lookout = plan
+            .errand
+            .is_some_and(|k| self.s.data.errands[k].key == "the-far-lookout");
+        let hiking = plan.act == Personal
+            && plan.errand.is_none()
+            && plan
+                .why
+                .as_ref()
+                .is_some_and(|why| why.provider == "leisure")
+            && self.get(i).hobby.is_some_and(|h| {
+                self.s.data.hobby(h).key == "hiking" && self.pastime_venue(i, h, plan.to)
+            });
+        let Some(destination) = redirected
+            .or_else(|| ((lookout || hiking) && self.needle_peak_capped()).then_some(plan.to))
+        else {
+            return;
+        };
+        let person = &self.s.data.people[i];
+        let home = person.home;
+        if destination == home {
+            return;
+        }
+        let outing = if lookout {
+            "the far-lookout walk"
+        } else {
+            "the hike"
+        };
+        let action = if self.get(i).room == home {
+            "stayed home"
+        } else {
+            "headed home"
+        };
+        let detail = format!(
+            "{} {action} instead of taking {outing} to {}. Low cloud covered Needle Peak.",
+            person.name, self.s.data.rooms[destination].name,
+        );
+        self.log(
+            i,
+            "errand",
+            "capped_outing",
+            plan.peer,
+            detail,
+            Payload::CappedOuting { destination, home },
+            vec![],
+        );
+        plan.to = home;
+        plan.errand = None;
+        plan.peer = None;
+    }
+
     /// The one serving two residents eat off one pair of hands at the place a
     /// coast outing is done at, on the one minute they are both standing there
     /// and the outing begins: the hands that walked out to the water with a
@@ -754,6 +808,30 @@ mod tests {
 mod scenario {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn seed_42_low_cloud_sends_an_outing_home() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let event = (1..=14 * 144)
+            .find_map(|tick| {
+                sim.advance(tick * 10);
+                sim.s
+                    .events
+                    .iter()
+                    .find(|e| matches!(e.payload, Payload::CappedOuting { .. }))
+                    .cloned()
+            })
+            .expect("no one changed their outing in two weeks of ordinary play");
+        let Payload::CappedOuting { destination, home } = event.payload else {
+            unreachable!()
+        };
+        assert_ne!(destination, home);
+        assert_eq!(sim.s.data.people[event.actor].home, home);
+        let weather = sim.weather_at(event.time);
+        assert!(weather.fog || weather.precip);
+        assert!(event.detail.contains("Low cloud covered Needle Peak."));
+        eprintln!("Seed 42, minute {}: {}", event.time, event.detail);
+    }
 
     /// A season of the seed-42 island: who goes, where, and what it costs.
     fn season(seed: u64, errands: bool) -> (u32, usize, u64, u64, BTreeMap<String, (u32, u32)>) {

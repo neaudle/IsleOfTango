@@ -372,6 +372,9 @@ pub struct Reason {
     /// The first higher-ranked destination passed over for lack of access.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passed_over_route: Option<Id>,
+    /// The hiking venue this choice gives up because Needle Peak is capped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capped_outing: Option<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub factors: Vec<(String, i32)>,
     /// This option carries on the intention the resident already held.

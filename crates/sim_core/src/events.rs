@@ -347,6 +347,11 @@ pub enum Payload {
         minutes: u64,
         good: bool,
     },
+    /// Cloud over Needle Peak sent an outing home.
+    CappedOuting {
+        destination: Id,
+        home: Id,
+    },
     /// A good errand brought something home.
     Find {
         errand: Id,

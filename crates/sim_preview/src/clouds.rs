@@ -11,7 +11,7 @@
 //! steps and no light sample; `off` draws none. `--clouds-report` prints the
 //! mean frame time every five seconds so the cost can be compared.
 //! Presentation only: nothing here reaches the kernel.
-use crate::{Feed, View, bridge::AIR_HEIGHTS, scene::solar_elevation};
+use crate::{Feed, View, scene::solar_elevation};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::image::ImageSampler;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -23,6 +23,7 @@ use bevy::render::render_resource::{
     TextureDimension, TextureFormat,
 };
 use bevy::shader::ShaderRef;
+use sim_core::{AIR_HEIGHTS, cloud_base};
 
 /// Noise period in metres, shared with `clouds.wgsl`: the drift wraps here.
 const PERIOD: f64 = 16384.;
@@ -93,23 +94,6 @@ impl Sky {
     }
 }
 
-/// The height where the air column first gets humid enough to condense.
-fn condensation_height(air: &[sim_core::AirConditions; AIR_HEIGHTS.len()]) -> Option<f32> {
-    const CLOUD_HUMIDITY: f32 = 94.;
-    let mut previous = air[0].humidity_pct;
-    if previous >= CLOUD_HUMIDITY {
-        return Some(AIR_HEIGHTS[0]);
-    }
-    for (i, sample) in air.iter().enumerate().skip(1) {
-        if sample.humidity_pct >= CLOUD_HUMIDITY {
-            let fraction = (CLOUD_HUMIDITY - previous) / (sample.humidity_pct - previous);
-            return Some(AIR_HEIGHTS[i - 1] + fraction * (AIR_HEIGHTS[i] - AIR_HEIGHTS[i - 1]));
-        }
-        previous = sample.humidity_pct;
-    }
-    None
-}
-
 fn sky(
     w: &sim_core::Weather,
     air: &[sim_core::AirConditions; AIR_HEIGHTS.len()],
@@ -131,30 +115,19 @@ fn sky(
     } else {
         0.
     };
-    let (visibility_base, cover, depth, cap): (f32, f32, f32, f32) = match visibility {
-        0..=300 if !wet => (200., 0.34, 600., 0.65 + 0.35 * wind),
-        0..=300 => (200., 0.65 + 0.25 * wind, 1150., 0.75 + 0.25 * wind),
-        301..=800 => (280., 0.63 + 0.25 * wind, 1150., 0.7 + 0.3 * wind),
-        801..=4_000 => (
-            420.,
-            0.58 + 0.25 * wind + snow_cover,
-            1150.,
-            0.65 + 0.35 * wind,
-        ),
+    let (cover, depth, cap): (f32, f32, f32) = match visibility {
+        0..=300 if !wet => (0.34, 600., 0.65 + 0.35 * wind),
+        0..=300 => (0.65 + 0.25 * wind, 1150., 0.75 + 0.25 * wind),
+        301..=800 => (0.63 + 0.25 * wind, 1150., 0.7 + 0.3 * wind),
+        801..=4_000 => (0.58 + 0.25 * wind + snow_cover, 1150., 0.65 + 0.35 * wind),
         _ => {
             let moisture = ((mid_slope.humidity_pct - 88.) / 12.).clamp(0., 1.);
-            (900., 0.46 * moisture, 620., 0.5 * moisture)
+            (0.46 * moisture, 620., 0.5 * moisture)
         }
     };
-    let condensation = if rain && !w.precip {
-        // The forced rain switch supplies a saturated column.
-        0.
-    } else if let Some(height) = condensation_height(air) {
-        height
-    } else {
+    let Some(base) = cloud_base(air, wet, rain && !w.precip) else {
         return Sky::CLEAR;
     };
-    let base = visibility_base.max(condensation);
     Sky {
         cover,
         base,
@@ -505,7 +478,7 @@ mod tests {
         humid[0].humidity_pct = 75.;
         humid[1].humidity_pct = 85.;
         humid[2].humidity_pct = 90.;
-        assert_eq!(condensation_height(&humid), Some(750.));
+        assert_eq!(cloud_base(&humid, false, false), Some(900.));
         let moist = sky(&weather(15, 10, false, false), &humid, false);
         assert!(moist.base > wet.base && moist.cover > clear.cover);
 
