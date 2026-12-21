@@ -267,13 +267,30 @@ meals, but still had Tern Lane. It is a checkpoint to remeasure with
 the lane removed. In first-parent order, `5202395` only changes a boat
 assistance test. `772114b` is the first intervening change to ordinary
 simulation or content. It adds the parcel round and Bay doorstep rooms.
-Measure that revision first under the common layout.
+Start with `772114b` and its immediate parent, `8d7dbc9`. Between
+`1d019a1` and `8d7dbc9`, the only change in content, sim_core or sim_doctor
+is to a staged boat-assistance scene outside the doctor baseline.
 
 In Validation, copy
 [`reach_hunger_trace.rs`](../crates/sim_doctor/examples/reach_hunger_trace.rs)
 from this pass into each disposable checkout. Apply the two Tern files
 as above wherever the lane is still present. Use the same seed, 91
 residents and 43,200 minutes for every historical arm.
+
+| Revision | Role | Tern layout |
+| --- | --- | --- |
+| `1d019a1` | Earlier endpoint, expect 489 peak and 53 missed meals | Apply the two-file patch |
+| `8d7dbc9` | Immediate parent of `772114b` | Apply the two-file patch |
+| `772114b` | First runtime or content change to measure | Apply the two-file patch |
+| `74f8b88` | Later endpoint, expect 826 peak and 475 missed meals | Already matches |
+
+The patch applies to the first three revisions and leaves the same Tern
+file as `74f8b88`, with Tern Lane absent. Keep one full stdout log per arm.
+Record the full revision hash, whether the patch was applied, and any
+build or runtime error. The Game worker defers example runs. The runner's
+named Validation scenario runs a test on one pushed commit, so the
+historical arms need a separate Validation session with disposable
+checkouts.
 
 ```sh
 cargo run --release --locked -p sim_doctor --example reach_hunger_trace -- 91 43200
@@ -288,15 +305,27 @@ until the first increase. Use the existing batch values to prioritize
 checkpoints. The totals can rise and fall between those checkpoints.
 Keep the adjacent pair and each arm's exact commit and layout.
 
-Compare the cumulative missed-meal counters by resident name in the
-adjacent pair. Find the first sample where the changed arm has an
-extra check for a resident. Rerun both arms, appending that resident's
-quoted name and a start minute before their last meal to the command.
-Set the end minute just after the divergent sample. The focused output
+For each resident, sum the miss-row increments from zero in each arm
+and carry that total through samples with no row. Apply all rows from
+both arms for a sample before comparing the totals by resident name.
+Keep the earliest sample where a resident has a higher total in the
+changed arm and retain all tied names. Use the event times to resolve
+ties within that sample when the trace has enough detail.
+
+Rerun both arms with the selected resident's quoted name and a start
+minute before their last meal. Replace `43200` with an end minute just
+after the divergent sample. The focused output
 includes recent events, activity, destination, the last weighed meal
 offers and Reach counter stock. A miss row gives the sample boundary.
 Use the event times and the preceding focus rows to see what happened
 within that window.
+
+If the first pair shows an increase, check when the Bay ferry worker
+starts or resumes the parcel round, when coarse salt moves out of the
+depot, and whether a relevant route changes at one of the Bay
+doorsteps. Those changes can alter when work or deliveries happen.
+Use the focused trace to establish which change, if any, reaches the
+resident's meal decision before trying a correction.
 
 Use the first changed food, work or travel decision to propose a
 correction. Compare unmodified current code with that correction using
