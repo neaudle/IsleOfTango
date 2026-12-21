@@ -125,17 +125,17 @@ pub fn rain(
         let r = &d.rooms[room];
         let front = r.depth as f32 / 2.;
         let k = *k - DROPS;
-        let (local, scale) = if *k > GUTTER_PUDDLE {
+        let (local, scale) = if k > GUTTER_PUDDLE {
             if !state.blocked() {
                 continue;
             }
-            let clump = (*k - GUTTER_PUDDLE - 1) as f32;
+            let clump = (k - GUTTER_PUDDLE - 1) as f32;
             let eave = crate::interior::wall_height(d, room);
             (
                 Vec3::new(r.door_x as f32 + (clump - 2.) * 0.48, eave, front + 0.45),
                 Vec3::new(0.55, 0.21 + 0.04 * clump, 0.35),
             )
-        } else if *k == GUTTER_PUDDLE {
+        } else if k == GUTTER_PUDDLE {
             if !state.damp_entry() {
                 continue;
             }
