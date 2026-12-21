@@ -28,6 +28,7 @@ pub enum Phase {
     Installing {
         crew: Id,
         spare: u32,
+        due: Minute,
     },
 }
 
