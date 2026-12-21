@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy_egui::egui;
 use sim_core::{Event, Payload};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Incident {
     Boat(u64),
     Ferry(u64),
