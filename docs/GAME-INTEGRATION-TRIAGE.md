@@ -70,12 +70,64 @@ Run these exact tests in Validation on the pushed layout:
 | sim_doctor | evaluation | `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` |
 | sim_core | lib | `tests::month` |
 
-If Reach still goes hungry, keep the new layout as the control. In
-separate Validation runs, undo one change from `248ea1c` at a time:
-queued-turn replacement in `actions.rs` and `chores.rs`, the sea-room
-channel in `outposts.rs`, and the listener activity filter in
-`harbor_news.rs`. Compare Reach peak hunger and unmet meals with the
-control and keep the existing assertions.
+The exact check at `0976ace` stopped at E0502 in `actions.rs` before the
+month ran. The follow-up check at `74f8b88` reached the month with the
+same Tern layout and failed with Reach peak hunger **826** and **475**
+unmet meals. The `55085ca` integration batch independently reported the
+same pair and found 144 hungry activity completions for resident 3 in
+the 15-resident month.
+
+### Validation comparison
+
+Use `1d019a1`, the first known failing integration batch, with the two
+Tern content changes from `0976ace` as the common control. This keeps
+all three original changes available for comparison. The
+`74f8b88` numbers establish that hunger persisted after the layout fix.
+Use a fresh measurement for the historical control because other
+simulation changes landed between these commits.
+
+In a disposable Validation checkout at `1d019a1`, apply the layout:
+
+```sh
+git diff 1d019a1 0976ace -- content/rooms/reach/0013-reach-tern.toml \
+  content/rooms/reach/10007-reach-tern-lane.toml | git apply
+```
+
+Measure that control, then start each of the following three runs with
+the same control files and apply only the listed patch. Each patch was
+checked against the historical control without compiling.
+
+| Variant | Reverse diff to pipe to `git apply` | Reach peak hunger | Reach unmet meals |
+| --- | --- | --- | --- |
+| Historical control | None | Pending | Pending |
+| Without queued-turn replacement | `git diff 248ea1c '248ea1c^' -- crates/sim_core/src/actions.rs crates/sim_core/src/chores.rs` | Pending | Pending |
+| Without the sea-room channel | `git diff 248ea1c '248ea1c^' -- crates/sim_core/src/outposts.rs` | Pending | Pending |
+| Without the harbor listener activity filter | `git diff 248ea1c '248ea1c^' -- crates/sim_core/src/harbor_news.rs` | Pending | Pending |
+
+Use the original doctor month on every arm with `--exact --nocapture`.
+In each disposable checkout add `eprintln!("{:?}", report.needs);` after
+the `evaluate` call in that test, so early assertions cannot hide the
+metrics. Keep all assertions. Record both Reach values, the island
+total, and any failed assertion or runtime error. Run
+`layout::tests::homes_line_streets` on the control and each arm to verify
+that homes remain within 25 m of a road and that the other layout
+assertions hold.
+
+The harbor filter is inside `stage_harbor_account`, which is called only
+by the staged scene and its tests at `1d019a1`. The ordinary month has
+no call to it, so expect that arm to match the control. The fixture was
+replaced in `4173d44`. If the queued-turn or sea-room change explains
+the failure, reproduce the improvement on current code with the lane
+still removed before choosing a production repair. If neither arm
+accounts for it, keep the individual results and trace the first
+divergent hungry resident against the last green month at `5df7e68`.
+
+Verify any repair on its exact pushed commit with the three tests
+above. The unchanged doctor bounds require positive peak hunger at
+most 600, at most 80 unmet meals per settlement, and at most 120
+island-wide. The 15-resident month requires fewer than 100 hungry
+activity completions per resident. Keep the full month and road
+assertions as the landing evidence.
 
 ## Batch `55085cafe25c` (main after the ATVs and the Tern move)
 
