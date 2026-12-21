@@ -1090,7 +1090,19 @@ impl Sim {
                     minutes
                 }
             }
-            Talk => return self.talk(i, plan.peer.unwrap()),
+            Talk => {
+                let peer = plan.peer.unwrap();
+                if plan.is_amends_visit() {
+                    if !self.ready(i, peer) {
+                        return self.fail(i, "no apology due now");
+                    }
+                    if self.get(peer).room != here || !self.available(peer) {
+                        self.edit(i).last_chat = self.s.clock.now;
+                        return self.fail(i, "could not catch them at work to make amends");
+                    }
+                }
+                return self.talk(i, peer);
+            }
             MendBoat => return self.start_harbor_repair(i),
             _ => unreachable!(),
         };

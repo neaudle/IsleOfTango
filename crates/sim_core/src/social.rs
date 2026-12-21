@@ -1,4 +1,7 @@
 use super::*;
+
+pub(super) const AMENDS_VISIT: &str = "seeking someone to make amends";
+
 impl Sim {
     pub(super) fn available(&self, j: Id) -> bool {
         if self.active_resident(j).is_none() {

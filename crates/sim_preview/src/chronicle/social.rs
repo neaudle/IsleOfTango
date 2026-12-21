@@ -19,6 +19,9 @@ impl Record {
     pub fn observe(record: &mut Arc<Self>, e: &Event) {
         let people = match &e.payload {
             Payload::Tell { .. } => None,
+            Payload::Decision(plan) if plan.is_amends_visit() => {
+                e.peer.map(|peer| pair(e.actor, peer))
+            }
             Payload::Urged { with, .. } => e.peer.map(|listener| pair(listener, *with)),
             Payload::Gift {
                 giver, receiver, ..

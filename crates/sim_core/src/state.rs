@@ -292,6 +292,16 @@ pub struct Plan {
     pub why: Option<Reason>,
 }
 
+impl Plan {
+    pub fn is_amends_visit(&self) -> bool {
+        self.act == Act::Talk
+            && self
+                .why
+                .as_ref()
+                .is_some_and(|why| why.provider == crate::social::AMENDS_VISIT)
+    }
+}
+
 /// What a resident's choice serves. Every option a provider offers names one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Need {

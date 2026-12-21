@@ -88,6 +88,61 @@ impl Provider for Company {
     }
 }
 
+/// A cooled quarrel can send someone across town to make it right.
+pub(super) struct VisitToMakeAmends;
+impl Provider for VisitToMakeAmends {
+    fn name(&self) -> &'static str {
+        crate::social::AMENDS_VISIT
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let a = cx.a;
+        if cx.p.machine.is_some()
+            || cx.bedtime
+            || a.hunger >= 230
+            || a.fatigue >= 850
+            || cx.now < a.last_chat + 115
+        {
+            return;
+        }
+        // The work roster gives the visitor somewhere to look. The other
+        // person's location and willingness only become clear on arrival.
+        for (&peer, bond) in &a.bonds {
+            if bond.rift.is_none() || !sim.ready(cx.i, peer) {
+                continue;
+            }
+            let Some(person) = sim.active_resident(peer) else {
+                continue;
+            };
+            let job = person.job;
+            if job == a.room
+                || sim.s.data.district(job) != cx.local
+                || sim.s.data.rooms[job].rule() != Entry::Public
+                || !sim.on_shift(peer)
+            {
+                continue;
+            }
+            let Some(walk) = sim.walk_estimate(cx.i, a.room, job) else {
+                continue;
+            };
+            let (start, duration) = sim.workday(peer);
+            let elapsed = (cx.now % 1440 + 1440 - start % 1440) % 1440;
+            if walk >= duration.saturating_sub(elapsed) {
+                continue;
+            }
+            out.add_walked(
+                Need::Company,
+                Talk,
+                job,
+                55 + cx.p.community / 2,
+                Some(peer),
+                "walk to make amends",
+                (walk / 4) as i32,
+            );
+        }
+    }
+}
+
 /// Everyone at hand worth a word, the most wanted first. Friendship and
 /// quarrels are not weighed here: that is the `Bonds` bias's whole job.
 pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {

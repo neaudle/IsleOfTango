@@ -420,6 +420,10 @@ impl Ledger<'_> {
         let actor = self.name(e.actor);
         let peer = e.peer.map_or("someone", |id| self.name(id));
         match &e.payload {
+            Payload::Decision(plan) if plan.is_amends_visit() => format!(
+                "{actor} set out for {} to make peace with {peer}.",
+                room_name(&self.feed.data, plan.to)
+            ),
             Payload::Quarrel { over, .. } => {
                 let reason = match over {
                     Over::Unpaid => "over an unreturned favor",

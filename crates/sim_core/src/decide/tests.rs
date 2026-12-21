@@ -992,3 +992,66 @@ fn scarcity_of_shellfish_penalises_shore_gathering_not_fishing() {
     assert!(scarcity_work_nudge(&mut sim, "shellfish") < 0);
     assert_eq!(scarcity_work_nudge(&mut sim, "groundfish"), 0);
 }
+
+#[test]
+fn cooled_quarrel_offers_a_walk_to_make_amends() {
+    let mut sim = Sim::new(42, VILLAGE);
+    sim.s.clock.now = 14 * 1440 + 10 * 60;
+    let (actor, peer) = sim
+        .active_residents()
+        .filter(|actor| actor.machine.is_none())
+        .find_map(|actor| {
+            sim.active_residents()
+                .find(|peer| {
+                    let job = peer.job;
+                    actor.id != peer.id
+                        && job != sim.get(actor.id).room
+                        && sim.s.data.rooms[job].rule() == Entry::Public
+                        && sim.s.data.district(job) == sim.context(actor.id).local
+                        && sim.on_shift(peer.id)
+                        && sim
+                            .walk_estimate(actor.id, sim.get(actor.id).room, job)
+                            .is_some_and(|walk| {
+                                let (start, duration) = sim.workday(peer.id);
+                                walk < duration.saturating_sub((600 + 1440 - start % 1440) % 1440)
+                            })
+                })
+                .map(|peer| (actor.id, peer.id))
+        })
+        .expect("a neighbor with a reachable public workplace");
+    let offers_visit = |sim: &Sim| {
+        let cx = sim.context(actor);
+        let provider = VisitToMakeAmends;
+        let mut out = Offers {
+            cx: &cx,
+            provider: provider.name(),
+            options: Vec::new(),
+        };
+        provider.offer(sim, &cx, &mut out);
+        out.options.iter().any(|plan| {
+            plan.is_amends_visit()
+                && plan.peer == Some(peer)
+                && plan.to == sim.s.data.people[peer].job
+        })
+    };
+    sim.edit(actor).hunger = 0;
+    sim.edit(actor).fatigue = 0;
+    assert!(!offers_visit(&sim));
+    let now = sim.s.clock.now;
+    sim.edit(actor).bonds.entry(peer).or_default().rift = Some(Rift {
+        event: 1,
+        since: now,
+        blame: actor,
+        mediator: None,
+    });
+    assert!(!offers_visit(&sim));
+    sim.edit(actor)
+        .bonds
+        .get_mut(&peer)
+        .unwrap()
+        .rift
+        .as_mut()
+        .unwrap()
+        .since = 0;
+    assert!(offers_visit(&sim));
+}

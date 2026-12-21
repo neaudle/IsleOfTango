@@ -291,6 +291,12 @@ pub fn trip_destination(d: &Content, who: usize, a: &Agent) -> String {
 /// Only reasons attached to the active plan or already-started action belong
 /// here. Last decision scores can outlive the activity they were recorded for.
 pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
+    if a.act == Act::Travel
+        && let Some(plan) = a.plan.as_ref().filter(|plan| plan.is_amends_visit())
+        && let Some(peer) = plan.peer
+    {
+        return Some(format!("Going to make peace with {}.", d.people[peer].name));
+    }
     let reason = if a.act == Act::Travel {
         a.plan.as_ref()?.why.as_ref()?
     } else {
@@ -364,6 +370,10 @@ pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
 /// Failures describe a failed attempt rather than the reason to start it.
 pub fn blocked_action(detail: &str) -> &'static str {
     match detail {
+        "could not catch them at work to make amends" => {
+            "They couldn't catch the other resident at work."
+        }
+        "no apology due now" => "They no longer had an apology to make.",
         "no permitted route" => "There was no permitted route.",
         "the working apron is closed" => "The working apron was closed.",
         "the Lantern Bay ferry gangway is broken" => "The ferry gangway was broken.",

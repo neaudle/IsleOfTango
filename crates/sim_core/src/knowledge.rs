@@ -74,6 +74,14 @@ impl Sim {
             return vec![returned];
         }
 
+        if p.is_amends_visit() {
+            return p
+                .peer
+                .and_then(|j| self.get(i).bonds.get(&j)?.rift)
+                .map(|rift| rift.event)
+                .into_iter()
+                .collect();
+        }
         if p.act == MendBoat {
             return self
                 .get(i)
