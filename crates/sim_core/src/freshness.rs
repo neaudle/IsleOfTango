@@ -162,14 +162,10 @@ impl Sim {
         }
     }
 
-    /// Hourly: every larder's lots against its counts, stamped on the hour so
-    /// the result does not depend on how the clock was advanced.
-    pub(crate) fn age_larders(&mut self, previous: Minute) {
-        let now = self.s.clock.now;
-        if now / 60 == previous / 60 {
-            return;
-        }
-        let hour = now / 60 * 60;
+    /// Reconcile at the clock's hourly deadline so a new lot starts aging
+    /// at the same minute even when an advance ends between resident turns.
+    pub(crate) fn age_larders(&mut self) {
+        let hour = self.s.clock.now;
         let larders: Vec<Id> = self
             .s
             .data

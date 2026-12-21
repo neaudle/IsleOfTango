@@ -320,7 +320,9 @@ impl Sim {
             let stall = self.next_truck_stall();
             let crop_tick = self.crop_deadline();
             let air_tick = self.air_service_deadline();
+            let larder_tick = (previous / 60 + 1) * 60;
             let deadline = end
+                .min(larder_tick)
                 .min(midnight)
                 .min(surge_tick)
                 .min(stall)
@@ -363,7 +365,9 @@ impl Sim {
                 self.second_trade_day(day + 1);
                 self.daily_ns += t.elapsed().as_nanos();
             }
-            self.age_larders(previous);
+            if self.s.clock.now == larder_tick {
+                self.age_larders();
+            }
             if self.s.clock.now == surge_tick {
                 self.update_surge();
             }
