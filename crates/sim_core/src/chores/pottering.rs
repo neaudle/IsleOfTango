@@ -100,9 +100,16 @@ impl Sim {
                         .then_some((None, 30 + p.duty / 2 + 12 * lying.min(3) as i32 + dirt / 4))
                 }),
                 // A sociable body, and more so with a housemate held dear.
-                "keepsake" => self.keepsake_to_show(i).map(|(j, _)| {
+                // A gift from a birthday table is still on the mind and
+                // wants showing more than anything long held.
+                "keepsake" => self.keepsake_to_show(i).map(|(j, item)| {
                     let trust = a.bonds.get(&j).map_or(0, |b| b.trust);
-                    (Some(j), 40 + p.social / 2 + trust / 4)
+                    let fresh = if self.table_gift(i, item).is_some() {
+                        40
+                    } else {
+                        0
+                    };
+                    (Some(j), 40 + p.social / 2 + trust / 4 + fresh)
                 }),
                 _ => None,
             };
@@ -143,13 +150,21 @@ impl Sim {
         Some((j, self.keepsake_for(i, j)?))
     }
 
-    /// Which of the resident's keepsakes they would show `j`.
+    /// Which of the resident's keepsakes they would show `j`: a gift from
+    /// a recent birthday table first, then the longest held.
     fn keepsake_for(&self, i: Id, j: Id) -> Option<Id> {
         let theirs = &self.get(j).keepsakes;
         self.get(i)
             .keepsakes
             .iter()
-            .min_by_key(|&(&item, &since)| (theirs.contains_key(&item), since, item))
+            .min_by_key(|&(&item, &since)| {
+                (
+                    theirs.contains_key(&item),
+                    self.table_gift(i, item).is_none(),
+                    since,
+                    item,
+                )
+            })
             .map(|(&item, _)| item)
     }
 
@@ -162,8 +177,14 @@ impl Sim {
             "keepsake" => with
                 .and_then(|j| Some((j, self.keepsake_for(i, j)?)))
                 .map(|(j, item)| {
+                    let from = self
+                        .table_gift(i, item)
+                        .map(|(giver, _)| {
+                            format!(" {} gave at the birthday supper", data.people[giver].name)
+                        })
+                        .unwrap_or_default();
                     format!(
-                        " to {}: the {}",
+                        " to {}: the {}{from}",
                         data.people[j].name,
                         data.items[item].name.to_lowercase()
                     )
@@ -215,6 +236,7 @@ impl Sim {
         self.bond_over(i, j, 2);
         let b = self.edit(j);
         b.emotion = (b.emotion + 6).min(1000);
+        self.show_table_gift(i, j, item);
         format!("showed {them} the {name}")
     }
 

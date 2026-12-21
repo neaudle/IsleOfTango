@@ -537,6 +537,7 @@ impl Sim {
                 history: History::default(),
                 ecology: Default::default(),
                 potluck: Default::default(),
+                birthdays: Default::default(),
                 visits: Default::default(),
                 weather_exchange_planned: false,
                 returns: Default::default(),

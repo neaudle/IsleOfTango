@@ -3,6 +3,7 @@ mod access;
 mod actions;
 mod affairs;
 mod availability;
+mod birthday;
 mod boat_assist;
 mod bootstrap;
 mod cart_assembly;
@@ -82,6 +83,7 @@ mod tests;
 
 pub use access::{Access, Blocked, Entry, Mode, RouteStats};
 pub use availability::{Availability, ServiceReason};
+pub use birthday::BirthdayTable;
 pub use clinic::{CLINIC_WAITING_PLACES, ClinicRole, ClinicStatus};
 pub use conditions::{Precip, Visibility};
 pub use content::*;
@@ -347,6 +349,7 @@ impl Sim {
             }
             self.update_visits();
             self.update_potluck();
+            self.update_birthday();
             let mut batch = batch;
             batch.retain(|&i| !self.continue_transport(i));
             // The driver may already have set a rider's next turn. Don't
@@ -359,6 +362,7 @@ impl Sim {
             if self.s.potluck.gathering.is_some() {
                 batch.retain(|&i| !self.keep_potluck(i));
             }
+            batch.retain(|&i| !self.keep_birthday(i));
             if !self.s.potluck.favors.is_empty() {
                 batch.retain(|&i| !self.return_potluck_favor(i));
             }

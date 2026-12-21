@@ -151,6 +151,8 @@ pub struct Frame {
     pub total: u64,
     pub poses: Vec<Pose>,
     pub potluck_fire: Option<Id>,
+    /// Today's birthday supper: whose it is, its table, who came and who missed it.
+    pub birthday: Option<sim_core::BirthdayTable>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
     pub cart_workpieces: Vec<sim_core::ThingRecord>,
     pub cart_freight: Option<sim_core::CartFreight>,
@@ -784,6 +786,7 @@ impl Frame {
             total: s.state().stats.events,
             poses,
             potluck_fire: s.potluck_fire(),
+            birthday: s.birthday_table(),
             workshop_drills,
             cart_workpieces,
             cart_freight,

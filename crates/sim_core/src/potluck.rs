@@ -438,7 +438,7 @@ impl Sim {
         self.invite_potluck(day, venue, organizer, neighbors, false);
     }
 
-    fn bonfire_duty(&self, i: Id) -> bool {
+    pub(super) fn bonfire_duty(&self, i: Id) -> bool {
         let a = self.get(i);
         self.on_shift(i)
             || a.task.is_some()
@@ -796,7 +796,7 @@ impl Sim {
         self.s.stock[counter].saturating_sub(reserve)
     }
 
-    fn potluck_walk(&mut self, i: Id, to: Id) -> bool {
+    pub(super) fn potluck_walk(&mut self, i: Id, to: Id) -> bool {
         let a = self.get(i);
         if self.walk_estimate(i, a.room, to).is_none() {
             return false;

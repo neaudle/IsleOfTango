@@ -46,6 +46,8 @@ pub(super) fn place(event: &Event) -> usize {
         // A feast cookout is told where it is kept: the Hall yard, or the
         // café it moved into.
         Payload::Potluck { venue, .. } if event.kind != "returned favor" => venue,
+        // A birthday supper is told at its table; a gift shown later, at home.
+        Payload::BirthdayParty { venue, .. } => venue,
         _ => event.room,
     }
 }
@@ -119,6 +121,22 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         let mut chars = caption.chars();
         let first = chars.next().map(|c| c.to_lowercase().collect::<String>());
         return format!("is {}{}", first.unwrap_or_default(), chars.as_str());
+    }
+    if let Some(t) = &frame.birthday
+        && t.venue == pose.room
+        && t.arrived.contains(&who)
+    {
+        let whose = if t.celebrant == who {
+            "their own".to_string()
+        } else {
+            format!("{}'s", d.people[t.celebrant].name)
+        };
+        let table = &d.rooms[pose.room].name;
+        return if t.held {
+            format!("is at {whose} birthday supper at the {table} table")
+        } else {
+            format!("is waiting at the {table} for {whose} birthday supper")
+        };
     }
     if pose.potluck_place.is_some() && frame.potluck_fire == Some(pose.room) {
         return format!(
@@ -241,6 +259,7 @@ fn stories_for(
                 }
             },
             ("potluck", _)
+            | ("birthday", "invited" | "held" | "missed" | "called off" | "remembered")
             | (
                 "visit",
                 "meeting planned" | "departed" | "ferry" | "welcomed" | "rescheduled" | "invited"
@@ -405,7 +424,11 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         );
     }
     match (e.system.as_str(), e.kind.as_str(), peer) {
-        ("potluck" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power", _, _)
+        (
+            "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power",
+            _,
+            _,
+        )
         | ("nature", "observed", _)
         | ("weather", "ferry outlook", _)
         | ("wash house", _, _)

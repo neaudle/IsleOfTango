@@ -955,6 +955,9 @@ pub struct State {
     pub ecology: ecology::Ecology,
     #[serde(default, skip_serializing_if = "potluck::Potlucks::is_empty")]
     pub(super) potluck: potluck::Potlucks,
+    /// Today's birthday supper and the keepsakes given at one; see `birthday`.
+    #[serde(default, skip_serializing_if = "birthday::Birthdays::is_empty")]
+    pub(super) birthdays: birthday::Birthdays,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) visits: BTreeMap<Id, visits::Visit>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

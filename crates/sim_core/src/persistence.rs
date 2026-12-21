@@ -58,6 +58,7 @@ impl Sim {
         s.validate_freight(&agents)?;
         s.validate_parcels(&agents)?;
         s.potluck.validate(&s.data, s.clock.now)?;
+        s.birthdays.validate(&s.data, s.clock.now)?;
         s.validate_visits(&agents)?;
         s.validate_room_claim(&agents)?;
         for (&owner, call) in &s.boat_assists {

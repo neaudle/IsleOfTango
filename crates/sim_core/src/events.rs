@@ -43,6 +43,7 @@ impl Outcome {
             | ("nature", "scarce")
             | ("hunting", "turned back")
             | ("wash house", "soak postponed")
+            | ("birthday", "missed" | "called off")
             | ("roads", "worn") => Outcome::Hindered,
             _ => Outcome::Fine,
         }
@@ -268,6 +269,13 @@ pub enum Payload {
     /// A birthday: how many friends were glad of it.
     Birthday {
         friends: u8,
+    },
+    /// A step in a birthday supper a friend put on for `celebrant` at the
+    /// café table in `venue` (`birthday.rs`): the invitation, each guest who
+    /// came or missed it, the supper itself, and a gift remembered later.
+    BirthdayParty {
+        celebrant: usize,
+        venue: usize,
     },
     /// A resident went to a feast (index into `community::FESTIVALS`).
     Festival {

@@ -80,8 +80,8 @@ impl Sim {
         }
     }
 
-    /// A resident's birthday: friends are glad of the day, and the closest one
-    /// who has a keepsake to spare gives it.
+    /// A resident's birthday: friends are glad of the day, and close friends
+    /// living nearby may make a supper of it.
     fn birthday(&mut self, i: Id, day: u64) {
         let mut friends: Vec<(Id, i32)> = self
             .get(i)
@@ -119,12 +119,10 @@ impl Sim {
             }
             self.remember(j, event, format!("#{i}'s birthday"));
         }
-        let _ = day;
-        for (j, _) in friends {
-            if self.give_keepsake(j, i, event) {
-                break;
-            }
-        }
+        // A gift changes hands only in person: at the supper a close friend
+        // may put on for the evening (`birthday.rs`). Without one, the
+        // birthday stays an ordinary day.
+        self.plan_birthday_supper(i, day, &friends, event);
     }
 
     /// A cold: the island's chill and a seeded chance, so the poorly dressed

@@ -135,6 +135,42 @@ fn winter_trade_history(d: &sim_core::Content, f: &bridge::Frame, i: usize) -> O
     ))
 }
 
+/// The caption over the one whose birthday it is, once they are at the
+/// table: who sat down with them, and who was asked but could not come.
+fn birthday_caption(
+    d: &sim_core::Content,
+    f: &bridge::Frame,
+    i: usize,
+) -> Option<(String, String)> {
+    let t = f.birthday.as_ref()?;
+    if t.celebrant != i || f.poses[i].room != t.venue || !t.arrived.contains(&i) {
+        return None;
+    }
+    let names = |who: &[usize]| {
+        who.iter()
+            .filter(|&&j| j != i)
+            .map(|&j| d.people[j].name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let table = &d.rooms[t.venue].name;
+    let with = names(&t.arrived[..]);
+    let load = match (t.held, with.is_empty()) {
+        (true, false) => format!("Birthday supper with {with}"),
+        (true, true) => "Birthday supper".to_string(),
+        (false, false) => format!("Waiting for a birthday supper with {with}"),
+        (false, true) => format!("Waiting at the {table} for a birthday supper"),
+    };
+    let leg = if !t.missed.is_empty() {
+        format!("Missed it: {}", names(&t.missed[..]))
+    } else if !t.expected.is_empty() {
+        format!("Still to come: {}", names(&t.expected[..]))
+    } else {
+        format!("At the {table} table")
+    };
+    Some((load, leg))
+}
+
 fn harbor_help_caption(
     d: &sim_core::Content,
     f: &bridge::Frame,
@@ -1436,7 +1472,7 @@ pub fn panel(
             .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten())
             .or_else(|| {
                 (!overlays[2] && v.span < 120. && painter.clip_rect().contains(c))
-                    .then(|| harbor_help_caption(d, f, i))
+                    .then(|| harbor_help_caption(d, f, i).or_else(|| birthday_caption(d, f, i)))
                     .flatten()
             })
             .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten());

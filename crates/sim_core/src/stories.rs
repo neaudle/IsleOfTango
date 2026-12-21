@@ -380,6 +380,7 @@ impl Stories {
                 ..
             } => e.id,
             Payload::Potluck { .. } if matches!(e.kind.as_str(), "served" | "postponed") => e.id,
+            Payload::BirthdayParty { .. } if e.kind == "held" => e.id,
             // The first to arrive opens the evening's story; the rest are counted.
             Payload::Festival { .. } => {
                 let seen = self.feasts.entry((e.time / 1440, e.room)).or_default();
@@ -1328,6 +1329,9 @@ impl Stories {
                             clock(e.time)
                         ),
                     )
+                }
+                Payload::BirthdayParty { .. } => {
+                    ("Birthday suppers", 7, format!("On day {day}, {}", e.detail))
                 }
                 Payload::Birthday { friends } => (
                     "Birthdays",
