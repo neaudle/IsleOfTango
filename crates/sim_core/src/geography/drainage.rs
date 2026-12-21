@@ -1,7 +1,10 @@
 //! Regional surface drainage. Surveyed sites remain in their authored positions.
-use super::relief;
+use super::{ground, relief, smooth};
 use crate::{Landmark, Resource, draw};
-use std::{cmp::Reverse, collections::BinaryHeap};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BinaryHeap},
+};
 
 const W: usize = 211;
 const H: usize = 121;
@@ -237,9 +240,101 @@ fn recharge_area(seed: u64) -> Vec<u32> {
     area
 }
 
+// The headwaters and survey bounds of the two basins being incised. Bounds
+// keep a different seed's spill path from cutting into a neighbouring basin.
+const SPILLWAY_BASINS: [(Point, [f64; 4]); 2] = [
+    ((2600., -3000.), [1600., 4100., -7650., -2650.]),
+    ((19600., -2200.), [19450., 22250., -2500., 1700.]),
+];
+const MIN_BED_SLOPE: f64 = 0.0005;
+const BANK_REACH: f64 = 50.;
+
+/// A piecewise linear bed along an existing drainage reach.
+pub struct Spillway {
+    pub a: Point,
+    pub b: Point,
+    heights: Vec<f64>,
+}
+
+impl Spillway {
+    pub fn samples(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        let steps = self.heights.len() - 1;
+        self.heights
+            .iter()
+            .enumerate()
+            .map(move |(k, &height)| (k as f64 / steps as f64, height))
+    }
+
+    pub fn bed(&self, t: f64) -> f64 {
+        let end = self.heights.len() - 1;
+        let k = t.clamp(0., 1.) * end as f64;
+        let i = k as usize;
+        let a = self.heights[i];
+        self.heights
+            .get(i + 1)
+            .map_or(a, |b| a + (b - a) * k.fract())
+    }
+
+    fn project(&self, x: f64, y: f64) -> (f64, f64) {
+        let (dx, dy) = (self.b.0 - self.a.0, self.b.1 - self.a.1);
+        let (x, y) = (x - self.a.0, y - self.a.1);
+        let t = ((x * dx + y * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
+        ((x - dx * t).hypot(y - dy * t), t)
+    }
+}
+
+fn spillways(seed: u64, area: &[u32], downstream: &[usize]) -> BTreeMap<usize, Spillway> {
+    let mut beds = BTreeMap::new();
+    for (head, [left, right, north, south]) in SPILLWAY_BASINS {
+        let start = node_index(head);
+        if area[start] < 28 {
+            continue;
+        }
+        let mut course = vec![start];
+        while let Some(&i) = course.last() {
+            let j = downstream[i];
+            if j == i {
+                break;
+            }
+            let (x, y) = node(j);
+            if !(left..=right).contains(&x) || !(north..=south).contains(&y) {
+                course.clear();
+                break;
+            }
+            course.push(j);
+        }
+
+        let natural = |(x, y)| ground::natural(seed, x, y).min(relief(seed, x, y));
+        let mut last = natural(node(start));
+        for pair in course.windows(2) {
+            let (i, j) = (pair[0], pair[1]);
+            let (a, b) = (node(i), node(j));
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let run = dx.hypot(dy);
+            let steps = (run / 4.).ceil() as usize;
+            let fall = MIN_BED_SLOPE * run / steps as f64;
+            let mut heights = vec![last];
+            for k in 1..=steps {
+                let t = k as f64 / steps as f64;
+                // Carry the previous low point through the next saddle. A
+                // small minimum fall avoids a level reach even in a hollow.
+                last = natural((a.0 + dx * t, a.1 + dy * t)).min(last - fall);
+                heights.push(last);
+            }
+            beds.insert(i, Spillway { a, b, heights });
+        }
+    }
+    beds
+}
+
+fn node_index((x, y): Point) -> usize {
+    ((y + 13000.) / STEP).round() as usize * W + ((x + 11000.) / STEP).round() as usize
+}
+
 pub struct Drainage {
     area: Vec<u32>,
     downstream: Vec<usize>,
+    spillways: BTreeMap<usize, Spillway>,
     pools: Vec<Pool>,
     wet_ground: Vec<usize>,
     recharge_area: std::sync::OnceLock<Vec<u32>>,
@@ -318,8 +413,10 @@ impl Drainage {
             .enumerate()
             .filter_map(|(i, &z)| (z > 0 && flood.level[i] - z >= 150).then_some(i))
             .collect();
+        let spillways = spillways(seed, &area, &flood.downstream);
         Self {
             area,
+            spillways,
             downstream: flood.downstream,
             pools,
             wet_ground,
@@ -335,6 +432,44 @@ impl Drainage {
             let j = self.downstream[i];
             (n >= 20 && i != j).then(|| (node(i), node(j), n))
         })
+    }
+
+    pub fn spillways(&self) -> impl Iterator<Item = &Spillway> {
+        self.spillways.values()
+    }
+
+    pub fn spillway(&self, a: Point) -> Option<&Spillway> {
+        self.spillways.get(&node_index(a)).filter(|bed| bed.a == a)
+    }
+
+    /// Incise the banks around the same bed that supplies the water profile.
+    /// The nearest reach owns the floor at a bend.
+    pub fn spillway_ground(&self, x: f64, y: f64, height: f64) -> f64 {
+        if !SPILLWAY_BASINS
+            .iter()
+            .any(|&(_, [left, right, north, south])| {
+                (left - BANK_REACH..=right + BANK_REACH).contains(&x)
+                    && (north - BANK_REACH..=south + BANK_REACH).contains(&y)
+            })
+        {
+            return height;
+        }
+        let centre = node_index((x, y));
+        let mut nearest = BANK_REACH;
+        let mut floor = height;
+        for row in centre / W - 2..=centre / W + 2 {
+            for col in centre % W - 2..=centre % W + 2 {
+                if let Some(bed) = self.spillways.get(&(row * W + col)) {
+                    let (distance, t) = bed.project(x, y);
+                    if distance < nearest {
+                        nearest = distance;
+                        floor = bed.bed(t);
+                    }
+                }
+            }
+        }
+        let bank = smooth((nearest - 6.) / (BANK_REACH - 6.));
+        height + (floor - height).min(0.) * (1. - bank)
     }
 
     pub fn pools(&self) -> impl Iterator<Item = &Pool> {
@@ -476,14 +611,34 @@ fn target_basins_branch_and_reach_the_sea() {
         assert!(d.area[i] >= 28);
         let mut joined = false;
         let mut count = 0;
+        let mut previous_bed = None;
         while d.downstream[i] != i {
             let j = d.downstream[i];
+            let bed = d.spillway(node(i)).unwrap();
+            assert_eq!(bed.b, node(j));
+            if let Some(previous) = previous_bed {
+                assert_eq!(bed.bed(0.), previous, "bed seams at {:?}", node(i));
+            }
+            let ((x, y), (u, v)) = (bed.a, bed.b);
+            let mut last = f64::INFINITY;
+            for (t, height) in bed.samples() {
+                assert!(height < last, "uphill bed at {:?}", bed.a);
+                let (px, py) = (x + (u - x) * t, y + (v - y) * t);
+                let natural = relief(seed, px, py);
+                assert!(height <= natural + 1e-8, "bed fills at ({px}, {py})");
+                let incised = d.spillway_ground(px, py, natural);
+                assert!(
+                    (incised - height).abs() < 1e-8,
+                    "bed mismatch at ({px}, {py})"
+                );
+                last = height;
+            }
+            previous_bed = Some(bed.bed(1.));
             assert!(
                 d.filled[j] <= d.filled[i],
                 "uphill hydraulic grade at {:?}",
                 node(i)
             );
-            let ((x, y), (u, v)) = (node(i), node(j));
             for t in [0.25, 0.5, 0.75] {
                 assert!(elevation(seed, (x + (u - x) * t, y + (v - y) * t)) <= d.filled[i]);
             }
@@ -493,6 +648,7 @@ fn target_basins_branch_and_reach_the_sea() {
             count += 1;
             assert!(count < W * H, "cycle");
         }
+        assert!(previous_bed.unwrap() <= 0., "bed enters the sea");
         assert!(joined, "trunk has a contributing tributary");
         assert_eq!(i, outlet);
         assert!(elevation(seed, node(i)) <= 0 && start_height > 6000);

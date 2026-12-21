@@ -33,6 +33,17 @@ fn cell(x: f64, y: f64) -> (i64, i64) {
     ((x / BUCKET).floor() as i64, (y / BUCKET).floor() as i64)
 }
 
+/// Natural relief averaged over a small neighbourhood.
+pub(super) fn natural(seed: u64, x: f64, y: f64) -> f64 {
+    let mut sum = 0.;
+    for u in [-1., 0., 1.] {
+        for v in [-1., 0., 1.] {
+            sum += regional_relief(seed, x + u * SMOOTH, y + v * SMOOTH);
+        }
+    }
+    rock_relief(seed, x, y, sum / 9.)
+}
+
 impl Ground {
     pub fn new(seed: u64, d: &Content) -> Self {
         let mut grid: BTreeMap<(i64, i64), Vec<Foundation>> = BTreeMap::new();
@@ -86,15 +97,8 @@ impl Ground {
         best
     }
 
-    /// Natural relief averaged over a small neighbourhood.
     pub fn natural(&self, x: f64, y: f64) -> f64 {
-        let mut sum = 0.;
-        for u in [-1., 0., 1.] {
-            for v in [-1., 0., 1.] {
-                sum += regional_relief(self.seed, x + u * SMOOTH, y + v * SMOOTH);
-            }
-        }
-        rock_relief(self.seed, x, y, sum / 9.)
+        natural(self.seed, x, y)
     }
 
     /// Ground height in metres; negative is below the sea's surface datum.

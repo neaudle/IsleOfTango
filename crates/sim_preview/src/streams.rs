@@ -7,7 +7,7 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::math::DVec2;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use sim_core::geography::Pool;
+use sim_core::geography::{Pool, Spillway};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Drainage cells a channel must gather before it is drawn as a stream.
@@ -34,6 +34,19 @@ pub fn course(a: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
         0.
     };
     (a.0 + dx * t + nx * off, a.1 + dz * t + nz * off)
+}
+
+/// Use the same row for the water ribbon and the terrain clearance beneath it.
+pub(crate) fn spillway_row(bed: &Spillway, t: f64, height: f64) -> [[f64; 3]; 2] {
+    let (dx, dz) = (bed.b.0 - bed.a.0, bed.b.1 - bed.a.1);
+    let side = 3.5 / dx.hypot(dz);
+    [-side, side].map(|offset| {
+        [
+            bed.a.0 + dx * t - dz * offset,
+            height + 0.35,
+            bed.a.1 + dz * t + dx * offset,
+        ]
+    })
 }
 
 /// Ribbon vertices and triangles being gathered for one mesh.
@@ -238,6 +251,7 @@ pub fn build(
         .channels()
         .filter(|&((x, y), (u, w), cells)| {
             cells >= MIN_CELLS
+                && feed.view.drainage.spillway((x, y)).is_none()
                 && !burn.carries(x, y)
                 && !flooded(x, y)
                 && !flooded(u, w)
@@ -278,6 +292,16 @@ pub fn build(
     let low = |x: f64, z: f64| surface(x, z).min(drawn.height(x, z));
     for ((x, y), (u, w), cells) in feed.view.drainage.channels() {
         if cells < MIN_CELLS {
+            continue;
+        }
+        if let Some(spillway) = feed.view.drainage.spillway((x, y)) {
+            water.lay_rows(
+                spillway.a,
+                spillway.b,
+                spillway
+                    .samples()
+                    .map(|(t, h)| (t, Some(spillway_row(spillway, t, h)))),
+            );
             continue;
         }
         // Only the land part: skip channels that start and end in the sea.

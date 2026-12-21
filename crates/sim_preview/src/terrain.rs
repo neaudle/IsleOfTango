@@ -16,6 +16,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use rayon::prelude::*;
 use sim_core::geography::{Drainage, ground::Ground as KernelGround};
+use std::sync::Arc;
 
 /// Metres one repeat of the ground detail texture covers.
 const TILE: f32 = 48.;
@@ -167,11 +168,13 @@ fn smooth(a: f64, b: f64, x: f64) -> f64 {
 pub struct Surface {
     pub kernel: KernelGround,
     pub reach_burn: Catchment,
+    drainage: Arc<Drainage>,
 }
 
 impl Surface {
-    pub fn new(seed: u64, data: &sim_core::Content, drainage: &Drainage) -> Self {
+    pub fn new(seed: u64, data: &sim_core::Content, drainage: &Arc<Drainage>) -> Self {
         Self {
+            drainage: drainage.clone(),
             kernel: KernelGround::new(seed, data),
             reach_burn: Catchment::new(drainage, REACH_BURN),
         }
@@ -314,6 +317,15 @@ fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec
 /// The one surface everything on the island stands on: the kernel's ground
 /// plus the preview's fine relief. The piers build over it, not through it.
 pub fn surface(g: &Surface, x: f64, z: f64) -> f64 {
+    let h = ungraded_surface(g, x, z);
+    let bed = g.drainage.spillway_ground(x, z, h);
+    if bed < h && g.kernel.gap(x, z) < 45. {
+        return h;
+    }
+    bed
+}
+
+fn ungraded_surface(g: &Surface, x: f64, z: f64) -> f64 {
     let h = g.kernel.height(x, z);
     if h < 3. {
         return h;
@@ -1391,6 +1403,34 @@ fn fit_foundations(data: &sim_core::Content, heights: &mut [f64], nx: usize) {
     }
 }
 
+/// A narrow bed can pass between all three corners of a coarse triangle.
+/// Lower the triangle just enough to clear the graded water at those rows.
+fn fit_spillways(drainage: &Drainage, heights: &mut [f64], gaps: &[f64], columns: usize) {
+    for bed in drainage.spillways() {
+        for (t, height) in bed.samples() {
+            let [a, b] = crate::streams::spillway_row(bed, t, height);
+            let centre = [(a[0] + b[0]) / 2., a[1], (a[2] + b[2]) / 2.];
+            for [x, water, z] in [a, centre, b] {
+                let (corners, weights) = ground_triangle(columns, heights.len(), x, z);
+                if corners.into_iter().any(|i| gaps[i] < 45.) {
+                    continue;
+                }
+                let ground: f64 = corners
+                    .into_iter()
+                    .zip(weights)
+                    .map(|(i, w)| heights[i] * w)
+                    .sum();
+                let excess = ground - water + 0.25;
+                if excess > 0. {
+                    for i in corners {
+                        heights[i] -= excess;
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -1405,6 +1445,7 @@ pub fn build(
     );
     let (mut heights, gaps) = sample_rows(ground, nx, ny);
     fit_foundations(&feed.data, &mut heights, nx);
+    fit_spillways(&ground.drainage, &mut heights, &gaps, nx);
     let cuts = patches_with_edges(ground, |i, j| heights[j * nx + i]);
     let holes: Vec<(usize, usize, usize, usize)> =
         cuts.iter().map(|p| (p.i0, p.i1, p.j0, p.j1)).collect();
@@ -1565,24 +1606,33 @@ pub struct HillsideGround {
     columns: usize,
 }
 
+fn ground_triangle(columns: usize, len: usize, x: f64, z: f64) -> ([usize; 3], [f64; 3]) {
+    let rows = len / columns;
+    let (fx, fz) = (
+        ((x - X0) / CELL).clamp(0., (columns - 1) as f64 - 1e-9),
+        ((z - Y0) / CELL).clamp(0., (rows - 1) as f64 - 1e-9),
+    );
+    let (i, j) = (fx as usize, fz as usize);
+    let (x, z) = (fx - i as f64, fz - j as f64);
+    let a = j * columns + i;
+    let (b, c) = (a + 1, a + columns);
+    if x + z > 1. {
+        ([c + 1, c, b], [x + z - 1., 1. - x, 1. - z])
+    } else {
+        ([a, b, c], [1. - x - z, x, z])
+    }
+}
+
 impl HillsideGround {
     /// Height of the drawn coarse mesh at a point: the plane of the terrain
     /// triangle over it, which between vertices differs from `surface`.
     pub fn height(&self, x: f64, z: f64) -> f64 {
-        let rows = self.heights.len() / self.columns;
-        let (fx, fz) = (
-            ((x - X0) / CELL).clamp(0., (self.columns - 1) as f64 - 1e-9),
-            ((z - Y0) / CELL).clamp(0., (rows - 1) as f64 - 1e-9),
-        );
-        let (i, j) = (fx as usize, fz as usize);
-        let (x, z) = (fx - i as f64, fz - j as f64);
-        let [ha, hb, hc, hd] = [0, 1, self.columns, self.columns + 1]
-            .map(|offset| self.heights[j * self.columns + i + offset]);
-        if x + z > 1. {
-            hd + (hc - hd) * (1. - x) + (hb - hd) * (1. - z)
-        } else {
-            ha + (hb - ha) * x + (hc - ha) * z
-        }
+        let (corners, weights) = ground_triangle(self.columns, self.heights.len(), x, z);
+        corners
+            .into_iter()
+            .zip(weights)
+            .map(|(i, w)| self.heights[i] * w)
+            .sum()
     }
 
     /// Cut the polygon at the terrain triangle boundaries before projecting
@@ -1764,7 +1814,9 @@ const CLASSES: [(sim_core::geography::network::Class, f64, u32); 3] = {
 /// Lay a densified route on the ground and precompute, for every point, what a
 /// ribbon of any width needs. This is the only place the relief is sampled.
 fn lay_route(dense: &[[f64; 3]], ground: &Surface) -> Vec<Pt> {
-    lay_with(dense, &|x, z| surface(ground, x, z))
+    // Keep the road deck at its existing grade where an incised stream
+    // passes below it.
+    lay_with(dense, &|x, z| ungraded_surface(ground, x, z))
 }
 
 fn lay_with(dense: &[[f64; 3]], surface: &dyn Fn(f64, f64) -> f64) -> Vec<Pt> {
