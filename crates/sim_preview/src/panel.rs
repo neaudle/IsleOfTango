@@ -1028,6 +1028,23 @@ pub fn panel(
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
+    if !v.quiet_ui && v.span < 200. {
+        for (point, names) in services::rider_labels(&feed) {
+            if let Some(at) = project(point) {
+                label(&painter, at, &names, C::WHITE);
+            }
+        }
+        for (figure, transform, visibility) in &figures {
+            let i = figure.0;
+            if *visibility != Visibility::Hidden
+                && feed.service_arrivals.contains_key(&i)
+                && services::rider_pose(&feed, i).is_none()
+                && let Some(at) = project(transform.translation() + Vec3::Y * 3.)
+            {
+                label(&painter, at, &d.people[i].name, C::WHITE);
+            }
+        }
+    }
     if v.span < 650. {
         for (figure, transform, visibility) in &figures {
             if *visibility != Visibility::Hidden

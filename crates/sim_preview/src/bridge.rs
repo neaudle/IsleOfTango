@@ -1126,6 +1126,7 @@ pub struct Feed {
     pub ground: crate::terrain::Surface,
     pub view: Arc<Frame>,
     pub fleet: crate::ferry::Fleet,
+    pub service_arrivals: std::collections::HashMap<Id, crate::services::Arrival>,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<PublishedFrame>>,
     pub probe: Arc<BridgeProbe>,
@@ -1141,7 +1142,14 @@ impl Feed {
         // Keep the old frame and try again on the next draw.
         if let Ok(published) = self.latest.try_lock() {
             took = !Arc::ptr_eq(&self.view, &published.0);
-            (self.view, self.data) = published.clone();
+            let (view, data) = published.clone();
+            drop(published);
+            if took {
+                let mut arrivals = std::mem::take(&mut self.service_arrivals);
+                crate::services::arrivals(self, &view, &mut arrivals);
+                self.service_arrivals = arrivals;
+            }
+            (self.view, self.data) = (view, data);
         }
         self.fleet.refresh(&self.data, &self.view);
         self.refresh_cost = (start.elapsed(), took);
@@ -1306,6 +1314,7 @@ impl Feed {
             input,
             latest,
             probe,
+            service_arrivals: Default::default(),
             refresh_cost: (Duration::ZERO, false),
         }
     }

@@ -2952,6 +2952,26 @@ fn ground_walker(feed: &Feed, mut at: Vec3) -> Vec3 {
 }
 
 fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
+    if let Some(pose) = services::rider_pose(feed, i) {
+        return pose;
+    }
+    let (at, heading, walking) = sample_resident_pose(feed, i);
+    if let Some(arrival) = feed.service_arrivals.get(&i) {
+        let t = ((feed.view.visual_time() - arrival.minute as f64) / 2.).clamp(0., 1.) as f32;
+        let direction = at - arrival.curb;
+        if direction.length_squared() > 0.01 && t < 1. {
+            let point = arrival.curb.lerp(at, t);
+            return (
+                ground_walker(feed, point),
+                Some(f64::from(direction.z.atan2(direction.x))),
+                true,
+            );
+        }
+    }
+    (at, heading, walking)
+}
+
+fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
@@ -3022,10 +3042,7 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (spot, Some(angle as f64), false);
     }
     if a.act == Act::Travel {
-        if let Some(ride) = freight::ride_pose(feed, i)
-            .or_else(|| services::ride_pose(feed, i))
-            .or_else(|| feed.fleet.pose(d, i))
-        {
+        if let Some(ride) = freight::ride_pose(feed, i).or_else(|| feed.fleet.pose(d, i)) {
             return ride;
         }
         let leg = d.travel_leg(a.room, a.target, a.crossing);

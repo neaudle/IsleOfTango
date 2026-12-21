@@ -201,19 +201,64 @@ fn moving(feed: &Feed, v: &ServiceVehicle) -> Option<f64> {
     (a.act == sim_core::Act::Travel && a.target == to).then(|| progress(&feed.view, a))
 }
 
+/// Reserve a short part of the real leg for the curb handoff.
+fn curb_fraction(feed: &Feed, v: &ServiceVehicle, to: Id) -> (f64, f64) {
+    let driver = &feed.view.poses[v.driver.expect("moving service has a driver")];
+    let window = (2. / (driver.end - driver.start).max(1) as f64).min(0.25);
+    // Through riders stay in their seats when the shuttle starts its next leg.
+    let board =
+        if (v.role != ServiceRole::Shuttle || v.from == v.at) && v.riders.iter().any(|r| r.2) {
+            window
+        } else {
+            0.
+        };
+    let exit = if v.riders.iter().any(|r| r.2 && gets_off(v, r.1, to)) {
+        window
+    } else {
+        0.
+    };
+    (board, exit)
+}
+
+fn gets_off(v: &ServiceVehicle, alight: Id, to: Id) -> bool {
+    alight == to || (v.role == ServiceRole::Care && v.goal == Some(to))
+}
+
+fn parked(feed: &Feed, role: ServiceRole, from: Id, at: Id) -> (Vec3, f64) {
+    if from != at {
+        let (point, heading) = leg_pose(feed, from, at, reach(feed, at));
+        return (ground(feed, point + side(heading) * offset(role)), heading);
+    }
+    let point = center(&feed.data.rooms[at]) + side(0.) * offset(role) + Vec3::new(6., 0., 6.);
+    (ground(feed, point), 0.)
+}
+
 /// Where a vehicle stands and which way it faces.
 fn pose(feed: &Feed, v: &ServiceVehicle) -> (Vec3, f64) {
+    let start = parked(feed, v.role, v.from, v.at);
     if let (Some(to), Some(f)) = (v.moving_to, moving(feed, v)) {
-        return leg_pose(feed, v.at, to, f.min(reach(feed, to)));
+        if v.role == ServiceRole::Works {
+            return leg_pose(feed, v.at, to, f.min(reach(feed, to)));
+        }
+        let (board, exit) = curb_fraction(feed, v, to);
+        let t = ((f - board) / (1. - board - exit)).clamp(0., 1.);
+        let end = parked(feed, v.role, v.at, to);
+        if board > 0. && t == 0. {
+            return start;
+        }
+        if exit > 0. && t == 1. {
+            return end;
+        }
+        let (at, heading) = leg_pose(feed, v.at, to, t * reach(feed, to));
+        // Blend the parked bay into the road over the ends of the drive.
+        let (road_start, _) = leg_pose(feed, v.at, to, 0.);
+        let (road_end, _) = leg_pose(feed, v.at, to, reach(feed, to));
+        let at = at
+            + (start.0 - road_start) * (1. - 10. * t).max(0.) as f32
+            + (end.0 - road_end) * (10. * t - 9.).max(0.) as f32;
+        return (ground(feed, at), heading);
     }
-    if v.from != v.at {
-        let (at, heading) = leg_pose(feed, v.from, v.at, reach(feed, v.at));
-        return (at + side(heading) * offset(v.role), heading);
-    }
-    // Parked at its base, each in its own bay.
-    let (mut at, heading) = (ground(feed, center(&feed.data.rooms[v.at])), 0.);
-    at += side(heading) * offset(v.role) + Vec3::new(6., 0., 6.);
-    (at, heading)
+    start
 }
 
 fn side(heading: f64) -> Vec3 {
@@ -228,22 +273,141 @@ fn offset(role: ServiceRole) -> f32 {
     }
 }
 
-/// Whether this resident is riding a service vehicle now, hidden in its seat.
-pub(crate) fn riding(feed: &Feed, i: Id) -> bool {
-    feed.view
-        .services
-        .iter()
-        .any(|v| moving(feed, v).is_some() && v.on_board().any(|j| j == i))
+/// The ground track beside the passenger door, in the vehicle's local frame.
+fn curb_pose(feed: &Feed, v: &ServiceVehicle, slot: usize, step: f32) -> Vec3 {
+    curb_at(feed, v.role, pose(feed, v), slot, step)
 }
 
-pub(crate) fn ride_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bool)> {
-    let v = feed
-        .view
-        .services
-        .iter()
-        .find(|v| moving(feed, v).is_some() && v.on_board().any(|j| j == i))?;
-    let (at, heading) = pose(feed, v);
-    Some((at, Some(heading), false))
+fn curb_at(
+    feed: &Feed,
+    role: ServiceRole,
+    (at, heading): (Vec3, f64),
+    slot: usize,
+    step: f32,
+) -> Vec3 {
+    let forward = Vec3::new(heading.cos() as f32, 0., heading.sin() as f32);
+    let depth = if role == ServiceRole::Care { 0.2 } else { 0.7 };
+    let queue = slot as f32 * 0.85;
+    ground(
+        feed,
+        at - side(heading) * (1.15 + step * 1.8) + forward * (depth - (0.55 + 0.45 * step) * queue),
+    )
+}
+
+pub(crate) struct Arrival {
+    pub room: Id,
+    pub minute: u64,
+    pub curb: Vec3,
+}
+
+/// Carry the curb position over the snapshot where the simulation hands the
+/// rider back to their own activity, including the care van's visit hold.
+pub(crate) fn arrivals(
+    feed: &Feed,
+    next: &Frame,
+    arrivals: &mut std::collections::HashMap<Id, Arrival>,
+) {
+    arrivals.retain(|&i, a| {
+        next.minute >= a.minute && next.minute < a.minute + 2 && next.poses[i].room == a.room
+    });
+    for v in &feed.view.services {
+        let (Some(to), Some(driver)) = (v.moving_to, v.driver) else {
+            continue;
+        };
+        let minute = feed.view.poses[driver].end;
+        if next.minute < minute || next.minute >= minute + 2 {
+            continue;
+        }
+        let end = parked(feed, v.role, v.at, to);
+        for (slot, &(i, alight, aboard)) in v.riders.iter().enumerate() {
+            if aboard && next.poses[i].room == to && gets_off(v, alight, to) {
+                arrivals.insert(
+                    i,
+                    Arrival {
+                        room: to,
+                        minute,
+                        curb: curb_at(feed, v.role, end, slot, 1.),
+                    },
+                );
+            }
+        }
+    }
+}
+
+pub(crate) fn rider_labels(feed: &Feed) -> impl Iterator<Item = (Vec3, String)> + '_ {
+    feed.view.services.iter().filter_map(|v| {
+        let mut at = None;
+        let mut names = Vec::new();
+        for &(i, _, _) in &v.riders {
+            if let Some((point, _, _)) = rider_pose(feed, i) {
+                at.get_or_insert(point);
+                names.push(feed.data.people[i].name.as_str());
+            }
+        }
+        at.map(|point| (point + Vec3::Y * 3., names.join(" · ")))
+    })
+}
+
+/// Same occupancy decision for the resident figure and the head in the window.
+fn seated(feed: &Feed, v: &ServiceVehicle, i: Id) -> bool {
+    let Some(f) = moving(feed, v) else {
+        return false;
+    };
+    if v.driver == Some(i) || v.crew.contains(&i) {
+        return true;
+    }
+    let Some(&(_, alight, true)) = v.riders.iter().find(|r| r.0 == i) else {
+        return false;
+    };
+    let to = v.moving_to.expect("moving service has a destination");
+    let (board, exit) = curb_fraction(feed, v, to);
+    f >= board && (!gets_off(v, alight, to) || exit == 0. || f < 1. - exit)
+}
+
+pub(crate) fn riding(feed: &Feed, i: Id) -> bool {
+    feed.view.services.iter().any(|v| seated(feed, v, i))
+}
+
+pub(crate) fn rider_pose(feed: &Feed, i: Id) -> Option<(Vec3, Option<f64>, bool)> {
+    let a = &feed.view.poses[i];
+    for v in &feed.view.services {
+        let (_, alight, aboard) = match v.riders.iter().find(|r| r.0 == i) {
+            Some(&rider) => rider,
+            None if seated(feed, v, i) => {
+                let (at, heading) = pose(feed, v);
+                return Some((at, Some(heading), false));
+            }
+            None => continue,
+        };
+        let slot = v.riders.iter().position(|r| r.0 == i)?;
+        let (at, heading) = pose(feed, v);
+        if let (true, Some(to), Some(f)) = (aboard, v.moving_to, moving(feed, v)) {
+            let (board, exit) = curb_fraction(feed, v, to);
+            let (step, direction) = if f < board {
+                (1. - f / board, 1.)
+            } else if exit > 0. && gets_off(v, alight, to) && f >= 1. - exit {
+                ((f - (1. - exit)) / exit, -1.)
+            } else {
+                let seat = v.on_board().position(|j| j == i)?;
+                let &(x, y, z) = seats(v.role).get(seat)?;
+                let forward = Vec3::new(heading.cos() as f32, 0., heading.sin() as f32);
+                return Some((
+                    at - side(heading) * x + forward * z + Vec3::Y * y,
+                    Some(heading),
+                    false,
+                ));
+            };
+            return Some((
+                curb_pose(feed, v, slot, step as f32),
+                Some(heading + direction * std::f64::consts::FRAC_PI_2),
+                true,
+            ));
+        }
+        if !aboard && v.moving_to.is_none() && a.room == v.at && a.act == sim_core::Act::Wait {
+            return Some((curb_pose(feed, v, slot, 1.), Some(heading), false));
+        }
+    }
+    None
 }
 
 // Only light the shuttle for a real upcoming departure with someone waiting.
@@ -290,16 +454,10 @@ pub(crate) fn update(
         transform.translation = at + Vec3::Y * 0.01;
         transform.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
         *visible = Visibility::Inherited;
-        // Heads show for everyone aboard while it drives, and for the crew or
-        // riders sitting in it while it waits.
-        let shown = if moving(&feed, v).is_some() {
-            v.on_board().count()
-        } else {
-            0
-        };
+        let occupants: Vec<_> = v.on_board().collect();
         for child in children.iter() {
             if let Ok((seat, mut seen)) = seats.get_mut(child) {
-                *seen = if seat.0 < shown {
+                *seen = if occupants.get(seat.0).is_some_and(|&i| seated(&feed, v, i)) {
                     Visibility::Inherited
                 } else {
                     Visibility::Hidden
