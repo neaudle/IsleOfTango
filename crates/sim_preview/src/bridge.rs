@@ -165,6 +165,8 @@ pub struct Frame {
     /// The relay yard's cable stand and the cooperative's net loft.
     pub workbenches: Vec<crate::workbenches::Bench>,
     pub events: Vec<Event>,
+    pub lost_story_events: Vec<Event>,
+    lost_story_id: Option<u64>,
     pub exercise_history: Vec<Event>,
     pub boat_assists: Vec<sim_core::BoatAssist>,
     pub workshop_news: Option<sim_core::Moment>,
@@ -801,6 +803,49 @@ impl Frame {
             workbenches,
             events,
             boat_assists: s.state().boat_assists.values().cloned().collect(),
+            // The newest ordinary events can churn between frames at Max. Recover stages by exact ID
+            // from the kernel's own retained event log, without copying or scanning its full history.
+            lost_story_id: s
+                .lost_find()
+                .and_then(|story| story.events.first().copied()),
+            lost_story_events: s.lost_find().map_or_else(Vec::new, |story| {
+                let events = &s.state().events;
+                let mut beats: Vec<_> = story
+                    .events
+                    .iter()
+                    .rev()
+                    .take(24)
+                    .filter_map(|id| {
+                        events
+                            .binary_search_by_key(id, |event| event.id)
+                            .ok()
+                            .map(|index| events[index].clone())
+                    })
+                    .collect();
+                // The landed follow-up logs its choice and outcome separately from LostFind.
+                let start = events.partition_point(|event| event.id <= story.last);
+                beats.extend(
+                    events
+                        .iter()
+                        .skip(start)
+                        .filter(|event| match &event.payload {
+                            sim_core::Payload::Decision(plan)
+                                if plan
+                                    .why
+                                    .as_ref()
+                                    .is_some_and(|why| why.provider == "thank a finder") =>
+                            {
+                                event.parents.contains(&story.last)
+                            }
+                            sim_core::Payload::ReturnThanks { origin, .. } => *origin == story.last,
+                            _ => false,
+                        })
+                        .cloned(),
+                );
+                beats.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
+                beats.truncate(24);
+                beats
+            }),
             workshop_news: s
                 .state()
                 .history
@@ -993,6 +1038,20 @@ impl Frame {
             }),
         }
     }
+    fn retain_lost_story(&mut self, prior: &Self) {
+        if self.lost_story_id.is_none() || self.lost_story_id != prior.lost_story_id {
+            return;
+        }
+        for event in &prior.lost_story_events {
+            if !self.lost_story_events.iter().any(|e| e.id == event.id) {
+                self.lost_story_events.push(event.clone());
+            }
+        }
+        self.lost_story_events
+            .sort_unstable_by_key(|e| std::cmp::Reverse(e.id));
+        self.lost_story_events.truncate(24);
+    }
+
     pub fn visual_time(&self) -> f64 {
         let dt = if self.speed == u32::MAX {
             0.
@@ -1138,6 +1197,7 @@ impl Feed {
                     f.achieved = if speed == 0 { 0. } else { achieved };
                     f.cost = cost;
                     if let Ok(mut out) = output.try_lock() {
+                        f.retain_lost_story(&out.0);
                         retry = false;
                         let current = &sim.state().data;
                         if live_data

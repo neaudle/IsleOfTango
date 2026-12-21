@@ -274,7 +274,7 @@ fn stories_for(
             ("parcel", "round") => Highlights,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
-                | "wastewater",
+                | "wastewater" | "lost",
                 _,
             )
             | ("nature", "observed") => Highlights,

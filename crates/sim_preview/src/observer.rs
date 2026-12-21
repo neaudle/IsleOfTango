@@ -21,6 +21,7 @@ pub(crate) mod power_story;
 mod road_story;
 mod salt_story;
 mod shot;
+mod thread;
 pub(crate) mod watch_now;
 mod watchlist;
 
@@ -44,6 +45,9 @@ pub struct Watch {
     pub auto: bool,
     pub pip: bool,
     news_filter: Option<news::Section>,
+    story_thread: Option<thread::StoryThread>,
+    show_thread_top: bool,
+    thread_seen: u64,
     director: director::Director,
     last_headline: Option<(u64, String)>,
     /// The headline the viewer last chose to see, and from which side, so the
@@ -590,6 +594,13 @@ pub fn ui(
     }
     watchlist::window(ctx, &feed, v, &mut watch);
     watch.chronicle.window(ctx, &feed, v);
+    if watch.thread_seen != f.total {
+        watch.thread_seen = f.total;
+        if let Some(story) = &mut watch.story_thread {
+            story.update(f.events.iter().chain(&f.lost_story_events));
+        }
+    }
+
     let mut open = watch.news;
     egui::Window::new("Village news")
         .open(&mut open)
@@ -719,11 +730,65 @@ pub fn ui(
             let screen_bottom = ctx.content_rect().bottom() - 16.;
             let visible_height = (screen_bottom - ui.cursor().top() - 12.).max(0.);
             let list_height = ui.available_height().min(visible_height).min(520.);
-            egui::ScrollArea::vertical()
+            let mut scroll = egui::ScrollArea::vertical()
                 .id_salt(("news-feed-section", page))
                 .max_height(list_height)
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-                .show(ui, |ui| {
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
+            if std::mem::take(&mut watch.show_thread_top) {
+                scroll = scroll.vertical_scroll_offset(0.);
+            }
+            scroll.show(ui, |ui| {
+                if let Some(last) = f.lost_story_events.first()
+                    && ui.small_button("Read latest lost & found story").clicked()
+                {
+                    let mut story = thread::StoryThread::new(last);
+                    story.update(f.events.iter().chain(&f.lost_story_events));
+                    watch.story_thread = Some(story);
+                }
+                if let Some(story) = &watch.story_thread {
+                    let mut destination = None;
+                    let close = ui
+                        .horizontal(|ui| {
+                            ui.strong("Story thread");
+                            ui.small_button("Close thread").clicked()
+                        })
+                        .inner;
+                    ui.weak("Recorded events only. Follow a person or revisit where it happened.");
+                    for e in story.steps() {
+                        let j = news::place(e);
+                        ui.label(format!(
+                            "Day {} · {} · {}",
+                            e.time / 1440 + 1,
+                            clock(e.time),
+                            thread::phase(e)
+                        ));
+                        ui.label(thread::sentence(d, e));
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .link(format!("Follow {}", d.people[e.actor].name))
+                                .clicked()
+                            {
+                                destination = Some(Destination::Follow(e.actor, None));
+                            }
+                            if let Some(peer) = e.peer.filter(|&p| p != e.actor)
+                                && ui.link(format!("Follow {}", d.people[peer].name)).clicked()
+                            {
+                                destination = Some(Destination::Follow(peer, None));
+                            }
+                            if ui.link(format!("Go to {}", d.rooms[j].name)).clicked() {
+                                destination = Some(Destination::Room(j, 40.));
+                            }
+                        });
+                        ui.add_space(4.);
+                    }
+                    if let Some(destination) = destination {
+                        navigation::go(v, &feed, &mut watch, destination, Source::Scene);
+                    }
+                    if close {
+                        watch.story_thread = None;
+                    }
+                    ui.separator();
+                }
                     if let Some(moment) = &f.workshop_news
                         && matches!(watch.news_filter, None | Some(Section::Highlights))
                         && !f.events.iter().any(|e| e.id == moment.event)
@@ -853,6 +918,17 @@ pub fn ui(
                                 Source::Scene,
                             );
                         }
+                    if thread::can_open(e)
+                        && ui
+                            .small_button("Read the thread")
+                            .on_hover_text("Pin the events behind this story")
+                            .clicked()
+                    {
+                        let mut story = thread::StoryThread::new(e);
+                        story.update(f.events.iter().chain(&f.lost_story_events));
+                        watch.story_thread = Some(story);
+                        watch.show_thread_top = true;
+                    }
                         ui.add_space(3.);
                     }
                     if previous.is_none() && !incident_shown {
