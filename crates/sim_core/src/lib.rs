@@ -57,6 +57,7 @@ mod sky;
 mod social;
 mod state;
 pub mod stories;
+mod storm_damage;
 pub mod storms;
 mod supply;
 pub use supply::{
@@ -310,6 +311,7 @@ impl Sim {
                 .min(stall)
                 .min(self.power_deadline())
                 .min(self.wastewater_deadline())
+                .min(self.storm_strike_deadline())
                 .min(crop_tick);
             let batch = self.s.clock.next_batch(
                 deadline
@@ -320,6 +322,7 @@ impl Sim {
             if self.s.clock.now == crop_tick {
                 self.update_crops();
             }
+            self.storm_strike();
             self.update_table_game();
             self.update_field_game();
             self.update_range();

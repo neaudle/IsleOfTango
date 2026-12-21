@@ -134,7 +134,7 @@ impl Sim {
                     }
                     (home, None, if up.gutter.damp_entry() { 310 } else { 210 })
                 }
-                "ease-door" | "tar-roof" | "patch-roof" => {
+                "ease-door" | "tar-roof" | "patch-roof" | "reroof" => {
                     let Some(site) = self.care_site(&c.kind) else {
                         continue;
                     };
@@ -239,7 +239,11 @@ impl Sim {
                             continue;
                         }
                         let price = self.price_of(first);
-                        if a.money < price || (list.len() < 2 && a.lacks.is_none()) {
+                        // Parts for a repair the household or crew is wanted
+                        // for are worth a trip on their own.
+                        let repair_parts = !self.care_shortfall(i).is_empty();
+                        if a.money < price || (list.len() < 2 && a.lacks.is_none() && !repair_parts)
+                        {
                             continue;
                         }
                         // A resident with a neighbour who has it to lend would
@@ -250,7 +254,11 @@ impl Sim {
                         {
                             continue;
                         }
-                        (room, None, 25 + 10 * list.len().min(5) as i32)
+                        (
+                            room,
+                            None,
+                            25 + 10 * list.len().min(5) as i32 + if repair_parts { 150 } else { 0 },
+                        )
                     }
                 }
                 "borrow" => {
@@ -277,7 +285,11 @@ impl Sim {
                 }
                 _ => continue,
             };
-            if need <= 0 || data.route_for(i, a.room, room).is_none() {
+            // Nothing gets done in a front room with the sky for a roof.
+            if need <= 0
+                || data.route_for(i, a.room, room).is_none()
+                || (room == home && self.front_room_lost(home))
+            {
                 continue;
             }
             let walk = if a.room == room {

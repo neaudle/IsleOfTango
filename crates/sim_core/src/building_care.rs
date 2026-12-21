@@ -31,7 +31,7 @@ pub const ROOF_LEAK: u16 = 4;
 const CARE_KINDS: [&str; 3] = ["ease-door", "tar-roof", "patch-roof"];
 
 pub(crate) fn is_care(kind: &str) -> bool {
-    CARE_KINDS.contains(&kind)
+    CARE_KINDS.contains(&kind) || kind == crate::storm_damage::REROOF
 }
 
 impl Fixture {
@@ -60,6 +60,9 @@ impl Sim {
     /// Where a resident goes to do a care chore: the house itself, or the
     /// street outside it for a tradesperson working on the roof.
     pub(crate) fn care_site(&self, kind: &str) -> Option<Id> {
+        if kind == crate::storm_damage::REROOF {
+            return self.reroof_house().map(|h| self.s.data.rooms[h].parent);
+        }
         let room = self.care_room()?;
         Some(if kind == "patch-roof" {
             self.s.data.rooms[room].parent
@@ -188,20 +191,24 @@ impl Sim {
     /// Whether this resident has this care chore to do now, and nobody else
     /// is already at it.
     pub(crate) fn care_wanted(&self, i: Id, kind: &str) -> bool {
-        let Some(room) = self.care_room() else {
-            return false;
-        };
-        let up = self.upkeep(room);
         let p = &self.s.data.people[i];
-        let wanted = match kind {
-            "ease-door" => p.home == room && (up.door.door_drags() || up.door.broken()),
-            "tar-roof" => p.home == room && up.roof.roof_loose(),
-            "patch-roof" => {
-                up.roof.broken()
-                    && up.roof.report.is_some()
-                    && self.s.data.rooms[p.job].key == "reach-workshop"
+        let wanted = if kind == crate::storm_damage::REROOF {
+            self.reroof_house().is_some_and(|h| self.reroof_crew(i, h))
+        } else {
+            let Some(room) = self.care_room() else {
+                return false;
+            };
+            let up = self.upkeep(room);
+            match kind {
+                "ease-door" => p.home == room && (up.door.door_drags() || up.door.broken()),
+                "tar-roof" => p.home == room && up.roof.roof_loose(),
+                "patch-roof" => {
+                    up.roof.broken()
+                        && up.roof.report.is_some()
+                        && self.s.data.rooms[p.job].key == "reach-workshop"
+                }
+                _ => false,
             }
-            _ => false,
         };
         wanted
             && !self.active_residents().any(|q| {
@@ -216,6 +223,10 @@ impl Sim {
     /// How much a care chore is worth to the planner: a fault already in the
     /// way of daily life comes before routine care.
     pub(crate) fn care_need(&self, kind: &str) -> i32 {
+        // A household shut out of its own front room comes first of all.
+        if kind == crate::storm_damage::REROOF {
+            return 320;
+        }
         let Some(room) = self.care_room() else {
             return 0;
         };
@@ -231,6 +242,9 @@ impl Sim {
 
     /// The report a care chore answers, to link the work to its cause.
     pub(crate) fn care_report(&self, kind: &str) -> Option<u64> {
+        if kind == crate::storm_damage::REROOF {
+            return self.upkeep(self.reroof_house()?).storm.report;
+        }
         let up = self.upkeep(self.care_room()?);
         match kind {
             "ease-door" => up.door.report,
@@ -241,6 +255,9 @@ impl Sim {
 
     /// Settle finished care work and say what it changed.
     pub(crate) fn settle_care(&mut self, kind: &str) -> String {
+        if kind == crate::storm_damage::REROOF {
+            return self.settle_reroof();
+        }
         let Some(room) = self.care_room() else {
             return String::new();
         };

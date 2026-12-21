@@ -81,6 +81,7 @@ impl Provider for Body {
             // A stuck front door is not worth fighting for a meal between things.
             let home = (a.room != p.home
                 && !sim.door_stuck(p.home)
+                && !sim.front_room_lost(p.home)
                 && sim.s.data.route_for(cx.i, a.room, p.home).is_some())
             .then(|| sim.larder_meal_for(cx.i, p.home))
             .flatten()
@@ -129,6 +130,21 @@ impl Provider for Repose {
         let a = cx.a;
         // Out and about with a stuck front door, a rest at home waits.
         if a.room != cx.p.home && sim.door_stuck(cx.p.home) && a.fatigue < 600 {
+            return;
+        }
+        // With the front-room roof gone, the household sits out its at-home
+        // hours at the town's gathering room until the crew has been.
+        if sim.front_room_lost(cx.p.home)
+            && !cx.bedtime
+            && let Some(refuge) = sim.storm_refuge(cx.p.home)
+        {
+            out.add(
+                Need::Ease,
+                Rest,
+                refuge,
+                a.strain / 3 + a.cold + a.fatigue / 23,
+                None,
+            );
             return;
         }
         out.add(

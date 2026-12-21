@@ -51,6 +51,7 @@ mod smoke;
 mod speed_keys;
 mod storage_scenes;
 mod storefront;
+mod storm_damage;
 mod streams;
 mod style;
 mod surf;
@@ -956,6 +957,7 @@ fn main() {
                     lights::build.after(interior::build),
                     storefront::build.after(interior::build),
                     ambient::build,
+                    storm_damage::build,
                     clouds::build,
                     wildlife::build,
                 ),
@@ -1016,6 +1018,7 @@ fn main() {
                     ambient::surge,
                     ambient::dampen,
                     ambient::tint,
+                    storm_damage::show,
                     terrain::repaint,
                 )
                     .chain(),

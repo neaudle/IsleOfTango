@@ -104,7 +104,35 @@ impl Sim {
                 list.push(Wanted::Item(k));
             }
         }
+        // Parts for building care this resident is wanted for and can't yet
+        // supply, such as twine for a storm re-roof, even when some is left.
+        for k in self.care_shortfall(i) {
+            if !list.contains(&Wanted::Item(k)) {
+                list.push(Wanted::Item(k));
+            }
+        }
         list
+    }
+
+    /// Goods short for a care chore this resident is wanted for now.
+    pub(crate) fn care_shortfall(&self, i: Id) -> Vec<Id> {
+        let home = self.s.data.people[i].home;
+        let mut short = vec![];
+        for c in &self.s.data.chores {
+            // Only the storm re-roof for now: the Kelp care chores keep their
+            // older buy-when-empty habit.
+            if c.kind != crate::storm_damage::REROOF || !self.care_wanted(i, &c.kind) {
+                continue;
+            }
+            for n in &c.consumes {
+                if self.stores_of(home, n.item_id) + self.carried_count(i, n.item_id) < n.count
+                    && !short.contains(&n.item_id)
+                {
+                    short.push(n.item_id);
+                }
+            }
+        }
+        short
     }
 
     pub(crate) fn price_of(&self, w: &Wanted) -> u64 {

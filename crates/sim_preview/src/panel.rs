@@ -2223,6 +2223,9 @@ if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
         }
     }
 }
+for (_, line) in f.stripped.iter().filter(|(room, _)| *room == j) {
+    ui.colored_label(GOLD, line);
+}
 if let Some((_, lines)) = f.care.as_ref().filter(|(room, _)| *room == j) {
     for (fault, line) in lines {
         ui.colored_label(if *fault { GOLD } else { MINT }, line);

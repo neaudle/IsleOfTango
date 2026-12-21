@@ -219,13 +219,23 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
         return crate::construction::station(d, site);
     }
     // Gutter, door and roof work all happen at the house front; a roof
-    // patch is done from the street, so the house comes from the feed.
+    // patch or a storm re-roof is done from the street, so the house comes
+    // from the feed.
     let front_work = a
         .chore
         .map(|k| d.chores[k].kind.as_str())
         .and_then(|kind| match kind {
             "clear-gutter" | "ease-door" | "tar-roof" => Some((a.room, 1.5, 1.2)),
             "patch-roof" => feed.view.gutter.map(|(room, _)| (room, -1.5, 1.6)),
+            // The crew works from the street below the stripped half.
+            "reroof" => feed.view.stripped.first().map(|&(room, _)| {
+                let side = if d.rooms[room].door_x >= 0. { -1. } else { 1. };
+                (
+                    room,
+                    side * d.rooms[room].width as f32 / 4. - d.rooms[room].door_x as f32,
+                    1.6,
+                )
+            }),
             _ => None,
         });
     if let Some((house, along, out)) = front_work {

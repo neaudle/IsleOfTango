@@ -1,0 +1,14 @@
+# A trades hand climbs up from the street to put back the front-room roof a
+# rare storm remnant stripped off an exposed house (`storm_damage.rs`). The
+# thrown-down boards go back up, lashed with tarred twine from the hand's own
+# stores. Offered only once the storm has passed and the wind is down.
+key = "reroof-storm-house"
+name = "Re-roof a storm-stripped front room"
+verb = "up a ladder lifting storm-thrown boards back onto a stripped roof"
+line = "re-roofed a house the storm had stripped"
+kind = "reroof"
+venue = "home"
+minutes = 90
+domain = "craft"
+consumes = [{ item = "tarred-twine", count = 3 }]
+mood = 8

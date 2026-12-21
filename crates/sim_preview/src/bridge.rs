@@ -129,6 +129,9 @@ pub struct Frame {
     pub gutter: Option<(usize, sim_core::Gutter)>,
     /// The followed house's door and roof in words, for its room panel.
     pub care: Option<(usize, Vec<(bool, String)>)>,
+    /// Houses whose front-room roof a storm remnant stripped, with the
+    /// house panel's line, until a crew re-roofs them.
+    pub stripped: Vec<(usize, String)>,
     pub meadow_hunt: Option<(Id, u32, &'static str)>,
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
@@ -793,6 +796,11 @@ impl Frame {
             snow: cache.snow(s),
             gutter: s.gutter_room().map(|room| (room, s.upkeep(room).gutter)),
             care: s.care_room().map(|room| (room, s.care_lines(room))),
+            stripped: s
+                .stripped_houses()
+                .into_iter()
+                .filter_map(|room| Some((room, s.storm_line(room)?)))
+                .collect(),
             freight: s.freight_fleet(),
             parcels: s.parcels().collect(),
             roadside_outcome: s.state().roadside_outcome.clone(),

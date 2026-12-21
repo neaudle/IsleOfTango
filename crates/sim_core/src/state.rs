@@ -229,6 +229,11 @@ pub struct Upkeep {
     /// The roof over the stove, worked loose by wind-driven rain.
     #[serde(default)]
     pub roof: Fixture,
+    /// The front-room roof of an exposed house, stripped by the rare
+    /// late-summer storm remnant (`storm_damage.rs`). Broken until a
+    /// trades crew re-roofs it.
+    #[serde(default)]
+    pub storm: Fixture,
 }
 
 /// One part of a house that use or weather wears until it gives out.
@@ -1080,6 +1085,10 @@ pub struct State {
     pub(super) room_claim: Option<room_move::RoomClaim>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) surge: Option<surge::Surge>,
+    /// The peak minute of the last storm remnant that has struck the houses,
+    /// so a reload or a minute-by-minute run strikes each storm once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) storm_struck: Option<Minute>,
     /// Each Lantern Bay surge told whole, kept after its events leave the log.
     #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
     pub(super) surge_incidents: VecDeque<surge::SurgeIncident>,

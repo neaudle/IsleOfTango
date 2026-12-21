@@ -673,7 +673,9 @@ impl Sim {
                 }
                 result = format!("{result}: {put} things back in the cupboard");
             }
-            "ease-door" | "tar-roof" | "patch-roof" => result = self.settle_care(&chore.kind),
+            "ease-door" | "tar-roof" | "patch-roof" | "reroof" => {
+                result = self.settle_care(&chore.kind)
+            }
             "shop" => result = self.shop(i, &chore),
             "tend" => result = self.tend_bed(i),
             "mend" => result = self.mend_worn(i, &chore, &task),
