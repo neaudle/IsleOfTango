@@ -28,9 +28,11 @@ different panics and are left as they were.
 The `929beaf` Validation batch recorded 356 core passes and 21 failures.
 The later completed batch at `96ef5b4` recorded 364 passes and 15
 failures. Eleven of the original failures recur there. The retained
-batch at `3513569` ends during compilation and gives no core result.
-None of these batches includes the full set of matched controls from
-`ce82ffa`.
+`3513569` batch built the core library and started its tests. Its
+per-target log shows the quarrel and temperament tests passing, and
+the Reach freight commission and Nessa's salt errand failing. The
+partial log has no final core summary. That commit predates the full
+set of matched controls from `ce82ffa`.
 
 The three controls in the table below are now switches in the test build,
 so they can run without temporary source edits.
@@ -109,6 +111,28 @@ through assignment and production to find the first step that differs.
 
 Keep `controls.rs` until the fixture comparisons agree and Validation
 confirms all original assertions pass on the repaired commit.
+
+### Driftbank strand
+
+In the completed `96ef5b4` batch, `geography::exposed_water_and_shelter`
+passed both fetch checks and first failed when comparing the sign of
+the Driftbank strand's relief with its authored elevation. The room's
+foundation gives the strand dry ground in the settlement, but the
+seeded regional coast can recede behind its landmark at (21740, 1220).
+The relief now preserves a low shelf across the surveyed strand and
+blends it into the surrounding coast. An isolated run of the relief and
+fetch functions with the shipped landmarks reproduced the original
+failure at seed 131, where the strand pin was at −4.39 m against a
+surveyed 3 m. With the shelf, all 18 landmark signs agreed across 256
+seeds and the eight seed-42 South Shoals fetch distances were unchanged.
+The original fixture still needs its exact published-commit Validation
+result. Reuse the core library batch above for that result and retain
+the ignored controls and trace logs from the same commit for the
+behavioral repairs.
+
+This failure occurs in a terrain query before the sim advances. The
+three controls change posting, sleep and tourist scheduling. The
+Driftbank result is independent of their fixture comparisons.
 
 ### Original failures to verify
 

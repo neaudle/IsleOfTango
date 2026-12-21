@@ -22,6 +22,7 @@ The pin moved for two landmarks. Cape Gun Battery moved from (9500, −6400), wh
 
 - The cut and the ruin footings are applied after Ground's 70 m averaging, as at West Stack, so the floor stays flat and the walls stay steep. The floor is level at `natural(pin) − 9`. Walls rise 6 m per metre outward from the edge of the floor. Downhill, where the natural ground lies below the floor, the cut opens out.
 - Each pillbox, gun pit and the post has a 4 m knoll footing within 12 m. With any seed's coastline, the ruin and the pin stay on dry land. At seed 42 the footing changes nothing, because the bluff stands 70 to 85 m high.
+- At Driftbank strand (21740, 1220), the regional ground stays at or above the surveyed 3 m across the 45 × 18 m strand. The shelf blends into the natural coast over the next 80 m. The settlement foundations still set the local floor heights.
 - The airstrip levelling now includes the hardstand and taxi link.
 - Preview's decorative height detail fades out over all four forms (`preview_flat`). The cut has a fine 2.5 m mesh window, (4790..4960, −3270..−3150).
 - Island labels are drawn at ground height on the pin instead of at sea level.

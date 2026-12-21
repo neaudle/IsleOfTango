@@ -385,11 +385,13 @@ fn exposed_water_and_shelter() {
     assert!(distances.iter().any(|&m| m < 7000));
     for seed in 0..256 {
         for site in &sim.s.data.landmarks {
+            let height = relief(seed, site.x, site.y);
             assert_eq!(
-                relief(seed, site.x, site.y) >= 0.,
+                height >= 0.,
                 site.z >= 0.,
-                "{}",
-                site.name
+                "{} at seed {seed}: relief {height:.2} m, surveyed {:.2} m",
+                site.name,
+                site.z
             );
         }
     }

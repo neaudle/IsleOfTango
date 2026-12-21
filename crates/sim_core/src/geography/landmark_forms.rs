@@ -1,4 +1,4 @@
-//! Authored ground forms at four named landmarks. One source for the relief,
+//! Authored ground forms at named landmarks. One source for the relief,
 //! the outpost trails and Preview's scenery, so a label, the place people walk
 //! to and what is drawn there are the same spot. See docs/landmark-forms.md.
 //!
@@ -115,6 +115,9 @@ pub const PILLBOX_PIN: usize = 3;
 /// A row of anti-tank cubes on the low shore shelf below the fourth pillbox.
 pub const CUBES: ([f64; 2], [f64; 2]) = ([24380., 4655.], [24620., 4675.]);
 
+/// The surveyed Driftbank strand and its low shelf (centre, half extents).
+const DRIFTBANK_STRAND: ([f64; 2], [f64; 2]) = ([21740., 1220.], [22.5, 9.]);
+
 /// A small concrete footing that keeps each ruin on dry ground whatever the
 /// seed's coastline: a low knoll of `PAD_HIGH` metres within `PAD_R`.
 const PAD_HIGH: f64 = 4.;
@@ -127,9 +130,8 @@ fn pads() -> impl Iterator<Item = [f64; 2]> {
         .chain([BATTERY_POST])
 }
 
-/// Final relief at a point: the Basalt Cut floor and walls, and the ruins'
-/// footings. `pin_natural` gives the natural ground at the cut's pin, asked
-/// only near the cut.
+/// Final relief at a point, including the quarry, ruins and surveyed strand.
+/// `pin_natural` gives the natural ground at the cut's pin, asked only near the cut.
 pub(super) fn shape(x: f64, y: f64, z: f64, pin_natural: impl FnOnce() -> f64) -> f64 {
     let mut z = z;
     let near_cut = (x - CUT.at[0]).abs() < 160. && (y - CUT.at[1]).abs() < 160.;
@@ -145,6 +147,15 @@ pub(super) fn shape(x: f64, y: f64, z: f64, pin_natural: impl FnOnce() -> f64) -
         if d < PAD_R + 40. {
             z = z.max(PAD_HIGH - (d - PAD_R).max(0.) * 0.5);
         }
+    }
+    let ([cx, cy], [hx, hy]) = DRIFTBANK_STRAND;
+    let dx = ((x - cx).abs() - hx).max(0.);
+    let dy = ((y - cy).abs() - hy).max(0.);
+    if dx < 80. && dy < 80. {
+        // Retain a dry strand where the seeded coast would otherwise recede.
+        // Blend back into the surrounding coast beyond the surveyed footprint.
+        let blend = 1. - smooth(dx.hypot(dy) / 80.);
+        z += (3. - z).max(0.) * blend;
     }
     z
 }
