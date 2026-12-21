@@ -727,17 +727,22 @@ mod tests {
     #[test]
     fn passage_speeds_a_trail_and_abandonment_erases_it() {
         let mut sim = Sim::new(42, VILLAGE);
-        let home = sim.s.data.people[0].home;
-        let parent = sim.s.data.rooms[home].parent;
-        let before = sim.walk_minutes(home, parent).unwrap();
+        // The Cape path is long enough for tread to change the time in whole
+        // minutes and has no roads whose wear would survive abandonment.
+        let yard = crate::tests::room(&sim.s.data, "light-yard");
+        let parent = sim.s.data.rooms[yard].parent;
+        let sections = sim.s.data.approach(yard, parent);
+        assert!(!sections.is_empty());
+        assert!(sections.iter().all(|&id| sim.s.data.streets()[id].trail));
+        let before = sim.walk_minutes(yard, parent).unwrap();
         for _ in 0..40 {
-            sim.traffic(home, parent);
+            sim.traffic(yard, parent);
         }
-        assert!(sim.walk_minutes(home, parent).unwrap() < before);
+        assert!(sim.walk_minutes(yard, parent).unwrap() < before);
         for day in 0..20 {
             sim.weather_streets(day);
         }
-        assert_eq!(sim.walk_minutes(home, parent), Some(before));
+        assert_eq!(sim.walk_minutes(yard, parent), Some(before));
     }
 
     fn trail_events(sim: &Sim, kind: &str) -> usize {
