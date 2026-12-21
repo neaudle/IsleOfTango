@@ -118,6 +118,7 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some(activity) = frame
         .reach_power
         .repair_activity(who)
+        .or_else(|| frame.reach_power.kitchen_activity(who))
         .or_else(|| frame.wastewater.repair_activity(who))
     {
         return format!("is {activity}");

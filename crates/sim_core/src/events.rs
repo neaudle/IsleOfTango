@@ -40,6 +40,7 @@ impl Outcome {
             | ("freight", "delayed" | "shift" | "spoiled")
             | ("work", "dark")
             | ("power", "outage" | "waiting for part")
+            | ("kitchen", "range loose" | "range brace missed" | "range props")
             | ("ferry", "out of service" | "waiting for part" | "changed plans" | "turned back")
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")
@@ -654,6 +655,11 @@ pub enum Payload {
     FamilyMeal {
         child: Id,
         item: Id,
+    },
+    /// The café range worked loose, the crew re-seating it, the Sunbeam
+    /// Icon holding it or the floor props instead (`power/range_mount.rs`).
+    KitchenRepair {
+        room: Id,
     },
 }
 #[cfg(test)]

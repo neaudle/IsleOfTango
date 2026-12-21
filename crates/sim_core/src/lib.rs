@@ -458,6 +458,8 @@ impl Sim {
             batch.retain(|&i| !self.continue_air_response(i));
             batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.continue_power_repair(i));
+            batch
+                .retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_range_repair(i));
             batch.retain(|&i| !self.continue_wastewater_repair(i));
             batch.retain(|&i| !self.continue_ferry_repair(i));
             batch.retain(|&i| !self.consider_room_move(i));

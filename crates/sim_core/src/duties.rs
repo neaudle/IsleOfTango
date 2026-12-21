@@ -108,6 +108,7 @@ impl Sim {
             Payload::Duty { duty: k, minutes },
             vec![],
         );
+        self.wear_range(i, k);
     }
 
     /// Strain percent of an ordinary shift's for the shift just worked.

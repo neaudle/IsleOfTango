@@ -1,7 +1,9 @@
 //! Reach's isolated grid. Fuel is measured in load-minutes. An isolated
 //! workshop feeder leaves the café's range and cold store on the generator.
 
+mod range_mount;
 mod repair;
+pub use range_mount::{RANGE_SCENE_MINUTE, RangeRepair};
 pub(super) use repair::{PART, SPARES};
 
 use super::*;
@@ -53,6 +55,9 @@ pub struct Grid {
     repair: repair::FeederRepair,
     #[serde(default = "repair::ordinary_fault_minute")]
     fault_at: Minute,
+    /// The café range's stand: wear from cooking shifts and any re-seating.
+    #[serde(default)]
+    range: range_mount::RangeMount,
 }
 
 impl Default for Grid {
@@ -64,6 +69,7 @@ impl Default for Grid {
             cafe_warm_age: 0,
             repair: Default::default(),
             fault_at: repair::ordinary_fault_minute(),
+            range: Default::default(),
         }
     }
 }
@@ -122,6 +128,21 @@ impl Grid {
 
     pub fn repair_activity(&self, person: Id) -> Option<&'static str> {
         self.repair.activity(person)
+    }
+
+    /// What a Workshop hand or the Sunbeam Icon is doing about the loose
+    /// café range.
+    pub fn kitchen_activity(&self, person: Id) -> Option<&'static str> {
+        self.range.activity(person)
+    }
+
+    /// The café range is loose on its stand and nobody may cook at it.
+    pub fn range_out_of_use(&self) -> bool {
+        self.range.out_of_use()
+    }
+
+    pub fn last_range_repair(&self) -> Option<RangeRepair> {
+        self.range.last()
     }
 
     fn connected_load(&self) -> u64 {
@@ -199,7 +220,9 @@ impl Sim {
     }
 
     pub(super) fn duty_has_power(&self, key: &str) -> bool {
+        // A loose range is out of use whatever the supply.
         duty_feeder(key).is_none_or(|room| self.s.power.room_service(room) == Service::Normal)
+            && !(key == RANGE && self.s.power.range_out_of_use())
     }
 
     pub(super) fn power_deadline(&self) -> Minute {

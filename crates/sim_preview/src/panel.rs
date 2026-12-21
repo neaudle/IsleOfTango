@@ -941,6 +941,7 @@ pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
         .view
         .reach_power
         .repair_activity(i)
+        .or_else(|| feed.view.reach_power.kitchen_activity(i))
         .or_else(|| feed.view.wastewater.repair_activity(i))
     {
         Some(activity)
@@ -2917,6 +2918,8 @@ let activity = if let Some((load, leg)) = &supply {
 } else if let Some(ride) = f.road_rides.iter().find(|ride| ride.rider == Some(i)) {
     format!("Taking the shared {} to {} · faster than walking", ride.kind.name(), d.rooms[a.target].name)
 } else if let Some(task) = f.gangway_activity(i) {
+    format!("Is {task} · {left} min left")
+} else if let Some(task) = f.reach_power.kitchen_activity(i) {
     format!("Is {task} · {left} min left")
 } else if let Some(role) = f.poses[i].clinic {
     ui.colored_label(MINT, role.caption());
