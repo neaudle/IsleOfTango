@@ -303,15 +303,16 @@ move were in place. Salt and the forge were still red. The later
 again. A pass on one commit therefore cannot settle the cause of the
 original regression.
 
-The latest completed integration batch reviewed here, `1604a20d28da`,
-passed six of the seven. Nessa's errand failed earlier in the chain than
-it did at `55085ca`, at the missing Market purchase. That batch alone
-does not identify which decision prevented the purchase.
+The `1604a20d28da` integration batch passed six of the seven and failed
+on the Market purchase. The later `d9b7829` batch also failed on the
+purchase. Between those results, the focused check at `6f6be4e` passed
+the purchase, delivery and closing-hour assertions after the galley
+layout repair. The reason the purchase fails in some runs is still open.
 
 | Crate | Target | Exact test | First failure at `55085ca` and evidence since |
 | --- | --- | --- | --- |
 | sim_core | lib | `affairs::tests::temperament_shapes_who_tells_and_who_forgives` | Storytelling passed. The mean was 7.6 days for community-minded pairs and 6.1 for the other pairs. The listener could accept before cooling down. Requiring both residents to be ready repaired that rule, but the mean failed again at `45a7706`. Compare cooling deadlines with the first meeting after both were ready. |
-| sim_core | lib | `chores::shopping::tests::nessa_walks_to_bay_for_salt` | Nessa bought salt and none reached Sill House by day seven. Salt goes into her item inventory on purchase and needs a separate Store chore at home. Check the Store offer and where the return plan ends. Alder Road Yard has an ATV, but the missing delivery alone does not show that a ride caused it. |
+| sim_core | lib | `chores::shopping::tests::nessa_walks_to_bay_for_salt` | At `55085ca`, Nessa bought salt and none reached Sill House by day seven. Purchase puts salt in her inventory for a separate Store chore. At `1604a20d28da` and `d9b7829` the purchase itself was missing. At `7e1d1b7`, the blocked aisle in Driftbank's galley stopped bootstrap before any offers could be recorded. The layout repair at `6f6be4e` cleared bootstrap and the focused salt test passed. The historical purchase and Store failures still need the controls below. |
 | sim_core | lib | `tests::basalt_is_cut_at_the_cut` | Zero shift samples at the Cut despite 644 kg harvested. The bench fallback harvested a resource with a separate field without requiring a worker at that field. The field requirement added in `d630a1b` was in place when the test passed at `4d93c3e`. |
 | sim_core | lib | `production::tests::bay_specialty_shops_ordinary_week` | Lin ate at the bakery and the Market recorded a sale, but there was no forge repair. `6c31f02` removed a restriction on which worker could accept a request. The week still failed at `4d93c3e`. Trace whether a worn tool prompted a request, who accepted it and whether it came back. |
 | sim_core | lib | `supply::tests::default_island_roadside_recovery` | The Market asked for salt at minute 5760, exactly at the deadline. The empty-shelf fixture starts that order at the first count. The test subsequently passed at `72ce51f` and `4d93c3e`. |
@@ -326,16 +327,16 @@ an assertion. Both temporary edits were restored. No missing cached
 crate was reported. The exact-commit post-land check on `a856e2f` passed
 compilation only. It ran neither the seven tests nor the control arms.
 
-The next exact salt run prints its half-hour samples on failure. Read the
-Market stock and trip eligibility beside the chore offers and active
-plan. If an offer disappears between two samples, trace the next replay
-at Nessa's actual decision minutes. If the purchase completes, follow
-the carried salt and the Store offer through to Sill House. Keep the
-seven-day deadline and the purchase, delivery and closing-hour assertions.
-The Game probe first hit a compile error in the new ferry detour
-(`Portal` has no equality implementation). After the predicate was changed
-to a pattern match, the retry reached the 30-second compile limit.
-The salt result is pending exact-commit Validation.
+Retain the full output of the next exact salt run. On an errand failure
+the test prints the half-hour samples, including Market stock, trip
+eligibility, chore offers, the active plan, and salt on the shelf, in
+Nessa's inventory, and at home. If the samples miss a change in the
+offer or plan, trace Nessa's actual decision minutes in Validation. If
+the purchase completes, follow the carried salt and the Store offer
+through to Sill House. Keep the seven-day deadline and the purchase,
+delivery and closing-hour assertions. The Game probe at `581e908`
+deferred after 30 seconds of compilation with no missing cached crates
+reported. The current salt result is pending exact-commit Validation.
 
 Run the seven exact tests in the table on the pushed commit with its
 unmodified code and content. For historical attribution, use separate
