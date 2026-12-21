@@ -65,6 +65,7 @@ pub struct Entry {
     /// what the chronicle remembered of it.
     pub event: u64,
     pub mark: Mark,
+    pub what: String,
     pub actor: Id,
     pub peer: Option<Id>,
     pub room: Id,
@@ -79,6 +80,7 @@ impl Entry {
             time: m.time,
             event: m.event,
             mark: m.mark,
+            what: m.what.clone(),
             actor: m.actor,
             peer: m.peer,
             room: m.room,

@@ -330,7 +330,13 @@ pub(crate) fn select_resident(v: &mut View, feed: &Feed, i: usize) {
     v.inspect = true;
     let _ = feed.input.try_send(Cmd::Select(i));
 }
-fn resident_family(ui: &mut egui::Ui, v: &mut View, feed: &Feed, id: usize) {
+fn resident_family(
+    ui: &mut egui::Ui,
+    v: &mut View,
+    watch: &mut observer::Watch,
+    feed: &Feed,
+    id: usize,
+) {
     let data = &feed.data;
     let person = &data.people[id];
     ui.weak(&data.bodies[person.body].name);
@@ -356,39 +362,140 @@ fn resident_family(ui: &mut egui::Ui, v: &mut View, feed: &Feed, id: usize) {
         };
         ui.label(format!("{action} {}", data.people[child].name));
     }
-    let mut link = |label: &str, relative: usize| {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(label);
-            let person = &data.people[relative];
-            let label = if person.is_active() {
-                person.name.clone()
+    ui.collapsing("Family tree", |ui| {
+        use crate::navigation::{Destination, Source, go};
+
+        let mut link = |ui: &mut egui::Ui, relative: usize| {
+            let relative = &data.people[relative];
+            let label = if relative.is_active() {
+                relative.name.clone()
             } else {
-                format!("{} (inactive)", person.name)
+                format!("{} (inactive)", relative.name)
             };
             if ui.link(label).clicked() {
-                select(v, feed, relative);
+                go(
+                    v,
+                    feed,
+                    watch,
+                    Destination::Follow(relative.id, None),
+                    Source::Scene,
+                );
+            }
+        };
+        let mut row = |ui: &mut egui::Ui, label: &str, relatives: &[usize]| {
+            if !relatives.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak(label);
+                    for &relative in relatives {
+                        link(ui, relative);
+                    }
+                });
+            }
+        };
+
+        for (depth, ancestors) in ancestor_generations(data, id).into_iter().enumerate().rev() {
+            let label = match depth {
+                0 => "Parents".to_string(),
+                1 => "Grandparents".to_string(),
+                _ => format!("Ancestors · {} generations back", depth + 1),
+            };
+            row(ui, &label, &ancestors);
+        }
+        ui.label(&person.name);
+        row(ui, "Carers", &person.family.caregivers);
+        let children: Vec<_> = data
+            .people
+            .iter()
+            .filter(|relative| relative.family.parents.contains(&id))
+            .map(|relative| relative.id)
+            .collect();
+        let cared_for: Vec<_> = data
+            .people
+            .iter()
+            .filter(|relative| relative.family.caregivers.contains(&id))
+            .map(|relative| relative.id)
+            .collect();
+        row(ui, "Children", &children);
+        row(ui, "Cares or cared for", &cared_for);
+
+        if let Some(parent) = person.body_parent() {
+            ui.weak(format!(
+                "Shares {}’s body shape and natural colouring.",
+                data.people[parent].name
+            ));
+        }
+        if person.family.parents.is_empty()
+            && person.family.caregivers.is_empty()
+            && children.is_empty()
+            && cared_for.is_empty()
+        {
+            ui.weak("No known family links.");
+        }
+
+        ui.collapsing("Family history", |ui| {
+            let mut found = false;
+            for entry in feed.view.chronicle.entries().filter(|entry| {
+                let child_milestone = matches!(
+                    entry.what.as_str(),
+                    "family/birth" | "family/ready for floor play"
+                ) && (children.contains(&entry.actor)
+                    || cared_for.contains(&entry.actor));
+                entry.what.starts_with("family/") && (entry.involves(id) || child_milestone)
+            }) {
+                found = true;
+                let label = format!("{} · {}", crate::chronicle::clock(entry.time), entry.detail);
+                if ui.link(label).clicked() {
+                    go(
+                        v,
+                        feed,
+                        watch,
+                        Destination::Chronicle(entry.page()),
+                        Source::Scene,
+                    );
+                }
+            }
+            if !found {
+                ui.weak("No family milestones recorded yet.");
             }
         });
-    };
-    for &parent in &person.family.parents {
-        let label = if person.body_parent() == Some(parent) {
-            "Parent · body plan inherited from"
-        } else {
-            "Parent"
-        };
-        link(label, parent);
-    }
-    for &caregiver in &person.family.caregivers {
-        link("Raised by", caregiver);
-    }
-    for relative in &data.people {
-        if relative.family.parents.contains(&id) {
-            link("Child", relative.id);
+    });
+}
+
+fn ancestor_generations(data: &sim_core::Content, id: usize) -> Vec<Vec<usize>> {
+    let mut seen = std::collections::HashSet::from([id]);
+    let mut generations = Vec::new();
+    let mut frontier = vec![id];
+    loop {
+        let parents: Vec<_> = frontier
+            .iter()
+            .flat_map(|&relative| data.people[relative].family.parents.iter().copied())
+            .filter(|&parent| seen.insert(parent))
+            .collect();
+        if parents.is_empty() {
+            return generations;
         }
-        if relative.family.caregivers.contains(&id) {
-            link("Raised", relative.id);
-        }
+        frontier = parents.clone();
+        generations.push(parents);
     }
+}
+
+#[test]
+fn family_tree_uses_known_parentage_in_the_ordinary_roster() {
+    let sim = sim_core::Sim::new(42, sim_core::ISLAND);
+    let data = &sim.state().data;
+    let resident = |name: &str| data.people.iter().find(|p| p.name == name).unwrap().id;
+    let lio = resident("Lio Park");
+    let kit = resident("Kit Snow");
+    let may = resident("May Rook");
+    let parents = ancestor_generations(data, lio);
+    assert_eq!(parents, [vec![kit, may]]);
+    let source = data.people[lio].body_parent().unwrap();
+    assert!(parents[0].contains(&source));
+    assert_eq!(data.people[lio].body, data.people[source].body);
+
+    let finn = resident("Finn Holt");
+    assert!(ancestor_generations(data, finn).is_empty());
+    assert_eq!(data.people[finn].family.caregivers, [resident("Eva Holt")]);
 }
 
 /// Only link to someone who is actually sharing this action in the live frame.
@@ -2743,7 +2850,7 @@ let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
 let p = &d.people[i];
 ui.heading(&p.name);
 watch_toggle(ui, watch, finder::Target::Resident(i));
-resident_family(ui, v, feed, i);
+resident_family(ui, v, watch, feed, i);
 if !p.is_active() {
     ui.label(if p.is_tourist() { "Visitor · gone home to the mainland" } else { "Inactive resident" });
     return;
