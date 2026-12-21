@@ -41,6 +41,7 @@ const PURSE: u64 = 12;
 const LINGER: Minute = 50;
 /// A visitor who has not reached the inn or the boat by then gives up the walk.
 const STRANDED: Minute = 8 * 60;
+const CHECK_IN_WAIT: Minute = 120;
 /// How long a resident who met a visitor still brings them up in conversation.
 const MENTION_FOR: Minute = 3 * 1440;
 /// The most residents one resident tells about the same visitor.
@@ -635,6 +636,14 @@ impl Sim {
             .find(|room| !trip.seen.contains(room) && *room != here)
     }
 
+    pub(super) fn visitor_needs_innkeeper(&self, visitor: Id, keeper: Id) -> bool {
+        self.s.tourists.trips.get(&visitor).is_some_and(|trip| {
+            trip.stage == Stage::Arriving
+                && self.s.clock.now < trip.arrived + CHECK_IN_WAIT
+                && !trip.greeted.contains(&keeper)
+        })
+    }
+
     /// A visitor's own turn: the walk to the inn, the places seen and the
     /// walk back to the boat. Everything else is their ordinary choice.
     pub(super) fn continue_tourist(&mut self, i: Id) -> bool {
@@ -652,6 +661,18 @@ impl Sim {
         let here = self.get(i).room;
         match trip.stage {
             Stage::Arriving => {
+                let desk = self.s.data.rooms.iter().position(|r| r.key == inn::DESK);
+                let keeper = desk.and_then(|desk| self.s.data.specialty_proprietor(desk));
+                if let Some(desk) = desk
+                    && keeper.is_some_and(|keeper| self.visitor_needs_innkeeper(i, keeper))
+                {
+                    if here == desk {
+                        self.start(i, Rest, desk, 15);
+                    } else {
+                        self.inn_walk(i, desk);
+                    }
+                    return true;
+                }
                 if here != trip.room && now < trip.arrived + STRANDED {
                     self.inn_walk(i, trip.room);
                     return true;
@@ -662,8 +683,6 @@ impl Sim {
                     trip.slot + 1,
                     self.s.data.rooms[trip.room].name
                 );
-                let desk = self.s.data.rooms.iter().position(|r| r.key == inn::DESK);
-                let keeper = desk.and_then(|desk| self.s.data.specialty_proprietor(desk));
                 let event = self.log(
                     i,
                     "tourist",

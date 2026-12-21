@@ -126,18 +126,22 @@ impl Sim {
 
     pub(super) fn staff_inn(&mut self, i: Id) -> bool {
         let now = self.s.clock.now;
-        if !self
-            .s
-            .inn_stays
-            .values()
-            .any(|stay| matches!(stay, Stay::Seeking { until, .. } if now < *until))
-        {
-            return false;
-        }
         let Some(desk) = self.inn_desk() else {
             return false;
         };
-        if self.s.data.specialty_proprietor(desk) != Some(i)
+        if self.s.data.people[i].job != desk {
+            return false;
+        }
+        let resident_waiting = self
+            .s
+            .inn_stays
+            .values()
+            .any(|stay| matches!(stay, Stay::Seeking { until, .. } if now < *until));
+        let visitor_waiting = self.present[desk]
+            .iter()
+            .any(|&visitor| self.visitor_needs_innkeeper(visitor, i));
+        if !(resident_waiting || visitor_waiting)
+            || self.s.data.specialty_proprietor(desk) != Some(i)
             || self.get(i).hunger >= 280
             || self.get(i).ill_until > now
             || self
