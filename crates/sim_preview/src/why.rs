@@ -572,11 +572,16 @@ fn inspector_progress_names_the_leg_now_in_progress() {
 fn inspector_trip_keeps_destination_separate_from_the_leg() {
     let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let d = &sim.state().data;
-    let ren = d.people.iter().find(|p| p.name == "Ren Aras").unwrap();
     let room = |key| d.rooms.iter().position(|r| r.key == key).unwrap();
     let shop = room("reach-co-op-shop");
     let market = room("reach-market-walk");
     let cafe = room("reach-cafe");
+    // Follow the first resident allowed to walk from the shop to the cafe,
+    // not a fixed name: the roster moves with every population change.
+    let ren = d
+        .active_residents()
+        .find(|p| d.route_for(p.id, shop, cafe).is_some())
+        .expect("someone on seed 42 may walk from the co-op shop to the cafe");
     assert_eq!(d.route_for(ren.id, shop, cafe), Some(vec![market, cafe]));
 
     let mut a = sim.get(ren.id).clone();
@@ -611,9 +616,12 @@ fn inspector_trip_keeps_destination_separate_from_the_leg() {
 
 #[test]
 fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
-    let (mut state, mut residents) = sim_core::Sim::initial_state(42, sim_core::VILLAGE);
-    let d = &state.data;
-    let ada = d.people.iter().find(|p| p.name == "Ada Cho").unwrap().id;
+    // Seat each resident in turn, hungry, at the Reach co-op shop believing
+    // its cafe is closed, and follow the first whom the sim sends to eat at
+    // the counter there. Who that is moves with the roster, so it is found
+    // rather than named; the inspector's wording is what this test checks.
+    let (base_state, base_residents) = sim_core::Sim::initial_state(42, sim_core::VILLAGE);
+    let d = &base_state.data;
     let shop = d
         .rooms
         .iter()
@@ -624,24 +632,40 @@ fn inspector_explains_the_counter_fallback_and_keeps_routine_waits_plain() {
         .iter()
         .position(|o| o.key == "reach-reserve")
         .unwrap();
-    state.stock[counter] = 40;
-    let a = &mut residents[ada];
-    a.room = shop;
-    a.target = shop;
-    a.hunger = 900;
-    a.end = 1;
-    a.belief = Some(sim_core::Belief {
-        district: d.district(shop),
-        day: 0,
-        closed: true,
-        source: ada,
-        confidence: 60,
-        evidence: 0,
-        time: 0,
-    });
-
-    let mut sim = sim_core::Sim::restore(state, residents).unwrap();
-    sim.advance(1);
+    let candidates: Vec<_> = d.active_residents().map(|p| p.id).collect();
+    let (ada, sim) = candidates
+        .into_iter()
+        .find_map(|ada| {
+            let (mut state, mut residents) = (base_state.clone(), base_residents.clone());
+            let d = &state.data;
+            let belief = sim_core::Belief {
+                district: d.district(shop),
+                day: 0,
+                closed: true,
+                source: ada,
+                confidence: 60,
+                evidence: 0,
+                time: 0,
+            };
+            state.stock[counter] = 40;
+            let a = &mut residents[ada];
+            a.room = shop;
+            a.target = shop;
+            a.hunger = 900;
+            a.end = 1;
+            a.belief = Some(belief);
+            let mut sim = sim_core::Sim::restore(state, residents).unwrap();
+            sim.advance(1);
+            let a = sim.get(ada);
+            let fell_back = a.activity_reason.as_ref().is_some_and(|active| {
+                matches!(
+                    active.reason.counter_fallback,
+                    Some(CounterFallback::BelievedClosed(_))
+                )
+            });
+            (a.act == Act::Eat && a.room == shop && fell_back).then_some((ada, sim))
+        })
+        .expect("a hungry resident who believes the cafe is closed eats at the co-op shop");
     let d = &sim.state().data;
     let a = sim.get(ada);
     assert!(progress_label(d, a, None, a.end - 1).starts_with("Eating at Co-op shop"));

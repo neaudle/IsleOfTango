@@ -3286,7 +3286,6 @@ fn seed_42_lost_caption_follows_the_spectacles_from_finder_to_owner() {
 fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let d = sim.state().data.clone();
-    let leo = d.people.iter().position(|p| p.name == "Leo Orr").unwrap();
     let host = d
         .rooms
         .iter()
@@ -3300,7 +3299,14 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         assert!(now < season, "the berry season never ended");
         sim.advance(now + 60);
     }
-    let began = sim.second_trade().unwrap().began;
+    // The berry picker who takes the winter trade is whoever the sim chose,
+    // not a fixed name: the roster moves with every population change.
+    let trade = sim.second_trade().unwrap();
+    let (leo, began) = (trade.worker, trade.began);
+    assert_eq!(
+        trade.host, host,
+        "the berry picker winters at the Kelp shed"
+    );
     let gear = sim
         .state()
         .events
@@ -3356,7 +3362,12 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
         .is_none_or(|trade| trade.mended.is_empty())
     {
         let now = sim.state().clock.now;
-        assert!(now < deadline, "Leo never mended the {}", tool.name);
+        assert!(
+            now < deadline,
+            "{} never mended the {}",
+            d.people[leo].name,
+            tool.name
+        );
         sim.advance(now + 1);
     }
     let f = bridge::Frame::read(&sim, leo);
@@ -3374,7 +3385,9 @@ fn seed_42_trade_caption_follows_the_berry_picker_to_the_kelp_shed() {
             && matches!(e.payload, sim_core::Payload::SecondTrade { thing: Some(t), .. } if t == gear)
     }).unwrap();
     assert!(f.events.iter().any(|e| {
-        matches!(d.people[e.actor].name.as_str(), "June Orr" | "Wes Cho" | "Sam Lim")
+        // Someone on the Kelp shed's own crew thanks the visiting mender.
+        e.actor != leo
+            && d.people[e.actor].job == host
             && e.peer == Some(leo)
             && e.parents.contains(&shift.id)
             && matches!(e.payload, sim_core::Payload::RepairAppreciated { regard_delta } if regard_delta > 0)
