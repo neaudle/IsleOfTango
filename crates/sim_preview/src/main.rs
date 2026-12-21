@@ -1113,6 +1113,7 @@ fn main() {
                     goods::stock,
                     goods::home_plates,
                     storage_scenes::groceries,
+                    storage_scenes::stock_bins,
                     storage_scenes::wood_bundles,
                     household_goods::stock,
                     keepsakes::show,

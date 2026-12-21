@@ -65,6 +65,100 @@ const GROCERIES: &[(&str, GroceryModel, [f32; 2])] = &[
     ("ripe-tomatoes", Tomatoes, [0.0, 1.48]),
 ];
 
+/// Open wooden bins beside the Market pantry for the two goods the depot's
+/// vehicles bring it: coarse salt and iced smoked fish. Each bin holds one
+/// model per unit really on the pantry shelf, so a delivery fills it in front
+/// of the trolley that brought it and each purchase takes one out. The counts
+/// come only from `Frame::stores`, the same container stock shoppers buy from;
+/// nothing here guesses at an arrival. These goods are left out of the single
+/// grocery row at this pantry so the shelf is not shown twice.
+struct StockBin {
+    pantry: &'static str,
+    item: &'static str,
+    model: &'static str,
+    /// Bin centre in pantry-local space, beside the cupboard along the wall.
+    at: [f32; 2],
+    /// Inside length along the wall and depth out from it, in metres.
+    inside: [f32; 2],
+    /// Where unit `n` sits inside the bin, filling the floor first.
+    slot: fn(usize) -> Vec3,
+}
+
+/// Model scale for bin goods: a size between the real sack and the larger
+/// play-zoom groceries, so twelve fit in a bin beside the cupboard.
+const BIN_SCALE: f32 = 1.4;
+/// The most units a bin shows: one full depot lot (`TRUCK_BATCH` in the sim).
+/// A shelf holding more still reads as a full bin.
+pub const BIN_UNITS: usize = 12;
+const BIN_WALL: f32 = 0.05;
+const BIN_HEIGHT: f32 = 0.5;
+const BIN_FLOOR: f32 = 0.06;
+
+/// Two sacks deep, three along the wall, two layers high.
+fn salt_slot(n: usize) -> Vec3 {
+    let (layer, cell) = (n / 6, n % 6);
+    let (col, row) = ((cell % 3) as f32, (cell / 3) as f32);
+    Vec3::new(
+        (col - 1.) * 0.36,
+        BIN_FLOOR + layer as f32 * 0.42,
+        (row - 0.5) * 0.36,
+    )
+}
+
+/// Fish laid along the wall three deep, four layers high.
+fn fish_slot(n: usize) -> Vec3 {
+    let (layer, row) = (n / 3, (n % 3) as f32);
+    Vec3::new(0., BIN_FLOOR + layer as f32 * 0.15, (row - 1.) * 0.3)
+}
+
+const STOCK_BINS: &[StockBin] = &[
+    StockBin {
+        pantry: "bay-pantry",
+        item: "coarse-salt",
+        model: "models/tango/food/coarse_salt.glb#Scene0",
+        at: [2.2, 0.1],
+        inside: [1.1, 0.74],
+        slot: salt_slot,
+    },
+    StockBin {
+        pantry: "bay-pantry",
+        item: "smoked-fish",
+        model: "models/tango/food/smoked_fish.glb#Scene0",
+        at: [-2.05, 0.2],
+        inside: [0.76, 0.92],
+        slot: fish_slot,
+    },
+];
+
+fn binned(container: &str, item: &str) -> bool {
+    STOCK_BINS
+        .iter()
+        .any(|bin| bin.pantry == container && bin.item == item)
+}
+
+/// One unit place in a stock bin: shown while the container holds more than
+/// `index` of the item.
+#[derive(Component)]
+pub struct StockUnit {
+    container: usize,
+    item: usize,
+    index: usize,
+}
+
+/// Units of an item the frame says a container holds.
+fn stock_count(stores: &[(usize, usize, usize)], container: usize, item: usize) -> usize {
+    stores
+        .iter()
+        .filter(|&&(c, i, _)| c == container && i == item)
+        .map(|&(_, _, n)| n)
+        .sum()
+}
+
+/// How many unit places a bin shows for a container's real count.
+pub fn bin_fill(stores: &[(usize, usize, usize)], container: usize, item: usize) -> usize {
+    stock_count(stores, container, item).min(BIN_UNITS)
+}
+
 #[derive(Component)]
 pub struct Grocery {
     container: usize,
@@ -164,6 +258,12 @@ pub fn build(
 ) {
     let tomato = meshes.add(Sphere::new(0.10));
     let tomato_skin = materials.add(Color::srgb(0.75, 0.10, 0.06));
+    let cube = meshes.add(Cuboid::default());
+    let bin_wood = materials.add(StandardMaterial {
+        base_color: crate::scene::color(0x8a6a48),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
     let data = &feed.data;
     stage_wood(&mut commands, &server, data);
     for (container, room, path, transform) in placements(data) {
@@ -195,10 +295,27 @@ pub fn build(
                 [-1.2, 1.3],
             ),
         ];
-        let extras = market_goods
-            .iter()
-            .filter(|_| data.containers[container].key == "bay-pantry");
+        let pantry_key = data.containers[container].key.as_str();
+        let extras = market_goods.iter().filter(|_| pantry_key == "bay-pantry");
+        for bin in STOCK_BINS.iter().filter(|bin| bin.pantry == pantry_key) {
+            let Some(item) = data.item_id(bin.item) else {
+                continue;
+            };
+            spawn_bin(
+                &mut commands,
+                &server,
+                &cube,
+                &bin_wood,
+                parent,
+                container,
+                item,
+                bin,
+            );
+        }
         for &(key, model, [x, z]) in GROCERIES.iter().chain(extras) {
+            if binned(pantry_key, key) {
+                continue;
+            }
             let Some(item) = data.items.iter().position(|i| i.key == key) else {
                 continue;
             };
@@ -229,6 +346,88 @@ pub fn build(
                 }
             }
         }
+    }
+}
+
+/// An open bin of four plank walls on a floor, with one hidden model per unit
+/// place. The bin itself always shows, so an empty one reads as sold through.
+#[allow(clippy::too_many_arguments)]
+fn spawn_bin(
+    commands: &mut Commands,
+    server: &AssetServer,
+    cube: &Handle<Mesh>,
+    wood: &Handle<StandardMaterial>,
+    pantry: Entity,
+    container: usize,
+    item: usize,
+    bin: &StockBin,
+) {
+    let [length, depth] = bin.inside;
+    let (outer_x, outer_z) = (length + 2. * BIN_WALL, depth + 2. * BIN_WALL);
+    let boards = [
+        (
+            Vec3::new(0., BIN_FLOOR / 2., 0.),
+            Vec3::new(outer_x, BIN_FLOOR, outer_z),
+        ),
+        (
+            Vec3::new(0., BIN_HEIGHT / 2., -(depth + BIN_WALL) / 2.),
+            Vec3::new(outer_x, BIN_HEIGHT, BIN_WALL),
+        ),
+        // The front board is lower so the goods read from the room.
+        (
+            Vec3::new(0., BIN_HEIGHT * 0.35, (depth + BIN_WALL) / 2.),
+            Vec3::new(outer_x, BIN_HEIGHT * 0.7, BIN_WALL),
+        ),
+        (
+            Vec3::new(-(length + BIN_WALL) / 2., BIN_HEIGHT / 2., 0.),
+            Vec3::new(BIN_WALL, BIN_HEIGHT, outer_z),
+        ),
+        (
+            Vec3::new((length + BIN_WALL) / 2., BIN_HEIGHT / 2., 0.),
+            Vec3::new(BIN_WALL, BIN_HEIGHT, outer_z),
+        ),
+    ];
+    let [x, z] = bin.at;
+    commands
+        .spawn((
+            Transform::from_xyz(x, 0., z),
+            Visibility::Inherited,
+            ChildOf(pantry),
+        ))
+        .with_children(|inside| {
+            for (at, size) in boards {
+                inside.spawn((
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(wood.clone()),
+                    Transform::from_translation(at).with_scale(size),
+                ));
+            }
+            for index in 0..BIN_UNITS {
+                inside.spawn((
+                    SceneRoot(server.load(bin.model)),
+                    Transform::from_translation((bin.slot)(index))
+                        .with_scale(Vec3::splat(BIN_SCALE)),
+                    Visibility::Hidden,
+                    StockUnit {
+                        container,
+                        item,
+                        index,
+                    },
+                ));
+            }
+        });
+}
+
+/// Each bin shows exactly as many units as its container holds, up to a full
+/// lot: a delivery raises the count and fills places, a purchase lowers it.
+pub fn stock_bins(feed: Res<Feed>, mut units: Query<(&StockUnit, &mut Visibility)>) {
+    for (unit, mut vis) in &mut units {
+        let on = unit.index < bin_fill(&feed.view.stores, unit.container, unit.item);
+        vis.set_if_neq(if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 
@@ -347,4 +546,97 @@ fn empty_pantry_groceries_stay_hidden_with_room_framed_or_not() {
         }
         assert!(hidden > 0, "seed 42 should have an empty grocery");
     }
+}
+
+#[test]
+fn market_stock_bins_stand_inside_the_room_beside_the_pantry() {
+    let feed = Feed::at(42, 0);
+    let data = &feed.data;
+    let mut seen = 0;
+    for (container, room, _, transform) in placements(data) {
+        let key = data.containers[container].key.as_str();
+        let r = &data.rooms[room];
+        for bin in STOCK_BINS.iter().filter(|bin| bin.pantry == key) {
+            assert!(data.item_id(bin.item).is_some(), "{} missing", bin.item);
+            let [length, depth] = bin.inside;
+            let [x, z] = bin.at;
+            // Clear of the 1.6 m cupboard and the wall behind it.
+            assert!(
+                x.abs() - length / 2. - BIN_WALL > 0.8,
+                "{} overlaps",
+                bin.item
+            );
+            assert!(z - depth / 2. - BIN_WALL > -0.8, "{} in the wall", bin.item);
+            for n in 0..BIN_UNITS {
+                let at = (bin.slot)(n);
+                assert!(at.x.abs() <= length / 2. && at.z.abs() <= depth / 2.);
+            }
+            for corner in [[-1., -1.], [-1., 1.], [1., -1.], [1., 1.]] {
+                let local = Vec3::new(x + corner[0] * length / 2., 0., z + corner[1] * depth / 2.);
+                let world = transform.transform_point(local);
+                let inside = facing(data, room).inverse() * (world - center(r));
+                assert!(
+                    inside.x.abs() < r.width as f32 / 2. && inside.z.abs() < r.depth as f32 / 2.,
+                    "{} bin leaves the {}",
+                    bin.item,
+                    r.key
+                );
+            }
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, STOCK_BINS.len());
+}
+
+/// With the Market and the kelp shed both out of salt, the Market's salt bin
+/// stays empty until a resident's freight delivery lands on its pantry shelf,
+/// and every minute it fills is a minute a delivery to the Market was logged.
+/// The bin reads the same frame stock shoppers buy from.
+#[test]
+fn market_salt_bin_fills_only_with_a_real_delivery() {
+    use sim_core::{Payload, Supply};
+    let mut sim = sim_core::Sim::freight_routes_scene(42);
+    let data = sim.state().data.clone();
+    let market = data
+        .rooms
+        .iter()
+        .position(|r| r.key == "bay-market")
+        .unwrap();
+    let pantry = data
+        .containers
+        .iter()
+        .position(|c| c.key == "bay-pantry")
+        .unwrap();
+    let salt = data.item_id("coarse-salt").unwrap();
+    let shelf = |sim: &sim_core::Sim| sim.state().container_inventory[pantry][salt].count;
+    let frame = crate::bridge::Frame::read(&sim, 0);
+    assert_eq!(bin_fill(&frame.stores, pantry, salt), 0, "starts empty");
+    let mut before = shelf(&sim);
+    let mut fills = 0;
+    for minute in 1..=2 * 1440 {
+        sim.advance(minute);
+        let now = shelf(&sim);
+        if now == before {
+            continue;
+        }
+        let frame = crate::bridge::Frame::read(&sim, 0);
+        assert_eq!(bin_fill(&frame.stores, pantry, salt), now.min(BIN_UNITS));
+        if now > before {
+            let delivered = sim.state().events.iter().any(|e| {
+                e.time + 1 >= minute
+                    && matches!(
+                        e.payload,
+                        Payload::Supply { stage: Supply::Delivered, to, part, .. }
+                            if to == market && part == salt
+                    )
+            });
+            assert!(delivered, "salt bin rose at {minute} without a delivery");
+            fills += 1;
+        }
+        before = now;
+        if fills > 0 {
+            break;
+        }
+    }
+    assert!(fills > 0, "no salt reached the Market's bin in two days");
 }
