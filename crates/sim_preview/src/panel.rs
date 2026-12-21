@@ -2734,6 +2734,23 @@ if show_trip {
     ui.strong(why::trip_destination(d, i, a));
     ui.label(activity);
     ui.weak(format!("Last stop · {}", d.rooms[a.room].name));
+    if let Some(choice) = f.events.iter().find(|event| {
+        event.actor == i && event.time == a.decided
+            && matches!(&event.payload, sim_core::Payload::Decision(_))
+    })
+        && why::live_favor_choice(&f.poses[i], choice)
+        && let Some(origin) = why::favor_origin(choice, |id| f.events.iter().find(|e| e.id == id))
+        && let sim_core::Payload::Exchange { aid: Some(aid), .. } = &origin.payload
+    {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("Looking for {}", d.people[aid.helper].name));
+            if ui.link(why::favor_caption(d, origin, aid.helper)).clicked() {
+                crate::navigation::go(v, feed, watch,
+                    crate::navigation::Destination::Chronicle(crate::chronicle::Page::Event(origin.id)),
+                    crate::navigation::Source::Scene);
+            }
+        });
+    }
 } else {
     ui.strong(activity);
     if supply.is_none() {

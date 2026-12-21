@@ -167,6 +167,11 @@ impl Episode {
                         .any(|pose| pose.potluck_place == Some(*venue));
                 (2, gathering.then_some(Subject::Site(*venue)))
             }
+            Payload::Decision(_) if news::favor_origin(&frame.events, event).is_some() => {
+                let walking = pose(event.actor)
+                    .is_some_and(|pose| crate::why::live_favor_choice(pose, event));
+                (2, walking.then_some(Subject::Resident(event.actor)))
+            }
             Payload::Exchange { aid: Some(aid), .. } => {
                 let shared = pose(aid.recipient).is_some_and(|pose| {
                     pose.act == Act::Assist

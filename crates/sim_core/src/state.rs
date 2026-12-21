@@ -561,6 +561,9 @@ pub struct Bond {
     pub owed: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub favor_event: Option<u64>,
+    /// The original exchange can leave the event ring before a resident walks back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_revisitable_favor: Option<Box<crate::Event>>,
     /// One opportunity to look for the helper at the original public venue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revisit: Option<(Id, Minute)>,

@@ -47,6 +47,7 @@ pub struct Pose {
     pub room: Id,
     pub target: Id,
     pub dest: Id,
+    pub decided: u64,
     pub act: Act,
     pub partner: Option<Id>,
     pub family_care: Option<Id>,
@@ -473,6 +474,45 @@ impl Frame {
                 }
             }
         }
+        // Carry both records into the same snapshot so News and the Inspector
+        // can open the original exchange through Chronicle.
+        let mut shown_favors = BTreeSet::new();
+        let mut favor_records = Vec::new();
+        for choice in s
+            .state()
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.time >= recent)
+        {
+            let sim_core::Payload::Decision(plan) = &choice.payload else {
+                continue;
+            };
+            if plan.act != Act::Personal {
+                continue;
+            }
+            let bond = plan
+                .peer
+                .and_then(|peer| s.get(choice.actor).bonds.get(&peer));
+            let origin = crate::why::favor_origin(choice, |id| {
+                s.state().event(id).or_else(|| {
+                    bond?
+                        .last_revisitable_favor
+                        .as_deref()
+                        .filter(|event| event.id == id)
+                })
+            });
+            if let Some(origin) = origin {
+                for event in [choice, origin] {
+                    if shown_favors.insert(event.id) {
+                        favor_records.push(event.clone());
+                    }
+                }
+            }
+            if favor_records.len() >= 8 {
+                break;
+            }
+        }
         crate::harbor_story::keep_recent_mend(&mut events, &s.state().events);
         // An invitation and the first welcome behind it are usually days
         // older than the return visit, beyond the whole event log; the sim
@@ -553,13 +593,16 @@ impl Frame {
         }
         // Keep the story context within the same frame budget as the recent tail.
         // The oldest ordinary rows give up their slots first.
-        let excess = events.len().saturating_sub(EVENT_LIMIT);
+        let excess = (events.len() + favor_records.len()).saturating_sub(EVENT_LIMIT);
         if excess > 0 {
             let from_tail = excess.min(tail_len);
             events.drain(tail_len - from_tail..tail_len);
         }
         events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
-        events.truncate(EVENT_LIMIT);
+        events.truncate(EVENT_LIMIT - favor_records.len());
+        events.extend(favor_records);
+        events.sort_unstable_by_key(|event| std::cmp::Reverse(event.id));
+        events.dedup_by_key(|event| event.id);
         let mut poses: Vec<Pose> = s
             .state()
             .data
@@ -624,6 +667,7 @@ impl Frame {
                     voyage: s.voyage(p.id),
                     target: a.target,
                     dest,
+                    decided: a.decided,
                     act: a.act,
                     partner: a.partner,
                     family_care: s.family_care(p.id),

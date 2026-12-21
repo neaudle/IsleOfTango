@@ -29,6 +29,7 @@ fn intent(e: &Event) -> &str {
 
 pub(super) fn place(event: &Event) -> usize {
     match event.payload {
+        Payload::Decision(ref plan) => plan.to,
         Payload::GridPower { site, .. } => site,
         Payload::FerryService { ferry, .. } => ferry,
         Payload::Wastewater { room } | Payload::AirService { room } => room,
@@ -232,6 +233,15 @@ pub(super) fn repeat(a: &Event, b: &Event) -> bool {
     }
 }
 
+pub(super) fn favor_origin<'a>(events: &'a [Event], choice: &Event) -> Option<&'a Event> {
+    crate::why::favor_origin(choice, |id| {
+        events
+            .binary_search_by_key(&std::cmp::Reverse(id), |event| std::cmp::Reverse(event.id))
+            .ok()
+            .map(|index| &events[index])
+    })
+}
+
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
     stories_for(events, None, |_| false, 40)
 }
@@ -274,6 +284,7 @@ fn stories_for(
             continue;
         }
         let section = match (e.system.as_str(), e.kind.as_str()) {
+            ("utility", "choose") if favor_origin(events, e).is_some() => Highlights,
             ("social", "accepted" | "declined") => match intent(e) {
                 "make amends" => Highlights,
                 "request help"
@@ -459,6 +470,17 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
         .peer
         .and_then(|p| d.people.get(p))
         .map(|p| p.name.as_str());
+    if let Payload::Decision(plan) = &e.payload
+        && let (Some(person), Some(room)) = (
+            plan.peer.and_then(|who| d.people.get(who)),
+            d.rooms.get(plan.to),
+        )
+    {
+        return format!(
+            "{a} chose to head to {} to look for {}.",
+            room.name, person.name
+        );
+    }
     // A haul made out on the water, as the kernel recorded it.
     if let Some(catch) = Catch::of(d, e) {
         let location = catch

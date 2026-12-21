@@ -9,7 +9,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
-use sim_core::Act;
+use sim_core::{Act, Payload};
 use std::collections::BTreeMap;
 
 pub(crate) mod browse;
@@ -550,7 +550,15 @@ impl Shown {
                     .map(|&i| name(i))
                     .collect();
                 (
-                    format!("Then · where it happened: {at}"),
+                    if self
+                        .event
+                        .as_ref()
+                        .is_some_and(|e| matches!(e.payload, Payload::Decision(_)))
+                    {
+                        format!("Destination · trip chosen {at}")
+                    } else {
+                        format!("Then · where it happened: {at}")
+                    },
                     vec![
                         format!(
                             "{} as it is now, {}. Nothing is replayed.",
@@ -654,14 +662,18 @@ fn angle_buttons(
     ui.horizontal_wrapped(|ui| {
         match a.then {
             Some(room) => {
-                if ui
-                    .small_button(format!("Then · {}", d.rooms[room].name))
-                    .on_hover_text(format!(
+                let destination = matches!(e.payload, Payload::Decision(_));
+                let label = if destination { "Destination" } else { "Then" };
+                let button = ui.small_button(format!("{label} · {}", d.rooms[room].name));
+                let button = if destination {
+                    button.on_hover_text("Go to the destination of this trip.")
+                } else {
+                    button.on_hover_text(format!(
                         "Go to where this was recorded ({}). The place is shown as it is now; nothing is replayed.",
                         story_time(e.time, frame.minute)
                     ))
-                    .clicked()
-                {
+                };
+                if button.clicked() {
                     picked = Some(Angle::Then(room));
                 }
             }
@@ -1128,6 +1140,14 @@ pub fn ui(
                             }
                             if let Some(angle) = angle_buttons(ui, d, f, e) {
                                 show_news_story(v, &feed, &mut watch, e, angle);
+                            }
+                            if let Some(origin) = news::favor_origin(&f.events, e)
+                                && let Payload::Exchange { aid: Some(aid), .. } = &origin.payload
+                                && ui.link(crate::why::favor_caption(d, origin, aid.helper)).clicked()
+                            {
+                                navigation::go(v, &feed, &mut watch,
+                                    Destination::Chronicle(crate::chronicle::Page::Event(origin.id)),
+                                    Source::Scene);
                             }
                             if let Some((linked, angle)) = visit_link_buttons(ui, d, f, e) {
                                 show_news_story(v, &feed, &mut watch, linked, angle);

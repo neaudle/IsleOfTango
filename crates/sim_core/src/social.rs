@@ -208,6 +208,10 @@ impl Sim {
         let revisit = (self.s.data.rooms[room].rule() == Entry::Public
             && !self.s.data.rooms[room].private)
             .then_some((room, now));
+        let revisitable_favor = revisit
+            .filter(|_| helping && !repaying)
+            .and_then(|_| self.s.event(event).cloned())
+            .map(Box::new);
         for (x, y, feeling, old, new) in reactions {
             let a = self.edit(x);
             let bond = a.bonds.entry(y).or_default();
@@ -221,6 +225,9 @@ impl Sim {
             } else if helping && !repaying && x == recipient && bond.owed == 0 {
                 bond.favor_event = Some(event);
                 bond.revisit = revisit;
+                if revisitable_favor.is_some() {
+                    bond.last_revisitable_favor = revisitable_favor.clone();
+                }
                 bond.owed = 1;
                 bond.owed_at = now;
             }
@@ -399,6 +406,16 @@ fn a_favor_that_sends_somebody_walking_names_the_favor_it_stands_on() {
                     assert_eq!(plan.to, favor.venue, "at the room the help was done in");
                     assert_ne!(e.room, favor.venue, "choosing from another room");
                     assert!(e.time >= favor.at + 1440, "a day at least after it");
+                    if walked < 2 {
+                        eprintln!(
+                            "Preview seed 7 minute {}: {} leaves {} for {} to find {} (favor #{cause})",
+                            e.time,
+                            sim.s.data.people[e.actor].name,
+                            sim.s.data.rooms[e.room].name,
+                            sim.s.data.rooms[plan.to].name,
+                            sim.s.data.people[favor.creditor].name,
+                        );
+                    }
                     walked += 1;
                 }
                 Payload::Revisit {

@@ -265,6 +265,48 @@ pub fn progress_label(d: &Content, a: &Agent, voyage_caption: Option<String>, le
 }
 
 /// The plan names the destination of the outing. The target is only this leg.
+pub(crate) fn favor_origin<'a>(
+    choice: &sim_core::Event,
+    mut lookup: impl FnMut(u64) -> Option<&'a sim_core::Event>,
+) -> Option<&'a sim_core::Event> {
+    use sim_core::Payload;
+    let Payload::Decision(plan) = &choice.payload else {
+        return None;
+    };
+    if plan.act != Act::Personal || choice.room == plan.to || plan.peer.is_none() {
+        return None;
+    }
+    choice
+        .parents
+        .iter()
+        .filter_map(|&id| lookup(id))
+        .find(|origin| {
+            origin.system == "social"
+                && origin.kind == "accepted"
+                && origin.room == plan.to
+                && choice.time.saturating_sub(origin.time) >= 1440
+                && matches!(&origin.payload, Payload::Exchange { aid: Some(aid), .. }
+                if !aid.repayment && aid.recipient == choice.actor && Some(aid.helper) == plan.peer)
+        })
+}
+
+pub(crate) fn favor_caption(d: &Content, origin: &sim_core::Event, helper: usize) -> String {
+    format!(
+        "{} helped at {} on day {} at {:02}:{:02}",
+        d.people[helper].name,
+        d.rooms[origin.room].name,
+        origin.time / 1440 + 1,
+        origin.time % 1440 / 60,
+        origin.time % 60
+    )
+}
+
+pub(crate) fn live_favor_choice(pose: &crate::bridge::Pose, choice: &sim_core::Event) -> bool {
+    pose.act == Act::Travel
+        && pose.decided == choice.time
+        && matches!(&choice.payload, sim_core::Payload::Decision(plan) if plan.to == pose.dest)
+}
+
 pub fn trip_destination(d: &Content, who: usize, a: &Agent) -> String {
     let Some(plan) = &a.plan else {
         return "Destination unrecorded".into();
