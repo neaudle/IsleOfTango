@@ -1,5 +1,6 @@
 key = "fogbank-oilskin"
-name = "fogbank kamleika"
-category = "clothing"
+name = "fogbank oilskin raincoat"
+category = "outerwear"
+uses = 36
 stack = 1
 hunger = 0

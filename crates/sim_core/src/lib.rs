@@ -77,6 +77,7 @@ mod visits;
 mod voyage;
 mod walk;
 mod wardrobe;
+pub use wardrobe::{RAINCOAT, UMBRELLA};
 pub mod wash_house;
 pub mod wastewater;
 mod weather;

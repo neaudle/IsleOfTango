@@ -61,6 +61,7 @@ impl Sim {
             interest[domain] += 500;
         }
         Agent {
+            open_umbrella: None,
             road_patch: None,
             crowd_wait: None,
             tool_lesson: ToolLesson::default(),
@@ -285,7 +286,7 @@ impl Sim {
         let mut personal_tools: Vec<(Id, Id)> = vec![];
         for (i, p) in data.people.iter().enumerate() {
             assert_eq!(p.id, i);
-            let mut inventory = vec![ItemStack::default(); data.items.len()];
+            let inventory = vec![ItemStack::default(); data.items.len()];
             let carried_capacity = data
                 .containers
                 .iter()
@@ -293,18 +294,9 @@ impl Sim {
                 .map(|container| container.capacity)
                 .sum::<usize>();
             if carried_capacity > 0 {
-                let mut carried = 0;
-                if let Some(item) = data.items.iter().position(|item| item.key == "rain-cape") {
-                    if draw(seed, i, 11) % 3 == 0 {
-                        inventory[item] = ItemStack::of(1);
-                        carried += 1;
-                    }
-                }
-                if carried < carried_capacity {
-                    if let Some(item) = data.items.iter().position(|item| item.key == "field-kit") {
-                        if draw(seed, i, 12) % 4 == 0 {
-                            personal_tools.push((item, i));
-                        }
+                if let Some(item) = data.items.iter().position(|item| item.key == "field-kit") {
+                    if draw(seed, i, 12) % 4 == 0 {
+                        personal_tools.push((item, i));
                     }
                 }
             }
@@ -430,6 +422,39 @@ impl Sim {
                     Place::Room(p.home),
                     things.len(),
                 ));
+            }
+        }
+        if let Some(item) = data.item_id(RAINCOAT) {
+            for p in data
+                .people
+                .iter()
+                .filter(|p| matches!(p.name.as_str(), "Ada Cho" | "Joy Lim"))
+            {
+                things.push(made(
+                    &data,
+                    item,
+                    Owner::Person(p.id),
+                    Place::Room(p.home),
+                    things.len(),
+                ));
+            }
+        }
+        if let Some(item) = data.item_id(UMBRELLA) {
+            for (bag, container) in data.containers.iter().enumerate() {
+                if let Some(owner) = container.owner
+                    && container.room.is_none()
+                    && matches!(container.category.as_str(), "bag" | "backpack")
+                    && container.capacity > 0
+                    && data.people[owner].machine.is_none()
+                {
+                    things.push(made(
+                        &data,
+                        item,
+                        Owner::Person(owner),
+                        Place::Stored(bag),
+                        things.len(),
+                    ));
+                }
             }
         }
         Self::stock_households(&data, seed, &mut container_inventory, &mut things);

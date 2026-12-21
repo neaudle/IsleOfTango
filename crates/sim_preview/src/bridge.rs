@@ -66,6 +66,7 @@ pub struct Pose {
     pub tools: usize,
     pub meals: usize,
     pub clothing: usize,
+    pub umbrella_open: bool,
     /// Trinkets the resident holds (item ids with a count above zero), and
     /// how many postcards sent to them they keep.
     pub trinkets: Vec<usize>,
@@ -611,6 +612,7 @@ impl Frame {
                         .map(|c| (c.from, c.to)),
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal") + potluck_portions,
+                    umbrella_open: s.open_umbrella(p.id).is_some(),
                     clothing: held(&s.state().data, &a.inventory, "clothing"),
                     trinkets: a
                         .inventory

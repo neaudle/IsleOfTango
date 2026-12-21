@@ -20,6 +20,7 @@ impl Sim {
     }
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
         let now = self.s.clock.now;
+        self.stow_umbrella(i, self.get(i).room);
         if self.get(i).end > now {
             self.cancel_road_patch(i);
         }
@@ -52,9 +53,12 @@ impl Sim {
             d
         };
         if act == Travel && self.get(i).room != target {
-            self.dress_for_departure(i);
             self.return_tools(i, self.get(i).room);
             self.leaving_table(i, self.get(i).room);
+            if self.rain_exposed(self.get(i).room) || self.rain_exposed(target) {
+                self.dress_for_departure(i);
+                self.take_umbrella(i, target, d);
+            }
         }
         let session =
             if act == Personal && self.get(i).errand.is_none() && self.get(i).chore_run.is_none() {
@@ -146,6 +150,12 @@ impl Sim {
         let a = self.get(i);
         let (act, old, to, d) = (a.act, a.room, a.target, (a.end - a.start) as i32);
         assert_eq!(a.end, self.s.clock.now);
+        let exposed = self.rain_exposed(to) || (act == Travel && self.rain_exposed(old));
+        let wet = exposed
+            && (self.weather().precip || self.weather_at(a.start).precip)
+            && !self.wearing_raincoat(i)
+            && self.open_umbrella(i).is_none();
+        self.stow_umbrella(i, to);
         self.finish_gangway_task(i);
         if act == Travel {
             let crossing = self.get(i).crossing;
@@ -282,7 +292,7 @@ impl Sim {
                 }
                 // A break eases fatigue without replacing a night of sleep.
                 a.fatigue = Self::fatigue_after(a.fatigue, exertion, d);
-                a.cold = (temp - ideal).abs()
+                a.cold = (temp - ideal).abs() + if wet { 3 } else { 0 }
                     - if protected {
                         (ideal - temp).clamp(0, 4)
                     } else {

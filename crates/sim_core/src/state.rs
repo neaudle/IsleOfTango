@@ -649,6 +649,9 @@ impl CounterWait {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
+    /// The umbrella opened for the current walk, if it is still in hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) open_umbrella: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) road_patch: Option<crate::walk::RoadPatch>,
     #[serde(default, skip_serializing_if = "ToolLesson::is_empty")]

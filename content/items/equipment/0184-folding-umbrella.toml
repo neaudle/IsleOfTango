@@ -1,0 +1,7 @@
+key = "folding-umbrella"
+name = "folding umbrella"
+category = "equipment"
+stack = 1
+hunger = 0
+uses = 40
+functions = ["shelter"]
