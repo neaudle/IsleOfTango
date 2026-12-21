@@ -824,6 +824,8 @@ pub struct Agent {
     /// The boat the resident is out in: the serial of the thing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boat: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) boat_catch: Vec<crate::voyage::BoatCatch>,
     /// The errand being done now; settled when the outing finishes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub errand: Option<Id>,

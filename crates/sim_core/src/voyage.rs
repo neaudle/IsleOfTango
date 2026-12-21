@@ -6,6 +6,13 @@
 //! so none of them has to work out on its own that someone is afloat.
 use crate::{Act, Agent, Content, Event, Id, Payload, Portal};
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct BoatCatch {
+    pub resource: Id,
+    pub kg: usize,
+    pub event: u64,
+}
+
 /// Where an outing stands. Ashore is no voyage at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -30,6 +37,8 @@ pub struct Voyage {
     /// The offshore room the boat sails to or lies at.
     pub water: Id,
     pub stage: Stage,
+    pub catch_kg: usize,
+    pub assisting: Option<Id>,
 }
 
 impl Voyage {
@@ -61,6 +70,8 @@ impl Voyage {
             harbor,
             water,
             stage,
+            catch_kg: a.boat_catch.iter().map(|load| load.kg).sum(),
+            assisting: None,
         })
     }
 
@@ -81,7 +92,7 @@ impl Voyage {
     /// The hull's label, the inspector and News all use it.
     pub fn caption(&self, d: &Content, boat: Option<&str>) -> String {
         let there = &d.rooms[self.heading()].name;
-        match (self.stage, boat) {
+        let mut caption = match (self.stage, boat) {
             (Stage::Outbound | Stage::Returning, Some(boat)) => {
                 format!("Sailing aboard {boat} to {there}")
             }
@@ -90,7 +101,14 @@ impl Voyage {
             (Stage::Working, None) => format!("Working afloat at {there}"),
             (Stage::Afloat, Some(boat)) => format!("Aboard {boat} at {there}"),
             (Stage::Afloat, None) => format!("Afloat at {there}"),
+        };
+        if let Some(owner) = self.assisting {
+            caption.push_str(&format!(" on a rescue trip for {}", d.people[owner].name));
         }
+        if self.catch_kg > 0 {
+            caption.push_str(&format!(" with {} kg of catch", self.catch_kg));
+        }
+        caption
     }
 }
 
@@ -134,7 +152,9 @@ impl Catch {
 impl crate::Sim {
     /// The boat outing this resident is on now, if any.
     pub fn voyage(&self, i: Id) -> Option<Voyage> {
-        Voyage::of(&self.s.data, i, self.get(i))
+        let mut voyage = Voyage::of(&self.s.data, i, self.get(i))?;
+        voyage.assisting = self.assisted_by(i);
+        Some(voyage)
     }
 }
 
@@ -193,8 +213,22 @@ mod tests {
                     .take(64)
                     .find_map(|e| Catch::of(d, e).filter(|c| c.crew == i));
             }
-            if ashore && catch.is_some() {
-                break;
+            if let Some(c) = catch {
+                let harbor = d.rooms[c.water].parent;
+                let unloaded = sim
+                    .state()
+                    .events
+                    .iter()
+                    .rev()
+                    .find(|e| e.kind == "landed catch" && e.parents.contains(&c.event));
+                if let Some(unloaded) = unloaded {
+                    assert_eq!((unloaded.actor, unloaded.room), (c.crew, harbor));
+                    assert!(matches!(unloaded.payload, Payload::Harvest { kg, .. } if kg == c.kg));
+                    assert!(sim.get(c.crew).boat_catch.is_empty());
+                    assert!(ashore);
+                    break;
+                }
+                assert!(sim.voyage(c.crew).is_some_and(|v| v.catch_kg >= c.kg));
             }
         }
         let crew = crew.expect("someone put out");
@@ -207,6 +241,12 @@ mod tests {
         assert!(seen.contains(&Stage::Working));
         assert!(seen.contains(&Stage::Returning));
         assert!(ashore);
+        assert!(
+            sim.state()
+                .events
+                .iter()
+                .any(|e| { e.kind == "landed catch" && e.parents.contains(&catch.event) })
+        );
         // The control: a cancelled haul at sea, and a harvest on land, are
         // not catches.
         let d = &sim.state().data;

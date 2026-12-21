@@ -12,6 +12,9 @@ pub(crate) struct Skiff(usize);
 #[derive(Component)]
 pub(crate) struct Wake;
 
+#[derive(Component)]
+pub(crate) struct CatchCrate;
+
 /// Display berths at a shared offshore room. Use the same offset at the
 /// end of the approach so hulls and their sailors stay together.
 pub(crate) fn offshore_offset(serial: u32) -> Vec3 {
@@ -37,6 +40,13 @@ pub fn build(
             .with_children(|c| {
                 // The authored skiff is already sized and oriented for this renderer.
                 c.spawn((SceneRoot(model.clone()), Transform::default()));
+                c.spawn((
+                    CatchCrate,
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(trim.clone()),
+                    Transform::from_xyz(0., 0.65, -1.4).with_scale(Vec3::new(1.3, 0.6, 1.2)),
+                    Visibility::Hidden,
+                ));
                 for (mesh, mat, pos, scale, angle) in [
                     (
                         cube.clone(),
@@ -101,10 +111,12 @@ fn display(a: &Pose) -> (bool, bool) {
 pub fn update(
     feed: Res<Feed>,
     mut boats: Query<(&Skiff, &Children, &mut Transform, &mut Visibility), Without<Wake>>,
-    mut wakes: Query<&mut Visibility, (With<Wake>, Without<Skiff>)>,
+    mut wakes: Query<&mut Visibility, (With<Wake>, Without<Skiff>, Without<CatchCrate>)>,
+    mut cargo: Query<&mut Visibility, (With<CatchCrate>, Without<Skiff>)>,
 ) {
     for (Skiff(i), children, mut tr, mut vis) in &mut boats {
-        let (afloat, making_wake) = display(&feed.view.poses[*i]);
+        let pose = &feed.view.poses[*i];
+        let (afloat, making_wake) = display(pose);
         *vis = if afloat {
             Visibility::Inherited
         } else {
@@ -120,6 +132,13 @@ pub fn update(
             tr.rotation = Quat::from_rotation_y((std::f64::consts::FRAC_PI_2 - heading) as f32);
         }
         for child in children.iter() {
+            if let Ok(mut crate_vis) = cargo.get_mut(child) {
+                *crate_vis = if pose.voyage.is_some_and(|v| v.catch_kg > 0) {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+            }
             if let Ok(mut wake) = wakes.get_mut(child) {
                 *wake = if making_wake {
                     Visibility::Inherited

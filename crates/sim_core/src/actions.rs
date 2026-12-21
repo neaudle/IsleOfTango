@@ -300,6 +300,12 @@ impl Sim {
                 a.emotion /= 2;
             }
         }
+        if act == Travel
+            && matches!(self.s.data.rooms[old].portal, Portal::Sea)
+            && !matches!(self.s.data.rooms[to].portal, Portal::Sea)
+        {
+            self.land_boat_catch(i);
+        }
         if let Some(kind) = exercise::active(self.get(i)) {
             self.finish_exercise(i, kind, d);
         }
@@ -722,6 +728,22 @@ impl Sim {
                     // Everyone sent back from the slip by the same sea has
                     // taken the same disappointment together.
                     let wind = self.weather().wind_kmh;
+                    if plan.act == Work {
+                        self.log(
+                            i,
+                            "resources",
+                            "could not launch",
+                            None,
+                            format!(
+                                "{} stayed at {} because it was too rough to sail to {}.",
+                                self.s.data.people[i].name,
+                                self.s.data.rooms[here].name,
+                                self.s.data.rooms[next].name,
+                            ),
+                            Payload::Failure,
+                            vec![],
+                        );
+                    }
                     self.share_hardship(i, wind);
                     return self.fail_after(i, "too rough to put out", delay);
                 }

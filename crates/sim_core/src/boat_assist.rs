@@ -50,7 +50,7 @@ impl Sim {
         self.boat_update(i, i, "waiting", "is signaling for help from");
     }
 
-    fn assisted_by(&self, helper: Id) -> Option<Id> {
+    pub(super) fn assisted_by(&self, helper: Id) -> Option<Id> {
         self.s.boat_assists.iter().find_map(|(&owner, call)| {
             call.responder
                 .is_some_and(|(id, _)| id == helper)

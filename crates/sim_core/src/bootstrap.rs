@@ -96,6 +96,7 @@ impl Sim {
             trial: None,
             reconsider: 0,
             boat: None,
+            boat_catch: Vec::new(),
             errand: None,
             errands: BTreeMap::new(),
             chore_run: None,

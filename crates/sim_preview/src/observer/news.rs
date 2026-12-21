@@ -286,6 +286,7 @@ fn stories_for(
                 | "wastewater",
                 _,
             )
+            | ("resources", "landed catch" | "could not launch", _)
             | ("nature", "observed" | "missed sighting") => Highlights,
             (sim_core::target_range::OFFER, "finished") => Highlights,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
@@ -298,7 +299,8 @@ fn stories_for(
             ("wash house", _) => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
-            ("lost" | "harbor-help" | "boat-assist", _) => Highlights,
+            ("lost" | "harbor-help" | "boat-assist", _)
+            | ("resources", "landed catch" | "could not launch") => Highlights,
             ("social", "quarrel" | "feud" | "care" | "stranded")
             | ("skills", "demonstrated" | "practiced" | "learned")
             | ("health", "ill")
@@ -449,6 +451,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
             _,
             _,
         )
+        | ("resources", "landed catch" | "could not launch", _)
         | ("nature", "observed" | "missed sighting", _)
         | ("weather", "ferry outlook", _)
         | ("wash house", _, _)
@@ -937,13 +940,15 @@ mod tests {
                     .rev()
                     .take(16)
                     .find(|e| {
-                        matches!(
-                            e.payload,
-                            Payload::Harvest {
-                                resource: Some(_),
-                                ..
-                            }
-                        ) && Catch::of(d, e).is_none()
+                        e.kind == "harvest"
+                            && matches!(
+                                e.payload,
+                                Payload::Harvest {
+                                    resource: Some(_),
+                                    ..
+                                }
+                            )
+                            && Catch::of(d, e).is_none()
                     })
                     .cloned();
             }

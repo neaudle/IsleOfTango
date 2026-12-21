@@ -844,6 +844,47 @@ impl Sim {
         self.sea(self.s.data.resources[id].site)
             .filter(|s| s.closed)
     }
+    pub(super) fn land_boat_catch(&mut self, i: Id) {
+        let harbor = self.get(i).room;
+        for load in std::mem::take(&mut self.edit(i).boat_catch) {
+            self.receive_harvest(load.resource, load.kg);
+            let resource = &self.s.data.resources[load.resource];
+            let destination = resource.destination_room.unwrap_or(harbor);
+            self.log(
+                i,
+                "resources",
+                "landed catch",
+                None,
+                format!(
+                    "{} unloaded {} kg of {} at {} for {}.",
+                    self.s.data.people[i].name,
+                    load.kg,
+                    resource.name,
+                    self.s.data.rooms[harbor].name,
+                    self.s.data.rooms[destination].name,
+                ),
+                Payload::Harvest {
+                    site: resource.site,
+                    resource: Some(load.resource),
+                    kg: load.kg,
+                    destination: Some(destination),
+                    tool: None,
+                    uses_remaining: None,
+                    tool_container: None,
+                },
+                vec![load.event],
+            );
+        }
+    }
+
+    fn receive_harvest(&mut self, resource: Id, kg: usize) {
+        if let Some(service) = self.s.data.resources[resource].service {
+            self.s.stock[service] += kg;
+        } else {
+            self.s.resources[resource].gathered += kg;
+        }
+    }
+
     fn harvest(&mut self, i: Id, work: Id) {
         let Some(j) = self.s.data.resources.iter().position(|r| r.work == work) else {
             return;
@@ -871,9 +912,28 @@ impl Sim {
             // the few kg a storm left above the reserve wait for spring.
             return;
         }
+        let offshore = self.s.data.resources[j]
+            .field
+            .filter(|&room| matches!(self.s.data.rooms[room].portal, Portal::Sea));
+        if let Some(water) = offshore
+            && (self.get(i).room != water || self.get(i).boat.is_none())
+        {
+            return;
+        }
+        let aboard: usize = if offshore.is_some() {
+            self.agents
+                .iter()
+                .flat_map(|a| &a.boat_catch)
+                .filter(|load| load.resource == j)
+                .map(|load| load.kg)
+                .sum()
+        } else {
+            0
+        };
         let storage = self
             .resource_store_room(j)
-            .saturating_sub(self.s.resources[j].gathered);
+            .saturating_sub(self.s.resources[j].gathered)
+            .saturating_sub(aboard);
         // A tool signed out of the cabinet for this trip is the one in hand.
         let tool = self
             .checked_out(i)
@@ -882,7 +942,7 @@ impl Sim {
                     && self.tool_ability(t, ItemAbilityKind::Harvest) > 0
             })
             .or_else(|| self.best_tool(i, work, ItemAbilityKind::Harvest));
-        let (kg, site, name, remaining, destination, service, tool) = {
+        let (kg, site, name, remaining, destination, tool) = {
             let resource = &self.s.data.resources[j];
             let reserve = if resource.edible {
                 resource.limit / 4
@@ -911,7 +971,6 @@ impl Sim {
                 resource
                     .destination_room
                     .expect("resolved resource destination"),
-                resource.service,
                 tool,
             )
         };
@@ -936,35 +995,46 @@ impl Sim {
         } else {
             (None, None, None, None)
         };
-        if let Some(service) = service {
-            self.s.stock[service] += kg;
-        } else {
-            self.s.resources[j].gathered += kg;
+        if offshore.is_none() {
+            self.receive_harvest(j, kg);
         }
         self.s.stats.harvested[j] += kg;
-        let event = self.log(i,
+        let handoff = offshore.map_or_else(
+            || format!("to {}", self.s.data.rooms[destination].key),
+            |_| "aboard".into(),
+        );
+        let detail = match (&tool_name, uses_remaining) {
+            (Some(tool), Some(uses)) => format!(
+                "{name}: {kg} kg using {tool} ({uses} uses remaining) {handoff}, {remaining} kg remaining"
+            ),
+            _ => format!("{name}: {kg} kg {handoff}, {remaining} kg remaining"),
+        };
+        let event = self.log(
+            i,
             "resources",
             "harvest",
             None,
-            match (&tool_name, uses_remaining) {
-                (Some(tool), Some(uses)) => format!(
-                    "{name}: {kg} kg using {tool} ({uses} uses remaining) to {}, {remaining} kg remaining",
-                    self.s.data.rooms[destination].key
-                ),
-                _ => format!(
-                    "{name}: {kg} kg to {}, {remaining} kg remaining",
-                    self.s.data.rooms[destination].key
-                ),
-            },
+            detail,
             Payload::Harvest {
-            site,
-            resource: Some(j),
-            kg,
-            destination: Some(destination),
-            tool: tool_item,
-            uses_remaining,
-            tool_container,
-        },vec![]);
+                site,
+                resource: Some(j),
+                kg,
+                destination: Some(
+                    offshore.map_or(destination, |water| self.s.data.rooms[water].parent),
+                ),
+                tool: tool_item,
+                uses_remaining,
+                tool_container,
+            },
+            vec![],
+        );
+        if offshore.is_some() {
+            self.edit(i).boat_catch.push(crate::voyage::BoatCatch {
+                resource: j,
+                kg,
+                event,
+            });
+        }
         self.note_seasonal_harvest(i, j, event);
     }
 }

@@ -4,6 +4,24 @@ fn clear_stored_tools(sim: &mut Sim) {
     remove_tools(sim);
 }
 
+fn fish_offshore(sim: &mut Sim, crew: Id, resource: Id) -> Id {
+    let water = sim.s.data.resources[resource].field.unwrap();
+    let harbor = sim.s.data.rooms[water].parent;
+    relocate(sim, crew, harbor);
+    sim.board(crew, harbor, false)
+        .expect("a ready fishing boat");
+    relocate(sim, crew, water);
+    sim.arrive_by_boat(crew, water, 1);
+    sim.harvest(crew, sim.s.data.resources[resource].work);
+    harbor
+}
+
+fn dock_with_catch(sim: &mut Sim, crew: Id, harbor: Id) {
+    relocate(sim, crew, harbor);
+    sim.arrive_by_boat(crew, harbor, 1);
+    sim.land_boat_catch(crew);
+}
+
 #[test]
 fn harvest_is_routed_to_service_or_material_inventory() {
     let mut sim = Sim::new(42, VILLAGE);
@@ -20,6 +38,12 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     let fish_room = sim.s.data.resources[fish].destination_room.unwrap();
     let before = sim.s.stock[fish_service];
     sim.harvest(0, fish_work);
+    assert_eq!(sim.s.stock[fish_service], before);
+    let harbor = fish_offshore(&mut sim, 0, fish);
+    assert_eq!(sim.s.stock[fish_service], before);
+    let (state, agents) = sim.snapshot();
+    let mut sim = Sim::restore(state, agents).unwrap();
+    dock_with_catch(&mut sim, 0, harbor);
     assert_eq!(
         sim.s.stock[fish_service],
         before + sim.s.data.resources[fish].take
@@ -32,7 +56,7 @@ fn harvest_is_routed_to_service_or_material_inventory() {
             ..
         } if *resource == fish && *destination == fish_room
     ));
-    assert!(sim.s.events.back().unwrap().detail.contains("reach-cafe"));
+    assert_eq!(sim.s.events.back().unwrap().kind, "landed catch");
 
     let water = sim
         .s
@@ -70,6 +94,8 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     assert_eq!(sim.s.resources[water].gathered, 5);
     assert_eq!(sim.s.resources[water].source, remaining_source);
     assert_eq!(sim.s.events.len(), event_count);
+    dock_with_catch(&mut sim, worker, harbor);
+    assert_eq!(sim.s.stock[service], before + base + bonus);
     let (state, agents) = sim.snapshot();
     let restored = Sim::restore(state, agents).unwrap();
     assert_eq!(restored.s.resources[water].stored, full_store);
@@ -136,8 +162,8 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
 
     let service = sim.s.data.resources[fish].service.unwrap();
     let before = sim.s.stock[service];
-    sim.harvest(worker, work);
-    assert_eq!(sim.s.stock[service], before + base + bonus);
+    let harbor = fish_offshore(&mut sim, worker, fish);
+    assert_eq!(sim.s.stock[service], before);
     assert_eq!(stored_count(&sim, cabinet, net), 0);
     assert_eq!(stored_uses(&sim, cabinet, net), 0);
     assert_eq!(sim.s.stats.item_used, 1);
@@ -164,12 +190,14 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
     assert_eq!(stored_count(&restored, cabinet, net), 0);
     assert_eq!(stored_uses(&restored, cabinet, net), 0);
     let before = sim.s.stock[service];
-    sim.harvest(worker, work);
-    assert_eq!(sim.s.stock[service], before + base);
+    let harbor = fish_offshore(&mut sim, worker, fish);
+    assert_eq!(sim.s.stock[service], before);
     assert!(matches!(
         &sim.s.events.back().unwrap().payload,
         Payload::Harvest { tool: None, .. }
     ));
+    dock_with_catch(&mut sim, worker, harbor);
+    assert_eq!(sim.s.stock[service], before + base);
     assert_eq!(sim.s.data.items[net].uses, tool_uses);
 
     for input in &recipe.inputs {
@@ -181,7 +209,8 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
     assert_eq!(stored_count(&sim, cabinet, net), 1);
     assert_eq!(stored_uses(&sim, cabinet, net), tool_uses as i32);
     let before = sim.s.stock[service];
-    sim.harvest(worker, work);
+    let harbor = fish_offshore(&mut sim, worker, fish);
+    dock_with_catch(&mut sim, worker, harbor);
     assert_eq!(
         sim.s.stock[service],
         before + base + sim.s.data.items[net].ability(ItemAbilityKind::Harvest, tool_uses)
@@ -220,7 +249,12 @@ fn additional_resource_harvest_and_totals_persist() {
         assert_eq!(resource_origin, origin);
         assert_eq!(resource_edible, edible);
         let stock_before = service.map(|service| sim.s.stock[service]);
-        sim.harvest(0, work);
+        if key == "shellfish" {
+            let harbor = fish_offshore(&mut sim, 0, resource);
+            dock_with_catch(&mut sim, 0, harbor);
+        } else {
+            sim.harvest(0, work);
+        }
         if let Some(service) = service {
             assert!(sim.s.stock[service] > stock_before.unwrap());
         } else {
@@ -739,24 +773,25 @@ fn food_counter_ledger() {
         .position(|r| r.key == "groundfish")
         .unwrap();
     let resource = &sim.s.data.resources[fish];
-    let work = resource.work;
     let k = resource.service.unwrap();
     let cafe = resource.destination_room.unwrap();
     assert_eq!(sim.s.data.objects[k].key, "reach-main");
     sim.s.stock[k] = 0;
     let before = sim.s.resources[fish].source;
-    sim.harvest(0, work);
+    let harbor = fish_offshore(&mut sim, 0, fish);
+    dock_with_catch(&mut sim, 0, harbor);
     let landed = before - sim.s.resources[fish].source;
     assert!(landed > 1);
     assert_eq!(sim.s.stock[k], landed);
     let delivery = sim.s.events.back().unwrap().detail.clone();
-    assert!(delivery.contains("groundfish") && delivery.contains("reach-cafe"));
+    assert!(delivery.contains("groundfish") && delivery.contains(&sim.s.data.rooms[cafe].name));
 
     sim.refresh_supplies(1);
     assert_eq!(sim.s.stock[k], landed);
     let (state, agents) = sim.snapshot();
     let mut mixed = Sim::restore(state, agents).unwrap();
-    mixed.harvest(0, work);
+    let harbor = fish_offshore(&mut mixed, 0, fish);
+    dock_with_catch(&mut mixed, 0, harbor);
     let fresh = mixed.s.stock[k] - landed;
     assert!(fresh > 0);
     mixed.take_serving(k);
