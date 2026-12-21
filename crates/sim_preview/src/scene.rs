@@ -2624,16 +2624,29 @@ pub(crate) fn refresh_roads(
                 }
             }
         } else {
-            transform.scale.x = width.max(far * if road { 0.6 } else { 0.3 });
+            let scale = width.max(far * if road { 0.6 } else { 0.3 });
+            if transform.scale.x != scale {
+                transform.scale.x = scale;
+            }
         }
-        if let Some(m) = materials.get_mut(&material.0) {
-            m.base_color = color(
-                if street.trail && on_reach_hillside(street) && s.tread < 20 {
-                    0x8d7859
-                } else {
-                    tint
-                },
-            );
+        // Footfall moves `tread` on some path almost every Max snapshot, so
+        // this loop reruns often, but a colour only changes when a surface
+        // crosses a wear band. `get_mut` marks the material modified, and Bevy
+        // re-prepares every modified material for the GPU on the next frame.
+        // So read first, and write only the few that really change.
+        let tint = color(
+            if street.trail && on_reach_hillside(street) && s.tread < 20 {
+                0x8d7859
+            } else {
+                tint
+            },
+        );
+        if materials
+            .get(&material.0)
+            .is_some_and(|m| m.base_color != tint)
+            && let Some(m) = materials.get_mut(&material.0)
+        {
+            m.base_color = tint;
         }
     }
 }

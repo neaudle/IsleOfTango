@@ -326,8 +326,15 @@ pub fn glow(
         0.
     };
     let on = dark.max(gloom);
-    if let Some(m) = materials.get_mut(&lamps.0) {
-        m.emissive = LinearRgba::rgb(7., 5.6, 3.2) * on;
+    // Every lamp shares this material. Writing it each frame, even unchanged,
+    // would make Bevy re-prepare it every frame, so write only a real change.
+    let emissive = LinearRgba::rgb(7., 5.6, 3.2) * on;
+    if materials
+        .get(&lamps.0)
+        .is_some_and(|m| m.emissive != emissive)
+        && let Some(m) = materials.get_mut(&lamps.0)
+    {
+        m.emissive = emissive;
     }
     let intensity = street_light(on).intensity;
     for mut light in &mut street {

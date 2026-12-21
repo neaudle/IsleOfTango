@@ -123,3 +123,21 @@ To decide what to optimize, compare paused with Max at the same camera:
 Baselines are pending: the first release runs on Mac belong to Validation.
 Record them in [the scaling report](../benchmarks/scaling.txt) with the
 commit and adapter from the report.
+
+### Material writes only when the value changes
+
+`Assets::get_mut` in Bevy 0.18 always queues `AssetEvent::Modified`, even if
+nothing is then changed. The render world then re-extracts and re-prepares
+that material on the next frame. `refresh_roads` used to call it on every
+road and path material whenever any path's footfall (`tread`) moved, and at
+Max that happens on almost every snapshot. It now reads each material first
+and writes only those whose colour really changes (a wear band crossed). It
+also leaves a road's `Transform` alone unless its width changed. Street lamps
+and the light-station beacon do the same for their shared emissive materials,
+which were rewritten every frame. What is drawn stays the same, and the
+simulation is untouched.
+
+The before/after numbers are pending. Compare `--frame-bench --frame-bench-matrix`
+at Max on the parent commit and on this change (same seed, roster `island`, VSync
+on): frame p95/p99, `frames_over_33ms`, `main_ms`, `wait_ms` and
+`sim_minutes_per_sec`.

@@ -717,15 +717,23 @@ pub fn shine(
         0.
     };
     let glow = 0.35 + if tending { 0.9 } else { 0. } + 2.6 * on;
-    if let Some(m) = materials.get_mut(&beacon.glass) {
-        m.emissive = LinearRgba::rgb(9., 7., 3.6) * glow;
+    // `get_mut` alone marks a material modified, so compare before writing.
+    let emissive = LinearRgba::rgb(9., 7., 3.6) * glow;
+    if materials
+        .get(&beacon.glass)
+        .is_some_and(|m| m.emissive != emissive)
+        && let Some(m) = materials.get_mut(&beacon.glass)
+    {
+        m.emissive = emissive;
     }
     let alpha = (on * 0.2 + if tending { 0.07 } else { 0. }).min(0.24);
-    if let Some(m) = materials.get_mut(&beacon.beam) {
-        let want = Color::srgba(1., 0.93, 0.7, alpha);
-        if m.base_color != want {
-            m.base_color = want;
-        }
+    let want = Color::srgba(1., 0.93, 0.7, alpha);
+    if materials
+        .get(&beacon.beam)
+        .is_some_and(|m| m.base_color != want)
+        && let Some(m) = materials.get_mut(&beacon.beam)
+    {
+        m.base_color = want;
     }
     for mut light in &mut lights {
         let i = 2.0e6 * on + if tending { 4.0e5 } else { 0. };
