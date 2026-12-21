@@ -275,7 +275,8 @@ fn airstrip(p: &mut Place) {
     let [a, b] = forms::AIRSTRIP;
     let (x0, x1, y) = (a[0] * 1000., b[0] * 1000., a[1] * 1000.);
     let half = RUNWAY_HALF as f32;
-    // The worn surface in 30 m panels; grass breaks through near the ends.
+    let open = p.feed.view.air_service.is_some();
+    // Earlier layouts retain the worn surface they shipped with.
     let n = ((x1 - x0) / 30.) as usize;
     for i in 0..n {
         let cx = x0 + (i as f64 + 0.5) * 30.;
@@ -286,14 +287,19 @@ fn airstrip(p: &mut Place) {
             Vec2::new(15., half),
             15.,
             0.25,
-            |k| match (jitter(k + i as u32 * 31) * 10.) as u32 + ends * 4 {
-                0..=5 => ASPHALT,
-                6..=8 => 0x67645d,
-                _ => 0x6b6f4f,
+            |k| {
+                if open {
+                    return ASPHALT;
+                }
+                match (jitter(k + i as u32 * 31) * 10.) as u32 + ends * 4 {
+                    0..=5 => ASPHALT,
+                    6..=8 => 0x67645d,
+                    _ => 0x6b6f4f,
+                }
             },
         );
-        // Faded centreline dashes; some are gone.
-        if i % 2 == 0 && jitter(i as u32 + 500) > 0.25 {
+        // The reopened runway has a continuous sequence of centreline marks.
+        if i % 2 == 0 && (open || jitter(i as u32 + 500) > 0.25) {
             p.slab(
                 Vec2::new(cx as f32, y as f32),
                 Vec2::new(12., 0.5),

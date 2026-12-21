@@ -989,6 +989,8 @@ pub const SAVE_VERSION: u32 = 3;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct State {
     #[serde(default)]
+    pub(super) air_service: AirService,
+    #[serde(default)]
     pub power: power::Grid,
     #[serde(default)]
     pub wastewater: wastewater::Branch,

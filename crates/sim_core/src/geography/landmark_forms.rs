@@ -81,6 +81,7 @@ pub const HARDSTAND: ([f64; 2], [f64; 2]) = ([23800., -640.], [95., 45.]);
 pub const TAXIWAY: (f64, f64) = (23800., 11.);
 /// Where the access track meets the hardstand, on its south edge.
 pub const AIRSTRIP_GATE: [f64; 2] = [23800., -560.];
+pub const AIR_FREIGHT_PICKUP: [f64; 2] = [HARDSTAND.0[0], HARDSTAND.0[1] + 36.];
 
 /// Metres from the hardstand rectangle (0 inside).
 pub fn from_hardstand(x: f64, y: f64) -> f64 {

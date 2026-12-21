@@ -227,6 +227,18 @@ impl Sim {
             || geography::ground::Ground::new(seed, &data),
         );
         data.add_outposts(&network, &ground);
+        let airstrip = Content::outpost_key(geography::landmark_forms::OLD_AIRSTRIP);
+        if data.rooms.iter().any(|room| room.key == airstrip) {
+            data.containers.push(Container {
+                key: "reach-air-freight".into(),
+                name: "Air freight pickup shelf".into(),
+                category: "storage".into(),
+                capacity: 3,
+                location: Some(airstrip),
+                owner: None,
+                room: None,
+            });
+        }
         data.add_sea_rooms(&ground);
         data.add_households();
         assert!(n >= 15);
@@ -555,6 +567,7 @@ impl Sim {
         }
         (
             State {
+                air_service: Default::default(),
                 power: Default::default(),
                 wastewater: Default::default(),
                 table_games: Default::default(),

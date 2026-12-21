@@ -1969,6 +1969,33 @@ fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
     use sim_core::{Availability, CounterFallback, Payload, ServiceReason};
     let d = &feed.data;
     let f = &feed.view;
+    if d.rooms[room].key == "outpost-old-airstrip"
+        && let Some((flight, stock)) = f.air_service
+    {
+        ui.label("Mainland freight shuttle · daily at 10:00");
+        ui.label(format!("Rye flour at the pickup shelf · {stock} sacks"));
+        if let Some(start) = flight.dispatched {
+            let elapsed = f.minute.saturating_sub(start);
+            let status = if flight.held {
+                "The flight stayed at the mainland depot because of fog or wind".into()
+            } else {
+                match elapsed {
+                    0..=9 => "The freight plane is arriving".into(),
+                    10..=11 => "The freight plane is parked for unloading".into(),
+                    12..=24 => format!("Unloaded {} sacks of rye flour", flight.unloaded),
+                    25..=49 => format!(
+                        "Returning to the mainland depot with {} sacks",
+                        sim_core::AirService::LOAD - flight.unloaded
+                    ),
+                    _ => format!(
+                        "The return flight reached the mainland depot with {} sacks",
+                        flight.returned
+                    ),
+                }
+            };
+            ui.label(status);
+        }
+    }
     let bakery = d.rooms[room].key == "bay-bakery";
     for &(_, answer) in f.service_availability.iter().filter(|(id, _)| *id == room) {
         let (ink, line) = match answer {

@@ -136,6 +136,7 @@ pub struct Frame {
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
     pub freight: Vec<sim_core::FreightTruck>,
+    pub air_service: Option<(sim_core::AirService, usize)>,
     pub parcels: Vec<sim_core::ParcelView>,
     pub roadside_outcome: Option<Event>,
     /// Each shop's road from the depot and who is serving it.
@@ -802,6 +803,7 @@ impl Frame {
                 .filter_map(|room| Some((room, s.storm_line(room)?)))
                 .collect(),
             freight: s.freight_fleet(),
+            air_service: s.air_service(),
             parcels: s.parcels().collect(),
             roadside_outcome: s.state().roadside_outcome.clone(),
             freight_routes: s.freight_routes(),

@@ -63,6 +63,7 @@ mod supply;
 pub use supply::{
     FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter,
 };
+mod air_service;
 mod building_care;
 pub mod exercise;
 pub mod field_game;
@@ -76,6 +77,7 @@ mod tool_checkout;
 mod tool_lesson;
 mod transport;
 mod visits;
+pub use air_service::AirService;
 mod voyage;
 mod walk;
 mod wardrobe;
@@ -305,6 +307,7 @@ impl Sim {
             let surge_tick = self.next_surge_tick();
             let stall = self.next_truck_stall();
             let crop_tick = self.crop_deadline();
+            let air_tick = self.air_service_deadline();
             let deadline = end
                 .min(midnight)
                 .min(surge_tick)
@@ -312,13 +315,17 @@ impl Sim {
                 .min(self.power_deadline())
                 .min(self.wastewater_deadline())
                 .min(self.storm_strike_deadline())
-                .min(crop_tick);
+                .min(crop_tick)
+                .min(air_tick);
             let batch = self.s.clock.next_batch(
                 deadline
                     .min(self.table_deadline())
                     .min(self.field_deadline())
                     .min(self.range_deadline()),
             );
+            if self.s.clock.now == air_tick {
+                self.run_air_service();
+            }
             if self.s.clock.now == crop_tick {
                 self.update_crops();
             }

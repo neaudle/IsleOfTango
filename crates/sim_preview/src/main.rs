@@ -1,4 +1,5 @@
 mod activity;
+mod air_service;
 mod ambient;
 mod args;
 mod boat;
@@ -922,6 +923,8 @@ fn main() {
             auto_create_primary_context: false,
             ..default()
         })
+        .add_systems(Startup, air_service::build)
+        .add_systems(Update, air_service::update)
         .add_systems(
             Startup,
             (
