@@ -21,6 +21,17 @@ Fixed in this pass (still pending a run on the pushed commit):
   `container_load` counts stored things. The fixture fills the bag to its
   capacity around what is already packed. The assertions are unchanged.
 
+Fixed after that trace (pending a run on the pushed commit):
+
+- `harbor_news::hearing_about_the_grounded_skiff_changes_the_listeners_choice`
+  (and the Preview `harbor_story` scene built on it). At minute 4870 Ira
+  scored MendBoat 146 over Work 142, but her hunger was 256, so Eat won at
+  372. After the meal she was away from the Harbor, and Work with its plan
+  bonus (157) beat MendBoat (140). The scene set Tess's hunger to 0 at the
+  07:18 departure but left Ira at the seed's opening hunger. Her staged
+  watch is broken off, so that wait never added any hunger. Ira now
+  breakfasts like Tess. The test and its deadline are unchanged.
+
 Traced but not fixed:
 
 | Test | What the evidence shows | Next step |
@@ -30,7 +41,6 @@ Traced but not fixed:
 | `supply::tests::the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape` | The Bay cabinet fell from 3 to 1 in the reservation hour. A second lamp left the same hour. | Find the other event that took a lamp from the cabinet between m3360 and m3420. |
 | `supply::tests::default_island_roadside_recovery` | Seed 26's salt went by utility cart, and no truck ran within 5 days. | Check freight vehicle choice for the intended truck order. |
 | `tests::month`, `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` | The Reach peak hunger was 738, with 516 unmet meals. Owned by job `follow-bf63e274661e-trace-the-15-resident-month`. | Use the hunger diagnostic `42 30 15`. |
-| `harbor_news::hearing_about_the_grounded_skiff_changes_the_listeners_choice`, `harbor_story::harbor_news_scene_runs_from_the_report_to_the_repair_and_back_to_the_fault` | Both cover the same skiff repair choice, which never wins. | Trace the listener's offers at the decision minute. |
 | `social::favor_contrast_changes_the_residents_choice` | With and without the favor, Hal Rice scores Talk at 137. The favor no longer changes the result. | Compare the Personal offer's score with the favor applied. |
 | `lights::night_capture_has_working_lights_near_town_centre` | 4 street lights and 1 public porch were in frame. | Check which porches the camera sees and which feeders power them. |
 | `panel::seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff` | Mabel Sorn carried the lamp instead of Rafe Oyelaran. | Trace carrier availability at the reservation minute before changing the caption test. |

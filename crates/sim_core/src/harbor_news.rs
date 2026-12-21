@@ -116,8 +116,13 @@ impl Sim {
                 }
                 // Ira has come down to the Harbor to see Tess off and stays to
                 // watch the water. Nobody draws her away before Tess is back.
+                // She breakfasted before coming down, as Tess did: the seed's
+                // opening hunger is a day-one value, and carried to 07:18 on
+                // day three it sends her to eat before she weighs the repair,
+                // which hides what the news itself changes.
                 let now = state.clock.now;
                 let a = &mut agents[ira];
+                a.hunger = 0;
                 a.room = state.data.people[tess].job;
                 a.target = a.room;
                 a.act = Rest;
