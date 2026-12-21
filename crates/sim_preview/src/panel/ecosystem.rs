@@ -1,5 +1,6 @@
 //! Live island readings and overlays projected through the main Preview camera.
 use super::*;
+use crate::bridge::crossings;
 use crate::navigation::{self, Destination, Source};
 
 pub(super) fn window(
@@ -67,6 +68,11 @@ pub(super) fn window(
                 }
                 if layers.trails {
                     ui.colored_label(TRAIL, "Land trail");
+                    if !d.crossings().is_empty() {
+                        ui.colored_label(UNWORN, "┄ Unworn open ground");
+                        ui.colored_label(FAINT, "Faint path");
+                        ui.colored_label(DESIRE, "Desire path");
+                    }
                 }
                 if layers.transit {
                     ui.colored_label(BLUE, "Ferry lane");
@@ -145,6 +151,11 @@ pub(super) fn window(
                 {
                     follow_resident = Some(pilot);
                 }
+            }
+            if layers.trails
+                && let Some(resident) = open_ground(ui, feed, &mut landing_jump)
+            {
+                follow_resident = Some(resident);
             }
             if layers.places {
                 ui.collapsing("Visit a settlement or building", |ui| {
@@ -245,6 +256,67 @@ pub(super) fn window(
                     .collect(),
                 egui::Stroke::new(1.5_f32, TRAIL),
             );
+        }
+        // Open ground is drawn from the tread walkers have left on it, so an
+        // unused or barred line stays a dashed ghost while a chosen one
+        // thickens into a path over the days.
+        for c in 0..d.crossings().len() {
+            let surface = crossings::line_surface(d, &feed.view.surfaces, c);
+            let wear = crossings::Wear::of(surface.tread);
+            let mut points = Vec::new();
+            for &id in &d.crossings()[c].segments {
+                let street = &d.streets()[id];
+                if points.is_empty() {
+                    points.extend(project(crate::world(street.a)));
+                }
+                points.extend(project(crate::world(street.b)));
+            }
+            if points.len() < 2 {
+                continue;
+            }
+            let room = d.crossings()[c].a;
+            match wear {
+                crossings::Wear::Unworn => {
+                    for pair in points.windows(2) {
+                        let (a, b) = (pair[0], pair[1]);
+                        let dashes = (a.distance(b) / 6.).ceil().max(1.) as usize;
+                        for k in (0..dashes).step_by(2) {
+                            let t = |k: usize| (k as f32 / dashes as f32).min(1.);
+                            p.line_segment([a.lerp(b, t(k)), a.lerp(b, t(k + 1))], (1., UNWORN));
+                        }
+                    }
+                    // Still clickable: an invisible stroke registers the hit.
+                    route(room, points.clone(), egui::Stroke::NONE);
+                }
+                crossings::Wear::Faint => route(
+                    room,
+                    points.clone(),
+                    egui::Stroke::new(1. + surface.tread as f32 / 60., FAINT),
+                ),
+                crossings::Wear::Desire => {
+                    route(room, points.clone(), egui::Stroke::new(3_f32, DESIRE))
+                }
+            }
+            if let Some(pt) = hover
+                && near_line(&points, pt) < 6.
+            {
+                let x = &d.crossings()[c];
+                label(
+                    &p,
+                    pt - egui::vec2(0., 14.),
+                    &format!(
+                        "{} ↔ {} · {}",
+                        d.rooms[x.a].name,
+                        d.rooms[x.b].name,
+                        wear.label()
+                    ),
+                    match wear {
+                        crossings::Wear::Unworn => UNWORN,
+                        crossings::Wear::Faint => FAINT,
+                        crossings::Wear::Desire => DESIRE,
+                    },
+                );
+            }
         }
     }
 
@@ -441,6 +513,9 @@ fn chart_town_click_picks_nearest_marker_not_open_water() {
 }
 
 const TRAIL: C = C::from_rgb(245, 221, 160);
+const UNWORN: C = C::from_rgb(170, 190, 160);
+const FAINT: C = C::from_rgb(214, 178, 112);
+const DESIRE: C = C::from_rgb(196, 120, 60);
 const AIR: C = C::from_rgb(218, 184, 255);
 const CLOSED: C = C::from_rgb(255, 151, 129);
 
@@ -726,4 +801,92 @@ mod tests {
         assert_eq!(departure_status(d, &recovered, ferry).0, BLUE);
         assert_eq!(departure_status(d, &control, ferry).0, BLUE);
     }
+}
+
+/// The open-ground lines, worst-worn last, each with how worn it looks and the
+/// latest walker who cut across it or kept to the route. Returns a resident
+/// to follow when one of their names is clicked.
+fn open_ground(ui: &mut egui::Ui, feed: &Feed, place: &mut Option<usize>) -> Option<usize> {
+    let d = &feed.data;
+    if d.crossings().is_empty() {
+        return None;
+    }
+    let mut lines: Vec<_> = (0..d.crossings().len())
+        .map(|c| (c, crossings::line_surface(d, &feed.view.surfaces, c)))
+        .collect();
+    lines.sort_by_key(|(c, s)| (std::cmp::Reverse(s.tread), *c));
+    let worn = lines.iter().filter(|(_, s)| s.tread > 0).count();
+    let mut follow = None;
+    egui::CollapsingHeader::new(format!(
+        "Open ground · {worn} of {} lines walked",
+        lines.len()
+    ))
+    .id_salt("open ground crossings")
+    .show(ui, |ui| {
+        for (c, surface) in lines {
+            let x = &d.crossings()[c];
+            let wear = crossings::Wear::of(surface.tread);
+            let tint = match wear {
+                crossings::Wear::Unworn => UNWORN,
+                crossings::Wear::Faint => FAINT,
+                crossings::Wear::Desire => DESIRE,
+            };
+            let choices = feed
+                .view
+                .crossing_choices
+                .get(c)
+                .cloned()
+                .unwrap_or_default();
+            let heading = if wear == crossings::Wear::Unworn {
+                format!(
+                    "{} ↔ {} · {}",
+                    d.rooms[x.a].name,
+                    d.rooms[x.b].name,
+                    if surface.passes == 0 {
+                        "unworn, never walked".to_owned()
+                    } else {
+                        format!("faded back to grass after {} passes", surface.passes)
+                    }
+                )
+            } else {
+                format!(
+                    "{} ↔ {} · {} · tread {}% · {} passes",
+                    d.rooms[x.a].name,
+                    d.rooms[x.b].name,
+                    wear.label(),
+                    surface.tread,
+                    surface.passes
+                )
+            };
+            if ui.link(RichText::new(heading).color(tint)).clicked() {
+                *place = Some(x.a);
+            }
+            ui.weak(format!(
+                "Cut across {} times · kept to the route {} times",
+                choices.taken, choices.kept
+            ));
+            for e in [&choices.last_taken, &choices.last_kept]
+                .into_iter()
+                .flatten()
+            {
+                ui.horizontal_wrapped(|ui| {
+                    let when = format!(
+                        "Day {} {}",
+                        crate::chronicle::day_number(e.time / crate::chronicle::DAY),
+                        time_of_day(e.time)
+                    );
+                    if ui
+                        .link(&d.people[e.actor].name)
+                        .on_hover_text("Follow this resident")
+                        .clicked()
+                    {
+                        follow = Some(e.actor);
+                    }
+                    ui.label(RichText::new(format!("{when} · {}", e.detail)).small());
+                });
+            }
+            ui.add_space(4.);
+        }
+    });
+    follow
 }

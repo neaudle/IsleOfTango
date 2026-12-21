@@ -1,6 +1,7 @@
 //! The simulation thread owns the island. Preview sends requests and reads
 //! snapshots; it never changes resident decisions or reserves seats itself.
 
+pub(crate) mod crossings;
 pub(crate) mod island_life;
 
 use bevy::prelude::Resource;
@@ -125,6 +126,8 @@ pub struct Frame {
     pub(crate) construction: Option<sim_core::ConstructionView>,
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
     pub(crate) island_life: island_life::IslandLife,
+    /// Each open-ground line's walkers so far, by `Content::crossings` index.
+    pub(crate) crossing_choices: Vec<crossings::Choices>,
     pub cold_stores: Vec<Option<Vec<String>>>,
     pub ferry_launch: sim_core::ferry_parts::Launch,
     pub reach_power: sim_core::power::Grid,
@@ -312,6 +315,7 @@ pub(crate) struct FrameCache {
     pub(crate) computed: usize,
     snow_slot: Option<u64>,
     snow: [f32; SNOW_LEVELS],
+    crossings: crossings::Tally,
 }
 impl FrameCache {
     fn snow(&mut self, s: &Sim) -> [f32; SNOW_LEVELS] {
@@ -953,6 +957,7 @@ impl Frame {
             construction: s.construction_view(),
             beds: crate::hydroponics::BedFrame::read(s),
             island_life,
+            crossing_choices: cache.crossings.read(s),
             service_availability,
             cold_stores: s
                 .state()
