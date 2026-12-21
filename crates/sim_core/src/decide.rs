@@ -32,7 +32,7 @@ mod wildlife;
 mod work;
 
 use body::{Body, Repose};
-use company::{Bonds, Company, Standing, talk_partners};
+use company::{Bonds, Company, Standing};
 use housework::Chores;
 use leanings::{Agenda, Commitment, Lore, Memory, Temperament, Urgency, carries_on, is_step};
 use leisure::{ExerciseBreak, Festival, FieldFootball, Leisure, TableGame, TargetRange};
@@ -226,7 +226,7 @@ impl Sim {
     #[cfg(test)]
     pub(super) fn contact(&self, i: Id) -> Option<(Id, i32)> {
         let cx = self.context(i);
-        talk_partners(self, &cx)
+        company::talk_partners(self, &cx)
             .into_iter()
             .map(|(j, s)| {
                 let o = Plan {
