@@ -1518,6 +1518,7 @@ pub fn panel(
         });
         let swim_caption = a.swim.map(|swim| swim.phase.caption());
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
+        let air_caption = a.air_trip.and_then(sim_core::TripStage::caption);
         let water_caption = f.wash_house.and_then(|wash| {
             let water = wash.water.filter(|w| w.keeper == Some(i))?;
             if water.carrying {
@@ -1531,6 +1532,7 @@ pub fn panel(
         if let Some(status) = assist
             .as_deref()
             .or(swim_caption)
+            .or(air_caption)
             .or(clinic_caption)
             .or(water_caption)
             && !overlays[2]
@@ -2043,6 +2045,24 @@ fn place_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
                 },
             };
             ui.label(status);
+        }
+        for &(who, trip) in &f.air_trips {
+            use sim_core::TripStage;
+            let name = &d.people[who].name;
+            let line = match trip.stage {
+                TripStage::Booked => format!("{name} · booked on the next shuttle out"),
+                TripStage::Waiting => format!("{name} · waiting to board"),
+                TripStage::Away => format!("{name} · on the mainland, due back by shuttle"),
+                TripStage::Stranded => format!("{name} · aboard the accident, waiting for help"),
+            };
+            ui.colored_label(
+                if trip.stage == TripStage::Stranded {
+                    GOLD
+                } else {
+                    MINT
+                },
+                line,
+            );
         }
     }
     let bakery = d.rooms[room].key == "bay-bakery";

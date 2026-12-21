@@ -401,7 +401,12 @@ impl Stories {
             }
             // Two people sent back from the same quay by the same wind.
             Payload::Stranded { .. } => e.id,
-            Payload::AirService { .. } if matches!(e.kind.as_str(), "incident" | "response") => {
+            Payload::AirService { .. }
+                if matches!(
+                    e.kind.as_str(),
+                    "incident" | "response" | "helped" | "unaided"
+                ) =>
+            {
                 e.id
             }
             Payload::Learned { specialty } => {

@@ -260,6 +260,24 @@ impl Sim {
         }
     }
 
+    /// A shuttle passenger taken clear of the runway accident is checked at
+    /// the clinic like a swimmer brought ashore: the same queue, hours and
+    /// linens decide whether and when they are seen.
+    pub(super) fn clinic_after_air_incident(&mut self, i: Id, cleared: u64) {
+        let now = self.s.clock.now;
+        self.open_clinic_case(i, now);
+        self.s.clinic.cases.get_mut(&i).unwrap().last_event = Some(cleared);
+        self.clinic_note(
+            i,
+            "strip transfer",
+            None,
+            "needs a check at Reach Clinic after the runway accident.".into(),
+        );
+        if !(OPEN..=CLOSE - CONSULT).contains(&(now % DAY)) {
+            self.defer_clinic_case(i, "the clinic cannot take another patient now");
+        }
+    }
+
     fn clinic_walk(&mut self, i: Id, to: Id, act: Act) {
         self.run_plan(
             i,

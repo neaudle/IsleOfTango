@@ -575,6 +575,7 @@ impl Sim {
         (
             State {
                 air_service: Default::default(),
+                air_trips: Default::default(),
                 power: Default::default(),
                 wastewater: Default::default(),
                 table_games: Default::default(),

@@ -3521,6 +3521,7 @@ fn animate(
             .is_some_and(|(worker, _)| worker == i);
         *vis = if freight::riding(&feed, i)
             || services::riding(&feed, i)
+            || a.air_trip == Some(sim_core::TripStage::Away)
             || !surveying && p.y > 3.9 && v.floor == 0
         {
             Visibility::Hidden

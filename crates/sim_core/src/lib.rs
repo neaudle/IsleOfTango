@@ -83,7 +83,7 @@ mod tool_checkout;
 mod tool_lesson;
 mod transport;
 mod visits;
-pub use air_service::{AirDisruption, AirService};
+pub use air_service::{AirDisruption, AirService, AirTrip, TripStage};
 mod road_rides;
 mod voyage;
 pub use road_rides::{RoadRide, RoadRideKind};
@@ -387,6 +387,9 @@ impl Sim {
             self.settle_wastewater();
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_swim(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
+            // A traveler away on the mainland is held here before any other
+            // system can hand them work or company on the island.
+            batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_air_trip(i));
             for &i in &batch {
                 if self.get(i).started_talk {
                     self.invite_on_errand(i);

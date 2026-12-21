@@ -27,6 +27,8 @@ pub struct Pose {
     pub swim: Option<sim_core::swimming::Swim>,
     pub road_patch: Option<sim_core::RoadPatchView>,
     pub clinic: Option<sim_core::ClinicRole>,
+    /// Where this resident is on a shuttle trip. Away means off the island.
+    pub air_trip: Option<sim_core::TripStage>,
     pub wildwatch: Option<usize>,
     pub follows_sighting: bool,
     pub exercise: Option<sim_core::exercise::Exercise>,
@@ -139,6 +141,8 @@ pub struct Frame {
     /// The depot's shared vehicles, parked or out on a shop's road.
     pub freight: Vec<sim_core::FreightTruck>,
     pub air_service: Option<(sim_core::AirService, usize)>,
+    /// Shuttle travelers and where each is on their trip.
+    pub air_trips: Vec<(Id, sim_core::AirTrip)>,
     pub parcels: Vec<sim_core::ParcelView>,
     pub roadside_outcome: Option<Event>,
     /// Each shop's road from the depot and who is serving it.
@@ -577,6 +581,7 @@ impl Frame {
                     swim: a.swim,
                     road_patch,
                     clinic: s.clinic_role(p.id),
+                    air_trip: s.air_trip(p.id).map(|trip| trip.stage),
                     hunt: s.hunt_stage(p.id),
                     exercise: sim_core::exercise::active(a),
                     follows_sighting: match a.act {
@@ -830,6 +835,7 @@ impl Frame {
                 .collect(),
             freight: s.freight_fleet(),
             air_service: s.air_service(),
+            air_trips: s.air_trips().collect(),
             parcels: s.parcels().collect(),
             roadside_outcome: s.state().roadside_outcome.clone(),
             road_rides: s.road_rides().to_vec(),

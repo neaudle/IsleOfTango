@@ -1017,6 +1017,9 @@ pub const SAVE_VERSION: u32 = 3;
 pub struct State {
     #[serde(default)]
     pub(super) air_service: AirService,
+    /// Residents booked on, waiting for, or away on a shuttle trip.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) air_trips: BTreeMap<Id, AirTrip>,
     #[serde(default)]
     pub power: power::Grid,
     #[serde(default)]
