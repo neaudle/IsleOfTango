@@ -10,28 +10,86 @@ use crate::{
     finder::{self, Target},
 };
 use bevy_egui::egui;
+use serde::{Deserialize, Serialize};
 use sim_core::{Act, Content};
 
 /// What a saved entry looked like when the viewer last saw it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Look {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Look<I = usize> {
     Resident {
         act: Act,
-        room: usize,
-        dest: usize,
-        partner: Option<usize>,
+        room: I,
+        dest: I,
+        partner: Option<I>,
     },
     Room {
-        here: Vec<usize>,
+        here: Vec<I>,
     },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Seen {
     minute: u64,
     /// The newest event in the log at that moment; later stories are new.
-    newest: u64,
+    newest: Option<u64>,
     look: Look,
+}
+
+/// Event IDs only identify stories within the current run.
+#[derive(Serialize, Deserialize)]
+struct SavedSeen {
+    minute: u64,
+    look: Look<String>,
+}
+
+impl<I> Look<I> {
+    fn map<J>(self, room_key: impl Fn(I) -> J, resident: impl Fn(I) -> Option<J>) -> Look<J> {
+        match self {
+            Look::Resident {
+                act,
+                room,
+                dest,
+                partner,
+            } => Look::Resident {
+                act,
+                room: room_key(room),
+                dest: room_key(dest),
+                partner: partner.and_then(resident),
+            },
+            Look::Room { here } => Look::Room {
+                here: here.into_iter().filter_map(resident).collect(),
+            },
+        }
+    }
+}
+
+impl Seen {
+    pub(super) fn encode(&self, names: &[&str], keys: &[&str]) -> String {
+        let saved = SavedSeen {
+            minute: self.minute,
+            look: self.look.clone().map(
+                |i| keys.get(i).copied().unwrap_or_default().to_owned(),
+                |i| names.get(i).map(|name| (*name).to_owned()),
+            ),
+        };
+        serde_json::to_string(&saved).expect("last-seen data is JSON serializable")
+    }
+
+    pub(super) fn decode(text: &str, names: &[&str], keys: &[&str]) -> Option<Self> {
+        let saved: SavedSeen = serde_json::from_str(text).ok()?;
+        Some(Self {
+            minute: saved.minute,
+            newest: None,
+            look: saved.look.map(
+                |key| {
+                    keys.iter()
+                        .position(|value| *value == key)
+                        .unwrap_or(usize::MAX)
+                },
+                |name| names.iter().position(|value| *value == name),
+            ),
+        })
+    }
 }
 
 /// One watchlist line, ready to draw.
@@ -128,16 +186,19 @@ pub(super) fn look(d: &Content, f: &Frame, pin: Target) -> Option<Look> {
 pub(super) fn seen_now(d: &Content, f: &Frame, pin: Target) -> Option<Seen> {
     Some(Seen {
         minute: f.minute,
-        newest: f.events.iter().map(|e| e.id).max().unwrap_or(0),
+        newest: Some(f.events.iter().map(|e| e.id).max().unwrap_or(0)),
         look: look(d, f, pin)?,
     })
 }
 
 /// The newest top story about this entry since it was last seen.
 fn story_since(d: &Content, f: &Frame, pin: Target, seen: &Seen) -> Option<String> {
+    let newest = seen.newest?;
     news::stories(&f.events)
         .into_iter()
-        .filter(|(section, e)| *section == news::Section::Highlights && e.id > seen.newest)
+        .filter(|(section, e)| {
+            *section == news::Section::Highlights && e.id > newest && e.time >= seen.minute
+        })
         .find(|(_, e)| match pin {
             Target::Resident(i) => e.actor == i || e.peer == Some(i),
             Target::Place(j) => news::place(e) == j,
@@ -278,7 +339,7 @@ fn on_camera(v: &View, pin: Target) -> bool {
 }
 
 impl Watch {
-    fn pins(&self) -> Vec<Target> {
+    pub(super) fn pins(&self) -> Vec<Target> {
         let people = self.marks.iter().map(|&i| Target::Resident(i));
         people
             .chain(self.rooms.iter().map(|&j| Target::Place(j)))
@@ -287,7 +348,7 @@ impl Watch {
 
     /// Takes a fresh look at entries without one, and at whatever the viewer
     /// is watching now, so "since" always means since last seen.
-    fn refresh_seen(&mut self, d: &Content, f: &Frame, v: &View) {
+    pub(super) fn refresh_seen(&mut self, d: &Content, f: &Frame, v: &View) {
         let pins = self.pins();
         self.seen.retain(|pin, _| pins.contains(pin));
         if f.poses.is_empty() {

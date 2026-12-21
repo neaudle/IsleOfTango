@@ -63,8 +63,9 @@ pub struct Watch {
     saved: (Vec<usize>, Vec<usize>),
     /// The watchlist is expanded. Collapsed by default.
     list_open: bool,
-    /// How each bookmark looked when the viewer last saw it (this run only).
-    seen: std::collections::HashMap<crate::finder::Target, watchlist::Seen>,
+    /// How each bookmark looked when the viewer last saw it.
+    seen: LastSeen,
+    saved_seen: LastSeen,
 }
 
 impl Watch {
@@ -157,6 +158,46 @@ impl Watch {
     }
 }
 
+type LastSeen = std::collections::HashMap<crate::finder::Target, watchlist::Seen>;
+
+impl Watch {
+    fn bookmark_text(&self, names: &[&str], keys: &[&str]) -> String {
+        let mut text = bookmarks_text(&self.marks, &self.rooms, names, keys);
+        for pin in self.pins() {
+            if let (Some(label), Some(seen)) =
+                (bookmark_label(pin, names, keys), self.seen.get(&pin))
+            {
+                text += &format!("seen {}\t{}\n", label, seen.encode(names, keys));
+            }
+        }
+        text
+    }
+
+    fn restore_bookmarks(&mut self, text: &str, names: &[&str], keys: &[&str]) {
+        (self.marks, self.rooms) = bookmarks_parse(text, names, keys);
+        let records: std::collections::HashMap<_, _> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("seen ")?.split_once('\t'))
+            .collect();
+        self.seen = self
+            .pins()
+            .into_iter()
+            .filter_map(|pin| {
+                let label = bookmark_label(pin, names, keys)?;
+                let record = records.get(label.as_str())?;
+                Some((pin, watchlist::Seen::decode(record, names, keys)?))
+            })
+            .collect();
+    }
+}
+
+fn bookmark_label(pin: crate::finder::Target, names: &[&str], keys: &[&str]) -> Option<String> {
+    match pin {
+        crate::finder::Target::Resident(i) => Some(format!("resident {}", names.get(i)?)),
+        crate::finder::Target::Place(j) => Some(format!("room {}", keys.get(j)?)),
+    }
+}
+
 /// Where the preview keeps bookmarks between runs.
 pub const BOOKMARKS_FILE: &str = "target/preview-bookmarks.txt";
 
@@ -196,6 +237,7 @@ fn bookmarks_parse(text: &str, names: &[&str], keys: &[&str]) -> (Vec<usize>, Ve
 }
 
 /// The bookmarks kept in `path`. A missing or unreadable file means none.
+#[cfg(test)]
 fn read_bookmarks(
     path: &std::path::Path,
     names: &[&str],
@@ -207,19 +249,18 @@ fn read_bookmarks(
 }
 
 /// Saves the bookmarks to `path`, making its folder if needed.
-fn write_bookmarks(
-    path: &std::path::Path,
-    marks: &[usize],
-    rooms: &[usize],
-    names: &[&str],
-    keys: &[&str],
-) -> std::io::Result<()> {
+fn write_bookmarks(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent()
         && !dir.as_os_str().is_empty()
     {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, bookmarks_text(marks, rooms, names, keys))
+    let pending = path.with_extension(format!("{}.tmp", std::process::id()));
+    let result = std::fs::write(&pending, text).and_then(|()| std::fs::rename(&pending, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(pending);
+    }
+    result
 }
 
 fn clock(minute: u64) -> String {
@@ -583,7 +624,9 @@ pub fn ui(
     if !watch.loaded {
         watch.loaded = true;
         if watch.persist {
-            (watch.marks, watch.rooms) = read_bookmarks(file, &names, &keys);
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            watch.restore_bookmarks(&text, &names, &keys);
+            watch.saved_seen = watch.seen.clone();
         }
         watch.saved = (watch.marks.clone(), watch.rooms.clone());
     }
@@ -941,11 +984,19 @@ pub fn ui(
                 });
         });
     watch.news = open;
-    if watch.persist && (&watch.marks, &watch.rooms) != (&watch.saved.0, &watch.saved.1) {
-        if let Err(e) = write_bookmarks(file, &watch.marks, &watch.rooms, &names, &keys) {
+    if watch.persist {
+        // Pin controls can change the list after the watchlist has drawn.
+        watch.refresh_seen(d, f, v);
+    }
+    if watch.persist
+        && ((&watch.marks, &watch.rooms) != (&watch.saved.0, &watch.saved.1)
+            || watch.seen != watch.saved_seen)
+    {
+        if let Err(e) = write_bookmarks(file, &watch.bookmark_text(&names, &keys)) {
             eprintln!("Could not save bookmarks to {BOOKMARKS_FILE}: {e}");
         }
         // Remembered even after a failed write, so it is not retried every frame.
+        watch.saved_seen = watch.seen.clone();
         watch.saved = (watch.marks.clone(), watch.rooms.clone());
     }
     Ok(())
@@ -1078,7 +1129,7 @@ mod tests {
     #[test]
     fn bookmarks_file_writes_one_line_per_name_and_key() {
         let path = scratch("write/preview-bookmarks.txt");
-        write_bookmarks(&path, &[1, 0], &[1], &NAMES, &KEYS).unwrap();
+        write_bookmarks(&path, &bookmarks_text(&[1, 0], &[1], &NAMES, &KEYS)).unwrap();
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             "resident Mona Lim\nresident Eva Holt\nroom harbor_inn\n"
@@ -1088,7 +1139,7 @@ mod tests {
     #[test]
     fn bookmarks_file_reads_back_what_it_wrote() {
         let path = scratch("round-trip.txt");
-        write_bookmarks(&path, &[2, 0], &[0, 1], &NAMES, &KEYS).unwrap();
+        write_bookmarks(&path, &bookmarks_text(&[2, 0], &[0, 1], &NAMES, &KEYS)).unwrap();
         assert_eq!(
             read_bookmarks(&path, &NAMES, &KEYS),
             (vec![2, 0], vec![0, 1])
@@ -1098,10 +1149,70 @@ mod tests {
     #[test]
     fn bookmarks_file_follows_names_when_content_is_reordered() {
         let path = scratch("reordered.txt");
-        write_bookmarks(&path, &[0], &[0], &NAMES, &KEYS).unwrap();
+        write_bookmarks(&path, &bookmarks_text(&[0], &[0], &NAMES, &KEYS)).unwrap();
         let names = ["Ari Sand", "Eva Holt"];
         let keys = ["harbor_inn", "bakery"];
         assert_eq!(read_bookmarks(&path, &names, &keys), (vec![1], vec![1]));
+    }
+
+    #[test]
+    fn watchlist_shows_movement_after_restoring_bookmarks() {
+        use crate::finder::Target;
+        use sim_core::{Act, Sim, VILLAGE};
+
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.advance(8 * 60);
+        let before = crate::bridge::Frame::read(&sim, 0);
+        let data = sim.state().data.clone();
+        let names: Vec<_> = data
+            .people
+            .iter()
+            .map(|person| person.name.as_str())
+            .collect();
+        let keys: Vec<_> = data.rooms.iter().map(|room| room.key.as_str()).collect();
+
+        let (resident, after) = (8 * 60 + 5..12 * 60)
+            .step_by(5)
+            .find_map(|minute| {
+                sim.advance(minute);
+                let frame = crate::bridge::Frame::read(&sim, 0);
+                let resident = before
+                    .poses
+                    .iter()
+                    .zip(&frame.poses)
+                    .position(|(old, new)| {
+                        old.act != Act::Travel
+                            && new.act != Act::Travel
+                            && old.room != new.room
+                            && old.room < keys.len()
+                            && new.room < keys.len()
+                    })?;
+                Some((resident, frame))
+            })
+            .expect("a resident moves during the morning");
+        let pin = Target::Resident(resident);
+        let mut first = Watch::new(true);
+        first.restore_bookmarks(&format!("resident {}\n", names[resident]), &names, &keys);
+        assert_eq!(first.marks, vec![resident]);
+        assert!(first.seen.is_empty());
+        first.refresh_seen(&data, &before, &View::default());
+
+        let path = scratch("last-seen.txt");
+        write_bookmarks(&path, &first.bookmark_text(&names, &keys)).unwrap();
+        let mut restarted = Watch::new(true);
+        restarted.restore_bookmarks(&std::fs::read_to_string(&path).unwrap(), &names, &keys);
+        restarted.refresh_seen(&data, &after, &View::default());
+
+        let change = watchlist::row(&data, &after, pin, restarted.seen.get(&pin), false);
+        assert_eq!(
+            change.change,
+            format!(
+                "Since 08:00: moved from {} to {}",
+                data.rooms[before.poses[resident].room].name,
+                data.rooms[after.poses[resident].room].name,
+            )
+        );
+        assert!(change.fresh);
     }
 
     #[test]
