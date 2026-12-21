@@ -330,7 +330,8 @@ impl Sim {
             recipe.work_room == work && self.may_make(i, recipe) && self.recipe_ready(recipe)
         });
         let repair = self.road_work(work).is_some();
-        let haul = r.service.is_none() && stock.gathered >= r.take * HAUL_AT;
+        // A pile reserved for the cutters' return cannot occupy a haul shift.
+        let haul = r.service.is_none() && self.haul_available(id) > 0;
         let full = r
             .storage_capacity
             .is_some_and(|c| stock.stored + stock.gathered >= c)
@@ -402,7 +403,7 @@ impl Sim {
         } else {
             0
         };
-        if resource.service.is_none() && self.s.resources[id].gathered >= resource.take * HAUL_AT {
+        if resource.service.is_none() && self.haul_available(id) > 0 {
             return 35 + craft_bonus;
         }
         if self.s.resources[id].source <= reserve

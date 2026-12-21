@@ -1,5 +1,46 @@
 # Game integration triage
 
+## Behavioural checks after the beer hall and tourists
+
+The newest available integration batch when this repair began was
+`7f0f6da5db05`. The changes through the repair's base `86e020b` touch
+Preview and documentation. Use the pushed repair's batch to verify
+`sim_core` and all `sim_doctor` targets with their existing bounds.
+
+- Both cart commissions failed at `4d93c3e`, before the beer hall,
+  bedroom and tourist changes. Both reached the point where a finished
+  cart should haul basalt. Field scheduling and production urgency used
+  the gross cut pile to decide that hauling was ready, even when the
+  cutter had a claim to the whole pile. They now use the same available
+  load as the haul itself. The pile threshold and both seven-day
+  deadlines are unchanged. Verify
+  `cart_assembly::cart_commission_uses_both_parts_and_survives_resume`
+  and `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls`
+  in `sim_core / lib` before attributing their deadline failures to the
+  availability mismatch. The first named probe deferred during compilation.
+- The air test reported no passenger aboard in eight attempts at
+  `1604a20d28da` and failed again at `7f0f6da5db05`. Only a returning
+  passenger can be aboard on approach. The fixture now opens with a
+  passenger due to return on seed 206's known natural accident. The
+  accident draw, strip response and clinic run through the simulation.
+  The named probe deferred during compilation.
+- Nessa's salt errand, lend and return, spring recharge, word-of-mouth
+  spread and doctor isolation passed in the `7f0f6da5db05` batch. Keep
+  those fixtures and assertions in the next run.
+- Read the completed core log for the three supply tests, the broken-tool
+  request, the bench shortage, the occupied second-trade bench, the two
+  surge tests and ordinary-month harbor news. Use each failing test's
+  first missing step to choose a control. Compare Oli's old café posting,
+  the old sleeping destination, and disabled tourist arrivals one at a
+  time. Keep the rest of each fixture fixed and measure the existing
+  assertion before changing production behavior.
+- The doctor month at `7f0f6da5db05` reached the settlement meal bounds
+  and reported Reach peak hunger 564 and 162 unmet meals. Its save/resume
+  assertion passed. Compare against the same roster in the hunger trace
+  below. The doctor week stopped at its settlement count. Driftbank and
+  Switchback brought the authored total from five to seven in `6bd2b00`.
+  That assertion currently masks the week's behavioural checks.
+
 ## Month checks after `fe2f7f7`
 
 No batch has measured hunger since `4d93c3e` (Reach peak hunger 578, 179

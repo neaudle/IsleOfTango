@@ -833,56 +833,56 @@ mod tests {
         assert!(kinds[0] == "booked", "{kinds:?}");
     }
 
-    /// The accident keeps its own rare draw. Among naturally seeded accidents,
-    /// a passenger aboard is helped clear (or climbs clear) and handed to the
-    /// clinic, whose own record says whether they were seen.
+    /// Seed 206's clear approach draws a real accident. Start with a resident
+    /// already on the return leg so booking and outbound weather cannot leave
+    /// the accident with an empty passenger manifest.
     #[test]
     fn a_natural_accident_hands_its_passengers_to_the_strip_crew_and_clinic() {
-        let mut checked = 0;
-        let mut aboard = 0;
-        'seeds: for seed in 0..40_000_u64 {
-            for day in 2..=4_u64 {
-                if draw(seed, 87139, day * DAY + DISPATCH) % 4096 != 0 {
-                    continue;
-                }
-                checked += 1;
-                let mut sim = Sim::new(seed, VILLAGE);
-                capture(&mut sim);
-                sim.advance((day + 1) * DAY + 13 * 60);
-                let events = &sim.event_capture.as_ref().unwrap().captured;
-                let stranded: Vec<Id> = events
-                    .iter()
-                    .filter(|e| e.kind == "stranded" && e.time / DAY == day)
-                    .map(|e| e.actor)
-                    .collect();
-                for &i in &stranded {
-                    aboard += 1;
-                    let kinds = trip_kinds(events, i);
-                    assert!(
-                        kinds.contains(&"helped") || kinds.contains(&"unaided"),
-                        "seed {seed} day {day}: {kinds:?}"
-                    );
-                    let clinic: Vec<_> = events
-                        .iter()
-                        .filter(|e| e.actor == i && e.system == "clinic" && e.time / DAY >= day)
-                        .map(|e| e.kind.as_str())
-                        .collect();
-                    assert_eq!(clinic.first(), Some(&"strip transfer"), "seed {seed}");
-                    assert!(clinic.len() > 1, "seed {seed}: {clinic:?}");
-                    println!(
-                        "seed {seed} day {day}: {} {kinds:?} clinic {clinic:?}",
-                        sim.s.data.people[i].name
-                    );
-                }
-                if aboard > 0 || checked >= 8 {
-                    break 'seeds;
-                }
-            }
-        }
-        assert!(
-            aboard > 0,
-            "no passenger aboard in {checked} natural accidents"
+        let seed = 206;
+        let (mut state, mut agents) = Sim::initial_state(seed, VILLAGE);
+        let passenger = state
+            .data
+            .people
+            .iter()
+            .position(|p| p.name == "Lio Park")
+            .unwrap();
+        let strip = state
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-airstrip")
+            .unwrap();
+        state.air_trips.insert(
+            passenger,
+            AirTrip {
+                stage: TripStage::Away,
+                day: 0,
+                event: None,
+                noted: None,
+                set_off: None,
+            },
         );
+        agents[passenger].room = strip;
+        agents[passenger].target = strip;
+        agents[passenger].act = Wait;
+        agents[passenger].end = DISPATCH + APPROACH + 10;
+        let mut sim = Sim::restore(state, agents).unwrap();
+        capture(&mut sim);
+        sim.advance(DAY + 13 * 60);
+        let events = &sim.event_capture.as_ref().unwrap().captured;
+        let kinds = trip_kinds(events, passenger);
+        assert!(kinds.contains(&"stranded"), "seed {seed}: {kinds:?}");
+        assert!(
+            kinds.contains(&"helped") || kinds.contains(&"unaided"),
+            "seed {seed}: {kinds:?}"
+        );
+        let clinic: Vec<_> = events
+            .iter()
+            .filter(|e| e.actor == passenger && e.system == "clinic")
+            .map(|e| e.kind.as_str())
+            .collect();
+        assert_eq!(clinic.first(), Some(&"strip transfer"), "seed {seed}");
+        assert!(clinic.len() > 1, "seed {seed}: {clinic:?}");
     }
 
     #[test]
