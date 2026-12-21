@@ -297,6 +297,7 @@ SCENES = {
     "reach-co-op-pantry": (42, 4770, ["--capture-room", "reach-co-op-shop"], "room.png"),
     "bay-market-pantry": (42, 4770, ["--capture-room", "bay-market"], "room.png"),
     "reach-cafe-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "reach-cafe"], "room.png"),
+    "reach-cafe-counter-stocked": (42, 11 * 60, ["--capture-room", "reach-cafe"], "room.png"),
     "light-mess-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "light-mess"], "room.png"),
     "bay-bakery-counter": (42, 3 * 1440 + 11 * 60, ["--capture-room", "bay-bakery"], "room.png"),
     "kitt-hall-counter": (42, 11 * 60, ["--capture-room", "kitt-hall"], "room.png"),
