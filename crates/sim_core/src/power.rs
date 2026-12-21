@@ -229,7 +229,7 @@ impl Sim {
                     "Relay Yard Generator ran out of fuel. The café cold store began warming and powered machinery stopped.",
                 ),
             };
-            self.log(
+            let event = self.log(
                 operator,
                 "power",
                 kind,
@@ -241,6 +241,11 @@ impl Sim {
                 },
                 vec![],
             );
+            if !has_fuel {
+                // A carried basket warms immediately. Do not count the cold room’s insulation.
+                let safe_minutes = CAFE_WARM_LIFE.saturating_sub(self.s.power.cafe_warm_age);
+                self.propose_outage_cookout(event, safe_minutes);
+            }
         }
         if has_fuel && !had_fuel {
             self.announce_feeder_restored();
@@ -379,6 +384,92 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outage_cookout_draws_cold_stock_only_when_power_fails() {
+        let cutoff = SCENE_START + 10;
+        let mut probe = Sim::reach_power_scene(42, false);
+        let (mut state, mut agents) = probe.snapshot();
+        probe.s.clock.now = cutoff;
+        state.seed = (0..1000)
+            .find(|&seed| {
+                probe.s.seed = seed;
+                let f = probe.forecast(45);
+                f.celsius_low >= 8
+                    && f.precip_chance_pct < 35
+                    && f.wind_peak_kmh < 35
+                    && (cutoff..cutoff + 45).all(|t| {
+                        let w = probe.weather_at(t);
+                        !w.precip && w.wind_kmh < 35
+                    })
+            })
+            .unwrap();
+        let room = |key| state.data.rooms.iter().position(|r| r.key == key).unwrap();
+        let cafe = room(CAFE);
+        let yard = room("reach-hall-yard");
+        let counter = state
+            .data
+            .objects
+            .iter()
+            .position(|o| o.key == "reach-main")
+            .unwrap();
+        let mut locals = probe.active_residents().filter(|p| {
+            p.machine.is_none()
+                && state.data.district(p.home) == state.data.district(yard)
+                && !probe.on_shift(p.id)
+        });
+        let host = locals.next().unwrap();
+        let guest = locals.find(|p| p.home != host.home).unwrap();
+        for (i, a) in agents.iter_mut().enumerate() {
+            a.end = cutoff + 90;
+            a.act = Wait;
+            a.duty = None;
+            if i == host.id || i == guest.id {
+                a.room = if i == host.id { cafe } else { yard };
+                a.target = a.room;
+                a.end = cutoff;
+                a.hunger = 100;
+                a.fatigue = 0;
+            }
+        }
+        state.stock[counter] = 10;
+        state.reach_aged = 10;
+        for (fuel, aged, served) in [
+            (state.power.fuel, 10, true),
+            (TANK, 10, false),
+            (state.power.fuel, 0, false),
+        ] {
+            let mut initial = state.clone();
+            initial.power.fuel = fuel;
+            initial.reach_aged = aged;
+            let mut sim = Sim::restore(initial, agents.clone()).unwrap();
+            sim.advance(cutoff + 22);
+            let events: Vec<_> = sim
+                .s
+                .events
+                .iter()
+                .filter(|e| e.system == "potluck")
+                .collect();
+            assert_eq!(
+                events.iter().filter(|e| e.kind == "ate").count(),
+                if served { 2 } else { 0 }
+            );
+            if served {
+                let invitation = events.iter().find(|e| e.kind == "invited").unwrap();
+                assert!(invitation.parents.iter().any(|&id| {
+                    sim.s.event(id).is_some_and(|e| {
+                        matches!(e.payload, Payload::GridPower { serving: false, .. })
+                    })
+                }));
+                assert_eq!(sim.s.stock[counter], 8);
+                assert_eq!(sim.s.reach_aged, 8);
+                assert_eq!(sim.potluck_fire(), Some(yard));
+            } else {
+                assert!(events.is_empty());
+                assert_eq!(sim.s.stock[counter], 10);
+            }
+        }
+    }
 
     #[test]
     fn fuel_cutoff_changes_shifts_and_survives_restore() {
