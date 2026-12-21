@@ -447,6 +447,8 @@ def main():
     names = ["custom"] if custom else names or [name for name in SCENES if "-max" not in name]
     Image = load_image()
     pathlib.Path(out).mkdir(parents=True, exist_ok=True)
+    # Preview writes here even when its executable was built elsewhere.
+    pathlib.Path("target").mkdir(exist_ok=True)
     bad = 0
     for name in names:
         seed, minute, extra, produced = custom if custom else SCENES[name]

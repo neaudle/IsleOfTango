@@ -117,7 +117,7 @@ class CaptureTests(unittest.TestCase):
             previous = os.getcwd()
             os.chdir(root)
             try:
-                Path("target").mkdir()
+                self.assertFalse(Path("target").exists())
 
                 def render(args, **_):
                     self.assertEqual(args[1:], ["42", "--minute", "5100", "--capture-town", "20030", "620", "200"])
