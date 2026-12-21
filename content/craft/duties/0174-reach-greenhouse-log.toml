@@ -1,0 +1,7 @@
+key = "reach-greenhouse-log"
+room = "reach-greenhouse"
+name = "Keeping the crop log"
+line = "logged feed doses and cuts in the greenhouse book"
+stance = "desk"
+minutes = 70
+effort = 60

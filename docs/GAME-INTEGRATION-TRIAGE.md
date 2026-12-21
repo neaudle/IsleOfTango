@@ -1,5 +1,46 @@
 # Game integration triage
 
+## Batch `fbacbd7186ad`: 12 new failures across five commits
+
+The batch ran the same 20 executables: 764 passed and 22 failed. Ten of the
+22 match the chronic rows of batch `7eaf27bc4a56` below with the same panics.
+Two chronic rows now pass: `chores::acceptance::a_village_lives_on_its_objects`
+and `harbor_news::rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month`.
+The batch landed `c9c2dba` (greenhouse profession), `56ebbdb` (storm
+repair or rebuild), `32e66ff` (docs only), `9ebe86c` (Basalt Cut lesson
+gate), `f5a7e6d` (home meal plates) and `fbacbd7` (feast cookout).
+
+| Crate / target | Exact test | Panic or status | Cause |
+| --- | --- | --- | --- |
+| sim_preview / bin:sim_preview | `goods::home_cooked_meals_have_a_plate_that_fits_the_table` | end plates at z = ±0.48 overhang the 1.44 m table | `f5a7e6d`. Fixed on main by `21b19dc` (±0.46; 0.46 + 0.25 ≤ 0.72). |
+| sim_core / lib | `duties::tests::every_workplace_has_a_variety_of_duties` | not in the log excerpt | `c9c2dba` made Nell Bell's job `reach-greenhouse` and gave it one duty. The test needs ≥ 4 duties, ≥ 3 stances and an open duty at every hour. Fixed here with three open duties (`0172`–`0174`: bench, carry and desk). |
+| sim_core / lib | `chores::barter::tests::cash_tight_households_swap_more_in_an_ordinary_run` | 0 cash-tight swaps in four days | pending; see below |
+| sim_core / lib | `chores::shopping::tests::nessa_walks_to_bay_for_salt` | salt trip planned at m660, shop chore dropped at m1110 without walking | pending |
+| sim_core / lib | `economy::tests::a_week_of_household_cash_and_stores` | not in the log excerpt | pending |
+| sim_core / lib | `errands::scenario::errand_boundary_a_week_of_real_errands_against_a_week_without` | not in the log excerpt | pending |
+| sim_core / lib | `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls` | cart never hauled basalt | pending (the sibling `cart_commission_…` row is chronic) |
+| sim_core / lib | `production::tests::a_stocked_store_keeps_the_smith_at_the_bench` | not in the log excerpt | pending |
+| sim_core / lib | `stories::stories_survive_ring_eviction_and_ignore_sampling_frequency` | not in the log excerpt | pending |
+| sim_core / lib | `storm_damage::tests::a_storm_remnant_strips_exposed_roofs_until_a_crew_reroofs_them` | not in the log excerpt | `56ebbdb` rewrote this test with the rebuild path. The build also warns that `reroof_house` is unused outside tests. |
+| sim_core / lib | `supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order` | not in the log excerpt | pending; `c9c2dba` added a third run (greenhouse basil) to the order book |
+| sim_doctor / evaluation | `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` | now `stalls grew: 94`, Lantern Bay peak hunger 4881 and fatigue 8387, Storm Cape Light fatigue 8340 | was chronic on Kettle Reach hunger; the new stall panic is new in this batch |
+
+The checkout's per-executable logs were removed with the batch, so the
+excerpt above holds the only panic text. A named probe of the duties test
+timed out compiling sim_core cold, so its pass is pending.
+
+Most of the nine pending sim_core rows run an ordinary seeded week. Two
+commits change every ordinary run from `Sim::new`. `c9c2dba` moves Nell Bell
+from the Reach co-op shop to the greenhouse. It also installs two basil beds
+at start, adds a basil delivery run to `supply_runs`, and adds basil to every
+Reach household's shopping list while the pantry holds some. `56ebbdb` adds
+three storm chores, and each one ranks at need 320, above meals. `9ebe86c`
+only changes when a pupil is held for a tool lesson. The next step is a
+single-change control: run the nine rows at `c9c2dba` (just before `56ebbdb`),
+at `56ebbdb` and at `9ebe86c`. That shows which commit each row first fails on, before anyone
+edits behaviour. Weakening any of these assertions is out of bounds
+(rule 8).
+
 ## Batch `7eaf27bc4a56`: no new failures
 
 The batch ran 20 executables. 770 tests passed and 13 failed. The previous

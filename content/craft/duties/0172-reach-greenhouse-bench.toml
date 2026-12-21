@@ -1,0 +1,7 @@
+key = "reach-greenhouse-bench"
+room = "reach-greenhouse"
+name = "Potting on at the bench"
+line = "potted on basil seedlings at the propagation bench"
+stance = "bench"
+minutes = 85
+effort = 90

@@ -1,0 +1,7 @@
+key = "reach-greenhouse-crates"
+room = "reach-greenhouse"
+name = "Stacking dispatch crates"
+line = "stacked and washed the greenhouse dispatch crates"
+stance = "carry"
+minutes = 75
+effort = 130
