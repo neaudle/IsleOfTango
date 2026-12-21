@@ -1,5 +1,41 @@
 # Game integration triage
 
+## Batch `7eaf27bc4a56`: no new failures
+
+The batch ran 20 executables. 770 tests passed and 13 failed. The previous
+batch, `a51acb74a17a`, had 769 passed and 14 failed. All 13 failures at
+`7eaf27b` were among those 14 and have the same panics. The 14th,
+`args::tests::preview_args_help_names_every_flag_the_sources_read`, passes
+at `7eaf27b`. `7eaf27b` only adds 12 lines of Preview freight drawing to
+`crates/sim_preview/src/freight.rs`, and none of the failing tests reaches
+that code. So `7eaf27b` caused no regression. It has nothing to revert and
+nothing to bisect.
+
+| Crate / target | Exact test | Panic at `7eaf27b` | Section below |
+| --- | --- | --- | --- |
+| sim_preview / bin:sim_preview | `furniture::tests::interior_cafe_range_behind_counter_and_seats_for_full_room` | `find(Range).y > counter.y` | Physical layout and café fixture |
+| sim_preview / bin:sim_preview | `furniture::tests::interior_pieces_clear_walls_doors_stairs_and_each_other` | Reach beer hall shelf at (12.65, 10.0) overlaps | Physical layout and café fixture |
+| sim_preview / bin:sim_preview | `hydroponics::bed_to_dinner_presets_read_live_stock` | `salad` portions 1, expected 2 | Hunger and food production (`hydroponic_bed_to_meal`) |
+| sim_doctor / evaluation | `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` | Kettle Reach: peak hunger 664, 171 unmet meals | Hunger and food production |
+| sim_core / lib | `cart_assembly::cart_commission_uses_both_parts_and_survives_resume` | assembled cart never hauled basalt | Original failures to verify |
+| sim_core / lib | `chores::acceptance::a_village_lives_on_its_objects` | no lend/return events | Other simulation stories |
+| sim_core / lib | `neighbourly::tests::icons_call_on_households_in_an_ordinary_run` | no Icon called at a door in five days | Other simulation stories |
+| sim_core / lib | `power::tests::outage_cookout_draws_cold_stock_only_when_power_fails` | 0 cold stock drawn, expected 2 | Other simulation stories |
+| sim_core / lib | `production::tests::a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand` | forge never finished the tongs | Other simulation stories (chisel/forge chain) |
+| sim_core / lib | `production::tests::bay_specialty_shops_ordinary_week` | forge repair `None` | Other simulation stories |
+| sim_core / lib | `supply::tests::the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape` | light kept dark while its shelf was out | Cape lamp |
+| sim_core / lib | `tests::island_roster` | `Eat > 60 && Sleep > 20` | Hunger and food production |
+| sim_core / lib | `harbor_news::rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month` | no sailor's friend chose to mend the skiff on seeds 1–16 | Other simulation stories |
+
+Every row is a chronic failure, and the owners in "Latest failures and
+where to reproduce them" keep it. Rule 8 forbids weakening any assertion,
+seed or deadline. The commit after this batch, `c9c2dba` (greenhouse
+profession), rewrote much of `sim_preview/src/hydroponics.rs` and left the
+`bed_to_dinner_presets_read_live_stock` expectations unchanged. Validation's
+next scheduled batch will show whether the salad count changed. A named
+probe of that test at `c9c2dba` timed out while compiling, so its result is
+still pending.
+
 ## Inn guests may sleep in their booked room (batch `96ef5b4`)
 
 The `96ef5b4` batch failed 15 core tests. Three of them stop at the same
