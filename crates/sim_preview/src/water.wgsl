@@ -46,13 +46,22 @@ fn vnoise(p: vec2<f32>) -> f32 {
     return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x),
                mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
-fn height(p: vec2<f32>, t: f32, chop: f32) -> f32 {
-    var h = 0.0;
-    h += sin(dot(p, vec2<f32>(0.021, 0.013)) + t * 0.55) * 0.6;
-    h += sin(dot(p, vec2<f32>(-0.034, 0.027)) + t * 0.8) * 0.35;
-    h += (vnoise(p * 0.12 + vec2<f32>(t * 0.35, t * 0.2)) - 0.5) * 1.2 * (0.35 + chop);
-    h += (vnoise(p * 0.45 - vec2<f32>(t * 0.6, t * 0.1)) - 0.5) * 0.5 * chop;
-    return h;
+// Fade each component before it becomes too fine for the projected pixel.
+fn wave_filter(phase_width: f32) -> f32 {
+    return 1.0 - smoothstep(0.65, 2.4, phase_width);
+}
+
+// Height and its analytic gradient in wind coordinates. The secondary wave
+// bends the crests so crossing wave trains don't read as a regular lattice.
+fn wave(q: vec2<f32>, t: f32, k: vec2<f32>, rate: f32,
+        bend: vec2<f32>, bend_rate: f32) -> vec3<f32> {
+    let bend_phase = dot(q, bend) - t * bend_rate;
+    let bend_weight = 0.85 * wave_filter(fwidth(bend_phase));
+    let carrier = dot(q, k) - t * rate;
+    let phase = carrier + bend_weight * sin(bend_phase);
+    let weight = wave_filter(fwidth(carrier) + bend_weight * fwidth(bend_phase));
+    let gradient = k + bend_weight * cos(bend_phase) * bend;
+    return weight * vec3<f32>(sin(phase), cos(phase) * gradient);
 }
 
 @fragment
@@ -75,25 +84,32 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
     depth = max(depth, coarse * smoothstep(3.0, 12.0, coarse));
 #endif
 
-    // Ripple normal from finite differences of the height field.
-    let e = 1.5;
-    let h0 = height(p, t, chop);
-    let hx = height(p + vec2<f32>(e, 0.0), t, chop);
-    let hz = height(p + vec2<f32>(0.0, e), t, chop);
-    let slope = 0.22 + 0.5 * chop;
-    pbr_input.N = normalize(vec3<f32>(-(hx - h0) / e * slope * 3.0, 1.0, -(hz - h0) / e * slope * 3.0));
+    let dw = vec2<f32>(cos(sea.v.z), sin(sea.v.z));
+    let crosswind = vec2<f32>(-dw.y, dw.x);
+    let q = vec2<f32>(dot(p, dw), dot(p, crosswind));
+    let swell = wave(q, t, vec2<f32>(0.035, 0.016), 0.63, vec2<f32>(0.013, -0.026), 0.19);
+    let chop_wave = wave(q, t, vec2<f32>(0.21, -0.09), 1.48, vec2<f32>(0.036, 0.11), 0.39);
+    let ripple = wave(q, t, vec2<f32>(0.47, 0.19), 2.72, vec2<f32>(0.12, -0.17), 0.62);
+    let surface = swell * 0.65 + chop_wave * (0.15 + 0.55 * chop) + ripple * (0.19 * chop);
+    let gradient = surface.y * dw + surface.z * crosswind;
+    let slope = gradient * (0.66 + 1.5 * chop);
+    pbr_input.N = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
 
     // Depth colour: a dark, greyed shallow tint at the waterline easing into
     // the open-sea colour, using the same depth inside and outside ports.
     let tint_d = depth;
     var col = mix(sea.shallow.rgb, sea.deep.rgb, smoothstep(0.0, sea.shallow.a, tint_d));
     // Slow broad patches of lighter and darker water.
-    col *= 0.9 + 0.2 * vnoise(p * 0.004 + vec2<f32>(t * 0.01, 0.0));
+    let drift = dot(q, vec2<f32>(0.008, 0.021)) - t * 0.045;
+    let cross_drift = dot(q, vec2<f32>(0.017, -0.013)) - t * 0.07;
+    let patches = sin(drift) * wave_filter(fwidth(drift))
+        + sin(cross_drift) * wave_filter(fwidth(cross_drift));
+    col *= 1.0 + 0.035 * patches;
     // The hour and the weather: tint the water, then let open water mirror the sky.
     col *= sea.tint.rgb;
     col = mix(col, sea.sky.rgb, sea.sky.a * (0.3 + 0.7 * smoothstep(4.0, 60.0, tint_d)));
     // Wave crests catch light.
-    col += vec3<f32>(0.05, 0.07, 0.08) * smoothstep(0.55, 1.2, h0) * (0.4 + chop);
+    col += vec3<f32>(0.05, 0.07, 0.08) * smoothstep(0.55, 1.2, surface.x) * (0.4 + chop);
 
     // Shoreline foam: a narrow broken line at most FOAM_M metres out from the
     // waterline, breathing with the surge. Distance from the waterline is the
@@ -161,16 +177,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool, @builtin(sa
         foam_band = mix(foam_band, wash * broken * 0.60, shelter);
     }
 
-    // Whitecaps: none below 30 km/h (cover 0), then more with the wind,
-    // gathered in long streaks that lie along the wind and drift downwind.
+    // Whitecaps follow resolved chop crests. Two oblique wave phases
+    // break the foam into patches elongated downwind.
     let cover = sea.v.y;
-    let dw = vec2<f32>(cos(sea.v.z), sin(sea.v.z));
-    let q = vec2<f32>(dot(p, dw), dot(p, vec2<f32>(-dw.y, dw.x)));
-    let streak = vnoise(vec2<f32>((q.x - t * 2.0) * 0.006, q.y * 0.05));
-    let lanes = smoothstep(0.75 - 0.3 * cover, 0.95 - 0.25 * cover, streak);
-    let crest = vnoise(vec2<f32>((q.x - t * 3.0) * 0.12, q.y * 0.3));
-    let caps = lanes * smoothstep(1.0 - 0.45 * cover, 1.05 - 0.3 * cover, crest)
-        * step(0.001, cover) * smoothstep(8.0, 40.0, depth);
+    let streak = wave(q, t, vec2<f32>(0.009, 0.083), 0.29, vec2<f32>(0.025, -0.041), 0.13);
+    let lanes = smoothstep(0.1, 0.77, streak.x + patches * 0.24);
+    let caps = lanes * smoothstep(1.0 - 0.55 * cover, 1.03 - 0.23 * cover, chop_wave.x)
+        * cover * smoothstep(8.0, 40.0, depth);
     let foam = clamp(foam_band + caps * 0.8, 0.0, 1.0);
     col = mix(col, sea.foam.rgb, foam * (1.0 - sea.v.w * 0.55));
 
