@@ -188,21 +188,43 @@ impl Content {
         }
         // Each table row joins the central aisle. Approach chairs from behind,
         // keeping the horizontal run outside the table and its occupied seats.
+        // Every blocked seat is reported at once, naming the service and table
+        // to move, so one content fix clears them all.
+        let mut blocked_seats = Vec::new();
         for o in &self.objects {
             let r = &self.rooms[o.room];
             let link = &mut links[o.room];
             for slot in 0..o.slots.min(o.tables.len() * 6) {
-                let ([x, y], back) = Object::chair_at(o.tables[slot / 6], slot);
+                let table = o.tables[slot / 6];
+                let ([x, y], back) = Object::chair_at(table, slot);
                 let aisle = y + back * 1.1;
-                let blocked = o.tables.iter().any(|&[tx, ty]| {
+                let blocker = o.tables.iter().find(|&&[tx, ty]| {
                     let crosses_spine =
                         tx.abs() < 3.1 && ty + 2.1 > aisle.min(0.) && ty - 2.1 < aisle.max(0.);
                     let crosses_row =
                         (ty - aisle).abs() < 2.1 && tx + 3.1 > x.min(0.) && tx - 3.1 < x.max(0.);
                     crosses_spine || crosses_row
                 });
-                if blocked || aisle.abs() + 0.4 > r.depth / 2. {
-                    return Err(format!("blocked aisle in {} at seat {}", r.key, slot));
+                let reason = if let Some(&[tx, ty]) = blocker {
+                    Some(format!(
+                        "table [{tx}, {ty}] stands across the walk to the chair; keep tables \
+                         at least 3.1 m off the room's centre line (x) and their rows 2.1 m apart"
+                    ))
+                } else if aisle.abs() + 0.4 > r.depth / 2. {
+                    Some(format!(
+                        "the aisle behind the chair at y = {aisle:.2} runs past the wall of a \
+                         room {} m deep; move table [{}, {}] toward the centre",
+                        r.depth, table[0], table[1]
+                    ))
+                } else {
+                    None
+                };
+                if let Some(reason) = reason {
+                    blocked_seats.push(format!(
+                        "blocked aisle in {} at seat {} of service {}: {}",
+                        r.key, slot, o.key, reason
+                    ));
+                    continue;
                 }
                 link.seats.push(Leg::new(vec![
                     link.anchor,
@@ -211,6 +233,9 @@ impl Content {
                     r.local(link.yaw, x, y),
                 ]));
             }
+        }
+        if !blocked_seats.is_empty() {
+            return Err(blocked_seats.join("\n"));
         }
         Ok(links)
     }

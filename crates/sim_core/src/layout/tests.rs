@@ -213,6 +213,41 @@ fn legacy_resources_keep_default_local_destinations() {
     }
 }
 
+/// A table on the centre line blocks the aisle from the door. The error names
+/// every service that needs moving, as the 7e1d1b7 settlements did.
+#[test]
+fn a_table_on_the_aisle_names_each_service_to_move() {
+    let mut value: toml::Value = toml::from_str(village_toml()).unwrap();
+    let mut moved = Vec::new();
+    // One-table counters keep their seat count valid with a single moved table.
+    let single = value["objects"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .filter(|service| {
+            service
+                .get("tables")
+                .and_then(toml::Value::as_array)
+                .is_some_and(|tables| tables.len() == 1)
+        });
+    for service in single.take(2) {
+        let service = service.as_table_mut().unwrap();
+        moved.push(service["key"].as_str().unwrap().to_owned());
+        service.insert(
+            "tables".into(),
+            toml::Value::try_from([[-3.0, -3.0]]).unwrap(),
+        );
+    }
+    let mut data: Content = value.try_into().unwrap();
+    let error = data.resolve().unwrap_err();
+    for key in &moved {
+        assert!(
+            error.contains(&format!("seat 0 of service {key}: table [-3, -3]")),
+            "{error}"
+        );
+    }
+}
+
 #[test]
 fn legacy_resources_default_to_natural_origin() {
     let mut value: toml::Value = toml::from_str(village_toml()).unwrap();

@@ -85,5 +85,7 @@ Singleton tools may declare `[[components]]` with a name, `abilities` (inline ta
 
 An outlying settlement needs an entry in `world/settlements/`, two meal counters in `services/`, rooms under `rooms/<key>/`, residents under `people/<key>/`, and duties for its workplaces.
 
+Diners walk in from the door along the room's centre line, then along an aisle behind their row of chairs. Keep each service table at least 3.1 m off the centre line (for example `[-5.0, -3.0]`, not `[-3.0, -3.0]`) and keep the rows at least 2.1 m apart. A blocked table stops every scenario from loading, and the error names each service and table to move.
+
 - **Station reached on foot:** Give the centre room `portal = "trail"` and set `parent` to a room in the town the trail starts from. If you omit `trail`, [`outposts.rs`](../crates/sim_core/src/outposts.rs) uses the regional road between the settlements. A landmark within 1,500 m of the station’s centre belongs to the station, and expedition work at that landmark ends there.
 - **Settlement reached by ferry:** Give the landing room `portal = "ferry"` and set `parent` to a room on the home shore. For example, use `ferry = { capacity = 8, max_wind_kmh = 48, fog_delay_minutes = 15, minutes = 24 }` for Kittiwake’s service. `minutes` is the clear-weather crossing time and defaults to 36.
