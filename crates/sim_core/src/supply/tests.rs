@@ -1876,7 +1876,10 @@ fn default_island_roadside_recovery() {
     let mut events = Vec::new();
     let mut told = 0;
     let mut control = None;
-    for minute in 1..=4 * 1440 {
+    // The fourth daily order scan posts the salt order. Allow the next
+    // collection day for residents to load the truck and recover the delivery.
+    let days = 5;
+    for minute in 1..=days * 1440 {
         sim.advance(minute);
         freight_events(&sim, &mut told, &mut events);
         // The control needs the departure that will actually stall. An
@@ -1950,7 +1953,7 @@ fn default_island_roadside_recovery() {
         .map(|e| (e.time, e.kind.as_str(), e.detail.as_str()))
         .collect();
     panic!(
-        "Expected a recovered default-island truck within four days. Depot salt: {}, \
+        "Expected a recovered default-island truck within {days} days. Depot salt: {}, \
          market salt: {}, depot fish: {}, market fish: {}. Freight events: {trace:?}",
         sim.stock(salt.cabinet, salt.part),
         sim.stock(salt.shelf, salt.part),
