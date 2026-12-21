@@ -991,6 +991,9 @@ impl Sim {
                 self.s.road_rides[slot].loaded = loaded;
             }
             self.edit(i).crossing = crossing;
+            if access.mode == Mode::Foot && boat.is_none() {
+                self.count_open_ground(i, here, &access.path, crossing, access.open);
+            }
             if let Some(o) = open {
                 self.note_open_ground(i, here, o);
             }

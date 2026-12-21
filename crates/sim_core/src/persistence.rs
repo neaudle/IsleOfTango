@@ -402,6 +402,7 @@ impl Sim {
             finish_ns: 0,
             daily_ns: 0,
             batches: Default::default(),
+            open_ground_tally: Default::default(),
         };
         // A traveler on the mainland or stuck in the aircraft is held at the
         // strip with a Wait there, which never moves room occupancy. Anyone

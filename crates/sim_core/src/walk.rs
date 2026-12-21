@@ -1,7 +1,7 @@
 use super::*;
 mod open_ground;
 mod roads;
-pub use open_ground::{Crossing, CrossingLine};
+pub use open_ground::{Crossing, CrossingLine, OpenGroundMiss, OpenGroundTally};
 pub(crate) use open_ground::{Hop, OpenGround};
 pub(crate) use roads::RoadPatch;
 pub use roads::RoadPatchView;

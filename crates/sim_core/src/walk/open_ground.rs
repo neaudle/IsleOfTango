@@ -65,6 +65,45 @@ pub(crate) struct OpenGround {
     pub unwise: Option<&'static str>,
 }
 
+/// What open ground meant to each walking departure this run, counted where
+/// the walker sets out so a quiet week can be told apart: no line on the way,
+/// a line that loses on time (dropped before any event is written), a line
+/// weather or a load rules out, or a line walked. Not saved.
+#[derive(Clone, Debug, Default)]
+pub struct OpenGroundTally {
+    /// Departures on foot where no surveyed line rejoins the route ahead.
+    pub no_line: u64,
+    /// A line rejoins the route but takes over `WORTH_PCT` of its minutes.
+    pub slower: u64,
+    /// A line wins on time but weather, ground, a load or a crowd at the far
+    /// end keeps the walker to the route.
+    pub ruled_out: u64,
+    /// The walker struck out across the line.
+    pub chosen: u64,
+    /// The nearest misses on time, one per line and direction, closest first.
+    pub misses: Vec<OpenGroundMiss>,
+}
+
+/// A walker who could have left the route here but for the time it saves.
+#[derive(Clone, Debug)]
+pub struct OpenGroundMiss {
+    pub person: Id,
+    pub crossing: Id,
+    pub from: Id,
+    pub to: Id,
+    /// Paced minutes across open ground, and by the route.
+    pub minutes: Minute,
+    pub road: Minute,
+    /// The line's tread at its first section when they set out.
+    pub tread: u8,
+    pub minute: Minute,
+    pub weather: Weather,
+    pub rain_mm: u32,
+}
+
+/// Nearest misses kept in the tally.
+const MISSES: usize = 8;
+
 /// Spacing of survey samples along a line, in metres.
 const SAMPLE_M: f64 = 30.;
 /// Ground steeper than this, rise over run, is a cliff or scree face: nobody
@@ -199,23 +238,36 @@ impl<'a> Barriers<'a> {
 }
 
 impl Content {
+    /// A room and the rooms above it, out to the root of its tree.
+    fn ancestry(&self, r: Id) -> Vec<Id> {
+        let mut out = vec![r];
+        let mut at = r;
+        for _ in 0..self.rooms.len() {
+            let up = self.rooms[at].parent;
+            if up == at {
+                break;
+            }
+            out.push(up);
+            at = up;
+        }
+        out
+    }
+
+    /// The rooms a walk from `a` to `b` passes through on the room tree,
+    /// both ends included, or `None` when the two never meet.
+    fn tree_walk(&self, a: Id, b: Id) -> Option<Vec<Id>> {
+        let (up, down) = (self.ancestry(a), self.ancestry(b));
+        let meet = up.iter().position(|r| down.contains(r))?;
+        let below = down.iter().position(|&r| r == up[meet])?;
+        let mut out = up[..=meet].to_vec();
+        out.extend(down[..below].iter().rev());
+        Some(out)
+    }
+
     /// The established route's ground between two rooms, from `a` to `b`, or
     /// `None` when it goes by ferry, by boat or up stairs.
     fn route_ground(&self, a: Id, b: Id) -> Option<Vec<Waypoint>> {
-        let chain = |r: Id| {
-            let mut out = vec![r];
-            let mut at = r;
-            for _ in 0..self.rooms.len() {
-                let up = self.rooms[at].parent;
-                if up == at {
-                    break;
-                }
-                out.push(up);
-                at = up;
-            }
-            out
-        };
-        let (up, down) = (chain(a), chain(b));
+        let (up, down) = (self.ancestry(a), self.ancestry(b));
         let meet = *up.iter().find(|&&r| down.contains(&r))?;
         // Each room's own edge, laid from its parent out to it.
         let edge = |r: Id| -> Option<Vec<Waypoint>> {
@@ -246,9 +298,24 @@ impl Content {
     /// Lay the open-ground lines worth walking: between public outdoor
     /// places whose established route goes well out of the way, where the
     /// ground between them is clear of sea, standing water, cliffs and walls.
-    /// The strongest few are kept, at most two from any one place.
+    /// Lines that lie on somebody's daily walk between home and work come
+    /// first, then the strongest of the rest; at most two from any one place.
+    ///
+    /// Ranking by saving alone laid every line between dead-end places (a
+    /// meadow and a yard, two lookouts) that no resident's ordinary walk
+    /// passes both ends of, so on seed 42 nobody ever stood at one end with
+    /// the other on the route ahead and no line was ever weighed. The walker
+    /// still decides each trip by time, weather and load; this only puts the
+    /// lines where people already walk the long way round.
     pub(crate) fn survey_crossings(&mut self, seed: u64, ground: &Ground) {
         self.crossings.clear();
+        let n = self.rooms.len();
+        let commutes: Vec<Vec<Id>> = self
+            .people
+            .iter()
+            .filter(|p| p.machine.is_none() && p.home < n && p.job < n && p.home != p.job)
+            .filter_map(|p| self.tree_walk(p.home, p.job))
+            .collect();
         let open: Vec<Id> = (0..self.rooms.len())
             .filter(|&j| {
                 let r = &self.rooms[j];
@@ -260,7 +327,7 @@ impl Content {
             })
             .collect();
         let mut barriers = None;
-        let mut found: Vec<(f64, Id, Id, Vec<Waypoint>, f64)> = vec![];
+        let mut found: Vec<(bool, f64, Id, Id, Vec<Waypoint>, f64)> = vec![];
         for (k, &a) in open.iter().enumerate() {
             for &b in &open[k + 1..] {
                 let (ra, rb) = (&self.rooms[a], &self.rooms[b]);
@@ -309,13 +376,18 @@ impl Content {
                     }
                 }
                 if let Some((share, line, steepest)) = best {
-                    found.push((share, a, b, line, steepest));
+                    let walked = commutes.iter().any(|w| w.contains(&a) && w.contains(&b));
+                    found.push((walked, share, a, b, line, steepest));
                 }
             }
         }
-        found.sort_by(|x, y| x.0.total_cmp(&y.0).then((x.1, x.2).cmp(&(y.1, y.2))));
+        found.sort_by(|x, y| {
+            y.0.cmp(&x.0)
+                .then(x.1.total_cmp(&y.1))
+                .then((x.2, x.3).cmp(&(y.2, y.3)))
+        });
         let mut uses = vec![0; self.rooms.len()];
-        for (_, a, b, line, steepest) in found {
+        for (_, _, a, b, line, steepest) in found {
             if self.crossings.len() >= MAX_CROSSINGS {
                 break;
             }
@@ -497,19 +569,11 @@ impl Sim {
         }
     }
 
-    /// The best open ground from `here` that rejoins the route `ahead`, if it
-    /// saves enough to be worth leaving the route. A sensible line is
-    /// preferred to an unwise one; an unwise one is still returned so the
-    /// walker's reason for keeping to the route can be told.
-    pub(crate) fn open_ground(
-        &self,
-        i: Id,
-        here: Id,
-        ahead: &[Id],
-        load: Option<&'static str>,
-    ) -> Option<OpenGround> {
+    /// Every line from `here` that rejoins the route `ahead`, timed against
+    /// the route for the same stretch, whether or not it saves enough.
+    fn open_ground_options(&self, i: Id, here: Id, ahead: &[Id]) -> Vec<OpenGround> {
         let d = &self.s.data;
-        let mut best: Option<OpenGround> = None;
+        let mut out = vec![];
         for (c, x) in d.crossings().iter().enumerate() {
             let other = if x.a == here {
                 x.b
@@ -527,17 +591,37 @@ impl Sim {
                 road += self.paced_minutes(i, self.leg_minutes(at, next));
                 at = next;
             }
-            let minutes = self.paced_minutes(i, self.crossing_minutes(c, here));
-            if minutes * 100 > road * WORTH_PCT {
-                continue;
-            }
-            let option = OpenGround {
+            out.push(OpenGround {
                 crossing: c,
                 to: other,
                 skip,
-                minutes,
+                minutes: self.paced_minutes(i, self.crossing_minutes(c, here)),
                 road,
-                unwise: load.or_else(|| self.open_ground_hazard(c)),
+                unwise: None,
+            });
+        }
+        out
+    }
+
+    /// The best open ground from `here` that rejoins the route `ahead`, if it
+    /// saves enough to be worth leaving the route. A sensible line is
+    /// preferred to an unwise one; an unwise one is still returned so the
+    /// walker's reason for keeping to the route can be told.
+    pub(crate) fn open_ground(
+        &self,
+        i: Id,
+        here: Id,
+        ahead: &[Id],
+        load: Option<&'static str>,
+    ) -> Option<OpenGround> {
+        let mut best: Option<OpenGround> = None;
+        for option in self.open_ground_options(i, here, ahead) {
+            if option.minutes * 100 > option.road * WORTH_PCT {
+                continue;
+            }
+            let option = OpenGround {
+                unwise: load.or_else(|| self.open_ground_hazard(option.crossing)),
+                ..option
             };
             let rank = |o: &OpenGround| (o.unwise.is_none(), o.road.saturating_sub(o.minutes));
             if best.as_ref().is_none_or(|b| rank(&option) > rank(b)) {
@@ -617,6 +701,71 @@ impl Sim {
     pub(crate) fn tread_crossing(&mut self, c: Id) {
         let ids = self.s.data.crossings()[c].segments.clone();
         self.tread(ids);
+    }
+
+    /// What open ground meant to walking departures so far this run.
+    pub fn open_ground_tally(&self) -> &OpenGroundTally {
+        &self.open_ground_tally
+    }
+
+    /// Count one walking departure from `here` along `ahead`: across the line
+    /// `crossing`, kept to the route over `open`, or with no line worth
+    /// weighing, and if so whether one rejoins the route but is too slow.
+    pub(crate) fn count_open_ground(
+        &mut self,
+        i: Id,
+        here: Id,
+        ahead: &[Id],
+        crossing: Option<Id>,
+        open: Option<OpenGround>,
+    ) {
+        if crossing.is_some() {
+            self.open_ground_tally.chosen += 1;
+            return;
+        }
+        if open.is_some() {
+            self.open_ground_tally.ruled_out += 1;
+            return;
+        }
+        let options = self.open_ground_options(i, here, ahead);
+        // Closest to winning: the smallest share of the route's minutes.
+        let Some(o) = options
+            .into_iter()
+            .min_by_key(|o| o.minutes * 1000 / o.road.max(1))
+        else {
+            self.open_ground_tally.no_line += 1;
+            return;
+        };
+        let now = self.s.clock.now;
+        let miss = OpenGroundMiss {
+            person: i,
+            crossing: o.crossing,
+            from: here,
+            to: o.to,
+            minutes: o.minutes,
+            road: o.road,
+            tread: self.s.data.crossings()[o.crossing]
+                .segments
+                .first()
+                .map_or(0, |&id| self.s.surfaces[id].tread),
+            minute: now,
+            weather: self.weather(),
+            rain_mm: geography::rain_mm(self.s.seed, now / 1440),
+        };
+        let share = |m: &OpenGroundMiss| m.minutes * 1000 / m.road.max(1);
+        let tally = &mut self.open_ground_tally;
+        tally.slower += 1;
+        match tally
+            .misses
+            .iter_mut()
+            .find(|m| m.crossing == miss.crossing && m.from == miss.from)
+        {
+            Some(m) if share(&miss) < share(&*m) => *m = miss,
+            Some(_) => {}
+            None => tally.misses.push(miss),
+        }
+        tally.misses.sort_by_key(share);
+        tally.misses.truncate(MISSES);
     }
 
     /// Tell what the walker made of the open ground at departure: struck out
@@ -926,6 +1075,95 @@ mod tests {
                 .next_room(),
             Some(to)
         );
+    }
+
+    /// Residents whose daily walk between home and work passes both ends of
+    /// line `c`.
+    fn commuters(sim: &Sim, c: Id) -> usize {
+        let d = &sim.s.data;
+        let x = &d.crossings()[c];
+        d.people
+            .iter()
+            .filter(|p| p.machine.is_none() && p.home != p.job)
+            .filter_map(|p| d.tree_walk(p.home, p.job))
+            .filter(|w| w.contains(&x.a) && w.contains(&x.b))
+            .count()
+    }
+
+    #[test]
+    fn lines_on_daily_walks_are_surveyed_before_dead_ends() {
+        let sim = Sim::new(42, VILLAGE);
+        let walked: Vec<bool> = (0..sim.s.data.crossings().len())
+            .map(|c| commuters(&sim, c) > 0)
+            .collect();
+        assert!(
+            walked.first() == Some(&true),
+            "at least one line lies on somebody's daily walk: {walked:?}"
+        );
+        assert!(
+            walked.windows(2).all(|w| w[0] || !w[1]),
+            "walked lines come before the rest: {walked:?}"
+        );
+        // The room-tree walk runs end to end through the places between.
+        let d = &sim.s.data;
+        let x = &d.crossings()[0];
+        let w = d.tree_walk(x.a, x.b).unwrap();
+        assert_eq!((w[0], *w.last().unwrap()), (x.a, x.b));
+        assert!(w.len() >= 3, "a line skips at least one place of the route");
+    }
+
+    /// Six ordinary days on seed 42 and one other seed: every walking
+    /// departure is sorted into no line on the way, a line that loses on time,
+    /// a line weather or a load rules out, and a line walked, with the nearest
+    /// misses printed with both times and the weather. On seed 42 someone's
+    /// ordinary walk to or from work cuts across open ground.
+    #[test]
+    fn ordinary_week_walkers_meet_and_take_open_ground() {
+        for seed in [42, 7] {
+            let mut sim = Sim::new(seed, VILLAGE);
+            let end = sim.s.clock.now + 1440 * 6;
+            sim.advance(end);
+            let t = sim.open_ground_tally().clone();
+            let d = &sim.s.data;
+            eprintln!(
+                "seed {seed}: departures on foot: no line {}, slower {}, ruled out {}, chosen {}",
+                t.no_line, t.slower, t.ruled_out, t.chosen
+            );
+            for (c, x) in d.crossings().iter().enumerate() {
+                let s = x.segments.first().map(|&id| sim.s.surfaces[id]);
+                eprintln!(
+                    "  line {c}: {} <-> {}, commuters {}, tread {:?} passes {:?}",
+                    d.rooms[x.a].name,
+                    d.rooms[x.b].name,
+                    commuters(&sim, c),
+                    s.map(|s| s.tread),
+                    s.map(|s| s.passes)
+                );
+            }
+            for m in &t.misses {
+                eprintln!(
+                    "  miss: {} at {} for {} by line {}: {} min across, {} by the route, tread {}, day {} {:02}:{:02}, {:?}, rain {} mm",
+                    d.people[m.person].name,
+                    d.rooms[m.from].name,
+                    d.rooms[m.to].name,
+                    m.crossing,
+                    m.minutes,
+                    m.road,
+                    m.tread,
+                    m.minute / 1440,
+                    m.minute % 1440 / 60,
+                    m.minute % 60,
+                    m.weather,
+                    m.rain_mm
+                );
+            }
+            if seed == 42 {
+                assert!(
+                    t.chosen > 0,
+                    "an ordinary week on seed 42 has someone cut across open ground"
+                );
+            }
+        }
     }
 
     #[test]

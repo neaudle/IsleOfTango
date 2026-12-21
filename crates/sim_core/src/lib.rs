@@ -143,8 +143,8 @@ pub use visits::VisitMoment;
 pub use voyage::{Catch, Stage as VoyageStage, Voyage};
 pub use walk::RoadPatchView;
 pub use walk::{
-    Crossing, CrossingLine, HOME_ISLAND, Leg, Position, Street, Surface, TrailSummary, Waypoint,
-    WorldPos,
+    Crossing, CrossingLine, HOME_ISLAND, Leg, OpenGroundMiss, OpenGroundTally, Position, Street,
+    Surface, TrailSummary, Waypoint, WorldPos,
 };
 
 use Act::*;
@@ -243,6 +243,8 @@ pub struct Sim {
     pub daily_ns: u128,
     /// Shape of the scoring batches, not saved: how much work could fan out.
     pub batches: BatchShape,
+    /// What open ground meant to walking departures this run; not saved.
+    open_ground_tally: OpenGroundTally,
 }
 /// How the due residents fell into scoring batches over a run. Benchmarks read
 /// it to see whether parallel scoring has any headroom: only batches of at
