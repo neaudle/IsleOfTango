@@ -234,6 +234,10 @@ pub struct Upkeep {
     /// trades crew re-roofs it.
     #[serde(default)]
     pub storm: Fixture,
+    /// The day after the last evening the household lit its fire with a
+    /// stick of stove wood (`economy.rs`); 0 before the first one.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub hearth: u64,
 }
 
 /// One part of a house that use or weather wears until it gives out.
@@ -701,6 +705,10 @@ pub struct Agent {
     /// Personal currency earned from completed work and spent in peer sales.
     #[serde(default)]
     pub money: u64,
+    /// Pay earned but not yet a whole unit, in tenths of a unit times
+    /// minutes worked (`economy.rs`). Never reaches 600.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub pay_accrued: u64,
     /// Personal observations of empty meal counters, keyed by service ID.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub retry_meal: BTreeMap<Id, Minute>,
@@ -1167,6 +1175,9 @@ pub struct State {
     pub assigned: BTreeMap<Id, Plan>,
 }
 
+fn is_zero_u64(x: &u64) -> bool {
+    *x == 0
+}
 fn is_zero(x: &i32) -> bool {
     *x == 0
 }

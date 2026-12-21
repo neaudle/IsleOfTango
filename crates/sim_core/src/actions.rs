@@ -555,17 +555,17 @@ impl Sim {
             // teaches no specialty and borrows none of the host's tools.
             self.log_duty(i, d as u64);
             self.work_second_shift(i, to);
-            self.pay_work(i);
+            self.pay_shift(i, to, d as u64);
         } else if act == Work {
             self.apprentice(i, to, d as u64);
             if self.finish_tool_lesson(i) {
-                self.pay_work(i);
+                self.pay_shift(i, to, d as u64);
             } else {
                 self.log_duty(i, d as u64);
                 self.post_kittiwake_outlook(i, to);
                 self.complete_work(i, to);
                 self.continue_tool_training(i, to);
-                self.pay_work(i);
+                self.pay_shift(i, to, d as u64);
                 // Ordinary work can take its tool from the room's cabinet.
                 self.borrow_tool(i, to);
                 self.begin_workshop_repair(i, to);

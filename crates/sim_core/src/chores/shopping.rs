@@ -20,9 +20,12 @@ pub(crate) const KEPT_STORES: [&str; 9] = [
 impl Sim {
     /// How many of a kept good the household wants in hand. A larger
     /// household keeps two of each cooking staple, so a pot cooked tonight
-    /// does not leave tomorrow's kitchen bare.
+    /// does not leave tomorrow's kitchen bare. Every household keeps two
+    /// sticks of stove wood: one for the pot and one for the evening fire
+    /// (`economy.rs`), which is what keeps wood on the list.
     pub(crate) fn reserve_of(&self, home: Id, key: &str) -> usize {
         match key {
+            "stove-wood" => 2,
             "smoked-fish" | "dried-kelp" | "berry-preserve" | "rye-flour"
                 if self.household(home).len() >= 3 =>
             {

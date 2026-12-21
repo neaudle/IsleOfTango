@@ -940,6 +940,7 @@ impl Sim {
         if to != home {
             return;
         }
+        self.evening_fire(i, home);
         if act == Eat {
             let now = self.s.clock.now;
             for j in self.household(home) {
