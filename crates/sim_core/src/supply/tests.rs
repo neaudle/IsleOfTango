@@ -1193,18 +1193,29 @@ fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
     let opening = delayed.stock(run.cabinet, run.part);
 
     let mut saw_shift = false;
-    // The event log is a bounded ring, so the on-time run is scanned as it goes
-    // rather than once at the end, when its first counter shift may have aged out.
-    let mut on_time_filled = None;
+    // Read the control each minute from the start so a completed shift
+    // cannot fall out of the bounded event log before the delayed shift starts.
     let mut on_time_scanned = 0;
-    let mut on_time_counter_shift = false;
+    let mut on_time_duties = Vec::new();
     // Allow time for a missed collection, an empty shift and the next day's retry.
     for minute in 1..=10 * 1440 {
         delayed.advance(minute);
-        if let Some(filled) = on_time_filled {
-            on_time.advance(minute);
-            on_time_counter_shift |=
-                worked_counter_since(&on_time, run.station, filled, &mut on_time_scanned);
+        on_time.advance(minute);
+        for event in on_time
+            .s
+            .events
+            .iter()
+            .rev()
+            .take_while(|event| event.id > on_time_scanned)
+        {
+            if event.room == run.station
+                && let Payload::Duty { duty, .. } = event.payload
+            {
+                on_time_duties.push((event.time, duty));
+            }
+        }
+        if let Some(last) = on_time.s.events.back() {
+            on_time_scanned = last.id;
         }
         let Some(miss) = delayed.s.missed_freight.clone() else {
             continue;
@@ -1225,9 +1236,16 @@ fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
             assert_eq!(delayed.stock(run.cabinet, run.part), opening - SHOP_BATCH);
             assert_eq!(delayed.s.stats.restocked, SHOP_BATCH as u64);
 
+            let filled = on_time.s.orders[line].filled.unwrap();
             assert!(
-                on_time_counter_shift,
-                "the market worked a normal counter shift after the truck delivered"
+                on_time_duties.iter().any(|&(time, duty)| {
+                    time >= filled && on_time.s.data.duties[duty].key == SALT_COUNTER
+                }),
+                "no on-time counter shift between delivery at {filled} and retry at {minute}; Market duties: {:?}",
+                on_time_duties
+                    .iter()
+                    .map(|&(time, duty)| (time, &on_time.s.data.duties[duty].key))
+                    .collect::<Vec<_>>()
             );
 
             assert_eq!(
@@ -1284,7 +1302,6 @@ fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
             );
             assert_eq!(delayed.stock(run.cabinet, run.part), opening);
 
-            on_time.advance(minute);
             let normal = on_time.s.orders[line];
             assert_eq!(
                 (normal.asked, normal.part, normal.depot, normal.station),
@@ -1296,13 +1313,6 @@ fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
                 )
             );
             assert!(normal.filled.is_some_and(|filled| filled < shift.time));
-            on_time_filled = normal.filled;
-            on_time_counter_shift = worked_counter_since(
-                &on_time,
-                run.station,
-                normal.filled.unwrap(),
-                &mut on_time_scanned,
-            );
             assert_eq!(on_time.stock(run.cabinet, run.part), 0);
             assert_eq!(on_time.s.stats.restocked, opening as u64);
             assert!(!on_time.salt_counter_empty(run.station));
@@ -1329,22 +1339,6 @@ fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
             .filter(|o| o.part == run.part)
             .collect::<Vec<_>>()
     );
-}
-
-/// Whether any event logged since the last scan is a salt-counter shift at
-/// `station` logged at or after `since`. Advances `scanned` to the newest event.
-fn worked_counter_since(sim: &Sim, station: Id, since: Minute, scanned: &mut u64) -> bool {
-    let worked = sim.s.events.iter().any(|event| {
-        event.id > *scanned
-            && event.time >= since
-            && event.room == station
-            && matches!(event.payload, Payload::Duty { duty, .. }
-                if sim.s.data.duties[duty].key == SALT_COUNTER)
-    });
-    if let Some(last) = sim.s.events.back() {
-        *scanned = last.id;
-    }
-    worked
 }
 
 fn supply_plan(to: Id) -> Plan {
