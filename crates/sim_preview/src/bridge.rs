@@ -606,7 +606,10 @@ impl Frame {
                         .or_else(|| road_patch.and_then(|patch| patch.load())),
                     cable_haul: a
                         .carried
-                        .filter(|c| c.recipe.is_none())
+                        .filter(|c| {
+                            c.recipe.is_none()
+                                && s.state().data.resources[c.resource].key == "salvaged-cable"
+                        })
                         .map(|c| (c.from, c.to)),
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal") + potluck_portions,

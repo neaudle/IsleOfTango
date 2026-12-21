@@ -50,9 +50,10 @@ def load_image():
 
 SCENES = {
     "construction-inspect": (42, 490, ["--construction", "ready", "--capture-town", "260.125", "430", "56"], "town.png"),
-    "construction-staged": (42, 555, ["--construction", "ready", "--capture-town", "260.125", "430", "56"], "town.png"),
-    "construction-frame": (42, 625, ["--construction", "ready", "--capture-town", "260.125", "430", "56"], "town.png"),
-    "construction-open": (42, 650, ["--construction", "ready", "--capture-town", "260.125", "430", "56"], "town.png"),
+    "construction-staged": (42, 0, ["--construction", "unloading", "--capture-town", "260.125", "430", "56"], "town.png"),
+    "construction-frame": (42, 0, ["--construction", "frame", "--capture-town", "260.125", "430", "56"], "town.png"),
+    "construction-open": (42, 0, ["--construction", "open", "--capture-town", "260.125", "430", "56"], "town.png"),
+    "construction-rain": (42, 0, ["--construction", "rain", "--capture-town", "260.125", "430", "56"], "town.png"),
     "construction-paused": (42, 625, ["--construction", "missing-sailcloth", "--capture-town", "260.125", "430", "56"], "town.png"),
     "hydroponics-sown": (42, 0, ["--capture-hydroponics", "sown"], "room.png"),
     "hydroponics-seedlings": (42, 0, ["--capture-hydroponics", "seedlings"], "room.png"),

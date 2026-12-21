@@ -62,6 +62,16 @@ impl Provider for Leisure {
         } else {
             hour_at(sim, cx, out, need(gather), gather, idle);
         }
+        // A covered gathering spot is an option when rain catches someone
+        // walking through the market or already in the yard.
+        if p.machine.is_none()
+            && !cx.bedtime
+            && sim.weather().precip
+            && sim.construction_shelters(town.gather)
+            && (a.room == town.gather || a.room == sim.s.data.rooms[town.gather].parent)
+        {
+            hour_at(sim, cx, out, Need::Company, town.gather, idle + 45);
+        }
         // A gale blowing at dusk makes people want company.
         if sim.weather().wind_kmh >= 45
             && (17..21).contains(&hour)

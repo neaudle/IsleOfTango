@@ -165,7 +165,9 @@ impl Sim {
             }
             // A load carried for a deferred job is put down in the room that
             // asked for it, whoever arrives with it.
-            if self.get(i).carried.is_some_and(|asked| asked.to == to) {
+            if self.get(i).carried.is_some_and(|asked| asked.to == to)
+                && !self.carrying_for_construction(i)
+            {
                 self.deliver(i);
             }
             // A part carried for a station's order is put on that station's own

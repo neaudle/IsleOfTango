@@ -43,6 +43,7 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::Deliver { to, .. } | Payload::Supply { to, .. } | Payload::Freight { to, .. } => {
             to
         }
+        Payload::Haul { destination, .. } if event.system == "construction" => destination,
         Payload::BoatAssist { water, .. } if event.kind != "home" => water,
         // A feast cookout is told where it is kept: the Hall yard, or the
         // café it moved into.
@@ -279,7 +280,7 @@ fn stories_for(
                 | "lapsed",
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
-            ("parcel", "round") => Highlights,
+            ("parcel", "round") | ("construction", "stage" | "frame" | "open") => Highlights,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
                 | "wastewater",
@@ -485,6 +486,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
         ("parcel", "round", _) | ("freight", _, _) | ("supply", "drive", _) => {
             format!("{a} {}.", e.detail)
         }
+        ("construction", _, _) => format!("{}.", e.detail),
         ("roads", "repair", _) => format!("{a} repaired a stretch of road."),
         _ => match e.payload {
             Payload::Activity {

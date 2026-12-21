@@ -388,6 +388,7 @@ impl Sim {
             .storage_capacity
             .map_or(usize::MAX, |c| {
                 c.saturating_sub(self.s.resources[resource].stored)
+                    .saturating_sub(self.construction_store_in_transit(resource))
             })
     }
 
@@ -798,6 +799,7 @@ impl Sim {
     /// already lifted goes back to the room it was lifted from, so a material
     /// is neither lost nor doubled by a walk given up on.
     pub(super) fn drop_ask(&mut self, i: Id) {
+        let construction = self.carrying_for_construction(i);
         let Some(load) = self
             .edit(i)
             .carried
@@ -806,6 +808,10 @@ impl Sim {
         else {
             return;
         };
+        if construction {
+            self.s.resources[load.resource].stored += load.kg;
+            return;
+        }
         self.s.resources[load.resource].gathered += load.kg;
         let Some(recipe) = load.recipe else {
             return;
@@ -865,7 +871,9 @@ impl Sim {
             // the few kg a storm left above the reserve wait for spring.
             return;
         }
-        let inventory = self.s.resources[j].stored;
+        let storage = self
+            .resource_store_room(j)
+            .saturating_sub(self.s.resources[j].gathered);
         // A tool signed out of the cabinet for this trip is the one in hand.
         let tool = self
             .checked_out(i)
@@ -881,9 +889,6 @@ impl Sim {
             } else {
                 0
             };
-            let storage = resource.storage_capacity.map_or(usize::MAX, |capacity| {
-                capacity.saturating_sub(inventory + self.s.resources[j].gathered)
-            });
             let available = self.s.resources[j].source.saturating_sub(reserve);
             let base_kg = available.min(resource.take).min(storage);
             let bonus = tool.map_or(0, |t| self.tool_ability(t, ItemAbilityKind::Harvest));

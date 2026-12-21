@@ -674,7 +674,12 @@ pub(crate) fn show_room(v: &mut View, feed: &Feed, room: usize, span: Option<f32
     v.inspect = true;
     v.follow = false;
     if let Some(span) = span {
-        focus(v, center(target), span);
+        if let Some(site) = feed.view.construction.filter(|site| site.room == room) {
+            crate::construction::frame(v, feed, site);
+            v.zoom = span;
+        } else {
+            focus(v, center(target), span);
+        }
     }
 }
 

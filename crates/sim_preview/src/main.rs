@@ -755,16 +755,14 @@ fn main() {
         let minute = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute)
     } else if let Some(stock) = construction_scene {
-        let missing = match stock {
-            "ready" => false,
-            "missing-sailcloth" => true,
-            _ => panic!("--construction expects ready or missing-sailcloth"),
-        };
-        Feed::from_sim(
-            seed,
-            sim_core::Sim::construction_scene(seed, missing),
-            minute,
-        )
+        match stock {
+            "ready" | "missing-sailcloth" => Feed::from_sim(
+                seed,
+                sim_core::Sim::construction_scene(seed, stock == "missing-sailcloth"),
+                minute,
+            ),
+            moment => construction::observe(seed, moment),
+        }
     } else if let Some(branch) = arg_after(&given, "--reach-power") {
         let (sim, minute) = match branch {
             "supplied" | "outage" => (
@@ -841,10 +839,7 @@ fn main() {
     if construction_scene.is_some()
         && let Some(site) = feed.view.construction
     {
-        view.aim = center(&feed.data.rooms[site.room]);
-        view.focus = view.aim;
-        view.span = 56.;
-        view.zoom = view.span;
+        construction::frame(&mut view, &feed, site);
     }
     if cart_scene.is_some()
         && !capturing
@@ -2278,6 +2273,11 @@ fn capture(
             v.span = span;
             v.zoom = span;
             v.tilt = 0.75;
+            if arg_after(&args, "--construction").is_some()
+                && let Some(site) = feed.view.construction
+            {
+                construction::frame(&mut v, &feed, site);
+            }
             if !pick.is_empty() {
                 v.yaw = pick.get(3).and_then(|s| s.parse().ok()).unwrap_or(-0.6);
                 v.tilt = 0.8;
@@ -3107,6 +3107,9 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     if let Some((point, h, walking)) = d.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
         return (world(point), Some(h), walking);
+    }
+    if let Some(at) = construction::visitor(feed, i) {
+        return (at, None, false);
     }
     // Everyone else in the room stands at the spot they hold in the Preview's
     // occupancy table (`occupancy.rs`): one owner per spot, kept until they
