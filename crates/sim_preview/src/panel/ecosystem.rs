@@ -259,7 +259,7 @@ pub(super) fn window(
             let (Some(origin), Some(at)) = (xy(yard.x, yard.y), xy(room.x, room.y)) else {
                 continue;
             };
-            route(id, vec![origin, at], egui::Stroke::new(2.5, tint));
+            route(id, vec![origin, at], egui::Stroke::new(2.5_f32, tint));
             place_targets.push((id, at));
             p.circle_stroke(at, 5., (2., tint));
             if hover.is_some_and(|pt| pt.distance(at) < 8.) {

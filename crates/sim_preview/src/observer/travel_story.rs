@@ -109,8 +109,8 @@ pub(super) fn marker(
         egui::Id::new("transport-incident"),
     ));
     let color = egui::Color32::from_rgb(255, 208, 114);
-    painter.circle_stroke(point, 9., egui::Stroke::new(4., egui::Color32::BLACK));
-    painter.circle_stroke(point, 9., egui::Stroke::new(2., color));
+    painter.circle_stroke(point, 9., egui::Stroke::new(4.0_f32, egui::Color32::BLACK));
+    painter.circle_stroke(point, 9., egui::Stroke::new(2.0_f32, color));
     let text = painter.layout_no_wrap(label.into(), egui::FontId::proportional(14.), color);
     let text_at = point + egui::vec2(-text.size().x / 2., -16. - text.size().y);
     painter.rect_filled(
