@@ -42,6 +42,11 @@ impl Sim {
         if self.get(i).chore_run.is_some() && self.get(i).end > now {
             self.break_off(i);
         }
+        // A meal set aside for eating that is cut short by anything other than
+        // eating stays uneaten in the hands; only an Eat holds the reservation.
+        if act != Eat && self.get(i).packed.is_some() {
+            self.edit(i).packed = None;
+        }
         // A body that moves slowly is simply further from everywhere.
         let d = if act == Travel
             && !self.driving_freight(i, self.get(i).room, target)

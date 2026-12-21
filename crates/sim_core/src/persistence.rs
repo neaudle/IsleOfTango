@@ -136,7 +136,16 @@ impl Sim {
             if a.packed.is_some_and(|k| {
                 a.act != Eat || a.seat.is_some() || !meal(k) || a.inventory[k].count == 0
             }) {
-                return Err(format!("invalid packed meal for resident {id}"));
+                return Err(format!(
+                    "invalid packed meal for resident {id}: {:?} item {:?} held {} seat {:?} in {}",
+                    a.act,
+                    a.packed,
+                    a.packed
+                        .and_then(|k| a.inventory.get(k))
+                        .map_or(0, |x| x.count),
+                    a.seat,
+                    a.room
+                ));
             }
             if a.room >= s.data.rooms.len()
                 || a.target >= s.data.rooms.len()
