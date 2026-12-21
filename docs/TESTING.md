@@ -34,6 +34,14 @@ Game main after six published landings or two hours with changes waiting.
   behavior, and run them at the right milestone. Give builds, test runs and
   slot waits finite limits. Don't repeatedly retry a timed-out or failed test
   on identical inputs.
+- When you add a field to a public `sim_core` struct, search every crate for
+  places that build it field by field, for example
+  `rg -n 'Upkeep \{|Event \{' crates`. Tests in `sim_preview` build
+  `sim_core::Event` and `Upkeep` this way. A `sim_core` check does not
+  compile them, and a cold `sim_preview` test build takes minutes, so
+  without the search the missing field first shows up as a failed landed
+  commit. Prefer `..Default::default()` where the type has a default.
+  Otherwise add the new field to each place the search finds.
 - Reuse passing evidence for an unchanged commit. Check combined main after
   six landings, or two hours if changes are waiting. Do not run `full` per
   commit. See [verification tiers](BUILD.md#verification-tiers) and
