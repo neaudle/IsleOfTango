@@ -1,5 +1,20 @@
 # How the simulation runs
 
+## What to simulate
+
+Model the things a computer can track well: who has the spare part, where the
+ferry is, how long the land route takes, and who changes their plans when a
+sailing is canceled. Simplify things that are costly or hard to model
+believably, like continuous engine physics or a full conversation. A short
+repair step or a remembered conversation is enough if it keeps the cause and
+its consequences intact.
+
+Ask what would change if the detail were removed. If it changes a resident's
+choice, what someone else can do, or what a viewer can notice, keep that part
+in the shared world. If it only changes the motion, the Preview can show it
+without making the island calculate it for everyone. Measure before making a
+cheap rule more detailed or spreading it across more threads.
+
 ## Finish, choose, start
 
 The clock queues one activity ending for each resident. Sometimes several residents finish in the same minute. The simulation first finishes all of their activities. Then it works out each resident's next plan, with every plan looking at the same world and none able to change it. Then it tries the plans one at a time in resident ID order. A resident who loses a reservation waits and chooses again. Needs change as an activity's time passes, so the values on screen show the last update.

@@ -4,6 +4,8 @@ Isle of Tango is a small world you can watch. It takes place in 2410, after Term
 
 This is an intentional monstrosity of AI agent scope creep, built just to see if I could. It's still a work in progress.
 
+Tango models what a computer can track well, like supplies, travel, and changing plans. It simplifies the rest without losing the consequences. See [what the simulation models](docs/SIMULATION.md#what-to-simulate).
+
 ## Take the island for a spin
 
 Install stable Rust and Cargo. On Windows, you'll also need the MSVC C++ build tools. Open a terminal in this folder and run:
