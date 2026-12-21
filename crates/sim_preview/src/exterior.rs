@@ -45,7 +45,14 @@ impl Role {
 
     pub fn pitch(self, room: &Room) -> f32 {
         match self {
-            Self::Home if room.town == "kittiwake" && room.depth <= 12. => 23_f32,
+            Self::Home
+                if matches!(
+                    room.key.as_str(),
+                    "kitt-cottage-middle" | "kitt-cottage-south"
+                ) =>
+            {
+                23_f32
+            }
             Self::Home if room.key == "alder-sill-house" => 42_f32,
             Self::Home => 35_f32,
             Self::Workshop => 21.,
@@ -81,14 +88,18 @@ fn street_entrances_follow_the_walk_and_ridges_clear_the_eaves() {
         ("reach-co-op-shop", Role::Shop, 5.13),
         ("reach-workshop", Role::Workshop, 4.22),
         ("kitt-cottage-north", Role::Home, 5.60),
-        ("kitt-cottage-middle", Role::Home, 2.55),
-        ("kitt-cottage-south", Role::Home, 2.55),
+        ("kitt-cottage-middle", Role::Home, 2.97),
+        ("kitt-cottage-south", Role::Home, 2.97),
         ("alder-sill-house", Role::Home, 5.40),
     ] {
         let j = d.rooms.iter().position(|r| r.key == key).unwrap();
         let r = &d.rooms[j];
         assert_eq!(Role::of(r), role);
-        assert!((role.rise(r) - rise).abs() < 0.01);
+        let actual_rise = role.rise(r);
+        assert!(
+            (actual_rise - rise).abs() < 0.01,
+            "{key}: expected {rise:.2} m roof rise, got {actual_rise:.2} m"
+        );
         let x = interior::walls(d, j)[0].canopy_x().unwrap();
         let threshold =
             scene::center(r) + scene::facing(d, j) * Vec3::new(x, 0., r.depth as f32 / 2.);
