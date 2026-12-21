@@ -417,7 +417,9 @@ impl Content {
     /// Whether a walk from `from` to `to` is a single step: a room edge, or
     /// the named open-ground line.
     pub fn travel_step(&self, from: Id, to: Id, crossing: Option<Id>) -> bool {
-        self.adjacent(from, to) || crossing.is_some_and(|c| self.crossing_joins(c, from, to))
+        self.adjacent(from, to)
+            || self.ferry_bypass_leg(from, to).is_some()
+            || crossing.is_some_and(|c| self.crossing_joins(c, from, to))
     }
 
     /// The crossing a trail section belongs to, if it is open ground.

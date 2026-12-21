@@ -158,6 +158,9 @@ impl Content {
         &self.index.streets
     }
     pub fn approach(&self, from: Id, to: Id) -> &[usize] {
+        if self.ferry_bypass_leg(from, to).is_some() {
+            return &[];
+        }
         let child = if self.rooms[from].parent == to {
             from
         } else {

@@ -11,6 +11,7 @@ pub struct Index {
     pub(super) walks: Vec<crate::walk::Link>,
     /// Open-ground lines between places, resolved from `Content::crossings`.
     pub(super) crossings: Vec<crate::walk::Crossing>,
+    pub(super) ferry_bypass: Option<(Id, Id, Leg, Leg)>,
     pub(super) beds: Vec<Option<(Id, Id, Leg)>>,
     districts: Vec<Id>,
     pub(super) counters: Vec<Option<Id>>,

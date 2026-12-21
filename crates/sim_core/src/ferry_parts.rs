@@ -51,6 +51,81 @@ impl Launch {
     }
 }
 
+impl Content {
+    pub(super) fn connect_ferry_bypass(
+        &mut self,
+        seed: u64,
+        roads: &geography::network::RoadNetwork,
+    ) {
+        let Some((berth_id, berth)) = self
+            .rooms
+            .iter()
+            .enumerate()
+            .find(|(_, room)| room.key == SERVICE)
+        else {
+            return;
+        };
+        let (a, b) = (self.district(berth.parent), self.district(berth_id));
+        let Some((_, _, road)) = roads.path(&self.town_sites()[a].name, &self.town_sites()[b].name)
+        else {
+            return;
+        };
+        let ground = geography::ground::Ground::new(seed, self);
+        // A regional road end can be snapped away from a town. Use only
+        // approaches that can actually be walked from a local public room.
+        let approach = |town: Id, end: Waypoint| {
+            let local_paths = self.rooms.iter().enumerate().filter_map(|(i, room)| {
+                (self.district(i) == town && room.outdoor && room.portal == Portal::Path)
+                    .then_some(i)
+            });
+            [self.center(town), self.index.towns[town].trail]
+                .into_iter()
+                .chain(local_paths)
+                .find_map(|room| {
+                    let start = self.anchor(room);
+                    let span = (end[0] - start[0]).hypot(end[1] - start[1]);
+                    if span > 2400. || self.rooms[room].rule() != Entry::Public {
+                        return None;
+                    }
+                    let steps = (span / 5.).ceil().max(1.) as usize;
+                    let mut points = vec![start];
+                    for k in 1..steps {
+                        let t = k as f64 / steps as f64;
+                        let x = start[0] + t * (end[0] - start[0]);
+                        let y = start[1] + t * (end[1] - start[1]);
+                        let z = ground.height(x, y);
+                        if z < 0. {
+                            return None;
+                        }
+                        points.push([x, y, z]);
+                    }
+                    Some((room, points))
+                })
+        };
+        let Some((from, mut points)) = approach(a, road[0]) else {
+            return;
+        };
+        let Some((to, other)) = approach(b, *road.last().unwrap()) else {
+            return;
+        };
+        points.extend(road);
+        points.extend(other.into_iter().rev());
+        points.dedup();
+        let forward = Leg::new(points.clone());
+        points.reverse();
+        self.index.ferry_bypass = Some((from, to, forward, Leg::new(points)));
+    }
+
+    pub(super) fn ferry_bypass_leg(&self, from: Id, to: Id) -> Option<&Leg> {
+        let (a, b, forward, back) = self.index.ferry_bypass.as_ref()?;
+        match (from, to) {
+            pair if pair == (*a, *b) => Some(forward),
+            pair if pair == (*b, *a) => Some(back),
+            _ => None,
+        }
+    }
+}
+
 impl Sim {
     pub(super) fn ferry_out_of_service(&self, ferry: Id) -> bool {
         self.s.ferry_launch.stopped() && ferry == self.s.ferry_launch.berth
@@ -70,6 +145,68 @@ impl Sim {
 
     pub(super) fn ferry_blocks_route(&self, here: Id, path: &[Id]) -> bool {
         self.gangway_blocks_route(here, path) || self.launch_blocks_route(here, path)
+    }
+
+    pub(super) fn route_during_ferry_outage(
+        &self,
+        i: Id,
+        from: Id,
+        to: Id,
+        act: Option<Act>,
+        path: Vec<Id>,
+    ) -> Vec<Id> {
+        let d = &self.s.data;
+        let Some((a, b, _, _)) = &d.index.ferry_bypass else {
+            return path;
+        };
+        if !matches!(act, Some(Work | Sleep))
+            || self.load_reason(i, act).is_some()
+            || !self.ferry_blocks_route(from, &path)
+        {
+            return path;
+        }
+        let (a, b) = if d.district(from) == d.district(*a) {
+            (*a, *b)
+        } else {
+            (*b, *a)
+        };
+        let held = self.get(i).storm_lodging.map(|bed| bed.room);
+        if d.district(a) != d.district(from) || d.district(b) != d.district(to) {
+            return path;
+        }
+        let (Ok(mut bypass), Ok(tail)) = (
+            d.lodging_route(i, from, a, held, None),
+            d.lodging_route(i, b, to, None, held.filter(|_| act == Some(Sleep))),
+        ) else {
+            return path;
+        };
+        bypass.push(b);
+        bypass.extend(tail);
+
+        let mut minutes = 0;
+        for (here, next) in std::iter::once(from)
+            .chain(bypass.iter().copied())
+            .zip(bypass.iter().copied())
+        {
+            if d.ferry_between(here, next).is_some()
+                || self.travel_mode(i, here, next) != Mode::Foot
+                || self.closure_on(i, here, next).is_some()
+            {
+                return path;
+            }
+            minutes += self.paced_minutes(i, self.leg_minutes(here, next));
+        }
+        // A shift that would end before arrival is no reason to set out.
+        // Give tired or hungry residents the chance to meet those needs locally.
+        let resident = self.get(i);
+        let (open, length) = self.workday(i);
+        let elapsed = (self.s.clock.now % 1440 + 1440 - open % 1440) % 1440;
+        let has_time =
+            act != Some(Work) || (self.on_shift(i) && minutes < length.saturating_sub(elapsed));
+        if !has_time || resident.hunger + minutes as i32 >= 420 || resident.fatigue >= 1100 {
+            return path;
+        }
+        bypass
     }
 
     pub(super) fn ferry_sailed(&mut self, i: Id, ferry: Id, to: Id, start: Minute) {
@@ -140,7 +277,13 @@ impl Sim {
         );
         if matches!(
             kind,
-            "out of service" | "waiting for part" | "installing" | "restored"
+            "out of service"
+                | "waiting for part"
+                | "installing"
+                | "restored"
+                | "went around"
+                | "changed plans"
+                | "turned back"
         ) && let Some(event) = self.s.events.back().filter(|event| event.id == id).cloned()
         {
             let news = &mut self.s.ferry_launch.service_news;
@@ -241,13 +384,34 @@ impl Sim {
         }
     }
 
-    pub(super) fn note_ferry_turned_back(&mut self, i: Id) {
+    pub(super) fn note_ferry_bypass(&mut self, i: Id, to: Id, minutes: Minute) {
+        let d = &self.s.data;
+        let reason = if self.s.ferry_launch.stopped() {
+            "the launch is tied up for repair"
+        } else {
+            "the gangway is broken"
+        };
+        self.ferry_news(
+            i,
+            "went around",
+            None,
+            format!(
+                "{} set out by the inland road for {} because {reason}. The road leg will take {minutes} minutes.",
+                d.people[i].name, d.rooms[to].name
+            ),
+        );
+    }
+
+    pub(super) fn note_ferry_turned_back(&mut self, i: Id, to: Id) {
         let who = &self.s.data.people[i].name;
+        let destination = &self.s.data.rooms[to].name;
         self.ferry_news(
             i,
             "turned back",
             None,
-            format!("{who} could not board because the ferry was tied up for repair."),
+            format!(
+                "{who} missed the ferry to {destination} while the launch was tied up for repair."
+            ),
         );
     }
 
@@ -269,6 +433,71 @@ impl Sim {
 mod tests {
     use super::*;
     use crate::availability::{Availability, ServiceReason};
+
+    #[test]
+    fn ferry_fault_sends_a_resident_home_by_road() {
+        let control = Sim::new(42, VILLAGE);
+        let (from, to, _, _) = control
+            .s
+            .data
+            .index
+            .ferry_bypass
+            .as_ref()
+            .expect("a dry road");
+        let (from, to) = (*from, *to);
+        let d = &control.s.data;
+        let resident = d
+            .active_residents()
+            .find(|p| p.machine.is_none() && d.district(p.home) == d.district(to))
+            .unwrap();
+        let i = resident.id;
+        let home = control.home_sleep_room(i);
+        let (state, mut agents) = control.snapshot();
+        agents[i].room = from;
+        agents[i].target = from;
+        agents[i].hunger = 0;
+        agents[i].fatigue = 0;
+        let mut faulted = Sim::restore(state, agents).unwrap();
+        let normal = faulted.access(i, from, home, Some(Sleep)).unwrap();
+        faulted.open_ferry_fault(i, 0);
+        assert!(faulted.launch_blocks_route(from, &normal.path));
+        let route = faulted.access(i, from, home, Some(Sleep)).unwrap();
+        assert_eq!(route.next_room(), Some(to));
+        assert_eq!(route.path.last(), Some(&home));
+        assert!(!faulted.ferry_blocks_route(from, &route.path));
+        assert_eq!(
+            faulted
+                .resident_route(i, from, home, Some(Personal))
+                .unwrap(),
+            normal.path
+        );
+        let island = crate::tests::room(&faulted.s.data, "kitt-ferry");
+        let island_route = faulted
+            .resident_route(i, from, island, Some(Sleep))
+            .unwrap();
+        assert!(faulted.launch_blocks_route(from, &island_route));
+
+        faulted.run_plan(
+            i,
+            Plan {
+                act: Sleep,
+                to: home,
+                peer: None,
+                score: 0,
+                visit: None,
+                packed: None,
+                errand: None,
+                chore: None,
+                why: None,
+            },
+        );
+        assert_eq!((faulted.get(i).act, faulted.get(i).target), (Travel, to));
+        let arrival = faulted.get(i).end;
+        let (state, agents) = faulted.snapshot();
+        let mut replay = Sim::restore(state, agents).unwrap();
+        replay.advance(arrival);
+        assert_eq!(replay.get(i).room, to);
+    }
 
     #[test]
     fn ferry_fault_holds_departures_until_the_carried_spare_is_installed() {

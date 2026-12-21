@@ -298,7 +298,7 @@ fn stories_for(
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
             ("construction", "stage" | "frame" | "open") => Highlights,
-            ("ferry", "out of service" | "waiting for part" | "installing" | "restored" | "changed plans" | "turned back") => Highlights,
+            ("ferry", "out of service" | "waiting for part" | "installing" | "restored" | "changed plans" | "turned back" | "went around") => Highlights,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
                 | "wastewater",

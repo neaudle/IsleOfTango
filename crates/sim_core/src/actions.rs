@@ -622,6 +622,9 @@ impl Sim {
         {
             return self.crossing_minutes(c, here);
         }
+        if let Some(leg) = self.s.data.ferry_bypass_leg(here, next) {
+            return self.weather_drag(regional_minutes(leg.length(), leg.ascent()));
+        }
         let r = &self.s.data.rooms[next];
         let src = &self.s.data.rooms[here];
         let ferry = self.s.data.ferry_between(here, next);
@@ -952,6 +955,9 @@ impl Sim {
             self.reserved[next] += 1;
             if let Some(ferry) = ferry {
                 self.ferry_reserved[ferry] += 1;
+            }
+            if self.s.data.ferry_bypass_leg(here, next).is_some() {
+                self.note_ferry_bypass(i, to, self.paced_minutes(i, d));
             }
             self.edit(i).plan = Some(plan);
             self.start_action(
@@ -1366,7 +1372,8 @@ impl Sim {
         self.cancel_road_patch(i);
         self.cancel_cable_haul(i);
         if let Blocked::FerryOutOfService { .. } = blocked {
-            self.note_ferry_turned_back(i);
+            self.note_ferry_turned_back(i, to);
+            self.cancel_visit_journey(i, "the ferry was tied up for repair");
         }
         if let Blocked::GangwayBroken { .. } = blocked {
             let name = &self.s.data.people[i].name;

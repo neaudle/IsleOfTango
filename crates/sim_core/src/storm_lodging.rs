@@ -15,9 +15,11 @@ impl Sim {
             .get(i)
             .and_then(|a| a.storm_lodging)
             .map(|bed| bed.room);
-        self.s
-            .data
-            .lodging_route(i, from, to, room, room.filter(|_| act == Some(Sleep)))
+        let path =
+            self.s
+                .data
+                .lodging_route(i, from, to, room, room.filter(|_| act == Some(Sleep)))?;
+        Ok(self.route_during_ferry_outage(i, from, to, act, path))
     }
 
     pub(super) fn decision_route(&self, i: Id, from: Id, plan: &Plan) -> Result<Vec<Id>, Blocked> {
@@ -26,7 +28,8 @@ impl Sim {
         // place. Dispatch checks both again before granting entry.
         let offered = (plan.act == Sleep && self.front_room_lost(self.s.data.people[i].home))
             .then_some(plan.to);
-        self.s.data.lodging_route(i, from, plan.to, held, offered)
+        let path = self.s.data.lodging_route(i, from, plan.to, held, offered)?;
+        Ok(self.route_during_ferry_outage(i, from, plan.to, Some(plan.act), path))
     }
 
     pub(super) fn storm_lodging_offer(&self, i: Id) -> Option<StormLodging> {

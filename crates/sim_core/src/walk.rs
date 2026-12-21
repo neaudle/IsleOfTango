@@ -356,7 +356,9 @@ impl Content {
     /// Call only on adjacent rooms from a permitted route, or on the two
     /// ends of an open-ground line (see `travel_leg` when both apply).
     pub fn leg(&self, from: Id, to: Id) -> &Leg {
-        if self.rooms[from].parent == to {
+        if let Some(leg) = self.ferry_bypass_leg(from, to) {
+            leg
+        } else if self.rooms[from].parent == to {
             &self.index.walks[from].outward
         } else if self.rooms[to].parent == from {
             &self.index.walks[to].inward
