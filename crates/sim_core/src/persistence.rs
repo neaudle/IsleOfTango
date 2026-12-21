@@ -355,6 +355,8 @@ impl Sim {
             things,
             violations: vec![],
             parallel: false,
+            #[cfg(test)]
+            event_capture: None,
             skip_unroutable: true,
             eval_ns: 0,
             commit_ns: 0,

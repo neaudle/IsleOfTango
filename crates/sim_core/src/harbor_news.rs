@@ -440,14 +440,21 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
             let mut reports = BTreeMap::new();
             let mut choices = BTreeSet::new();
             let mut first = None;
-            let mut last = 0;
-            // Read each hour before the bounded event log can discard its stories.
+            // A busy hour can produce more events than the history ring holds.
+            sim.event_capture = Some(crate::events::EventCapture {
+                filter: |e| match &e.payload {
+                    Payload::BoatAssist { .. } | Payload::HarborAccount { .. } => true,
+                    Payload::Decision(plan) => plan.act == MendBoat,
+                    _ => false,
+                },
+                captured: Vec::new(),
+                last: sim.s.stats.events,
+            });
             for hour in 1..=30 * 24 {
                 sim.advance(hour * 60);
-                let after = last;
-                for e in sim.s.events.iter().filter(|e| e.id > after) {
-                    assert_eq!(e.id, last + 1, "event log skipped entries on seed {seed}");
-                    last = e.id;
+                let mut captured =
+                    std::mem::take(&mut sim.event_capture.as_mut().unwrap().captured);
+                for e in captured.drain(..) {
                     match &e.payload {
                         Payload::BoatAssist { incident, boat, .. }
                             if e.kind == "rowing"
@@ -465,7 +472,7 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
                         {
                             // A report can only be told while its original fault
                             // still exists at the harbor.
-                            reports.insert(e.id, e.clone());
+                            reports.insert(e.id, e);
                         }
                         Payload::Decision(plan) if plan.act == MendBoat => {
                             for report in e.parents.iter().filter_map(|id| reports.get(id)) {
@@ -483,7 +490,9 @@ fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
                         _ => {}
                     }
                 }
+                sim.event_capture.as_mut().unwrap().captured = captured;
             }
+            assert_eq!(sim.event_capture.unwrap().last, sim.s.stats.events);
             (seed, home.len(), reports.len(), choices.len(), first)
         })
         .collect();

@@ -213,6 +213,8 @@ pub struct Sim {
     things: things::Things,
     /// What the daily audit found; see `invariants.rs`.
     violations: Vec<Violation>,
+    #[cfg(test)]
+    event_capture: Option<events::EventCapture>,
     pub parallel: bool,
     /// Whether a decision passes over a place the resident has no permitted
     /// route to (see `Sim::choose`). Always on; not saved. Only the test that
