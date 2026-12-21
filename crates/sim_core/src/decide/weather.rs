@@ -118,7 +118,13 @@ impl Bias for SnowAtHome {
     }
 
     fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
-        if o.to != cx.p.home || !matches!(o.act, Personal | Talk | Eat) || !sim.snowed_in(cx.i) {
+        // Errands already decide whether to go ahead in snow. This bonus
+        // is for ordinary household activities.
+        if o.to != cx.p.home
+            || o.errand.is_some()
+            || !matches!(o.act, Personal | Talk | Eat)
+            || !sim.snowed_in(cx.i)
+        {
             return 0;
         }
         match o.act {
