@@ -22,6 +22,56 @@ impl Pier {
         Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
     }
 
+    /// Fit a shore-side pocket for small craft on the west side of the pier.
+    /// The east face and the water beyond the head stay open for ferries.
+    pub fn working_floats(
+        self,
+        data: &Content,
+        ground: &crate::terrain::Surface,
+    ) -> Vec<(f32, f32)> {
+        let seats = data
+            .rooms
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| {
+                matches!(r.portal, sim_core::Portal::Ferry)
+                    && (*i == self.room || r.parent == self.room)
+            })
+            .map(|(_, r)| {
+                r.ferry
+                    .as_ref()
+                    .map_or(r.capacity, |service| service.capacity)
+            })
+            .max()
+            .unwrap_or_default();
+        let has_working_apron = data
+            .rooms
+            .iter()
+            .any(|r| r.parent == self.room && r.key == "bay-working-apron");
+        let half = crate::scene::PIER_WIDTH / 2.;
+        let low_water = f64::from(crate::water::LEVEL) - 0.8;
+        // Survey from the outer float to the mouth. A shallow bank can
+        // shorten the pocket or leave the pier with just its ferry berth.
+        let fits = |landward: i32, width: i32| {
+            (landward - 3..=if self.reach { 100 } else { 122 }).all(|z| {
+                (2..=width + 7).all(|west| {
+                    crate::terrain::surface(
+                        ground,
+                        f64::from(self.shore.x) - f64::from(west),
+                        f64::from(self.shore.z) + f64::from(z),
+                    ) < low_water
+                })
+            })
+        };
+        if seats >= 16 && has_working_apron && fits(55, 26) {
+            return vec![(-55., 26. - half), (-86., 26. - half)];
+        }
+        if fits(66, 12) {
+            return vec![(-66., 12. - half)];
+        }
+        Vec::new()
+    }
+
     pub fn head(self) -> Vec3 {
         self.shore
             + Vec3::Z * if self.reach { 86. } else { 107. }
@@ -97,7 +147,10 @@ fn straight_piers_connect_dry_approaches_to_unmodified_sea() {
         assert_eq!(head.x, room.x as f32);
         assert!(ground(head.x as f64, head.z as f64) < level - 1.);
     }
+    let reach = ports.origin(0.).unwrap();
+    assert!(reach.working_floats(&feed.data, &feed.ground).len() <= 1);
     let bay = ports.origin(20000.).unwrap();
+    assert_eq!(bay.working_floats(&feed.data, &feed.ground).len(), 2);
     let route = crate::ferry::lane(&feed.data, ports, bay.room);
     // The ferry must still clear the seabed at the bottom of a spring tide
     // as it turns in from open water.

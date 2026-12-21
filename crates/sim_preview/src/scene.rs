@@ -265,7 +265,6 @@ pub const PIER_LENGTH: f32 = 158.;
 /// A walkway for hand carts and row boats, not a ship berth.
 pub const PIER_WIDTH: f32 = 6.;
 const PIER_THICKNESS: f32 = 0.8;
-const BOAT_BEAM: f32 = 3.;
 /// Weathered fish-box colours: faded blue, bleached red, grey green, sun-worn
 /// timber.
 const FISH_BOXES: [u32; 5] = [0x6d8590, 0x8f5f52, 0x74806c, 0x9a8f7c, 0x7f8a8c];
@@ -505,7 +504,6 @@ pub fn setup(
         }
     }
     let cube = meshes.add(Cuboid::default());
-    let bow = meshes.add(prism());
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
     let oval = meshes.add(Sphere::new(0.5).mesh().ico(0).unwrap());
     let point = meshes.add(Cone::new(0.5, 1.).mesh().resolution(8));
@@ -996,14 +994,10 @@ pub fn setup(
                 );
             }
         }
-        // Small working floats branch off the protected side. Keep the
-        // seaward end open for turning and leave the ferry approach clear.
-        let fingers: &[(f32, f32, f32)] = if town.key == "bay" {
-            &[(-42., 1., 12.), (-66., 1., 14.), (-88., -1., 10.)]
-        } else {
-            &[(-48., -1., 10.), (-72., -1., 12.)]
-        };
-        for &(offset, side, reach) in fingers {
+        // The pier shelters the small-craft pocket from the east. Its
+        // open end faces the surveyed approach, clear of the ferry berth.
+        for (offset, reach) in port.working_floats(d, &feed.ground) {
+            let side = -1.;
             let dz = 370. + side * (half + reach / 2. - 0.2);
             let y = crate::water::LEVEL + 0.48;
             place(
@@ -1034,7 +1028,7 @@ pub fn setup(
                     None,
                 );
             }
-            let low = Vec3::new(x + offset, y + 0.4, 370. + side * (half + 7.5));
+            let low = Vec3::new(x + offset, y + 0.4, 370. + side * (half + reach * 0.65));
             let high = Vec3::new(x + offset, deck_top(), 370. + side * (half - 0.6));
             let v = low - high;
             place(
@@ -1072,54 +1066,6 @@ pub fn setup(
                 lamp + Vec3::Y * 0.3,
                 id,
                 Vec3::new(0.45, 0.22, 0.45),
-                None,
-            );
-        }
-        // Small open fishing boats tied up on alternating sides: a hull about
-        // 3 m wide, a pointed bow from the `prism` mesh, and a low cabin aft.
-        let sea = crate::water::LEVEL;
-        for k in 0..4 {
-            let side = if k % 2 == 0 { 1. } else { -1. };
-            let hull = Vec3::new(
-                pier.x - 62. + 18. * k as f32,
-                sea + 0.35,
-                pier.z + side * (half + 0.5 + BOAT_BEAM / 2.),
-            );
-            let paint = [0x4f7f7c, 0x5f84a2, 0x84403c, 0x6d7a6a][k];
-            place(&cube, paint, hull, id, Vec3::new(6.5, 1.3, BOAT_BEAM), None);
-            // Seaward is -x: the bow's apex points that way, its base
-            // flush with the hull's front face.
-            place(
-                &bow,
-                paint,
-                hull - Vec3::X * 3.25,
-                Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
-                    * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
-                Vec3::new(BOAT_BEAM, 2.2, 1.3),
-                None,
-            );
-            place(
-                &cube,
-                0xc9c0aa,
-                hull + Vec3::new(0., 0.67, 0.),
-                id,
-                Vec3::new(6.4, 0.06, BOAT_BEAM - 0.3),
-                None,
-            );
-            place(
-                &cube,
-                0xb9b09a,
-                hull + Vec3::new(1.6, 1.2, 0.),
-                id,
-                Vec3::new(2.2, 1.1, BOAT_BEAM - 0.8),
-                None,
-            );
-            place(
-                &cube,
-                0x4b4a45,
-                hull + Vec3::new(1.6, 1.8, 0.),
-                id,
-                Vec3::new(2.4, 0.1, BOAT_BEAM - 0.6),
                 None,
             );
         }
