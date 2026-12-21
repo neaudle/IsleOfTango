@@ -114,6 +114,8 @@ Capture flags (save a PNG under target/ and exit):
   --capture-workbench VIEW   net-loft, net-waiting or cable-stand; pair with --capture-room
   --capture-room N           inside room N (target/room.png)
   --capture-close vise       with --capture-room, frame the repair-bench vise up close
+  --capture-lamp-fog stocked|empty-cabinet
+                             open the Bay ferry fog scene and report its delay
   --capture-harbor-help     meal shared after a ferry cancellation (target/harbor-help.png)
   --capture-freight STAGE    depot truck at loading, loaded, stalled, roadside-help, return, or delivered
   --capture-freight-routes STAGE
@@ -158,6 +160,8 @@ Capture flags (save a PNG under target/ and exit):
   --boat-assist-control      use the same breakdown with no ready boats at the slip
   --harbor-news              Tess rows her broken skiff home and tells Ira at the Harbor
   --capture-news             the news feed with the auto-camera (target/news.png)
+  --capture-return-visit news|venue
+                             with --capture-news, show the return visit in News or at its venue
   --news-max                 with --capture-news, record the auto-camera at Max speed
     --news-local             show the Around town section in that news capture
     --watchlist              pin two residents and a room and open the watchlist
