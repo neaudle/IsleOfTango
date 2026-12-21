@@ -1879,12 +1879,20 @@ fn capture(
                 .unwrap_or(20);
             let _ = feed.input.try_send(Cmd::Rate(speed));
         }
-        if *frame >= 20 && *frame % 12 == 0 && *frame <= 120 {
+        let step = arg_after(&args, "--sequence-step")
+            .and_then(|s| s.parse::<u32>().ok())
+            .filter(|step| *step > 0)
+            .unwrap_or(12);
+        let last_frame = arg_after(&args, "--sequence-last-frame")
+            .and_then(|s| s.parse::<u32>().ok())
+            .filter(|last| (20..=3600).contains(last))
+            .unwrap_or(120);
+        if *frame >= 20 && *frame % step == 0 && *frame <= last_frame {
             commands
                 .spawn(Screenshot::primary_window())
                 .observe(save_to_disk(format!("target/seq-{:03}.png", *frame)));
         }
-        if *frame == 140 {
+        if *frame == last_frame + 20 {
             exit.write(AppExit::Success);
         }
     }
