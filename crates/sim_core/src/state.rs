@@ -726,6 +726,11 @@ pub struct Agent {
     pub counter_wait: Option<CounterWait>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packed: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub learned_favorite: Option<Id>,
+    /// Satisfying meals by dish, counted at most once per day.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) meal_appreciation: BTreeMap<Id, (u8, u64)>,
     pub partner: Option<Id>,
     #[serde(default)]
     pub started_talk: bool,

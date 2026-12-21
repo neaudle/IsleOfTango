@@ -65,6 +65,7 @@ impl Sim {
         let members = self.household(home).len().max(1);
         let ready = self.meals_ready(home);
         let at_home = a.room == home;
+        let favorite = self.favorite_meal(i);
         let mut all: Vec<ChoreOffer> = vec![];
         for (k, c) in data.chores.iter().enumerate() {
             if c.assigned_only || minute < c.from || minute + c.minutes > c.until {
@@ -113,6 +114,10 @@ impl Sim {
                         self.sill_pottage(i).is_some_and(|pot| pot.key == c.key) || substitute;
                     let preference = if substitute {
                         140
+                    } else if favorite
+                        .is_some_and(|dish| c.produces.iter().any(|p| p.item_id == dish))
+                    {
+                        65
                     } else if preferred {
                         40
                     } else {

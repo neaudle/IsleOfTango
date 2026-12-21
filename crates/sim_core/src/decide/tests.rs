@@ -760,6 +760,51 @@ fn home_meal_cook_before_supper_with_empty_larder() {
 }
 
 #[test]
+fn repeated_satisfying_meals_tip_cooking_only_when_supplied() {
+    let (mut sim, i) = home_meal_cook_scene(17, 200);
+    sim.s.data.people[i].favorite_meal = None;
+    let home = sim.s.data.people[i].home;
+    let dish = sim.s.data.item_id("berry-flatbread").unwrap();
+    let score = |sim: &Sim| {
+        sim.chore_offers(i)
+            .into_iter()
+            .find(|offer| sim.s.data.chores[offer.chore].key == "cook-berry-flatbread")
+            .map(|offer| offer.score)
+    };
+    let baseline = score(&sim).expect("flatbread is cookable without a favorite");
+    let supper = sim.s.clock.now;
+    sim.edit(i).hunger = 50;
+    sim.appreciate_meal(i, dish);
+    sim.edit(i).hunger = 200;
+    for day in 0..3 {
+        sim.s.clock.now = supper + day * 1440;
+        sim.appreciate_meal(i, dish);
+        sim.appreciate_meal(i, dish);
+        assert_eq!(sim.favorite_meal(i), (day == 2).then_some(dish));
+    }
+    sim.s.clock.now = supper + 7 * 1440;
+    assert!(score(&sim).is_some_and(|learned| learned > baseline));
+    let other = sim.s.data.item_id("fish-porridge").unwrap();
+    for day in 7..11 {
+        sim.s.clock.now = supper + day * 1440;
+        sim.appreciate_meal(i, other);
+    }
+    assert_eq!(sim.favorite_meal(i), Some(dish));
+
+    sim.s.clock.now = supper + 7 * 1440;
+    let preserve = sim.s.data.item_id("berry-preserve").unwrap();
+    for container in [sim.larder(home).unwrap(), sim.cupboard(home).unwrap()] {
+        sim.s.container_inventory[container][preserve].count = 0;
+    }
+    assert_eq!(score(&sim), None);
+    assert!(
+        sim.chore_offers(i)
+            .iter()
+            .any(|offer| { sim.s.data.chores[offer.chore].key == "cook-fish-porridge" })
+    );
+}
+
+#[test]
 fn home_meal_cook_does_not_beat_a_due_meal() {
     let (sim, i) = home_meal_cook_scene(17, 420);
     let (plan, trace, _, _) = sim.choose(i);

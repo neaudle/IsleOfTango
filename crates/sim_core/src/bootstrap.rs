@@ -124,6 +124,8 @@ impl Sim {
             seat: None,
             counter_wait: None,
             packed: None,
+            learned_favorite: None,
+            meal_appreciation: Default::default(),
             partner: None,
             started_talk: false,
             room,

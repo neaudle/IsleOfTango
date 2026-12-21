@@ -195,6 +195,29 @@ impl Sim {
         );
         true
     }
+    pub(super) fn appreciate_meal(&mut self, i: Id, item: Id) {
+        let dish = &self.s.data.items[item];
+        let hunger = self.get(i).hunger;
+        // Count a meal that took the edge off a real appetite.
+        if hunger.min(dish.hunger) < 100
+            || self.s.data.people[i].machine.is_some()
+            || self.favorite_meal(i).is_some()
+        {
+            return;
+        }
+        let day = self.s.clock.now / 1440;
+        let a = self.edit(i);
+        let (count, last_day) = a.meal_appreciation.entry(item).or_insert((0, day));
+        if *count == 0 || *last_day != day {
+            *count += 1;
+            *last_day = day;
+            if *count >= 3 {
+                a.learned_favorite = Some(item);
+                a.meal_appreciation.clear();
+            }
+        }
+    }
+
     pub fn use_item(&mut self, i: Id, item: Id) -> bool {
         let Some(relief) = self.consume_meal(i, item) else {
             return false;

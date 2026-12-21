@@ -3021,6 +3021,10 @@ ui.horizontal_wrapped(|ui| {
         follow_ferry(v, feed, s);
     }
 });
+if let Some(dish) = d.favorite_dish(i, a) {
+    let label = if a.learned_favorite == Some(dish) { "Learned favorite" } else { "Favorite dish" };
+    ui.label(format!("{label} · {}", d.items[dish].name));
+}
 if let Some(meal) = why::active_meal_caption(d, i, a) {
     ui.colored_label(MINT, meal);
 }

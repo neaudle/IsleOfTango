@@ -30,6 +30,19 @@ const EQUIPMENT: [(&str, u64); 5] = [
 ];
 
 impl Content {
+    pub fn favorite_dish(&self, who: Id, resident: &Agent) -> Option<Id> {
+        self.people[who]
+            .favorite_meal
+            .as_deref()
+            .and_then(|key| self.item_id(key))
+            .or(resident.learned_favorite)
+            .filter(|&item| {
+                self.items
+                    .get(item)
+                    .is_some_and(|dish| dish.category == "meal")
+            })
+    }
+
     pub fn item_id(&self, key: &str) -> Option<Id> {
         self.items.iter().position(|i| i.key == key)
     }
@@ -136,9 +149,7 @@ impl Sim {
     }
 
     pub(super) fn favorite_meal(&self, i: Id) -> Option<Id> {
-        let key = self.s.data.people[i].favorite_meal.as_deref()?;
-        let item = self.s.data.item_id(key)?;
-        (self.s.data.items[item].category == "meal").then_some(item)
+        self.s.data.favorite_dish(i, self.get(i))
     }
 
     pub(super) fn larder_meal_for(&self, i: Id, home: Id) -> Option<Id> {

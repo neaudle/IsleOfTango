@@ -97,7 +97,7 @@ pub fn active_meal_caption(d: &Content, who: usize, a: &Agent) -> Option<String>
     if a.act == Act::Eat
         && let Some(dish) = a.packed.and_then(|item| d.items.get(item))
     {
-        let favorite = d.people[who].favorite_meal.as_deref() == Some(dish.key.as_str());
+        let favorite = d.favorite_dish(who, a) == a.packed;
         return Some(format!(
             "Eating {}{}",
             dish.name,
@@ -112,6 +112,14 @@ pub fn active_meal_caption(d: &Content, who: usize, a: &Agent) -> Option<String>
 pub fn caption(d: &Content, who: usize, a: &Agent) -> Option<String> {
     if let Some(meal) = active_meal_caption(d, who, a) {
         return Some(meal);
+    }
+    if a.act == Act::Personal
+        && let Some(chore) = a.chore_run.and_then(|k| d.chores.get(k))
+        && chore.kind == "cook"
+        && let Some(dish) = d.favorite_dish(who, a)
+        && chore.produces.iter().any(|p| p.item_id == dish)
+    {
+        return Some(format!("Cooking {} · favorite", d.items[dish].name));
     }
     a.weighed.first().map(|o| {
         let tag = if a.gave_way.is_some() {
@@ -386,8 +394,7 @@ pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
     };
     if let Some(room) = destination
         && d.rooms[room].key == "bay-bakery"
-        && let Some(key) = d.people[who].favorite_meal.as_deref()
-        && let Some(item) = d.item_id(key)
+        && let Some(item) = d.favorite_dish(who, a)
         && d.objects
             .iter()
             .any(|o| o.room == room && o.resolved_meals.contains(&item))

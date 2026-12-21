@@ -248,6 +248,7 @@ impl Sim {
                         },
                         vec![],
                     );
+                    self.appreciate_meal(i, item);
                     let food = &self.s.data.items[item];
                     relief = Some(food.hunger);
                     let reserve = self.s.data.index.diners[self.s.data.district(old)] / 2;
@@ -290,6 +291,7 @@ impl Sim {
                 }
             } else if let Some(item) = self.edit(i).packed.take() {
                 relief = Some(self.consume_meal(i, item).expect("reserved meal"));
+                self.appreciate_meal(i, item);
             }
         }
         let exertion = if self.construction_worker(i) {
