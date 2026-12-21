@@ -589,6 +589,13 @@ pub fn carry_loads(
     let poses = &feed.view.poses;
     let source = |i: usize| {
         let pose = poses.get(i)?;
+        if feed
+            .fleet
+            .passenger(i)
+            .is_some_and(|(s, _)| s.loads_stowed())
+        {
+            return None;
+        }
         let laid_out = pose.road_patch.and_then(|patch| patch.laid_out());
         pose.load
             .or(laid_out)

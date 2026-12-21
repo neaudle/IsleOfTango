@@ -1963,7 +1963,7 @@ fn show_ferry(v: &mut View, feed: &Feed, s: &ferry::Sailing) {
     v.ferry = Some(s.id);
     v.atlas = false;
     v.follow = true;
-    v.zoom = 18.;
+    v.zoom = 24.;
     v.span = v.zoom;
     v.tilt = 0.65;
     v.yaw = 0.76;
@@ -2002,6 +2002,9 @@ fn inspect_ferry(ui: &mut egui::Ui, v: &mut View, feed: &Feed, s: &ferry::Sailin
             v.follow = true;
         }
         let pose = &feed.view.poses[i];
+        if let Some(resource) = pose.load {
+            ui.weak(format!("Load: {}", d.resources[resource].name));
+        }
         if let Some(peer) = pose.visit_peer {
             ui.weak(format!(
                 "Meeting {} at {}",

@@ -37,8 +37,10 @@ impl Crossing {
 
 // Metres above the waterline. The two main harbours already have timber piers.
 // The island service has separate landing rooms, with no pier mesh at either.
-const DECK: f32 = 1.85;
-const BEAM: f32 = 5.2;
+const DECK: f32 = 2.48;
+const WIDTH_SCALE: f32 = 1.35;
+const LENGTH_SCALE: f32 = 1.55;
+const DECK_WIDTH: f32 = 4.96 * WIDTH_SCALE;
 const OFFSET: f32 = 8.5;
 
 fn pier_head(d: &Content, piers: &Piers, room: usize) -> Vec3 {
@@ -77,7 +79,7 @@ pub(crate) fn lane(d: &Content, piers: &Piers, service: usize) -> Leg {
         a + if main_line {
             Vec3::Z * 12.
         } else {
-            -Vec3::X * 6.
+            -Vec3::X * 12.
         },
     ];
     if main_line {
@@ -169,12 +171,16 @@ impl Sailing {
         }
     }
 
+    pub(crate) fn loads_stowed(&self) -> bool {
+        self.aboard >= 1.
+    }
+
     pub fn deck(&self) -> Vec3 {
         self.hull.translation + Vec3::Y * DECK
     }
 
     fn ramp(&self) -> (Vec3, Vec3) {
-        let outer = self.deck() - self.dock_side * (BEAM / 2.);
+        let outer = self.deck() - self.dock_side * (DECK_WIDTH / 2.);
         let inner = (self.deck() - self.dock_side * (OFFSET - scene::PIER_WIDTH / 2.))
             .with_y(scene::deck_top());
         (inner, outer)
@@ -184,9 +190,11 @@ impl Sailing {
         let row = rank / 4;
         let width = (self.riders.len() - row * 4).min(4);
         let side = (rank % 4) as f32 - (width - 1) as f32 * 0.5;
+        let rows = self.riders.len().div_ceil(4);
+        let spacing = 1.18_f32.min(4.6 / rows.saturating_sub(1).max(1) as f32);
         let spot =
             self.hull
-                .transform_point(Vec3::new(side * 1.12, DECK, -1.12 - row as f32 * 1.18));
+                .transform_point(Vec3::new(side * 1.12, DECK, -1.12 - row as f32 * spacing));
         let forward = self.hull.rotation * Vec3::Z;
         if let Some(room) = self.dock()
             && self.aboard < 1.
@@ -202,27 +210,12 @@ impl Sailing {
             let gate = self.dock_side.cross(Vec3::Y) * column * 0.85;
             let start = crate::world(d.anchor(room)).with_y(scene::deck_top());
             let head = pier_head(d, piers, room);
-            let foot = head;
-            let delay = (rank / 2) as f32 * 0.018;
+            let delay = ((rank / 2) as f32 * 0.018).min(0.6);
             let t = ((self.aboard - delay) / (1. - delay)).max(0.);
             let (a, b, u) = if t < 0.8 {
-                let corner =
-                    0.8 * start.distance(head) / (start.distance(head) + head.distance(foot));
-                if t < corner {
-                    (start + lane, head + lane, t / corner)
-                } else {
-                    (head + lane, foot + gate, (t - corner) / (0.8 - corner))
-                }
+                (start + lane, head + lane, t / 0.8)
             } else if t < 0.85 {
-                (
-                    if head == foot {
-                        foot + lane
-                    } else {
-                        foot + gate
-                    },
-                    inner + gate,
-                    (t - 0.8) / 0.05,
-                )
+                (head + lane, inner + gate, (t - 0.8) / 0.05)
             } else if t < 0.92 {
                 (inner + gate, outer + gate, (t - 0.85) / 0.07)
             } else {
@@ -289,7 +282,7 @@ impl Fleet {
             if busy {
                 let t = s.aboard / 0.8;
                 s.approaching = true;
-                s.hull.translation += Vec3::new(16., 0., 12.) * (1. - t * t * (3. - 2. * t));
+                s.hull.translation += Vec3::new(16., 0., 20.) * (1. - t * t * (3. - 2. * t));
             }
         }
     }
@@ -312,6 +305,8 @@ pub struct Launch {
     body: Vec<Part>,
     wake: Vec<Part>,
     plank: Part,
+    rail: Part,
+    crate_model: Part,
 }
 
 fn beam(a: Vec3, b: Vec3, width: f32, depth: f32) -> Transform {
@@ -348,7 +343,7 @@ pub fn build(
     let mut body = vec![part(
         &hull,
         0x235359,
-        Transform::from_xyz(0., -1.1, 0.).with_scale(Vec3::new(BEAM / 1.428, 4.6, 4.8)),
+        Transform::from_xyz(0., -1.1, 0.).with_scale(Vec3::new(5.2 / 1.428, 5.6, 4.8)),
     )];
     let mut block = |c, x, y, z, w, h, l| {
         body.push(part(
@@ -362,7 +357,15 @@ pub fn build(
     let cream = crate::style::CREAM;
     let red = 0xb74732;
     let dark = 0x243c49;
-    block(0xb7966c, 0., -0.1, -1.18, 4.96, 0.2, 8.95);
+    block(
+        0xb7966c,
+        0.,
+        -0.1,
+        -1.18,
+        DECK_WIDTH / WIDTH_SCALE,
+        0.2,
+        8.95,
+    );
     block(cream, 0., 0.52, 2.48, 3.45, 1.04, 2.72);
     block(dark, 0., 1.52, 2.48, 3.35, 0.96, 2.62);
     block(red, 0., 2.1, 2.48, 3.86, 0.22, 3.12);
@@ -383,6 +386,10 @@ pub fn build(
             block(cream, sign * 2.36, 0.9, z, 0.1, 0.1, len);
         }
         block(red, sign * 2.59, -0.23, -1.33, 0.08, 0.28, 8.62);
+    }
+    // Low coamings separate the cargo bay from the passenger walkway.
+    for z in [-5.3, -3.94] {
+        block(0x235359, 0., 0.16, z, 3.85, 0.32, 0.12);
     }
     let mut wake = vec![];
     for s in [-1., 1.] {
@@ -410,6 +417,16 @@ pub fn build(
                 0.08,
             ),
         ));
+    }
+
+    for (_, _, transform) in body.iter_mut().chain(wake.iter_mut()) {
+        let footprint = Vec3::new(WIDTH_SCALE, 1., LENGTH_SCALE);
+        transform.translation *= footprint;
+        // The hull, deck and fittings use axis-aligned local scales. The
+        // angled wake strips and rotated rings keep their own shape.
+        if transform.rotation == Quat::IDENTITY {
+            transform.scale *= footprint;
+        }
     }
 
     // The separate island service has its own timber landing.
@@ -441,16 +458,24 @@ pub fn build(
         }
     }
     let plank = part(&cube, 0xd4b583, Transform::default());
-    commands.insert_resource(Launch { body, wake, plank });
+    let rail = part(&cube, cream, Transform::default());
+    let crate_model = part(&cube, 0x9c693e, Transform::default());
+    commands.insert_resource(Launch {
+        body,
+        wake,
+        plank,
+        rail,
+        crate_model,
+    });
 }
 
 // Keep the hull entity across docking and departure. Only its fittings
 // change at the berth: a lowered gangway in place of the trailing wake.
 #[derive(Component)]
-pub struct Fittings(Option<usize>);
+pub struct Fittings(Option<usize>, usize);
 
 impl Launch {
-    fn fit(&self, c: &mut ChildSpawnerCommands, s: &Sailing) {
+    fn fit(&self, c: &mut ChildSpawnerCommands, s: &Sailing, loads: usize) {
         if s.moored().is_some() {
             let (a, b) = s.ramp();
             let mut tr = beam(a, b, 1.58, 0.14);
@@ -458,12 +483,50 @@ impl Launch {
             let mut plank = self.plank.clone();
             plank.2 = GlobalTransform::from(tr).reparented_to(&GlobalTransform::from(s.hull));
             c.spawn(plank);
+            let across = s.dock_side.cross(Vec3::Y);
+            for side in [-0.75, 0.75] {
+                let edge = across * side;
+                let top = edge + Vec3::Y * 0.88;
+                let mut rail = self.rail.clone();
+                rail.2 = GlobalTransform::from(beam(a + top, b + top, 0.09, 0.09))
+                    .reparented_to(&GlobalTransform::from(s.hull));
+                c.spawn(rail);
+                for end in [a, b] {
+                    let mut post = self.rail.clone();
+                    post.2 = GlobalTransform::from(
+                        Transform::from_translation(end + edge + Vec3::Y * 0.44)
+                            .with_scale(Vec3::new(0.09, 0.88, 0.09)),
+                    )
+                    .reparented_to(&GlobalTransform::from(s.hull));
+                    c.spawn(post);
+                }
+            }
         } else {
             for part in &self.wake {
                 c.spawn(part.clone());
             }
         }
+        for index in 0..loads {
+            let mut cargo = self.crate_model.clone();
+            cargo.2 = Transform::from_xyz(
+                (index % 5) as f32 * 0.8 - 1.6,
+                DECK + 0.3 + (index / 15) as f32 * 0.6,
+                -6.45 - ((index / 5) % 3) as f32 * 0.62,
+            )
+            .with_scale(Vec3::new(0.72, 0.6, 0.56));
+            c.spawn(cargo);
+        }
     }
+}
+
+fn stowed_loads(s: &Sailing, frame: &Frame) -> usize {
+    if !s.loads_stowed() {
+        return 0;
+    }
+    s.riders
+        .iter()
+        .filter(|&&i| frame.poses[i].load.is_some())
+        .count()
 }
 
 pub fn update(
@@ -479,15 +542,16 @@ pub fn update(
             continue;
         };
         *tr = s.hull;
+        let loads = stowed_loads(s, &feed.view);
         for child in children.iter() {
             if let Ok(mut gear) = fittings.get_mut(child)
-                && gear.0 != s.moored()
+                && (gear.0, gear.1) != (s.moored(), loads)
             {
-                gear.0 = s.moored();
+                *gear = Fittings(s.moored(), loads);
                 commands
                     .entity(child)
                     .despawn_children()
-                    .with_children(|c| model.fit(c, s));
+                    .with_children(|c| model.fit(c, s, loads));
             }
         }
     }
@@ -495,6 +559,7 @@ pub fn update(
         if boats.iter().any(|(_, old, _, _)| old == id) {
             continue;
         }
+        let loads = stowed_loads(s, &feed.view);
         commands
             .spawn((*id, s.hull, Visibility::Inherited))
             .with_children(|c| {
@@ -502,11 +567,11 @@ pub fn update(
                     c.spawn(part.clone());
                 }
                 c.spawn((
-                    Fittings(s.moored()),
+                    Fittings(s.moored(), loads),
                     Transform::default(),
                     Visibility::Inherited,
                 ))
-                .with_children(|c| model.fit(c, s));
+                .with_children(|c| model.fit(c, s, loads));
             });
     }
 }
@@ -659,7 +724,7 @@ mod tests {
                 let local = s.hull.rotation.inverse() * (p - s.deck());
                 assert!(
                     local.y.abs() < 0.01
-                        && local.x.abs() < BEAM / 2.
+                        && local.x.abs() < DECK_WIDTH / 2.
                         && (-5.5..0.).contains(&local.z)
                 );
                 spots.push(p);
