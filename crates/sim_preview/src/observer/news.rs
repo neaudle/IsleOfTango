@@ -238,7 +238,6 @@ fn stories_for(
     use Section::*;
     let mut rows = Vec::new();
     let mut pairs = HashSet::new();
-    let mut arrivals = HashSet::new();
     let mut rough_seas = HashSet::new();
     let mut boat_incidents = HashSet::new();
     let mut cookouts = HashSet::new();
@@ -269,7 +268,14 @@ fn stories_for(
         }
         let section = match (e.system.as_str(), e.kind.as_str()) {
             ("social", "accepted" | "declined") => match intent(e) {
-                "offer help" | "request help" | "make amends" => Highlights,
+                "make amends" => Highlights,
+                "request help"
+                    if e.kind == "accepted"
+                        && e.detail.starts_with("request help about repairing ") =>
+                {
+                    Highlights
+                }
+                "offer help" | "request help" => continue,
                 action => {
                     let p = e.peer.unwrap_or(e.actor);
                     if !pairs.insert((p.min(e.actor), p.max(e.actor), action)) {
@@ -287,7 +293,7 @@ fn stories_for(
                 | "lapsed",
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
-            ("parcel", "round") | ("construction", "stage" | "frame" | "open") => Highlights,
+            ("construction", "stage" | "frame" | "open") => Highlights,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
                 | "wastewater",
@@ -318,7 +324,6 @@ fn stories_for(
             | ("vessel", "fault")
             | ("work", "dark")
             | ("sledge-refit", "handoff" | "resume" | "fit" | "deliver")
-            | ("tool-checkout", "checkout" | "cut" | "return")
             | ("postcard" | "supply", "deliver") => Highlights,
             // A told grounding and the repair that answered it.
             ("social", "harbor account") => Highlights,
@@ -332,20 +337,6 @@ fn stories_for(
                     continue;
                 }
                 Highlights
-            }
-            // A completed leg records the room reached. Never announce a
-            // departure as an arrival or fill the page with every step.
-            ("activity", "complete")
-                if matches!(
-                    e.payload,
-                    Payload::Activity {
-                        act: Act::Travel,
-                        ..
-                    }
-                ) && arrivals.len() < 2
-                    && arrivals.insert(e.actor) =>
-            {
-                Arrivals
             }
             ("resources", _) | ("items", "crafted") | (_, "repair" | "Repair") => Local,
             _ => continue,
@@ -911,6 +902,11 @@ mod tests {
         };
         events.push(arrival);
         events.push(social("request help", false));
+        events.push(social("offer help", true));
+        let mut parcel = social("chat", true);
+        parcel.system = "parcel".into();
+        parcel.kind = "round".into();
+        events.push(parcel);
         let mut trouble = social("chat", false);
         trouble.kind = "quarrel".into();
         events.push(trouble);
@@ -918,17 +914,17 @@ mod tests {
         for (index, event) in events.iter_mut().enumerate() {
             event.id = event_count - index as u64;
         }
-        assert_eq!(filter_stories(&events, None, |_| false).count(), 4);
+        assert_eq!(filter_stories(&events, None, |_| false).count(), 2);
         let local: Vec<_> = filter_stories(&events, Some(Section::Local), |_| false).collect();
         assert_eq!(local.len(), 1);
         assert!(std::ptr::eq(local[0].1, &events[0]));
         assert_eq!(
-            filter_stories(&[], Some(Section::Arrivals), |_| false).count(),
+            filter_stories(&events, Some(Section::Arrivals), |_| false).count(),
             0
         );
         let rows = stories(&events);
-        assert_eq!(rows.len(), 4);
-        for ((_, row), index) in rows.iter().zip([46, 47, 45, 0]) {
+        assert_eq!(rows.len(), 2);
+        for ((_, row), index) in rows.iter().zip([49, 0]) {
             assert!(std::ptr::eq(*row, &events[index]));
         }
     }
