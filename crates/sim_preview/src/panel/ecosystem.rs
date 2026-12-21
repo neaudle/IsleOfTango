@@ -1,4 +1,4 @@
-//! Island-scale relief, routes and live readings from the same feed as the scene.
+//! Live island readings and overlays projected through the main Preview camera.
 use super::*;
 use crate::navigation::{self, Destination, Source};
 
@@ -8,19 +8,19 @@ pub(super) fn window(
     feed: &Feed,
     watch: &mut observer::Watch,
     arrivals: Option<&crate::landmark::Arrivals>,
-) {
+    project: impl Fn(Vec3) -> Option<Pos2>,
+) -> bool {
     let d = &feed.data;
     let mut boat = None;
     let mut follow_resident = None;
     let mut town_jump = None;
     let mut landing_jump = None;
     let mut story_jump = None;
-    let camera = v.focus;
     let subject = if let Some(s) = v.ferry.and_then(|id| feed.fleet.live.get(&id)) {
         Some(("Passenger ferry".to_owned(), s.deck()))
     } else if let Some(room) = v.room {
         d.rooms.get(room).map(|r| (r.name.clone(), center(r)))
-    } else if (v.inspect || v.follow) && v.selected < feed.view.poses.len() {
+    } else if v.selected < feed.view.poses.len() {
         d.people
             .get(v.selected)
             .map(|p| (p.name.clone(), location(feed, p.id)))
@@ -31,8 +31,21 @@ pub(super) fn window(
     let mut layers = ctx
         .data(|data| data.get_temp::<Layers>(layers_key))
         .unwrap_or_default();
-    egui::Window::new("Island chart")
-        .open(&mut v.atlas)
+    let blue = C::from_rgb(97, 208, 235);
+    let feeders = reach_feeders(d, &feed.view);
+    let ferries: Vec<_> = d
+        .rooms
+        .iter()
+        .enumerate()
+        .filter(|(id, room)| {
+            matches!(room.portal, sim_core::Portal::Ferry)
+                && d.district(room.parent) != d.district(*id)
+        })
+        .collect();
+    egui::Window::new("Island overview")
+        .anchor(egui::Align2::RIGHT_TOP, [-10., 65.])
+        .default_width(280.)
+        .max_width(330.)
         .resizable(false)
         .vscroll(true)
         .max_height((ctx.content_rect().height() - 100.).max(180.))
@@ -44,231 +57,7 @@ pub(super) fn window(
                 ui.checkbox(&mut layers.ecology, "Ecology & weather");
                 ui.checkbox(&mut layers.power, "Reach power");
             });
-            let screen = ctx.content_rect();
-            let width = 820_f32
-                .min((screen.width() - 44.).max(240.))
-                .min(((screen.height() - 290.) * 670. / 355.).max(400.));
-            let scale = width / 670.;
-            let (r, map) =
-                ui.allocate_exact_size(egui::vec2(width, 355. * scale), egui::Sense::click());
-            let p = ui.painter_at(r);
-            p.rect_filled(r, 6., C::from_rgb(29, 63, 78));
-            let xy = |x: f64, y: f64| {
-                pos2(
-                    r.left() + scale * (20. + ((x + 10000.) * 630. / d.span_m) as f32),
-                    r.center().y + y as f32 * 0.01575 * scale,
-                )
-            };
-            let key = egui::Id::new(("relief", feed.seed, d.span_m.to_bits()));
-            let tex = ctx
-                .data(|data| data.get_temp::<egui::TextureHandle>(key))
-                .unwrap_or_else(|| {
-                    let tex = ctx.load_texture(
-                        "regional relief",
-                        chart_image(feed.seed, d.span_m),
-                        egui::TextureOptions::LINEAR,
-                    );
-                    ctx.data_mut(|data| data.insert_temp(key, tex.clone()));
-                    tex
-                });
-            p.image(
-                tex.id(),
-                r,
-                egui::Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
-                C::WHITE,
-            );
-            let drainage = &feed.view.drainage;
-            let blue = C::from_rgb(97, 208, 235);
-            let clicked = map.interact_pointer_pos().filter(|_| map.clicked());
-            let mut place_targets = Vec::new();
-            let mut route_hit = None;
-            let mut route_distance = 7.;
-            let mut route = |room, points: Vec<Pos2>, stroke: egui::Stroke| {
-                if let Some(pt) = clicked {
-                    let distance = near_line(&points, pt);
-                    if distance < route_distance {
-                        route_distance = distance;
-                        route_hit = Some(room);
-                    }
-                }
-                p.add(egui::Shape::line(points, stroke));
-            };
-            if layers.trails {
-                for (id, room) in d
-                    .rooms
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, r)| matches!(r.portal, sim_core::Portal::Trail))
-                {
-                    if room.trail.is_empty() {
-                        continue;
-                    }
-                    route(
-                        id,
-                        room.trail.iter().map(|&[x, y, _]| xy(x, y)).collect(),
-                        egui::Stroke::new(1.5_f32, TRAIL),
-                    );
-                }
-            }
-            let feeders = reach_feeders(d, &feed.view);
-            if layers.power
-                && let Some(yard) = d
-                    .rooms
-                    .iter()
-                    .find(|room| room.key == sim_core::power::SITE)
-            {
-                for &(id, tint) in &feeders {
-                    let room = &d.rooms[id];
-                    let at = xy(room.x, room.y);
-                    route(
-                        id,
-                        vec![xy(yard.x, yard.y), at],
-                        egui::Stroke::new(2.5, tint),
-                    );
-                    p.circle_stroke(at, 5., (2., tint));
-                    if map.hover_pos().is_some_and(|pt| pt.distance(at) < 8.) {
-                        label(&p, at - egui::vec2(0., 13.), &room.name, tint);
-                    }
-                }
-            }
-            let ferries: Vec<_> = d
-                .rooms
-                .iter()
-                .enumerate()
-                .filter(|(id, room)| {
-                    matches!(room.portal, sim_core::Portal::Ferry)
-                        && d.district(room.parent) != d.district(*id)
-                })
-                .collect();
-            if layers.transit {
-                for &(id, _) in &ferries {
-                    let lane = ferry::lane(d, &feed.fleet.piers, id);
-                    let points = lane.points().iter().map(|&[x, y, _]| xy(x, y)).collect();
-                    let (tint, _) = departure_status(d, &feed.view, id);
-                    route(
-                        id,
-                        points,
-                        egui::Stroke::new(if tint == CLOSED { 3_f32 } else { 2_f32 }, tint),
-                    );
-                }
-                for sailing in feed.fleet.live.values() {
-                    let at = sailing.hull.translation;
-                    let c = xy(at.x.into(), at.z.into());
-                    p.circle_filled(c, 5., GOLD);
-                    p.circle_stroke(c, 5., (1., C::from_gray(30)));
-                    if clicked.is_some_and(|pt| pt.distance(c) <= 7.) {
-                        boat = Some(sailing);
-                    }
-                }
-                if let Some((pilot, ferry)) = feed.view.bay_gangway_survey {
-                    let origin = &d.rooms[feed.view.poses[pilot].room];
-                    let destination = &d.rooms[ferry];
-                    let [a, b] = [xy(origin.x, origin.y), xy(destination.x, destination.y)];
-                    for dash in 0..24 {
-                        let t = dash as f32 / 24.;
-                        p.line_segment([a.lerp(b, t), a.lerp(b, t + 0.025)], (1.5, AIR));
-                    }
-                    let at = location(feed, pilot);
-                    let c = xy(at.x.into(), at.z.into());
-                    p.circle_filled(c, 5., AIR);
-                    if clicked
-                        .is_some_and(|pt| pt.distance(c) <= 7. || near_line(&[a, b], pt) <= 5.)
-                    {
-                        follow_resident = Some(pilot);
-                    }
-                }
-            }
-            if layers.ecology {
-                for ((x, y), (u, w), cells) in drainage.channels() {
-                    let width = (cells as f32 / 55.).sqrt().clamp(0.7, 2.5);
-                    p.line_segment([xy(x, y), xy(u, w)], (width, blue));
-                }
-                for pool in drainage.pools() {
-                    p.circle_filled(xy(pool.centre.0, pool.centre.1), 1.6, blue);
-                }
-                for (mark, site) in d.landmarks.iter().zip(d.landmark_sites()) {
-                    let c = xy(mark.x, mark.y);
-                    p.circle_filled(c, if site.resources > 0 { 3. } else { 1.5 }, C::WHITE);
-                    if map.hover_pos().is_some_and(|pt| pt.distance(c) < 7.) {
-                        label(&p, c - egui::vec2(0., 13.), &mark.name, C::WHITE);
-                    }
-                }
-                for &(habitat, visibility) in &feed.view.wildlife {
-                    let [x, y, _] = habitat.center;
-                    let c = xy(x, y);
-                    place_targets.push((habitat.room, c));
-                    p.circle_stroke(c, 5., (2., MINT));
-                    if map.hover_pos().is_some_and(|pt| pt.distance(c) < 10.) {
-                        label(&p, c - egui::vec2(0., 13.), visibility.caption(), MINT);
-                    }
-                }
-            }
-            let mut map_targets = Vec::new();
-            if layers.places {
-                for id in place_names(feed) {
-                    let room = &d.rooms[id];
-                    let c = xy(room.x, room.y);
-                    place_targets.push((id, c));
-                    p.rect_filled(
-                        egui::Rect::from_center_size(c, egui::vec2(6., 6.)),
-                        1.,
-                        GOLD,
-                    );
-                    if map.hover_pos().is_some_and(|pt| pt.distance(c) < 8.) {
-                        label(&p, c - egui::vec2(0., 13.), &room.name, GOLD);
-                    }
-                }
-                for (id, town) in d.settlements.iter().enumerate() {
-                    let room = &d.rooms[d.center(id)];
-                    let c = xy(room.x, room.y);
-                    if !r.contains(c) {
-                        continue;
-                    }
-                    map_targets.push((id, c));
-                    p.circle_filled(c, 4., MINT);
-                    label(&p, c + egui::vec2(0., 15.), &town.name, MINT);
-                }
-            }
-            if let Some(pt) = clicked
-                && boat.is_none()
-                && follow_resident.is_none()
-            {
-                landing_jump = place_targets
-                    .iter()
-                    .filter(|(_, pos)| pt.distance(*pos) <= 7.)
-                    .min_by(|(_, a), (_, b)| pt.distance(*a).total_cmp(&pt.distance(*b)))
-                    .map(|&(id, _)| id);
-                if landing_jump.is_none() {
-                    town_jump = nearest_chart_town(&map_targets, pt);
-                    landing_jump = route_hit.filter(|_| town_jump.is_none());
-                }
-            }
-            let ruler = pos2(r.left() + 18., r.bottom() - 18.);
-            let five_km = (xy(5000., 0.) - xy(0., 0.)).x;
-            p.line_segment([ruler, ruler + egui::vec2(five_km, 0.)], (2., C::WHITE));
-            p.text(
-                ruler - egui::vec2(0., 4.),
-                egui::Align2::LEFT_BOTTOM,
-                "5 km",
-                FontId::proportional(12.),
-                C::WHITE,
-            );
-            let camera = xy(f64::from(camera.x), f64::from(camera.z));
-            p.rect_stroke(
-                egui::Rect::from_center_size(camera, egui::vec2(15., 15.)),
-                1.,
-                egui::Stroke::new(2_f32, C::WHITE),
-                egui::StrokeKind::Inside,
-            );
-            if let Some((_, at)) = subject {
-                p.circle_stroke(
-                    xy(f64::from(at.x), f64::from(at.z)),
-                    11.,
-                    egui::Stroke::new(2_f32, GOLD),
-                );
-            }
             ui.horizontal_wrapped(|ui| {
-                ui.label("□ Camera");
                 if let Some((name, _)) = &subject {
                     ui.colored_label(GOLD, format!("○ {name}"));
                 }
@@ -292,7 +81,7 @@ pub(super) fn window(
                 }
             });
             if layers.transit {
-                for (id, room) in ferries {
+                for &(id, room) in &ferries {
                     let (tint, status) = departure_status(d, &feed.view, id);
                     let trips = feed.fleet.live.values().filter(|s| s.id.service == id);
                     let aboard: usize = trips.clone().map(|s| s.riders.len()).sum();
@@ -381,7 +170,7 @@ pub(super) fn window(
                 }
             }
             if layers.power {
-                for (id, tint) in feeders {
+                for &(id, tint) in &feeders {
                     let room = &d.rooms[id];
                     let service = if tint == CLOSED {
                         "power out"
@@ -413,6 +202,197 @@ pub(super) fn window(
             }
         });
     ctx.data_mut(|data| data.insert_temp(layers_key, layers));
+    let p = ctx
+        .layer_painter(egui::LayerId::background())
+        .with_clip_rect(ctx.available_rect());
+    let xy = |x: f64, z: f64| {
+        let height = crate::terrain::surface(&feed.ground, x, z).max(0.) as f32;
+        project(Vec3::new(x as f32, height, z as f32))
+    };
+    let hover = (!ctx.is_pointer_over_area())
+        .then(|| ctx.pointer_hover_pos())
+        .flatten();
+    let clicked = hover.filter(|_| ctx.input(|i| i.pointer.primary_clicked()));
+    let drainage = &feed.view.drainage;
+    let mut place_targets = Vec::new();
+    let mut route_hit = None;
+    let mut route_distance = 7.;
+    let mut route = |room, points: Vec<Pos2>, stroke: egui::Stroke| {
+        if let Some(pt) = clicked {
+            let distance = near_line(&points, pt);
+            if distance < route_distance {
+                route_distance = distance;
+                route_hit = Some(room);
+            }
+        }
+        if points.len() >= 2 {
+            p.add(egui::Shape::line(points, stroke));
+        }
+    };
+    if layers.trails {
+        for (id, room) in d
+            .rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| matches!(r.portal, sim_core::Portal::Trail))
+        {
+            if room.trail.is_empty() {
+                continue;
+            }
+            route(
+                id,
+                room.trail
+                    .iter()
+                    .filter_map(|&[x, y, z]| project(crate::world([x, y, z])))
+                    .collect(),
+                egui::Stroke::new(1.5_f32, TRAIL),
+            );
+        }
+    }
+
+    if layers.power
+        && let Some(yard) = d
+            .rooms
+            .iter()
+            .find(|room| room.key == sim_core::power::SITE)
+    {
+        for &(id, tint) in &feeders {
+            let room = &d.rooms[id];
+            let (Some(origin), Some(at)) = (xy(yard.x, yard.y), xy(room.x, room.y)) else {
+                continue;
+            };
+            route(id, vec![origin, at], egui::Stroke::new(2.5, tint));
+            place_targets.push((id, at));
+            p.circle_stroke(at, 5., (2., tint));
+            if hover.is_some_and(|pt| pt.distance(at) < 8.) {
+                label(&p, at - egui::vec2(0., 13.), &room.name, tint);
+            }
+        }
+    }
+    if layers.transit {
+        for &(id, _) in &ferries {
+            let lane = ferry::lane(d, &feed.fleet.piers, id);
+            let points = lane
+                .points()
+                .iter()
+                .filter_map(|&[x, y, z]| project(crate::world([x, y, z])))
+                .collect();
+            let (tint, _) = departure_status(d, &feed.view, id);
+            route(
+                id,
+                points,
+                egui::Stroke::new(if tint == CLOSED { 3_f32 } else { 2_f32 }, tint),
+            );
+        }
+        for sailing in feed.fleet.live.values() {
+            let at = sailing.hull.translation;
+            let Some(c) = project(at) else { continue };
+            p.circle_filled(c, 5., GOLD);
+            p.circle_stroke(c, 5., (1., C::from_gray(30)));
+            if !sailing.riders.is_empty() && clicked.is_some_and(|pt| pt.distance(c) <= 7.) {
+                boat = Some(sailing);
+            }
+        }
+        if let Some((pilot, ferry)) = feed.view.bay_gangway_survey
+            && let Some(c) = project(location(feed, pilot))
+            && let Some(a) = project(center(&d.rooms[feed.view.poses[pilot].room]))
+            && let Some(b) = project(center(&d.rooms[ferry]))
+        {
+            for dash in 0..24 {
+                let t = dash as f32 / 24.;
+                p.line_segment([a.lerp(b, t), a.lerp(b, t + 0.025)], (1.5, AIR));
+            }
+            p.circle_filled(c, 5., AIR);
+            if clicked.is_some_and(|pt| pt.distance(c) <= 7. || near_line(&[a, b], pt) <= 5.) {
+                follow_resident = Some(pilot);
+            }
+        }
+    }
+    if layers.ecology {
+        for ((x, y), (u, w), cells) in drainage.channels() {
+            let width = (cells as f32 / 55.).sqrt().clamp(0.7, 2.5);
+            if let (Some(a), Some(b)) = (xy(x, y), xy(u, w)) {
+                p.line_segment([a, b], (width, blue));
+            }
+        }
+        for pool in drainage.pools() {
+            if let Some(c) = xy(pool.centre.0, pool.centre.1) {
+                p.circle_filled(c, 1.6, blue);
+            }
+        }
+        for (mark, site) in d.landmarks.iter().zip(d.landmark_sites()) {
+            let Some(c) = xy(mark.x, mark.y) else {
+                continue;
+            };
+            p.circle_filled(c, if site.resources > 0 { 3. } else { 1.5 }, C::WHITE);
+            if hover.is_some_and(|pt| pt.distance(c) < 7.) {
+                label(&p, c - egui::vec2(0., 13.), &mark.name, C::WHITE);
+            }
+        }
+        for &(habitat, visibility) in &feed.view.wildlife {
+            let [x, y, _] = habitat.center;
+            let Some(c) = xy(x, y) else { continue };
+            place_targets.push((habitat.room, c));
+            p.circle_stroke(c, 5., (2., MINT));
+            if hover.is_some_and(|pt| pt.distance(c) < 10.) {
+                label(&p, c - egui::vec2(0., 13.), visibility.caption(), MINT);
+            }
+        }
+    }
+    let mut map_targets = Vec::new();
+    if layers.places {
+        for id in place_names(feed) {
+            let room = &d.rooms[id];
+            let Some(c) = xy(room.x, room.y) else {
+                continue;
+            };
+            place_targets.push((id, c));
+            p.rect_filled(
+                egui::Rect::from_center_size(c, egui::vec2(6., 6.)),
+                1.,
+                GOLD,
+            );
+            if hover.is_some_and(|pt| pt.distance(c) < 8.) {
+                label(&p, c - egui::vec2(0., 13.), &room.name, GOLD);
+            }
+        }
+        for (id, town) in d.settlements.iter().enumerate() {
+            let room = &d.rooms[d.center(id)];
+            let Some(c) = xy(room.x, room.y) else {
+                continue;
+            };
+            if !p.clip_rect().contains(c) {
+                continue;
+            }
+            map_targets.push((id, c));
+            p.circle_filled(c, 4., MINT);
+            label(&p, c + egui::vec2(0., 15.), &town.name, MINT);
+        }
+    }
+    if let Some(pt) = clicked
+        && boat.is_none()
+        && follow_resident.is_none()
+    {
+        landing_jump = place_targets
+            .iter()
+            .filter(|(_, pos)| pt.distance(*pos) <= 7.)
+            .min_by(|(_, a), (_, b)| pt.distance(*a).total_cmp(&pt.distance(*b)))
+            .map(|&(id, _)| id);
+        if landing_jump.is_none() {
+            town_jump = nearest_chart_town(&map_targets, pt);
+            landing_jump = route_hit.filter(|_| town_jump.is_none());
+        }
+    }
+    if let Some((_, at)) = subject
+        && let Some(c) = project(at)
+    {
+        p.circle_stroke(c, 11., (2., GOLD));
+    }
+    let handled = story_jump.is_some()
+        || town_jump.is_some()
+        || landing_jump.is_some()
+        || boat.is_some()
+        || follow_resident.is_some();
     if let Some(page) = story_jump {
         navigation::go(v, feed, watch, Destination::Chronicle(page), Source::Chart);
     } else if let Some(town) = town_jump {
@@ -437,6 +417,7 @@ pub(super) fn window(
             Source::Chart,
         );
     }
+    handled
 }
 
 fn nearest_chart_town(targets: &[(usize, Pos2)], pt: Pos2) -> Option<usize> {
@@ -453,50 +434,6 @@ fn chart_town_click_picks_nearest_marker_not_open_water() {
     assert_eq!(nearest_chart_town(&targets, pos2(18., 10.)), Some(8));
     assert_eq!(nearest_chart_town(&targets, pos2(1., 10.)), Some(3));
     assert_eq!(nearest_chart_town(&targets, pos2(10., 24.)), None);
-}
-
-fn chart_image(seed: u64, span: f64) -> egui::ColorImage {
-    let mut pixels = Vec::with_capacity(670 * 355);
-    let mut above = [0.; 670];
-    for j in 0..355 {
-        let mut left = 0.;
-        for (i, north) in above.iter_mut().enumerate() {
-            let z = sim_core::geography::relief(
-                seed,
-                (i as f64 - 19.5) * span / 630. - 10000.,
-                (j as f64 - 177.) / 0.01575,
-            );
-            let rgb = if z < -140. {
-                [21, 51, 73]
-            } else if z < -45. {
-                [27, 76, 97]
-            } else if z < 0. {
-                [46, 111, 125]
-            } else if z < 9. {
-                [197, 181, 137]
-            } else if z < 100. {
-                [102, 140, 96]
-            } else if z < 320. {
-                [139, 151, 102]
-            } else if z < 650. {
-                [146, 129, 109]
-            } else if z < 990. {
-                [142, 144, 148]
-            } else {
-                [222, 232, 236]
-            };
-            let shade = if i == 0 || j == 0 {
-                1.
-            } else {
-                1. + ((2. * z - left - *north) / 130.).clamp(-0.38, 0.35)
-            };
-            let [r, g, b] = rgb.map(|c| (c as f64 * shade) as u8);
-            pixels.push(C::from_rgb(r, g, b));
-            *north = z;
-            left = z;
-        }
-    }
-    egui::ColorImage::new([670, 355], pixels)
 }
 
 const TRAIL: C = C::from_rgb(245, 221, 160);

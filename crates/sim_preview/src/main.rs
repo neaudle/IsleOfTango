@@ -2592,7 +2592,9 @@ fn capture(
             v.tilt = 1.56;
             v.yaw = 0.;
         }
-        v.atlas = chart;
+        if chart && *frame == 1 {
+            panel::toggle_overview(&mut v, &feed, &mut watch);
+        }
         if let Some(i) = resident
             && *frame == 1
         {
@@ -2704,7 +2706,7 @@ fn capture(
             122 => {
                 v.follow = false;
                 v.inspect = false;
-                v.atlas = true;
+                panel::toggle_overview(&mut v, &feed, &mut watch);
                 v.history = true;
             }
             178 => {
@@ -2798,6 +2800,9 @@ fn control(
         }
         if let Some(speed) = keys.get_just_pressed().copied().find_map(speed_for_key) {
             let _ = feed.input.try_send(Cmd::Rate(speed));
+        }
+        if keys.just_pressed(KeyM) {
+            panel::toggle_overview(&mut v, &feed, &mut watch);
         }
         if keys.just_pressed(Backspace) {
             navigation::back(&mut v, &feed, &mut watch);

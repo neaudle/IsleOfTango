@@ -104,7 +104,7 @@ pub(super) fn watch_bar(
             .on_hover_text(RichText::new(shortcut_help()).monospace());
         group(ui, "FIND");
         finder::button(ui, v);
-        chart_button(ui, v);
+        chart_button(ui, v, feed, watch);
         group(ui, "WATCH");
         watch_now_menu(ui, v, feed, watch);
         watch.island_life_button(ui);
@@ -141,7 +141,7 @@ pub(super) fn inspect_bar(
         ui.label(RichText::new("FIND").small().color(MINT));
         finder::button(ui, v);
         go_to_menu(ui, v, feed, watch, arrivals);
-        chart_button(ui, v);
+        chart_button(ui, v, feed, watch);
 
         group(ui, "WATCH");
         watch_now_menu(ui, v, feed, watch);

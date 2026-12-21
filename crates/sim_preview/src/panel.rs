@@ -778,6 +778,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     ("F", "Follow and inspect the selected resident"),
     ("Escape", "Stop following and close the inspector"),
+    ("M", "Open the island overview or Return"),
     ("Backspace", "Return to the previous view or panel"),
     ("Ctrl/⌘+F", "Find a resident or place"),
     ("WASD", "Pan the camera"),
@@ -890,9 +891,40 @@ fn back_view_button(
     }
 }
 
-fn chart_button(ui: &mut egui::Ui, v: &mut View) {
-    ui.toggle_value(&mut v.atlas, "Island chart")
-        .on_hover_text("See island routes, places and crossing stories");
+pub(crate) fn toggle_overview(v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    if v.atlas {
+        crate::navigation::back(v, feed, watch);
+    } else {
+        crate::navigation::jump(v, watch, |v, _| frame_overview(v, feed));
+    }
+}
+
+pub(crate) fn frame_overview(v: &mut View, feed: &Feed) {
+    let mut min = v.focus.with_y(0.);
+    let mut max = min;
+    for id in 0..feed.data.settlements.len() {
+        let at = center(&feed.data.rooms[feed.data.center(id)]).with_y(0.);
+        min = min.min(at);
+        max = max.max(at);
+    }
+    let extent = max - min;
+    v.aim = min.midpoint(max);
+    v.zoom = (extent.x.max(extent.z) * 1.35).clamp(1600., 45000.);
+    v.tilt = 1.52;
+    v.yaw = 0.;
+    v.follow = false;
+    v.atlas = true;
+}
+
+fn chart_button(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
+    let label = if v.atlas { "Return" } else { "Island overview" };
+    if ui
+        .button(label)
+        .on_hover_text("Island overview / Return (M)")
+        .clicked()
+    {
+        toggle_overview(v, feed, watch);
+    }
 }
 
 fn frame_settlement(
@@ -991,9 +1023,6 @@ pub fn panel(
     if v.history {
         remember_supply_story(v, &f.events);
     }
-    if v.atlas {
-        ecosystem::window(ctx, v, &feed, &mut watch, arrivals.as_deref());
-    }
     if v.quiet_ui {
         let (headline, story_subject) = watch.compact_story(&feed, v);
         watch_strip(
@@ -1005,12 +1034,14 @@ pub fn panel(
         if v.history {
             events(ctx, v, &feed)
         }
-        if v.inspect {
+        if v.inspect && !v.atlas {
             inspect(ctx, v, &feed, &mut watch)
         }
     }
     finder::show(ctx, v, &feed, &mut watch);
-    if !v.quiet_ui && v.span > 3000. {
+    let overview_click =
+        v.atlas && ecosystem::window(ctx, v, &feed, &mut watch, arrivals.as_deref(), project);
+    if !v.atlas && !v.quiet_ui && v.span > 3000. {
         let p = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Background,
             egui::Id::new("island labels"),
@@ -1042,7 +1073,7 @@ pub fn panel(
     v.pointer = ctx.is_pointer_over_area();
     v.keyboard = ctx.wants_keyboard_input();
     let click = ctx.input(|i| {
-        if !v.pointer && i.pointer.primary_clicked() {
+        if !overview_click && !v.pointer && i.pointer.primary_clicked() {
             i.pointer.interact_pos()
         } else {
             None
