@@ -332,6 +332,25 @@ mod tests {
     #[test]
     fn blocked_intermediate_room_rejected_before_scheduling() {
         let mut d = Sim::new(42, VILLAGE).s.data;
+        // A town's own public places (centre, gathering place, trail, shore,
+        // meal services) must stay public, and `resolve` rejects a closed one
+        // before it checks anyone's route. Closing one would test that rule
+        // instead of the route check. Since Tern's door opens onto the Market
+        // Walk, the first resident found otherwise lives under one.
+        let town_place = |key: &str| {
+            d.settlements.iter().any(|t| {
+                [&t.center, &t.gather, &t.primary, &t.backup]
+                    .into_iter()
+                    .chain(t.trail.as_ref())
+                    .chain(t.shore.as_ref())
+                    .any(|k| {
+                        k == key
+                            || d.objects
+                                .iter()
+                                .any(|o| &o.key == k && d.rooms[o.room].key == key)
+                    })
+            })
+        };
         // Pick a resident with a real intermediate stop, not a fixed roster
         // slot whose workplace might move next door.
         let (person, home, job, via) = d
@@ -345,7 +364,8 @@ mod tests {
                     && d.adjacent(p.home, via)
                     && d.rooms[via].entry.is_none()
                     && !d.rooms[via].private
-                    && d.rooms[via].restricted != Some(true))
+                    && d.rooms[via].restricted != Some(true)
+                    && !town_place(&d.rooms[via].key))
                 .then_some((p.id, p.home, p.job, via))
             })
             .expect("a resident must commute through a separate room");

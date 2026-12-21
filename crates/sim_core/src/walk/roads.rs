@@ -1101,11 +1101,25 @@ mod tests {
             .count()
     }
 
+    /// A home whose doorway approach is all trail, so every section can tread.
+    /// Roster slot 0 no longer works: Tern's door now opens straight onto
+    /// the Market Walk, and road sections never tread.
+    fn trail_home(sim: &Sim) -> (Id, Id) {
+        let d = &sim.s.data;
+        d.people
+            .iter()
+            .map(|p| (p.home, d.rooms[p.home].parent))
+            .find(|&(home, parent)| {
+                let sections = d.approach(home, parent);
+                !sections.is_empty() && sections.iter().all(|&s| !d.streets()[s].road)
+            })
+            .expect("some home has a trail to its doorway")
+    }
+
     #[test]
     fn trail_becoming_well_trodden_is_logged_once() {
         let mut sim = Sim::new(42, VILLAGE);
-        let home = sim.s.data.people[0].home;
-        let parent = sim.s.data.rooms[home].parent;
+        let (home, parent) = trail_home(&sim);
         let before = trail_events(&sim, "trodden");
         for _ in 0..60 {
             sim.traffic(home, parent);
@@ -1121,8 +1135,7 @@ mod tests {
     #[test]
     fn trail_abandoned_fades_and_summary_tells_it_from_a_used_one() {
         let mut sim = Sim::new(42, VILLAGE);
-        let home = sim.s.data.people[0].home;
-        let parent = sim.s.data.rooms[home].parent;
+        let (home, parent) = trail_home(&sim);
         for _ in 0..60 {
             sim.traffic(home, parent);
         }

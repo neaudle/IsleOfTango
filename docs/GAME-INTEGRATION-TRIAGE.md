@@ -24,6 +24,46 @@ channel in `outposts.rs`, and the listener activity filter in
 `harbor_news.rs`. Compare Reach peak hunger and unmet meals with the
 control and keep the existing assertions.
 
+## Batch `55085cafe25c` (main after the ATVs and the Tern move)
+
+The batch failed 17 tests. Night lighting and the Cape lamp caption pass
+now. So do every other item on the `627b793` "still separate" list except
+lost-and-found, Alder Cut salt and the forge week. Most of the new failures
+first appear between `4fe339b` (13 failed) and `55085ca`. Two sim changes
+landed in that window: shared ATVs and motorcycles (`368f583`) and the Tern
+move off Tern Lane onto the Market Walk (`0976ace`).
+
+Fixed in this pass because the Tern move caused them (still pending a run
+on the pushed commit):
+
+- `access::tests::blocked_intermediate_room_rejected_before_scheduling`.
+  The first resident with a separate doorway room is now a Tern resident,
+  and that room is the Market Walk, which is Reach's own public place.
+  Closing it trips `invalid local destinations for reach` before the route
+  check runs. The fixture now skips a town's centre, gathering place, trail,
+  shore and meal-service rooms. The assertions are unchanged.
+- `walk::roads::tests::trail_becoming_well_trodden_is_logged_once` and
+  `trail_abandoned_fades_and_summary_tells_it_from_a_used_one`. Both used
+  roster slot 0 (Eva Holt, at Tern). Her doorway approach now includes road
+  sections, which never tread. Both tests now use the first home whose
+  approach is all trail.
+
+Not traced yet. Each of these is a seeded story that changed in the same
+window: `affairs::tests::temperament_shapes_who_tells_and_who_forgives`
+(calm mean not below stubborn), `nessa_walks_to_bay_for_salt` (bought, but
+none at Sill House), both lost-and-found stories (the witness never
+identifies the owner), `bay_specialty_shops_ordinary_week` (no forge
+repair), `tests::basalt_is_cut_at_the_cut` (no shift or harvest by day 21)
+and `default_island_roadside_recovery` (the ferry was asked on day 4 and no
+truck ran). Alder Road Yard parks an ATV, and Nessa starts from there. To
+split the window, run these tests once with `choose_road_ride` returning
+`None` and once with the Tern files from `0976ace` reverted. Keep the
+existing assertions.
+
+Still red from before the window: `sledge_to_the_cut`, the two month
+tests, `a_workplace_tool_handover_return_and_wear_reconcile` (net 180) and
+`favor_contrast_changes_the_residents_choice`.
+
 ## Batch `1e70e05371a5` (exact-commit rerun after the 59bc8ba repairs)
 
 702 passed and 13 failed. `room_move` and `lost_and_found` passed again.
