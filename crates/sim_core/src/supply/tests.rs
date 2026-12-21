@@ -828,14 +828,18 @@ fn set_units(sim: &mut Sim, container: Id, good: Id, n: usize) {
 /// These freight cases measure transfers out of a finite depot pile.
 fn fixed_salt_depot() -> Sim {
     let mut sim = Sim::new(42, VILLAGE);
-    let recipe = sim
-        .s
-        .data
-        .recipes
-        .iter_mut()
-        .find(|recipe| recipe.key == "coarse-salt-bay")
-        .expect("the Bay Ferry can make more salt in ordinary play");
-    recipe.stock_limit = Some(0);
+    let salt = sim.shop_run().unwrap();
+    let fish = sim.fish_run().unwrap();
+    // Both goods share storage, vehicles and the restocked counter. Keep
+    // the measurements specific to the finite salt pile.
+    for recipe in &mut sim.s.data.recipes {
+        if recipe.output_container == salt.cabinet
+            && [salt.part, fish.part].contains(&recipe.output_item)
+        {
+            recipe.stock_limit = Some(0);
+        }
+    }
+    set_units(&mut sim, fish.cabinet, fish.part, 0);
     sim
 }
 
@@ -1159,8 +1163,7 @@ fn missed_market_load_changes_a_shift_and_reopens_from_the_same_order() {
     let mut on_time_filled = None;
     let mut on_time_scanned = 0;
     let mut on_time_counter_shift = false;
-    // Seed 42 first posts the salt order on day 6, the truck misses it on day 7,
-    // and the next collection is day 8 at 14:00, so watch through day 10.
+    // Allow time for a missed collection, an empty shift and the next day's retry.
     for minute in 1..=10 * 1440 {
         delayed.advance(minute);
         if let Some(filled) = on_time_filled {
@@ -1868,21 +1871,22 @@ fn a_stalled_fish_lot_goes_on_by_cart_or_spoils_on_the_road() {
 fn default_island_roadside_recovery() {
     let seed = 26;
     let mut sim = Sim::new(seed, ISLAND);
+    let salt = sim.shop_run().unwrap();
+    let fish = sim.fish_run().unwrap();
     let mut events = Vec::new();
     let mut told = 0;
     let mut control = None;
     for minute in 1..=4 * 1440 {
         sim.advance(minute);
         freight_events(&sim, &mut told, &mut events);
-        if control.is_none()
-            && sim
-                .freight_truck()
-                .is_some_and(|t| t.stage == Some(FreightStage::Outbound))
-        {
+        // The control needs the departure that will actually stall. An
+        // earlier load can finish and add the last unit of wear.
+        if control.is_none() && sim.next_truck_stall() != Minute::MAX {
+            let truck = sim.freight_truck().expect("a truck is about to stall");
             let (state, agents) = sim.snapshot();
             let mut healthy = Sim::restore(state, agents).unwrap();
             healthy.s.truck_wear = Some(0);
-            control = Some(healthy);
+            control = Some((truck.order.unwrap(), healthy));
         }
         let Some(Payload::Freight { order, to }) = events
             .iter()
@@ -1918,7 +1922,8 @@ fn default_island_roadside_recovery() {
                 .filter(|e| belongs(e))
                 .any(|e| e.kind == "roadside help")
         );
-        let mut healthy = control.expect("control begins on the same loaded leg");
+        let (control_order, mut healthy) = control.expect("control begins on the same loaded leg");
+        assert_eq!(control_order, *order);
         let mut control_tale = Vec::new();
         let mut control_told = 0;
         let start = healthy.s.clock.now;
@@ -1935,7 +1940,23 @@ fn default_island_roadside_recovery() {
         println!("healthy control m{}: {}", delivery.time, delivery.detail);
         return;
     }
-    panic!("Expected a recovered default-island truck within four days");
+    let trace: Vec<_> = events
+        .iter()
+        .filter(|e| {
+            e.system == "freight"
+                || matches!(e.payload, Payload::Supply { part, .. }
+                    if part == salt.part || part == fish.part)
+        })
+        .map(|e| (e.time, e.kind.as_str(), e.detail.as_str()))
+        .collect();
+    panic!(
+        "Expected a recovered default-island truck within four days. Depot salt: {}, \
+         market salt: {}, depot fish: {}, market fish: {}. Freight events: {trace:?}",
+        sim.stock(salt.cabinet, salt.part),
+        sim.stock(salt.shelf, salt.part),
+        sim.stock(fish.cabinet, fish.part),
+        sim.stock(fish.shelf, fish.part),
+    );
 }
 
 #[test]

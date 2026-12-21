@@ -1578,7 +1578,7 @@ impl Sim {
                     }
                     let market = self
                         .shop_run()
-                        .is_some_and(|run| run.station == order.station);
+                        .is_some_and(|run| run.station == order.station && run.part == order.part);
                     if market
                         && self.miss_freight_collection(
                             i,

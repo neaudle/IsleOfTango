@@ -223,9 +223,22 @@ impl Sim {
         stops.sort_by_key(|&(recipient, _, _, pending, last)| (pending.is_none(), last, recipient));
         let owed: usize = self
             .shop_runs()
-            .iter()
-            .filter(|run| self.order_line(run).is_some_and(|(_, o)| o.batch == 0))
-            .map(|run| run.batch)
+            .into_iter()
+            .filter(|run| run.cabinet == cabinet && run.part == part)
+            .filter(|run| {
+                self.order_line(run).map_or_else(
+                    // The first parcel round can leave before the midnight count.
+                    || self.stock(run.shelf, part) < run.low,
+                    |(_, order)| order.batch == 0,
+                )
+            })
+            .map(|run| {
+                if self.s.data.freight_stop(run.depot, run.station).is_some() {
+                    self.freight_load(run, freight::TRUCK_BATCH)
+                } else {
+                    run.batch
+                }
+            })
             .sum();
         let mut count = 0;
         let mut first = None;
