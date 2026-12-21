@@ -1,0 +1,9 @@
+key = "reach-beer-hall-reset"
+room = "reach-beer-hall"
+name = "Clearing tables"
+line = "cleared the supper tables"
+stance = "rounds"
+minutes = 70
+effort = 80
+from = 1080
+until = 1320
