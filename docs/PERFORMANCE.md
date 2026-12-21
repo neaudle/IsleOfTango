@@ -55,3 +55,71 @@ To check whether a cache change helped, run the same month on the old and new
 revisions and compare `elapsed`, `evaluate_ms` and `decisions/s`. The
 `access::tests::shared_route_trees_match_fresh_search_and_follow_a_closure`
 test checks that cached routes match fresh searches, including after a closure.
+
+## Preview frame time
+
+The Preview has its own benchmark for the stutter an observer sees. Build a
+release Preview and run the smoke pass, which compares the 91-resident village
+with the 273-resident island on the same executable:
+
+```sh
+cargo build --release -p sim_preview
+python3 scripts/frame-bench.py            # add --matrix for every view
+```
+
+Or run one roster directly:
+`target/release/sim_preview 42 --frame-bench --frame-bench-roster island`.
+It writes `target/frame-bench-rN.json`, where N is the resident count.
+
+What a run does: it opens the normal window (1440 x 900, VSync on unless
+`--frame-bench-no-vsync`, pipelined rendering on), warms each camera view
+while paused so shaders and assets are loaded, then holds a fixed camera at
+paused, 20x and Max. The smoke run uses the harbour only (about 30 seconds
+after start-up). `--frame-bench-matrix` adds the crowded Reach cafe, the whole
+island and Follow+News, about three minutes per roster. Run the matrix in
+Validation, not on every commit.
+
+Each row reports:
+
+- `frame_ms`: time from one frame's start to the next, with p50, p95, p99,
+  and `frames_over_33ms` and `frames_over_100ms` for visible hitches.
+- `main_ms`: main-thread work per frame (`First` to `Last`). `wait_ms` is the
+  rest of the interval: waiting on the render thread, the GPU and VSync.
+- `refresh_ms` and `handoffs`: the main-thread snapshot handoff in
+  `Feed::refresh`, including dropping the replaced snapshot and refreshing
+  the ferry fleet, which runs every frame.
+- `advance_ms`, `advance_ms_per_sim_minute`, `snapshot_build_ms`,
+  `snapshots_missed` and `worker_busy_share`: the simulation thread. At Max
+  the thread never sleeps by design. It advances 60 minutes per loop and
+  publishes at most every 65 ms, so `worker_busy_share` near 1 at Max is
+  expected, not a fault.
+- `sim_minutes_per_sec`: simulated minutes advanced per real second.
+- `meshes`, `visible_meshes` and `entities`: what the renderer had to
+  consider, to tell crowd scaling from fixed scene cost.
+
+The report's `meta` pins the commit (set `ISLE_BUILD_COMMIT` when building),
+build profile, OS, graphics adapter, window size, present mode, seed, roster,
+warm-up and start-up times (world simulated to the opening minute, and first
+frame) separately from the measured rows.
+
+GPU time is not measured. Bevy 0.18's render diagnostics record CPU spans on
+Metal, not GPU timings. On a Mac, Apple's Metal HUD (`MTL_HUD_ENABLED=1`) can
+show GPU time for the app's own process; don't change system-wide logging
+or privacy settings to read more. Without GPU samples, a high `wait_ms` with
+low `main_ms` points at rendering but stays unproven.
+
+To decide what to optimize, compare paused with Max at the same camera:
+
+- Frame tails grow at Max while paused stays smooth, and `refresh_ms` p99
+  grows with them: the snapshot handoff on the main thread is the cost.
+- Frame tails grow at Max and `main_ms` grows without `refresh_ms`: per-frame
+  presentation work that follows sim changes, such as figures and labels.
+- Frames stay smooth but `sim_minutes_per_sec` drops with the larger roster:
+  the simulation itself (`advance_ms_per_sim_minute`), which is proposal
+  scoring and daily systems, not rendering.
+- Paused is already slow with the larger roster: scene cost that scales with
+  residents (`visible_meshes`), independent of the simulation.
+
+Baselines are pending: the first release runs on Mac belong to Validation.
+Record them in [the scaling report](../benchmarks/scaling.txt) with the
+commit and adapter from the report.

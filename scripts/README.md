@@ -10,6 +10,15 @@ module path. It reads the source, so nothing is built. See
 [Naming a Validation scenario](../docs/TESTING.md#naming-a-validation-scenario).
 `python -m unittest test_test_path`, run from `scripts/`, checks the resolver.
 
+## Preview frame benchmark
+
+`python3 scripts/frame-bench.py` runs a release Preview twice on the same
+executable, once with the curated village and once with the full island, and
+prints matched frame-time, sim-thread and handoff rows. Build first with
+`cargo build --release -p sim_preview`. Add `--matrix` for every view; that
+longer run belongs in Validation. See
+[Preview frame time](../docs/PERFORMANCE.md#preview-frame-time).
+
 ## Replay check (Windows)
 
 From the repository root, build the headless runner and then run:

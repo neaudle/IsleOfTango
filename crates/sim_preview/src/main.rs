@@ -17,6 +17,7 @@ mod ferry;
 mod field_game;
 mod figure;
 mod finder;
+mod frame_bench;
 mod freight;
 mod furniture;
 mod gait;
@@ -207,6 +208,7 @@ impl View {
     }
 }
 fn main() {
+    frame_bench::mark_launch();
     let given: Vec<String> = std::env::args().skip(1).collect();
     let boat_scene = given
         .iter()
@@ -271,8 +273,11 @@ fn main() {
     println!("Preview seed: {seed}, minute {minute}");
     let mut app = App::new();
     let capturing = capture_run();
+    let benching = frame_bench::requested(&given);
     let transport_capture = arg_after(&given, "--capture-transport").is_some();
-    if capturing {
+    // A benchmark must not drop to the low-power redraw rate if the window
+    // loses focus, or its frame times would measure the throttle.
+    if capturing || benching {
         // A hidden or covered window gets no redraw requests on macOS, so keep
         // drawing whether or not the window is focused.
         app.insert_resource(bevy::winit::WinitSettings {
@@ -299,6 +304,7 @@ fn main() {
                 None => format!("Tango / Island survey - Seed {seed}"),
             },
             resolution: resolution.into(),
+            present_mode: frame_bench::present_mode(&given),
             ..default()
         }),
         ..default()
@@ -824,8 +830,11 @@ fn main() {
         let (sim, handoff) = sim_core::Sim::harbor_help_scene(seed, true);
         Feed::from_sim(seed, sim, handoff)
     } else {
-        Feed::from_sim(seed, sim_core::Sim::new(seed, sim_core::ISLAND), minute)
+        // `--frame-bench-roster` compares populations on the same executable.
+        let roster = frame_bench::roster(&given).unwrap_or(sim_core::ISLAND);
+        Feed::from_sim(seed, sim_core::Sim::new(seed, roster), minute)
     };
+    frame_bench::mark_feed_ready();
     if capturing {
         // Started once the world has been simulated up to `minute`, which can
         // take a while for late minutes, so only the drawing is timed.
@@ -877,6 +886,14 @@ fn main() {
             }
         }
     }
+    if benching {
+        let bench = frame_bench::FrameBench::new(&given, feed.data.people.len());
+        start_capture_watchdog(bench.deadline_secs());
+        app.insert_resource(bench)
+            .add_systems(First, frame_bench::stamp_start)
+            .add_systems(Last, frame_bench::stamp_end)
+            .add_systems(Update, frame_bench::drive.before(control));
+    }
     app.insert_resource(feed)
         .insert_resource(view)
         .init_resource::<feedback::Feedback>()
@@ -884,7 +901,7 @@ fn main() {
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
         // reproducible.
-        .insert_resource(observer::Watch::new(!capturing))
+        .insert_resource(observer::Watch::new(!capturing && !benching))
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(plugins)
         .add_plugins(water::WaterPlugin)

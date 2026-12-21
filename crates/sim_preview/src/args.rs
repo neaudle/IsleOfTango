@@ -174,6 +174,12 @@ Capture flags (save a PNG under target/ and exit):
     --chronicle-search WORDS open the history search for WORDS instead
     --chronicle-trace        with --chronicle-search, open the newest match's causes
 
+Benchmark flags (measure, save target/frame-bench-rN.json and exit; use a release build):
+  --frame-bench              warm the harbour, then time frames paused, at 20x and at Max
+    --frame-bench-matrix     also the crowded cafe, the whole island and Follow+News
+    --frame-bench-roster R   village, island (default) or a resident count
+    --frame-bench-no-vsync   present without VSync to show headroom
+
 Diagnostic flags (print text and exit):
   --list-carriers            residents carrying goods and residents at a pastime
   --list-events              count of kernel events by system and kind
@@ -262,6 +268,7 @@ mod tests {
             include_str!("bridge.rs"),
             include_str!("water.rs"),
             include_str!("streams.rs"),
+            include_str!("frame_bench.rs"),
         ];
         let mut flags = Vec::new();
         for src in sources {
