@@ -508,7 +508,7 @@ impl Sim {
             let Some(path) = self.s.data.route_for(i, here, room) else {
                 return self.clinic_turn_away(i, "there is no accessible route");
             };
-            if self.gangway_blocks_route(here, &path) || self.apron_leg_closed(i, here, path[0]) {
+            if self.ferry_blocks_route(here, &path) || self.apron_leg_closed(i, here, path[0]) {
                 return self.clinic_turn_away(i, "the route is closed");
             }
             self.clinic_walk(i, room, Wait);

@@ -203,6 +203,9 @@ impl Sim {
         match recipe.key.as_str() {
             "basalt-drill" | "core-bit-virtanen" => self.s.power.room_powered(power::WORKSHOP),
             power::PART => self.feeder_replacement_due(),
+            key if self.s.data.containers[recipe.output_container].key == ferry_parts::SPARES => {
+                self.ferry_replacement_due(key)
+            }
             _ => true,
         }
     }

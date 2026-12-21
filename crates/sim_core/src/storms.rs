@@ -339,7 +339,10 @@ impl Sim {
                 .things
                 .serials()
                 .into_iter()
-                .filter(|&b| self.kind_of(b).class == "vessel")
+                .filter(|&b| {
+                    let kind = self.kind_of(b);
+                    kind.class == "vessel" && kind.key != ferry_parts::KIND
+                })
                 .collect();
             let mut battered = 0;
             for b in boats {

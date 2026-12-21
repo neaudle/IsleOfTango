@@ -40,6 +40,7 @@ impl Outcome {
             | ("freight", "delayed" | "shift" | "spoiled")
             | ("work", "dark")
             | ("power", "outage" | "waiting for part")
+            | ("ferry", "out of service" | "waiting for part" | "changed plans" | "turned back")
             | ("weather", "heed" | "damage" | "battered" | "spoiled")
             | ("health", "ill")
             | ("nature", "scarce")
@@ -76,6 +77,12 @@ pub enum Payload {
     GridPower {
         site: Id,
         serving: bool,
+    },
+    /// A step in a stop of the ferry vessel (`ferry_parts.rs`): its
+    /// landing and the spare part involved, if any.
+    FerryService {
+        ferry: Id,
+        part: Option<u32>,
     },
     FeederRepair {
         site: Id,

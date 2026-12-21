@@ -54,6 +54,10 @@ pub enum Blocked {
     GangwayBroken {
         ferry: Id,
     },
+    /// The ferry vessel is tied up for repair (`ferry_parts.rs`).
+    FerryOutOfService {
+        ferry: Id,
+    },
 }
 
 impl Blocked {
@@ -64,6 +68,7 @@ impl Blocked {
             Blocked::ApronClosed { .. } => "the working apron is closed",
             Blocked::WastewaterClosed { .. } => "the wastewater outflow is blocked",
             Blocked::GangwayBroken { .. } => "the Lantern Bay ferry gangway is broken",
+            Blocked::FerryOutOfService { .. } => "the ferry is tied up for repair",
         }
     }
 
@@ -95,6 +100,10 @@ impl Blocked {
             }
             Blocked::GangwayBroken { ferry } => format!(
                 "The gangway at {} was broken, so nobody could board.",
+                name(ferry)
+            ),
+            Blocked::FerryOutOfService { ferry } => format!(
+                "The ferry was tied up at {} for repair, so nobody could cross.",
                 name(ferry)
             ),
         }
@@ -194,7 +203,10 @@ impl Sim {
             return Some(Blocked::ApronClosed { room: next });
         }
         let ferry = self.s.data.ferry_between(here, next)?;
-        self.gangway_blocks_leg(here, next)
-            .then_some(Blocked::GangwayBroken { ferry })
+        if self.gangway_blocks_leg(here, next) {
+            return Some(Blocked::GangwayBroken { ferry });
+        }
+        self.ferry_out_of_service(ferry)
+            .then_some(Blocked::FerryOutOfService { ferry })
     }
 }

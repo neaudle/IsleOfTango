@@ -551,6 +551,7 @@ impl Sim {
         };
         let room = agent.room;
         if self.kind_of(serial).class == "fixture"
+            || self.kind_of(serial).key == ferry_parts::KIND
             || self.kind_of(serial).key == "delivery-parcel"
             || self.cargo_is_wet(serial)
             || self.flood_blocks_entry(room, self.s.clock.now)

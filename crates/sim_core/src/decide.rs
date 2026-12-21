@@ -738,7 +738,7 @@ impl Sim {
                     && (o.to == here
                         || self
                             .decision_route(i, here, o)
-                            .is_ok_and(|path| !self.gangway_blocks_route(here, &path)))
+                            .is_ok_and(|path| !self.ferry_blocks_route(here, &path)))
             {
                 break;
             }

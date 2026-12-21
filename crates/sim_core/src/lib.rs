@@ -29,6 +29,7 @@ mod errands;
 mod events;
 mod fabric;
 mod family;
+pub mod ferry_parts;
 mod forecast;
 mod freshness;
 pub use freshness::{LarderFreshness, Lot};
@@ -439,6 +440,7 @@ impl Sim {
             batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.continue_power_repair(i));
             batch.retain(|&i| !self.continue_wastewater_repair(i));
+            batch.retain(|&i| !self.continue_ferry_repair(i));
             batch.retain(|&i| !self.consider_room_move(i));
             batch.retain(|&i| !self.continue_crowd_wait(i));
             batch.retain(|&i| !self.continue_counter_wait(i));
@@ -469,6 +471,20 @@ impl Sim {
                 if let Some(plan) = self.take_assignment(i) {
                     self.run_plan(i, plan);
                     continue;
+                }
+                if let Some(skipped) = plan.why.as_ref().and_then(|why| why.passed_over_route)
+                    && self.s.ferry_launch.stopped()
+                    && !self.bay_gangway_closed()
+                {
+                    let here = self.get(i).room;
+                    if self
+                        .s
+                        .data
+                        .route_for(i, here, skipped)
+                        .is_some_and(|path| self.launch_blocks_route(here, &path))
+                    {
+                        self.note_ferry_detour(i, skipped, plan.to);
+                    }
                 }
                 if let Some(skipped) = plan.why.as_ref().and_then(|why| why.passed_over_route)
                     && self.bay_gangway_closed()

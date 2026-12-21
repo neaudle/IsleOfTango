@@ -30,6 +30,7 @@ fn intent(e: &Event) -> &str {
 pub(super) fn place(event: &Event) -> usize {
     match event.payload {
         Payload::GridPower { site, .. } => site,
+        Payload::FerryService { ferry, .. } => ferry,
         Payload::Wastewater { room } | Payload::AirService { room } => room,
         Payload::FeederRepair { workshop, .. }
             if matches!(
@@ -297,6 +298,7 @@ fn stories_for(
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
             ("construction", "stage" | "frame" | "open") => Highlights,
+            ("ferry", "out of service" | "waiting for part" | "installing" | "restored" | "changed plans" | "turned back") => Highlights,
             (
                 "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
                 | "wastewater",
@@ -353,7 +355,11 @@ fn stories_for(
         }
         rows.push((section, e));
     }
-    rows.sort_by_key(|(section, event)| (*section, event.system != "boat-assist"));
+    rows.sort_by_key(|(section, event)| {
+        let ferry_status =
+            event.system == "ferry" && matches!(event.kind.as_str(), "out of service" | "restored");
+        (*section, event.system != "boat-assist", !ferry_status)
+    });
     rows.truncate(40);
     rows
 }
@@ -460,7 +466,7 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
             "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
-            | "wastewater" | "family",
+            | "wastewater" | "family" | "ferry",
             _,
             _,
         )

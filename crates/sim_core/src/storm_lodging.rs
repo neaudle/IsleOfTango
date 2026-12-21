@@ -67,7 +67,7 @@ impl Sim {
             })?;
             let from = a.storm_lodging.map(|bed| bed.room);
             let path = d.lodging_route(i, a.room, room, from, Some(room)).ok()?;
-            (!self.gangway_blocks_route(a.room, &path)).then_some(StormLodging { room, slot, host })
+            (!self.ferry_blocks_route(a.room, &path)).then_some(StormLodging { room, slot, host })
         };
         let host = self
             .active_residents()

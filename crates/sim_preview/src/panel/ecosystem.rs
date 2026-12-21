@@ -291,6 +291,7 @@ pub(super) fn window(
                         }
                     });
                     if room.key == "bay-ferry" {
+                        ferry_service(ui, feed, id);
                         story_jump = crossing_story(ui, &feed.view);
                     }
                     for s in trips {
@@ -473,6 +474,9 @@ impl Default for Layers {
 
 fn departure_status(d: &sim_core::Content, f: &bridge::Frame, id: usize) -> (C, String) {
     let room = &d.rooms[id];
+    if f.ferry_launch.stopped() && id == f.ferry_launch.berth {
+        return (CLOSED, "departures suspended · launch repair".into());
+    }
     if room.key == "bay-ferry" && f.bay_gangway_sound == Some(false) {
         return (CLOSED, "departures suspended · broken gangway".into());
     }

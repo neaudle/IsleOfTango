@@ -22,6 +22,7 @@ pub enum ServiceReason {
     NoSeats,
     Gale,
     GangwayBroken,
+    FerryOutOfService,
     HighWind,
     FerryFull,
 }
@@ -36,6 +37,7 @@ impl ServiceReason {
             Self::NoSeats => "All counter seats are taken".into(),
             Self::Gale => "Closed for the storm".into(),
             Self::GangwayBroken => "The ferry gangway is broken".into(),
+            Self::FerryOutOfService => "The ferry is tied up for repair".into(),
             Self::HighWind => "High winds suspended the ferry".into(),
             Self::FerryFull => "The ferry is full".into(),
         }
@@ -126,6 +128,9 @@ impl Sim {
         let d = &self.s.data;
         if self.gangway_blocks_leg(from, to) {
             return Availability::Unavailable(ServiceReason::GangwayBroken);
+        }
+        if self.ferry_out_of_service(ferry) {
+            return Availability::Unavailable(ServiceReason::FerryOutOfService);
         }
         if wind_kmh > d.ferry_max_wind(ferry) {
             return Availability::Unavailable(ServiceReason::HighWind);

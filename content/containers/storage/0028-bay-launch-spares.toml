@@ -1,0 +1,5 @@
+key = "bay-launch-spares"
+name = "Ferry spare-parts locker"
+category = "storage"
+capacity = 3
+location = "bay-ferry"

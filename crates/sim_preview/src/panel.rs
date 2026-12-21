@@ -703,6 +703,11 @@ pub(crate) fn open_ferry_at(v: &mut View, feed: &Feed, room: usize) {
         .find(|sailing| sailing.id.service == room)
     {
         follow_ferry(v, feed, sailing);
+    } else if feed.view.ferry_launch.stopped() && room == feed.view.ferry_launch.berth {
+        crate::navigation::change_camera(v, |v| {
+            show_room(v, feed, room, Some(40.));
+            focus(v, ferry::berth(&feed.data, &feed.fleet.piers, room), 40.);
+        });
     } else {
         open_room(v, feed, room, Some(40.));
     }
@@ -2002,11 +2007,78 @@ fn show_ferry(v: &mut View, feed: &Feed, s: &ferry::Sailing) {
     v.focus = v.aim;
 }
 
+fn ferry_service(ui: &mut egui::Ui, feed: &Feed, room: usize) {
+    use sim_core::ferry_parts::Phase;
+    let launch = &feed.view.ferry_launch;
+    if launch.serial.is_none() || room != launch.berth {
+        return;
+    }
+    let d = &feed.data;
+    let Some(kind) = d
+        .thing_kinds
+        .iter()
+        .find(|kind| kind.key == sim_core::ferry_parts::KIND)
+    else {
+        return;
+    };
+    if let Some(k) = launch.fault {
+        ui.colored_label(GOLD, "Ferry tied up for repair");
+        let part = &kind.faults[k];
+        match launch.phase {
+            Phase::Idle => {
+                ui.label("Waiting for the ferry crew to check the fault.");
+            }
+            Phase::Diagnosing(crew) => {
+                ui.label(format!("{} is checking the launch.", d.people[crew].name));
+            }
+            Phase::WaitingForPart => {
+                ui.label(format!("Failed part · {}", part.name));
+                let item = d.item_id(&format!("ferry-spare-{}", part.key));
+                if let Some(spare) = feed
+                    .view
+                    .storied_objects
+                    .iter()
+                    .find(|thing| thing.item == item)
+                {
+                    let location = match spare.place {
+                        sim_core::Place::Stored(locker) => d.containers[locker].name.as_str(),
+                        sim_core::Place::Carried(who) | sim_core::Place::Worn(who) => {
+                            d.people[who].name.as_str()
+                        }
+                        sim_core::Place::Room(room) => d.rooms[room].name.as_str(),
+                    };
+                    ui.label(format!("Replacement · {location}"));
+                } else {
+                    ui.label("Waiting for a replacement at the Ferry spare-parts locker.");
+                }
+            }
+            Phase::Installing { crew, due, .. } => {
+                ui.label(format!(
+                    "{} is fitting the replacement {} · due at {}",
+                    d.people[crew].name,
+                    part.name.to_lowercase(),
+                    time_of_day(due)
+                ));
+            }
+        }
+    }
+    if let Some((crew, k, minute)) = launch.last_install {
+        ui.label(format!(
+            "{} installed the {} on {} at {}.",
+            d.people[crew].name,
+            kind.faults[k].name.to_lowercase(),
+            calendar(minute),
+            time_of_day(minute)
+        ));
+    }
+}
+
 fn inspect_ferry(ui: &mut egui::Ui, v: &mut View, feed: &Feed, s: &ferry::Sailing) {
     let id = s.id;
     let d = &feed.data;
     let town = |r| &d.settlements[d.district(r)].name;
     ui.heading("Passenger ferry");
+    ferry_service(ui, feed, id.service);
     ui.strong(format!("{} → {}", town(id.from), town(id.to)));
     ui.label(format!(
         "{} {} → {} {}",
@@ -2320,6 +2392,7 @@ if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
 watch_toggle(ui, watch, finder::Target::Place(j));
 place_service(ui, feed, j);
+ferry_service(ui, feed, j);
 if let Some(stock) = &f.cold_stores[j] {
     let cafe = r.key == sim_core::power::CAFE;
     let (supply, cold) = f.reach_power.cold_store(cafe);

@@ -1024,6 +1024,9 @@ pub struct State {
     pub power: power::Grid,
     #[serde(default)]
     pub wastewater: wastewater::Branch,
+    /// The ferry vessel's serviceable parts and any repair under way.
+    #[serde(default)]
+    pub ferry_launch: ferry_parts::Launch,
     #[serde(default)]
     pub(super) table_games: table_game::TableGames,
     #[serde(default)]

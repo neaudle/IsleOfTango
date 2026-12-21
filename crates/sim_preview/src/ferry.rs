@@ -64,7 +64,7 @@ fn dock_side(piers: &Piers, room: usize) -> Vec3 {
     }
 }
 
-fn berth(d: &Content, piers: &Piers, room: usize) -> Vec3 {
+pub(crate) fn berth(d: &Content, piers: &Piers, room: usize) -> Vec3 {
     (pier_head(d, piers, room) + dock_side(piers, room) * OFFSET).with_y(water::LEVEL)
 }
 
@@ -529,13 +529,40 @@ fn stowed_loads(s: &Sailing, frame: &Frame) -> usize {
         .count()
 }
 
+#[derive(Component)]
+pub struct HeldLaunch;
+
 pub fn update(
     mut commands: Commands,
     feed: Res<Feed>,
     model: Res<Launch>,
     mut boats: Query<(Entity, &Crossing, &mut Transform, &Children)>,
     mut fittings: Query<&mut Fittings>,
+    held: Query<Entity, With<HeldLaunch>>,
 ) {
+    let launch = &feed.view.ferry_launch;
+    if launch.stopped() {
+        if held.is_empty() {
+            let piers = &feed.fleet.piers;
+            let path = lane(&feed.data, piers, launch.berth);
+            let point = crate::world(path.sample(1.).0);
+            let tangent = point - crate::world(path.sample(1. - 5. / path.length()).0);
+            let tr = Transform::from_translation(point)
+                .with_rotation(Quat::from_rotation_y(tangent.x.atan2(tangent.z)));
+            commands
+                .spawn((HeldLaunch, tr, Visibility::Inherited))
+                .with_children(|children| {
+                    for part in &model.body {
+                        children.spawn(part.clone());
+                    }
+                });
+        }
+    } else {
+        for entity in &held {
+            commands.entity(entity).despawn();
+        }
+    }
+
     for (e, id, mut tr, children) in &mut boats {
         let Some(s) = feed.fleet.live.get(id) else {
             commands.entity(e).despawn();

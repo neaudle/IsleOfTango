@@ -181,6 +181,7 @@ impl Sim {
             if let Some(ferry) = self.s.data.ferry_between(old, to) {
                 self.ferry_reserved[ferry] -= 1;
                 self.note_restored_ferry_use(i, ferry, to, false);
+                self.ferry_sailed(i, ferry, to, start);
             }
             assert!(self.present[old].remove(&i) && self.present[to].insert(i));
             if matches!(self.s.data.rooms[to].portal, Portal::Sea)
@@ -853,6 +854,9 @@ impl Sim {
                     Availability::Unavailable(ServiceReason::GangwayBroken) => {
                         return self.fail_access(i, here, to, Blocked::GangwayBroken { ferry });
                     }
+                    Availability::Unavailable(ServiceReason::FerryOutOfService) => {
+                        return self.fail_access(i, here, to, Blocked::FerryOutOfService { ferry });
+                    }
                     _ => {}
                 }
             }
@@ -1361,6 +1365,9 @@ impl Sim {
     pub(super) fn fail_access(&mut self, i: Id, from: Id, to: Id, blocked: Blocked) {
         self.cancel_road_patch(i);
         self.cancel_cable_haul(i);
+        if let Blocked::FerryOutOfService { .. } = blocked {
+            self.note_ferry_turned_back(i);
+        }
         if let Blocked::GangwayBroken { .. } = blocked {
             let name = &self.s.data.people[i].name;
             self.note_gangway_detour(

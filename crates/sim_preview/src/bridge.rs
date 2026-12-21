@@ -121,6 +121,7 @@ pub struct Frame {
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
     pub(crate) island_life: island_life::IslandLife,
     pub cold_stores: Vec<Option<Vec<String>>>,
+    pub ferry_launch: sim_core::ferry_parts::Launch,
     pub reach_power: sim_core::power::Grid,
     pub wastewater: sim_core::wastewater::Branch,
     pub field_game: Option<sim_core::field_game::FieldGame>,
@@ -537,6 +538,11 @@ impl Frame {
                 }
             }
         }
+        for event in s.state().ferry_launch.service_news() {
+            if !events.iter().any(|shown| shown.id == event.id) {
+                events.push(event.clone());
+            }
+        }
         let island_life = island_life::IslandLife::read(s);
         for id in island_life.accounts().collect::<BTreeSet<_>>() {
             if !events.iter().any(|event| event.id == id)
@@ -864,6 +870,7 @@ impl Frame {
                     )
                 })
                 .collect(),
+            ferry_launch: s.state().ferry_launch.clone(),
             reach_power: s.state().power.clone(),
             wastewater: s.state().wastewater.clone(),
             field_game: s.field_game(),

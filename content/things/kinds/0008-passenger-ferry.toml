@@ -1,0 +1,25 @@
+key = "passenger-ferry"
+name = "Passenger ferry"
+class = "vessel"
+durability = 100
+
+[[faults]]
+key = "propulsion"
+name = "Propulsion coupling"
+per_thousand = 1
+disables = true
+repair_minutes = 75
+
+[[faults]]
+key = "auxiliary"
+name = "Auxiliary pump"
+per_thousand = 1
+disables = true
+repair_minutes = 50
+
+[[faults]]
+key = "access"
+name = "Passenger gate latch"
+per_thousand = 1
+disables = true
+repair_minutes = 35

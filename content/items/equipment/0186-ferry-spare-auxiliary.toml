@@ -1,0 +1,7 @@
+key = "ferry-spare-auxiliary"
+name = "replacement auxiliary pump"
+category = "equipment"
+stack = 1
+hunger = 0
+uses = 100
+functions = ["ferry-spare-auxiliary"]

@@ -358,6 +358,7 @@ impl Sim {
     fn ready_boats(&self, room: Id) -> impl Iterator<Item = u32> + '_ {
         self.things.at(Place::Room(room)).filter(|&serial| {
             self.kind_of(serial).class == "vessel"
+                && self.kind_of(serial).key != ferry_parts::KIND
                 && self
                     .things
                     .world
@@ -504,7 +505,7 @@ impl Sim {
     fn needing_care(&self, room: Id, urgent: bool) -> Option<u32> {
         self.things.at(Place::Room(room)).find(|&s| {
             let kind = self.kind_of(s);
-            if kind.class != "vessel" {
+            if kind.class != "vessel" || kind.key == ferry_parts::KIND {
                 return false;
             }
             let r = self.things.record(s).unwrap();

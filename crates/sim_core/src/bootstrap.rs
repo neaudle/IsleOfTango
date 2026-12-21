@@ -561,6 +561,54 @@ impl Sim {
                 things.len(),
             ));
         }
+        // The ferry vessel joins the roster after every older thing, so their
+        // serials stay as they were. One spare per serviceable part waits in
+        // the Pier Walk locker.
+        let mut ferry_launch = ferry_parts::Launch::default();
+        if let Some(kind) = data
+            .thing_kinds
+            .iter()
+            .position(|k| k.key == ferry_parts::KIND)
+            && let Some(service) = data
+                .rooms
+                .iter()
+                .position(|r| r.key == ferry_parts::SERVICE)
+        {
+            let serial = things.len() as u32;
+            things.push(ThingRecord {
+                serial,
+                kind,
+                name: "the Lantern Bay ferry".into(),
+                left: data.thing_kinds[kind].durability,
+                defects: vec![],
+                place: Place::Room(service),
+                user: None,
+                item: None,
+                owner: Owner::Workplace(service),
+                loan: None,
+                handler: None,
+                refit: None,
+            });
+            ferry_launch =
+                ferry_parts::Launch::opening(serial, service, data.thing_kinds[kind].faults.len());
+            if let Some(locker) = data
+                .containers
+                .iter()
+                .position(|c| c.key == ferry_parts::SPARES)
+            {
+                for fault in &data.thing_kinds[kind].faults {
+                    if let Some(item) = data.item_id(&format!("ferry-spare-{}", fault.key)) {
+                        things.push(made(
+                            &data,
+                            item,
+                            Owner::Workplace(service),
+                            Place::Stored(locker),
+                            things.len(),
+                        ));
+                    }
+                }
+            }
+        }
         // Friendships the island starts with: both sides already trust each other.
         let pairs: Vec<(Id, Id)> = agents
             .iter()
@@ -584,6 +632,7 @@ impl Sim {
                 air_trips: Default::default(),
                 power: Default::default(),
                 wastewater: Default::default(),
+                ferry_launch,
                 table_games: Default::default(),
                 target_range: Default::default(),
                 field_games: Default::default(),

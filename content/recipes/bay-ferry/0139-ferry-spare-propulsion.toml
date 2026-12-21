@@ -1,0 +1,6 @@
+key = "ferry-spare-propulsion"
+workplace = "bay-ferry"
+inputs = [{ resource = "reclaimed-steel", kg = 2 }]
+output = "ferry-spare-propulsion"
+container = "bay-launch-spares"
+stock_limit = 1
