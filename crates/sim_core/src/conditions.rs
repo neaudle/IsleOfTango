@@ -8,6 +8,7 @@ use super::*;
 
 /// Temperature lapse with height, degrees C per metre.
 const LAPSE: f64 = 0.0065;
+const SNOW_CELSIUS: f64 = -0.5;
 /// Samples are taken every four hours over this many days.
 const MEMORY_DAYS: u64 = 30;
 
@@ -28,6 +29,24 @@ pub enum Visibility {
     Fog,
 }
 
+/// A sample of the air at a given elevation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AirConditions {
+    pub humidity_pct: f32,
+    pub visibility: Visibility,
+}
+
+impl Visibility {
+    pub fn metres(self) -> u32 {
+        match self {
+            Self::Fog => 300,
+            Self::Poor => 800,
+            Self::Haze => 4_000,
+            Self::Clear => 20_000,
+        }
+    }
+}
+
 impl Sim {
     /// Air temperature at the given elevation in metres above sea level.
     pub fn celsius_at(&self, t: Minute, elevation_m: f64) -> f64 {
@@ -38,7 +57,7 @@ impl Sim {
             return Precip::None;
         }
         match self.celsius_at(t, elevation_m) {
-            c if c <= -0.5 => Precip::Snow,
+            c if c <= SNOW_CELSIUS => Precip::Snow,
             c if c <= 2.0 => Precip::Sleet,
             // Hail needs warm-air updraughts: rare, short-lived summer cells.
             c if c >= 12.0 && draw(self.s.seed, 8805, t / 60) % 25 == 0 => Precip::Hail,
@@ -78,33 +97,42 @@ impl Sim {
     }
     /// Relative humidity in percent: saturated in fog and rain, drier by day.
     pub fn humidity_pct(&self) -> u32 {
-        let w = self.weather();
-        if w.fog || w.precip {
-            return 100;
-        }
-        let day = (600..1080).contains(&(self.s.clock.now % 1440));
-        let base = 78 - (w.wind_kmh.min(60) as i32) / 4;
-        (base - if day { 8 } else { 0 }).clamp(35, 99) as u32
+        self.air_at(0.).humidity_pct as u32
     }
     pub fn visibility(&self) -> Visibility {
+        self.air_at(0.).visibility
+    }
+    /// Approximate sea-level visibility distance in metres.
+    pub fn visibility_m(&self) -> u32 {
+        self.visibility().metres()
+    }
+
+    /// Humidity and visibility at the current minute and elevation.
+    pub fn air_at(&self, elevation_m: f64) -> AirConditions {
         let w = self.weather();
-        if w.fog {
+        let day = (600..1080).contains(&(self.s.clock.now % 1440));
+        let base = 78 - (w.wind_kmh.min(60) as i32) / 4 - if day { 8 } else { 0 };
+        let cooling = LAPSE * elevation_m.max(0.);
+        let humidity_pct = if w.fog || w.precip {
+            100.
+        } else {
+            // At fixed water content, cooling raises relative humidity until
+            // the air saturates. Near island temperatures, saturation vapour
+            // pressure changes by about seven percent per degree.
+            (f64::from(base) * (0.07 * cooling).exp()).min(100.) as f32
+        };
+        let visibility = if w.fog {
             Visibility::Fog
-        } else if w.precip && self.precip_kind(self.s.clock.now, 0.0) == Precip::Snow {
+        } else if w.precip && f64::from(w.celsius) - cooling <= SNOW_CELSIUS {
             Visibility::Poor
-        } else if w.precip {
+        } else if w.precip || humidity_pct >= 100. {
             Visibility::Haze
         } else {
             Visibility::Clear
-        }
-    }
-    /// Approximate visibility distance in metres.
-    pub fn visibility_m(&self) -> u32 {
-        match self.visibility() {
-            Visibility::Fog => 300,
-            Visibility::Poor => 800,
-            Visibility::Haze => 4_000,
-            Visibility::Clear => 20_000,
+        };
+        AirConditions {
+            humidity_pct,
+            visibility,
         }
     }
 }
@@ -142,6 +170,12 @@ fn precip_kind_follows_temperature() {
 fn frost_and_air_are_sane() {
     let sim = Sim::new(42, 15);
     assert!(sim.ground_frozen(5000.0));
+    let shore = sim.air_at(0.);
+    let summit = sim.air_at(1400.);
     assert!((35..=100).contains(&sim.humidity_pct()));
+    assert_eq!(shore.humidity_pct, sim.humidity_pct() as f32);
     assert!(sim.visibility_m() >= 300);
+    assert_eq!(shore.visibility.metres(), sim.visibility_m());
+    assert!(summit.humidity_pct >= shore.humidity_pct);
+    assert!(summit.visibility.metres() <= shore.visibility.metres());
 }

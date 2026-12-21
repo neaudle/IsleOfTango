@@ -1,5 +1,5 @@
-// World-space clouds (clouds.rs): a broken island deck and an orographic cap
-// on Needle Peak, from one density field that drifts downwind. The quad only
+// World-space clouds (clouds.rs): a broken island deck and terrain-following summit caps
+// from one density field that drifts downwind. The quad only
 // starts the ray: each pixel walks its own view ray through the cloud slab,
 // from the real camera position to the scene depth, so every pose sees the
 // same clouds in the same places. Presentation only.
@@ -16,8 +16,8 @@
 struct Clouds {
     // x base, y top (metres above the sea), z cover 0..1, w density per metre
     shape: vec4<f32>,
-    // xyz Needle Peak's summit, w cap strength 0..1
-    peak: vec4<f32>,
+    // x cap strength, y highest terrain sample, z height texture scale
+    cap: vec4<f32>,
     // xy drift offset (wrapped to PERIOD), zw downwind unit vector
     drift: vec4<f32>,
     // rgb sunlit colour, w ray steps
@@ -30,14 +30,15 @@ struct Clouds {
     bounds: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> clouds: Clouds;
+@group(#{MATERIAL_BIND_GROUP}) @binding(1) var terrain_height: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(2) var terrain_sampler: sampler;
 
 // Noise period in metres (clouds.rs PERIOD); every octave tiles on it.
 const PERIOD: f32 = 16384.0;
 const MAX_STEPS: i32 = 48;
 // Fades the field out this far inside its footprint.
 const EDGE: f32 = 3500.0;
-// The cap's reach round the summit, metres.
-const CAP_RADIUS: f32 = 1700.0;
+const CAP_HEADROOM: f32 = 320.0;
 
 fn hash(c: vec3<i32>) -> f32 {
     // WGSL needs the brackets: bitwise and arithmetic operators do not mix.
@@ -103,15 +104,16 @@ fn density(p: vec3<f32>) -> f32 {
     let inside = min(min(p.x - b.x, b.z - p.x), min(p.z - b.y, b.w - p.z));
     let edge = smoothstep(0.0, EDGE, inside);
     let layer = clamp((n - (1.0 - cover)) * 3.0, 0.0, 1.0) * profile * edge;
-    // The cap: sits on the summit, leans downwind, and comes down to the
-    // cloud base, which winter's cold air brings low.
-    let lee = clouds.peak.xz + clouds.drift.zw * (350.0 + 300.0 * clouds.peak.w);
-    let r = length(p.xz - lee) / CAP_RADIUS;
+    // Read the height upwind so the cloud trails over the far side of the ridge.
+    let cap_strength = clouds.cap.x;
+    let upwind = p.xz - clouds.drift.zw * (350.0 + 300.0 * cap_strength);
+    let uv = (upwind - b.xy) / (b.zw - b.xy);
+    let ground = textureSampleLevel(terrain_height, terrain_sampler, uv, 0.0).r * clouds.cap.z;
+    let lift = smoothstep(base - 100.0, base + 200.0, ground);
     let floor_y = base - 60.0;
-    let roof = clouds.peak.y + 320.0;
-    let tall = smoothstep(floor_y, floor_y + 160.0, p.y) * (1.0 - smoothstep(roof - 300.0, roof, p.y));
-    let reach = 1.0 - smoothstep(0.3 + 0.3 * n, 1.0, r);
-    let cap = clouds.peak.w * reach * tall * (0.45 + 0.8 * n);
+    let roof = ground + CAP_HEADROOM;
+    let tall = smoothstep(floor_y, floor_y + 160.0, p.y) * (1.0 - smoothstep(roof - 250.0, roof, p.y));
+    let cap = cap_strength * lift * tall * (0.45 + 0.8 * n) * edge;
     return clamp(max(layer, cap), 0.0, 1.0);
 }
 
@@ -133,8 +135,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         t_scene = dot(hit - origin, dir);
     }
 #endif
-    let low = min(clouds.shape.x, clouds.shape.x - 60.0) - 20.0;
-    let high = select(clouds.shape.y, max(clouds.shape.y, clouds.peak.y + 340.0), clouds.peak.w > 0.0);
+    let low = clouds.shape.x - 80.0;
+    let high = select(clouds.shape.y, max(clouds.shape.y, clouds.cap.y + CAP_HEADROOM), clouds.cap.x > 0.0);
     if abs(dir.y) < 1.0e-4 {
         discard;
     }

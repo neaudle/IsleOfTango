@@ -79,7 +79,7 @@ General flags:
   --force-snow               draw rain or snow as snow even when it is warm
   --force-wind KMH           draw the sea, surf, windsock and settlement grass for this wind speed
   --clouds off|low|high      world-space cloud quality (default low, the cheap fallback)
-  --clouds-report            print the cloud quality and mean frame time every 5 seconds
+  --clouds-report            print cloud height, air conditions and mean frame time every 5 seconds
   --plain                    no rain streaks; with --capture-resident also survey light and no labels
   --no-flora                 skip the generated shrub and grass patches
   --no-models                skip the scattered kit models (rocks, bushes, flowers)

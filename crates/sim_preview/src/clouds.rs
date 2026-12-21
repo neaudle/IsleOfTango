@@ -1,12 +1,6 @@
-//! Clouds that stay where the weather puts them: a cap that wraps Needle Peak
-//! and a broken deck over the whole island, both from one world-space density
-//! field that drifts downwind.
-//!
-//! The kernel publishes fog, rain and temperature; `sky` turns them into how
-//! much of the sky is cloud and how high its base sits. Clear hours draw no
-//! cloud at all. A wet or foggy hour caps the peak, more heavily in wind, and
-//! the cold of winter drops the base so the cap swallows most of the mountain,
-//! while a summer cap only hides the summit.
+//! A broken deck and summit caps share one world-space density field that
+//! drifts downwind. The kernel air column sets the deck's height and cover,
+//! and a coarse height texture lets high ground gather cloud from passing air.
 //!
 //! One flat quad under the cloud layer gives every pixel a fragment;
 //! `clouds.wgsl` walks the view ray through the cloud slab from the real
@@ -17,14 +11,16 @@
 //! steps and no light sample; `off` draws none. `--clouds-report` prints the
 //! mean frame time every five seconds so the cost can be compared.
 //! Presentation only: nothing here reaches the kernel.
-use crate::{Feed, View, scene::solar_elevation};
-use bevy::asset::embedded_asset;
+use crate::{Feed, View, bridge::AIR_HEIGHTS, scene::solar_elevation};
+use bevy::asset::{RenderAssetUsages, embedded_asset};
+use bevy::image::ImageSampler;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey, MaterialPlugin};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, CompareFunction, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+    AsBindGroup, CompareFunction, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+    TextureDimension, TextureFormat,
 };
 use bevy::shader::ShaderRef;
 
@@ -37,6 +33,8 @@ const FIELD_MAX: Vec2 = Vec2::new(32000., 9500.);
 const DRIFT_PER_WIND: f64 = 0.35;
 /// Optical depth per metre of full-density cloud.
 const DENSITY: f32 = 0.009;
+/// Highest elevation stored in the normalized height texture.
+const HEIGHT_SCALE: f32 = 2040.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
@@ -74,7 +72,7 @@ pub struct Sky {
     /// Cloud base and top, metres above the sea.
     pub base: f32,
     pub top: f32,
-    /// Strength of the cap on Needle Peak, 0 to 1.
+    /// Strength of cloud over high ground, 0 to 1.
     pub cap: f32,
 }
 impl Sky {
@@ -95,25 +93,73 @@ impl Sky {
     }
 }
 
-/// The sky for one hour of kernel weather. Moist air (fog or rain) is what
-/// makes cloud; wind wraps the peak harder, and cold air lowers the base.
-pub fn sky(w: &sim_core::Weather, rain: bool) -> Sky {
-    let wet = rain || w.precip;
-    if !wet && !w.fog {
-        return Sky::CLEAR;
+/// The height where the air column first gets humid enough to condense.
+fn condensation_height(air: &[sim_core::AirConditions; AIR_HEIGHTS.len()]) -> Option<f32> {
+    const CLOUD_HUMIDITY: f32 = 94.;
+    let mut previous = air[0].humidity_pct;
+    if previous >= CLOUD_HUMIDITY {
+        return Some(AIR_HEIGHTS[0]);
     }
+    for (i, sample) in air.iter().enumerate().skip(1) {
+        if sample.humidity_pct >= CLOUD_HUMIDITY {
+            let fraction = (CLOUD_HUMIDITY - previous) / (sample.humidity_pct - previous);
+            return Some(AIR_HEIGHTS[i - 1] + fraction * (AIR_HEIGHTS[i] - AIR_HEIGHTS[i - 1]));
+        }
+        previous = sample.humidity_pct;
+    }
+    None
+}
+
+fn sky(
+    w: &sim_core::Weather,
+    air: &[sim_core::AirConditions; AIR_HEIGHTS.len()],
+    rain: bool,
+) -> Sky {
+    let wet = rain || w.precip;
     let wind = (w.wind_kmh as f32 / 45.).clamp(0., 1.);
-    let base = (80. + 50. * w.celsius as f32).clamp(250., 1100.) - if w.fog { 90. } else { 0. };
-    let (cover, depth) = if wet {
-        (0.58 + 0.25 * wind, 1150.)
+    let visibility = air[0].visibility.metres();
+    let mid_slope = air[2]; // 500 m, inside the cap on the two lower summits.
+    // Forced rain uses the same visibility distance as rain in the kernel.
+    let visibility = if wet {
+        visibility.min(4_000)
     } else {
-        (0.34, 600.)
+        visibility
     };
+    // Snow on the slopes can thicken a rain deck even when the coast sees rain.
+    let snow_cover = if mid_slope.visibility == sim_core::Visibility::Poor {
+        0.04
+    } else {
+        0.
+    };
+    let (visibility_base, cover, depth, cap): (f32, f32, f32, f32) = match visibility {
+        0..=300 if !wet => (200., 0.34, 600., 0.65 + 0.35 * wind),
+        0..=300 => (200., 0.65 + 0.25 * wind, 1150., 0.75 + 0.25 * wind),
+        301..=800 => (280., 0.63 + 0.25 * wind, 1150., 0.7 + 0.3 * wind),
+        801..=4_000 => (
+            420.,
+            0.58 + 0.25 * wind + snow_cover,
+            1150.,
+            0.65 + 0.35 * wind,
+        ),
+        _ => {
+            let moisture = ((mid_slope.humidity_pct - 88.) / 12.).clamp(0., 1.);
+            (900., 0.46 * moisture, 620., 0.5 * moisture)
+        }
+    };
+    let condensation = if rain && !w.precip {
+        // The forced rain switch supplies a saturated column.
+        0.
+    } else if let Some(height) = condensation_height(air) {
+        height
+    } else {
+        return Sky::CLEAR;
+    };
+    let base = visibility_base.max(condensation);
     Sky {
         cover,
-        base: base.max(200.),
+        base,
         top: base + depth,
-        cap: 0.65 + 0.35 * wind,
+        cap,
     }
 }
 
@@ -148,9 +194,9 @@ pub struct CloudMaterial {
     /// Base, top, cover, density per metre.
     #[uniform(0)]
     pub shape: Vec4,
-    /// Summit x, y, z and cap strength.
+    /// Cap strength, highest terrain sample and height texture scale.
     #[uniform(0)]
-    pub peak: Vec4,
+    pub cap: Vec4,
     /// Drift offset x, z (wrapped) and the downwind unit vector.
     #[uniform(0)]
     pub drift: Vec4,
@@ -166,6 +212,9 @@ pub struct CloudMaterial {
     /// The field's footprint: min x, min z, max x, max z.
     #[uniform(0)]
     pub bounds: Vec4,
+    #[texture(1)]
+    #[sampler(2)]
+    pub terrain: Handle<Image>,
 }
 impl Material for CloudMaterial {
     fn fragment_shader() -> ShaderRef {
@@ -215,32 +264,62 @@ pub struct Clouds {
     material: Handle<CloudMaterial>,
     quality: Quality,
     report: bool,
-    /// Needle Peak's summit, if the island has it.
-    summit: Option<Vec3>,
+    highest: f32,
 }
 #[derive(Component)]
 pub struct CloudLayer;
+
+fn height_texture(ground: &sim_core::geography::ground::Ground) -> (Image, f32) {
+    const WIDTH: u32 = 256;
+    const HEIGHT: u32 = 128;
+    let mut pixels = Vec::with_capacity((WIDTH * HEIGHT) as usize);
+    for row in 0..HEIGHT {
+        for col in 0..WIDTH {
+            let uv = Vec2::new(
+                (col as f32 + 0.5) / WIDTH as f32,
+                (row as f32 + 0.5) / HEIGHT as f32,
+            );
+            let at = FIELD_MIN + uv * (FIELD_MAX - FIELD_MIN);
+            // The coarse cloud field needs only the regional terrain.
+            let y = ground.height(f64::from(at.x), f64::from(at.y)) as f32;
+            pixels.push((y / HEIGHT_SCALE * 255.).clamp(0., 255.).round() as u8);
+        }
+    }
+    let highest = f32::from(pixels.iter().copied().max().unwrap_or(0)) / 255. * HEIGHT_SCALE;
+    let mut image = Image::new(
+        Extent3d {
+            width: WIDTH,
+            height: HEIGHT,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::R8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::linear();
+    (image, highest)
+}
 
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<CloudMaterial>>,
 ) {
     let args: Vec<String> = std::env::args().collect();
     let quality = Quality::from_args(&args);
-    let summit = feed
-        .data
-        .landmarks
-        .iter()
-        .find(|m| m.name == "Needle Peak")
-        .map(|m| {
-            let y = crate::terrain::surface(&feed.ground, m.x, m.y).max(0.) as f32;
-            Vec3::new(m.x as f32, y, m.y as f32)
-        });
+    let (terrain, highest) = if quality == Quality::Off {
+        (Handle::default(), 0.)
+    } else {
+        let (image, highest) = height_texture(&feed.ground.kernel);
+        (images.add(image), highest)
+    };
     let material = materials.add(CloudMaterial {
         shape: Vec4::ZERO,
-        peak: Vec4::ZERO,
+        cap: Vec4::ZERO,
+        terrain,
         drift: Vec4::ZERO,
         lit: Vec4::ZERO,
         shade: Vec4::ZERO,
@@ -265,7 +344,7 @@ pub fn build(
         material,
         quality,
         report: args.iter().any(|a| a == "--clouds-report"),
-        summit,
+        highest,
     });
 }
 
@@ -295,7 +374,7 @@ pub fn drift(
     let f = &feed.view;
     let plain = std::env::args().any(|a| a == "--plain");
     let target = if view.atmosphere && !plain && clouds.quality != Quality::Off {
-        sky(&f.weather, crate::ambient::raining(f))
+        sky(&f.weather, &f.air, crate::ambient::raining(f))
     } else {
         Sky::CLEAR
     };
@@ -308,12 +387,15 @@ pub fn drift(
         shown.since += dt;
         if shown.since >= 5. && shown.frames > 0 {
             println!(
-                "clouds quality={:?} shown={} cover={:.2} cap={:.2} base={:.0} frame_ms={:.2}",
+                "clouds quality={:?} shown={} cover={:.2} cap={:.2} base={:.0} minute={} humidity={:.0} visibility_m={} frame_ms={:.2}",
                 clouds.quality,
                 now.shown(),
                 now.cover,
                 now.cap,
                 now.base,
+                f.minute,
+                f.air[0].humidity_pct,
+                f.air[0].visibility.metres(),
                 1000. * shown.seconds / shown.frames as f32,
             );
             shown.frames = 0;
@@ -350,7 +432,6 @@ pub fn drift(
     shown.drift = Some((target, display));
     let at = display;
     shown.minute = f.minute;
-    let peak = clouds.summit.unwrap_or(Vec3::new(9500., 1400., -2200.));
     // The slab's floor, as `clouds.wgsl` works it out: the cap's foot.
     tr.translation.y = now.base - 80.;
     let Some(m) = materials.get_mut(&clouds.material) else {
@@ -370,7 +451,7 @@ pub fn drift(
     let sunlit = sunlit.min(Vec3::splat(1.)) * if wet { 0.78 } else { 1. };
     let under = sunlit * if wet { 0.42 } else { 0.6 } + lin(mood.sky) * 0.12;
     m.shape = Vec4::new(now.base, now.top, now.cover, DENSITY);
-    m.peak = peak.extend(if clouds.summit.is_some() { now.cap } else { 0. });
+    m.cap = Vec4::new(now.cap, clouds.highest, HEIGHT_SCALE, 0.);
     m.drift = Vec4::new(at.x, at.y, downwind.x, downwind.y);
     m.lit = sunlit.extend(steps);
     m.shade = under.extend(octaves);
@@ -391,28 +472,64 @@ mod tests {
     }
 
     #[test]
-    fn clouds_clear_hours_draw_none_and_winter_caps_the_peak_lower() {
-        let clear = sky(&weather(15, 40, false, false), false);
+    fn visibility_lowers_cloud_onto_the_three_summits() {
+        use sim_core::{AirConditions, Visibility};
+
+        let column = |humidity_pct, visibility| {
+            [AirConditions {
+                humidity_pct,
+                visibility,
+            }; AIR_HEIGHTS.len()]
+        };
+        let dry = column(60., Visibility::Clear);
+        let rain = column(100., Visibility::Haze);
+        let snow = column(100., Visibility::Poor);
+        let fog = column(100., Visibility::Fog);
+        let clear = sky(&weather(15, 40, false, false), &dry, false);
         assert_eq!(clear, Sky::CLEAR);
         assert!(!clear.shown());
-        let winter = sky(&weather(6, 25, false, true), false);
-        let summer = sky(&weather(19, 25, false, true), false);
-        assert!(winter.shown() && summer.shown());
-        assert!(
-            winter.base + 300. < summer.base,
-            "winter base {} should sit well below summer's {}",
-            winter.base,
-            summer.base
-        );
-        // Needle Peak stands about 1430 m: summer cloud still reaches it.
-        assert!(summer.base < 1300. && summer.top > 1430.);
-        let fog = sky(&weather(10, 10, true, false), false);
-        assert!(fog.cover < winter.cover && fog.base < winter.top);
-        let calm = sky(&weather(10, 5, false, true), false);
-        let gale = sky(&weather(10, 70, false, true), false);
+
+        let wet = sky(&weather(19, 25, false, true), &rain, false);
+        assert_eq!(wet, sky(&weather(6, 25, false, true), &rain, false));
+        let low = sky(&weather(-3, 25, false, true), &snow, false);
+        let fog = sky(&weather(10, 25, true, false), &fog, false);
+        assert!(fog.base < low.base && low.base < wet.base);
+        assert!(fog.cover < wet.cover && wet.cover < low.cover);
+        let mut mountain_snow = rain;
+        mountain_snow[2..].fill(snow[0]);
+        let mixed = sky(&weather(2, 25, false, true), &mountain_snow, false);
+        assert_eq!(mixed.base, wet.base);
+        assert!(mixed.cover > wet.cover);
+
+        let mut humid = column(94., Visibility::Clear);
+        humid[0].humidity_pct = 75.;
+        humid[1].humidity_pct = 85.;
+        humid[2].humidity_pct = 90.;
+        assert_eq!(condensation_height(&humid), Some(750.));
+        let moist = sky(&weather(15, 10, false, false), &humid, false);
+        assert!(moist.base > wet.base && moist.cover > clear.cover);
+
+        let calm = sky(&weather(10, 5, false, true), &rain, false);
+        let gale = sky(&weather(10, 70, false, true), &rain, false);
         assert!(gale.cap > calm.cap && gale.cover > calm.cover);
-        // `--force-rain` clouds the sky the way real rain does.
-        assert!(sky(&weather(10, 20, false, false), true).shown());
+        assert!(sky(&weather(10, 20, false, false), &dry, true).shown());
+
+        let sim = sim_core::Sim::new(42, 15);
+        let ground = sim_core::geography::ground::Ground::new(42, &sim.state().data);
+        let (image, highest) = height_texture(&ground);
+        let size = image.texture_descriptor.size;
+        let pixels = image.data.as_ref().unwrap();
+        for summit in [
+            Vec2::new(-3000., -1800.),
+            Vec2::new(9500., -2200.),
+            Vec2::new(21000., -4600.),
+        ] {
+            let uv = (summit - FIELD_MIN) / (FIELD_MAX - FIELD_MIN);
+            let col = (uv.x * size.width as f32) as usize;
+            let row = (uv.y * size.height as f32) as usize;
+            let height = f32::from(pixels[row * size.width as usize + col]) / 255. * HEIGHT_SCALE;
+            assert!(height > wet.base && height <= highest, "{summit}: {height}");
+        }
     }
 
     #[test]

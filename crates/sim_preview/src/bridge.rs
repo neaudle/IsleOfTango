@@ -105,6 +105,9 @@ pub struct BayCargo {
     pub spare: bool,
 }
 
+/// Metres above sea level for each sample in the Preview air column.
+pub(crate) const AIR_HEIGHTS: [f32; 7] = [0., 250., 500., 750., 1000., 1250., 1500.];
+
 pub struct Frame {
     pub(crate) construction: Option<sim_core::ConstructionView>,
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
@@ -120,6 +123,7 @@ pub struct Frame {
     pub surfaces: Vec<sim_core::Surface>,
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
+    pub(crate) air: [sim_core::AirConditions; AIR_HEIGHTS.len()],
     pub gutter: Option<(usize, sim_core::Gutter)>,
     /// The followed house's door and roof in words, for its room panel.
     pub care: Option<(usize, Vec<(bool, String)>)>,
@@ -758,6 +762,7 @@ impl Frame {
                 .map(|j| s.sea(j))
                 .collect(),
             weather: s.weather(),
+            air: AIR_HEIGHTS.map(|height| s.air_at(f64::from(height))),
             gutter: s.gutter_room().map(|room| (room, s.upkeep(room).gutter)),
             care: s.care_room().map(|room| (room, s.care_lines(room))),
             freight: s.freight_fleet(),
