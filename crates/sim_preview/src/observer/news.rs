@@ -286,7 +286,6 @@ fn stories_for(
                 | "wastewater",
                 _,
             )
-            | ("resources", "landed catch" | "could not launch", _)
             | ("nature", "observed" | "missed sighting") => Highlights,
             (sim_core::target_range::OFFER, "finished") => Highlights,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
