@@ -1,5 +1,35 @@
 # Game integration triage
 
+## Batch `72ce51fec40f` after `09e3394d0e7d`
+
+The grounded-skiff choice and its Preview News scene, the night lights,
+the Cape lamp caption, roadside truck recovery, net handover and wear,
+and the durable tool recipe all passed at `72ce51f`.
+
+- The missed Market load now reaches the save after the empty counter
+  shift. Restoring that save fails with “invalid activity or belief
+  reference.” The restore error now identifies the resident and the
+  rejected part of their state. Keep the two saves, causal links and
+  order assertions in `supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order`.
+- The ordinary Bay week records Lin's bakery meal and a Market sale, with
+  no completed forge repair. A customer with an outstanding request
+  previously required one specific forge worker to be staffing the
+  counter. The candidate lets an available forge worker take the request
+  and keeps that worker responsible through return. Validate
+  `workshop::tests::bay_repair_counter_uses_steel_and_returns_the_same_knife`
+  and `production::tests::bay_specialty_shops_ordinary_week`.
+- The doctor month measured Reach peak hunger 509 and 175 unmet meals,
+  above the 80-meal settlement bound. The smaller month found 130 unmet
+  checks for resident 2, above the limit of fewer than 100. Use the
+  `sim_cli` hunger example with `42 30 15` for the smaller month and
+  the village roster for Reach. Compare the first long episodes against
+  the last green run and keep both month assertions.
+- The ordinary-month harbor proof also failed in this batch. The later
+  `e27f888` candidate captures repair decisions and their parent reports
+  before the event ring can drop them. Validate
+  `harbor_news::rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month`
+  with that change included.
+
 ## Reach road and hunger follow-up
 
 At `4fe339b`, the doctor month still reported peak hunger 738 and 494

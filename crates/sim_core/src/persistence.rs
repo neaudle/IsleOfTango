@@ -133,30 +133,46 @@ impl Sim {
                     .enumerate()
                     .position(|(k, x)| x.count > 0 && meal(k));
             }
+            if a.packed.is_some_and(|k| {
+                a.act != Eat || a.seat.is_some() || !meal(k) || a.inventory[k].count == 0
+            }) {
+                return Err(format!("invalid packed meal for resident {id}"));
+            }
             if a.room >= s.data.rooms.len()
-                || a.packed.is_some_and(|k| {
-                    a.act != Eat || a.seat.is_some() || !meal(k) || a.inventory[k].count == 0
-                })
                 || a.target >= s.data.rooms.len()
                 || !s.data.can_enter(id, a.room)
                 || !s.data.can_enter(id, a.target)
                 || (a.act == Travel && !s.data.travel_step(a.room, a.target, a.crossing))
-                || a.crowd_wait.is_some_and(|wait| {
-                    a.act != Wait
-                        || a.target != a.room
-                        || a.plan.is_none()
-                        || wait.next >= d.rooms.len()
-                        || wait.next == a.room
-                        || a.end > wait.until
-                })
-                || a.plan
-                    .as_ref()
-                    .is_some_and(|p| s.data.route_for(id, a.room, p.to).is_none())
-                || a.plan.as_ref().is_some_and(|p| {
-                    p.to >= s.data.rooms.len() || p.packed.is_some_and(|k| p.act != Eat || !meal(k))
-                })
-                || a.errand
-                    .is_some_and(|k| k >= s.data.errands.len() || a.act != Personal)
+            {
+                return Err(format!(
+                    "invalid location for resident {id}: {:?} from {} to {}",
+                    a.act, a.room, a.target
+                ));
+            }
+            if a.crowd_wait.is_some_and(|wait| {
+                a.act != Wait
+                    || a.target != a.room
+                    || a.plan.is_none()
+                    || wait.next >= d.rooms.len()
+                    || wait.next == a.room
+                    || a.end > wait.until
+            }) {
+                return Err(format!("invalid crowd wait for resident {id}"));
+            }
+            if let Some(plan) = &a.plan
+                && (plan.to >= s.data.rooms.len()
+                    || plan.packed.is_some_and(|k| plan.act != Eat || !meal(k))
+                    || s.data.route_for(id, a.room, plan.to).is_none()
+                    || plan.chore.is_some_and(|k| k >= s.data.chores.len())
+                    || plan.errand.is_some_and(|k| k >= s.data.errands.len()))
+            {
+                return Err(format!(
+                    "invalid plan for resident {id}: {:?} from {} to {}",
+                    plan.act, a.room, plan.to
+                ));
+            }
+            if a.errand
+                .is_some_and(|k| k >= s.data.errands.len() || a.act != Personal)
                 || a.errands.keys().any(|&k| k >= s.data.errands.len())
                 || a.chore_run
                     .is_some_and(|k| k >= s.data.chores.len() || a.act != Personal)
@@ -164,17 +180,11 @@ impl Sim {
                 || a.task
                     .as_ref()
                     .is_some_and(|t| t.chore >= s.data.chores.len() || t.room >= s.data.rooms.len())
-                || a.plan
-                    .as_ref()
-                    .is_some_and(|p| p.chore.is_some_and(|k| k >= s.data.chores.len()))
-                || a.plan
-                    .as_ref()
-                    .is_some_and(|p| p.errand.is_some_and(|k| k >= s.data.errands.len()))
                 || a.belief
                     .as_ref()
                     .is_some_and(|b| b.district >= s.data.settlements.len())
             {
-                return Err("invalid activity or belief reference".into());
+                return Err(format!("invalid errand, chore or belief for resident {id}"));
             }
             if a.harbor_account.is_some_and(|account| {
                 account.harbor >= s.data.rooms.len()

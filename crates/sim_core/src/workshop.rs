@@ -267,6 +267,30 @@ impl Sim {
         b.room == here || (here == doorstep && self.repair_inside(j))
     }
 
+    fn repair_contact(&self, customer: Id, ask: &RepairAsk) -> Id {
+        let preferred = ask.repairer;
+        let shop = self.s.data.people[preferred].job;
+        if ask.accepted.is_some() || self.s.data.rooms[shop].key != "bay-forge" {
+            return preferred;
+        }
+        // Anyone working the forge counter can take a new request. Once
+        // accepted, the customer returns to the worker holding the knife.
+        let available = |i| {
+            i != customer
+                && self.staffing_shop(i, shop)
+                && self.get(i).repair_job.is_none()
+                && self.can_hold(i, ask.thing)
+        };
+        if available(preferred) {
+            return preferred;
+        }
+        self.present[shop]
+            .iter()
+            .copied()
+            .find(|&i| available(i))
+            .unwrap_or(preferred)
+    }
+
     /// What the owner of a broken tool does about it next, if anything is
     /// due: the act, the room and the repairer. They speak to the repairer
     /// at once when the two can speak. Otherwise, in the repairer's working
@@ -280,7 +304,7 @@ impl Sim {
         if now < ask.next {
             return None;
         }
-        let j = ask.repairer;
+        let j = self.repair_contact(i, ask);
         let place = self.thing(ask.thing)?.place;
         match ask.accepted {
             // Still to be asked: the tool goes along in the owner's hands.
@@ -330,11 +354,12 @@ impl Sim {
         }
         let here = self.get(i).room;
         let now = self.s.clock.now;
-        let Some(ask) = self.get(i).repair_ask.clone() else {
+        let Some(mut ask) = self.get(i).repair_ask.clone() else {
             self.fail(i, "nothing left to have repaired");
             return true;
         };
-        if !self.repair_meeting(i, ask.repairer) {
+        let contact = self.repair_contact(i, &ask);
+        if !self.repair_meeting(i, contact) {
             // Nobody answered the door: another day.
             self.defer_repair(i, now + REPAIR_RETRY);
             self.start(i, Wait, here, 10);
@@ -343,6 +368,7 @@ impl Sim {
         if ask.accepted.is_some() {
             self.collect_repair(i, &ask);
         } else {
+            ask.repairer = contact;
             self.request_repair(i, &ask);
         }
         true
@@ -409,6 +435,7 @@ impl Sim {
             accepted: now,
         });
         if let Some(mine) = self.edit(i).repair_ask.as_mut() {
+            mine.repairer = j;
             mine.accepted = Some((request, now));
             mine.next = now + REPAIR_WAIT;
         }
@@ -1102,6 +1129,15 @@ mod tests {
         let doorstep = sim.s.data.rooms[forge].parent;
         crate::tests::relocate(&mut sim, j, forge);
         assert!(sim.repair_errand(i).is_none());
+
+        let other = sim
+            .active_residents()
+            .find(|p| p.id != j && p.job == forge && p.machine.is_none())
+            .unwrap()
+            .id;
+        crate::tests::relocate(&mut sim, other, forge);
+        sim.edit(other).act = Work;
+        assert_eq!(sim.repair_errand(i), Some((Personal, doorstep, other)));
 
         sim.edit(j).act = Work;
         assert_eq!(sim.repair_errand(i), Some((Personal, doorstep, j)));
