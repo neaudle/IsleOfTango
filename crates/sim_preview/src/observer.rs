@@ -1102,7 +1102,10 @@ mod tests {
     }
 
     #[test]
-    fn news_help_story_separates_then_from_now_and_tracks_the_live_helper() {
+    fn news_live_story_separates_then_from_now_and_tracks_the_live_resident() {
+        // Any Highlights story still under way will do: News no longer shows
+        // ordinary help exchanges, and a workshop repair request is never live
+        // because the asker waits instead of working alongside the repairer.
         let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
         let mut found = None;
         for minute in (360..3 * 1440).step_by(3) {
@@ -1113,34 +1116,38 @@ mod tests {
                 .into_iter()
                 .filter(|(section, _)| *section == news::Section::Highlights)
                 .map(|(_, e)| e)
-                .find(|e| {
-                    matches!(e.payload, sim_core::Payload::Exchange { aid: Some(_), .. })
-                        && news::angles(d, &frame, e).live
-                })
+                .find(|e| news::angles(d, &frame, e).live)
                 .cloned();
             if found.is_some() {
                 break;
             }
         }
-        let event = found.expect("a live shared favor in the first days at seed 42");
-        let sim_core::Payload::Exchange { aid: Some(aid), .. } = &event.payload else {
-            unreachable!()
-        };
+        let event = found.expect("a live Highlights story in the first days at seed 42");
         let d = sim.state().data.clone();
         let frame = Frame::read(&sim, 0);
         let live = news::angles(&d, &frame, &event);
-        assert_eq!(live.now, Some(aid.recipient));
+        let who = director::live_resident(&frame, &event).expect("a live story has a resident");
+        assert_eq!(live.now, Some(who));
         assert_eq!(live.then, Some(news::place(&event)));
-        let now = Shown::of(&d, &frame, &event, Angle::Now(aid.recipient));
+        let now = Shown::of(&d, &frame, &event, Angle::Now(who));
         let (title, _) = now.lines(&d, &frame);
         assert!(title.starts_with("Live · "), "{title}");
-        println!("live minute {}: {title}", frame.minute);
+        println!(
+            "live minute {} ({}/{}): {title}",
+            frame.minute, event.system, event.kind
+        );
 
-        // The help ends; the same choice now says it shows the present.
-        let mut minute = frame.minute;
+        // The action ends; the same choice now says it shows the present.
+        let start = frame.minute;
+        let mut minute = start;
         let (frame, after) = loop {
             minute += 3;
-            assert!(minute < event.time + 1440, "the favor never ended");
+            assert!(
+                minute < start + 2 * 1440,
+                "the {}/{} story never stopped being live",
+                event.system,
+                event.kind
+            );
             sim.advance(minute);
             let frame = Frame::read(&sim, 0);
             let after = news::angles(&d, &frame, &event);
@@ -1148,8 +1155,11 @@ mod tests {
                 break (frame, after);
             }
         };
-        assert_eq!(after.now, Some(aid.recipient));
-        assert_eq!(after.other, Some(aid.helper));
+        assert!(
+            after.now.is_some(),
+            "someone from the story is still on the island"
+        );
+        assert_ne!(after.other, after.now);
         let (title, lines) = now.lines(&d, &frame);
         println!("later minute {}: {title} / {lines:?}", frame.minute);
         assert!(title.starts_with(&format!("Now, {}", clock(frame.minute))));
