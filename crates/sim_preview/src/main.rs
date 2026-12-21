@@ -3393,7 +3393,7 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     {
         d.storm_bed_pose(bed, t, (a.end - a.start) as f64)
     } else if d.bed_location(i).is_some_and(|(room, _)| room == a.room) {
-        if d.people[i].born_at.is_some() {
+        if d.people[i].born_at.is_some() && a.act == Act::Sleep {
             d.bed_pose(i, Act::Sleep, 0.5, 360.)
         } else {
             d.bed_pose(i, a.act, t, (a.end - a.start) as f64)
@@ -3604,7 +3604,8 @@ fn animate(
             _ if relay || walking || settle.is_some() => (0.0, 0.0),
             _ if salvaging => (0., 0.),
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
-            _ if p_.born_at.is_some() => (-std::f32::consts::FRAC_PI_2, 0.72),
+            Act::Sleep if p_.born_at.is_some() => (-std::f32::consts::FRAC_PI_2, 0.72),
+            Act::Personal if p_.born_at.is_some() => (0.22 + 0.18 * (now * 2.).sin(), 0.),
             _ if a.family_care.is_some() => (0.2, 0.),
             Act::Sleep if guest_asleep => (-std::f32::consts::FRAC_PI_2, 0.26),
             Act::Sleep | Act::Wake if at_home_bed => (-std::f32::consts::FRAC_PI_2, 1.15),
@@ -3637,7 +3638,13 @@ fn animate(
             Vec3::ONE
         } else {
             Vec3::splat(cast::ground_scale(
-                base * if p_.born_at.is_some() { 0.45 } else { 1. },
+                base * if p_.ready_for_floor_play(feed.view.minute) {
+                    0.52
+                } else if p_.born_at.is_some() {
+                    0.45
+                } else {
+                    1.
+                },
                 v.span,
                 p_.machine.is_some(),
                 v.follow,

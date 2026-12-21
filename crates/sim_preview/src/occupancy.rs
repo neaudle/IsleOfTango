@@ -51,7 +51,11 @@ impl Claims {
             .iter()
             .filter(|&(&i, &(room, _))| {
                 d.people.get(i).is_none_or(|p| !p.is_active())
-                    || poses.get(i).is_none_or(|a| !stands(a) || a.room != room)
+                    || poses.get(i).is_none_or(|a| {
+                        !stands(a)
+                            || a.room != room
+                            || (d.people[i].born_at.is_some() && a.act == Act::Sleep)
+                    })
             })
             .map(|(&i, _)| i)
             .collect();
@@ -66,7 +70,7 @@ impl Claims {
         let mut arrivals: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
         for (i, a) in poses.iter().enumerate() {
             if d.people[i].is_active()
-                && d.people[i].born_at.is_none()
+                && (d.people[i].born_at.is_none() || a.act != Act::Sleep)
                 && stands(a)
                 && !self.held.contains_key(&i)
             {

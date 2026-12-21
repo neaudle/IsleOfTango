@@ -341,10 +341,20 @@ fn resident_family(ui: &mut egui::Ui, v: &mut View, feed: &Feed, id: usize) {
             at / 60 % 24,
             at % 60
         ));
+        ui.label(if person.ready_for_floor_play(feed.view.minute) {
+            "Infant · Naps and floor play"
+        } else {
+            "Newborn · Sleeps between care visits"
+        });
         ui.weak(&person.history);
     }
     if let Some(child) = feed.view.poses[id].family_care {
-        ui.label(format!("Caring for {} at home", data.people[child].name));
+        let action = if feed.view.poses[child].act == Act::Personal {
+            "Playing on the floor with"
+        } else {
+            "Caring for"
+        };
+        ui.label(format!("{action} {}", data.people[child].name));
     }
     let mut link = |label: &str, relative: usize| {
         ui.horizontal_wrapped(|ui| {
@@ -1966,9 +1976,19 @@ fn live_room_moments(
             continue;
         }
         if let Some(child) = pose.family_care {
-            moments.push((i, "is caring for", Some(child)));
+            let verb = if frame.poses[child].act == Act::Personal {
+                "is playing with"
+            } else {
+                "is caring for"
+            };
+            moments.push((i, verb, Some(child)));
         } else if person.born_at.is_some() {
-            moments.push((i, "is resting in bed", None));
+            let verb = match pose.act {
+                Act::Personal => "is playing on the floor",
+                Act::Rest => "is awake on the floor",
+                _ => "is resting in bed",
+            };
+            moments.push((i, verb, None));
         } else if let Some((_, peer)) = social_partner(frame, i) {
             if i < peer {
                 let verb = if pose.act == Act::Talk {

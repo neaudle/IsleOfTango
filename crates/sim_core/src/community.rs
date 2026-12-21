@@ -34,6 +34,12 @@ impl Sim {
             .collect();
         self.weather_moods(day, &organic);
         for &i in &organic {
+            if self.s.data.people[i]
+                .born_at
+                .is_some_and(|born| day == born / 1440 + crate::births::FIRST_PLAY_DAYS)
+            {
+                self.record_first_floor_play(i);
+            }
             if self.birthday_of(i) == day % 365 {
                 if let Some(born) = self.s.data.people[i].born_at {
                     self.s.data.people[i].age = ((day - born / 1440) / 365) as u32;
@@ -190,40 +196,16 @@ impl Sim {
     }
 
     pub(crate) fn neighbour_brings_a_meal(&mut self, ill: Id, event: u64) {
-        let town = self.s.data.district(self.s.data.people[ill].home);
-        let mut friends: Vec<(Id, i32)> = self
-            .get(ill)
-            .bonds
-            .iter()
-            .filter(|(j, b)| {
-                let j = **j;
-                b.trust >= 8
-                    && self.active_resident(j).is_some_and(|p| p.machine.is_none())
-                    && self.get(j).ill_until <= self.s.clock.now
-                    && self.s.data.district(self.s.data.people[j].home) == town
-            })
-            .map(|(j, b)| (*j, b.trust))
-            .collect();
-        friends.sort_by_key(|&(j, trust)| (-trust, j));
-        for (j, _) in friends {
-            let Some(item) = self.carried_meal(j) else {
-                // No meal to spare: a keepsake is a thing to hold on to in bed.
+        for j in self.meal_neighbours(ill) {
+            if self.carried_meal(j).is_none() {
                 if self.give_keepsake(j, ill, event) {
                     return;
                 }
                 continue;
-            };
-            // The portion a neighbour has set aside for their own meal is not theirs to give.
-            let reserved =
-                self.get(j).packed == Some(item) && self.get(j).inventory[item].count <= 1;
-            if reserved
-                || self.get(j).inventory[item].count == 0
-                || self.get(ill).inventory[item].count >= self.s.data.items[item].stack
-            {
-                continue;
             }
-            self.edit(j).inventory[item].count -= 1;
-            self.edit(ill).inventory[item].count += 1;
+            let Some(item) = self.transfer_spare_meal(j, ill) else {
+                continue;
+            };
             let meal = self.s.data.items[item].name.clone();
             let care = self.log(
                 j,
@@ -246,6 +228,52 @@ impl Sim {
             }
             return;
         }
+    }
+
+    fn meal_neighbours(&self, recipient: Id) -> Vec<Id> {
+        let home = self.s.data.people[recipient].home;
+        let town = self.s.data.district(home);
+        let mut friends: Vec<_> = self
+            .get(recipient)
+            .bonds
+            .iter()
+            .filter(|&(&j, b)| {
+                b.trust >= 8
+                    && self.active_resident(j).is_some_and(|p| p.machine.is_none())
+                    && self.get(j).ill_until <= self.s.clock.now
+                    && self.s.data.district(self.s.data.people[j].home) == town
+            })
+            .map(|(&j, b)| (j, b.trust))
+            .collect();
+        friends.sort_by_key(|&(j, trust)| (-trust, j));
+        friends.into_iter().map(|(j, _)| j).collect()
+    }
+
+    pub(super) fn share_neighbour_meal(&mut self, recipient: Id) -> Option<(Id, Id)> {
+        let home = self.s.data.people[recipient].home;
+        for j in self.meal_neighbours(recipient) {
+            if self.s.data.people[j].home != home
+                && let Some(item) = self.transfer_spare_meal(j, recipient)
+            {
+                return Some((j, item));
+            }
+        }
+        None
+    }
+
+    fn transfer_spare_meal(&mut self, giver: Id, recipient: Id) -> Option<Id> {
+        let item = self.carried_meal(giver)?;
+        // Leave the portion the giver has set aside for their own meal.
+        let count = self.get(giver).inventory[item].count;
+        if count == 0
+            || (self.get(giver).packed == Some(item) && count == 1)
+            || self.get(recipient).inventory[item].count >= self.s.data.items[item].stack
+        {
+            return None;
+        }
+        self.edit(giver).inventory[item].count -= 1;
+        self.edit(recipient).inventory[item].count += 1;
+        Some(item)
     }
 
     /// The ill rest at home: sleep, a meal and rest are all that are worth

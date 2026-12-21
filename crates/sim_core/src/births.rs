@@ -3,6 +3,7 @@
 use super::*;
 
 const DAY: Minute = 1440;
+pub(super) const FIRST_PLAY_DAYS: u64 = 30;
 const CARE_MINUTES: Minute = 30;
 const FAMILY_SEED: u64 = 0x4641_4d49_4c59;
 
@@ -53,7 +54,7 @@ impl State {
                     || person.family.caregivers.is_empty()
                     || self.data.bed(person.id).is_none()
                     || a.room != person.home
-                    || a.act != Sleep
+                    || !matches!(a.act, Sleep | Rest | Personal)
             }) || a.family_care.is_some_and(|(child, at)| {
                 at > now
                     || !self.data.people.get(child).is_some_and(|p| {
@@ -266,11 +267,20 @@ impl Sim {
             return false;
         }
         let now = self.s.clock.now;
-        let end = now + 360;
+        let hour = now % DAY / 60;
+        let awake =
+            self.s.data.people[i].ready_for_floor_play(now) && matches!(hour, 8..12 | 14..21);
+        // End at an hour boundary so naps and bedtime keep their place in the day.
+        let end = if self.s.data.people[i].ready_for_floor_play(now) {
+            (now / 60 + 1) * 60
+        } else {
+            now + 360
+        };
         self.s.clock.schedule(end, i);
         let a = self.edit(i);
         a.start = now;
         a.end = end;
+        a.act = if awake { Rest } else { Sleep };
         true
     }
 
@@ -302,6 +312,22 @@ impl Sim {
         let Some(child) = self.child_in_care(i) else {
             return false;
         };
+        if self.s.data.people[child].ready_for_floor_play(now) {
+            if now % DAY + CARE_MINUTES > 21 * 60
+                || self.get(child).act != Rest
+                || self.s.data.people[child]
+                    .family
+                    .caregivers
+                    .iter()
+                    .any(|&j| {
+                        self.get(j)
+                            .family_care
+                            .is_some_and(|(c, at)| c == child && at / DAY == now / DAY)
+                    })
+            {
+                return false;
+            }
+        }
         self.start_family_care(i, child, home);
         true
     }
@@ -310,12 +336,23 @@ impl Sim {
         let now = self.s.clock.now;
         self.start(caregiver, Rest, home, CARE_MINUTES);
         self.edit(caregiver).family_care = Some((child, now));
-        let detail = format!(
-            "{} stayed home to care for {}.",
-            self.name(caregiver),
-            self.name(child)
-        );
-        self.log(
+        let playing = self.s.data.people[child].ready_for_floor_play(now);
+        let detail = if playing {
+            self.start(child, Personal, home, CARE_MINUTES);
+            format!(
+                "{} put aside half an hour to play with {} on the floor at {}.",
+                self.name(caregiver),
+                self.name(child),
+                self.s.data.rooms[home].name
+            )
+        } else {
+            format!(
+                "{} stayed home to care for {}.",
+                self.name(caregiver),
+                self.name(child)
+            )
+        };
+        let event = self.log(
             caregiver,
             "family",
             "care",
@@ -324,6 +361,54 @@ impl Sim {
             Payload::FamilyCare,
             vec![],
         );
+        if playing
+            && self.meals_ready(home) == 0
+            && self.carried_meal(caregiver).is_none()
+            && let Some((neighbour, item)) = self.share_neighbour_meal(caregiver)
+        {
+            let detail = format!(
+                "{} gave {} a portion of {} while they cared for {} at {}.",
+                self.name(neighbour),
+                self.name(caregiver),
+                self.s.data.items[item].name,
+                self.name(child),
+                self.s.data.rooms[home].name
+            );
+            let help = self.log(
+                neighbour,
+                "family",
+                "shared supper",
+                Some(caregiver),
+                detail.clone(),
+                Payload::FamilyMeal { child, item },
+                vec![event],
+            );
+            for person in [neighbour, caregiver, child] {
+                self.remember(person, help, detail.clone());
+            }
+        }
+    }
+
+    pub(super) fn record_first_floor_play(&mut self, child: Id) {
+        let person = &self.s.data.people[child];
+        let caregivers = person.family.caregivers.clone();
+        let detail = format!(
+            "{} is ready for floor play at {} and now stays awake between naps.",
+            person.name, self.s.data.rooms[person.home].name
+        );
+        let event = self.log(
+            child,
+            "family",
+            "ready for floor play",
+            caregivers.first().copied(),
+            detail.clone(),
+            Payload::FamilyGrowth,
+            vec![],
+        );
+        self.remember(child, event, detail.clone());
+        for caregiver in caregivers {
+            self.remember(caregiver, event, detail.clone());
+        }
     }
 
     pub fn family_care(&self, i: Id) -> Option<Id> {
@@ -428,5 +513,20 @@ mod tests {
         sim.advance(later);
         assert_eq!(save(&restored), save(&sim));
         assert!(restored.audit().is_empty(), "{:?}", restored.audit());
+        let child = &sim.s.data.people[ISLAND];
+        let milestone = (welcomed / DAY + FIRST_PLAY_DAYS) * DAY;
+        assert!(!child.ready_for_floor_play(milestone - 1));
+        assert!(child.ready_for_floor_play(milestone));
+
+        // Exercise the new care interval without waiting a month for this fixture.
+        sim.s.clock.now = milestone + 18 * 60;
+        let previous_end = sim.get(ISLAND).end;
+        sim.s.clock.queue.remove(&(previous_end, ISLAND));
+        assert!(sim.continue_dependent_child(ISLAND));
+        assert_eq!(sim.get(ISLAND).act, Rest);
+        sim.start_family_care(first, ISLAND, home);
+        assert_eq!(sim.get(ISLAND).act, Personal);
+        assert_eq!(sim.get(ISLAND).end, sim.get(first).end);
+        assert_eq!(sim.family_care(first), Some(ISLAND));
     }
 }

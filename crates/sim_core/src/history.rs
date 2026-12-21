@@ -139,6 +139,8 @@ impl Mark {
             (_, "festival") => Mark::Festival,
             (_, "birthday") => Mark::Birthday,
             ("family", "birth") => Mark::Birth,
+            ("family", "ready for floor play") => Mark::First,
+            ("family", "shared supper") => Mark::Kindness,
             (_, "stranded") => Mark::Stranded,
             ("resources", "rough_seas") | ("weather", "heed") => Mark::Storm,
             ("vessel", "fault") | ("chore", "broken") | ("power", "outage") => Mark::Breakdown,

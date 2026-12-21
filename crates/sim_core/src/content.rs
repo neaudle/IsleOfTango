@@ -449,6 +449,11 @@ pub struct Person {
 }
 
 impl Person {
+    pub fn ready_for_floor_play(&self, now: Minute) -> bool {
+        self.born_at
+            .is_some_and(|born| now / 1440 >= born / 1440 + crate::births::FIRST_PLAY_DAYS)
+    }
+
     pub fn is_active(&self) -> bool {
         !self.inactive
     }

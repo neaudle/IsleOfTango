@@ -367,6 +367,8 @@ impl Stories {
             Payload::Decision(p) if second_thoughts(p) => e.id,
             Payload::Recovered { .. }
             | Payload::Birthday { .. }
+            | Payload::FamilyGrowth
+            | Payload::FamilyMeal { .. }
             | Payload::FamilyBirth { .. }
             | Payload::Season { .. }
             | Payload::Tale { .. } => e.id,
@@ -1346,6 +1348,9 @@ impl Stories {
                             clock(e.time)
                         ),
                     )
+                }
+                Payload::FamilyGrowth | Payload::FamilyMeal { .. } => {
+                    ("Household life", 8, format!("On day {day}, {}", e.detail))
                 }
                 Payload::FamilyBirth { .. } => {
                     ("New residents", 10, format!("On day {day}, {}", e.detail))

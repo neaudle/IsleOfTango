@@ -278,6 +278,25 @@ impl Follow {
             self.note(e, e.detail.clone(), false, other);
             return;
         }
+        let family_member = match e.payload {
+            Payload::FamilyGrowth => {
+                mine || sim.state().data.people[e.actor]
+                    .family
+                    .caregivers
+                    .contains(&me)
+            }
+            Payload::FamilyMeal { child, .. } => mine || e.peer == Some(me) || child == me,
+            _ => false,
+        };
+        if family_member {
+            self.note(
+                e,
+                e.detail.clone(),
+                false,
+                if mine { e.peer } else { Some(e.actor) },
+            );
+            return;
+        }
         if !mine && e.peer != Some(me) {
             return;
         }
@@ -727,13 +746,23 @@ impl Lives {
         for e in st.events.iter().skip(st.events.len() - held as usize) {
             self.began.get_or_insert(e.time);
             let peer = e.peer.filter(|p| *p != e.actor);
-            let other_parent = match e.payload {
+            let other_family_member = match e.payload {
                 Payload::FamilyBirth { parents } => {
                     parents.into_iter().find(|id| Some(*id) != peer)
                 }
+                Payload::FamilyGrowth => st.data.people[e.actor]
+                    .family
+                    .caregivers
+                    .iter()
+                    .copied()
+                    .find(|id| Some(*id) != peer),
+                Payload::FamilyMeal { child, .. } => Some(child),
                 _ => None,
             };
-            for who in [Some(e.actor), peer, other_parent].into_iter().flatten() {
+            for who in [Some(e.actor), peer, other_family_member]
+                .into_iter()
+                .flatten()
+            {
                 if who < st.data.people.len() {
                     self.lives
                         .entry(who)

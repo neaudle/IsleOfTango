@@ -650,6 +650,11 @@ pub enum Payload {
     FamilyBirth {
         parents: [Id; 2],
     },
+    FamilyGrowth,
+    FamilyMeal {
+        child: Id,
+        item: Id,
+    },
 }
 #[cfg(test)]
 pub(crate) struct EventCapture {

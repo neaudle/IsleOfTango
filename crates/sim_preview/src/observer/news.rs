@@ -159,7 +159,12 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         return format!("is caring for {} at home", d.people[child].name);
     }
     if d.people[who].born_at.is_some() {
-        return format!("is resting in bed at {}", d.rooms[pose.room].name);
+        let activity = match pose.act {
+            Act::Personal => "is playing on the floor",
+            Act::Rest => "is awake on the floor",
+            _ => "is resting in bed",
+        };
+        return format!("{activity} at {}", d.rooms[pose.room].name);
     }
     if let Some(exercise) = pose.exercise {
         return match exercise {
