@@ -439,7 +439,14 @@ impl Frame {
                     e.system == "potluck"
                         && matches!(
                             e.kind.as_str(),
-                            "invited" | "served" | "postponed" | "interrupted" | "returned favor"
+                            "invited"
+                                | "served"
+                                | "postponed"
+                                | "interrupted"
+                                | "returned favor"
+                                | "called on"
+                                | "asked to co-host"
+                                | "counter short"
                         )
                 })
                 .take(8)

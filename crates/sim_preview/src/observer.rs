@@ -1233,7 +1233,10 @@ pub fn ui(
                             );
                         }
                         if e.system == "potluck"
-                            && e.kind == "returned favor"
+                            && matches!(
+                                e.kind.as_str(),
+                                "returned favor" | "called on" | "asked to co-host" | "counter short"
+                            )
                             && ui.small_button("Trace the supper in the Log").clicked()
                         {
                             navigation::go(

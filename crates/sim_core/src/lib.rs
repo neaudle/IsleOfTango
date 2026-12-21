@@ -378,6 +378,7 @@ impl Sim {
                 self.collect_wash_rain(day);
                 self.storm_day(day + 1);
                 self.refresh_supplies(day + 1);
+                self.settle_cookout_draw(day + 1);
                 self.settle_skills();
                 self.chase_loans();
                 self.write_orders();
@@ -449,6 +450,9 @@ impl Sim {
             batch.retain(|&i| !self.keep_birthday(i));
             if !self.s.potluck.favors.is_empty() {
                 batch.retain(|&i| !self.return_potluck_favor(i));
+            }
+            if self.s.potluck.follow_up_due() {
+                batch.retain(|&i| !self.follow_cookout(i));
             }
             batch.retain(|&i| !self.work_surge(i));
             batch.retain(|&i| !self.continue_air_response(i));

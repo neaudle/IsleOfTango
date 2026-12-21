@@ -51,8 +51,15 @@ pub(super) fn place(event: &Event) -> usize {
         Payload::Haul { destination, .. } if event.system == "construction" => destination,
         Payload::BoatAssist { water, .. } if event.kind != "home" => water,
         // A feast cookout is told where it is kept: the Hall yard, or the
-        // café it moved into.
-        Payload::Potluck { venue, .. } if event.kind != "returned favor" => venue,
+        // café it moved into. A favor or next-day call is told where it happened.
+        Payload::Potluck { venue, .. }
+            if !matches!(
+                event.kind.as_str(),
+                "returned favor" | "called on" | "asked to co-host"
+            ) =>
+        {
+            venue
+        }
         // A birthday supper is told at its table; a gift shown later, at home.
         Payload::BirthdayParty { venue, .. } => venue,
         _ => event.room,
@@ -277,6 +284,9 @@ fn stories_for(
                 "invited" | "served" | "postponed" => 0,
                 "interrupted" => 1,
                 "returned favor" => 2,
+                // The day after a feast: the host's visit and the co-op's short counter.
+                "called on" | "asked to co-host" => 3,
+                "counter short" => 4,
                 _ => continue,
             };
             if !cookouts.insert((e.time / 1440, step)) {
