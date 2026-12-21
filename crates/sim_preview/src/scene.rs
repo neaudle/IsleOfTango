@@ -1084,7 +1084,7 @@ pub fn setup(
         let (w, l) = (r.width as f32, r.depth as f32);
         let h = interior::wall_height(d, j);
         let duplex = d.rooms.iter().any(|o| o.parent == j && o.z > r.z);
-        let role = Role::of(r);
+        let role = Role::of(d, j);
         let (paint, roof) = role.finishes(j);
         let trim = TRIM;
         let mut put =

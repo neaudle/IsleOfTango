@@ -67,7 +67,7 @@ pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
             at: rotation * Vec3::Z * (depth as f32 * 0.5),
             rotation,
             length: length as f32,
-            role: Role::of(r),
+            role: Role::of(d, j),
             authored_window: false,
             door: (i == 0 && gap > 0.).then_some((r.door_x as f32, gap)),
         }
@@ -173,7 +173,7 @@ impl Blocks {
 pub(crate) const FLOOR: f32 = 0.19;
 
 pub fn home_door(d: &Content, j: usize) -> bool {
-    Role::of(&d.rooms[j]) == Role::Home && door_width(d, j) == 3.
+    Role::of(d, j) == Role::Home && door_width(d, j) == 3.
 }
 
 /// Unbroken dark decking under staggered courses. Only the loft leaves
@@ -284,7 +284,7 @@ pub fn build(
             }
             entity.id()
         };
-        let paint = Role::of(r).finishes(j).0;
+        let paint = Role::of(d, j).finishes(j).0;
         let open = open_station(d, j);
         let mut windows = Vec::new();
         for mut wall in walls(d, j).into_iter().filter(|_| !open) {
@@ -403,7 +403,7 @@ fn interior_closed_rooms_have_a_floor_and_four_capped_walls() {
         let j = part.room;
         counts[j][part.wall as usize] += 1;
         if part.wall {
-            assert!(uses(LIMEWASH) && uses(WALL_CAP) && uses(Role::of(&d.rooms[j]).finishes(j).0));
+            assert!(uses(LIMEWASH) && uses(WALL_CAP) && uses(Role::of(d, j).finishes(j).0));
             assert!(
                 children.is_some(),
                 "missing window lights on {}",

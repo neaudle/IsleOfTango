@@ -1,6 +1,6 @@
 //! Room-local exterior dimensions shared by the walls, roof and smoke.
 use crate::style::{PAINT, SLATE};
-use sim_core::Room;
+use sim_core::{Content, Id, Room};
 
 pub const TRIM: u32 = 0xece4d2;
 
@@ -13,15 +13,15 @@ pub enum Role {
 }
 
 impl Role {
-    pub fn of(r: &Room) -> Self {
-        match r.key.as_str() {
+    pub fn of(d: &Content, room: Id) -> Self {
+        match d.rooms[room].key.as_str() {
             "reach-workshop" | "bay-forge" | "bay-kelp-shed" | "kitt-boatshed"
             | "kitt-smokehouse" | "kitt-wash-house" | "alder-grader-shed" => Self::Workshop,
             "reach-cafe" | "reach-co-op-shop" | "reach-cooperative" | "bay-market"
             | "bay-bakery" | "light-store" | "kitt-store" | "alder-pantry" | "alder-kitchen" => {
                 Self::Shop
             }
-            _ if !r.beds.is_empty() => Self::Home,
+            _ if d.is_home(room) => Self::Home,
             _ => Self::Other,
         }
     }
@@ -69,7 +69,7 @@ impl Role {
     pub fn porch(self, room: &Room) -> (f32, f32) {
         match self {
             Self::Home if room.key == "alder-sill-house" => (7., 2.8),
-            Self::Home if room.town == "kittiwake" && room.beds.len() >= 4 => (9., 2.8),
+            Self::Home if room.key == "kitt-cottage-north" => (9., 2.8),
             Self::Shop => (13., 3.2),
             Self::Workshop => (7., 2.8),
             _ => (4.2, 1.9),
@@ -94,7 +94,7 @@ fn street_entrances_follow_the_walk_and_ridges_clear_the_eaves() {
     ] {
         let j = d.rooms.iter().position(|r| r.key == key).unwrap();
         let r = &d.rooms[j];
-        assert_eq!(Role::of(r), role);
+        assert_eq!(Role::of(d, j), role);
         let actual_rise = role.rise(r);
         assert!(
             (actual_rise - rise).abs() < 0.01,

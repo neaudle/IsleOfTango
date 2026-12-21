@@ -217,7 +217,7 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
 /// Whether the act is done standing at a fixed place in an indoor room.
 fn at_station(d: &Content, a: &Pose) -> bool {
     let r = &d.rooms[a.room];
-    if r.outdoor || r.building == "outside" || !r.beds.is_empty() {
+    if r.outdoor || r.building == "outside" || d.is_home(a.room) {
         return false;
     }
     match a.act {
@@ -751,16 +751,13 @@ pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visi
 
 /// Eating at a counter seat the kernel assigned, or at the household table.
 pub fn at_table(d: &Content, a: &Pose) -> bool {
-    a.seat.is_some()
-        || a.potluck_place.is_some()
-        || (a.act == Act::Eat && !d.rooms[a.room].beds.is_empty())
+    a.seat.is_some() || a.potluck_place.is_some() || (a.act == Act::Eat && d.is_home(a.room))
 }
 
 /// Whether the resident is at home doing something done sitting at the
 /// household table: a seated pastime, or a meal eaten at home.
 fn seated_pastime(d: &Content, a: &Pose) -> bool {
-    let r = &d.rooms[a.room];
-    !r.beds.is_empty()
+    d.is_home(a.room)
         && match a.act {
             Act::Eat => true,
             // A keepsake is shown sitting down at the table.

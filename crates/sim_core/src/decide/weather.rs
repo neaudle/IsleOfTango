@@ -86,7 +86,7 @@ impl Bias for Foreboding {
             if !cold && sim.s.data.district(o.to) != cx.local {
                 d -= 10 * sp.severity;
             }
-            if o.to == cx.home && matches!(o.act, Rest | Sleep | Eat) {
+            if sim.s.data.household_room(o.to) == cx.home && matches!(o.act, Rest | Sleep | Eat) {
                 d += 4 * sp.severity;
             }
             if !out && matches!(o.act, Talk | Assist) {

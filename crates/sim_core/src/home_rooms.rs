@@ -61,6 +61,27 @@ impl Content {
             .collect()
     }
 
+    /// Bedrooms take priority over beds in the hall.
+    pub(super) fn home_bed_rooms(&self, home: Id) -> impl Iterator<Item = Id> + '_ {
+        self.rooms
+            .iter()
+            .enumerate()
+            .filter(move |(room, r)| {
+                !r.beds.is_empty()
+                    && self.household_room(*room) == home
+                    && self.room_use(*room) == RoomUse::Bedroom
+            })
+            .map(|(room, _)| room)
+            .chain(std::iter::once(home).filter(|&room| !self.rooms[room].beds.is_empty()))
+    }
+
+    /// Whether this room is the main room of a home with sleeping places.
+    pub fn is_home(&self, room: Id) -> bool {
+        self.rooms[room].rule() == Entry::Household
+            && self.household_room(room) == room
+            && (!self.rooms[room].beds.is_empty() || self.home_bed_rooms(room).next().is_some())
+    }
+
     /// The part of an inner room's name after its hall's: "west bedroom".
     pub fn inner_room_name(&self, room: Id) -> &str {
         let name = self.rooms[room].name.as_str();
@@ -374,6 +395,54 @@ mod tests {
         assert_eq!(
             d.inner_room_name(room(d, "kitt-cottage-north-west-bedroom")),
             "west bedroom"
+        );
+    }
+
+    #[test]
+    fn north_cottage_walks_to_separate_beds_at_night() {
+        let mut sim = Sim::new(42, ISLAND);
+        let d = &sim.s.data;
+        let hall = room(d, "kitt-cottage-north");
+        let household = sim.household(hall);
+        let beds: BTreeMap<_, _> = household
+            .iter()
+            .map(|&i| (i, d.bed_location(i).expect("a household bed")))
+            .collect();
+        assert_eq!(beds.len(), 4);
+        assert_eq!(beds.values().collect::<BTreeSet<_>>().len(), 4);
+        assert!(beds.values().all(|&(room, _)| {
+            d.household_room(room) == hall && d.room_use(room) == RoomUse::Bedroom
+        }));
+
+        let mut crossed = BTreeSet::new();
+        let mut slept = BTreeSet::new();
+        for minute in 1..=3 * 1440 {
+            sim.advance(minute);
+            for (&i, &(bedroom, _)) in &beds {
+                let a = sim.get(i);
+                if a.act == Travel
+                    && a.room == hall
+                    && a.target == bedroom
+                    && a.plan.as_ref().is_some_and(|p| p.act == Sleep)
+                {
+                    crossed.insert(i);
+                }
+                if a.act == Sleep {
+                    assert_eq!(a.room, bedroom, "resident {i} at minute {minute}");
+                    if crossed.contains(&i) && !(6..22).contains(&(minute % 1440 / 60)) {
+                        slept.insert(i);
+                    }
+                }
+            }
+            if slept.len() == household.len() {
+                sim.check();
+                return;
+            }
+        }
+        assert_eq!(
+            slept.len(),
+            household.len(),
+            "slept {slept:?}, crossed {crossed:?}"
         );
     }
 

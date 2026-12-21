@@ -176,6 +176,7 @@ SCENES = {
     # The same home as `house`, close enough (span under 45) that the preview
     # hides the roof, so the furniture inside shows.
     "home-interior": (42, 5100, ["--capture-building", "home", "3", "30", "0.7"], "town.png"),
+    "north-cottage-bedrooms": (42, 1560, ["--capture-room", "kitt-cottage-north"], "room.png"),
     "shopfront": (42, 5100, ["--capture-building", "cafe", "0", "26", "1.2"], "town.png"),
     "resident": (42, 5100, ["--capture-resident", "0", "--close"], "resident.png"),
     "resident-trip": (42, 5251, ["--capture-resident", "26"], "resident.png"),

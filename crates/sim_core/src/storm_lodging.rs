@@ -79,7 +79,7 @@ impl Sim {
                     && room != home
                     && d.district(room) == local
                     && d.rooms[room].rule() == Entry::Household
-                    && !d.rooms[room].beds.is_empty()
+                    && d.is_home(room)
                     && !self.front_room_lost(room)
                     && !self.door_stuck(room)
             })
@@ -131,14 +131,18 @@ impl Sim {
         })
     }
 
-    pub(super) fn prepare_storm_sleep(&mut self, i: Id, plan: &mut Plan) {
-        let home = self.s.data.people[i].home;
+    pub(super) fn home_sleep_room(&self, i: Id) -> Id {
+        let d = &self.s.data;
+        d.bed_location(i).map_or(d.people[i].home, |(room, _)| room)
+    }
+
+    pub(super) fn prepare_sleep(&mut self, i: Id, plan: &mut Plan) {
         let bed = self.storm_lodging_offer(i);
         let old = self.get(i).storm_lodging;
         if old.is_none_or(|bed| bed.room != self.get(i).room) || bed.is_some() {
             self.edit(i).storm_lodging = bed;
         }
-        plan.to = bed.map_or(home, |bed| bed.room);
+        plan.to = bed.map_or_else(|| self.home_sleep_room(i), |bed| bed.room);
         if let Some(why) = &mut plan.why {
             why.room_choice = bed.map(|bed| self.storm_sleep_reason(bed));
         }
@@ -209,7 +213,7 @@ impl Content {
         (a.storm_lodging.is_none() || bed.is_some())
             && (self.can_enter(i, a.room) || guest_at(a.room))
             && (self.can_enter(i, a.target) || guest_at(a.target))
-            && (a.act != Sleep || a.room == home || guest_at(a.room))
+            && (a.act != Sleep || self.household_room(a.room) == home || guest_at(a.room))
     }
 }
 

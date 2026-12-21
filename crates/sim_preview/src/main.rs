@@ -2427,7 +2427,7 @@ fn capture(
         town = vec![head.x, head.z - 7., 42.];
     }
     // `--capture-building KIND N SPAN` frames the Nth ground-floor room whose
-    // building name contains KIND ("home" = a room with beds, "any" = all).
+    // building name contains KIND ("home" = household halls, "any" = all).
     let pick: Vec<String> = args
         .iter()
         .skip_while(|s| *s != "--capture-building")
@@ -2440,12 +2440,14 @@ fn capture(
             .data
             .rooms
             .iter()
-            .filter(|r| r.building != "outside" && r.z == 0.)
-            .filter(|r| match kind.as_str() {
-                "home" => !r.beds.is_empty(),
+            .enumerate()
+            .filter(|(_, r)| r.building != "outside" && r.z == 0.)
+            .filter(|(j, r)| match kind.as_str() {
+                "home" => feed.data.is_home(*j),
                 "any" => true,
                 k => r.building.contains(k) || r.key.contains(k),
             })
+            .map(|(_, room)| room)
             .collect();
         if let (Some(r), Ok(span)) = (
             homes.get(n.parse::<usize>().unwrap_or(0) % homes.len().max(1)),
@@ -2914,7 +2916,7 @@ mod tests {
         for key in ["reach-red", "reach-workshop"] {
             let j = data.rooms.iter().position(|r| r.key == key).unwrap();
             let r = &data.rooms[j];
-            let ridge = interior::wall_height(data, j) + exterior::Role::of(r).rise(r);
+            let ridge = interior::wall_height(data, j) + exterior::Role::of(data, j).rise(r);
             points.extend([
                 center(r),
                 world(data.door(j).unwrap()),
@@ -3363,10 +3365,14 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         .filter(|bed| a.act == Act::Sleep && bed.room == a.room)
     {
         d.storm_bed_pose(bed, t, (a.end - a.start) as f64)
-    } else if d.people[i].born_at.is_some() {
-        d.bed_pose(i, Act::Sleep, 0.5, 360.)
+    } else if d.bed_location(i).is_some_and(|(room, _)| room == a.room) {
+        if d.people[i].born_at.is_some() {
+            d.bed_pose(i, Act::Sleep, 0.5, 360.)
+        } else {
+            d.bed_pose(i, a.act, t, (a.end - a.start) as f64)
+        }
     } else {
-        d.bed_pose(i, a.act, t, (a.end - a.start) as f64)
+        None
     };
     if let Some((point, h, walking)) = bed {
         return (world(point), Some(h), walking);
@@ -3530,8 +3536,9 @@ fn animate(
         };
         let guest_asleep =
             a.act == Act::Sleep && a.storm_lodging.is_some_and(|bed| bed.room == a.room);
+        let at_home_bed = d.bed_location(i).is_some_and(|(room, _)| room == a.room);
         let yaw = if !walking
-            && (guest_asleep || matches!(a.act, Act::Wake | Act::Sleep) && d.bed(i).is_some())
+            && (guest_asleep || matches!(a.act, Act::Wake | Act::Sleep) && at_home_bed)
         {
             d.yaw(a.room) as f32
         } else if let Some(child) = a.family_care {
@@ -3571,7 +3578,7 @@ fn animate(
             _ if p_.born_at.is_some() => (-std::f32::consts::FRAC_PI_2, 0.72),
             _ if a.family_care.is_some() => (0.2, 0.),
             Act::Sleep if guest_asleep => (-std::f32::consts::FRAC_PI_2, 0.26),
-            Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
+            Act::Sleep | Act::Wake if at_home_bed => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),
             Act::Work if activity::cafe_server(d, a) => (0., 0.),

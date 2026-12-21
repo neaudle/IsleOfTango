@@ -34,7 +34,7 @@ impl Provider for Body {
         }
         let bedtime = cx.bedtime;
         let bed = sim.storm_lodging_offer(cx.i);
-        let sleep_room = bed.map_or(p.home, |bed| bed.room);
+        let sleep_room = bed.map_or_else(|| sim.home_sleep_room(cx.i), |bed| bed.room);
         let sleep = out.add(
             Need::Sleep,
             Sleep,

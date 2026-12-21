@@ -78,9 +78,10 @@ pub fn build(
 /// Where one piece sits in the house's own frame (front wall at +Z), its
 /// rotation and size, and whether it belongs to the roof (and so hides with
 /// the roof cutaway). `side` is the half of the house away from the door.
-pub fn piece(r: &sim_core::Room, wall: f32, k: usize) -> (Vec3, Quat, Vec3, bool) {
+fn piece(d: &sim_core::Content, room: usize, wall: f32, k: usize) -> (Vec3, Quat, Vec3, bool) {
+    let r = &d.rooms[room];
     let (w, l) = (r.width as f32, r.depth as f32);
-    let role = Role::of(r);
+    let role = Role::of(d, room);
     let angle = role.pitch(r);
     let ridge = wall + role.rise(r);
     let slope = (l / 2. + 0.48) / angle.cos();
@@ -125,7 +126,7 @@ pub fn show(
             continue;
         };
         let r = &d.rooms[room];
-        let (at, rot, size, roof) = piece(r, interior::wall_height(d, room), p.k);
+        let (at, rot, size, roof) = piece(d, room, interior::wall_height(d, room), p.k);
         let inspecting = framed.is_some_and(|j| d.rooms[j].building == r.building);
         if roof && roof_hidden(false, false, true, view.roofs, inspecting, view.span) {
             vis.set_if_neq(Visibility::Hidden);
@@ -175,12 +176,12 @@ fn the_gap_sits_on_the_front_slope_and_the_boards_in_the_yard() {
     let j = d.rooms.iter().position(|r| r.key == "reach-red").unwrap();
     let r = &d.rooms[j];
     let wall = interior::wall_height(d, j);
-    let (gap, _, size, roof) = piece(r, wall, 0);
+    let (gap, _, size, roof) = piece(d, j, wall, 0);
     assert!(roof && gap.y > wall && gap.z > 0. && size.x > 1.);
     // The gap is on the half of the house away from the door.
     assert!(gap.x * r.door_x as f32 <= 0.);
     for k in RAFTERS + 1..PER_HOUSE {
-        let (board, _, _, roof) = piece(r, wall, k);
+        let (board, _, _, roof) = piece(d, j, wall, k);
         assert!(!roof && board.y < 0.3 && board.z > r.depth as f32 / 2.);
     }
 }

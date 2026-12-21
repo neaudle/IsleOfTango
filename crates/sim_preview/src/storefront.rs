@@ -61,7 +61,8 @@ fn open(d: &Content, frame: &Frame) -> Vec<bool> {
     let mut open: Vec<_> = d
         .rooms
         .iter()
-        .map(|r| trade(Role::of(r)) && busy.contains(r.building.as_str()))
+        .enumerate()
+        .map(|(j, r)| trade(Role::of(d, j)) && busy.contains(r.building.as_str()))
         .collect();
     for &(room, serving) in &frame.specialty_shops {
         open[room] = serving;
@@ -431,8 +432,8 @@ fn trades_open_by_day_and_shut_by_night() {
         let frame = Frame::read(&sim, 0);
         let d = &sim.state().data;
         let open = open(d, &frame);
-        for (j, r) in d.rooms.iter().enumerate() {
-            if !trade(Role::of(r)) {
+        for j in 0..d.rooms.len() {
+            if !trade(Role::of(d, j)) {
                 continue;
             }
             if open[j] {

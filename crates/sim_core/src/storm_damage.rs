@@ -74,9 +74,7 @@ impl Sim {
             .filter(|&j| {
                 let r = &d.rooms[j];
                 !r.outdoor
-                    && !r.beds.is_empty()
-                    && r.rule() == Entry::Household
-                    && d.household_room(j) == j
+                    && d.is_home(j)
                     && !d.rooms.iter().any(|o| o.parent == j && o.z > r.z)
                     && !self.household(j).is_empty()
             })

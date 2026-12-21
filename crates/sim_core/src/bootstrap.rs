@@ -65,6 +65,7 @@ impl Sim {
             efficacy[domain] += 260;
             interest[domain] += 500;
         }
+        let room = data.bed_location(i).map_or(p.home, |(room, _)| room);
         Agent {
             storm_lodging: None,
             swim: None,
@@ -122,11 +123,11 @@ impl Sim {
             packed: None,
             partner: None,
             started_talk: false,
-            room: p.home,
+            room,
             act: Wake,
             start: 0,
             end,
-            target: p.home,
+            target: room,
             crossing: None,
             activity_reason: None,
             family_care: None,

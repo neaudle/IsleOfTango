@@ -193,7 +193,7 @@ pub fn rain(
         .map(|(j, r)| {
             let inverse = facing(d, j).inverse();
             let half = Vec2::new(r.width as f32, r.depth as f32) / 2.;
-            let (width, depth) = Role::of(r).porch(r);
+            let (width, depth) = Role::of(d, j).porch(r);
             let porch = Vec3::new(r.door_x as f32, 0., half.y + depth / 2.);
             let porch_half = Vec2::new(width, depth) / 2.;
             let cutaway = view.cut

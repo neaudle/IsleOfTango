@@ -690,7 +690,7 @@ impl Sim {
 
     pub(super) fn run_activity_plan(&mut self, i: Id, mut plan: Plan) {
         if plan.act == Sleep {
-            self.prepare_storm_sleep(i, &mut plan);
+            self.prepare_sleep(i, &mut plan);
         } else if self
             .get(i)
             .storm_lodging

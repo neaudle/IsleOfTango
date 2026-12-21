@@ -9,6 +9,7 @@ depth = 7.0
 portal = "door"
 door_x = 0.0
 private = true
+beds = [[-2.0, -1.75], [2.0, -1.75]]
 x = 17578.54
 y = 9219.18
 z = 0.0
