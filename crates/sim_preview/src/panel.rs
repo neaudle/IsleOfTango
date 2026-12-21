@@ -2401,6 +2401,9 @@ if f.focus.0 != i {
 if let Some(history) = winter_trade_history(d, f, i) {
     ui.label(history);
 }
+if f.focus_gutter_waiting_for_thaw {
+    ui.label("The gutter is still blocked. Deep snow makes it unsafe to set up the ladder.");
+}
 let a = &f.focus.1;
 let pos = location(feed, i);
 let left = a.end.saturating_sub(f.minute);

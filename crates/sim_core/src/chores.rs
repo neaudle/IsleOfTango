@@ -235,7 +235,12 @@ impl Sim {
             {
                 self.edit(i).task = None;
             }
-            return self.fail_chore(i, k, "someone else is handling the gutter", None);
+            let reason = if self.gutter_waiting_for_thaw(i) {
+                "deep snow makes it unsafe to set up the ladder"
+            } else {
+                "someone else is handling the gutter"
+            };
+            return self.fail_chore(i, k, reason, None);
         }
         if crate::building_care::is_care(&chore.kind)
             && (!self.care_wanted(i, &chore.kind) || self.care_site(&chore.kind) != Some(here))

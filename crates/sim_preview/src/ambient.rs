@@ -17,6 +17,8 @@ use bevy::{
 
 const DROPS: usize = 700;
 const GUTTER_DROPS: usize = 12;
+const GUTTER_PUDDLE: usize = DROPS + GUTTER_DROPS;
+const GUTTER_LEAF_CLUMPS: usize = 5;
 
 #[derive(Component)]
 pub struct Drop(usize);
@@ -53,11 +55,14 @@ pub fn build(
         drop: rain.clone(),
         level: 0.,
     });
-    for k in 0..=DROPS + GUTTER_DROPS {
+    let leaves = materials.add(Color::srgb(0.27, 0.17, 0.08));
+    for k in 0..=GUTTER_PUDDLE + GUTTER_LEAF_CLUMPS {
         commands.spawn((
             Drop(k),
             Mesh3d(cube.clone()),
-            MeshMaterial3d(if k == DROPS + GUTTER_DROPS {
+            MeshMaterial3d(if k > GUTTER_PUDDLE {
+                leaves.clone()
+            } else if k == GUTTER_PUDDLE {
                 materials.add(Color::srgba(0.14, 0.20, 0.25, 0.72))
             } else {
                 rain.clone()
@@ -120,7 +125,17 @@ pub fn rain(
         let r = &d.rooms[room];
         let front = r.depth as f32 / 2.;
         let k = *k - DROPS;
-        let (local, scale) = if k == GUTTER_DROPS {
+        let (local, scale) = if *k > GUTTER_PUDDLE {
+            if !state.blocked() {
+                continue;
+            }
+            let clump = (*k - GUTTER_PUDDLE - 1) as f32;
+            let eave = crate::interior::wall_height(d, room);
+            (
+                Vec3::new(r.door_x as f32 + (clump - 2.) * 0.48, eave, front + 0.45),
+                Vec3::new(0.55, 0.21 + 0.04 * clump, 0.35),
+            )
+        } else if *k == GUTTER_PUDDLE {
             if !state.damp_entry() {
                 continue;
             }

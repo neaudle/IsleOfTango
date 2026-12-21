@@ -2,6 +2,9 @@
 
 use super::*;
 
+// A ladder needs firm footing at the door before anyone can reach the gutter.
+const GUTTER_LADDER_SNOW_CM: f64 = 4.5;
+
 impl Sim {
     pub fn gutter_room(&self) -> Option<Id> {
         // Older saves embed their original chore catalog.
@@ -58,22 +61,36 @@ impl Sim {
             return;
         }
         let weather = self.weather();
-        if !weather.precip || weather.celsius <= 1 {
+        let rain = weather.precip && weather.celsius > 1;
+        if !rain && !self.gutter_ladder_snowed_in(room) {
             return;
         }
+        let detail = if rain {
+            "reported rain spilling over the door at Kelp"
+        } else {
+            "noticed the blocked gutter at Kelp while snow covered the doorstep"
+        };
         let report = self.log(
             i,
             "maintenance",
             "gutter reported",
             None,
-            format!(
-                "{} reported rain spilling over the door at Kelp.",
-                person.name
-            ),
+            format!("{} {detail}.", person.name),
             Payload::GutterReport,
             vec![],
         );
         self.s.upkeep.entry(room).or_default().gutter.report = Some(report);
+    }
+
+    /// Waiting gutter work at this resident's home during deep snow.
+    pub fn gutter_waiting_for_thaw(&self, i: Id) -> bool {
+        let home = self.s.data.people[i].home;
+        let gutter = self.upkeep(home).gutter;
+        gutter.blocked() && gutter.report.is_some() && self.gutter_ladder_snowed_in(home)
+    }
+
+    pub(super) fn gutter_ladder_snowed_in(&self, room: Id) -> bool {
+        self.snow_cm(self.s.data.rooms[room].z) >= GUTTER_LADDER_SNOW_CM
     }
 
     pub(super) fn can_clear_gutter(&self, i: Id, room: Id) -> bool {
@@ -89,6 +106,7 @@ impl Sim {
                         .chore_run
                         .is_some_and(|chore| self.s.data.chores[chore].kind == "clear-gutter")
             })
+            && !self.gutter_ladder_snowed_in(room)
     }
 }
 
@@ -158,4 +176,44 @@ fn blocked_gutter_reports_once_and_clears_after_resuming_work() {
     assert!(resumed.weather().precip);
     assert!(!resumed.upkeep(room).gutter.blocked());
     assert_eq!(resumed.upkeep(room).gutter.report, None);
+}
+
+#[test]
+fn deep_snow_defers_the_ordinary_kelp_gutter_chore() {
+    let mut sim = Sim::new(26, ISLAND);
+    let room = sim.gutter_room().unwrap();
+    let resident = sim.household(room)[0];
+    sim.edit(resident).room = room;
+    sim.edit(resident).hunger = 0;
+    sim.edit(resident).fatigue = 0;
+    let chore = sim
+        .s
+        .data
+        .chores
+        .iter()
+        .position(|c| c.kind == "clear-gutter")
+        .unwrap();
+    sim.s.upkeep.entry(room).or_default().gutter.debris = 2;
+
+    // Both arms use the same chore window and the same household. Only
+    // the weather seed differs, and neither arm injects snow.
+    sim.s.clock.now = 1440 + 19 * 60;
+    sim.notice_gutter(resident);
+    assert!(sim.gutter_waiting_for_thaw(resident));
+    assert!(
+        !sim.chore_offers(resident)
+            .iter()
+            .any(|offer| offer.chore == chore)
+    );
+    assert!(sim.upkeep(room).gutter.blocked());
+
+    sim.s.seed = 0;
+    let thin_snow = sim.snow_cm(sim.s.data.rooms[room].z);
+    assert!(thin_snow > 0.0 && thin_snow < GUTTER_LADDER_SNOW_CM);
+    assert!(!sim.gutter_waiting_for_thaw(resident));
+    assert!(
+        sim.chore_offers(resident)
+            .iter()
+            .any(|offer| offer.chore == chore)
+    );
 }

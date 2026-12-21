@@ -181,6 +181,7 @@ pub struct Frame {
     pub boat_assists: Vec<sim_core::BoatAssist>,
     pub workshop_news: Option<sim_core::Moment>,
     pub focus: (Id, Agent),
+    pub focus_gutter_waiting_for_thaw: bool,
     pub why: Option<String>,
     pub needs: [(&'static str, i32); 7],
     pub storm: Option<String>,
@@ -920,6 +921,7 @@ impl Frame {
                 .cloned()
                 .collect(),
             focus: (selected, s.get(selected).clone()),
+            focus_gutter_waiting_for_thaw: s.gutter_waiting_for_thaw(selected),
             why: s.why(selected),
             needs: {
                 let n = s.needs(selected);
