@@ -173,6 +173,7 @@ pub struct Frame {
     /// Today's birthday supper: whose it is, its table, who came and who missed it.
     pub birthday: Option<sim_core::BirthdayTable>,
     pub workshop_drills: Vec<sim_core::ThingRecord>,
+    pub carried_sledges: Vec<sim_core::ThingRecord>,
     pub cart_workpieces: Vec<sim_core::ThingRecord>,
     pub cart_freight: Option<sim_core::CartFreight>,
     pub cart_shortage: Option<&'static str>,
@@ -769,6 +770,22 @@ impl Frame {
                 }
             }
         }
+        let sledge_item = s.state().data.item_id("hand-sledge");
+        let carried_sledges: Vec<_> = s
+            .things()
+            .iter()
+            .filter(|thing| {
+                sledge_item.is_some()
+                    && thing.item == sledge_item
+                    && matches!(thing.place, sim_core::Place::Carried(_))
+            })
+            .cloned()
+            .collect();
+        for sledge in &carried_sledges {
+            if let sim_core::Place::Carried(person) = sledge.place {
+                poses[person].hand_object = Some(sledge.serial);
+            }
+        }
         let mut service_availability = Vec::new();
         for (id, room) in s.state().data.rooms.iter().enumerate() {
             if matches!(
@@ -855,6 +872,7 @@ impl Frame {
             potluck_fire: s.potluck_fire(),
             birthday: s.birthday_table(),
             workshop_drills,
+            carried_sledges,
             cart_workpieces,
             cart_freight,
             cart_shortage: s.cart_assembly_shortage(),
@@ -909,16 +927,20 @@ impl Frame {
                 .state()
                 .history
                 .objects
-                .values()
-                .flatten()
-                .filter(|m| {
-                    matches!(
+                .iter()
+                .flat_map(|(&serial, moments)| moments.iter().map(move |m| (serial, m)))
+                .filter_map(|(serial, m)| {
+                    (matches!(
                         m.what.as_str(),
                         "sledge-refit/handoff"
                             | "sledge-refit/resume"
                             | "sledge-refit/fit"
                             | "sledge-refit/deliver"
-                    )
+                    ) || (m.what == "tool-checkout/return"
+                        && sledge_item.is_some()
+                        && s.thing(serial)
+                            .is_some_and(|thing| thing.item == sledge_item)))
+                    .then_some(m)
                 })
                 .max_by_key(|m| m.event)
                 .filter(|m| {

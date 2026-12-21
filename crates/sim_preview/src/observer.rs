@@ -834,15 +834,20 @@ pub fn ui(
                 }
                     if let Some(moment) = &f.workshop_news
                         && matches!(watch.news_filter, None | Some(Section::Highlights))
-                        && !f.events.iter().any(|e| e.id == moment.event)
+                        && (moment.what == "tool-checkout/return"
+                            || !f.events.iter().any(|e| e.id == moment.event))
                     {
                         ui.label(format!(
                             "{}   ·   {}",
                             story_time(moment.time, f.minute),
                             d.rooms[moment.room].name
                         ));
-                        ui.label(&moment.detail);
-                        // An older delivery, kept after the log rolled over.
+                        ui.label(
+                            egui::RichText::new(&moment.detail)
+                                .size(15.)
+                                .color(egui::Color32::from_rgb(255, 208, 114)),
+                        );
+                        // Keep the workshop story navigable after the log rolls over.
                         let older = sim_core::Event {
                             actor: moment.actor,
                             peer: moment.peer,
@@ -857,8 +862,9 @@ pub fn ui(
                             detail: String::new(),
                             payload: sim_core::Payload::Failure,
                         };
-                        if let Some(angle) = angle_buttons(ui, d, f, &older) {
-                            show_news_story(v, &feed, &mut watch, &older, angle);
+                        let event = f.events.iter().find(|e| e.id == moment.event).unwrap_or(&older);
+                        if let Some(angle) = angle_buttons(ui, d, f, event) {
+                            show_news_story(v, &feed, &mut watch, event, angle);
                         }
                         ui.separator();
                     }
@@ -879,6 +885,10 @@ pub fn ui(
                     for (section, e) in news::filter_stories(&f.events, watch.news_filter, |event| {
                         sim_preview::incidents::salt_owns_event(f.missed_freight.as_ref(), event)
                             || power.as_ref().is_some_and(|p| p.owns(event))
+                            || (matches!(watch.news_filter, None | Some(Section::Highlights))
+                                && f.workshop_news.as_ref().is_some_and(|moment| {
+                                    moment.what == "tool-checkout/return" && moment.event == event.id
+                                }))
                     }) {
                         if previous != Some(section) {
                             if previous.is_some() {

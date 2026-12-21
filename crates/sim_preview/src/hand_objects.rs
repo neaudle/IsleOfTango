@@ -15,6 +15,7 @@ use crate::{
 #[derive(Resource)]
 pub struct RegistryModels {
     drill: Vec<PropPart>,
+    sledge: Vec<PropPart>,
     deck: Vec<PropPart>,
     wheelset: Vec<PropPart>,
     cart: Vec<PropPart>,
@@ -77,6 +78,11 @@ pub fn build(
             Transform::from_translation(at.into()).with_scale(size.into()),
         )
     };
+    // The grip sits below the balance point so the steel head reads above the fist.
+    let sledge = vec![
+        box_part(0xb4814d, [0., 0.12, 0.], [0.08, 0.88, 0.08]),
+        box_part(0x555c60, [0., 0.54, 0.], [0.18, 0.17, 0.36]),
+    ];
     let mut deck = Vec::new();
     for x in [-0.42, -0.14, 0.14, 0.42] {
         deck.push(box_part(0xc79154, [x, 0.33, 0.], [0.25, 0.14, 1.18]));
@@ -103,6 +109,7 @@ pub fn build(
 
     commands.insert_resource(RegistryModels {
         drill: parts,
+        sledge,
         deck,
         wheelset,
         cart,
@@ -128,6 +135,7 @@ pub fn update(
         .workshop_drills
         .iter()
         .chain(&feed.view.cart_workpieces)
+        .chain(&feed.view.carried_sledges)
         .collect();
     let rendered: HashMap<_, _> = objects
         .iter()
@@ -147,6 +155,7 @@ pub fn update(
     for (index, record) in records.iter().enumerate() {
         let key = record.item.map(|item| data.items[item].key.as_str());
         let model = match key {
+            Some("hand-sledge") => &models.sledge,
             Some("cart-deck") => &models.deck,
             Some("cart-wheelset") => &models.wheelset,
             Some("hand-cart") => &models.cart,
@@ -194,10 +203,11 @@ pub fn update(
                     Some((socket, grip)) => (
                         Some(socket),
                         Some(
-                            Transform::from_rotation(Quat::from_rotation_x(grip.pitch(now)))
-                                .with_translation(
-                                    Vec3::Y * if deck_with_wheels { 0.4 } else { 0. },
-                                ),
+                            Transform::from_rotation(Quat::from_rotation_x(
+                                grip.pitch(now)
+                                    + if key == Some("hand-sledge") { 0.45 } else { 0. },
+                            ))
+                            .with_translation(Vec3::Y * if deck_with_wheels { 0.4 } else { 0. }),
                         ),
                     ),
                     None => (None, None),

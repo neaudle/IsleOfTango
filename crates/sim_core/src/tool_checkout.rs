@@ -305,11 +305,15 @@ impl Sim {
         let detail = if trip.cut > 0 {
             format!(
                 "{me} put the {name} {place} after cutting {} kg of {resource_name} \
-                 at {} and set down {carried} kg of it for the store ({worn} uses worn, {uses} left).",
+                 at {}. Delivered {carried} kg of {resource_name} to the store \
+                 ({worn} uses worn, {uses} left).",
                 trip.cut, self.s.data.rooms[trip.field].name,
             )
         } else {
-            format!("{me} put the {name} {place} unused ({uses} uses left).")
+            format!(
+                "{me} put the {name} {place} unused. Delivered 0 kg of {resource_name} \
+                 ({worn} uses worn, {uses} left)."
+            )
         };
         self.log(
             i,
