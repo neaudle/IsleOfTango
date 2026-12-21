@@ -1,5 +1,29 @@
 # Game integration triage
 
+## Reach road and hunger follow-up
+
+At `4fe339b`, the doctor month still reported peak hunger 738 and 494
+unmet meals in Reach. In the 15-resident month, resident 0 ended 224
+activities above the hunger threshold. The layout change removes Tern
+Lane and turns Tern's doorway toward the existing harbor road. A geometry
+probe estimates 18.0 m from Tern to the road and 14.7 m from Buoy. The
+Rust layout probe reached its time limit during compilation.
+
+Run these exact tests in Validation on the pushed layout:
+
+| Crate | Target | Test |
+| --- | --- | --- |
+| sim_core | lib | `layout::tests::homes_line_streets` |
+| sim_doctor | evaluation | `a_month_of_autonomous_simulation_stays_inside_its_measured_bounds` |
+| sim_core | lib | `tests::month` |
+
+If Reach still goes hungry, keep the new layout as the control. In
+separate Validation runs, undo one change from `248ea1c` at a time:
+queued-turn replacement in `actions.rs` and `chores.rs`, the sea-room
+channel in `outposts.rs`, and the listener activity filter in
+`harbor_news.rs`. Compare Reach peak hunger and unmet meals with the
+control and keep the existing assertions.
+
 ## Batch `1e70e05371a5` (exact-commit rerun after the 59bc8ba repairs)
 
 702 passed and 13 failed. `room_move` and `lost_and_found` passed again.
