@@ -61,6 +61,42 @@ impl Sim {
             && self.advance_grow_demo(|sim| sim.stores_of(home, salad) > portions)
     }
 
+    /// Stop with the keeper working at the ripe bed, before stock moves.
+    pub fn hydroponic_demo_tending(&mut self) -> bool {
+        let Some(bed) = self.s.beds.first() else {
+            return false;
+        };
+        let (keeper, room) = (bed.keeper, bed.room);
+        self.assign_chore(keeper, "tend-the-grow-bed")
+            && self.advance_grow_demo(|sim| {
+                let agent = sim.get(keeper);
+                agent.room == room
+                    && agent.task.as_ref().is_some_and(|task| {
+                        sim.s.data.chores[task.chore].key == "tend-the-grow-bed"
+                    })
+            })
+    }
+
+    /// Eat through the same home meal action as the fixture test.
+    pub fn hydroponic_demo_dinner(&mut self) -> bool {
+        if !self.hydroponic_demo_harvest(true) {
+            return false;
+        }
+        let keeper = self.s.beds[0].keeper;
+        let home = self.s.data.people[keeper].home;
+        let Some(salad) = self.s.data.item_id("green-salad") else {
+            return false;
+        };
+        let last = self.s.stats.events;
+        self.assign_home_meal(keeper, salad);
+        self.advance_grow_demo(|sim| {
+            sim.s.events.iter().rev().take_while(|e| e.id > last).any(|e| {
+                e.actor == keeper && e.room == home && e.system == "items" && e.kind == "use"
+                    && matches!(e.payload, Payload::Item { item, used: true, .. } if item == salad)
+            })
+        })
+    }
+
     fn advance_grow_demo(&mut self, done: impl Fn(&Self) -> bool) -> bool {
         let limit = self.s.clock.now + 30 * 60;
         while self.s.clock.now < limit {

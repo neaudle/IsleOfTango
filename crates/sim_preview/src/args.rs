@@ -91,7 +91,7 @@ General flags:
   --construction MOMENT     Hall yard (unloading, frame, open, rain, ready, missing-sailcloth)
   --cart-assembly STOCK      Reach cart order (ready, missing-wheelset, freight,
                              freight-missing-wheelset, freight-cancelled, habit, or habit-control)
-  --hydroponics STAGE       Visit the salad bed (sown, seedlings, leafing, mature, ready, low-oxygen, cut, salad)
+  --hydroponics STAGE       Visit the salad bed (sown, seedlings, leafing, mature, ready, low-oxygen, tending, cut, salad, dinner)
   --capture-hydroponics STAGE   Capture the same view (target/room.png)
   --reach-power BRANCH       Reach shifts (supplied, outage, with-part, without-part)
   --service-availability STAGE  compare the bakery and ferry (control, interrupted)

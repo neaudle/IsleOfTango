@@ -2378,7 +2378,10 @@ fn capture(
     let field_shot = arg_after(&args, "--capture-field-game").is_some();
     let table_shot = arg_after(&args, "--capture-table-game").is_some();
     let hydro_capture = arg_after(&args, "--capture-hydroponics").is_some();
-    let hydro_room = (hydro_capture || arg_after(&args, "--hydroponics").is_some())
+    let hydro_shot =
+        arg_after(&args, "--capture-hydroponics").or_else(|| arg_after(&args, "--hydroponics"));
+    let hydro_room = hydro_shot
+        .is_some()
         .then(|| feed.view.beds.first())
         .flatten();
     let room = arg_after(&args, "--capture-room")
@@ -2532,7 +2535,12 @@ fn capture(
             if let Some(bed) = hydro_room {
                 v.selected = bed.keeper;
                 let _ = feed.input.try_send(Cmd::Select(bed.keeper));
-                v.aim = hydroponics::position(&feed, bed).lerp(center(&feed.data.rooms[j]), 0.5);
+                let target = if matches!(hydro_shot, Some("cut" | "salad" | "dinner")) {
+                    hydroponics::table_position(&feed, j)
+                } else {
+                    hydroponics::position(&feed, bed)
+                };
+                v.aim = target.lerp(center(&feed.data.rooms[j]), 0.5);
             }
             if field_shot {
                 v.aim = field_game::pitch(&feed.data, j);

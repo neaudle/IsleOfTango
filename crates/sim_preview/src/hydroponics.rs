@@ -3,38 +3,50 @@
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::{
-    Sim,
+    ChoreStage, Payload, Sim,
     greenhouse::{COMPARE_AFTER_SOWING, Crop, CropStage},
 };
 
 use crate::{Feed, View, scene};
 
 pub fn feed(seed: u64, shot: &str) -> Option<Feed> {
+    let sim = preset(seed, shot)?;
+    let state = sim.state();
+    let bed = &state.beds[0];
+    let keeper = &state.data.people[bed.keeper];
+    let home = &state.data.rooms[keeper.home];
+    let minute = state.clock.now;
+    let stock = BedFrame::read(&sim);
+    println!(
+        "Hydroponics {shot}, seed {seed}, minute {minute}: {} at {} ({}), {} greens, {} salad portions",
+        keeper.name, home.name, home.key, stock[0].yield_item, stock[0].portions
+    );
+    for (at, event) in &stock[0].trail {
+        println!("  minute {at}: {event}");
+    }
+    Some(Feed::from_sim(seed, sim, minute))
+}
+
+fn preset(seed: u64, shot: &str) -> Option<Sim> {
     let mut sim = Sim::hydroponic_scene(seed, shot == "low-oxygen")?;
     let after = match shot {
         "sown" => 30,
         "seedlings" => 180,
         "leafing" => 450,
         "mature" => 660,
-        "ready" | "low-oxygen" | "cut" | "salad" => COMPARE_AFTER_SOWING,
+        "ready" | "low-oxygen" | "tending" | "cut" | "salad" | "dinner" => COMPARE_AFTER_SOWING,
         _ => return None,
     };
     let sown_at = sim.state().beds.first()?.since;
     sim.advance(sown_at + after);
-    if matches!(shot, "cut" | "salad") && !sim.hydroponic_demo_harvest(shot == "salad") {
-        return None;
-    }
-    let state = sim.state();
-    let bed = &state.beds[0];
-    let minute = state.clock.now;
-    println!(
-        "Hydroponics {shot}: {} at {}, seed {seed}, sown minute {sown_at}, viewed minute {minute}, {}, {} cuts",
-        state.data.people[bed.keeper].name,
-        state.data.rooms[bed.room].name,
-        bed.stage().label(bed.profile),
-        bed.harvests
-    );
-    Some(Feed::from_sim(seed, sim, minute))
+    let reached = match shot {
+        "tending" => sim.hydroponic_demo_tending(),
+        "cut" => sim.hydroponic_demo_harvest(false),
+        "salad" => sim.hydroponic_demo_harvest(true),
+        "dinner" => sim.hydroponic_demo_dinner(),
+        _ => true,
+    };
+    reached.then_some(sim)
 }
 
 pub struct BedFrame {
@@ -48,7 +60,7 @@ pub struct BedFrame {
     yield_item: usize,
     portions: usize,
     low_oxygen: bool,
-    last_tending: Option<String>,
+    trail: Vec<(u64, String)>,
 }
 
 impl BedFrame {
@@ -73,16 +85,84 @@ impl BedFrame {
                         .item_id("green-salad")
                         .map_or(0, |item| sim.stores_of(home, item)),
                     low_oxygen: bed.conditions.oxygen < 25,
-                    last_tending: state
-                        .events
-                        .iter()
-                        .rev()
-                        .find(|event| {
-                            event.system == "greenhouse"
-                                && event.room == bed.room
-                                && event.detail.contains(&bed.name)
-                        })
-                        .map(|event| event.detail.clone()),
+                    trail: {
+                        let salad = state.data.item_id("green-salad");
+                        let mut cut = false;
+                        let mut trail = Vec::new();
+                        for event in &state.events {
+                            let at_bed = event.room == bed.room && event.actor == bed.keeper;
+                            let at_home = event.room == home
+                                && state
+                                    .data
+                                    .people
+                                    .get(event.actor)
+                                    .is_some_and(|p| p.home == home);
+                            let include = match event.payload {
+                                Payload::Chore { chore, stage, .. } => {
+                                    let key = state.data.chores[chore].key.as_str();
+                                    (at_bed
+                                        && key == "tend-the-grow-bed"
+                                        && matches!(stage, ChoreStage::Begun | ChoreStage::Resumed))
+                                        || (cut
+                                            && at_home
+                                            && key == "toss-a-green-salad"
+                                            && matches!(
+                                                stage,
+                                                ChoreStage::Begun | ChoreStage::Done
+                                            ))
+                                }
+                                Payload::Item {
+                                    item,
+                                    container: Some(store),
+                                    quantity,
+                                    used: false,
+                                } if cut
+                                    && at_home
+                                    && Some(item) == salad
+                                    && event.kind == "take"
+                                    && Some(store) == sim.larder(home) =>
+                                {
+                                    trail.push((
+                                        event.time,
+                                        format!(
+                                            "{} took {quantity} salad portion from the {}",
+                                            state.data.people[event.actor].name,
+                                            state.data.containers[store].name
+                                        ),
+                                    ));
+                                    false
+                                }
+                                Payload::Item {
+                                    item, used: true, ..
+                                } if cut
+                                    && at_home
+                                    && Some(item) == salad
+                                    && event.kind == "use" =>
+                                {
+                                    trail.push((
+                                        event.time,
+                                        format!(
+                                            "{} ate a green salad at home",
+                                            state.data.people[event.actor].name
+                                        ),
+                                    ));
+                                    false
+                                }
+                                _ => {
+                                    let tended = at_bed
+                                        && event.system == "greenhouse"
+                                        && event.detail.contains(&bed.name);
+                                    cut |= tended && event.kind == "harvested";
+                                    tended
+                                }
+                            };
+                            if include {
+                                trail.push((event.time, event.detail.clone()));
+                            }
+                        }
+                        trail.drain(..trail.len().saturating_sub(8));
+                        trail
+                    },
                 }
             })
             .collect()
@@ -221,7 +301,12 @@ pub fn show(
     }
 }
 
-pub fn ui(mut contexts: EguiContexts, feed: Res<Feed>, view: Res<View>) -> Result {
+pub fn ui(
+    mut contexts: EguiContexts,
+    feed: Res<Feed>,
+    view: Res<View>,
+    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
+) -> Result {
     let Some(room) = view.room.filter(|_| view.inspect) else {
         return Ok(());
     };
@@ -234,6 +319,37 @@ pub fn ui(mut contexts: EguiContexts, feed: Res<Feed>, view: Res<View>) -> Resul
         .filter(|(_, bed)| bed.room == room)
     {
         let keeper = &feed.data.people[bed.keeper].name;
+        let (cam, transform) = *camera;
+        let kitchen = table_position(&feed, room);
+        let mut open_trail = false;
+        for (label, point, visible) in [
+            ("Grow bed", position(&feed, bed) + Vec3::Y * 1.25, true),
+            (
+                "Salad greens",
+                kitchen - scene::facing(&feed.data, room) * Vec3::X * 0.65,
+                bed.crop == Crop::Lettuce && bed.yield_item > 0,
+            ),
+            (
+                "Green salad",
+                kitchen + scene::facing(&feed.data, room) * Vec3::X * 0.2,
+                bed.crop == Crop::Lettuce && bed.portions > 0,
+            ),
+        ] {
+            if !visible {
+                continue;
+            }
+            let Ok(point) = cam.world_to_viewport(transform, point) else {
+                continue;
+            };
+            let point = egui::pos2(point.x, point.y);
+            if ctx.content_rect().contains(point) {
+                open_trail |= egui::Area::new(egui::Id::new(("grow-bed-object", index, label)))
+                    .fixed_pos(point)
+                    .pivot(egui::Align2::CENTER_BOTTOM)
+                    .show(ctx, |ui| ui.button(label).clicked())
+                    .inner;
+            }
+        }
         egui::Window::new(format!("{keeper}’s {}", bed.name))
             .id(egui::Id::new(("grow-bed", index)))
             .anchor(
@@ -265,10 +381,54 @@ pub fn ui(mut contexts: EguiContexts, feed: Res<Feed>, view: Res<View>) -> Resul
                     "{} {item} in store · {} salad portions",
                     bed.yield_item, bed.portions
                 ));
-                if let Some(line) = &bed.last_tending {
-                    ui.label(line);
-                }
+                egui::CollapsingHeader::new("Bed to dinner")
+                    .default_open(true)
+                    .open(open_trail.then_some(true))
+                    .show(ui, |ui| {
+                        for (minute, line) in &bed.trail {
+                            ui.label(format!(
+                                "Day {} · {:02}:{:02} · {line}",
+                                minute / 1440 + 1,
+                                minute / 60 % 24,
+                                minute % 60
+                            ));
+                        }
+                    });
             });
     }
     Ok(())
+}
+
+/// The household goods already use this kitchen table to stage larder stock.
+pub fn table_position(feed: &Feed, room: usize) -> Vec3 {
+    let r = &feed.data.rooms[room];
+    let table = crate::furniture::home_table(Vec2::new(r.width as f32, r.depth as f32));
+    scene::center(r)
+        + scene::facing(&feed.data, room)
+            * Vec3::new(table.x, crate::interior::FLOOR + 1.15, table.y)
+}
+
+#[test]
+fn bed_to_dinner_presets_read_live_stock() {
+    for (shot, greens, portions) in [
+        ("tending", 0, Some(0)),
+        ("cut", 2, Some(0)),
+        ("salad", 0, Some(2)),
+        ("dinner", 0, None),
+    ] {
+        let sim = preset(42, shot).unwrap_or_else(|| panic!("{shot} was not reached"));
+        let frames = BedFrame::read(&sim);
+        let bed = &frames[0];
+        assert_eq!(bed.yield_item, greens, "{shot}");
+        if let Some(portions) = portions {
+            assert_eq!(bed.portions, portions, "{shot}");
+        } else {
+            let keeper = &sim.state().data.people[bed.keeper].name;
+            assert!(
+                bed.trail
+                    .iter()
+                    .any(|(_, line)| line == &format!("{keeper} ate a green salad at home"))
+            );
+        }
+    }
 }
