@@ -32,12 +32,12 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
         sim.advance(sim.state().clock.now + 10);
         for e in sim.state().events.iter().skip_while(|e| e.id <= seen) {
             let ours = match &e.payload {
-                Payload::SledgeRefit { thing, .. } | Payload::ToolCheckout { thing, .. } => {
-                    *thing == serial
-                }
+                Payload::SledgeRefit { thing, .. } => *thing == serial,
                 Payload::Harvest {
                     resource: Some(r), ..
-                } => *r == basalt,
+                }
+                | Payload::Haul { resource: r, .. }
+                | Payload::ToolCheckout { resource: r, .. } => *r == basalt,
                 _ => false,
             };
             if ours {
@@ -46,13 +46,17 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
         }
         seen = sim.state().stats.events;
         if let Some(e) = trace.iter().find(|e| {
-            e.kind == "return" && matches!(e.payload, Payload::ToolCheckout { cut, .. } if cut > 0)
+            e.kind == "return"
+                && matches!(e.payload, Payload::ToolCheckout { thing, cut, .. }
+                    if thing == serial && cut > 0)
         }) {
             break e.clone();
         }
         assert!(
             sim.state().clock.now < 45 * 1440,
-            "no sledge trip to the cut"
+            "no sledge trip to the cut. Sledge: {:?}. Recent basalt work: {:?}",
+            sim.thing(serial),
+            recent_work(trace.iter(), u64::MAX)
         );
     };
     if let Some(path) = std::env::var_os("SLEDGE_CUT_TRACE") {
@@ -64,10 +68,20 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
     }
 
     // The refit was delivered first, then the same sledge was signed out.
-    let delivered = trace.iter().position(|e| e.kind == "deliver").unwrap();
+    let delivered = trace
+        .iter()
+        .position(|e| {
+            e.kind == "deliver"
+                && matches!(e.payload, Payload::SledgeRefit { thing, .. } if thing == serial)
+        })
+        .unwrap();
     let out = trace
         .iter()
-        .rposition(|e| e.kind == "checkout" && e.id < returned.id)
+        .rposition(|e| {
+            e.kind == "checkout"
+                && e.id < returned.id
+                && matches!(e.payload, Payload::ToolCheckout { thing, .. } if thing == serial)
+        })
         .expect("signed out of the cabinet");
     assert!(delivered < out);
     let checkout = &trace[out];
@@ -122,11 +136,12 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
     let stock = &sim.state().resources[basalt];
     assert!(
         carried > 0 && carried <= cut as usize,
-        "{} Cut {cut} kg and carried {carried} kg. At the next sample the field has {} kg gathered and the store holds {} kg (capacity {:?}).",
+        "{} Cut {cut} kg and carried {carried} kg. At the next sample the field has {} kg gathered and the store holds {} kg (capacity {:?}). Recent basalt work before return: {:?}",
         returned.detail,
         stock.gathered,
         stock.stored,
-        sim.state().data.resources[basalt].storage_capacity
+        sim.state().data.resources[basalt].storage_capacity,
+        recent_work(trace.iter(), returned.id)
     );
     assert_eq!(returned.room, sim.state().data.people[worker].job);
     // It went back into the workshop's own tool stock: the cabinet, or the
@@ -153,4 +168,18 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
     if !later {
         assert_eq!(home.loan, None);
     }
+}
+
+fn recent_work<'a>(
+    events: impl DoubleEndedIterator<Item = &'a Event>,
+    before: u64,
+) -> Vec<(u64, &'a str)> {
+    let mut recent: Vec<_> = events
+        .rev()
+        .filter(|event| event.id < before)
+        .take(12)
+        .map(|event| (event.time, event.detail.as_str()))
+        .collect();
+    recent.reverse();
+    recent
 }

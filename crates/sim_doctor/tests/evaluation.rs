@@ -15,7 +15,17 @@ fn a_week_of_the_fixture_stays_inside_its_measured_bounds() {
         report.completions
     );
     assert_eq!(report.dropped_events, 0);
-    assert!(report.anomalies.stall_episodes <= 20);
+    assert!(
+        report.anomalies.stall_episodes <= 20,
+        "stalls grew: {:?}. First stall findings: {:?}",
+        report.anomalies,
+        report
+            .findings
+            .iter()
+            .filter(|finding| finding.kind == "stalled")
+            .take(8)
+            .collect::<Vec<_>>()
+    );
     assert_eq!(report.anomalies.failure_loops, 0);
     assert_eq!(report.anomalies.starved_residents, 0);
     assert_eq!(report.anomalies.isolated_residents, 0);
