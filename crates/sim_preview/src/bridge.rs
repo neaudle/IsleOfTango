@@ -534,8 +534,23 @@ impl Frame {
             }
         }
         for call in s.state().boat_assists.values() {
-            if !events.iter().any(|event| event.id == call.latest.id) {
-                events.push(call.latest.clone());
+            // Keep the cause and recent response with the active call even
+            // after ordinary activity has pushed them out of the frame tail.
+            let mut step = Some(&call.latest);
+            for _ in 0..8 {
+                let Some(event) = step else { break };
+                if !events.iter().any(|shown| shown.id == event.id) {
+                    events.push(event.clone());
+                }
+                if event.id == call.incident {
+                    break;
+                }
+                step = event.parents.first().and_then(|&id| s.state().event(id));
+            }
+            if let Some(cause) = s.state().event(call.incident)
+                && !events.iter().any(|event| event.id == cause.id)
+            {
+                events.push(cause.clone());
             }
         }
         if let Some(miss) = &s.state().missed_freight {

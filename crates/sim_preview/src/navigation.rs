@@ -131,13 +131,14 @@ pub(crate) fn go(
 
     jump(v, watch, |v, watch| {
         let watching = matches!(source, Source::WatchActivity);
+        let mut headline = None;
         match source {
             Source::Scene => {}
             Source::Find => {
                 v.finder.open = false;
                 v.quiet_ui = false;
             }
-            Source::News(headline) => watch.show_headline(headline),
+            Source::News(story) => headline = Some(story),
             Source::IslandLife => {
                 watch.island_life.open = false;
                 v.quiet_ui = false;
@@ -146,6 +147,10 @@ pub(crate) fn go(
             Source::Chart => v.atlas = false,
         }
         show(v, feed, watch, target);
+        if let Some(headline) = headline {
+            headline.frame_site(v, feed);
+            watch.show_headline(headline);
+        }
         if watching {
             v.inspect = false;
             v.atlas = false;

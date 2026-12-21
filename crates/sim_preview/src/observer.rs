@@ -22,6 +22,7 @@ mod road_story;
 mod salt_story;
 mod shot;
 mod thread;
+mod travel_story;
 pub(crate) mod watch_now;
 mod watchlist;
 
@@ -507,7 +508,20 @@ impl Watch {
 }
 
 impl Shown {
+    pub(crate) fn frame_site(&self, view: &mut View, feed: &Feed) {
+        if let Some(event) = &self.event {
+            travel_story::focus(view, feed, event, self.angle);
+        }
+    }
+
     fn destination(&self) -> crate::navigation::Destination {
+        if let Some(destination) = self
+            .event
+            .as_ref()
+            .and_then(|event| travel_story::destination(event, self.angle))
+        {
+            return destination;
+        }
         use crate::navigation::Destination;
         match self.angle {
             Angle::Then(room) => Destination::Room(room, 70.),
@@ -787,6 +801,7 @@ pub fn ui(
     feed: Res<Feed>,
     mut view: ResMut<View>,
     mut watch: ResMut<Watch>,
+    camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let (d, f) = (&feed.data, &feed.view);
@@ -818,6 +833,13 @@ pub fn ui(
     }
 
     watch.broadcast_caption(ctx, &feed);
+    if !v.atlas
+        && let Some(shown) = &watch.shown
+        && shown.holds(v)
+        && let Some(event) = &shown.event
+    {
+        travel_story::marker(ctx, *camera, &feed, event, shown.angle);
+    }
     let mut open = watch.news;
     egui::Window::new("Village news")
         .open(&mut open)
@@ -893,11 +915,16 @@ pub fn ui(
             if watch.shown.as_ref().is_some_and(|shown| !shown.holds(v)) {
                 watch.shown = None;
             }
-            if let Some(shown) = &watch.shown {
+            if let Some(shown) = watch.shown.clone() {
                 let (title, lines) = shown.lines(d, f);
                 ui.colored_label(egui::Color32::from_rgb(255, 208, 114), title);
                 for line in lines {
                     ui.weak(line);
+                }
+                if let Some(event) = &shown.event
+                    && let Some((event, angle)) = travel_story::history(ui, d, f, event)
+                {
+                    show_news_story(v, &feed, &mut watch, event, angle);
                 }
             }
             let mut drop_person = None;

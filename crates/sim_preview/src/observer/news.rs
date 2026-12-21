@@ -28,6 +28,9 @@ fn intent(e: &Event) -> &str {
 }
 
 pub(super) fn place(event: &Event) -> usize {
+    if let Some(room) = super::travel_story::site(event) {
+        return room;
+    }
     match event.payload {
         Payload::Decision(ref plan) => plan.to,
         Payload::GridPower { site, .. } => site,
