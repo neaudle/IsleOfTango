@@ -32,6 +32,18 @@ impl Sim {
         })
     }
 
+    /// The last unit on the market shelf costs one more than the usual price.
+    pub(crate) fn shelf_price(&self, room: Id, shelf: Id, item: Id) -> u64 {
+        let base = self.s.data.items[item].price.max(1);
+        if self.s.data.rooms[room].key == "bay-market"
+            && self.s.container_inventory[shelf][item].count == 1
+        {
+            base.saturating_add(1)
+        } else {
+            base
+        }
+    }
+
     pub(super) fn staffing_shop(&self, i: Id, room: Id) -> bool {
         let p = &self.s.data.people[i];
         let a = self.get(i);

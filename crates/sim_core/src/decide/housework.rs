@@ -232,8 +232,7 @@ impl Sim {
                         && self.sill_pottage(i).is_some()
                         && let Some(salt) = self.alder_salt_needed(i)
                         && self.specialty_shop_open(room) == Some(true)
-                        && self.market_has_wanted(room, &[Wanted::Item(salt)])
-                        && a.money >= self.price_of(&Wanted::Item(salt))
+                        && self.market_can_buy(i, room, &[Wanted::Item(salt)])
                         && self.personal_item_count(i) < self.carried_capacity(i).max(4)
                     {
                         let walk = self.travel_minutes(i, a.room, room);
@@ -247,7 +246,11 @@ impl Sim {
                         {
                             continue;
                         }
-                        let price = self.price_of(first);
+                        let affordable = if data.rooms[room].key == "bay-market" {
+                            self.market_can_buy(i, room, &list)
+                        } else {
+                            a.money >= self.price_of(first)
+                        };
                         // Parts for a repair the household or crew is wanted
                         // for are worth a trip on their own.
                         let repair_parts = !self.care_shortfall(i).is_empty();
@@ -257,7 +260,7 @@ impl Sim {
                             && list.iter().any(|w| {
                                 matches!(w, Wanted::Item(k) if data.items[*k].category == "grocery")
                             });
-                        if a.money < price
+                        if !affordable
                             || (list.len() < 2 && a.lacks.is_none() && !repair_parts && !restock)
                         {
                             continue;

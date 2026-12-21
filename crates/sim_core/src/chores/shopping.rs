@@ -17,7 +17,6 @@ impl Sim {
     pub(crate) fn alder_salt_shop(&self, i: Id, local_shop: Id, minutes: Minute) -> Option<Id> {
         let salt = Wanted::Item(self.alder_salt_needed(i)?);
         if self.market_has_wanted(local_shop, std::slice::from_ref(&salt))
-            || self.get(i).money < self.price_of(&salt)
             || self.personal_item_count(i) >= self.carried_capacity(i).max(4)
         {
             return None;
@@ -27,7 +26,7 @@ impl Sim {
         let bay = data.index.towns[home_town].visit;
         let market = data.objects[data.index.towns[bay].backup].room;
         if self.specialty_shop_open(market) != Some(true)
-            || !self.market_has_wanted(market, &[salt])
+            || !self.market_can_buy(i, market, &[salt])
         {
             return None;
         }
@@ -170,6 +169,34 @@ impl Sim {
         })
     }
 
+    pub(crate) fn market_can_buy(&self, i: Id, room: Id, list: &[Wanted]) -> bool {
+        let Some(shelf) = self.shelf(room) else {
+            return false;
+        };
+        let can_pay = |price| {
+            self.get(i).money >= price
+                && self.s.data.specialty_proprietor(room).is_none_or(|owner| {
+                    owner == i || self.get(owner).money.checked_add(price).is_some()
+                })
+        };
+        list.iter().any(|wanted| match wanted {
+            Wanted::Item(k) => {
+                self.s.container_inventory[shelf][*k].count > 0
+                    && self.personal_item_count(i) < self.carried_capacity(i).max(4)
+                    && self.get(i).inventory[*k].count < self.s.data.items[*k].stack
+                    && can_pay(self.shelf_price(room, shelf, *k))
+            }
+            Wanted::Function(f) => self
+                .things_at(Place::Stored(shelf))
+                .into_iter()
+                .any(|thing| {
+                    self.can_do(thing, f)
+                        && self.can_hold(i, thing)
+                        && can_pay(self.price_of(&Wanted::Item(self.thing_item(thing).unwrap())))
+                }),
+        })
+    }
+
     fn pay_shop(&mut self, i: Id, room: Id, price: u64) -> bool {
         if let Some(owner) = self.s.data.specialty_proprietor(room) {
             if i == owner {
@@ -203,9 +230,9 @@ impl Sim {
         }
         let mut bought = vec![];
         let mut missed = vec![];
+        let bay_market = self.s.data.rooms[here].key == "bay-market";
         for w in list {
-            let price = self.price_of(&w);
-            if self.get(i).money < price {
+            if !bay_market && self.get(i).money < self.price_of(&w) {
                 missed.push("could not pay".to_string());
                 break;
             }
@@ -215,6 +242,14 @@ impl Sim {
                         missed.push(format!(
                             "no {} on the shelf",
                             self.s.data.items[k].name.to_lowercase()
+                        ));
+                        continue;
+                    }
+                    let price = self.shelf_price(here, shelf, k);
+                    if self.get(i).money < price {
+                        missed.push(format!(
+                            "could not pay {price} for {}",
+                            self.s.data.items[k].name
                         ));
                         continue;
                     }
@@ -232,7 +267,7 @@ impl Sim {
                         "{} bought {} for {price}",
                         self.s.data.people[i].name, self.s.data.items[k].name
                     );
-                    self.log(
+                    let stock_event = self.log(
                         i,
                         "items",
                         "bought",
@@ -246,12 +281,43 @@ impl Sim {
                         },
                         vec![],
                     );
+                    if bay_market
+                        && let Some(seller) = self.s.data.specialty_proprietor(here)
+                        && seller != i
+                    {
+                        let detail = format!(
+                            "{} paid {} {price} for {} at {}",
+                            self.s.data.people[i].name,
+                            self.s.data.people[seller].name,
+                            self.s.data.items[k].name,
+                            self.s.data.rooms[here].name,
+                        );
+                        *bought.last_mut().unwrap() = format!(
+                            "{} from {} for {price}",
+                            self.s.data.items[k].name, self.s.data.people[seller].name
+                        );
+                        self.log(
+                            i,
+                            "economy",
+                            "sale",
+                            Some(seller),
+                            detail,
+                            Payload::Trade {
+                                seller,
+                                buyer: i,
+                                item: k,
+                                quantity: 1,
+                                price,
+                            },
+                            vec![stock_event],
+                        );
+                    }
                 }
                 Wanted::Function(f) => {
                     let found = self
                         .things_at(Place::Stored(shelf))
                         .into_iter()
-                        .filter(|&t| self.can_do(t, &f))
+                        .filter(|&t| self.can_do(t, &f) && (!bay_market || self.can_hold(i, t)))
                         .min_by_key(|&t| {
                             (self.price_of(&Wanted::Item(self.thing_item(t).unwrap())), t)
                         });
@@ -350,6 +416,7 @@ mod tests {
         assert_eq!(sim.stores_of(home, salt), 0);
         assert!(!sim.market_has_wanted(pantry, &[Wanted::Item(salt)]));
 
+        let seller = sim.s.data.specialty_proprietor(market).unwrap();
         let mut bought = false;
         let mut trace = Vec::new();
         for now in (30..=7 * 1440).step_by(30) {
@@ -357,9 +424,9 @@ mod tests {
             bought |= sim.s.events.iter().any(|e| {
                 e.actor == nessa
                     && e.room == market
-                    && e.kind == "bought"
-                    && matches!(e.payload, Payload::Item { item, container: Some(c), .. }
-                        if item == salt && c == shelf)
+                    && matches!(e.payload, Payload::Trade {
+                        seller: paid, buyer, item, quantity: 1, ..
+                    } if paid == seller && buyer == nessa && item == salt)
             });
             if bought && sim.stores_of(home, salt) > 0 {
                 break;
@@ -416,5 +483,34 @@ mod tests {
         assert_eq!(control.alder_salt_shop(nessa, pantry, 20), Some(market));
         control.s.container_inventory[shelf][salt].count = 0;
         assert_eq!(control.alder_salt_shop(nessa, pantry, 20), None);
+
+        crate::tests::relocate(&mut control, nessa, market);
+        let chore = control.s.data.chores[shop].clone();
+        control.s.container_inventory[shelf].fill(ItemStack::default());
+        control.s.container_inventory[shelf][salt].count = 2;
+        let base = control.shelf_price(market, shelf, salt);
+        control.s.container_inventory[shelf][salt].count = 1;
+        let price = control.shelf_price(market, shelf, salt);
+        assert_eq!(price, base + 1);
+        control.edit(nessa).money = base;
+        let seller_cash = control.get(seller).money;
+        control.shop(nessa, &chore);
+        assert_eq!(control.get(nessa).money, base);
+        assert_eq!(control.get(seller).money, seller_cash);
+        assert_eq!(control.carried_count(nessa, salt), 0);
+        assert_eq!(control.s.container_inventory[shelf][salt].count, 1);
+
+        control.edit(nessa).money = price;
+        control.shop(nessa, &chore);
+        assert_eq!(control.get(nessa).money, 0);
+        assert_eq!(control.get(seller).money, seller_cash + price);
+        assert_eq!(control.carried_count(nessa, salt), 1);
+        assert_eq!(control.s.container_inventory[shelf][salt].count, 0);
+
+        control.edit(nessa).money = price;
+        control.shop(nessa, &chore);
+        assert_eq!(control.get(nessa).money, price);
+        assert_eq!(control.get(seller).money, seller_cash + price);
+        assert_eq!(control.carried_count(nessa, salt), 1);
     }
 }
