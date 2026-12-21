@@ -7,6 +7,7 @@ outdoor = false
 width = 17.0
 depth = 12.0
 portal = "door"
+door_x = 2.0
 private = true
 x = 19810.0
 y = -580.0

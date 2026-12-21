@@ -2703,7 +2703,7 @@ mod tests {
         for key in ["reach-red", "reach-workshop"] {
             let j = data.rooms.iter().position(|r| r.key == key).unwrap();
             let r = &data.rooms[j];
-            let ridge = interior::wall_height(data, j) + exterior::Role::of(r).rise(r.depth as f32);
+            let ridge = interior::wall_height(data, j) + exterior::Role::of(r).rise(r);
             points.extend([
                 center(r),
                 world(data.door(j).unwrap()),

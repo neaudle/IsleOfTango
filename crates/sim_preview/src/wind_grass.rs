@@ -151,7 +151,7 @@ pub(crate) fn tufts(feed: &Feed) -> BTreeMap<String, Vec<Tuft>> {
         let c = center(r);
         let half = Vec2::new(r.width as f32, r.depth as f32) / 2.;
         let porch = (!r.outdoor && r.building != "outside").then(|| {
-            let (w, depth) = crate::exterior::Role::of(r).porch();
+            let (w, depth) = crate::exterior::Role::of(r).porch(r);
             (
                 Vec2::new(r.door_x as f32, half.y + depth / 2.),
                 Vec2::new(w / 2. + 0.6, depth / 2. + 0.6),

@@ -145,7 +145,7 @@ pub fn build(
         if !public || !entrance {
             continue;
         }
-        let (porch_width, porch_depth) = role.porch();
+        let (porch_width, porch_depth) = role.porch(room);
         let half = wall.length() / 2. - 0.6;
         let at = |x: f32, z: f32| wall_pose.mul_transform(Transform::from_xyz(x, 0., z));
         // The flag pole stands just past the porch, away from the signboard.

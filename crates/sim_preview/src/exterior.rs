@@ -43,8 +43,10 @@ impl Role {
         }
     }
 
-    pub fn pitch(self) -> f32 {
+    pub fn pitch(self, room: &Room) -> f32 {
         match self {
+            Self::Home if room.town == "kittiwake" && room.depth <= 12. => 23_f32,
+            Self::Home if room.key == "alder-sill-house" => 42_f32,
             Self::Home => 35_f32,
             Self::Workshop => 21.,
             _ => 25.,
@@ -52,13 +54,15 @@ impl Role {
         .to_radians()
     }
 
-    pub fn rise(self, depth: f32) -> f32 {
-        depth * 0.5 * self.pitch().tan()
+    pub fn rise(self, room: &Room) -> f32 {
+        room.depth as f32 * 0.5 * self.pitch(room).tan()
     }
 
     // Width, projection beyond the wall. Keep the three metre walk opening clear.
-    pub fn porch(self) -> (f32, f32) {
+    pub fn porch(self, room: &Room) -> (f32, f32) {
         match self {
+            Self::Home if room.key == "alder-sill-house" => (7., 2.8),
+            Self::Home if room.town == "kittiwake" && room.beds.len() >= 4 => (9., 2.8),
             Self::Shop => (13., 3.2),
             Self::Workshop => (7., 2.8),
             _ => (4.2, 1.9),
@@ -76,16 +80,31 @@ fn street_entrances_follow_the_walk_and_ridges_clear_the_eaves() {
         ("reach-red", Role::Home, 4.90),
         ("reach-co-op-shop", Role::Shop, 5.13),
         ("reach-workshop", Role::Workshop, 4.22),
+        ("kitt-cottage-north", Role::Home, 5.60),
+        ("kitt-cottage-middle", Role::Home, 2.55),
+        ("kitt-cottage-south", Role::Home, 2.55),
+        ("alder-sill-house", Role::Home, 5.40),
     ] {
         let j = d.rooms.iter().position(|r| r.key == key).unwrap();
         let r = &d.rooms[j];
         assert_eq!(Role::of(r), role);
-        assert!((role.rise(r.depth as f32) - rise).abs() < 0.01);
+        assert!((role.rise(r) - rise).abs() < 0.01);
         let x = interior::walls(d, j)[0].canopy_x().unwrap();
         let threshold =
             scene::center(r) + scene::facing(d, j) * Vec3::new(x, 0., r.depth as f32 / 2.);
         assert!(threshold.distance(scene::world(d.door(j).unwrap())) < 0.001);
-        assert!(role.porch().0 - 0.8 >= interior::door_width(d, j));
+        assert!(role.porch(r).0 - 0.8 >= interior::door_width(d, j));
+        assert!(x.abs() + role.porch(r).0 / 2. <= r.width as f32 / 2.);
+        for person in d
+            .people
+            .iter()
+            .filter(|p| p.home == j && p.machine.is_none())
+        {
+            assert!(d.bed(person.id).is_some());
+            let arrival = d.leg(r.parent, j).points();
+            assert!(arrival.contains(&d.door(j).unwrap()));
+            assert_eq!(arrival.last(), Some(&d.anchor(j)));
+        }
     }
 }
 

@@ -1141,8 +1141,8 @@ pub fn setup(
         }
         if !duplex {
             // A long ridge, with both slopes meeting the walls at the same height.
-            let angle = role.pitch();
-            let ridge = h + role.rise(l);
+            let angle = role.pitch(r);
+            let ridge = h + role.rise(r);
             let run = l / 2. + 0.48;
             let slope = run / angle.cos();
             let mut cover = |mesh, c, pos, rot, size| put(mesh, c, pos, rot, size, true, false);
@@ -1155,7 +1155,8 @@ pub fn setup(
                     Vec3::new(l, ridge - h, 0.4),
                 );
                 if role == Role::Home {
-                    let frame = Vec3::new(side * (w / 2. + 0.22), h + 1.55, 0.);
+                    let window_center = (ridge - h - 0.7 * angle.tan() - 0.8).min(1.55);
+                    let frame = Vec3::new(side * (w / 2. + 0.22), h + window_center, 0.);
                     cover(&cube, trim, frame, id, Vec3::new(0.12, 1.55, 1.4));
                     cover(
                         &cube,
@@ -1215,7 +1216,7 @@ pub fn setup(
             // the shop wall. The entrance remains part of the street.
             let cut_with_wall = r.key != crate::room_cutaway::COVERED_SHOP;
             let z = l / 2.;
-            let (width, depth) = role.porch();
+            let (width, depth) = role.porch(r);
             let stripes = if role == Role::Shop { 13 } else { 1 };
             let stripe = width / stripes as f32;
             let tilt = Quat::from_rotation_x(0.17);

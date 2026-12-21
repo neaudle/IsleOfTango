@@ -19,7 +19,7 @@ pub(crate) fn framed_room(d: &Content, view: &View, resident_room: usize) -> Opt
     {
         let r = &d.rooms[shop];
         let local = facing(d, shop).inverse() * (view.aim - center(r));
-        let (width, depth) = Role::of(r).porch();
+        let (width, depth) = Role::of(r).porch(r);
         let front = r.depth as f32 / 2.;
         if local.y.abs() < 3.
             && at_covered_entrance(

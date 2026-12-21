@@ -86,7 +86,7 @@ pub fn build(
             .unwrap();
         let r = &d.rooms[j];
         let role = crate::exterior::Role::of(r);
-        let ridge = crate::interior::wall_height(d, j) + role.rise(r.depth as f32);
+        let ridge = crate::interior::wall_height(d, j) + role.rise(r);
         let base =
             center(r) + crate::scene::facing(d, j) * Vec3::new(-r.width as f32 * 0.28, ridge, 0.);
         // A loft can own the roof without carrying the home's bed definition.
