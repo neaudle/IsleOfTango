@@ -216,6 +216,33 @@ impl Sim {
         }
     }
 
+    /// The call after an accident reaches the strip crew at once. Someone
+    /// working, resting or busy with their own things breaks off and is free
+    /// for the response on the next minute; someone asleep, ill, walking,
+    /// seated at a meal, at the workshop bench or crewing a run answers when
+    /// that ends, as before.
+    fn call_strip_crew(&mut self) {
+        let Some((staff, _)) = self.airstrip_staff() else {
+            return;
+        };
+        let now = self.s.clock.now;
+        let a = self.get(staff);
+        if !self.available(staff)
+            || a.end <= now
+            || a.ill_until > now
+            || a.seat.is_some()
+            || a.workshop_task.is_some()
+            || self.on_service_run(staff)
+        {
+            return;
+        }
+        // Needs for the minutes already spent, as any interruption counts them.
+        self.account_for_interrupted_chat(staff, now);
+        let here = self.get(staff).room;
+        self.edit(staff).plan = None;
+        self.start(staff, Wait, here, 1);
+    }
+
     pub(super) fn continue_air_response(&mut self, person: Id) -> bool {
         let flight = self.s.air_service;
         if flight.disruption() != AirDisruption::Incident
@@ -318,6 +345,7 @@ impl Sim {
                     // A fictional accident is an independent, rare outcome of a clear approach.
                     self.s.air_service.disruption = AirDisruption::Incident;
                     self.air_note("incident", "An accident closed the Reach runway. The freight did not arrive and the strip crew was called.".into());
+                    self.call_strip_crew();
                 }
             }
             12 => {

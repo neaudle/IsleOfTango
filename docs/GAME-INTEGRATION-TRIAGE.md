@@ -1,5 +1,27 @@
 # Game integration triage
 
+## Batch `bc7c6e56f7a3`: four new failures, one fixed here
+
+The batch ran the same 20 executables: 768 passed and 20 failed. Sixteen
+rows match batch `fbacbd7186ad` below with the same panics. Six of its rows
+now pass, including the duties and home-plate rows fixed by `4fc4ddd` and
+`21b19dc`. The batch landed `21b19dc` (plate fix), `4fc4ddd` (three
+greenhouse duties), `7c3d597` and `75b34da` (smokehouse model, Preview only)
+and `bc7c6e5` (air incident test on natural seeds).
+
+| Crate / target | Exact test | Panic or status | Cause |
+| --- | --- | --- | --- |
+| sim_core / lib | `air_service::tests::a_natural_accident_hands_its_passengers_to_the_strip_crew_and_clinic` | seed 29508: Kim Yoo booked, boarded and was stranded, then `unaided` | `bc7c6e5` replaced the staged seed with natural seeds. The strip crew only took up the response when their current activity ended, so a long shift could outlast the passenger's 180-minute wait. Fixed here: the incident now calls the crew at once (`call_strip_crew`). Someone working, resting or on their own business breaks off and answers on the next minute. Someone asleep, ill, walking, seated at a meal, at the bench or crewing a run still answers when that ends. Pass pending in Validation. |
+| sim_core / lib | `tests::basalt_cut_is_worked_most_weeks` | not in the log excerpt | first failure in 78 batches; pending |
+| sim_doctor / lib | `tests::a_week_of_the_fixture_needs_no_operator` | Kittiwake Island spends under six hours a day at home | intermittent (14 of 78 batches); pending |
+| sim_preview / bin:sim_preview | `observer::news::tests::news_shows_the_handoff_and_remembers_the_delivery` | workshop news event 15953, expected the delivery 12399 | intermittent (8 of 78 batches); pending |
+
+Of the commits in this batch, only `4fc4ddd` changes ordinary seeded runs: it
+gives Nell Bell three open greenhouse duties. The three pending new rows
+probably come from that drift and belong with the single-change control
+below. The incident fix only runs on the rare accident day, so it should not
+move them.
+
 ## Batch `fbacbd7186ad`: 12 new failures across five commits
 
 The batch ran the same 20 executables: 764 passed and 22 failed. Ten of the
