@@ -555,14 +555,16 @@ impl Sim {
         }
         out.provider = "friend visit";
         self.offer_visit(&cx, &mut out);
-        if let Some(peer) = self.harbor_story_partner(i) {
+        if let Some((peer, room, walk)) = self.harbor_story_partner(i) {
             out.provider = "harbor account";
-            out.add(
+            out.add_walked(
                 Need::Company,
                 Talk,
-                a.room,
+                room,
                 105 + cx.p.social / 4,
                 Some(peer),
+                "walk to tell a friend",
+                (walk / 4) as i32,
             );
         }
         if let Some((room, finder)) = self.lost_thanks_offer(i) {

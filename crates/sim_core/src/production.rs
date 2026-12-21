@@ -31,7 +31,7 @@ impl Sim {
         if !self.finish_forge_repair(i, work)
             && !self.maintain(i, work)
             && !self.craft_at(i, work)
-            && !self.tend_boats(i, work)
+            && !self.tend_boats(i, work, false)
             && !self.haul(i, work)
         {
             self.harvest(i, work);
@@ -280,7 +280,7 @@ impl Sim {
         let boats = r.field.is_some_and(|f| {
             let harbor = self.s.data.rooms[f].parent;
             matches!(self.s.data.rooms[f].portal, Portal::Sea)
-                && (!self.boat_free_at(harbor) || self.boats_need_tending(work))
+                && (!self.boat_free_at(harbor) || self.boats_need_tending(work, false))
         });
         (!craft
             && !repair

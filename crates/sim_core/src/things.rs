@@ -501,7 +501,7 @@ impl Sim {
     /// A boat that lies at this mooring and wants a hand. A boat someone is
     /// already mending on a friend's word is theirs to finish: the crew does
     /// not take the fault out from under them.
-    fn needing_care(&self, room: Id) -> Option<u32> {
+    fn needing_care(&self, room: Id, urgent: bool) -> Option<u32> {
         self.things.at(Place::Room(room)).find(|&s| {
             let kind = self.kind_of(s);
             if kind.class != "vessel" {
@@ -510,19 +510,20 @@ impl Sim {
             let r = self.things.record(s).unwrap();
             r.user.is_none()
                 && (!r.defects.is_empty() || r.left * 10 < kind.durability * 7)
+                && (urgent || r.defects.is_empty() || !self.freshly_rowed_in(room, s, &r.defects))
                 && !self
                     .agents
                     .iter()
                     .any(|a| a.act == MendBoat && a.harbor_account.is_some_and(|h| h.boat == s))
         })
     }
-    pub(super) fn boats_need_tending(&self, room: Id) -> bool {
-        self.needing_care(room).is_some()
+    pub(super) fn boats_need_tending(&self, room: Id, urgent: bool) -> bool {
+        self.needing_care(room, urgent).is_some()
     }
     /// A shift at the mooring spent putting a boat right: one fault mended, or
     /// else the hull gone over and some of its wear made good.
-    pub(super) fn tend_boats(&mut self, i: Id, room: Id) -> bool {
-        let Some(boat) = self.needing_care(room) else {
+    pub(super) fn tend_boats(&mut self, i: Id, room: Id, urgent: bool) -> bool {
+        let Some(boat) = self.needing_care(room, urgent) else {
             return false;
         };
         let kind = self.kind_of(boat).clone();

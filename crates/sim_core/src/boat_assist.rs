@@ -251,15 +251,16 @@ impl Sim {
             });
         // With nothing seaworthy at the slip, the hand who has the signal in
         // sight stays on to put a boat right rather than walk off: each spell
-        // at the slip ends with one more fault or some wear made good.
+        // at the slip ends with one more fault or some wear made good. A rescue
+        // can use a freshly rowed-in boat as soon as it is made seaworthy.
         if repairable
             && self.ready_boat_for(room, false).is_none()
             && self.get(i).hunger < ROW_HOME_HUNGER
         {
             if self.get(i).act == Wait && self.get(i).room == room {
-                self.tend_boats(i, room);
+                self.tend_boats(i, room, true);
             }
-            if self.ready_boat_for(room, false).is_none() && self.boats_need_tending(room) {
+            if self.ready_boat_for(room, false).is_none() && self.boats_need_tending(room, true) {
                 if self.s.boat_assists[&owner].latest.kind != "waiting" {
                     self.boat_update(
                         owner,

@@ -2,6 +2,9 @@
 use super::*;
 
 const FRESH_MINUTES: Minute = 720;
+/// A freshly rowed-in skiff can wait until the next round of harbor work.
+const ROWED_IN_REPAIR_GRACE: Minute = 180;
+const STORY_WALK_MINUTES: Minute = 20;
 /// How long the friend in the staged scene waits at the Harbor.
 const WATCH_MINUTES: Minute = 600;
 
@@ -21,30 +24,71 @@ impl Sim {
         })
     }
 
-    fn can_tell_harbor_account(&self, i: Id, j: Id, account: HarborAccount) -> bool {
-        let room = self.get(i).room;
+    fn harbor_story_venue(&self, room: Id, harbor: Id) -> bool {
         let venue = &self.s.data.rooms[room];
-        self.get(j).room == room
-            && venue.rule() == Entry::Public
+        venue.rule() == Entry::Public
             && !venue.private
             && (venue.outdoor || self.s.data.index.counters[room].is_some())
-            && self.s.data.district(room) == self.s.data.district(account.harbor)
+            && self.s.data.district(room) == self.s.data.district(harbor)
+    }
+
+    fn harbor_story_listener(&self, i: Id, j: Id) -> bool {
+        i != j
             && self.s.data.people[j].machine.is_none()
             && self.friends(i, j)
             && self.fresh_harbor_account(j).is_none()
     }
 
-    pub(super) fn harbor_story_partner(&self, i: Id) -> Option<Id> {
+    pub(super) fn harbor_story_partner(&self, i: Id) -> Option<(Id, Id, Minute)> {
         let a = self.get(i);
+        let now = self.s.clock.now;
         let account = self.fresh_harbor_account(i)?;
-        if account.witness != i || account.report.is_some() || self.s.clock.now < a.last_chat + 115
-        {
+        if account.witness != i || account.report.is_some() || now < a.last_chat + 115 {
             return None;
         }
-        self.present[a.room]
-            .iter()
-            .copied()
-            .find(|&j| i != j && self.available(j) && self.can_tell_harbor_account(i, j, account))
+        a.bonds
+            .keys()
+            .filter_map(|&peer| {
+                if !self.available(peer) || !self.harbor_story_listener(i, peer) {
+                    return None;
+                }
+                let friend = self.get(peer);
+                let room = friend.room;
+                if !self.harbor_story_venue(room, account.harbor) {
+                    return None;
+                }
+                let walk = if room == a.room {
+                    0
+                } else {
+                    // Only a sailor who rowed home goes looking for a friend.
+                    if account.grounded <= account.at {
+                        return None;
+                    }
+                    self.walk_estimate(i, a.room, room)?
+                };
+                (walk <= STORY_WALK_MINUTES
+                    && now + walk < friend.end
+                    && now + walk < account.at.max(account.grounded) + FRESH_MINUTES)
+                    .then_some((peer, room, walk))
+            })
+            .min_by_key(|&(peer, _, walk)| (walk, peer))
+    }
+
+    pub(super) fn freshly_rowed_in(
+        &self,
+        room: Id,
+        boat: u32,
+        defects: &[(usize, Minute)],
+    ) -> bool {
+        self.agents.iter().any(|a| {
+            a.harbor_account.is_some_and(|account| {
+                account.boat == boat
+                    && account.harbor == room
+                    && account.grounded > account.at
+                    && self.s.clock.now < account.grounded + ROWED_IN_REPAIR_GRACE
+                    && defects.contains(&(account.fault, account.at))
+            })
+        })
     }
 
     pub(super) fn share_harbor_account(&mut self, i: Id, j: Id, conversation: u64) {
@@ -54,7 +98,9 @@ impl Sim {
             };
             if account.witness != teller
                 || account.report.is_some()
-                || !self.can_tell_harbor_account(teller, listener, account)
+                || self.get(teller).room != self.get(listener).room
+                || !self.harbor_story_venue(self.get(teller).room, account.harbor)
+                || !self.harbor_story_listener(teller, listener)
             {
                 continue;
             }
@@ -378,5 +424,82 @@ fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
             .defects
             .iter()
             .any(|&(k, _)| k == fault)
+    );
+}
+
+#[test]
+fn rowed_in_skiff_reports_lead_to_repair_choices_in_an_ordinary_month() {
+    use std::io::Write;
+
+    let counts: Vec<_> = (1..=16_u64)
+        .into_par_iter()
+        .map(|seed| {
+            let mut sim = Sim::new(seed, ISLAND);
+            let mut rowing = BTreeSet::new();
+            let mut home = BTreeMap::new();
+            let mut reports = BTreeMap::new();
+            let mut choices = BTreeSet::new();
+            let mut first = None;
+            let mut last = 0;
+            // Read each hour before the bounded event log can discard its stories.
+            for hour in 1..=30 * 24 {
+                sim.advance(hour * 60);
+                let after = last;
+                for e in sim.s.events.iter().filter(|e| e.id > after) {
+                    assert_eq!(e.id, last + 1, "event log skipped entries on seed {seed}");
+                    last = e.id;
+                    match &e.payload {
+                        Payload::BoatAssist { incident, boat, .. }
+                            if e.kind == "rowing"
+                                && sim.kind_of(*boat).traits.iter().any(|t| t == "working") =>
+                        {
+                            rowing.insert(*incident);
+                        }
+                        Payload::BoatAssist { incident, .. }
+                            if e.kind == "home" && rowing.contains(incident) =>
+                        {
+                            home.insert(*incident, e.actor);
+                        }
+                        Payload::HarborAccount { incident, .. }
+                            if home.get(incident) == Some(&e.actor) =>
+                        {
+                            // A report can only be told while its original fault
+                            // still exists at the harbor.
+                            reports.insert(e.id, e.clone());
+                        }
+                        Payload::Decision(plan) if plan.act == MendBoat => {
+                            for report in e.parents.iter().filter_map(|id| reports.get(id)) {
+                                if report.peer == Some(e.actor) {
+                                    choices.insert(report.id);
+                                    first.get_or_insert_with(|| {
+                                        format!(
+                                            "minute {}, report #{} and decision #{} ({})",
+                                            e.time, report.id, e.id, report.detail
+                                        )
+                                    });
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            (seed, home.len(), reports.len(), choices.len(), first)
+        })
+        .collect();
+
+    // Keep the per-seed counts in the Validation log even when the test passes.
+    let mut log = std::io::stdout().lock();
+    for (seed, home, reports, choices, example) in &counts {
+        writeln!(
+            log,
+            "Seed {seed}: {home} rowed home, {reports} told, {choices} led to a MendBoat decision{}",
+            example.as_ref().map_or(String::new(), |s| format!(" ({s})"))
+        )
+        .unwrap();
+    }
+    assert!(
+        counts.iter().any(|(_, _, _, choices, _)| *choices > 0),
+        "no sailor told a friend who then chose to mend the skiff on seeds 1–16 over 30 days"
     );
 }
