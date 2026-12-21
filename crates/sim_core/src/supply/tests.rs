@@ -153,7 +153,9 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
         Some(DEPOT),
         "the part is made at the depot it is asked of"
     );
-    let mut stock = vec![(0, lamp(&sim, run.shelf), lamp(&sim, run.cabinet))];
+    let mut stock = vec![(0, lamp(&sim, run.shelf))];
+    let mut cabinet = sim.parts_in(run.cabinet, run.part);
+    let mut reserved_lamp = None;
     // Sample each minute through delivery so a Ferry shift borrowing a lamp
     // in the same hour cannot be mistaken for a second reservation. Keep
     // reading the bounded log hourly afterward to check for repeated orders.
@@ -170,16 +172,45 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
         if at % 1440 == 0 {
             sim.check();
         }
-        stock.push((at, lamp(&sim, run.shelf), lamp(&sim, run.cabinet)));
+        stock.push((at, lamp(&sim, run.shelf)));
         let newest = sim.s.events.iter().map(|e| e.id).max().unwrap_or(told);
         for e in sim.s.events.iter().filter(|e| e.id > told) {
-            if let Payload::Supply { stage, part, .. } = e.payload
+            if let Payload::Supply {
+                order, stage, part, ..
+            } = e.payload
                 && part == run.part
             {
+                match stage {
+                    Supply::Reserved => {
+                        let serial = sim.s.orders[(order - 1) as usize]
+                            .reserved
+                            .expect("the order claims an individual lamp");
+                        assert!(
+                            cabinet.contains(&serial),
+                            "the lamp came from the depot cabinet"
+                        );
+                        assert!(
+                            !sim.parts_in(run.cabinet, run.part).contains(&serial),
+                            "the claimed lamp is no longer available at the depot"
+                        );
+                        reserved_lamp = Some(serial);
+                    }
+                    Supply::Delivered => {
+                        let serial = reserved_lamp.expect("the lamp was reserved before delivery");
+                        assert!(
+                            sim.parts_in(run.shelf, run.part).contains(&serial),
+                            "the same lamp reached the station's shelf"
+                        );
+                    }
+                    _ => {}
+                }
                 tale.push((e.time, stage));
             }
         }
         told = newest;
+        if reserved_lamp.is_none() {
+            cabinet = sim.parts_in(run.cabinet, run.part);
+        }
     }
     let told = |stage: Supply| tale.iter().filter(|t| t.1 == stage).count();
     let when = |stage: Supply| {
@@ -218,31 +249,13 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
         sim.s.stats.dark
     );
     println!("  the island told of {tale:?}");
-    // The consequence, read across the two minutes it happens at: the minute
-    // the keeper is made the carrier, the depot's own cabinet holds one lamp
-    // less than it held the previous minute; the minute the keeper walks in, the
-    // station's shelf holds one lamp more. The depot's cabinet moves for
-    // other reasons too (its own hands borrow the lamp for a shift), so it
-    // is measured across the order's own minutes and nowhere else.
-    let gave_up = stock
-        .iter()
-        .position(|s| s.0 == spoke)
-        .expect("stock sampled on the reservation minute");
+    // The cabinet can lose another lamp in the same minute that the keeper
+    // reserves one. The serial checks above follow the order's own lamp.
     let came_in = stock
         .iter()
         .position(|s| s.0 == landed)
         .expect("stock sampled on the delivery minute");
-    let (store_before, store_after) = (stock[gave_up - 1].2, stock[gave_up].2);
     let (shelf_before, shelf_after) = (stock[came_in - 1].1, stock[came_in].1);
-    println!(
-        "  the bay held {store_before} lamp(s) before m{spoke} and {store_after} after; the light held {} before m{landed} and {shelf_after} after",
-        stock[came_in - 1].1
-    );
-    assert_eq!(
-        store_after + 1,
-        store_before,
-        "the depot's stock falls by its one spare when the walk is walked"
-    );
     assert_eq!(
         shelf_after,
         shelf_before + 1,
@@ -269,7 +282,8 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
         let_in.len() as u64,
         "one delivery, one putting down"
     );
-    let (at, on_shelf, in_cabinet) = stock[stock.len() - 1];
+    let (at, on_shelf) = stock[stock.len() - 1];
+    let in_cabinet = lamp(&sim, run.cabinet);
     println!("  minute {at}: {on_shelf} on the shelf, {in_cabinet} at the depot");
     assert_eq!(on_shelf, 1, "the light ends the month with its spare");
     assert_eq!(
