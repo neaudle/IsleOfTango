@@ -21,6 +21,8 @@ use crate::{
 enum Rest {
     /// On the floor as modelled, turned `yaw` about Y.
     Floor(f32),
+    /// On the raised apron at the Bay ferry entrance.
+    FerryApron(f32),
     /// An upright tool `height` metres tall (`tango_models`), its top resting
     /// on something toward -X: the inner face of the left wall indoors, or a
     /// timber lean-rack set up for it in an open yard. `spot[0]` is then
@@ -112,8 +114,8 @@ static TOOLS: [Tool; 12] = [
         "kelp-knife",
         "bay-kelp-shed",
         "models/tango/tools/kelp_knife.glb#Scene0",
-        [0., 0.35],
-        Rest::Bench(0.4),
+        [0., 0.5],
+        Rest::Bench(0.),
         false,
     ),
     tool(
@@ -182,8 +184,8 @@ static TOOLS: [Tool; 12] = [
         "signal-lamp",
         "bay-ferry",
         "models/tango/tools/signal_lamp.glb#Scene0",
-        [1.2, 1.5],
-        Rest::Floor(FRAC_PI_2),
+        [18., 3.2],
+        Rest::FerryApron(FRAC_PI_2),
         false,
     ),
 ];
@@ -213,7 +215,9 @@ fn rail_height(height: f32) -> f32 {
 fn pose(t: &Tool, size: Vec2) -> Transform {
     let (x, z) = (-size.x / 2. + t.spot[0], t.spot[1]);
     match t.rest {
-        Rest::Floor(yaw) => Transform::from_xyz(x, 0., z).with_rotation(Quat::from_rotation_y(yaw)),
+        Rest::Floor(yaw) | Rest::FerryApron(yaw) => {
+            Transform::from_xyz(x, 0., z).with_rotation(Quat::from_rotation_y(yaw))
+        }
         // Stand the base out from the surface so that, tipped toward -X
         // about the base, the shaft touches the wall face or the rail.
         Rest::Leaning { height, on } => {
@@ -287,8 +291,10 @@ pub fn build(
         let mut at = center(room) + q * local.translation;
         // Indoors and on a built yard the floor is at FLOOR; on open ground
         // (the harbour, the ferry landing) the tool rests on the terrain.
-        let floor = if room.building == "outside" {
-            (feed.ground.kernel.height(at.x as f64, at.z as f64) as f32).max(0.)
+        let floor = if matches!(t.rest, Rest::FerryApron(_)) && feed.fleet.piers.room(j).is_some() {
+            crate::scene::deck_top()
+        } else if room.building == "outside" {
+            crate::terrain::surface(&feed.ground, f64::from(at.x), f64::from(at.z)) as f32
         } else {
             FLOOR
         };

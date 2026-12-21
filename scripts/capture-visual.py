@@ -158,6 +158,12 @@ SCENES = {
     "spindle-gangway-lift": (988, 0, ["--capture-spindle-salvage", "lift"], "town.png"),
     "spindle-gangway-jack": (988, 0, ["--capture-spindle-salvage", "jack"], "town.png"),
     "spindle-gangway-open": (988, 0, ["--capture-spindle-salvage", "open"], "town.png"),
+    "work-tools-forge": (42, 0, ["--capture-room", "bay-forge"], "room.png"),
+    "work-tools-kelp-shed": (42, 0, ["--capture-room", "bay-kelp-shed"], "room.png"),
+    "work-tools-co-op": (42, 0, ["--capture-room", "reach-cooperative"], "room.png"),
+    "work-tools-hall-yard": (42, 0, ["--capture-room", "reach-hall-yard"], "room.png"),
+    "work-tools-reach-harbour": (42, 0, ["--capture-room", "reach-harbor"], "room.png"),
+    "work-tools-bay-ferry": (42, 0, ["--capture-room", "bay-ferry"], "room.png"),
     # The Reach hall yard (content/rooms, key reach-hall-yard, at 260, 430)
     # on day 3 at 13:00 and again at 15:30: hands working the beds with the
     # garden fork or pushing the wheel barrow, the tool changing with the duty
