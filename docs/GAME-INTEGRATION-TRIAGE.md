@@ -1,5 +1,28 @@
 # Game integration triage
 
+## Batch `8e3ec3f82dff` (11 failures, all present at `72ce51f`)
+
+Seven tests passed at `cc84971` and failed in every batch from `72ce51f`
+on: Alder Cut salt, both cart commissions, the bench tongs shortage, the
+missed Market load, the ordinary-month skiff news and the spectacles witness
+story (`sim_cli` and the Preview caption). The salt, cart and tongs tests
+finish within seven days of a 91-resident or scene fixture. In that window,
+everything that `72ce51f` (births) changed is inert. No romance is old
+enough to become a family plan, and the fifth bed exists only in
+island-size homes. The remaining change is `0c3e526`, which removed the
+snow-at-home bonus from every home errand. Seed 42 has a force-2 cold snap
+from day 5.2 to 6.6, so that bias is live in all of these runs.
+
+`0c3e526` was meant for `lost_found::tests::witnessed_return_changes_a_later_walk_without_creating_a_debt`.
+That test makes a staged choice during the snow, while the owner is in a
+room near the café. The repair puts the bonus back for home errands only
+for someone who is already at home. That test's staged choice is
+unchanged, and the dynamics at home are back to their `cc84971` behavior.
+None of this has been run yet. Validation owns the exact results.
+`tests::month` and the doctor month failed before both commits. Births can
+also affect these month runs, so they remain a separate hunger
+investigation.
+
 ## Batch `72ce51fec40f` after `09e3394d0e7d`
 
 The grounded-skiff choice and its Preview News scene, the night lights,

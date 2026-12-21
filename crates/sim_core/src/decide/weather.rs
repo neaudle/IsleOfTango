@@ -118,10 +118,12 @@ impl Bias for SnowAtHome {
     }
 
     fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
-        // Errands already decide whether to go ahead in snow. This bonus
-        // is for ordinary household activities.
+        // Errands out of doors are already postponed in snow. A pastime
+        // errand at home keeps someone who is already indoors there, but it
+        // is no reason to trudge home through the snow, for example instead
+        // of thanking a finder nearby.
         if o.to != cx.p.home
-            || o.errand.is_some()
+            || (o.errand.is_some() && cx.a.room != cx.p.home)
             || !matches!(o.act, Personal | Talk | Eat)
             || !sim.snowed_in(cx.i)
         {
