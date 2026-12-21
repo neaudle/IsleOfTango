@@ -147,6 +147,13 @@ impl Sim {
             && self.assist_leg_open(i, harbor)
     }
 
+    pub(super) fn row_home(&mut self, i: Id, harbor: Id, action: &str) {
+        self.boat_update(i, i, "rowing", action);
+        let minutes = ROW_SLOWDOWN * self.assist_sail_minutes(i, harbor);
+        self.reserved[harbor] += 1;
+        self.start(i, Travel, harbor, minutes);
+    }
+
     pub(super) fn continue_boat_assist(&mut self, i: Id) -> bool {
         if self.s.boat_assists.is_empty() {
             return false;
@@ -179,10 +186,7 @@ impl Sim {
                 self.boat_update(i, i, "returning", "is heading back to harbor");
                 self.sail_for_assist(i, harbor);
             } else if self.should_row_home(i, harbor) {
-                self.boat_update(i, i, "rowing", "gave up waiting and is rowing home");
-                let minutes = ROW_SLOWDOWN * self.assist_sail_minutes(i, harbor);
-                self.reserved[harbor] += 1;
-                self.start(i, Travel, harbor, minutes);
+                self.row_home(i, harbor, "gave up waiting and is rowing home");
             } else {
                 self.start(i, Wait, room, CHECK_AGAIN);
             }
@@ -297,20 +301,15 @@ impl Sim {
 }
 
 impl Sim {
-    /// Stage a real departure from Reach before the breakdown. The control
-    /// starts with the local fleet due for maintenance.
-    pub fn boat_assist_scene(no_ready_boats: bool) -> Self {
+    /// Tess Pike's real morning departure from Reach for South Shoals on
+    /// day 3 of seed 42, run until she arrives offshore. `prepare` adjusts
+    /// the island before the sim is built. Returns the sim, Tess, her
+    /// harbor, the water and the boat she sailed out in.
+    pub(super) fn tess_sails_to_the_shoals(
+        prepare: impl FnOnce(&mut State, &mut [Agent]),
+    ) -> (Self, Id, Id, Id, u32) {
         let (mut state, mut agents) = Self::initial_state(42, VILLAGE);
-        let find_resident = |name| {
-            state
-                .data
-                .people
-                .iter()
-                .position(|p| p.name == name)
-                .unwrap()
-        };
-        let i = find_resident("Tess Pike");
-        let helper = find_resident("Min Wu");
+        let i = find_resident(&state, "Tess Pike");
         let harbor = state.data.people[i].job;
         let water = state
             .data
@@ -331,14 +330,13 @@ impl Sim {
                 agent.end += departure;
             }
         }
-        for resident in [i, helper] {
-            let a = &mut agents[resident];
-            a.room = harbor;
-            a.target = harbor;
-            a.end = departure + 180;
-        }
-        agents[i].hunger = 0;
-        let mut sim = Self::restore(state, agents).expect("valid boat assistance setup");
+        let a = &mut agents[i];
+        a.room = harbor;
+        a.target = harbor;
+        a.end = departure + 180;
+        a.hunger = 0;
+        prepare(&mut state, &mut agents);
+        let mut sim = Self::restore(state, agents).expect("valid Shoals departure");
         let crossing = Plan {
             act: Work,
             to: water,
@@ -367,7 +365,21 @@ impl Sim {
         sim.advance(arrival);
         assert_eq!(sim.get(i).room, water);
         sim.s.assigned.remove(&i);
+        (sim, i, harbor, water, boat)
+    }
 
+    /// Stage a real departure from Reach before the breakdown. The control
+    /// starts with the local fleet due for maintenance.
+    pub fn boat_assist_scene(no_ready_boats: bool) -> Self {
+        let (mut sim, i, harbor, water, boat) = Self::tess_sails_to_the_shoals(|state, agents| {
+            let helper = find_resident(state, "Min Wu");
+            let a = &mut agents[helper];
+            a.room = state.data.people[helper].job;
+            a.target = a.room;
+            a.end = state.clock.now + 180;
+        });
+        let helper = find_resident(&sim.s, "Min Wu");
+        assert_eq!(sim.s.data.people[helper].job, harbor);
         let fault = sim
             .kind_of(boat)
             .faults
@@ -411,4 +423,13 @@ impl Sim {
         sim.sync_things();
         sim
     }
+}
+
+pub(super) fn find_resident(state: &State, name: &str) -> Id {
+    state
+        .data
+        .people
+        .iter()
+        .position(|p| p.name == name)
+        .unwrap()
 }

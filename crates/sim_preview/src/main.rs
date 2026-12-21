@@ -210,9 +210,12 @@ impl View {
 fn main() {
     frame_bench::mark_launch();
     let given: Vec<String> = std::env::args().skip(1).collect();
-    let boat_scene = given
-        .iter()
-        .find(|s| matches!(s.as_str(), "--boat-assist" | "--boat-assist-control"));
+    let boat_scene = given.iter().find(|s| {
+        matches!(
+            s.as_str(),
+            "--boat-assist" | "--boat-assist-control" | "--harbor-news"
+        )
+    });
     let requested_seed = match args::parse_launch(&given) {
         args::Launch::Run(args::Seed::Fixed(seed)) => seed,
         args::Launch::Run(args::Seed::Random) => rand::random_range(1..=999_999_999),
@@ -344,7 +347,11 @@ fn main() {
             std::process::exit(1);
         })
     } else if let Some(scene) = boat_scene {
-        let sim = sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control");
+        let sim = if scene == "--harbor-news" {
+            sim_core::Sim::harbor_news_scene().0
+        } else {
+            sim_core::Sim::boat_assist_scene(scene == "--boat-assist-control")
+        };
         let start = sim.state().clock.now;
         Feed::from_sim(seed, sim, minute.max(start))
     } else if cart_scene.is_some() || cart_shot.is_some() {
