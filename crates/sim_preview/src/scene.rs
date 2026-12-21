@@ -2403,7 +2403,7 @@ pub fn spawn_residents(
 }
 
 #[derive(Component)]
-pub struct Pavement(usize);
+pub struct Pavement(usize, bool);
 
 /// A strip one metre wide and as long as the street, draped on the one ground:
 /// local x spans -0.5..0.5 (scaled to the road's width), local z the street's
@@ -2593,33 +2593,37 @@ pub fn build_roads(
         .collect();
     let streets = d.streets();
     let mut trails = ReachTrailSurfaces::default();
-    let mut groups = HashMap::<(RoadEdge, bool), Vec<usize>>::new();
-    let mut joins = HashMap::<(RoadNode, bool), (usize, usize)>::new();
+    let mut groups = HashMap::<(RoadEdge, bool, Option<usize>), Vec<usize>>::new();
+    let mut joins = HashMap::<(RoadNode, bool, Option<usize>), (usize, usize)>::new();
     for (id, street) in streets
         .iter()
         .enumerate()
         .filter(|(_, s)| on_reach_hillside(s))
     {
         let key = road_edge(street.a, street.b);
-        let group = groups.entry((key, street.road)).or_default();
+        let crossing = d.crossing_of_section(id);
+        let group = groups.entry((key, street.road, crossing)).or_default();
         group.push(id);
         if group.len() == 1 {
             for p in [street.a, street.b] {
-                let (_, degree) = joins.entry((road_node(p), street.road)).or_insert((id, 0));
+                let (_, degree) = joins
+                    .entry((road_node(p), street.road, crossing))
+                    .or_insert((id, 0));
                 *degree += 1;
             }
         }
-        if street.trail {
+        if street.trail && crossing.is_none() {
             trails.0.insert(key);
         }
     }
     for (id, street) in streets.iter().enumerate() {
+        let crossing = d.crossing_of_section(id);
         let (a, b) = (world(street.a), world(street.b));
         let flat = Vec3::new(b.x - a.x, 0., b.z - a.z).normalize_or_zero();
         let yaw = Quat::from_rotation_y(flat.x.atan2(flat.z));
         let pieces = road_strip_pieces(a, b, &footprints, ROAD_MARGIN);
         if let Some(ids) = groups
-            .get(&(road_edge(street.a, street.b), street.road))
+            .get(&(road_edge(street.a, street.b), street.road, crossing))
             .filter(|ids| ids.contains(&id))
         {
             if ids[0] != id {
@@ -2627,7 +2631,7 @@ pub fn build_roads(
             }
             for (pa, pb) in pieces {
                 let round = [(pa == a, street.a), (pb == b, street.b)].map(|(intact, p)| {
-                    let (owner, degree) = joins[&(road_node(p), street.road)];
+                    let (owner, degree) = joins[&(road_node(p), street.road, crossing)];
                     intact && owner == id && degree > 1
                 });
                 let ends = [pa, pb].map(|p| p.xz().as_dvec2());
@@ -2659,7 +2663,12 @@ pub fn build_roads(
                     lift,
                 };
                 commands.spawn((
-                    Pavement(id),
+                    Pavement(id, crossing.is_some()),
+                    if crossing.is_some() {
+                        Visibility::Hidden
+                    } else {
+                        Visibility::Inherited
+                    },
                     Mesh3d(meshes.add(strip.mesh(&ground, width))),
                     MeshMaterial3d(materials.add(color(0xb5aa91))),
                     Transform::default(),
@@ -2690,7 +2699,12 @@ pub fn build_roads(
                 ));
             }
             commands.spawn((
-                Pavement(id),
+                Pavement(id, crossing.is_some()),
+                if crossing.is_some() {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                },
                 Mesh3d(meshes.add(strip(
                     a2,
                     b2,
@@ -2748,6 +2762,7 @@ pub(crate) fn refresh_roads(
     mut surfaces: Query<(
         &Pavement,
         &mut Transform,
+        &mut Visibility,
         &MeshMaterial3d<StandardMaterial>,
         &Mesh3d,
         Option<&mut HillsideStrip>,
@@ -2769,7 +2784,9 @@ pub(crate) fn refresh_roads(
         return;
     }
     *last = Some((sig, step));
-    for (&Pavement(id), mut transform, material, mesh, hillside) in &mut surfaces {
+    for (&Pavement(id, crossing), mut transform, mut visible, material, mesh, hillside) in
+        &mut surfaces
+    {
         let mut s = feed.view.surfaces[id];
         let street = &feed.data.streets()[id];
         let road = street.road;
@@ -2778,7 +2795,23 @@ pub(crate) fn refresh_roads(
                 s.tread = s.tread.max(feed.view.surfaces[shared].tread);
             }
         }
-        let (width, tint) = if road {
+        if crossing {
+            // A surveyed line only leaves a mark while it has live tread.
+            visible.set_if_neq(if s.tread == 0 {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            });
+            if s.tread == 0 {
+                continue;
+            }
+        }
+        let (width, tint) = if crossing {
+            (
+                0.40 + 0.014 * s.tread as f32,
+                if s.tread >= 20 { 0x756448 } else { 0x817450 },
+            )
+        } else if road {
             (
                 5.2,
                 // Grey-brown gravel, darker as it wears.
@@ -2803,7 +2836,9 @@ pub(crate) fn refresh_roads(
             )
         };
         if let Some(mut strip) = hillside {
-            let width = if street.trail {
+            let width = if crossing {
+                width.max(1.12f32.powi(step) * 0.18)
+            } else if street.trail {
                 width.max(1.35).max(1.12f32.powi(step) * 0.6)
             } else {
                 width.max(1.12f32.powi(step) * if road { 0.6 } else { 0.3 })
@@ -2815,7 +2850,15 @@ pub(crate) fn refresh_roads(
                 }
             }
         } else {
-            let scale = width.max(far * if road { 0.6 } else { 0.3 });
+            let scale = width.max(
+                far * if crossing {
+                    0.18
+                } else if road {
+                    0.6
+                } else {
+                    0.3
+                },
+            );
             if transform.scale.x != scale {
                 transform.scale.x = scale;
             }
@@ -2826,7 +2869,7 @@ pub(crate) fn refresh_roads(
         // re-prepares every modified material for the GPU on the next frame.
         // So read first, and write only the few that really change.
         let tint = color(
-            if street.trail && on_reach_hillside(street) && s.tread < 20 {
+            if !crossing && street.trail && on_reach_hillside(street) && s.tread < 20 {
                 0x8d7859
             } else {
                 tint

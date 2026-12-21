@@ -834,8 +834,13 @@ mod tests {
         // Arriving treads the line like any trail.
         let first = sim.s.data.crossings()[c].segments[0];
         let before = sim.s.surfaces[first].passes;
-        sim.tread_crossing(c);
+        let tread = sim.s.surfaces[first].tread;
+        sim.s.clock.now = a.end;
+        sim.s.clock.queue.remove(&(a.end, i));
+        sim.finish(i);
+        assert_eq!(sim.get(i).room, to);
         assert_eq!(sim.s.surfaces[first].passes, before + 1);
+        assert!(sim.s.surfaces[first].tread > tread);
 
         // The same walk in fog keeps to the route.
         let mut sim = Sim::new(42, VILLAGE);
@@ -860,6 +865,13 @@ mod tests {
                 .sum()
         };
         assert_eq!(estimate, road, "in fog the plan is the route's time");
+        let shortcut_before = sim.s.surfaces[first].passes;
+        let end = a.end;
+        sim.s.clock.now = end;
+        sim.s.clock.queue.remove(&(end, i));
+        sim.finish(i);
+        assert_eq!(sim.get(i).room, path[0]);
+        assert_eq!(sim.s.surfaces[first].passes, shortcut_before);
 
         // And in fair weather, a load keeps them to the route too.
         let mut sim = Sim::new(42, VILLAGE);
