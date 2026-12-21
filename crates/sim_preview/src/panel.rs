@@ -1272,6 +1272,38 @@ pub fn panel(
                 });
         }
     }
+    let home_cutaway = (v.span < 90.)
+        .then(|| room_cutaway::framed_room(d, v, f.poses[v.selected].room))
+        .flatten()
+        .and_then(|room| room_cutaway::divided_home(d, room));
+    if let Some((hall, annexes)) = &home_cutaway {
+        for room in std::iter::once(*hall).chain(annexes.iter().copied()) {
+            let name = if room == *hall {
+                "Hall"
+            } else {
+                d.inner_room_name(room)
+            };
+            if let Some(at) = project(center(&d.rooms[room]) + Vec3::Y * 0.4) {
+                label(&painter, at, name, C::WHITE);
+            }
+            if let Some(at) = d
+                .door(room)
+                .and_then(|door| project(world(door) + Vec3::Y * 0.3))
+            {
+                let admits = d.can_enter(v.selected, room);
+                let ink = if admits { MINT } else { GOLD };
+                painter.circle_filled(at, 5., C::from_black_alpha(220));
+                if admits {
+                    painter.circle_filled(at, 3., ink);
+                } else {
+                    painter.line_segment(
+                        [at - egui::vec2(3., 0.), at + egui::vec2(3., 0.)],
+                        (2., ink),
+                    );
+                }
+            }
+        }
+    }
     let mut room_hit = None;
     for (j, r) in d.rooms.iter().enumerate() {
         if r.z > 0. && v.floor == 0 {
@@ -1676,6 +1708,27 @@ pub fn panel(
         };
         if overlays[4] && a.room != a.dest {
             line(center(&d.rooms[a.dest]), GOLD)
+        }
+        let local_walk = home_cutaway.as_ref().is_some_and(|(hall, annexes)| {
+            let indoors = |room| room == *hall || annexes.contains(&room);
+            let yard = d.rooms[*hall].parent;
+            a.act == sim_core::Act::Travel
+                && d.people[i].machine.is_none()
+                && (indoors(a.room)
+                    || indoors(a.target)
+                    || (!d.can_enter(i, *hall) && (a.room == yard || a.target == yard)))
+        });
+        if local_walk && !overlays[5] {
+            let leg = d.travel_leg(a.room, a.target, a.crossing);
+            let mut from = project(pos + Vec3::Y * 0.35);
+            for &point in leg.remaining(progress(f, a)) {
+                let next = project(world(point) + Vec3::Y * 0.35);
+                if let (Some(from), Some(next)) = (from, next) {
+                    painter.line_segment([from, next], (2., MINT));
+                }
+                from = next;
+            }
+            label(&painter, c - egui::vec2(0., 18.), &d.people[i].name, MINT);
         }
         if overlays[5] {
             if let Some(slot) = a.seat
@@ -2423,6 +2476,27 @@ let room = match v.peek {
 if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
 watch_toggle(ui, watch, finder::Target::Place(j));
+if let Some((hall, annexes)) = room_cutaway::divided_home(d, j) {
+    let resident = &d.people[v.selected];
+    let entry = if d.can_enter(v.selected, hall) { "can enter" } else { "cannot enter" };
+    ui.label(format!("Household doors · {} {entry}", resident.name));
+    ui.horizontal_wrapped(|ui| {
+        for room in std::iter::once(hall).chain(annexes) {
+            let name = if room == hall { "Hall" } else { d.inner_room_name(room) };
+            if ui.add_enabled(room != j, egui::Button::new(name)).clicked() {
+                open_room(v, feed, room, Some(45.));
+            }
+        }
+    });
+    if let Some(event) = f.events.iter().find(|event| {
+        matches!(&event.payload, sim_core::Payload::Access {
+            blocked: sim_core::Blocked::NoEntry { room }, ..
+        } if d.household_room(*room) == hall)
+    }) && let sim_core::Payload::Access { to, blocked, .. } = &event.payload {
+        ui.label(format!("{} · {} · {}", crate::chronicle::clock(event.time), d.people[event.actor].name, blocked.describe(d, *to)));
+    }
+}
+
 place_service(ui, feed, j);
 ferry_service(ui, feed, j);
 if let Some(stock) = &f.cold_stores[j] {

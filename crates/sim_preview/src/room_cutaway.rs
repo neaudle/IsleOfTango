@@ -35,3 +35,13 @@ pub(crate) fn framed_room(d: &Content, view: &View, resident_room: usize) -> Opt
     }
     framed
 }
+
+/// Only homes that have separate rooms need their internal doors annotated.
+pub(crate) fn divided_home(d: &Content, room: usize) -> Option<(usize, Vec<usize>)> {
+    let hall = d.household_room(room);
+    if !d.is_home(hall) {
+        return None;
+    }
+    let annexes = d.home_annexes(hall);
+    (!annexes.is_empty()).then_some((hall, annexes))
+}
