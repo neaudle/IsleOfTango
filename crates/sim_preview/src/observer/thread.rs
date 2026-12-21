@@ -137,6 +137,7 @@ mod tests {
             parents,
             system: system.to_owned(),
             outcome: Outcome::Fine,
+            links: Vec::new(),
         }
     }
 
