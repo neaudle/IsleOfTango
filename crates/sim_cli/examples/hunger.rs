@@ -1,4 +1,6 @@
-//! Annual hunger diagnostic. Usage: cargo run --release -p sim_cli --example hunger -- [seed] [days]
+//! Hunger diagnostic. Usage:
+//! cargo run --release -p sim_cli --example hunger -- [seed] [days] [residents]
+//! Use `42 30 15` for the seed, duration and roster of `sim_core::tests::month`.
 //! Reproduces the kernel's own unmet hunger checks (the kernel adds one to `Agent::hungry` for
 //! every completed activity that ends with hunger above 430), groups the consecutive checks of
 //! one resident into one episode, and names what that resident last ate, last failed to do and
@@ -168,7 +170,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let seed = parse(args.next(), 42)?;
     let days = parse(args.next(), 365)?;
-    let mut sim = Sim::new(seed, VILLAGE);
+    let residents = usize::try_from(parse(args.next(), VILLAGE as u64)?)?;
+    if residents < 15 {
+        return Err("the simulation requires at least 15 residents".into());
+    }
+    let mut sim = Sim::new(seed, residents);
     let people = sim.state().data.people.len();
     let end = days * 1440;
     let mut hunger = Vec::new();
