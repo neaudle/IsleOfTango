@@ -136,7 +136,7 @@ impl Sim {
         next: Id,
         plan: &Plan,
         access: &Access,
-    ) -> Option<(usize, Minute, bool)> {
+    ) -> Option<(usize, Minute)> {
         let d = &self.s.data;
         let weather = self.weather();
         if access.mode != Mode::Foot
@@ -160,7 +160,6 @@ impl Sim {
         let metres = d.leg(here, next).length();
         let foot = self.paced_minutes(i, self.leg_minutes(here, next));
         let loaded = access.load.is_some();
-        let rack_load = self.get(i).carried.is_some_and(|c| c.lifted != u64::MAX);
         self.road_rides()
             .iter()
             .enumerate()
@@ -173,9 +172,9 @@ impl Sim {
                     _ => return None,
                 };
                 let minutes = (metres / speed).ceil() as Minute + 2;
-                (metres >= 160. && minutes < foot).then_some((slot, minutes, rack_load))
+                (metres >= 160. && minutes < foot).then_some((slot, minutes))
             })
-            .min_by_key(|&(_, minutes, _)| minutes)
+            .min_by_key(|&(_, minutes)| minutes)
     }
 }
 

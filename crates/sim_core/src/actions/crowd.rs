@@ -95,6 +95,50 @@ impl Sim {
         opposite.or_else(|| same_side.then_some(now + 1))
     }
 
+    /// A rider waits at the bay. Use the current legs at the two junctions
+    /// so a retry sees the same arrivals and route changes as everyone else.
+    pub(super) fn road_ride_clear_at(&self, here: Id, next: Id) -> Option<(Minute, &'static str)> {
+        let data = &self.s.data;
+        let sections = data.approach(here, next);
+        let now = self.s.clock.now;
+        self.present[here]
+            .iter()
+            .chain(&self.present[next])
+            .filter_map(|&i| {
+                let a = self.get(i);
+                if a.act != Travel
+                    || a.end <= now
+                    || a.crossing.is_some()
+                    || !data.adjacent(a.room, a.target)
+                {
+                    return None;
+                }
+                let other = data.approach(a.room, a.target);
+                let one_lane = sections
+                    .iter()
+                    .any(|&s| !data.streets()[s].road && other.contains(&s));
+                let freight = self.driving_freight(i, a.room, a.target);
+                let rider = self.shared_ride(i).is_some();
+                let same_leg =
+                    (a.room, a.target) == (here, next) || (a.room, a.target) == (next, here);
+                if (freight || rider) && (same_leg || one_lane) {
+                    let reason = if freight {
+                        "Waiting at the roadside for a delivery vehicle to pass"
+                    } else {
+                        "Waiting at the roadside for another rider to pass"
+                    };
+                    Some((a.end, reason))
+                } else if !freight && !rider && one_lane {
+                    Some((a.end, "Letting a walker clear the narrow approach"))
+                } else if (freight || rider) && a.start == now {
+                    Some((now + 1, "Letting another vehicle clear the junction"))
+                } else {
+                    None
+                }
+            })
+            .max()
+    }
+
     pub(super) fn yield_for_crowd(
         &mut self,
         i: Id,
@@ -205,6 +249,48 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rider_waits_for_an_opposing_ride_until_it_clears() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let slot = sim
+            .road_rides()
+            .iter()
+            .position(|ride| sim.s.data.rooms[ride.parked].key == "reach-airstrip")
+            .unwrap();
+        let next = sim.road_rides()[slot].parked;
+        let here = sim.s.data.rooms[next].parent;
+        let i = sim.s.data.active_residents().next().unwrap().id;
+        let old = sim.get(i).room;
+        sim.present[old].remove(&i);
+        sim.present[next].insert(i);
+        let now = sim.s.clock.now;
+        let agent = sim.edit(i);
+        agent.act = Travel;
+        agent.room = next;
+        agent.target = here;
+        agent.crossing = None;
+        agent.start = now;
+        agent.end = now + 3;
+
+        let paved = sim
+            .s
+            .data
+            .approach(here, next)
+            .iter()
+            .all(|&s| sim.s.data.streets()[s].road);
+        let walking = sim.road_ride_clear_at(here, next);
+        assert_eq!(walking.is_none(), paved);
+
+        sim.s.road_rides[slot].rider = Some(i);
+        assert_eq!(
+            sim.road_ride_clear_at(here, next).map(|(retry, _)| retry),
+            Some(now + 3)
+        );
+
+        sim.s.clock.now = now + 3;
+        assert_eq!(sim.road_ride_clear_at(here, next), None);
+    }
 
     #[test]
     fn saturated_ferry_postpones_without_claiming_more_seats() {

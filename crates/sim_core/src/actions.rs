@@ -900,6 +900,19 @@ impl Sim {
                 }
                 return self.fail(i, "postponed the trip because the passage stayed crowded");
             }
+            let ride = if crossing.is_none() {
+                self.choose_road_ride(i, here, next, &plan, &access)
+            } else {
+                None
+            };
+            if ride.is_some()
+                && let Some((retry, reason)) = self.road_ride_clear_at(here, next)
+            {
+                if self.yield_for_crowd(i, &plan, next, retry, reason) {
+                    return;
+                }
+                return self.fail(i, "postponed the ride because the road stayed occupied");
+            }
             if plan.act == Fetch && self.get(i).carried.is_none() {
                 // The ask is written down the moment they set out, with the
                 // choice that asked for it as its cause.
@@ -919,11 +932,6 @@ impl Sim {
             if sea_destination {
                 boat = self.board(i, here, plan.act == Personal);
             }
-            let ride = if crossing.is_none() {
-                self.choose_road_ride(i, here, next, &plan, &access)
-            } else {
-                None
-            };
             let d = match boat {
                 Some(b) => {
                     let metres = self.s.data.leg(here, next).length();
@@ -974,10 +982,11 @@ impl Sim {
                 i,
                 Travel,
                 next,
-                ride.map_or(d, |(_, minutes, _)| minutes),
+                ride.map_or(d, |(_, minutes)| minutes),
                 ride.is_some(),
             );
-            if let Some((slot, _, loaded)) = ride {
+            if let Some((slot, _)) = ride {
+                let loaded = self.get(i).carried.is_some_and(|c| c.lifted != u64::MAX);
                 self.s.road_rides[slot].rider = Some(i);
                 self.s.road_rides[slot].loaded = loaded;
             }

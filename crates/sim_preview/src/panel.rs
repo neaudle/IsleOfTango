@@ -2984,6 +2984,14 @@ if !f.exercise_history.is_empty() {
             }
         });
 }
+if a.act == Act::Wait
+    && let Some(event) = f.events.iter().find(|event| {
+        event.actor == i && event.time == a.start
+            && matches!(event.payload, sim_core::Payload::CrowdYield { .. })
+    })
+{
+    ui.colored_label(GOLD, &event.detail);
+}
 if let Some(event) = failure {
     // The access answer's own reason when the walk was refused.
     let text = match &event.payload {
