@@ -135,16 +135,39 @@ front edge clears Pine by 1.75 m. The preview's shelter now stands 9 m in from
 the back edge instead of a fixed 20 m from the centre, so it stays in the same
 place.
 
-These tests were new failures since `d4f0e59a5b75` and still need their first
-run after the repair: `chronicle_search_matches_names_places_and_wording`,
-`atlas_lists_real_ferry_passengers_with_their_destination`,
-`seed_42_ferry_status_shows_the_delivered_lamp_halving_the_fog_delay`,
-`temperament_shapes_who_tells_and_who_forgives`,
-`a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not` and
-`refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet`. Many of them use
-seeded timing, and the yard geometry was the only shared `sim_core` content
-change in that window. Retest them on the repaired commit before tracing them
-one by one.
+### Six failures after `d4f0e59a5b75`
+
+The exact `5ec83563ac4e` Validation log stopped before running tests.
+The Preview News match for landed catch and failed launch used a
+three-element pattern against a pair. That pattern is already fixed in
+this checkout. The later integration batch at `55085cafe25c` completed
+both the Preview binary and core library tests. Four of the six tests
+below passed there. Forgiveness and the sledge trip still failed.
+
+| Test | First missing step and repair |
+| --- | --- |
+| `atlas_lists_real_ferry_passengers_with_their_destination` | At `4a34048`, the four-day scan never found a resident on the Bay crossing, so it never reached the Atlas checks. The unchanged crossing check passed at `55085ca`. Which itinerary first missed boarding at `4a34048` remains unknown. |
+| `a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not` | At `4a34048`, the lamp order filled and the delivery event existed. The later hourly scan never sampled fog while a lamp was still on the shelf before the six-day deadline. The test passed at `55085ca`. The failure now reports delivery time and shelf stock. |
+| `seed_42_ferry_status_shows_the_delivered_lamp_halving_the_fog_delay` | At `4a34048`, the chart showed clear and dark-fog status but had no lit-fog frame in six days. The test passed at `55085ca`. Its before-delivery guard now reads Storm Cape Light's lamp order from the shared order book. |
+| `chronicle_search_matches_names_places_and_wording` | At `4a34048`, the resident query returned a Sleep row whose search text lacked the full name. Search accepted each name fragment independently anywhere in the event. At `55085ca` the seeded fixture passed. A query for an authored full name now requires the phrase to occur together. |
+| `temperament_shapes_who_tells_and_who_forgives` | At `55085ca`, storytelling passed and both groups had seven unmediated reconciliations. Mean days were 7.6 for community-minded pairs and 6.1 for the other group. A ready speaker could close the rift on a 6% roll before the listener had cooled down, letting a single fast forgiver bypass the other resident's temperament. Acceptance now requires the listener to be ready. The contribution of early acceptance to those particular means still needs a replay if the test stays red. |
+| `refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet` | At `55085ca`, the sledge was refitted, but no checkout returned after cutting. The companion quarry test logged zero shifts at the Cut while the work ledger recorded 644 kg harvested. The bench fallback called harvest even when the resource had a separate field, creating stone and haul work without a quarry shift. Harvest now requires presence at the field. The timeout prints the first sledge milestones so a remaining failure can distinguish checkout, cutting and return. |
+
+Run these on the pushed candidate. Assertions and deadlines are unchanged.
+
+| Crate | Target | Exact test |
+| --- | --- | --- |
+| sim_preview | bin:sim_preview | `panel::atlas_lists_real_ferry_passengers_with_their_destination` |
+| sim_preview | bin:sim_preview | `panel::seed_42_ferry_status_shows_the_delivered_lamp_halving_the_fog_delay` |
+| sim_preview | bin:sim_preview | `chronicle::search::tests::chronicle_search_matches_names_places_and_wording` |
+| sim_core | lib | `supply::tests::a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not` |
+| sim_core | lib | `affairs::tests::temperament_shapes_who_tells_and_who_forgives` |
+| sim_cli | sledge_to_the_cut | `refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet` |
+| sim_core | lib | `tests::basalt_is_cut_at_the_cut` |
+| sim_core | lib | `tool_checkout::tests::makers_chisel_cuts_basalt_and_returns_with_wear` |
+
+The Game probe for the chisel timed out during compilation. Its result
+is pending along with the other checks on the candidate.
 
 ## Batch `d4f0e59a5b75`
 

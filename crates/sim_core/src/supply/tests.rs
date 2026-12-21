@@ -103,7 +103,9 @@ fn a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not() {
     let foggy = lit.s.clock.now;
     assert!(
         lit.weather().fog && lit.lighthouse_lit(),
-        "fog with the lamp lit"
+        "fog with the lamp lit after delivery at m{filled}; at m{foggy} fog={}, lamp stock={}",
+        lit.weather().fog,
+        lit.stock(run.shelf, run.part)
     );
     let (applied, unlit) = lit.ferry_fog_minutes(ferry);
     assert!(unlit >= 2, "authored ferry fog delay");

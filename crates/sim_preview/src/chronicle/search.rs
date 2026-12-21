@@ -188,10 +188,17 @@ impl<'a> Record<'a> {
         }
     }
 
-    /// Search by resident, place, settlement, activity or phrase. Every word
-    /// must appear somewhere in the event; "#123" finds an event by its id.
+    /// Full names match together. Other text can match across event fields,
+    /// and "#123" finds an event by its id.
     pub fn search(&self, d: &Content, q: &Query) -> Found {
         let words: Vec<String> = q.text.split_whitespace().map(str::to_lowercase).collect();
+        let phrase = words.join(" ");
+        let full_name = words.len() > 1
+            && (d.people.iter().any(|p| p.name.to_lowercase() == phrase)
+                || d.rooms.iter().any(|r| r.name.to_lowercase() == phrase)
+                || d.settlements
+                    .iter()
+                    .any(|s| s.name.to_lowercase() == phrase));
         let id = q
             .text
             .trim()
@@ -215,7 +222,11 @@ impl<'a> Record<'a> {
                     Some(id) => event == id,
                     None => {
                         let hay = hay();
-                        words.iter().all(|w| hay.contains(w.as_str()))
+                        if full_name {
+                            hay.contains(&phrase)
+                        } else {
+                            words.iter().all(|w| hay.contains(w.as_str()))
+                        }
                     }
                 }
         };

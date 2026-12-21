@@ -54,8 +54,19 @@ fn refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet() {
         }
         assert!(
             sim.state().clock.now < 45 * 1440,
-            "no sledge trip to the cut. Sledge: {:?}. Recent basalt work: {:?}",
+            "no sledge trip to the cut. Sledge: {:?}. Sledge milestones: {:?}. Recent basalt work: {:?}",
             sim.thing(serial),
+            trace
+                .iter()
+                .filter(|e| match e.payload {
+                    Payload::SledgeRefit { thing, .. } | Payload::ToolCheckout { thing, .. } => {
+                        thing == serial
+                    }
+                    _ => false,
+                })
+                .take(12)
+                .map(|e| (e.time, e.detail.as_str()))
+                .collect::<Vec<_>>(),
             recent_work(trace.iter(), u64::MAX)
         );
     };

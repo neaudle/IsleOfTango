@@ -935,11 +935,14 @@ impl Sim {
             // the few kg a storm left above the reserve wait for spring.
             return;
         }
-        let offshore = self.s.data.resources[j]
+        let field = self.s.data.resources[j]
             .field
-            .filter(|&room| matches!(self.s.data.rooms[room].portal, Portal::Sea));
-        if let Some(water) = offshore
-            && (self.get(i).room != water || self.get(i).boat.is_none())
+            .filter(|&room| matches!(self.s.data.rooms[room].portal, Portal::Trail | Portal::Sea));
+        let offshore = field.filter(|&room| matches!(self.s.data.rooms[room].portal, Portal::Sea));
+        // A bench shift can haul stone already cut, but it cannot add to
+        // the pile at the quarry. That requires a shift at the actual site.
+        if field.is_some_and(|room| self.get(i).room != room)
+            || (offshore.is_some() && self.get(i).boat.is_none())
         {
             return;
         }

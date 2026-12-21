@@ -41,11 +41,9 @@ impl Sim {
         let amending = rifts[0].is_some() && self.ready(i, j);
         let cold = rifts[0].is_some() && !amending;
         let accepts = if amending {
-            roll < if self.ready(j, i) {
-                30 + q.community / 2 + q.duty / 4
-            } else {
-                6
-            }
+            // A willing speaker can try early, but an apology can close the
+            // rift only once the listener has cooled down too.
+            self.ready(j, i) && roll < 30 + q.community / 2 + q.duty / 4
         } else {
             !cold && q.social + trust + b.mood + roll > 48 + resistance
         };

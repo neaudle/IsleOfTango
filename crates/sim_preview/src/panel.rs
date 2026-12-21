@@ -3618,6 +3618,8 @@ fn seed_42_ferry_status_shows_the_delivered_lamp_halving_the_fog_delay() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let d = sim.state().data.clone();
     let ferry = d.rooms.iter().position(|r| r.key == "bay-ferry").unwrap();
+    let lamp = d.items.iter().position(|i| i.key == "signal-lamp").unwrap();
+    let station = sim.light_station().unwrap();
     let mut seen = (None, None, None);
     for hour in 1..=6 * 24 {
         sim.advance(hour * 60);
@@ -3626,8 +3628,8 @@ fn seed_42_ferry_status_shows_the_delivered_lamp_halving_the_fog_delay() {
         let delivered = sim
             .state()
             .orders
-            .first()
-            .is_some_and(|o| o.filled.is_some());
+            .iter()
+            .any(|o| o.part == lamp && o.station == station && o.filled.is_some());
         match (f.weather.fog, f.light_lit) {
             (false, _) => {
                 assert_eq!(status, "open");
