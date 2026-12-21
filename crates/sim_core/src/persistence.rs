@@ -28,6 +28,7 @@ impl Sim {
         {
             return Err("incompatible state".into());
         }
+        crate::walk::RoadPatch::validate(&s.data, &agents)?;
         s.field_games.validate(&s.data, &agents, s.clock.now)?;
         s.target_range.validate(&s.data, &agents, s.clock.now)?;
         s.table_games.validate(&s.data, &agents, s.clock.now)?;

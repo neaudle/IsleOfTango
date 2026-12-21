@@ -457,6 +457,12 @@ impl Sim {
         if self.hauling_freight(i) || self.on_service_run(i) {
             return Some("a cart or truck keeps to the road");
         }
+        if self
+            .road_patch_view(i)
+            .is_some_and(|patch| patch.load().is_some())
+        {
+            return Some("the basalt stays on the road");
+        }
         if a.carried.is_some() || a.order.is_some() || matches!(act, Some(Act::Fetch | Act::Supply))
         {
             return Some("a heavy load is safer on the trail");

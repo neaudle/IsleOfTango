@@ -20,6 +20,9 @@ impl Sim {
     }
     pub(super) fn start(&mut self, i: Id, act: Act, target: Id, d: u64) {
         let now = self.s.clock.now;
+        if self.get(i).end > now {
+            self.cancel_road_patch(i);
+        }
         self.interrupt_construction_shift(i);
         self.leave_table_game(i);
         self.leave_field_game(i);
@@ -976,6 +979,9 @@ impl Sim {
             self.start(i, Personal, here, 30);
             return;
         }
+        if plan.act == Work && self.start_road_patch(i, here) {
+            return;
+        }
         if plan.act == Work && (self.take_parcel_round(i, here) || self.start_cable_haul(i, here)) {
             return;
         }
@@ -1189,6 +1195,7 @@ impl Sim {
     /// Fail a departure the access answer refused, logging the same detail
     /// as ever with the typed reason and destination for observers.
     pub(super) fn fail_access(&mut self, i: Id, from: Id, to: Id, blocked: Blocked) {
+        self.cancel_road_patch(i);
         self.cancel_cable_haul(i);
         if let Blocked::GangwayBroken { .. } = blocked {
             let name = &self.s.data.people[i].name;
@@ -1214,6 +1221,7 @@ impl Sim {
         self.fail_after(i, reason, FAIL_PAUSE)
     }
     fn fail_after(&mut self, i: Id, reason: &str, delay: u64) {
+        self.cancel_road_patch(i);
         self.cancel_cable_haul(i);
         self.s.stats.failed += 1;
         self.log(

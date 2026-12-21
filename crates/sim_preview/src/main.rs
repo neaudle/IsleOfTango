@@ -2930,6 +2930,12 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let f = &feed.view;
     let a = &f.poses[i];
     let d = &feed.data;
+    if let Some((point, heading, walking)) = a
+        .road_patch
+        .and_then(|patch| patch.pose(d, a.room, progress(f, a)))
+    {
+        return (ground_walker(feed, world(point)), Some(heading), walking);
+    }
     if let Some(pose) = freight::roadside_pose(feed, i).or_else(|| props::salvage_pose(feed, i)) {
         return pose;
     }

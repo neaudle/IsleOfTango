@@ -138,6 +138,9 @@ pub fn stance<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
 
 /// The implement a resident holds right now, if any.
 pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
+    if a.road_patch.is_some_and(|patch| patch.working()) {
+        return Some(Kind::Hammer);
+    }
     if let Some(lesson) = a.chisel_lesson {
         return lesson.working().then_some(Kind::Hammer);
     }
@@ -429,6 +432,13 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
     }
     let right = side > 0.;
     let tool = held(d, a);
+    if a.road_patch.is_some_and(|patch| patch.working()) {
+        return if right {
+            -1.1 + 0.6 * (phase * 7.).sin().max(-0.4)
+        } else {
+            -0.9
+        };
+    }
     // Inspecting the runway is watch work, not the generic two-arm bench
     // action. Keep tool use and real carrying poses ahead of this fallback.
     if matches!(a.act, Act::Work | Act::Assist)

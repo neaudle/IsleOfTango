@@ -23,6 +23,7 @@ pub enum Cmd {
     Life(Id),
 }
 pub struct Pose {
+    pub road_patch: Option<sim_core::RoadPatchView>,
     pub clinic: Option<sim_core::ClinicRole>,
     pub wildwatch: Option<usize>,
     pub exercise: Option<sim_core::exercise::Exercise>,
@@ -542,7 +543,9 @@ impl Frame {
                         })
                 });
                 let potluck_portions = s.potluck_portions(p.id);
+                let road_patch = s.road_patch_view(p.id);
                 Pose {
+                    road_patch,
                     clinic: s.clinic_role(p.id),
                     hunt: s.hunt_stage(p.id),
                     exercise: sim_core::exercise::active(a),
@@ -588,7 +591,8 @@ impl Frame {
                         .carried
                         .as_ref()
                         .filter(|c| c.lifted != u64::MAX)
-                        .map(|c| c.resource),
+                        .map(|c| c.resource)
+                        .or_else(|| road_patch.and_then(|patch| patch.load())),
                     cable_haul: a
                         .carried
                         .filter(|c| c.recipe.is_none())

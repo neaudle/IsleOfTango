@@ -582,22 +582,39 @@ pub fn carry_loads(
     mut commands: Commands,
     feed: Res<Feed>,
     figures: Query<(Entity, &Figure)>,
-    loads: Query<(Entity, &Load)>,
+    mut loads: Query<(Entity, &Load, &mut Transform)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let poses = &feed.view.poses;
+    let source = |i: usize| {
+        let pose = poses.get(i)?;
+        let laid_out = pose.road_patch.and_then(|patch| patch.laid_out());
+        pose.load
+            .or(laid_out)
+            .map(|resource| (resource, laid_out.is_some()))
+    };
+    let location = |laid_out| {
+        if laid_out {
+            Vec3::new(0., 0.12, 0.7)
+        } else {
+            Vec3::new(0., 0.8, 0.38)
+        }
+    };
     let mut shown = vec![false; poses.len()];
-    for (entity, load) in &loads {
-        if poses.get(load.person).and_then(|p| p.load) != Some(load.resource) {
+    for (entity, load, mut transform) in &mut loads {
+        let Some((_, laid_out)) =
+            source(load.person).filter(|&(resource, _)| resource == load.resource)
+        else {
             commands.entity(entity).despawn();
             continue;
-        }
+        };
+        transform.translation = location(laid_out);
         shown[load.person] = true;
     }
     for (root, Figure(i)) in &figures {
         let i = *i;
-        let Some(resource) = poses.get(i).and_then(|p| p.load) else {
+        let Some((resource, laid_out)) = source(i) else {
             continue;
         };
         if shown[i] {
@@ -626,8 +643,7 @@ pub fn carry_loads(
             .spawn((
                 Mesh3d(mesh),
                 MeshMaterial3d(paint(&mut materials, c)),
-                // Held against the chest in both arms, as `work_tools` holds a net.
-                Transform::from_xyz(0., 0.8, 0.38).with_rotation(rotation),
+                Transform::from_translation(location(laid_out)).with_rotation(rotation),
                 Visibility::Inherited,
                 Load {
                     person: i,

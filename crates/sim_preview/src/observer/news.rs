@@ -156,6 +156,14 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         }
         .into();
     }
+    if let Some(patch) = pose.road_patch {
+        if patch.working() {
+            return "is patching the worn road with basalt".into();
+        }
+        if patch.load().is_some() {
+            return "is carrying basalt to the worn road".into();
+        }
+    }
     let room = |r: usize| d.rooms.get(r).map_or("somewhere unrecorded", |r| &r.name);
     let partner = pose
         .partner

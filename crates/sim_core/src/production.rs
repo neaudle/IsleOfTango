@@ -27,7 +27,7 @@ impl Sim {
         if self.s.data.field_workplace(work, job) {
             return self.harvest(i, job);
         }
-        // A worn road in town comes before the bench: the patch is the shift.
+        // Steel repairs still use the bench shift. Basalt leaves with the road crew at dispatch.
         if !self.finish_forge_repair(i, work)
             && !self.maintain(i, work)
             && !self.craft_at(i, work)

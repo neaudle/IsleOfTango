@@ -3,6 +3,8 @@ mod open_ground;
 mod roads;
 pub use open_ground::{Crossing, CrossingLine};
 pub(crate) use open_ground::{Hop, OpenGround};
+pub(crate) use roads::RoadPatch;
+pub use roads::RoadPatchView;
 pub use roads::{Street, Surface, TrailSummary};
 
 pub type Waypoint = [f64; 3];
@@ -463,18 +465,22 @@ impl Sim {
         let data = &self.s.data;
 
         let t = (self.s.clock.now - a.start) as f64 / (a.end - a.start) as f64;
-        let (xyz, heading) =
-            if let Some((xyz, h, _)) = data.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
-                (xyz, h)
-            } else if a.act == Travel {
-                data.travel_leg(a.room, a.target, a.crossing).sample(t)
-            } else if let Some(seat) = a.seat {
-                data.dining_pose(a.room, seat, t)
-                    .map(|(xyz, h, _)| (xyz, h))
-                    .unwrap_or((data.anchor(a.room), 0.))
-            } else {
-                (data.anchor(a.room), 0.)
-            };
+        let (xyz, heading) = if let Some((xyz, h, _)) = self
+            .road_patch_view(i)
+            .and_then(|patch| patch.pose(data, a.room, t))
+        {
+            (xyz, h)
+        } else if let Some((xyz, h, _)) = data.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
+            (xyz, h)
+        } else if a.act == Travel {
+            data.travel_leg(a.room, a.target, a.crossing).sample(t)
+        } else if let Some(seat) = a.seat {
+            data.dining_pose(a.room, seat, t)
+                .map(|(xyz, h, _)| (xyz, h))
+                .unwrap_or((data.anchor(a.room), 0.))
+        } else {
+            (data.anchor(a.room), 0.)
+        };
         Position {
             settlement: &data.settlements[data.district(a.room)].name,
             surface: a.room,

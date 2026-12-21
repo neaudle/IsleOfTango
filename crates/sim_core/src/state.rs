@@ -646,6 +646,8 @@ impl CounterWait {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) road_patch: Option<crate::walk::RoadPatch>,
     #[serde(default, skip_serializing_if = "ToolLesson::is_empty")]
     pub tool_lesson: ToolLesson,
     #[serde(default, skip_serializing_if = "Option::is_none")]

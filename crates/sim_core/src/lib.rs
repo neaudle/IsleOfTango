@@ -114,6 +114,7 @@ pub use tool_lesson::{ToolLesson, ToolLessonSession};
 pub use transport::{Closure, Gear, SHUTTLE_TIMES, ServiceRole, ServiceVehicle, TransportNote};
 pub use visits::VisitMoment;
 pub use voyage::{Catch, Stage as VoyageStage, Voyage};
+pub use walk::RoadPatchView;
 pub use walk::{
     Crossing, CrossingLine, HOME_ISLAND, Leg, Position, Street, Surface, TrailSummary, Waypoint,
     WorldPos,
@@ -356,6 +357,8 @@ impl Sim {
             }
             self.settle_power(previous);
             self.settle_wastewater();
+            let mut batch = batch;
+            batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
             for &i in &batch {
                 if self.get(i).started_talk {
                     self.invite_on_errand(i);
@@ -364,7 +367,6 @@ impl Sim {
             self.update_visits();
             self.update_potluck();
             self.update_birthday();
-            let mut batch = batch;
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_transport(i));

@@ -43,7 +43,7 @@ pub struct TrailSummary {
 }
 
 /// Wear, in percent, at which a road section counts as worn: it is reported
-/// once and the town's mending bench patches it on its next shift.
+/// once and can be claimed for patching by the town’s mending crew.
 pub(crate) const ROAD_WORN: u8 = 40;
 /// Kilograms of the mending bench's material one patch spends.
 pub(crate) const REPAIR_KG: usize = 2;
@@ -637,12 +637,21 @@ impl Sim {
         let Some((id, resource, store)) = self.road_work(work) else {
             return false;
         };
+        if self.s.data.resources[resource].key == "basalt" {
+            return false;
+        }
         let stock = &mut self.s.resources[resource];
         if store {
             stock.stored -= REPAIR_KG;
         } else {
             stock.gathered -= REPAIR_KG;
         }
+        self.apply_road_patch(i, id, resource, store);
+        true
+    }
+
+    fn apply_road_patch(&mut self, i: Id, id: Id, resource: Id, store: bool) {
+        let work = self.s.data.resources[resource].work;
         let s = &mut self.s.surfaces[id];
         let before = s.wear;
         s.wear = s.wear.saturating_sub(REPAIR_LIFT);
@@ -682,7 +691,347 @@ impl Sim {
             },
             parents,
         );
+    }
+}
+
+const PATCH_MINUTES: Minute = 55;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum PatchStage {
+    Collect,
+    ToRoad,
+    Approach,
+    Patching,
+    Return,
+}
+
+/// The section claim and the load in the worker's hands. Stock leaves its
+/// source at pickup and is spent when the patch is finished.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct RoadPatch {
+    section: Id,
+    door: Id,
+    resource: Id,
+    source: Id,
+    store: bool,
+    stage: PatchStage,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct RoadPatchView(RoadPatch);
+
+impl RoadPatchView {
+    pub fn load(self) -> Option<Id> {
+        matches!(self.0.stage, PatchStage::ToRoad | PatchStage::Approach).then_some(self.0.resource)
+    }
+
+    pub fn laid_out(self) -> Option<Id> {
+        self.working().then_some(self.0.resource)
+    }
+
+    pub fn working(self) -> bool {
+        self.0.stage == PatchStage::Patching
+    }
+
+    pub fn pose(self, data: &Content, room: Id, t: f64) -> Option<(Waypoint, f64, bool)> {
+        let stage = self.0.stage;
+        if !matches!(
+            stage,
+            PatchStage::Approach | PatchStage::Patching | PatchStage::Return
+        ) {
+            return None;
+        }
+        let mut leg = self.0.path(data, room);
+        if stage == PatchStage::Return {
+            let mut points = leg.points().to_vec();
+            points.reverse();
+            leg = Leg::new(points);
+        }
+        let (point, heading) = leg.sample(if self.working() { 1. } else { t });
+        Some((point, heading, !self.working()))
+    }
+}
+
+impl RoadPatch {
+    pub(crate) fn validate(data: &Content, agents: &[Agent]) -> Result<(), String> {
+        let mut claims = std::collections::BTreeSet::new();
+        for (i, a) in agents.iter().enumerate() {
+            let Some(patch) = a.road_patch else { continue };
+            let valid_resource = data.resources.get(patch.resource).is_some_and(|r| {
+                r.key == "basalt"
+                    && r.work == data.people[i].job
+                    && patch.source
+                        == if patch.store {
+                            r.destination_room.unwrap_or(r.work)
+                        } else {
+                            r.field.unwrap_or(r.work)
+                        }
+            });
+            let valid_site = data.rooms.get(patch.door).is_some_and(|room| {
+                let hub = room.parent;
+                patch.door != hub
+                    && data.rooms[hub].outdoor
+                    && data.approach(patch.door, hub).contains(&patch.section)
+                    && data.streets()[patch.section].road
+                    && match patch.stage {
+                        PatchStage::Collect | PatchStage::ToRoad => {
+                            a.act == Travel || (a.act == Wait && a.crowd_wait.is_some())
+                        }
+                        _ => a.act == Wait && a.room == hub && a.target == hub,
+                    }
+            });
+            if !valid_resource
+                || !valid_site
+                || (patch.stage != PatchStage::Return && !claims.insert(patch.section))
+            {
+                return Err("invalid road patch assignment".into());
+            }
+        }
+        Ok(())
+    }
+
+    fn path(self, data: &Content, hub: Id) -> Leg {
+        let mut points = vec![data.anchor(hub)];
+        for &id in data.approach(self.door, hub).iter().rev() {
+            let street = &data.streets()[id];
+            if id == self.section {
+                points.push(std::array::from_fn(|k| (street.a[k] + street.b[k]) / 2.));
+                break;
+            }
+            points.push(street.a);
+        }
+        Leg::new(points)
+    }
+}
+
+impl Sim {
+    pub fn road_patch_view(&self, i: Id) -> Option<RoadPatchView> {
+        self.get(i).road_patch.map(RoadPatchView)
+    }
+
+    fn patch_holder(&self, section: Id) -> Option<Id> {
+        self.agents.iter().position(|a| {
+            a.road_patch
+                .is_some_and(|p| p.section == section && p.stage != PatchStage::Return)
+        })
+    }
+
+    pub(crate) fn start_road_patch(&mut self, i: Id, work: Id) -> bool {
+        if self.s.data.people[i].job != work || self.s.data.people[i].machine.is_some() {
+            return false;
+        }
+        let Some(resource) = self
+            .s
+            .data
+            .resources
+            .iter()
+            .position(|r| r.work == work && r.key == "basalt")
+        else {
+            return false;
+        };
+        let data = &self.s.data;
+        let town = data.district(work);
+        if self.worn_section(town).is_none() {
+            return false;
+        }
+        let material = self.repair_material(work);
+        let r = &data.resources[resource];
+        let source = match material {
+            Some((_, true)) => r.destination_room.unwrap_or(work),
+            Some((_, false)) => r.field.unwrap_or(work),
+            None => work,
+        };
+        if self.access(i, work, source, Some(Wait)).is_err() {
+            return false;
+        }
+        let site = data
+            .rooms
+            .iter()
+            .enumerate()
+            .filter_map(|(door, room)| {
+                let hub = room.parent;
+                if door == hub || data.district(hub) != town || !data.rooms[hub].outdoor {
+                    return None;
+                }
+                let section = data
+                    .approach(door, hub)
+                    .iter()
+                    .copied()
+                    .filter(|&id| {
+                        let w = self.s.surfaces[id];
+                        data.streets()[id].road
+                            && w.worn != 0
+                            && w.wear >= ROAD_WORN
+                            && self.patch_holder(id).is_none()
+                    })
+                    .max_by_key(|&id| self.road_patch_priority(id))?;
+                self.access(i, source, hub, Some(Wait)).ok()?;
+                Some((section, door))
+            })
+            .max_by_key(|&(section, door)| {
+                (self.road_patch_priority(section), std::cmp::Reverse(door))
+            });
+        let Some((section, door)) = site else {
+            return false;
+        };
+        let Some((_, store)) = material else {
+            self.note_basalt_shortage(i, section);
+            return false;
+        };
+        if reservation::reserve(self.patch_holder(section), i).is_none() {
+            return false;
+        }
+        self.edit(i).road_patch = Some(RoadPatch {
+            section,
+            door,
+            resource,
+            source,
+            store,
+            stage: PatchStage::Collect,
+        });
+        self.continue_road_patch(i)
+    }
+
+    fn road_patch_priority(&self, id: Id) -> (u8, u64, std::cmp::Reverse<Id>) {
+        let w = self.s.surfaces[id];
+        (w.wear, w.passes, std::cmp::Reverse(id))
+    }
+
+    fn note_basalt_shortage(&mut self, i: Id, section: Id) {
+        let worn = self.s.surfaces[section].worn;
+        if self
+            .s
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.id > worn)
+            .any(|e| e.system == "roads" && e.kind == "shortage" && e.parents.contains(&worn))
+        {
+            return;
+        }
+        self.log(
+            i,
+            "roads",
+            "shortage",
+            None,
+            format!(
+                "{} needs {} kg of basalt to patch {}.",
+                self.s.data.people[i].name,
+                REPAIR_KG,
+                self.section_name(section)
+            ),
+            Payload::Failure,
+            vec![worn],
+        );
+    }
+
+    pub(crate) fn continue_road_patch(&mut self, i: Id) -> bool {
+        let Some(patch) = self.get(i).road_patch else {
+            return false;
+        };
+        if self.get(i).crowd_wait.is_some() {
+            return self.continue_crowd_wait(i);
+        }
+        let here = self.get(i).room;
+        let hub = self.s.data.rooms[patch.door].parent;
+        match patch.stage {
+            PatchStage::Collect if here != patch.source => self.walk_for_patch(i, patch.source),
+            PatchStage::Collect => {
+                let available = self.repair_material(self.s.data.resources[patch.resource].work);
+                let stock = &mut self.s.resources[patch.resource];
+                if patch.store && available == Some((patch.resource, true)) {
+                    stock.stored -= REPAIR_KG;
+                } else if !patch.store && stock.gathered >= REPAIR_KG {
+                    stock.gathered -= REPAIR_KG;
+                } else {
+                    self.note_basalt_shortage(i, patch.section);
+                    self.cancel_road_patch(i);
+                    return false;
+                }
+                self.edit(i).road_patch.as_mut().unwrap().stage = PatchStage::ToRoad;
+                return self.continue_road_patch(i);
+            }
+            PatchStage::ToRoad if here != hub => self.walk_for_patch(i, hub),
+            PatchStage::ToRoad => self.start_patch_leg(i, patch, PatchStage::Approach),
+            PatchStage::Approach => {
+                self.start(i, Wait, hub, PATCH_MINUTES);
+                self.edit(i).road_patch.as_mut().unwrap().stage = PatchStage::Patching;
+            }
+            PatchStage::Patching => {
+                if reservation::commit(self.patch_holder(patch.section), i, || {
+                    if self.s.surfaces[patch.section].wear < ROAD_WORN {
+                        return None;
+                    }
+                    self.apply_road_patch(i, patch.section, patch.resource, patch.store);
+                    Some(())
+                })
+                .is_none()
+                {
+                    self.cancel_road_patch(i);
+                    return false;
+                }
+                self.pay_work(i);
+                self.start_patch_leg(i, patch, PatchStage::Return);
+            }
+            PatchStage::Return => {
+                self.edit(i).road_patch = None;
+                return false;
+            }
+        }
         true
+    }
+
+    fn walk_for_patch(&mut self, i: Id, to: Id) {
+        self.run_activity_plan(
+            i,
+            Plan {
+                visit: None,
+                packed: None,
+                act: Wait,
+                to,
+                peer: None,
+                score: 0,
+                errand: None,
+                chore: None,
+                why: None,
+            },
+        );
+    }
+
+    fn start_patch_leg(&mut self, i: Id, patch: RoadPatch, stage: PatchStage) {
+        let here = self.get(i).room;
+        let length = patch.path(&self.s.data, here).length();
+        let minutes = self
+            .paced_minutes(i, self.weather_drag((length / 60.).ceil() as Minute))
+            .max(2);
+        self.edit(i).plan = None;
+        self.start(i, Wait, here, minutes);
+        self.edit(i).road_patch.as_mut().unwrap().stage = stage;
+    }
+
+    pub(crate) fn cancel_road_patch(&mut self, i: Id) {
+        let Some(patch) = self.get(i).road_patch else {
+            return;
+        };
+        if patch.stage != PatchStage::Return {
+            reservation::release(self.patch_holder(patch.section), i, || {
+                self.edit(i).road_patch = None;
+            });
+        } else {
+            self.edit(i).road_patch = None;
+        }
+        if matches!(
+            patch.stage,
+            PatchStage::ToRoad | PatchStage::Approach | PatchStage::Patching
+        ) {
+            let stock = &mut self.s.resources[patch.resource];
+            if patch.store {
+                stock.stored += REPAIR_KG;
+            } else {
+                stock.gathered += REPAIR_KG;
+            }
+        }
+        self.edit(i).plan = None;
     }
 }
 
@@ -799,43 +1148,6 @@ mod tests {
         assert_eq!(trail_events(&sim, "faded"), n);
     }
 
-    #[test]
-    fn repairs_spend_local_supplies_and_persist() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let id = sim
-            .s
-            .data
-            .streets()
-            .iter()
-            .position(|s| s.town == 0 && s.road)
-            .unwrap();
-        let resource = sim
-            .s
-            .data
-            .resources
-            .iter()
-            .position(|r| r.key == "basalt")
-            .unwrap();
-        let work = sim.s.data.resources[resource].work;
-        let worker = sim
-            .s
-            .data
-            .people
-            .iter()
-            .position(|p| p.job == work)
-            .unwrap();
-        sim.s.surfaces[id].wear = 80;
-        sim.s.resources[resource].stored = 0;
-        assert!(!sim.maintain(worker, work));
-        sim.s.resources[resource].stored = 20;
-        assert!(sim.maintain(worker, work));
-        assert_eq!(sim.s.resources[resource].stored, 18);
-        assert_eq!(sim.s.surfaces[id].wear, 30);
-        let (state, agents) = sim.snapshot();
-        let restored = Sim::restore(state, agents).unwrap();
-        assert_eq!(sim.s.surfaces, restored.s.surfaces);
-    }
-
     fn worn_reports(sim: &Sim) -> usize {
         sim.s
             .events
@@ -927,56 +1239,90 @@ mod tests {
     }
 
     #[test]
-    fn roads_repair_is_scheduled_on_the_workshop_shift_and_traced() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let (resource, work, worker, id) = mending_setup(&sim);
-        sim.s.surfaces[id].wear = 70;
-        sim.s.surfaces[id].passes = 120;
-        sim.report_worn_roads();
-        let worn = sim.s.surfaces[id].worn;
-        assert!(worn > 0);
-        sim.s.resources[resource].stored = 40;
-        assert_eq!(sim.road_work(work), Some((id, resource, true)));
-        // Road work keeps the worker at the bench rather than out at the cut.
-        assert!(sim.field_trip(worker, work).is_none());
+    fn basalt_patch_finishes_at_the_worn_section() {
+        for (stored, gathered) in [(40, 0), (0, 5), (0, 0)] {
+            let sim = Sim::new(42, VILLAGE);
+            let (resource, work, worker, id) = mending_setup(&sim);
+            let (mut state, mut agents) = sim.snapshot();
+            state.clock.now = 600;
+            for a in &mut agents {
+                a.act = Wait;
+                a.start = 600;
+                a.end = 1200;
+                a.target = a.room;
+            }
+            agents[worker].room = work;
+            agents[worker].target = work;
+            agents[worker].end = 601;
+            state.resources[resource].stored = stored;
+            state.resources[resource].gathered = gathered;
+            state.surfaces[id].wear = 70;
+            state.assigned.insert(
+                worker,
+                Plan {
+                    visit: None,
+                    packed: None,
+                    act: Work,
+                    to: work,
+                    peer: None,
+                    score: 0,
+                    errand: None,
+                    chore: None,
+                    why: None,
+                },
+            );
+            let mut sim = Sim::restore(state, agents).unwrap();
+            sim.report_worn_roads();
+            let worn = sim.s.surfaces[id].worn;
+            sim.advance(601);
+            if stored + gathered == 0 {
+                assert!(sim.get(worker).road_patch.is_none());
+                sim.advance(sim.get(worker).end);
+                assert_eq!(sim.s.surfaces[id].wear, 70);
+                assert_eq!(sim.s.surfaces[id].repairs, 0);
+                assert!(sim.s.events.iter().any(|e| {
+                    e.kind == "shortage" && e.detail.contains("basalt") && e.parents.contains(&worn)
+                }));
+                continue;
+            }
 
-        sim.complete_work(worker, work);
-        let s = sim.s.surfaces[id];
-        assert_eq!((s.repairs, s.wear, s.worn), (1, 20, 0));
-        assert_eq!(sim.s.resources[resource].stored, 40 - REPAIR_KG);
-        let e = sim
-            .s
-            .events
-            .iter()
-            .rev()
-            .find(|e| e.system == "roads" && e.kind == "repair")
-            .unwrap();
-        assert_eq!(e.actor, worker);
-        assert!(e.parents.contains(&worn));
-        for part in [
-            sim.s.data.people[worker].name.as_str(),
-            sim.s.data.rooms[work].name.as_str(),
-            sim.s.data.resources[resource].name.as_str(),
-            "2 kg",
-            "shift",
-        ] {
-            assert!(e.detail.contains(part), "{part} missing: {}", e.detail);
+            for _ in 0..30 {
+                let patch = sim
+                    .road_patch_view(worker)
+                    .expect("the shift dispatched a patch");
+                if patch.working() {
+                    break;
+                }
+                assert_eq!(sim.s.surfaces[id].wear, 70);
+                sim.advance(sim.get(worker).end);
+            }
+            assert!(sim.road_patch_view(worker).unwrap().working());
+            assert_eq!(sim.s.surfaces[id].repairs, 0);
+            assert_eq!(sim.s.surfaces[id].wear, 70);
+            let street = &sim.s.data.streets()[id];
+            let midpoint = std::array::from_fn(|k| (street.a[k] + street.b[k]) / 2.);
+            assert!(length(sim.position(worker).xyz, midpoint) < 0.001);
+            let stock = &sim.s.resources[resource];
+            assert_eq!(stock.stored + stock.gathered, stored + gathered - REPAIR_KG);
+
+            let (state, agents) = sim.snapshot();
+            let mut sim = Sim::restore(state, agents).unwrap();
+            sim.advance(sim.get(worker).end);
+            let s = sim.s.surfaces[id];
+            assert_eq!((s.repairs, s.wear, s.worn), (1, 20, 0));
+            sim.advance(sim.get(worker).end);
+            let repairs: Vec<_> = sim
+                .s
+                .events
+                .iter()
+                .filter(|e| {
+                    matches!(e.payload, Payload::Repair { section, resource: r, kg: REPAIR_KG }
+                    if section == id && r == resource)
+                })
+                .collect();
+            assert_eq!(repairs.len(), 1);
+            assert_eq!(repairs[0].actor, worker);
+            assert!(repairs[0].parents.contains(&worn));
         }
-        // Patched below the line: nothing left for the next shift.
-        assert!(sim.road_work(work).is_none());
-    }
-
-    #[test]
-    fn roads_repair_takes_from_the_pile_when_the_store_is_bare() {
-        let mut sim = Sim::new(42, VILLAGE);
-        let (resource, work, worker, id) = mending_setup(&sim);
-        sim.s.surfaces[id].wear = 60;
-        sim.s.resources[resource].stored = 0;
-        sim.s.resources[resource].gathered = 1;
-        assert!(!sim.maintain(worker, work));
-        sim.s.resources[resource].gathered = 5;
-        assert!(sim.maintain(worker, work));
-        assert_eq!(sim.s.resources[resource].gathered, 5 - REPAIR_KG);
-        assert_eq!(sim.s.surfaces[id].wear, 10);
     }
 }
