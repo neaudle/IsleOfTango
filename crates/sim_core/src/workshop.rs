@@ -30,6 +30,35 @@ impl Sim {
         self.s.data.rooms.iter().position(|r| r.key == key)
     }
 
+    /// Refit pieces that belong in this cabinet but are out of it: carried
+    /// by a fitter, left at a station or set down in the workshop. The
+    /// cabinet keeps a slot for each one. The bench makes tools until the
+    /// cabinet is full, so without that slot the finished sledge comes back
+    /// to the one-place spare-parts shelf and blocks the feeder relay that
+    /// a power repair waits for.
+    pub(super) fn refit_away(&self, c: Id) -> Vec<u32> {
+        let Some(room) = self.s.data.containers.get(c).and_then(|c| c.room) else {
+            return vec![];
+        };
+        if self.s.data.rooms[room].key != "reach-workshop"
+            || self.cabinets(room).first() != Some(&c)
+        {
+            return vec![];
+        }
+        let rooms = ["reach-workshop", "reach-prep-room", "reach-repair-room"]
+            .into_iter()
+            .filter_map(|key| self.workshop_room(key))
+            .map(Place::Room);
+        let hands = (0..self.agents.len())
+            .filter(|&i| self.agents[i].workshop_task.is_some())
+            .map(Place::Carried);
+        rooms
+            .chain(hands)
+            .flat_map(|place| self.things_at(place))
+            .filter(|&t| self.thing(t).is_some_and(|r| r.refit.is_some()))
+            .collect()
+    }
+
     /// The workshop that can repair this kind of tool: the one with the two
     /// repair stations and either a matching recipe or a net patch job.
     pub(super) fn repair_shop(&self, item: Id) -> Option<Id> {
@@ -899,7 +928,12 @@ impl Sim {
                 let item = self.thing(task.thing).unwrap().item;
                 let destination = std::iter::once(task.cabinet)
                     .chain(self.cabinets(plan.to))
-                    .find(|&c| self.container_room_for(c, item) > 0);
+                    .find(|&c| {
+                        // The piece's own kept slot counts as room for it.
+                        self.container_room_for(c, item)
+                            + usize::from(self.refit_away(c).contains(&task.thing))
+                            > 0
+                    });
                 if destination.is_none_or(|c| !self.put_thing(i, task.thing, c)) {
                     self.set_down(i, task.thing);
                 }

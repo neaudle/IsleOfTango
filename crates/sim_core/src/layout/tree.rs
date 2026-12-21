@@ -248,6 +248,28 @@ mod tests {
         assert!(clashes.is_empty(), "{}", clashes.join("\n"));
     }
 
+    /// Items share one id sequence across all their folders, so a new item
+    /// that reuses a number from another folder slides every later item up
+    /// by one and old saves read the wrong goods. The clashes at 0157-0163
+    /// were already saved that way; they stay as they are.
+    #[test]
+    fn new_item_numbers_are_unique_across_folders() {
+        let mut seen: BTreeMap<u32, &str> = BTreeMap::new();
+        let mut clashes = Vec::new();
+        for &(path, _) in FILES.iter().filter(|(p, _)| p.starts_with("items/")) {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            let Some(number) = name.split_once('-').and_then(|(n, _)| n.parse().ok()) else {
+                continue;
+            };
+            if let Some(first) = seen.insert(number, path)
+                && !(157..=163).contains(&number)
+            {
+                clashes.push(format!("{first} and {path} share item number {number}"));
+            }
+        }
+        assert!(clashes.is_empty(), "{}", clashes.join("\n"));
+    }
+
     #[test]
     fn keys_become_positions_in_file_name_order() {
         let table = assemble(&[

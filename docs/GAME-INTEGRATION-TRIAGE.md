@@ -1,5 +1,54 @@
 # Game integration triage
 
+## Batch `627b7932ff98` (main after the b7e349 repairs)
+
+The batch built and every executable finished: 688 passed, 18 failed.
+Core took 248.2 seconds, inside its budget, so there is no core timeout
+to fix at this commit. The green baseline `23b8341b085c` is a day older
+and about 150 commits behind, so compare against the narrow windows below
+instead of against it.
+
+Shared causes found so far:
+
+- **Full tool cabinet (two failures, fixed in this pass).** The workshop
+  bench has no stock limit on tools, so it makes tools until the Reach tool
+  cabinet is full. When the loose sledge leaves for its refit, the bench
+  refills that slot. Since `109affb` far-site tools also stay on their hooks
+  instead of in hands, so nothing frees a slot before the sledge returns.
+  The finished sledge then goes to the Workshop spare-parts shelf
+  (container 24, one place, kept for the feeder relay). That fails
+  `workshop_handoff_survives_a_save_between_shifts` (`Stored(24)`) and the
+  News handoff test (no "Workshop tool cabinet"). In ordinary play it also
+  blocks the relay restock, so a power repair waits with an empty shelf.
+  `Sim::refit_away` in `workshop.rs` now keeps one cabinet slot for each
+  refit piece that is out, and lets only that piece use it.
+- **Kettle Reach starvation and Buoy off the road (same window).** Both
+  first failed in `1d019a1`; `5df7e68` passed both. Only `248ea1c` in that
+  window changes the sim's ground. It added Tern Lane, an outdoor public
+  room under the Market Walk, because the harbor move in `d56d324` left the
+  Tern house 46 m from a road. Roads are built from civic rooms in order of
+  distance, and the market-to-harbor road now joins Tern Lane, so Buoy
+  lost its road (43.9 m). The same commit also changed outpost channels,
+  harbor news listeners and queued-turn replacement. Next step: run
+  `sim_doctor / evaluation / a_month_of_autonomous_simulation_stays_inside_its_measured_bounds`
+  and `sim_core / lib / layout::tests::homes_line_streets` with Tern Lane
+  removed and Tern placed beside the harbor road. If Reach still starves,
+  revert the other `248ea1c` sim changes one at a time.
+  `tests::month` (resident 0 hungry 107) is likely the same hunger.
+- **Item ids shifted (fixed in this pass).** `ab42c9b` added
+  `0181-wash-outflow-insert` beside `0181-fresh-basil`. Items share one
+  sequence across folders, so ripe tomatoes moved from id 182 to 183. The
+  insert is now `0183`, and `new_item_numbers_are_unique_across_folders`
+  stops new clashes.
+
+Still separate until evidence links them: Preview roof rise
+(`exterior::street_entrances_follow_the_walk_and_ridges_clear_the_eaves`,
+new), the night lighting count (4 street lights, 1 porch), the Cape lamp
+(depot stock never falls; no carrier), lost-and-found closing by day 40,
+Alder Cut salt (`nessa_walks_to_bay_for_salt`), the two freight tests,
+`friends_share_an_errand`, `hydroponic_bed_to_meal`, the forge repair
+week and the chisel tool chain.
+
 This record uses the exact commits in Validation. The latest completed batch
 reviewed here is `9c375cf50381`. The checkout base, `ab42c9b`, passed its
 four focused wastewater tests. Those tests cover a different feature.
