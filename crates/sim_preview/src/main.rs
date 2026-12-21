@@ -792,6 +792,35 @@ fn main() {
             _ => panic!("--reach-power expects supplied, outage, with-part, or without-part"),
         };
         Feed::from_sim(seed, sim, minute)
+    } else if let Some(arm) = arg_after(&given, "--capture-lamp-fog") {
+        let empty_cabinet = match arm {
+            "stocked" => false,
+            "empty-cabinet" => true,
+            _ => panic!("--capture-lamp-fog expects stocked or empty-cabinet"),
+        };
+        let sim = sim_core::Sim::lamp_fog_capture(seed, empty_cabinet);
+        let minute = sim.state().clock.now;
+        let ferry = sim
+            .state()
+            .data
+            .rooms
+            .iter()
+            .position(|room| room.key == "bay-ferry")
+            .expect("the bay ferry");
+        let (delay, full_delay) = sim.ferry_fog_minutes(ferry);
+        assert_eq!(
+            delay,
+            if empty_cabinet {
+                full_delay
+            } else {
+                full_delay / 2
+            }
+        );
+        println!(
+            "Lamp fog capture {}",
+            serde_json::json!({"minute": minute, "arm": arm, "ferry_delay": delay})
+        );
+        Feed::from_sim(seed, sim, minute)
     } else if let Some(stage) = arg_after(&given, "--capture-wash-water") {
         let mut sim = sim_core::Sim::new(seed, sim_core::ISLAND);
         let minute = (1..=14 * 1440).find(|&minute| {

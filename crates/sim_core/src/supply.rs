@@ -1168,6 +1168,46 @@ impl Sim {
         let part = duty.needs.filter(|&need| need == run.part)?;
         (duty.room == room).then_some((part, run.shelf))
     }
+    /// Replay the ordinary delivery to its first fog, or replay that same
+    /// minute with the depot cabinet kept empty of lamps for comparison.
+    pub fn lamp_fog_capture(seed: u64, empty_cabinet: bool) -> Self {
+        let mut stocked = Self::new(seed, crate::VILLAGE);
+        let run = stocked.supply_run().expect("the light's lamp supply route");
+        let deadline = 6 * 1440;
+        let mut delivered = false;
+        while stocked.s.clock.now < deadline {
+            stocked.advance(stocked.s.clock.now + 1);
+            delivered |= stocked.s.orders.iter().any(|order| {
+                order.part == run.part && order.station == run.station && order.filled.is_some()
+            });
+            if delivered && stocked.weather().fog {
+                break;
+            }
+        }
+        assert!(
+            delivered && stocked.weather().fog && stocked.lighthouse_lit(),
+            "expected the first fog after delivery with the lamp still lit"
+        );
+        if !empty_cabinet {
+            return stocked;
+        }
+
+        let mut control = Self::new(seed, crate::VILLAGE);
+        while control.s.clock.now < stocked.s.clock.now {
+            for thing in control.things_at(Place::Stored(run.cabinet)) {
+                if control
+                    .thing(thing)
+                    .is_some_and(|row| row.item == Some(run.part))
+                {
+                    control.things.remove(thing);
+                }
+            }
+            control.advance(control.s.clock.now + 1);
+        }
+        assert!(control.weather().fog && !control.lighthouse_lit());
+        control
+    }
+
     /// The station room whose shelf keeps the island's light, if content has one.
     pub fn light_station(&self) -> Option<Id> {
         self.supply_run().map(|run| run.station)

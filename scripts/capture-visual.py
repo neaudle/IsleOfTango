@@ -192,6 +192,12 @@ SCENES = {
     # ridge) and the wider one a second click gives (ridge and open sea).
     # Composed by crates/sim_preview/src/landmark.rs `shot`.
     "lighthouse-arrival": (42, 5100, ["--capture-settlement", "light"], "town.png"),
+    # Preview finds the first fog after the ordinary delivery and uses that
+    # same minute for the empty-cabinet control. The minute argument is unused.
+    "lamp-fog-stocked-arrival": (42, 0, ["--capture-lamp-fog", "stocked", "--capture-settlement", "light"], "town.png"),
+    "lamp-fog-stocked-chart": (42, 0, ["--capture-lamp-fog", "stocked", "--capture-chart"], "chart.png"),
+    "lamp-fog-control-arrival": (42, 0, ["--capture-lamp-fog", "empty-cabinet", "--capture-settlement", "light"], "town.png"),
+    "lamp-fog-control-chart": (42, 0, ["--capture-lamp-fog", "empty-cabinet", "--capture-chart"], "chart.png"),
     "lighthouse-wide": (42, 5100, ["--capture-settlement", "light", "wide"], "town.png"),
     "alder-cut": (42, 650, ["--capture-settlement", "alder-cut"], "town.png"),
     # Kittiwake Island's own arrival shot: a low look across the water.
@@ -464,6 +470,14 @@ def main():
                     sample = json.loads(saved)
                     metadata["minute"] = sample["minute"]
                     metadata["transport"] = sample
+            if "--capture-lamp-fog" in extra:
+                prefix = "Lamp fog capture "
+                sample = next((line[len(prefix):] for line in r.stdout.splitlines()
+                               if line.startswith(prefix)), None)
+                if sample is None:
+                    verdict = "FAIL (missing lamp fog capture metadata)"
+                else:
+                    metadata.update(json.loads(sample))
             if sequence:
                 try:
                     if "--news-max" in extra:

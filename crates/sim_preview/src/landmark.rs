@@ -701,12 +701,13 @@ pub fn shine(
     };
     let dark = 1. - crate::scene::day_amount(minute);
     let fog = view.atmosphere && feed.view.weather.fog;
-    let tending = beacon.duty.is_some_and(|k| {
-        feed.view
-            .poses
-            .iter()
-            .any(|p| p.room == beacon.room && p.act == Act::Work && p.duty == Some(k))
-    });
+    let tending = feed.view.light_lit
+        && beacon.duty.is_some_and(|k| {
+            feed.view
+                .poses
+                .iter()
+                .any(|p| p.room == beacon.room && p.act == Act::Work && p.duty == Some(k))
+        });
     // Lit from dusk to dawn and in fog, as the street lamps are, but only
     // while the station's shelf holds a signal lamp: a light out of lamps
     // stands dark in the fog it is meant for. The composed still keeps it lit.
