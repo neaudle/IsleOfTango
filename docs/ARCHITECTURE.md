@@ -53,7 +53,7 @@ This is the ground, the water and the ways between places. See [map and movement
 
 This is how a resident picks what to do and then does it.
 
-- `decide.rs` scores the options. Its helpers are `decide/outings.rs` and `decide/housework.rs`.
+- `decide.rs` runs the decision and lists every provider and bias in `PROVIDERS` and `BIASES`. Each provider and bias lives in a file under `decide/` (`company.rs`, `body.rs`, `work.rs`, `leisure.rs`, `outings.rs`, `housework.rs`, `weather.rs`, `wildlife.rs`, `wash.rs`, `leanings.rs`); its tests are in `decide/tests.rs`.
 - `actions.rs` checks an action, starts it and finishes it.
 - Bedtime meal estimates use only routes the resident may take, with the same walking pace and leg durations as real movement.
 
@@ -230,4 +230,4 @@ recorded.
 
 ## Social fabric (sim_core/src/fabric.rs)
 
-Standing is per observer and lives on the observer's own `Bond`: `trust`, `respect` (largely hearsay), `rivalry`, `owed`, `feud`. Opinions travel only in accepted talk (`confide`), bent in the telling and weighed by the hearer's trust in the teller. Rivalry >= 20 opens a feud (`social/feud`, Outcome::Refused), friends take sides, and the `Standing` bias in decide.rs keeps feuding residents out of each other's rooms; face-to-face dealings, aid (`fabric_owe`) and a mutual friend's good word wear it down to `social/mend`. Read-only queries: `regard`, `renown`, `circles`, `feuds`, `feuding`. Nothing here is covered by tests yet.
+Standing is per observer and lives on the observer's own `Bond`: `trust`, `respect` (largely hearsay), `rivalry`, `owed`, `feud`. Opinions travel only in accepted talk (`confide`), bent in the telling and weighed by the hearer's trust in the teller. Rivalry >= 20 opens a feud (`social/feud`, Outcome::Refused), friends take sides, and the `Standing` bias in `decide/company.rs` keeps feuding residents out of each other's rooms; face-to-face dealings, aid (`fabric_owe`) and a mutual friend's good word wear it down to `social/mend`. Read-only queries: `regard`, `renown`, `circles`, `feuds`, `feuding`. Nothing here is covered by tests yet.

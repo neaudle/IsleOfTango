@@ -11,9 +11,15 @@ Pick the kind of change you're making. Open the first file listed, then run the 
 
 ## 1. A resident's choice or the simulation state
 
-- **Start:** [`sim_core/src/decide.rs`](../crates/sim_core/src/decide.rs). The functions in `PROVIDERS` offer things the resident could do. Those in `BIASES` make an option more or less appealing. Use an existing option if it fits; otherwise add one here.
+- **Start:** open the one file under `sim_core/src/decide/` for the kind of choice. Providers offer things the resident could do; biases make an option more or less appealing. Change an existing one if it fits.
+  - [`decide/company.rs`](../crates/sim_core/src/decide/company.rs): people. Favours returned, calling on a friend, who to talk to (a favour owed raises a partner's worth), and the `Bonds` and `Standing` biases.
+  - [`decide/body.rs`](../crates/sim_core/src/decide/body.rs): sleep, meals at home or the counter, rest. [`decide/work.rs`](../crates/sim_core/src/decide/work.rs): shifts, hauling, mending a tool.
+  - [`decide/leisure.rs`](../crates/sim_core/src/decide/leisure.rs): the hall, pastimes, games, the feast. [`decide/outings.rs`](../crates/sim_core/src/decide/outings.rs): errands. [`decide/housework.rs`](../crates/sim_core/src/decide/housework.rs): chores.
+  - [`decide/weather.rs`](../crates/sim_core/src/decide/weather.rs), [`decide/wildlife.rs`](../crates/sim_core/src/decide/wildlife.rs), [`decide/wash.rs`](../crates/sim_core/src/decide/wash.rs): storms, wild stocks, the wash house.
+  - [`decide/leanings.rs`](../crates/sim_core/src/decide/leanings.rs): biases from the resident themselves (urgency, temperament, memory, plans and intentions).
+  - A new provider or bias goes in one of these files and is listed in `PROVIDERS` or `BIASES` in [`decide.rs`](../crates/sim_core/src/decide.rs), which also runs the decision itself. You rarely need to read the rest of it.
 - **Then:** `actions.rs` starts and finishes the chosen act. `state.rs` holds saved records, and `persistence.rs` restores them. Other subsystems are listed under [where to change behavior](ARCHITECTURE.md#where-to-change-behavior).
-- **Check:** `cargo test -p sim_core --lib decide::tests::every_option_explains_itself_and_an_intention_is_carried_on_or_dropped -- --exact`. Copy the setup from a nearby test in the same `mod tests`.
+- **Check:** `cargo test -p sim_core --lib decide::tests::every_option_explains_itself_and_an_intention_is_carried_on_or_dropped -- --exact`. Copy the setup from a nearby test in `decide/tests.rs`.
 - **Watch:** `cargo run -p sim_cli -- --days 2 --follow "Ada Cho"` prints what one resident does. `Sim::why(i)` gives the reason for their last choice.
 
 ## 2. Something visible in Preview

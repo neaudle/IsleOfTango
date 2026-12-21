@@ -1,0 +1,189 @@
+//! People: who the resident seeks out and how they feel about them. The
+//! `Company` provider offers a favour returned, a call at a friend's door and
+//! a word with whoever is at hand (`talk_partners`, where a favour owed raises
+//! a partner's worth). The `Bonds` and `Standing` biases weigh friendship,
+//! quarrels, respect and feuds on any option shared with someone.
+
+use super::*;
+
+/// People: a favor to return where it was done, someone at hand to talk to.
+pub(super) struct Company;
+impl Provider for Company {
+    fn name(&self) -> &'static str {
+        "company"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
+        // Return close to when the favor happened, using only the debtor's own
+        // memory of the time and place. The creditor may be elsewhere.
+        if a.hunger < 230
+            && a.fatigue < 900
+            && now >= a.last_chat + 115
+            && let Some((j, room, _, walk)) = a
+                .bonds
+                .iter()
+                .filter_map(|(&j, b)| {
+                    let (room, when) = b.revisit?;
+                    if sim.active_resident(j).is_none()
+                        || now < when + 1440
+                        || sim.s.data.district(room) != cx.local
+                        || room == a.room
+                    {
+                        return None;
+                    }
+                    let walk = sim.travel_minutes(i, a.room, room);
+                    let arrival = now + walk;
+                    let gap = (arrival % 1440).abs_diff(when % 1440);
+                    (gap.min(1440 - gap) <= 60).then_some((j, room, when, walk))
+                })
+                .min_by_key(|&(_, _, when, _)| when)
+        {
+            out.add(
+                Need::Company,
+                Personal,
+                room,
+                44 + p.community / 2 + p.duty / 4 + cx.noise / 2 - (walk / 5) as i32,
+                Some(j),
+            );
+        }
+        // Lonely enough, and with the evening or a free day to spend, a
+        // resident calls on a friend at home: the friend they trust most who
+        // lives in the settlement they are standing in. They know the door,
+        // not whether anyone is behind it.
+        let free = if cx.workday {
+            (17..21).contains(&cx.hour)
+        } else {
+            (10..20).contains(&cx.hour)
+        };
+        if p.machine.is_none()
+            && free
+            && cx.needs.company >= 70
+            && a.hunger < 230
+            && a.fatigue < 850
+            && let Some((j, door, trust)) = a
+                .bonds
+                .iter()
+                .filter(|(_, b)| b.friends.is_some() && b.rift.is_none())
+                .filter_map(|(&j, b)| {
+                    let door = sim.active_resident(j)?.home;
+                    (door != a.room
+                        && door != p.home
+                        && sim.s.data.district(door) == cx.local
+                        && sim.s.data.route_for(i, a.room, door).is_some())
+                    .then_some((j, door, b.trust))
+                })
+                .max_by_key(|&(j, _, trust)| (trust, std::cmp::Reverse(j)))
+        {
+            let o = out.add(Need::Company, Personal, door, 50 + cx.noise + a.mood, None);
+            let warmth = (trust / 4).clamp(0, 20);
+            o.score += warmth;
+            if let Some(w) = &mut o.why {
+                w.factors
+                    .push((format!("calling on {}", sim.s.data.people[j].name), warmth));
+            }
+        }
+        for (j, score) in talk_partners(sim, cx).into_iter().take(OFFERS) {
+            out.add(Need::Company, Talk, a.room, score, Some(j));
+        }
+    }
+}
+
+/// Everyone at hand worth a word, the most wanted first. Friendship and
+/// quarrels are not weighed here: that is the `Bonds` bias's whole job.
+pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
+    let (i, a, p, now) = (cx.i, cx.a, cx.p, cx.now);
+    if now < a.last_chat + 115 {
+        return Vec::new();
+    }
+    let peers = &sim.present[a.room];
+    if peers.is_empty() {
+        return Vec::new();
+    }
+    let offset = (draw(sim.s.seed, i, now + 1) as usize) % peers.len();
+    let mut all: Vec<(Id, i32)> = peers
+        .iter()
+        .cycle()
+        .skip(offset)
+        .take(peers.len().min(8))
+        .copied()
+        .filter(|&j| i != j && sim.available(j))
+        .map(|j| {
+            let score = 48
+                + p.social / 2
+                + if a.trial.is_some_and(|t| t.source == j) {
+                    22
+                } else {
+                    0
+                }
+                + p.community / 5
+                + a.mood
+                + a.bonds.get(&j).map_or(0, |b| b.trust / 2 + b.owed * 9)
+                + (draw(sim.s.seed, j, now) % 40) as i32;
+            (j, score)
+        })
+        .collect();
+    // Later of equals first, as `max_by_key` always chose.
+    all.reverse();
+    all.sort_by_key(|x| std::cmp::Reverse(x.1));
+    all
+}
+
+/// Whom the option is with: a friend is worth going to, an open quarrel is not.
+pub(super) struct Bonds;
+impl Bias for Bonds {
+    fn name(&self) -> &'static str {
+        "bond"
+    }
+    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        let Some((j, b)) = o.peer.and_then(|j| Some((j, cx.a.bonds.get(&j)?))) else {
+            return 0;
+        };
+        let talk = o.act == Talk;
+        // A friend is sought out for a word as well as for a visit.
+        let fond = if talk && b.friends.is_some() { 14 } else { 0 };
+        // Returning a favor is how a quarrel gets mended; only idle talk shies
+        // from it, until the one choosing is ready to make it up.
+        if b.rift.is_some() && talk {
+            let repair = if sim.ready(cx.i, j) {
+                // Once ready, a resident who values community makes room for
+                // the apology when the other person is there to hear it.
+                45 + (cx.p.community - 55).max(0) * 3
+            } else {
+                -90
+            };
+            fond - 8 + repair
+        } else if b.friends.is_some() {
+            fond + 6
+        } else {
+            (b.trust / 20).clamp(-4, 4)
+        }
+    }
+}
+
+/// What the resident privately makes of others: respect draws them to
+/// company, and a feud keeps them from the other and from any room they are in.
+pub(super) struct Standing;
+impl Bias for Standing {
+    fn name(&self) -> &'static str {
+        "standing"
+    }
+    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        let mut d = 0;
+        if let Some(b) = o.peer.and_then(|j| cx.a.bonds.get(&j)) {
+            d += (b.respect / 8).clamp(-5, 5);
+            if b.feud.is_some() {
+                d -= 40;
+            }
+        }
+        if o.to != cx.a.room
+            && cx
+                .a
+                .bonds
+                .iter()
+                .any(|(k, b)| b.feud.is_some() && Some(*k) != o.peer && sim.get(*k).room == o.to)
+        {
+            d -= 12;
+        }
+        d
+    }
+}

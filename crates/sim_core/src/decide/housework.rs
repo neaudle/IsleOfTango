@@ -284,3 +284,17 @@ impl Sim {
         Some(all)
     }
 }
+
+/// An everyday chore: the floor, the dishes, the larder, a pot to borrow.
+pub(super) struct Chores;
+impl Provider for Chores {
+    fn name(&self) -> &'static str {
+        "chores"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        for o in sim.chore_offers(cx.i).into_iter().take(OFFERS) {
+            out.add(Need::Order, Personal, o.room, o.score, o.peer)
+                .chore = Some(o.chore);
+        }
+    }
+}

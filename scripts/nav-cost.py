@@ -26,7 +26,7 @@ TASKS = [
     {
         "name": "decision",
         "brief": "Make owing someone a favour pull a resident towards helping them.",
-        "entry": "crates/sim_core/src/decide.rs",
+        "entry": "crates/sim_core/src/decide/company.rs",
         "crate": "crates/sim_core/src",
         "keyword": "owed",
         "check": "decide::tests::",

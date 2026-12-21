@@ -181,3 +181,23 @@ impl Sim {
         Some(all)
     }
 }
+
+/// A small adventure or task, weighed beside the pastime.
+pub(super) struct Errands;
+impl Provider for Errands {
+    fn name(&self) -> &'static str {
+        "errands"
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        for (k, room, appeal) in sim.errand_offers(cx.i).into_iter().take(OFFERS) {
+            out.add(
+                Need::Play,
+                Personal,
+                room,
+                45 + cx.noise + cx.a.mood + appeal,
+                None,
+            )
+            .errand = Some(k);
+        }
+    }
+}
