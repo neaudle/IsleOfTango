@@ -661,8 +661,8 @@ fn time_of_day(minute: u64) -> String {
 
 fn calendar(minute: u64) -> String {
     let mut year = 2410;
-    let sim_day = minute / 1440;
-    let mut day = sim_day;
+    let mut day = minute / 1440;
+    let sim_day = day + 1;
     loop {
         let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
         let days = 365 + u64::from(leap);
@@ -3489,12 +3489,13 @@ mod tests {
     #[test]
     fn calendar_shows_sim_day_and_season_across_years() {
         for (minute, expected) in [
-            (0, "2410-01-01 00:00 · day 0 · winter"),
-            (59 * 1440, "2410-03-01 00:00 · day 59 · spring"),
-            (181 * 1440 + 740, "2410-07-01 12:20 · day 181 · summer"),
-            (243 * 1440, "2410-09-01 00:00 · day 243 · autumn"),
-            (365 * 1440 - 1, "2410-12-31 23:59 · day 364 · winter"),
-            (365 * 1440, "2411-01-01 00:00 · day 365 · winter"),
+            (0, "2410-01-01 00:00 · day 1 · winter"),
+            (5580, "2410-01-04 21:00 · day 4 · winter"),
+            (59 * 1440, "2410-03-01 00:00 · day 60 · spring"),
+            (181 * 1440 + 740, "2410-07-01 12:20 · day 182 · summer"),
+            (243 * 1440, "2410-09-01 00:00 · day 244 · autumn"),
+            (365 * 1440 - 1, "2410-12-31 23:59 · day 365 · winter"),
+            (365 * 1440, "2411-01-01 00:00 · day 366 · winter"),
         ] {
             assert_eq!(calendar(minute), expected);
         }
