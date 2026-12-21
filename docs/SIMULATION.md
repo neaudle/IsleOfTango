@@ -1,25 +1,20 @@
-# How the simulation runs
+# How residents spend their day
 
-## What to simulate
+A resident finishes a shift, checks what is nearby, and decides what to do next. They might grab supper, meet a friend, or head straight home. Their needs, the time of day, and what they know all matter. A plan can take several trips to finish. Icons have a service cycle instead of the usual hunger and sleep routines.
 
-Model the things a computer can track well: who has the spare part, where the
-ferry is, how long the land route takes, and who changes their plans when a
-sailing is canceled. Simplify things that are costly or hard to model
-believably, like continuous engine physics or a full conversation. A short
-repair step or a remembered conversation is enough if it keeps the cause and
-its consequences intact.
+## When two people want the same thing
 
-Ask what would change if the detail were removed. If it changes a resident's
-choice, what someone else can do, or what a viewer can notice, keep that part
-in the shared world. If it only changes the motion, the Preview can show it
-without making the island calculate it for everyone. Measure before making a
-cheap rule more detailed or spreading it across more threads.
+If several activities end in the same minute, the island finishes them all before anyone makes a new plan. Everyone chooses from the same state of the world. The game then checks and starts plans in resident ID order. If two people want the last seat, one gets it; the other waits and makes a new plan. Hunger and other needs catch up when an activity ends, so what you see on screen is the last recorded value.
 
-## Finish, choose, start
+Residents looking for company consider a few of the people in the room. An invitation can interrupt work, rest, or personal time. Time already spent on that activity still counts, and both residents finish the shared activity together.
 
-The clock queues one activity ending for each resident. Sometimes several residents finish in the same minute. The simulation first finishes all of their activities. Then it works out each resident's next plan, with every plan looking at the same world and none able to change it. Then it tries the plans one at a time in resident ID order. A resident who loses a reservation waits and chooses again. Needs change as an activity's time passes, so the values on screen show the last update.
+<a id="what-to-simulate"></a>
 
-Residents weigh what they can do nearby against the time of day, their needs, preferences, duties and relationships. A plan can include several travel legs before the activity itself. For a conversation, the resident considers a small sample of the people in the same room. An accepted invitation can interrupt work, rest or personal time. The time already spent counts, and both residents finish the shared activity together. Icons follow a service cycle in place of the usual hunger and sleep routines.
+## What the island keeps track of
+
+A broken ferry changes somebody's day. The island can keep track of the fault, the spare part, the canceled sailing, and who takes the long way home. It doesn't need to work out what happens inside each cylinder. Likewise, a conversation can change what someone knows without spelling out what was said.
+
+A computer is good at keeping track of facts like these and applying the same rules every time. Keep that detail where it changes somebody's choices, what someone else can do, or what a viewer can notice. For the rest, use a simpler rule or let Preview show the motion without making it part of the simulation.
 
 ## What a resident knows
 
@@ -37,17 +32,15 @@ A workplace recipe can run when its inputs are available above the daily-use res
 
 Weather changes with the season, time of day and shorter seeded variations. Temperature affects outdoor comfort. High winds can suspend departures, and fog can lengthen a crossing. A ferry already underway keeps the duration set when it departed.
 
-## Source
-
-Where to read the code for each part above:
+## Find it in the code
 
 - [Clock and plan resolution](../crates/sim_core/src/lib.rs) and [plan scoring](../crates/sim_core/src/decide.rs)
 - [Counter beliefs and conversation](../crates/sim_core/src/knowledge.rs) and [help and favors](../crates/sim_core/src/social.rs)
 - [Production and harvest](../crates/sim_core/src/production.rs) and [weather](../crates/sim_core/src/weather.rs)
 
-## Test a different way to judge a new hobby
+## Try a different rule for choosing hobbies
 
-This is a report, not a rule the game uses. Run it to compare the game's
+This experiment produces a report. It doesn't change what residents do. Run it to compare the game's
 usual scoring with an experimental scoring model on the same completed
 hobby trials:
 

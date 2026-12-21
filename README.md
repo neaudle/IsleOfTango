@@ -4,8 +4,6 @@ Isle of Tango is a small world you can watch. It takes place in 2410, after Term
 
 This is an intentional monstrosity of AI agent scope creep, built just to see if I could. It's still a work in progress.
 
-Tango models what a computer can track well, like supplies, travel, and changing plans. It simplifies the rest without losing the consequences. See [what the simulation models](docs/SIMULATION.md#what-to-simulate).
-
 ## Take the island for a spin
 
 Install stable Rust and Cargo. On Windows, you'll also need the MSVC C++ build tools. Open a terminal in this folder and run:
@@ -46,6 +44,7 @@ Use `--follow "Ada Cho"` to read one resident's day, `--social` to see relations
 ## Read more
 
 - [The island and its history](docs/WORLD.md)
+- [How residents spend their day](docs/SIMULATION.md)
 - [Short stories from Tango](docs/story-references/README.md)
 - [What's implemented](docs/FEATURES.md) and [what's planned](ROADMAP.md)
 - [Project docs](docs/README.md), including [how the code fits together](docs/ARCHITECTURE.md) and [how to build and test it](docs/BUILD.md)
