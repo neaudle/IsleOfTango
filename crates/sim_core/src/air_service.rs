@@ -135,7 +135,7 @@ impl Sim {
     }
 
     /// Old Airstrip, where the shuttle lands and travelers board.
-    fn air_strip(&self) -> Option<Id> {
+    pub(super) fn air_strip(&self) -> Option<Id> {
         let (shelf, _) = self.air_freight_shelf()?;
         self.s.data.containers[shelf].room
     }
@@ -879,6 +879,47 @@ mod tests {
             .collect();
         assert_eq!(clinic.first(), Some(&"strip transfer"), "seed {seed}");
         assert!(clinic.len() > 1, "seed {seed}: {clinic:?}");
+    }
+
+    /// A traveler restored away by air must stand at the strip: the trip's
+    /// waits there would otherwise move them without updating occupancy.
+    #[test]
+    fn restore_rejects_an_air_traveler_away_from_the_strip() {
+        let sim = Sim::new(206, VILLAGE);
+        let strip = sim.air_strip().expect("the flight's arrival room");
+        let (mut state, mut agents) = sim.snapshot();
+        let passenger = state
+            .data
+            .people
+            .iter()
+            .position(|p| p.name == "Lio Park")
+            .unwrap();
+        // Jetty's authored workplace: the room the original accident test
+        // staged its passenger in, distinct from the flight's own strip.
+        let elsewhere = state
+            .data
+            .rooms
+            .iter()
+            .position(|r| r.key == "reach-airstrip")
+            .unwrap();
+        assert_ne!(elsewhere, strip);
+        state.air_trips.insert(
+            passenger,
+            AirTrip {
+                stage: TripStage::Away,
+                day: 0,
+                event: None,
+                noted: None,
+                set_off: None,
+            },
+        );
+        agents[passenger].room = elsewhere;
+        agents[passenger].target = elsewhere;
+        agents[passenger].act = Wait;
+        let err = Sim::restore(state, agents)
+            .err()
+            .expect("restore must refuse");
+        assert!(err.contains("air trip"), "{err}");
     }
 
     #[test]

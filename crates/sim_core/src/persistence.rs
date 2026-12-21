@@ -401,6 +401,24 @@ impl Sim {
             daily_ns: 0,
             batches: Default::default(),
         };
+        // A traveler on the mainland or stuck in the aircraft is held at the
+        // strip with a Wait there, which never moves room occupancy. Anyone
+        // restored elsewhere would be moved without leaving their old room.
+        if let Some(strip) = sim.air_strip() {
+            for (&i, trip) in &sim.s.air_trips {
+                if i >= sim.agents.len() {
+                    return Err(format!("air trip for missing resident {i}"));
+                }
+                if matches!(trip.stage, TripStage::Away | TripStage::Stranded)
+                    && sim.agents[i].room != strip
+                {
+                    return Err(format!(
+                        "resident {i} is on an air trip but not at {}",
+                        sim.s.data.rooms[strip].key
+                    ));
+                }
+            }
+        }
         sim.check();
         Ok(sim)
     }
