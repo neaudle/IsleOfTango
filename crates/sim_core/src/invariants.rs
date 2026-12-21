@@ -731,12 +731,17 @@ impl Sim {
                 &who,
                 || format!("is listed in {listed} rooms, and is in room {}", agent.room),
             );
-            a.need(d.lodging_location_ok(i, agent), Occupancy, &who, || {
-                format!(
-                    "is in {} bound for {}, and may not enter both",
-                    d.rooms[agent.room].name, d.rooms[agent.target].name
-                )
-            });
+            a.need(
+                d.lodging_location_ok(i, agent, self.s.inn_sleep_room(i)),
+                Occupancy,
+                &who,
+                || {
+                    format!(
+                        "is in {} bound for {}, and may not enter both",
+                        d.rooms[agent.room].name, d.rooms[agent.target].name
+                    )
+                },
+            );
             a.need(
                 agent.start <= now
                     && agent.end > now

@@ -176,7 +176,7 @@ impl Sim {
             }
             if a.room >= s.data.rooms.len()
                 || a.target >= s.data.rooms.len()
-                || !s.data.lodging_location_ok(id, a)
+                || !s.data.lodging_location_ok(id, a, s.inn_sleep_room(id))
                 || (a.act == Travel && !s.data.travel_step(a.room, a.target, a.crossing))
             {
                 return Err(format!(

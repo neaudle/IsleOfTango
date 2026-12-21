@@ -201,7 +201,9 @@ impl Sim {
 }
 
 impl Content {
-    pub(super) fn lodging_location_ok(&self, i: Id, a: &Agent) -> bool {
+    /// `inn` is the guest room the resident has booked at the inn, if any:
+    /// a booked guest sleeps there instead of at home.
+    pub(super) fn lodging_location_ok(&self, i: Id, a: &Agent, inn: Option<Id>) -> bool {
         let home = self.people[i].home;
         let bed = a.storm_lodging.filter(|bed| {
             bed.room != home
@@ -220,7 +222,10 @@ impl Content {
         (a.storm_lodging.is_none() || bed.is_some())
             && (self.can_enter(i, a.room) || guest_at(a.room))
             && (self.can_enter(i, a.target) || guest_at(a.target))
-            && (a.act != Sleep || self.household_room(a.room) == home || guest_at(a.room))
+            && (a.act != Sleep
+                || self.household_room(a.room) == home
+                || guest_at(a.room)
+                || inn == Some(a.room))
     }
 }
 

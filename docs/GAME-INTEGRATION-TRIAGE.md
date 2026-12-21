@@ -1,5 +1,28 @@
 # Game integration triage
 
+## Inn guests may sleep in their booked room (batch `96ef5b4`)
+
+The `96ef5b4` batch failed 15 core tests. Three of them stop at the same
+point: Marit Quill (resident 83) is asleep in the Inn shared room at day 7
+00:00. This failure has looked the same since `7f0f6da`.
+
+- `invariants::tests::a_week_of_the_island_breaks_no_invariant`:
+  "is in Inn shared room bound for Inn shared room".
+- `supply::tests::a_light_that_runs_out_again_is_asked_for_again`: the
+  same Occupancy finding when the world is saved.
+- `second_trade::tests::an_occupied_bench_or_mended_gear_gets_no_second_hand`:
+  the save check rejects "Sleep from 112 to 112".
+
+The behaviour is correct. `inn.rs` checks a visiting resident in after a
+Bay visit and starts `Sleep` in the booked guest room. The rule was out of
+date: `lodging_location_ok` allowed sleep only at home or in a storm-lodging
+bed. It now also takes the booked inn room from `State::inn_sleep_room`, so
+it still rejects sleep in an unbooked or someone else's guest room. The test
+`inn::tests::a_booked_guest_may_sleep_only_in_the_booked_room` covers this.
+Validation owns the rerun. The other failures in that batch (Preview
+furniture, the ferry atlas, lost-and-found, carts, hunger and errands) have
+different panics and are left as they were.
+
 ## Matched controls are built in (after `96ef5b4`)
 
 The newest full Validation batch is still `929beaf`: 356 core passes and

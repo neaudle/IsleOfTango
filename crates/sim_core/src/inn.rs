@@ -36,6 +36,14 @@ pub(crate) enum Stay {
 }
 
 impl State {
+    /// The guest room a resident has booked for tonight, where they may sleep.
+    pub(super) fn inn_sleep_room(&self, guest: Id) -> Option<Id> {
+        match self.inn_stays.get(&guest)? {
+            Stay::Booked { room, .. } => Some(*room),
+            _ => None,
+        }
+    }
+
     pub(super) fn validate_inn(&self, residents: usize) -> Result<(), String> {
         let mut beds = BTreeSet::new();
         for (&guest, stay) in &self.inn_stays {
@@ -419,5 +427,43 @@ mod tests {
         assert_eq!(sim.available_inn_bed(), None);
         sim.s.inn_stays.remove(&0);
         assert_eq!(sim.available_inn_bed(), Some(claims[0]));
+    }
+
+    /// A resident who checked in after a visit may sleep in the booked inn
+    /// room, but not in another guest room or before booking.
+    #[test]
+    fn a_booked_guest_may_sleep_only_in_the_booked_room() {
+        let mut sim = Sim::new(42, ISLAND);
+        let guest = 0;
+        let (room, slot) = sim.available_inn_bed().expect("a free bed");
+        let other = rooms(&sim.s.data)
+            .find(|&r| r != room)
+            .expect("a second guest room");
+        let mut asleep = sim.get(guest).clone();
+        asleep.act = Sleep;
+        asleep.room = room;
+        asleep.target = room;
+        let ok = |sim: &Sim, a: &Agent| {
+            sim.s
+                .data
+                .lodging_location_ok(guest, a, sim.s.inn_sleep_room(guest))
+        };
+        assert!(!ok(&sim, &asleep), "no booking yet");
+        sim.s.inn_stays.insert(
+            guest,
+            Stay::Booked {
+                room,
+                slot,
+                night: 1200,
+                outing: false,
+                leaving: false,
+                checkin: 0,
+            },
+        );
+        assert!(ok(&sim, &asleep), "asleep in the booked room");
+        let mut elsewhere = asleep.clone();
+        elsewhere.room = other;
+        elsewhere.target = other;
+        assert!(!ok(&sim, &elsewhere), "asleep in someone else's room");
     }
 }
