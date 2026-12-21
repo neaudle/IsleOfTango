@@ -100,6 +100,11 @@ const WAIT_AHEAD: u64 = 120;
 /// The longest stretch an away traveler is left alone between checks. Short
 /// enough that hunger capped at each check never reaches "hungry".
 const AWAY_CHECK: u64 = 240;
+/// How long after the accident a stranded passenger waits by the aircraft
+/// for the strip crew. The crew answers at the end of whatever they were
+/// doing, which can run past an hour, so a passenger who gave up at the
+/// flight's usual turnaround almost never met them.
+const STRANDED_WAIT: u64 = 180;
 
 fn clock(t: u64) -> String {
     format!("{:02}:{:02}", t % DAY / 60, t % 60)
@@ -764,7 +769,7 @@ impl Sim {
             );
             self.s.air_trips.remove(&i);
             event
-        } else if flight.is_none_or(|(start, _)| now >= start + 50) {
+        } else if flight.is_none_or(|(start, _)| now >= start + STRANDED_WAIT) {
             self.end_air_trip(
                 i,
                 strip,
@@ -833,52 +838,64 @@ mod tests {
         assert!(kinds[0] == "booked", "{kinds:?}");
     }
 
-    /// Seed 206's clear approach draws a real accident. Start with a resident
-    /// already on the return leg so booking and outbound weather cannot leave
-    /// the accident with an empty passenger manifest.
+    /// Nothing is planted: each seed's own draws give a clear flight on the
+    /// day before `day` (preceded by a booking) and the rare accident on the
+    /// approach of `day`'s flight home. They were found by replaying those
+    /// draws alone, so whether anyone is aboard still depends on the run:
+    /// who booked, whether they reached the strip, and whether they boarded.
+    /// The first seed that strands someone is the one to open in Preview.
+    const NATURAL_ACCIDENTS: [(u64, u64); 6] = [
+        (29508, 2),
+        (57949, 2),
+        (68426, 2),
+        (14637, 3),
+        (16111, 3),
+        (28530, 3),
+    ];
+
     #[test]
     fn a_natural_accident_hands_its_passengers_to_the_strip_crew_and_clinic() {
-        let seed = 206;
-        let sim = Sim::new(seed, VILLAGE);
-        let strip = sim.air_strip().expect("the flight's arrival room");
-        let (mut state, mut agents) = sim.snapshot();
-        let passenger = state
-            .data
-            .people
-            .iter()
-            .position(|p| p.name == "Lio Park")
-            .unwrap();
-        state.air_trips.insert(
-            passenger,
-            AirTrip {
-                stage: TripStage::Away,
-                day: 0,
-                event: None,
-                noted: None,
-                set_off: None,
-            },
-        );
-        agents[passenger].room = strip;
-        agents[passenger].target = strip;
-        agents[passenger].act = Wait;
-        agents[passenger].end = DISPATCH + APPROACH + 10;
-        let mut sim = Sim::restore(state, agents).unwrap();
-        capture(&mut sim);
-        sim.advance(DAY + 13 * 60);
-        let events = &sim.event_capture.as_ref().unwrap().captured;
-        let kinds = trip_kinds(events, passenger);
-        assert!(kinds.contains(&"stranded"), "seed {seed}: {kinds:?}");
-        assert!(
-            kinds.contains(&"helped") || kinds.contains(&"unaided"),
-            "seed {seed}: {kinds:?}"
-        );
-        let clinic: Vec<_> = events
-            .iter()
-            .filter(|e| e.actor == passenger && e.system == "clinic")
-            .map(|e| e.kind.as_str())
-            .collect();
-        assert_eq!(clinic.first(), Some(&"strip transfer"), "seed {seed}");
-        assert!(clinic.len() > 1, "seed {seed}: {clinic:?}");
+        let mut tried = Vec::new();
+        for (seed, day) in NATURAL_ACCIDENTS {
+            let mut sim = Sim::new(seed, VILLAGE);
+            capture(&mut sim);
+            sim.advance(day * DAY + 16 * 60);
+            let (flight, _) = sim.air_service().unwrap();
+            assert_eq!(flight.disruption(), AirDisruption::Incident, "seed {seed}");
+            let events = &sim.event_capture.as_ref().unwrap().captured;
+            let Some(passenger) = events
+                .iter()
+                .find(|e| e.kind == "stranded" && e.system == "air service")
+                .map(|e| e.actor)
+            else {
+                let booked: Vec<_> = events
+                    .iter()
+                    .filter(|e| e.kind == "booked")
+                    .map(|e| format!("{:?}", trip_kinds(events, e.actor)))
+                    .collect();
+                tried.push((seed, booked));
+                continue;
+            };
+            let name = &sim.s.data.people[passenger].name;
+            println!("natural accident: seed {seed}, day {day}, passenger {name}");
+            let kinds = trip_kinds(events, passenger);
+            assert!(kinds.contains(&"boarded"), "seed {seed}: {kinds:?}");
+            let (staff, _) = sim.airstrip_staff().expect("the strip crew");
+            let helped = events
+                .iter()
+                .find(|e| e.actor == passenger && e.kind == "helped")
+                .unwrap_or_else(|| panic!("seed {seed}: {name} was not helped: {kinds:?}"));
+            assert_eq!(helped.peer, Some(staff), "seed {seed}");
+            let clinic: Vec<_> = events
+                .iter()
+                .filter(|e| e.actor == passenger && e.system == "clinic")
+                .map(|e| e.kind.as_str())
+                .collect();
+            assert_eq!(clinic.first(), Some(&"strip transfer"), "seed {seed}");
+            assert!(clinic.len() > 1, "seed {seed}: {clinic:?}");
+            return;
+        }
+        panic!("no natural accident had a passenger aboard: {tried:?}");
     }
 
     /// A traveler restored away by air must stand at the strip: the trip's
