@@ -338,7 +338,7 @@ impl Sim {
     }
 }
 
-/// Passengers. A resident of the strip's town books a seat for a day on the
+/// Passengers. A resident within walking distance books a seat for a day on the
 /// mainland, walks out to Old Airstrip, waits, boards, and comes home on the
 /// next day's shuttle. Weather and the rare accident act on them exactly as
 /// on the freight, so a delay, a turn-back or a closed runway changes their
@@ -349,13 +349,12 @@ impl Sim {
         let Some(strip) = self.air_strip() else {
             return;
         };
-        // Some days nobody in town needs to go.
+        // Some days nobody needs to go.
         if draw(self.s.seed, 52817, day) % 3 == 0 {
             return;
         }
         let now = self.s.clock.now;
         let d = &self.s.data;
-        let town = d.district(strip);
         let staff = self.airstrip_staff().map(|(staff, _)| staff);
         // A traveler takes the day off, so only someone whose workplace has
         // another pair of hands to cover the shift goes.
@@ -368,7 +367,6 @@ impl Sim {
             .filter(|p| {
                 p.machine.is_none()
                     && p.age >= 18
-                    && d.district(p.home) == town
                     && Some(p.id) != self.clinic_nurse
                     && Some(p.id) != staff
                     && !self.s.air_trips.contains_key(&p.id)
@@ -378,6 +376,8 @@ impl Sim {
                     && covered(*p)
             })
             .map(|p| p.id)
+            // The trail is assigned to one district for routing. Residents
+            // across that boundary can still live within walking distance.
             .filter(|&i| {
                 self.walk_estimate(i, d.people[i].home, strip)
                     .is_some_and(|m| m <= TRIP_WALK)
