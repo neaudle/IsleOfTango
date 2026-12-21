@@ -1254,6 +1254,7 @@ pub struct Feed {
     pub ground: crate::terrain::Surface,
     pub view: Arc<Frame>,
     pub fleet: crate::ferry::Fleet,
+    pub observations: crate::panel::observations::History,
     pub service_arrivals: std::collections::HashMap<Id, crate::services::Arrival>,
     pub input: SyncSender<Cmd>,
     latest: Arc<Mutex<PublishedFrame>>,
@@ -1280,6 +1281,8 @@ impl Feed {
             (self.view, self.data) = (view, data);
         }
         self.fleet.refresh(&self.data, &self.view);
+        self.observations
+            .observe(&self.data, &self.view, &self.fleet);
         self.refresh_cost = (start.elapsed(), took);
     }
     /// The curated village at `minute`: the fixture preview tests pin to.
@@ -1437,7 +1440,10 @@ impl Feed {
         let ground = crate::terrain::Surface::new(seed, &data, &view.drainage);
         let mut fleet = crate::ferry::Fleet::new(crate::ports::Piers::new(&data, &ground.kernel));
         fleet.refresh(&data, &view);
+        let mut observations = crate::panel::observations::History::default();
+        observations.observe(&data, &view, &fleet);
         Self {
+            observations,
             fleet,
             seed,
             data,

@@ -101,6 +101,7 @@ pub(super) fn window(
                             }
                         }
                     });
+                    observations::ferry(ui, feed, id, aboard);
                     if room.key == "bay-ferry" {
                         ferry_service(ui, feed, id);
                         story_jump = crossing_story(ui, &feed.view);
@@ -190,6 +191,7 @@ pub(super) fn window(
                     if ui.link(egui::RichText::new(reading).color(tint)).clicked() {
                         landing_jump = Some(id);
                     }
+                    observations::power(ui, feed, id);
                 }
                 if let Some(story) = observer::power_story::read(feed)
                     && ui.link("Trace the Workshop outage and repair").clicked()

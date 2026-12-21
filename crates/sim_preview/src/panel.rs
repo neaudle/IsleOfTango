@@ -1,4 +1,5 @@
 mod ecosystem;
+pub(crate) mod observations;
 mod toolbar;
 
 use super::*;
@@ -2436,6 +2437,7 @@ if let Some(stock) = &f.cold_stores[j] {
         ui.label(line);
     }
 }
+observations::power(ui, feed, j);
 feeder_record(ui, v, feed, watch, j);
 place_account(ui, feed, j, v.selected);
 observer::island_life::inspector(ui, watch, feed, v, finder::Target::Place(j));
@@ -2651,6 +2653,10 @@ resident_family(ui, v, feed, i);
 if !p.is_active() {
     ui.label(if p.is_tourist() { "Visitor · gone home to the mainland" } else { "Inactive resident" });
     return;
+}
+observations::resident(ui, feed, i);
+if ui.link(format!("Visit {}", d.rooms[f.poses[i].room].name)).clicked() {
+    crate::navigation::go(v, feed, watch, crate::navigation::Destination::Room(f.poses[i].room, 72.), crate::navigation::Source::Scene);
 }
 if let Some(line) = f.tourists.get(&i) {
     ui.colored_label(GOLD, line);
