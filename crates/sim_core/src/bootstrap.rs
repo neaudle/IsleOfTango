@@ -107,6 +107,7 @@ impl Sim {
             retry_meal: BTreeMap::new(),
             inventory,
             seat: None,
+            counter_wait: None,
             packed: None,
             partner: None,
             started_talk: false,

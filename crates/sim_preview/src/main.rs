@@ -3081,6 +3081,11 @@ fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     {
         return (world(point), Some(heading), walking);
     }
+    if a.counter_joined.is_some()
+        && let Some((_, at)) = a.spot
+    {
+        return (at, Some(std::f64::consts::FRAC_PI_2 - d.yaw(a.room)), false);
+    }
     if let Some((at, h, moving)) = activity::station(feed, i) {
         return (at, Some(h), moving);
     }

@@ -696,6 +696,7 @@ impl Sim {
         let mut reserved = vec![0; d.rooms.len()];
         let mut ferries = vec![0; d.rooms.len()];
         let mut seats = vec![0; d.objects.len()];
+        let mut counter_queues = vec![0; d.objects.len()];
         let mut taken = BTreeSet::new();
         for (i, agent) in self.agents.iter().enumerate() {
             let who = format!("resident {i} ({})", d.people[i].name);
@@ -704,6 +705,9 @@ impl Sim {
             if !p.is_active() {
                 a.need(listed == 0, Occupancy, &who, || {
                     "inactive resident is present in a room".into()
+                });
+                a.need(agent.counter_wait.is_none(), Claim, &who, || {
+                    "inactive resident is waiting at a counter".into()
                 });
                 continue;
             }
@@ -799,6 +803,18 @@ impl Sim {
                 ),
                 None => {}
             }
+            if let Some(wait) = &agent.counter_wait {
+                let counter = d.index.counters[agent.room];
+                a.need(
+                    counter.is_some_and(|k| d.objects[k].slots > 0) && wait.valid(agent, now),
+                    Claim,
+                    &who,
+                    || "has an expired or invalid place in a counter line".into(),
+                );
+                if let Some(k) = counter {
+                    counter_queues[k] += 1;
+                }
+            }
             if p.machine.is_some() {
                 a.need(
                     agent.hunger == 0 && !matches!(agent.act, Eat | Sleep),
@@ -868,6 +884,12 @@ impl Sim {
             }
         }
         for (j, o) in d.objects.iter().enumerate() {
+            a.need(
+                counter_queues[j] <= COUNTER_QUEUE_PLACES,
+                Claim,
+                format!("counter {j} ({})", o.name),
+                || format!("has {} residents in line", counter_queues[j]),
+            );
             a.need(
                 self.seats[j] <= o.slots,
                 Claim,

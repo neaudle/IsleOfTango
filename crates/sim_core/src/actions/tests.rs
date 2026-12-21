@@ -89,6 +89,75 @@ fn diners_keep_their_seats_after_departure_and_restore() {
     }
     panic!("no overlapping meals")
 }
+
+#[test]
+fn crowded_counter_seats_the_line_in_order_and_releases_waiters() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let cafe = room(&sim.s.data, "reach-cafe");
+    let counter = sim.s.data.counter(cafe);
+    let diners: Vec<_> = sim
+        .active_residents()
+        .filter(|p| p.machine.is_none() && sim.s.data.can_enter(p.id, cafe))
+        .take(18)
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(diners.len(), 18);
+    let others: Vec<_> = sim.active_residents().map(|p| p.id).collect();
+    for i in others {
+        let here = sim.get(i).room;
+        sim.start(i, Wait, here, 100);
+    }
+    let order = Plan {
+        act: Eat,
+        to: cafe,
+        peer: None,
+        score: 0,
+        packed: None,
+        why: None,
+        errand: None,
+        chore: None,
+        visit: None,
+    };
+    let slots = sim.s.data.objects[counter].slots;
+    let stock = sim.s.stock[counter];
+    for &i in &diners {
+        if sim.get(i).room != cafe {
+            relocate(&mut sim, i, cafe);
+        }
+        sim.run_plan(i, order.clone());
+    }
+    assert_eq!(sim.seats[counter], slots);
+    assert_eq!(sim.s.stock[counter], stock - slots);
+    let waiting = &diners[slots..slots + COUNTER_QUEUE_PLACES];
+    for &i in waiting {
+        assert!(sim.get(i).counter_wait.is_some());
+    }
+    assert_eq!(sim.counter_queue(cafe).1, COUNTER_QUEUE_PLACES);
+
+    // Only one diner finishes within the line's patience. The others are
+    // still eating when the remaining places in line expire.
+    let first_end = sim.get(diners[0]).end;
+    for &i in &diners[1..slots] {
+        sim.start(i, Eat, cafe, 70);
+    }
+    let (state, agents) = sim.snapshot();
+    let mut invalid = agents.clone();
+    invalid[waiting[0]].end = CounterWait::MAX_MINUTES + 1;
+    assert!(Sim::restore(state.clone(), invalid).is_err());
+    let mut sim = Sim::restore(state, agents).unwrap();
+    sim.advance(first_end + 3);
+    assert!(sim.get(waiting[0]).seat.is_some());
+    assert!(sim.get(waiting[0]).counter_wait.is_none());
+    assert_eq!(sim.counter_queue(cafe).0, Some((0, waiting[1])));
+    sim.advance(CounterWait::MAX_MINUTES);
+    assert_eq!(sim.counter_queue(cafe), (None, 0));
+    for &i in &waiting[1..] {
+        assert!(sim.get(i).retry_meal[&counter] > sim.s.clock.now);
+        assert!(sim.get(i).seat.is_none());
+    }
+    assert!(sim.audit().is_empty());
+}
+
 #[test]
 fn takeaway_needs_surplus_space_and_an_empty_lunch_bag() {
     // A seed in which the resident is one who wraps a portion.

@@ -28,6 +28,7 @@ pub struct Pose {
     pub exercise: Option<sim_core::exercise::Exercise>,
     pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
+    pub counter_joined: Option<sim_core::Minute>,
     /// Where Preview draws this standing resident. Actual seats and room
     /// capacity still belong to the simulation.
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
@@ -555,6 +556,7 @@ impl Frame {
                     potluck_portions,
                     room: a.room,
                     seat: a.seat,
+                    counter_joined: a.counter_wait.as_ref().map(|wait| wait.joined),
                     spot: None,
                     potluck_place: s.potluck_place(p.id),
                     voyage: s.voyage(p.id),

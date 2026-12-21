@@ -93,6 +93,7 @@ impl Sim {
         // Every new action walks the route unless its departure chose open ground.
         a.crossing = None;
         a.crowd_wait = None;
+        a.counter_wait = None;
     }
     /// How long an hour of their own in a room runs: the pastime's minutes
     /// when the pastime is here, else an hour and five.
@@ -1026,9 +1027,11 @@ impl Sim {
                     let k = self.s.data.counter(here);
                     let obj = &self.s.data.objects[k];
                     assert_eq!(obj.room, here);
-                    if let Availability::Unavailable(reason) = self.meal_counter_availability(here)
+                    let availability = self.meal_counter_availability(here);
+                    if let Availability::Unavailable(reason) = availability
+                        && reason != ServiceReason::NoSeats
                     {
-                        if self.s.data.primary(here) && reason != ServiceReason::NoSeats {
+                        if self.s.data.primary(here) {
                             let cause = self.counter_closure_detail(reason);
                             self.observe(i);
                             self.defer_counter(i, k);
@@ -1038,6 +1041,17 @@ impl Sim {
                             self.defer_counter(i, k);
                         }
                         return self.fail(i, "no seat or meal");
+                    }
+                    let (head, count) = self.counter_queue(here);
+                    let full = availability == Availability::Unavailable(ServiceReason::NoSeats);
+                    if full || head.is_some_and(|(_, first)| first != i) {
+                        if obj.slots == 0
+                            || (count >= COUNTER_QUEUE_PLACES && self.get(i).counter_wait.is_none())
+                        {
+                            self.defer_counter(i, k);
+                            return self.fail(i, "counter line full");
+                        }
+                        return self.wait_for_counter(i, plan);
                     }
                     let minutes = obj.minutes;
                     let taken: BTreeSet<_> = self.present[here]
@@ -1079,6 +1093,58 @@ impl Sim {
             self.edit(i).partner = peer;
         }
     }
+    pub(super) fn counter_queue(&self, room: Id) -> (Option<(Minute, Id)>, usize) {
+        let mut head = None;
+        let mut count = 0;
+        for &i in &self.present[room] {
+            if let Some(wait) = &self.get(i).counter_wait {
+                let place = (wait.joined, i);
+                head = Some(head.map_or(place, |first: (Minute, Id)| first.min(place)));
+                count += 1;
+            }
+        }
+        (head, count)
+    }
+
+    fn wait_for_counter(&mut self, i: Id, plan: Plan) {
+        let now = self.s.clock.now;
+        let room = plan.to;
+        let prior = self.edit(i).counter_wait.take();
+        if prior.is_none() {
+            self.log(
+                i,
+                "activity",
+                "queue",
+                None,
+                "Joined the line for a seat".into(),
+                Payload::Activity {
+                    act: Wait,
+                    object: Some(self.s.data.counter(room)),
+                    hobby: None,
+                    precip: false,
+                },
+                vec![],
+            );
+        }
+        let wait = prior.unwrap_or(CounterWait { joined: now, plan });
+        self.start(i, Wait, room, 4.min(wait.deadline() - now));
+        self.edit(i).counter_wait = Some(wait);
+    }
+
+    pub(super) fn continue_counter_wait(&mut self, i: Id) -> bool {
+        let Some(wait) = &self.get(i).counter_wait else {
+            return false;
+        };
+        if self.s.clock.now >= wait.deadline() {
+            let counter = self.s.data.counter(self.get(i).room);
+            self.defer_counter(i, counter);
+            self.fail(i, "gave up waiting for a counter seat");
+        } else {
+            self.run_activity_plan(i, wait.plan.clone());
+        }
+        true
+    }
+
     fn defer_counter(&mut self, i: Id, k: Id) {
         let now = self.s.clock.now;
         let until = now + 90 + draw(self.s.seed, i, now) % 61;

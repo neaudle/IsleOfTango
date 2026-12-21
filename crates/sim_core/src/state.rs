@@ -561,6 +561,38 @@ pub struct CrowdWait {
     pub until: Minute,
 }
 
+pub const COUNTER_QUEUE_PLACES: usize = 4;
+
+/// A meal plan held while its owner waits for a dining seat.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CounterWait {
+    pub joined: Minute,
+    pub plan: Plan,
+}
+
+impl CounterWait {
+    pub(super) const MAX_MINUTES: Minute = 40;
+
+    pub(super) fn deadline(&self) -> Minute {
+        self.joined.saturating_add(Self::MAX_MINUTES)
+    }
+
+    pub(super) fn valid(&self, a: &Agent, now: Minute) -> bool {
+        a.act == Act::Wait
+            && a.target == a.room
+            && a.seat.is_none()
+            && a.packed.is_none()
+            && a.crowd_wait.is_none()
+            && self.plan.act == Act::Eat
+            && self.plan.to == a.room
+            && self.plan.packed.is_none()
+            && self.plan.visit.is_none()
+            && self.joined <= a.start
+            && now < self.deadline()
+            && a.end <= self.deadline()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Agent {
     #[serde(default, skip_serializing_if = "ToolLesson::is_empty")]
@@ -582,6 +614,8 @@ pub struct Agent {
     #[serde(default)]
     pub inventory: Vec<ItemStack>,
     pub seat: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counter_wait: Option<CounterWait>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packed: Option<Id>,
     pub partner: Option<Id>,

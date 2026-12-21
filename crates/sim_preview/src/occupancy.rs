@@ -9,7 +9,7 @@
 //! a tighter fallback. These spots don't decide where residents can go.
 use crate::bridge::Pose;
 use bevy::prelude::Vec3;
-use sim_core::{Act, Content, Id};
+use sim_core::{Act, COUNTER_QUEUE_PLACES, Content, Id};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Golden angle in radians: consecutive spiral points never line up.
@@ -24,7 +24,11 @@ const SEARCH: usize = 600;
 /// Whether a resident in this pose is placed by the room's standing spots,
 /// rather than by a seat, a walk, a boat or the cookout circle.
 pub fn stands(a: &Pose) -> bool {
-    a.act != Act::Travel && a.seat.is_none() && a.potluck_place.is_none() && a.voyage.is_none()
+    a.act != Act::Travel
+        && a.seat.is_none()
+        && a.counter_joined.is_none()
+        && a.potluck_place.is_none()
+        && a.voyage.is_none()
 }
 
 #[derive(Default)]
@@ -80,6 +84,18 @@ impl Claims {
             let held = self.held.get(&i).copied();
             a.spot = held.map(|(room, k)| (k, self.place(d, room, k)));
         }
+        let mut queue: Vec<_> = poses
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| a.counter_joined.map(|joined| (a.room, joined, i)))
+            .collect();
+        queue.sort_unstable();
+        for line in queue.chunk_by(|a, b| a.0 == b.0) {
+            for (rank, &(room, _, i)) in line.iter().enumerate() {
+                let (x, y) = counter_spot(rank);
+                poses[i].spot = Some((rank, to_world(d, room, x, y)));
+            }
+        }
     }
 
     /// World position of spot `k` in `room`.
@@ -105,6 +121,15 @@ impl Claims {
         }
         to_world(d, room, x, y)
     }
+}
+
+/// The customer side is opposite the staff, with the line clear of the tables.
+fn counter_spot(rank: usize) -> (f64, f64) {
+    let counter = crate::furniture::COUNTER;
+    (
+        f64::from(counter.x) + 2.,
+        f64::from(counter.y) - 2.3 - 1.6 * rank as f64,
+    )
 }
 
 /// Room-local spiral point `n`, centred on the room's anchor.
@@ -158,6 +183,16 @@ fn clear(d: &Content, room: Id, x: f64, y: f64) -> bool {
     }
     let counter = crate::furniture::COUNTER;
     for o in d.objects.iter().filter(|o| o.room == room) {
+        // Keep the approach clear so a line can form without moving the room's
+        // other standing residents.
+        if o.slots > 0
+            && (0..COUNTER_QUEUE_PLACES).any(|rank| {
+                let (qx, qy) = counter_spot(rank);
+                (x - qx).hypot(y - qy) < 1.4
+            })
+        {
+            return false;
+        }
         if o.tables
             .iter()
             .any(|&[tx, ty]| (x - tx).abs() < 3.4 && (y - ty).abs() < 2.4)

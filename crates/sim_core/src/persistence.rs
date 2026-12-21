@@ -249,19 +249,37 @@ impl Sim {
         let mut reserved = vec![0; present.len()];
         let mut ferry_reserved = vec![0; present.len()];
         let mut seats = vec![0; s.data.objects.len()];
+        let mut counter_queues = vec![0; s.data.objects.len()];
         let mut occupied = BTreeSet::new();
         s.clock.queue.clear();
         for (i, a) in agents.iter_mut().enumerate() {
             // Keep the roster slot for old events, but don't restore an inactive
             // resident to the schedule, room occupancy, or trip reservations.
             if !d.people[i].is_active() {
-                if a.act != Wake || a.start != 0 || a.seat.is_some() || a.partner.is_some() {
+                if a.act != Wake
+                    || a.start != 0
+                    || a.seat.is_some()
+                    || a.partner.is_some()
+                    || a.counter_wait.is_some()
+                {
                     return Err(format!("inactive resident {i} has an activity in progress"));
                 }
                 continue;
             }
             if a.start > s.clock.now || a.end <= s.clock.now {
                 return Err(format!("invalid activity times for resident {i}"));
+            }
+            if let Some(wait) = &a.counter_wait {
+                let Some(k) = d.index.counters[a.room] else {
+                    return Err(format!("resident {i} waits away from a meal counter"));
+                };
+                counter_queues[k] += 1;
+                if !wait.valid(a, s.clock.now)
+                    || d.objects[k].slots == 0
+                    || counter_queues[k] > COUNTER_QUEUE_PLACES
+                {
+                    return Err(format!("invalid counter wait for resident {i}"));
+                }
             }
             s.clock.schedule(a.end, i);
             present[a.room].insert(i);

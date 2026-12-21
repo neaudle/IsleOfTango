@@ -243,6 +243,8 @@ pub fn progress_label(
         } else {
             format!("Heading to {there} · {left} min left")
         }
+    } else if a.counter_wait.is_some() {
+        format!("Waiting for a seat at the {here} counter")
     } else if let Some(wait) = a.crowd_wait {
         if d.ferry_between(a.room, wait.next).is_some() {
             format!("Waiting to board the ferry · checks again in {left} min")
@@ -368,6 +370,8 @@ pub fn blocked_action(detail: &str) -> &'static str {
         "no boat ready" => "No boat was ready.",
         "too rough to put out" => "The water was too rough to set out.",
         "no seat or meal" => "A seat or a meal was unavailable.",
+        "counter line full" => "The line at the counter was full.",
+        "gave up waiting for a counter seat" => "They left the line after waiting for a seat.",
         detail if detail.starts_with("counter closed:") => "The meal counter was closed.",
         _ => "The attempt was blocked. See Diagnostics for details.",
     }

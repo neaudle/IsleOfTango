@@ -591,7 +591,8 @@ impl Sim {
         if matches!(
             self.meal_counter_availability(venue),
             Availability::Available
-        ) {
+        ) && self.counter_queue(venue).0.is_none()
+        {
             let taken: BTreeSet<usize> = self.present[venue]
                 .iter()
                 .filter_map(|&j| self.get(j).seat)
