@@ -114,6 +114,12 @@ impl Sim {
         self.audit_occupancy(&mut a);
         self.audit_stock(&mut a);
         self.audit_orders(&mut a);
+        a.need(
+            self.s.wastewater.valid(&self.s),
+            Claim,
+            "wash-house outflow",
+            || "invalid wastewater load, deadline, part or fitter".into(),
+        );
         a.found
     }
 

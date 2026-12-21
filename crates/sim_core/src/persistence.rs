@@ -35,6 +35,9 @@ impl Sim {
         if !s.wash_house.valid(agents.len()) {
             return Err("invalid wash house".into());
         }
+        if !s.wastewater.valid(&s) {
+            return Err("invalid wastewater branch".into());
+        }
         let d = &s.data;
         if s.beds.iter().any(|b| !b.valid(d, s.clock.now))
             || s.assigned.iter().any(|(&i, p)| {

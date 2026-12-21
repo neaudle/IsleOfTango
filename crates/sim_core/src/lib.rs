@@ -75,6 +75,7 @@ mod visits;
 mod voyage;
 mod walk;
 pub mod wash_house;
+pub mod wastewater;
 mod weather;
 mod wind;
 mod workshop;
@@ -299,6 +300,7 @@ impl Sim {
                 .min(surge_tick)
                 .min(stall)
                 .min(self.power_deadline())
+                .min(self.wastewater_deadline())
                 .min(crop_tick);
             let batch = self.s.clock.next_batch(
                 deadline
@@ -335,6 +337,7 @@ impl Sim {
             }
             if batch.is_empty() {
                 self.settle_power(previous);
+                self.settle_wastewater();
                 // Nobody was due: the clock reached a deadline between resident turns.
                 continue;
             }
@@ -346,6 +349,7 @@ impl Sim {
                 self.finish_clinic(i);
             }
             self.settle_power(previous);
+            self.settle_wastewater();
             for &i in &batch {
                 if self.get(i).started_talk {
                     self.invite_on_errand(i);
@@ -374,6 +378,7 @@ impl Sim {
             batch.retain(|&i| !self.work_surge(i));
             batch.retain(|&i| !self.continue_clinic(i));
             batch.retain(|&i| !self.continue_power_repair(i));
+            batch.retain(|&i| !self.continue_wastewater_repair(i));
             batch.retain(|&i| !self.consider_room_move(i));
             batch.retain(|&i| !self.continue_crowd_wait(i));
             batch.retain(|&i| !self.continue_counter_wait(i));

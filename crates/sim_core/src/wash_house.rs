@@ -91,6 +91,7 @@ pub struct WashHouseView {
     pub room: Id,
     /// Smoke from the chimney: the copper is hot.
     pub hot: bool,
+    pub outflow_closed: bool,
     /// The keeper is in, lighting it.
     pub stoking: Option<Id>,
     /// Tubs in use, of `TUBS`.
@@ -108,7 +109,7 @@ impl Sim {
         self.s.data.rooms.iter().position(|r| r.key == ROOM)
     }
 
-    fn copper_keeper(&self) -> Option<Id> {
+    pub(super) fn copper_keeper(&self) -> Option<Id> {
         let d = &self.s.data;
         let job = d.rooms.iter().position(|r| r.key == KEEPER_JOB)?;
         d.active_residents()
@@ -174,6 +175,7 @@ impl Sim {
         Some(WashHouseView {
             room,
             hot: self.copper_hot(),
+            outflow_closed: !self.wastewater_room_open(room),
             stoking,
             tubs: self.soaking(room).count(),
             waiting,
@@ -190,7 +192,8 @@ impl Sim {
         let room = self.wash_house_room()?;
         let now = self.s.clock.now;
         let a = self.get(i);
-        if self.copper_keeper() != Some(i)
+        if !self.wastewater_room_open(room)
+            || self.copper_keeper() != Some(i)
             || self.s.wash_house.water.tank < COPPER_DRAW
             || self
                 .s
@@ -214,6 +217,14 @@ impl Sim {
             || plan.to != self.s.data.people[i].home
             || !plan.why.as_ref().is_some_and(|why| why.provider == "rest")
         {
+            return;
+        }
+        if let Some(room) = self.wash_house_room()
+            && !self.wastewater_room_open(room)
+        {
+            if self.bath_opportunity(i, room).is_some() {
+                self.note_wastewater_detour(i);
+            }
             return;
         }
         let now = self.s.clock.now;
@@ -251,6 +262,11 @@ impl Sim {
     /// is hot, a tub is free, and the resident has the ache to want it.
     pub(crate) fn bath_offer(&self, i: Id) -> Option<(Id, i32)> {
         let room = self.wash_house_room()?;
+        self.wastewater_room_open(room).then_some(())?;
+        self.bath_opportunity(i, room)
+    }
+
+    fn bath_opportunity(&self, i: Id, room: Id) -> Option<(Id, i32)> {
         let d = &self.s.data;
         let now = self.s.clock.now;
         let a = self.get(i);
@@ -404,6 +420,7 @@ impl Sim {
                 vec![],
             );
         } else if act == Rest && provider == BATH {
+            self.wash_discharge();
             let job = self.s.data.people[i].job;
             let from = if job < self.s.data.rooms.len() {
                 format!(" after the {}", self.s.data.rooms[job].name.to_lowercase())

@@ -317,6 +317,7 @@ Simulation
   --workers N       Use N worker threads (default available cores, capped at 8).
   --scenario NAME   Select the scenario (default and only option is village).
   --original        Start with 15 residents instead of the full island roster.
+  --no-wastewater-fault  Suppress new wastewater faults for a matched control run.
   --quiet           Hide daily progress and the final timing line.
   --bench           Benchmark several populations with 1, 2, 4 and N workers.
 
@@ -354,6 +355,7 @@ struct Args<'a> {
     workers: usize,
     bench: bool,
     original: bool,
+    no_wastewater_fault: bool,
     list_residents: bool,
     load: Option<&'a str>,
     save: Option<&'a str>,
@@ -422,9 +424,20 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
             "--scenario" | "--load" | "--save" | "--history" | "--follow" | "--search" => {
                 values.entry(flag).or_insert(value()?);
             }
-            "--quiet" | "--bench" | "--original" | "--brief" | "--report" | "--audit"
-            | "--roads" | "--chronicle" | "--stories" | "--logbook" | "--social"
-            | "--list-residents" | "--pastime-shadow" => {}
+            "--quiet"
+            | "--bench"
+            | "--original"
+            | "--brief"
+            | "--report"
+            | "--audit"
+            | "--roads"
+            | "--chronicle"
+            | "--stories"
+            | "--logbook"
+            | "--social"
+            | "--list-residents"
+            | "--pastime-shadow"
+            | "--no-wastewater-fault" => {}
             _ => return Err(format!("unknown flag {flag} (try --help)").into()),
         }
     }
@@ -448,6 +461,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
         workers,
         bench,
         original: has("--original"),
+        no_wastewater_fault: has("--no-wastewater-fault"),
         list_residents: has("--list-residents"),
         load: val("--load"),
         save: val("--save"),
@@ -484,6 +498,7 @@ fn main() -> Result<()> {
         workers,
         bench,
         original,
+        no_wastewater_fault,
         list_residents,
         load,
         save,
@@ -508,8 +523,12 @@ fn main() -> Result<()> {
         for n in [15, VILLAGE, 100, ISLAND, 500, 1000] {
             let mut serial = None;
             for w in bench_workers(workers) {
+                let mut sim = Sim::new(seed, n);
+                if no_wastewater_fault {
+                    sim.suppress_wastewater_faults();
+                }
                 let sim = run(
-                    Sim::new(seed, n),
+                    sim,
                     days * 1440,
                     w,
                     Output {
@@ -533,11 +552,14 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let sim = if let Some(path) = load {
+    let mut sim = if let Some(path) = load {
         storage::load_file(path)?
     } else {
         Sim::new(seed, if original { 15 } else { ISLAND })
     };
+    if no_wastewater_fault {
+        sim.suppress_wastewater_faults();
+    }
     if list_residents {
         print!("{}", follow::list(&sim));
         return Ok(());

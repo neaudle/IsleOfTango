@@ -30,6 +30,7 @@ fn intent(e: &Event) -> &str {
 pub(super) fn place(event: &Event) -> usize {
     match event.payload {
         Payload::GridPower { site, .. } => site,
+        Payload::Wastewater { room } => room,
         Payload::FeederRepair { workshop, .. }
             if matches!(
                 event.kind.as_str(),
@@ -101,7 +102,11 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     let Some(pose) = frame.poses.get(who) else {
         return "is not on the island".into();
     };
-    if let Some(activity) = frame.reach_power.repair_activity(who) {
+    if let Some(activity) = frame
+        .reach_power
+        .repair_activity(who)
+        .or_else(|| frame.wastewater.repair_activity(who))
+    {
         return format!("is {activity}");
     }
     if let Some(activity) = frame.gangway_activity(who) {
@@ -267,7 +272,11 @@ fn stories_for(
             ) => Highlights,
             ("visit", "arrived") => Arrivals,
             ("parcel", "round") => Highlights,
-            ("housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power", _)
+            (
+                "housing" | "freight" | "cart-assembly" | "cart-method" | "hunting" | "power"
+                | "wastewater",
+                _,
+            )
             | ("nature", "observed") => Highlights,
             (sim_core::target_range::OFFER, "finished") => Highlights,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
@@ -426,7 +435,8 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
     }
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
-            "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power",
+            "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
+            | "wastewater",
             _,
             _,
         )

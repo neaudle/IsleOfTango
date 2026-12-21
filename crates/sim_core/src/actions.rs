@@ -626,6 +626,21 @@ impl Sim {
     }
 
     pub(super) fn run_activity_plan(&mut self, i: Id, plan: Plan) {
+        if !self.wastewater_room_open(plan.to) {
+            if plan
+                .why
+                .as_ref()
+                .is_some_and(|why| why.provider == wash_house::BATH)
+            {
+                return self.wash_turnaway(i);
+            }
+            return self.fail_access(
+                i,
+                self.get(i).room,
+                plan.to,
+                Blocked::WastewaterClosed { room: plan.to },
+            );
+        }
         self.note_wash_postponement(i, &plan);
         self.begin_lost_thanks(i, &plan);
         if plan.act != Fetch {

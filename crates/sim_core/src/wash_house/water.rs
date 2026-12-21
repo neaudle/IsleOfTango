@@ -108,7 +108,8 @@ impl Sim {
         let water = &self.s.wash_house.water;
         let a = self.get(i);
         let now = self.s.clock.now;
-        if self.copper_keeper() != Some(i)
+        if !self.wastewater_room_open(wash)
+            || self.copper_keeper() != Some(i)
             || self.s.data.district(a.room) != self.s.data.district(wash)
             || a.hunger >= 300
             || a.fatigue >= 900

@@ -79,6 +79,9 @@ pub enum Payload {
         workshop: Id,
         part: Option<u32>,
     },
+    Wastewater {
+        room: Id,
+    },
     RepairAppreciated {
         regard_delta: i32,
     },

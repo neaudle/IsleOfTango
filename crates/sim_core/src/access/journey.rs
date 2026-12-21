@@ -38,13 +38,22 @@ pub enum Mode {
 pub enum Blocked {
     /// The rules of entry refuse them `room`: the destination itself, the
     /// room they stand in, or a room the shortest way passes through.
-    NoEntry { room: Id },
+    NoEntry {
+        room: Id,
+    },
     /// No portal joins the two places for anyone.
     NoLink,
     /// The surge has closed the working apron the next step enters.
-    ApronClosed { room: Id },
+    ApronClosed {
+        room: Id,
+    },
+    WastewaterClosed {
+        room: Id,
+    },
     /// The ferry's gangway is broken, so nobody can board at `ferry`.
-    GangwayBroken { ferry: Id },
+    GangwayBroken {
+        ferry: Id,
+    },
 }
 
 impl Blocked {
@@ -53,6 +62,7 @@ impl Blocked {
         match self {
             Blocked::NoEntry { .. } | Blocked::NoLink => "no permitted route",
             Blocked::ApronClosed { .. } => "the working apron is closed",
+            Blocked::WastewaterClosed { .. } => "the wastewater outflow is blocked",
             Blocked::GangwayBroken { .. } => "the Lantern Bay ferry gangway is broken",
         }
     }
@@ -77,6 +87,9 @@ impl Blocked {
                 why(room)
             ),
             Blocked::NoLink => format!("No path leads to {}.", name(to)),
+            Blocked::WastewaterClosed { room } => {
+                format!("{} is closed because its outflow backed up.", name(room))
+            }
             Blocked::ApronClosed { room } => {
                 format!("{} was closed for the surge.", name(room))
             }
@@ -130,6 +143,9 @@ impl Sim {
     /// would take now, or the typed reason they cannot set out. Temporary
     /// closures are checked on the first step, where the walker meets them.
     pub fn access(&self, i: Id, from: Id, to: Id, act: Option<Act>) -> Result<Access, Blocked> {
+        if from != to && !self.wastewater_room_open(to) {
+            return Err(Blocked::WastewaterClosed { room: to });
+        }
         let path = self.s.data.route_answer(i, from, to)?;
         let load = self.load_reason(i, act);
         let open = (!path.is_empty())
@@ -171,6 +187,9 @@ impl Sim {
 
     /// A temporary closure on the step from `here` to `next`, if one is in force.
     pub(crate) fn closure_on(&self, i: Id, here: Id, next: Id) -> Option<Blocked> {
+        if !self.wastewater_room_open(next) {
+            return Some(Blocked::WastewaterClosed { room: next });
+        }
         if self.apron_leg_closed(i, here, next) {
             return Some(Blocked::ApronClosed { room: next });
         }

@@ -477,6 +477,20 @@ impl Sim {
                 things.len(),
             ));
         }
+        if let Some(item) = data.item_id(wastewater::PART)
+            && let Some(container) = data
+                .containers
+                .iter()
+                .position(|c| c.key == wastewater::SPARES)
+        {
+            things.push(made(
+                &data,
+                item,
+                Owner::Nobody,
+                Place::Stored(container),
+                things.len(),
+            ));
+        }
         // Friendships the island starts with: both sides already trust each other.
         let pairs: Vec<(Id, Id)> = agents
             .iter()
@@ -497,6 +511,7 @@ impl Sim {
         (
             State {
                 power: Default::default(),
+                wastewater: Default::default(),
                 table_games: Default::default(),
                 target_range: Default::default(),
                 field_games: Default::default(),

@@ -1,0 +1,7 @@
+key = "wash-outflow-insert"
+name = "spare outflow insert"
+category = "equipment"
+stack = 1
+hunger = 0
+uses = 100
+functions = ["wash-outflow-insert"]

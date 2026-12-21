@@ -796,7 +796,12 @@ fn set_watch_layout(view: &mut View, watch: bool) {
 
 /// The label follows the same transport state as the rendered hull.
 pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
-    if let Some(activity) = feed.view.reach_power.repair_activity(i) {
+    if let Some(activity) = feed
+        .view
+        .reach_power
+        .repair_activity(i)
+        .or_else(|| feed.view.wastewater.repair_activity(i))
+    {
         Some(activity)
     } else if let Some((sailing, _)) = feed.fleet.passenger(i) {
         Some(sailing.phase())
@@ -1244,7 +1249,7 @@ pub fn panel(
             label(&painter, at + egui::vec2(0., 19.), &status, C::WHITE);
         }
         if let Some(wash) = f.wash_house.filter(|w| w.room == j)
-            && v.span <= 220.
+            && (v.span <= 220. || (wash.outflow_closed && v.span <= 420.))
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
             let name = |id: usize| d.people[id].name.as_str();
@@ -1272,8 +1277,14 @@ pub fn panel(
             };
             let water = wash.water;
             let closed = water.is_some_and(|w| w.needs_water);
-            let ink = if wash.hot || closed { GOLD } else { MINT };
-            let status = if closed {
+            let ink = if wash.hot || closed || wash.outflow_closed {
+                GOLD
+            } else {
+                MINT
+            };
+            let status = if wash.outflow_closed {
+                "Closed · outflow backed up".into()
+            } else if closed {
                 wash.postponed.map_or_else(
                     || "Tank too low · new soaks postponed".into(),
                     |i| format!("Tank too low · {} put off a soak", name(i)),
@@ -1283,7 +1294,7 @@ pub fn panel(
             };
             label(&painter, at, "Kittiwake wash house", MINT);
             label(&painter, at + egui::vec2(0., 19.), &status, ink);
-            if let Some(water) = water {
+            if let Some(water) = water.filter(|_| v.span <= 220.) {
                 let supply = if water.carrying {
                     format!(
                         "{} has cans from the hall spring",

@@ -918,6 +918,8 @@ pub struct State {
     #[serde(default)]
     pub power: power::Grid,
     #[serde(default)]
+    pub wastewater: wastewater::Branch,
+    #[serde(default)]
     pub(super) table_games: table_game::TableGames,
     #[serde(default)]
     pub(super) field_games: field_game::FieldGames,
