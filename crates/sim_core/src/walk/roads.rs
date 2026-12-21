@@ -517,7 +517,7 @@ impl Sim {
         let stock = &self.s.resources[j];
         if stock.stored.saturating_sub(r.daily_use) >= REPAIR_KG {
             Some((j, true))
-        } else if stock.gathered >= REPAIR_KG {
+        } else if self.unreserved_harvest(j) >= REPAIR_KG {
             Some((j, false))
         } else {
             None
@@ -938,11 +938,10 @@ impl Sim {
             PatchStage::Collect if here != patch.source => self.walk_for_patch(i, patch.source),
             PatchStage::Collect => {
                 let available = self.repair_material(self.s.data.resources[patch.resource].work);
-                let stock = &mut self.s.resources[patch.resource];
                 if patch.store && available == Some((patch.resource, true)) {
-                    stock.stored -= REPAIR_KG;
-                } else if !patch.store && stock.gathered >= REPAIR_KG {
-                    stock.gathered -= REPAIR_KG;
+                    self.s.resources[patch.resource].stored -= REPAIR_KG;
+                } else if !patch.store && self.unreserved_harvest(patch.resource) >= REPAIR_KG {
+                    self.s.resources[patch.resource].gathered -= REPAIR_KG;
                 } else {
                     self.note_basalt_shortage(i, patch.section);
                     self.cancel_road_patch(i);

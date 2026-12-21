@@ -840,7 +840,8 @@ mod tests {
         // Fill the bag around what Eva already packs (her umbrella) so it
         // is exactly full, then free one slot below.
         let packed = sim.container_load(bag) - sim.s.container_inventory[bag][bread].count;
-        sim.s.container_inventory[bag][bread].count = capacity - packed;
+        let bread_with_tool = capacity - packed - 1;
+        sim.s.container_inventory[bag][bread].count = bread_with_tool + 1;
         assert!(!sim.put_thing(borrower, serial, bag));
         assert_eq!(
             sim.carried_things(borrower)
@@ -893,7 +894,8 @@ mod tests {
         assert_eq!(returned.left, stored.left);
         assert_eq!(
             restored.container_item_count(bag, bread),
-            Some(capacity - 1)
+            Some(bread_with_tool)
         );
+        assert_eq!(restored.container_load(bag), capacity - 1);
     }
 }

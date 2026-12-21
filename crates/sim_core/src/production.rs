@@ -380,10 +380,14 @@ impl Sim {
         if stock.gathered < r.take * HAUL_AT && stock.source > reserve {
             return 0;
         }
-        stock
+        self.unreserved_harvest(resource)
+            .min(self.resource_store_room(resource))
+    }
+
+    pub(crate) fn unreserved_harvest(&self, resource: Id) -> usize {
+        self.s.resources[resource]
             .gathered
             .saturating_sub(self.cut_awaiting_its_cutter(resource))
-            .min(self.resource_store_room(resource))
     }
 
     /// Kilograms at the far site that a resident with a signed-out tool will
@@ -654,7 +658,7 @@ impl Sim {
                 capacity.saturating_sub(self.s.resources[resource].stored)
             });
         let kg = HAND_KG
-            .min(self.s.resources[resource].gathered)
+            .min(self.unreserved_harvest(resource))
             .min(deficit)
             .min(room);
         if kg == 0 || source == here || self.s.data.route_for(i, here, source).is_none() {
@@ -687,7 +691,7 @@ impl Sim {
         let recipe = asked.recipe.expect("a fetch names the recipe it unblocks");
         let here = self.get(i).room;
         let name = self.s.data.resources[asked.resource].name.clone();
-        let kg = asked.kg.min(self.s.resources[asked.resource].gathered);
+        let kg = asked.kg.min(self.unreserved_harvest(asked.resource));
         if kg == 0 {
             self.edit(i).carried = None;
             return self.fail(
