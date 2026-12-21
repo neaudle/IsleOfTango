@@ -267,31 +267,34 @@ fn night_capture_has_working_lights_near_town_centre() {
     let mut roads = 0;
     let mut steps = 0;
     let mut windows = 0;
-    for (at, light, parent, visible, glow) in world
+    for (at, light, parent, visible, glow, street) in world
         .query::<(
             &Transform,
             &SpotLight,
             Option<&ChildOf>,
             &Visibility,
             Option<&Glow>,
+            Has<infra::StreetLight>,
         )>()
         .iter(world)
     {
         if light.intensity == 0. || *visible == Visibility::Hidden {
             continue;
         }
-        if let Some(parent) = parent {
+        // The covered shop's porch light is in world space so it stays lit
+        // when the observer cuts away the wall.
+        let position = parent.map_or(at.translation, |parent| {
             let wall = world.get::<Transform>(parent.parent()).unwrap();
-            if near(wall.transform_point(at.translation))
-                && matches!(glow, Some(Glow::PublicEntry(_)))
-            {
-                steps += 1;
-            }
-            if matches!(glow, Some(Glow::Occupied(_))) && at.translation.y < 2. {
-                windows += 1;
-            }
-        } else if near(at.translation) {
+            wall.transform_point(at.translation)
+        });
+        if street && near(position) {
             roads += 1;
+        }
+        if matches!(glow, Some(Glow::PublicEntry(_))) && near(position) {
+            steps += 1;
+        }
+        if parent.is_some() && matches!(glow, Some(Glow::Occupied(_))) && at.translation.y < 2. {
+            windows += 1;
         }
     }
     assert!(

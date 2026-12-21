@@ -17,12 +17,41 @@ four focused wastewater tests. Those tests cover a different feature.
 The two deadline rows include a timeout. Test counts also changed as new
 features added coverage. Use the named failures to compare batches.
 
+## What survived the Preview help repair
+
+`bcc9f0837a82` added the missing `--capture-exercise` help entry.
+`292fe2d1745d` contains that repair and its Validation log records a passing
+Preview help executable. The Preview binary still failed the feed bound, the
+drill custody assertion, the night lighting count and the Cape lamp story.
+The passing `23b8341b085c` snapshot ran 163 Preview binary tests and 224
+core tests. It already included the feed bound, night lighting, Cape lamp
+story and core month checks.
+
+- **Feed bound.** In the baseline, the frame took only the newest 384 events.
+  At `292fe2d1745d` it took those 384 and appended older story events when
+  available. The stalled-consumer test reached the event-count assertion
+  after successfully advancing and pausing. `e0e058b45540` made retained
+  context share the 384 slots with the recent tail. The unchanged regression
+  test passed in that batch and remained clear through `9c375cf50381`.
+  The focused check is `sim_preview / bin:sim_preview /
+  bridge::max_can_pause_after_consumer_stall`.
+- **Core deadline.** The baseline core executable took 218.9 seconds.
+  At 358 seconds, the post-help batch had reported 239 of 327 core results
+  and it still reported a new result before the 360-second kill. The
+  summary's zero passes for that executable is a consequence of the missing
+  final libtest summary. `scripts/verify.py` starts the executables together
+  and gives each its own deadline. Workload growth and contention are
+  plausible contributors to the longer run. The log establishes a deadline
+  kill while tests were progressing, without isolating a per-test slowdown.
+  Runner commit `8ac7de4` gives integration batches a 720-second executable
+  budget by default. Core finished in 235.7 seconds at `e0e058b45540` and
+  250.3 seconds at `9c375cf50381`, both within the old budget. Validation
+  owns the next normally scheduled integration check. If the deadline
+  recurs, compare core's completion progress and the slowest common tests
+  under the same test-thread settings before changing the budget again.
+
 ## Latest failures and where to reproduce them
 
-- **Preview event retention.** `bridge::max_can_pause_after_consumer_stall`
-  previously exceeded 384 feed rows. The bridge now removes the oldest tail
-  rows to make room for retained context. The latest full Preview run did
-  not reproduce the overflow. Leave the cap and the linked story rows intact.
 - **Workshop storage and News (two).** Run
   `workshop_handoff_survives_a_save_between_shifts` and
   `observer::news::tests::news_shows_the_handoff_and_remembers_the_delivery`
@@ -32,13 +61,31 @@ features added coverage. Use the named failures to compare batches.
   rolled over and then failed on the expected cabinet name. Sample the
   preferred cabinet's load at delivery before deciding how to restore the
   return destination.
-- **Preview lighting and Cape lamp (two).** The night test saw three street
-  lights and one public porch, below the two-porch assertion. Reproduce at
-  seed 42, day 3 at 22:00 in `lights::night_capture_has_working_lights_near_town_centre`
-  and trace each in-frame porch's classification, power and visibility.
-  In `panel::seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff`,
-  the request now reaches the story but has no reserved carrier by day 3.
-  Trace order selection before changing caption or event retention code.
+- **Preview night lighting (Preview lighting owner).** The night check
+  reported three street lights and one public porch in both
+  `292fe2d1745d` and `9c375cf50381`. The test treated every unparented
+  spotlight as a street light. The covered Co-op shop's beam is deliberately
+  unparented so it survives the room cutaway. The candidate uses
+  `infra::StreetLight` for road counts and `Glow::PublicEntry` for porch
+  counts, with the appropriate position for each. Validation owns the exact
+  `sim_preview / bin:sim_preview /
+  lights::night_capture_has_working_lights_near_town_centre` result. If it
+  still fails, record the in-frame public porches and their feeder and
+  visibility states at seed 42, day 3 at 22:00. Keep the night counts and
+  noon shutoff assertion.
+- **Cape lamp (simulation supply owner).** The post-help batch failed before
+  the trip because the Preview test expected the lamp to be order 1.
+  `ea9e648` found the line by its part after the parcel round began sharing
+  the order book. At `9c375cf50381` Preview already found the lamp's request
+  event and failed at the carrier lookup. The fixture never saw a carrier
+  by minute 4320. In `sim_core/src/supply.rs`, trace the order's availability
+  and Rafe's eligibility in `offered_run`, then in
+  `sim_core/src/decide/work.rs` trace the shift and hunger gates in
+  `Haulage` and the chosen action when the offer is present. The focus is
+  `sim_preview / bin:sim_preview /
+  panel::seed_42_supply_caption_follows_one_lamp_from_demand_to_handoff`.
+  The core month-long supply test can establish whether the trip happens
+  later. Preserve the Preview test's deadline and the full handoff.
 - **Physical layout and café fixture (three).** `homes_line_streets` places
   Buoy 43.9 m from a road against a 25 m limit. Reproduce with the shipped
   Reach street graph. The crowded-counter test indexed resident 22 in an
@@ -52,11 +99,14 @@ features added coverage. Use the named failures to compare batches.
   does not decay like trail tread. The candidate uses the long authored Cape
   path and retains both timing assertions. The named probe timed out during
   compilation, so the result is pending in Validation.
-- **Hunger and food production (three).** Reproduce the two month tests at
+- **Hunger and food production (simulation meals owner).** Reproduce the two month tests at
   their existing seeds and thresholds. The latest doctor report shows
   Kettle Reach at peak hunger 537 with 95 unmet meals, and
-  `sim_core::tests::month` reports resident 2 hungry at 104. Start meal
-  tracing with the affected residents. `hydroponic_bed_to_meal` separately
+  `sim_core / lib / tests::month` reports resident 2 hungry at 104 after
+  30 days at seed 42 with the 15-resident fixture. Compare that resident's
+  meal offers, stock and completed meals with the baseline before changing
+  any need scores. Keep the existing bound of less than 100.
+  `hydroponic_bed_to_meal` separately
   reports a count mismatch of `(0, 1)` versus `(0, 2)` at its fixture
   checkpoint. Reproduce it before attributing it to the same cause.
 - **Freight (two).** Start with the `supply::tests` targets for missed
