@@ -244,7 +244,60 @@ fn haul_out(ground: &geography::ground::Ground, x: f64, y: f64) -> Option<[f64; 
         .map(|(_, center)| center)
 }
 
+pub const SIGHTING_TIP: &str = "Word from ";
+
+pub fn follows_sighting(reason: &Reason) -> bool {
+    reason.provider == WILDWATCH
+        && reason
+            .factors
+            .iter()
+            .any(|(label, _)| label.starts_with(SIGHTING_TIP))
+}
+
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub struct WildlifeTip {
+    pub room: Id,
+    pub witness: Id,
+    pub seen: Minute,
+    pub event: u64,
+}
+
 impl Sim {
+    pub(super) fn share_wildlife_tip(&mut self, witness: Id, listener: Id) {
+        let now = self.s.clock.now;
+        if self.get(witness).wildwatch_day != Some(now / 1440)
+            || self.get(listener).wildwatch_day == Some(now / 1440)
+            || self.s.data.people[listener].machine.is_some()
+            || !self.get(listener).bonds.get(&witness).is_some_and(|bond| {
+                bond.rift.is_none() && (bond.friends.is_some() || bond.trust >= 8)
+            })
+        {
+            return;
+        }
+        if let Some(sighting) = self
+            .s
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| now.saturating_sub(e.time) <= 180)
+            .find(|e| e.actor == witness && e.system == "nature" && e.kind == "observed")
+        {
+            let tip = WildlifeTip {
+                room: sighting.room,
+                witness,
+                seen: sighting.time,
+                event: sighting.id,
+            };
+            if self
+                .get(listener)
+                .wildlife_tip
+                .is_none_or(|old| old.seen < tip.seen)
+            {
+                self.edit(listener).wildlife_tip = Some(tip);
+            }
+        }
+    }
+
     pub fn wildlife_habitats(&self) -> &[Habitat] {
         self.wildlife_habitats
             .get_or_init(|| habitats(self.s.seed, &self.s.data))
@@ -353,11 +406,15 @@ impl Sim {
                     && matches!(self.wildlife_visibility(site), Visibility::Visible(_))
             })
             .copied();
+        let tip = self.get(i).wildlife_tip.filter(|tip| {
+            tip.room == plan.to && plan.why.as_ref().is_some_and(|why| follows_sighting(why))
+        });
         let minutes = if visible.is_some() { 24 } else { 8 };
         self.start(i, Personal, plan.to, minutes);
         let day = self.s.clock.now / 1440;
         let agent = self.edit(i);
         agent.wildwatch_day = Some(day);
+        agent.wildlife_tip = None;
         agent.session = None;
         agent.activity_reason = plan.why.map(|reason| ActivityReason {
             act: Personal,
@@ -370,18 +427,53 @@ impl Sim {
                 i,
                 "nature",
                 "observed",
-                None,
+                tip.map(|tip| tip.witness),
+                if let Some(tip) = tip {
+                    format!(
+                        "{} took {}’s tip and spotted {} at {}.",
+                        self.s.data.people[i].name,
+                        self.s.data.people[tip.witness].name,
+                        site.fauna.name(),
+                        self.s.data.rooms[site.room].name,
+                    )
+                } else {
+                    format!(
+                        "{} spotted {} at {}.",
+                        self.s.data.people[i].name,
+                        site.fauna.name(),
+                        self.s.data.rooms[site.room].name,
+                    )
+                },
+                Payload::Wildlife {
+                    species,
+                    count: self.s.ecology.counts[species as usize],
+                },
+                tip.iter().map(|tip| tip.event).collect(),
+            );
+        } else if let Some(tip) = tip
+            && let Some(site) = self
+                .wildlife_habitats()
+                .iter()
+                .find(|site| site.room == plan.to)
+        {
+            let species = site.fauna as u8;
+            self.log(
+                i,
+                "nature",
+                "missed sighting",
+                Some(tip.witness),
                 format!(
-                    "{} spotted {} at {}.",
+                    "{} took {}’s tip to {}, but couldn’t see {}.",
                     self.s.data.people[i].name,
-                    site.fauna.name(),
-                    self.s.data.rooms[site.room].name,
+                    self.s.data.people[tip.witness].name,
+                    self.s.data.rooms[plan.to].name,
+                    site.fauna.name()
                 ),
                 Payload::Wildlife {
                     species,
                     count: self.s.ecology.counts[species as usize],
                 },
-                vec![],
+                vec![tip.event],
             );
         }
     }
@@ -535,6 +627,69 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_trusted_sighting_survives_a_save_and_links_the_following_visit() {
+        let mut sim = Sim::wildlife_scene(42, Fauna::Seals, true);
+        let site = *sim
+            .wildlife_habitats()
+            .iter()
+            .find(|site| site.fauna == Fauna::Seals)
+            .unwrap();
+        let mut locals = sim
+            .active_residents()
+            .filter(|p| {
+                p.machine.is_none() && sim.s.data.district(p.home) == sim.s.data.district(site.room)
+            })
+            .map(|p| p.id);
+        let witness = locals.next().unwrap();
+        let listener = locals.next().unwrap();
+        drop(locals);
+        let mut plan = Plan {
+            to: site.room,
+            act: Personal,
+            why: Some(Reason {
+                provider: WILDWATCH.into(),
+                ..Reason::default()
+            }),
+            packed: None,
+            peer: None,
+            score: 0,
+            errand: None,
+            chore: None,
+            visit: None,
+        };
+        sim.edit(witness).room = site.room;
+        sim.observe_wildlife(witness, plan.clone());
+        let source = sim.s.events.back().unwrap().clone();
+        assert_eq!(source.kind, "observed");
+
+        sim.edit(listener).bonds.remove(&witness);
+        sim.share_wildlife_tip(witness, listener);
+        assert!(sim.get(listener).wildlife_tip.is_none());
+
+        sim.edit(listener).bonds.entry(witness).or_default().trust = 12;
+        sim.share_wildlife_tip(witness, listener);
+        let (state, agents) = sim.snapshot();
+        let mut restored = Sim::restore(state, agents).unwrap();
+        assert_eq!(
+            restored.get(listener).wildlife_tip.unwrap().event,
+            source.id
+        );
+
+        restored.edit(listener).room = site.room;
+        plan.why
+            .as_mut()
+            .unwrap()
+            .factors
+            .push((format!("{SIGHTING_TIP}test witness"), 26));
+        restored.observe_wildlife(listener, plan);
+        let outcome = restored.s.events.back().unwrap();
+        assert_eq!(outcome.room, site.room);
+        assert_eq!(outcome.peer, Some(witness));
+        assert!(outcome.parents.contains(&source.id));
+        assert!(restored.get(listener).wildlife_tip.is_none());
+    }
 
     #[test]
     fn seasonal_habitats_survive_restore_without_changing_stocks() {

@@ -285,7 +285,7 @@ fn stories_for(
                 | "wastewater",
                 _,
             )
-            | ("nature", "observed") => Highlights,
+            | ("nature", "observed" | "missed sighting") => Highlights,
             (sim_core::target_range::OFFER, "finished") => Highlights,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             ("supply", "drive")
@@ -448,7 +448,7 @@ pub(super) fn sentence(d: &Content, e: &Event) -> String {
             _,
             _,
         )
-        | ("nature", "observed", _)
+        | ("nature", "observed" | "missed sighting", _)
         | ("weather", "ferry outlook", _)
         | ("wash house", _, _)
         | (

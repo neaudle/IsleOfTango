@@ -11,11 +11,16 @@ impl Provider for Wildwatch {
     }
 
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let tip =
+            cx.a.wildlife_tip
+                .filter(|tip| cx.now.saturating_sub(tip.seen) <= 180);
+        let ordinary_interest =
+            draw(sim.s.seed, 9350 + cx.i, cx.now / 1440) % 5 == 0 || cx.needs.play >= 65;
         if cx.p.machine.is_some()
             || cx.a.wildwatch_day == Some(cx.now / 1440)
             || !(9..16).contains(&cx.hour)
             || sim.vulnerable(cx.i)
-            || (draw(sim.s.seed, 9350 + cx.i, cx.now / 1440) % 5 != 0 && cx.needs.play < 65)
+            || (!ordinary_interest && tip.is_none())
             || storms::spell_at(sim.s.seed, cx.now).is_some()
         {
             return;
@@ -23,6 +28,10 @@ impl Provider for Wildwatch {
         let data = &sim.s.data;
         for &site in sim.wildlife_habitats() {
             let room = site.room;
+            let lead = tip.filter(|tip| tip.room == room);
+            if !ordinary_interest && lead.is_none() {
+                continue;
+            }
             if room == cx.a.room
                 || data.district(room) != cx.local
                 || !matches!(
@@ -49,7 +58,7 @@ impl Provider for Wildwatch {
                 .notable
                 .is_some_and(|(k, day)| k == site.fauna as u8 && cx.now / 1440 <= day + 1);
             let walk = 4 * path.len() as i32;
-            out.add_walked(
+            let option = out.add_walked(
                 Need::Play,
                 Personal,
                 room,
@@ -58,6 +67,20 @@ impl Provider for Wildwatch {
                 WALK,
                 walk,
             );
+            if let Some(lead) = lead {
+                let boost = 26;
+                option.score += boost;
+                if let Some(reason) = &mut option.why {
+                    reason.factors.push((
+                        format!(
+                            "{}{}",
+                            ecology::SIGHTING_TIP,
+                            data.people[lead.witness].name
+                        ),
+                        boost,
+                    ));
+                }
+            }
         }
     }
 }

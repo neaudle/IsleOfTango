@@ -26,6 +26,7 @@ pub struct Pose {
     pub road_patch: Option<sim_core::RoadPatchView>,
     pub clinic: Option<sim_core::ClinicRole>,
     pub wildwatch: Option<usize>,
+    pub follows_sighting: bool,
     pub exercise: Option<sim_core::exercise::Exercise>,
     pub hunt: Option<sim_core::ecology::HuntStage>,
     pub seat: Option<usize>,
@@ -553,6 +554,12 @@ impl Frame {
                     clinic: s.clinic_role(p.id),
                     hunt: s.hunt_stage(p.id),
                     exercise: sim_core::exercise::active(a),
+                    follows_sighting: match a.act {
+                        Act::Travel => a.plan.as_ref().and_then(|plan| plan.why.as_ref()),
+                        Act::Personal => a.activity_reason.as_ref().map(|active| &active.reason),
+                        _ => None,
+                    }
+                    .is_some_and(sim_core::ecology::follows_sighting),
                     wildwatch: match a.act {
                         Act::Travel => a
                             .plan

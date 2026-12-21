@@ -121,6 +121,7 @@ impl Sim {
             activity_reason: None,
             last_exercise_day: None,
             wildwatch_day: None,
+            wildlife_tip: None,
             hunt_attempt_day: None,
             hunt_cargo: None,
             plan: None,

@@ -913,6 +913,7 @@ pub fn panel(
     mut feedback: ResMut<feedback::Feedback>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::pip::MainCam>>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
+    figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
     mut styled: Local<bool>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -1022,6 +1023,16 @@ pub fn panel(
     let painter = ctx
         .layer_painter(egui::LayerId::background())
         .with_clip_rect(ctx.available_rect());
+    if v.span < 650. {
+        for (figure, transform, visibility) in &figures {
+            if *visibility != Visibility::Hidden
+                && f.poses[figure.0].follows_sighting
+                && let Some(at) = project(transform.translation() + Vec3::Y * 2.8)
+            {
+                label(&painter, at, "Following a wildlife tip", MINT);
+            }
+        }
+    }
     if v.span < 650.
         && let Some(at) = crate::power::plant(&feed).and_then(|p| project(p + Vec3::Y * 10.))
     {

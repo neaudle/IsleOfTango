@@ -118,6 +118,10 @@ impl Sim {
         if helping {
             self.s.stats.help_outcomes += 1;
         }
+        if matches!(intent, "chat" | "greet" | "question" | "appreciate") {
+            self.share_wildlife_tip(i, j);
+            self.share_wildlife_tip(j, i);
+        }
         let reactions = [(i, j, old_trust), (j, i, trust)].map(|(x, y, old)| {
             let p = &self.s.data.people[x];
             let other = &self.s.data.people[y];
