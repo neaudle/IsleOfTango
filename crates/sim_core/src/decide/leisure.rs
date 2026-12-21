@@ -14,7 +14,9 @@ impl Provider for Leisure {
         let (i, a, p, now, hour, noise) = (cx.i, cx.a, cx.p, cx.now, cx.hour, cx.noise);
         let towns = &sim.s.data.index.towns;
         let town = &towns[cx.local];
-        let gather = if sim.agents.len() >= VILLAGE
+        let gather = if sim.snowed_in(i) {
+            p.home
+        } else if sim.agents.len() >= VILLAGE
             && p.machine.is_none()
             && cx.local == cx.home
             && !cx.workday
@@ -80,6 +82,7 @@ impl Provider for Leisure {
         }
         // A gale blowing at dusk makes people want company.
         if sim.weather().wind_kmh >= 45
+            && !sim.snowed_in(i)
             && (17..21).contains(&hour)
             && cx.local == cx.home
             && p.machine.is_none()

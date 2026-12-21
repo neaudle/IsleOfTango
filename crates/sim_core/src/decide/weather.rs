@@ -108,3 +108,24 @@ impl Bias for Foreboding {
         0
     }
 }
+
+pub(super) const SNOW_AT_HOME: &str = "snow falling outside";
+
+pub(super) struct SnowAtHome;
+impl Bias for SnowAtHome {
+    fn name(&self) -> &'static str {
+        SNOW_AT_HOME
+    }
+
+    fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
+        if o.to != cx.p.home || !matches!(o.act, Personal | Talk | Eat) || !sim.snowed_in(cx.i) {
+            return 0;
+        }
+        match o.act {
+            Personal => 18,
+            Talk => 8 + cx.p.social / 4,
+            Eat => 12,
+            _ => 0,
+        }
+    }
+}

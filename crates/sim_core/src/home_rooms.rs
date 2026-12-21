@@ -226,6 +226,51 @@ impl Sim {
         HomeRoom { room: home, why }
     }
 
+    pub(super) fn note_snow_company(&mut self, i: Id, plan: &Plan) {
+        let home = self.s.data.people[i].home;
+        if plan.to != home || !matches!(plan.act, Personal | Eat) || !self.snowed_in(i) {
+            return;
+        }
+        let Some(peer) = self.present[home].iter().copied().find(|&j| {
+            j != i
+                && self.s.data.people[j].home == home
+                && self.s.data.people[j].machine.is_none()
+                && matches!(self.get(j).act, Personal | Eat | Talk | Rest)
+        }) else {
+            return;
+        };
+        let today = self.s.clock.now / 1440;
+        if self
+            .s
+            .events
+            .iter()
+            .rev()
+            .take_while(|e| e.time / 1440 == today)
+            .any(|e| e.room == home && e.kind == "sheltering from snow")
+        {
+            return;
+        }
+        self.log(
+            i,
+            "home",
+            "sheltering from snow",
+            Some(peer),
+            format!(
+                "{} spent time indoors with {} at {} while snow fell.",
+                self.s.data.people[i].name,
+                self.s.data.people[peer].name,
+                self.s.data.rooms[home].name
+            ),
+            Payload::Activity {
+                act: plan.act,
+                object: None,
+                hobby: self.get(i).session,
+                precip: false,
+            },
+            vec![],
+        );
+    }
+
     /// At the hall door: a resident heading into an inner room that someone
     /// else has just taken turns to the next best room instead, and the
     /// household sees them do it. Returns whether the plan changed.

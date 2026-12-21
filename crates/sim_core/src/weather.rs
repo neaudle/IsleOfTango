@@ -35,6 +35,21 @@ impl Sim {
             precip: draw(self.s.seed, 8804, now / 240) % 100 < 34 || gale > 0,
         }
     }
+    /// A severe cold snap with snow still falling at the resident's home.
+    pub(crate) fn snowed_in(&self, i: Id) -> bool {
+        let p = &self.s.data.people[i];
+        let now = self.s.clock.now;
+        p.machine.is_none()
+            && storms::spell_at(self.s.seed, now).is_some_and(|spell| {
+                spell.kind == storms::SpellKind::ColdSnap && spell.severity >= 2
+            })
+            && self.precip_kind(now, self.s.data.rooms[p.home].z) == Precip::Snow
+    }
+
+    pub(crate) fn postpone_snow_errand(&self, i: Id, room: Id) -> bool {
+        room != self.s.data.people[i].home && self.snowed_in(i)
+    }
+
     pub fn temperature(&self, j: Id) -> i32 {
         let r = &self.s.data.rooms[j];
         if r.outdoor {

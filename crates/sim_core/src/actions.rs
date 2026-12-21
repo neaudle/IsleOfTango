@@ -1209,6 +1209,7 @@ impl Sim {
         };
         self.start(i, plan.act, to, d);
         self.note_table_break(i, &plan);
+        self.note_snow_company(i, &plan);
         if plan.act == Work {
             self.note_restored_ferry_use(i, to, to, true);
         }

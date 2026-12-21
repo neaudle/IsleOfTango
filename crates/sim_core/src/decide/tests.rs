@@ -1076,3 +1076,39 @@ fn cooled_quarrel_offers_a_walk_to_make_amends() {
         .since = 0;
     assert!(offers_visit(&sim));
 }
+
+#[test]
+fn falling_snow_makes_north_cottage_a_leisure_choice() {
+    for (seed, snow) in [(26, true), (7, false)] {
+        let mut sim = Sim::new(seed, ISLAND);
+        let resident = sim
+            .active_residents()
+            .find(|p| p.name == "Pell Fell")
+            .unwrap()
+            .id;
+        let home = sim.s.data.people[resident].home;
+        // The same evening on both seeds. Weather comes from the normal clock.
+        sim.s.clock.now = 1440 + 19 * 60;
+        assert_eq!(sim.snowed_in(resident), snow);
+        let cx = sim.context(resident);
+        let mut offers = Offers {
+            cx: &cx,
+            provider: "leisure",
+            options: vec![],
+        };
+        leisure::Leisure.offer(&sim, &cx, &mut offers);
+        assert_eq!(
+            offers.options.iter().any(|o| {
+                o.act == Personal && o.to == home && SnowAtHome.nudge(&sim, &cx, o) > 0
+            }),
+            snow
+        );
+        if snow {
+            assert!(
+                sim.errand_offers(resident)
+                    .iter()
+                    .all(|&(_, to, _)| to == home)
+            );
+        }
+    }
+}

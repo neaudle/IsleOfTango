@@ -38,7 +38,7 @@ use leanings::{Agenda, Commitment, Lore, Memory, Temperament, Urgency, carries_o
 use leisure::{ExerciseBreak, Festival, FieldFootball, Leisure, Swim, TableGame, TargetRange};
 use outings::Errands;
 use wash::{Bathhouse, Copper, WashWater};
-use weather::{Foreboding, Stormwatch};
+use weather::{Foreboding, SnowAtHome, Stormwatch};
 use wildlife::{MeadowHunt, Restraint, Wildwatch};
 use work::{Haulage, Mending, Shift};
 
@@ -205,6 +205,7 @@ pub(crate) static BIASES: &[&dyn Bias] = &[
     &Agenda,
     &Lore,
     &Foreboding,
+    &SnowAtHome,
     &Restraint,
 ];
 
@@ -516,6 +517,8 @@ impl Sim {
         // rechecked and declined before ordinary decisions resumed.
         if let Some(plan) = self.get(i).plan.clone()
             && plan.act != Wait
+            // A walk already under way finishes its current leg before reconsidering.
+            && !(plan.errand.is_some() && self.postpone_snow_errand(i, plan.to))
             && (plan.act != MendBoat || self.harbor_repair_offer(i).is_some())
         {
             return standing("queued", plan);

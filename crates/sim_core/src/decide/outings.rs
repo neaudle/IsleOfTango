@@ -105,7 +105,7 @@ impl Sim {
                     None => continue,
                 }
             };
-            if data.district(room) != local {
+            if data.district(room) != local || self.postpone_snow_errand(i, room) {
                 continue;
             }
             let (done, last) = a.errands.get(&k).copied().unwrap_or((0, 0));
