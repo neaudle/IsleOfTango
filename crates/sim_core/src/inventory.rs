@@ -8,12 +8,6 @@ pub struct ItemStack {
     pub count: usize,
 }
 
-impl ItemStack {
-    pub(super) fn of(count: usize) -> Self {
-        Self { count }
-    }
-}
-
 impl State {
     pub(super) fn validate_inventories(&self, agents: &[Agent]) -> Result<(), String> {
         let valid = |stock: &[ItemStack], carried: bool| {
