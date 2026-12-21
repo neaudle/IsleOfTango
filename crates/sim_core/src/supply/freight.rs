@@ -3,8 +3,9 @@
 //! The depot truck and the utility cart are shared by the Market, reached by
 //! the quay road to the Pier walk and a trolley inside, and the Kelp shed,
 //! reached by the shed lane to its own door. A shop hand who reaches the depot
-//! for a load bigger than one pair of hands takes the smallest free vehicle
-//! that holds it all, else the biggest free one. With both out, they wait for
+//! for a load bigger than one pair of hands takes the truck for the Market
+//! when it is free. Otherwise they take the smallest free vehicle that holds
+//! it all, else the biggest free one. With both out, they wait for
 //! one that is already driving back, or carry one hand batch. A vehicle with
 //! room to spare takes the other shop's waiting order along and goes on to it
 //! by way of the depot. The order book owns every bag throughout: a vehicle's
@@ -927,14 +928,13 @@ impl Sim {
                 self.vehicle_free(v) && (v != Vehicle::Cart || self.s.cart_freight.is_none())
             })
             .collect();
-        // The smallest free vehicle that takes it all, else the biggest free
-        // one. An iced lot takes the faster truck when it is free, so the
-        // slower cart stays at the depot as the lot's spare.
+        // The truck serves the Market's quay route. Keeping the cart at the
+        // depot leaves it available for the shed lane or an iced load rescue.
         let perishable = self.perishable(run.part);
         let pick = free
             .iter()
             .copied()
-            .find(|&v| perishable && v == Vehicle::Truck)
+            .find(|&v| (market || perishable) && v == Vehicle::Truck)
             .or_else(|| {
                 free.iter()
                     .copied()

@@ -152,17 +152,23 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
         "the part is made at the depot it is asked of"
     );
     let mut stock = vec![(0, lamp(&sim, run.shelf), lamp(&sim, run.cabinet))];
-    // The month is walked an hour at a time and the island's own log is read
-    // as it runs: the log is a ring of a few thousand events, so a count
-    // taken at the end of a month would have lost the day it happened.
+    // Sample each minute through delivery so a Ferry shift borrowing a lamp
+    // in the same hour cannot be mistaken for a second reservation. Keep
+    // reading the bounded log hourly afterward to check for repeated orders.
     let mut tale: Vec<(Minute, Supply)> = vec![];
     let mut told = 0u64;
-    for hour in 1..=30 * 24 {
-        sim.advance(60 * hour);
-        if (60 * hour) % 1440 == 0 {
+    let mut at = 0;
+    while at < 30 * 1440 {
+        if sim.s.stats.supplied == 0 {
+            at += 1;
+        } else {
+            at = (at / 60 + 1) * 60;
+        }
+        sim.advance(at);
+        if at % 1440 == 0 {
             sim.check();
         }
-        stock.push((60 * hour, lamp(&sim, run.shelf), lamp(&sim, run.cabinet)));
+        stock.push((at, lamp(&sim, run.shelf), lamp(&sim, run.cabinet)));
         let newest = sim.s.events.iter().map(|e| e.id).max().unwrap_or(told);
         for e in sim.s.events.iter().filter(|e| e.id > told) {
             if let Payload::Supply { stage, part, .. } = e.payload
@@ -212,18 +218,18 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
     println!("  the island told of {tale:?}");
     // The consequence, read across the two minutes it happens at: the minute
     // the keeper is made the carrier, the depot's own cabinet holds one lamp
-    // less than it held that hour; the minute the keeper walks in, the
+    // less than it held the previous minute; the minute the keeper walks in, the
     // station's shelf holds one lamp more. The depot's cabinet moves for
     // other reasons too (its own hands borrow the lamp for a shift), so it
     // is measured across the order's own minutes and nowhere else.
     let gave_up = stock
         .iter()
-        .position(|s| s.0 > spoke)
-        .expect("an hour to come");
+        .position(|s| s.0 == spoke)
+        .expect("stock sampled on the reservation minute");
     let came_in = stock
         .iter()
-        .position(|s| s.0 > landed)
-        .expect("an hour to come");
+        .position(|s| s.0 == landed)
+        .expect("stock sampled on the delivery minute");
     let (store_before, store_after) = (stock[gave_up - 1].2, stock[gave_up].2);
     let (shelf_before, shelf_after) = (stock[came_in - 1].1, stock[came_in].1);
     println!(
@@ -254,7 +260,7 @@ fn the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape() {
     assert_eq!(
         let_in,
         vec![stock[came_in].0],
-        "the station's shelf rises once, on the hour the keeper came in, and rests"
+        "the station's shelf rises once, on the minute the keeper came in, and rests"
     );
     assert_eq!(
         sim.s.stats.supplied,
@@ -1889,9 +1895,7 @@ fn default_island_roadside_recovery() {
     let mut events = Vec::new();
     let mut told = 0;
     let mut control = None;
-    // The fourth daily order scan posts the salt order. Allow the next
-    // collection day for residents to load the truck and recover the delivery.
-    let days = 5;
+    let days = 4;
     for minute in 1..=days * 1440 {
         sim.advance(minute);
         freight_events(&sim, &mut told, &mut events);
