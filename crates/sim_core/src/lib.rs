@@ -63,6 +63,7 @@ pub use supply::{
 };
 pub mod exercise;
 pub mod field_game;
+mod gutter;
 mod surge;
 pub mod table_game;
 pub mod target_range;
@@ -318,6 +319,7 @@ impl Sim {
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
                 self.weather_streets(day);
+                self.weather_gutter(day);
                 self.collect_wash_rain(day);
                 self.storm_day(day + 1);
                 self.refresh_supplies(day + 1);
@@ -347,6 +349,7 @@ impl Sim {
             for &i in &batch {
                 self.finish(i);
                 self.finish_clinic(i);
+                self.notice_gutter(i);
             }
             self.settle_power(previous);
             self.settle_wastewater();

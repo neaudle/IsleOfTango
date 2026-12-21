@@ -215,6 +215,15 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if let Some(site) = feed.view.construction.filter(|site| site.worker == Some(i)) {
         return crate::construction::station(d, site);
     }
+    if a.chore.is_some_and(|k| d.chores[k].kind == "clear-gutter") {
+        let room = &d.rooms[a.room];
+        let facing = crate::scene::facing(d, a.room);
+        let at = center(room)
+            + facing * Vec3::new(room.door_x as f32 + 1.5, 0., room.depth as f32 / 2. + 1.2);
+        let toward_wall = facing * -Vec3::Z;
+        let heading = f64::from(toward_wall.z.atan2(toward_wall.x));
+        return Some((at, heading, false));
+    }
     // The one resident working a trade station stands at it, facing it.
     if a.bench.is_some() {
         let (at, heading) = crate::workbenches::stand(d, a.room);

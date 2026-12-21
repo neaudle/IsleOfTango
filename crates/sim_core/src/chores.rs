@@ -226,6 +226,17 @@ impl Sim {
         let here = self.get(i).room;
         let home = self.s.data.people[i].home;
         let now = self.s.clock.now;
+        if chore.kind == "clear-gutter" && !self.can_clear_gutter(i, here) {
+            if self
+                .get(i)
+                .task
+                .as_ref()
+                .is_some_and(|task| task.chore == k)
+            {
+                self.edit(i).task = None;
+            }
+            return self.fail_chore(i, k, "someone else is handling the gutter", None);
+        }
         // Taking up what was broken off.
         if let Some(t) = self.get(i).task.clone()
             && t.chore == k
@@ -438,6 +449,16 @@ impl Sim {
             ChoreStage::Abandoned => "abandoned",
             ChoreStage::Failed => "failed",
         };
+        let parents = if stage == ChoreStage::Begun && self.s.data.chores[k].kind == "clear-gutter"
+        {
+            self.upkeep(self.get(i).room)
+                .gutter
+                .report
+                .into_iter()
+                .collect()
+        } else {
+            vec![]
+        };
         self.log(
             i,
             "chore",
@@ -450,7 +471,7 @@ impl Sim {
                 minutes,
                 with,
             },
-            vec![],
+            parents,
         )
     }
 
@@ -582,6 +603,11 @@ impl Sim {
         let who = self.s.data.people[i].name.clone();
         let mut result = chore.line.clone();
         match chore.kind.as_str() {
+            "clear-gutter" => {
+                let gutter = &mut self.s.upkeep.entry(here).or_default().gutter;
+                gutter.debris = 0;
+                gutter.report = None;
+            }
             "cook" => {
                 let mut spilled = 0;
                 for c in &chore.produces {

@@ -16,6 +16,7 @@ use bevy::{
 };
 
 const DROPS: usize = 700;
+const GUTTER_DROPS: usize = 12;
 
 #[derive(Component)]
 pub struct Drop(usize);
@@ -65,11 +66,15 @@ pub fn build(
         level: 0.,
         snow: 0.,
     });
-    for k in 0..DROPS {
+    for k in 0..=DROPS + GUTTER_DROPS {
         commands.spawn((
             Drop(k),
             Mesh3d(cube.clone()),
-            MeshMaterial3d(rain.clone()),
+            MeshMaterial3d(if k == DROPS + GUTTER_DROPS {
+                materials.add(Color::srgba(0.14, 0.20, 0.25, 0.72))
+            } else {
+                rain.clone()
+            }),
             Transform::default().with_scale(Vec3::new(0.03, 1.4, 0.03)),
             Visibility::Hidden,
             NotShadowCaster,
@@ -95,12 +100,9 @@ pub fn rain(
     mut drops: Query<(&Drop, &mut Transform, &mut Visibility), Without<crate::pip::MainCam>>,
 ) {
     let f = &feed.view;
-    if !raining(f) || std::env::args().any(|a| a == "--plain") {
-        for (_, _, mut vis) in &mut drops {
-            vis.set_if_neq(Visibility::Hidden);
-        }
-        return;
-    }
+    let plain = std::env::args().any(|a| a == "--plain");
+    let rain_visible = !plain && raining(f);
+    let gutter = f.gutter.filter(|_| !plain);
     let secs = time.elapsed_secs();
     let reach = (view.span * 0.9).clamp(30., 400.);
     let height = reach * 0.6;
@@ -117,6 +119,56 @@ pub fn rain(
         )
     };
     let d = &feed.data;
+    for (Drop(k), mut tr, mut vis) in &mut drops {
+        if *k < DROPS {
+            if !rain_visible {
+                vis.set_if_neq(Visibility::Hidden);
+            }
+            continue;
+        }
+        vis.set_if_neq(Visibility::Hidden);
+        let Some((room, state)) = gutter else {
+            continue;
+        };
+        let r = &d.rooms[room];
+        let front = r.depth as f32 / 2.;
+        let k = *k - DROPS;
+        let (local, scale) = if k == GUTTER_DROPS {
+            if !state.damp_entry() {
+                continue;
+            }
+            (
+                Vec3::new(r.door_x as f32, 0.04, front + 0.9),
+                Vec3::new(3.2, 0.06, 1.8),
+            )
+        } else {
+            if !f.weather.precip || f.weather.celsius <= 1 {
+                continue;
+            }
+            let blocked = state.blocked();
+            if !blocked && k >= 4 {
+                continue;
+            }
+            let fall = (secs * 2. + k as f32 * 0.31).fract();
+            let eave = crate::interior::wall_height(d, room);
+            let x = if blocked {
+                r.door_x as f32 + (k % 5) as f32 * 0.56 - 1.12
+            } else {
+                r.width as f32 / 2. - 0.45
+            };
+            (
+                Vec3::new(x, 0.38 + (1. - fall) * (eave - 0.5), front + 0.55),
+                Vec3::new(if blocked { 0.20 } else { 0.12 }, 0.75, 0.14),
+            )
+        };
+        tr.translation = center(r) + facing(d, room) * local;
+        tr.rotation = facing(d, room);
+        tr.scale = scale;
+        vis.set_if_neq(Visibility::Inherited);
+    }
+    if !rain_visible {
+        return;
+    }
     let framed = framed_room(d, &view, f.poses[view.selected].room);
     let roofs: Vec<_> = d
         .rooms
@@ -160,6 +212,9 @@ pub fn rain(
             )
         });
     for (Drop(k), mut tr, mut vis) in &mut drops {
+        if *k >= DROPS {
+            continue;
+        }
         let fall = (secs * pace * (0.9 + unit(*k, 5.) * 0.4) + unit(*k, 6.)).fract();
         let x = (unit(*k, 7.) - 0.5) * 2. * reach;
         let z = (unit(*k, 8.) - 0.5) * 2. * reach;

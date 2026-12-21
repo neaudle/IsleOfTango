@@ -30,7 +30,8 @@ impl Sim {
         let local = data.district(a.room);
         // A broken-off chore is taken up again while it is fresh.
         if let Some(t) = &a.task {
-            if now < t.started + STALE
+            if (data.chores[t.chore].kind != "clear-gutter" || self.can_clear_gutter(i, t.room))
+                && now < t.started + STALE
                 && minute < CHORE_END
                 && data.route_for(i, a.room, t.room).is_some()
             {
@@ -122,6 +123,12 @@ impl Sim {
                             + boost
                             + preference,
                     )
+                }
+                "clear-gutter" => {
+                    if !self.can_clear_gutter(i, home) {
+                        continue;
+                    }
+                    (home, None, if up.gutter.damp_entry() { 310 } else { 210 })
                 }
                 "sweep" => {
                     if up.dirt < 40 || !has_gear(self) || !self.can_supply(home, c) {

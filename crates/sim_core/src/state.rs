@@ -220,6 +220,25 @@ pub enum Lack {
 pub struct Upkeep {
     pub dirt: i32,
     pub dishes: i32,
+    #[serde(default)]
+    pub gutter: Gutter,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gutter {
+    pub debris: u8,
+    pub wet_days: u8,
+    pub report: Option<u64>,
+}
+
+impl Gutter {
+    pub fn blocked(self) -> bool {
+        self.debris >= 2
+    }
+
+    pub fn damp_entry(self) -> bool {
+        self.wet_days >= 2
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

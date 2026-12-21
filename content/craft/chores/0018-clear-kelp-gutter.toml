@@ -1,0 +1,8 @@
+key = "clear-kelp-gutter"
+name = "Clear the gutter at Kelp"
+verb = "clearing leaves from the gutter at Kelp"
+line = "cleared leaves from the gutter at Kelp so rain can drain away from the door"
+kind = "clear-gutter"
+venue = "home"
+minutes = 25
+domain = "craft"
