@@ -70,7 +70,7 @@ mod tests {
     fn a_week_of_the_fixture_needs_no_operator() {
         let report = evaluate(&week()).unwrap();
         assert_eq!(report.people, VILLAGE);
-        assert_eq!(report.settlements, 5);
+        assert_eq!(report.settlements, 7);
         assert!(
             report.checks.replay_identical,
             "the same seed stopped matching itself"

@@ -1,0 +1,7 @@
+key = "drift-galley-broth"
+room = "drift-galley"
+name = "Keeping the broth on"
+line = "kept the broth pot simmering for the wood carriers"
+stance = "bench"
+minutes = 100
+effort = 100

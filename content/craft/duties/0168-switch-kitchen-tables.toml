@@ -1,0 +1,7 @@
+key = "switch-kitchen-tables"
+room = "switch-kitchen"
+name = "Clearing the table"
+line = "cleared and wiped the long kitchen table"
+stance = "rounds"
+minutes = 60
+effort = 90

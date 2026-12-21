@@ -181,7 +181,14 @@ impl Sim {
                 self.note_restored_ferry_use(i, ferry, to, false);
                 self.ferry_sailed(i, ferry, to, start);
             }
-            assert!(self.present[old].remove(&i) && self.present[to].insert(i));
+            assert!(
+                self.present[old].remove(&i) && self.present[to].insert(i),
+                "{} traveled from {} to {} at minute {} with inconsistent room occupancy",
+                self.name(i),
+                self.s.data.rooms[old].key,
+                self.s.data.rooms[to].key,
+                self.s.clock.now
+            );
             if matches!(self.s.data.rooms[to].portal, Portal::Sea)
                 || matches!(self.s.data.rooms[old].portal, Portal::Sea)
             {
@@ -1228,7 +1235,10 @@ impl Sim {
                     self.seats[k] += 1;
                     if beer_hall
                         && let Some(peer) = self.present[here].iter().copied().find(|&j| {
-                            i != j && self.get(j).seat.is_some_and(|s| s / 6 == slot / 6)
+                            i != j
+                                && self.get(j).seat.is_some_and(|s| s / 6 == slot / 6)
+                                && self.get(i).bonds.get(&j).is_none_or(|b| b.rift.is_none())
+                                && self.get(j).bonds.get(&i).is_none_or(|b| b.rift.is_none())
                         })
                     {
                         let detail = format!(

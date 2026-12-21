@@ -1,5 +1,55 @@
 # Game integration triage
 
+## Behavioural results at `929beaf`
+
+The completed batch reported 356 core passes, 21 failures and 7 ignored.
+The doctor evaluation passed five tests and failed its month, and the
+doctor library passed 56 and failed its week. The retained core summary
+cuts off during Nessa's trace and resumes at the failure-name list. The
+full log it points to was inside the removed Validation checkout.
+
+- The air test failed at the room-occupancy assertion on travel. Its
+  staged passenger started in Jetty's authored workplace,
+  `reach-airstrip`, while the flight waits at `outpost-old-airstrip`,
+  where the freight shelf is. Finishing that wait changed the passenger's
+  room without moving the occupancy entry. The test now takes the arrival
+  room from the flight service. The named probe deferred in compilation.
+- The new settlements arrived with one or two duties per workplace and
+  one dish at each reserve counter. The beer hall had no overnight duty.
+  This pass restores the duty and menu coverage required by the tests.
+  The doctor week now expects seven settlements, including Driftbank and
+  Switchback. Its behavioural assertions still need to run.
+- The quarrel test saw a shared-supper exchange before amends. The
+  beer hall now looks for company without an open rift, and a diner can
+  still take the meal when no such companion is seated.
+- The visitor test now retains arrivals, turnaways, welcomes and
+  departures through the end of the existing 12-day window. The named
+  resident memory still has to appear in the simulation. Read the trace
+  to distinguish a missed arrival from a missed introduction.
+- The doctor month reached the hunger bound with 629 peak hunger and
+  122 unmet meals in Reach. Bay peaked at 621 and Kittiwake at 867.
+  Keep the month bounds and use the matched-roster hunger trace below.
+
+### Single-change controls for the remaining failures
+
+Retain the complete per-target logs outside the disposable checkouts
+before cleanup. Run the unchanged assertions on the pushed candidate
+first. In each arm start from that same candidate, preserve the seed,
+roster and deadlines, and change only the indicated input.
+
+| Control | Temporary change | First step to compare |
+| --- | --- | --- |
+| Oli's café posting | Restore only `content/people/reach/0028-oli-watt.toml` from `ca698bc^`. | Compare café staffing and serving stock before the first changed work or haul decision. |
+| Old sleeping destination | In `home_sleep_room` in `storm_lodging.rs`, return the resident's home room. Both the sleep offer and execution use this helper. | Compare the first bedtime route, wake room and first offer lost after waking. |
+| No scheduled tourists | In `Sim::advance`, omit the midnight call to `plan_tourists`. Keep visitor rooms and all other daily work. | Compare the first resident decision after a party lands, including counter queues and inn staffing. |
+
+Use the supply tests, bench shortage, occupied second-trade bench,
+broken-tool request and the two surge tests for the remaining core
+controls. The harbor-news month passed at `929beaf`, so repeat it only
+if the pushed candidate fails it. When an arm flips an assertion,
+trace the first missing order, shift, repair or crossing before
+changing a score or deadline. These comparative runs remain pending.
+
 ## Behavioural checks after the beer hall and tourists
 
 The newest available integration batch when this repair began was

@@ -1,0 +1,7 @@
+key = "drift-shed-strand"
+room = "drift-sorting-shed"
+name = "Walking the strand"
+line = "walked the strand for fresh wreck wood after the tide"
+stance = "rounds"
+minutes = 100
+effort = 110

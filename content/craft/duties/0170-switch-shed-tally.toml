@@ -1,0 +1,7 @@
+key = "switch-shed-tally"
+room = "switch-fuel-shed"
+name = "Marking the fuel tally"
+line = "marked how many bundles went to each house"
+stance = "desk"
+minutes = 60
+effort = 80

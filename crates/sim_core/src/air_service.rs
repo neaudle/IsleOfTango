@@ -839,18 +839,14 @@ mod tests {
     #[test]
     fn a_natural_accident_hands_its_passengers_to_the_strip_crew_and_clinic() {
         let seed = 206;
-        let (mut state, mut agents) = Sim::initial_state(seed, VILLAGE);
+        let sim = Sim::new(seed, VILLAGE);
+        let strip = sim.air_strip().expect("the flight's arrival room");
+        let (mut state, mut agents) = sim.snapshot();
         let passenger = state
             .data
             .people
             .iter()
             .position(|p| p.name == "Lio Park")
-            .unwrap();
-        let strip = state
-            .data
-            .rooms
-            .iter()
-            .position(|r| r.key == "reach-airstrip")
             .unwrap();
         state.air_trips.insert(
             passenger,

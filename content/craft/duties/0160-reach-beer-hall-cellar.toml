@@ -1,0 +1,7 @@
+key = "reach-beer-hall-cellar"
+room = "reach-beer-hall"
+name = "Minding the cellar"
+line = "checked the casks and wrote up the cellar book"
+stance = "rounds"
+minutes = 60
+effort = 80

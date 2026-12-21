@@ -1,0 +1,7 @@
+key = "switch-kitchen-water"
+room = "switch-kitchen"
+name = "Hauling water"
+line = "hauled water up from the yard butt"
+stance = "carry"
+minutes = 80
+effort = 100

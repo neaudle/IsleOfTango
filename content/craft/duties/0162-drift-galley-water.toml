@@ -1,0 +1,7 @@
+key = "drift-galley-water"
+room = "drift-galley"
+name = "Fetching water and kindling"
+line = "carried water and dry kindling into the galley"
+stance = "carry"
+minutes = 80
+effort = 100

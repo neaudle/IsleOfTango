@@ -1,0 +1,7 @@
+key = "switch-kitchen-stew"
+room = "switch-kitchen"
+name = "Keeping the stew on"
+line = "kept the stew pot going on the wood stove"
+stance = "bench"
+minutes = 100
+effort = 100

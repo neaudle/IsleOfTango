@@ -1,0 +1,7 @@
+key = "switch-shed-racks"
+room = "switch-fuel-shed"
+name = "Turning the drying racks"
+line = "turned the split wood on the drying racks"
+stance = "rounds"
+minutes = 80
+effort = 100

@@ -1244,20 +1244,26 @@ mod tests {
     /// The acceptance run: an ordinary island over a few days, with no forced
     /// visitor. Somebody who keeps a place greets a visitor, and some
     /// resident remembers a named visitor for more than the goodbye. The
-    /// event ring and memories are bounded, so each day is checked as it ends.
+    /// memories are bounded, so each day is checked as it ends.
     #[test]
     fn residents_notice_visitors_in_an_ordinary_run() {
         let mut sim = Sim::new(42, VILLAGE);
+        sim.event_capture = Some(crate::events::EventCapture {
+            filter: |event| event.system == "tourist",
+            captured: Vec::new(),
+            last: sim.s.stats.events,
+        });
         let (mut welcomed, mut noticed) = (false, false);
         for day in 1..=12 {
             sim.advance(day * 1440);
             let tourist = |i: Id| sim.s.data.people.get(i).is_some_and(|p| p.is_tourist());
-            welcomed |= sim.s.events.iter().any(|e| {
-                e.system == "tourist"
-                    && e.kind == "welcomed"
-                    && !tourist(e.actor)
-                    && e.peer.is_some_and(tourist)
-            });
+            welcomed |= sim
+                .event_capture
+                .as_ref()
+                .unwrap()
+                .captured
+                .iter()
+                .any(|e| e.kind == "welcomed" && !tourist(e.actor) && e.peer.is_some_and(tourist));
             let visitors: Vec<&str> = sim
                 .s
                 .data
@@ -1277,7 +1283,20 @@ mod tests {
                 break;
             }
         }
-        assert!(welcomed, "a resident welcomed a visitor");
-        assert!(noticed, "a resident remembers a visitor by name");
+        let trace = || {
+            sim.event_capture
+                .as_ref()
+                .unwrap()
+                .captured
+                .iter()
+                .map(|e| (e.time, e.detail.as_str()))
+                .collect::<Vec<_>>()
+        };
+        assert!(welcomed, "a resident welcomed a visitor: {:?}", trace());
+        assert!(
+            noticed,
+            "a resident remembers a visitor by name: {:?}",
+            trace()
+        );
     }
 }
