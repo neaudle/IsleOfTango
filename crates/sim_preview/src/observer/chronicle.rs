@@ -313,7 +313,7 @@ fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
 
 fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<Go> {
     let mut go = None;
-    if ui.link("Island logbook").clicked() {
+    if ui.link("Recent island episodes").clicked() {
         go = Some(Go::Page(Page::Logbook));
     }
 
@@ -399,21 +399,6 @@ fn overview(ui: &mut egui::Ui, d: &Content, b: &Book, tales: &Tales) -> Option<G
         });
         for i in b.incidents.iter().rev().take(3) {
             incident_line(ui, i, &mut go);
-        }
-    }
-    if let Some(w) = b.latest_notable() {
-        ui.add_space(4.);
-        ui.strong(format!(
-            "Notable lately · week {}{}",
-            w.index + 1,
-            if w.coverage == Coverage::Ongoing {
-                " (so far)"
-            } else {
-                ""
-            }
-        ));
-        for e in &w.notable {
-            entry(ui, e, true, &mut go);
         }
     }
     ui.add_space(6.);

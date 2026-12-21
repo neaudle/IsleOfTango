@@ -5,7 +5,7 @@ use bevy_egui::egui;
 
 #[derive(Default)]
 pub(super) struct Browser {
-    category: Category,
+    category: Option<Category>,
     query: Query,
 }
 
@@ -13,8 +13,12 @@ impl Browser {
     pub(super) fn show(&mut self, ui: &mut egui::Ui, feed: &Feed) -> Option<Go> {
         let mut go = None;
         ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.category, None, "Highlights");
             for category in Category::ALL {
-                ui.selectable_value(&mut self.category, category, category.title());
+                ui.selectable_value(&mut self.category, Some(category), category.title());
+            }
+            if ui.link("Rare events").clicked() {
+                go = Some(Go::Page(Page::Incidents));
             }
         });
         ui.add(
@@ -25,28 +29,107 @@ impl Browser {
         ui.separator();
 
         let needle = self.query.text.trim().to_lowercase();
-        let mut entries = feed
-            .view
-            .logbook()
-            .entries(self.category)
-            .rev()
-            .filter(|e| self.query.in_time(e.time) && matches(e, feed, &needle))
-            .peekable();
-        if entries.peek().is_none() {
-            ui.label(if self.query.is_blank() {
-                "No entries in this part of the kept logbook yet."
+        let log = feed.view.logbook();
+        let mut groups = std::collections::HashMap::<Story, Vec<&Entry>>::new();
+        let mut singles = Vec::new();
+        for category in Category::ALL {
+            for row in log.entries(category) {
+                if let Some(story) = row.story {
+                    groups.entry(story).or_default().push(row);
+                } else if self.category == Some(category) {
+                    singles.push(row);
+                }
+            }
+        }
+
+        let categories = Category::ALL.into_iter().filter(|category| {
+            self.category.map_or(
+                !matches!(category, Category::Goods | Category::Errands),
+                |selected| selected == *category,
+            )
+        });
+        let matching = |row: &Entry| self.query.in_time(row.time) && matches(row, feed, &needle);
+        let stories: std::collections::HashSet<_> = categories
+            .flat_map(|category| log.entries(category))
+            .filter(|row| matching(row))
+            .filter_map(|row| row.story)
+            .collect();
+        let mut episodes: Vec<_> = groups
+            .into_iter()
+            .filter(|(story, rows)| {
+                stories.contains(story)
+                    && (self.category.is_some()
+                        || !matches!(story, Story::Voyage(_))
+                        || rows.iter().any(|row| row.setback))
+            })
+            .map(|(story, mut rows)| {
+                rows.sort_unstable_by_key(|row| row.event);
+                (Some(story), rows)
+            })
+            .chain(
+                singles
+                    .into_iter()
+                    .filter(|row| matching(row))
+                    .map(|row| (None, vec![row])),
+            )
+            .collect();
+        episodes.sort_unstable_by_key(|(_, rows)| std::cmp::Reverse(rows.last().unwrap().event));
+        if episodes.is_empty() {
+            ui.label("No recorded episodes match these filters.");
+        }
+        for (story, rows) in episodes.iter().take(book::search::SHOWN) {
+            if let Some(story) = story {
+                episode(ui, feed, *story, rows, &mut go);
             } else {
-                "No entries match these words and dates. Try another phrase or date range."
-            });
+                entry(ui, feed, rows[0], true, &mut go);
+            }
         }
-        for row in entries.by_ref().take(book::search::SHOWN) {
-            entry(ui, feed, row, true, &mut go);
-        }
-        if entries.next().is_some() {
+        if episodes.len() > book::search::SHOWN {
             ui.weak("Showing the latest matches. Choose an earlier date to read further back.");
         }
         go
     }
+}
+
+fn episode(ui: &mut egui::Ui, feed: &Feed, story: Story, rows: &[&Entry], go: &mut Option<Go>) {
+    let first = rows[0];
+    let last = rows[rows.len() - 1];
+    ui.weak(if first.time == last.time {
+        format!("Recorded {}", book::clock(first.time))
+    } else {
+        format!(
+            "Recorded {} to {}",
+            book::clock(first.time),
+            book::clock(last.time)
+        )
+    });
+    ui.label(&first.text);
+    let turning = rows[1..]
+        .iter()
+        .find(|row| row.setback || !row.closes_story(story));
+    if let Some(turning) = turning.filter(|row| row.event != last.event) {
+        ui.label(&turning.text);
+    }
+    if first.event != last.event {
+        ui.label(&last.text);
+    }
+    if !rows.iter().any(|row| row.closes_story(story)) {
+        ui.weak("No ending is recorded in the kept history.");
+    }
+    ui.horizontal_wrapped(|ui| {
+        if ui.link("Read episode").clicked() {
+            *go = Some(Go::Page(Page::LogbookStory(story)));
+        }
+        for &room in &first.rooms {
+            if ui
+                .link(format!("{} now", feed.data.rooms[room].name))
+                .clicked()
+            {
+                *go = Some(Go::Place(room));
+            }
+        }
+    });
+    ui.separator();
 }
 
 fn matches(row: &Entry, feed: &Feed, needle: &str) -> bool {

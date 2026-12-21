@@ -922,6 +922,15 @@ pub fn ui(
                         }
                         ui.separator();
                     }
+                    if ui.link("Recent island episodes").clicked() {
+                        navigation::go(
+                            v,
+                            &feed,
+                            &mut watch,
+                            Destination::Chronicle(crate::chronicle::Page::Logbook),
+                            Source::Scene,
+                        );
+                    }
                     let mut incident_shown = false;
                     if !watch.capture_visit && matches!(watch.news_filter, None | Some(Section::Highlights)) {
                         incident_shown |= road_story::show(ui, &feed, v, &mut watch);
@@ -1037,6 +1046,27 @@ pub fn ui(
                                 &feed,
                                 &mut watch,
                                 Destination::Chronicle(crate::chronicle::Page::Incident(incident.id)),
+                                Source::Scene,
+                            );
+                        }
+                        use crate::chronicle::logbook::Category;
+                        let episode_category = match &e.payload {
+                            sim_core::Payload::Potluck { .. } => Some(Category::Gatherings),
+                            sim_core::Payload::FerryService { .. } => Some(Category::Disruptions),
+                            _ => None,
+                        };
+                        if let Some(category) = episode_category
+                            && let Some(story) = f.logbook().entries(category)
+                                .rev()
+                                .find(|row| row.event == e.id)
+                                .and_then(|row| row.story)
+                            && ui.small_button("Read episode").clicked()
+                        {
+                            navigation::go(
+                                v,
+                                &feed,
+                                &mut watch,
+                                Destination::Chronicle(crate::chronicle::Page::LogbookStory(story)),
                                 Source::Scene,
                             );
                         }

@@ -432,14 +432,6 @@ impl Book {
     pub fn of_person(&self, who: Id) -> Vec<&Entry> {
         self.entries().filter(|e| e.involves(who)).collect()
     }
-    /// The latest week with anything notable in it, for the overview.
-    pub fn latest_notable(&self) -> Option<&WeekPage> {
-        self.seasons
-            .iter()
-            .flat_map(|s| &s.weeks)
-            .rev()
-            .find(|w| !w.notable.is_empty())
-    }
     /// The page before and after this one in time, for Previous / Next.
     pub fn neighbours(&self, page: Page) -> (Option<Page>, Option<Page>) {
         let list: Vec<Page> = match page {
@@ -536,7 +528,7 @@ pub fn title(book: &Book, page: Page, name: impl Fn(Id) -> String) -> String {
             None => "Incident".into(),
         },
         Page::Search => "Search".into(),
-        Page::Logbook => "Logbook".into(),
+        Page::Logbook => "Recent island episodes".into(),
         Page::LogbookStory(_) => "Related stages".into(),
         Page::Stories(None) => "Stories".into(),
         Page::Stories(Some(who)) => format!("Stories with {}", name(who)),
@@ -805,7 +797,6 @@ mod tests {
         let fresh = Sim::new(42, VILLAGE);
         let book = Book::read(&fresh);
         assert!(book.is_empty());
-        assert!(book.latest_notable().is_none());
 
         // Moments with no ledger (an older save) are unrecorded, not quiet.
         let s = edited(&island(3), |h| h.days.clear());

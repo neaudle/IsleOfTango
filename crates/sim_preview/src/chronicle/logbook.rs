@@ -11,24 +11,30 @@ pub(crate) enum Category {
     Weather,
     Goods,
     Errands,
+    Gatherings,
+    Disruptions,
 }
 
 impl Category {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Sea,
         Self::Repairs,
         Self::Weather,
         Self::Goods,
         Self::Errands,
+        Self::Gatherings,
+        Self::Disruptions,
     ];
 
     pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Sea => "At sea",
-            Self::Repairs => "Alongside for repairs",
+            Self::Sea => "Transport at sea",
+            Self::Repairs => "Maintenance",
             Self::Weather => "When the weather turned",
             Self::Goods => "Island goods",
             Self::Errands => "Off the clock",
+            Self::Gatherings => "Gatherings",
+            Self::Disruptions => "Ferry disruptions",
         }
     }
 }
@@ -43,6 +49,8 @@ pub(crate) enum Story {
     Shipment(u64),
     Material(u64),
     Errand(u64),
+    Gathering(u64),
+    FerryStop(u64),
 }
 
 #[derive(Clone, Debug)]
@@ -119,6 +127,8 @@ struct Errand {
 
 #[derive(Default)]
 pub(crate) struct Reader {
+    gatherings: BTreeMap<Id, u64>,
+    ferry_stops: BTreeMap<Id, u64>,
     voyages: BTreeMap<Id, Voyage>,
     faults: BTreeMap<(u32, Id), u64>,
     rescues: BTreeMap<Id, (u64, u64)>,
@@ -168,6 +178,46 @@ impl Reader {
             closes_linked: false,
         };
         let category = match &e.payload {
+            Payload::Potluck { venue, .. } => {
+                match e.kind.as_str() {
+                    "invited" => {
+                        self.gatherings.insert(*venue, e.id);
+                        row.story = Some(Story::Gathering(e.id));
+                    }
+                    "served" | "banked" | "cleared" | "interrupted" | "postponed" => {
+                        let (&yard, &root) = self
+                            .gatherings
+                            .iter()
+                            .find(|(_, root)| e.parents.contains(root))?;
+                        row.story = Some(Story::Gathering(root));
+                        row.closes = e.kind != "served";
+                        if row.closes {
+                            self.gatherings.remove(&yard);
+                        }
+                    }
+                    _ => return None,
+                }
+                row.rooms = vec![*venue];
+                Category::Gatherings
+            }
+            Payload::FerryService { ferry, .. } => {
+                if e.kind == "out of service" {
+                    self.ferry_stops.insert(*ferry, e.id);
+                }
+                let root = *self.ferry_stops.get(ferry)?;
+                if e.id != root && !e.parents.contains(&root) {
+                    return None;
+                }
+                row.story = Some(Story::FerryStop(root));
+                if !row.rooms.contains(ferry) {
+                    row.rooms.push(*ferry);
+                }
+                row.closes = e.kind == "restored";
+                if row.closes {
+                    self.ferry_stops.remove(ferry);
+                }
+                Category::Disruptions
+            }
             Payload::InnStay => Category::Errands,
             Payload::Activity { .. } if e.system == "home" && e.kind == "sheltering from snow" => {
                 row.text.clone_from(&e.detail);

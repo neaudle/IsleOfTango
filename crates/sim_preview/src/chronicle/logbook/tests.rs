@@ -192,7 +192,13 @@ fn island_logbook_matches_recorded_physical_accounts() {
         cache.absorb(&sim);
     }
     let snapshot = cache.get(&sim, false);
-    for category in Category::ALL {
+    for category in [
+        Category::Sea,
+        Category::Repairs,
+        Category::Weather,
+        Category::Goods,
+        Category::Errands,
+    ] {
         let (id, time) = categories[&category];
         let row = snapshot
             .logbook
@@ -207,5 +213,50 @@ fn island_logbook_matches_recorded_physical_accounts() {
             .logbook
             .entries(Category::Sea)
             .any(|row| row.text.contains("Fulmar"))
+    );
+}
+
+#[test]
+fn ferry_episode_requires_a_recorded_stop_and_matching_cause() {
+    let sim = Sim::new(42, VILLAGE);
+    let mut reader = Reader::default();
+    let step = |id, kind, parents| {
+        let mut row = event(
+            id,
+            0,
+            0,
+            "ferry",
+            kind,
+            Payload::FerryService {
+                ferry: 1,
+                part: None,
+            },
+        );
+        row.parents = parents;
+        row
+    };
+    assert!(
+        reader
+            .entry(&sim, &step(1, "went around", vec![]))
+            .is_none()
+    );
+    let (_, opening) = reader
+        .entry(&sim, &step(2, "out of service", vec![]))
+        .unwrap();
+    let story = Story::FerryStop(2);
+    assert_eq!(opening.story, Some(story));
+    assert!(!opening.closes_story(story));
+    assert!(reader.entry(&sim, &step(3, "restored", vec![1])).is_none());
+    let (_, detour) = reader
+        .entry(&sim, &step(4, "went around", vec![2]))
+        .unwrap();
+    assert_eq!(detour.story, Some(story));
+    assert!(!detour.closes_story(story));
+    let (_, ending) = reader.entry(&sim, &step(5, "restored", vec![2])).unwrap();
+    assert!(ending.closes_story(story));
+    assert!(
+        reader
+            .entry(&sim, &step(6, "went around", vec![2]))
+            .is_none()
     );
 }
