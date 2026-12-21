@@ -1701,7 +1701,8 @@ pub fn panel(
     let mut supply = None;
     for (i, a) in f.poses.iter().enumerate() {
         let pos = location(&feed, i);
-        if pos.y > 3.9 && v.floor == 0 {
+        let tending_lamp = crate::landmark::tending_lamp(d, a, i);
+        if pos.y > 3.9 && v.floor == 0 && !tending_lamp {
             continue;
         }
         let Some(c) = project(
@@ -1771,15 +1772,18 @@ pub fn panel(
                 None
             }
         });
+        let lamp_caption = tending_lamp.then_some("Tending the lamp");
         if let Some(status) = assist
             .as_deref()
             .or(swim_caption)
             .or(air_caption)
             .or(clinic_caption)
             .or(water_caption)
+            .or(lamp_caption)
             && !overlays[2]
             && (v.span < 120.
-                || ((water_caption.is_some() || swim_caption.is_some()) && v.span <= 220.))
+                || ((water_caption.is_some() || swim_caption.is_some() || tending_lamp)
+                    && v.span <= 220.))
             && painter.clip_rect().contains(c)
         {
             label(

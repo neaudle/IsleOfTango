@@ -48,6 +48,24 @@ pub fn tower_site(d: &Content, ground: &Surface) -> Option<(usize, Vec3)> {
     Some((j, p.with_y(y)))
 }
 
+pub fn tending_lamp(d: &Content, pose: &crate::bridge::Pose, i: usize) -> bool {
+    pose.act == Act::Work
+        && pose.duty.is_some_and(|k| d.duties[k].key == LAMP_DUTY)
+        && d.rooms[pose.room].key == "light-tower"
+        && d.people[i].is_active()
+}
+
+pub fn keeper_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
+    if !tending_lamp(&feed.data, &feed.view.poses[i], i) {
+        return None;
+    }
+    let (_, foot) = tower_site(&feed.data, &feed.ground)?;
+    // The approach looks from the west. Put the keeper on that side of
+    // the deck, between the lantern housing and the railing, facing the lens.
+    let at = foot + Vec3::new(-(TOWER_TOP + 0.42), GALLERY + 0.5, 0.);
+    Some((at, Some(0.), false))
+}
+
 /// Unit direction (x east, z south) from `p` to the nearest open sea, and how
 /// far it is, found by walking the real ground outward in 16 directions.
 pub fn seaward(ground: &Surface, p: Vec3) -> (Vec2, f32) {
@@ -210,8 +228,6 @@ pub struct Arrivals(pub Vec<Option<(Shot, Shot)>>);
 pub struct Beacon {
     glass: Handle<StandardMaterial>,
     beam: Handle<StandardMaterial>,
-    room: usize,
-    duty: Option<usize>,
 }
 
 #[derive(Component)]
@@ -455,12 +471,7 @@ pub fn build(
                     ));
                 }
             });
-        commands.insert_resource(Beacon {
-            glass,
-            beam,
-            room: j,
-            duty: d.duties.iter().position(|k| k.key == LAMP_DUTY),
-        });
+        commands.insert_resource(Beacon { glass, beam });
         compound_wall(
             &mut commands,
             &mut meshes,
@@ -708,12 +719,12 @@ pub fn shine(
     let dark = 1. - crate::scene::day_amount(minute);
     let fog = view.atmosphere && feed.view.weather.fog;
     let tending = feed.view.light_lit
-        && beacon.duty.is_some_and(|k| {
-            feed.view
-                .poses
-                .iter()
-                .any(|p| p.room == beacon.room && p.act == Act::Work && p.duty == Some(k))
-        });
+        && feed
+            .view
+            .poses
+            .iter()
+            .enumerate()
+            .any(|(i, pose)| tending_lamp(&feed.data, pose, i));
     // Lit from dusk to dawn and in fog, as the street lamps are, but only
     // while the station's shelf holds a signal lamp: a light out of lamps
     // stands dark in the fog it is meant for. The composed still keeps it lit.
@@ -817,6 +828,49 @@ mod tests {
         let depth = wide.span / wide.tilt.sin() / 2.;
         let reach = (Vec2::new(wide.aim.x - tower.x, wide.aim.z - tower.z)).dot(sea) + depth;
         assert!(reach > far, "reach {reach} far {far}");
+    }
+
+    #[test]
+    fn seed_42_finds_two_lamp_duties_and_an_inactive_control() {
+        let mut sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let mut shifts = Vec::new();
+        let mut control = None;
+        for minute in (4800..14 * 1440).step_by(15) {
+            sim.advance(minute);
+            let d = &sim.state().data;
+            let worker = sim.active_residents().find_map(|person| {
+                let a = sim.get(person.id);
+                (a.act == Act::Work && a.duty.is_some_and(|k| d.duties[k].key == LAMP_DUTY))
+                    .then_some((person.id, a.start))
+            });
+            if let Some(shift) = worker {
+                if !shifts.is_empty() && (control.is_none() || shifts.contains(&shift)) {
+                    continue;
+                }
+                let frame = crate::bridge::Frame::read(&sim, shift.0);
+                assert!(tending_lamp(d, &frame.poses[shift.0], shift.0));
+                shifts.push(shift);
+                println!(
+                    "Gallery active at minute {minute}: {}",
+                    d.people[shift.0].name
+                );
+            } else if !shifts.is_empty() && control.is_none() {
+                let frame = crate::bridge::Frame::read(&sim, shifts[0].0);
+                assert!(
+                    !frame
+                        .poses
+                        .iter()
+                        .enumerate()
+                        .any(|(i, p)| tending_lamp(d, p, i))
+                );
+                control = Some(minute);
+                println!("Gallery inactive at minute {minute}");
+            }
+            if shifts.len() >= 2 && control.is_some() {
+                return;
+            }
+        }
+        panic!("Expected two ordinary lamp shifts and an inactive control");
     }
 
     #[test]

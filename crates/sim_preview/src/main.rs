@@ -3167,7 +3167,7 @@ fn ground_walker(feed: &Feed, mut at: Vec3) -> Vec3 {
 }
 
 fn sample_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
-    if let Some(pose) = services::rider_pose(feed, i) {
+    if let Some(pose) = landmark::keeper_pose(feed, i).or_else(|| services::rider_pose(feed, i)) {
         return pose;
     }
     let (at, heading, walking) = sample_resident_pose(feed, i);
@@ -3564,7 +3564,7 @@ fn animate(
             || freight::riding(&feed, i)
             || services::riding(&feed, i)
             || a.air_trip == Some(sim_core::TripStage::Away)
-            || !surveying && p.y > 3.9 && v.floor == 0
+            || !surveying && p.y > 3.9 && v.floor == 0 && !landmark::tending_lamp(d, a, i)
         {
             Visibility::Hidden
         } else {

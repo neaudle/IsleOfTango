@@ -35,6 +35,17 @@ The `storm` scene may also take up to 1200 seconds.
 
 `lighthouse-arrival`, `lighthouse-wide` and `kittiwake-arrival` are what the toolbar's settlement buttons show (`landmark.rs`). Storm Cape Light is framed from the landward side toward the nearest open sea, found by walking the real ground: the keepers' buildings and the yard walk in front, the banded tower against the seaward ridge. A second click widens to the ridge and the sea behind it. The tower's lantern glows by day, lights at dusk, in fog or while a keeper is tending the lamp, and then sweeps its beam. A limewashed wall rings the keepers' yard, with gates where the streets and the trail cross it. Kittiwake Island is seen low from its ferry landing across the water, with its weather mast, whose sock streams downwind. Lantern Bay and Kettle Reach keep the plain framing.
 
+For the gallery duty comparison, run the seed 42 locator on the candidate build with
+`cargo test -p sim_preview --bin sim_preview landmark::tests::seed_42_finds_two_lamp_duties_and_an_inactive_control -- --exact --nocapture`.
+It prints two ordinary shifts and an inactive minute between them. Use
+`sim_preview 42 --minute MINUTE --capture-settlement light` at each printed
+minute and keep each `target/town.png` before capturing the next. This is the
+`lighthouse-arrival` framing at span 210. Review the first active frame, the
+inactive control, then the second active frame. Check that the printed keeper
+stands on the gallery beside the lens with their name and lamp duty visible
+at arrival zoom. The inactive frame should have an empty gallery and no duty
+caption. The beacon can still be lit by darkness or fog.
+
 `cape-surf` and `bay-surf` are a matched pair for the sea's exposure (`surf.rs`). Each rock off Storm Cape gets an exposure from how many 2 km rays from it stay over water, and the surf on it grows with that exposure, the wind speed and how directly the wind blows onshore. Breakers gather on the rocks and the shore foam between them is held back, so the gaps stay dark. Lantern Bay's enclosed bank scores less than half the cape's exposure and keeps its short broken wash.
 
 ### Kettle Reach and Lantern Bay harbors
