@@ -146,8 +146,10 @@ Capture flags (save a PNG under target/ and exit):
   --roster-lifecycle         use the opening roster edit fixture
     --close                  close-up camera at eye level
     --behind                 with --close, look from behind the resident
-    --sequence               save a frame every 12 (target/seq-NNN.png)
+    --sequence               save frames of the captured resident (target/seq-NNN.png)
     --sequence-speed N       use N× speed for that capture (default 20)
+    --sequence-step N        save every N frames (default 12)
+    --sequence-last-frame N  stop saving at frame N (20–3600, default 120)
   --capture-hall-yard-tools pair|later  find active yard duties in the seed (target/resident.png)
   --capture-harbor           the harbour (target/harbor.png)
   --capture-roads            top-down road map (target/roads.png)
