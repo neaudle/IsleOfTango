@@ -31,6 +31,7 @@ mod lending;
 mod pottering;
 mod shopping;
 
+#[cfg(test)]
 pub(crate) use shopping::KEPT_STORES;
 
 /// Minutes after which an unfinished task is given up.
