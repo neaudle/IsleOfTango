@@ -149,7 +149,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// The curated village: every authored resident, including the only four
 /// Icons in the starting roster. Tests and fixtures pin behaviour to this
 /// roster; their resident indices, minutes and run times were written for it.
-pub const VILLAGE: usize = 91;
+pub const VILLAGE: usize = 95;
 /// The default playable roster: the curated village plus two seeded civilians
 /// per curated resident. The CLI, doctor, inspector and preview app start here.
 pub const ISLAND: usize = VILLAGE * 3;

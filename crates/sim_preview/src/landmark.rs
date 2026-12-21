@@ -181,7 +181,13 @@ pub fn shot(d: &Content, ground: &Surface, town: usize, wide: bool) -> Option<Sh
                 }
             })
         }
-        "alder-cut" => {
+        "driftbank" => Some(Shot {
+            aim: yard + Vec3::Z * if wide { 60. } else { 18. },
+            yaw: yaw_facing(Vec2::Y, -0.28),
+            tilt: 0.52,
+            span: if wide { 550. } else { 220. },
+        }),
+        "alder-cut" | "switchback" => {
             let road = &d.rooms[d.center(town)];
             let approach = center(&d.rooms[road.parent]) - yard;
             Some(Shot {

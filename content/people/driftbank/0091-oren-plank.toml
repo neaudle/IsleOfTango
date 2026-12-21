@@ -1,0 +1,32 @@
+key = "oren-plank"
+
+[identity]
+name = "Oren Plank"
+age = 43
+body = "human"
+role = "driftwood sorter"
+
+[place]
+home = "drift-plank-house"
+job = "drift-sorting-shed"
+
+[personality]
+social = 46
+duty = 74
+community = 64
+trust = 12
+likes = "walks"
+dislikes = "wet kindling"
+
+[story]
+task = "sort the wood above the tide line"
+goal = "keep a dry pile ready for Switchback"
+history = "Learned which washed-up boards would split without fouling an axe"
+memory = "Sela once carried a whole wet beam uphill for nothing"
+
+[relations]
+friend = "sela-tarn"
+
+[craft]
+skill = "salvage"
+hours = ["day", "day", "off"]

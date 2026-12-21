@@ -1,0 +1,7 @@
+key = "drift-galley-lunch"
+room = "drift-galley"
+name = "Serving the landing"
+line = "set out bowls for the landing crew"
+stance = "counter"
+minutes = 100
+effort = 100

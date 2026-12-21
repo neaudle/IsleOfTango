@@ -1,0 +1,32 @@
+key = "mara-line"
+
+[identity]
+name = "Mara Line"
+age = 51
+body = "human"
+role = "galley cook"
+
+[place]
+home = "drift-line-house"
+job = "drift-galley"
+
+[personality]
+social = 46
+duty = 74
+community = 64
+trust = 12
+likes = "cooking"
+dislikes = "wet kindling"
+
+[story]
+task = "set the landing table"
+goal = "have a hot bowl ready for the wood carriers"
+history = "Turned the old landing office into a galley"
+memory = "Oren brought the first bench in on his shoulder"
+
+[relations]
+friend = "oren-plank"
+
+[craft]
+skill = "broth"
+hours = ["day", "day", "off"]

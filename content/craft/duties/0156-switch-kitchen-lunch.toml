@@ -1,0 +1,7 @@
+key = "switch-kitchen-lunch"
+room = "switch-kitchen"
+name = "Serving the yard"
+line = "set out a hot meal at the kitchen table"
+stance = "counter"
+minutes = 100
+effort = 100

@@ -1,0 +1,7 @@
+key = "switch-split-wood"
+room = "switch-fuel-shed"
+name = "Splitting stove wood"
+line = "split dry boards down to stove length"
+stance = "bench"
+minutes = 100
+effort = 100

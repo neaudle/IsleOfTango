@@ -1,0 +1,16 @@
+key = "drift-line-house"
+name = "Line House"
+town = "driftbank"
+building = "drift-line-house"
+parent = "drift-sorting-shed"
+outdoor = false
+width = 15.0
+depth = 11.0
+portal = "door"
+private = true
+x = 21789.0
+y = 1100.0
+z = 0.0
+capacity = 2
+temperature = 19
+beds = [[0.0, -3.5]]

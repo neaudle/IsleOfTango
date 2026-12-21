@@ -1082,6 +1082,7 @@ fn main() {
                 (
                     goods::stock,
                     storage_scenes::groceries,
+                    storage_scenes::wood_bundles,
                     household_goods::stock,
                     keepsakes::show,
                     scene::show_rain_gear,

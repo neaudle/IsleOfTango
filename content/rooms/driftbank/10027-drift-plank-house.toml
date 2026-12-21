@@ -1,0 +1,16 @@
+key = "drift-plank-house"
+name = "Plank House"
+town = "driftbank"
+building = "drift-plank-house"
+parent = "drift-pantry"
+outdoor = false
+width = 18.0
+depth = 12.0
+portal = "door"
+private = true
+x = 21599.0
+y = 1119.0
+z = 0.0
+capacity = 2
+temperature = 19
+beds = [[0.0, -3.5]]

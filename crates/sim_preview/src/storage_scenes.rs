@@ -71,6 +71,56 @@ pub struct Grocery {
     item: usize,
 }
 
+#[derive(Clone, Copy)]
+enum WoodStock {
+    Driftwood(usize),
+    Fuel { container: usize, item: usize },
+}
+
+#[derive(Component)]
+pub struct WoodBundle {
+    stock: WoodStock,
+    slot: usize,
+}
+
+fn stage_wood(commands: &mut Commands, server: &AssetServer, data: &Content) {
+    let driftwood = data
+        .resources
+        .iter()
+        .position(|resource| resource.key == "sorted-driftwood");
+    let fuel = data
+        .containers
+        .iter()
+        .enumerate()
+        .find(|(_, container)| container.key == "switch-fuel-stand")
+        .zip(data.item_id("stove-wood"))
+        .map(|((container, _), item)| WoodStock::Fuel { container, item });
+    for (key, stock, slots) in [
+        ("drift-sorting-shed", driftwood.map(WoodStock::Driftwood), 3),
+        ("switch-fuel-shed", fuel, 4),
+    ] {
+        let Some((stock, room)) = stock.zip(data.rooms.iter().position(|room| room.key == key))
+        else {
+            continue;
+        };
+        let r = &data.rooms[room];
+        let q = facing(data, room);
+        // Leave the centre of the porch clear for the handoff.
+        let x = r.width as f32 * 0.5 - 3.;
+        for slot in 0..slots {
+            let offset = Vec3::new(x - slot as f32 * 1.6, 0.08, r.depth as f32 * 0.5 + 4.5);
+            commands.spawn((
+                SceneRoot(server.load("models/tango/goods/stove_wood.glb#Scene0")),
+                Transform::from_translation(center(r) + q * offset)
+                    .with_rotation(q)
+                    .with_scale(Vec3::splat(2.6)),
+                Visibility::Hidden,
+                WoodBundle { stock, slot },
+            ));
+        }
+    }
+}
+
 fn placements(
     data: &Content,
 ) -> impl Iterator<Item = (usize, usize, &'static str, Transform)> + '_ {
@@ -115,6 +165,7 @@ pub fn build(
     let tomato = meshes.add(Sphere::new(0.10));
     let tomato_skin = materials.add(Color::srgb(0.75, 0.10, 0.06));
     let data = &feed.data;
+    stage_wood(&mut commands, &server, data);
     for (container, room, path, transform) in placements(data) {
         let part = || Part {
             room,
@@ -191,6 +242,25 @@ pub fn groceries(feed: Res<Feed>, mut shown: Query<(&Grocery, &mut Visibility)>)
             .iter()
             .any(|&(c, i, n)| c == grocery.container && i == grocery.item && n > 0);
         vis.set_if_neq(if stocked {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+pub fn wood_bundles(feed: Res<Feed>, mut bundles: Query<(&WoodBundle, &mut Visibility)>) {
+    for (bundle, mut visibility) in &mut bundles {
+        let count = match bundle.stock {
+            WoodStock::Driftwood(resource) => feed.view.resources[resource].gathered.div_ceil(2),
+            WoodStock::Fuel { container, item } => feed
+                .view
+                .stores
+                .iter()
+                .find(|&&(c, i, _)| c == container && i == item)
+                .map_or(0, |&(_, _, count)| count),
+        };
+        visibility.set_if_neq(if bundle.slot < count {
             Visibility::Inherited
         } else {
             Visibility::Hidden

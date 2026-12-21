@@ -1,0 +1,11 @@
+key = "driftbank"
+name = "Driftbank"
+origin_x = 21700.0
+center = "drift-landing"
+gather = "drift-galley"
+visit = "bay"
+primary = "driftbank-main"
+backup = "driftbank-reserve"
+full_slots = 6
+trail = "drift-landing"
+shore = "drift-strand"

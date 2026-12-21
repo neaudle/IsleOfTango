@@ -1,0 +1,7 @@
+key = "switch-stove-wood"
+workplace = "switch-fuel-shed"
+inputs = [{ resource = "sorted-driftwood", kg = 2 }]
+output = "stove-wood"
+container = "switch-fuel-stand"
+stock_limit = 4
+count = 1

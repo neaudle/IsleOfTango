@@ -1,0 +1,8 @@
+key = "driftbank-main"
+name = "galley table"
+location = "drift-galley"
+meals = ["smoked-groundfish-roll", "kelp-pottage"]
+supply = 1
+tables = [[-3.0, -3.0]]
+slots = 6
+minutes = 20

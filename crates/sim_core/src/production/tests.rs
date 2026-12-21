@@ -1056,3 +1056,93 @@ fn relay_yard_drum_is_in_hand_until_it_reaches_the_cooperative() {
     }
     panic!("no complete drum delivery in the first six days");
 }
+
+#[test]
+fn switchback_fetches_driftbank_wood_for_the_fuel_shelf() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let d = &sim.s.data;
+    let source = room(d, "drift-sorting-shed");
+    let fuel_shed = room(d, "switch-fuel-shed");
+    let drift_landing = room(d, "drift-landing");
+    let switch_yard = room(d, "switch-yard");
+    let sela = d.people.iter().find(|p| p.name == "Sela Tarn").unwrap().id;
+    let oren = d.people.iter().find(|p| p.name == "Oren Plank").unwrap().id;
+    let wood = resource(&sim, "sorted-driftwood");
+    let fuel = d.item_id("stove-wood").unwrap();
+    let shelf = sim.shelf(fuel_shed).unwrap();
+    let route = d.route_for(sela, fuel_shed, source).unwrap();
+    for hub in [switch_yard, drift_landing] {
+        assert!(route.contains(&hub));
+        assert!(d.rooms[hub].trail.len() > 2, "expected a regional road");
+    }
+    assert_ne!(d.district(source), d.district(fuel_shed));
+    assert!(sim.material_request(sela).is_none(), "empty pickup stack");
+
+    let mut last = sim.s.stats.events;
+    let mut harvested = false;
+    let mut pickups = 0;
+    let mut deliveries = 0;
+    let mut batches = 0;
+    let mut checked_empty_stack = false;
+    for now in (5..=7 * 1440).step_by(5) {
+        sim.advance(now);
+        for event in sim.s.events.iter().filter(|event| event.id > last) {
+            match event.payload {
+                Payload::Harvest {
+                    resource: Some(id), ..
+                } if id == wood && event.actor == oren && event.room == source => {
+                    harvested = true;
+                }
+                Payload::Fetch {
+                    resource, from, to, ..
+                } if resource == wood
+                    && from == source
+                    && to == fuel_shed
+                    && event.actor == sela =>
+                {
+                    pickups += 1;
+                }
+                Payload::Deliver {
+                    resource, from, to, ..
+                } if resource == wood
+                    && from == source
+                    && to == fuel_shed
+                    && event.actor == sela =>
+                {
+                    deliveries += 1;
+                }
+                Payload::Craft {
+                    ref inputs,
+                    item,
+                    container,
+                    ..
+                } if event.actor == sela && item == fuel && container == shelf => {
+                    assert_eq!(inputs, &[(wood, 2)]);
+                    batches += 1;
+                }
+                _ => {}
+            }
+        }
+        last = sim.s.stats.events;
+
+        if !checked_empty_stack && sim.material_request(sela).is_some() {
+            let gathered = std::mem::take(&mut sim.s.resources[wood].gathered);
+            assert!(sim.material_request(sela).is_none());
+            sim.s.resources[wood].gathered = gathered;
+            checked_empty_stack = true;
+        }
+        if harvested && checked_empty_stack && deliveries >= 2 && batches >= 2 {
+            break;
+        }
+    }
+    assert!(harvested, "Oren never stocked the sorting shed");
+    assert!(checked_empty_stack, "Sela never had a feasible request");
+    assert!(
+        pickups >= 2 && deliveries >= 2,
+        "pickups {pickups}, deliveries {deliveries}"
+    );
+    assert!(
+        batches >= 2,
+        "only {batches} batches reached the fuel shelf"
+    );
+}

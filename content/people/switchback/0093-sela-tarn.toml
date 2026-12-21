@@ -1,0 +1,32 @@
+key = "sela-tarn"
+
+[identity]
+name = "Sela Tarn"
+age = 36
+body = "human"
+role = "stove wood splitter"
+
+[place]
+home = "switch-stone-house"
+job = "switch-fuel-shed"
+
+[personality]
+social = 46
+duty = 74
+community = 64
+trust = 12
+likes = "walks"
+dislikes = "wet kindling"
+
+[story]
+task = "split dry wood for the pantry shelf"
+goal = "keep the uphill kitchens in stove wood"
+history = "Worked the Bay quay before taking the fuel shed"
+memory = "Oren showed her how to spot a buried nail by the rust stain"
+
+[relations]
+friend = "oren-plank"
+
+[craft]
+skill = "salvage"
+hours = ["day", "day", "off"]

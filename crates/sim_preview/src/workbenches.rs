@@ -635,7 +635,7 @@ pub fn carry_loads(
                 CABLE,
                 Quat::from_rotation_z(FRAC_PI_2),
             ),
-            "driftwood" => (
+            "driftwood" | "sorted-driftwood" => (
                 meshes.add(Cuboid::new(1.35, 0.22, 0.28)),
                 0xa37854,
                 Quat::IDENTITY,

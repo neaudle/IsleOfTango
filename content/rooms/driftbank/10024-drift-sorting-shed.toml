@@ -1,0 +1,16 @@
+key = "drift-sorting-shed"
+name = "Driftwood sorting shed"
+town = "driftbank"
+building = "drift-sorting-shed"
+parent = "drift-landing"
+outdoor = false
+width = 39.0
+depth = 15.0
+portal = "door"
+private = false
+x = 21748.0
+y = 1112.0
+z = 0.0
+capacity = 18
+temperature = 19
+domain = "craft"

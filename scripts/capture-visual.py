@@ -212,6 +212,9 @@ SCENES = {
     "lamp-fog-control-chart": (42, 0, ["--capture-lamp-fog", "empty-cabinet", "--capture-chart"], "chart.png"),
     "lighthouse-wide": (42, 5100, ["--capture-settlement", "light", "wide"], "town.png"),
     "alder-cut": (42, 650, ["--capture-settlement", "alder-cut"], "town.png"),
+    "driftbank-switchback-chart": (42, 650, ["--capture-chart"], "chart.png"),
+    "driftbank-arrival": (42, 650, ["--capture-settlement", "driftbank"], "town.png"),
+    "switchback-arrival": (42, 780, ["--capture-settlement", "switchback"], "town.png"),
     # Kittiwake Island's own arrival shot: a low look across the water.
     "wash-water-shortage": (42, 0, ["--capture-wash-water", "shortage", "--capture-town", "17555", "9430", "205"], "town.png"),
     "wash-water-carrying": (42, 0, ["--capture-wash-water", "carrying", "--capture-town", "17500", "9400", "220"], "town.png"),

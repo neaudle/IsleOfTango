@@ -1,0 +1,15 @@
+key = "drift-galley"
+name = "Landing galley"
+town = "driftbank"
+building = "drift-galley"
+parent = "drift-landing"
+outdoor = false
+width = 22.0
+depth = 14.0
+portal = "door"
+private = false
+x = 21660.0
+y = 1101.0
+z = 0.0
+capacity = 18
+temperature = 19

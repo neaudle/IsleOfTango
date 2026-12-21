@@ -1,0 +1,12 @@
+key = "sorted-driftwood"
+name = "sorted driftwood"
+origin = "natural"
+site = "driftbank-strand"
+work = "drift-sorting-shed"
+destination = "drift-sorting-shed"
+kg = 48
+limit = 60
+renew = 4
+take = 2
+edible = false
+storage_capacity = 6

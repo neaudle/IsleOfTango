@@ -16,7 +16,8 @@ impl Role {
     pub fn of(d: &Content, room: Id) -> Self {
         match d.rooms[room].key.as_str() {
             "reach-workshop" | "bay-forge" | "bay-kelp-shed" | "kitt-boatshed"
-            | "kitt-smokehouse" | "kitt-wash-house" | "alder-grader-shed" => Self::Workshop,
+            | "kitt-smokehouse" | "kitt-wash-house" | "alder-grader-shed"
+            | "drift-sorting-shed" | "switch-fuel-shed" => Self::Workshop,
             "reach-cafe" | "reach-co-op-shop" | "reach-cooperative" | "bay-market"
             | "bay-bakery" | "light-store" | "kitt-store" | "alder-pantry" | "alder-kitchen" => {
                 Self::Shop
@@ -55,6 +56,7 @@ impl Role {
             }
             Self::Home if room.key == "alder-sill-house" => 42_f32,
             Self::Home => 35_f32,
+            Self::Workshop if room.key == "switch-fuel-shed" => 34.,
             Self::Workshop => 21.,
             _ => 25.,
         }

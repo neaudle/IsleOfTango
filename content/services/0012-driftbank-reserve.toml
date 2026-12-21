@@ -1,0 +1,8 @@
+key = "driftbank-reserve"
+name = "pantry lunch"
+location = "drift-pantry"
+meals = ["pantry-bread"]
+supply = 1
+tables = [[-3.0, -3.0]]
+slots = 6
+minutes = 20

@@ -1,0 +1,16 @@
+key = "switch-bank-house"
+name = "Bank Cottage"
+town = "switchback"
+building = "switch-bank-house"
+parent = "switch-kitchen"
+outdoor = false
+width = 17.0
+depth = 12.0
+portal = "door"
+private = true
+x = 20808.0
+y = -902.0
+z = 0.0
+capacity = 2
+temperature = 19
+beds = [[0.0, -3.5]]

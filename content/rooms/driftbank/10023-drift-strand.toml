@@ -1,0 +1,15 @@
+key = "drift-strand"
+name = "Driftbank strand"
+town = "driftbank"
+building = "outside"
+parent = "drift-landing"
+outdoor = true
+width = 45.0
+depth = 18.0
+portal = "path"
+private = false
+x = 21740.0
+y = 1220.0
+z = 0.0
+capacity = 18
+temperature = 11

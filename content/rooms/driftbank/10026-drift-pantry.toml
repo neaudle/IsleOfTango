@@ -1,0 +1,15 @@
+key = "drift-pantry"
+name = "Landing pantry"
+town = "driftbank"
+building = "drift-pantry"
+parent = "drift-galley"
+outdoor = false
+width = 16.0
+depth = 12.0
+portal = "door"
+private = false
+x = 21630.0
+y = 1109.0
+z = 0.0
+capacity = 18
+temperature = 19

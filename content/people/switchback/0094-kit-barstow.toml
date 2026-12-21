@@ -1,0 +1,32 @@
+key = "kit-barstow"
+
+[identity]
+name = "Kit Barstow"
+age = 58
+body = "human"
+role = "kitchen keeper"
+
+[place]
+home = "switch-bank-house"
+job = "switch-kitchen"
+
+[personality]
+social = 46
+duty = 74
+community = 64
+trust = 12
+likes = "gardening"
+dislikes = "wet kindling"
+
+[story]
+task = "put lunch on the kitchen table"
+goal = "give the wood carriers a place to warm up"
+history = "Took over the kitchen when the road crew left"
+memory = "Sela kept the stove lit through a week of fog"
+
+[relations]
+friend = "sela-tarn"
+
+[craft]
+skill = "broth"
+hours = ["day", "day", "off"]

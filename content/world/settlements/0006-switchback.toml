@@ -1,0 +1,10 @@
+key = "switchback"
+name = "Switchback"
+origin_x = 20850.0
+center = "switch-yard"
+gather = "switch-kitchen"
+visit = "bay"
+primary = "switchback-main"
+backup = "switchback-reserve"
+full_slots = 6
+trail = "switch-yard"

@@ -1,0 +1,16 @@
+key = "switch-stone-house"
+name = "Stone House"
+town = "switchback"
+building = "switch-stone-house"
+parent = "switch-yard"
+outdoor = false
+width = 16.0
+depth = 15.0
+portal = "door"
+private = true
+x = 20892.0
+y = -924.0
+z = 0.0
+capacity = 2
+temperature = 19
+beds = [[0.0, -3.5]]

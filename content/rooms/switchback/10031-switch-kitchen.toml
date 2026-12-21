@@ -1,0 +1,15 @@
+key = "switch-kitchen"
+name = "Switchback kitchen"
+town = "switchback"
+building = "switch-kitchen"
+parent = "switch-yard"
+outdoor = false
+width = 22.0
+depth = 18.0
+portal = "door"
+private = false
+x = 20808.0
+y = -940.0
+z = 0.0
+capacity = 18
+temperature = 19

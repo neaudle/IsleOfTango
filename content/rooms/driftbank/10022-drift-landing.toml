@@ -1,0 +1,15 @@
+key = "drift-landing"
+name = "Driftbank landing"
+town = "driftbank"
+building = "outside"
+parent = "bay-pier-walk"
+outdoor = true
+width = 28.0
+depth = 17.0
+portal = "trail"
+private = false
+x = 21700.0
+y = 1080.0
+z = 0.0
+capacity = 18
+temperature = 11
