@@ -3,6 +3,13 @@
 //! Bakery Inn, see a few places through their ordinary day and go home the
 //! same way. They have their own wake-ups and choices, but they are never
 //! residents: population, site and census figures leave them out.
+//!
+//! Residents notice them. The innkeeper and the shopkeepers greet a visitor
+//! in person (`tourist/welcomed`); a resident who met one tells others about
+//! them in ordinary conversation for a few days (`tourist/mentioned`); and a
+//! visitor who got on well with the resident they said goodbye to promises
+//! to come back, and later takes the boat over again to see them
+//! (`tourist/returned`), keeping the bonds and memories of the first stay.
 
 use super::*;
 
@@ -34,6 +41,17 @@ const PURSE: u64 = 12;
 const LINGER: Minute = 50;
 /// A visitor who has not reached the inn or the boat by then gives up the walk.
 const STRANDED: Minute = 8 * 60;
+/// How long a resident who met a visitor still brings them up in conversation.
+const MENTION_FOR: Minute = 3 * 1440;
+/// The most residents one resident tells about the same visitor.
+const TELL_AT_MOST: usize = 6;
+/// The bond a visitor needs with the resident they say goodbye to before
+/// they promise to come back: a welcome alone is not enough, a good talk is.
+const PROMISE_TRUST: i32 = 8;
+const PROMISE_FAMILIAR: u32 = 10;
+/// The soonest a visitor who promised comes back, and the most promises kept open.
+const RETURN_AFTER: Minute = 4 * 1440;
+const PROMISES: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Stage {
@@ -58,6 +76,32 @@ pub struct Trip {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seen: Vec<Id>,
     /// The latest event of the stay, so the log reads as one thread.
+    pub event: u64,
+    /// Residents who have already welcomed this visitor in person this stay.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greeted: Vec<Id>,
+    /// The resident a returning visitor came back to see.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub friend: Option<Id>,
+}
+
+/// The visitor a resident last met in person, so they can tell others.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Met {
+    pub visitor: Id,
+    pub event: u64,
+    pub at: Minute,
+    /// Who this resident has already told about the visitor.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub told: Vec<Id>,
+}
+
+/// A visitor who left on good terms with a resident and said they would be back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Promise {
+    pub visitor: Id,
+    pub friend: Id,
+    pub left: Minute,
     pub event: u64,
 }
 
@@ -101,11 +145,22 @@ pub struct Tourists {
     /// Visitors who have come and gone.
     #[serde(default)]
     pub(crate) departed: usize,
+    /// Per resident, the visitor they last met in person.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) met: BTreeMap<Id, Met>,
+    /// Visitors who said they would come back, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) promised: Vec<Promise>,
 }
 
 impl Tourists {
     pub fn is_empty(&self) -> bool {
-        self.trips.is_empty() && self.due.is_none() && self.refused.is_none() && self.departed == 0
+        self.trips.is_empty()
+            && self.due.is_none()
+            && self.refused.is_none()
+            && self.departed == 0
+            && self.met.is_empty()
+            && self.promised.is_empty()
     }
 }
 
@@ -135,6 +190,23 @@ impl State {
                 || resident_guest
             {
                 return Err("invalid or duplicate tourist bed".into());
+            }
+        }
+        let tourist = |i: Id| self.data.people.get(i).is_some_and(|p| p.is_tourist());
+        let resident = |i: Id| self.data.people.get(i).is_some_and(|p| !p.is_tourist());
+        for (&j, met) in &self.tourists.met {
+            if j >= agents || !resident(j) || !tourist(met.visitor) {
+                return Err("invalid visitor acquaintance".into());
+            }
+        }
+        for promise in &self.tourists.promised {
+            if !tourist(promise.visitor)
+                || !resident(promise.friend)
+                || self.tourists.trips.contains_key(&promise.visitor)
+                || promise.visitor >= agents
+                || promise.friend >= agents
+            {
+                return Err("invalid visitor promise".into());
             }
         }
         Ok(())
@@ -275,9 +347,138 @@ impl Sim {
             let Some((room, slot)) = self.available_inn_bed() else {
                 break;
             };
-            let id = self.add_tourist(harbor, room, slot, leave_at, n, first);
+            // A visitor who promised a resident they would come back takes
+            // the first place on the boat; anyone with them is family.
+            let id = match (n, self.take_promise()) {
+                (0, Some(promise)) => self.return_tourist(promise, harbor, room, slot, leave_at),
+                _ => self.add_tourist(harbor, room, slot, leave_at, n, first),
+            };
             first.get_or_insert(id);
         }
+    }
+
+    /// The oldest promise that is due: long enough ago, with the friend
+    /// still on the island and the visitor still away.
+    fn take_promise(&mut self) -> Option<Promise> {
+        let now = self.s.clock.now;
+        let k = self.s.tourists.promised.iter().position(|p| {
+            now >= p.left + RETURN_AFTER
+                && self
+                    .active_resident(p.friend)
+                    .is_some_and(|q| !q.is_tourist())
+                && !self.s.data.people[p.visitor].is_active()
+        })?;
+        Some(self.s.tourists.promised.remove(k))
+    }
+
+    /// The places a visitor means to see: two or three, starting where their
+    /// own interest lies, and the market always among them.
+    fn tourist_sights(&self, d: u64) -> Vec<Id> {
+        let mut sights: Vec<Id> = SIGHTS
+            .iter()
+            .filter_map(|key| self.s.data.rooms.iter().position(|r| r.key == *key))
+            .collect();
+        if !sights.is_empty() {
+            let len = sights.len();
+            sights.rotate_left((d / 13) as usize % len);
+            sights.truncate(2 + (d / 17 % 2) as usize);
+        }
+        if let Some(market) = self.s.data.rooms.iter().position(|r| r.key == "bay-market")
+            && !sights.contains(&market)
+        {
+            sights.push(market);
+        }
+        sights
+    }
+
+    /// Put a visitor on the harbour, a fresh day ahead of them. A new visitor
+    /// gets a new slot; a returning one keeps their bonds, memories and the
+    /// things they took home, so the island knows them again.
+    fn land_visitor(&mut self, id: Id, harbor: Id, n: usize, inventory: Vec<ItemStack>) {
+        let now = self.s.clock.now;
+        let mut agent = Self::opening_agent(
+            self.s.seed,
+            &self.s.data,
+            &self.s.data.people[id],
+            inventory,
+        );
+        agent.room = harbor;
+        agent.target = harbor;
+        agent.act = Wait;
+        agent.start = now;
+        agent.end = now + 2 + n as Minute;
+        agent.hunger = 120;
+        agent.money = PURSE;
+        if let Some(old) = self.agents.get_mut(id) {
+            let old = std::mem::replace(old, agent);
+            let a = self.edit(id);
+            a.bonds = old.bonds;
+            a.memories = old.memories;
+            a.observations = old.observations;
+            a.money = old.money.max(PURSE);
+        } else {
+            self.agents.push(agent);
+        }
+        self.s.clock.schedule(now + 2 + n as Minute, id);
+        self.present[harbor].insert(id);
+    }
+
+    /// A visitor who promised comes back on the boat to see their friend.
+    fn return_tourist(
+        &mut self,
+        promise: Promise,
+        harbor: Id,
+        room: Id,
+        slot: Id,
+        leave_at: Minute,
+    ) -> Id {
+        let now = self.s.clock.now;
+        let (id, friend) = (promise.visitor, promise.friend);
+        let inventory = self.get(id).inventory.clone();
+        let d = draw(self.s.seed ^ SALT as u64, id, now);
+        let sights = self.tourist_sights(d);
+        let friend_name = self.name(friend);
+        let p = &mut self.s.data.people[id];
+        p.inactive = false;
+        p.home = room;
+        p.job = room;
+        p.friend = friend;
+        p.goal = format!("See {friend_name} again");
+        p.history += &format!(" Came back to see {friend_name}.");
+        self.land_visitor(id, harbor, 0, inventory);
+        let detail = format!(
+            "{} came back over from the mainland to see {friend_name} again, as promised, and has bed {} in {} at the Bakery Inn.",
+            self.name(id),
+            slot + 1,
+            self.s.data.rooms[room].name,
+        );
+        let event = self.log(
+            id,
+            "tourist",
+            "returned",
+            Some(friend),
+            detail.clone(),
+            Payload::InnStay,
+            vec![promise.event],
+        );
+        self.remember(id, event, detail.clone());
+        self.remember(friend, event, detail);
+        self.s.tourists.trips.insert(
+            id,
+            Trip {
+                room,
+                slot,
+                arrived: now,
+                leave_at,
+                stage: Stage::Arriving,
+                sights,
+                seen: vec![],
+                event,
+                greeted: vec![],
+                friend: Some(friend),
+            },
+        );
+        id
     }
 
     fn add_tourist(
@@ -323,22 +524,7 @@ impl Sim {
         let body = bodies[(d / 11) as usize % bodies.len()];
         let desk = self.s.data.rooms.iter().position(|r| r.key == inn::DESK);
         let keeper = desk.and_then(|desk| self.s.data.specialty_proprietor(desk));
-        let mut sights: Vec<Id> = SIGHTS
-            .iter()
-            .filter_map(|key| self.s.data.rooms.iter().position(|r| r.key == *key))
-            .collect();
-        // Each visitor sees two or three of them, starting where their own
-        // interest lies; the market is always among them.
-        if !sights.is_empty() {
-            let len = sights.len();
-            sights.rotate_left((d / 13) as usize % len);
-            sights.truncate(2 + (d / 17 % 2) as usize);
-        }
-        if let Some(market) = self.s.data.rooms.iter().position(|r| r.key == "bay-market")
-            && !sights.contains(&market)
-        {
-            sights.push(market);
-        }
+        let sights = self.tourist_sights(d);
         let ferry_name = self.tourist_ferry().map_or_else(
             || "the ferry".to_string(),
             |(ferry, _)| self.s.data.rooms[ferry].name.clone(),
@@ -378,18 +564,8 @@ impl Sim {
             hours: [0; 3],
         };
         let inventory = vec![ItemStack::default(); self.s.data.items.len()];
-        let mut agent = Self::opening_agent(seed, &self.s.data, &person, inventory);
-        agent.room = harbor;
-        agent.target = harbor;
-        agent.act = Wait;
-        agent.start = now;
-        agent.end = now + 2 + n as Minute;
-        agent.hunger = 120;
-        agent.money = PURSE;
         self.s.data.people.push(person);
-        self.s.clock.schedule(agent.end, id);
-        self.agents.push(agent);
-        self.present[harbor].insert(id);
+        self.land_visitor(id, harbor, n, inventory);
         if let Some(j) = companion {
             let bond = Bond {
                 trust: 12,
@@ -432,6 +608,8 @@ impl Sim {
                 sights,
                 seen: vec![],
                 event,
+                greeted: vec![],
+                friend: None,
             },
         );
         id
@@ -453,6 +631,10 @@ impl Sim {
     /// A visitor's own turn: the walk to the inn, the places seen and the
     /// walk back to the boat. Everything else is their ordinary choice.
     pub(super) fn continue_tourist(&mut self, i: Id) -> bool {
+        if !self.s.tourists.trips.contains_key(&i) {
+            return false;
+        }
+        self.welcome_visitor(i);
         let Some(trip) = self.s.tourists.trips.get(&i).cloned() else {
             return false;
         };
@@ -553,6 +735,166 @@ impl Sim {
         }
     }
 
+    /// Whoever keeps the place a visitor has walked into, or the friend they
+    /// came back for, says hello in person: the innkeeper at check-in, a
+    /// shopkeeper behind their own counter. Each greets a visitor once a stay.
+    /// The keeper carries the meeting off as something to tell people about.
+    fn welcome_visitor(&mut self, i: Id) {
+        let Some(trip) = self.s.tourists.trips.get(&i).cloned() else {
+            return;
+        };
+        if trip.stage == Stage::Leaving {
+            return;
+        }
+        let here = self.get(i).room;
+        let desk = self.s.data.rooms.iter().position(|r| r.key == inn::DESK);
+        let at_inn = here == trip.room || Some(here) == desk;
+        let keeper = self.s.data.specialty_proprietor(here).or_else(|| {
+            at_inn
+                .then(|| desk.and_then(|d| self.s.data.specialty_proprietor(d)))
+                .flatten()
+        });
+        let near = |sim: &Self, k: Id| {
+            let room = sim.get(k).room;
+            room == here || (at_inn && Some(room) == desk)
+        };
+        let host = trip
+            .friend
+            .filter(|&f| self.get(f).room == here)
+            .into_iter()
+            .chain(keeper.filter(|&k| near(self, k)))
+            .find(|&k| {
+                !trip.greeted.contains(&k)
+                    && self
+                        .active_resident(k)
+                        .is_some_and(|p| !p.is_tourist() && p.machine.is_none())
+                    && !matches!(self.get(k).act, Sleep | Travel)
+            });
+        let Some(k) = host else {
+            return;
+        };
+        let place = &self.s.data.rooms[here].name;
+        let next = trip
+            .sights
+            .iter()
+            .find(|&&r| !trip.seen.contains(&r) && r != here)
+            .map(|&r| self.s.data.rooms[r].name.clone());
+        let detail = if trip.friend == Some(k) {
+            format!(
+                "{} was glad to see {} back on the island and stopped to catch up at {place}.",
+                self.name(k),
+                self.name(i)
+            )
+        } else if at_inn {
+            let tip = next.map_or(String::new(), |n| format!(" and told them not to miss {n}"));
+            format!(
+                "{} welcomed {}, a visitor from the mainland, to the Bakery Inn{tip}.",
+                self.name(k),
+                self.name(i)
+            )
+        } else {
+            format!(
+                "{} greeted {}, a visitor from the mainland, at {place} and asked how they were finding Lantern Bay.",
+                self.name(k),
+                self.name(i)
+            )
+        };
+        let event = self.log(
+            k,
+            "tourist",
+            "welcomed",
+            Some(i),
+            detail.clone(),
+            Payload::InnStay,
+            vec![trip.event],
+        );
+        for (x, y) in [(k, i), (i, k)] {
+            let bond = self.edit(x).bonds.entry(y).or_default();
+            bond.trust = (bond.trust + 2).min(40);
+            bond.familiar += 3;
+            bond.cause = event;
+        }
+        self.remember(k, event, detail.clone());
+        self.remember(i, event, detail);
+        let now = self.s.clock.now;
+        self.s.tourists.met.insert(
+            k,
+            Met {
+                visitor: i,
+                event,
+                at: now,
+                told: vec![],
+            },
+        );
+        if let Some(t) = self.s.tourists.trips.get_mut(&i) {
+            t.greeted.push(k);
+            t.event = event;
+        }
+    }
+
+    /// In an ordinary conversation, a resident who met a visitor lately tells
+    /// the other about them: who they were, and whether they are still at the
+    /// inn or have gone home. Only first-hand meetings are passed on, once to
+    /// each listener.
+    pub(super) fn mention_visitor(&mut self, i: Id, j: Id, conversation: u64) {
+        if self.s.tourists.met.is_empty() {
+            return;
+        }
+        let now = self.s.clock.now;
+        for (teller, listener) in [(i, j), (j, i)] {
+            let Some(met) = self.s.tourists.met.get(&teller) else {
+                continue;
+            };
+            let resident = |x: Id| !self.s.data.people[x].is_tourist();
+            if now > met.at + MENTION_FOR
+                || met.told.len() >= TELL_AT_MOST
+                || met.told.contains(&listener)
+                || listener == met.visitor
+                || !resident(teller)
+                || !resident(listener)
+                || self
+                    .s
+                    .tourists
+                    .met
+                    .get(&listener)
+                    .is_some_and(|m| m.visitor == met.visitor)
+            {
+                continue;
+            }
+            let (visitor, source) = (met.visitor, met.event);
+            let whereabouts = match self.s.tourists.trips.get(&visitor) {
+                Some(trip) => match trip.seen.last() {
+                    Some(&r) => format!(
+                        "staying at the Bakery Inn, who had been out to {}",
+                        self.s.data.rooms[r].name
+                    ),
+                    None => "staying at the Bakery Inn".to_string(),
+                },
+                None => "who has since gone home on the boat".to_string(),
+            };
+            let note = format!(
+                "{} told {} about {}, a visitor from the mainland {whereabouts}.",
+                self.name(teller),
+                self.name(listener),
+                self.name(visitor)
+            );
+            let event = self.log(
+                teller,
+                "tourist",
+                "mentioned",
+                Some(listener),
+                note.clone(),
+                Payload::InnStay,
+                vec![source, conversation],
+            );
+            self.remember(listener, event, note);
+            if let Some(m) = self.s.tourists.met.get_mut(&teller) {
+                m.told.push(listener);
+            }
+            break;
+        }
+    }
+
     /// A small thing from an open shop, if the purse runs to it.
     fn buy_keepsake(&mut self, i: Id, room: Id, parent: u64) {
         let Some(shelf) = self.shelf(room) else {
@@ -642,8 +984,18 @@ impl Sim {
         if !seen.is_empty() {
             detail += &format!(" after seeing {}", seen.join(", "));
         }
+        // A visitor who got on well with that resident means to come back.
+        let promise = friend.filter(|&j| {
+            self.get(i)
+                .bonds
+                .get(&j)
+                .is_some_and(|b| b.trust >= PROMISE_TRUST && b.familiar >= PROMISE_FAMILIAR)
+        });
         if let Some(j) = friend {
             detail += &format!(", and said goodbye to {}", self.name(j));
+        }
+        if promise.is_some() {
+            detail += ", promising to come back";
         }
         detail.push('.');
         let event = self.log(
@@ -657,6 +1009,19 @@ impl Sim {
         );
         if let Some(j) = friend {
             self.remember(j, event, detail);
+        }
+        if let Some(j) = promise {
+            let promised = &mut self.s.tourists.promised;
+            promised.retain(|p| p.visitor != i);
+            if promised.len() >= PROMISES {
+                promised.remove(0);
+            }
+            promised.push(Promise {
+                visitor: i,
+                friend: j,
+                left: self.s.clock.now,
+                event,
+            });
         }
         self.present[here].remove(&i);
         let a = self.edit(i);
@@ -796,5 +1161,97 @@ mod tests {
         // The archived visitor is no longer scheduled, and a save restores.
         let (state, agents) = sim.snapshot();
         Sim::restore(state, agents).expect("a departure survives a save");
+    }
+
+    #[test]
+    fn a_visitor_who_got_on_well_comes_back_to_see_their_friend() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let visitor = landing(&mut sim);
+        let (_, harbor) = sim.tourist_ferry().unwrap();
+        let friend = sim
+            .s
+            .data
+            .active_residents()
+            .find(|p| !p.is_tourist() && p.machine.is_none())
+            .map(|p| p.id)
+            .unwrap();
+        sim.edit(visitor).bonds.insert(
+            friend,
+            Bond {
+                trust: PROMISE_TRUST,
+                familiar: PROMISE_FAMILIAR + 5,
+                ..Default::default()
+            },
+        );
+        let mut trip = sim.tourist_trip(visitor).unwrap().clone();
+        trip.stage = Stage::Leaving;
+        sim.s.tourists.trips.insert(visitor, trip);
+        // The real loop has already taken this turn off the clock.
+        let end = sim.get(visitor).end;
+        assert!(sim.s.clock.queue.remove(&(end, visitor)));
+        assert!(sim.continue_tourist(visitor));
+        let promise = sim.s.tourists.promised.last().cloned().expect("a promise");
+        assert_eq!((promise.visitor, promise.friend), (visitor, friend));
+        assert!(
+            sim.get(friend)
+                .memories
+                .iter()
+                .any(|(e, note)| *e == promise.event && note.contains("promising to come back"))
+        );
+        // Too soon, nobody comes. When the wait is over the same person does.
+        assert!(sim.take_promise().is_none());
+        let promise = sim.s.tourists.promised.remove(0);
+        let (room, slot) = sim.available_inn_bed().unwrap();
+        let now = sim.s.clock.now;
+        let back = sim.return_tourist(promise, harbor, room, slot, now + 1440);
+        assert_eq!(back, visitor);
+        assert!(sim.s.data.people[visitor].is_active());
+        assert_eq!(sim.tourist_trip(visitor).unwrap().friend, Some(friend));
+        assert!(
+            sim.get(visitor).bonds.contains_key(&friend),
+            "they know each other"
+        );
+        let (state, agents) = sim.snapshot();
+        Sim::restore(state, agents).expect("a return survives a save");
+    }
+
+    /// The acceptance run: an ordinary island over a few days, with no forced
+    /// visitor. Somebody who keeps a place greets a visitor, and some
+    /// resident remembers a named visitor for more than the goodbye. The
+    /// event ring and memories are bounded, so each day is checked as it ends.
+    #[test]
+    fn residents_notice_visitors_in_an_ordinary_run() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (mut welcomed, mut noticed) = (false, false);
+        for day in 1..=12 {
+            sim.advance(day * 1440);
+            let tourist = |i: Id| sim.s.data.people.get(i).is_some_and(|p| p.is_tourist());
+            welcomed |= sim.s.events.iter().any(|e| {
+                e.system == "tourist"
+                    && e.kind == "welcomed"
+                    && !tourist(e.actor)
+                    && e.peer.is_some_and(tourist)
+            });
+            let visitors: Vec<&str> = sim
+                .s
+                .data
+                .people
+                .iter()
+                .filter(|p| p.is_tourist())
+                .map(|p| p.name.as_str())
+                .collect();
+            noticed |= (0..sim.agents.len())
+                .filter(|&i| !tourist(i))
+                .flat_map(|i| sim.get(i).memories.iter())
+                .any(|(_, note)| {
+                    !note.contains("took the boat home")
+                        && visitors.iter().any(|v| note.contains(v))
+                });
+            if welcomed && noticed {
+                break;
+            }
+        }
+        assert!(welcomed, "a resident welcomed a visitor");
+        assert!(noticed, "a resident remembers a visitor by name");
     }
 }

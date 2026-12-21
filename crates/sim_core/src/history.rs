@@ -150,6 +150,8 @@ impl Mark {
             (_, "find") => Mark::Find,
             (_, "tale") => Mark::Tale,
             ("social", "care" | "share" | "accepted") => Mark::Kindness,
+            // A resident going out of their way to welcome a visitor.
+            ("tourist", "welcomed") => Mark::Kindness,
             _ => match e.outcome {
                 Outcome::Fine => return None,
                 Outcome::Refused => Mark::Refusal,
