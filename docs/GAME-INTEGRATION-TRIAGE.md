@@ -1,5 +1,36 @@
 # Game integration triage
 
+## Month checks after `fe2f7f7`
+
+No batch has measured hunger since `4d93c3e` (Reach peak hunger 578, 179
+unmet meals; resident 2 had 146 hungry completions in `tests::month`).
+
+- At `45a7706`, `tests::month` passed. The doctor month stopped earlier,
+  at the stall bound (96 episodes against at most 60), so its hunger was
+  never read. The week fixture failed the same way (25 against 20). The
+  first findings were one Reach resident, "Wait in room 118 for 360
+  minutes", repeating every 360 minutes for two days.
+- That pattern comes from the scheduled flights in `34651df`, the only
+  change between the green-stall `4d93c3e` and `45a7706` that holds a
+  resident in one Wait. A traveler away on the mainland is kept as a
+  series of four-hour Waits at Old Airstrip (`air_away_turn`). The
+  doctor's sample does not change between those Waits, so each day away
+  counted as about four stalls. The doctor now skips stall counting while
+  `air_trip(i)` is `TripStage::Away`, because that resident is off the
+  island. Every bound is unchanged.
+- At `4e26e74`, every doctor test stopped in bootstrap with "unassigned
+  meal service" (the beer hall). `c21b865` fixed this before the current
+  head.
+- The doctor month now prints `report.needs` and `report.anomalies`
+  before its first assertion. Any failure therefore still reports both
+  Reach hunger figures.
+
+Pending on the pushed commit: the doctor week and month and
+`tests::month`. If Reach hunger is still above the bounds, run
+`cargo run --release -p sim_cli --example hunger -- 42 30 15` and again with `42 30 91`
+(the village roster). Compare the first long episodes with `45a7706`,
+where `tests::month` was green.
+
 ## Remaining checks after `4d93c3e83c17`
 
 The completed integration batch at `4d93c3e83c17` cleared night porch

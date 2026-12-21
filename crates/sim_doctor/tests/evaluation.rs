@@ -84,6 +84,10 @@ fn a_month_of_autonomous_simulation_stays_inside_its_measured_bounds() {
     // These bounds are the measured seed-42 month, so a kernel change that makes the
     // world worse in any of those three ways fails here.
     let report = evaluate(&Config::new(42, VILLAGE, 30 * 1440)).unwrap();
+    // Printed before any assertion so an earlier failure (stalls, reversals)
+    // cannot hide the hunger figures that triage compares between commits.
+    eprintln!("month needs: {:?}", report.needs);
+    eprintln!("month anomalies: {:?}", report.anomalies);
     assert_eq!(report.minutes, 30 * 1440);
     assert!(report.completions > 90_000, "the month is not busy");
     assert_eq!(report.dropped_events, 0, "the sample grid lost events");
