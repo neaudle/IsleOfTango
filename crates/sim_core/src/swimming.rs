@@ -6,6 +6,9 @@ pub const OFFER: &str = "shore swimming";
 const OUT: Minute = 12;
 const BACK: Minute = 12;
 const RESCUE: Minute = 8;
+/// Longest swim from the dry bank, in metres. The Reach shore is a gentle
+/// beach: deep water lies 30 to 40 m beyond ground that stays dry at high tide.
+pub const SWIM_REACH: f64 = 45.;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct SwimSpot {
@@ -45,49 +48,76 @@ impl SwimPhase {
 
 pub(super) fn venue(seed: u64, data: &Content, nurse: Option<Id>) -> Option<(Id, SwimSpot)> {
     nurse?;
+    let (room, columns) = survey(seed, data)?;
+    columns
+        .into_iter()
+        .find_map(|c| c.ok())
+        .map(|spot| (room, spot))
+}
+
+/// Shore columns south of the harbor, in order of preference: east of the
+/// pier first, then west beyond the working floats. Each is a usable swim or
+/// the reason it is not, so a failed survey says what the coast is like.
+fn survey(seed: u64, data: &Content) -> Option<(Id, Vec<Result<SwimSpot, String>>)> {
     let room = data
         .rooms
         .iter()
         .position(|r| r.key == "reach-harbor" && r.outdoor)?;
     let r = &data.rooms[room];
     let ground = Ground::new(seed, data);
+    let east = (0..=12).map(|k| 24. + 8. * f64::from(k));
+    let west = (0..=9).map(|k| -48. - 8. * f64::from(k));
+    let columns = east
+        .chain(west)
+        .map(|dx| column(&ground, r.x + dx, r.y))
+        .collect();
+    Some((room, columns))
+}
+
+/// A straight swim south from the harbor's dry bank. It stays within reach of
+/// that bank even at the ends of the tidal range.
+fn column(ground: &Ground, x: f64, start: f64) -> Result<SwimSpot, String> {
     let level = geography::ground::SEA_LEVEL;
-    // East of the pier and west-side working floats. The swim stays within
-    // reach of the dry bank even at the ends of the tidal range.
-    for x in [r.x + 24., r.x + 32., r.x + 40.] {
-        let height = |y| ground.height(x, y);
-        let Some(y) = (0..=400)
-            .map(|m| r.y + f64::from(m))
-            .find(|&y| height(y) < level - 1.5)
-        else {
-            continue;
-        };
-        let water = y + 5.;
-        let Some(exit) = (1..=22)
-            .map(|m| y - f64::from(m))
-            .find(|&y| height(y) >= level + 0.9)
-        else {
-            continue;
-        };
-        if exit < r.y
-            || (0..=((exit - r.y) as i32)).any(|m| height(r.y + f64::from(m)) < level + 0.8)
-            || (0..=((water - exit) as i32)).any(|m| {
-                let y = exit + f64::from(m);
-                (height(y + 1.) - height(y)).abs() > 0.55
-            })
-            || height(water) >= level - 1.1
-        {
-            continue;
-        }
-        return Some((
-            room,
-            SwimSpot {
-                exit: [x, exit, height(exit)],
-                water: [x, water, level],
-            },
+    let height = |y| ground.height(x, y);
+    let at = |y: f64| format!("x {x:.0}: {:.1} m at y {y:.0}", height(y));
+    let y = (0..=400)
+        .map(|m| start + f64::from(m))
+        .find(|&y| height(y) < level - 1.5)
+        .ok_or_else(|| format!("x {x:.0}: no water within 400 m"))?;
+    let water = y + 5.;
+    let exit = (1..=(SWIM_REACH - 5.) as i32)
+        .map(|m| y - f64::from(m))
+        .find(|&y| height(y) >= level + 0.9)
+        .ok_or_else(|| {
+            format!(
+                "no dry bank within reach of deep water; {}",
+                at(water - SWIM_REACH)
+            )
+        })?;
+    if exit < start {
+        return Err(format!("x {x:.0}: bank lies north of the harbor"));
+    }
+    if let Some(m) =
+        (0..=((exit - start) as i32)).find(|&m| height(start + f64::from(m)) < level + 0.8)
+    {
+        return Err(format!(
+            "wet ground on the walk to the bank; {}",
+            at(start + f64::from(m))
         ));
     }
-    None
+    if let Some(m) = (0..=((water - exit) as i32)).find(|&m| {
+        let y = exit + f64::from(m);
+        (height(y + 1.) - height(y)).abs() > 0.55
+    }) {
+        return Err(format!("steep shore; {}", at(exit + f64::from(m))));
+    }
+    if height(water) >= level - 1.1 {
+        return Err(format!("swim ends in shallows; {}", at(water)));
+    }
+    Ok(SwimSpot {
+        exit: [x, exit, height(exit)],
+        water: [x, water, level],
+    })
 }
 
 impl Sim {
@@ -283,11 +313,15 @@ mod tests {
     #[test]
     fn reach_harbor_swim_has_a_dry_exit() {
         let sim = Sim::new(42, VILLAGE);
-        let (room, site) = sim.swim_venue.expect("Reach Harbor has a swimming exit");
+        let Some((room, site)) = sim.swim_venue else {
+            let (_, columns) = survey(42, &sim.s.data).expect("Reach Harbor is outdoors");
+            let reasons: Vec<_> = columns.into_iter().filter_map(|c| c.err()).collect();
+            panic!("Reach Harbor has no swimming exit: {reasons:#?}");
+        };
         assert_eq!(sim.s.data.rooms[room].key, "reach-harbor");
         assert!(site.exit[2] >= geography::ground::SEA_LEVEL + 0.8);
         let ground = Ground::new(42, &sim.s.data);
         assert!(ground.height(site.water[0], site.water[1]) < geography::ground::SEA_LEVEL - 1.);
-        assert!((site.water[1] - site.exit[1]) <= 27.);
+        assert!((site.water[1] - site.exit[1]) <= SWIM_REACH);
     }
 }
