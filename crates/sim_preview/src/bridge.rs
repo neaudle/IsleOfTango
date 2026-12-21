@@ -117,6 +117,7 @@ pub struct Frame {
     pub(crate) construction: Option<sim_core::ConstructionView>,
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
     pub(crate) island_life: island_life::IslandLife,
+    pub cold_stores: Vec<Option<Vec<String>>>,
     pub reach_power: sim_core::power::Grid,
     pub wastewater: sim_core::wastewater::Branch,
     pub field_game: Option<sim_core::field_game::FieldGame>,
@@ -812,6 +813,47 @@ impl Frame {
             beds: crate::hydroponics::BedFrame::read(s),
             island_life,
             service_availability,
+            cold_stores: s
+                .state()
+                .data
+                .rooms
+                .iter()
+                .enumerate()
+                .map(|(room, place)| {
+                    if !s.has_cold_store(room) {
+                        return None;
+                    }
+                    if place.key == sim_core::power::CAFE {
+                        let counter = s
+                            .state()
+                            .data
+                            .objects
+                            .iter()
+                            .position(|o| o.key == "reach-main")?;
+                        return Some(vec![format!(
+                            "{} café portions left",
+                            s.state().stock[counter]
+                        )]);
+                    }
+                    let larder = s.larder(room)?;
+                    Some(
+                        s.state()
+                            .data
+                            .items
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(item, good)| {
+                                s.shelf_life(item)?;
+                                let fresh = s.fresh_in(larder, item);
+                                let spoiled = s.spoiled_in(larder, item);
+                                (fresh + spoiled > 0).then(|| {
+                                    format!("{} · {fresh} usable, {spoiled} spoiled", good.name)
+                                })
+                            })
+                            .collect(),
+                    )
+                })
+                .collect(),
             reach_power: s.state().power.clone(),
             wastewater: s.state().wastewater.clone(),
             field_game: s.field_game(),

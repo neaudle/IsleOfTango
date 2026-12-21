@@ -16,6 +16,7 @@ pub enum Glow {
     /// A public step lit after dark. A grid-fed room's step needs its feeder.
     PublicEntry(Option<usize>),
     GridPilot(Option<usize>),
+    FridgePilot(bool),
 }
 
 #[derive(Component)]
@@ -222,6 +223,7 @@ pub fn shine(
                 || f.reach_power.supply() > 0,
                 |j| f.reach_power.room_powered(&feed.data.rooms[j].key),
             ),
+            Glow::FridgePilot(cafe) => f.reach_power.cold_store(*cafe).0 != "unpowered",
             Glow::PublicEntry(room) => {
                 dark && room.is_none_or(|j| f.reach_power.room_powered(&feed.data.rooms[j].key))
             }

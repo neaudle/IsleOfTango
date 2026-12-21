@@ -1212,6 +1212,29 @@ pub fn panel(
         let p = center(r);
         let Some(c) = project(p) else { continue };
         if v.span < 180.
+            && f.cold_stores[j].is_some()
+            && let Some(at) = project(crate::power::fridge(&feed, j) + Vec3::Y * 4.)
+        {
+            let cafe = r.key == sim_core::power::CAFE;
+            let (supply, cold) = f.reach_power.cold_store(cafe);
+            if cafe || supply == "unpowered" {
+                let status = match (supply, cold) {
+                    ("unpowered", true) => "holding cold",
+                    ("unpowered", false) => "warm",
+                    ("priority generator circuit", true) => "on backup",
+                    (_, true) => "cold",
+                    (_, false) => "cooling",
+                };
+                let appliance = if cafe { "Cold store" } else { "Fridge" };
+                label(
+                    &painter,
+                    at,
+                    &format!("{appliance} · {status}"),
+                    if supply == "unpowered" { GOLD } else { MINT },
+                );
+            }
+        }
+        if v.span < 180.
             && sim_core::power::dependent_room(&r.key)
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
@@ -2263,6 +2286,18 @@ if let Some(j)=room{
 let r=&d.rooms[j];ui.heading(&r.name);
 watch_toggle(ui, watch, finder::Target::Place(j));
 place_service(ui, feed, j);
+if let Some(stock) = &f.cold_stores[j] {
+    let cafe = r.key == sim_core::power::CAFE;
+    let (supply, cold) = f.reach_power.cold_store(cafe);
+    let temperature = if cold { "cold" } else { "warm" };
+    ui.label(format!("{} · {temperature} · {supply}", if cafe { "Cold store" } else { "Fridge" }));
+    if stock.is_empty() {
+        ui.label("No perishable stock");
+    }
+    for line in stock {
+        ui.label(line);
+    }
+}
 feeder_record(ui, v, feed, watch, j);
 place_account(ui, feed, j, v.selected);
 observer::island_life::inspector(ui, watch, feed, v, finder::Target::Place(j));

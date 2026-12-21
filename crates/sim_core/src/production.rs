@@ -53,6 +53,7 @@ impl Sim {
                 // only routed harvests replenish it. Discard two-dawn leftovers.
                 self.s.stock[k] = self.s.stock[k].saturating_sub(self.s.reach_aged);
                 self.s.reach_aged = self.s.stock[k];
+                self.s.power.cafe_warm_age = 0;
             } else if object.key == "bay-main" {
                 // Bay bakers use the harvest already delivered to this counter.
                 // Keep a day's worth of leftovers at most.

@@ -335,6 +335,7 @@ impl Sim {
                     .min(self.field_deadline())
                     .min(self.range_deadline()),
             );
+            self.settle_refrigeration(previous);
             if self.s.clock.now == air_tick {
                 self.run_air_service();
             }

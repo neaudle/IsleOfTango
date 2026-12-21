@@ -30,6 +30,8 @@ pub struct Lot {
     pub item: Id,
     pub made: Minute,
     pub count: usize,
+    #[serde(default)]
+    warm_age: Minute,
 }
 
 /// What a home's larder holds by freshness, for inspectors and News.
@@ -45,7 +47,29 @@ pub struct LarderFreshness {
     pub oldest: Option<(Id, Minute)>,
 }
 
+impl Lot {
+    fn age(self, now: Minute) -> Minute {
+        now.saturating_sub(self.made) + self.warm_age
+    }
+}
+
 impl Sim {
+    pub(super) fn warm_reach_lots(&mut self, minutes: Minute) {
+        for (&container, lots) in &mut self.s.larder_lots {
+            let room = self.s.data.containers[container].room;
+            if room.is_some_and(|room| self.s.data.rooms[room].town == "reach") {
+                for lot in lots {
+                    lot.warm_age += 3 * minutes;
+                }
+            }
+        }
+    }
+
+    pub fn has_cold_store(&self, room: Id) -> bool {
+        let place = &self.s.data.rooms[room];
+        place.key == power::CAFE || (place.town == "reach" && self.larder(room).is_some())
+    }
+
     /// How long a good keeps in a home larder; `None` for what keeps.
     pub fn shelf_life(&self, item: Id) -> Option<Minute> {
         let item = self.s.data.items.get(item)?;
@@ -113,13 +137,14 @@ impl Sim {
                     item,
                     made: at,
                     count: have - held,
+                    warm_age: 0,
                 });
             } else if have < held {
                 let mut gone = held - have;
                 // Safe batches oldest first, then whatever had already turned.
                 let mut order: Vec<usize> =
                     (0..lots.len()).filter(|&n| lots[n].item == item).collect();
-                order.sort_by_key(|&n| (lots[n].made + life <= at, lots[n].made));
+                order.sort_by_key(|&n| (lots[n].age(at) >= life, lots[n].made));
                 for n in order {
                     let take = lots[n].count.min(gone);
                     lots[n].count -= take;
@@ -168,7 +193,7 @@ impl Sim {
         let now = self.s.clock.now;
         let spoiled: usize = lots
             .iter()
-            .filter(|l| l.item == item && l.made + life <= now)
+            .filter(|l| l.item == item && l.age(now) >= life)
             .map(|l| l.count)
             .sum();
         spoiled.min(self.s.container_inventory[container][item].count)
@@ -189,8 +214,8 @@ impl Sim {
             .larder_lots
             .get(&container)?
             .iter()
-            .filter(|l| l.item == item && l.made + life > now)
-            .map(|l| now - l.made)
+            .filter(|l| l.item == item && l.age(now) < life)
+            .map(|l| l.age(now))
             .max()
     }
 
@@ -252,7 +277,7 @@ impl Sim {
             let life = self.shelf_life(item).unwrap_or(MEAL_LIFE);
             self.s.container_inventory[l][item].count -= n;
             if let Some(lots) = self.s.larder_lots.get_mut(&l) {
-                lots.retain(|lot| lot.item != item || lot.made + life > now);
+                lots.retain(|lot| lot.item != item || lot.age(now) < life);
             }
             let name = self.s.data.items[item].name.to_lowercase();
             let what = if self.s.data.items[item].category == "meal" {

@@ -113,9 +113,10 @@ impl Sim {
             .into_iter()
             .flatten()
         {
-            let have = self.s.container_inventory[c][item].count.min(count);
+            let have = self.fresh_in(c, item).min(count);
             self.s.container_inventory[c][item].count -= have;
             count -= have;
+            self.sync_lots(c, self.s.clock.now);
         }
         true
     }

@@ -134,11 +134,14 @@ impl Sim {
                 && !own_larder
                 && self.personal_item_count(i) >= self.carried_capacity(i))
             || self.get(i).inventory[item].count >= self.s.data.items[item].stack
-            || self.s.container_inventory[container][item].count == 0
+            || self.fresh_in(container, item) == 0
         {
             return false;
         }
         self.s.container_inventory[container][item].count -= 1;
+        if own_larder {
+            self.sync_lots(container, self.s.clock.now);
+        }
         self.agents[i].inventory[item].count += 1;
         self.s.stats.item_taken += 1;
         self.log(

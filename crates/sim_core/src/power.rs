@@ -8,18 +8,27 @@ use super::*;
 
 pub const SITE: &str = "reach-relay-yard";
 pub const NAME: &str = "Relay Yard Generator";
-const CAFE: &str = "reach-cafe";
+pub const CAFE: &str = "reach-cafe";
 pub const WORKSHOP: &str = "reach-workshop";
 pub const FEEDERS: [(&str, u64); 2] = [(CAFE, 1), (WORKSHOP, 2)];
 const CAPACITY: u64 = 3;
 const DELIVERY: Minute = 6 * 60;
 const TANK: u64 = 870 * CAPACITY;
+const INSULATION: Minute = 45;
+const ROOM_WARMTH: Minute = 60;
+const CAFE_WARM_LIFE: Minute = 120;
 const RANGE: &str = "reach-cafe-range";
 const LATHE: &str = "reach-workshop-lathe";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grid {
     fuel: u64,
+    #[serde(default)]
+    cafe_warmth: Minute,
+    #[serde(default)]
+    home_warmth: Minute,
+    #[serde(default)]
+    pub(super) cafe_warm_age: Minute,
     #[serde(default)]
     repair: repair::FeederRepair,
     #[serde(default = "repair::ordinary_fault_minute")]
@@ -30,6 +39,9 @@ impl Default for Grid {
     fn default() -> Self {
         Self {
             fuel: TANK,
+            cafe_warmth: 0,
+            home_warmth: 0,
+            cafe_warm_age: 0,
             repair: Default::default(),
             fault_at: repair::ordinary_fault_minute(),
         }
@@ -37,6 +49,22 @@ impl Default for Grid {
 }
 
 impl Grid {
+    pub fn cold_store(&self, cafe: bool) -> (&'static str, bool) {
+        let (feeder, warmth) = if cafe {
+            (CAFE, self.cafe_warmth)
+        } else {
+            (WORKSHOP, self.home_warmth)
+        };
+        let supply = if !self.room_powered(feeder) {
+            "unpowered"
+        } else if cafe && self.workshop_isolated() {
+            "priority generator circuit"
+        } else {
+            "Relay Yard Generator"
+        };
+        (supply, warmth < INSULATION)
+    }
+
     pub fn demand(&self) -> u64 {
         FEEDERS.iter().map(|(_, load)| load).sum()
     }
@@ -100,7 +128,46 @@ fn duty_feeder(key: &str) -> Option<&'static str> {
     }
 }
 
+// Return minutes spent warm during the interval. Cooling also takes time.
+fn settle_temperature(warmth: &mut Minute, powered: bool, elapsed: Minute) -> Minute {
+    let until_warm = INSULATION.saturating_sub(*warmth);
+    if powered {
+        let warm = elapsed.min((*warmth + 1).saturating_sub(INSULATION));
+        *warmth = warmth.saturating_sub(elapsed);
+        warm
+    } else {
+        *warmth = (*warmth + elapsed).min(ROOM_WARMTH);
+        elapsed.saturating_sub(until_warm)
+    }
+}
+
 impl Sim {
+    pub(super) fn settle_refrigeration(&mut self, previous: Minute) {
+        let elapsed = self.s.clock.now - previous;
+        let grid = &mut self.s.power;
+        let cafe_powered = grid.room_powered(CAFE);
+        let homes_powered = grid.room_powered(WORKSHOP);
+        let cafe_warm = settle_temperature(&mut grid.cafe_warmth, cafe_powered, elapsed);
+        let homes_warm = settle_temperature(&mut grid.home_warmth, homes_powered, elapsed);
+        if homes_warm > 0 {
+            self.warm_reach_lots(homes_warm);
+        }
+        if self.s.reach_aged > 0 {
+            self.s.power.cafe_warm_age += cafe_warm;
+            if self.s.power.cafe_warm_age >= CAFE_WARM_LIFE
+                && let Some(counter) = self
+                    .s
+                    .data
+                    .objects
+                    .iter()
+                    .position(|o| o.key == "reach-main")
+            {
+                self.s.stock[counter] = self.s.stock[counter].saturating_sub(self.s.reach_aged);
+                self.s.reach_aged = 0;
+            }
+        }
+    }
+
     pub(super) fn duty_has_power(&self, key: &str) -> bool {
         duty_feeder(key).is_none_or(|room| self.s.power.room_powered(room))
     }
@@ -115,14 +182,22 @@ impl Sim {
         } else {
             delivery.min(now + (self.s.power.fuel - CAPACITY) / burn + 1)
         };
-        fuel.min(self.feeder_fault_deadline())
+        let mut deadline = fuel.min(self.feeder_fault_deadline());
+        if !self.s.power.room_powered(CAFE) && self.s.reach_aged > 0 {
+            deadline = deadline.min(
+                now + INSULATION.saturating_sub(self.s.power.cafe_warmth)
+                    + CAFE_WARM_LIFE
+                        .saturating_sub(self.s.power.cafe_warm_age)
+                        .max(1),
+            );
+        }
+        deadline
     }
 
     /// Finish work through the last supplied minute before opening the feeders.
     /// Starts and choices at this boundary then see the new supply.
     pub(super) fn settle_power(&mut self, previous: Minute) {
         let now = self.s.clock.now;
-        let cafe_was_powered = self.s.power.room_powered(CAFE);
         let had_fuel = self.s.power.supply() > 0;
         self.s.power.fuel -= (now - previous) * self.s.power.burn_rate();
         if now != previous && now % 1440 == DELIVERY {
@@ -133,19 +208,6 @@ impl Sim {
             self.open_workshop_feeder();
         }
         let has_fuel = self.s.power.supply() > 0;
-        if cafe_was_powered && !self.s.power.room_powered(CAFE) {
-            // Older chilled portions are lost only when the café itself goes dark.
-            if let Some(counter) = self
-                .s
-                .data
-                .objects
-                .iter()
-                .position(|o| o.key == "reach-main")
-            {
-                self.s.stock[counter] = self.s.stock[counter].saturating_sub(self.s.reach_aged);
-                self.s.reach_aged = 0;
-            }
-        }
         if had_fuel != has_fuel
             && let Some(site) = self.s.data.rooms.iter().position(|r| r.key == SITE)
             && let Some(operator) = {
@@ -164,7 +226,7 @@ impl Sim {
                 ),
                 (false, _) => (
                     "outage",
-                    "Relay Yard Generator ran out of fuel. The café put aside older chilled food and powered machinery stopped.",
+                    "Relay Yard Generator ran out of fuel. The café cold store began warming and powered machinery stopped.",
                 ),
             };
             self.log(
@@ -346,9 +408,8 @@ mod tests {
         assert!(!cutoff.s.power.serving());
         assert_eq!(cutoff.s.power.fuel, 0);
         assert_eq!(restored.s.power.fuel, 0);
-        assert_eq!(cutoff.s.reach_aged, 0);
+        assert!(cutoff.s.reach_aged > 0);
         assert_eq!(cutoff.s.stock[counter], restored.s.stock[counter]);
-        assert!(cutoff.s.stock[counter] <= 16);
         for (person, expected) in [
             ("Lio Park", RANGE),
             ("Bo Vale", LATHE),
@@ -393,6 +454,49 @@ mod tests {
         cutoff.advance(dawn);
         assert_eq!(cutoff.s.power.fuel, TANK);
         assert!(cutoff.s.power.serving());
+    }
+
+    #[test]
+    fn fridge_lag_preserves_matched_stock_until_warm_and_repair_cannot_revive_it() {
+        let mut powered = Sim::new(42, VILLAGE);
+        let home = (0..powered.s.data.rooms.len())
+            .find(|&room| {
+                powered.s.data.rooms[room].town == "reach" && powered.larder(room).is_some()
+            })
+            .expect("a Reach fridge");
+        let larder = powered.larder(home).unwrap();
+        let meal = powered.s.data.item_id("fish-porridge").unwrap();
+        powered.s.container_inventory[larder][meal].count = 2;
+        powered.sync_lots(larder, 0);
+        let (state, agents) = powered.snapshot();
+        let mut cut = Sim::restore(state, agents).unwrap();
+        let start = crate::freshness::MEAL_LIFE - 90;
+        powered.s.clock.now = start;
+        cut.s.clock.now = start;
+        cut.open_workshop_feeder();
+        assert!(cut.s.power.workshop_isolated());
+        assert_eq!(
+            cut.s.power.cold_store(true),
+            ("priority generator circuit", true)
+        );
+        for sim in [&mut powered, &mut cut] {
+            sim.s.clock.now = start + 40;
+            sim.settle_refrigeration(start);
+            assert_eq!(sim.fresh_in(larder, meal), 2);
+            sim.s.clock.now = start + 60;
+            sim.settle_refrigeration(start + 40);
+        }
+        assert_eq!(powered.fresh_in(larder, meal), 2);
+        assert_eq!(cut.spoiled_in(larder, meal), 2);
+        assert_eq!(cut.s.power.cold_store(false), ("unpowered", false));
+
+        // Reconnect the same supply without touching the stored lots.
+        cut.s.power.repair = powered.s.power.repair.clone();
+        cut.s.clock.now += 20;
+        cut.settle_refrigeration(start + 60);
+        assert_eq!(cut.s.power.cold_store(false), (NAME, true));
+        assert_eq!(cut.spoiled_in(larder, meal), 2);
+        assert!(!cut.use_stores(home, meal, 1));
     }
 
     #[test]

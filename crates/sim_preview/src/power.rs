@@ -14,6 +14,17 @@ fn at_ground(feed: &Feed, mut at: Vec3) -> Vec3 {
     at
 }
 
+pub fn fridge(feed: &Feed, room: usize) -> Vec3 {
+    let place = &feed.data.rooms[room];
+    let side = crate::scene::facing(&feed.data, room)
+        * Vec3::new(
+            place.width as f32 * 0.5 + 2.2,
+            0.,
+            place.depth as f32 * 0.33,
+        );
+    at_ground(feed, center(place) + side)
+}
+
 pub fn build(
     mut commands: Commands,
     feed: Res<Feed>,
@@ -48,6 +59,24 @@ pub fn build(
         block(
             base + Vec3::new(1.1, 1.4 + row as f32 * 0.55, 2.13),
             Vec3::new(3.7, 0.19, 0.16),
+            &steel,
+        );
+    }
+    let mut fridge_pilots = Vec::new();
+    let white = materials.add(raw(0xb5cdd3));
+    for (room, stock) in feed.view.cold_stores.iter().enumerate() {
+        if stock.is_none() {
+            continue;
+        }
+        let foot = fridge(&feed, room);
+        fridge_pilots.push((
+            foot + Vec3::Y * 3.12,
+            feed.data.rooms[room].key == sim_core::power::CAFE,
+        ));
+        block(foot + Vec3::Y * 1.5, Vec3::new(3., 3., 2.5), &white);
+        block(
+            foot + Vec3::new(0., 2., 1.28),
+            Vec3::new(1.6, 0.25, 0.2),
             &steel,
         );
     }
@@ -92,6 +121,16 @@ pub fn build(
                 NotShadowCaster,
             ));
         }
+    }
+    for (at, cafe) in fridge_pilots {
+        commands.spawn((
+            Glow::FridgePilot(cafe),
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(pilot.clone()),
+            Transform::from_translation(at).with_scale(Vec3::new(1., 0.3, 0.65)),
+            Visibility::Hidden,
+            NotShadowCaster,
+        ));
     }
     for (at, room) in indicators {
         commands.spawn((
