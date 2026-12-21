@@ -79,14 +79,14 @@ impl Tally {
         let events = &s.state().events;
         let count = s.state().data.crossings().len();
         // A reload or a fresh run starts the event ids again: start over.
-        if self.lines.len() != count || events.last().is_some_and(|e| e.id < self.seen) {
+        if self.lines.len() != count || events.back().is_some_and(|e| e.id < self.seen) {
             *self = Self {
                 seen: 0,
                 lines: vec![Choices::default(); count],
             };
         }
         let start = events.partition_point(|e| e.id <= self.seen);
-        for e in &events[start..] {
+        for e in events.range(start..) {
             if let Payload::Crossing {
                 crossing, taken, ..
             } = e.payload
@@ -102,7 +102,7 @@ impl Tally {
                 }
             }
         }
-        if let Some(e) = events.last() {
+        if let Some(e) = events.back() {
             self.seen = self.seen.max(e.id);
         }
         self.lines.clone()

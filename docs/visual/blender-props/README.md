@@ -450,6 +450,59 @@ smokehouse's left wall with its door facing +X into the room.
 Only earlier colours (`rock`, `tar`, `red`, `iron`, `driftwood`, `timber`,
 `oak`, `smoked`, `slate`, `wood`). The ember strip is the one `red` accent.
 
+## Batch 8: Kittiwake weather recording console
+
+![The weather recording console: gauges, open log and louvred screen](weather.png)
+
+`weather.png` is a Blender (Eevee) render of `weather/weather_recording_console.glb`:
+one shared recording console for the Kittiwake weather hut
+(`content/rooms/kittiwake/0081-kitt-weather-hut.toml`, duties
+`0126-kitt-weather-hut-glass` "read the glass and the gauges" at the desk and
+`0138-kitt-weather-hut-instruments`). A plank gauge board under a slate hood
+carries a large brass-rimmed barometer with a red set hand, two smaller dials
+(thermometer and wind) and an upright mercury thermometer. The writing top
+holds the day's logbook open with a pencil and an inkwell. Below it an
+open-fronted shelf keeps two rows of old logbooks, with a short stack lying
+flat. On the right-hand end a white louvred instrument screen stands on four
+legs under a pitched slate roof. It is a separate prop from the outdoor
+windsock (`weather/kittiwake_windsock_*.glb`), which it does not replace.
+
+| File | Size (W x H x D) | Triangles | Materials |
+| --- | --- | ---: | ---: |
+| `weather/weather_recording_console.glb` | 1.6 x 1.869 x 0.73 | 1236 | 14 |
+
+Like the smoker this is room furniture, so its check (`tango_models_weather`)
+allows 1250 triangles. It is one mesh with its origin at the floor centre of
+its bounding box, Y up, front (gauge faces, open log and shelf) facing +Z,
+matte. Put its back (z = -0.365) against a wall. The gauges, needles and ruled
+lines are flat paint: Game owns any live reading, so it should overlay or
+swap needles rather than expect them to move in the GLB.
+
+### Anchors (Bevy axes, metres, from the GLB origin)
+
+| Anchor | Point | Notes |
+| --- | --- | --- |
+| Footprint | x -0.8 to 0.8, z -0.365 to 0.365 | The gauge hood sets -x; the desk top runs x -0.76 to 0.8, 1.56 x 0.72 at y = 0.83 |
+| Observer stand | (-0.26, 0, 0.75) | In front of the open log and under the barometer: the `desk` stance |
+| Open logbook | (-0.26, 0.875, 0.095) | Page tops; 0.56 x 0.32 spread |
+| Barometer | centre (-0.28, 1.47, -0.245) | Face radius 0.2, rim 0.23 |
+| Thermometer and wind dials | centres (-0.58, 1.06, -0.245) and (0.02, 1.06, -0.245) | Face radius 0.12 |
+| Mercury thermometer | (-0.28, 1.07, -0.25) | 0.34 m tall, bulb at y = 0.9 |
+| Instrument screen | centre (0.52, 1.31, -0.105) | Louvred box 0.44 x 0.6 x 0.42 on legs from the desk; roof ridge about y = 1.79. Latch on the front right. |
+| Instrument stand | (0.52, 0, 0.75) | In front of the screen: the `bench` stance for servicing |
+| Logbook shelves | shelf tops y = 0.14 and 0.48, x -0.67 to 0.71, front edge z = 0.285 | Bottom row full; middle row has a lying stack at x = 0.44 |
+
+At normal play zoom (about a 20 m vertical span) a standing adult is about
+1.7 m and the console 1.87 m, so the white screen, the brass dials and the
+coloured logbook spines carry it. In the 24 x 16 m hut it may read small; scale
+it uniformly (up to 1.5x) and multiply the anchors by the same factor.
+
+### Colours
+
+Only earlier colours (`oak`, `timber`, `wood`, `slate`, `red`, `ochre`,
+`teal`, `kelp`, `cream`, `lead`, `tar`, `salt`, `trim`, `iron`). The red set
+hand and the mercury column are the accents.
+
 ## Checking
 
 ```sh
@@ -459,6 +512,8 @@ python scripts/verify.py unit -p sim_preview tango_models_household
 python scripts/verify.py unit -p sim_preview tango_models_workshop
 python scripts/verify.py unit -p sim_preview tango_models_keepsakes
 python scripts/verify.py unit -p sim_preview tango_models_tools
+python scripts/verify.py unit -p sim_preview tango_models_smokehouse
+python scripts/verify.py unit -p sim_preview tango_models_weather
 ```
 
 `crates/sim_preview/src/tango_models.rs` reads each GLB's JSON chunk and
@@ -498,7 +553,7 @@ exec(open(ROOT + "/scripts/blender-props.py").read())
 Use `BATCH = "food"` for the food batch and `BATCH = "household"` for the
 household goods, which export to `goods/` (see `FOLDERS` in the script), and
 `BATCH = "workshop"` for the vise, `BATCH = "keepsakes"` for the bags and
-trinkets, `BATCH = "tools"` for the work tools and `BATCH = "smokehouse"` for the smoking cabinet. It rebuilds the `TangoHome` scene, exports the nine GLB files with
+trinkets, `BATCH = "tools"` for the work tools, `BATCH = "smokehouse"` for the smoking cabinet and `BATCH = "weather"` for the weather recording console. It rebuilds the `TangoHome` scene, exports the nine GLB files with
 `bpy.ops.export_scene.gltf(export_format="GLB", export_yup=True)`, renders
 `home.png` and writes the scene to `assets/blend/home.blend`.
 
@@ -517,3 +572,4 @@ are in use.
 | 6 Work tools | `tools/` | `groundfish_net`, `fish_basket`, `gaff_pole`, `kelp_knife`, `drying_rack`, `clam_rake`, `shell_bucket`, `wheel_barrow`, `garden_fork`, `anvil_stand`, `bellows`, `signal_lamp` | 12 | Reach co-op, Bay kelp shed, Reach harbour, Reach hall yard, Bay forge, Bay ferry |
 | 4 Workshop | `workshop/` | `bench_vise` | 1 | Reach repair bench and Bay forge storefront |
 | 7 Smokehouse | `smokehouse/` | `smoking_cabinet` | 1 | Kittiwake smokehouse smoker bay |
+| 8 Weather | `weather/` | `weather_recording_console` | 1 | Kittiwake weather hut observation and log desk |

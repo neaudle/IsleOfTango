@@ -9,7 +9,7 @@ the Python console or the Blender MCP:
 Everything is built from boxes, extruded outlines and lathed rings made in
 this file: no imported, generated or textured parts. Each batch gets its own
 scene (`TangoHome`, `TangoFood`, `TangoHousehold`, `TangoWorkshop`,
-`TangoKeepsakes`, `TangoTools`, `TangoSmokehouse`), is exported to
+`TangoKeepsakes`, `TangoTools`, `TangoSmokehouse`, `TangoWeather`), is exported to
 crates/sim_preview/assets/models/tango/<folder>/<name>.glb (FOLDERS names
 the folder when it is not the batch), rendered to
 docs/visual/blender-props/<batch>.png and saved, scene only, to
@@ -1486,6 +1486,140 @@ def smoking_cabinet():
     return m
 
 
+# Batch 8, the Kittiwake weather hut recording console. Blender coordinates
+# (front -Y); the anchors in docs/visual/blender-props/README.md are these
+# numbers after `finish` moves the origin to the floor centre of the box.
+CONSOLE_DESK = 0.83  # writing surface height over the floor
+# (centre x, centre z, face radius) of the three gauges on the back board.
+CONSOLE_GAUGES = ((-0.3, 1.47, 0.2), (-0.6, 1.06, 0.12), (0.0, 1.06, 0.12))
+
+
+def plate(m, key, c, w, h, deg=0.0):
+    """A flat w x h quad facing -Y, centred on c and turned `deg` degrees
+    counter-clockwise as seen from the front: ticks, hands and ruled lines
+    that a box would only spend hidden faces on."""
+    a = math.radians(deg)
+    u = Vector((math.cos(a), 0, math.sin(a)))
+    v = Vector((-math.sin(a), 0, math.cos(a)))
+    c = Vector(c)
+    pts = [c + u * (i * w / 2) + v * (j * h / 2) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    m._face([m.bm.verts.new(p) for p in pts], key)
+
+
+def dial(m, c, r, needle, n=16, ticks=4, hand=None):
+    """A gauge facing -Y: a brass bezel round a cream face with ticks, a dark
+    needle at `needle` degrees (0 is 3 o'clock, counter-clockwise as seen from
+    the front) and, for the barometer, a red set hand."""
+    x, y, z = c
+
+    def ring(key, radius, y0, y1, cap):
+        a = [m.bm.verts.new((x + radius * math.cos(math.tau * i / n), y0, z + radius * math.sin(math.tau * i / n))) for i in range(n)]
+        b = [m.bm.verts.new((x + radius * math.cos(math.tau * i / n), y1, z + radius * math.sin(math.tau * i / n))) for i in range(n)]
+        # Only the front cap: the back sits flat on the board or the bezel.
+        m._face(a, cap)
+        for i in range(n):
+            m._face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], key)
+
+    ring("ochre", r + 0.03, y - 0.03, y, "ochre")
+    ring("ochre", r, y - 0.04, y - 0.03, "cream")
+    for k in range(ticks):
+        a = math.tau * k / ticks + math.pi / 2
+        plate(m, "tar", (x + 0.82 * r * math.cos(a), y - 0.042, z + 0.82 * r * math.sin(a)), 0.045 * r / 0.12, 0.014, math.degrees(a))
+    for key, deg, length, back in (("red", hand, 0.7, -0.044), ("tar", needle, 0.8, -0.046)):
+        if deg is None:
+            continue
+        a = math.radians(deg)
+        mid = 0.5 * length * r
+        plate(m, key, (x + mid * math.cos(a), y + back, z + mid * math.sin(a)), length * r, 0.018, deg)
+    m.box("tar", (x, y - 0.05, z), (0.03, 0.012, 0.03))
+
+
+def weather_recording_console():
+    # content/rooms/kittiwake/0081-kitt-weather-hut.toml and the duties
+    # 0126-kitt-weather-hut-glass ("read the glass and the gauges", desk) and
+    # 0138-kitt-weather-hut-instruments: one shared desk where the observer
+    # reads three brass gauges, writes the log and keeps the old logbooks,
+    # with a louvred instrument screen standing on its right-hand end.
+    m = Model("weather_recording_console")
+    d = CONSOLE_DESK
+    # Cabinet: plinth, plank sides and back, and an open-fronted logbook shelf.
+    m.box("oak", (0, 0.02, 0.05), (1.5, 0.62, 0.1))
+    for s in (-1, 1):
+        m.box("timber", (s * 0.72, 0, 0.45), (0.06, 0.66, 0.7))
+    m.box("oak", (0, 0.31, 0.45), (1.38, 0.04, 0.7))
+    m.box("wood", (0, 0, 0.12), (1.38, 0.6, 0.04))
+    m.box("wood", (0, 0.02, 0.46), (1.38, 0.56, 0.04))
+    m.box("oak", (0, -0.31, 0.46), (1.38, 0.04, 0.06))
+    m.box("oak", (0, -0.3, 0.76), (1.5, 0.06, 0.08))
+    # Logbooks: a full row of spines on the bottom shelf, a shorter row and
+    # a lying stack on the middle one. Spines face the front.
+    spines = ("slate", "red", "ochre", "teal", "oak", "kelp", "slate", "ochre", "red", "teal")
+    x = -0.66
+    for k in range(18):
+        w = (0.08, 0.07, 0.09)[k % 3]
+        h = (0.26, 0.24, 0.28, 0.25)[k % 4]
+        lean = 8 if k == 17 else 0
+        m.box(spines[k % len(spines)], (x + w / 2 + (0.03 if lean else 0), -0.06, 0.14 + h / 2), (w, 0.22, h), rot=(0, lean, 0))
+        x += w + 0.008
+        if x > 0.62:
+            break
+    x = -0.66
+    for k in range(7):
+        w = (0.09, 0.08, 0.07)[k % 3]
+        h = (0.24, 0.26, 0.22)[k % 3]
+        m.box(spines[(k + 3) % len(spines)], (x + w / 2, -0.04, 0.48 + h / 2), (w, 0.22, h))
+        x += w + 0.008
+    for k, key in enumerate(("teal", "red", "ochre")):
+        m.box(key, (0.42, -0.04, 0.5 + k * 0.05), (0.34 - k * 0.03, 0.24, 0.05), rot=(0, 0, (k - 1) * 6))
+    # Writing top, with the day's logbook open on it, a pencil and inkwell.
+    m.box("timber", (0, -0.03, d - 0.025), (1.56, 0.72, 0.05))
+    m.box("slate", (-0.28, -0.12, d + 0.008), (0.6, 0.36, 0.016))
+    for s in (-1, 1):
+        m.box("cream", (-0.28 + s * 0.14, -0.12, d + 0.03), (0.27, 0.32, 0.03), rot=(0, s * -4, 0))
+    for k in range(4):
+        # Ruled lines lying on the two pages, which dip 4 degrees to the spine.
+        side, px = (k // 2) * 2 - 1, -0.42 + (k // 2) * 0.28
+        slope = side * math.tan(math.radians(4))
+        line = [(px + i * 0.09, -0.21 + (k % 2) * 0.1 + j * 0.006, d + 0.047 + slope * i * 0.09) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        m._face([m.bm.verts.new(p) for p in line], "lead")
+    m.box("ochre", (0.08, -0.2, d + 0.01), (0.2, 0.016, 0.016), rot=(0, 0, 25))
+    m.lathe("tar", (0.12, 0.06, d), [(0.04, 0), (0.035, 0.05), (0.015, 0.07)], 6, caps=("tar", "tar"), smooth=False)
+    # Gauge board: a plank back rising off the desk under a slate hood, with
+    # the barometer above two smaller dials (thermometer and wind) and an
+    # upright mercury thermometer between them.
+    m.box("oak", (-0.3, 0.28, 1.31), (0.96, 0.04, 0.96))
+    for s in (-1, 1):
+        m.box("timber", (-0.3 + s * 0.46, 0.27, 1.31), (0.06, 0.06, 0.96))
+    m.box("slate", (-0.3, 0.2, 1.82), (1.04, 0.24, 0.05), rot=(-12, 0, 0))
+    m.box("timber", (-0.3, 0.26, 1.78), (1.0, 0.08, 0.04))
+    for (gx, gz, r), needle, hand in zip(CONSOLE_GAUGES, (118, 70, 200), (96, None, None)):
+        dial(m, (gx, 0.26, gz), r, needle, n=16 if r > 0.15 else 12, ticks=8 if r > 0.15 else 4, hand=hand)
+    m.box("cream", (-0.3, 0.245, 1.06), (0.07, 0.02, 0.34))
+    m.box("salt", (-0.3, 0.232, 1.07), (0.024, 0.01, 0.28))
+    m.box("red", (-0.3, 0.226, 1.01), (0.014, 0.01, 0.17))
+    m.lathe("red", (-0.3, 0.226, 0.9), [(0.02, 0), (0.024, 0.02), (0.014, 0.036)], 6, caps=("red", "red"), smooth=False)
+    # Instrument screen: a white louvred box on four legs at the right end,
+    # louvres on the front and sides, a plank back and a pitched slate roof.
+    sx, sy, sw, sd = 0.5, 0.08, 0.44, 0.42
+    z0, z1 = d + 0.18, d + 0.78
+    for ix in (-1, 1):
+        for iy in (-1, 1):
+            m.box("trim", (sx + ix * (sw / 2 - 0.02), sy + iy * (sd / 2 - 0.02), (d + z1) / 2), (0.04, 0.04, z1 - d))
+    m.box("trim", (sx, sy, z0), (sw, sd, 0.03))
+    m.box("trim", (sx, sy, z1), (sw + 0.02, sd + 0.02, 0.03))
+    m.box("trim", (sx, sy + sd / 2 - 0.01, (z0 + z1) / 2), (sw - 0.04, 0.02, z1 - z0))
+    for k in range(5):
+        z = z0 + 0.08 + k * 0.11
+        m.box("trim", (sx, sy - sd / 2 + 0.01, z), (sw - 0.06, 0.012, 0.1), rot=(35, 0, 0))
+        for s in (-1, 1):
+            m.box("trim", (sx + s * (sw / 2 - 0.01), sy, z), (0.012, sd - 0.06, 0.1), rot=(0, s * -35, 0))
+    m.box("iron", (sx + sw / 2 - 0.05, sy - sd / 2 - 0.012, (z0 + z1) / 2), (0.02, 0.02, 0.06))
+    for s in (-1, 1):
+        m.box("slate", (sx + s * 0.13, sy, z1 + 0.09), (0.31, sd + 0.1, 0.03), rot=(0, s * 32, 0))
+    m.prism("trim", [(sx - 0.22, z1 + 0.015), (sx + 0.22, z1 + 0.015), (sx, z1 + 0.15)], sy - sd / 2, sy + sd / 2)
+    return m
+
+
 # name -> (builder, place in the batch scene)
 BATCHES = {
     "home": [
@@ -1565,6 +1699,9 @@ BATCHES = {
     "smokehouse": [
         (smoking_cabinet, (0, 0, 0)),
     ],
+    "weather": [
+        (weather_recording_console, (0, 0, 0)),
+    ],
 }
 
 # batch -> (camera ortho scale, point the camera looks at)
@@ -1576,6 +1713,7 @@ STAGES = {
     "keepsakes": (2.3, (0.08, 0.3, 0.15)),
     "tools": (5.7, (0.1, 0.45, 0.75)),
     "smokehouse": (5.6, (0.0, 0.0, 1.25)),
+    "weather": (3.2, (0.0, 0.0, 0.95)),
 }
 
 # batch -> GLB folder, where it differs from the batch name

@@ -253,3 +253,15 @@ fn tango_models_smokehouse() {
         1000,
     );
 }
+
+/// Batch 8, docs/visual/blender-props/README.md: the Kittiwake weather hut
+/// recording console (gauge board, logbook shelf, louvred instrument screen),
+/// width x height x depth, under 1250 triangles. Its anchors are measured from
+/// this origin.
+#[test]
+fn tango_models_weather() {
+    check_within(
+        &[("weather/weather_recording_console.glb", [1.6, 1.869, 0.73])],
+        1250,
+    );
+}
