@@ -701,8 +701,12 @@ pub fn ui(
         .max_height((ctx.content_rect().height() - 32.).max(120.))
         .show(ctx, |ui| {
             // What the village is doing at this minute.
+            // Residents only: a visitor from the mainland is not one of the village.
             let mut census = BTreeMap::new();
-            for a in &f.poses {
+            for (i, a) in f.poses.iter().enumerate() {
+                if feed.data.people.get(i).is_some_and(|p| p.is_tourist()) {
+                    continue;
+                }
                 *census.entry(a.act).or_insert(0usize) += 1;
             }
             let acts = [

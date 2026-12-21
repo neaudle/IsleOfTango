@@ -35,7 +35,9 @@ use body::{Body, Repose};
 use company::{Bonds, Company, Standing, VisitToMakeAmends};
 use housework::Chores;
 use leanings::{Agenda, Commitment, Lore, Memory, Temperament, Urgency, carries_on, is_step};
-use leisure::{ExerciseBreak, Festival, FieldFootball, Leisure, Swim, TableGame, TargetRange};
+use leisure::{
+    ExerciseBreak, Festival, FieldFootball, Leisure, Sightseeing, Swim, TableGame, TargetRange,
+};
 use outings::Errands;
 use wash::{Bathhouse, Copper, WashWater};
 use weather::{Foreboding, SnowAtHome, Stormwatch};
@@ -184,6 +186,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &FieldFootball,
     &ExerciseBreak,
     &Festival,
+    &Sightseeing,
     &Company,
     &company::RomanceCompany,
     &VisitToMakeAmends,
@@ -550,11 +553,17 @@ impl Sim {
             options: vec![],
         };
         for provider in PROVIDERS {
+            // A visitor's day has no shifts, chores or errands for a household.
+            if p.is_tourist() && !tourists::PROVIDERS.contains(&provider.name()) {
+                continue;
+            }
             out.provider = provider.name();
             provider.offer(self, &cx, &mut out);
         }
         out.provider = "friend visit";
-        self.offer_visit(&cx, &mut out);
+        if !p.is_tourist() {
+            self.offer_visit(&cx, &mut out);
+        }
         if let Some((peer, room, walk)) = self.harbor_story_partner(i) {
             out.provider = "harbor account";
             out.add_walked(

@@ -46,7 +46,7 @@ impl Content {
         for room in 0..self.rooms.len() {
             sites[self.district(room)].rooms += 1;
         }
-        for p in self.active_residents() {
+        for p in self.active_residents().filter(|p| !p.is_tourist()) {
             sites[self.district(p.home)].residents += 1;
         }
         let towns = sites.len();
@@ -113,7 +113,13 @@ impl Content {
     }
 
     pub fn background_population(&self) -> u32 {
-        self.population.saturating_sub(self.people.len() as u32)
+        self.population
+            .saturating_sub(self.people.iter().filter(|p| !p.is_tourist()).count() as u32)
+    }
+
+    /// Everyone on the island's own roster, archived included; visitors are not.
+    pub fn resident_count(&self) -> usize {
+        self.people.iter().filter(|p| !p.is_tourist()).count()
     }
 }
 

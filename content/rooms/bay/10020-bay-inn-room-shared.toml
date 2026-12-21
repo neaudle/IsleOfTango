@@ -1,0 +1,16 @@
+key = "bay-inn-room-shared"
+name = "Inn shared room"
+town = "bay"
+building = "east-1"
+parent = "bay-bakery"
+outdoor = false
+width = 10.0
+depth = 8.0
+portal = "door"
+private = false
+beds = [[-2.1, -2.0], [2.1, -2.0]]
+x = 20117.0
+y = 185.0
+z = 0.0
+capacity = 2
+temperature = 19

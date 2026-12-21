@@ -632,6 +632,8 @@ impl Sim {
                 family_planning: Default::default(),
                 family_plans: Default::default(),
                 visits: Default::default(),
+                inn_stays: BTreeMap::new(),
+                tourists: Default::default(),
                 weather_exchange_planned: false,
                 returns: Default::default(),
                 visit_pins: Default::default(),

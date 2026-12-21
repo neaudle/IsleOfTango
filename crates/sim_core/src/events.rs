@@ -627,6 +627,7 @@ pub enum Payload {
         room: Id,
     },
     Romance,
+    InnStay,
     FamilyCare,
     FamilyBirth {
         parents: [Id; 2],

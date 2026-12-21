@@ -67,6 +67,8 @@ impl Sim {
         s.birthdays.validate(&s.data, s.clock.now)?;
         s.validate_families(&agents)?;
         s.validate_visits(&agents)?;
+        s.validate_inn(agents.len())?;
+        s.validate_tourists(agents.len())?;
         s.validate_room_claim(&agents)?;
         for (&owner, call) in &s.boat_assists {
             let valid_boat = s.things.iter().any(|boat| {

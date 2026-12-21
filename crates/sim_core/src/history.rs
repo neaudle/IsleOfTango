@@ -132,6 +132,7 @@ impl Mark {
             ("social", "quarrel" | "feud") => Mark::Quarrel,
             // Looking in on a neighbour, taking them in, pulling together in a storm.
             (_, "check_on" | "shelter" | "mutual_aid") => Mark::Kindness,
+            ("inn", _) => Mark::First,
             ("social", "mend" | "amends") => Mark::Mended,
             ("social", "friends") => Mark::Friendship,
             ("social", "gift") => Mark::Gift,

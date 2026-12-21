@@ -76,6 +76,7 @@ mod building_care;
 pub mod exercise;
 pub mod field_game;
 mod gutter;
+pub mod inn;
 mod surge;
 pub mod table_game;
 pub mod target_range;
@@ -83,6 +84,7 @@ mod things;
 mod tides;
 mod tool_checkout;
 mod tool_lesson;
+pub mod tourists;
 mod transport;
 mod visits;
 pub use air_service::{AirDisruption, AirService, AirTrip, TripStage};
@@ -330,7 +332,8 @@ impl Sim {
                 .min(self.wastewater_deadline())
                 .min(self.storm_strike_deadline())
                 .min(crop_tick)
-                .min(air_tick);
+                .min(air_tick)
+                .min(self.tourist_deadline());
             let batch = self.s.clock.next_batch(
                 deadline
                     .min(self.table_deadline())
@@ -340,6 +343,14 @@ impl Sim {
             self.settle_refrigeration(previous);
             if self.s.clock.now == air_tick {
                 self.run_air_service();
+            }
+            if self
+                .s
+                .tourists
+                .due
+                .is_some_and(|due| self.s.clock.now >= due.at)
+            {
+                self.land_tourists();
             }
             if self.s.clock.now == crop_tick {
                 self.update_crops();
@@ -363,6 +374,7 @@ impl Sim {
                 self.community_day(day + 1);
                 self.ecology_day(day + 1);
                 self.second_trade_day(day + 1);
+                self.plan_tourists(day + 1);
                 self.daily_ns += t.elapsed().as_nanos();
             }
             if self.s.clock.now == larder_tick {
@@ -430,6 +442,9 @@ impl Sim {
             batch.retain(|&i| !self.consider_room_move(i));
             batch.retain(|&i| !self.continue_crowd_wait(i));
             batch.retain(|&i| !self.continue_counter_wait(i));
+            batch.retain(|&i| !self.continue_tourist(i));
+            batch.retain(|&i| !self.staff_inn(i));
+            batch.retain(|&i| !self.continue_inn(i));
             batch.retain(|&i| !self.continue_family_care(i));
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();

@@ -176,6 +176,11 @@ impl Content {
                 points = r.trail.iter().rev().copied().collect();
                 points[0] = link.anchor;
             }
+            if inn::is_guest_room(r)
+                && let Some(door) = links[r.parent].door
+            {
+                points.push(door);
+            }
             points.push(links[r.parent].anchor);
             links[id].outward = Leg::new(points.clone());
             points.reverse();
@@ -212,7 +217,7 @@ impl Content {
     pub(super) fn build_beds(&self, links: &[Link]) -> Result<Vec<Option<(Id, Id, Leg)>>, String> {
         for r in &self.rooms {
             for (slot, &[x, y]) in r.beds.iter().enumerate() {
-                if r.rule() != Entry::Household
+                if (r.rule() != Entry::Household && !inn::is_guest_room(r))
                     || !x.is_finite()
                     || !y.is_finite()
                     || x.abs() + 1. > r.width / 2.
@@ -228,7 +233,11 @@ impl Content {
         }
         let mut next = vec![0; self.rooms.len()];
         let mut beds = vec![None; self.people.len()];
-        for p in self.active_residents().filter(|p| p.machine.is_none()) {
+        // A visitor sleeps in the inn bed their stay holds, not a home bed.
+        for p in self
+            .active_residents()
+            .filter(|p| p.machine.is_none() && !p.is_tourist())
+        {
             let mut rooms = self.home_bed_rooms(p.home).peekable();
             if rooms.peek().is_none() {
                 continue;
@@ -329,6 +338,11 @@ impl Content {
                 },
             phase < 1.,
         )
+    }
+    pub fn guest_bed_pose(&self, room: Id, slot: Id) -> Option<Waypoint> {
+        let r = self.rooms.get(room)?;
+        let &[x, y] = r.beds.get(slot)?;
+        Some(r.local(self.yaw(room), x, y + 1.3))
     }
     pub fn anchor(&self, id: Id) -> Waypoint {
         self.index.walks[id].anchor

@@ -1065,6 +1065,37 @@ pub fn panel(
         }
     }
     if v.span < 650. {
+        let capacity: usize = sim_core::inn::rooms(d).map(|r| d.rooms[r].beds.len()).sum();
+        if capacity > 0
+            && let Some(desk) = d.rooms.iter().find(|r| r.key == sim_core::inn::DESK)
+            && let Some(at) = project(center(desk) + Vec3::Y * 9.)
+        {
+            let taken = f.inn_beds.iter().flatten().count();
+            let full = taken >= capacity;
+            let status = if full {
+                "Bakery Inn · Full".to_string()
+            } else {
+                format!("Bakery Inn · {} of {capacity} beds free", capacity - taken)
+            };
+            label(&painter, at, &status, if full { GOLD } else { MINT });
+        }
+        for room in sim_core::inn::rooms(d).filter(|_| v.span < 160.) {
+            for slot in 0..d.rooms[room].beds.len() {
+                if let Some(point) = d.guest_bed_pose(room, slot)
+                    && let Some(at) = project(crate::world(point) + Vec3::Y * 2.)
+                {
+                    let guest = f.inn_beds.iter().position(|&bed| bed == Some((room, slot)));
+                    let text = guest.map_or("Free", |i| d.people[i].name.as_str());
+                    label(
+                        &painter,
+                        at,
+                        text,
+                        if guest.is_some() { GOLD } else { MINT },
+                    );
+                }
+            }
+        }
+
         for (figure, transform, visibility) in &figures {
             if *visibility != Visibility::Hidden
                 && f.poses[figure.0].follows_sighting
@@ -2501,7 +2532,11 @@ if objects.peek().is_some() {
 }
 for (k,o) in d.objects.iter().enumerate().filter(|(_,o)|o.room==j){ui.label(format!("{} / eat {} min\n{} of {} seats in use   {} meals",o.name,o.minutes,f.seats[k],o.slots,f.stock[k]));}
 for p in d.active_residents().filter(|p| p.home == j) {
-    ui.weak(format!("Home of {}", p.name));
+    if p.is_tourist() {
+        ui.weak(format!("Inn guest: {}, visiting from the mainland", p.name));
+    } else {
+        ui.weak(format!("Home of {}", p.name));
+    }
 }
 return}
 let i = v.peek.and_then(finder::Target::resident).unwrap_or(v.selected);
@@ -2510,8 +2545,11 @@ ui.heading(&p.name);
 watch_toggle(ui, watch, finder::Target::Resident(i));
 resident_family(ui, v, feed, i);
 if !p.is_active() {
-    ui.label("Inactive resident");
+    ui.label(if p.is_tourist() { "Visitor · gone home to the mainland" } else { "Inactive resident" });
     return;
+}
+if let Some(line) = f.tourists.get(&i) {
+    ui.colored_label(GOLD, line);
 }
 observer::island_life::inspector(ui, watch, feed, v, finder::Target::Resident(i));
 if let Some(outing) = crate::wildlife::outing(d, f, i) {

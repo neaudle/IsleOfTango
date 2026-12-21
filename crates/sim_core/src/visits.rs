@@ -677,6 +677,7 @@ impl Sim {
                 .chain(visit.invite)
                 .collect(),
         );
+        self.seek_inn_after_visit(visitor, venue, id);
         // A first welcome is owed back: the guest will ask the host over
         // once home. A returned welcome closes the exchange.
         if returned.is_none() && !self.s.returns.contains_key(&host) {

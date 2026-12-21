@@ -37,7 +37,7 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
             beer_hall: r.key == sim_core::BEER_HALL,
             capacity: r.capacity,
         }
-    } else if r.private && d.household_room(j) != j {
+    } else if sim_core::inn::is_guest_room(r) || r.private && d.household_room(j) != j {
         Kind::Annex(&r.beds)
     } else if r.private || !r.beds.is_empty() {
         Kind::Home(&r.beds)

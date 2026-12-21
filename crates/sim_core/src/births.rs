@@ -195,6 +195,7 @@ impl Sim {
             inherited_from: Some((parent, source.body_tone_source())),
             machine: None,
             inactive: false,
+            tourist: false,
             skill: String::new(),
             likes: String::new(),
             dislikes: String::new(),

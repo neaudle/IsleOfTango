@@ -168,6 +168,7 @@ impl Reader {
             closes_linked: false,
         };
         let category = match &e.payload {
+            Payload::InnStay => Category::Errands,
             Payload::Activity { .. } if e.system == "home" && e.kind == "sheltering from snow" => {
                 row.text.clone_from(&e.detail);
                 Category::Weather

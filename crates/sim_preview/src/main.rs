@@ -3360,6 +3360,13 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     {
         return (at, Some(h), false);
     }
+    if a.act == Act::Sleep
+        && let Some((room, slot)) = f.inn_beds[i]
+        && room == a.room
+        && let Some(point) = d.guest_bed_pose(room, slot)
+    {
+        return (world(point), None, false);
+    }
     let bed = if let Some(bed) = a
         .storm_lodging
         .filter(|bed| a.act == Act::Sleep && bed.room == a.room)
@@ -3525,7 +3532,8 @@ fn animate(
             .view
             .bay_gangway_lift
             .is_some_and(|(worker, _)| worker == i);
-        *vis = if freight::riding(&feed, i)
+        *vis = if !d.people[i].is_active()
+            || freight::riding(&feed, i)
             || services::riding(&feed, i)
             || a.air_trip == Some(sim_core::TripStage::Away)
             || !surveying && p.y > 3.9 && v.floor == 0
@@ -3536,7 +3544,8 @@ fn animate(
         };
         let guest_asleep =
             a.act == Act::Sleep && a.storm_lodging.is_some_and(|bed| bed.room == a.room);
-        let at_home_bed = d.bed_location(i).is_some_and(|(room, _)| room == a.room);
+        let at_home_bed = d.bed_location(i).is_some_and(|(room, _)| room == a.room)
+            || a.act == Act::Sleep && feed.view.inn_beds[i].is_some_and(|(room, _)| room == a.room);
         let yaw = if !walking
             && (guest_asleep || matches!(a.act, Act::Wake | Act::Sleep) && at_home_bed)
         {

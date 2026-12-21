@@ -114,6 +114,9 @@ pub struct BayCargo {
 }
 
 pub struct Frame {
+    pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
+    /// One line per visitor on the island, for the inspector.
+    pub(crate) tourists: std::collections::BTreeMap<Id, String>,
     pub(crate) construction: Option<sim_core::ConstructionView>,
     pub(crate) beds: Vec<crate::hydroponics::BedFrame>,
     pub(crate) island_life: island_life::IslandLife,
@@ -809,6 +812,13 @@ impl Frame {
             }
         }
         Self {
+            inn_beds: (0..s.state().data.people.len())
+                .map(|i| s.inn_bed(i))
+                .collect(),
+            tourists: s
+                .tourists()
+                .map(|(i, trip)| (i, tourist_line(&s.state().data, trip)))
+                .collect(),
             construction: s.construction_view(),
             beds: crate::hydroponics::BedFrame::read(s),
             island_life,
@@ -1393,7 +1403,11 @@ impl Feed {
                                 .people
                                 .iter()
                                 .zip(&current.people)
-                                .any(|(old, new)| old.home != new.home || old.age != new.age)
+                                .any(|(old, new)| {
+                                    old.home != new.home
+                                        || old.age != new.age
+                                        || old.is_active() != new.is_active()
+                                })
                         {
                             live_data = Arc::new(current.clone());
                         }
@@ -1515,4 +1529,31 @@ fn max_can_pause_after_consumer_stall() {
     feed.refresh();
     assert_eq!(feed.view.minute, minute);
     assert!(feed.view.events.len() <= 384);
+}
+
+/// Where a visitor is in their stay, in the words the inspector shows.
+fn tourist_line(d: &Content, trip: &sim_core::tourists::Trip) -> String {
+    use sim_core::tourists::Stage;
+    let stage = match trip.stage {
+        Stage::Arriving => "on the way to the Bakery Inn",
+        Stage::Staying => "staying at the Bakery Inn",
+        Stage::Leaving => "heading back to the ferry",
+    };
+    let seen: Vec<&str> = trip
+        .seen
+        .iter()
+        .map(|&room| d.rooms[room].name.as_str())
+        .collect();
+    let mut line = format!(
+        "Visitor from the mainland · {stage} · bed {} in {} · leaves day {}, {:02}:{:02}",
+        trip.slot + 1,
+        d.rooms[trip.room].name,
+        trip.leave_at / 1440 + 1,
+        trip.leave_at % 1440 / 60,
+        trip.leave_at % 60
+    );
+    if !seen.is_empty() {
+        line += &format!(" · has seen {}", seen.join(", "));
+    }
+    line
 }

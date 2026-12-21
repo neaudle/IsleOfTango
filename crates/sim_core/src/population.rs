@@ -13,14 +13,14 @@ pub(super) const GIVEN_NAMES: [&str; 24] = [
     "Kira", "Lena", "Mako", "Mara", "Mika", "Niko", "Oona", "Pavel", "Remy", "Sora", "Tali",
     "Yuri",
 ];
-const FAMILY_NAMES: [&str; 48] = [
+pub(super) const FAMILY_NAMES: [&str; 48] = [
     "Aalto", "Arlen", "Ash", "Baird", "Barrow", "Beck", "Brant", "Brynn", "Chen", "Cole", "Cove",
     "Dane", "Dean", "Dover", "Ellis", "Fenn", "Firth", "Foss", "Gray", "Hale", "Hara", "Holt",
     "Ikeda", "Ives", "Jin", "Keene", "Kim", "Kwon", "Lane", "Lark", "Lin", "Maki", "Marsh", "Moss",
     "Nash", "Neri", "Oda", "Park", "Pike", "Quill", "Reed", "Rook", "Sato", "Shore", "Song",
     "Tern", "Venn", "Wren",
 ];
-const LIKES: [&str; 9] = [
+pub(super) const LIKES: [&str; 9] = [
     "reading",
     "gardening",
     "fishing",
