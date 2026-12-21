@@ -1892,6 +1892,13 @@ fn default_island_roadside_recovery() {
     let mut sim = Sim::new(seed, ISLAND);
     let salt = sim.shop_run().unwrap();
     let fish = sim.fish_run().unwrap();
+    // Seed 26's truck starts at the end of its service interval, so its
+    // first loaded leg stalls. Natural salt sales drift with every change to
+    // the shoppers' day: after the shared ATVs and the Tern move, the Market
+    // sold out only at the fourth midnight count, the last minute of the
+    // test. Start with the shelf empty so the first count asks for salt and
+    // the four days are spent on the breakdown, the help and the delivery.
+    set_units(&mut sim, salt.shelf, salt.part, 0);
     let mut events = Vec::new();
     let mut told = 0;
     let mut control = None;

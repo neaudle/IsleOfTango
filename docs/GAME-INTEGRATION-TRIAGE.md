@@ -60,6 +60,16 @@ split the window, run these tests once with `choose_road_ride` returning
 `None` and once with the Tern files from `0976ace` reverted. Keep the
 existing assertions.
 
+Freight follow-up: in this batch the Cape lamp test and the missed Market
+load test pass. Only `default_island_roadside_recovery` is red. Seed 26's
+truck starts at wear 48 (`draw(26, 0, 451) % 49`), so its first loaded
+outbound leg stalls. Since `4fe339b` the truck takes every Market order.
+The only failure is timing. The Market salt shelf now runs out at the fourth
+midnight count (minute 5760), which is the test's last minute. The test now
+starts with that shelf empty, so the first count asks for salt. The 4-day
+deadline and every assertion stay the same. This is pending a run on the
+pushed commit.
+
 Still red from before the window: `sledge_to_the_cut`, the two month
 tests, `a_workplace_tool_handover_return_and_wear_reconcile` (net 180) and
 `favor_contrast_changes_the_residents_choice`.
