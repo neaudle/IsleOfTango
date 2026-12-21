@@ -794,6 +794,27 @@ fn home_meal_walked_home_is_taken_from_the_larder() {
 }
 
 #[test]
+fn home_meal_is_available_during_counter_cooldowns() {
+    let (mut sim, i, meal) = home_meal_scene(true, home_meal_near);
+    let home = sim.s.data.people[i].home;
+    let local = sim.s.data.district(sim.get(i).room);
+    let town = &sim.s.data.index.towns[local];
+    let counters = [town.primary, town.backup];
+    let until = sim.s.clock.now + 100;
+    for counter in counters {
+        sim.edit(i).retry_meal.insert(counter, until);
+    }
+
+    let (plan, trace, _, _) = sim.choose(i);
+    assert_eq!(
+        (plan.act, plan.to, plan.packed),
+        (Eat, home, Some(meal)),
+        "{trace}"
+    );
+    assert_eq!(trace.matches("act: Eat").count(), 1, "{trace}");
+}
+
+#[test]
 fn a_counter_meal_can_win_against_sleep_to_cover_a_long_morning_walk() {
     // Recreate a choice the year-scale experiment produced at the Reach counter.
     let mut sim = Sim::new(42, VILLAGE);

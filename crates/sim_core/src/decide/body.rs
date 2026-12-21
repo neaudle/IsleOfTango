@@ -50,24 +50,8 @@ impl Provider for Body {
                 a.hunger / 2 + if due { 270 } else { 0 },
                 None,
             );
-        } else if !cx.service_out {
+        } else {
             let counter = &sim.s.data.objects[cx.service];
-            // Leave enough margin to finish breakfast after a full night's sleep.
-            let body = &sim.s.data.bodies[p.body];
-            let mut overnight = body.sleep / 3 + counter.minutes;
-            if bedtime {
-                overnight += sim.travel_minutes(cx.i, a.room, p.home)
-                    + sim.travel_minutes(cx.i, p.home, counter.room);
-            }
-            let due = i64::from(a.hunger) + overnight as i64 > 430;
-            let base = a.hunger / 2
-                + if due {
-                    if bedtime { 270 } else { 250 }
-                } else {
-                    0
-                };
-            // What the counter was worth while it was the only meal on offer.
-            let alone = base - if a.room == counter.room { 0 } else { 6 };
             // Each meal pays its real walk, a third of the minutes.
             let walk = |to: Id| {
                 if a.room == to {
@@ -94,22 +78,51 @@ impl Provider for Body {
                 });
                 (item, walk(p.home), if family { FAMILY } else { 0 })
             });
-            let to_counter = walk(counter.room);
+            if cx.service_out && home.is_none() {
+                return;
+            }
+
+            // Leave enough margin to eat after a full night's sleep. If no
+            // counter is on offer, use the time for the meal at home.
+            let body = &sim.s.data.bodies[p.body];
+            let (meal_room, meal_minutes) = if cx.service_out {
+                (p.home, 25)
+            } else {
+                (counter.room, counter.minutes)
+            };
+            let mut overnight = body.sleep / 3 + meal_minutes;
+            if bedtime {
+                overnight += sim.travel_minutes(cx.i, a.room, p.home)
+                    + sim.travel_minutes(cx.i, p.home, meal_room);
+            }
+            let due = i64::from(a.hunger) + overnight as i64 > 430;
+            let base = a.hunger / 2
+                + if due {
+                    if bedtime { 270 } else { 250 }
+                } else {
+                    0
+                };
+            let alone = base - if a.room == meal_room { 0 } else { 6 };
             let out_cost = eating_out(cx.hour, cx.workday);
-            let at_counter = base - to_counter - out_cost;
-            let best = home.map_or(at_counter, |(_, to_home, family)| {
-                at_counter.max(base - to_home + family)
-            });
+            let to_counter = (!cx.service_out).then(|| walk(counter.room));
+            let best = to_counter
+                .map(|minutes| base - minutes - out_cost)
+                .into_iter()
+                .chain(home.map(|(_, to_home, family)| base - to_home + family))
+                .max()
+                .unwrap_or(alone);
             // The costs set the two meals against each other, never a meal
             // against the rest of the day: a meal that is due beats leisure,
             // work and sleep exactly as it did.
             let appetite = (alone - best).max(0);
-            let o = out.add_walked(Need::Food, Eat, counter.room, base, None, WALK, to_counter);
-            nudge(o, EATING_OUT, -out_cost);
-            if let Some(why) = &mut o.why {
-                why.counter_fallback = cx.counter_fallback;
+            if let Some(minutes) = to_counter {
+                let o = out.add_walked(Need::Food, Eat, counter.room, base, None, WALK, minutes);
+                nudge(o, EATING_OUT, -out_cost);
+                if let Some(why) = &mut o.why {
+                    why.counter_fallback = cx.counter_fallback;
+                }
+                nudge(o, APPETITE, appetite);
             }
-            nudge(o, APPETITE, appetite);
             if let Some((item, to_home, family)) = home {
                 let o = out.add_walked(Need::Food, Eat, p.home, base, None, WALK_HOME, to_home);
                 o.packed = Some(item);
