@@ -349,22 +349,43 @@ fn hearing_about_the_grounded_skiff_changes_the_listeners_choice() {
     let mut unheard = Sim::restore(state, agents).unwrap();
     let deadline = heard.s.clock.now + FRESH_MINUTES;
     let mut choice = None;
+    let mut first_decision = None;
     while choice.is_none() && heard.s.clock.now < deadline {
         let now = heard.s.clock.now;
         heard.advance(now + 1);
-        choice = heard
+        for event in heard
             .s
             .events
             .iter()
             .rev()
             .take_while(|e| e.time > now)
-            .find(|e| {
-                e.actor == listener
-                    && matches!(&e.payload, Payload::Decision(plan) if plan.act == MendBoat)
-            })
-            .cloned();
+            .filter(|e| e.actor == listener)
+        {
+            let Payload::Decision(plan) = &event.payload else {
+                continue;
+            };
+            first_decision.get_or_insert_with(|| {
+                let scores: Vec<_> = heard
+                    .get(listener)
+                    .weighed
+                    .iter()
+                    .take(5)
+                    .map(|option| (option.act, option.score))
+                    .collect();
+                (event.time, event.room, plan.act, scores)
+            });
+            if plan.act == MendBoat {
+                choice = Some(event.clone());
+                break;
+            }
+        }
     }
-    let choice = choice.expect("the listener did not choose to mend the grounded skiff");
+    let choice = choice.unwrap_or_else(|| {
+        panic!(
+            "the listener did not choose to mend the grounded skiff after report #{} at minute {} in room {}; first decision (minute, room, act, top scores): {first_decision:?}",
+            report.id, report.time, report.room
+        )
+    });
     let Payload::HarborAccount {
         boat,
         fault,
