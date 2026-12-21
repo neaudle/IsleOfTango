@@ -351,12 +351,13 @@ impl Sim {
             self.update_potluck();
             self.update_birthday();
             let mut batch = batch;
-            batch.retain(|&i| !self.continue_transport(i));
-            // The driver may already have set a rider's next turn. Don't
-            // let the same rider choose again just because they were due first.
+            // A shared activity can start another resident's next action.
+            // Their old wake-up must not replace that action or its reservation.
+            batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_transport(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now);
             batch.retain(|&i| !self.continue_road_responder(i));
-            batch.retain(|&i| !self.continue_freight(i));
+            batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_freight(i));
+            batch.retain(|&i| self.get(i).end == self.s.clock.now);
             batch.retain(|&i| !self.work_parcel_round(i));
             batch.retain(|&i| !self.continue_boat_assist(i));
             if self.s.potluck.gathering.is_some() {
