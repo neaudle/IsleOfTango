@@ -2458,6 +2458,29 @@ fn capture(
         .take(3)
         .filter_map(|s| s.parse().ok())
         .collect();
+    // Frame the berth and its land approach together even when the generated
+    // waterline moves. Positive Z is seaward at both ports.
+    let waterfront = arg_after(&args, "--capture-waterfront").and_then(|port| {
+        let origin = match port {
+            "reach" => 0.,
+            "bay" => 20000.,
+            _ => return None,
+        };
+        let pier = feed.fleet.piers.origin(origin)?;
+        let street = center(&feed.data.rooms[pier.room]);
+        let head = pier.head();
+        let aim = street.lerp(head, 0.5);
+        let span = (head.z - street.z + 50.).max(160.);
+        let yaw = if args.iter().any(|arg| arg == "--from-water") {
+            -0.85
+        } else {
+            -std::f32::consts::PI + 0.85
+        };
+        Some((aim, span, yaw))
+    });
+    if let Some((aim, span, yaw)) = waterfront {
+        town = vec![aim.x, aim.z, span, yaw];
+    }
     let gangway = arg_after(&args, "--capture-gangway").is_some()
         || arg_after(&args, "--capture-jetty-survey").is_some()
         || arg_after(&args, "--capture-spindle-salvage").is_some();
@@ -2524,7 +2547,7 @@ fn capture(
     if let Some((aim, span, _)) = falls_shot {
         town = vec![aim.x, aim.z, span];
     }
-    if let [x, z, span] = town[..] {
+    if let [x, z, span, ..] = town[..] {
         if *frame == 1 {
             v.atmosphere = !gangway;
             v.options[8] = false;
@@ -2534,6 +2557,10 @@ fn capture(
             v.span = span;
             v.zoom = span;
             v.tilt = 0.75;
+            if let [_, _, _, yaw] = town[..] {
+                v.yaw = yaw;
+                println!("Waterfront camera: x {x} z {z} span {span} yaw {yaw}");
+            }
             if arg_after(&args, "--construction").is_some()
                 && let Some(site) = feed.view.construction
             {

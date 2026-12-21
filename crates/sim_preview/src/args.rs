@@ -104,6 +104,8 @@ General flags:
 
 Capture flags (save a PNG under target/ and exit):
   --capture                  tour of set views, saved as target/tango-FRAME.png
+  --capture-waterfront PORT frame the street approach and pier at reach or bay (target/town.png)
+  --from-water              reverse the waterfront view to face land
   --capture-town X Z SPAN    town view centred on X,Z, SPAN metres across (target/town.png)
   --capture-settlement KEY [wide]
                              settlement toolbar view, optionally wide (target/town.png)

@@ -203,6 +203,10 @@ SCENES = {
     # content/rooms/bay/0040-bay-pier-walk.toml.
     "bay-street": (42, 5100, ["--capture-town", "20260", "250", "140"], "town.png"),
     # Natural south bank outside the dredged slip; bay-street is inland.
+    "reach-waterfront-land": (42, 5100, ["--capture-waterfront", "reach"], "town.png"),
+    "reach-waterfront-water": (42, 5100, ["--capture-waterfront", "reach", "--from-water"], "town.png"),
+    "bay-waterfront-land": (42, 5100, ["--capture-waterfront", "bay"], "town.png"),
+    "bay-waterfront-water": (42, 5100, ["--capture-waterfront", "bay", "--from-water"], "town.png"),
     "bay-shore": (42, 5100, ["--capture-town", "20030", "620", "200"], "town.png"),
     # Storm Cape Light, minute 5100. (27700, -4300) is the Lighthouse yard,
     # content/rooms/light/0066-light-yard.toml.
@@ -484,6 +488,17 @@ def main():
             im.resize((im.width // 2, im.height // 2), Image.LANCZOS).save(pathlib.Path(out) / f"{name}.png", optimize=True)
         if verdict == "ok":
             metadata = {"scene": name, "seed": seed, "minute": minute, "argv": extra}
+            if "--capture-waterfront" in extra:
+                prefix = "Waterfront camera: "
+                camera = next((line[len(prefix):] for line in r.stdout.splitlines()
+                               if line.startswith(prefix)), None)
+                if camera is None:
+                    verdict = "FAIL (missing waterfront camera metadata)"
+                else:
+                    fields = camera.split()
+                    metadata["camera"] = {
+                        key: float(value) for key, value in zip(fields[::2], fields[1::2])
+                    }
             if "--capture-transport" in extra:
                 prefix = "Transport capture saved "
                 saved = next((line[len(prefix):] for line in r.stdout.splitlines()
