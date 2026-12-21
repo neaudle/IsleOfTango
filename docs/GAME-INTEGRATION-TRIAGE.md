@@ -25,12 +25,12 @@ different panics and are left as they were.
 
 ## Matched controls are built in (after `96ef5b4`)
 
-The newest full Validation batch is still `929beaf`: 356 core passes and
-21 failures. Exact-commit checks since then cover only the air-service
-test (passes at `2efc429`) and Nessa's salt errand (passes at `96ef5b4`).
-No full core batch has run since the triage below. Most failure messages
-were cut off in the retained summary, so that batch alone can't tell
-where each failure starts.
+The `929beaf` Validation batch recorded 356 core passes and 21 failures.
+The later completed batch at `96ef5b4` recorded 364 passes and 15
+failures. Eleven of the original failures recur there. The retained
+batch at `3513569` ends during compilation and gives no core result.
+None of these batches includes the full set of matched controls from
+`ce82ffa`.
 
 The three controls in the table below are now switches in the test build,
 so they can run without temporary source edits.
@@ -54,15 +54,16 @@ or work counts changed:
 ### First divergence evidence
 
 At `2e70a40`, the retained named Validation log reports the Oli café
-test passed. The command used `--exact` and captured the successful
-test's output. There are no retained named runs for the other two arms
-at that commit.
+test passed. Libtest captured the successful test's output, so the log
+has only the result line. The combined three-arm probe in the
+`ce82ffa` attempt deferred during compilation. No log with the three
+event traces was available for this comparison.
 
 | Arm | First divergence |
 | --- | --- |
 | Oli café | Pending. Validation retained the pass without the event trace. |
-| Home room sleep | Pending. No retained run at `2e70a40`. |
-| No scheduled tourists | Pending. No retained run at `2e70a40`. |
+| Home room sleep | Pending. No retained event trace. |
+| No scheduled tourists | Pending. No retained event trace. |
 
 The named `sim_core / lib / controls::three_arms_report_first_divergences`
 scenario writes all three traces directly to stdout so Validation saves
@@ -77,15 +78,67 @@ surge failures, and both affairs failures from `929beaf`. The quarrel and
 temperament tests cache their month separately for each arm.
 The visitor test runs only with the two arms that still book visitors.
 
-In Validation, run the unchanged core batch and then
-`cargo test -p sim_core --lib controls:: -- --ignored --nocapture`
-at the same commit. Retain the per-test results and panic text. Compare
-each arm with its original assertion in the core batch. The first event
-in the seed 42 trace shows when an arm changes the island. A flipped
-assertion needs its own fixture traced to the first order, shift, repair
-or crossing that changes the outcome before editing production behavior.
-Keep `controls.rs` until the comparisons agree and the original core
-batch passes.
+Use one published commit for the Validation comparison. Run the core
+library batch first, reusing its result if Validation already has the
+complete log for that commit. Run the ignored controls even if the
+baseline has assertion failures. These are the commands for the three
+logs, in run order.
+
+```sh
+cargo test -p sim_core --lib
+cargo test -p sim_core --lib controls:: -- --ignored --nocapture
+cargo test -p sim_core --lib controls::three_arms_report_first_divergences -- --exact
+```
+
+The core batch should report a result for every original test in the
+table. The ignored command selects 38 wrappers. The named command
+selects one test and should print three traces. Keep the full logs with
+the commit and exit statuses in Validation's retained evidence. The
+named scenario alone only supplies the three traces.
+
+For a changed assertion, record the original test and arm, the first
+changed decision in that fixture, and the resulting assertion on each
+side. The village trace shows when an arm first changes the island. It
+can differ earlier than the action that changes a particular test.
+For example, at `96ef5b4` the bench-shortage fixture passed the
+assertions for the smith's seven-kilogram steel delivery and an empty
+tongs cabinet. It then failed to find the expected craft event by
+the end of the next workday. If an arm flips that result, compare the
+first forge work decision after delivery, then follow the request
+through assignment and production to find the first step that differs.
+
+Keep `controls.rs` until the fixture comparisons agree and Validation
+confirms all original assertions pass on the repaired commit.
+
+### Original failures to verify
+
+These are the exact 21 tests listed in the retained `929beaf` log.
+The result column is historical. Every row still needs a result from
+the comparison commit.
+
+| Original core test | At `96ef5b4` |
+| --- | --- |
+| `affairs::tests::a_quarrel_keeps_two_apart_until_it_is_made_up` | Passed |
+| `affairs::tests::temperament_shapes_who_tells_and_who_forgives` | Failed |
+| `air_service::tests::a_natural_accident_hands_its_passengers_to_the_strip_crew_and_clinic` | Passed |
+| `cart_assembly::cart_commission_uses_both_parts_and_survives_resume` | Failed |
+| `cart_assembly::reach_freight_commission_tracks_one_wheelset_until_the_cart_hauls` | Failed |
+| `chores::shopping::tests::nessa_walks_to_bay_for_salt` | Passed |
+| `duties::tests::every_workplace_has_a_variety_of_duties` | Passed |
+| `geography::drainage::recharge_tracks_elapsed_rain_and_limits_pumping` | Passed |
+| `geography::exposed_water_and_shelter` | Failed |
+| `invariants::tests::a_week_of_the_island_breaks_no_invariant` | Failed |
+| `inventory::tests::authored_meals_and_carried_items_persist_and_restore` | Passed |
+| `production::tests::a_shortage_at_the_bench_is_asked_for_by_name_and_carried_back_by_hand` | Failed |
+| `second_trade::tests::an_occupied_bench_or_mended_gear_gets_no_second_hand` | Failed |
+| `supply::tests::a_light_that_runs_out_again_is_asked_for_again` | Failed |
+| `supply::tests::missed_market_load_changes_a_shift_and_reopens_from_the_same_order` | Passed |
+| `supply::tests::the_light_asks_the_bay_for_a_lamp_and_carries_it_over_the_cape` | Failed |
+| `surge::tests::jetty_surveys_the_hinge_and_the_crew_reopens_the_crossing_sooner` | Passed |
+| `surge::tests::spindle_lifts_the_ramp_or_the_fitter_uses_the_shore_jack` | Passed |
+| `tests::island_roster` | Failed |
+| `tourists::tests::residents_notice_visitors_in_an_ordinary_run` | Passed |
+| `workshop::tests::broken_tool_asks_a_repairer` | Failed |
 
 ## Behavioural results at `929beaf`
 
