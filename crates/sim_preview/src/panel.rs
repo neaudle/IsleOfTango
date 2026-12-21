@@ -1266,6 +1266,8 @@ pub fn panel(
             ("Out of fuel", GOLD)
         } else if f.reach_power.workshop_isolated() {
             ("Café on · Workshop feeder out", GOLD)
+        } else if f.reach_power.supply() < f.reach_power.demand() {
+            ("Low fuel · Café on", GOLD)
         } else {
             ("Running", MINT)
         };
@@ -1451,17 +1453,17 @@ pub fn panel(
                 );
             }
         }
-        if v.span < 180.
+        if v.span < 300.
             && sim_core::power::dependent_room(&r.key)
             && let Some(at) = project(p + Vec3::Y * 12.)
         {
-            let powered = f.reach_power.room_powered(&r.key);
-            let status = if powered { "Power on" } else { "Power out" };
+            let service = f.reach_power.room_service(&r.key);
+            let status = service.label();
             label(
                 &painter,
                 at,
                 &format!("{} · {status}", r.name),
-                if powered { MINT } else { GOLD },
+                ecosystem::power_tint(service),
             );
             if let Some((i, duty)) = f.poses.iter().enumerate().find_map(|(i, a)| {
                 (a.room == j && a.act == sim_core::Act::Work)

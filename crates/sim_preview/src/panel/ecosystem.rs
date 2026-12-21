@@ -173,11 +173,7 @@ pub(super) fn window(
             if layers.power {
                 for &(id, tint) in &feeders {
                     let room = &d.rooms[id];
-                    let service = if tint == CLOSED {
-                        "power out"
-                    } else {
-                        "powered"
-                    };
+                    let service = feed.view.reach_power.room_service(&room.key).label();
                     let reading = if room.key == sim_core::power::CAFE {
                         let (supply, cold) = feed.view.reach_power.cold_store(true);
                         let temperature = if cold { "cold" } else { "warm" };
@@ -267,7 +263,13 @@ pub(super) fn window(
             place_targets.push((id, at));
             p.circle_stroke(at, 5., (2., tint));
             if hover.is_some_and(|pt| pt.distance(at) < 8.) {
-                label(&p, at - egui::vec2(0., 13.), &room.name, tint);
+                let service = feed.view.reach_power.room_service(&room.key).label();
+                label(
+                    &p,
+                    at - egui::vec2(0., 13.),
+                    &format!("{} · {service}", room.name),
+                    tint,
+                );
             }
         }
     }
@@ -463,19 +465,21 @@ impl Default for Layers {
     }
 }
 
+pub(super) fn power_tint(service: sim_core::power::Service) -> C {
+    use sim_core::power::Service;
+    match service {
+        Service::Normal => MINT,
+        Service::Reduced => GOLD,
+        Service::Unavailable => CLOSED,
+    }
+}
+
 fn reach_feeders(d: &sim_core::Content, f: &bridge::Frame) -> Vec<(usize, C)> {
     d.rooms
         .iter()
         .enumerate()
         .filter(|(_, room)| sim_core::power::dependent_room(&room.key))
-        .map(|(id, room)| {
-            let tint = if f.reach_power.room_powered(&room.key) {
-                MINT
-            } else {
-                CLOSED
-            };
-            (id, tint)
-        })
+        .map(|(id, room)| (id, power_tint(f.reach_power.room_service(&room.key))))
         .collect()
 }
 

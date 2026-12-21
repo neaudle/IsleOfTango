@@ -23,6 +23,15 @@ pub enum Glow {
 #[derive(Component)]
 pub struct WindowLight;
 
+#[derive(Component)]
+pub(crate) struct PaneColors {
+    normal: Handle<StandardMaterial>,
+    reduced: Handle<StandardMaterial>,
+}
+
+#[derive(Component)]
+pub(crate) struct FullIntensity(f32);
+
 const INWARD_LUMENS: f32 = 90_000.;
 
 pub fn build(
@@ -36,6 +45,11 @@ pub fn build(
     let cube = meshes.add(Cuboid::default());
     let lamp = materials.add(StandardMaterial {
         base_color: crate::style::raw(crate::style::LAMP),
+        unlit: true,
+        ..default()
+    });
+    let dim_lamp = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.55, 0.30, 0.12),
         unlit: true,
         ..default()
     });
@@ -53,6 +67,10 @@ pub fn build(
                 glow,
                 Mesh3d(cube.clone()),
                 MeshMaterial3d(lamp.clone()),
+                PaneColors {
+                    normal: lamp.clone(),
+                    reduced: dim_lamp.clone(),
+                },
                 if separate {
                     wall_pose.mul_transform(pose)
                 } else {
@@ -115,6 +133,7 @@ pub fn build(
                 Transform::from_translation(at).looking_to(Vec3::new(0., -1., slope), Vec3::Y);
             let mut light = commands.spawn((
                 glow,
+                FullIntensity(intensity),
                 SpotLight {
                     color: crate::style::raw(crate::style::LAMP),
                     intensity,
@@ -193,7 +212,7 @@ pub fn build(
     }
 }
 
-pub fn shine(
+pub(crate) fn shine(
     feed: Res<Feed>,
     view: Res<crate::View>,
     time: Option<Res<Time>>,
@@ -202,6 +221,8 @@ pub fn shine(
         &mut Visibility,
         Option<&mut SpotLight>,
         Has<WindowLight>,
+        Option<&FullIntensity>,
+        Option<(&PaneColors, &mut MeshMaterial3d<StandardMaterial>)>,
     )>,
 ) {
     let f = &feed.view;
@@ -217,7 +238,21 @@ pub fn shine(
     let step = time
         .as_ref()
         .map_or(1., |time| time.delta_secs().min(0.1) / 0.45);
-    for (glow, mut vis, light, inward) in &mut panes {
+    for (glow, mut vis, light, inward, full, pane) in &mut panes {
+        let dim = match *glow {
+            Glow::Occupied(room) | Glow::PublicEntry(Some(room)) => {
+                f.reach_power.room_service(&feed.data.rooms[room].key)
+                    == sim_core::power::Service::Reduced
+            }
+            _ => false,
+        };
+        let brightness = if dim { 0.25 } else { 1. };
+        if let Some((colors, mut material)) = pane {
+            let target = if dim { &colors.reduced } else { &colors.normal };
+            if &material.0 != target {
+                material.0 = target.clone();
+            }
+        }
         let on = match glow {
             Glow::Occupied(j) => awake[*j] && f.reach_power.room_powered(&feed.data.rooms[*j].key),
             Glow::GridPilot(room) => room.map_or_else(
@@ -231,11 +266,15 @@ pub fn shine(
             }
         };
         let mut visible = on;
-        if inward && let Some(mut light) = light {
-            let target = if on { INWARD_LUMENS } else { 0. };
-            light.intensity +=
-                (target - light.intensity).clamp(-INWARD_LUMENS * step, INWARD_LUMENS * step);
-            visible = light.intensity > 0.;
+        if let Some(mut light) = light {
+            if inward {
+                let target = if on { INWARD_LUMENS * brightness } else { 0. };
+                light.intensity +=
+                    (target - light.intensity).clamp(-INWARD_LUMENS * step, INWARD_LUMENS * step);
+                visible = light.intensity > 0.;
+            } else if let Some(full) = full {
+                light.intensity = full.0 * brightness;
+            }
         }
         vis.set_if_neq(if visible {
             Visibility::Inherited

@@ -234,11 +234,11 @@ impl Sim {
                     Some(part),
                     format!("{name} installed the replacement feeder relay at Relay Yard."),
                 );
-                if self.s.power.room_powered(WORKSHOP) {
+                if self.s.power.room_service(WORKSHOP) == Service::Normal {
                     self.announce_feeder_restored();
                 } else {
                     self.feeder_news(i, &sites, "waiting for fuel", Some(part),
-                        "The Workshop feeder is repaired and is waiting for the next generator fuel delivery.".into());
+                        "The Workshop feeder is repaired. Its benches are waiting for full supply after the next fuel delivery.".into());
                 }
                 false
             }
@@ -282,7 +282,7 @@ impl Sim {
     }
 
     pub(crate) fn workshop_has_backlog(&self) -> bool {
-        self.s.power.room_powered(WORKSHOP)
+        self.s.power.room_service(WORKSHOP) == Service::Normal
             && self.s.power.repair.phase == (Phase::Repaired { resumed: false })
     }
 

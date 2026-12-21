@@ -8,7 +8,7 @@ const INTERVAL: u64 = 15;
 struct Sample {
     minute: u64,
     traveling: Vec<Option<bool>>,
-    powered: [bool; sim_core::power::FEEDERS.len()],
+    service: [sim_core::power::Service; sim_core::power::FEEDERS.len()],
     riders: HashMap<usize, usize>,
 }
 
@@ -46,7 +46,7 @@ impl History {
                 .zip(&frame.poses)
                 .map(|(person, pose)| person.is_active().then_some(pose.act == Act::Travel))
                 .collect(),
-            powered: sim_core::power::FEEDERS.map(|(key, _)| frame.reach_power.room_powered(key)),
+            service: sim_core::power::FEEDERS.map(|(key, _)| frame.reach_power.room_service(key)),
             riders,
         });
     }
@@ -132,16 +132,20 @@ pub(crate) fn power(ui: &mut egui::Ui, feed: &Feed, room: usize) {
             chart(
                 ui,
                 feed.view.minute,
-                if feed.view.reach_power.room_powered(&place.key) {
-                    "Now · Powered"
-                } else {
-                    "Now · Unpowered"
-                },
-                "feeder state (0 off, 1 on)",
-                feed.observations
-                    .0
-                    .iter()
-                    .map(|sample| (sample.minute, usize::from(sample.powered[index]))),
+                &format!(
+                    "Now · {}",
+                    feed.view.reach_power.room_service(&place.key).label()
+                ),
+                "Feeder service (0 blackout, 1 brownout, 2 normal)",
+                feed.observations.0.iter().map(|sample| {
+                    use sim_core::power::Service;
+                    let level = match sample.service[index] {
+                        Service::Unavailable => 0,
+                        Service::Reduced => 1,
+                        Service::Normal => 2,
+                    };
+                    (sample.minute, level)
+                }),
             );
         });
     });

@@ -12,6 +12,9 @@ pub const CAFE: &str = "reach-cafe";
 pub const WORKSHOP: &str = "reach-workshop";
 pub const FEEDERS: [(&str, u64); 2] = [(CAFE, 1), (WORKSHOP, 2)];
 const CAPACITY: u64 = 3;
+// Save the last two full-load minutes for the café and the Workshop's
+// essential loads. The lathe and welder need the full Workshop allocation.
+const LOW_FUEL_RESERVE: u64 = 2 * CAPACITY;
 const DELIVERY: Minute = 6 * 60;
 const TANK: u64 = 870 * CAPACITY;
 const INSULATION: Minute = 45;
@@ -19,6 +22,23 @@ const ROOM_WARMTH: Minute = 60;
 const CAFE_WARM_LIFE: Minute = 120;
 const RANGE: &str = "reach-cafe-range";
 const LATHE: &str = "reach-workshop-lathe";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Service {
+    Unavailable,
+    Reduced,
+    Normal,
+}
+
+impl Service {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Unavailable => "Blackout",
+            Self::Reduced => "Brownout",
+            Self::Normal => "Power on",
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grid {
@@ -70,7 +90,12 @@ impl Grid {
     }
 
     pub fn supply(&self) -> u64 {
-        if self.fuel >= CAPACITY { CAPACITY } else { 0 }
+        let capacity = if self.fuel <= LOW_FUEL_RESERVE {
+            CAPACITY - 1
+        } else {
+            CAPACITY
+        };
+        self.fuel.min(capacity)
     }
 
     pub fn serving(&self) -> bool {
@@ -78,8 +103,17 @@ impl Grid {
     }
 
     pub fn room_powered(&self, key: &str) -> bool {
-        !dependent_room(key)
-            || (self.supply() > 0 && (key != WORKSHOP || !self.workshop_isolated()))
+        self.room_service(key) != Service::Unavailable
+    }
+
+    pub fn room_service(&self, key: &str) -> Service {
+        match (key, self.supply()) {
+            (CAFE, 0) => Service::Unavailable,
+            (WORKSHOP, _) if self.workshop_isolated() => Service::Unavailable,
+            (WORKSHOP, 0..=1) => Service::Unavailable,
+            (WORKSHOP, 2) => Service::Reduced,
+            _ => Service::Normal,
+        }
     }
 
     pub fn workshop_isolated(&self) -> bool {
@@ -99,11 +133,7 @@ impl Grid {
     }
 
     fn burn_rate(&self) -> u64 {
-        if self.supply() > 0 {
-            self.connected_load()
-        } else {
-            0
-        }
+        self.supply().min(self.connected_load())
     }
 }
 
@@ -169,7 +199,7 @@ impl Sim {
     }
 
     pub(super) fn duty_has_power(&self, key: &str) -> bool {
-        duty_feeder(key).is_none_or(|room| self.s.power.room_powered(room))
+        duty_feeder(key).is_none_or(|room| self.s.power.room_service(room) == Service::Normal)
     }
 
     pub(super) fn power_deadline(&self) -> Minute {
@@ -180,7 +210,7 @@ impl Sim {
         let fuel = if burn == 0 {
             delivery
         } else {
-            delivery.min(now + (self.s.power.fuel - CAPACITY) / burn + 1)
+            delivery.min(now + self.s.power.fuel.saturating_sub(LOW_FUEL_RESERVE + 1) / burn + 1)
         };
         let mut deadline = fuel.min(self.feeder_fault_deadline());
         if !self.s.power.room_powered(CAFE) && self.s.reach_aged > 0 {
@@ -199,6 +229,7 @@ impl Sim {
     pub(super) fn settle_power(&mut self, previous: Minute) {
         let now = self.s.clock.now;
         let had_fuel = self.s.power.supply() > 0;
+        let workshop_before = self.s.power.room_service(WORKSHOP);
         self.s.power.fuel -= (now - previous) * self.s.power.burn_rate();
         if now != previous && now % 1440 == DELIVERY {
             self.s.power.fuel = TANK;
@@ -247,10 +278,33 @@ impl Sim {
                 self.propose_outage_cookout(event, safe_minutes);
             }
         }
-        if has_fuel && !had_fuel {
+        let workshop_after = self.s.power.room_service(WORKSHOP);
+        if workshop_before != Service::Normal && workshop_after == Service::Normal {
             self.announce_feeder_restored();
         }
-        if (had_fuel && !has_fuel) || (!was_isolated && self.s.power.workshop_isolated()) {
+        if workshop_before != Service::Reduced
+            && workshop_after == Service::Reduced
+            && let Some(workshop) = self.s.data.rooms.iter().position(|r| r.key == WORKSHOP)
+            && let Some(operator) = {
+                let yard = self.s.data.rooms.iter().position(|r| r.key == SITE);
+                let mut residents = self.s.data.active_residents();
+                residents.find(|p| Some(p.job) == yard).map(|p| p.id)
+            }
+        {
+            self.log(
+                operator,
+                "power",
+                "brownout",
+                None,
+                "Low generator fuel left the Workshop on reduced supply. Its lights dimmed and powered benches stopped. The café kept full power.".into(),
+                Payload::GridPower { site: workshop, serving: true },
+                vec![],
+            );
+        }
+        if (had_fuel && !has_fuel)
+            || (!was_isolated && self.s.power.workshop_isolated())
+            || (workshop_before == Service::Normal && workshop_after != Service::Normal)
+        {
             self.replace_unpowered_duties();
         }
     }
@@ -475,10 +529,17 @@ mod tests {
     fn fuel_cutoff_changes_shifts_and_survives_restore() {
         let mut supplied = Sim::reach_power_scene(42, true);
         let mut cutoff = Sim::reach_power_scene(42, false);
-        let cutoff_minute = SCENE_START + 10;
+        let brownout_minute = SCENE_START + 8;
+        let cutoff_minute = SCENE_START + 11;
         assert_eq!(cutoff.s.power.fuel, 11 * cutoff.s.power.demand());
-        cutoff.advance(cutoff_minute - 1);
-        assert_eq!(cutoff.s.power.fuel, cutoff.s.power.demand());
+        cutoff.advance(brownout_minute - 1);
+        assert_eq!(cutoff.s.power.room_service(WORKSHOP), Service::Normal);
+        cutoff.advance(brownout_minute);
+        assert_eq!(cutoff.s.power.fuel, LOW_FUEL_RESERVE);
+        assert_eq!(cutoff.s.power.room_service(WORKSHOP), Service::Reduced);
+        assert_eq!(cutoff.s.power.room_service(CAFE), Service::Normal);
+        assert!(cutoff.duty_has_power(RANGE));
+        assert!(!cutoff.duty_has_power(LATHE));
         let counter = cutoff
             .s
             .data
@@ -497,6 +558,8 @@ mod tests {
         assert!(supplied.s.power.serving());
         assert_eq!(supplied.s.power.fuel, TANK - 13 * supplied.s.power.demand());
         assert!(!cutoff.s.power.serving());
+        assert_eq!(cutoff.s.power.room_service(WORKSHOP), Service::Unavailable);
+        assert_eq!(cutoff.s.power.room_service(CAFE), Service::Unavailable);
         assert_eq!(cutoff.s.power.fuel, 0);
         assert_eq!(restored.s.power.fuel, 0);
         assert!(cutoff.s.reach_aged > 0);
@@ -521,7 +584,14 @@ mod tests {
             assert_eq!(supplied.s.data.duties[a.duty.unwrap()].key, expected);
             assert_eq!(b.duty, restored.get(i).duty);
             if powered_duty(expected) {
-                assert_eq!(b.start, cutoff_minute);
+                assert_eq!(
+                    b.start,
+                    if expected == LATHE {
+                        brownout_minute
+                    } else {
+                        cutoff_minute
+                    }
+                );
                 assert!(!powered_duty(&cutoff.s.data.duties[b.duty.unwrap()].key));
             } else {
                 assert_eq!((a.duty, a.start, a.end), (b.duty, b.start, b.end));
