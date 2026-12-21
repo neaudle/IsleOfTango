@@ -217,6 +217,52 @@ no improving reversal to reproduce on current code. Trace the later
 hunger regression with the lane removed, starting from the measured
 historical control and the failing doctor month at `74f8b88`.
 
+### Locating the later increase
+
+The matched endpoints are `1d019a1` with the lane removed (489 peak,
+53 Reach missed meals) and `74f8b88` (826 peak, 475 Reach missed meals).
+The earlier `292fe2d` batch already measured 556 peak and 160 missed
+meals, but still had Tern Lane. It is a checkpoint to remeasure with
+the lane removed. In first-parent order, `5202395` only changes a boat
+assistance test. `772114b` is the first intervening change to ordinary
+simulation or content. It adds the parcel round and Bay doorstep rooms.
+Measure that revision first under the common layout.
+
+In Validation, copy
+[`reach_hunger_trace.rs`](../crates/sim_doctor/examples/reach_hunger_trace.rs)
+from this pass into each disposable checkout. Apply the two Tern files
+as above wherever the lane is still present. Use the same seed, 91
+residents and 43,200 minutes for every historical arm.
+
+```sh
+cargo run --release --locked -p sim_doctor --example reach_hunger_trace -- 91 43200
+```
+
+The example uses the doctor's baseline scenario and 15-minute sampling
+grid. It logs increases in each Reach resident's kernel missed-meal
+counter, then prints Reach peak hunger and the Reach and island missed
+meal totals. Reproduce the two endpoint totals before trusting the
+sweep. Compare successive first-parent runtime or content changes
+until the first increase. Use the existing batch values to prioritize
+checkpoints. The totals can rise and fall between those checkpoints.
+Keep the adjacent pair and each arm's exact commit and layout.
+
+Compare the cumulative missed-meal counters by resident name in the
+adjacent pair. Find the first sample where the changed arm has an
+extra check for a resident. Rerun both arms, appending that resident's
+quoted name and a start minute before their last meal to the command.
+Set the end minute just after the divergent sample. The focused output
+includes recent events, activity, destination, the last weighed meal
+offers and Reach counter stock. A miss row gives the sample boundary.
+Use the event times and the preceding focus rows to see what happened
+within that window.
+
+Use the first changed food, work or travel decision to propose a
+correction. Compare unmodified current code with that correction using
+the same roster on both arms. Current `VILLAGE` is 95, so run a matched
+91-resident trace when checking the historical mechanism and the original
+tests with their own fixtures for acceptance.
+
 Verify any repair on its exact pushed commit with the three tests
 above. The unchanged doctor bounds require positive peak hunger at
 most 600, at most 80 unmet meals per settlement, and at most 120
