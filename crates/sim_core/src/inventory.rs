@@ -286,7 +286,7 @@ fn home_meal_after_equipment_is_consumed_once_across_restore() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::{hang, relocate, room, stored_uses, things_of};
+    use crate::tests::{hang, relocate, remove_tools, room, stored_uses, things_of};
 
     fn item(sim: &Sim, key: &str) -> Id {
         sim.s.data.items.iter().position(|t| t.key == key).unwrap()
@@ -557,6 +557,8 @@ mod tests {
     #[test]
     fn a_workplace_tool_handover_return_and_wear_reconcile() {
         let mut sim = Sim::new(42, VILLAGE);
+        // Start with a single harvest tool so the worn net is the one handed over.
+        remove_tools(&mut sim);
         let resident = |name| {
             sim.s
                 .data

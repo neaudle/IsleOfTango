@@ -59,6 +59,7 @@ A long proof with a reliable short counterpart can be marked `#[ignore = "milest
 | `errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry` (two seeds, errands on and off, 90 days each) | ~80 s | `python scripts/verify.py unit -p sim_core errand_boundary` (~4 s) |
 | `invariants::tests::three_seeds_for_a_fortnight_break_no_invariant` (daily audits across 14 days for each seed) | Pending isolated Validation | `invariants::tests::three_seeds_cross_the_first_midnight_without_breaking_invariants` |
 | `inventory::tests::monthly_tool_transfers_and_wear_reconcile` (30 days for each of three seeds) | Pending isolated Validation | `inventory::tests::a_workplace_tool_handover_return_and_wear_reconcile` |
+| `social::monthly_favors_reconcile_with_accepted_exchanges` (30 days with a midpoint restore) | Pending isolated Validation | `social::favors_reconcile_with_accepted_exchanges_across_restore` (five days with a midpoint restore) |
 
 To run one by itself, with a 900 s limit:
 
@@ -66,6 +67,7 @@ To run one by itself, with a 900 s limit:
 perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib errands::scenario::residents_go_on_errands_across_a_season_without_going_hungry -- --ignored --exact
 perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib invariants::tests::three_seeds_for_a_fortnight_break_no_invariant -- --ignored --exact
 perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib inventory::tests::monthly_tool_transfers_and_wear_reconcile -- --ignored --exact
+perl -e 'alarm 900; exec @ARGV' cargo test -p sim_core --lib social::monthly_favors_reconcile_with_accepted_exchanges -- --ignored --exact
 ```
 
 For a warm `sim_core` library timing audit, build the test executable once

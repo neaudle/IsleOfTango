@@ -272,7 +272,18 @@ impl Sim {
 }
 
 #[test]
+fn favors_reconcile_with_accepted_exchanges_across_restore() {
+    check_favor_ledger(20);
+}
+
+#[test]
+#[ignore = "milestone proof: audits a month of favor exchanges; see docs/BUILD.md"]
 fn monthly_favors_reconcile_with_accepted_exchanges() {
+    check_favor_ledger(120);
+}
+
+#[cfg(test)]
+fn check_favor_ledger(six_hour_steps: u64) {
     use std::collections::BTreeSet;
 
     fn outstanding(sim: &Sim) -> BTreeSet<(Id, Id)> {
@@ -291,7 +302,7 @@ fn monthly_favors_reconcile_with_accepted_exchanges() {
     let mut sim = Sim::new(42, VILLAGE);
     let mut expected = outstanding(&sim);
     let (mut offers, mut requests, mut returns, mut last) = (0, 0, 0, 0);
-    for step in 1..=120 {
+    for step in 1..=six_hour_steps {
         sim.advance(step * 360);
         for event in sim.s.events.iter().filter(|e| e.id > last) {
             let Payload::Exchange { intent, .. } = &event.payload else {
@@ -317,7 +328,7 @@ fn monthly_favors_reconcile_with_accepted_exchanges() {
         last = sim.s.stats.events;
         assert_eq!(offers + requests, sim.s.stats.help_outcomes);
         assert_eq!(outstanding(&sim), expected);
-        if step == 60 {
+        if step == six_hour_steps / 2 {
             let (state, agents) = sim.snapshot();
             sim = Sim::restore(state, agents).unwrap();
             assert_eq!(outstanding(&sim), expected);
