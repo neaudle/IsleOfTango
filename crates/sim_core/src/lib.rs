@@ -4,6 +4,8 @@ mod actions;
 mod affairs;
 mod availability;
 mod birthday;
+mod births;
+pub use births::FamilyPlanning;
 mod boat_assist;
 mod bootstrap;
 mod cart_assembly;
@@ -367,6 +369,8 @@ impl Sim {
                 // Nobody was due: the clock reached a deadline between resident turns.
                 continue;
             }
+            let mut batch = batch;
+            batch.retain(|&i| !self.continue_dependent_child(i));
             let t = std::time::Instant::now();
             // This minute's completed work and released seats need to be
             // visible before anyone chooses a new plan.
@@ -378,7 +382,6 @@ impl Sim {
             }
             self.settle_power(previous);
             self.settle_wastewater();
-            let mut batch = batch;
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_swim(i));
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_road_patch(i));
             for &i in &batch {
@@ -413,6 +416,7 @@ impl Sim {
             batch.retain(|&i| !self.consider_room_move(i));
             batch.retain(|&i| !self.continue_crowd_wait(i));
             batch.retain(|&i| !self.continue_counter_wait(i));
+            batch.retain(|&i| !self.continue_family_care(i));
             self.finish_ns += t.elapsed().as_nanos();
             let t = std::time::Instant::now();
             self.batches.record(batch.len());

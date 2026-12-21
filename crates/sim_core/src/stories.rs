@@ -129,7 +129,15 @@ impl Told {
         let mut people = vec![];
         let mut rooms = vec![];
         for e in events {
-            for who in [Some(e.actor), e.peer].into_iter().flatten() {
+            let parents = match &e.payload {
+                Payload::FamilyBirth { parents } => parents.as_slice(),
+                _ => &[],
+            };
+            for who in [Some(e.actor), e.peer]
+                .into_iter()
+                .flatten()
+                .chain(parents.iter().copied())
+            {
                 if !people.contains(&who) {
                     people.push(who);
                 }
@@ -359,6 +367,7 @@ impl Stories {
             Payload::Decision(p) if second_thoughts(p) => e.id,
             Payload::Recovered { .. }
             | Payload::Birthday { .. }
+            | Payload::FamilyBirth { .. }
             | Payload::Season { .. }
             | Payload::Tale { .. } => e.id,
             Payload::Illness { .. } => {
@@ -1332,6 +1341,9 @@ impl Stories {
                             clock(e.time)
                         ),
                     )
+                }
+                Payload::FamilyBirth { .. } => {
+                    ("New residents", 10, format!("On day {day}, {}", e.detail))
                 }
                 Payload::BirthdayParty { .. } => {
                     ("Birthday suppers", 7, format!("On day {day}, {}", e.detail))

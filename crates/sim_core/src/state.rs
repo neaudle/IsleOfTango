@@ -716,6 +716,8 @@ pub struct Agent {
     /// The reason carried into the activity actually started at a destination.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity_reason: Option<ActivityReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) family_care: Option<(Id, Minute)>,
     /// Last day the resident reached a wildlife lookout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wildwatch_day: Option<u64>,
@@ -1089,6 +1091,10 @@ pub struct State {
     /// Today's birthday supper and the keepsakes given at one; see `birthday`.
     #[serde(default, skip_serializing_if = "birthday::Birthdays::is_empty")]
     pub(super) birthdays: birthday::Birthdays,
+    #[serde(default)]
+    pub family_planning: FamilyPlanning,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) family_plans: BTreeMap<Id, births::FamilyPlan>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) visits: BTreeMap<Id, visits::Visit>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

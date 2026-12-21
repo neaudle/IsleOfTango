@@ -989,6 +989,7 @@ fn main() {
                 refresh_roads,
                 terrain::narrow_roads,
                 (
+                    spawn_residents.after(control),
                     animate,
                     boat::update,
                     ferry::update,
@@ -3182,7 +3183,12 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     {
         return (at, Some(h), false);
     }
-    if let Some((point, h, walking)) = d.bed_pose(i, a.act, t, (a.end - a.start) as f64) {
+    let bed = if d.people[i].born_at.is_some() {
+        d.bed_pose(i, Act::Sleep, 0.5, 360.)
+    } else {
+        d.bed_pose(i, a.act, t, (a.end - a.start) as f64)
+    };
+    if let Some((point, h, walking)) = bed {
         return (world(point), Some(h), walking);
     }
     if let Some(at) = construction::visitor(feed, i) {
@@ -3300,17 +3306,23 @@ fn animate(
     walk.1.clear();
     cursors.resize(poses.len(), gait::Cursor::default());
     for (i, (at, _, walking)) in poses.iter().copied().enumerate() {
-        let base = cast.as_ref().and_then(|c| c.0[i]).unwrap_or_else(|| {
-            let p = &d.people[i];
-            if p.machine.is_some() {
-                4.
-            } else if figure::resident_kind(d, p) == figure::FigureKind::Human {
-                1.
-            } else {
-                1.24
-            }
-        });
-        let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
+        let base = cast
+            .as_ref()
+            .and_then(|c| c.0.get(i).copied().flatten())
+            .unwrap_or_else(|| {
+                let p = &d.people[i];
+                if p.machine.is_some() {
+                    4.
+                } else if figure::resident_kind(d, p) == figure::FigureKind::Human {
+                    1.
+                } else {
+                    1.24
+                }
+            });
+        let hip = cast
+            .as_ref()
+            .and_then(|c| c.1.get(i).copied())
+            .unwrap_or(0.7);
         let mut step = cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, base);
         step.running = feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run);
         walk.1.push(step);
@@ -3337,6 +3349,9 @@ fn animate(
         };
         let yaw = if !walking && matches!(a.act, Act::Wake | Act::Sleep) && d.bed(i).is_some() {
             d.yaw(a.room) as f32
+        } else if let Some(child) = a.family_care {
+            let dir = poses[child].0 - p;
+            dir.x.atan2(dir.z)
         } else if let Some(h) = heading {
             (std::f64::consts::FRAC_PI_2 - h) as f32
         } else if let Some((site, sim_core::ecology::Visibility::Visible(_))) =
@@ -3368,6 +3383,8 @@ fn animate(
             _ if relay || walking || settle.is_some() => (0.0, 0.0),
             _ if salvaging => (0., 0.),
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
+            _ if p_.born_at.is_some() => (-std::f32::consts::FRAC_PI_2, 0.72),
+            _ if a.family_care.is_some() => (0.2, 0.),
             Act::Sleep | Act::Wake if d.bed(i).is_some() => (-std::f32::consts::FRAC_PI_2, 1.15),
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),
@@ -3398,7 +3415,7 @@ fn animate(
             Vec3::ONE
         } else {
             Vec3::splat(cast::ground_scale(
-                base,
+                base * if p_.born_at.is_some() { 0.45 } else { 1. },
                 v.span,
                 p_.machine.is_some(),
                 v.follow,

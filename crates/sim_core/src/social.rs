@@ -8,6 +8,9 @@ impl Sim {
             return false;
         }
         let a = self.get(j);
+        if self.family_care(j).is_some() {
+            return false;
+        }
         let now = self.s.clock.now;
         !self.on_field(j)
             && exercise::active(a).is_none()

@@ -174,7 +174,7 @@ impl Sim {
     }
 
     pub(crate) fn on_shift(&self, i: Id) -> bool {
-        if self.free_day() {
+        if self.s.data.people[i].born_at.is_some() || self.free_day() {
             return false;
         }
         let (open, minutes) = self.workday(i);
@@ -187,6 +187,9 @@ impl Sim {
     /// in `content/craft/`. The third entry describes free days.
     pub fn workday(&self, i: Id) -> (u64, u64) {
         let data = &self.s.data;
+        if data.people[i].born_at.is_some() {
+            return (0, 0);
+        }
         let hours = data.people[i].hours;
         let off = self.free_day();
         let shift = if hours == [0; 3] {

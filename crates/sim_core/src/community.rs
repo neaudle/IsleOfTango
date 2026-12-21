@@ -20,7 +20,9 @@ impl Sim {
 
     /// The day of the year a resident's birthday falls on.
     pub fn birthday_of(&self, i: Id) -> u64 {
-        draw(self.s.seed, i, 8841) % 365
+        self.s.data.people[i]
+            .born_at
+            .map_or_else(|| draw(self.s.seed, i, 8841) % 365, |at| at / 1440 % 365)
     }
 
     /// Everything the island does when a new day begins.
@@ -33,6 +35,9 @@ impl Sim {
         self.weather_moods(day, &organic);
         for &i in &organic {
             if self.birthday_of(i) == day % 365 {
+                if let Some(born) = self.s.data.people[i].born_at {
+                    self.s.data.people[i].age = ((day - born / 1440) / 365) as u32;
+                }
                 self.birthday(i, day);
             }
         }
@@ -55,8 +60,12 @@ impl Sim {
                 );
             }
         }
-        self.fall_ill(day, &organic);
-        self.seasonal_firsts(day, &organic);
+        let working_age: Vec<_> = organic
+            .into_iter()
+            .filter(|&i| self.s.data.people[i].born_at.is_none())
+            .collect();
+        self.fall_ill(day, &working_age);
+        self.seasonal_firsts(day, &working_age);
     }
 
     /// Yesterday's sky leaves its mark: a bright, still day lifts everyone a
@@ -122,7 +131,9 @@ impl Sim {
         // A gift changes hands only in person: at the supper a close friend
         // may put on for the evening (`birthday.rs`). Without one, the
         // birthday stays an ordinary day.
-        self.plan_birthday_supper(i, day, &friends, event);
+        if self.s.data.people[i].born_at.is_none() {
+            self.plan_birthday_supper(i, day, &friends, event);
+        }
     }
 
     /// A cold: the island's chill and a seeded chance, so the poorly dressed

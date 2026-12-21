@@ -8,7 +8,12 @@ impl Sim {
         Self::restore(state, agents).expect("valid scenario")
     }
 
-    fn opening_agent(seed: u64, data: &Content, p: &Person, inventory: Vec<ItemStack>) -> Agent {
+    pub(super) fn opening_agent(
+        seed: u64,
+        data: &Content,
+        p: &Person,
+        inventory: Vec<ItemStack>,
+    ) -> Agent {
         let i = p.id;
         let end = if p.machine.is_some() {
             1 + draw(seed, i, 0) % 60
@@ -123,6 +128,7 @@ impl Sim {
             target: p.home,
             crossing: None,
             activity_reason: None,
+            family_care: None,
             last_exercise_day: None,
             wildwatch_day: None,
             wildlife_tip: None,
@@ -614,6 +620,8 @@ impl Sim {
                 ecology: Default::default(),
                 potluck: Default::default(),
                 birthdays: Default::default(),
+                family_planning: Default::default(),
+                family_plans: Default::default(),
                 visits: Default::default(),
                 weather_exchange_planned: false,
                 returns: Default::default(),

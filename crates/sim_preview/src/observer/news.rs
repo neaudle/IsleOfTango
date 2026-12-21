@@ -150,6 +150,12 @@ pub(super) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             d.rooms[pose.room].name
         );
     }
+    if let Some(child) = pose.family_care {
+        return format!("is caring for {} at home", d.people[child].name);
+    }
+    if d.people[who].born_at.is_some() {
+        return format!("is resting in bed at {}", d.rooms[pose.room].name);
+    }
     if let Some(exercise) = pose.exercise {
         return match exercise {
             sim_core::exercise::Exercise::Run => "is running the ridge path",
@@ -273,6 +279,7 @@ fn stories_for(
                 }
             },
             ("potluck", _)
+            | ("family", "birth")
             | ("birthday", "invited" | "held" | "missed" | "called off" | "remembered")
             | (
                 "visit",
@@ -458,7 +465,7 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
     match (e.system.as_str(), e.kind.as_str(), peer) {
         (
             "potluck" | "birthday" | "visit" | "harbor-help" | "boat-assist" | "hunting" | "power"
-            | "wastewater",
+            | "wastewater" | "family",
             _,
             _,
         )

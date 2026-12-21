@@ -402,6 +402,9 @@ pub struct Person {
     pub(crate) inactive: bool,
     pub name: String,
     pub age: u32,
+    /// The island clock minute when this resident joined their family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub born_at: Option<Minute>,
     pub home: Id,
     pub job: Id,
     pub role: String,

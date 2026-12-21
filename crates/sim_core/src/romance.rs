@@ -15,6 +15,7 @@ impl Sim {
             return false;
         };
         p.age >= 18
+            && p.born_at.is_none()
             && p.machine.is_none()
             && (17..21).contains(&hour)
             && !self.on_shift(i)
@@ -28,7 +29,7 @@ impl Sim {
         draw(self.s.seed ^ 0x524f_4d41_4e43_4501, i, j as u64) % 100 < 65
     }
 
-    fn close_family(&self, i: Id, j: Id) -> bool {
+    pub(super) fn close_family(&self, i: Id, j: Id) -> bool {
         let a = &self.s.data.people[i].family;
         let b = &self.s.data.people[j].family;
         a.parents.contains(&j)
@@ -109,6 +110,9 @@ impl Sim {
         let now = self.s.clock.now;
         let (name, peer) = (self.name(i), self.name(j));
         let prior = self.get(j).cause;
+        let previous_evening = self.get(i).bonds[&j]
+            .romance
+            .and_then(|romance| romance.evening);
         let (kind, detail, romance, duration, parent) = if mutual {
             let mut romance = self.get(i).bonds[&j].romance.unwrap();
             romance.evening = Some(now);
@@ -159,6 +163,9 @@ impl Sim {
             vec![parent],
         );
         self.record_romance(i, j, romance, event, &detail);
+        if mutual && self.plan_family_at_home(i, j, room, event, previous_evening) {
+            return;
+        }
         self.start_romance_chat(i, j, room, event, duration);
     }
 

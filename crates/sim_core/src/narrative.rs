@@ -271,6 +271,13 @@ impl Follow {
         }
         let Some(me) = self.who else { return };
         let mine = e.actor == me;
+        if let Payload::FamilyBirth { parents } = e.payload
+            && (mine || parents.contains(&me))
+        {
+            let other = if mine { e.peer } else { Some(e.actor) };
+            self.note(e, e.detail.clone(), false, other);
+            return;
+        }
         if !mine && e.peer != Some(me) {
             return;
         }
@@ -719,10 +726,14 @@ impl Lives {
         self.seen = st.stats.events;
         for e in st.events.iter().skip(st.events.len() - held as usize) {
             self.began.get_or_insert(e.time);
-            for who in [Some(e.actor), e.peer.filter(|p| *p != e.actor)]
-                .into_iter()
-                .flatten()
-            {
+            let peer = e.peer.filter(|p| *p != e.actor);
+            let other_parent = match e.payload {
+                Payload::FamilyBirth { parents } => {
+                    parents.into_iter().find(|id| Some(*id) != peer)
+                }
+                _ => None,
+            };
+            for who in [Some(e.actor), peer, other_parent].into_iter().flatten() {
                 if who < st.data.people.len() {
                     self.lives
                         .entry(who)

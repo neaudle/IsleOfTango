@@ -59,14 +59,7 @@ impl Content {
                 {
                     return Err(format!("Icon body cannot be inherited by resident {id}"));
                 }
-                // A body plan and its compatible tone travel together. The
-                // resident ID picks a line once, independent of time, save
-                // order, parent listing order, and the simulation RNG.
-                let parent = if parents.len() == 1 || id % 2 == 0 {
-                    *parents.iter().min().unwrap()
-                } else {
-                    *parents.iter().max().unwrap()
-                };
+                let parent = inherited_parent(id, parents);
                 let source = &self.people[parent];
                 let body = source.body;
                 let founder = source.body_tone_source();
@@ -79,5 +72,15 @@ impl Content {
             }
         }
         Ok(())
+    }
+}
+
+/// The permanent resident ID picks a line independent of time, loading and
+/// which order the parents are listed in.
+pub(super) fn inherited_parent(id: Id, parents: &[Id]) -> Id {
+    if id % 2 == 0 {
+        *parents.iter().min().expect("a family with parents")
+    } else {
+        *parents.iter().max().expect("a family with parents")
     }
 }

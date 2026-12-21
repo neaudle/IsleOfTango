@@ -46,6 +46,7 @@ pub struct Pose {
     pub dest: Id,
     pub act: Act,
     pub partner: Option<Id>,
+    pub family_care: Option<Id>,
     pub visit_peer: Option<Id>,
     pub hobby: Option<Id>,
     pub chore: Option<Id>,
@@ -606,6 +607,7 @@ impl Frame {
                     dest,
                     act: a.act,
                     partner: a.partner,
+                    family_care: s.family_care(p.id),
                     visit_peer: a
                         .plan
                         .as_ref()
@@ -1313,11 +1315,12 @@ impl Feed {
                         f.retain_lost_story(&out.0);
                         retry = false;
                         let current = &sim.state().data;
-                        if live_data
-                            .people
-                            .iter()
-                            .zip(&current.people)
-                            .any(|(old, new)| old.home != new.home)
+                        if live_data.people.len() != current.people.len()
+                            || live_data
+                                .people
+                                .iter()
+                                .zip(&current.people)
+                                .any(|(old, new)| old.home != new.home || old.age != new.age)
                         {
                             live_data = Arc::new(current.clone());
                         }

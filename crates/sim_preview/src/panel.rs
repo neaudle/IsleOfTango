@@ -333,6 +333,18 @@ fn resident_family(ui: &mut egui::Ui, v: &mut View, feed: &Feed, id: usize) {
     let data = &feed.data;
     let person = &data.people[id];
     ui.weak(&data.bodies[person.body].name);
+    if let Some(at) = person.born_at {
+        ui.label(format!(
+            "Born on day {} at {:02}:{:02}",
+            at / 1440 + 1,
+            at / 60 % 24,
+            at % 60
+        ));
+        ui.weak(&person.history);
+    }
+    if let Some(child) = feed.view.poses[id].family_care {
+        ui.label(format!("Caring for {} at home", data.people[child].name));
+    }
     let mut link = |label: &str, relative: usize| {
         ui.horizontal_wrapped(|ui| {
             ui.label(label);
@@ -1538,7 +1550,17 @@ pub fn panel(
             .or_else(|| show_trade.then(|| trade_caption(d, f, i)).flatten())
             .or_else(|| {
                 (!overlays[2] && v.span < 120. && painter.clip_rect().contains(c))
-                    .then(|| harbor_help_caption(d, f, i).or_else(|| birthday_caption(d, f, i)))
+                    .then(|| {
+                        a.family_care
+                            .map(|child| {
+                                (
+                                    format!("Caring for {}", d.people[child].name),
+                                    d.rooms[a.room].name.clone(),
+                                )
+                            })
+                            .or_else(|| harbor_help_caption(d, f, i))
+                            .or_else(|| birthday_caption(d, f, i))
+                    })
                     .flatten()
             })
             .or_else(|| show_lost.then(|| lost_caption(d, f, i)).flatten());
@@ -1790,7 +1812,11 @@ fn live_room_moments(
         if pose.room != room || pose.act == Act::Travel {
             continue;
         }
-        if let Some((_, peer)) = social_partner(frame, i) {
+        if let Some(child) = pose.family_care {
+            moments.push((i, "is caring for", Some(child)));
+        } else if person.born_at.is_some() {
+            moments.push((i, "is resting in bed", None));
+        } else if let Some((_, peer)) = social_partner(frame, i) {
             if i < peer {
                 let verb = if pose.act == Act::Talk {
                     "are talking"

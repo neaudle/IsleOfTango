@@ -62,6 +62,7 @@ pub enum Mark {
     Gift,
     Festival,
     Birthday,
+    Birth,
     Stranded,
     Storm,
     Breakdown,
@@ -76,6 +77,7 @@ pub enum Mark {
 impl Mark {
     pub fn weight(self) -> i32 {
         match self {
+            Mark::Birth => 9,
             Mark::Festival => 6,
             Mark::Friendship => 5,
             Mark::Mended | Mark::Birthday => 5,
@@ -101,6 +103,7 @@ impl Mark {
     /// place's standing is the balance of its recent good against its recent bad.
     pub fn sway(self) -> i32 {
         match self {
+            Mark::Birth => 0,
             Mark::Festival => 16,
             Mark::Friendship | Mark::Mended | Mark::Birthday => 5,
             Mark::Gift => 4,
@@ -134,6 +137,7 @@ impl Mark {
             ("social", "gift") => Mark::Gift,
             (_, "festival") => Mark::Festival,
             (_, "birthday") => Mark::Birthday,
+            ("family", "birth") => Mark::Birth,
             (_, "stranded") => Mark::Stranded,
             ("resources", "rough_seas") | ("weather", "heed") => Mark::Storm,
             ("vessel", "fault") | ("chore", "broken") | ("power", "outage") => Mark::Breakdown,
@@ -163,6 +167,7 @@ impl Mark {
             Mark::Gift => "gifts",
             Mark::Festival => "festivals",
             Mark::Birthday => "birthdays",
+            Mark::Birth => "births",
             Mark::Stranded => "strandings",
             Mark::Storm => "weather setbacks",
             Mark::Breakdown => "breakdowns",
@@ -189,7 +194,7 @@ impl Mark {
             Mark::Find => "the Season of Finds",
             Mark::Tale => "the Season of Tales",
             Mark::Kindness => "the Kind Season",
-            Mark::First => "the Season of Beginnings",
+            Mark::Birth | Mark::First => "the Season of Beginnings",
         }
     }
     /// How the chronicle words a moment of this mark; `{a}`, `{b}` and `{at}` are filled in.
@@ -202,6 +207,7 @@ impl Mark {
             Mark::Gift => "{a} gave {b} a gift at {at}",
             Mark::Festival => "{a} kept the festival at {at}",
             Mark::Birthday => "{a} marked a birthday at {at}",
+            Mark::Birth => "{a} was born at {at}",
             Mark::Stranded => "{a} was stranded at {at}",
             Mark::Storm => "the weather stopped {a} at {at}",
             Mark::Breakdown => "something broke on {a} at {at}",
@@ -230,6 +236,7 @@ impl Mark {
             Mark::Tale => "tales",
             Mark::Kindness => "kindness",
             Mark::First => "firsts",
+            Mark::Birth => "births",
         }
     }
     /// The nickname a place earns when this is what it is known for.
@@ -247,7 +254,7 @@ impl Mark {
             Mark::Find => "Finders' Nook",
             Mark::Tale => "the Telling Place",
             Mark::Kindness => "Good Neighbours' Corner",
-            Mark::First => "the Old Start",
+            Mark::Birth | Mark::First => "the Old Start",
         }
     }
 }

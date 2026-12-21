@@ -62,6 +62,7 @@ impl Sim {
         };
         if p.dislikes != "noise"
             || p.machine.is_some()
+            || self.child_in_care(i).is_some()
             || self.s.room_move_decided.contains(&i)
             || a.hunger >= 220
             || a.fatigue >= 700

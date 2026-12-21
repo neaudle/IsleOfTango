@@ -8,7 +8,7 @@ const PER_HOME: usize = 4;
 const WIDTH: f64 = 16.;
 const DEPTH: f64 = 12.;
 
-const GIVEN_NAMES: [&str; 24] = [
+pub(super) const GIVEN_NAMES: [&str; 24] = [
     "Alba", "Amir", "Anya", "Bex", "Cato", "Cora", "Dina", "Eli", "Etta", "Hana", "Ivo", "Juno",
     "Kira", "Lena", "Mako", "Mara", "Mika", "Niko", "Oona", "Pavel", "Remy", "Sora", "Tali",
     "Yuri",
@@ -55,7 +55,7 @@ impl Content {
                 family += 1;
                 let room_id = self.rooms.len();
                 self.rooms
-                    .push(self.civilian_home(town, center, surname, occupancy, ground));
+                    .push(self.civilian_home(town, center, surname, ground));
 
                 let first = self.people.len();
                 for member in 0..occupancy {
@@ -97,14 +97,7 @@ impl Content {
         assert_eq!(self.people.len(), ISLAND);
     }
 
-    fn civilian_home(
-        &self,
-        town: Id,
-        parent: Id,
-        surname: &str,
-        occupancy: usize,
-        ground: &Ground,
-    ) -> Room {
+    fn civilian_home(&self, town: Id, parent: Id, surname: &str, ground: &Ground) -> Room {
         let hub = &self.rooms[parent];
         // Pin small infill lots to the established town centre. A circumscribed
         // radius avoids overlaps regardless of the angle of nearby buildings.
@@ -143,9 +136,8 @@ impl Content {
             .unwrap_or_else(|| panic!("no housing lot near {} for {surname}", hub.name));
         let key = format!("{}-home-{}", hub.town, surname.to_ascii_lowercase());
         Room {
-            beds: [-5., -2., 2., 5.]
+            beds: [-5., -2., 2., 5., 0.]
                 .into_iter()
-                .take(occupancy)
                 .map(|bx| [bx, -3.5])
                 .collect(),
             ferry: None,

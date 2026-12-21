@@ -65,7 +65,11 @@ impl Claims {
         // Newcomers, grouped per room so each room is scanned once.
         let mut arrivals: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
         for (i, a) in poses.iter().enumerate() {
-            if d.people[i].is_active() && stands(a) && !self.held.contains_key(&i) {
+            if d.people[i].is_active()
+                && d.people[i].born_at.is_none()
+                && stands(a)
+                && !self.held.contains_key(&i)
+            {
                 arrivals.entry(a.room).or_default().push(i);
             }
         }

@@ -505,11 +505,7 @@ pub fn setup(
     }
     let cube = meshes.add(Cuboid::default());
     let rock = meshes.add(Sphere::new(0.5).mesh().ico(1).unwrap());
-    let oval = meshes.add(Sphere::new(0.5).mesh().ico(0).unwrap());
-    let point = meshes.add(Cone::new(0.5, 1.).mesh().resolution(8));
     let pine = meshes.add(Cone::new(0.5, 1.0));
-    let body = meshes.add(Capsule3d::new(0.29, 0.53));
-    let visor = meshes.add(sunbeam_visor());
     let mut palette = HashMap::new();
     let mut mat = |c| {
         palette
@@ -1588,17 +1584,7 @@ pub fn setup(
         shrub: Some(mat(0x70834b)),
     });
     commands.insert_resource(crate::ambient::PineMesh(pine.clone()));
-    let mut cast_scales =
-        crate::cast::Scales(vec![None; d.people.len()], vec![0.7; d.people.len()]);
-    let use_cast = crate::cast::enabled();
-    // Keep activity visible without putting each resident on a solid platform.
-    let marker = meshes.add(Annulus::new(0.49, 0.62));
     let outerwear = mat(0xca7135);
-    let binding = mat(0x603624);
-    let oilskin_trim = mat(0xe4b93b);
-    let canopy = meshes.add(Cone::new(0.88, 0.32).mesh().resolution(10));
-    let canopy_cloth = mat(0x267e83);
-    let shaft = mat(0x293239);
     for j in 0..d.rooms.len() {
         if !crate::interior::home_door(d, j) {
             continue;
@@ -1636,7 +1622,81 @@ pub fn setup(
             ))
             .add_child(coat);
     }
-    for p in d.active_residents() {
+    commands.insert_resource(ResidentMeshes {
+        cube,
+        rock,
+        pine,
+        oval: meshes.add(Sphere::new(0.5).mesh().ico(0).unwrap()),
+        point: meshes.add(Cone::new(0.5, 1.).mesh().resolution(8)),
+        body: meshes.add(Capsule3d::new(0.29, 0.53)),
+        visor: meshes.add(sunbeam_visor()),
+        marker: meshes.add(Annulus::new(0.49, 0.62)),
+        canopy: meshes.add(Cone::new(0.88, 0.32).mesh().resolution(10)),
+    });
+    commands.insert_resource(crate::cast::Scales::default());
+}
+
+#[derive(Resource, Clone)]
+pub struct ResidentMeshes {
+    cube: Handle<Mesh>,
+    rock: Handle<Mesh>,
+    pine: Handle<Mesh>,
+    oval: Handle<Mesh>,
+    point: Handle<Mesh>,
+    body: Handle<Mesh>,
+    visor: Handle<Mesh>,
+    marker: Handle<Mesh>,
+    canopy: Handle<Mesh>,
+}
+
+/// The roster only appends slots during play. A birth uses the same figure
+/// setup as residents who were already present when Preview opened.
+pub fn spawn_residents(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    server: Res<AssetServer>,
+    meshes: Res<ResidentMeshes>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut palette: Local<HashMap<u32, Handle<StandardMaterial>>>,
+    mut cast_scales: ResMut<crate::cast::Scales>,
+) {
+    let d = &feed.data;
+    let first = cast_scales.0.len();
+    if first == d.people.len() {
+        return;
+    }
+    cast_scales.0.resize(d.people.len(), None);
+    cast_scales.1.resize(d.people.len(), 0.7);
+    let ResidentMeshes {
+        cube,
+        rock,
+        pine,
+        oval,
+        point,
+        body,
+        visor,
+        marker,
+        canopy,
+    } = (*meshes).clone();
+    let mut mat = |c| {
+        palette
+            .entry(c)
+            .or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    base_color: color(c),
+                    perceptual_roughness: 0.87,
+                    ..default()
+                })
+            })
+            .clone()
+    };
+    let use_cast = crate::cast::enabled();
+    let outerwear = mat(0xca7135);
+    let binding = mat(0x603624);
+    let oilskin_trim = mat(0xe4b93b);
+    let canopy_cloth = mat(0x267e83);
+    let shaft = mat(0x293239);
+    for p in d.people[first..].iter().filter(|p| p.is_active()) {
         let coat = mat(crate::style::COATS[p.id % crate::style::COATS.len()]);
         // A modelled design, where this resident has one and its file is
         // there; otherwise the block figures below.
@@ -2298,7 +2358,6 @@ pub fn setup(
                 }
             });
     }
-    commands.insert_resource(cast_scales);
 }
 
 #[derive(Component)]
