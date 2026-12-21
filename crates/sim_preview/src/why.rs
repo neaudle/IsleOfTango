@@ -327,6 +327,10 @@ pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
             }
         });
     }
+    // Which room at home, and why: a wash, a quiet bedroom, a taken room.
+    if let Some(choice) = &reason.room_choice {
+        return Some(choice.clone());
+    }
     let destination = if a.act == Act::Travel {
         a.plan.as_ref().filter(|p| p.act == Act::Eat).map(|p| p.to)
     } else {

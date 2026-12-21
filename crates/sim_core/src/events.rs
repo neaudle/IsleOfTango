@@ -101,6 +101,12 @@ pub enum Payload {
         to: Id,
         thing: u32,
     },
+    /// A resident at their hall door found the inner room they wanted taken
+    /// and went to another room of the home (`home_rooms.rs`).
+    HomeRoom {
+        wanted: Id,
+        chose: Id,
+    },
     /// A stage in the story of one lost thing (`lost_found.rs`): whose it is,
     /// where it was left, who found it, who saw it set down and named the
     /// owner, and the counter shelf it waits on, as far as each is known.

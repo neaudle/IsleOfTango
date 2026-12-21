@@ -382,6 +382,10 @@ pub struct Reason {
     pub capped_outing: Option<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub factors: Vec<(String, i32)>,
+    /// Which room at home they chose and why, in plain words, when the
+    /// choice is worth telling (`home_rooms.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_choice: Option<String>,
     /// This option carries on the intention the resident already held.
     #[serde(default)]
     pub committed: bool,
@@ -400,6 +404,9 @@ impl Reason {
         .to_lowercase();
         for (name, d) in &self.factors {
             s.push_str(&format!(", {name} {d:+}"));
+        }
+        if let Some(room) = &self.room_choice {
+            s.push_str(&format!(", {room}"));
         }
         if self.committed {
             s.push_str(", carrying on");

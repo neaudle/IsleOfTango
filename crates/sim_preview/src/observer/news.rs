@@ -297,6 +297,8 @@ fn stories_for(
             ("air service", _) => Highlights,
             ("weather", "ferry outlook") => Local,
             ("wash house", _) => Local,
+            // A resident turned away from a taken bathroom or bedroom.
+            ("home", "room taken") => Local,
             ("work", _) if matches!(e.payload, Payload::SecondTrade { .. }) => Highlights,
             ("lost", "asked" | "set down") => Local,
             (sim_core::swimming::OFFER, "entered") => Local,
@@ -485,7 +487,9 @@ pub(super) fn sentence(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]
         ("work", "dark", _) => format!("{a} lacked a part for the shift."),
         ("resources", "rough_seas", _) => format!("Rough seas stopped {a}’s haul."),
         ("postcard", "deliver", Some(b)) => format!("{a} delivered a postcard to {b}."),
-        ("sledge-refit" | "housing" | "cart-assembly" | "cart-method", _, _) => e.detail.clone(),
+        ("sledge-refit" | "housing" | "home" | "cart-assembly" | "cart-method", _, _) => {
+            e.detail.clone()
+        }
         ("supply", "carry", _) => match e.payload {
             Payload::Supply { part, to, .. } => {
                 format!(

@@ -246,7 +246,7 @@ impl Sim {
         let home = self.s.data.people[i].home;
         for o in options.iter_mut() {
             match o.act {
-                Rest if o.to == home => o.score += 300,
+                Rest if self.s.data.household_room(o.to) == home => o.score += 300,
                 Sleep | Eat => {}
                 _ => o.score -= 200,
             }

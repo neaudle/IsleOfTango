@@ -784,7 +784,7 @@ impl Sim {
             }
             // Going home to rest, or to bed after dark, is never worth less for
             // the wind, and the well fed hurry to it.
-            let home_bound = o.to == home
+            let home_bound = self.s.data.household_room(o.to) == home
                 && self.s.data.district(home) != local
                 && (o.act == Rest || o.act == Sleep && !(6..18).contains(&(now % 1440 / 60)));
             if home_bound && a.hunger >= HOME_HUNGER {

@@ -1,0 +1,16 @@
+key = "kitt-cottage-north-east-bedroom"
+name = "North cottage east bedroom"
+town = "kittiwake"
+building = "kitt-cottage-north"
+parent = "kitt-cottage-north"
+outdoor = false
+width = 8.0
+depth = 7.0
+portal = "door"
+door_x = 0.0
+private = true
+x = 17586.96
+y = 9238.42
+z = 0.0
+capacity = 2
+temperature = 19

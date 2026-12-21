@@ -903,12 +903,16 @@ impl Sim {
     /// meal bonds, a dirty floor grates on the sleeper.
     pub(super) fn settle_home(&mut self, i: Id, act: Act, to: Id, _from: Id) {
         let home = self.s.data.people[i].home;
-        if to != home {
-            return;
-        }
-        if matches!(act, Sleep | Rest) && self.upkeep(home).dirt >= DIRTY {
+        // A rest in a bedroom or bathroom is still a stay at home.
+        if matches!(act, Sleep | Rest)
+            && self.s.data.household_room(to) == home
+            && self.upkeep(home).dirt >= DIRTY
+        {
             let a = self.edit(i);
             a.emotion = (a.emotion - 12).max(-1000);
+        }
+        if to != home {
+            return;
         }
         if act == Eat {
             let now = self.s.clock.now;

@@ -679,6 +679,7 @@ impl Sim {
 
     pub(super) fn run_activity_plan(&mut self, i: Id, mut plan: Plan) {
         self.turn_back_capped_outing(i, &mut plan);
+        self.reroute_at_home_door(i, &mut plan);
         if !self.wastewater_room_open(plan.to) {
             if plan
                 .why

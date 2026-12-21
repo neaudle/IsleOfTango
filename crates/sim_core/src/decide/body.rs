@@ -142,7 +142,10 @@ impl Provider for Repose {
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let a = cx.a;
         // Out and about with a stuck front door, a rest at home waits.
-        if a.room != cx.p.home && sim.door_stuck(cx.p.home) && a.fatigue < 600 {
+        if sim.s.data.household_room(a.room) != cx.p.home
+            && sim.door_stuck(cx.p.home)
+            && a.fatigue < 600
+        {
             return;
         }
         // With the front-room roof gone, the household sits out its at-home
@@ -160,12 +163,18 @@ impl Provider for Repose {
             );
             return;
         }
-        out.add(
+        // Which room at home: the bathroom, a bedroom or the hall, by what
+        // the body wants, the company in the hall and who holds each room.
+        let pick = sim.home_rest_room(cx.i);
+        let o = out.add(
             Need::Ease,
             Rest,
-            cx.p.home,
+            pick.room,
             a.strain / 3 + a.cold + a.fatigue / 23,
             None,
         );
+        if let Some(why) = &mut o.why {
+            why.room_choice = pick.why;
+        }
     }
 }
