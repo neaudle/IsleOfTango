@@ -480,6 +480,18 @@ mod tests {
         assert!(!sim.market_has_wanted(pantry, &[Wanted::Item(salt)]));
 
         let seller = sim.s.data.specialty_proprietor(market).unwrap();
+        // Purchases, sales, restock orders and Market chore results, so a
+        // failure shows who emptied the Bay salt shelf and why it stayed empty.
+        sim.event_capture = Some(crate::events::EventCapture {
+            filter: |e| {
+                e.kind == "bought"
+                    || e.system == "economy"
+                    || e.system == "supply"
+                    || e.detail.contains("Market")
+            },
+            captured: Vec::new(),
+            last: sim.s.stats.events,
+        });
         let mut bought = false;
         let mut trace = Vec::new();
         for now in (30..=7 * 1440).step_by(30) {
@@ -531,6 +543,14 @@ mod tests {
         }
         if !bought || sim.stores_of(home, salt) == 0 {
             eprintln!("{}", trace.join("\n"));
+            for e in &sim.event_capture.as_ref().unwrap().captured {
+                if e.room == market
+                    || e.actor == nessa
+                    || (e.system == "supply" && e.detail.contains("salt"))
+                {
+                    eprintln!("event m{} {} {}", e.time, e.kind, e.detail);
+                }
+            }
         }
         assert!(bought, "Nessa never bought salt at Lantern Bay Market");
         assert!(
