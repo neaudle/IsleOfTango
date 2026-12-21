@@ -222,6 +222,28 @@ pub struct Upkeep {
     pub dishes: i32,
     #[serde(default)]
     pub gutter: Gutter,
+    /// The front door, worn by the household's comings and goings and
+    /// swollen by damp (`building_care.rs`).
+    #[serde(default)]
+    pub door: Fixture,
+    /// The roof over the stove, worked loose by wind-driven rain.
+    #[serde(default)]
+    pub roof: Fixture,
+}
+
+/// One part of a house that use or weather wears until it gives out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fixture {
+    pub wear: u16,
+    /// When it gave out (the door stuck, the roof leaked); None while it works.
+    pub failed: Option<u64>,
+    /// The event in which a resident named the fault.
+    pub report: Option<u64>,
+    /// When someone last eased, tarred or mended it.
+    pub tended: Option<u64>,
+    /// Times care caught it before it gave out, and times it gave out.
+    pub saves: u16,
+    pub failures: u16,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

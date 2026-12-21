@@ -61,6 +61,7 @@ mod supply;
 pub use supply::{
     FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter,
 };
+mod building_care;
 pub mod exercise;
 pub mod field_game;
 mod gutter;
@@ -319,6 +320,7 @@ impl Sim {
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
                 self.weather_streets(day);
+                self.weather_fixtures(day);
                 self.weather_gutter(day);
                 self.collect_wash_rain(day);
                 self.storm_day(day + 1);
@@ -350,6 +352,7 @@ impl Sim {
                 self.finish(i);
                 self.finish_clinic(i);
                 self.notice_gutter(i);
+                self.notice_leak(i);
             }
             self.settle_power(previous);
             self.settle_wastewater();

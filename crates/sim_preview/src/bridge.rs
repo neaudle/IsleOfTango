@@ -120,6 +120,8 @@ pub struct Frame {
     pub seas: Vec<Option<sim_core::geography::Sea>>,
     pub weather: sim_core::Weather,
     pub gutter: Option<(usize, sim_core::Gutter)>,
+    /// The followed house's door and roof in words, for its room panel.
+    pub care: Option<(usize, Vec<(bool, String)>)>,
     pub meadow_hunt: Option<(Id, u32, &'static str)>,
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
@@ -753,6 +755,7 @@ impl Frame {
                 .collect(),
             weather: s.weather(),
             gutter: s.gutter_room().map(|room| (room, s.upkeep(room).gutter)),
+            care: s.care_room().map(|room| (room, s.care_lines(room))),
             freight: s.freight_fleet(),
             parcels: s.parcels().collect(),
             roadside_outcome: s.state().roadside_outcome.clone(),

@@ -237,6 +237,19 @@ impl Sim {
             }
             return self.fail_chore(i, k, "someone else is handling the gutter", None);
         }
+        if crate::building_care::is_care(&chore.kind)
+            && (!self.care_wanted(i, &chore.kind) || self.care_site(&chore.kind) != Some(here))
+        {
+            if self
+                .get(i)
+                .task
+                .as_ref()
+                .is_some_and(|task| task.chore == k)
+            {
+                self.edit(i).task = None;
+            }
+            return self.fail_chore(i, k, "nothing there needs it now", None);
+        }
         // Taking up what was broken off.
         if let Some(t) = self.get(i).task.clone()
             && t.chore == k
@@ -456,6 +469,12 @@ impl Sim {
                 .report
                 .into_iter()
                 .collect()
+        } else if stage == ChoreStage::Begun
+            && crate::building_care::is_care(&self.s.data.chores[k].kind)
+        {
+            self.care_report(&self.s.data.chores[k].kind)
+                .into_iter()
+                .collect()
         } else {
             vec![]
         };
@@ -648,6 +667,7 @@ impl Sim {
                 }
                 result = format!("{result}: {put} things back in the cupboard");
             }
+            "ease-door" | "tar-roof" | "patch-roof" => result = self.settle_care(&chore.kind),
             "shop" => result = self.shop(i, &chore),
             "tend" => result = self.tend_bed(i),
             "mend" => result = self.mend_worn(i, &chore, &task),

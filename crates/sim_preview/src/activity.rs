@@ -215,11 +215,21 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if let Some(site) = feed.view.construction.filter(|site| site.worker == Some(i)) {
         return crate::construction::station(d, site);
     }
-    if a.chore.is_some_and(|k| d.chores[k].kind == "clear-gutter") {
-        let room = &d.rooms[a.room];
-        let facing = crate::scene::facing(d, a.room);
+    // Gutter, door and roof work all happen at the house front; a roof
+    // patch is done from the street, so the house comes from the feed.
+    let front_work = a
+        .chore
+        .map(|k| d.chores[k].kind.as_str())
+        .and_then(|kind| match kind {
+            "clear-gutter" | "ease-door" | "tar-roof" => Some((a.room, 1.5, 1.2)),
+            "patch-roof" => feed.view.gutter.map(|(room, _)| (room, -1.5, 1.6)),
+            _ => None,
+        });
+    if let Some((house, along, out)) = front_work {
+        let room = &d.rooms[house];
+        let facing = crate::scene::facing(d, house);
         let at = center(room)
-            + facing * Vec3::new(room.door_x as f32 + 1.5, 0., room.depth as f32 / 2. + 1.2);
+            + facing * Vec3::new(room.door_x as f32 + along, 0., room.depth as f32 / 2. + out);
         let toward_wall = facing * -Vec3::Z;
         let heading = f64::from(toward_wall.z.atan2(toward_wall.x));
         return Some((at, heading, false));

@@ -78,18 +78,21 @@ impl Provider for Body {
             };
             // Their own larder is theirs to know from anywhere: a meal waiting
             // at home is weighed beside the counter, where there is a way home.
-            let home = (a.room != p.home && sim.s.data.route_for(cx.i, a.room, p.home).is_some())
-                .then(|| sim.larder_meal_for(cx.i, p.home))
-                .flatten()
-                .map(|item| {
-                    let family = sim.active_residents().any(|q| {
-                        q.id != cx.i
-                            && q.home == p.home
-                            && q.machine.is_none()
-                            && sim.get(q.id).room == p.home
-                    });
-                    (item, walk(p.home), if family { FAMILY } else { 0 })
+            // A stuck front door is not worth fighting for a meal between things.
+            let home = (a.room != p.home
+                && !sim.door_stuck(p.home)
+                && sim.s.data.route_for(cx.i, a.room, p.home).is_some())
+            .then(|| sim.larder_meal_for(cx.i, p.home))
+            .flatten()
+            .map(|item| {
+                let family = sim.active_residents().any(|q| {
+                    q.id != cx.i
+                        && q.home == p.home
+                        && q.machine.is_none()
+                        && sim.get(q.id).room == p.home
                 });
+                (item, walk(p.home), if family { FAMILY } else { 0 })
+            });
             let to_counter = walk(counter.room);
             let out_cost = eating_out(cx.hour, cx.workday);
             let at_counter = base - to_counter - out_cost;
@@ -122,8 +125,12 @@ impl Provider for Repose {
     fn name(&self) -> &'static str {
         "rest"
     }
-    fn offer(&self, _: &Sim, cx: &Ctx, out: &mut Offers) {
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         let a = cx.a;
+        // Out and about with a stuck front door, a rest at home waits.
+        if a.room != cx.p.home && sim.door_stuck(cx.p.home) && a.fatigue < 600 {
+            return;
+        }
         out.add(
             Need::Ease,
             Rest,

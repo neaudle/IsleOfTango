@@ -342,6 +342,7 @@ mod tests {
             Upkeep {
                 dishes: 7,
                 dirt: 20,
+                ..Default::default()
             },
         );
 

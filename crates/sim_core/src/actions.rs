@@ -148,6 +148,7 @@ impl Sim {
                 Some(c) => self.tread_crossing(c),
                 None => self.traffic(old, to),
             }
+            self.use_door(i, old, to);
             self.reserved[to] -= 1;
             if let Some(ferry) = self.s.data.ferry_between(old, to) {
                 self.ferry_reserved[ferry] -= 1;

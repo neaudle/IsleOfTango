@@ -30,7 +30,9 @@ impl Sim {
         let local = data.district(a.room);
         // A broken-off chore is taken up again while it is fresh.
         if let Some(t) = &a.task {
-            if (data.chores[t.chore].kind != "clear-gutter" || self.can_clear_gutter(i, t.room))
+            let kind = data.chores[t.chore].kind.as_str();
+            if (kind != "clear-gutter" || self.can_clear_gutter(i, t.room))
+                && (!crate::building_care::is_care(kind) || self.care_wanted(i, kind))
                 && now < t.started + STALE
                 && minute < CHORE_END
                 && data.route_for(i, a.room, t.room).is_some()
@@ -86,7 +88,9 @@ impl Sim {
                         && matches!(minute / 60, 13..=19)
                         && self.sill_supper_delay(i).is_some();
                     let wanted = (members * 2).saturating_sub(ready);
+                    // Nobody cooks under a dripping roof; the counter feeds them.
                     if wanted == 0
+                        || self.stove_dripping(home)
                         || up.dishes >= 12
                         || !self.can_supply(home, c)
                         || (!substitute
@@ -129,6 +133,17 @@ impl Sim {
                         continue;
                     }
                     (home, None, if up.gutter.damp_entry() { 310 } else { 210 })
+                }
+                "ease-door" | "tar-roof" | "patch-roof" => {
+                    let Some(site) = self.care_site(&c.kind) else {
+                        continue;
+                    };
+                    // Short of oil or twine, the household's shopping list
+                    // already names it; the work waits for the purchase.
+                    if !self.care_wanted(i, &c.kind) || !self.can_supply(home, c) {
+                        continue;
+                    }
+                    (site, None, self.care_need(&c.kind))
                 }
                 "sweep" => {
                     if up.dirt < 40 || !has_gear(self) || !self.can_supply(home, c) {

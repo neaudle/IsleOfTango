@@ -604,6 +604,8 @@ pub enum Payload {
     },
     TargetRange,
     GutterReport,
+    /// A resident named a stuck door or a leaking roof.
+    FixtureReport,
 }
 /// Where a request to repair a broken personal tool stands.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

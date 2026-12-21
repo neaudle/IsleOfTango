@@ -2177,6 +2177,11 @@ if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
         }
     }
 }
+if let Some((_, lines)) = f.care.as_ref().filter(|(room, _)| *room == j) {
+    for (fault, line) in lines {
+        ui.colored_label(if *fault { GOLD } else { MINT }, line);
+    }
+}
 for line in services::room_lines(d, f, j) {
     ui.label(line);
 }

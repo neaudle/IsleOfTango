@@ -1,0 +1,12 @@
+# A workshop hand patches a reported leak over the stove at Kelp from the street,
+# with tarred twine from their own stores (`building_care.rs`).
+key = "patch-kelp-roof"
+name = "Patch the roof leak at Kelp"
+verb = "on a ladder patching the roof leak over the stove at Kelp"
+line = "patched the roof at Kelp"
+kind = "patch-roof"
+venue = "home"
+minutes = 60
+domain = "craft"
+consumes = [{ item = "tarred-twine", count = 2 }]
+mood = 6
