@@ -154,12 +154,13 @@ impl Sim {
 
     pub(super) fn finish(&mut self, i: Id) {
         let a = self.get(i);
-        let (act, old, to, d) = (a.act, a.room, a.target, (a.end - a.start) as i32);
+        let (act, old, to, start) = (a.act, a.room, a.target, a.start);
+        let d = (a.end - start) as i32;
         assert_eq!(a.end, self.s.clock.now);
         let parked = self.release_road_ride(i, Some(to));
         let exposed = self.rain_exposed(to) || (act == Travel && self.rain_exposed(old));
         let wet = exposed
-            && (self.weather().precip || self.weather_at(a.start).precip)
+            && (self.weather().precip || self.weather_at(start).precip)
             && !self.wearing_raincoat(i)
             && self.open_umbrella(i).is_none();
         self.stow_umbrella(i, to);

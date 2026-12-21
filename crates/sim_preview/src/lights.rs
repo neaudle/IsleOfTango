@@ -253,8 +253,15 @@ fn night_capture_has_working_lights_near_town_centre() {
         .add_systems(Update, (shine, infra::glow));
     app.update();
     let world = app.world_mut();
+    let market_walk = world
+        .resource::<Feed>()
+        .data
+        .rooms
+        .iter()
+        .find(|room| room.key == "reach-market-walk")
+        .unwrap();
     let view = View {
-        focus: Vec3::new(640., 0., 380.),
+        focus: center(market_walk),
         span: 300.,
         tilt: 0.75,
         ..default()
