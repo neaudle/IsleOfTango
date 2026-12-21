@@ -793,8 +793,10 @@ fn seated_pastime(d: &Content, a: &Pose) -> bool {
 /// the room's frame. `furniture.rs` draws them at the same spots.
 pub const STOOLS: [(f32, f32); 4] = [(-2.1, 0.), (2.1, 0.), (0., -1.5), (0., 1.5)];
 
-/// A stool at the household table, turned to face it, for a seated pastime.
-pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+/// Which of the household table's four stools this resident sits on, while a
+/// seated pastime or a home meal keeps them there. `goods::home_plates` sets
+/// a meal's dish in front of the same stool.
+pub fn home_stool(feed: &Feed, i: usize) -> Option<usize> {
     let (d, poses) = (&feed.data, &feed.view.poses);
     let a = &poses[i];
     if !seated_pastime(d, a) {
@@ -804,7 +806,14 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
         .iter()
         .filter(|b| b.room == a.room && seated_pastime(d, b))
         .count();
-    let (sx, sz) = STOOLS[rank % 4];
+    Some(rank % STOOLS.len())
+}
+
+/// A stool at the household table, turned to face it, for a seated pastime.
+pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+    let (d, poses) = (&feed.data, &feed.view.poses);
+    let a = &poses[i];
+    let (sx, sz) = STOOLS[home_stool(feed, i)?];
     let r = &d.rooms[a.room];
     let (w, l) = (r.width as f32, r.depth as f32);
     let t = crate::furniture::home_table(Vec2::new(w, l));

@@ -54,6 +54,10 @@ pub struct Pose {
     pub visit_peer: Option<Id>,
     pub hobby: Option<Id>,
     pub chore: Option<Id>,
+    /// The meal item the resident is eating right now, from the kernel's
+    /// reserved serving (`packed`). Set for home and carried meals, not for a
+    /// counter meal served at a dining-room seat.
+    pub eating: Option<Id>,
     /// The duty the current shift is spent on, while the resident is at work.
     pub duty: Option<Id>,
     pub chisel_lesson: Option<ChiselLesson>,
@@ -712,6 +716,7 @@ impl Frame {
                         .and_then(|p| p.peer),
                     hobby: a.session,
                     chore: a.chore_run,
+                    eating: a.packed.filter(|_| a.act == Act::Eat),
                     duty: a.duty.filter(|_| a.act == Act::Work),
                     chisel_lesson: None,
                     hand_object: None,

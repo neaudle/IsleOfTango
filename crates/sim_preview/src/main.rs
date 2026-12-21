@@ -1111,6 +1111,7 @@ fn main() {
                 hydroponics::show,
                 (
                     goods::stock,
+                    goods::home_plates,
                     storage_scenes::groceries,
                     storage_scenes::wood_bundles,
                     household_goods::stock,

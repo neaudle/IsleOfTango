@@ -4,6 +4,8 @@
 //! is the model for a meal on that house's menu (bowl, loaf, pie, flatbread,
 //! skillet and the rest), or a plain cylinder for a meal with no shape yet.
 //! In Reach, a served bowl also marks a diner who has reached their chair.
+//! At home, a resident eating a meal from the larder (fish porridge, berry
+//! flatbread and the rest) has that dish in front of their stool.
 use crate::{bridge::*, scene::center};
 use bevy::{light::NotShadowCaster, prelude::*};
 
@@ -305,6 +307,91 @@ pub fn build(
     }
 }
 
+/// The dish a resident is eating at home, set on the household table in
+/// front of their stool for as long as the meal lasts. Each resident owns one
+/// entity; its model is swapped in when the meal changes.
+#[derive(Component)]
+pub struct HomePlate {
+    resident: usize,
+    model: Option<usize>,
+}
+
+/// Where a home dish sits on the household table for each of the four stools
+/// in `activity::STOOLS`, in the table's frame: pulled in from the stool to
+/// the table's near edge. The side places stay clear of the mending kit and
+/// salad bowls `household_goods` keeps in the middle; the long-side places
+/// sit on the cloth runner, which is a little higher than the bare top.
+const HOME_PLATES: [(f32, f32, f32); 4] = [
+    (-1.2, 0.95, 0.),
+    (1.3, 0.95, 0.),
+    (0., 0.98, -0.48),
+    (0., 0.98, 0.48),
+];
+/// Home dishes are true-size models scaled up until their wider side spans
+/// this much, so a bowl reads at room zoom without crowding the 1.44 m table.
+const HOME_DISH_SPAN: f32 = 0.5;
+
+/// The dish model for a meal item key, if it has one.
+fn meal_model(key: &str) -> Option<usize> {
+    MEAL_MODELS.iter().position(|m| m.meals.contains(&key))
+}
+
+/// A resident eating a home-cooked (or carried) meal at their own table gets
+/// the matching dish in front of their stool; it clears when the meal ends.
+/// Plates are spawned as residents appear, so arrivals and births get one too.
+pub fn home_plates(
+    mut commands: Commands,
+    feed: Res<Feed>,
+    server: Res<AssetServer>,
+    mut spawned: Local<usize>,
+    mut plates: Query<(Entity, &mut HomePlate, &mut Transform, &mut Visibility)>,
+) {
+    let d = &feed.data;
+    for resident in *spawned..feed.view.poses.len() {
+        commands.spawn((
+            HomePlate {
+                resident,
+                model: None,
+            },
+            Transform::default(),
+            Visibility::Hidden,
+        ));
+    }
+    *spawned = (*spawned).max(feed.view.poses.len());
+    for (entity, mut plate, mut transform, mut vis) in &mut plates {
+        let shown = feed.view.poses.get(plate.resident).and_then(|a| {
+            let item = a.eating?;
+            let stool = crate::activity::home_stool(&feed, plate.resident)?;
+            Some((a.room, stool, meal_model(&d.items[item].key)?))
+        });
+        let Some((room, stool, model)) = shown else {
+            vis.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        if plate.model != Some(model) {
+            plate.model = Some(model);
+            commands
+                .entity(entity)
+                .insert(SceneRoot(server.load(MEAL_MODELS[model].path)));
+        }
+        let r = &d.rooms[room];
+        let size = Vec2::new(r.width as f32, r.depth as f32);
+        let table = crate::furniture::home_table(size);
+        let (x, y, z) = HOME_PLATES[stool];
+        let local = Vec3::new(table.x + x, crate::interior::FLOOR + y, table.y + z);
+        let q = crate::scene::facing(d, room);
+        let m = &MEAL_MODELS[model];
+        let scale = (HOME_DISH_SPAN / m.size.x.max(m.size.z)).min(DISH_HEIGHT / m.size.y);
+        let next = Transform::from_translation(center(r) + q * local)
+            .with_rotation(q)
+            .with_scale(Vec3::splat(scale));
+        if *transform != next {
+            *transform = next;
+        }
+        vis.set_if_neq(Visibility::Inherited);
+    }
+}
+
 pub fn stock(
     feed: Res<Feed>,
     mut dishes: Query<(&Dish, &mut Visibility), Without<TableServing>>,
@@ -421,4 +508,25 @@ fn counter_specialties_are_visible_before_the_counter_fills() {
         }
         assert!(shapes.len() >= expected.len());
     }
+}
+
+#[test]
+fn home_cooked_meals_have_a_plate_that_fits_the_table() {
+    let feed = Feed::at(42, 0);
+    let d = &feed.data;
+    for chore in d.chores.iter().filter(|c| c.kind == "cook") {
+        for made in &chore.produces {
+            let key = &d.items[made.item_id].key;
+            assert!(meal_model(key).is_some(), "{key} has no home plate");
+        }
+    }
+    let bowl = meal_model("fish-porridge").unwrap();
+    assert!(MEAL_MODELS[bowl].path.contains("meal_bowl"));
+    let flat = meal_model("berry-flatbread").unwrap();
+    assert!(MEAL_MODELS[flat].path.contains("meal_flatbread"));
+    // The household table is 3.2 m by 1.44 m (`furniture`, Table(3.2)).
+    for (x, _, z) in HOME_PLATES {
+        assert!(x.abs() + HOME_DISH_SPAN / 2. <= 1.6 && z.abs() + HOME_DISH_SPAN / 2. <= 0.72);
+    }
+    assert_eq!(HOME_PLATES.len(), crate::activity::STOOLS.len());
 }
