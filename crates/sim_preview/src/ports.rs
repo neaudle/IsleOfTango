@@ -97,4 +97,14 @@ fn straight_piers_connect_dry_approaches_to_unmodified_sea() {
         assert_eq!(head.x, room.x as f32);
         assert!(ground(head.x as f64, head.z as f64) < level - 1.);
     }
+    let bay = ports.origin(20000.).unwrap();
+    let route = crate::ferry::lane(&feed.data, ports, bay.room);
+    // The ferry must still clear the seabed at the bottom of a spring tide
+    // as it turns in from open water.
+    let low_water = f64::from(crate::water::LEVEL) - 0.8;
+    for metres in 0..=160 {
+        let (point, _) = route.sample(1. - f64::from(metres) / route.length());
+        let bed = crate::terrain::surface(&feed.ground, point[0], point[1]);
+        assert!(bed < low_water, "Bay ferry approach dries at {point:?}");
+    }
 }

@@ -221,7 +221,7 @@ fn detail(burn: &Catchment, x: f64, z: f64, h: f64, gap: f64) -> f64 {
     fine * land * away
 }
 
-static HARBOURS: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+static HARBOURS: std::sync::OnceLock<Vec<[f64; 4]>> = std::sync::OnceLock::new();
 
 /// Refine the mesh around working waterfronts without cutting the ground.
 pub fn detail_ports(data: &sim_core::Content) {
@@ -229,7 +229,15 @@ pub fn detail_ports(data: &sim_core::Content) {
         data.settlements
             .iter()
             .filter(|t| matches!(t.key.as_str(), "reach" | "bay"))
-            .map(|t| t.origin_x)
+            .map(|t| {
+                let x = t.origin_x;
+                if t.key == "bay" {
+                    // The ferry turns in east of the pier.
+                    [x - 246., x + 120., 300., 880.]
+                } else {
+                    [x - 246., x + 36., 300., 820.]
+                }
+            })
             .collect()
     });
 }
@@ -262,7 +270,7 @@ fn patches_with_edges(g: &Surface, lattice: impl Fn(usize, usize) -> f64) -> Vec
         .get()
         .into_iter()
         .flatten()
-        .map(|&ox| ([ox - 246., ox + 36., 300., 820.], 16));
+        .map(|&bounds| (bounds, 16));
     let west_stack = ([-9100., -8300., 220., 1380.], 4);
     // Basalt Cut's floor and walls are narrower than a coarse cell.
     let basalt_cut = ([4790., 4960., -3270., -3150.], 16);

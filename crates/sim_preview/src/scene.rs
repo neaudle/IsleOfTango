@@ -665,13 +665,33 @@ pub fn setup(
         let access = world(d.anchor(port.room));
         let yard_real = port.at(Vec3::new(x + 40., 0., 370.));
         let run = access - yard_real;
-        if run.length() > 8. {
+        if port.reach && run.length() > 8. {
             make(
                 &cube,
                 0x687474,
                 (access + yard_real) / 2. - Vec3::Y * 0.03,
                 Quat::from_rotation_y(run.x.atan2(run.z)),
                 Vec3::new(8., 0.10, run.length() + 5.),
+                None,
+            );
+        }
+        let apron = (!port.reach)
+            .then(|| d.rooms.iter().find(|r| r.key == "bay-working-apron"))
+            .flatten();
+        if let Some(apron) = apron {
+            let center = Vec3::new(apron.x as f32, 0., apron.y as f32);
+            // Cover both the working apron and the ferry entrance so residents
+            // and cargo meet the same deck that passengers walk out on.
+            let min = (center - Vec3::new(apron.width as f32 / 2., 0., apron.depth as f32 / 2.))
+                .min(access - Vec3::new(4., 0., 4.));
+            let max = (center + Vec3::new(apron.width as f32 / 2., 0., apron.depth as f32 / 2.))
+                .max(access + Vec3::new(4., 0., 4.));
+            make(
+                &cube,
+                0x747b77,
+                ((min + max) / 2.).with_y(deck_top() - 0.18),
+                id,
+                (max - min).with_y(0.36),
                 None,
             );
         }
@@ -788,8 +808,10 @@ pub fn setup(
         // landing, so fish boxes on pallets and one hand derrick, nothing
         // industrial.
         let yard = Vec3::new(x + 40., 0., 370.);
-        place(&cube, 0x687474, yard, id, Vec3::new(54., 0.13, 51.), None);
-        for k in 0..6usize {
+        if port.reach {
+            place(&cube, 0x687474, yard, id, Vec3::new(54., 0.13, 51.), None);
+        }
+        for k in 0..if port.reach { 6 } else { 0 } {
             // Two short rows of pallets, each with a low stack of fish boxes.
             let pallet =
                 yard + Vec3::new(17. + (k % 3) as f32 * 2.1, 0.14, (k / 3) as f32 * 2.4 - 6.);
@@ -808,7 +830,7 @@ pub fn setup(
         }
         // One small timber derrick on the quay head, boom reaching over the
         // water beside the pier root.
-        let foot = Vec3::new(x - 4., 0.14, 377.);
+        let foot = Vec3::new(x - 4., deck_top(), if port.reach { 377. } else { 372. });
         place(
             &cube,
             DERRICK,
@@ -862,32 +884,39 @@ pub fn setup(
             Vec3::new(0.3, 0.3, 0.3),
             None,
         );
-        // Retain the landward edge of the preview-only slip. The open end of
-        // the basin stays clear; this wall joins the pier to the dry apron.
-        place(
-            &cube,
-            0x747b77,
-            Vec3::new(x + 15., 0.02, 370.),
-            id,
-            Vec3::new(27., 0.24, 51.),
-            None,
-        );
-        let quay = Vec3::new(x - 1., -1.7, 370.);
-        place(&cube, 0x626866, quay, id, Vec3::new(3., 3.8, 51.), None);
-        place(
-            &cube,
-            0x8a8980,
-            Vec3::new(x - 1., 0.25, 370.),
-            id,
-            Vec3::new(4., 0.2, 51.),
-            None,
-        );
+        if port.reach {
+            // Retain the landward edge of the preview-only slip. The open end of
+            // the basin stays clear; this wall joins the pier to the dry apron.
+            place(
+                &cube,
+                0x747b77,
+                Vec3::new(x + 15., 0.02, 370.),
+                id,
+                Vec3::new(27., 0.24, 51.),
+                None,
+            );
+            let quay = Vec3::new(x - 1., -1.7, 370.);
+            place(&cube, 0x626866, quay, id, Vec3::new(3., 3.8, 51.), None);
+            place(
+                &cube,
+                0x8a8980,
+                Vec3::new(x - 1., 0.25, 370.),
+                id,
+                Vec3::new(4., 0.2, 51.),
+                None,
+            );
+        }
         let pier = pier_centre(x);
         let half = PIER_WIDTH / 2.;
         // Match the kit end to the particular harbor's boarding head.
         let tip = if port.reach { -90. } else { -113. };
-        let length = 45. - tip;
-        let deck_center = Vec3::new(x + (tip + 45.) / 2., pier.y, pier.z);
+        let root = if port.reach {
+            45.
+        } else {
+            port.shore.z - access.z
+        };
+        let length = root - tip;
+        let deck_center = Vec3::new(x + (tip + root) / 2., pier.y, pier.z);
         place(
             &cube,
             WOOD,
@@ -920,9 +949,52 @@ pub fn setup(
         }
         for (centre, size) in pier_piles(x)
             .into_iter()
-            .filter(|(p, _)| p.x >= x + tip + 1.)
+            .filter(|(p, _)| port.reach && p.x >= x + tip + 1.)
         {
             place(&cube, SLATE, centre, id, size, None);
+        }
+        if !port.reach {
+            // Carry the deck from the foundation across the intertidal bank.
+            // Each pair reaches the rendered seabed, including at low tide.
+            let span = root - (tip + 3.);
+            let bays = (span / 11.).ceil() as usize;
+            for bay in 0..=bays {
+                let along = root - span * bay as f32 / bays as f32;
+                for side in [-1., 1.] {
+                    let pile = Vec3::new(x + along, 0., pier.z + side * (half - 0.48));
+                    let world = port.at(pile);
+                    let bottom = crate::terrain::surface(
+                        &feed.ground,
+                        f64::from(world.x),
+                        f64::from(world.z),
+                    ) as f32
+                        - 0.45;
+                    let top = deck_top() - 0.04;
+                    place(
+                        &cube,
+                        0x51443b,
+                        pile.with_y((top + bottom) / 2.),
+                        id,
+                        Vec3::new(0.96, top - bottom, 0.96),
+                        None,
+                    );
+                }
+            }
+            // The ferry boards here. Keep the deck edge open at its gangway.
+            for side in [-1., 1.] {
+                place(
+                    &cube,
+                    0xb28c58,
+                    Vec3::new(
+                        x - 107. + side * 4.,
+                        deck_top() + 0.42,
+                        pier.z + half - 0.46,
+                    ),
+                    id,
+                    Vec3::new(0.72, 0.84, 0.72),
+                    None,
+                );
+            }
         }
         // Small working floats branch off the protected side. Keep the
         // seaward end open for turning and leave the ferry approach clear.
