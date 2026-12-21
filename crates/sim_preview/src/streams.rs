@@ -382,3 +382,79 @@ pub fn build(
         NotShadowReceiver,
     ));
 }
+
+#[cfg(test)]
+mod crossing_survey {
+    use super::*;
+
+    #[test]
+    fn seed_42_cold_spring_to_lantern_bay() {
+        let sim = sim_core::Sim::new(42, sim_core::ISLAND);
+        let ground = crate::terrain::Surface::new(42, &sim.state().data, sim.drainage());
+        let low = DVec2::new(12_500., -2_000.);
+        let high = DVec2::new(21_500., 2_000.);
+        let point = |(x, z)| DVec2::new(x, z);
+        let mut intersections = 0;
+        for route in &sim.roads().routes {
+            let line = crate::terrain::regional_centerline(&route.points);
+            for ((x, z), end, cells) in sim.drainage().channels() {
+                if cells < MIN_CELLS {
+                    continue;
+                }
+                let start = (x, z);
+                let a = point(start);
+                let b = point(end);
+                if a.max(b).cmplt(low).any() || a.min(b).cmpgt(high).any() {
+                    continue;
+                }
+                let spillway = sim.drainage().spillway(start);
+                let steps = (a.distance(b) / 8.).ceil() as usize;
+                let rows: Vec<_> = if let Some(spillway) = spillway {
+                    spillway.samples().map(|(t, _)| a.lerp(b, t)).collect()
+                } else {
+                    (0..=steps)
+                        .map(|k| point(course(start, end, k as f64 / steps as f64)))
+                        .collect()
+                };
+                for reach in rows.windows(2) {
+                    let [a, b] = [reach[0], reach[1]];
+                    let stream = b - a;
+                    for segment in line.windows(2) {
+                        let [p, q] = [segment[0], segment[1]].map(|[x, z, _]| DVec2::new(x, z));
+                        let road = q - p;
+                        let det = road.perp_dot(stream);
+                        if det.abs() < 1e-8 {
+                            continue;
+                        }
+                        let t = (a - p).perp_dot(stream) / det;
+                        let u = (a - p).perp_dot(road) / det;
+                        if !(0. ..1.).contains(&t) || !(0. ..1.).contains(&u) {
+                            continue;
+                        }
+                        let hit = p + t * road;
+                        if crate::terrain::surface(&ground, hit.x, hit.y) < 0.2 {
+                            continue;
+                        }
+                        intersections += 1;
+                        eprintln!(
+                            "{:?} {} → {} at ({:.1}, {:.1}), reach {:?} → {:?}, {} cells, nominal water width {:.1} m",
+                            route.class,
+                            route.from,
+                            route.to,
+                            hit.x,
+                            hit.y,
+                            start,
+                            end,
+                            cells,
+                            if spillway.is_some() { 7. } else { width(cells) },
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            intersections > 0,
+            "the seed-42 corridor should contain a road/stream intersection"
+        );
+    }
+}

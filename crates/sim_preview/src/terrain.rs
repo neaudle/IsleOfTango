@@ -1871,7 +1871,7 @@ fn lay_with(dense: &[[f64; 3]], surface: &dyn Fn(f64, f64) -> f64) -> Vec<Pt> {
         .collect()
 }
 
-fn lay_regional_span(points: &[[f64; 3]], ground: &Surface) -> Vec<Pt> {
+pub(crate) fn regional_centerline(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
     // Smooth the lattice's diagonal steps so the ribbon curves.
     let mut p = points.to_vec();
     for _ in 0..3 {
@@ -1892,7 +1892,11 @@ fn lay_regional_span(points: &[[f64; 3]], ground: &Surface) -> Vec<Pt> {
             dense.push([0, 1, 2].map(|a| w[0][a] + (w[1][a] - w[0][a]) * t));
         }
     }
-    lay_route(&dense, ground)
+    dense
+}
+
+fn lay_regional_span(points: &[[f64; 3]], ground: &Surface) -> Vec<Pt> {
+    lay_route(&regional_centerline(points), ground)
 }
 
 pub fn build_roads(

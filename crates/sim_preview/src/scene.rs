@@ -1484,7 +1484,8 @@ pub fn setup(
             )
         };
         let h = interior::wall_height(d, j);
-        if r.z == 0. {
+        let fitted_lookout = r.key == "reach-lookout";
+        if r.z == 0. && !fitted_lookout {
             block(
                 0x596069,
                 0.,
@@ -1499,7 +1500,9 @@ pub fn setup(
             )
         }
         if r.outdoor {
-            block(0xcfa978, 0., 0.11, 0., w, 0.15, l, 0., false, false);
+            if !fitted_lookout {
+                block(0xcfa978, 0., 0.11, 0., w, 0.15, l, 0., false, false);
+            }
             for sign in [-1., 1.] {
                 for t in [-1., 1.] {
                     block(
@@ -2414,27 +2417,41 @@ pub struct Pavement(usize, bool);
 /// local x spans -0.5..0.5 (scaled to the road's width), local z the street's
 /// length, and local y follows the surface beneath so no slope or hollow
 /// buries it. Over water it keeps the street's own deck height.
-fn strip(a: Vec3, b: Vec3, mid_y: f32, lift: f32, ground: &crate::terrain::Surface) -> Mesh {
+fn approach_scale(distance: f32, terminal: bool) -> f32 {
+    if terminal {
+        0.25 + 0.75 * (distance / 12.).min(1.)
+    } else {
+        1.
+    }
+}
+
+fn strip(
+    a: Vec3,
+    b: Vec3,
+    lift: f32,
+    ground: &crate::terrain::Surface,
+    terminal: [bool; 2],
+) -> Mesh {
     use bevy::asset::RenderAssetUsages;
     use bevy::mesh::{Indices, PrimitiveTopology};
     let len = (b - a).xz().length().max(0.01);
     let n = (len / 2.5).ceil().max(1.) as usize;
-    let dir = (b - a).xz().normalize_or_zero();
     let (mut pos, mut idx) = (vec![], vec![]);
     for k in 0..=n {
         let t = k as f32 / n as f32;
         let p = a.lerp(b, t);
         let h = crate::terrain::surface(ground, p.x as f64, p.z as f64) as f32;
-        let y = if h >= 0. { h } else { p.y.max(0.) } + lift - mid_y;
+        let y = if h >= 0. { h } else { p.y.max(0.) } + lift;
         let z = (t - 0.5) * len;
-        pos.push([-0.5, y, z]);
-        pos.push([0.5, y, z]);
+        let half = 0.5
+            * approach_scale(t * len, terminal[0]).min(approach_scale((1. - t) * len, terminal[1]));
+        pos.push([-half, y, z]);
+        pos.push([half, y, z]);
         if k < n {
             let i = 2 * k as u32;
             idx.extend([i, i + 2, i + 1, i + 1, i + 2, i + 3]);
         }
     }
-    let _ = dir;
     let count = pos.len();
     Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -2584,6 +2601,33 @@ pub fn build_roads(
 ) {
     let shoulder = materials.add(color(0x82765b));
     let d = &feed.data;
+    if let Some((id, room)) = d
+        .rooms
+        .iter()
+        .enumerate()
+        .find(|(_, r)| r.key == "reach-lookout")
+    {
+        // Fit the pad to the same terrain triangles as the roads meeting it.
+        // A flat slab here cuts through the slope and loses parts of its edge.
+        let footprint = [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)].map(|(x, z)| {
+            let local = Vec3::new(x * room.width as f32 / 2., 0., z * room.depth as f32 / 2.);
+            (center(room) + facing(d, id) * local).xz().as_dvec2()
+        });
+        let mut positions = vec![];
+        ground.pave(&footprint, 0.12, &mut positions);
+        let mut mesh = Mesh::new(
+            bevy::mesh::PrimitiveTopology::TriangleList,
+            bevy::asset::RenderAssetUsages::default(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+        mesh.compute_flat_normals();
+        commands.spawn((
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(materials.add(color(0xcfa978))),
+            Transform::default(),
+            bevy::light::NotShadowCaster,
+        ));
+    }
     let footprints: Vec<Footprint> = d
         .rooms
         .iter()
@@ -2597,6 +2641,12 @@ pub fn build_roads(
         .filter(|f| f.yaw.is_finite())
         .collect();
     let streets = d.streets();
+    let mut neighbors = HashMap::<RoadNode, HashSet<RoadNode>>::new();
+    for street in streets {
+        let (a, b) = (road_node(street.a), road_node(street.b));
+        neighbors.entry(a).or_default().insert(b);
+        neighbors.entry(b).or_default().insert(a);
+    }
     let mut trails = ReachTrailSurfaces::default();
     let mut groups = HashMap::<(RoadEdge, bool, Option<usize>), Vec<usize>>::new();
     let mut joins = HashMap::<(RoadNode, bool, Option<usize>), (usize, usize)>::new();
@@ -2683,21 +2733,26 @@ pub fn build_roads(
             }
             continue;
         }
-        let whole = pieces.len() == 1 && pieces[0] == (a, b);
-        let last = pieces.len().saturating_sub(1);
-        for (n, (pa, pb)) in pieces.into_iter().enumerate() {
-            let mid = (pa + pb) * 0.5;
-            // Extend a little past each street end so joints overlap; cut
-            // ends stay square against the house.
-            let lead = if whole || n == 0 { 0.6 } else { 0. };
-            let tail = if whole || n == last { 0.6 } else { 0. };
+        for (pa, pb) in pieces {
+            // Approach outdoor destinations on the existing walking line.
+            // Keep the full width where another segment carries traffic on.
+            let [lead, tail] = [(pa == a, street.a), (pb == b, street.b)].map(|(intact, p)| {
+                if intact && neighbors[&road_node(p)].len() > 1 {
+                    0.6
+                } else {
+                    0.
+                }
+            });
+            let terminal = [(pa == a, street.a), (pb == b, street.b)]
+                .map(|(intact, p)| street.road && intact && neighbors[&road_node(p)].len() == 1);
             let (a2, b2) = (pa - flat * lead, pb + flat * tail);
+            let mid = (a2 + b2) * 0.5;
             let mut transform =
                 Transform::from_translation(Vec3::new(mid.x, 0., mid.z)).with_rotation(yaw);
             transform.scale = Vec3::new(6.4, 1., 1.);
             if street.road {
                 commands.spawn((
-                    Mesh3d(meshes.add(strip(a2, b2, 0., 0.32, &feed.ground))),
+                    Mesh3d(meshes.add(strip(a2, b2, 0.32, &feed.ground, terminal))),
                     MeshMaterial3d(shoulder.clone()),
                     transform,
                     bevy::light::NotShadowCaster,
@@ -2713,9 +2768,9 @@ pub fn build_roads(
                 Mesh3d(meshes.add(strip(
                     a2,
                     b2,
-                    0.,
                     if street.road { 0.37 } else { 0.35 },
                     &feed.ground,
+                    terminal,
                 ))),
                 MeshMaterial3d(materials.add(color(0xb5aa91))),
                 transform,
