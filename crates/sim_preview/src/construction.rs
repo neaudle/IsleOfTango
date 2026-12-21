@@ -4,8 +4,12 @@ use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use sim_core::{Act, BuildStage, ConstructionView};
 
+/// The shelter stands 9 m in from the back edge of its yard, away from the
+/// market walk, so it follows the authored yard depth instead of a fixed offset.
 pub fn center(data: &sim_core::Content, site: ConstructionView) -> Vec3 {
-    scene::center(&data.rooms[site.room]) + scene::facing(data, site.room) * Vec3::new(0., 0., -20.)
+    let room = &data.rooms[site.room];
+    let back = room.depth as f32 / 2. - 9.;
+    scene::center(room) + scene::facing(data, site.room) * Vec3::new(0., 0., -back)
 }
 
 pub fn frame(view: &mut View, feed: &Feed, site: ConstructionView) {

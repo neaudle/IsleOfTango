@@ -1,5 +1,32 @@
 # Game integration triage
 
+## Batch `4a34048ecc31`
+
+Validation finished with 17 failures. The run stayed red after that, and later
+main got worse. At `8b44a1c4f336`, the `sim_core` lib tests did not compile:
+`harvest_is_routed_to_service_or_material_inventory` held two lines that
+belonged to `workplace_tools_boost_harvest_wear_and_restore` (`worker`,
+`harbor`, `base` and `bonus`). The repair moves them back so the tool test
+docks its catch and checks `base + bonus` again.
+
+`homes_line_streets` failed because `269f126` deepened the Hall yard from 24 m
+to 58 m around the same centre. That made it overlap the Pine cottage. The yard
+is now 47 m deep, centred at y = 435.5. Its back edge stays at y = 459, and its
+front edge clears Pine by 1.75 m. The preview's shelter now stands 9 m in from
+the back edge instead of a fixed 20 m from the centre, so it stays in the same
+place.
+
+These tests were new failures since `d4f0e59a5b75` and still need their first
+run after the repair: `chronicle_search_matches_names_places_and_wording`,
+`atlas_lists_real_ferry_passengers_with_their_destination`,
+`seed_42_ferry_status_shows_the_delivered_lamp_halving_the_fog_delay`,
+`temperament_shapes_who_tells_and_who_forgives`,
+`a_delivered_lamp_halves_the_ferry_fog_delay_and_a_missing_one_does_not` and
+`refitted_sledge_cuts_basalt_and_comes_back_to_the_cabinet`. Many of them use
+seeded timing, and the yard geometry was the only shared `sim_core` content
+change in that window. Retest them on the repaired commit before tracing them
+one by one.
+
 ## Batch `d4f0e59a5b75`
 
 Validation finished with 693 passed and 13 failed. The sledge refit, quarry

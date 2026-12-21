@@ -94,8 +94,6 @@ fn harvest_is_routed_to_service_or_material_inventory() {
     assert_eq!(sim.s.resources[water].gathered, 5);
     assert_eq!(sim.s.resources[water].source, remaining_source);
     assert_eq!(sim.s.events.len(), event_count);
-    dock_with_catch(&mut sim, worker, harbor);
-    assert_eq!(sim.s.stock[service], before + base + bonus);
     let (state, agents) = sim.snapshot();
     let restored = Sim::restore(state, agents).unwrap();
     assert_eq!(restored.s.resources[water].stored, full_store);
@@ -184,6 +182,8 @@ fn workplace_tools_boost_harvest_wear_and_restore() {
             ..
         } if *item == net && *source == cabinet
     ));
+    dock_with_catch(&mut sim, worker, harbor);
+    assert_eq!(sim.s.stock[service], before + base + bonus);
 
     let (state, agents) = sim.snapshot();
     let restored = Sim::restore(state, agents).unwrap();
